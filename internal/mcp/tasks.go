@@ -134,9 +134,11 @@ func addTaskTools(srv *sdk.Server, s *Deps) {
 		return s.Projects.SetTaskProject(ctx, in.TaskID, in.ProjectID)
 	})
 	add(srv, "ensure_thread_task", "Get this conversation's task, creating and linking one if it has none. Use it before writing a plan. Safe to retry.", func(ctx context.Context, in struct {
-		Title       string `json:"title" jsonschema:"Concise title for a new task"`
+		Title       string `json:"title,omitempty" jsonschema:"Concise title for a new task"`
 		Description string `json:"description,omitempty" jsonschema:"Description for a new task"`
 		TaskID      string `json:"task_id,omitempty" jsonschema:"Link this conversation to this existing task instead of creating one"`
+		IssueNumber int64  `json:"issue_number,omitempty" jsonschema:"GitHub issue number to reuse or attach to the task"`
+		PRNumber    int64  `json:"pr_number,omitempty" jsonschema:"Pull request number to associate with the task"`
 	}) (any, error) {
 		id, _ := ctx.Value(threadKey{}).(string)
 		if id == "" {
@@ -146,9 +148,70 @@ func addTaskTools(srv *sdk.Server, s *Deps) {
 			if _, err := s.Tasks.LinkThread(ctx, id, in.TaskID, false); err != nil {
 				return nil, err
 			}
+			if in.PRNumber != 0 {
+				_, _ = store.Tasks().Patch(ctx, in.TaskID, data.Fields{"pr_number": in.PRNumber})
+			}
 			return store.Tasks().Get(ctx, in.TaskID)
 		}
-		return store.EnsureThreadTask(ctx, id, in.Title, in.Description)
+		if in.IssueNumber != 0 {
+			th, err := store.Threads().Get(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			if th.TaskID != nil && *th.TaskID != "" {
+				cur, err := store.Tasks().Get(ctx, *th.TaskID)
+				if err != nil {
+					return nil, err
+				}
+				if in.PRNumber != 0 && cur.PRNumber == nil {
+					if patched, err := store.Tasks().Patch(ctx, cur.ID, data.Fields{"pr_number": in.PRNumber}); err == nil {
+						return patched, nil
+					}
+				}
+				return cur, nil
+			}
+			var repoID string
+			if repo, _, err := resolveRepo(ctx, store, "", id); err == nil {
+				repoID = repo.ID
+				if held, err := store.Tasks().ListAll(ctx, data.Filter{Fields: map[string]any{"source": "github", "repository_id": repo.ID, "number": in.IssueNumber}}); err == nil && len(held) > 0 {
+					t := held[0]
+					if _, err := store.LinkThread(ctx, id, t.ID, false); err != nil {
+						return nil, err
+					}
+					if in.PRNumber != 0 {
+						if patched, err := store.Tasks().Patch(ctx, t.ID, data.Fields{"pr_number": in.PRNumber}); err == nil {
+							return patched, nil
+						}
+					}
+					return t, nil
+				}
+				if s.Tasks != nil {
+					if adopted, err := s.Tasks.AdoptIssue(ctx, repo.ID, in.IssueNumber); err == nil {
+						if _, err := store.LinkThread(ctx, id, adopted.ID, false); err != nil {
+							return nil, err
+						}
+						if in.PRNumber != 0 {
+							if patched, err := store.Tasks().Patch(ctx, adopted.ID, data.Fields{"pr_number": in.PRNumber}); err == nil {
+								return patched, nil
+							}
+						}
+						return adopted, nil
+					}
+				}
+			}
+			return store.EnsureThreadTaskWith(ctx, id, data.EnsureTaskInput{
+				Title:        in.Title,
+				Description:  in.Description,
+				RepositoryID: repoID,
+				IssueNumber:  in.IssueNumber,
+				PRNumber:     in.PRNumber,
+			})
+		}
+		return store.EnsureThreadTaskWith(ctx, id, data.EnsureTaskInput{
+			Title:       in.Title,
+			Description: in.Description,
+			PRNumber:    in.PRNumber,
+		})
 	})
 	add(srv, "link_thread", "Link a thread (this one by default) to an existing task. replace moves it from another task.", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id,omitempty" jsonschema:"Thread to link; empty for this conversation"`

@@ -2,46 +2,221 @@ package mcp
 
 import (
 	"context"
+	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/github"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func addPullTools(srv *sdk.Server, s *Deps) {
-	store := s.Store
+var closingIssueRe = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:([a-z0-9_.-]+/[a-z0-9_.-]+))?#(\d+)\b`)
 
-	resolveRepo := func(ctx context.Context, repoArg, thID string) (data.Repository, string, error) {
-		repos, err := store.Repositories().ListAll(ctx, data.Filter{})
-		if err != nil {
-			return data.Repository{}, "", err
+// parseClosingIssues extracts unique issue numbers referenced by GitHub closing
+// keywords (Closes/Fixes/Resolves #N or owner/repo#N) for repoName.
+func parseClosingIssues(body, repoName string) []int64 {
+	matches := closingIssueRe.FindAllStringSubmatch(body, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	seen := make(map[int64]bool, len(matches))
+	out := make([]int64, 0, len(matches))
+	for _, m := range matches {
+		if m[1] != "" && !strings.EqualFold(m[1], repoName) {
+			continue
 		}
-		if repoArg != "" {
+		n, err := strconv.ParseInt(m[2], 10, 64)
+		if err != nil || n <= 0 || seen[n] {
+			continue
+		}
+		seen[n] = true
+		out = append(out, n)
+	}
+	return out
+}
+
+func autoLinkClosingIssue(ctx context.Context, s *Deps, thID string, repo data.Repository, repoName string, prNumber int64, prTitle, prBody string) {
+	nums := parseClosingIssues(prBody, repoName)
+	if len(nums) == 0 {
+		return
+	}
+	issueNum := nums[0]
+	store := s.Store
+	th, err := store.Threads().Get(ctx, thID)
+	if err != nil {
+		return
+	}
+	if th.TaskID != nil && *th.TaskID != "" {
+		cur, err := store.Tasks().Get(ctx, *th.TaskID)
+		if err != nil {
+			return
+		}
+		hasIssue := (cur.Number != nil && *cur.Number != 0) || (cur.IssueNumber != nil && *cur.IssueNumber != 0)
+		if hasIssue {
+			return
+		}
+		if s.Tasks != nil {
+			if _, err := s.Tasks.Save(ctx, app.SaveInput{
+				ID:           cur.ID,
+				RepositoryID: repo.ID,
+				IssueNumber:  issueNum,
+				PRNumber:     prNumber,
+			}); err == nil {
+				return
+			}
+		}
+		_, _ = store.Tasks().Patch(ctx, cur.ID, data.Fields{
+			"repository_id": repo.ID,
+			"issue_number":  issueNum,
+			"pr_number":     prNumber,
+		})
+		return
+	}
+	// Thread has no task: reuse existing GitHub task for this issue, adopt from cache/GitHub,
+	// or create a task directly with issue_number and pr_number in one transaction.
+	if held, err := store.Tasks().ListAll(ctx, data.Filter{Fields: map[string]any{"source": "github", "repository_id": repo.ID, "number": issueNum}}); err == nil && len(held) > 0 {
+		t := held[0]
+		_, _ = store.LinkThread(ctx, thID, t.ID, false)
+		if t.PRNumber == nil {
+			_, _ = store.Tasks().Patch(ctx, t.ID, data.Fields{"pr_number": prNumber})
+		}
+		return
+	}
+	if s.Tasks != nil {
+		if adopted, err := s.Tasks.AdoptIssue(ctx, repo.ID, issueNum); err == nil {
+			_, _ = store.LinkThread(ctx, thID, adopted.ID, false)
+			if adopted.PRNumber == nil {
+				_, _ = store.Tasks().Patch(ctx, adopted.ID, data.Fields{"pr_number": prNumber})
+			}
+			return
+		}
+	}
+	title := strings.TrimSpace(prTitle)
+	if title == "" {
+		title = "Issue #" + strconv.FormatInt(issueNum, 10)
+	}
+	_, _ = store.EnsureThreadTaskWith(ctx, thID, data.EnsureTaskInput{
+		Title:        title,
+		RepositoryID: repo.ID,
+		IssueNumber:  issueNum,
+		PRNumber:     prNumber,
+	})
+}
+
+func resolveRepo(ctx context.Context, store *data.Store, repoArg, thID string) (data.Repository, string, error) {
+	repos, err := store.Repositories().ListAll(ctx, data.Filter{})
+	if err != nil {
+		return data.Repository{}, "", err
+	}
+	if repoArg != "" {
+		for _, r := range repos {
+			if r.ID == repoArg {
+				name, _ := github.ParseRemote(r.RemoteURL)
+				return r, name, nil
+			}
+			if name, ok := github.ParseRemote(r.RemoteURL); ok && strings.EqualFold(name, repoArg) {
+				return r, name, nil
+			}
+		}
+		return data.Repository{}, "", data.ErrNotFound.Msgf("repository not found: %s", repoArg)
+	}
+	if thID != "" {
+		if th, err := store.Threads().Get(ctx, thID); err == nil && th.ProjectID != nil {
 			for _, r := range repos {
-				if r.ID == repoArg {
+				if r.ProjectID == *th.ProjectID {
 					name, _ := github.ParseRemote(r.RemoteURL)
 					return r, name, nil
 				}
-				if name, ok := github.ParseRemote(r.RemoteURL); ok && strings.EqualFold(name, repoArg) {
-					return r, name, nil
-				}
 			}
-			return data.Repository{}, "", data.ErrNotFound.Msgf("repository not found: %s", repoArg)
 		}
-		if thID != "" {
-			if th, err := store.Threads().Get(ctx, thID); err == nil && th.ProjectID != nil {
-				for _, r := range repos {
-					if r.ProjectID == *th.ProjectID {
-						name, _ := github.ParseRemote(r.RemoteURL)
-						return r, name, nil
+	}
+	return data.Repository{}, "", apperr.New(apperr.Invalid, "repo is required when it cannot be inferred from the thread")
+}
+
+func addPullTools(srv *sdk.Server, s *Deps) {
+	store := s.Store
+
+	add(srv, "create_issue", "Create a GitHub issue and link it to the current thread's task (promoting an internal task or creating a GitHub task atomically).", func(ctx context.Context, in struct {
+		Title      string   `json:"title" jsonschema:"Issue title"`
+		Body       string   `json:"body,omitempty" jsonschema:"Issue description"`
+		Repo       string   `json:"repo,omitempty" jsonschema:"owner/repo; inferred from thread project if omitted"`
+		Labels     []string `json:"labels,omitempty" jsonschema:"Labels to apply to the issue"`
+		LinkThread *bool    `json:"link_thread,omitempty" jsonschema:"Link the issue task to the current thread (default true)"`
+	}) (any, error) {
+		if s.GitHub == nil {
+			return nil, github.ErrUnconfigured
+		}
+		if strings.TrimSpace(in.Title) == "" {
+			return nil, apperr.New(apperr.Invalid, "title is required")
+		}
+		thID, _ := threadID(ctx, "")
+		repo, repoName, err := resolveRepo(ctx, store, in.Repo, thID)
+		if err != nil {
+			return nil, err
+		}
+		iss, body, err := s.GitHub.CreateIssue(ctx, repoName, github.IssueCreateInput{
+			Title:  in.Title,
+			Body:   in.Body,
+			Labels: in.Labels,
+		})
+		if err != nil {
+			return nil, err
+		}
+		_ = app.UpsertExternalTaskCache(ctx, store.LocalDB(), repo.ID, repoName, iss, body)
+		ref := data.ExternalRef{
+			Source:       "github",
+			ExternalID:   iss.NodeID,
+			ProjectID:    &repo.ProjectID,
+			RepositoryID: repo.ID,
+			Number:       int64(iss.Number),
+			Title:        iss.Title,
+			Description:  body,
+		}
+		link := true
+		if in.LinkThread != nil {
+			link = *in.LinkThread
+		}
+		var taskID string
+		if link && thID != "" {
+			th, thErr := store.Threads().Get(ctx, thID)
+			if thErr == nil && th.TaskID != nil && *th.TaskID != "" {
+				cur, curErr := store.Tasks().Get(ctx, *th.TaskID)
+				if curErr == nil && cur.Source == "internal" && cur.IssueNumber == nil && cur.Number == nil {
+					if attached, err := store.AttachExternal(ctx, cur.ID, ref); err == nil {
+						taskID = attached.ID
 					}
 				}
 			}
+			if taskID == "" {
+				adopted, err := store.AdoptTask(ctx, ref)
+				if err != nil {
+					return nil, err
+				}
+				taskID = adopted.ID
+				if thErr == nil && (th.TaskID == nil || *th.TaskID == "") {
+					_, _ = store.LinkThread(ctx, thID, taskID, false)
+				}
+			}
+		} else {
+			adopted, err := store.AdoptTask(ctx, ref)
+			if err != nil {
+				return nil, err
+			}
+			taskID = adopted.ID
 		}
-		return data.Repository{}, "", apperr.New(apperr.Invalid, "repo is required when it cannot be inferred from the thread")
-	}
+		if s.Notify != nil {
+			s.Notify("board", "", nil)
+		}
+		return map[string]any{
+			"number":  iss.Number,
+			"url":     iss.URL,
+			"repo":    repoName,
+			"task_id": taskID,
+		}, nil
+	})
 
 	add(srv, "list_pulls", "List pull requests linked to the current thread (or all thread_pulls).", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id,omitempty"`
@@ -61,7 +236,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 			return nil, github.ErrUnconfigured
 		}
 		thID, _ := threadID(ctx, "")
-		_, repoName, err := resolveRepo(ctx, in.Repo, thID)
+		_, repoName, err := resolveRepo(ctx, store, in.Repo, thID)
 		if err != nil {
 			return nil, err
 		}
@@ -84,7 +259,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 			return nil, github.ErrUnconfigured
 		}
 		thID, _ := threadID(ctx, "")
-		repo, repoName, err := resolveRepo(ctx, in.Repo, thID)
+		repo, repoName, err := resolveRepo(ctx, store, in.Repo, thID)
 		if err != nil {
 			return nil, err
 		}
@@ -113,6 +288,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 		}
 		if thID != "" {
 			_, _ = store.ThreadPulls().Link(ctx, thID, repo.ID, int64(pr.Number), head, "mcp")
+			autoLinkClosingIssue(ctx, s, thID, repo, repoName, int64(pr.Number), in.Title, in.Body)
 		}
 		if s.Notify != nil {
 			s.Notify("board", "", nil)
@@ -130,7 +306,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 		if err != nil {
 			return nil, err
 		}
-		repo, _, err := resolveRepo(ctx, in.Repo, thID)
+		repo, _, err := resolveRepo(ctx, store, in.Repo, thID)
 		if err != nil {
 			return nil, err
 		}
@@ -153,7 +329,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 		if err != nil {
 			return nil, err
 		}
-		repo, _, err := resolveRepo(ctx, in.Repo, thID)
+		repo, _, err := resolveRepo(ctx, store, in.Repo, thID)
 		if err != nil {
 			return nil, err
 		}
@@ -180,7 +356,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 			return nil, github.ErrUnconfigured
 		}
 		thID, _ := threadID(ctx, "")
-		_, repoName, err := resolveRepo(ctx, in.Repo, thID)
+		_, repoName, err := resolveRepo(ctx, store, in.Repo, thID)
 		if err != nil {
 			return nil, err
 		}
@@ -212,7 +388,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 			return nil, github.ErrUnconfigured
 		}
 		thID, _ := threadID(ctx, "")
-		_, repoName, err := resolveRepo(ctx, in.Repo, thID)
+		_, repoName, err := resolveRepo(ctx, store, in.Repo, thID)
 		if err != nil {
 			return nil, err
 		}
@@ -240,7 +416,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 			return nil, github.ErrUnconfigured
 		}
 		thID, _ := threadID(ctx, "")
-		_, repoName, err := resolveRepo(ctx, in.Repo, thID)
+		_, repoName, err := resolveRepo(ctx, store, in.Repo, thID)
 		if err != nil {
 			return nil, err
 		}

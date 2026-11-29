@@ -12,8 +12,23 @@ import (
 	"github.com/migueel15/dory/internal/schema"
 )
 
+// EnsureTaskInput configures a newly created thread task.
+type EnsureTaskInput struct {
+	Title        string
+	Description  string
+	RepositoryID string
+	IssueNumber  int64
+	PRNumber     int64
+}
+
 // EnsureThreadTask reuses the thread's task or creates and links one atomically.
 func (s *Store) EnsureThreadTask(ctx context.Context, thread, title, description string) (Task, error) {
+	return s.EnsureThreadTaskWith(ctx, thread, EnsureTaskInput{Title: title, Description: description})
+}
+
+// EnsureThreadTaskWith reuses the thread's task or creates and links one
+// atomically with optional repository, issue and pull request numbers.
+func (s *Store) EnsureThreadTaskWith(ctx context.Context, thread string, in EnsureTaskInput) (Task, error) {
 	var out Task
 	err := s.log.Tx(ctx, func(tx *oplog.Tx) error {
 		threads, tasks := s.Threads(), s.Tasks()
@@ -25,14 +40,24 @@ func (s *Store) EnsureThreadTask(ctx context.Context, thread, title, description
 			out, err = tasks.get(ctx, tx, *th.TaskID, false)
 			return err
 		}
-		if strings.TrimSpace(title) == "" {
+		if strings.TrimSpace(in.Title) == "" {
 			return fmt.Errorf("%w: title is required", ErrInvalid)
 		}
 		id := threadTaskID(thread)
 		out, err = tasks.get(ctx, tx, id, true)
 		if errors.Is(err, ErrNotFound) {
 			spec, _ := schema.Lookup("task")
-			fields, err := jsonFields(Fields{"project_id": th.ProjectID, "title": title, "description": description})
+			raw := Fields{"project_id": th.ProjectID, "title": in.Title, "description": in.Description}
+			if in.RepositoryID != "" {
+				raw["repository_id"] = in.RepositoryID
+			}
+			if in.IssueNumber != 0 {
+				raw["issue_number"] = in.IssueNumber
+			}
+			if in.PRNumber != 0 {
+				raw["pr_number"] = in.PRNumber
+			}
+			fields, err := jsonFields(raw)
 			if err != nil {
 				return err
 			}

@@ -27,7 +27,7 @@ If the work needs a state or field that does not exist, ask the user; do not enc
 ## 2. Register the work
 
 1. If the card shows a task, that is the task. Call `get_task` only if the user's message does not already say what to do.
-2. Otherwise `search` with two or three key words. Found: `ensure_thread_task(task_id)`. Not found: `ensure_thread_task(title, description)`. Never create a task without searching first.
+2. Otherwise `search` with two or three key words. Found: `ensure_thread_task(task_id)`. Not found: `ensure_thread_task(title, description)` — pass `issue_number` / `pr_number` if already known so Dory reuses or creates the GitHub task directly. To open a new GitHub issue, use `create_issue` instead of creating it externally. Never create a task without searching first.
 3. Write a plan only when the task needs one, and only after `ensure_thread_task`.
 
 ## 3. Ask the user
