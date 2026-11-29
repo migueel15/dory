@@ -9,6 +9,7 @@ import (
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/github"
 	"github.com/migueel15/dory/internal/localdb"
+	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"github.com/migueel15/dory/internal/oplog"
 )
 
@@ -266,5 +267,31 @@ func TestArchiveImportedTasks(t *testing.T) {
 	}
 	if _, err := store.Tasks().Get(ctx, internal.ID); err != nil {
 		t.Fatalf("internal task must stay: %v", err)
+	}
+}
+
+func TestCreateThreadAdoptsCachedIssue(t *testing.T) {
+	ctx := t.Context()
+	store := openAppStore(t)
+	_, repo := demoRepo(t, store)
+	if err := UpsertExternalTaskCache(ctx, store.LocalDB(), repo.ID, "org/demo", issue(30, "open"), "body"); err != nil {
+		t.Fatal(err)
+	}
+	id := data.AdoptedTaskID("github", "I_30")
+	peer := &testPeer{}
+	s := &Threads{Store: store, Node: "here", Peers: peer, Tasks: &Tasks{Store: store}}
+	if _, err := s.Create(ctx, CreateThread{Node: "there", CreateThreadRequest: peerapi.CreateThreadRequest{TaskID: &id, Text: "plan"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Tasks().Get(ctx, id); err != nil {
+		t.Fatalf("the cached issue was not adopted: %v", err)
+	}
+	if peer.in.TaskID == nil || *peer.in.TaskID != id {
+		t.Fatalf("peer got task %v, want %s", peer.in.TaskID, id)
+	}
+
+	unknown := "missing"
+	if _, err := s.Create(ctx, CreateThread{Node: "there", CreateThreadRequest: peerapi.CreateThreadRequest{TaskID: &unknown}}); !errors.Is(err, data.ErrNotFound) {
+		t.Fatalf("unknown task: got %v, want not found", err)
 	}
 }
