@@ -63,7 +63,7 @@ func usageEvents(home string, from time.Time) []harness.UsageEvent {
 				return nil
 			}
 			mod := st.ModTime()
-			if wal, err := os.Stat(path + "-wal"); err == nil && wal.ModTime().After(mod) {
+			if wal, err := os.Stat(path + "-wal"); err == nil && wal.Size() > 0 && wal.ModTime().After(mod) {
 				mod = wal.ModTime()
 			}
 			if !mod.Before(from) {
@@ -118,6 +118,20 @@ func readUsage(path string, mod time.Time) []harness.UsageEvent {
 	}
 	defer db.Close()
 	session := strings.TrimSuffix(filepath.Base(path), ".db")
+	stepTimes := map[int64]time.Time{}
+	if rows, err := db.Query("SELECT idx,metadata FROM steps WHERE metadata IS NOT NULL ORDER BY idx"); err == nil {
+		for rows.Next() {
+			var idx int64
+			var blob []byte
+			if rows.Scan(&idx, &blob) != nil {
+				continue
+			}
+			if at := agyStepTime(parseAgyProto(blob)); !at.IsZero() {
+				stepTimes[idx] = at
+			}
+		}
+		rows.Close()
+	}
 	var events []harness.UsageEvent
 	generations := map[int64]bool{}
 	for _, source := range []struct {
@@ -137,7 +151,11 @@ func readUsage(path string, mod time.Time) []harness.UsageEvent {
 			if rows.Scan(&idx, &blob) != nil || (source.step && generations[idx]) {
 				continue
 			}
-			e := agyUsageMetadata(blob, source.step, session, mod)
+			fallback := mod
+			if at, ok := stepTimes[idx]; ok {
+				fallback = at
+			}
+			e := agyUsageMetadata(blob, source.step, session, fallback)
 			if len(e) > 0 {
 				generations[idx] = true
 				events = append(events, e...)
@@ -203,6 +221,17 @@ func (p agyProto) first(tag uint64) agyField {
 		return values[0]
 	}
 	return agyField{}
+}
+
+func agyStepTime(data agyProto) time.Time {
+	stamp := parseAgyProto(data.first(8).data)
+	if stamp.first(1).n == 0 {
+		stamp = parseAgyProto(data.first(1).data)
+	}
+	if sec := stamp.first(1).n; sec > 0 && sec < 253402300800 {
+		return time.Unix(int64(sec), int64(stamp.first(2).n))
+	}
+	return time.Time{}
 }
 
 func agyUsageMetadata(raw []byte, step bool, session string, fallback time.Time) []harness.UsageEvent {
