@@ -228,6 +228,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		},
 	}
 	srv.Plans.Tasks = srv.Tasks
+	srv.Threads.Tasks = srv.Tasks
 	if err := srv.Tasks.ArchiveImportedTasks(ctx); err != nil {
 		log.Printf("archive imported tasks: %v", err)
 	}
