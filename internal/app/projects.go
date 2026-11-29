@@ -3,15 +3,33 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 
+	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/oplog"
+	"github.com/migueel15/dory/internal/workspace"
 )
+
+// DefaultProjectsRoot is the per-node default folder where projects are cloned
+// when no path is given.
+const DefaultProjectsRoot = "~/repos"
+
+type ProjectSettingsProvider interface {
+	ProjectSettings() ProjectSettings
+}
+
+type ProjectSettings struct {
+	Root string
+}
 
 // Projects finds projects and links tasks and repositories to them.
 type Projects struct {
-	Store *data.Store
+	Store    *data.Store
+	Settings ProjectSettingsProvider
+	Node     string
 }
 
 // FindInput says how session_start finds a project: by id or slug, by git
@@ -116,30 +134,246 @@ func (a *Projects) SetTaskProject(ctx context.Context, taskID, project string) (
 
 // FromRepository registers a repository, creating its project if needed.
 func (a *Projects) FromRepository(ctx context.Context, name, slug, description, remote, branch string) (data.Repository, error) {
+	_, repo, _, err := a.fromRepository(ctx, name, slug, description, remote, branch)
+	return repo, err
+}
+
+func (a *Projects) fromRepository(ctx context.Context, name, slug, description, remote, branch string) (data.Project, data.Repository, bool, error) {
 	remote = strings.TrimSpace(remote)
 	if remote == "" {
-		return data.Repository{}, data.ErrInvalid.Msgf("remote_url required")
+		return data.Project{}, data.Repository{}, false, data.ErrInvalid.Msgf("remote_url required")
 	}
 	if repo, err := a.Store.Repositories().Get(ctx, oplog.RepositoryID(remote)); err == nil {
-		if _, err = a.Store.Projects().Get(ctx, repo.ProjectID); err == nil {
-			return repo, nil
+		if p, err := a.Store.Projects().Get(ctx, repo.ProjectID); err == nil {
+			return p, repo, false, nil
 		}
 	}
 	projectID := oplog.ProjectID(remote)
+	created := false
 	p, err := a.Store.Projects().Get(ctx, projectID)
 	if errors.Is(err, data.ErrNotFound) {
 		p, err = a.Store.Projects().Create(ctx, data.Project{ID: projectID, Name: name, Slug: slug, Description: description})
-		if errors.Is(err, data.ErrConflict) {
-			p, err = a.Store.Projects().Get(ctx, projectID)
+		if err == nil {
+			created = true
+		} else if errors.Is(err, data.ErrConflict) {
+			if existing, gerr := a.Store.Projects().Get(ctx, projectID); gerr == nil {
+				p, err = existing, nil
+			}
 		}
 	}
 	if err != nil {
-		return data.Repository{}, err
+		return data.Project{}, data.Repository{}, false, err
 	}
 	if branch == "" {
 		branch = "main"
 	}
-	return a.Store.Repositories().Upsert(ctx, data.Repository{ProjectID: p.ID, RemoteURL: remote, DefaultBranch: branch})
+	repo, err := a.Store.Repositories().Upsert(ctx, data.Repository{ProjectID: p.ID, RemoteURL: remote, DefaultBranch: branch})
+	return p, repo, created, err
+}
+
+// RegisterInput describes a checkout to clone or register on this node.
+type RegisterInput struct {
+	RemoteURL     string `json:"remote_url,omitempty"`
+	Path          string `json:"path,omitempty"`
+	Name          string `json:"name,omitempty"`
+	Slug          string `json:"slug,omitempty"`
+	Description   string `json:"description,omitempty"`
+	DefaultBranch string `json:"default_branch,omitempty"`
+}
+
+// RegisteredProject identifies the project created or reused by Register.
+type RegisteredProject struct {
+	ID   string `json:"id"`
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
+// RegisteredRepository identifies the repository registered by Register.
+type RegisteredRepository struct {
+	ID            string `json:"id"`
+	RemoteURL     string `json:"remote_url"`
+	DefaultBranch string `json:"default_branch"`
+}
+
+// RegisterResult is returned by Projects.Register.
+type RegisterResult struct {
+	Project     RegisteredProject    `json:"project"`
+	Created     bool                 `json:"created"`
+	Cloned      bool                 `json:"cloned"`
+	Repository  RegisteredRepository `json:"repository"`
+	Environment string               `json:"environment"`
+	Path        string               `json:"path"`
+}
+
+// Register clones (when needed), inspects, registers and binds the local path
+// of a git repository on this node.
+func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResult, error) {
+	remote := strings.TrimSpace(in.RemoteURL)
+	dir := strings.TrimSpace(in.Path)
+	var err error
+	if dir == "" {
+		if remote == "" {
+			return RegisterResult{}, apperr.New(apperr.Invalid, "remote_url or path is required")
+		}
+		repoName := workspace.RepoName(remote)
+		if repoName == "" {
+			return RegisterResult{}, apperr.New(apperr.Invalid, "cannot derive repository name from remote_url")
+		}
+		root := DefaultProjectsRoot
+		if a.Settings != nil {
+			if r := strings.TrimSpace(a.Settings.ProjectSettings().Root); r != "" {
+				root = r
+			}
+		}
+		root, err = expandHome(root)
+		if err != nil {
+			return RegisterResult{}, err
+		}
+		if !filepath.IsAbs(root) {
+			return RegisterResult{}, apperr.New(apperr.Invalid, "the projects folder must be an absolute path or start with ~").With("reason", "projects_root_not_absolute")
+		}
+		dir = filepath.Join(root, repoName)
+	} else {
+		dir, err = expandHome(dir)
+		if err != nil {
+			return RegisterResult{}, err
+		}
+		if !filepath.IsAbs(dir) {
+			return RegisterResult{}, apperr.New(apperr.Invalid, "path must be an absolute path or start with ~")
+		}
+	}
+
+	var cloned bool
+	var chk workspace.Checkout
+	info, err := os.Stat(dir)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		if remote == "" {
+			return RegisterResult{}, apperr.New(apperr.Invalid, "remote_url is required when path does not exist")
+		}
+		if err := workspace.Clone(ctx, remote, dir); err != nil {
+			return RegisterResult{}, err
+		}
+		cloned = true
+		chk = workspace.Inspect(ctx, dir)
+	case err != nil:
+		return RegisterResult{}, apperr.Wrap(apperr.Invalid, err, "cannot access path")
+	case !info.IsDir():
+		return RegisterResult{}, apperr.New(apperr.Invalid, "path exists and is not a directory")
+	default:
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return RegisterResult{}, apperr.Wrap(apperr.Invalid, err, "cannot read directory")
+		}
+		if len(entries) == 0 {
+			if remote == "" {
+				return RegisterResult{}, apperr.New(apperr.Invalid, "remote_url is required when path is empty")
+			}
+			if err := workspace.Clone(ctx, remote, dir); err != nil {
+				return RegisterResult{}, err
+			}
+			cloned = true
+			chk = workspace.Inspect(ctx, dir)
+		} else {
+			chk = workspace.Inspect(ctx, dir)
+			if !chk.Git {
+				return RegisterResult{}, apperr.New(apperr.Invalid, "path exists, is not empty, and is not a git repository")
+			}
+			if remote != "" && (chk.Remote == "" || oplog.RepositoryID(chk.Remote) != oplog.RepositoryID(remote)) {
+				return RegisterResult{}, apperr.Newf(apperr.Conflict, "checkout origin %q does not match remote_url %q", chk.Remote, remote)
+			}
+		}
+	}
+
+	checkoutPath := chk.Path
+	if checkoutPath == "" {
+		checkoutPath = dir
+	}
+	effectiveRemote := strings.TrimSpace(chk.Remote)
+	if effectiveRemote == "" {
+		effectiveRemote = remote
+	}
+	if effectiveRemote == "" {
+		return RegisterResult{}, apperr.New(apperr.Invalid, "checkout has no origin remote")
+	}
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		name = chk.Name
+	}
+	if name == "" {
+		name = workspace.RepoName(effectiveRemote)
+	}
+	if name == "" {
+		name = filepath.Base(checkoutPath)
+	}
+	slug := strings.TrimSpace(in.Slug)
+	if slug == "" {
+		slug = slugify(name)
+	}
+	branch := strings.TrimSpace(in.DefaultBranch)
+	if branch == "" {
+		branch = chk.DefaultBranch
+	}
+	if branch == "" {
+		branch = "main"
+	}
+
+	p, repo, created, err := a.fromRepository(ctx, name, slug, in.Description, effectiveRemote, branch)
+	if err != nil {
+		return RegisterResult{}, err
+	}
+	if err := a.Store.SetRepositoryPath(ctx, repo.ID, checkoutPath); err != nil {
+		return RegisterResult{}, err
+	}
+	return RegisterResult{
+		Project:     RegisteredProject{ID: p.ID, Slug: p.Slug, Name: p.Name},
+		Created:     created,
+		Cloned:      cloned,
+		Repository:  RegisteredRepository{ID: repo.ID, RemoteURL: repo.RemoteURL, DefaultBranch: repo.DefaultBranch},
+		Environment: a.Node,
+		Path:        checkoutPath,
+	}, nil
+}
+
+func expandHome(p string) (string, error) {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return "", nil
+	}
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", apperr.Wrap(apperr.Invalid, err, "cannot resolve home directory")
+		}
+		if p == "~" {
+			return filepath.Clean(home), nil
+		}
+		return filepath.Join(home, p[2:]), nil
+	}
+	return filepath.Clean(p), nil
+}
+
+var diacritics = strings.NewReplacer(
+	"á", "a", "à", "a", "â", "a", "ä", "a", "ã", "a", "å", "a",
+	"é", "e", "è", "e", "ê", "e", "ë", "e",
+	"í", "i", "ì", "i", "î", "i", "ï", "i",
+	"ó", "o", "ò", "o", "ô", "o", "ö", "o", "õ", "o",
+	"ú", "u", "ù", "u", "û", "u", "ü", "u",
+	"ñ", "n", "ç", "c", "ý", "y", "ÿ", "y",
+)
+
+// slugify turns a project name into a URL-safe slug matching web/src/pages/projects.tsx.
+func slugify(s string) string {
+	s = diacritics.Replace(strings.ToLower(s))
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		if r >= 0x0300 && r <= 0x036f {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return strings.Trim(slugPattern.ReplaceAllString(b.String(), "-"), "-")
 }
 
 // Checkout is the repository and local path of the checkout of a project.

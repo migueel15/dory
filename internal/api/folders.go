@@ -1,8 +1,6 @@
 package api
 
 import (
-	"context"
-	"github.com/migueel15/dory/internal/apperr"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/migueel15/dory/internal/app"
+	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/workspace"
 )
 
@@ -21,13 +21,7 @@ type Folder struct {
 }
 
 // Checkout is what Dory detects in a folder to create a project from it.
-type Checkout struct {
-	Path          string `json:"path"`
-	Name          string `json:"name"`
-	Git           bool   `json:"git"`
-	Remote        string `json:"remote"`
-	DefaultBranch string `json:"default_branch"`
-}
+type Checkout = workspace.Checkout
 
 // mountFolders lets the interface browse the folders of any node to pick
 // a project, and record where that node keeps a repository.
@@ -63,7 +57,22 @@ func (s *Server) mountFolders(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, map[string]any{"path": dir, "parent": parent, "home": home, "folders": folders})
 	}))
 	mux.HandleFunc("GET /api/nodes/{node}/checkout", here(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, inspect(r.Context(), filepath.Clean(r.URL.Query().Get("path"))))
+		writeJSON(w, http.StatusOK, workspace.Inspect(r.Context(), filepath.Clean(r.URL.Query().Get("path"))))
+	}))
+	mux.HandleFunc("POST /api/nodes/{node}/projects/register", here(func(w http.ResponseWriter, r *http.Request) {
+		var body app.RegisterInput
+		if !decode(w, r, &body) {
+			return
+		}
+		res, err := s.Projects.Register(r.Context(), body)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		if res.Environment == "" {
+			res.Environment = s.Node.ID
+		}
+		writeJSON(w, http.StatusOK, res)
 	}))
 	mux.HandleFunc("PUT /api/nodes/{node}/repositories/{id}/path", here(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -86,35 +95,6 @@ func (s *Server) mountFolders(mux *http.ServeMux) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-}
-
-// inspect reads the name, remote and default branch of a checkout.
-func inspect(ctx context.Context, dir string) Checkout {
-	c := Checkout{Path: dir, Name: filepath.Base(dir)}
-	git := func(args ...string) string {
-		out, err := workspace.Output(ctx, dir, args...)
-		if err != nil {
-			return ""
-		}
-		return out
-	}
-	if git("rev-parse", "--is-inside-work-tree") != "true" {
-		return c
-	}
-	c.Git = true
-	if top := git("rev-parse", "--show-toplevel"); top != "" {
-		c.Path, c.Name = top, filepath.Base(top)
-	}
-	c.Remote = git("remote", "get-url", "origin")
-	if ref := git("symbolic-ref", "--short", "refs/remotes/origin/HEAD"); ref != "" {
-		c.DefaultBranch = strings.TrimPrefix(ref, "origin/")
-	} else {
-		c.DefaultBranch = git("branch", "--show-current")
-	}
-	if name, ok := strings.CutSuffix(filepath.Base(strings.TrimSuffix(c.Remote, "/")), ".git"); ok || name != "" && c.Remote != "" {
-		c.Name = name
-	}
-	return c
 }
 
 // onNode runs h here when the path names this node, or forwards it to the

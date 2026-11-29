@@ -21,6 +21,8 @@ Ajustes de limpieza del nodo, en las tablas `[tasks]` y `[threads]`. También se
 
 En **Ajustes → Tareas e hilos**, «Cerrar los servicios de los hilos al reiniciar Dory» está desactivado por defecto. Si se activa, el nodo termina los procesos marcados de sus hilos al recibir la señal de parada. Al archivar un hilo también se detienen sus procesos marcados. El seguimiento de servicios usa `/proc` en Linux; en los demás sistemas no se muestran servicios. En systemd se necesita un gestor de usuario disponible para iniciar el proveedor en un scope separado.
 
+En **Ajustes → Proyectos**, **Carpeta de proyectos** (`projects.root`) define la carpeta base por nodo donde se clonan proyectos nuevos cuando no se indica una ruta explícita (por ejemplo, desde `create_project` en el MCP). Su valor por defecto es `~/repos` y admite `~` respecto al home del nodo destino.
+
 ### Arneses ACP propios
 Cada `[[acp]]` de `config.toml` declara un arnés que hable ACP (Agent Client Protocol) por stdio, sin tocar código. Aparece como proveedor si su `command` existe en el equipo.
 
