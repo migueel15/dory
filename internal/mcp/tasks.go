@@ -2,12 +2,25 @@ package mcp
 
 import (
 	"context"
+	"net/http"
+	"net/url"
 
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/workspace"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+type createProjectInput struct {
+	RemoteURL     string `json:"remote_url,omitempty" jsonschema:"Git remote to clone or register; required unless path is already a checkout with origin"`
+	Path          string `json:"path,omitempty" jsonschema:"Folder on the target node; defaults to <projects folder>/<repository name>"`
+	Environment   string `json:"environment,omitempty" jsonschema:"Node id or name (list_environments); defaults to this thread's node, or this node outside a thread"`
+	Name          string `json:"name,omitempty" jsonschema:"Project name; defaults to the repository name"`
+	Slug          string `json:"slug,omitempty" jsonschema:"Project slug; defaults to slugify(name)"`
+	Description   string `json:"description,omitempty"`
+	DefaultBranch string `json:"default_branch,omitempty" jsonschema:"Default branch; defaults to the checkout's branch, or main"`
+}
 
 type sessionInput struct {
 	Project   string `json:"project,omitempty" jsonschema:"Project id or slug"`
@@ -63,6 +76,49 @@ func addTaskTools(srv *sdk.Server, s *Deps) {
 	})
 	add(srv, "list_projects", "List projects with id, slug and name.", func(ctx context.Context, _ struct{}) (any, error) {
 		return s.Projects.List(ctx)
+	})
+	add(srv, "create_project", "Register an existing git checkout or clone a remote repository into a project on this node or another connected node.", func(ctx context.Context, in createProjectInput) (any, error) {
+		var node string
+		if id := caller(ctx); id != "" && s.Store != nil {
+			if th, err := s.Store.Threads().Get(ctx, id); err == nil {
+				node = th.NodeID
+			}
+		}
+		if in.Environment != "" {
+			node = in.Environment
+		}
+		node, err := findEnvironment(ctx, s, node)
+		if err != nil {
+			return nil, err
+		}
+		req := app.RegisterInput{
+			RemoteURL:     in.RemoteURL,
+			Path:          in.Path,
+			Name:          in.Name,
+			Slug:          in.Slug,
+			Description:   in.Description,
+			DefaultBranch: in.DefaultBranch,
+		}
+		if node == s.Node.ID {
+			res, err := s.Projects.Register(ctx, req)
+			if err != nil {
+				return nil, err
+			}
+			if res.Environment == "" {
+				res.Environment = node
+			}
+			return res, nil
+		}
+		cloneCtx, cancel := context.WithTimeout(ctx, workspace.CloneTimeout)
+		defer cancel()
+		var res app.RegisterResult
+		if err := s.PeerClient.Call(cloneCtx, node, http.MethodPost, "/api/nodes/"+url.PathEscape(node)+"/projects/register", req, &res); err != nil {
+			return nil, err
+		}
+		if res.Environment == "" {
+			res.Environment = node
+		}
+		return res, nil
 	})
 	add(srv, "list_tasks", "Index of tasks (internal and GitHub issues): id, source, title, column, reason, PR summary and blockers. Filter by project_id, source, scope or open.", func(ctx context.Context, in taskListInput) (any, error) {
 		if in.IssueNumber != 0 {

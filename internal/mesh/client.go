@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
@@ -48,7 +49,15 @@ func (c *Client) Call(ctx context.Context, node, method, path string, in, out an
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := peer.client().Do(req)
+	httpClient := peer.client()
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) > httpClient.Timeout {
+		httpClient.Timeout = 0
+		tr := peer.transport.Clone()
+		tr.ResponseHeaderTimeout = 0
+		defer tr.CloseIdleConnections()
+		httpClient.Transport = tr
+	}
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return unreachable(err)
 	}

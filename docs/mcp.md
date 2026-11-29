@@ -32,6 +32,7 @@ La comprobación de transporte con perfiles limpios y un MCP local de prueba alc
 |---|---|
 | `session_start` | Índice para clientes sin ficha de hilo: proyectos, títulos de memorias globales y, si encuentra el proyecto (por id, slug, remoto o ruta), sus repositorios, tareas abiertas resumidas y títulos de memorias |
 | `list_projects` | Proyectos |
+| `create_project` | Registra un checkout existente o clona un remoto en este nodo u otro conectado (`environment`, `path`, `name`, `slug`, `description`, `default_branch`); sin `path`, clona en la carpeta de proyectos del nodo (`projects.root`, por defecto `~/repos`) |
 | `list_tasks` | Índice de tareas con id, título, columna, rama, issue, PR y bloqueos; filtra por proyecto, issue o abiertas |
 | `get_task` | Una tarea con descripción, columna, rama, estado de la PR, hilos, plan vigente y dependencias |
 | `save_task` | Crea una tarea o cambia su título, descripción, issue, PR o `stage` (`inbox`, `ready`, `done`, `cancelled`); `depends_on` añade dependencias. `done` solo se acepta sin PR o con la PR fusionada; con una PR sin fusionar devuelve error. `list_tasks` con `open` excluye las tareas hechas |
