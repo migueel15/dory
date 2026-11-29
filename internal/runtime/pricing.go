@@ -43,6 +43,18 @@ var prices = map[string]Price{
 	"gpt-5.6-luna":  {0.20, 1.20, 0.25, 0.02},
 	"gpt-5.5":       {5, 30, 0, 0.50},
 	"gpt-5.4":       {2.5, 15, 0, 0.25},
+
+	"gemini-4-carbon":       {4, 20, 0, 0.20},
+	"gemini-4-argon":        {4, 20, 0, 0.20},
+	"gemini-4-neon":         {3, 15, 0, 0.15},
+	"gemini-4-hydrogen":     {1.50, 7.50, 0, 0.075},
+	"gemini-3.8-flash":      {0.75, 3.75, 0, 0.075},
+	"gemini-3.6-flash":      {0.75, 3.75, 0, 0.075},
+	"gemini-3.5-flash-lite": {0.30, 2.50, 0, 0.03},
+	"gemini-3.1-pro":        {2, 12, 0, 0.20},
+	"gemini-2.5-pro":        {1.25, 10, 0, 0.125},
+	"gemini-2.5-flash-lite": {0.10, 0.40, 0, 0.01},
+	"gemini-2.5-flash":      {0.30, 2.50, 0, 0.03},
 }
 
 // cacheWrite1h is the price of a cache write kept for an hour: twice the
