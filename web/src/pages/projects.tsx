@@ -1,36 +1,75 @@
-import { ArrowUp,Desktop,FolderSimple,GitBranch,GithubLogo,HardDrive,House,Plus } from "@phosphor-icons/react";
+import { ArrowUp,Desktop,FolderSimple,GitBranch,HardDrive,House,Plus } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link,useParams } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { repoName,type Project } from "../api/client";
 import { useMesh,useNode,useProjects,useRepositories,useRepositoryLocations } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
-import { useAddProject,useArchiveProject,useCheckout,useCreateRepository,useFolders,useProject,useProjectRepositories,useRepositoryPaths,useSaveProject,useSetRepositoryPath } from "../api/queries/projects";
-import { askConfirm } from "../components/confirm";
-import { Arrow,Button,Card,ErrorText,Input,Label,Modal,PageHeader,pill } from "../components/ui";
+import { useAddProject,useCheckout,useFolders,useSaveProject } from "../api/queries/projects";
+import { ProjectIcon } from "../components/project-icon";
+import { Button,ErrorText,Input,Label,Modal,PageHeader } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
 import { useDictationInProgress } from "../features/composer/local-dictation";
 import { setProject } from "../project";
 
 const slugify = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
+const row = "flex w-full min-h-11 sm:min-h-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised";
+
+// useAllEnvironments lists this node, as "local", and its peers.
+export function useAllEnvironments() {
+  const node = useNode();
+  const mesh = useMesh();
+  return [
+    ...(node.data ? [{ id: "local", node: node.data.node.id, name: node.data.node.name, online: true }] : []),
+    ...(mesh.data?.peers ?? []).filter((p) => !p.revoked).map((p) => ({ id: p.id, node: p.id, name: p.name, online: p.connected })),
+  ];
+}
+
+// FolderPicker browses the folders of an environment until one is chosen.
+export function FolderPicker({ env, dir, onDir, onBack, onPick }: { env: { id: string; name: string }; dir: string; onDir: (dir: string) => void; onBack: () => void; onPick: (path: string) => void }) {
+  const [hidden, setHidden] = useState(false);
+  const folders = useFolders(env.id, dir, hidden);
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-1 text-sm">
+        <button type="button" className="rounded px-1.5 py-1 hover:bg-slate-100 dark:hover:bg-raised" onClick={onBack}>{env.name}</button>
+        <span className="text-slate-400">/</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-slate-600 dark:text-muted" title={folders.data?.path}>{folders.data?.path}</span>
+        <button type="button" title="Inicio" className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-raised" onClick={() => onDir(folders.data?.home ?? "")}><House className="size-4" /></button>
+        <button type="button" title="Subir" disabled={!folders.data?.parent} className="rounded p-1.5 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-raised" onClick={() => onDir(folders.data!.parent)}><ArrowUp className="size-4" /></button>
+      </div>
+      <ErrorText error={folders.error} />
+      <div className="max-h-[50vh] overflow-y-auto rounded-md border border-slate-200 p-1 dark:border-border">
+        {(folders.data?.folders ?? []).map((f) => (
+          <div key={f.path} className="flex items-center gap-1">
+            <button type="button" onClick={() => onDir(f.path)} className={`${row} flex-1`}>
+              {f.git ? <GitBranch className="size-4 text-emerald-600" /> : <FolderSimple className="size-4 text-slate-400" />}
+              <span className="truncate">{f.name}</span>
+            </button>
+            {f.git && <Button variant="ghost" className="!py-0.5 text-xs" onClick={() => onPick(f.path)}>Elegir</Button>}
+          </div>
+        ))}
+        {folders.isSuccess && folders.data.folders.length === 0 && <p className="p-2 text-sm text-slate-500">Carpeta vacía.</p>}
+      </div>
+      <div className="flex items-center gap-2">
+        <label className="flex items-center gap-1.5 text-xs text-slate-500"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />Mostrar ocultas</label>
+        <Button variant="ghost" className="ml-auto" disabled={!folders.data} onClick={() => onPick(folders.data!.path)}>Usar esta carpeta</Button>
+      </div>
+    </div>
+  );
+}
+
 // NewProject creates a project from a folder: first the environment, then the
 // folder on that machine; name, remote, branch and path are detected.
 function NewProject({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const dictating = useDictationInProgress();
-  const node = useNode();
-  const mesh = useMesh();
   const repos = useRepositories();
   const [env, setEnv] = useState<{ id: string; name: string }>();
   const [dir, setDir] = useState("");
-  const [hidden, setHidden] = useState(false);
   const [picked, setPicked] = useState<string>();
-  const envs = [
-    ...(node.data ? [{ id: "local", name: node.data.node.name, online: true }] : []),
-    ...(mesh.data?.peers ?? []).filter((p) => !p.revoked).map((p) => ({ id: p.id, name: p.name, online: p.connected })),
-  ];
-  const folders = useFolders(env?.id, dir, hidden, { enabled: !!env && !picked });
+  const envs = useAllEnvironments();
   const found = useCheckout(env?.id, picked, { enabled: !!env && !!picked });
   const [form, setForm] = useState<{ name: string; slug: string; description: string; remote: string; branch: string }>();
   const c = found.data;
@@ -39,7 +78,6 @@ function NewProject({ onClose }: { onClose: () => void }) {
   const save = useAddProject(() => ({ name: form!.name.trim(), slug: form!.slug || slugify(form!.name), description: form!.description, remote: form!.remote.trim(), branch: form!.branch, node: env?.id ?? "", path: c?.path ?? "" }), {
     onSuccess: (id) => { qc.invalidateQueries({ queryKey: qk.projects() }); qc.invalidateQueries({ queryKey: qk.repositories() }); qc.invalidateQueries({ queryKey: qk.repositoryLocations() }); setProject(id); onClose(); },
   });
-  const row = "flex w-full min-h-11 sm:min-h-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised";
   return (
     <Modal title="Nuevo proyecto" onClose={onClose} wide>
       {!env ? (
@@ -52,32 +90,7 @@ function NewProject({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       ) : !picked ? (
-        <div className="space-y-2">
-          <div className="flex items-center gap-1 text-sm">
-            <button type="button" className="rounded px-1.5 py-1 hover:bg-slate-100 dark:hover:bg-raised" onClick={() => setEnv(undefined)}>{env.name}</button>
-            <span className="text-slate-400">/</span>
-            <span className="min-w-0 flex-1 truncate font-mono text-xs text-slate-600 dark:text-muted" title={folders.data?.path}>{folders.data?.path}</span>
-            <button type="button" title="Inicio" className="rounded p-1.5 hover:bg-slate-100 dark:hover:bg-raised" onClick={() => setDir(folders.data?.home ?? "")}><House className="size-4" /></button>
-            <button type="button" title="Subir" disabled={!folders.data?.parent} className="rounded p-1.5 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-raised" onClick={() => setDir(folders.data!.parent)}><ArrowUp className="size-4" /></button>
-          </div>
-          <ErrorText error={folders.error} />
-          <div className="max-h-[50vh] overflow-y-auto rounded-md border border-slate-200 p-1 dark:border-border">
-            {(folders.data?.folders ?? []).map((f) => (
-              <div key={f.path} className="flex items-center gap-1">
-                <button type="button" onClick={() => setDir(f.path)} className={`${row} flex-1`}>
-                  {f.git ? <GitBranch className="size-4 text-emerald-600" /> : <FolderSimple className="size-4 text-slate-400" />}
-                  <span className="truncate">{f.name}</span>
-                </button>
-                {f.git && <Button variant="ghost" className="!py-0.5 text-xs" onClick={() => setPicked(f.path)}>Elegir</Button>}
-              </div>
-            ))}
-            {folders.isSuccess && folders.data.folders.length === 0 && <p className="p-2 text-sm text-slate-500">Carpeta vacía.</p>}
-          </div>
-          <div className="flex items-center gap-2">
-            <label className="flex items-center gap-1.5 text-xs text-slate-500"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />Mostrar ocultas</label>
-            <Button variant="ghost" className="ml-auto" disabled={!folders.data} onClick={() => setPicked(folders.data!.path)}>Usar esta carpeta</Button>
-          </div>
-        </div>
+        <FolderPicker env={env} onBack={() => setEnv(undefined)} dir={dir} onDir={setDir} onPick={setPicked} />
       ) : (
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (!dictating && form?.name.trim()) save.mutate(); }}>
           <p className="flex items-center gap-2 font-mono text-xs text-slate-500"><HardDrive className="size-4" />{env.name}: {c?.path ?? picked}
@@ -126,7 +139,7 @@ export function Projects() {
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {(projects.data ?? []).map((p) => (
           <Link key={p.id} to="/projects/$id" params={{ id: p.id }} className="rounded-lg border border-slate-200 bg-white p-3 hover:border-slate-400 dark:border-border dark:bg-surface">
-            <p className="flex items-center gap-2 font-medium"><FolderSimple className="size-4" />{p.name}</p>
+            <p className="flex items-center gap-2 font-medium"><ProjectIcon project={p} />{p.name}</p>
             {p.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500 dark:text-muted">{p.description}</p>}
             <p className="mt-2 font-mono text-xs text-slate-500">{(repos.data ?? []).filter((r) => r.project_id === p.id).map((r) => repoName(r.remote_url)).join(", ") || "sin repositorio"}</p>
             {(() => { const names = [...new Set((repos.data ?? []).filter((r) => r.project_id === p.id).flatMap((r) => envs(r.id).map((e) => e.name)))]; return names.length > 0 && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><Desktop className="size-3.5" />{names.join(", ")}</p>; })()}
@@ -139,7 +152,7 @@ export function Projects() {
   );
 }
 
-function ProjectForm({ project, onClose }: { project?: Project; onClose: () => void }) {
+export function ProjectForm({ project, onClose }: { project?: Project; onClose: () => void }) {
   const qc = useQueryClient();
   const dictating = useDictationInProgress();
   const [name, setName] = useState(project?.name ?? "");
@@ -164,70 +177,5 @@ function ProjectForm({ project, onClose }: { project?: Project; onClose: () => v
         <Button disabled={dictating || !name.trim() || save.isPending}>Guardar</Button>
       </form>
     </Modal>
-  );
-}
-
-// ProjectDetail shows a project with its repositories and where this node
-// keeps each one (requirement 4.9: the path is local to each machine).
-export function ProjectDetail() {
-  const { id } = useParams({ strict: false }) as { id: string };
-  const qc = useQueryClient();
-  const project = useProject(id);
-  const repos = useProjectRepositories(id);
-  const paths = useRepositoryPaths();
-  const envs = useEnvironments();
-  const [editing, setEditing] = useState(false);
-  const [remote, setRemote] = useState("");
-  const add = useCreateRepository(id, remote.trim(), {
-    onSuccess: () => { setRemote(""); qc.invalidateQueries({ queryKey: qk.repositories() }); }
-  });
-  const archive = useArchiveProject(id, {
-    onSuccess: () => { qc.invalidateQueries({ queryKey: qk.projects() }); history.back(); }
-  });
-  const p = project.data;
-  return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <Link to="/projects" className={pill}><Arrow back /> Proyectos</Link>
-      <ErrorText error={project.error} />
-      {p && <>
-        <PageHeader title={p.name} subtitle={p.description}>
-          <Button variant="ghost" onClick={() => setEditing(true)}>Editar</Button>
-          <Button variant="ghost" onClick={() => { setProject(p.id); }}>Seleccionar</Button>
-        </PageHeader>
-        <Card>
-          <h2 className="mb-2 font-semibold">Repositorios</h2>
-          {(repos.data ?? []).map((r) => <RepoRow key={r.id} id={r.id} remote={r.remote_url} branch={r.default_branch} path={paths.data?.[r.id] ?? ""} envs={envs(r.id)} />)}
-          <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (remote.trim()) add.mutate(); }}>
-            <Input value={remote} onChange={(e) => setRemote(e.target.value)} placeholder="Añadir remoto: git@github.com:usuario/repo.git" />
-            <Button disabled={!remote.trim() || add.isPending}>Añadir</Button>
-          </form>
-          <ErrorText error={add.error} />
-        </Card>
-        <div className="flex gap-2">
-          <Link to="/tasks" className={pill} onClick={() => setProject(p.id)}>Ver tareas</Link>
-          <Link to="/memories" className={pill} onClick={() => setProject(p.id)}>Ver memorias</Link>
-          <Button variant="ghost" className="ml-auto" onClick={() => askConfirm("¿Archivar el proyecto?", "Archivar").then((ok) => ok && archive.mutate())}>Archivar</Button>
-        </div>
-        {editing && <ProjectForm project={p} onClose={() => setEditing(false)} />}
-      </>}
-    </div>
-  );
-}
-
-function RepoRow({ id, remote, branch, path, envs }: { id: string; remote: string; branch: string; path: string; envs: { node: string; name: string; path: string }[] }) {
-  const qc = useQueryClient();
-  const [value, setValue] = useState(path);
-  const save = useSetRepositoryPath(id, value.trim(), { onSuccess: () => { qc.invalidateQueries({ queryKey: qk.repositoryPaths() }); qc.invalidateQueries({ queryKey: qk.repositoryLocations() }); } });
-  return (
-    <div className="space-y-1 border-t border-slate-200 py-2 first:border-t-0 dark:border-border">
-      <p className="flex items-center gap-2 text-sm"><GithubLogo className="size-4" /><span className="font-mono">{repoName(remote)}</span><span className="text-xs text-slate-500">· {branch}</span></p>
-      {envs.map((e) => <p key={e.node} className="flex items-center gap-2 text-xs text-slate-500"><Desktop className="size-3.5 shrink-0" />{e.name}<span className="truncate font-mono">{e.path}</span></p>)}
-      <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-        <HardDrive className="size-4 shrink-0 text-slate-400" />
-        <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Ruta local en este nodo (sin ella no se pueden lanzar hilos aquí)" className="font-mono !text-xs" />
-        {value !== path && <Button disabled={save.isPending}>Guardar</Button>}
-      </form>
-      <ErrorText error={save.error} />
-    </div>
   );
 }

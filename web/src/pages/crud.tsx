@@ -11,6 +11,7 @@ import { askConfirm } from "../components/confirm";
 import { EnvIconPicker } from "../components/env-icon";
 import { useMeshUpdates } from "../components/mesh-update";
 import { Md } from "../components/markdown";
+import { ProjectIcon } from "../components/project-icon";
 import { Badge,Button,Card,ErrorText,Input,Label,Modal,PageHeader,Select,StatusPill,csv } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
 import { useDictationInProgress } from "../features/composer/local-dictation";
@@ -84,7 +85,7 @@ function MemoryForm({ memory, onClose }: { memory?: Memory; onClose: () => void 
         <div className="grid gap-2 sm:grid-cols-3">
           <Label text="Tipo"><Select value={m.kind ?? "context"} onChange={(v) => setM({ ...m, kind: v as Memory["kind"] })} options={Object.entries(KINDS).map(([value, label]) => ({ value, label }))} /></Label>
           <Label text="Ámbito"><Select value={m.scope ?? "global"} onChange={(v) => setM({ ...m, scope: v as Memory["scope"] })} options={[{ value: "global", label: "Global" }, { value: "project", label: "Proyecto" }]} /></Label>
-          {m.scope === "project" && <Label text="Proyecto"><Select value={m.scope_id ?? ""} onChange={(v) => setM({ ...m, scope_id: v })} options={(projects.data ?? []).map((p) => ({ value: p.id, label: p.name }))} /></Label>}
+          {m.scope === "project" && <Label text="Proyecto"><Select value={m.scope_id ?? ""} onChange={(v) => setM({ ...m, scope_id: v })} options={(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} /> }))} /></Label>}
         </div>
         <Label text="Labels (separadas por comas)"><Input value={labels} onChange={(e) => setLabels(e.target.value)} /></Label>
         <ErrorText error={save.error ?? archive.error} />

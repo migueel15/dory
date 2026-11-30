@@ -1,8 +1,9 @@
+import { ProjectIcon } from "../components/project-icon";
 import { Check,FunnelSimple,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type PointerEvent as ReactPointerEvent,type TouchEvent as ReactTouchEvent } from "react";
-import { repoName,type Thread } from "../api/client";
-import { useMesh,useNode,useRepositories } from "../api/queries/hooks";
+import { repoName,type Project,type Thread } from "../api/client";
+import { useMesh,useNode,useProjects,useRepositories } from "../api/queries/hooks";
 import { useExternalSessions,useThreadList } from "../api/queries/threads";
 import { EnvIcon } from "../components/env-icon";
 import { useCommand } from "../components/shortcuts";
@@ -114,7 +115,9 @@ export function Threads() {
   const drafts = useThreadDrafts();
   const newThreadDraft = useNewThreadDraft();
   const showNewThreadDraft = !!newThreadDraft && !isNewThreadRoute;
-  // Each thread shows the repositories of its project as owner/repo.
+  // Each thread shows the name of its project; the search also finds it by repository.
+  const projects = useProjects({ staleTime: 60_000 });
+  const projectOf = (id: string | null) => projects.data?.find((p) => p.id === id);
   const repos = useRepositories({ staleTime: 60_000 });
   const repoOf = (projectID: string | null) => (repos.data ?? []).filter((r) => projectID && r.project_id === projectID && !r.archived_at).map((r) => repoName(r.remote_url)).join(", ");
   const shown = useMemo(() => {
@@ -123,7 +126,7 @@ export function Threads() {
       // Subagents live in their parent's details, not in the list.
       .filter((t) => !t.parent_id)
       .filter((t) => !project || t.project_id === project)
-      .filter((t) => !q || t.title.toLowerCase().includes(q) || repoOf(t.project_id).toLowerCase().includes(q))
+      .filter((t) => !q || t.title.toLowerCase().includes(q) || projectOf(t.project_id)?.name.toLowerCase().includes(q) || repoOf(t.project_id).toLowerCase().includes(q))
       .filter((t) => {
         switch (filter) {
           case "archived": return !!t.archived_at;
@@ -142,7 +145,7 @@ export function Threads() {
         }
         return (b.pinned_at ? 1 : 0) - (a.pinned_at ? 1 : 0) || (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at);
       });
-  }, [threads.data, repos.data, filter, query, project, drafts, threadId]);
+  }, [threads.data, projects.data, repos.data, filter, query, project, drafts, threadId]);
   const mobileTranslate = swipeProgress !== null ? `${(swipeProgress - 1) * 100}%` : mobileOpen ? "0%" : "-100%";
   return (
     <div ref={containerRef} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { touchRef.current = null; setSwipeProgress(null); }}
@@ -207,10 +210,10 @@ export function Threads() {
           {filter === "external" && external.isPending && <p className="p-3 text-sm text-slate-500">Leyendo las conversaciones…</p>}
           {filter !== "external" && <ul className="space-y-0.5">
             {showNewThreadDraft && newThreadDraft && (
-              <NewThreadDraftRow draft={newThreadDraft} sub={repoOf(newThreadDraft.project || null)} env={envOf(newThreadDraft.node === "local" ? (local ?? "") : newThreadDraft.node)} />
+              <NewThreadDraftRow draft={newThreadDraft} project={projectOf(newThreadDraft.project || null)} env={envOf(newThreadDraft.node === "local" ? (local ?? "") : newThreadDraft.node)} />
             )}
             {shown.map((t) => (
-              <ThreadRow key={t.id} t={t} sub={repoOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} hasDraft={t.id !== threadId && drafts.has(t.id)} />
+              <ThreadRow key={t.id} t={t} project={projectOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} hasDraft={t.id !== threadId && drafts.has(t.id)} />
             ))}
           </ul>}
           {filter !== "external" && threads.isSuccess && shown.length === 0 && !showNewThreadDraft && <p className="p-3 text-sm text-slate-500 dark:text-muted">No hay hilos aquí.</p>}
@@ -247,7 +250,7 @@ export function ThreadsHome() {
 }
 
 // NewThreadDraftRow shows an unsent new-thread draft above the thread list.
-function NewThreadDraftRow({ draft, sub, env }: { draft: NewThreadDraft; sub: string; env: { name: string; icon?: string; os?: string } }) {
+function NewThreadDraftRow({ draft, project, env }: { draft: NewThreadDraft; project?: Project; env: { name: string; icon?: string; os?: string } }) {
   const firstLine = draft.text.trim().split("\n")[0] || (draft.files.length > 1 ? `${draft.files.length} adjuntos` : draft.files[0]?.name || "Nuevo hilo");
   const branchLabel = draft.mode === "existing" ? (draft.existing ? draft.existing.split("/").pop() : "Worktree") : draft.base;
   const icons = <>
@@ -258,8 +261,9 @@ function NewThreadDraftRow({ draft, sub, env }: { draft: NewThreadDraft; sub: st
     <li className="relative">
       <Link to="/threads" activeOptions={{ exact: true }}
         className="group flex min-w-0 flex-col gap-0.5 rounded-lg bg-amber-100/90 px-3 py-2.5 transition-colors hover:bg-amber-200/80 dark:bg-amber-500/20 dark:hover:bg-amber-500/30">
-        <span className="flex h-4 min-w-0 items-center gap-2 pr-6 text-[0.6875rem] text-amber-900/75 dark:text-amber-200/80">
-          <span className="min-w-0 flex-1 truncate">{sub || "Sin proyecto"}</span>
+        <span className="flex h-5 min-w-0 items-center gap-2 pr-6 text-[0.6875rem] text-amber-900/75 dark:text-amber-200/80">
+          <ProjectIcon project={project} className="-mr-1 size-[1.125rem]" />
+          <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">{project?.name ?? "Sin proyecto"}</span>
           <span className="shrink-0 font-medium text-amber-800 dark:text-amber-300">Borrador</span>
         </span>
         <span className="flex min-w-0 items-center gap-2">
@@ -280,7 +284,7 @@ function NewThreadDraftRow({ draft, sub, env }: { draft: NewThreadDraft; sub: st
 }
 
 // ThreadRow is one thread of the side list; right click opens its actions.
-function ThreadRow({ t, sub, refs, env, listVisible, hasDraft }: { t: Thread; sub: string; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean; hasDraft: boolean }) {
+function ThreadRow({ t, project, refs, env, listVisible, hasDraft }: { t: Thread; project?: Project; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean; hasDraft: boolean }) {
   const menu = useThreadMenu(t);
   const offline = t.state_stale;
   const unread = t.unread;
@@ -290,9 +294,10 @@ function ThreadRow({ t, sub, refs, env, listVisible, hasDraft }: { t: Thread; su
     <ProviderIcon driver={t.provider} model={t.model} compact />
   </>;
   const body = <>
-        {/* Repository, then the state: a pending action replaces the time. */}
-        <span className={`flex h-4 min-w-0 items-center gap-2 text-[0.6875rem] ${hasDraft ? "pr-6 text-amber-900/75 dark:text-amber-200/80" : "text-slate-500 dark:text-muted"}`}>
-          <span className="min-w-0 flex-1 truncate">{sub || "Sin proyecto"}</span>
+        {/* Project, then the state: a pending action replaces the time. */}
+        <span className={`flex h-5 min-w-0 items-center gap-2 text-[0.6875rem] ${hasDraft ? "pr-6 text-amber-900/75 dark:text-amber-200/80" : "text-slate-500 dark:text-muted"}`}>
+          <ProjectIcon project={project} className="-mr-1 size-[1.125rem]" />
+          <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">{project?.name ?? "Sin proyecto"}</span>
           {hasDraft && <span className="shrink-0 font-medium text-amber-800 dark:text-amber-300">Borrador</span>}
           {t.pinned_at && <PushPin weight="fill" className={`size-3 shrink-0 ${hasDraft ? "text-amber-700/70 dark:text-amber-300/70" : "text-slate-400"}`} aria-label="Fijado" />}
           <RowState t={t} unread={unread} offline={offline} />

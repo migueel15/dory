@@ -1,4 +1,5 @@
-import { Copy,Database,Folder,GitBranch,GitDiff,GitPullRequest,Globe,Info } from "@phosphor-icons/react";
+import { ProjectIcon } from "../../components/project-icon";
+import { Copy,Database,GitBranch,GitDiff,GitPullRequest,Globe,Info } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect,useRef,useState } from "react";
@@ -86,7 +87,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   useEffect(() => () => clearTimeout(wait.current), []);
   const node = useNode({ staleTime: 60_000 });
   const projects = useProjects();
-  const projectName = t.project_id ? projects.data?.find((p) => p.id === t.project_id)?.name : undefined;
+  const project = t.project_id ? projects.data?.find((p) => p.id === t.project_id) : undefined;
   // The pull request is the task's: a thread does not keep its own.
   const card = useCard(t.task_id, { enabled: shown && !!t.task_id, staleTime: 30_000 });
   const pr = card.data?.repo && card.data.pr_number ? { repo: card.data.repo, number: card.data.pr_number, title: card.data.pull?.title, state: card.data.pr_state } : undefined;
@@ -113,7 +114,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
               {t.worktree && <button type="button" onClick={() => copyText(t.worktree)} title={`Copiar la carpeta: ${t.worktree}`} aria-label="Copiar la carpeta"
                 className="grid size-6 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"><Copy weight="regular" className="size-3.5" /></button>}
             </div>
-            {projectName && <div className={row}><Folder weight="regular" className="size-4 shrink-0 text-slate-500" /><span className="min-w-0 flex-1 truncate">{projectName}</span></div>}
+            {project && <div className={row}><ProjectIcon project={project} /><span className="min-w-0 flex-1 truncate">{project.name}</span></div>}
           </div>
           <div>
             <div className={row}><GitBranch weight="regular" className="size-4 shrink-0 text-slate-500" /><span className="min-w-0 flex-1 truncate font-medium">{t.branch || "Sin rama"}</span></div>

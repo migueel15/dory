@@ -1,14 +1,15 @@
-import { ArrowUpRight,CircleDashed,CircleNotch,GitBranch,GitMerge,GitPullRequest,GithubLogo } from "@phosphor-icons/react";
+import { CheckCircle,CircleDashed,CircleNotch,Clock,FileDashed,FileText,GitMerge,GitPullRequest,Prohibit,Warning,XCircle } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId,useLayoutEffect,useRef,useState } from "react";
 import { useThreadActivity } from "../../api/activity";
 import { type Card,type Pull,type Thread } from "../../api/client";
 import { useGithubAct } from "../../api/queries/github";
-import { useMesh,useNode } from "../../api/queries/hooks";
+import { useMesh,useNode,useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { EnvIcon } from "../../components/env-icon";
-import { useArm } from "../github/github-ui";
+import { ProjectIcon } from "../../components/project-icon";
+import { Tip,useArm } from "../github/github-ui";
 import { GAP,MORE_H,PAD,ago,lastActivity,status } from "./card-layout";
 import { slot } from "./card-status";
 
@@ -24,7 +25,7 @@ export function ColumnCards({ list, all, onExpand, card }: { list: Card[]; all: 
   const [mobileLimit, setMobileLimit] = useState(MOBILE_PAGE);
   // A column cannot show more than a screenful, so measuring the first cards is enough.
   const probed = list.slice(0, 40);
-  const key = probed.map((c) => `${c.id}:${c.title}:${c.column}:${c.threads.length}:${c.pr_number}:${c.branch}`).join("|");
+  const key = probed.map((c) => `${c.id}:${c.title}:${c.column}:${c.threads.length}:${c.pr_number}:${c.pulls?.length}:${c.has_plan}:${c.labels?.length}`).join("|");
   useLayoutEffect(() => {
     const z = zone.current, p = probe.current;
     const desktop = window.matchMedia("(min-width: 640px)");
@@ -107,15 +108,36 @@ export function Avatar({ login, state }: { login: string; state: "approved" | "p
   );
 }
 
-// RefLink goes to the issue or pull request inside Dory's GitHub view.
-export function RefLink({ repo, kind, number }: { repo?: string; kind: "issues" | "pulls"; number: number }) {
-  const Icon = kind === "pulls" ? GitPullRequest : CircleDashed;
-  const label = kind === "pulls" ? `Pull request #${number}` : `Issue #${number}`;
-  const cls = "inline-flex shrink-0 items-center gap-2 text-slate-600 no-underline dark:text-text-secondary";
+export const PILL = "inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 px-2 py-0.5 text-slate-700 dark:border-white/10 dark:text-text-secondary";
+
+// REF_STATE is how each state of an issue or pull request looks.
+const REF_STATE = {
+  issues: {
+    open: { label: "Abierta", Icon: CircleDashed, tone: "text-emerald-600 dark:text-emerald-400" },
+    closed: { label: "Cerrada", Icon: CheckCircle, tone: "text-purple-500" },
+    cancelled: { label: "Cancelada", Icon: Prohibit, tone: "text-slate-500 dark:text-muted" },
+  },
+  pulls: {
+    open: { label: "Abierta", Icon: GitPullRequest, tone: "text-emerald-600 dark:text-emerald-400" },
+    draft: { label: "Draft", Icon: GitPullRequest, tone: "text-slate-500 dark:text-muted" },
+    merged: { label: "Fusionada", Icon: GitMerge, tone: "text-purple-500" },
+    closed: { label: "Cerrada", Icon: GitPullRequest, tone: "text-red-600 dark:text-red-400" },
+    conflict: { label: "Con conflictos", Icon: Warning, tone: "text-red-600 dark:text-red-400" },
+    failing: { label: "CI fallido", Icon: XCircle, tone: "text-red-600 dark:text-red-400" },
+    running: { label: "CI en curso", Icon: Clock, tone: "text-amber-500" },
+  },
+};
+
+// RefPill goes to the issue or pull request inside Dory's GitHub view; its icon and color show the state, its tooltip names it.
+export function RefPill({ repo, kind, number, state, title }: { repo?: string; kind: "issues" | "pulls"; number: number; state?: string; title?: string }) {
+  const known = state ? (REF_STATE[kind] as Record<string, (typeof REF_STATE)["issues"]["open"]>)[state] : undefined;
+  const Icon = known?.Icon ?? (kind === "issues" ? CircleDashed : GitPullRequest);
+  const label = `${kind === "pulls" ? "Pull request" : "Issue"} #${number}${known ? ` · ${known.label}` : ""}`;
+  const tip = title ? `${title}\n${label}` : label;
   const m = repo?.match(/^([\w.-]+)\/([\w.-]+)$/);
-  const body = <><Icon aria-hidden="true" className="size-4 shrink-0" />#{number}</>;
-  if (!m) return <span className={cls} title={label}>{body}</span>;
-  return <Link to="/github/$owner/$repo/$kind/$number" params={{ owner: m[1], repo: m[2], kind, number: String(number) }} draggable={false} title={label} aria-label={label} className={`${cls} hover:text-slate-900 dark:hover:text-white`}>{body}</Link>;
+  const body = <><Icon aria-hidden="true" className={`size-3.5 shrink-0 ${known?.tone ?? ""}`} />#{number}</>;
+  if (!m) return <span className={PILL} title={tip}>{body}</span>;
+  return <Link to="/github/$owner/$repo/$kind/$number" params={{ owner: m[1], repo: m[2], kind, number: String(number) }} draggable={false} title={tip} aria-label={tip} className={`${PILL} no-underline hover:bg-slate-100 dark:hover:bg-white/5`}>{body}</Link>;
 }
 
 // Reviewers shows who reviewed the pull request and who still has to.
@@ -193,27 +215,58 @@ const NEEDS_YOU_REASON: Record<string, string> = {
   issue_open_pulls_merged: "Issue abierta con PRs mergeadas",
 };
 
+// pullState adds to an open or draft pull request what is wrong or pending in it.
+function pullState(state?: string, ci?: string, mergeable?: string) {
+  if (state !== "open" && state !== "draft") return state;
+  if (mergeable === "CONFLICTING") return "conflict";
+  if (ci === "FAILURE" || ci === "ERROR") return "failing";
+  if (state === "open" && (ci === "PENDING" || ci === "EXPECTED")) return "running";
+  return state;
+}
+
+// PlanPill says the task has a plan: grey while it is only written, green once accepted.
+function PlanPill({ accepted }: { accepted: boolean }) {
+  const Icon = accepted ? FileText : FileDashed;
+  const label = accepted ? "Plan aceptado" : "Plan sin aceptar";
+  return <span title={label} aria-label={label} className={accepted ? `${PILL} !border-emerald-500/40 bg-emerald-500/10 !text-emerald-700 dark:!text-emerald-400` : PILL}><Icon aria-hidden="true" className="size-3.5 shrink-0" />Plan</span>;
+}
+
+// TaskPills are the issue, pull requests and plan of a task, as the card and its detail show them.
+export function TaskPills({ c }: { c: Card }) {
+  const repo = c.pull?.repo ?? c.repo;
+  const issueNum = c.number ?? c.issue_number;
+  const pulls = c.pulls ?? [];
+  // Only the issue the task comes from carries its state.
+  const issueState = c.source !== "github" || issueNum !== c.number ? undefined : c.external_state === "closed" && c.state_reason?.toLowerCase() === "not_planned" ? "cancelled" : c.external_state;
+  // The card carries the full data of one pull request; the others only their summary.
+  const full = (number: number, from?: string) => (c.pull?.number === number && (!from || c.pull.repo === from) ? c.pull : undefined);
+  const number = c.pr_number ?? c.pull?.number;
+  return (
+    <>
+      {issueNum && <RefPill repo={repo} kind="issues" number={issueNum} state={issueState} title={c.source === "github" && issueNum === c.number ? c.title : undefined} />}
+      {pulls.length > 0 ? (
+        pulls.map((p) => <RefPill key={`${p.repo}#${p.number}`} repo={p.repo || repo} kind="pulls" number={p.number} state={pullState(p.state, p.ci, full(p.number, p.repo)?.mergeable)} title={p.title || full(p.number, p.repo)?.title} />)
+      ) : number ? (
+        <RefPill repo={repo} kind="pulls" number={number} state={pullState(c.pr_state ?? (c.pull?.draft ? "draft" : undefined), full(number)?.ci, full(number)?.mergeable)} title={full(number)?.title} />
+      ) : null}
+      {(c.has_plan || c.plan_accepted) && <PlanPill accepted={c.plan_accepted} />}
+    </>
+  );
+}
+
 // TaskCard has the height its content needs. Every row is separated by the same gap, and the footer divider uses the card's border color.
 export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () => void; onDrag: () => void; onMenu: (x: number, y: number) => void }) {
   const s = slot(c);
   const st = status(c);
-  const where = c.branch || c.repo;
+  const project = useProjects({ staleTime: 60_000 }).data?.find((p) => p.id === c.project_id);
   const working = c.blockers.length === 0 ? c.threads.filter((t) => t.status === "working").sort((a, b) => (b.last_activity_at ?? b.updated_at).localeCompare(a.last_activity_at ?? a.updated_at))[0] : undefined;
   const activity = useThreadActivity(working?.id);
   const merge = c.column === "ready_to_merge" && !!c.pull;
-  const repo = c.pull?.repo ?? c.repo;
-  const issueNum = c.number ?? c.issue_number;
-  const isGitHub = c.source === "github";
-  const repoMatch = repo?.match(/^([\w.-]+)\/([\w.-]+)$/);
-  const pulls = c.pulls ?? [];
-  const mergedCount = pulls.filter((p) => p.state === "merged").length;
+  const failed = c.threads.some((t) => t.status === "error") || c.pull?.ci === "FAILURE" || c.pull?.ci === "ERROR" || c.pull?.mergeable === "CONFLICTING";
   const reasonText = c.column === "needs_you" && c.reason ? NEEDS_YOU_REASON[c.reason] : undefined;
-  const ghTooltip = issueNum
-    ? `Sincronizada con la issue #${issueNum} de GitHub · Abrir vista de issue`
-    : "Sincronizada con una issue de GitHub";
   return (
     <div draggable onDragStart={onDrag} onClick={onOpen} onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
-      className={`flex shrink-0 cursor-grab flex-col overflow-hidden rounded-lg border border-slate-300 text-sm shadow-sm dark:border-white/10 dark:shadow-black/40 ${c.column === "needs_you" ? "bg-red-50 dark:bg-red-950/30" : "bg-white dark:bg-raised"}`}>
+      className={`flex shrink-0 cursor-grab flex-col overflow-hidden rounded-lg border bg-white text-sm shadow-sm dark:bg-raised dark:shadow-black/40 ${failed ? "border-red-400 dark:border-red-500/60" : "border-slate-300 dark:border-white/10"}`}>
       <div className="flex flex-col gap-2 p-2.5">
         <div className="flex items-start gap-2">
           <span className="mt-0.5 grid size-4 shrink-0 place-items-center" title={s.label} aria-label={s.label}>{s.icon}</span>
@@ -221,12 +274,9 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
             {c.title}
           </span>
         </div>
-        {where && <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-muted"><GitBranch aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{where}</span></p>}
-        {((c.labels && c.labels.length > 0) || c.plan_accepted || !c.adopted) && (
+        {c.labels && c.labels.length > 0 && (
           <div className="flex flex-wrap items-center gap-1 text-[11px]">
-            {!c.adopted && <span title="Se ve desde la caché de este nodo; se convierte en tarea de Dory al editarla, planificarla o lanzarla" className="rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-slate-500 dark:border-white/20 dark:text-muted">Sincronizada</span>}
-            {c.plan_accepted && <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">Plan listo</span>}
-            {(c.labels ?? []).slice(0, 3).map((lbl) => {
+            {c.labels.slice(0, 3).map((lbl) => {
               const hex = c.label_colors?.[lbl];
               return (
                 <span key={lbl} style={hex ? { borderColor: `#${hex}55`, backgroundColor: `#${hex}18` } : undefined}
@@ -237,44 +287,9 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
             })}
           </div>
         )}
-        {(isGitHub || issueNum || c.pr_number || pulls.length > 0) && (
+        {(c.number || c.issue_number || c.pr_number || (c.pulls?.length ?? 0) > 0 || c.has_plan || c.plan_accepted) && (
           <div className="flex flex-wrap items-center gap-2 text-xs" onClick={(e) => e.stopPropagation()}>
-            {isGitHub ? (
-              repoMatch && issueNum ? (
-                <Link
-                  to="/github/$owner/$repo/$kind/$number"
-                  params={{ owner: repoMatch[1], repo: repoMatch[2], kind: "issues", number: String(issueNum) }}
-                  draggable={false}
-                  title={ghTooltip}
-                  aria-label={ghTooltip}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-300/80 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 no-underline hover:bg-slate-200 dark:border-white/15 dark:bg-white/10 dark:text-text-secondary dark:hover:bg-white/15"
-                >
-                  <GithubLogo weight="fill" aria-hidden="true" className="size-3 shrink-0" />
-                  <span>#{issueNum}</span>
-                  <ArrowUpRight aria-hidden="true" className="size-3 shrink-0 opacity-70" />
-                </Link>
-              ) : (
-                <span
-                  title={ghTooltip}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-300/80 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-text-secondary"
-                >
-                  <GithubLogo weight="fill" aria-hidden="true" className="size-3 shrink-0" />
-                  {issueNum ? <span>#{issueNum}</span> : null}
-                </span>
-              )
-            ) : (
-              issueNum && <RefLink repo={repo} kind="issues" number={issueNum} />
-            )}
-            {pulls.length > 1 ? (
-              <span className="inline-flex items-center gap-1 text-slate-600 dark:text-text-secondary">
-                <GitPullRequest aria-hidden="true" className="size-3.5" />
-                {mergedCount}/{pulls.length} mergeadas
-              </span>
-            ) : pulls.length === 1 ? (
-              <RefLink repo={pulls[0].repo || repo} kind="pulls" number={pulls[0].number} />
-            ) : c.pr_number ? (
-              <RefLink repo={repo} kind="pulls" number={c.pr_number} />
-            ) : null}
+            <TaskPills c={c} />
             {c.pull && <Reviewers pull={c.pull} />}
           </div>
         )}
@@ -283,6 +298,7 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
       <div className={`flex shrink-0 items-center gap-2 border-t border-slate-300 px-2.5 text-xs dark:border-white/10 ${merge ? "py-2.5" : "py-2"}`}>
         <span key={working ? activity ?? st.text : reasonText ?? st.text} className={`notif-in inline-flex min-w-0 flex-1 items-center gap-1.5 font-medium ${st.cls}`} title={working ? activity ?? st.text : reasonText ?? st.text}>{st.busy && !working && <CircleNotch aria-hidden="true" className="size-3 shrink-0 animate-spin" />}<span className="truncate">{working ? activity ?? st.text : reasonText ?? st.text}</span></span>
         <span className="shrink-0 text-slate-500 dark:text-muted">{ago(lastActivity(c))}</span>
+        {project && <Tip text={project.name}><span aria-label={project.name} className="inline-grid shrink-0 place-items-center"><ProjectIcon project={project} /></span></Tip>}
         {merge && c.pull && <MergeButton c={c} pull={c.pull} />}
       </div>
     </div>

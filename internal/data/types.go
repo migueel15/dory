@@ -9,6 +9,8 @@ type Project struct {
 	Slug        string  `json:"slug"`
 	Name        string  `json:"name"`
 	Description string  `json:"description"`
+	Icon        string  `json:"icon"`
+	Color       string  `json:"color"`
 	CreatedAt   string  `json:"created_at"`
 	UpdatedAt   string  `json:"updated_at"`
 	ArchivedAt  *string `json:"archived_at"`

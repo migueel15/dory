@@ -1,3 +1,4 @@
+import { ProjectIcon } from "../../components/project-icon";
 import { Circle,CircleNotch,ClockCounterClockwise,GitDiff,Info,Kanban,WarningCircle,XCircle } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate,useParams } from "@tanstack/react-router";
@@ -187,7 +188,7 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
   });
   const menu = useThreadMenu(t);
   const projects = useProjects();
-  const projectName = t?.project_id ? projects.data?.find((p) => p.id === t.project_id)?.name : undefined;
+  const project = t?.project_id ? projects.data?.find((p) => p.id === t.project_id) : undefined;
   // Opening a thread marks it as read.
   useEffect(() => { if (t?.unread && t.status !== "working") act.mutate({ action: "read" }); }, [t?.id, t?.status, t?.unread, t?.last_activity_at]); // eslint-disable-line react-hooks/exhaustive-deps
   const fold = useThreadsFold();
@@ -199,7 +200,7 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
   const setTaskOpen = useCallback((v: boolean) => { setTaskOpenState(v); try { if (v) storage.set(taskKey, "1"); else storage.remove(taskKey); } catch { /* per-viewer only */ } }, [taskKey]);
   return (
     <div className={`relative z-20 flex shrink-0 flex-wrap items-center gap-2 pb-2 pl-10 ${hasWindowClose ? "pr-[6.5rem]" : "pr-11"} transition-[padding,margin] ${fold?.folded ? "sm:pl-10" : "sm:pl-2"} duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:-mt-2 ${panel.open ? "lg:!pr-1" : ""} ${panel.open ? "lg:mr-0 sm:-mr-2" : "sm:-mr-2"}`}>
-      {projectName && <span className="flex min-w-0 max-w-[40%] shrink items-center gap-2 text-slate-500 dark:text-muted"><span className="truncate">{projectName}</span><span aria-hidden="true">/</span></span>}
+      {project && <span className="flex min-w-0 max-w-[40%] shrink items-center gap-2 text-slate-500 dark:text-muted"><ProjectIcon project={project} /><span className="truncate">{project.name}</span><span aria-hidden="true">/</span></span>}
       {!t ? (
         <span className="min-w-0 flex-1" />
       ) : editing ? (

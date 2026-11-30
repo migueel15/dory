@@ -18,6 +18,12 @@ export const useCheckout = (node: string | undefined, path: string | undefined, 
 export const useCreateRepository = (project: string, remote: string, o?: MOpts<Of<typeof api.repositories.create>, void>) =>
   useCall(() => api.repositories.create({ project_id: project, remote_url: remote }), o);
 export const useArchiveProject = (id: string, o?: MOpts<Of<typeof api.projects.archive>, void>) => useCall(() => api.projects.archive(id), o);
+export const useSetProjectLook = (id: string, o?: MOpts<Of<typeof api.projects.update>, { icon: string; color: string }>) =>
+  useCall((look: { icon: string; color: string }) => api.projects.update(id, look), o);
+export const useProjectMemories = (id: string) =>
+  useQuery({ queryKey: [...qk.memories(), "project", id], queryFn: () => api.memories.list({ scope: "project", scope_id: id }) });
+export const useSetNodePath = (repository: string, o?: MOpts<void, { node: string; path: string }>) =>
+  useCall(({ node, path }: { node: string; path: string }) => api.setNodeRepositoryPath(node, repository, path), o);
 export const useSetRepositoryPath = (id: string, path: string, o?: MOpts<void, void>) => useCall(() => api.setRepositoryPath(id, path), o);
 
 type ProjectFields = { name: string; slug: string; description: string };
