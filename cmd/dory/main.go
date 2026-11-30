@@ -249,8 +249,12 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		Changed: func(id string) { events.Notify(api.Change{Entity: "terminal", ID: id}) },
 		Cwd:     func(ctx context.Context, id string) string { return srv.TerminalCwd(ctx, id) },
 	}
+	filesGit := files.NewGit()
 	srv.Files = &files.Service{
-		Dir: func(ctx context.Context, id string) (string, error) { return srv.FilesRoot(ctx, id) },
+		Dir:      func(ctx context.Context, id string) (string, error) { return srv.FilesRoot(ctx, id) },
+		Git:      filesGit,
+		Searcher: files.NewSearcher(),
+		Watch:    files.NewHub(files.NewFSWatcher, filesGit),
 	}
 	notices.Columns = srv.Tasks.Columns
 	notices.InfoChanged = net.Changed
