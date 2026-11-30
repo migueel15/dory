@@ -8,18 +8,20 @@ package i18n
 import "fmt"
 
 var es = map[string]string{
-	"node.restarted":           "El nodo se reinició mientras el agente trabajaba; el turno se interrumpió.",
-	"node.restarted_waiting":   "El nodo se reinició mientras el agente esperaba una respuesta; el turno se interrumpió.",
-	"turn.interrupted":         "interrumpido",
-	"turn.no_response":         "el agente terminó sin respuesta",
-	"turn.failed":              "El turno falló",
-	"command.clear":            "Empieza una sesión nueva del agente; los mensajes siguen visibles",
-	"push.thread.idle":         "El agente terminó",
-	"push.thread.error":        "El agente falló",
-	"push.thread.waiting":      "Un agente te necesita",
-	"push.plan.ready":          "Plan listo para revisar",
-	"push.plan.accepted":       "Tarea lista para implementar",
-	"push.task.ready_to_merge": "Tarea lista para mergear",
+	"node.restarted":              "El nodo se reinició mientras el agente trabajaba; el turno se interrumpió.",
+	"node.restarted_waiting":      "El nodo se reinició mientras el agente esperaba una respuesta; el turno se interrumpió.",
+	"turn.interrupted":            "interrumpido",
+	"turn.no_response":            "el agente terminó sin respuesta",
+	"turn.failed":                 "El turno falló",
+	"command.clear":               "Empieza una sesión nueva del agente; los mensajes siguen visibles",
+	"push.thread.idle":            "El agente terminó",
+	"push.thread.error":           "El agente falló",
+	"push.thread.waiting":         "Un agente te necesita",
+	"push.plan.ready":             "Plan listo para revisar",
+	"push.plan.accepted":          "Tarea lista para implementar",
+	"push.branch.not_synced":      "Rama sin sincronizar",
+	"push.branch.not_synced.body": "%s tiene cambios sin guardar; el hilo parte sin traer lo último del remoto",
+	"push.task.ready_to_merge":    "Tarea lista para mergear",
 
 	// Texts the server hands over already written: the command line, the
 	// state of flows and the errors of devices, the browser, dictation,

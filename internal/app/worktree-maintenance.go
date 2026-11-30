@@ -49,7 +49,7 @@ func (a *Tasks) AutoPull(ctx context.Context) {
 		}
 		if dir, err := th.Runtime.Dir(ctx, t.ID); err == nil && dir != "" && !seen[dir] {
 			seen[dir] = true
-			if err := th.Workspace.Pull(ctx, dir, t.Branch); err != nil {
+			if err := th.Workspace.Pull(ctx, dir, t.Branch); err != nil && !errors.Is(err, workspace.ErrDirtyWorktree) {
 				log.Printf("app: auto-pull %s: %v", t.Branch, err)
 			}
 		}

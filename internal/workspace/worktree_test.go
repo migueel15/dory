@@ -149,7 +149,7 @@ func TestPull(t *testing.T) {
 	}
 	// Uncommitted changes keep the checkout as it is.
 	os.WriteFile(filepath.Join(clone, "wip"), []byte("x"), 0o644)
-	if err := Pull(ctx, clone, "main"); err != nil || count() != 1 {
+	if err := Pull(ctx, clone, "main"); !errors.Is(err, ErrDirtyWorktree) || count() != 1 {
 		t.Fatalf("pulled with a dirty tree: %v", err)
 	}
 	os.Remove(filepath.Join(clone, "wip"))

@@ -40,7 +40,9 @@ func New(db *sql.DB, log *oplog.Log) *Store {
 func (s *Store) Projects() Resource[Project]        { return Resource[Project]{s, "project"} }
 func (s *Store) Repositories() Resource[Repository] { return Resource[Repository]{s, "repository"} }
 func (s *Store) Tasks() Resource[Task]              { return Resource[Task]{s, "task"} }
-func (s *Store) ThreadPulls() ThreadPullStore       { return ThreadPullStore{Resource[ThreadPull]{s, "thread_pull"}} }
+func (s *Store) ThreadPulls() ThreadPullStore {
+	return ThreadPullStore{Resource[ThreadPull]{s, "thread_pull"}}
+}
 func (s *Store) Dependencies() Resource[Dependency] {
 	return Resource[Dependency]{s, "task_dependency"}
 }

@@ -5,8 +5,8 @@ package files
 // Entry is one item returned by a directory listing.
 type Entry struct {
 	Name    string `json:"name"`
-	Path    string `json:"path"`              // relative to root, forward slashes
-	Kind    string `json:"kind"`              // "file" | "dir" | "symlink"
+	Path    string `json:"path"` // relative to root, forward slashes
+	Kind    string `json:"kind"` // "file" | "dir" | "symlink"
 	Size    int64  `json:"size"`
 	Ignored bool   `json:"ignored,omitempty"` // matched by .gitignore
 	Hidden  bool   `json:"hidden,omitempty"`  // starts with "." (includes .git)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/i18n"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"github.com/migueel15/dory/internal/runtime"
 	"github.com/migueel15/dory/internal/workspace"
@@ -25,6 +26,13 @@ type Threads struct {
 	Tasks     TaskAdopter
 	Node      string
 	DataDir   string
+	// Notices tells the user what a new thread could not do, such as pull its
+	// branch; nil sends nothing.
+	Notices Notices
+}
+
+type Notices interface {
+	Emit(ctx context.Context, kind, subject, stamp, body, url string)
 }
 
 type RepositoryStore interface {
@@ -134,7 +142,11 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 		return data.Thread{}, errors.Join(err, s.undoWorkspace(ctx, prepared))
 	}
 	if defaults.AutoPull && t.Branch != "" && prepared.dir != "" {
-		if err := s.Workspace.Pull(ctx, prepared.dir, t.Branch); err != nil {
+		if err := s.Workspace.Pull(ctx, prepared.dir, t.Branch); errors.Is(err, workspace.ErrDirtyWorktree) {
+			if s.Notices != nil {
+				s.Notices.Emit(ctx, "branch.not_synced", t.ID, "", i18n.Textf("push.branch.not_synced.body", t.Branch), "/threads/"+t.ID)
+			}
+		} else if err != nil {
 			log.Printf("threads: auto-pull %s: %v", t.Branch, err)
 		}
 	}
