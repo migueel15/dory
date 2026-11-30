@@ -3,6 +3,7 @@ package browser
 import (
 	"bytes"
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -28,6 +29,11 @@ func TestHeadlessTab(t *testing.T) {
 		defer m.mu.Unlock()
 		if m.chrome != nil {
 			m.chrome.stop()
+		}
+		// Chromium's child processes outlive the killed one for a moment and
+		// still write the profile, which would fail the TempDir cleanup.
+		for i := 0; i < 50 && os.RemoveAll(m.Profile) != nil; i++ {
+			time.Sleep(100 * time.Millisecond)
 		}
 	})
 	page := `data:text/html,<title>Hola</title><button onclick="document.title='ok'">Pulsa</button><a href="about:blank" target="_blank">nueva</a>`
