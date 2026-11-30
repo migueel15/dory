@@ -117,7 +117,7 @@ function Environments({ repo, named }: { repo: Repository; named: boolean }) {
     <Card>
       <div className="mb-2 flex items-center gap-2">
         <h2 className="min-w-0 flex-1 truncate font-semibold">Entornos · {linked.length}{named && <span className="font-normal text-slate-500 dark:text-muted"> · {repoName(repo.remote_url)}</span>}</h2>
-        {free.length > 0 && <Button variant="ghost" onClick={() => setChoosing({})}><Plus className="size-4" />Añadir entorno</Button>}
+        {free.length > 0 && <Button variant="ghost" onClick={() => setChoosing({})}><Plus weight="regular" className="size-4" />Añadir entorno</Button>}
       </div>
       <ErrorText error={locations.error ?? paths.error} />
       {linked.map((e) => (
