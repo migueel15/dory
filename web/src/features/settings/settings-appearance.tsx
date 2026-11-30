@@ -3,6 +3,7 @@ import { Desktop, Moon, Sun } from "@phosphor-icons/react";
 import { MAX_SCALE, MIN_SCALE, setScale, useScale } from "../../scale";
 import { Select } from "../../components/ui";
 import { DEFAULT_TERMINAL_FONT, DEFAULT_UI_FONT, chosenFont, chooseFont, defaultFontName, chooseSize, fontSize, DEFAULT_SIZE, SIZE_RANGE, useInstalledFonts } from "../../lib/fonts";
+import { useEditorVim } from "../../lib/files/vim";
 import { useTheme, type Theme } from "../../theme";
 
 const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
@@ -14,6 +15,7 @@ const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
 // AppearanceSettings changes the theme and the scale of the interface on this device.
 export function AppearanceSettings() {
   const [, setTheme, theme] = useTheme();
+  const [editorVim, setEditorVim] = useEditorVim();
   const scale = useScale();
   // The slider moves a draft; the interface rescales only when it is released.
   const [draft, setDraft] = useState(Math.round(scale * 100));
@@ -56,6 +58,21 @@ export function AppearanceSettings() {
       </div>
       <FontPicker id="ui-font" label="Fuente de la interfaz" kind="ui" fonts={ui} fallback={DEFAULT_UI_FONT} />
       <FontPicker id="terminal-font" label="Fuente de la terminal" kind="terminal" fonts={mono} fallback={DEFAULT_TERMINAL_FONT} />
+      <div className="max-w-sm space-y-2">
+        <span className="block text-sm font-medium">Editor de archivos</span>
+        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2.5 dark:border-border">
+          <div className="min-w-0">
+            <span className="block text-sm font-medium">Modo Vim por defecto</span>
+            <span className="block text-xs text-slate-500 dark:text-muted">Se aplica en todos los hilos y se sincroniza con el botón VIM del editor.</span>
+          </div>
+          <input
+            type="checkbox"
+            checked={editorVim}
+            onChange={(e) => setEditorVim(e.target.checked)}
+            className="size-4 shrink-0 rounded border-slate-300 accent-accent dark:border-border-strong"
+          />
+        </label>
+      </div>
     </div>
   );
 }

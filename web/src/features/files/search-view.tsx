@@ -59,22 +59,22 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
-      <div className="space-y-1.5 border-b border-slate-200 p-2 dark:border-border-subtle">
+      <div className="space-y-1.5 border-b border-slate-200 p-2 dark:border-border">
         <div className="relative">
-          <MagnifyingGlass className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+          <MagnifyingGlass className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-slate-400 dark:text-muted" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar en el proyecto..."
             autoFocus
-            className="w-full rounded bg-slate-100 py-1 pl-7 pr-6 text-xs text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent dark:bg-raised dark:text-text-primary dark:placeholder:text-muted"
+            className="w-full rounded bg-slate-100 py-1 pl-7 pr-6 text-xs text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent dark:bg-raised dark:text-text dark:placeholder:text-muted"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-muted dark:hover:text-text"
             >
               <X className="size-3" />
             </button>
@@ -87,7 +87,7 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
             value={include}
             onChange={(e) => setInclude(e.target.value)}
             placeholder="Archivos (ej. *.go)"
-            className="min-w-0 flex-1 rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent dark:bg-raised dark:text-text-primary dark:placeholder:text-muted"
+            className="min-w-0 flex-1 rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent dark:bg-raised dark:text-text dark:placeholder:text-muted"
           />
           <ToggleBtn active={caseSensitive} onClick={() => setCaseSensitive((v) => !v)} title="Mayúsculas/minúsculas">
             Aa
@@ -131,7 +131,7 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
             </div>
             {result.files.map((f) => (
               <div key={f.path} className="mb-1">
-                <div className="flex items-center justify-between px-2.5 py-1 font-medium text-slate-700 dark:text-text-primary">
+                <div className="flex items-center justify-between px-2.5 py-1 font-medium text-slate-700 dark:text-text">
                   <span className="truncate" title={f.path}>{f.path}</span>
                   <span className="ml-2 shrink-0 rounded bg-slate-200/80 px-1.5 text-[10px] text-slate-600 dark:bg-raised dark:text-muted">
                     {f.matches.length}
@@ -180,7 +180,7 @@ function ToggleBtn({
       aria-pressed={active}
       className={`rounded px-1.5 py-0.5 font-mono text-[11px] transition-colors ${
         active
-          ? "bg-accent/20 text-accent"
+          ? "bg-accent/20 text-accent dark:bg-accent-subtle dark:text-accent-text"
           : "text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
       }`}
     >

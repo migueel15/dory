@@ -76,9 +76,10 @@ export function useCodeTip() {
   const show = (el: HTMLElement, quote: DraftQuote) => { clearTimeout(wait.current); if (tip?.el === el) return; wait.current = setTimeout(() => setTip({ el, quote }), 700); };
   // Leaving the reference waits a moment, so the pointer can reach the card and scroll its code.
   const hide = () => { clearTimeout(wait.current); wait.current = setTimeout(() => setTip(null), 200); };
+  const close = () => { clearTimeout(wait.current); setTip(null); };
   const keep = () => clearTimeout(wait.current);
   const code = tip?.quote.code;
   const card = tip && code && <HoverCard anchor={tip.el} interactive onPointerEnter={keep} onPointerLeave={hide}><CodeRefCard data={{ ...code, code: tip.quote.text, comment: tip.quote.reply }} /></HoverCard>;
-  return { show, hide, card };
+  return { show, hide, close, card };
 }
 
