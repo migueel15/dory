@@ -246,7 +246,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
       {/* One line: where the task belongs, its column and what is linked to it. */}
       <div className="flex items-start gap-2">
         <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-2 text-xs">
-          <span className="mr-3 flex min-w-0 items-center gap-1 text-sm font-semibold">
+          <span className="flex min-w-0 items-center gap-1 text-sm font-semibold">
             {project && <ProjectIcon project={project} className="size-5" />}
             <span className={`truncate ${project ? "" : "text-slate-500 dark:text-muted"}`}>{project?.name ?? "Sin proyecto"}</span>
           </span>
