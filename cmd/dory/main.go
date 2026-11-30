@@ -32,6 +32,7 @@ import (
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/devices"
 	"github.com/migueel15/dory/internal/dictation"
+	"github.com/migueel15/dory/internal/files"
 	"github.com/migueel15/dory/internal/github"
 	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/harness/acp"
@@ -248,6 +249,9 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		Changed: func(id string) { events.Notify(api.Change{Entity: "terminal", ID: id}) },
 		Cwd:     func(ctx context.Context, id string) string { return srv.TerminalCwd(ctx, id) },
 	}
+	srv.Files = &files.Service{
+		Dir: func(ctx context.Context, id string) (string, error) { return srv.FilesRoot(ctx, id) },
+	}
 	notices.Columns = srv.Tasks.Columns
 	notices.InfoChanged = net.Changed
 	notices.PeerInfo = func(ctx context.Context) []json.RawMessage {
@@ -265,6 +269,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	srv.Updater = &update.Updater{DataDir: cfg.DataDir, Active: rt.Active, Providers: rt.UpdateAll, Restart: func() {
 		pool.CloseAll()
 		srv.Terminals.CloseAll()
+		_ = srv.Files.Close()
 		if srv.Settings.Get().StopServicesOnShutdown {
 			rt.StopAllServices()
 		}
@@ -345,6 +350,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	case <-ctx.Done():
 		pool.CloseAll()
 		srv.Terminals.CloseAll()
+		_ = srv.Files.Close()
 		if srv.Settings.Get().StopServicesOnShutdown {
 			rt.StopAllServices()
 		}

@@ -18,6 +18,7 @@ import (
 	"github.com/migueel15/dory/internal/api"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/files"
 	"github.com/migueel15/dory/internal/github"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"github.com/migueel15/dory/internal/runtime"
@@ -41,6 +42,8 @@ var roots = []any{
 	api.ThreadView{}, api.Card{}, api.Settings{}, api.NodeUpdate{}, api.ExternalView{}, peerapi.CreateThreadResponse{},
 	github.Pull{}, github.Overview{}, github.Detail{}, github.Closed{}, github.Action{},
 	github.DeviceCode{}, github.DeviceStatus{},
+	files.Entry{}, files.File{}, files.StatusEntry{}, files.StatusResult{},
+	files.Original{}, files.SearchMatch{}, files.SearchFile{}, files.SearchResult{}, files.Event{},
 }
 
 var names = map[reflect.Type]string{
@@ -54,6 +57,15 @@ var names = map[reflect.Type]string{
 	reflect.TypeFor[runtime.Status]():      "Provider",
 	reflect.TypeFor[update.Status]():       "UpdateStatus",
 	reflect.TypeFor[github.DeviceStatus](): "GithubDeviceState",
+	reflect.TypeFor[files.Entry]():         "FsEntry",
+	reflect.TypeFor[files.File]():          "FsFile",
+	reflect.TypeFor[files.StatusEntry]():   "FsStatusEntry",
+	reflect.TypeFor[files.StatusResult]():  "FsStatusResult",
+	reflect.TypeFor[files.Original]():      "FsOriginal",
+	reflect.TypeFor[files.SearchMatch]():   "FsSearchMatch",
+	reflect.TypeFor[files.SearchFile]():    "FsSearchFile",
+	reflect.TypeFor[files.SearchResult]():  "FsSearchResult",
+	reflect.TypeFor[files.Event]():         "FsEvent",
 }
 
 var aliases = map[string]string{
