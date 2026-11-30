@@ -1,11 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect,useState,type ReactNode } from "react";
 import type { Project } from "../api/client";
 import { qk } from "../api/queries/keys";
 import { useSetProjectLook } from "../api/queries/projects";
 import { useOutside } from "../features/composer/model-picker";
-import { PROJECT_COLORS,PROJECT_ICONS,ProjectIcon } from "./project-icon";
-import { ErrorText } from "./ui";
+import { firstCharacters,monogramOf } from "../lib/monogram";
+import { PROJECT_COLORS,ProjectIcon,usePhosphor } from "./project-icon";
+import { Button,ErrorText,Input } from "./ui";
+
+const TABS = { icons: "Iconos", emojis: "Emojis", monogram: "Monograma" };
+type Tab = keyof typeof TABS;
+const PAGE = 120;
+const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 // ProjectIconPicker shows the project's icon and changes it and its color.
 export function ProjectIconPicker({ project }: { project: Project }) {
@@ -17,32 +23,101 @@ export function ProjectIconPicker({ project }: { project: Project }) {
   });
   // The choice shows at once, while it is being saved.
   const shown = { ...project, ...(save.isPending ? save.variables : undefined) };
-  const icon = shown.icon || "folder";
+  const [tab, setTab] = useState<Tab>("monogram");
+  const show = () => { setTab(shown.icon.startsWith("ph:") ? "icons" : shown.icon.startsWith("emoji:") ? "emojis" : "monogram"); setOpen(!open); };
+  const pick = (icon: string) => { if (!save.isPending) save.mutate({ icon, color: shown.color }); };
   return (
     <div ref={box} className="relative shrink-0" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} title="Cambiar icono y color" aria-label="Cambiar icono y color"
+      <button type="button" onClick={show} aria-expanded={open} title="Cambiar icono y color" aria-label="Cambiar icono y color"
         className="grid size-14 place-items-center rounded-xl border border-slate-200 bg-white hover:border-slate-400 dark:border-border dark:bg-surface dark:hover:border-muted">
-        <ProjectIcon project={shown} className="size-7" />
+        <ProjectIcon project={shown} className="size-8" />
       </button>
       {open && (
-        <div className="notif-in absolute left-0 top-16 z-30 w-64 space-y-2 rounded-lg border border-slate-200 bg-white p-2.5 shadow-xl dark:border-border dark:bg-surface">
-          <div className="flex justify-between">
+        <div className="notif-in absolute left-0 top-16 z-30 w-80 max-w-[calc(100vw-3rem)] space-y-2 rounded-lg border border-slate-200 bg-white p-2.5 shadow-xl dark:border-border dark:bg-surface">
+          <div role="tablist" className="flex gap-1">
+            {(Object.keys(TABS) as Tab[]).map((id) => (
+              <button key={id} type="button" role="tab" aria-selected={id === tab} onClick={() => setTab(id)}
+                className="flex-1 rounded-md px-2 py-1.5 text-sm text-slate-500 hover:bg-slate-100 aria-selected:bg-slate-200 aria-selected:font-medium aria-selected:text-slate-900 max-sm:min-h-11 dark:text-muted dark:hover:bg-raised dark:aria-selected:bg-raised dark:aria-selected:text-white">{TABS[id]}</button>
+            ))}
+          </div>
+          {/* Emojis keep their own colors. */}
+          {tab !== "emojis" && <div className="flex justify-between">
             {Object.entries(PROJECT_COLORS).map(([id, c]) => (
               <button key={id} type="button" disabled={save.isPending} onClick={() => save.mutate({ icon: shown.icon, color: id })} title={c.name} aria-label={c.name} aria-pressed={id === shown.color}
                 className={`size-6 rounded-full border-2 border-white dark:border-surface ${c.swatch} ${id === shown.color ? "ring-2 ring-slate-900 dark:ring-white" : ""}`} />
             ))}
-          </div>
-          <div className="grid grid-cols-6 gap-1">
-            {Object.keys(PROJECT_ICONS).map((id) => (
-              <button key={id} type="button" disabled={save.isPending} onClick={() => save.mutate({ icon: id, color: shown.color })} title={id} aria-label={id} aria-pressed={id === icon}
-                className={`grid size-9 place-items-center rounded-md hover:bg-slate-100 dark:hover:bg-raised ${id === icon ? "bg-slate-200 dark:bg-raised" : ""}`}>
-                <ProjectIcon project={{ icon: id, color: shown.color }} className="size-5" />
-              </button>
-            ))}
-          </div>
+          </div>}
+          {tab === "icons" && <IconTab color={shown.color} value={shown.icon} onPick={pick} />}
+          {tab === "emojis" && <EmojiTab value={shown.icon} onPick={pick} />}
+          {tab === "monogram" && <MonogramTab key={shown.icon} project={shown} disabled={save.isPending} onPick={pick} />}
           <ErrorText error={save.error} />
         </div>
       )}
     </div>
+  );
+}
+
+const cell = "grid size-9 place-items-center justify-self-center rounded-md hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised";
+
+// SearchGrid is a searchable grid that grows as it is scrolled.
+function SearchGrid<T>({ items, matches, render, placeholder }: { items: T[] | undefined; matches: (item: T, query: string) => boolean; render: (item: T) => ReactNode; placeholder: string }) {
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(PAGE);
+  const q = plain(query.trim());
+  const found = (items ?? []).filter((i) => !q || matches(i, q));
+  return (
+    <>
+      <Input autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setLimit(PAGE); }} placeholder={placeholder} aria-label={placeholder} />
+      <div key={q} className="grid h-56 grid-cols-7 content-start gap-1 overflow-y-auto"
+        onScroll={(e) => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 80 && limit < found.length) setLimit(limit + PAGE); }}>
+        {found.slice(0, limit).map(render)}
+        {items && found.length === 0 && <p className="col-span-full p-2 text-sm text-slate-500">Sin resultados.</p>}
+        {!items && <p className="col-span-full p-2 text-sm text-slate-500">Cargando…</p>}
+      </div>
+    </>
+  );
+}
+
+function IconTab({ color, value, onPick }: { color: string; value: string; onPick: (icon: string) => void }) {
+  const icons = usePhosphor(true);
+  return <SearchGrid items={icons && Object.keys(icons)} placeholder="Buscar icono (en inglés)…"
+    matches={(name, q) => name.toLowerCase().includes(q.replace(/[\s-]+/g, ""))}
+    render={(name) => (
+      <button key={name} type="button" onClick={() => onPick(`ph:${name}`)} title={name} aria-label={name} aria-pressed={value === `ph:${name}`} className={cell}>
+        <ProjectIcon project={{ name, icon: `ph:${name}`, color }} className="size-5" />
+      </button>
+    )} />;
+}
+
+type Emoji = { unicode: string; label: string; tags?: string[]; group?: number; order?: number };
+
+function EmojiTab({ value, onPick }: { value: string; onPick: (icon: string) => void }) {
+  const [emojis, setEmojis] = useState<Emoji[]>();
+  const [error, setError] = useState<Error>();
+  useEffect(() => {
+    // Entries without a group are the pieces that build flags and skin tones.
+    import("emojibase-data/es/compact.json").then((m) => setEmojis((m.default as Emoji[]).filter((e) => e.group !== undefined && e.group !== 2).sort((a, b) => a.order! - b.order!)), setError);
+  }, []);
+  if (error) return <ErrorText error={error} />;
+  return <SearchGrid items={emojis} placeholder="Buscar emoji…"
+    matches={(e, q) => e.unicode === q || plain([e.label, ...(e.tags ?? [])].join(" ")).includes(q)}
+    render={(e) => (
+      <button key={e.unicode} type="button" onClick={() => onPick(`emoji:${e.unicode}`)} title={e.label} aria-label={e.label} aria-pressed={value === `emoji:${e.unicode}`} className={`${cell} text-xl`}>{e.unicode}</button>
+    )} />;
+}
+
+// MonogramTab writes own letters; left empty, they follow the project's name.
+function MonogramTab({ project, disabled, onPick }: { project: Project; disabled: boolean; onPick: (icon: string) => void }) {
+  const [letters, setLetters] = useState(project.icon.startsWith("mono:") ? project.icon.slice(5) : "");
+  const own = firstCharacters(letters.trim(), 2).toUpperCase();
+  return (
+    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); onPick(own && `mono:${own}`); }}>
+      <div className="flex items-center gap-3">
+        <ProjectIcon project={{ ...project, icon: own && `mono:${own}` }} className="size-12" />
+        <Input value={letters} onChange={(e) => setLetters(firstCharacters(e.target.value, 2))} placeholder={monogramOf(project.name)} aria-label="Letras del monograma" />
+        <Button disabled={disabled}>Usar</Button>
+      </div>
+      <p className="text-xs text-slate-500 dark:text-muted">Hasta dos caracteres. Vacío usa las letras del nombre.</p>
+    </form>
   );
 }

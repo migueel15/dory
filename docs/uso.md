@@ -18,7 +18,7 @@ Pega una imagen o añádela con el botón **Adjuntar**. La miniatura queda junto
 
 ## Proyectos
 
-El detalle de un proyecto reúne su icono y color, el repositorio vinculado, los entornos que lo tienen con su ruta y un resumen de tareas y memorias. Pulsando el icono se cambian icono y color (por defecto, una carpeta); se sincronizan entre entornos y se ven en selectores, barra lateral, hilos y tarjetas. **Añadir entorno** y **Cambiar ruta** eligen la carpeta en un entorno conectado. **Seleccionar** y **Archivar** están en el menú `⋯`.
+El detalle de un proyecto reúne su icono y color, el repositorio vinculado, los entornos que lo tienen con su ruta y un resumen de tareas y memorias. Pulsando el icono se elige entre las pestañas **Iconos** (todo Phosphor), **Emojis** y **Monograma** (por defecto, las letras del nombre, editables), además del color; se sincronizan entre entornos y se ven en selectores, barra lateral, hilos y tarjetas. **Añadir entorno** y **Cambiar ruta** eligen la carpeta en un entorno conectado. **Seleccionar** y **Archivar** están en el menú `⋯`.
 
 ## Tareas
 

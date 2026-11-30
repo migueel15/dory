@@ -1,13 +1,11 @@
-import { Briefcase,Cloud,Code,Cpu,Database,Flask,FolderSimple,GameController,Globe,HardDrives,House,Lightning,Planet,Robot,Rocket,Terminal,type Icon,type IconProps } from "@phosphor-icons/react";
+import type { IconProps } from "@phosphor-icons/react";
+import { useEffect,useState } from "react";
 import type { Project } from "../api/client";
+import { monogramOf } from "../lib/monogram";
+import { loadPhosphor,loadedPhosphor } from "../lib/phosphor";
 
-// The icons and colors a project can take; the ids are what the project stores.
-export const PROJECT_ICONS: Record<string, Icon> = {
-  folder: FolderSimple, code: Code, terminal: Terminal, rocket: Rocket, database: Database, server: HardDrives,
-  cloud: Cloud, globe: Globe, cpu: Cpu, robot: Robot, flask: Flask, lightning: Lightning,
-  briefcase: Briefcase, house: House, game: GameController, planet: Planet,
-};
-
+// A project stores its look in two fields. icon is "" (the monogram of its
+// name), "mono:AB", "emoji:🚀" or "ph:Rocket" (a Phosphor icon); color is one of these.
 export const PROJECT_COLORS: Record<string, { name: string; text: string; swatch: string }> = {
   "": { name: "Sin color", text: "", swatch: "bg-slate-400" },
   blue: { name: "Azul", text: "text-blue-600 dark:text-blue-400", swatch: "bg-blue-500" },
@@ -19,8 +17,26 @@ export const PROJECT_COLORS: Record<string, { name: string; text: string; swatch
   cyan: { name: "Cian", text: "text-cyan-600 dark:text-cyan-400", swatch: "bg-cyan-500" },
 };
 
-// ProjectIcon draws a project with its icon and color; a folder by default.
-export function ProjectIcon({ project, className = "size-4", weight = "duotone" }: { project?: Pick<Project, "icon" | "color">; className?: string; weight?: IconProps["weight"] }) {
-  const I = PROJECT_ICONS[project?.icon ?? ""] ?? FolderSimple;
-  return <I weight={weight} aria-hidden="true" className={`shrink-0 ${className} ${PROJECT_COLORS[project?.color ?? ""]?.text ?? ""}`} />;
+// usePhosphor gives the whole icon set, loaded the first time it is needed.
+export function usePhosphor(needed: boolean) {
+  const [icons, setIcons] = useState(loadedPhosphor);
+  useEffect(() => { if (needed && !icons) loadPhosphor().then(setIcons, () => {}); }, [needed, icons]);
+  return icons;
+}
+
+// ProjectIcon draws a project's icon, emoji or monogram at the size of className.
+export function ProjectIcon({ project, className = "size-4", weight = "duotone" }: { project?: Pick<Project, "name" | "icon" | "color">; className?: string; weight?: IconProps["weight"] }) {
+  const value = project?.icon ?? "";
+  const named = value.startsWith("ph:");
+  const I = usePhosphor(named)?.[value.slice(3)];
+  const cls = `shrink-0 ${className} ${PROJECT_COLORS[project?.color ?? ""]?.text ?? ""}`;
+  if (named && I) return <I weight={weight} aria-hidden="true" className={cls} />;
+  const emoji = value.startsWith("emoji:") ? value.slice(6) : "";
+  const letters = value.startsWith("mono:") ? value.slice(5) : monogramOf(project?.name ?? "");
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={cls}>
+      {!emoji && <rect x="1" y="1" width="22" height="22" rx="6" fill="currentColor" opacity="0.16" />}
+      <text x="12" y="12.5" textAnchor="middle" dominantBaseline="central" fill="currentColor" fontSize={emoji ? 19 : [...letters].length > 1 ? 11 : 14} fontWeight="700">{emoji || letters}</text>
+    </svg>
+  );
 }
