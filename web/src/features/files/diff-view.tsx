@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { MergeView, unifiedMergeView } from "@codemirror/merge";
 import { loadLanguageForPath } from "../../lib/files/language";
-import { doryEditorTheme } from "./code-editor";
+import { useTheme } from "../../theme";
+import { doryEditorExtensions } from "./code-editor";
 
 export type DiffViewProps = {
   path: string;
@@ -24,6 +24,7 @@ export default function DiffView({
   onChange,
   onSave,
 }: DiffViewProps) {
+  const [dark] = useTheme();
   const hostRef = useRef<HTMLDivElement>(null);
   const [sideBySide, setSideBySide] = useState(false);
   const onChangeRef = useRef(onChange);
@@ -61,8 +62,7 @@ export default function DiffView({
     const baseExts = [
       langComp.of([]),
       lineNumbers(),
-      syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-      doryEditorTheme,
+      ...doryEditorExtensions(dark),
       saveKeymap,
       keymap.of([...defaultKeymap, ...historyKeymap]),
     ];
@@ -125,9 +125,9 @@ export default function DiffView({
       cancelled = true;
       destroy();
     };
-    // Rebuild merge view when path, original baseline, readOnly, or layout changes.
+    // Rebuild merge view when path, original baseline, readOnly, layout, or theme changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, original, readOnly, sideBySide]);
+  }, [path, original, readOnly, sideBySide, dark]);
 
   return (
     <div

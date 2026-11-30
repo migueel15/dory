@@ -193,21 +193,21 @@ export function FileTree({
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
       {/* Toolbar */}
-      <div className="flex items-center gap-1 border-b border-slate-200 px-2 py-1.5 dark:border-border-subtle">
+      <div className="flex items-center gap-1 border-b border-slate-200 px-2 py-1.5 dark:border-border">
         <div className="relative flex-1">
-          <MagnifyingGlass className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+          <MagnifyingGlass className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-slate-400 dark:text-muted" />
           <input
             type="text"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filtrar archivos..."
-            className="w-full rounded bg-slate-100 py-1 pl-7 pr-6 text-xs text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent dark:bg-raised dark:text-text-primary dark:placeholder:text-muted"
+            className="w-full rounded bg-slate-100 py-1 pl-7 pr-6 text-xs text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent dark:bg-raised dark:text-text dark:placeholder:text-muted"
           />
           {filter && (
             <button
               type="button"
               onClick={() => setFilter("")}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-muted dark:hover:text-text"
             >
               <X className="size-3" />
             </button>
@@ -269,7 +269,7 @@ export function FileTree({
                   onDoubleClick={() => onOpen(st.path, false)}
                   className={`flex w-full items-center gap-1.5 px-2.5 py-1 text-left transition-colors ${
                     active
-                      ? "bg-accent/15 text-slate-900 dark:text-text-primary"
+                      ? "bg-accent/15 text-slate-900 dark:bg-accent-subtle dark:text-text"
                       : "hover:bg-slate-100 dark:hover:bg-raised"
                   }`}
                 >
@@ -464,7 +464,7 @@ function TreeBranch({
               }}
               className={`group flex w-full items-center gap-1 pr-2 py-1 text-left transition-colors ${
                 isActive
-                  ? "bg-accent/15 text-slate-900 dark:text-text-primary"
+                  ? "bg-accent/15 text-slate-900 dark:bg-accent-subtle dark:text-text"
                   : "hover:bg-slate-100 dark:hover:bg-raised"
               } ${muted ? "text-slate-400 dark:text-muted/60" : "text-slate-700 dark:text-text-secondary"}`}
             >
@@ -544,7 +544,7 @@ function InlineNameInput({
             onCancel();
           }
         }}
-        className="w-full rounded border border-accent bg-white px-1.5 py-0.5 text-xs text-slate-900 outline-none dark:bg-surface dark:text-text-primary"
+        className="w-full rounded border border-accent bg-white px-1.5 py-0.5 text-xs text-slate-900 outline-none dark:border-accent-border dark:bg-surface dark:text-text"
       />
     </div>
   );

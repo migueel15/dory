@@ -252,7 +252,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
 
   return (
     <div
-      className="flex h-full w-full overflow-hidden bg-white text-slate-800 dark:bg-base dark:text-text-primary"
+      className="flex h-full w-full overflow-hidden bg-white text-slate-800 dark:bg-canvas dark:text-text"
       onKeyDown={(e) => {
         if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
           e.preventDefault();
@@ -264,18 +264,18 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
       {/* Left sidebar: Explorer / Search */}
       <div
         style={{ width: sidebarWidth }}
-        className={`flex h-full shrink-0 flex-col border-r border-slate-200 dark:border-border-subtle ${
+        className={`flex h-full shrink-0 flex-col border-r border-slate-200 bg-slate-50/50 dark:border-border dark:bg-surface/40 ${
           mobileShowEditor ? "hidden sm:flex" : "flex w-full sm:w-auto"
         }`}
       >
-        <div className="flex items-center border-b border-slate-200 px-1.5 py-1 dark:border-border-subtle">
+        <div className="flex items-center border-b border-slate-200 px-1.5 py-1 dark:border-border">
           <button
             type="button"
             onClick={() => setSidebarMode("tree")}
             className={`flex flex-1 items-center justify-center gap-1 rounded py-1 text-xs font-medium transition-colors ${
               sidebarMode === "tree"
-                ? "bg-slate-100 text-slate-900 dark:bg-raised dark:text-text-primary"
-                : "text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-text-primary"
+                ? "bg-slate-100 text-slate-900 dark:bg-raised dark:text-text"
+                : "text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-text"
             }`}
           >
             <FolderOpen className="size-3.5" />
@@ -286,8 +286,8 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
             onClick={() => setSidebarMode("search")}
             className={`flex flex-1 items-center justify-center gap-1 rounded py-1 text-xs font-medium transition-colors ${
               sidebarMode === "search"
-                ? "bg-slate-100 text-slate-900 dark:bg-raised dark:text-text-primary"
-                : "text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-text-primary"
+                ? "bg-slate-100 text-slate-900 dark:bg-raised dark:text-text"
+                : "text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-text"
             }`}
           >
             <MagnifyingGlass className="size-3.5" />
@@ -351,7 +351,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
         ) : (
           <>
             {/* File header: path, Editor/Diff toggle, modified nav, Save */}
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-2.5 py-1 text-xs dark:border-border-subtle">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-2.5 py-1 text-xs dark:border-border">
               <div className="flex min-w-0 items-center gap-1.5">
                 <button
                   type="button"
@@ -373,7 +373,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
 
               <div className="flex shrink-0 items-center gap-1">
                 {modifiedPaths.length > 0 && (
-                  <div className="flex items-center rounded border border-slate-200 dark:border-border-subtle">
+                  <div className="flex items-center rounded border border-slate-200 dark:border-border">
                     <button
                       type="button"
                       onClick={() => navigateModified(-1)}
@@ -393,7 +393,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                   </div>
                 )}
 
-                <div className="flex items-center rounded border border-slate-200 p-0.5 dark:border-border-subtle">
+                <div className="flex items-center rounded border border-slate-200 p-0.5 dark:border-border">
                   <button
                     type="button"
                     onClick={() => {
@@ -402,7 +402,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                     }}
                     className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] ${
                       activeFile.view === "editor"
-                        ? "bg-slate-200/80 text-slate-900 dark:bg-raised dark:text-text-primary"
+                        ? "bg-slate-200/80 text-slate-900 dark:bg-raised dark:text-text"
                         : "text-slate-500 dark:text-muted"
                     }`}
                   >
@@ -417,7 +417,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                     }}
                     className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] ${
                       activeFile.view === "diff"
-                        ? "bg-slate-200/80 text-slate-900 dark:bg-raised dark:text-text-primary"
+                        ? "bg-slate-200/80 text-slate-900 dark:bg-raised dark:text-text"
                         : "text-slate-500 dark:text-muted"
                     }`}
                   >
@@ -432,7 +432,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                     disabled={saving}
                     onClick={() => void handleSave()}
                     title="Guardar (Ctrl/Cmd+S)"
-                    className="flex items-center gap-1 rounded bg-accent px-2 py-0.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                    className="flex items-center gap-1 rounded bg-accent px-2 py-0.5 text-[11px] font-medium text-white hover:bg-accent-hover disabled:opacity-50"
                   >
                     <FloppyDisk className="size-3" />
                     <span>{saving ? "Guardando..." : "Guardar"}</span>
@@ -515,10 +515,10 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
             </div>
 
             {/* Status bar */}
-            <div className="flex items-center justify-between border-t border-slate-200 px-2.5 py-1 text-[11px] text-slate-500 dark:border-border-subtle dark:text-muted">
+            <div className="flex items-center justify-between border-t border-slate-200 px-2.5 py-1 text-[11px] text-slate-500 dark:border-border dark:text-muted">
               <div className="flex items-center gap-2">
                 {vimEnabled && vimMode && (
-                  <span className="rounded bg-accent/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent">
+                  <span className="rounded bg-accent/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent dark:bg-accent-subtle dark:text-accent-text">
                     {vimMode}
                   </span>
                 )}
@@ -532,7 +532,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                 aria-pressed={vimEnabled}
                 className={`rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
                   vimEnabled
-                    ? "bg-accent/15 text-accent"
+                    ? "bg-accent/15 text-accent dark:bg-accent-subtle dark:text-accent-text"
                     : "hover:bg-slate-100 dark:hover:bg-raised"
                 }`}
               >

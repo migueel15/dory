@@ -22,7 +22,7 @@ export function EditorTabs({
   if (tabs.length === 0) return null;
 
   return (
-    <div className="flex items-center overflow-x-auto border-b border-slate-200 bg-slate-50/70 dark:border-border-subtle dark:bg-surface/60">
+    <div className="flex items-center overflow-x-auto border-b border-slate-200 bg-slate-50/70 dark:border-border dark:bg-surface">
       {tabs.map((path) => {
         const f = files[path];
         const isActive = path === active;
@@ -41,9 +41,9 @@ export function EditorTabs({
                 onClose(path);
               }
             }}
-            className={`group flex max-w-[180px] shrink-0 cursor-pointer items-center gap-1.5 border-r border-slate-200 px-2.5 py-1.5 text-xs transition-colors dark:border-border-subtle ${
+            className={`group flex max-w-[180px] shrink-0 cursor-pointer items-center gap-1.5 border-r border-slate-200 px-2.5 py-1.5 text-xs transition-colors dark:border-border ${
               isActive
-                ? "bg-white text-slate-900 dark:bg-base dark:text-text-primary"
+                ? "bg-white text-slate-900 dark:bg-canvas dark:text-text"
                 : "text-slate-500 hover:bg-slate-100/80 dark:text-muted dark:hover:bg-raised/60"
             }`}
           >
@@ -61,7 +61,7 @@ export function EditorTabs({
                 onClose(path);
               }}
               aria-label={`Cerrar ${baseName(path)}`}
-              className="grid size-4 shrink-0 place-items-center rounded hover:bg-slate-200 dark:hover:bg-raised"
+              className="grid size-4 shrink-0 place-items-center rounded hover:bg-slate-200 dark:hover:bg-hover"
             >
               {f?.dirty ? (
                 <>
