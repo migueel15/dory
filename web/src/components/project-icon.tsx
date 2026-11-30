@@ -1,4 +1,4 @@
-import type { IconProps } from "@phosphor-icons/react";
+import { FolderDashed,type IconProps } from "@phosphor-icons/react";
 import { useEffect,useState } from "react";
 import type { Project } from "../api/client";
 import { monogramOf } from "../lib/monogram";
@@ -24,12 +24,14 @@ export function usePhosphor(needed: boolean) {
   return icons;
 }
 
-// ProjectIcon draws a project's icon, emoji or monogram at the size of className.
+// ProjectIcon draws a project's icon, emoji or monogram at the size of className;
+// without a project, a dashed folder.
 export function ProjectIcon({ project, className = "size-4", weight = "duotone" }: { project?: Pick<Project, "name" | "icon" | "color">; className?: string; weight?: IconProps["weight"] }) {
   const value = project?.icon ?? "";
   const named = value.startsWith("ph:");
   const I = usePhosphor(named)?.[value.slice(3)];
   const cls = `shrink-0 ${className} ${PROJECT_COLORS[project?.color ?? ""]?.text ?? ""}`;
+  if (!project) return <FolderDashed weight="regular" aria-hidden="true" className={cls} />;
   if (named && I) return <I weight={weight} aria-hidden="true" className={cls} />;
   const emoji = value.startsWith("emoji:") ? value.slice(6) : "";
   const letters = value.startsWith("mono:") ? value.slice(5) : monogramOf(project?.name ?? "");

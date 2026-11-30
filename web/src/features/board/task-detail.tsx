@@ -247,7 +247,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
       <div className="flex items-start gap-2">
         <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-2 text-xs">
           <span className="flex min-w-0 items-center gap-1 text-sm font-semibold">
-            {project && <ProjectIcon project={project} className="size-5" />}
+            <ProjectIcon project={project} className={`size-5 ${project ? "" : "text-slate-500 dark:text-muted"}`} />
             <span className={`truncate ${project ? "" : "text-slate-500 dark:text-muted"}`}>{project?.name ?? "Sin proyecto"}</span>
           </span>
           <span className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${COLUMN_TONE[c.column]}`}>{COLUMN_LABELS[c.column]}</span>
