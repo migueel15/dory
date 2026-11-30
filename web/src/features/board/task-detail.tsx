@@ -108,6 +108,13 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
     onSuccess: () => { refresh(); setEditing(false); },
   });
   const stage = useTaskStage(id, { onSuccess: refresh });
+  // The repository follows the project: its only one, or none.
+  const move = useUpdateTask(id, (project: string) => {
+    const own = (repos.data ?? []).filter((r) => r.project_id === project);
+    return { project_id: project || null, repository_id: own.length === 1 ? own[0].id : null };
+  }, {
+    onSuccess: (t) => { setDraft((d) => d && { ...d, repo: t.repository_id ?? "" }); refresh(); },
+  });
   const dep = useTaskDependency(id, {
     onSuccess: () => { qc.invalidateQueries({ queryKey: qk.dependencies(id) }); refresh(); },
   });
@@ -177,7 +184,6 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   const githubRepo = c.repo && /^[\w.-]+\/[\w.-]+$/.test(c.repo) ? `https://github.com/${c.repo}` : undefined;
   const pullNumber = c.pull?.number ?? c.pr_number;
   const pullRoute = githubRoute(c.pull?.url) ?? githubRoute(githubRepo && pullNumber ? `${githubRepo}/pull/${pullNumber}` : undefined);
-  const project = projects.data?.find((p) => p.id === c.project_id);
   const openLaunch = (anchor: HTMLElement | null, next: "define" | "implement") => {
     setMode(next);
     launch.reset();
@@ -246,10 +252,9 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
       {/* One line: where the task belongs, its column and what is linked to it. */}
       <div className="flex items-start gap-2">
         <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-2 text-xs">
-          <span className="flex min-w-0 items-center gap-1 text-sm font-semibold">
-            <ProjectIcon project={project} className={`size-5 ${project ? "" : "text-slate-500 dark:text-muted"}`} />
-            <span className={`truncate ${project ? "" : "text-slate-500 dark:text-muted"}`}>{project?.name ?? "Sin proyecto"}</span>
-          </span>
+          <Select plain className="min-w-0 max-w-64 [&>button]:max-w-full [&>button]:font-semibold" value={c.project_id ?? ""} disabled={move.isPending || !projects.data || !repos.data}
+            onChange={(v) => v !== (c.project_id ?? "") && move.mutate(v)}
+            options={[{ value: "", label: "Sin proyecto", icon: <ProjectIcon className="size-5 text-slate-500 dark:text-muted" /> }, ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} className="size-5" /> }))]} />
           <span className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${COLUMN_TONE[c.column]}`}>{COLUMN_LABELS[c.column]}</span>
           <TaskPills c={c} />
           {c.repo && (githubRepo ? <a className={`${PILL} max-w-full !shrink hover:bg-slate-100 dark:hover:bg-white/5`} href={githubRepo} target="_blank" rel="noreferrer" title="Abrir en GitHub"><GithubLogo className="size-3.5 shrink-0" /><span className="truncate">{c.repo}</span><ArrowSquareOut className="size-3 shrink-0 opacity-60" /></a> : <span className={PILL}>{c.repo}</span>)}
@@ -304,7 +309,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
           {next.detail && <p className="mt-0.5 text-sm text-slate-600 dark:text-muted">{next.detail}</p>}
         </div>
         {next.action}
-        <ErrorText error={stage.error ?? archive.error} />
+        <ErrorText error={stage.error ?? archive.error ?? move.error} />
       </section>
 
       <div ref={launchPopover} id={launchPopoverId} popover="auto" role="dialog" aria-label="Abrir hilo"
