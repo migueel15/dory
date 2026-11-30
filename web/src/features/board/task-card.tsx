@@ -9,7 +9,7 @@ import { useMesh,useNode,useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { EnvIcon } from "../../components/env-icon";
 import { ProjectIcon } from "../../components/project-icon";
-import { useArm } from "../github/github-ui";
+import { Tip,useArm } from "../github/github-ui";
 import { GAP,MORE_H,PAD,ago,lastActivity,status } from "./card-layout";
 import { slot } from "./card-status";
 
@@ -253,7 +253,6 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
     <div draggable onDragStart={onDrag} onClick={onOpen} onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
       className={`flex shrink-0 cursor-grab flex-col overflow-hidden rounded-lg border bg-white text-sm shadow-sm dark:bg-raised dark:shadow-black/40 ${failed ? "border-red-400 dark:border-red-500/60" : "border-slate-300 dark:border-white/10"}`}>
       <div className="flex flex-col gap-2 p-2.5">
-        {project && <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-muted"><ProjectIcon project={project} className="size-3.5" /><span className="truncate">{project.name}</span></p>}
         <div className="flex items-start gap-2">
           <span className="mt-0.5 grid size-4 shrink-0 place-items-center" title={s.label} aria-label={s.label}>{s.icon}</span>
           <span className="line-clamp-2 min-w-0 font-semibold leading-tight">
@@ -290,6 +289,7 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
       <div className={`flex shrink-0 items-center gap-2 border-t border-slate-300 px-2.5 text-xs dark:border-white/10 ${merge ? "py-2.5" : "py-2"}`}>
         <span key={working ? activity ?? st.text : reasonText ?? st.text} className={`notif-in inline-flex min-w-0 flex-1 items-center gap-1.5 font-medium ${st.cls}`} title={working ? activity ?? st.text : reasonText ?? st.text}>{st.busy && !working && <CircleNotch aria-hidden="true" className="size-3 shrink-0 animate-spin" />}<span className="truncate">{working ? activity ?? st.text : reasonText ?? st.text}</span></span>
         <span className="shrink-0 text-slate-500 dark:text-muted">{ago(lastActivity(c))}</span>
+        {project && <Tip text={project.name}><span aria-label={project.name} className="inline-grid shrink-0 place-items-center"><ProjectIcon project={project} /></span></Tip>}
         {merge && c.pull && <MergeButton c={c} pull={c.pull} />}
       </div>
     </div>
