@@ -1,8 +1,9 @@
+import { ProjectIcon } from "../components/project-icon";
 import { Check,FunnelSimple,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type PointerEvent as ReactPointerEvent,type TouchEvent as ReactTouchEvent } from "react";
-import { repoName,type Thread } from "../api/client";
-import { useMesh,useNode,useRepositories } from "../api/queries/hooks";
+import { repoName,type Project,type Thread } from "../api/client";
+import { useMesh,useNode,useProjects,useRepositories } from "../api/queries/hooks";
 import { useExternalSessions,useThreadList } from "../api/queries/threads";
 import { EnvIcon } from "../components/env-icon";
 import { useCommand } from "../components/shortcuts";
@@ -117,6 +118,8 @@ export function Threads() {
   // Each thread shows the repositories of its project as owner/repo.
   const repos = useRepositories({ staleTime: 60_000 });
   const repoOf = (projectID: string | null) => (repos.data ?? []).filter((r) => projectID && r.project_id === projectID && !r.archived_at).map((r) => repoName(r.remote_url)).join(", ");
+  const projects = useProjects({ staleTime: 60_000 });
+  const projectOf = (id: string | null) => projects.data?.find((p) => p.id === id);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (threads.data ?? [])
@@ -210,7 +213,7 @@ export function Threads() {
               <NewThreadDraftRow draft={newThreadDraft} sub={repoOf(newThreadDraft.project || null)} env={envOf(newThreadDraft.node === "local" ? (local ?? "") : newThreadDraft.node)} />
             )}
             {shown.map((t) => (
-              <ThreadRow key={t.id} t={t} sub={repoOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} hasDraft={t.id !== threadId && drafts.has(t.id)} />
+              <ThreadRow key={t.id} t={t} sub={repoOf(t.project_id)} project={projectOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} hasDraft={t.id !== threadId && drafts.has(t.id)} />
             ))}
           </ul>}
           {filter !== "external" && threads.isSuccess && shown.length === 0 && !showNewThreadDraft && <p className="p-3 text-sm text-slate-500 dark:text-muted">No hay hilos aquí.</p>}
@@ -280,7 +283,7 @@ function NewThreadDraftRow({ draft, sub, env }: { draft: NewThreadDraft; sub: st
 }
 
 // ThreadRow is one thread of the side list; right click opens its actions.
-function ThreadRow({ t, sub, refs, env, listVisible, hasDraft }: { t: Thread; sub: string; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean; hasDraft: boolean }) {
+function ThreadRow({ t, sub, project, refs, env, listVisible, hasDraft }: { t: Thread; sub: string; project?: Project; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean; hasDraft: boolean }) {
   const menu = useThreadMenu(t);
   const offline = t.state_stale;
   const unread = t.unread;
@@ -292,6 +295,7 @@ function ThreadRow({ t, sub, refs, env, listVisible, hasDraft }: { t: Thread; su
   const body = <>
         {/* Repository, then the state: a pending action replaces the time. */}
         <span className={`flex h-4 min-w-0 items-center gap-2 text-[0.6875rem] ${hasDraft ? "pr-6 text-amber-900/75 dark:text-amber-200/80" : "text-slate-500 dark:text-muted"}`}>
+          {project && <ProjectIcon project={project} className="-mr-1 size-3.5" />}
           <span className="min-w-0 flex-1 truncate">{sub || "Sin proyecto"}</span>
           {hasDraft && <span className="shrink-0 font-medium text-amber-800 dark:text-amber-300">Borrador</span>}
           {t.pinned_at && <PushPin weight="fill" className={`size-3 shrink-0 ${hasDraft ? "text-amber-700/70 dark:text-amber-300/70" : "text-slate-400"}`} aria-label="Fijado" />}

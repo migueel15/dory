@@ -521,6 +521,8 @@ export type Project = {
   "slug": string;
   "name": string;
   "description": string;
+  "icon": string;
+  "color": string;
   "created_at": string;
   "updated_at": string;
   "archived_at": string | null;

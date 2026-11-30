@@ -1,3 +1,4 @@
+import { ProjectIcon } from "./project-icon";
 import { Brain,ChartBar,Command as CommandIcon,FolderSimple,GithubLogo,HardDrives,House,Kanban,Lightbulb,MagnifyingGlass,Robot,type IconProps } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect,useRef,useState,type ComponentType } from "react";
@@ -96,7 +97,7 @@ function Palette({ commands, go, onClose }: { commands: Command[]; go: (path: st
   const matches = (text: string) => words.every((w) => text.toLowerCase().includes(w));
   const results: Command[] = q ? [
     ...(active ? tasks.data ?? [] : []).map((h) => ({ id: `task:${h.id}`, group: "Tareas", label: h.title, hint: (h.record as Task).project_id ? projects.data?.find((p) => p.id === (h.record as Task).project_id)?.name : "Sin proyecto", icon: Kanban, run: go(`/tasks?task=${encodeURIComponent(h.id)}`) })),
-    ...(projects.data ?? []).filter((p) => matches(`${p.name} ${p.description}`)).map((p) => ({ id: `project:${p.id}`, group: "Proyectos", label: p.name, hint: p.description, icon: FolderSimple, run: go(`/projects/${encodeURIComponent(p.id)}`) })),
+    ...(projects.data ?? []).filter((p) => matches(`${p.name} ${p.description}`)).map((p) => ({ id: `project:${p.id}`, group: "Proyectos", label: p.name, hint: p.description, icon: (props: IconProps) => <ProjectIcon project={p} {...props} />, run: go(`/projects/${encodeURIComponent(p.id)}`) })),
     ...[...(node.data ? [{ id: node.data.node.id, name: node.data.node.name, hint: "Local" }] : []), ...(mesh.data?.peers ?? []).filter((p) => !p.revoked).map((p) => ({ id: p.id, name: p.name, hint: p.connected ? "Conectado" : "Desconectado" }))].filter((n) => matches(n.name)).map((n) => ({ id: `node:${n.id}`, group: "Entornos", label: n.name, hint: n.hint, icon: HardDrives, run: go(`/environments?node=${encodeURIComponent(n.id)}`) })),
     ...(active ? github.data?.items ?? [] : []).map((h) => ({ id: `github:${h.repo}:${h.kind}:${h.number}`, group: "GitHub", label: h.title, hint: `${h.kind === "pulls" ? "PR" : "Issue"} ${h.repo} #${h.number} · ${{open: "abierta", closed: "cerrada", merged: "fusionada", draft: "borrador"}[h.state] ?? h.state}`, icon: GithubLogo, run: go(`/github/${h.repo}/${h.kind}/${h.number}`) })),
   ] : [];

@@ -19,6 +19,7 @@ import { Chip,ModelPicker } from "../features/composer/model-picker";
 import { useSuggest } from "../features/composer/suggest";
 import { planMessage } from "../lib/auto-message";
 import { clearNewThreadDraft,getNewThreadDraft,onNewThreadDraftCleared,saveNewThreadDraft } from "../lib/thread-drafts";
+import { ProjectIcon } from "../components/project-icon";
 import { useProject } from "../project";
 import { useMobile } from "../lib/use-mobile";
 
@@ -193,7 +194,7 @@ export function NewThread({ onCreated, centered = false }: { onCreated: (threadI
   const provider = form.value.provider ?? "";
   const suggest = useSuggest({ key: ["new", form.value.node, provider, project], commands: () => api.nodeCommands(form.value.node, provider, project || undefined) }, text, box, setText);
   const projectName = (projects.data ?? []).find((p) => p.id === project)?.name;
-  const projectOptions = [{ value: "", label: "Sin proyecto" }, ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name }))];
+  const projectOptions = [{ value: "", label: "Sin proyecto" }, ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} /> }))];
   const modelPicker = (
     <ModelPicker compact={mobile} models={models} providers={form.providers} modelId={form.value.model} selected={form.value.provider ? JSON.stringify([form.value.provider, form.value.model]) : ""} effort={form.value.effort}
       effortsOf={(value) => {

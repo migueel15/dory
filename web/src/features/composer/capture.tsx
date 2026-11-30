@@ -5,6 +5,7 @@ import { useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { useCreateIdea } from "../../api/queries/tasks";
 import { Button,ErrorText,Modal,Select,Textarea,uuid } from "../../components/ui";
+import { ProjectIcon } from "../../components/project-icon";
 import { useProject } from "../../project";
 import { useComposerFiles } from "./composer-files";
 import { autosizeTextarea } from "./composer-styles";
@@ -77,7 +78,7 @@ export function IdeaCapture({ onDone, focusOnSlash = false, autoFocus = false, p
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-slate-200 pt-3 dark:border-border">
         <div className="flex min-w-0 flex-wrap items-center gap-1">
           <div className="min-w-0" title={`Seleccionar proyecto (${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌥+P" : "Alt+P"})`}>
-            <Select plain buttonRef={picker} className="min-w-0 max-w-48 [&>button]:max-w-full" value={project} onChange={(v) => { setProject(v); box.current?.focus(); }} options={[{ value: "", label: "Sin proyecto" }, ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name }))]} />
+            <Select plain buttonRef={picker} className="min-w-0 max-w-48 [&>button]:max-w-full" value={project} onChange={(v) => { setProject(v); box.current?.focus(); }} options={[{ value: "", label: "Sin proyecto" }, ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} /> }))]} />
           </div>
           <label className="ml-2 inline-flex min-h-11 cursor-pointer items-center gap-2 whitespace-nowrap text-sm text-slate-500 dark:text-muted sm:min-h-0">
             <input type="checkbox" checked={keepOpen} disabled={save.isPending} onChange={(e) => setKeepOpen(e.target.checked)} className="size-4 accent-slate-900 dark:accent-accent" />

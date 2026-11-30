@@ -5,9 +5,10 @@ import { useId,useLayoutEffect,useRef,useState } from "react";
 import { useThreadActivity } from "../../api/activity";
 import { type Card,type Pull,type Thread } from "../../api/client";
 import { useGithubAct } from "../../api/queries/github";
-import { useMesh,useNode } from "../../api/queries/hooks";
+import { useMesh,useNode,useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { EnvIcon } from "../../components/env-icon";
+import { ProjectIcon } from "../../components/project-icon";
 import { useArm } from "../github/github-ui";
 import { GAP,MORE_H,PAD,ago,lastActivity,status } from "./card-layout";
 import { slot } from "./card-status";
@@ -200,6 +201,7 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
   const where = c.branch || c.repo;
   const working = c.blockers.length === 0 ? c.threads.filter((t) => t.status === "working").sort((a, b) => (b.last_activity_at ?? b.updated_at).localeCompare(a.last_activity_at ?? a.updated_at))[0] : undefined;
   const activity = useThreadActivity(working?.id);
+  const project = useProjects().data?.find((p) => p.id === c.project_id);
   const merge = c.column === "ready_to_merge" && !!c.pull;
   const repo = c.pull?.repo ?? c.repo;
   const issueNum = c.number ?? c.issue_number;
@@ -220,6 +222,7 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
           <span className="line-clamp-2 min-w-0 font-semibold leading-tight">
             {c.title}
           </span>
+          {project && <span className="ml-auto mt-0.5" title={project.name} aria-label={project.name}><ProjectIcon project={project} /></span>}
         </div>
         {where && <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-muted"><GitBranch aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{where}</span></p>}
         {((c.labels && c.labels.length > 0) || c.plan_accepted || !c.adopted) && (

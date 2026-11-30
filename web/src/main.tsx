@@ -371,6 +371,7 @@ const pages = {
   githubDetail: () => import("./features/github/github-detail"),
   usage: () => import("./pages/usage"),
   projects: () => import("./pages/projects"),
+  projectDetail: () => import("./pages/project-detail"),
   skills: () => import("./pages/skills"),
   crud: () => import("./pages/crud"),
 };
@@ -381,7 +382,7 @@ const Github = lazyRouteComponent(pages.github, "Github");
 const GithubView = lazyRouteComponent(pages.githubDetail, "GithubView");
 const Usage = lazyRouteComponent(pages.usage, "Usage");
 const Projects = lazyRouteComponent(pages.projects, "Projects");
-const ProjectDetail = lazyRouteComponent(pages.projects, "ProjectDetail");
+const ProjectDetail = lazyRouteComponent(pages.projectDetail, "ProjectDetail");
 const Skills = lazyRouteComponent(pages.skills, "Skills");
 const Environments = lazyRouteComponent(pages.crud, "Environments");
 const Memories = lazyRouteComponent(pages.crud, "Memories");
