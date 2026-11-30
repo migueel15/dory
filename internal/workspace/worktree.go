@@ -59,14 +59,22 @@ func addWorktree(ctx context.Context, repo, dir, branch, base string) (bool, err
 	}
 	args := []string{"worktree", "add"}
 	created := !BranchExists(ctx, repo, branch)
+	if created {
+		// Start from the latest remote state; a failed fetch (offline, no
+		// remote) keeps the local refs.
+		_ = FetchOrigin(ctx, repo)
+	}
 	if !created {
 		args = append(args, dir, branch)
 	} else if base == "" && RemoteBranchExists(ctx, repo, branch) {
 		args = append(args, "--track", "-b", branch, dir, "origin/"+branch)
 	} else {
 		args = append(args, "-b", branch, dir)
+		if base == "" {
+			base, _ = CurrentBranch(ctx, repo)
+		}
 		if base != "" {
-			if !BranchExists(ctx, repo, base) && RemoteBranchExists(ctx, repo, base) {
+			if RemoteBranchExists(ctx, repo, base) && (!BranchExists(ctx, repo, base) || behindOrigin(ctx, repo, base)) {
 				base = "origin/" + base
 			}
 			args = append(args, base)
@@ -215,7 +223,8 @@ func DefaultBranch(ctx context.Context, repo string) string {
 }
 
 // Pull fast-forwards branch in dir from its upstream. It does nothing when dir
-// is on another branch, has uncommitted changes or has no upstream.
+// is on another branch or has no upstream, and returns ErrDirtyWorktree when
+// it has uncommitted changes.
 func Pull(ctx context.Context, dir, branch string) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -229,8 +238,10 @@ func Pull(ctx context.Context, dir, branch string) error {
 	if _, err := text("rev-parse", "--abbrev-ref", "@{u}"); err != nil {
 		return nil
 	}
-	if dirty, err := Dirty(ctx, dir); err != nil || dirty {
+	if dirty, err := Dirty(ctx, dir); err != nil {
 		return err
+	} else if dirty {
+		return ErrDirtyWorktree
 	}
 	if out, err := text("fetch", "--quiet"); err != nil {
 		return errors.New(out)
@@ -241,4 +252,16 @@ func Pull(ctx context.Context, dir, branch string) error {
 		return errors.New(out)
 	}
 	return nil
+}
+
+// behindOrigin reports whether the local branch is an ancestor of, and not
+// equal to, its origin counterpart, so starting from origin loses nothing.
+func behindOrigin(ctx context.Context, repo, branch string) bool {
+	local, err1 := Output(ctx, repo, "rev-parse", "refs/heads/"+branch)
+	remote, err2 := Output(ctx, repo, "rev-parse", "refs/remotes/origin/"+branch)
+	if err1 != nil || err2 != nil || local == remote {
+		return false
+	}
+	_, err := Run(ctx, repo, "merge-base", "--is-ancestor", local, remote)
+	return err == nil
 }

@@ -213,6 +213,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	srv.Threads = &app.Threads{
 		Store: store, Runtime: rt, Workspace: workspace.Git{}, Settings: srv.Settings, Peers: srv.PeerClient,
 		Namer: app.ModelBranchNamer{Runtime: rt}, Node: log_.Node(), DataDir: cfg.DataDir,
+		Notices: notices,
 	}
 	srv.Plans = &app.Plans{Store: store}
 	srv.Memories = &app.Memories{Store: store}

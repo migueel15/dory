@@ -33,10 +33,11 @@ var titles = map[string]string{
 	"plan.ready":          i18n.Text("push.plan.ready"),
 	"plan.accepted":       i18n.Text("push.plan.accepted"),
 	"task.ready_to_merge": i18n.Text("push.task.ready_to_merge"),
+	"branch.not_synced":   i18n.Text("push.branch.not_synced"),
 }
 
 // kinds lists the events in the order the settings show them.
-var kinds = []string{"thread.idle", "thread.error", "thread.waiting", "plan.ready", "plan.accepted", "task.ready_to_merge"}
+var kinds = []string{"thread.idle", "thread.error", "thread.waiting", "plan.ready", "plan.accepted", "task.ready_to_merge", "branch.not_synced"}
 
 // fresh is how recent an event must be to notify. Older ones come from
 // replication catching up and are already history.

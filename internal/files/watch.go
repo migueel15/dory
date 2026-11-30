@@ -96,10 +96,10 @@ func (f *fsWatcher) pump() {
 	}
 }
 
-func (f *fsWatcher) Add(dir string) error       { return f.w.Add(dir) }
-func (f *fsWatcher) Remove(dir string) error    { return f.w.Remove(dir) }
-func (f *fsWatcher) Events() <-chan WatchEvent  { return f.events }
-func (f *fsWatcher) Errors() <-chan error       { return f.w.Errors }
+func (f *fsWatcher) Add(dir string) error      { return f.w.Add(dir) }
+func (f *fsWatcher) Remove(dir string) error   { return f.w.Remove(dir) }
+func (f *fsWatcher) Events() <-chan WatchEvent { return f.events }
+func (f *fsWatcher) Errors() <-chan error      { return f.w.Errors }
 func (f *fsWatcher) Close() error {
 	select {
 	case <-f.done:
@@ -116,9 +116,9 @@ type Hub struct {
 	maxDirs    int
 	debounce   time.Duration
 
-	mu      sync.Mutex
-	rooms   map[string]*watchRoom
-	closed  bool
+	mu     sync.Mutex
+	rooms  map[string]*watchRoom
+	closed bool
 }
 
 // NewHub creates a Hub using newWatcher (e.g. NewFSWatcher).

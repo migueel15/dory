@@ -111,7 +111,7 @@ type command struct {
 	// steer sends queued ahead of the open turn, which stops for it.
 	steer bool
 	run   string
-	text   string
+	text  string
 
 	req     string
 	answers [][]string

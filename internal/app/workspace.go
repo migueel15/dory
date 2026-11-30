@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"github.com/migueel15/dory/internal/workspace"
 	"path/filepath"
 	"strings"
 	"time"
@@ -78,6 +79,13 @@ func (s *Threads) prepareWorkspace(ctx context.Context, t *data.Thread, in Creat
 					return out, err
 				}
 				return out, apperr.Wrap(apperr.BranchSwitchFailed, err, "could not switch checkout branch").With("branch", t.Branch)
+			}
+		}
+		// The thread keeps the branch of the checkout so it is pulled now and
+		// by the maintenance loop.
+		if t.Branch == "" && repo != "" {
+			if b, err := workspace.CurrentBranch(ctx, repo); err == nil && b != "HEAD" {
+				t.Branch = b
 			}
 		}
 		return out, nil
