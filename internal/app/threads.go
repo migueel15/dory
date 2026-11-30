@@ -22,6 +22,7 @@ type Threads struct {
 	Settings  NodeSettings
 	Peers     PeerClient
 	Namer     BranchNamer
+	Tasks     TaskAdopter
 	Node      string
 	DataDir   string
 }
@@ -92,6 +93,15 @@ type CreateThread struct {
 func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, error) {
 	if in.Node == "" || in.Node == "local" {
 		in.Node = s.Node
+	}
+	// A card of a GitHub issue nobody adopted carries its cache id; the thread
+	// needs a task row to reference.
+	if in.TaskID != nil && *in.TaskID != "" && s.Tasks != nil {
+		task, err := s.Tasks.Adopt(ctx, *in.TaskID)
+		if err != nil {
+			return data.Thread{}, err
+		}
+		in.TaskID = &task.ID
 	}
 	if in.Node != s.Node {
 		return s.createRemote(ctx, in)

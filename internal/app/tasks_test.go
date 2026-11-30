@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -79,7 +80,7 @@ func TestBoardUsesOnlyTheLocalCache(t *testing.T) {
 	if _, _, err := a.RefreshPulls(ctx, src); err != nil {
 		t.Fatal(err)
 	}
-	cards, err := a.Board(ctx, data.Filter{})
+	cards, err := a.BoardMulti(ctx, TaskFilter{})
 	if err != nil || len(cards) != 1 {
 		t.Fatalf("cards = %+v: %v", cards, err)
 	}
@@ -106,7 +107,7 @@ func TestRefreshPullsCachesFinalStateOnce(t *testing.T) {
 	if err != nil || changed || more || src.calls != 1 {
 		t.Fatalf("second refresh: changed=%v more=%v calls=%d err=%v", changed, more, src.calls, err)
 	}
-	cards, _ := a.Board(ctx, data.Filter{})
+	cards, _ := a.BoardMulti(ctx, TaskFilter{})
 	if cards[0].Column != "done" {
 		t.Fatalf("column = %s", cards[0].Column)
 	}
@@ -134,21 +135,21 @@ func TestRecordPullStateMarksTaskDone(t *testing.T) {
 	if _, _, err := a.RefreshPulls(ctx, src); err != nil {
 		t.Fatal(err)
 	}
-	cards, err := a.Board(ctx, data.Filter{})
+	cards, err := a.BoardMulti(ctx, TaskFilter{})
 	if err != nil || cards[0].Column != "ready_to_merge" {
 		t.Fatalf("before merge: cards=%+v err=%v", cards, err)
 	}
 	if err := a.RecordPullState(ctx, "o/r", 7, "draft"); err != nil {
 		t.Fatal(err)
 	}
-	cards, err = a.Board(ctx, data.Filter{})
+	cards, err = a.BoardMulti(ctx, TaskFilter{})
 	if err != nil || cards[0].Column != "working" || cards[0].PRState != "draft" {
 		t.Fatalf("after draft: cards=%+v err=%v", cards, err)
 	}
 	if err := a.RecordPullState(ctx, "o/r", 7, "merged"); err != nil {
 		t.Fatal(err)
 	}
-	cards, err = a.Board(ctx, data.Filter{})
+	cards, err = a.BoardMulti(ctx, TaskFilter{})
 	if err != nil || cards[0].Column != "done" || cards[0].PRState != "merged" {
 		t.Fatalf("after merge: cards=%+v err=%v", cards, err)
 	}
@@ -181,7 +182,7 @@ func TestRefreshPullsSeedsFromCachedPullState(t *testing.T) {
 	if err != nil || !changed || more || src.calls != 0 {
 		t.Fatalf("changed=%v more=%v calls=%d err=%v", changed, more, src.calls, err)
 	}
-	cards, err := a.Board(ctx, data.Filter{})
+	cards, err := a.BoardMulti(ctx, TaskFilter{})
 	if err != nil || len(cards) != 12 {
 		t.Fatalf("cards=%d err=%v", len(cards), err)
 	}
@@ -210,7 +211,7 @@ func TestRefreshPullsReportsMoreUntilDrained(t *testing.T) {
 	if err != nil || !changed || more || src.calls != 10 {
 		t.Fatalf("second batch: changed=%v more=%v calls=%d err=%v", changed, more, src.calls, err)
 	}
-	cards, err := a.Board(ctx, data.Filter{})
+	cards, err := a.BoardMulti(ctx, TaskFilter{})
 	if err != nil || len(cards) != 10 {
 		t.Fatalf("cards=%d err=%v", len(cards), err)
 	}
@@ -218,5 +219,112 @@ func TestRefreshPullsReportsMoreUntilDrained(t *testing.T) {
 		if c.Column != "done" {
 			t.Fatalf("card %s column = %s", c.Title, c.Column)
 		}
+	}
+}
+
+func TestLaunchDelegatesToRemoteNodeWithoutLocalCheckout(t *testing.T) {
+	ctx := context.Background()
+	a, repo := newTasks(t)
+	peer := &testPeer{}
+	a.Plans = &Plans{Store: a.Store}
+	a.Threads = &Threads{Store: a.Store, Node: a.Node, Peers: peer}
+	task, err := a.Store.Tasks().Create(ctx, data.Task{
+		Title:        "Remote task",
+		ProjectID:    &repo.ProjectID,
+		RepositoryID: &repo.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Repository is NOT cloned on this node, so local launch must fail.
+	if _, _, err := a.Launch(ctx, task.ID, LaunchInput{Provider: "claude"}); !errors.Is(err, ErrRepositoryNotCloned) {
+		t.Fatalf("local launch err = %v, want ErrRepositoryNotCloned", err)
+	}
+	// Remote launch on peer node must succeed without a local checkout.
+	threadID, branch, err := a.Launch(ctx, task.ID, LaunchInput{Node: "peer-node", Provider: "claude"})
+	if err != nil {
+		t.Fatalf("remote launch err = %v", err)
+	}
+	if threadID != "remote-thread" || branch == "" {
+		t.Fatalf("threadID=%q branch=%q", threadID, branch)
+	}
+	if peer.node != "peer-node" || peer.in.RepositoryID != repo.ID || peer.in.TaskID == nil || *peer.in.TaskID != task.ID || peer.in.Branch != branch {
+		t.Fatalf("peer call = node:%q in:%+v", peer.node, peer.in)
+	}
+}
+
+func TestRefreshPullsReconcilesMergedThreadPulls(t *testing.T) {
+	ctx := context.Background()
+	a, repo := newTasks(t)
+	// Task without legacy pr_number or branch, linked only via thread_pulls.
+	task, err := a.Store.Tasks().Create(ctx, data.Task{Title: "thread-pull task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	th, err := a.Store.Threads().Create(ctx, data.Thread{Title: "impl", TaskID: &task.ID, Status: "idle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.ThreadPulls().Link(ctx, th.ID, repo.ID, 364, "fix/close", "mcp"); err != nil {
+		t.Fatal(err)
+	}
+
+	// While open, overview populates task_pulls #364 as open -> ready_to_merge.
+	src := &fakePulls{open: []github.Pull{{Repo: "o/r", Number: 364, HeadRef: "fix/close"}}}
+	if _, _, err := a.RefreshPulls(ctx, src); err != nil {
+		t.Fatal(err)
+	}
+	cards, err := a.BoardMulti(ctx, TaskFilter{})
+	if err != nil || len(cards) != 1 || cards[0].Column != "ready_to_merge" {
+		t.Fatalf("while open: cards=%+v err=%v", cards, err)
+	}
+
+	// Once merged, #364 disappears from overview; RefreshPulls must resolve it via PullState.
+	src.open = nil
+	src.state = github.PullStatus{Number: 364, State: "merged"}
+	changed, _, err := a.RefreshPulls(ctx, src)
+	if err != nil || !changed || src.calls != 1 {
+		t.Fatalf("after merge: changed=%v calls=%d err=%v", changed, src.calls, err)
+	}
+	cards, err = a.BoardMulti(ctx, TaskFilter{})
+	if err != nil || len(cards) != 1 || cards[0].Column != "done" || cards[0].PRState != "merged" {
+		t.Fatalf("after merge board: cards=%+v err=%v", cards, err)
+	}
+}
+
+func TestRefreshPullsSeedsMergedThreadPullsFromCache(t *testing.T) {
+	ctx := context.Background()
+	a, repo := newTasks(t)
+	// Task with legacy branch (no pr_number) AND thread_pull #371.
+	task, err := a.Store.Tasks().Create(ctx, data.Task{Title: "branch + thread-pull", RepositoryID: &repo.ID, Branch: "feat/371"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	th, err := a.Store.Threads().Create(ctx, data.Thread{Title: "impl", TaskID: &task.ID, Status: "idle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.ThreadPulls().Link(ctx, th.ID, repo.ID, 371, "feat/371", "mcp"); err != nil {
+		t.Fatal(err)
+	}
+
+	src := &fakePulls{open: []github.Pull{{Repo: "o/r", Number: 371, HeadRef: "feat/371"}}}
+	if _, _, err := a.RefreshPulls(ctx, src); err != nil {
+		t.Fatal(err)
+	}
+
+	// Merged PR appears in CachedPullState (pollRepo); must update #371 without extra PullState calls.
+	src.open = nil
+	src.cached = map[string]github.PullStatus{
+		"o/r#371":      {Number: 371, State: "merged"},
+		"o/r#feat/371": {Number: 371, State: "merged"},
+	}
+	changed, _, err := a.RefreshPulls(ctx, src)
+	if err != nil || !changed || src.calls != 0 {
+		t.Fatalf("after cached merge: changed=%v calls=%d err=%v", changed, src.calls, err)
+	}
+	cards, err := a.BoardMulti(ctx, TaskFilter{})
+	if err != nil || len(cards) != 1 || cards[0].Column != "done" || cards[0].PRState != "merged" {
+		t.Fatalf("after cached merge board: cards=%+v err=%v", cards, err)
 	}
 }

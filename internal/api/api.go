@@ -17,6 +17,7 @@ import (
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/devices"
 	"github.com/migueel15/dory/internal/dictation"
+	"github.com/migueel15/dory/internal/files"
 	"github.com/migueel15/dory/internal/github"
 	"github.com/migueel15/dory/internal/mesh"
 	"github.com/migueel15/dory/internal/nodestate"
@@ -79,6 +80,8 @@ type Server struct {
 	Browser *browser.Manager
 	// Terminals runs the shells of the threads of this node; nil disables them.
 	Terminals *terminal.Manager
+	// Files serves the workspace file explorer and editor of threads on this node; nil disables them.
+	Files *files.Service
 	// MeshPort is the mesh port, which the browser tunnel never reaches.
 	MeshPort int
 	// Skills installs the catalog on this node; nil disables conflict resolution.
@@ -124,6 +127,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	s.mountDevices(mux)
 	s.mountBrowser(mux)
 	s.mountTerminal(mux)
+	s.mountFiles(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, apperr.New(apperr.NotFound, "route not found"))
 	})

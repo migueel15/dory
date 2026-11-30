@@ -2,19 +2,21 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useShortcuts } from "../../components/shortcuts";
 import { formatChord } from "../composer/dictation-shortcut";
 import { ContextMenu } from "../../components/context-menu";
-import { ResizeHandle } from "./thread";
-import { Browser, ClipboardText, DeviceMobile, GitDiff, Plus, SidebarSimple, TerminalWindow, X } from "@phosphor-icons/react";
+import { ResizeHandle } from "../../components/resize-handle";
+import { Browser, ClipboardText, DeviceMobile, FolderOpen, GitDiff, Plus, SidebarSimple, TerminalWindow, X } from "@phosphor-icons/react";
 import { useHasUnseen } from "../../lib/terminal/activity";
+import { useHasDirtyFiles } from "../../lib/files/buffers";
 import { events } from "../../lib/store";
 import { storage, storageKeys } from "../../lib/storage";
 import { hasWindowClose } from "../../lib/window-close";
 
 // A thread's side panel holds tabs of objects related to the thread: its
 // changes and the plan of its task; new kinds join TAB_KINDS.
-export type TabKind = "diff" | "plan" | "device" | "browser" | "terminal";
+export type TabKind = "diff" | "plan" | "files" | "device" | "browser" | "terminal";
 export const TAB_KINDS: Record<TabKind, { label: string; icon: ReactNode }> = {
   diff: { label: "Cambios", icon: <GitDiff className="size-4" /> },
   plan: { label: "Plan", icon: <ClipboardText className="size-4" /> },
+  files: { label: "Archivos", icon: <FolderOpen className="size-4" /> },
   device: { label: "Dispositivo", icon: <DeviceMobile className="size-4" /> },
   browser: { label: "Navegador", icon: <Browser className="size-4" /> },
   terminal: { label: "Terminal", icon: <TerminalWindow className="size-4" /> },
@@ -27,8 +29,8 @@ type State = { open: boolean; tabs: string[]; active: string | null; meta: Recor
 const empty: State = { open: false, tabs: [], active: null, meta: {} };
 export const kindOf = (key: string) => key.split(":")[0] as TabKind;
 const MULTIPLE: TabKind[] = ["device", "terminal"];
-// Kinds whose view stays mounted while another tab is in front: a terminal keeps its screen.
-const KEEP_MOUNTED: TabKind[] = ["terminal"];
+// Kinds whose view stays mounted while another tab is in front: a terminal keeps its screen and files keep their buffers.
+const KEEP_MOUNTED: TabKind[] = ["terminal", "files"];
 const read = (key: string): State => {
   try { const v = JSON.parse(storage.get(key) ?? "null"); return v && Array.isArray(v.tabs) ? { ...empty, ...v, tabs: v.tabs.filter((k: string) => kindOf(k) in TAB_KINDS) } : empty; } catch { return empty; }
 };
@@ -136,7 +138,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
                 onBlur={(e) => { const name = e.target.value.trim(); if (name && !onRename?.(k, name)) panel.setMeta(k, { name }); setRenaming(null); }}
                 onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setRenaming(null); }} />
             ) : (
-              <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => MULTIPLE.includes(kindOf(k)) && setRenaming(k)} className="flex items-center gap-1.5 py-1 pl-2.5 pr-1">{TAB_KINDS[kindOf(k)].icon}{panel.label(k)}{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}</button>
+              <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => MULTIPLE.includes(kindOf(k)) && setRenaming(k)} className="flex items-center gap-1.5 py-1 pl-2.5 pr-1">{TAB_KINDS[kindOf(k)].icon}{panel.label(k)}{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
             )}
             <button type="button" onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${panel.label(k)}`} className="mr-1 grid size-5 place-items-center opacity-60 hover:opacity-100"><X weight="regular" className="size-3" /></button>
           </div>
@@ -170,6 +172,11 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
 // Unseen is the dot of a tab whose terminal printed something nobody looked at.
 function Unseen({ threadId, tab }: { threadId: string; tab: string }) {
   return useHasUnseen(threadId, tab) ? <span aria-label="Salida nueva" className="size-1.5 rounded-full bg-accent" /> : null;
+}
+
+// DirtyFilesDot is the dot of the Files tab when at least one buffer has unsaved edits.
+function DirtyFilesDot({ threadId }: { threadId: string }) {
+  return useHasDirtyFiles(threadId) ? <span aria-label="Cambios sin guardar" className="size-1.5 rounded-full bg-amber-500" /> : null;
 }
 
 // KindRow is one thing the panel can open: its icon and name, dimmed when this thread cannot open it.

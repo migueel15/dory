@@ -1,0 +1,43 @@
+// @ts-nocheck -- runs with node:test; the project has no @types/node
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { fileBuffers } from "./buffers.js";
+
+describe("files/buffers", () => {
+  it("tracks open, dirty, save, own-save echo, and disk conflict", () => {
+    const tid = "test-thread-1";
+    fileBuffers.reset(tid);
+
+    fileBuffers.open(tid, "a.ts", { preview: true });
+    assert.deepEqual(fileBuffers.get(tid).tabs, ["a.ts"]);
+    assert.equal(fileBuffers.get(tid).files["a.ts"].preview, true);
+
+    fileBuffers.loaded(tid, "a.ts", { content: "hello", version: "v1", size: 5 });
+    assert.equal(fileBuffers.hasDirty(tid), false);
+
+    // Editing marks dirty and pins the preview tab.
+    fileBuffers.edit(tid, "a.ts", "hello world");
+    assert.equal(fileBuffers.hasDirty(tid), true);
+    assert.equal(fileBuffers.get(tid).files["a.ts"].preview, false);
+
+    // Disk change while dirty sets disk banner without overwriting buffer.
+    fileBuffers.diskChanged(tid, "a.ts", "v2");
+    assert.equal(fileBuffers.get(tid).files["a.ts"].text, "hello world");
+    assert.equal(fileBuffers.get(tid).files["a.ts"].disk?.version, "v2");
+
+    // Saving clears dirty and records own-save version.
+    fileBuffers.saved(tid, "a.ts", "hello world", "v3");
+    assert.equal(fileBuffers.hasDirty(tid), false);
+    assert.equal(fileBuffers.isOwnSave(tid, "a.ts", "v3"), true);
+    assert.equal(fileBuffers.isOwnSave(tid, "a.ts", "v4"), false);
+
+    // Renaming moves the tab.
+    fileBuffers.renamed(tid, "a.ts", "b.ts");
+    assert.deepEqual(fileBuffers.get(tid).tabs, ["b.ts"]);
+    assert.equal(fileBuffers.get(tid).active, "b.ts");
+
+    fileBuffers.close(tid, "b.ts");
+    assert.deepEqual(fileBuffers.get(tid).tabs, []);
+    assert.equal(fileBuffers.get(tid).active, null);
+  });
+});

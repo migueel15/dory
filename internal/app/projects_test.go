@@ -1,15 +1,23 @@
 package app
 
 import (
+	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
+	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/localdb"
 	"github.com/migueel15/dory/internal/oplog"
 )
 
-func TestSetTaskProject(t *testing.T) {
+type testProjectSettings struct{ root string }
+
+func (s testProjectSettings) ProjectSettings() ProjectSettings { return ProjectSettings{Root: s.root} }
+
+func openTestProjects(t *testing.T, root string) (*data.Store, *Projects) {
+	t.Helper()
 	ctx := t.Context()
 	db, err := localdb.Open(ctx, filepath.Join(t.TempDir(), "dory.db"))
 	if err != nil {
@@ -21,7 +29,44 @@ func TestSetTaskProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := data.New(db, log)
-	projects := &Projects{Store: store}
+	return store, &Projects{Store: store, Settings: testProjectSettings{root: root}, Node: log.Node()}
+}
+
+func runGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=Test",
+		"GIT_AUTHOR_EMAIL=test@example.com",
+		"GIT_COMMITTER_NAME=Test",
+		"GIT_COMMITTER_EMAIL=test@example.com",
+	)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+// initBareRemote creates a local bare git repository with one commit on main.
+func initBareRemote(t *testing.T, name string) string {
+	t.Helper()
+	base := t.TempDir()
+	bare := filepath.Join(base, name+".git")
+	runGit(t, base, "init", "--bare", "--initial-branch=main", bare)
+	seed := filepath.Join(base, "seed")
+	runGit(t, base, "clone", bare, seed)
+	if err := os.WriteFile(filepath.Join(seed, "README.md"), []byte("hi\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, seed, "add", "README.md")
+	runGit(t, seed, "commit", "-m", "initial")
+	runGit(t, seed, "push", "-u", "origin", "main")
+	return bare
+}
+
+func TestSetTaskProject(t *testing.T) {
+	ctx := t.Context()
+	store, projects := openTestProjects(t, t.TempDir())
 	p, _ := store.Projects().Create(ctx, data.Project{Slug: "x", Name: "X"})
 	task, _ := store.Tasks().Create(ctx, data.Task{Title: "Suelta"})
 	got, err := projects.SetTaskProject(ctx, task.ID, "x")
@@ -34,5 +79,165 @@ func TestSetTaskProject(t *testing.T) {
 	}
 	if _, err = projects.SetTaskProject(ctx, task.ID, "nope"); err == nil {
 		t.Fatal("unknown project accepted")
+	}
+}
+
+func TestRegisterClonesIntoProjectsRoot(t *testing.T) {
+	ctx := t.Context()
+	root := filepath.Join(t.TempDir(), "repos")
+	store, projects := openTestProjects(t, root)
+	bare := initBareRemote(t, "mi-app")
+
+	res, err := projects.Register(ctx, RegisterInput{RemoteURL: bare})
+	if err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	wantPath := filepath.Join(root, "mi-app")
+	if !res.Created || !res.Cloned {
+		t.Fatalf("expected created=true cloned=true, got %+v", res)
+	}
+	if res.Path != wantPath {
+		t.Fatalf("path = %q, want %q", res.Path, wantPath)
+	}
+	if res.Project.Name != "mi-app" || res.Project.Slug != "mi-app" {
+		t.Fatalf("project = %+v", res.Project)
+	}
+	if res.Repository.DefaultBranch != "main" || res.Repository.RemoteURL != bare {
+		t.Fatalf("repository = %+v", res.Repository)
+	}
+	if res.Environment != projects.Node {
+		t.Fatalf("environment = %q, want %q", res.Environment, projects.Node)
+	}
+	if gotPath, err := store.RepositoryPath(ctx, res.Repository.ID); err != nil || gotPath != wantPath {
+		t.Fatalf("stored path = %q (%v), want %q", gotPath, err, wantPath)
+	}
+	locs, err := store.RepositoryLocations().ListAll(ctx, data.Filter{})
+	if err != nil || len(locs) != 1 || locs[0].Path != wantPath {
+		t.Fatalf("repository locations = %+v (%v)", locs, err)
+	}
+}
+
+func TestRegisterExistingCheckoutWithoutCloning(t *testing.T) {
+	ctx := t.Context()
+	_, projects := openTestProjects(t, t.TempDir())
+	bare := initBareRemote(t, "existing-repo")
+	checkout := filepath.Join(t.TempDir(), "existing-repo")
+	runGit(t, filepath.Dir(checkout), "clone", bare, checkout)
+
+	res, err := projects.Register(ctx, RegisterInput{Path: checkout})
+	if err != nil {
+		t.Fatalf("register existing: %v", err)
+	}
+	if !res.Created || res.Cloned {
+		t.Fatalf("expected created=true cloned=false, got %+v", res)
+	}
+	if res.Path != checkout || res.Repository.RemoteURL != bare {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+}
+
+func TestRegisterExistingProjectReused(t *testing.T) {
+	ctx := t.Context()
+	root := filepath.Join(t.TempDir(), "repos")
+	_, projects := openTestProjects(t, root)
+	bare := initBareRemote(t, "shared-repo")
+
+	first, err := projects.Register(ctx, RegisterInput{RemoteURL: bare})
+	if err != nil {
+		t.Fatalf("first register: %v", err)
+	}
+	second, err := projects.Register(ctx, RegisterInput{RemoteURL: bare})
+	if err != nil {
+		t.Fatalf("second register: %v", err)
+	}
+	if second.Created || second.Cloned {
+		t.Fatalf("expected created=false cloned=false, got %+v", second)
+	}
+	if second.Project.ID != first.Project.ID || second.Repository.ID != first.Repository.ID {
+		t.Fatalf("ids changed: first=%+v second=%+v", first, second)
+	}
+}
+
+func TestRegisterOriginConflict(t *testing.T) {
+	ctx := t.Context()
+	_, projects := openTestProjects(t, t.TempDir())
+	bareA := initBareRemote(t, "repo-a")
+	bareB := initBareRemote(t, "repo-b")
+	checkout := filepath.Join(t.TempDir(), "repo-a")
+	runGit(t, filepath.Dir(checkout), "clone", bareA, checkout)
+
+	_, err := projects.Register(ctx, RegisterInput{Path: checkout, RemoteURL: bareB})
+	if apperr.CodeOf(err) != apperr.Conflict {
+		t.Fatalf("expected Conflict, got %v", err)
+	}
+}
+
+func TestRegisterNonEmptyNonGitInvalid(t *testing.T) {
+	ctx := t.Context()
+	_, projects := openTestProjects(t, t.TempDir())
+	bare := initBareRemote(t, "repo")
+	dir := filepath.Join(t.TempDir(), "not-git")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "file.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := projects.Register(ctx, RegisterInput{Path: dir, RemoteURL: bare})
+	if apperr.CodeOf(err) != apperr.Invalid {
+		t.Fatalf("expected Invalid, got %v", err)
+	}
+}
+
+func TestRegisterFailedCloneCleanup(t *testing.T) {
+	ctx := t.Context()
+	_, projects := openTestProjects(t, t.TempDir())
+	missingRemote := filepath.Join(t.TempDir(), "does-not-exist.git")
+
+	newDir := filepath.Join(t.TempDir(), "fresh")
+	if _, err := projects.Register(ctx, RegisterInput{Path: newDir, RemoteURL: missingRemote}); err == nil {
+		t.Fatal("expected clone failure")
+	}
+	if _, err := os.Stat(newDir); !os.IsNotExist(err) {
+		t.Fatalf("failed clone left newly created dir behind: %v", err)
+	}
+
+	emptyDir := filepath.Join(t.TempDir(), "existing-empty")
+	if err := os.MkdirAll(emptyDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := projects.Register(ctx, RegisterInput{Path: emptyDir, RemoteURL: missingRemote}); err == nil {
+		t.Fatal("expected clone failure into empty dir")
+	}
+	if _, err := os.Stat(emptyDir); err != nil {
+		t.Fatalf("failed clone deleted pre-existing empty dir: %v", err)
+	}
+}
+
+func TestSlugifyAndDefaultName(t *testing.T) {
+	cases := map[string]string{
+		"Dory":                 "dory",
+		"Mi Proyecto Ágil":     "mi-proyecto-agil",
+		"  Café & Niño (v2)! ": "cafe-nino-v2",
+		"hello---world":        "hello-world",
+		"A\u0301rbol":          "arbol",
+	}
+	for in, want := range cases {
+		if got := slugify(in); got != want {
+			t.Errorf("slugify(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	ctx := t.Context()
+	_, projects := openTestProjects(t, filepath.Join(t.TempDir(), "repos"))
+	bare := initBareRemote(t, "Mi_Repo")
+
+	res, err := projects.Register(ctx, RegisterInput{RemoteURL: bare, Name: "Mi Proyecto Ágil"})
+	if err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	if res.Project.Name != "Mi Proyecto Ágil" || res.Project.Slug != "mi-proyecto-agil" {
+		t.Fatalf("got %+v", res.Project)
 	}
 }

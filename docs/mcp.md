@@ -32,11 +32,13 @@ La comprobación de transporte con perfiles limpios y un MCP local de prueba alc
 |---|---|
 | `session_start` | Índice para clientes sin ficha de hilo: proyectos, títulos de memorias globales y, si encuentra el proyecto (por id, slug, remoto o ruta), sus repositorios, tareas abiertas resumidas y títulos de memorias |
 | `list_projects` | Proyectos |
+| `create_project` | Registra un checkout existente o clona un remoto en este nodo u otro conectado (`environment`, `path`, `name`, `slug`, `description`, `default_branch`); sin `path`, clona en la carpeta de proyectos del nodo (`projects.root`, por defecto `~/repos`) |
 | `list_tasks` | Índice de tareas con id, título, columna, rama, issue, PR y bloqueos; filtra por proyecto, issue o abiertas |
 | `get_task` | Una tarea con descripción, columna, rama, estado de la PR, hilos, plan vigente y dependencias |
 | `save_task` | Crea una tarea o cambia su título, descripción, issue, PR o `stage` (`inbox`, `ready`, `done`, `cancelled`); `depends_on` añade dependencias. `done` solo se acepta sin PR o con la PR fusionada; con una PR sin fusionar devuelve error. `list_tasks` con `open` excluye las tareas hechas |
 | `set_task_project` | Vincula una tarea a un proyecto o la desvincula (sin `project_id`); acepta id o slug y reajusta el repositorio |
-| `ensure_thread_task` | En un hilo, reutiliza su tarea o crea y vincula una en una transacción; con `task_id` vincula el hilo a esa tarea existente; admite reintentos |
+| `create_issue` | Crea una issue en GitHub y la vincula atómicamente al hilo actual (promocionando su tarea interna o creando la tarea de GitHub en una sola operación) |
+| `ensure_thread_task` | En un hilo, reutiliza su tarea o crea y vincula una en una transacción; con `task_id` vincula el hilo a esa tarea existente; con `issue_number`/`pr_number` reutiliza una issue existente o crea la tarea ya vinculada a ese número; admite reintentos |
 | `link_thread` | Vincula un hilo (por defecto el actual) a una tarea existente del mismo proyecto; si ya tiene otra, exige `replace` |
 | `unlink_thread` | Desvincula un hilo (por defecto el actual) de su tarea |
 | `list_task_threads` | Hilos de una tarea con su título, nodo, estado y rama |
