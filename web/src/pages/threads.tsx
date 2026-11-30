@@ -1,4 +1,4 @@
-import { Check,FunnelSimple,MagnifyingGlass,Plus,PushPin,SidebarSimple } from "@phosphor-icons/react";
+import { Check,FunnelSimple,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type PointerEvent as ReactPointerEvent,type TouchEvent as ReactTouchEvent } from "react";
 import { repoName,type Thread } from "../api/client";
@@ -13,6 +13,7 @@ import { useThreadMenu } from "../features/thread/thread-menu";
 import { RefChip,useThreadRefs,type GhRef } from "../features/thread/thread-refs";
 import { storage,storageKeys } from "../lib/storage";
 import { events,useEmitter } from "../lib/store";
+import { clearThreadDraft,useThreadDrafts } from "../lib/thread-drafts";
 import { ThreadsFold } from "../lib/threads-fold";
 import { useProject } from "../project";
 import { NewThread } from "./home";
@@ -109,6 +110,7 @@ export function Threads() {
   };
   // Pull requests and issues of each thread, through its task.
   const refsOf = useThreadRefs();
+  const drafts = useThreadDrafts();
   // Each thread shows the repositories of its project as owner/repo.
   const repos = useRepositories({ staleTime: 60_000 });
   const repoOf = (projectID: string | null) => (repos.data ?? []).filter((r) => projectID && r.project_id === projectID && !r.archived_at).map((r) => repoName(r.remote_url)).join(", ");
@@ -127,8 +129,17 @@ export function Threads() {
           default: return !t.archived_at && !t.settled_at && !snoozed(t);
         }
       })
-      .sort((a, b) => (b.pinned_at ? 1 : 0) - (a.pinned_at ? 1 : 0) || (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at));
-  }, [threads.data, repos.data, filter, query, project]);
+      .sort((a, b) => {
+        const da = drafts.get(a.id);
+        const db = drafts.get(b.id);
+        if (da !== undefined || db !== undefined) {
+          if (da === undefined) return 1;
+          if (db === undefined) return -1;
+          if (db !== da) return db - da;
+        }
+        return (b.pinned_at ? 1 : 0) - (a.pinned_at ? 1 : 0) || (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at);
+      });
+  }, [threads.data, repos.data, filter, query, project, drafts]);
   const mobileTranslate = swipeProgress !== null ? `${(swipeProgress - 1) * 100}%` : mobileOpen ? "0%" : "-100%";
   return (
     <div ref={containerRef} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { touchRef.current = null; setSwipeProgress(null); }}
@@ -192,7 +203,7 @@ export function Threads() {
             ))}
           {filter === "external" && external.isPending && <p className="p-3 text-sm text-slate-500">Leyendo las conversaciones…</p>}
           {filter !== "external" && <ul className="space-y-0.5">{shown.map((t) => (
-            <ThreadRow key={t.id} t={t} sub={repoOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} />
+            <ThreadRow key={t.id} t={t} sub={repoOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} hasDraft={drafts.has(t.id)} />
           ))}</ul>}
           {filter !== "external" && threads.isSuccess && shown.length === 0 && <p className="p-3 text-sm text-slate-500 dark:text-muted">No hay hilos aquí.</p>}
         </div>
@@ -228,7 +239,7 @@ export function ThreadsHome() {
 }
 
 // ThreadRow is one thread of the side list; right click opens its actions.
-function ThreadRow({ t, sub, refs, env, listVisible }: { t: Thread; sub: string; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean }) {
+function ThreadRow({ t, sub, refs, env, listVisible, hasDraft }: { t: Thread; sub: string; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean; hasDraft: boolean }) {
   const menu = useThreadMenu(t);
   const offline = t.state_stale;
   const unread = t.unread;
@@ -239,9 +250,10 @@ function ThreadRow({ t, sub, refs, env, listVisible }: { t: Thread; sub: string;
   </>;
   const body = <>
         {/* Repository, then the state: a pending action replaces the time. */}
-        <span className="flex h-4 min-w-0 items-center gap-2 text-[0.6875rem] text-slate-500 dark:text-muted">
+        <span className={`flex h-4 min-w-0 items-center gap-2 text-[0.6875rem] ${hasDraft ? "pr-6 text-amber-900/75 dark:text-amber-200/80" : "text-slate-500 dark:text-muted"}`}>
           <span className="min-w-0 flex-1 truncate">{sub || "Sin proyecto"}</span>
-          {t.pinned_at && <PushPin weight="fill" className="size-3 shrink-0 text-slate-400" aria-label="Fijado" />}
+          {hasDraft && <span className="shrink-0 font-medium text-amber-800 dark:text-amber-300">Borrador</span>}
+          {t.pinned_at && <PushPin weight="fill" className={`size-3 shrink-0 ${hasDraft ? "text-amber-700/70 dark:text-amber-300/70" : "text-slate-400"}`} aria-label="Fijado" />}
           <RowState t={t} unread={unread} offline={offline} />
         </span>
         {/* Without a branch the last line goes away and its icons join the title. */}
@@ -250,17 +262,26 @@ function ThreadRow({ t, sub, refs, env, listVisible }: { t: Thread; sub: string;
           {!t.branch && icons}
         </span>
         {t.branch && <span className="flex h-4 min-w-0 items-center gap-2">
-          <span className="min-w-0 flex-1 truncate font-mono text-[0.6875rem] text-slate-500 dark:text-muted">{t.branch}</span>
+          <span className={`min-w-0 flex-1 truncate font-mono text-[0.6875rem] ${hasDraft ? "text-amber-900/70 dark:text-amber-200/70" : "text-slate-500 dark:text-muted"}`}>{t.branch}</span>
           {icons}
         </span>}
   </>;
+  const cardTone = hasDraft
+    ? "bg-amber-100/90 hover:bg-amber-200/80 [&.active]:bg-amber-200 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 dark:[&.active]:bg-amber-500/35"
+    : "hover:bg-slate-100 dark:hover:bg-raised/60 [&.active]:bg-slate-200 dark:[&.active]:bg-raised";
   return (
-    <li>
+    <li className="relative">
       {/* A thread whose node is offline stays listed but cannot be opened. */}
       {offline ? <div aria-disabled title={`${env.name} no está conectado: este hilo no se puede abrir ahora`} onContextMenu={menu.open}
-        className="flex min-w-0 cursor-not-allowed flex-col gap-0.5 rounded-lg px-3 py-2.5 opacity-50">{body}</div>
+        className={`flex min-w-0 cursor-not-allowed flex-col gap-0.5 rounded-lg px-3 py-2.5 opacity-50 ${hasDraft ? "bg-amber-100/90 dark:bg-amber-500/20" : ""}`}>{body}</div>
       : <Link to="/threads/$threadId" params={{ threadId: t.id }} onContextMenu={menu.open}
-        className="group flex min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5 transition-colors hover:bg-slate-100 dark:hover:bg-raised/60 [&.active]:bg-slate-200 dark:[&.active]:bg-raised">{body}</Link>}
+        className={`group flex min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5 transition-colors ${cardTone}`}>{body}</Link>}
+      {hasDraft && (
+        <button type="button" onClick={() => clearThreadDraft(t.id)} title="Descartar borrador" aria-label="Descartar borrador"
+          className="absolute right-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-md text-amber-800/80 transition-colors hover:bg-amber-300/60 hover:text-amber-950 dark:text-amber-200/80 dark:hover:bg-amber-400/25 dark:hover:text-amber-100">
+          <X weight="regular" className="size-3.5" />
+        </button>
+      )}
       {menu.menu}
     </li>
   );

@@ -1,6 +1,6 @@
 import { ArrowUp,ClipboardText,Code,ListBullets,Quotes,Stop,X } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useLayoutEffect,useRef,useState } from "react";
+import { useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api,usable,type ThreadView } from "../../api/client";
 import { useNodeProviders } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
@@ -10,6 +10,7 @@ import { ErrorText,iconButton } from "../../components/ui";
 import { modelId as concreteModelId,explicitModels,findModel,modelEffort,rememberModel } from "../../effort";
 import { autoMessage } from "../../lib/auto-message";
 import { events,useEmitter } from "../../lib/store";
+import { clearThreadDraft,getThreadDraft,onThreadDraftCleared,saveThreadDraft } from "../../lib/thread-drafts";
 import { codeRefText } from "../chat/code-ref";
 import { QuestionPanel,askAnswerText,openAsk,useQuestionFlow } from "../chat/question-card";
 import type { DraftQuote } from "../chat/quote-selection";
@@ -41,14 +42,18 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
   const getShortcut = useShortcuts();
   const key = qk.thread(t.id);
   const providers = useNodeProviders(t.node_id, { staleTime: 60_000 });
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => getThreadDraft(t.id)?.text ?? "");
   useEmitter(events.fillComposer, (d) => { if (d.threadId === t.id) { setText(d.text); area.current?.focus(); } });
   const dictation = useLocalDictation(text, setText, area, { panelShortcut: true, onEnter: (steer) => latestSubmit.current(steer) });
   const showingDictation = !!dictation.preview;
   const dictating = useDictationInProgress();
   // Each file uploads as soon as it is added; the message carries the results.
-  const attach = useComposerFiles((file) => api.upload(t.id, file));
+  const attach = useComposerFiles((file) => api.upload(t.id, file), {
+    initial: getThreadDraft(t.id)?.files,
+    previewUrl: (a) => api.attachmentUrl(t.id, a.id),
+  });
   const files = attach.files;
+  const uploadedFiles = useMemo(() => files.flatMap((f) => (f.done ? [f.done] : [])), [files]);
   const quoteList = useRef<HTMLUListElement>(null);
   const codeTip = useCodeTip();
   const latestQuote = quotes.at(-1)?.id;
@@ -60,7 +65,60 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
   useLayoutEffect(() => { const el = area.current; if (el && !showingDictation) { el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 240)}px`; } }, [dictation.value, showingDictation]);
   // Picked /commands, $skills and @files are tokens in the draft text.
   // The token reference preserves the full path of a selected file.
-  const [tokens, setTokens] = useState<Tokens>({});
+  const [tokens, setTokens] = useState<Tokens>(() => getThreadDraft(t.id)?.tokens ?? {});
+  const draftRef = useRef({ text, tokens, files: uploadedFiles });
+  draftRef.current = { text, tokens, files: uploadedFiles };
+  const dirtyRef = useRef(false);
+  const mountedRef = useRef(false);
+  const saveTimerRef = useRef<number | null>(null);
+  const clearAttachRef = useRef(attach.clear);
+  clearAttachRef.current = attach.clear;
+  const flushDraft = () => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (!dirtyRef.current) return;
+    dirtyRef.current = false;
+    saveThreadDraft(t.id, draftRef.current);
+  };
+  useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      return;
+    }
+    dirtyRef.current = true;
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      if (!dirtyRef.current) return;
+      dirtyRef.current = false;
+      saveThreadDraft(t.id, draftRef.current);
+    }, 300);
+  }, [t.id, text, tokens, uploadedFiles]);
+  useEffect(() => {
+    const onHide = () => flushDraft();
+    const onVisibility = () => { if (document.visibilityState === "hidden") flushDraft(); };
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    const offClear = onThreadDraftCleared((id) => {
+      if (id !== t.id) return;
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      dirtyRef.current = false;
+      setText("");
+      setTokens({});
+      clearAttachRef.current();
+    });
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+      offClear();
+      flushDraft();
+    };
+  }, [t.id]);
   const addToken = (insert: string, tk: Token) => {
     // Two files with the same name: the second one is written with its path.
     const k = tk.kind === "path" && tokens[insert] && tokens[insert].value !== tk.value ? `@${tk.value}` : insert;
@@ -143,6 +201,12 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
   }));
   const send = useSendMessage<{ message: string; fileIds: string[]; quoteIds: string[]; steer?: boolean }>(t.id, {
     onSuccess: (_, { quoteIds }) => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      dirtyRef.current = false;
+      clearThreadDraft(t.id);
       setText("");
       setTokens({});
       onRemoveQuotes(quoteIds);

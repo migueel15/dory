@@ -1,24 +1,24 @@
 import { useSyncExternalStore } from "react";
 import type { DraftQuote } from "../features/chat/quote-selection";
+import { getThreadDraft, saveThreadDraft, subscribeThreadDrafts } from "./thread-drafts";
 
 // The quotes waiting in each thread's message box: pieces of the chat and
-// references to code from its diff. The chat and the side panel both add to
-// them, so they live here, per thread, until the message is sent.
-const quotes = new Map<string, DraftQuote[]>();
-const listeners = new Set<() => void>();
+// references to code from its diff. They are stored as part of the thread's
+// persisted draft so they survive navigation and reloads.
 const empty: DraftQuote[] = [];
-const emit = () => listeners.forEach((l) => l());
 
 export function addDraftQuote(threadId: string, quote: DraftQuote) {
-  quotes.set(threadId, [...(quotes.get(threadId) ?? []), quote]);
-  emit();
+  const current = getThreadDraft(threadId)?.quotes ?? empty;
+  saveThreadDraft(threadId, { quotes: [...current, quote] });
 }
 
 export function removeDraftQuotes(threadId: string, ids: string[]) {
-  quotes.set(threadId, (quotes.get(threadId) ?? []).filter((q) => !ids.includes(q.id)));
-  emit();
+  if (!ids.length) return;
+  const current = getThreadDraft(threadId)?.quotes ?? empty;
+  const next = current.filter((q) => !ids.includes(q.id));
+  if (next.length !== current.length) saveThreadDraft(threadId, { quotes: next });
 }
 
 export function useDraftQuotes(threadId: string): DraftQuote[] {
-  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => quotes.get(threadId) ?? empty);
+  return useSyncExternalStore(subscribeThreadDrafts, () => getThreadDraft(threadId)?.quotes ?? empty);
 }

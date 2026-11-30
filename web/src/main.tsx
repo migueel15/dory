@@ -178,20 +178,16 @@ function Layout() {
   }, []);
   const drawer = useRef<HTMLDialogElement>(null);
 
-  const navigateWithoutLosingDraft = async (search: boolean) => {
+  const openThreads = async (search: boolean) => {
     if (search && path.startsWith("/threads")) {
       events.focusThreadSearch.emit();
-      return;
-    }
-    if (document.querySelector('[data-unsaved-draft="true"]')) {
-      window.alert("Hay un borrador sin enviar. Envíalo o vacíalo antes de cambiar de vista.");
       return;
     }
     await navigate({ to: "/threads" });
     if (search) window.setTimeout(() => events.focusThreadSearch.emit(), 0);
   };
-  useCommand("new-thread", () => { void navigateWithoutLosingDraft(false); });
-  useCommand("search-threads", () => { void navigateWithoutLosingDraft(true); });
+  useCommand("new-thread", () => { void openThreads(false); });
+  useCommand("search-threads", () => { void openThreads(true); });
   useEffect(() => {
     if (!me.data) return;
     window.addEventListener("keydown", listenShortcuts);
