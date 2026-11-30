@@ -108,7 +108,7 @@ export function Avatar({ login, state }: { login: string; state: "approved" | "p
   );
 }
 
-const PILL = "inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 px-2 py-0.5 text-slate-700 dark:border-white/10 dark:text-text-secondary";
+export const PILL = "inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 px-2 py-0.5 text-slate-700 dark:border-white/10 dark:text-text-secondary";
 
 // REF_STATE is how each state of an issue or pull request looks.
 const REF_STATE = {
@@ -231,6 +231,29 @@ function PlanPill({ accepted }: { accepted: boolean }) {
   return <span title={label} aria-label={label} className={accepted ? `${PILL} !border-emerald-500/40 bg-emerald-500/10 !text-emerald-700 dark:!text-emerald-400` : PILL}><Icon aria-hidden="true" className="size-3.5 shrink-0" />Plan</span>;
 }
 
+// TaskPills are the issue, pull requests and plan of a task, as the card and its detail show them.
+export function TaskPills({ c }: { c: Card }) {
+  const repo = c.pull?.repo ?? c.repo;
+  const issueNum = c.number ?? c.issue_number;
+  const pulls = c.pulls ?? [];
+  // Only the issue the task comes from carries its state.
+  const issueState = c.source !== "github" || issueNum !== c.number ? undefined : c.external_state === "closed" && c.state_reason?.toLowerCase() === "not_planned" ? "cancelled" : c.external_state;
+  // The card carries the full data of one pull request; the others only their summary.
+  const full = (number: number, from?: string) => (c.pull?.number === number && (!from || c.pull.repo === from) ? c.pull : undefined);
+  const number = c.pr_number ?? c.pull?.number;
+  return (
+    <>
+      {issueNum && <RefPill repo={repo} kind="issues" number={issueNum} state={issueState} title={c.source === "github" && issueNum === c.number ? c.title : undefined} />}
+      {pulls.length > 0 ? (
+        pulls.map((p) => <RefPill key={`${p.repo}#${p.number}`} repo={p.repo || repo} kind="pulls" number={p.number} state={pullState(p.state, p.ci, full(p.number, p.repo)?.mergeable)} title={p.title || full(p.number, p.repo)?.title} />)
+      ) : number ? (
+        <RefPill repo={repo} kind="pulls" number={number} state={pullState(c.pr_state ?? (c.pull?.draft ? "draft" : undefined), full(number)?.ci, full(number)?.mergeable)} title={full(number)?.title} />
+      ) : null}
+      {(c.has_plan || c.plan_accepted) && <PlanPill accepted={c.plan_accepted} />}
+    </>
+  );
+}
+
 // TaskCard has the height its content needs. Every row is separated by the same gap, and the footer divider uses the card's border color.
 export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () => void; onDrag: () => void; onMenu: (x: number, y: number) => void }) {
   const s = slot(c);
@@ -240,14 +263,7 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
   const activity = useThreadActivity(working?.id);
   const merge = c.column === "ready_to_merge" && !!c.pull;
   const repo = c.pull?.repo ?? c.repo;
-  const issueNum = c.number ?? c.issue_number;
-  const pulls = c.pulls ?? [];
-  // Only the issue the task comes from carries its state.
-  const issueState = c.source !== "github" || issueNum !== c.number ? undefined : c.external_state === "closed" && c.state_reason?.toLowerCase() === "not_planned" ? "cancelled" : c.external_state;
-  // The card carries the full data of one pull request; the others only their summary.
-  const full = (number: number, from?: string) => (c.pull?.number === number && (!from || c.pull.repo === from) ? c.pull : undefined);
   const failed = c.threads.some((t) => t.status === "error") || c.pull?.ci === "FAILURE" || c.pull?.ci === "ERROR" || c.pull?.mergeable === "CONFLICTING";
-  const hasPlan = c.has_plan || c.plan_accepted;
   const reasonText = c.column === "needs_you" && c.reason ? NEEDS_YOU_REASON[c.reason] : undefined;
   return (
     <div draggable onDragStart={onDrag} onClick={onOpen} onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
@@ -272,15 +288,9 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
             })}
           </div>
         )}
-        {(issueNum || c.pr_number || pulls.length > 0 || hasPlan) && (
+        {(c.number || c.issue_number || c.pr_number || (c.pulls?.length ?? 0) > 0 || c.has_plan || c.plan_accepted) && (
           <div className="flex flex-wrap items-center gap-2 text-xs" onClick={(e) => e.stopPropagation()}>
-            {issueNum && <RefPill repo={repo} kind="issues" number={issueNum} state={issueState} title={c.source === "github" && issueNum === c.number ? c.title : undefined} />}
-            {pulls.length > 0 ? (
-              pulls.map((p) => <RefPill key={`${p.repo}#${p.number}`} repo={p.repo || repo} kind="pulls" number={p.number} state={pullState(p.state, p.ci, full(p.number, p.repo)?.mergeable)} title={p.title || full(p.number, p.repo)?.title} />)
-            ) : c.pr_number ? (
-              <RefPill repo={repo} kind="pulls" number={c.pr_number} state={pullState(c.pr_state, full(c.pr_number)?.ci, full(c.pr_number)?.mergeable)} title={full(c.pr_number)?.title} />
-            ) : null}
-            {hasPlan && <PlanPill accepted={c.plan_accepted} />}
+            <TaskPills c={c} />
             {c.pull && <Reviewers pull={c.pull} />}
           </div>
         )}

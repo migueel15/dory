@@ -1,13 +1,14 @@
-import { CaretDown,CaretRight,Chats,Check,ClipboardText,DotsThree,GitBranch,GitPullRequest,GithubLogo,LinkSimple,PencilSimple,Rocket,X } from "@phosphor-icons/react";
+import { ArrowSquareOut,CaretDown,CaretRight,Chats,Check,ClipboardText,DotsThree,GitBranch,GitPullRequest,GithubLogo,LinkSimple,PencilSimple,Rocket,X } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate } from "@tanstack/react-router";
 import { Suspense,lazy,useEffect,useId,useRef,useState } from "react";
 import { COLUMN_LABELS,repoName,type Column } from "../../api/client";
 import type { Card } from "../../api/types.gen";
-import { useBoard,useCard,usePlan,useRepositories } from "../../api/queries/hooks";
+import { useBoard,useCard,usePlan,useProjects,useRepositories } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { useArchiveTask,useDependencies,useLaunchTask,usePlans,useTaskDependency,useTaskStage,useUpdateTask } from "../../api/queries/tasks";
 import { useCreateThread } from "../../api/queries/threads";
+import { ProjectIcon } from "../../components/project-icon";
 import { askConfirm } from "../../components/confirm";
 import { ModelLogo } from "../../components/model-logo";
 import { githubRoute } from "../../components/refs";
@@ -18,7 +19,7 @@ import { DictationField } from "../composer/dictation-field";
 import { useLaunchForm } from "../composer/launch-picker";
 import { useDictationInProgress } from "../composer/local-dictation";
 import { slot } from "./card-status";
-import { ThreadDot } from "./task-card";
+import { PILL,TaskPills,ThreadDot } from "./task-card";
 import { type QuickLaunch } from "./task-quick-menu";
 
 // The plan editor carries tiptap: it loads only when a plan is shown.
@@ -51,6 +52,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   const deps = useDependencies(id);
   const board = useBoard();
   const repos = useRepositories();
+  const projects = useProjects();
   const [draft, setDraft] = useState<{ title: string; description: string; issue: string; pr: string; repo: string }>();
   const planSection = useRef<HTMLDetailsElement>(null);
   const launchPopoverId = useId();
@@ -174,9 +176,9 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   const projectRepos = (repos.data ?? []).filter((r) => !c.project_id || r.project_id === c.project_id);
   const githubRepo = c.repo && /^[\w.-]+\/[\w.-]+$/.test(c.repo) ? `https://github.com/${c.repo}` : undefined;
   const issueNumber = issueOf(c);
-  const issueRoute = githubRoute(githubRepo && issueNumber ? `${githubRepo}/issues/${issueNumber}` : undefined);
   const pullNumber = c.pull?.number ?? c.pr_number;
   const pullRoute = githubRoute(c.pull?.url) ?? githubRoute(githubRepo && pullNumber ? `${githubRepo}/pull/${pullNumber}` : undefined);
+  const project = projects.data?.find((p) => p.id === c.project_id);
   const openLaunch = (anchor: HTMLElement | null, next: "define" | "implement") => {
     setMode(next);
     launch.reset();
@@ -237,29 +239,35 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
     { label: "Implementación", state: c.pull ? "done" : planAccepted || working ? "now" : "todo" },
     { label: "PR", state: merged ? "done" : c.pull ? "now" : "todo" },
   ];
-  const chip = "inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-border dark:text-text-secondary dark:hover:bg-raised";
   const heading = "mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-muted";
   const row = "flex min-w-0 items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-slate-100 dark:hover:bg-raised";
   const menuItem = "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-raised";
   return (
     frame(c.title, <>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${COLUMN_TONE[c.column]}`}>{COLUMN_LABELS[c.column]}</span>
-        {c.repo && (githubRepo ? <a className={chip} href={githubRepo} target="_blank" rel="noreferrer"><GithubLogo className="size-3.5 shrink-0" /><span className="truncate">{c.repo}</span></a> : <span className={chip}>{c.repo}</span>)}
-        {issueNumber && (issueRoute ? <Link className={chip} to="/github/$owner/$repo/$kind/$number" params={issueRoute}><GithubLogo className="size-3.5 shrink-0" />Issue #{issueNumber}</Link> : <span className={chip}>Issue #{issueNumber}</span>)}
-        {!c.adopted && <span className={chip} title="Se ve desde la caché de este nodo; se convierte en tarea de Dory al editarla, planificarla o lanzarla">Sincronizada</span>}
-        {pullNumber && (pullRoute ? <Link className={chip} to="/github/$owner/$repo/$kind/$number" params={pullRoute}><GitPullRequest className="size-3.5" />PR #{pullNumber}{(c.pull?.draft || c.pr_state === "draft") && " · borrador"}</Link> : <span className={chip}>PR #{pullNumber}</span>)}
-        {c.branch && <span className={`${chip} font-mono`} title={c.branch}><GitBranch className="size-3.5 shrink-0" /><span className="truncate">{c.branch}</span></span>}
-        <button ref={menuTrigger} type="button" popoverTarget={menuId} onClick={openMenu} aria-label="Más acciones" className={`${iconButton} ml-auto`}><DotsThree weight="bold" className="size-5" /></button>
-        <div ref={menu} id={menuId} popover="auto" role="menu" className="fixed m-0 w-56 rounded-xl border border-slate-200 bg-white p-1 text-slate-900 shadow-xl dark:border-border dark:bg-surface dark:text-white">
-          <button type="button" role="menuitem" className={menuItem} onClick={() => { setEditing(true); menu.current?.hidePopover(); }}><PencilSimple className="size-4" />Editar tarea</button>
-          <button type="button" role="menuitem" className={menuItem} disabled={!planDoc.data || launchPending} onClick={() => openLaunch(menuTrigger.current, planAccepted || !hasPlanContent ? "implement" : "define")}><Rocket className="size-4" />Abrir otro hilo</button>
-          {c.stage !== "ready" && c.column === "inbox" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("ready")}>Marcar como lista</button>}
-          {c.stage === "ready" && c.column === "ready" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("inbox")}>Volver a inbox</button>}
-          {!pullNumber && c.column !== "done" && c.column !== "cancelled" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("done")}>Marcar como hecha</button>}
-          {c.stage === "cancelled" || doneByHand || closedExternal ? <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("ready")}>Reabrir</button> : <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("cancelled")}>Cancelar tarea</button>}
-          <div className="my-1 border-t border-slate-200 dark:border-border" />
-          <button type="button" role="menuitem" className={`${menuItem} text-red-700 dark:text-red-400`} onClick={() => { menu.current?.hidePopover(); askConfirm("¿Archivar la tarea?", "Archivar").then((ok) => ok && archive.mutate()); }}>Archivar</button>
+      <div className="space-y-2.5">
+        {/* Where the task belongs and its column; below, what is linked to it. */}
+        <div className="flex items-center gap-3">
+          <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+            {project && <ProjectIcon project={project} className="size-5" />}
+            <span className={`truncate ${project ? "" : "text-slate-500 dark:text-muted"}`}>{project?.name ?? "Sin proyecto"}</span>
+          </span>
+          <span className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${COLUMN_TONE[c.column]}`}>{COLUMN_LABELS[c.column]}</span>
+          <button ref={menuTrigger} type="button" popoverTarget={menuId} onClick={openMenu} aria-label="Más acciones" className={`${iconButton} ml-auto`}><DotsThree weight="bold" className="size-5" /></button>
+          <div ref={menu} id={menuId} popover="auto" role="menu" className="fixed m-0 w-56 rounded-xl border border-slate-200 bg-white p-1 text-slate-900 shadow-xl dark:border-border dark:bg-surface dark:text-white">
+            <button type="button" role="menuitem" className={menuItem} onClick={() => { setEditing(true); menu.current?.hidePopover(); }}><PencilSimple className="size-4" />Editar tarea</button>
+            <button type="button" role="menuitem" className={menuItem} disabled={!planDoc.data || launchPending} onClick={() => openLaunch(menuTrigger.current, planAccepted || !hasPlanContent ? "implement" : "define")}><Rocket className="size-4" />Abrir otro hilo</button>
+            {c.stage !== "ready" && c.column === "inbox" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("ready")}>Marcar como lista</button>}
+            {c.stage === "ready" && c.column === "ready" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("inbox")}>Volver a inbox</button>}
+            {!pullNumber && c.column !== "done" && c.column !== "cancelled" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("done")}>Marcar como hecha</button>}
+            {c.stage === "cancelled" || doneByHand || closedExternal ? <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("ready")}>Reabrir</button> : <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("cancelled")}>Cancelar tarea</button>}
+            <div className="my-1 border-t border-slate-200 dark:border-border" />
+            <button type="button" role="menuitem" className={`${menuItem} text-red-700 dark:text-red-400`} onClick={() => { menu.current?.hidePopover(); askConfirm("¿Archivar la tarea?", "Archivar").then((ok) => ok && archive.mutate()); }}>Archivar</button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <TaskPills c={c} />
+          {c.repo && (githubRepo ? <a className={`${PILL} max-w-full !shrink hover:bg-slate-100 dark:hover:bg-white/5`} href={githubRepo} target="_blank" rel="noreferrer" title="Abrir en GitHub"><GithubLogo className="size-3.5 shrink-0" /><span className="truncate">{c.repo}</span><ArrowSquareOut className="size-3 shrink-0 opacity-60" /></a> : <span className={PILL}>{c.repo}</span>)}
+          {c.branch && <span className={`${PILL} max-w-full !shrink font-mono`} title={c.branch}><GitBranch className="size-3.5 shrink-0" /><span className="truncate">{c.branch}</span></span>}
         </div>
       </div>
 
