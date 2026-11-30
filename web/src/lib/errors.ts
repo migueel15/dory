@@ -58,6 +58,7 @@ const TEXTS: Record<string, Text> = {
   "invalid_account:default_account_locked": "la cuenta predeterminada no se elimina",
   "invalid_argument:pid_invalid": "PID inválido",
   "invalid_argument:worktree_root_not_absolute": "la ubicación de los worktrees debe ser una ruta absoluta",
+  "invalid_argument:projects_root_not_absolute": "la carpeta de proyectos debe ser una ruta absoluta o empezar por ~",
   "invalid_argument:idea_incomplete": "la idea necesita un id y texto",
   "invalid_argument:websocket_required": "se requiere WebSocket",
   "invalid_argument:model_required": "selecciona un modelo para el proveedor de destino",

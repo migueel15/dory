@@ -396,6 +396,7 @@ export type NodeSettings = {
   "browser_search_engine": string;
   "browser_tunnel_disabled": boolean;
   "input"?: InputSettings | null;
+  "projects": ProjectSettings;
   "source_control": SourceControlSettings;
   "worktrees": WorktreeSettings;
   "threads": ThreadDefaults;
@@ -463,6 +464,10 @@ export type Project = {
   "created_at": string;
   "updated_at": string;
   "archived_at": string | null;
+};
+
+export type ProjectSettings = {
+  "root": string;
 };
 
 export type Provider = {

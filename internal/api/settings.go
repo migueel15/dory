@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
@@ -39,6 +40,8 @@ type Settings struct {
 	// nil until someone saves it: every node starts with the same defaults,
 	// and the web app uses it to move the choices it kept in the browser.
 	Input *InputSettings `json:"input,omitempty"`
+	// Projects holds where this node clones projects when no path is given.
+	Projects ProjectSettings `json:"projects"`
 	// SourceControl and Worktrees group the version control settings.
 	SourceControl SourceControlSettings `json:"source_control"`
 	Worktrees     WorktreeSettings      `json:"worktrees"`
@@ -77,6 +80,13 @@ func (in *InputSettings) validate() error {
 		}
 	}
 	return nil
+}
+
+// ProjectSettings are the project choices of a node.
+type ProjectSettings struct {
+	// Root is the base folder where new projects are cloned when no path is
+	// given; defaults to "~/repos".
+	Root string `json:"root"`
 }
 
 // SourceControlSettings are the version control choices of a node.
@@ -127,6 +137,11 @@ func (st *SettingsStore) ThreadSettings() app.ThreadSettings {
 	}
 }
 
+// ProjectSettings supplies the application layer with the node's project choices.
+func (st *SettingsStore) ProjectSettings() app.ProjectSettings {
+	return app.ProjectSettings{Root: st.Get().Projects.Root}
+}
+
 // SettingsStore reads and saves the Settings of a node.
 type SettingsStore struct {
 	value *nodestate.Value[Settings]
@@ -134,7 +149,7 @@ type SettingsStore struct {
 
 // NewSettingsStore starts from defaults and applies the saved settings.
 func NewSettingsStore(store *nodestate.Store, defaults Settings) *SettingsStore {
-	value := nodestate.NewValue(store, nodestate.KeySettings, cloneSettings(defaults))
+	value := nodestate.NewValue(store, nodestate.KeySettings, normalizeSettings(defaults))
 	if err := value.Load(context.Background()); err != nil {
 		log.Printf("api: load settings: %v", err)
 	}
@@ -150,17 +165,26 @@ func cloneSettings(v Settings) Settings {
 	return v
 }
 
+func normalizeSettings(v Settings) Settings {
+	v = cloneSettings(v)
+	v.Projects.Root = strings.TrimSpace(v.Projects.Root)
+	if v.Projects.Root == "" {
+		v.Projects.Root = app.DefaultProjectsRoot
+	}
+	return v
+}
+
 // Get returns the current settings; without a store it returns the built-in defaults.
 func (st *SettingsStore) Get() Settings {
 	if st == nil {
-		return Settings{RemoveWorktreeOnArchive: true}
+		return normalizeSettings(Settings{RemoveWorktreeOnArchive: true})
 	}
-	return cloneSettings(st.value.Get())
+	return normalizeSettings(st.value.Get())
 }
 
 // Set saves the settings.
 func (st *SettingsStore) Set(v Settings) error {
-	return st.value.Set(context.Background(), cloneSettings(v))
+	return st.value.Set(context.Background(), normalizeSettings(v))
 }
 
 type NodeDefaults struct {
@@ -210,6 +234,11 @@ func (s *Server) mountSettings(mux *http.ServeMux) {
 			writeErr(w, r, apperr.New(apperr.Invalid, "the worktree location must be an absolute path").With("reason", "worktree_root_not_absolute"))
 			return
 		}
+		if root := strings.TrimSpace(v.Projects.Root); root != "" && root != "~" && !strings.HasPrefix(root, "~/") && !strings.HasPrefix(root, `~\`) && !filepath.IsAbs(root) {
+			writeErr(w, r, apperr.New(apperr.Invalid, "the projects folder must be an absolute path or start with ~").With("reason", "projects_root_not_absolute"))
+			return
+		}
+		v = normalizeSettings(v)
 		if err := s.Settings.Set(v); err != nil {
 			writeErr(w, r, err)
 			return
