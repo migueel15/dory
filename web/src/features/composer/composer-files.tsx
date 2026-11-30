@@ -3,13 +3,30 @@ import { FileText, Paperclip, X } from "@phosphor-icons/react";
 import type { Attachment } from "../../api/client";
 import { errMsg, iconButton, uuid } from "../../components/ui";
 
-export type DraftFile = { key: string; file: File; name: string; mime: string; preview: string; done?: Attachment; error?: string };
+export type DraftFile = { key: string; file?: File; name: string; mime: string; preview: string; done?: Attachment; error?: string };
+
+export type ComposerFilesOptions = {
+  initial?: Attachment[];
+  previewUrl?: (attachment: Attachment) => string;
+};
+
+const revokePreview = (preview: string) => {
+  if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
+};
 
 // useComposerFiles holds the files of a message box: pasted, dropped or
 // picked. With upload, each file goes up as soon as it is added (a thread
 // that exists); without it they wait for the box to send them.
-export function useComposerFiles(upload?: (file: File) => Promise<Attachment>) {
-  const [files, setFiles] = useState<DraftFile[]>([]);
+export function useComposerFiles(upload?: (file: File) => Promise<Attachment>, options?: ComposerFilesOptions) {
+  const [files, setFiles] = useState<DraftFile[]>(() =>
+    (options?.initial ?? []).map((done) => ({
+      key: done.id,
+      name: done.name,
+      mime: done.mime,
+      preview: options?.previewUrl?.(done) ?? "",
+      done,
+    })),
+  );
   const picker = useRef<HTMLInputElement>(null);
   const add = (list: FileList | File[]) => {
     for (const file of Array.from(list)) {
@@ -22,8 +39,8 @@ export function useComposerFiles(upload?: (file: File) => Promise<Attachment>) {
       );
     }
   };
-  const remove = (key: string) => setFiles((fs) => fs.filter((f) => { if (f.key === key) URL.revokeObjectURL(f.preview); return f.key !== key; }));
-  const clear = () => setFiles((fs) => { fs.forEach((f) => URL.revokeObjectURL(f.preview)); return []; });
+  const remove = (key: string) => setFiles((fs) => fs.filter((f) => { if (f.key === key) revokePreview(f.preview); return f.key !== key; }));
+  const clear = () => setFiles((fs) => { fs.forEach((f) => revokePreview(f.preview)); return []; });
   const uploading = !!upload && files.some((f) => !f.done && !f.error);
   // Props for the box's form: drop and paste add files.
   const formProps = {

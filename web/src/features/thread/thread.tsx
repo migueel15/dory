@@ -295,7 +295,7 @@ function ThreadConversation({ threadId }: { threadId: string }) {
       {/* The scroller always reserves its 10px scrollbar, so the box leaves the same 10px to line up with the messages. */}
       <div className="pr-2.5">
         {pending && <div className="mx-auto w-full max-w-[55.2rem] px-3 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
-        {t && <Composer t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} />}
+        {t && <Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} />}
       </div>
     </section>
   );

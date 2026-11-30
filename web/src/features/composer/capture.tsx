@@ -47,7 +47,7 @@ export function IdeaCapture({ onDone, focusOnSlash = false, autoFocus = false, p
     }
   }, [save.isPending]);
   const canSubmit = Boolean((text.trim() || attach.files.length > 0) && !save.isPending && !dictating);
-  const submit = (define: boolean) => { if (canSubmit) save.mutate({ id: uuid(), raw: text.trim(), files: attach.files.map((f) => f.file), define }); };
+  const submit = (define: boolean) => { if (canSubmit) save.mutate({ id: uuid(), raw: text.trim(), files: attach.files.flatMap((f) => (f.file ? [f.file] : [])), define }); };
   // Grow with the content.
   useLayoutEffect(() => {
     const el = box.current;

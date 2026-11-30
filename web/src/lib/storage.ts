@@ -34,6 +34,7 @@ export const storageKeys = {
   editorVim: "dory.editor-vim",
   threadInfo: (threadId: string) => `dory-thread-info:${threadId}`,
   threadTask: (threadId: string) => `dory-thread-task:${threadId}`,
+  threadDraft: (threadId: string) => `dory.thread-draft:${threadId}`,
   deviceFloat: (id: string) => `dory.device-float:${id}`,
 } as const;
 
@@ -56,5 +57,15 @@ export const storage = {
   },
   setJSON(key: string, value: unknown): boolean {
     return storage.set(key, JSON.stringify(value));
+  },
+  keys(prefix: string): string[] {
+    try {
+      const out: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(prefix)) out.push(k);
+      }
+      return out;
+    } catch { return []; }
   },
 };

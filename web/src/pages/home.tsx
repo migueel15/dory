@@ -70,7 +70,7 @@ export function NewThread({ onCreated, centered = false }: { onCreated: (threadI
       if (!files.length) return api.createThread(thread);
       // With files the thread starts empty, takes the uploads and then the message.
       const r = await api.createThread({ ...thread, text: "", title: thread.title ?? body.split("\n")[0].slice(0, 80) });
-      const uploaded = await Promise.all(files.map((f) => api.upload(r.thread_id, f.file)));
+      const uploaded = await Promise.all(files.flatMap((f) => (f.file ? [api.upload(r.thread_id, f.file)] : [])));
       await api.send(r.thread_id, thread.text ?? "", uploaded.map((u) => u.id));
       return r;
     },
