@@ -41,7 +41,6 @@ export function status(c: Card): { text: string; cls: string; busy?: boolean } {
     return { text: slot(c).label, cls: "text-amber-600 dark:text-amber-400" };
   }
   if (c.pr_state) return { text: slot(c).label, cls: "text-slate-500 dark:text-muted" };
-  if (c.has_plan) return { text: "Con plan", cls: "text-indigo-600 dark:text-indigo-400" };
   return { text: c.column === "ready" ? "Lista" : "Sin empezar", cls: "text-slate-500 dark:text-muted" };
 }
 
