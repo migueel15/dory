@@ -69,8 +69,9 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
   // Picked /commands, $skills and @files are tokens in the draft text.
   // The token reference preserves the full path of a selected file.
   const [tokens, setTokens] = useState<Tokens>(() => getThreadDraft(t.id)?.tokens ?? {});
-  const draftRef = useRef({ text, tokens, files: uploadedFiles });
-  draftRef.current = { text, tokens, files: uploadedFiles };
+  const draftText = dictation.value;
+  const draftRef = useRef({ text: draftText, tokens, files: uploadedFiles });
+  draftRef.current = { text: draftText, tokens, files: uploadedFiles };
   const dirtyRef = useRef(false);
   const mountedRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
@@ -98,7 +99,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
       dirtyRef.current = false;
       saveThreadDraft(t.id, draftRef.current);
     }, 300);
-  }, [t.id, text, tokens, uploadedFiles]);
+  }, [t.id, draftText, tokens, uploadedFiles]);
   useEffect(() => {
     const onHide = () => flushDraft();
     const onVisibility = () => { if (document.visibilityState === "hidden") flushDraft(); };

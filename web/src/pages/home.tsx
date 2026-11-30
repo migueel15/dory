@@ -1,7 +1,7 @@
 import { ArrowUp,CaretDown,ClipboardText,Desktop,Folder,FolderOpen,GitBranch,GitFork } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useLayoutEffect,useRef,useState } from "react";
+import { useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api } from "../api/client";
 import { useProjects } from "../api/queries/hooks";
 import { useProjectBranches,useProjectWorktrees } from "../api/queries/threads";
@@ -18,6 +18,7 @@ import { useLocalDictation } from "../features/composer/local-dictation";
 import { Chip,ModelPicker } from "../features/composer/model-picker";
 import { useSuggest } from "../features/composer/suggest";
 import { planMessage } from "../lib/auto-message";
+import { clearNewThreadDraft,getNewThreadDraft,onNewThreadDraftCleared,saveNewThreadDraft } from "../lib/thread-drafts";
 import { useProject } from "../project";
 import { useMobile } from "../lib/use-mobile";
 
@@ -29,33 +30,115 @@ import { useMobile } from "../lib/use-mobile";
 export function NewThread({ onCreated, centered = false }: { onCreated: (threadId: string) => void; centered?: boolean }) {
   const current = useProject();
   const getShortcut = useShortcuts();
-  const [project, setProject] = useState(current);
-  const [text, setText] = useState("");
-  const [plan, setPlan] = useState(false);
+  const initialDraft = useRef(getNewThreadDraft()).current;
+  const [project, setProject] = useState(() => (initialDraft ? initialDraft.project : current));
+  const [text, setText] = useState(() => initialDraft?.text ?? "");
+  const [plan, setPlan] = useState(() => initialDraft?.plan ?? false);
   const mobile = useMobile();
   // Files wait in the box until the thread exists: then they are uploaded to
   // it and go out with the first message.
-  const attach = useComposerFiles();
+  const attach = useComposerFiles(undefined, { initialFiles: initialDraft?.files });
   const files = attach.files;
+  const rawFiles = useMemo(() => files.flatMap((f) => (f.file ? [f.file] : [])), [files]);
   const box = useRef<HTMLTextAreaElement>(null);
   useCommand("plan", () => { if (!box.current?.getClientRects().length) return false; setPlan((value) => !value); });
   const dictation = useLocalDictation(text, setText, box, { panelShortcut: true, onEnter: () => latestSubmit.current() });
   const showingDictation = !!dictation.preview;
   const projects = useProjects();
-  const form = useLaunchForm({ section: "home" , project });
-  const [pickedMode, setMode] = useState<"checkout" | "worktree" | "existing">();
+  const form = useLaunchForm({
+    section: "home",
+    project,
+    initial: initialDraft ? { node: initialDraft.node, provider: initialDraft.provider, model: initialDraft.model, effort: initialDraft.effort } : undefined,
+  });
+  const [pickedMode, setMode] = useState<"checkout" | "worktree" | "existing" | undefined>(() => initialDraft?.mode);
   const mode = pickedMode ?? form.defaultWorkspace;
   const worktree = mode === "worktree";
-  const [existing, setExisting] = useState("");
+  const [existing, setExisting] = useState(() => initialDraft?.existing ?? "");
   const worktreeList = useProjectWorktrees(form.value.node, project, { enabled: !!project && mode === "existing", retry: false });
   const chosen = worktreeList.data?.find((w) => w.path === existing) ?? worktreeList.data?.[0];
-  const [base, setBase] = useState("");
+  const [base, setBase] = useState(() => initialDraft?.base ?? "");
   const branchList = useProjectBranches(form.value.node, project, { enabled: !!project, retry: false });
   const checkoutBranch = branchList.data?.current ?? "";
   const branch = base && branchList.data?.branches.includes(base) ? base : checkoutBranch;
   // workspace is where the first message starts the thread: the checkout,
   // switched to branch, or a new worktree with its own branch made from it.
   const workspace = !project ? {} : mode === "existing" ? (chosen ? { worktree_path: chosen.path } : {}) : !branch ? {} : worktree ? { worktree: true, base_branch: branch } : { branch };
+  const draftText = dictation.value;
+  const draftRef = useRef({
+    text: draftText,
+    files: rawFiles,
+    project,
+    node: form.value.node,
+    provider: form.value.provider,
+    model: form.value.model,
+    effort: form.value.effort,
+    mode: pickedMode,
+    base,
+    existing,
+    plan,
+  });
+  draftRef.current = {
+    text: draftText,
+    files: rawFiles,
+    project,
+    node: form.value.node,
+    provider: form.value.provider,
+    model: form.value.model,
+    effort: form.value.effort,
+    mode: pickedMode,
+    base,
+    existing,
+    plan,
+  };
+  const dirtyRef = useRef(false);
+  const mountedRef = useRef(false);
+  const saveTimerRef = useRef<number | null>(null);
+  const clearAttachRef = useRef(attach.clear);
+  clearAttachRef.current = attach.clear;
+  const flushDraft = () => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (!dirtyRef.current) return;
+    dirtyRef.current = false;
+    saveNewThreadDraft(draftRef.current);
+  };
+  useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      return;
+    }
+    dirtyRef.current = true;
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      if (!dirtyRef.current) return;
+      dirtyRef.current = false;
+      saveNewThreadDraft(draftRef.current);
+    }, 300);
+  }, [draftText, rawFiles, project, form.value.node, form.value.provider, form.value.model, form.value.effort, pickedMode, base, existing, plan]);
+  useEffect(() => {
+    const onHide = () => flushDraft();
+    const onVisibility = () => { if (document.visibilityState === "hidden") flushDraft(); };
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    const offClear = onNewThreadDraftCleared(() => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      dirtyRef.current = false;
+      setText("");
+      clearAttachRef.current();
+    });
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+      offClear();
+      flushDraft();
+    };
+  }, []);
   useLayoutEffect(() => { const el = box.current; if (el && !showingDictation) autosizeTextarea(el, 240); }, [dictation.value, showingDictation]);
   const start = useMutation({
     mutationFn: async (draft: string) => {
@@ -74,7 +157,17 @@ export function NewThread({ onCreated, centered = false }: { onCreated: (threadI
       await api.send(r.thread_id, thread.text ?? "", uploaded.map((u) => u.id));
       return r;
     },
-    onSuccess: (r) => { setText(""); attach.clear(); onCreated(r.thread_id); },
+    onSuccess: (r) => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      dirtyRef.current = false;
+      clearNewThreadDraft();
+      setText("");
+      attach.clear();
+      onCreated(r.thread_id);
+    },
   });
   const sendDraft = (draft: string) => {
     if ((draft.trim() || files.length) && form.ready && !start.isPending) start.mutate(draft);
