@@ -32,6 +32,7 @@ import { Queue } from "../composer/queue";
 import { type Suggestion } from "../github/diff-parts";
 import { Diff } from "../github/github-diff";
 import { BrowserPanel,openInThreadBrowser } from "./browser-panel";
+import { FilesPanel } from "../files/files-panel";
 import { terminalApi } from "../../lib/terminal/client";
 import { DevicePanel,FloatingWindow } from "./device-panel";
 import { SidePanel,SidePanelToggle,kindOf,useSidePanel,type SidePanelState } from "./side-panel";
@@ -116,8 +117,8 @@ export function ThreadView() {
         <Header threadId={threadId} panel={panel} />
         <ThreadChat threadId={threadId} />
       </div>
-      <SidePanel panel={panel} threadId={threadId} onRename={renameTab} onCloseTab={closeTab} available={[...(local ? ["diff" as const] : []), ...(taskId ? ["plan" as const] : []), "device" as const, "terminal" as const, ...(window.doryDesktop?.browser ? ["browser" as const] : [])]}
-        render={(k) => (k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} /> : k === "browser" ? <BrowserPanel threadId={threadId} remote={local === false} /> : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
+      <SidePanel panel={panel} threadId={threadId} onRename={renameTab} onCloseTab={closeTab} available={[...(local ? ["diff" as const] : []), ...(taskId ? ["plan" as const] : []), "files" as const, "device" as const, "terminal" as const, ...(window.doryDesktop?.browser ? ["browser" as const] : [])]}
+        render={(k) => (k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? <BrowserPanel threadId={threadId} remote={local === false} /> : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
           : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc taskId={taskId} /></Suspense>)} />
       {panel.tabs.filter((k) => kindOf(k) === "device" && panel.meta[k]?.floating).map((k) => <FloatingWindow key={k} id={`${threadId}:${k}`}>{deviceView(k, true)}</FloatingWindow>)}

@@ -46,3 +46,4 @@
 | [ADR-044](adr-044-capa-de-aplicacion-y-dominio.md) | Capa de aplicación y dominio | accepted |
 | [ADR-045](adr-045-sesiones-del-usuario-en-el-navegador.md) | Sesiones del usuario solo en el navegador visible | accepted |
 | [ADR-046](adr-046-adopcion-de-tareas-externas.md) | Adopción de tareas externas | accepted |
+| [ADR-047](adr-047-explorador-y-editor-de-archivos-del-hilo.md) | Explorador y editor de archivos del hilo | accepted |

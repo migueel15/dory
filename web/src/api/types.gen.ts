@@ -126,6 +126,66 @@ export type FileEdit = {
   "diff"?: string;
 };
 
+export type FsEntry = {
+  "name": string;
+  "path": string;
+  "kind": string;
+  "size": number;
+  "ignored"?: boolean;
+  "hidden"?: boolean;
+};
+
+export type FsEvent = {
+  "type": string;
+  "path"?: string;
+  "dir"?: string;
+};
+
+export type FsFile = {
+  "path": string;
+  "content": string;
+  "version": string;
+  "size": number;
+  "binary"?: boolean;
+  "too_large"?: boolean;
+  "read_only"?: boolean;
+};
+
+export type FsOriginal = {
+  "content": string;
+  "exists": boolean;
+  "base": string;
+  "binary"?: boolean;
+};
+
+export type FsSearchFile = {
+  "path": string;
+  "matches": FsSearchMatch[];
+};
+
+export type FsSearchMatch = {
+  "line": number;
+  "col": number;
+  "len": number;
+  "text": string;
+};
+
+export type FsSearchResult = {
+  "files": FsSearchFile[];
+  "truncated"?: boolean;
+};
+
+export type FsStatusEntry = {
+  "path": string;
+  "from"?: string;
+  "code": string;
+};
+
+export type FsStatusResult = {
+  "repo": boolean;
+  "entries": FsStatusEntry[];
+};
+
 export type GithubAction = {
   "type": string;
   "title": string;
