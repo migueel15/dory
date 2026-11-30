@@ -243,3 +243,25 @@ func TestRemoteBranches(t *testing.T) {
 		t.Fatalf("wtBase tip = %q, want remote-base-commit", msg)
 	}
 }
+
+func TestAddWorktreeStartsFromFreshBase(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	origin, clone := filepath.Join(root, "origin"), filepath.Join(root, "clone")
+	os.Mkdir(origin, 0o755)
+	git(t, origin, "init", "-q", "-b", "main")
+	git(t, origin, "commit", "-q", "--allow-empty", "-m", "base")
+	git(t, root, "clone", "-q", origin, clone)
+	git(t, origin, "commit", "-q", "--allow-empty", "-m", "merged-later")
+
+	// Without and with an explicit base, a stale local main starts from origin.
+	for i, base := range []string{"", "main"} {
+		wt := filepath.Join(t.TempDir(), "wt")
+		if err := AddWorktree(ctx, clone, wt, "feat/new"+string(rune('a'+i)), base); err != nil {
+			t.Fatalf("AddWorktree(%q): %v", base, err)
+		}
+		if msg, _ := Output(ctx, wt, "log", "-1", "--format=%s"); msg != "merged-later" {
+			t.Fatalf("base %q: tip = %q, want merged-later", base, msg)
+		}
+	}
+}
