@@ -117,7 +117,6 @@ function MonogramTab({ project, disabled, onPick }: { project: Project; disabled
         <Input value={letters} onChange={(e) => setLetters(firstCharacters(e.target.value, 2))} placeholder={monogramOf(project.name)} aria-label="Letras del monograma" />
         <Button disabled={disabled}>Usar</Button>
       </div>
-      <p className="text-xs text-slate-500 dark:text-muted">Hasta dos caracteres. Vacío usa las letras del nombre.</p>
     </form>
   );
 }
