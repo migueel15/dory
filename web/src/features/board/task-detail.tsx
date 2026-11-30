@@ -175,7 +175,6 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   const environment = form.nodes.find((node) => node.value === form.value.node)?.label ?? "Este nodo";
   const projectRepos = (repos.data ?? []).filter((r) => !c.project_id || r.project_id === c.project_id);
   const githubRepo = c.repo && /^[\w.-]+\/[\w.-]+$/.test(c.repo) ? `https://github.com/${c.repo}` : undefined;
-  const issueNumber = issueOf(c);
   const pullNumber = c.pull?.number ?? c.pr_number;
   const pullRoute = githubRoute(c.pull?.url) ?? githubRoute(githubRepo && pullNumber ? `${githubRepo}/pull/${pullNumber}` : undefined);
   const project = projects.data?.find((p) => p.id === c.project_id);

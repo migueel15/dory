@@ -262,7 +262,6 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
   const working = c.blockers.length === 0 ? c.threads.filter((t) => t.status === "working").sort((a, b) => (b.last_activity_at ?? b.updated_at).localeCompare(a.last_activity_at ?? a.updated_at))[0] : undefined;
   const activity = useThreadActivity(working?.id);
   const merge = c.column === "ready_to_merge" && !!c.pull;
-  const repo = c.pull?.repo ?? c.repo;
   const failed = c.threads.some((t) => t.status === "error") || c.pull?.ci === "FAILURE" || c.pull?.ci === "ERROR" || c.pull?.mergeable === "CONFLICTING";
   const reasonText = c.column === "needs_you" && c.reason ? NEEDS_YOU_REASON[c.reason] : undefined;
   return (
