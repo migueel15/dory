@@ -32,6 +32,7 @@ import {
   filterStatusEntries,
   parentDir,
   statusColorClass,
+  strongerStatus,
 } from "../../lib/files/tree";
 import { storage, storageKeys } from "../../lib/storage";
 
@@ -185,10 +186,19 @@ export function FileTree({
     }
   };
 
+  const [collapsedModified, setCollapsedModified] = useState<string[]>([]);
+
+  const toggleModifiedDir = (dir: string) => {
+    setCollapsedModified((prev) =>
+      prev.includes(dir) ? prev.filter((d) => d !== dir) : [...prev, dir],
+    );
+  };
+
   const filteredStatus = useMemo(
     () => filterStatusEntries(statusEntries, filter),
     [statusEntries, filter],
   );
+  const modifiedTree = useMemo(() => buildModifiedTree(filteredStatus), [filteredStatus]);
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
@@ -254,35 +264,20 @@ export function FileTree({
       {/* Body */}
       <div className="flex-1 overflow-y-auto py-1">
         {onlyModified ? (
-          filteredStatus.length === 0 ? (
+          modifiedTree.length === 0 ? (
             <div className="px-3 py-6 text-center text-slate-400 dark:text-muted">
               No hay archivos modificados
             </div>
           ) : (
-            filteredStatus.map((st) => {
-              const active = activePath === st.path;
-              return (
-                <button
-                  key={st.path}
-                  type="button"
-                  onClick={() => onOpen(st.path, true)}
-                  onDoubleClick={() => onOpen(st.path, false)}
-                  className={`flex w-full items-center gap-1.5 px-2.5 py-1 text-left transition-colors ${
-                    active
-                      ? "bg-accent/15 text-slate-900 dark:bg-accent-subtle dark:text-text"
-                      : "hover:bg-slate-100 dark:hover:bg-raised"
-                  }`}
-                >
-                  {iconForEntry(baseName(st.path), "file", false)}
-                  <span className={`min-w-0 flex-1 truncate ${st.code === "D" ? "line-through opacity-70" : ""}`}>
-                    {st.path}
-                  </span>
-                  <span className={`shrink-0 font-mono text-[10px] font-semibold ${statusColorClass(st.code)}`}>
-                    {st.code}
-                  </span>
-                </button>
-              );
-            })
+            <ModifiedTreeBranch
+              nodes={modifiedTree}
+              depth={0}
+              collapsed={collapsedModified}
+              activePath={activePath}
+              onToggle={toggleModifiedDir}
+              onOpen={onOpen}
+              onContext={(ctx) => setMenu(ctx)}
+            />
           )
         ) : (
           <TreeBranch
@@ -349,6 +344,139 @@ export function FileTree({
         />
       )}
     </div>
+  );
+}
+
+type ModifiedNode =
+  | { kind: "dir"; name: string; path: string; code: string; children: ModifiedNode[] }
+  | { kind: "file"; name: string; path: string; code: string };
+
+function buildModifiedTree(entries: FsStatusEntry[]): ModifiedNode[] {
+  type DirBuilder = {
+    name: string;
+    path: string;
+    code: string;
+    dirs: Map<string, DirBuilder>;
+    files: Extract<ModifiedNode, { kind: "file" }>[];
+  };
+  const root: DirBuilder = { name: "", path: "", code: "", dirs: new Map(), files: [] };
+
+  for (const entry of entries) {
+    const parts = entry.path.split("/").filter(Boolean);
+    if (parts.length === 0) continue;
+    let cur = root;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const seg = parts[i];
+      const dirPath = parts.slice(0, i + 1).join("/");
+      let child = cur.dirs.get(seg);
+      if (!child) {
+        child = { name: seg, path: dirPath, code: entry.code, dirs: new Map(), files: [] };
+        cur.dirs.set(seg, child);
+      } else {
+        child.code = strongerStatus(child.code, entry.code);
+      }
+      cur = child;
+    }
+    cur.files.push({
+      kind: "file",
+      name: parts[parts.length - 1],
+      path: entry.path,
+      code: entry.code,
+    });
+  }
+
+  const finalize = (dir: DirBuilder): ModifiedNode[] => {
+    const dirs = [...dir.dirs.values()]
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+      .map((d): ModifiedNode => ({
+        kind: "dir",
+        name: d.name,
+        path: d.path,
+        code: d.code,
+        children: finalize(d),
+      }));
+    const files = [...dir.files].sort((a, b) =>
+      a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
+    );
+    return [...dirs, ...files];
+  };
+
+  return finalize(root);
+}
+
+function ModifiedTreeBranch({
+  nodes,
+  depth,
+  collapsed,
+  activePath,
+  onToggle,
+  onOpen,
+  onContext,
+}: {
+  nodes: ModifiedNode[];
+  depth: number;
+  collapsed: string[];
+  activePath: string | null;
+  onToggle: (dir: string) => void;
+  onOpen: (path: string, preview: boolean) => void;
+  onContext: (ctx: ContextState) => void;
+}) {
+  return (
+    <>
+      {nodes.map((node) => {
+        const isDir = node.kind === "dir";
+        const isOpen = isDir && !collapsed.includes(node.path);
+        const isActive = activePath === node.path;
+        return (
+          <div key={node.path}>
+            <button
+              type="button"
+              style={{ paddingLeft: depth * 12 + 8 }}
+              onClick={() => (isDir ? onToggle(node.path) : onOpen(node.path, true))}
+              onDoubleClick={() => {
+                if (!isDir) onOpen(node.path, false);
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                onContext({
+                  x: e.clientX,
+                  y: e.clientY,
+                  path: node.path,
+                  kind: node.kind,
+                });
+              }}
+              className={`group flex w-full items-center gap-1 pr-2 py-1 text-left transition-colors ${
+                isActive
+                  ? "bg-accent/15 text-slate-900 dark:bg-accent-subtle dark:text-text"
+                  : "hover:bg-slate-100 dark:hover:bg-raised"
+              } text-slate-700 dark:text-text-secondary`}
+            >
+              <span className="grid size-3.5 shrink-0 place-items-center text-slate-400">
+                {isDir ? (isOpen ? <CaretDown className="size-3" /> : <CaretRight className="size-3" />) : null}
+              </span>
+              {iconForEntry(node.name, node.kind, isOpen)}
+              <span className={`min-w-0 flex-1 truncate ${!isDir && node.code === "D" ? "line-through opacity-70" : ""}`}>
+                {node.name}
+              </span>
+              <span className={`shrink-0 font-mono text-[10px] font-semibold ${statusColorClass(node.code)}`}>
+                {isDir ? "•" : node.code}
+              </span>
+            </button>
+            {isDir && isOpen && (
+              <ModifiedTreeBranch
+                nodes={node.children}
+                depth={depth + 1}
+                collapsed={collapsed}
+                activePath={activePath}
+                onToggle={onToggle}
+                onOpen={onOpen}
+                onContext={onContext}
+              />
+            )}
+          </div>
+        );
+      })}
+    </>
   );
 }
 

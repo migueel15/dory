@@ -24,6 +24,7 @@ import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Vim, getCM, vim } from "@replit/codemirror-vim";
 import { loadLanguageForPath } from "../../lib/files/language";
 import { useTheme } from "../../theme";
+import { emitCodeSelection, registerCodeSelectionSource, type CodeRef } from "../chat/quote-selection";
 
 export type CodeEditorProps = {
   path: string;
@@ -50,9 +51,17 @@ const doryLightTheme = EditorView.theme(
       lineHeight: "1.5",
     },
     ".cm-gutters": {
-      backgroundColor: "transparent",
+      backgroundColor: "#ffffff",
       borderRight: "1px solid #e2e8f0",
       color: "#64748b",
+      zIndex: "2",
+    },
+    ".cm-lineNumbers .cm-gutterElement": {
+      cursor: "pointer",
+      userSelect: "none",
+    },
+    ".cm-lineNumbers .cm-gutterElement:hover": {
+      color: "#0f172a",
     },
     ".cm-activeLineGutter": {
       backgroundColor: "rgba(148, 163, 184, 0.14)",
@@ -80,6 +89,56 @@ const doryLightTheme = EditorView.theme(
     ".cm-panels.cm-panels-bottom": {
       borderTop: "1px solid #e2e8f0",
     },
+    ".cm-deletedChunk": {
+      backgroundColor: "transparent",
+      paddingLeft: "0",
+    },
+    ".cm-deletedChunk .cm-deletedLine": {
+      backgroundColor: "rgba(244, 63, 94, 0.12)",
+      paddingLeft: "6px",
+    },
+    ".cm-deletedChunk .cm-chunkButtons": {
+      position: "sticky",
+      right: "8px",
+      insetInlineEnd: "8px",
+      display: "flex",
+      justifyContent: "flex-end",
+      alignItems: "flex-end",
+      gap: "6px",
+      width: "fit-content",
+      height: "0",
+      overflow: "visible",
+      marginLeft: "auto",
+      padding: "0",
+      transform: "translateY(-2px)",
+      zIndex: "1",
+    },
+    ".cm-deletedChunk .cm-chunkButtons button": {
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "2px 10px",
+      margin: "0",
+      fontSize: "11px",
+      fontWeight: "500",
+      lineHeight: "1.4",
+      borderRadius: "5px",
+      border: "none",
+      cursor: "pointer",
+      color: "#ffffff",
+    },
+    ".cm-deletedChunk .cm-chunkButtons button[name=accept]": {
+      backgroundColor: "#16a34a",
+    },
+    ".cm-deletedChunk .cm-chunkButtons button[name=accept]:hover": {
+      backgroundColor: "#15803d",
+    },
+    ".cm-deletedChunk .cm-chunkButtons button[name=reject]": {
+      backgroundColor: "#dc2626",
+    },
+    ".cm-deletedChunk .cm-chunkButtons button[name=reject]:hover": {
+      backgroundColor: "#b91c1c",
+    },
     "&.cm-focused": {
       outline: "none",
     },
@@ -100,9 +159,17 @@ const doryDarkTheme = EditorView.theme(
       lineHeight: "1.5",
     },
     ".cm-gutters": {
-      backgroundColor: "transparent",
+      backgroundColor: "var(--color-canvas, #0f0f11)",
       borderRight: "1px solid var(--color-border, #1d1d21)",
       color: "var(--color-muted, #9898a2)",
+      zIndex: "2",
+    },
+    ".cm-lineNumbers .cm-gutterElement": {
+      cursor: "pointer",
+      userSelect: "none",
+    },
+    ".cm-lineNumbers .cm-gutterElement:hover": {
+      color: "var(--color-text, #e6e6e8)",
     },
     ".cm-activeLineGutter": {
       backgroundColor: "var(--color-raised, #1d1d21)",
@@ -168,11 +235,58 @@ const doryDarkTheme = EditorView.theme(
       backgroundColor: "rgba(16, 185, 129, 0.25)",
     },
     ".cm-deletedChunk": {
+      backgroundColor: "transparent",
+      paddingLeft: "0",
+    },
+    ".cm-deletedChunk .cm-deletedLine": {
       backgroundColor: "rgba(244, 63, 94, 0.12)",
+      paddingLeft: "6px",
     },
     ".cm-deletedChunk del": {
-      backgroundColor: "rgba(244, 63, 94, 0.25)",
+      backgroundColor: "transparent",
       textDecoration: "none",
+    },
+    ".cm-deletedChunk .cm-chunkButtons": {
+      position: "sticky",
+      right: "8px",
+      insetInlineEnd: "8px",
+      display: "flex",
+      justifyContent: "flex-end",
+      alignItems: "flex-end",
+      gap: "6px",
+      width: "fit-content",
+      height: "0",
+      overflow: "visible",
+      marginLeft: "auto",
+      padding: "0",
+      transform: "translateY(-2px)",
+      zIndex: "1",
+    },
+    ".cm-deletedChunk .cm-chunkButtons button": {
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "2px 10px",
+      margin: "0",
+      fontSize: "11px",
+      fontWeight: "500",
+      lineHeight: "1.4",
+      borderRadius: "5px",
+      border: "none",
+      cursor: "pointer",
+      color: "#ffffff",
+    },
+    ".cm-deletedChunk .cm-chunkButtons button[name=accept]": {
+      backgroundColor: "#15803d",
+    },
+    ".cm-deletedChunk .cm-chunkButtons button[name=accept]:hover": {
+      backgroundColor: "#166534",
+    },
+    ".cm-deletedChunk .cm-chunkButtons button[name=reject]": {
+      backgroundColor: "#be123c",
+    },
+    ".cm-deletedChunk .cm-chunkButtons button[name=reject]:hover": {
+      backgroundColor: "#9f1239",
     },
     "&.cm-focused": {
       outline: "none",
@@ -202,6 +316,86 @@ export function doryEditorExtensions(dark: boolean) {
   return dark
     ? [doryDarkTheme, syntaxHighlighting(doryDarkHighlightStyle, { fallback: true })]
     : [doryLightTheme, syntaxHighlighting(defaultHighlightStyle, { fallback: true })];
+}
+
+export function selectionCodeRef(view: EditorView, path: string): CodeRef | undefined {
+  const { from, to } = view.state.selection.main;
+  if (from === to) return undefined;
+  const start = view.state.doc.lineAt(from).number;
+  const endPos = to > from && view.state.doc.lineAt(to).from === to ? to - 1 : to;
+  const end = view.state.doc.lineAt(endPos).number;
+  return { path, start, end };
+}
+
+export function doryLineNumbers(path: string) {
+  return lineNumbers({
+    domEventHandlers: {
+      mousedown(view, line, rawEvent) {
+        const event = rawEvent as MouseEvent;
+        if (event.button !== 0) return false;
+
+        event.preventDefault();
+        view.focus();
+
+        const lineAtY = (clientY: number) => {
+          const block = view.lineBlockAtHeight(clientY - view.documentTop);
+          return view.state.doc.lineAt(block.from).number;
+        };
+
+        const clicked = view.state.doc.lineAt(line.from).number;
+        const current = view.state.selection.main;
+        const anchorLine =
+          event.shiftKey && current.from !== current.to
+            ? view.state.doc.lineAt(current.anchor).number
+            : clicked;
+
+        const selectLines = (a: number, b: number) => {
+          const start = Math.min(a, b);
+          const end = Math.max(a, b);
+          const from = view.state.doc.line(start).from;
+          const to = view.state.doc.line(end).to;
+          view.dispatch({ selection: { anchor: from, head: to } });
+          return { start, end, from, to };
+        };
+
+        let range = selectLines(anchorLine, clicked);
+
+        const onMove = (ev: MouseEvent) => {
+          range = selectLines(anchorLine, lineAtY(ev.clientY));
+        };
+        const onUp = () => {
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+          const text = view.state.doc.sliceString(range.from, range.to).trim();
+          if (!text) return;
+          const fromPos = range.from;
+          const toPos = range.to;
+          const code = { path, start: range.start, end: range.end };
+          requestAnimationFrame(() => {
+            emitCodeSelection({
+              text,
+              code,
+              returnFocus: view.contentDOM,
+              getRect: () => {
+                const a = view.coordsAtPos(fromPos);
+                const b = view.coordsAtPos(toPos);
+                if (!a && !b) return null;
+                const top = Math.min(a?.top ?? b!.top, b?.top ?? a!.top);
+                const bottom = Math.max(a?.bottom ?? b!.bottom, b?.bottom ?? a!.bottom);
+                const left = Math.min(a?.left ?? b!.left, b?.left ?? a!.left);
+                const right = Math.max(a?.right ?? b!.right, b?.right ?? a!.right, left + 120);
+                return new DOMRect(left, top, right - left, bottom - top);
+              },
+            });
+          });
+        };
+
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+        return true;
+      },
+    },
+  });
 }
 
 function computeMinimalChange(prev: string, next: string) {
@@ -298,7 +492,7 @@ export default function CodeEditor({
         vimComp.current.of(vimEnabled ? vim() : []),
         roComp.current.of(EditorState.readOnly.of(readOnly)),
         langComp.current.of([]),
-        lineNumbers(),
+        doryLineNumbers(path),
         highlightActiveLineGutter(),
         highlightActiveLine(),
         history(),
@@ -338,6 +532,7 @@ export default function CodeEditor({
 
     const view = new EditorView({ state, parent: host });
     viewRef.current = view;
+    const unregisterCodeSource = registerCodeSelectionSource(host, () => selectionCodeRef(view, path));
     vimCallbacks.set(view, {
       onSave: () => onSaveRef.current(),
       onClose: () => onCloseRef.current?.(),
@@ -345,6 +540,7 @@ export default function CodeEditor({
     setReady(true);
 
     return () => {
+      unregisterCodeSource();
       vimCallbacks.delete(view);
       view.destroy();
       viewRef.current = null;
@@ -424,6 +620,7 @@ export default function CodeEditor({
   return (
     <div
       ref={hostRef}
+      data-file-path={path}
       onKeyDown={(e) => {
         // Keep Dory's global shortcuts from firing while typing in the editor.
         if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() === "s") {

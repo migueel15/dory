@@ -8,10 +8,21 @@ import { DictationMic, DictationPreview } from "../composer/dictation-ui";
 import { hasDictationPopupOutside, isTextInput, useDictationShortcut } from "../composer/dictation-shortcut";
 import { ErrorText } from "../../components/ui";
 
-// A quote is a piece of the chat or, with code, lines of a file in the diff.
+// A quote is a piece of the chat or, with code, lines of a file in the diff or files panel.
 export type CodeRef = { path: string; start: number; end: number };
 export type DraftQuote = { id: string; text: string; reply: string; code?: CodeRef };
-type Selection = { text: string; range: Range };
+type Selection = { text: string; code?: CodeRef; returnFocus?: HTMLElement | null; getRect: () => DOMRect | null };
+
+const codeSources = new WeakMap<HTMLElement, () => CodeRef | undefined>();
+
+export function registerCodeSelectionSource(el: HTMLElement, getRef: () => CodeRef | undefined) {
+  codeSources.set(el, getRef);
+  return () => { codeSources.delete(el); };
+}
+
+export function emitCodeSelection(detail: { text: string; code: CodeRef; returnFocus?: HTMLElement | null; getRect: () => DOMRect | null }) {
+  window.dispatchEvent(new CustomEvent("dory:code-selection", { detail }));
+}
 
 const quoteAction = "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised";
 
@@ -21,10 +32,15 @@ function readSelection(): Selection | undefined {
   const range = selected?.rangeCount ? selected.getRangeAt(0) : undefined;
   const source = range?.commonAncestorContainer;
   const element = source instanceof Element ? source : source?.parentElement;
-  return text && range && element && !element.closest("[data-quote-ui]") ? { text, range: range.cloneRange() } : undefined;
+  if (!text || !range || !element || element.closest("[data-quote-ui]")) return undefined;
+  const cloned = range.cloneRange();
+  const fileHost = element.closest<HTMLElement>("[data-file-path]");
+  const code = fileHost ? codeSources.get(fileHost)?.() : undefined;
+  const returnFocus = fileHost ? (fileHost.querySelector<HTMLElement>(".cm-content") ?? fileHost) : null;
+  return { text, code, returnFocus, getRect: () => cloned.getBoundingClientRect() };
 }
 
-export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: string) => void }) {
+export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: string, code?: CodeRef) => void }) {
   const [selection, setSelection] = useState<Selection>();
   const [editing, setEditing] = useState<"manual" | "dictate">();
   const catalog = useSpeechModels();
@@ -32,15 +48,17 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
   const panel = useRef<HTMLDivElement>(null);
 
   const dismiss = () => {
+    const target = selection?.returnFocus;
     document.getSelection()?.removeAllRanges();
     setSelection(undefined);
     setEditing(undefined);
+    if (target?.isConnected) target.focus({ preventScroll: true });
   };
   const append = (note: string) => {
     if (!selection) return;
-    const { text } = selection;
+    const { text, code } = selection;
     dismiss();
-    onQuote(text, note.trim());
+    onQuote(text, note.trim(), code);
   };
 
   useEffect(() => {
@@ -59,22 +77,29 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
       pressed = false;
       setSelection(readSelection());
     };
+    const onCodeSelection = (event: Event) => {
+      const detail = (event as CustomEvent<Selection>).detail;
+      if (detail?.text) setSelection(detail);
+    };
     document.addEventListener("selectionchange", update);
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("pointerup", up, true);
     document.addEventListener("pointercancel", up, true);
+    window.addEventListener("dory:code-selection", onCodeSelection);
     return () => {
       document.removeEventListener("selectionchange", update);
       document.removeEventListener("pointerdown", down, true);
       document.removeEventListener("pointerup", up, true);
       document.removeEventListener("pointercancel", up, true);
+      window.removeEventListener("dory:code-selection", onCodeSelection);
     };
   }, [editing]);
 
   useDictationShortcut((event, context) => {
+    const inCodeEditor = event.target instanceof Element && !!event.target.closest("[data-file-path]");
     if (context !== "selection" || editing || !model || !(event.target instanceof Element) ||
-      isTextInput(event.target) || hasDictationPopupOutside()) return false;
-    const quote = readSelection();
+      (isTextInput(event.target) && !inCodeEditor) || hasDictationPopupOutside()) return false;
+    const quote = selection ?? readSelection();
     if (!quote) return false;
     setSelection(quote);
     setEditing("dictate");
@@ -85,7 +110,8 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
     const popup = panel.current;
     if (!selection || !popup) return;
     const place = () => {
-      const rect = selection.range.getBoundingClientRect();
+      const rect = selection.getRect();
+      if (!rect) return;
       const margin = 8;
       const { offsetWidth: width, offsetHeight: height } = popup;
       const viewportWidth = document.documentElement.clientWidth;
@@ -125,7 +151,7 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
     <div ref={panel} data-quote-ui role={editing ? "dialog" : "group"} aria-label={editing ? "Responder a la cita" : "Acciones de la selección"}
       className={`fixed z-50 max-w-[calc(100vw-1rem)] rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border-strong dark:bg-surface ${editing ? "w-[min(26rem,calc(100vw-1rem))] p-3" : "flex gap-0.5 p-1"}`}>
       {editing ? (
-        <QuoteReply autoDictate={editing === "dictate"} text={selection.text} onCancel={dismiss} onAdd={append} />
+        <QuoteReply autoDictate={editing === "dictate"} text={selection.text} code={selection.code} onCancel={dismiss} onAdd={append} />
       ) : (
         <>
           <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => append("")} className={quoteAction}>
@@ -145,7 +171,7 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
 }
 
 
-function QuoteReply({ autoDictate, text, onCancel, onAdd }: { autoDictate: boolean; text: string; onCancel: () => void; onAdd: (reply: string) => void }) {
+function QuoteReply({ autoDictate, text, code, onCancel, onAdd }: { autoDictate: boolean; text: string; code?: CodeRef; onCancel: () => void; onAdd: (reply: string) => void }) {
   const [reply, setReply] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const dictation = useLocalDictation(reply, setReply, input);
@@ -173,7 +199,14 @@ function QuoteReply({ autoDictate, text, onCancel, onAdd }: { autoDictate: boole
   return (
     <form data-dictation-panel onSubmit={(event) => { event.preventDefault(); add(); }}>
       <div className="mb-2 flex items-start gap-2">
-        <blockquote className="line-clamp-2 min-w-0 flex-1 border-l-2 border-slate-300 pl-2 text-sm text-slate-600 dark:border-border-strong dark:text-muted">{text}</blockquote>
+        <div className="min-w-0 flex-1">
+          {code && (
+            <div className="mb-1 truncate font-mono text-[11px] text-slate-500 dark:text-muted" title={code.path}>
+              {code.path}:{code.start === code.end ? code.start : `${code.start}-${code.end}`}
+            </div>
+          )}
+          <blockquote className="line-clamp-2 border-l-2 border-slate-300 pl-2 text-sm text-slate-600 dark:border-border-strong dark:text-muted">{text}</blockquote>
+        </div>
         <button type="button" onClick={onCancel} title="Cancelar respuesta" aria-label="Cancelar respuesta" className="grid size-8 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
           <X weight="regular" className="size-4" />
         </button>

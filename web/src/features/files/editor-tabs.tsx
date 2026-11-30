@@ -61,15 +61,15 @@ export function EditorTabs({
                 onClose(path);
               }}
               aria-label={`Cerrar ${baseName(path)}`}
-              className="grid size-4 shrink-0 place-items-center rounded hover:bg-slate-200 dark:hover:bg-hover"
+              className="grid size-4 shrink-0 place-items-center opacity-60 hover:opacity-100"
             >
               {f?.dirty ? (
                 <>
                   <span className="size-1.5 rounded-full bg-amber-500 group-hover:hidden" />
-                  <X className="hidden size-3 group-hover:block" />
+                  <X weight="regular" className="hidden size-3 group-hover:block" />
                 </>
               ) : (
-                <X className="size-3 opacity-60 group-hover:opacity-100" />
+                <X weight="regular" className="size-3" />
               )}
             </button>
           </div>

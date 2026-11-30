@@ -15,8 +15,8 @@ import { qk } from "../../api/queries/keys";
 import { fileBuffers, useThreadBuffers } from "../../lib/files/buffers";
 import { filesApi } from "../../lib/files/client";
 import { FileEventsClient } from "../../lib/files/events";
+import { useEditorVim } from "../../lib/files/vim";
 import { merge3 } from "../../lib/merge3";
-import { storage, storageKeys } from "../../lib/storage";
 import { EditorTabs } from "./editor-tabs";
 import { FileTree } from "./file-tree";
 import { SearchView } from "./search-view";
@@ -36,7 +36,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
   const [sidebarMode, setSidebarMode] = useState<"tree" | "search">("tree");
   const [sidebarWidth, setSidebarWidth] = useState(230);
   const [mobileShowEditor, setMobileShowEditor] = useState(false);
-  const [vimEnabled, setVimEnabled] = useState(() => storage.get(storageKeys.editorVim) === "1");
+  const [vimEnabled, setVimEnabled] = useEditorVim();
   const [vimMode, setVimMode] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -212,11 +212,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
   }, [threadId, activeFile]);
 
   const toggleVim = () => {
-    setVimEnabled((prev) => {
-      const next = !prev;
-      storage.set(storageKeys.editorVim, next ? "1" : "0");
-      return next;
-    });
+    setVimEnabled(!vimEnabled);
   };
 
   // Navigate between modified files.

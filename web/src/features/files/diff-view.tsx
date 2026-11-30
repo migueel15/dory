@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
-import { EditorView, keymap, lineNumbers } from "@codemirror/view";
+import { EditorView, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { MergeView, unifiedMergeView } from "@codemirror/merge";
+import { unifiedMergeView } from "@codemirror/merge";
 import { loadLanguageForPath } from "../../lib/files/language";
 import { useTheme } from "../../theme";
-import { doryEditorExtensions } from "./code-editor";
+import { registerCodeSelectionSource } from "../chat/quote-selection";
+import { doryEditorExtensions, doryLineNumbers, selectionCodeRef } from "./code-editor";
 
 export type DiffViewProps = {
   path: string;
@@ -26,22 +27,10 @@ export default function DiffView({
 }: DiffViewProps) {
   const [dark] = useTheme();
   const hostRef = useRef<HTMLDivElement>(null);
-  const [sideBySide, setSideBySide] = useState(false);
   const onChangeRef = useRef(onChange);
   const onSaveRef = useRef(onSave);
   onChangeRef.current = onChange;
   onSaveRef.current = onSave;
-
-  useEffect(() => {
-    const el = hostRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width ?? 0;
-      setSideBySide(w >= 900);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -59,85 +48,54 @@ export default function DiffView({
       },
     ]);
 
-    const baseExts = [
-      langComp.of([]),
-      lineNumbers(),
-      ...doryEditorExtensions(dark),
-      saveKeymap,
-      keymap.of([...defaultKeymap, ...historyKeymap]),
-    ];
+    const view = new EditorView({
+      parent: host,
+      state: EditorState.create({
+        doc: value,
+        extensions: [
+          langComp.of([]),
+          doryLineNumbers(path),
+          ...doryEditorExtensions(dark),
+          saveKeymap,
+          keymap.of([...defaultKeymap, ...historyKeymap]),
+          history(),
+          EditorState.readOnly.of(readOnly),
+          unifiedMergeView({ original }),
+          EditorView.updateListener.of((u) => {
+            if (u.docChanged) onChangeRef.current(u.state.doc.toString());
+          }),
+        ],
+      }),
+    });
 
-    let destroy: () => void;
-    let applyLang: (ext: unknown) => void;
-
-    if (sideBySide) {
-      const mv = new MergeView({
-        parent: host,
-        a: {
-          doc: original,
-          extensions: [...baseExts, EditorState.readOnly.of(true)],
-        },
-        b: {
-          doc: value,
-          extensions: [
-            ...baseExts,
-            history(),
-            EditorState.readOnly.of(readOnly),
-            EditorView.updateListener.of((u) => {
-              if (u.docChanged) onChangeRef.current(u.state.doc.toString());
-            }),
-          ],
-        },
-      });
-      destroy = () => mv.destroy();
-      applyLang = (ext) => {
-        mv.a.dispatch({ effects: langComp.reconfigure(ext as never) });
-        mv.b.dispatch({ effects: langComp.reconfigure(ext as never) });
-      };
-    } else {
-      const view = new EditorView({
-        parent: host,
-        state: EditorState.create({
-          doc: value,
-          extensions: [
-            ...baseExts,
-            history(),
-            EditorState.readOnly.of(readOnly),
-            unifiedMergeView({ original }),
-            EditorView.updateListener.of((u) => {
-              if (u.docChanged) onChangeRef.current(u.state.doc.toString());
-            }),
-          ],
-        }),
-      });
-      destroy = () => view.destroy();
-      applyLang = (ext) => {
-        view.dispatch({ effects: langComp.reconfigure(ext as never) });
-      };
-    }
+    const unregisterCodeSource = registerCodeSelectionSource(host, () => selectionCodeRef(view, path));
 
     let cancelled = false;
     void loadLanguageForPath(path).then((lang) => {
-      if (!cancelled && lang) applyLang(lang);
+      if (!cancelled && lang) {
+        view.dispatch({ effects: langComp.reconfigure(lang) });
+      }
     });
 
     return () => {
       cancelled = true;
-      destroy();
+      unregisterCodeSource();
+      view.destroy();
     };
-    // Rebuild merge view when path, original baseline, readOnly, layout, or theme changes.
+    // Rebuild unified merge view when path, original baseline, readOnly, or theme changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, original, readOnly, sideBySide, dark]);
+  }, [path, original, readOnly, dark]);
 
   return (
     <div
       ref={hostRef}
+      data-file-path={path}
       onKeyDown={(e) => {
         if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() === "s") {
           e.stopPropagation();
         }
       }}
-      className="h-full w-full overflow-auto"
+      className="h-full w-full overflow-hidden"
     />
   );
 }

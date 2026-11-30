@@ -21,7 +21,7 @@ import { TaskDetail } from "../board/task-detail";
 import { Messages } from "../chat/chat";
 import { ToEnd,useFollow } from "../chat/follow";
 import { ModelChangeDivider } from "../chat/model-change";
-import { QuoteSelection } from "../chat/quote-selection";
+import { QuoteSelection, type CodeRef } from "../chat/quote-selection";
 import { changeTurns } from "../chat/steps";
 import { ParentLink } from "../chat/subagents";
 import { setTurnFilter,useTurnFilter } from "../chat/turn-changes";
@@ -257,10 +257,12 @@ function ThreadConversation({ threadId }: { threadId: string }) {
   // A new quote, from the chat or from the diff, takes the focus to the box.
   const quoteCount = useRef(quotes.length);
   useEffect(() => {
-    if (quotes.length > quoteCount.current) composerInput.current?.focus({ preventScroll: true });
+    if (quotes.length > quoteCount.current && !document.activeElement?.closest("[data-file-path]")) {
+      composerInput.current?.focus({ preventScroll: true });
+    }
     quoteCount.current = quotes.length;
   }, [quotes.length]);
-  const quote = (text: string, reply: string) => addDraftQuote(threadId, { id: uuid(), text, reply });
+  const quote = (text: string, reply: string, code?: CodeRef) => addDraftQuote(threadId, { id: uuid(), text, reply, code });
   const removeQuotes = (ids: string[]) => removeDraftQuotes(threadId, ids);
   // Entering the chat with the pointer takes the keyboard to its box, so
   // dictation and Enter work without a click after the side panels.
