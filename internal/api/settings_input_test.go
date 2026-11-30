@@ -57,3 +57,30 @@ func TestInputSettingsPersist(t *testing.T) {
 		t.Fatalf("not persisted: %+v", got)
 	}
 }
+
+func TestProjectsRootDefault(t *testing.T) {
+	ctx := context.Background()
+	db, err := localdb.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	store := nodestate.New(db)
+	st := NewSettingsStore(store, Settings{})
+	if got := st.Get().Projects.Root; got != "~/repos" {
+		t.Fatalf("default projects.root = %q, want ~/repos", got)
+	}
+	if got := st.ProjectSettings().Root; got != "~/repos" {
+		t.Fatalf("ProjectSettings().Root = %q, want ~/repos", got)
+	}
+	var nilStore *SettingsStore
+	if got := nilStore.Get().Projects.Root; got != "~/repos" {
+		t.Fatalf("nil store projects.root = %q, want ~/repos", got)
+	}
+	if err := st.Set(Settings{Projects: ProjectSettings{Root: "/srv/repos"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := NewSettingsStore(store, Settings{}).Get().Projects.Root; got != "/srv/repos" {
+		t.Fatalf("persisted projects.root = %q, want /srv/repos", got)
+	}
+}

@@ -1,4 +1,4 @@
-import { CircleDashed,CircleNotch,GitBranch,GitMerge,GitPullRequest } from "@phosphor-icons/react";
+import { ArrowUpRight,CircleDashed,CircleNotch,GitBranch,GitMerge,GitPullRequest,GithubLogo } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId,useLayoutEffect,useRef,useState } from "react";
@@ -184,6 +184,15 @@ export function ThreadRow({ threads }: { threads: Thread[] }) {
   );
 }
 
+const NEEDS_YOU_REASON: Record<string, string> = {
+  waiting_thread: "Hilo esperando respuesta",
+  error_thread: "Hilo con error",
+  idle_thread: "Requiere tu acción",
+  ci_failed: "CI fallido",
+  changes_requested: "Cambios pedidos",
+  issue_open_pulls_merged: "Issue abierta con PRs mergeadas",
+};
+
 // TaskCard has the height its content needs. Every row is separated by the same gap, and the footer divider uses the card's border color.
 export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () => void; onDrag: () => void; onMenu: (x: number, y: number) => void }) {
   const s = slot(c);
@@ -193,26 +202,86 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
   const activity = useThreadActivity(working?.id);
   const merge = c.column === "ready_to_merge" && !!c.pull;
   const repo = c.pull?.repo ?? c.repo;
+  const issueNum = c.number ?? c.issue_number;
+  const isGitHub = c.source === "github";
+  const repoMatch = repo?.match(/^([\w.-]+)\/([\w.-]+)$/);
+  const pulls = c.pulls ?? [];
+  const mergedCount = pulls.filter((p) => p.state === "merged").length;
+  const reasonText = c.column === "needs_you" && c.reason ? NEEDS_YOU_REASON[c.reason] : undefined;
+  const ghTooltip = issueNum
+    ? `Sincronizada con la issue #${issueNum} de GitHub · Abrir vista de issue`
+    : "Sincronizada con una issue de GitHub";
   return (
     <div draggable onDragStart={onDrag} onClick={onOpen} onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
       className={`flex shrink-0 cursor-grab flex-col overflow-hidden rounded-lg border border-slate-300 text-sm shadow-sm dark:border-white/10 dark:shadow-black/40 ${c.column === "needs_you" ? "bg-red-50 dark:bg-red-950/30" : "bg-white dark:bg-raised"}`}>
       <div className="flex flex-col gap-2 p-2.5">
         <div className="flex items-start gap-2">
           <span className="mt-0.5 grid size-4 shrink-0 place-items-center" title={s.label} aria-label={s.label}>{s.icon}</span>
-          <span className="line-clamp-2 min-w-0 font-semibold leading-tight">{c.title}</span>
+          <span className="line-clamp-2 min-w-0 font-semibold leading-tight">
+            {c.title}
+          </span>
         </div>
         {where && <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-muted"><GitBranch aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{where}</span></p>}
-        {(c.issue_number || c.pr_number) && (
-          <div className="flex items-center gap-3 text-xs" onClick={(e) => e.stopPropagation()}>
-            {c.issue_number && <RefLink repo={repo} kind="issues" number={c.issue_number} />}
-            {c.pr_number && <RefLink repo={repo} kind="pulls" number={c.pr_number} />}
-            {c.pr_number && c.pull && <Reviewers pull={c.pull} />}
+        {((c.labels && c.labels.length > 0) || c.plan_accepted || !c.adopted) && (
+          <div className="flex flex-wrap items-center gap-1 text-[11px]">
+            {!c.adopted && <span title="Se ve desde la caché de este nodo; se convierte en tarea de Dory al editarla, planificarla o lanzarla" className="rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-slate-500 dark:border-white/20 dark:text-muted">Sincronizada</span>}
+            {c.plan_accepted && <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">Plan listo</span>}
+            {(c.labels ?? []).slice(0, 3).map((lbl) => {
+              const hex = c.label_colors?.[lbl];
+              return (
+                <span key={lbl} style={hex ? { borderColor: `#${hex}55`, backgroundColor: `#${hex}18` } : undefined}
+                  className="rounded border border-slate-200 px-1.5 py-0.5 text-slate-700 dark:border-white/10 dark:text-text-secondary">
+                  {lbl}
+                </span>
+              );
+            })}
+          </div>
+        )}
+        {(isGitHub || issueNum || c.pr_number || pulls.length > 0) && (
+          <div className="flex flex-wrap items-center gap-2 text-xs" onClick={(e) => e.stopPropagation()}>
+            {isGitHub ? (
+              repoMatch && issueNum ? (
+                <Link
+                  to="/github/$owner/$repo/$kind/$number"
+                  params={{ owner: repoMatch[1], repo: repoMatch[2], kind: "issues", number: String(issueNum) }}
+                  draggable={false}
+                  title={ghTooltip}
+                  aria-label={ghTooltip}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-300/80 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 no-underline hover:bg-slate-200 dark:border-white/15 dark:bg-white/10 dark:text-text-secondary dark:hover:bg-white/15"
+                >
+                  <GithubLogo weight="fill" aria-hidden="true" className="size-3 shrink-0" />
+                  <span>#{issueNum}</span>
+                  <ArrowUpRight aria-hidden="true" className="size-3 shrink-0 opacity-70" />
+                </Link>
+              ) : (
+                <span
+                  title={ghTooltip}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-300/80 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-text-secondary"
+                >
+                  <GithubLogo weight="fill" aria-hidden="true" className="size-3 shrink-0" />
+                  {issueNum ? <span>#{issueNum}</span> : null}
+                </span>
+              )
+            ) : (
+              issueNum && <RefLink repo={repo} kind="issues" number={issueNum} />
+            )}
+            {pulls.length > 1 ? (
+              <span className="inline-flex items-center gap-1 text-slate-600 dark:text-text-secondary">
+                <GitPullRequest aria-hidden="true" className="size-3.5" />
+                {mergedCount}/{pulls.length} mergeadas
+              </span>
+            ) : pulls.length === 1 ? (
+              <RefLink repo={pulls[0].repo || repo} kind="pulls" number={pulls[0].number} />
+            ) : c.pr_number ? (
+              <RefLink repo={repo} kind="pulls" number={c.pr_number} />
+            ) : null}
+            {c.pull && <Reviewers pull={c.pull} />}
           </div>
         )}
         {c.threads.length > 0 && <ThreadRow threads={c.threads} />}
       </div>
       <div className={`flex shrink-0 items-center gap-2 border-t border-slate-300 px-2.5 text-xs dark:border-white/10 ${merge ? "py-2.5" : "py-2"}`}>
-        <span key={working ? activity ?? st.text : st.text} className={`notif-in inline-flex min-w-0 flex-1 items-center gap-1.5 font-medium ${st.cls}`} title={working ? activity ?? st.text : st.text}>{st.busy && !working && <CircleNotch aria-hidden="true" className="size-3 shrink-0 animate-spin" />}<span className="truncate">{working ? activity ?? st.text : st.text}</span></span>
+        <span key={working ? activity ?? st.text : reasonText ?? st.text} className={`notif-in inline-flex min-w-0 flex-1 items-center gap-1.5 font-medium ${st.cls}`} title={working ? activity ?? st.text : reasonText ?? st.text}>{st.busy && !working && <CircleNotch aria-hidden="true" className="size-3 shrink-0 animate-spin" />}<span className="truncate">{working ? activity ?? st.text : reasonText ?? st.text}</span></span>
         <span className="shrink-0 text-slate-500 dark:text-muted">{ago(lastActivity(c))}</span>
         {merge && c.pull && <MergeButton c={c} pull={c.pull} />}
       </div>

@@ -11,7 +11,8 @@ import { Arrow,Badge,Button,Card,ErrorText,Input,Modal,keepAboveKeyboard,pill,to
 import { DefineIssueDialog } from "../../pages/define-issue";
 import { useLaunchForm } from "../composer/launch-picker";
 import { useDictationInProgress } from "../composer/local-dictation";
-import { ResizeHandle,ThreadChat } from "../thread/thread";
+import { ResizeHandle } from "../../components/resize-handle";
+import { ThreadChat } from "../thread/thread";
 import { Assignees,IssueActions,MilestonePicker,PullActions,ReviewPicker } from "./detail-actions";
 import { useActionQueue } from "./detail-optimistic";
 import { Act,canApprove,labels,reviewStates } from "./detail-shared";
@@ -239,7 +240,7 @@ export function GithubView() {
   // The chat panel stays mounted and slides its width like the thread's changes
   // panel; its content is pinned right so it enters from the right edge.
   return (
-    <div ref={frame} className="flex h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
+    <div ref={frame} className="keyboard-follow flex h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
       <div ref={setColumn} className="relative min-h-0 min-w-0 flex-1">
         {!chat && (
           // Pinned to the top right while the PR scrolls, so the agent opens from anywhere.

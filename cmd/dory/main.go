@@ -141,6 +141,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	go rt.WatchUsage(ctx, 10*time.Minute)
 	go rt.SweepSecrets(ctx)
+	go rt.Providers(ctx)
 	events := api.NewEvents(rt)
 	id, err := mesh.LoadIdentity(cfg.DataDir)
 	if err != nil {
@@ -178,6 +179,14 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		}
 	}
 	net.OnThreadState = func(id string) { events.Changed("thread_state", id) }
+	// A background detection found other harnesses, models or sessions:
+	// clients and peers read them again.
+	rt.OnProvidersChange = func() {
+		events.Changed("providers", log_.Node())
+		net.Changed()
+	}
+	// Detect the harnesses now, so the first page load does not wait for them.
+	go rt.Providers(ctx)
 	rt.OnStateChange = func(id string) {
 		net.OnThreadState(id)
 		notices.ThreadState(id)
@@ -198,7 +207,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	srv.Devices = devices.NewManager()
 	srv.Skills = reconciler
-	srv.Settings = api.NewSettingsStore(state, api.Settings{ArchiveThreadsOnFinish: cfg.Tasks.ArchiveThreadsOnFinish, RemoveWorktreeOnArchive: cfg.Threads.RemoveWorktreeOnArchive, AgentsUseDevices: true, AgentsUseBrowser: true, SourceControl: api.SourceControlSettings{AutoPull: true}})
+	srv.Settings = api.NewSettingsStore(state, api.Settings{ArchiveThreadsOnFinish: cfg.Tasks.ArchiveThreadsOnFinish, RemoveWorktreeOnArchive: cfg.Threads.RemoveWorktreeOnArchive, AgentsUseDevices: true, AgentsUseBrowser: true, Projects: api.ProjectSettings{Root: app.DefaultProjectsRoot}, SourceControl: api.SourceControlSettings{AutoPull: true}})
 	srv.Remote = net
 	srv.PeerClient = net.Client()
 	srv.Threads = &app.Threads{
@@ -207,22 +216,44 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	srv.Plans = &app.Plans{Store: store}
 	srv.Memories = &app.Memories{Store: store}
-	srv.Projects = &app.Projects{Store: store}
+	srv.Projects = &app.Projects{Store: store, Settings: srv.Settings, Node: log_.Node()}
 	srv.Ideas = &app.Ideas{Store: store, Titles: rt}
-	srv.Tasks = &app.Tasks{Store: store, Threads: srv.Threads, Plans: srv.Plans, Node: log_.Node(), ArchiveOnFinish: func() bool { return srv.Settings.Get().ArchiveThreadsOnFinish }}
+	srv.Tasks = &app.Tasks{
+		Store:   store,
+		Threads: srv.Threads,
+		Plans:   srv.Plans,
+		Node:    log_.Node(),
+		Providers: []app.TaskProvider{
+			&app.InternalProvider{Store: store},
+			&app.GitHubProvider{Store: store, GitHub: gh, OnChanged: func() { events.Changed("board", "") }},
+		},
+	}
+	srv.Plans.Tasks = srv.Tasks
+	srv.Threads.Tasks = srv.Tasks
+	if err := srv.Tasks.ArchiveImportedTasks(ctx); err != nil {
+		log.Printf("archive imported tasks: %v", err)
+	}
 	srv.PullReviews = &app.PullReviews{Store: store, Threads: srv.Threads}
-	finish := func() { srv.Tasks.FinishSoon(ctx) }
-	finishSoon.Store(&finish)
 	go gh.Watch(ctx, func() {
 		for {
 			changed, more, err := srv.Tasks.RefreshPulls(ctx, gh)
 			if err != nil {
 				log.Printf("refresh pull requests: %v", err)
 			}
+			if _, err := srv.Tasks.RefreshExternalTasks(ctx, gh); err != nil {
+				log.Printf("refresh external tasks: %v", err)
+			}
+			if err := srv.Tasks.DetectThreadPullsByBranch(ctx, log_.Node()); err != nil {
+				log.Printf("detect thread pulls: %v", err)
+			}
+			if err := srv.Tasks.DetectIssueLinks(ctx, log_.Node()); err != nil {
+				log.Printf("detect issue links: %v", err)
+			}
 			events.Changed("github", "")
+			events.Changed("board", "")
 			notices.Github()
 			if changed {
-				srv.Tasks.Finish(ctx)
+				events.Changed("board", "")
 			}
 			if !more || err != nil {
 				return
@@ -312,7 +343,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		Store: store, Node: mcp.Node{ID: srv.Node.ID, Name: srv.Node.Name},
 		Threads: srv.Threads, Tasks: srv.Tasks, Plans: srv.Plans, Memories: srv.Memories, Projects: srv.Projects,
 		Session: &app.Session{Node: srv.Node.ID, Tasks: srv.Tasks, Memories: srv.Memories, Projects: srv.Projects},
-		Runtime: rt, Peers: net, PeerClient: srv.PeerClient, Devices: srv.Devices, Browser: srv.Browser, Terminals: srv.Terminals,
+		Runtime: rt, GitHub: gh, Peers: net, PeerClient: srv.PeerClient, Devices: srv.Devices, Browser: srv.Browser, Terminals: srv.Terminals,
 		AgentsUseDevices: func() bool { return srv.Settings.Get().AgentsUseDevices },
 		AgentsUseBrowser: func() bool { return srv.Settings.Get().AgentsUseBrowser },
 		Notify:           func(entity, id string, data any) { events.Notify(api.Change{Entity: entity, ID: id, Data: data}) },

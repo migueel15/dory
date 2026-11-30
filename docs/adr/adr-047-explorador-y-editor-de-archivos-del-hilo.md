@@ -1,4 +1,4 @@
-# ADR-046: Explorador y editor de archivos del hilo
+# ADR-047: Explorador y editor de archivos del hilo
 
 - **Estado:** Aceptada
 - **Fecha:** 2026-11-30

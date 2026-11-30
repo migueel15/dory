@@ -13,7 +13,7 @@ type instructionSection struct {
 var instructionSections = []instructionSection{
 	{[]string{"search", "ensure_thread_task", "save_task", "plan_write"}, `## Tasks and plans
 - Dory is the source of truth for tasks, plans and memories; never keep them in files. Read only what the next step needs.
-- To work on a task, find an existing one with search, then link or create it with ensure_thread_task. Write its plan with plan_write or plan_edit, never as a plan file.
+- To work on a task, find an existing one with search, then link or create it with ensure_thread_task (pass issue_number/pr_number when already known). To create a new GitHub issue, use create_issue so it links atomically to the thread. Write its plan with plan_write or plan_edit, never as a plan file.
 - Write to Dory only when the work changes state: agreed scope, plan, issue or pull request, cancellation. A write's answer confirms it; do not read it back.
 - A task with a pull request is done when it is merged; do not mark it done yourself.`},
 	{[]string{"remember", "recall"}, `## Memories

@@ -15,11 +15,11 @@ import { ConnectionsSettings } from "./settings-connections";
 import { ThreadsSettings } from "./settings-threads";
 import { SourceControlSettings } from "./settings-source-control";
 import { WorktreesSettings } from "./settings-worktrees";
+import { ProjectsSettings } from "./settings-projects";
 import { ALL_NODES, type SectionProps } from "./settings-node";
 import { useNodes } from "../composer/launch-picker";
 import { Select } from "../../components/ui";
 import { commands } from "../../components/shortcuts";
-import { Projects } from "../../pages/projects";
 import { Memories } from "../../pages/crud";
 import { Skills } from "../../pages/skills";
 
@@ -45,7 +45,7 @@ const GROUPS: { title: string; sections: Section[] }[] = [
     { id: "memories", label: "Memorias", icon: Brain, component: Memories, perNode: false },
   ] },
   { title: "Código", sections: [
-    { id: "projects", label: "Proyectos", icon: FolderSimple, component: Projects, perNode: false },
+    { id: "projects", label: "Proyectos", icon: FolderSimple, component: ProjectsSettings },
     { id: "source-control", label: "Control de versiones", icon: GitBranch, component: SourceControlSettings },
     { id: "worktrees", label: "Worktrees", icon: GitFork, component: WorktreesSettings },
     { id: "github", label: "GitHub", icon: GithubLogo, component: GithubSettings },
@@ -71,7 +71,7 @@ const OPTIONS: Record<string, string[]> = {
   threads: ["Modelo por defecto", "Modelo de respaldo", "Workspace por defecto", "Rama actual (checkout)", "Nuevo worktree", "Archivar hilos al mergear su rama"],
   skills: ["Skills del sistema", "Conflictos de skills"],
   memories: ["Memorias", "Decisiones", "Lecciones"],
-  projects: ["Proyectos", "Repositorios"],
+  projects: ["Proyectos", "Repositorios", "Carpeta de proyectos"],
   "source-control": ["Actualizar la rama del hilo automáticamente", "Auto-pull", "Sincronizar rama"],
   worktrees: ["Ubicación por defecto", "Convención de nombres de rama", "Eliminar el worktree al borrar o archivar el hilo", "Eliminar el worktree al mergear su rama"],
   github: ["Conectar GitHub", "Cerrar sesión"],

@@ -9,8 +9,11 @@ export type Attachment = {
 
 export type Card = {
   "id": string;
+  "source": string;
+  "external_id": string;
   "project_id": string | null;
   "repository_id": string | null;
+  "number": number | null;
   "title": string;
   "description": string;
   "stage": Stage;
@@ -21,13 +24,41 @@ export type Card = {
   "created_at": string;
   "updated_at": string;
   "archived_at": string | null;
+  "adopted": boolean;
   "column": Column;
+  "reason"?: string;
   "repo"?: string;
+  "url"?: string;
+  "external_state"?: string;
+  "state_reason"?: string;
+  "author"?: string;
+  "assignees"?: string[];
+  "labels"?: string[];
+  "label_colors"?: Record<string, string>;
+  "milestone"?: string;
+  "comments"?: number;
   "threads": Thread[];
   "pull"?: GithubPull | null;
+  "pulls": CardPull[];
   "pr_state"?: "open" | "draft" | "merged" | "closed";
   "blockers": string[];
   "has_plan": boolean;
+  "plan_accepted": boolean;
+};
+
+export type CardPull = {
+  "repo": string;
+  "repository_id"?: string;
+  "number": number;
+  "title"?: string;
+  "url"?: string;
+  "state": string;
+  "ci"?: string;
+  "review_decision"?: string;
+  "review_requests"?: string[];
+  "thread_ids"?: string[];
+  "external"?: boolean;
+  "updated_at"?: string;
 };
 
 export type Column = "inbox" | "ready" | "working" | "needs_you" | "in_review" | "ready_to_merge" | "done" | "cancelled";
@@ -215,6 +246,7 @@ export type GithubEvent = {
 };
 
 export type GithubIssue = {
+  "node_id": string;
   "repo": string;
   "project_id": string;
   "number": number;
@@ -424,6 +456,7 @@ export type NodeSettings = {
   "browser_search_engine": string;
   "browser_tunnel_disabled": boolean;
   "input"?: InputSettings | null;
+  "projects": ProjectSettings;
   "source_control": SourceControlSettings;
   "worktrees": WorktreeSettings;
   "threads": ThreadDefaults;
@@ -491,6 +524,10 @@ export type Project = {
   "created_at": string;
   "updated_at": string;
   "archived_at": string | null;
+};
+
+export type ProjectSettings = {
+  "root": string;
 };
 
 export type Provider = {
@@ -641,8 +678,11 @@ export type Step = {
 
 export type Task = {
   "id": string;
+  "source": string;
+  "external_id": string;
   "project_id": string | null;
   "repository_id": string | null;
+  "number": number | null;
   "title": string;
   "description": string;
   "stage": Stage;
