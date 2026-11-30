@@ -40,14 +40,14 @@ export function useProjectNodes(project?: string | null) {
 // useLaunchForm picks provider, model, effort and access for a new thread.
 // The last selected model is shared across launch forms. Permissions stay per section.
 // With a project, only the environments that keep its repository are offered.
-export function useLaunchForm({ section, project, borderless }: { section: string; repo?: string; project?: string | null; borderless?: boolean }) {
-  const [picked, setNode] = useState("local");
+export function useLaunchForm({ section, project, borderless, initial }: { section: string; repo?: string; project?: string | null; borderless?: boolean; initial?: Partial<LaunchChoice> }) {
+  const [picked, setNode] = useState(() => initial?.node || "local");
   const all = useNodes();
   const homes = useProjectNodes(project);
   const nodes = homes.length ? all.filter((n) => homes.includes(n.value)) : all;
   const node = nodes.some((n) => n.value === picked) ? picked : nodes[0]?.value ?? "local";
   const providers = useProviders(node);
-  const [draft, setDraft] = useState<Partial<LaunchChoice>>({});
+  const [draft, setDraft] = useState<Partial<LaunchChoice>>(() => (initial?.provider ? { provider: initial.provider, model: initial.model, effort: initial.effort } : {}));
   const defaults = useNodeSettings(node).data?.threads;
   const last = lastModel() ?? stored(section);
   const list = (providers.data ?? []).map((p) => ({ ...p, models: explicitModels(p.models) })).filter((p) => p.models.length > 0);

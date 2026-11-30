@@ -7,6 +7,7 @@ export type DraftFile = { key: string; file?: File; name: string; mime: string; 
 
 export type ComposerFilesOptions = {
   initial?: Attachment[];
+  initialFiles?: File[];
   previewUrl?: (attachment: Attachment) => string;
 };
 
@@ -18,15 +19,22 @@ const revokePreview = (preview: string) => {
 // picked. With upload, each file goes up as soon as it is added (a thread
 // that exists); without it they wait for the box to send them.
 export function useComposerFiles(upload?: (file: File) => Promise<Attachment>, options?: ComposerFilesOptions) {
-  const [files, setFiles] = useState<DraftFile[]>(() =>
-    (options?.initial ?? []).map((done) => ({
+  const [files, setFiles] = useState<DraftFile[]>(() => [
+    ...(options?.initial ?? []).map((done) => ({
       key: done.id,
       name: done.name,
       mime: done.mime,
       preview: options?.previewUrl?.(done) ?? "",
       done,
     })),
-  );
+    ...(options?.initialFiles ?? []).map((file) => ({
+      key: uuid(),
+      file,
+      name: file.name,
+      mime: file.type,
+      preview: URL.createObjectURL(file),
+    })),
+  ]);
   const picker = useRef<HTMLInputElement>(null);
   const add = (list: FileList | File[]) => {
     for (const file of Array.from(list)) {

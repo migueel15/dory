@@ -13,7 +13,7 @@ import { useThreadMenu } from "../features/thread/thread-menu";
 import { RefChip,useThreadRefs,type GhRef } from "../features/thread/thread-refs";
 import { storage,storageKeys } from "../lib/storage";
 import { events,useEmitter } from "../lib/store";
-import { clearThreadDraft,useThreadDrafts } from "../lib/thread-drafts";
+import { clearNewThreadDraft,clearThreadDraft,useNewThreadDraft,useThreadDrafts,type NewThreadDraft } from "../lib/thread-drafts";
 import { ThreadsFold } from "../lib/threads-fold";
 import { useProject } from "../project";
 import { NewThread } from "./home";
@@ -29,7 +29,8 @@ const snoozed = (t: Thread) => !!t.snoozed_until && new Date(t.snoozed_until) > 
 
 // Threads keeps the list of threads on the left and the open one on the right.
 export function Threads() {
-  const { threadId } = useParams({ strict: false }) as { threadId?: string };
+  const { threadId, id: externalId } = useParams({ strict: false }) as { threadId?: string; id?: string };
+  const isNewThreadRoute = !threadId && !externalId;
   const project = useProject();
   const [filter, setFilter] = useState<Filter>("active");
   const [query, setQuery] = useState("");
@@ -111,6 +112,8 @@ export function Threads() {
   // Pull requests and issues of each thread, through its task.
   const refsOf = useThreadRefs();
   const drafts = useThreadDrafts();
+  const newThreadDraft = useNewThreadDraft();
+  const showNewThreadDraft = !!newThreadDraft && !isNewThreadRoute;
   // Each thread shows the repositories of its project as owner/repo.
   const repos = useRepositories({ staleTime: 60_000 });
   const repoOf = (projectID: string | null) => (repos.data ?? []).filter((r) => projectID && r.project_id === projectID && !r.archived_at).map((r) => repoName(r.remote_url)).join(", ");
@@ -130,8 +133,8 @@ export function Threads() {
         }
       })
       .sort((a, b) => {
-        const da = drafts.get(a.id);
-        const db = drafts.get(b.id);
+        const da = a.id === threadId ? undefined : drafts.get(a.id);
+        const db = b.id === threadId ? undefined : drafts.get(b.id);
         if (da !== undefined || db !== undefined) {
           if (da === undefined) return 1;
           if (db === undefined) return -1;
@@ -139,7 +142,7 @@ export function Threads() {
         }
         return (b.pinned_at ? 1 : 0) - (a.pinned_at ? 1 : 0) || (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at);
       });
-  }, [threads.data, repos.data, filter, query, project, drafts]);
+  }, [threads.data, repos.data, filter, query, project, drafts, threadId]);
   const mobileTranslate = swipeProgress !== null ? `${(swipeProgress - 1) * 100}%` : mobileOpen ? "0%" : "-100%";
   return (
     <div ref={containerRef} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { touchRef.current = null; setSwipeProgress(null); }}
@@ -202,10 +205,15 @@ export function Threads() {
               </Link>
             ))}
           {filter === "external" && external.isPending && <p className="p-3 text-sm text-slate-500">Leyendo las conversaciones…</p>}
-          {filter !== "external" && <ul className="space-y-0.5">{shown.map((t) => (
-            <ThreadRow key={t.id} t={t} sub={repoOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} hasDraft={drafts.has(t.id)} />
-          ))}</ul>}
-          {filter !== "external" && threads.isSuccess && shown.length === 0 && <p className="p-3 text-sm text-slate-500 dark:text-muted">No hay hilos aquí.</p>}
+          {filter !== "external" && <ul className="space-y-0.5">
+            {showNewThreadDraft && newThreadDraft && (
+              <NewThreadDraftRow draft={newThreadDraft} sub={repoOf(newThreadDraft.project || null)} env={envOf(newThreadDraft.node === "local" ? (local ?? "") : newThreadDraft.node)} />
+            )}
+            {shown.map((t) => (
+              <ThreadRow key={t.id} t={t} sub={repoOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} hasDraft={t.id !== threadId && drafts.has(t.id)} />
+            ))}
+          </ul>}
+          {filter !== "external" && threads.isSuccess && shown.length === 0 && !showNewThreadDraft && <p className="p-3 text-sm text-slate-500 dark:text-muted">No hay hilos aquí.</p>}
         </div>
         </div>
       </aside>
@@ -235,6 +243,39 @@ export function ThreadsHome() {
         <NewThread onCreated={(id) => navigate({ to: "/threads/$threadId", params: { threadId: id } })} />
       </div>
     </div>
+  );
+}
+
+// NewThreadDraftRow shows an unsent new-thread draft above the thread list.
+function NewThreadDraftRow({ draft, sub, env }: { draft: NewThreadDraft; sub: string; env: { name: string; icon?: string; os?: string } }) {
+  const firstLine = draft.text.trim().split("\n")[0] || (draft.files.length > 1 ? `${draft.files.length} adjuntos` : draft.files[0]?.name || "Nuevo hilo");
+  const branchLabel = draft.mode === "existing" ? (draft.existing ? draft.existing.split("/").pop() : "Worktree") : draft.base;
+  const icons = <>
+    <span className="flex shrink-0 items-center text-amber-900/70 dark:text-amber-200/70"><EnvIcon {...env} /></span>
+    {draft.provider && <ProviderIcon driver={draft.provider} model={draft.model} compact />}
+  </>;
+  return (
+    <li className="relative">
+      <Link to="/threads" activeOptions={{ exact: true }}
+        className="group flex min-w-0 flex-col gap-0.5 rounded-lg bg-amber-100/90 px-3 py-2.5 transition-colors hover:bg-amber-200/80 dark:bg-amber-500/20 dark:hover:bg-amber-500/30">
+        <span className="flex h-4 min-w-0 items-center gap-2 pr-6 text-[0.6875rem] text-amber-900/75 dark:text-amber-200/80">
+          <span className="min-w-0 flex-1 truncate">{sub || "Sin proyecto"}</span>
+          <span className="shrink-0 font-medium text-amber-800 dark:text-amber-300">Borrador</span>
+        </span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-sm">{firstLine}</span>
+          {!branchLabel && icons}
+        </span>
+        {branchLabel && <span className="flex h-4 min-w-0 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate font-mono text-[0.6875rem] text-amber-900/70 dark:text-amber-200/70">{branchLabel}</span>
+          {icons}
+        </span>}
+      </Link>
+      <button type="button" onClick={() => clearNewThreadDraft()} title="Descartar borrador" aria-label="Descartar borrador"
+        className="absolute right-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-md text-amber-800/80 transition-colors hover:bg-amber-300/60 hover:text-amber-950 dark:text-amber-200/80 dark:hover:bg-amber-400/25 dark:hover:text-amber-100">
+        <X weight="regular" className="size-3.5" />
+      </button>
+    </li>
   );
 }
 
