@@ -261,9 +261,9 @@ function NewThreadDraftRow({ draft, project, env }: { draft: NewThreadDraft; pro
     <li className="relative">
       <Link to="/threads" activeOptions={{ exact: true }}
         className="group flex min-w-0 flex-col gap-0.5 rounded-lg bg-amber-100/90 px-3 py-2.5 transition-colors hover:bg-amber-200/80 dark:bg-amber-500/20 dark:hover:bg-amber-500/30">
-        <span className="flex h-4 min-w-0 items-center gap-2 pr-6 text-[0.6875rem] text-amber-900/75 dark:text-amber-200/80">
-          {project && <ProjectIcon project={project} className="-mr-1 size-3.5" />}
-          <span className="min-w-0 flex-1 truncate">{project?.name ?? "Sin proyecto"}</span>
+        <span className="flex h-5 min-w-0 items-center gap-2 pr-6 text-[0.6875rem] text-amber-900/75 dark:text-amber-200/80">
+          {project && <ProjectIcon project={project} className="-mr-1 size-[1.125rem]" />}
+          <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">{project?.name ?? "Sin proyecto"}</span>
           <span className="shrink-0 font-medium text-amber-800 dark:text-amber-300">Borrador</span>
         </span>
         <span className="flex min-w-0 items-center gap-2">
@@ -295,9 +295,9 @@ function ThreadRow({ t, project, refs, env, listVisible, hasDraft }: { t: Thread
   </>;
   const body = <>
         {/* Project, then the state: a pending action replaces the time. */}
-        <span className={`flex h-4 min-w-0 items-center gap-2 text-[0.6875rem] ${hasDraft ? "pr-6 text-amber-900/75 dark:text-amber-200/80" : "text-slate-500 dark:text-muted"}`}>
-          {project && <ProjectIcon project={project} className="-mr-1 size-3.5" />}
-          <span className="min-w-0 flex-1 truncate">{project?.name ?? "Sin proyecto"}</span>
+        <span className={`flex h-5 min-w-0 items-center gap-2 text-[0.6875rem] ${hasDraft ? "pr-6 text-amber-900/75 dark:text-amber-200/80" : "text-slate-500 dark:text-muted"}`}>
+          {project && <ProjectIcon project={project} className="-mr-1 size-[1.125rem]" />}
+          <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">{project?.name ?? "Sin proyecto"}</span>
           {hasDraft && <span className="shrink-0 font-medium text-amber-800 dark:text-amber-300">Borrador</span>}
           {t.pinned_at && <PushPin weight="fill" className={`size-3 shrink-0 ${hasDraft ? "text-amber-700/70 dark:text-amber-300/70" : "text-slate-400"}`} aria-label="Fijado" />}
           <RowState t={t} unread={unread} offline={offline} />
