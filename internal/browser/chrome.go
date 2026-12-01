@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/cmdexec"
 	"github.com/migueel15/dory/internal/i18n"
 	"os"
 	"os/exec"
@@ -78,7 +79,7 @@ func startChrome(profile string, onEvent EventFunc) (*chrome, error) {
 // launchChrome starts Chromium and waits for its DevTools URL. On failure the
 // error carries the last lines Chromium wrote, which explain the cause.
 func launchChrome(bin, profile string) (*exec.Cmd, string, error) {
-	cmd := exec.Command(bin, "--headless=new", "--remote-debugging-port=0", "--user-data-dir="+profile,
+	cmd := cmdexec.Command(bin, "--headless=new", "--remote-debugging-port=0", "--user-data-dir="+profile,
 		"--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars", "--mute-audio",
 		"--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--window-size=1280,800", "about:blank")
 	stderr, err := cmd.StderrPipe()

@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/migueel15/dory/internal/cmdexec"
 	"github.com/migueel15/dory/internal/i18n"
 	"io"
 	"math/rand/v2"
@@ -151,7 +152,7 @@ func startScrcpy(ctx context.Context, a ADB, serial string, o Options) (*scrcpyC
 		"scid=" + scid, "log_level=info", "video=true", "audio=false", "control=true", "tunnel_forward=true",
 		"send_device_meta=true", "send_frame_meta=true", "send_dummy_byte=true", "send_codec_meta=true", "video_codec=h264",
 		fmt.Sprintf("max_size=%d", o.MaxSize), fmt.Sprintf("video_bit_rate=%d", o.Bitrate), "cleanup=false"}
-	c.proc = exec.Command(a.Path, args...)
+	c.proc = cmdexec.Command(a.Path, args...)
 	if err := c.proc.Start(); err != nil {
 		c.close()
 		return nil, err

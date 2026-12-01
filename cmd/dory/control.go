@@ -355,7 +355,7 @@ func openWindow(base string) error {
 		}
 	}
 	opener := map[string][]string{"linux": {"xdg-open"}, "darwin": {"open"}, "windows": {"cmd", "/c", "start"}}[runtime.GOOS]
-	return exec.Command(opener[0], append(opener[1:], base)...).Start()
+	return cmdexec.Command(opener[0], append(opener[1:], base)...).Start()
 }
 
 // pair shows a pairing code for another node to use, or, given the address

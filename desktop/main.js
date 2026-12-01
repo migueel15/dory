@@ -45,7 +45,7 @@ function doryBin() {
 
 function run(bin, args) {
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout: 60_000 }, (err, stdout, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve(stdout.trim())));
+    execFile(bin, args, { timeout: 60_000, windowsHide: true }, (err, stdout, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve(stdout.trim())));
   });
 }
 

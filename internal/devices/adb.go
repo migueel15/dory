@@ -5,7 +5,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/migueel15/dory/internal/apperr"
-	"os/exec"
+	"github.com/migueel15/dory/internal/cmdexec"
 	"strings"
 	"time"
 )
@@ -71,7 +71,7 @@ func (a ADB) Run(ctx context.Context, timeout time.Duration, args ...string) ([]
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, a.Path, args...)
+	cmd := cmdexec.CommandContext(ctx, a.Path, args...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {

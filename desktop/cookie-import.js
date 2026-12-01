@@ -54,7 +54,7 @@ function cookiesFile(s) {
 }
 
 const run = (cmd, args) => new Promise((resolve) => {
-  execFile(cmd, args, { timeout: 10000 }, (err, out) => resolve(err ? "" : String(out).trim()));
+  execFile(cmd, args, { timeout: 10000, windowsHide: true }, (err, out) => resolve(err ? "" : String(out).trim()));
 });
 
 // listSources returns the browsers this machine has and the system's default.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/migueel15/dory/internal/cmdexec"
 	"github.com/migueel15/dory/internal/i18n"
 	"os/exec"
 	"regexp"
@@ -20,7 +21,7 @@ func ListAVDs(ctx context.Context, t Tools) []string {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	var out bytes.Buffer
-	cmd := exec.CommandContext(ctx, t.Emulator, "-list-avds")
+	cmd := cmdexec.CommandContext(ctx, t.Emulator, "-list-avds")
 	cmd.Stdout = &out
 	_ = cmd.Run()
 	names := []string{}
@@ -104,7 +105,7 @@ func (m *Manager) StartAVD(name string) error {
 	p := &avdProc{state: AVDState{Status: "starting"}}
 	m.avds[name] = p
 	m.mu.Unlock()
-	cmd := exec.Command(m.Tools.Emulator, "-avd", name, "-no-window", "-no-audio", "-no-boot-anim", "-no-snapshot-save")
+	cmd := cmdexec.Command(m.Tools.Emulator, "-avd", name, "-no-window", "-no-audio", "-no-boot-anim", "-no-snapshot-save")
 	var log bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &lockedWriter{b: &log}, &lockedWriter{b: &log}
 	if err := cmd.Start(); err != nil {
