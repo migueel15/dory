@@ -6,7 +6,6 @@ import (
 	"github.com/migueel15/dory/internal/cmdexec"
 	"os"
 	"os/exec"
-	"strconv"
 )
 
 const enter = "\r"
@@ -30,7 +29,4 @@ func start(cwd string, env []string, cols, rows int) (PTY, error) {
 }
 
 // killTree ends the shell and every process it started.
-func killTree(p *os.Process) {
-	_ = cmdexec.Command("taskkill", "/PID", strconv.Itoa(p.Pid), "/T", "/F").Run()
-	_ = p.Kill()
-}
+func killTree(p *os.Process) { _ = cmdexec.KillTree(p) }

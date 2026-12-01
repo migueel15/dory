@@ -97,14 +97,26 @@ async function healthy(url) {
 // ends on its own, by `dory restart` or a failure, the app starts it again.
 let core;
 
+// On Windows libuv starts a child without a console window only when it
+// inherits no descriptor, so there the log goes through pipes: a descriptor
+// would give the core a console of its own, which may show on screen.
 function spawnCore() {
-  const log = fs.openSync(path.join(profile, "core.log"), "a");
+  const file = path.join(profile, "core.log");
+  const piped = process.platform === "win32";
+  const log = piped ? fs.createWriteStream(file, { flags: "a" }) : fs.openSync(file, "a");
   core = spawn(doryBin(), ["serve"], {
     env: { ...process.env, DORY_DESKTOP_CORE: "1" },
-    stdio: ["ignore", log, log],
+    stdio: piped ? ["ignore", "pipe", "pipe"] : ["ignore", log, log],
     windowsHide: true,
   });
-  fs.closeSync(log);
+  if (piped) {
+    log.on("error", (err) => console.error("dory: core.log:", err.message));
+    core.stdout.pipe(log, { end: false });
+    core.stderr.pipe(log, { end: false });
+    core.once("close", () => log.end());
+  } else {
+    fs.closeSync(log);
+  }
   core.on("error", (err) => console.error("dory: core:", err.message));
   core.on("exit", () => {
     core = undefined;
