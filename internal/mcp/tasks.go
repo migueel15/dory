@@ -60,7 +60,7 @@ type taskInput struct {
 	Description  string   `json:"description,omitempty" jsonschema:"What to change and how to check it"`
 	IssueNumber  int64    `json:"issue_number,omitempty"`
 	PRNumber     int64    `json:"pr_number,omitempty"`
-	Stage        string   `json:"stage,omitempty" jsonschema:"inbox, ready, done or cancelled. done only for a task without pull request or with a merged one; done and cancelled may archive its threads"`
+	Stage        string   `json:"stage,omitempty" jsonschema:"inbox, ready, validating, done or cancelled. Set validating when implementation is finished and ready for user review (even if the PR is still a draft). done only for a task without an unmerged pull request."`
 	DependsOn    []string `json:"depends_on,omitempty" jsonschema:"Ids of tasks that must finish first"`
 }
 
@@ -176,7 +176,7 @@ func addTaskTools(srv *sdk.Server, s *Deps) {
 		}
 		return s.Tasks.Comment(ctx, tid, in.Body)
 	})
-	add(srv, "save_task", "Create a task, or change its title, description, issue, pull request or stage. stage done only without an unmerged pull request.", func(ctx context.Context, in taskInput) (any, error) {
+	add(srv, "save_task", "Create a task, or change its title, description, issue, pull request or stage (inbox, ready, validating, done, cancelled). Set validating when implementation is complete and ready for review; done only without an unmerged pull request.", func(ctx context.Context, in taskInput) (any, error) {
 		return s.Tasks.Save(ctx, app.SaveInput{ID: in.ID, ProjectID: in.ProjectID, RepositoryID: in.RepositoryID, Title: in.Title, Description: in.Description,
 			IssueNumber: in.IssueNumber, PRNumber: in.PRNumber, Stage: in.Stage, DependsOn: in.DependsOn})
 	})

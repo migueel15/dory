@@ -10,26 +10,129 @@ func TestEvaluate(t *testing.T) {
 		wantReason string
 	}{
 		{
-			name:    "plan accepted with idle thread stays ready",
-			in:      CardInput{Source: "internal", Stage: "inbox", PlanAccepted: true, Threads: []string{"idle"}},
+			name:    "plan accepted with idle plan thread stays ready",
+			in:      CardInput{Source: "internal", Stage: "inbox", HasPlan: true, PlanAccepted: true, Threads: []ThreadSummary{{Status: "idle", Kind: "plan"}}},
 			wantCol: Ready,
 		},
 		{
-			name:    "working thread moves to working",
-			in:      CardInput{Source: "internal", PlanAccepted: true, Threads: []string{"working"}},
+			name:       "plan accepted with idle implement thread without PR does not regress to ready",
+			in:         CardInput{Source: "internal", Stage: "ready", HasPlan: true, PlanAccepted: true, Threads: []ThreadSummary{{Status: "idle", Kind: "implement"}}},
+			wantCol:    NeedsYou,
+			wantReason: "implemented_no_pr",
+		},
+		{
+			name:       "working plan thread moves to working with planning reason",
+			in:         CardInput{Source: "internal", Stage: "inbox", Threads: []ThreadSummary{{Status: "working", Kind: "plan"}}},
+			wantCol:    Working,
+			wantReason: "planning",
+		},
+		{
+			name:    "working implement thread moves to working",
+			in:      CardInput{Source: "internal", PlanAccepted: true, Threads: []ThreadSummary{{Status: "working", Kind: "implement"}}},
+			wantCol: Working,
+		},
+		{
+			name: "working thread overrides CI failure on open PR",
+			in: CardInput{
+				Source:  "internal",
+				Threads: []ThreadSummary{{Status: "working", Kind: "implement"}},
+				Pulls:   []PullSummary{{Number: 1, State: "open", CI: "FAILURE"}},
+			},
 			wantCol: Working,
 		},
 		{
 			name:       "waiting thread moves to needs_you",
-			in:         CardInput{Source: "internal", Threads: []string{"waiting"}},
+			in:         CardInput{Source: "internal", Threads: []ThreadSummary{{Status: "waiting", Kind: "implement"}}},
 			wantCol:    NeedsYou,
 			wantReason: "waiting_thread",
 		},
 		{
-			name:       "idle thread without PR or accepted plan needs you",
-			in:         CardInput{Source: "internal", Stage: "inbox", Threads: []string{"idle"}},
+			name:       "error thread moves to needs_you",
+			in:         CardInput{Source: "internal", Threads: []ThreadSummary{{Status: "error", Kind: "implement"}}},
+			wantCol:    NeedsYou,
+			wantReason: "error_thread",
+		},
+		{
+			name:       "idle plan thread with unaccepted plan needs approval",
+			in:         CardInput{Source: "internal", Stage: "inbox", HasPlan: true, PlanAccepted: false, Threads: []ThreadSummary{{Status: "idle", Kind: "plan"}}},
+			wantCol:    NeedsYou,
+			wantReason: "plan_pending",
+		},
+		{
+			name:       "idle plan thread without plan needs you",
+			in:         CardInput{Source: "internal", Stage: "inbox", Threads: []ThreadSummary{{Status: "idle", Kind: "plan"}}},
 			wantCol:    NeedsYou,
 			wantReason: "idle_thread",
+		},
+		{
+			name: "draft PR with explicit validating stage needs user validation",
+			in: CardInput{
+				Source:  "internal",
+				Stage:   "validating",
+				Threads: []ThreadSummary{{Status: "idle", Kind: "implement", Unread: false}},
+				Pulls:   []PullSummary{{Number: 7, State: "draft"}},
+			},
+			wantCol:    NeedsYou,
+			wantReason: "ready_to_validate",
+		},
+		{
+			name: "draft PR without validating and unread thread needs user attention",
+			in: CardInput{
+				Source:  "internal",
+				Stage:   "ready",
+				Threads: []ThreadSummary{{Status: "idle", Kind: "implement", Unread: true}},
+				Pulls:   []PullSummary{{Number: 7, State: "draft"}},
+			},
+			wantCol:    NeedsYou,
+			wantReason: "idle_thread",
+		},
+		{
+			name: "draft PR without validating and read thread stays working as draft WIP",
+			in: CardInput{
+				Source:  "internal",
+				Stage:   "ready",
+				Threads: []ThreadSummary{{Status: "idle", Kind: "implement", Unread: false}},
+				Pulls:   []PullSummary{{Number: 7, State: "draft"}},
+			},
+			wantCol:    Working,
+			wantReason: "draft_pr",
+		},
+		{
+			name: "external draft PR without threads stays working as draft WIP",
+			in: CardInput{
+				Source:        "github",
+				ExternalState: "open",
+				Pulls:         []PullSummary{{Number: 7, State: "draft"}},
+			},
+			wantCol:    Working,
+			wantReason: "draft_pr",
+		},
+		{
+			name: "validating without PR stays in needs_you ready_to_validate",
+			in: CardInput{
+				Source:  "internal",
+				Stage:   "validating",
+				Threads: []ThreadSummary{{Status: "idle", Kind: "implement"}},
+			},
+			wantCol:    NeedsYou,
+			wantReason: "ready_to_validate",
+		},
+		{
+			name: "open PR with pending CI stays in review even with no reviewers",
+			in: CardInput{
+				Source: "internal",
+				Pulls:  []PullSummary{{Number: 1, State: "open", CI: "PENDING", CIPending: 2}},
+			},
+			wantCol: InReview,
+		},
+		{
+			name: "open PR with merge conflicts needs you",
+			in: CardInput{
+				Source: "internal",
+				Pulls:  []PullSummary{{Number: 1, State: "open", Mergeable: "CONFLICTING", ReviewDecision: "APPROVED"}},
+			},
+			wantCol:    NeedsYou,
+			wantReason: "merge_conflicts",
 		},
 		{
 			name: "1 of 2 PRs merged keeps task active in review",
@@ -63,7 +166,8 @@ func TestEvaluate(t *testing.T) {
 					{Number: 2, State: "draft"},
 				},
 			},
-			wantCol: Working,
+			wantCol:    Working,
+			wantReason: "draft_pr",
 		},
 		{
 			name: "open external issue with all PRs merged needs you",
@@ -98,9 +202,21 @@ func TestEvaluate(t *testing.T) {
 			wantReason: "external_closed",
 		},
 		{
-			name: "all PRs closed without merge falls back to inbox",
+			name: "all PRs closed without merge needs you unless moved back to inbox/ready",
 			in: CardInput{
 				Source: "internal",
+				Pulls: []PullSummary{
+					{Number: 1, State: "closed"},
+				},
+			},
+			wantCol:    NeedsYou,
+			wantReason: "pr_closed_unmerged",
+		},
+		{
+			name: "all PRs closed without merge moved back to inbox stays inbox",
+			in: CardInput{
+				Source: "internal",
+				Stage:  "inbox",
 				Pulls: []PullSummary{
 					{Number: 1, State: "closed"},
 				},
@@ -119,11 +235,11 @@ func TestEvaluate(t *testing.T) {
 			wantReason: "ci_failed",
 		},
 		{
-			name: "approved open PR is ready to merge",
+			name: "approved open PR with green CI is ready to merge",
 			in: CardInput{
 				Source: "internal",
 				Pulls: []PullSummary{
-					{Number: 1, State: "open", ReviewDecision: "APPROVED"},
+					{Number: 1, State: "open", CI: "SUCCESS", ReviewDecision: "APPROVED"},
 				},
 			},
 			wantCol: ReadyToMerge,
@@ -134,7 +250,7 @@ func TestEvaluate(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := Evaluate(tc.in)
 			if got.Column != tc.wantCol {
-				t.Errorf("Column = %q, want %q", got.Column, tc.wantCol)
+				t.Errorf("Column = %q, want %q (reason=%q)", got.Column, tc.wantCol, got.Reason)
 			}
 			if tc.wantReason != "" && got.Reason != tc.wantReason {
 				t.Errorf("Reason = %q, want %q", got.Reason, tc.wantReason)

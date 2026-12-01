@@ -328,3 +328,56 @@ func TestRefreshPullsSeedsMergedThreadPullsFromCache(t *testing.T) {
 		t.Fatalf("after cached merge board: cards=%+v err=%v", cards, err)
 	}
 }
+
+func TestCheckDoneRefusesThreadPullsAndValidatingDraftFlow(t *testing.T) {
+	ctx := context.Background()
+	a, repo := newTasks(t)
+	task, err := a.Store.Tasks().Create(ctx, data.Task{Title: "draft flow", RepositoryID: &repo.ID, Stage: "ready"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	th, err := a.Store.Threads().Create(ctx, data.Thread{Title: "impl", Kind: "implement", TaskID: &task.ID, Status: "idle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.ThreadPulls().Link(ctx, th.ID, repo.ID, 411, "feat/411", "mcp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 411, "draft"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Cannot mark done while a draft PR is linked via thread_pulls (even without legacy pr_number).
+	if err := a.CheckDone(ctx, task); err == nil {
+		t.Fatal("CheckDone accepted task with draft PR in thread_pulls")
+	}
+
+	// Without stage=validating and with read thread, draft PR sits in Working (draft_pr).
+	cards, err := a.BoardMulti(ctx, TaskFilter{})
+	if err != nil || len(cards) != 1 || cards[0].Column != "working" || cards[0].Reason != "draft_pr" {
+		t.Fatalf("draft without validating: cards=%+v err=%v", cards, err)
+	}
+
+	// Agent explicitly marks validating -> moves to needs_you (ready_to_validate).
+	if _, err := a.Patch(ctx, task.ID, nil, data.Fields{"stage": "validating"}); err != nil {
+		t.Fatalf("patch validating: %v", err)
+	}
+	cards, err = a.BoardMulti(ctx, TaskFilter{})
+	if err != nil || len(cards) != 1 || cards[0].Column != "needs_you" || cards[0].Reason != "ready_to_validate" {
+		t.Fatalf("draft with validating: cards=%+v err=%v", cards, err)
+	}
+
+	// Marking PR ready clears validating and moves card to ready_to_merge (no checks/reviewers).
+	if err := a.RecordPullState(ctx, "o/r", 411, "open"); err != nil {
+		t.Fatal(err)
+	}
+	a.ClearValidatingForPull(ctx, "o/r", 411)
+	updated, err := a.Get(ctx, task.ID)
+	if err != nil || updated.Stage == "validating" {
+		t.Fatalf("validating not cleared after PR marked ready: stage=%q err=%v", updated.Stage, err)
+	}
+	cards, err = a.BoardMulti(ctx, TaskFilter{})
+	if err != nil || len(cards) != 1 || cards[0].Column != "ready_to_merge" {
+		t.Fatalf("open PR ready: cards=%+v err=%v", cards, err)
+	}
+}

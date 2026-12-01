@@ -19,7 +19,7 @@ import { DictationField } from "../composer/dictation-field";
 import { useLaunchForm } from "../composer/launch-picker";
 import { useDictationInProgress } from "../composer/local-dictation";
 import { slot } from "./card-status";
-import { PILL,TaskPills,ThreadDot } from "./task-card";
+import { PILL,MarkReadyButton,TaskPills,ThreadDot } from "./task-card";
 import { type QuickLaunch } from "./task-quick-menu";
 
 // The plan editor carries tiptap: it loads only when a plan is shown.
@@ -133,7 +133,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   const define = useCreateThread((_go: boolean) => {
     form.remember();
     const text = planMessage({ id, title: c!.title, description: c!.description });
-    return { ...form.value, project_id: c!.project_id, task_id: id, title: `Definir: ${c!.title}`, text };
+    return { ...form.value, project_id: c!.project_id, task_id: id, kind: "plan", title: `Definir: ${c!.title}`, text };
   }, {
     onSuccess: (r, go) => sent(r, go),
   });
@@ -221,6 +221,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
     <Button data-launch={next} variant={variant} onClick={(e) => openLaunch(e.currentTarget, next)} disabled={disabled || !planDoc.data || launchPending}>{next === "define" ? <ClipboardText className="size-4" /> : <Rocket className="size-4" />}{label}</Button>
   );
   const prLink = pullRoute && <Link to="/github/$owner/$repo/$kind/$number" params={pullRoute} className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700 dark:bg-accent dark:hover:bg-accent-hover"><GitPullRequest className="size-4" />Abrir PR</Link>;
+  const hasActivePull = (c.pulls ?? []).some((p) => p.state === "open" || p.state === "draft") || (!!pullNumber && c.pr_state !== "merged" && c.pr_state !== "closed");
   // The pull request decides the column; stage only counts without one.
   const doneByHand = c.column === "done" && c.stage === "done" && !pullNumber;
   // An external task is closed by its provider; reopening it reopens the item.
@@ -229,9 +230,11 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
     c.column === "cancelled" ? { tone: tones.idle, title: "Tarea cancelada", detail: "No se trabajará en ella salvo que la reabras.", action: <Button variant="ghost" onClick={() => stage.mutate("ready")}>Reabrir</Button> }
     : doneByHand ? { tone: tones.ok, title: "Completada", detail: "Marcada como hecha sin pull request.", action: <Button variant="ghost" onClick={() => stage.mutate("ready")}>Reabrir</Button> }
     : merged ? { tone: tones.ok, title: "Completada", detail: `La PR #${pullNumber} está fusionada.`, action: prLink }
+    : working ? { tone: tones.info, title: working.kind === "plan" ? "Un agente está planificando" : "Un agente está trabajando", detail: working.title, action: threadLink(working, "Ver hilo") }
     : waiting ? { tone: tones.warn, title: "Un agente necesita tu respuesta", detail: waiting.title, action: threadLink(waiting, "Responder") }
-    : working ? { tone: tones.info, title: "Un agente está trabajando", detail: working.title, action: threadLink(working, "Ver hilo") }
     : failed && !c.pull ? { tone: tones.bad, title: "El hilo falló", detail: "Revisa el error o lanza otro hilo.", action: threadLink(failed, "Ver hilo") }
+    : c.column === "needs_you" && c.reason === "ready_to_validate" ? { tone: tones.info, title: "Lista para validar", detail: c.pull?.draft ? `La implementación terminó con la PR #${pullNumber} en borrador. Revísala y márcala como ready cuando estés conforme.` : "La implementación terminó. Revísala y márcala como hecha o abre una PR.", action: <div className="flex flex-wrap items-center gap-2">{c.pull?.draft && <MarkReadyButton pull={c.pull} />}{prLink ?? (!hasActivePull && <Button onClick={() => stage.mutate("done")}>Marcar como hecha</Button>)}</div> }
+    : c.column === "needs_you" && c.reason === "pr_closed_unmerged" ? { tone: tones.warn, title: "Pull request cerrada sin fusionar", detail: "Decide si abrir otra PR, volver a inbox o cancelar la tarea.", action: prLink }
     : c.pull ? { tone: c.pull.ci === "FAILURE" || c.pull.ci === "ERROR" || c.pull.mergeable === "CONFLICTING" ? tones.bad : c.pull.draft ? tones.info : tones.ok, title: `PR #${pullNumber}: ${slot(c).label}`, detail: c.pull.draft ? "La PR sigue en borrador hasta que la marques como lista." : undefined, action: prLink }
     : reviewPlan ? { tone: tones.warn, title: `Revisa y acepta el plan${planDoc.data?.revision ? ` V${planDoc.data.revision}` : ""}`, detail: "Hasta aceptarlo no se puede implementar.", action: <Button onClick={openPlan}><ClipboardText className="size-4" />Revisar plan</Button> }
     : !planAccepted ? { tone: tones.idle, title: "Define el plan o implementa directamente", detail: c.blockers.length ? `El plan es opcional. Para implementar, termina antes: ${blockerTitles.join(", ")}.` : c.description.trim() ? "Se recomienda un plan para tareas complejas; si es sencilla, mándala a implementar." : "Añade una descripción para que el agente sepa qué hacer.", action: <div className="flex flex-wrap gap-2">{launchButton("Implementar directamente", "implement", c.blockers.length > 0, "ghost")}{launchButton("Definir plan", "define")}</div> }
@@ -266,7 +269,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
           <button type="button" role="menuitem" className={menuItem} disabled={!planDoc.data || launchPending} onClick={() => openLaunch(menuTrigger.current, planAccepted || !hasPlanContent ? "implement" : "define")}><Rocket className="size-4" />Abrir otro hilo</button>
           {c.stage !== "ready" && c.column === "inbox" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("ready")}>Marcar como lista</button>}
           {c.stage === "ready" && c.column === "ready" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("inbox")}>Volver a inbox</button>}
-          {!pullNumber && c.column !== "done" && c.column !== "cancelled" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("done")}>Marcar como hecha</button>}
+          {!hasActivePull && c.column !== "done" && c.column !== "cancelled" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("done")}>Marcar como hecha</button>}
           {c.stage === "cancelled" || doneByHand || closedExternal ? <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("ready")}>Reabrir</button> : <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("cancelled")}>Cancelar tarea</button>}
           <div className="my-1 border-t border-slate-200 dark:border-border" />
           <button type="button" role="menuitem" className={`${menuItem} text-red-700 dark:text-red-400`} onClick={() => { menu.current?.hidePopover(); askConfirm("¿Archivar la tarea?", "Archivar").then((ok) => ok && archive.mutate()); }}>Archivar</button>

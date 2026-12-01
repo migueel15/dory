@@ -290,6 +290,13 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 			_, _ = store.ThreadPulls().Link(ctx, thID, repo.ID, int64(pr.Number), head, "mcp")
 			autoLinkClosingIssue(ctx, s, thID, repo, repoName, int64(pr.Number), in.Title, in.Body)
 		}
+		if s.Tasks != nil {
+			state := "open"
+			if in.Draft {
+				state = "draft"
+			}
+			_ = s.Tasks.RecordPullState(ctx, repoName, pr.Number, state)
+		}
 		if s.Notify != nil {
 			s.Notify("board", "", nil)
 		}
@@ -370,6 +377,14 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 		})
 		if err != nil {
 			return nil, err
+		}
+		if s.Tasks != nil && in.Draft != nil {
+			if *in.Draft {
+				_ = s.Tasks.RecordPullState(ctx, repoName, in.Number, "draft")
+			} else {
+				_ = s.Tasks.RecordPullState(ctx, repoName, in.Number, "open")
+				s.Tasks.ClearValidatingForPull(ctx, repoName, in.Number)
+			}
 		}
 		if s.Notify != nil {
 			s.Notify("board", "", nil)

@@ -18,22 +18,32 @@ func Columns() []Column {
 	return []Column{Inbox, Ready, Working, NeedsYou, InReview, ReadyToMerge, Done, Cancelled}
 }
 
+type ThreadSummary struct {
+	Status string // idle | working | waiting | error
+	Kind   string // implement | plan (empty treated as implement)
+	Unread bool
+}
+
 type PullSummary struct {
 	Repo           string
 	Number         int
 	State          string // draft | open | merged | closed
 	CI             string
+	CIPending      int
+	CIFailed       int
+	Mergeable      string // MERGEABLE | CONFLICTING | UNKNOWN | ""
 	ReviewDecision string
 	ReviewRequests []string
 }
 
 type CardInput struct {
 	Source         string // internal | github
-	Stage          string // manual decision
+	Stage          string // manual/agent decision: "" | inbox | ready | validating | done | cancelled
 	ExternalState  string // open | closed (external only)
 	ExternalReason string // COMPLETED | NOT_PLANNED | ""
+	HasPlan        bool
 	PlanAccepted   bool
-	Threads        []string
+	Threads        []ThreadSummary
 	Pulls          []PullSummary
 }
 
@@ -59,29 +69,70 @@ func Evaluate(in CardInput) Result {
 		return Result{Column: Cancelled}
 	}
 
-	// 3. Any thread waiting or error
-	working := false
-	for _, status := range in.Threads {
-		switch status {
-		case "waiting":
-			return Result{Column: NeedsYou, Reason: "waiting_thread"}
-		case "error":
-			return Result{Column: NeedsYou, Reason: "error_thread"}
+	// Inspect threads once.
+	var (
+		workingImpl     bool
+		workingPlan     bool
+		waiting         bool
+		errored         bool
+		hasImplThread   bool
+		hasPlanThread   bool
+		hasUnreadThread bool
+	)
+	for _, th := range in.Threads {
+		isPlan := th.Kind == "plan"
+		if isPlan {
+			hasPlanThread = true
+		} else {
+			hasImplThread = true
+		}
+		if th.Unread {
+			hasUnreadThread = true
+		}
+		switch th.Status {
 		case "working":
-			working = true
+			if isPlan {
+				workingPlan = true
+			} else {
+				workingImpl = true
+			}
+		case "waiting":
+			waiting = true
+		case "error":
+			errored = true
 		}
 	}
 
-	// 4. Any open or draft PR with CI FAILURE/ERROR or CHANGES_REQUESTED
+	// 3. Any working thread always lives in Working (live columns).
+	if workingImpl || workingPlan {
+		if workingPlan && !workingImpl {
+			return Result{Column: Working, Reason: "planning"}
+		}
+		return Result{Column: Working}
+	}
+
+	// 4. Any thread waiting on user input or in error.
+	if waiting {
+		return Result{Column: NeedsYou, Reason: "waiting_thread"}
+	}
+	if errored {
+		return Result{Column: NeedsYou, Reason: "error_thread"}
+	}
+
+	// 5. Inspect pull requests for hard blockers first, then state summaries.
 	hasDraft := false
 	openPulls := 0
 	allOpenReady := true
 	hasMerged := false
+	hasClosed := false
 	for _, p := range in.Pulls {
 		switch p.State {
 		case "open", "draft":
-			if p.CI == "FAILURE" || p.CI == "ERROR" {
+			if p.CI == "FAILURE" || p.CI == "ERROR" || p.CIFailed > 0 {
 				return Result{Column: NeedsYou, Reason: "ci_failed"}
+			}
+			if p.Mergeable == "CONFLICTING" {
+				return Result{Column: NeedsYou, Reason: "merge_conflicts"}
 			}
 			if p.ReviewDecision == "CHANGES_REQUESTED" {
 				return Result{Column: NeedsYou, Reason: "changes_requested"}
@@ -90,21 +141,34 @@ func Evaluate(in CardInput) Result {
 				hasDraft = true
 			} else {
 				openPulls++
-				if !(p.ReviewDecision == "APPROVED" || (p.ReviewDecision == "" && len(p.ReviewRequests) == 0)) {
+				ciRunning := p.CI == "PENDING" || p.CI == "EXPECTED" || p.CIPending > 0
+				reviewOk := p.ReviewDecision == "APPROVED" || (p.ReviewDecision == "" && len(p.ReviewRequests) == 0)
+				if ciRunning || !reviewOk {
 					allOpenReady = false
 				}
 			}
 		case "merged":
 			hasMerged = true
+		case "closed":
+			hasClosed = true
 		}
 	}
 
-	// 5. Any working thread or draft PR
-	if working || hasDraft {
-		return Result{Column: Working}
+	// 6. Draft PR without an active working thread:
+	// - Explicit agent handoff (stage=validating) -> NeedsYou (ready_to_validate)
+	// - Unread thread (safety net when agent stopped without marking validating) -> NeedsYou (idle_thread)
+	// - Read or external draft PR -> Working (draft WIP)
+	if hasDraft {
+		if in.Stage == "validating" {
+			return Result{Column: NeedsYou, Reason: "ready_to_validate"}
+		}
+		if hasUnreadThread {
+			return Result{Column: NeedsYou, Reason: "idle_thread"}
+		}
+		return Result{Column: Working, Reason: "draft_pr"}
 	}
 
-	// 6. Open PRs
+	// 7. Open (ready-for-review) PRs without errors/conflicts/changes requested.
 	if openPulls > 0 {
 		if allOpenReady {
 			return Result{Column: ReadyToMerge}
@@ -112,12 +176,17 @@ func Evaluate(in CardInput) Result {
 		return Result{Column: InReview}
 	}
 
-	// 7. Internal manually marked done (no open PRs)
+	// 8. Internal manually marked done (no open or draft PRs).
 	if !isExternal && in.Stage == "done" {
 		return Result{Column: Done}
 	}
 
-	// 8 & 9. Pulls exist, none open/draft, at least one merged
+	// 9. Explicit handoff without open/draft PR (e.g. local work or task without PR).
+	if in.Stage == "validating" {
+		return Result{Column: NeedsYou, Reason: "ready_to_validate"}
+	}
+
+	// 10. Pulls exist, none open/draft, at least one merged.
 	if len(in.Pulls) > 0 && hasMerged {
 		if !isExternal {
 			return Result{Column: Done}
@@ -125,17 +194,38 @@ func Evaluate(in CardInput) Result {
 		return Result{Column: NeedsYou, Reason: "issue_open_pulls_merged"}
 	}
 
-	// 10. Manual ready or accepted plan
+	// 11. All PRs closed without merge (unless user explicitly moved back to ready/inbox).
+	if len(in.Pulls) > 0 && hasClosed {
+		if in.Stage == "ready" {
+			return Result{Column: Ready}
+		}
+		if in.Stage == "inbox" {
+			return Result{Column: Inbox}
+		}
+		return Result{Column: NeedsYou, Reason: "pr_closed_unmerged"}
+	}
+
+	// 12. Idle implementation thread without PR never jumps back to Ready.
+	if hasImplThread {
+		return Result{Column: NeedsYou, Reason: "implemented_no_pr"}
+	}
+
+	// 13. Plan written by a planning thread awaiting user acceptance.
+	if in.HasPlan && !in.PlanAccepted && hasPlanThread {
+		return Result{Column: NeedsYou, Reason: "plan_pending"}
+	}
+
+	// 14. Ready: only tasks with no implementation threads and no active PRs.
 	if in.Stage == "ready" || in.PlanAccepted {
 		return Result{Column: Ready}
 	}
 
-	// 11. Idle thread without open PR or accepted plan needs user action
+	// 15. Other idle thread (e.g. planning thread finished without writing a plan yet).
 	if len(in.Threads) > 0 {
 		return Result{Column: NeedsYou, Reason: "idle_thread"}
 	}
 
-	// 12. Default: Inbox
+	// 16. Default: Inbox.
 	return Result{Column: Inbox}
 }
 

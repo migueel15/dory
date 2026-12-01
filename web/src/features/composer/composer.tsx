@@ -223,7 +223,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
     "Planifica lo conversado sin implementar código. Usa ensure_thread_task para reutilizar la tarea vinculada o crearla y vincularla; después lee el plan con plan_read y crea o modifica el documento con plan_write o plan_edit. Haz las preguntas necesarias y usa el contexto de este hilo y su entorno. Solo el usuario acepta el plan.",
     "Planifica lo que hemos hablado en este hilo."), {
     onSuccess: () => { onSent(); return qc.invalidateQueries({ queryKey: key }); },
-  });
+  }, "plan");
   const stop = useInterruptThread(t.id);
   // A question the agent waits for sits on top of the box; the box writes the
   // free answer of the current question instead of a new message. A harness

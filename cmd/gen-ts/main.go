@@ -72,7 +72,8 @@ var aliases = map[string]string{
 	"Column":       `"inbox" | "ready" | "working" | "needs_you" | "in_review" | "ready_to_merge" | "done" | "cancelled"`,
 	"Pull":         "GithubPull",
 	"Role":         `"user" | "assistant" | "reasoning" | "tool" | "plan" | "question" | "system" | "interrupt" | "clear" | "model-change" | "changes"`,
-	"Stage":        `"inbox" | "ready" | "done" | "cancelled"`,
+	"Stage":        `"inbox" | "ready" | "validating" | "done" | "cancelled"`,
+	"ThreadKind":   `"implement" | "plan"`,
 	"ThreadStatus": `"idle" | "working" | "waiting" | "error"`,
 	"ToolKind":     `"edit" | "command" | "todo" | "plan" | "read" | "search" | "web" | "agent" | "mcp" | "question" | "other"`,
 }
@@ -83,6 +84,7 @@ var overrides = map[string]string{
 	"SkillConflict.kind":               `"link" | "foreign" | "edited"`,
 	"UsageReport.bucket":               `"hour" | "day"`,
 	"Task.stage":                       "Stage",
+	"Thread.kind":                      "ThreadKind",
 	"Thread.status":                    "ThreadStatus",
 	"Thread.runtime_mode":              `"full-access" | "approval-required"`,
 	"ThreadDefaults.default_workspace": `"checkout" | "worktree" | ""`,

@@ -137,11 +137,11 @@ func (s *Store) MoveStage(ctx context.Context, taskID, stage string) (Task, erro
 		}
 		isExternal := task.Source != "" && task.Source != "internal"
 		if isExternal {
-			if stage != "" && stage != "inbox" && stage != "ready" {
-				return ErrInvalid.Msgf("external task stage must be empty, inbox or ready")
+			if stage != "" && stage != "inbox" && stage != "ready" && stage != "validating" {
+				return ErrInvalid.Msgf("external task stage must be empty, inbox, ready or validating")
 			}
 		} else {
-			if stage != "inbox" && stage != "ready" && stage != "done" && stage != "cancelled" {
+			if stage != "inbox" && stage != "ready" && stage != "validating" && stage != "done" && stage != "cancelled" {
 				return ErrInvalid.Msgf("invalid task stage %q", stage)
 			}
 		}

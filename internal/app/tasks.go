@@ -40,6 +40,9 @@ type CardPull struct {
 	URL            string   `json:"url,omitempty"`
 	State          string   `json:"state"` // draft | open | merged | closed
 	CI             string   `json:"ci,omitempty"`
+	CIPending      int      `json:"ci_pending,omitempty"`
+	CIFailed       int      `json:"ci_failed,omitempty"`
+	Mergeable      string   `json:"mergeable,omitempty"`
 	ReviewDecision string   `json:"review_decision,omitempty"`
 	ReviewRequests []string `json:"review_requests,omitempty"`
 	ThreadIDs      []string `json:"thread_ids,omitempty"`
@@ -312,6 +315,9 @@ func (a *Tasks) cardsFromUnified(ctx context.Context, unified []UnifiedTask) ([]
 						cp.Title = full.Title
 						cp.URL = full.URL
 						cp.CI = full.CI
+						cp.CIPending = full.CIPending
+						cp.CIFailed = full.CIFailed
+						cp.Mergeable = full.Mergeable
 						cp.ReviewDecision = full.ReviewDecision
 						cp.ReviewRequests = full.ReviewRequests
 						cp.UpdatedAt = full.UpdatedAt
@@ -328,9 +334,13 @@ func (a *Tasks) cardsFromUnified(ctx context.Context, unified []UnifiedTask) ([]
 			c.Pulls = append(c.Pulls, cp)
 		}
 
-		threadStatuses := make([]string, 0, len(c.Threads))
+		threadSummaries := make([]board.ThreadSummary, 0, len(c.Threads))
 		for _, th := range c.Threads {
-			threadStatuses = append(threadStatuses, th.Status)
+			threadSummaries = append(threadSummaries, board.ThreadSummary{
+				Status: th.Status,
+				Kind:   th.Kind,
+				Unread: th.Unread,
+			})
 			for _, tp := range tpByThread[th.ID] {
 				rName := names[tp.RepositoryID]
 				if rName == "" {
@@ -376,6 +386,9 @@ func (a *Tasks) cardsFromUnified(ctx context.Context, unified []UnifiedTask) ([]
 				Number:         cp.Number,
 				State:          cp.State,
 				CI:             cp.CI,
+				CIPending:      cp.CIPending,
+				CIFailed:       cp.CIFailed,
+				Mergeable:      cp.Mergeable,
 				ReviewDecision: cp.ReviewDecision,
 				ReviewRequests: cp.ReviewRequests,
 			})
@@ -386,8 +399,9 @@ func (a *Tasks) cardsFromUnified(ctx context.Context, unified []UnifiedTask) ([]
 			Stage:          u.Stage,
 			ExternalState:  u.State,
 			ExternalReason: u.StateReason,
+			HasPlan:        c.HasPlan,
 			PlanAccepted:   c.PlanAccepted,
-			Threads:        threadStatuses,
+			Threads:        threadSummaries,
 			Pulls:          summaries,
 		})
 		c.Column = string(res.Column)

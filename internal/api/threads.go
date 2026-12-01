@@ -114,6 +114,12 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 			}
 			files = append(files, a)
 		}
+		if (body.Kind == "plan" || body.Kind == "implement") && body.Kind != t.Kind {
+			if _, err := s.Store.Threads().Patch(r.Context(), t.ID, data.Fields{"kind": body.Kind}); err != nil {
+				writeErr(w, r, err)
+				return
+			}
+		}
 		send := func() error { return s.Runtime.SendFrom(r.Context(), t.ID, body.SenderThreadID, body.Text, files...) }
 		if body.Steer && body.SenderThreadID == "" {
 			send = func() error { return s.Runtime.SendSteer(r.Context(), t.ID, body.Text, files...) }

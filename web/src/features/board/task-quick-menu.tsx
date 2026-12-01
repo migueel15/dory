@@ -21,7 +21,8 @@ export function TaskQuickMenu({ c, x, y, onClose, onOpen, onError }: { c: Card; 
   const a: ContextAction[] = [{ label: "Abrir", run: () => onOpen() }];
   const lastThread = () => latest && a.push({ label: "Ir al último hilo", run: () => navigate({ to: "/threads/$threadId", params: { threadId: latest.id } }) });
   const viewPull = () => pullUrl && a.push({ label: "Ver PR en GitHub", run: () => window.open(pullUrl, "_blank", "noreferrer") });
-  const markDone = () => !c.pr_number && a.push({ label: "Marcar como hecha", run: () => stage.mutate("done") });
+  const hasActivePull = (c.pulls ?? []).some((p) => p.state === "open" || p.state === "draft") || (!!c.pr_number && c.pr_state !== "merged" && c.pr_state !== "closed");
+  const markDone = () => !hasActivePull && a.push({ label: "Marcar como hecha", run: () => stage.mutate("done") });
   switch (c.column) {
     case "inbox":
       a.push({ label: "Definir plan", run: () => onOpen("define") },
@@ -39,6 +40,7 @@ export function TaskQuickMenu({ c, x, y, onClose, onOpen, onError }: { c: Card; 
       break;
     case "working": case "needs_you":
       lastThread();
+      viewPull();
       a.push({ label: "Abrir otro hilo", run: () => onOpen("implement") });
       markDone();
       break;

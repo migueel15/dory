@@ -54,6 +54,9 @@ export type CardPull = {
   "url"?: string;
   "state": string;
   "ci"?: string;
+  "ci_pending"?: number;
+  "ci_failed"?: number;
+  "mergeable"?: string;
   "review_decision"?: string;
   "review_requests"?: string[];
   "thread_ids"?: string[];
@@ -669,7 +672,7 @@ export type SourceControlSettings = {
   "auto_pull": boolean;
 };
 
-export type Stage = "inbox" | "ready" | "done" | "cancelled";
+export type Stage = "inbox" | "ready" | "validating" | "done" | "cancelled";
 
 export type Step = {
   "id": string;
@@ -710,6 +713,7 @@ export type Thread = {
   "effort": string;
   "runtime_mode": "full-access" | "approval-required";
   "title": string;
+  "kind": ThreadKind;
   "branch": string;
   "status": ThreadStatus;
   "state_stale"?: boolean;
@@ -729,6 +733,8 @@ export type ThreadDefaults = {
   "fallback_model": ModelChoice;
   "default_workspace": "checkout" | "worktree" | "";
 };
+
+export type ThreadKind = "implement" | "plan";
 
 export type ThreadService = {
   "pid": number;
@@ -753,6 +759,7 @@ export type ThreadView = {
   "effort": string;
   "runtime_mode": "full-access" | "approval-required";
   "title": string;
+  "kind": ThreadKind;
   "branch": string;
   "status": ThreadStatus;
   "state_stale"?: boolean;

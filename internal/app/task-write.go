@@ -9,7 +9,7 @@ import (
 	"github.com/migueel15/dory/internal/github"
 )
 
-var taskStages = map[string]bool{"inbox": true, "ready": true, "done": true, "cancelled": true}
+var taskStages = map[string]bool{"inbox": true, "ready": true, "validating": true, "done": true, "cancelled": true}
 
 // Create validates the initial stage and applies its side effects.
 func (a *Tasks) Create(ctx context.Context, t data.Task) (data.Task, error) {
@@ -78,7 +78,7 @@ func (a *Tasks) Patch(ctx context.Context, id string, expected *string, fields d
 	if hasStage && external {
 		// Done and cancelled close the external item; its column follows it.
 		next, _ := stage.(string)
-		if next == "inbox" || next == "ready" {
+		if next == "inbox" || next == "ready" || next == "validating" {
 			// Back to work: a closed item is reopened in its provider.
 			if _, u, err := a.ProviderFor(ctx, id); err == nil && u.State == "closed" {
 				if _, err := a.SetState(ctx, id, TaskStateInput{State: "open"}); err != nil {
@@ -206,7 +206,7 @@ func (a *Tasks) Comment(ctx context.Context, id, body string) (github.IssueComme
 }
 
 func invalidTaskStage() error {
-	return data.ErrInvalid.Msgf("stage must be inbox, ready, done or cancelled")
+	return data.ErrInvalid.Msgf("stage must be inbox, ready, validating, done or cancelled")
 }
 
 // LinkThread links a thread to a task, adopting an external item first.

@@ -3,7 +3,7 @@ import type { Attachment, CreateThreadResponse, Entry, External, ExternalView, M
 
 export type NewThread = {
   node?: string; project_id?: string | null; task_id?: string | null; repository_id?: string; provider: string; model?: string; effort?: string;
-  runtime_mode?: Thread["runtime_mode"]; title?: string; text?: string; worktree?: boolean; branch?: string; base_branch?: string; worktree_path?: string;
+  runtime_mode?: Thread["runtime_mode"]; title?: string; kind?: Thread["kind"]; text?: string; worktree?: boolean; branch?: string; base_branch?: string; worktree_path?: string;
 };
 export type Launch = { node?: string; provider: string; model?: string; effort?: string; runtime_mode?: Thread["runtime_mode"]; base_branch?: string; text?: string };
 export type ThreadActionName = "rename" | "pin" | "unpin" | "read" | "unread" | "settle" | "unsettle" | "snooze" | "unsnooze" | "link" | "archive";
@@ -17,7 +17,7 @@ export const threadsApi = {
   projectWorktrees: (node: string, project: string) => get<{ path: string; branch: string; threads: number; working: number }[]>(`/nodes/${node || "local"}/projects/${project}/worktrees`),
   projectBranches: (node: string, project: string) => get<{ current: string; branches: string[] }>(`/nodes/${node || "local"}/projects/${project}/branches`),
   createThread: ({ node, ...body }: NewThread) => post<CreateThreadResponse>(`/nodes/${node || "local"}/threads`, body),
-  send: (id: string, text: string, files: string[] = [], steer = false) => post<void>(`/threads/${id}/messages`, { text, files, steer }),
+  send: (id: string, text: string, files: string[] = [], steer = false, kind?: Thread["kind"]) => post<void>(`/threads/${id}/messages`, { text, files, steer, ...(kind ? { kind } : {}) }),
   upload: (id: string, file: File) => {
     const form = new FormData();
     form.append("file", file);

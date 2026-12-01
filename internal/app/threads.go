@@ -119,9 +119,13 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 		return data.Thread{}, err
 	}
 	defaults := s.Settings.ThreadSettings()
+	kind := "implement"
+	if in.Kind == "plan" {
+		kind = "plan"
+	}
 	t := data.Thread{
 		ID: data.NewThreadID(), NodeID: s.Node, ProjectID: in.ProjectID, TaskID: in.TaskID,
-		ParentID: in.ParentID, OriginID: in.OriginID, Title: in.Title, Branch: in.Branch,
+		ParentID: in.ParentID, OriginID: in.OriginID, Title: in.Title, Kind: kind, Branch: in.Branch,
 	}
 	if t.Title == "" {
 		t.Title = shortTitle(in.Text)
