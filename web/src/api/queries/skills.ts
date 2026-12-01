@@ -12,6 +12,8 @@ export const useSkillConflicts = (node: string, id: string, o?: Opts<Of<typeof a
 export const useSetSkillEnabled = (o?: MOpts<Of<typeof api.setSkillEnabled>, { id: string; on: boolean }>) =>
   useCall(({ id, on }: { id: string; on: boolean }) => api.setSkillEnabled(id, on), o);
 export const useSaveSkill = (skill: Parameters<typeof api.saveSkill>[0], o?: MOpts<Of<typeof api.saveSkill>, void>) => useCall(() => api.saveSkill(skill), o);
+export const useImportSkill = (o?: MOpts<Of<typeof api.importSkill>, Parameters<typeof api.importSkill>[0]>) =>
+  useCall((body: Parameters<typeof api.importSkill>[0]) => api.importSkill(body), o);
 export const useArchiveSkill = (id: string | undefined, o?: MOpts<unknown, void>) => useCall(() => api.archiveSkill(id!), o);
 export const useForkSkill = (id: string, name: string, o?: MOpts<Of<typeof api.forkSkill>, void>) => useCall(() => api.forkSkill(id, name), o);
 export const useResolveSkill = (node: string, id: string, o?: MOpts<Of<typeof api.resolveSkill>, { action: "restore" | "adopt"; harness?: string }>) =>

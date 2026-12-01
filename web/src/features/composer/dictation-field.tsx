@@ -18,16 +18,18 @@ export function DictationField({ value, onValue, label, id, className, disabled,
   return (
     <div data-dictation-panel className="min-w-0 space-y-1">
       {label && <label htmlFor={inputId} className="block text-sm text-slate-600 dark:text-text-secondary">{label}</label>}
-      {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview}
-        className={`rounded-md border border-slate-300 bg-white !px-2 !py-1.5 !text-sm dark:border-border-strong dark:bg-surface ${className ?? ""}`} />}
-      <Textarea {...rest} id={inputId} ref={input} value={dictation.value} disabled={disabled}
-        readOnly={readOnly || dictation.active} onChange={(e) => onValue(e.currentTarget.value)}
-        onKeyDown={(e) => { if (!dictation.active || e.key === "Escape") onKeyDown?.(e); }}
-        className={dictation.preview ? "sr-only" : className} />
-      <div className="flex items-start justify-end gap-2">
-        <ErrorText error={dictation.error} />
-        <DictationMic dictation={dictation} disabled={disabled || readOnly} />
+      <div className="relative">
+        {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview}
+          className={`rounded-md border border-slate-300 bg-white !py-1.5 !pl-2 !pr-10 !text-sm dark:border-border-strong dark:bg-surface ${className ?? ""}`} />}
+        <Textarea {...rest} id={inputId} ref={input} value={dictation.value} disabled={disabled}
+          readOnly={readOnly || dictation.active} onChange={(e) => onValue(e.currentTarget.value)}
+          onKeyDown={(e) => { if (!dictation.active || e.key === "Escape") onKeyDown?.(e); }}
+          className={dictation.preview ? "sr-only" : `block pr-10 ${className ?? ""}`} />
+        <div className="absolute bottom-1 right-1 flex items-center">
+          <DictationMic dictation={dictation} disabled={disabled || readOnly} />
+        </div>
       </div>
+      <ErrorText error={dictation.error} />
     </div>
   );
 }
