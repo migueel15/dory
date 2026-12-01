@@ -149,14 +149,16 @@ function stopCore() {
 }
 
 // stopCoreAndWait ends the core and resolves once it has exited, killing it
-// if it does not stop in time.
+// if it does not stop in time. On Windows kill() is TerminateProcess, which
+// skips the cleanup of the core, so `dory stop` asks it to shut down first.
 function stopCoreAndWait(timeout = 15_000) {
   if (!core) return Promise.resolve();
   const child = core;
   return new Promise((resolve) => {
     const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(); }, timeout);
     child.once("exit", () => { clearTimeout(timer); resolve(); });
-    child.kill();
+    if (process.platform === "win32") run(doryBin(), ["stop"]).catch(() => {}).finally(() => child.kill());
+    else child.kill();
   });
 }
 
@@ -500,7 +502,14 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", show);
-  app.on("before-quit", () => { quitting = true; stopCore(); });
+  // Windows holds the quit until the core has shut down (see stopCoreAndWait).
+  let coreStopping;
+  app.on("before-quit", (e) => {
+    quitting = true;
+    if (process.platform !== "win32" || !core) return stopCore();
+    e.preventDefault();
+    coreStopping ??= stopCoreAndWait().then(() => { core = undefined; app.quit(); });
+  });
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     createTray();

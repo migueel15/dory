@@ -91,9 +91,9 @@ func control(args []string) (bool, error) {
 	case "start":
 		return true, start(base, cfg.DataDir)
 	case "stop":
-		return true, stop(base)
+		return true, stop(base, cfg.DataDir)
 	case "restart":
-		if err := stop(base); err != nil {
+		if err := stop(base, cfg.DataDir); err != nil {
 			return true, err
 		}
 		// The desktop app starts its core again by itself.
@@ -181,13 +181,23 @@ func start(base, dataDir string) error {
 }
 
 // stop ends the core: through the service when it is installed, otherwise
-// by signalling the process that answers on the Dory port.
-func stop(base string) error {
+// by asking the core that answers on the Dory port to shut down, and by
+// signalling its process when it does not.
+func stop(base, dataDir string) error {
 	serviceCtl("stop")
 	// A core started outside the service may still hold the port.
 	h, err := health(base)
 	if err != nil {
 		return nil // already stopped
+	}
+	// The running core may use another data folder than this shell's config.
+	if d, ok := h["data_dir"].(string); ok && d != "" {
+		dataDir = d
+	}
+	// On Windows terminate can only kill the process, which skips the
+	// cleanup, so the core is asked first. An older core refuses the request.
+	if askShutdown(base, dataDir) == nil && stopped(base, 75) {
+		return nil
 	}
 	pid, ok := h["pid"].(float64)
 	if !ok {
@@ -200,13 +210,40 @@ func stop(base string) error {
 	if err = terminate(p); err != nil {
 		return err
 	}
-	for range 50 {
+	if stopped(base, 50) {
+		return nil
+	}
+	return errors.New(i18n.Text("cli.nucleo_no_detuvo"))
+}
+
+// askShutdown asks the core to stop with the control token of dataDir.
+func askShutdown(base, dataDir string) error {
+	token, err := os.ReadFile(filepath.Join(dataDir, "control.token"))
+	if err != nil {
+		return err
+	}
+	req, _ := http.NewRequest(http.MethodPost, base+shutdownPath, nil)
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		return errors.New(resp.Status)
+	}
+	return nil
+}
+
+// stopped waits up to tries*200ms for the core to stop answering.
+func stopped(base string, tries int) bool {
+	for range tries {
 		if _, err := health(base); err != nil {
-			return nil
+			return true
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	return errors.New(i18n.Text("cli.nucleo_no_detuvo"))
+	return false
 }
 
 func serviceCtl(action string) error {
