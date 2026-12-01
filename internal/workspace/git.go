@@ -5,19 +5,33 @@ package workspace
 
 import (
 	"context"
+	"os"
+	"os/exec"
 	"strings"
 
 	"github.com/migueel15/dory/internal/cmdexec"
 )
 
+// nonInteractive keeps git from asking for credentials: nobody answers a
+// fetch Dory runs in the background, and Git Credential Manager, the default
+// helper on Windows, would open its sign-in window on screen.
+var nonInteractive = []string{"GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never"}
+
+// gitCommand is git in dir without credential prompts.
+func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	cmd := cmdexec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(), nonInteractive...)
+	return cmd
+}
+
 // Run runs git in dir and returns its combined output.
 func Run(ctx context.Context, dir string, args ...string) ([]byte, error) {
-	return cmdexec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	return gitCommand(ctx, dir, args...).CombinedOutput()
 }
 
 // Output runs git in dir and returns its standard output, trimmed.
 func Output(ctx context.Context, dir string, args ...string) (string, error) {
-	out, err := cmdexec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output()
+	out, err := gitCommand(ctx, dir, args...).Output()
 	return strings.TrimSpace(string(out)), err
 }
 
