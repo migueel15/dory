@@ -10,7 +10,9 @@ import (
 	"github.com/migueel15/dory/internal/i18n"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -31,7 +33,31 @@ func findChromium() (string, error) {
 			return p, nil
 		}
 	}
+	for _, p := range windowsChromium() {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p, nil
+		}
+	}
 	return "", ErrNoChromium
+}
+
+// windowsChromium lists where the Windows installers of Chrome, Chromium,
+// Edge and Brave put the browser, as none of them adds it to PATH.
+func windowsChromium() []string {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	var out []string
+	for _, root := range []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("LOCALAPPDATA")} {
+		if root == "" {
+			continue
+		}
+		for _, rel := range []string{`Google\Chrome\Application\chrome.exe`, `Chromium\Application\chrome.exe`,
+			`Microsoft\Edge\Application\msedge.exe`, `BraveSoftware\Brave-Browser\Application\brave.exe`} {
+			out = append(out, filepath.Join(root, rel))
+		}
+	}
+	return out
 }
 
 // chrome is the headless Chromium of the node. It starts on demand with a
