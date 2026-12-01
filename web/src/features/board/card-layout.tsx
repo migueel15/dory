@@ -23,9 +23,18 @@ export const lastActivity = (c: Card) => c.threads.reduce((a, t) => { const x = 
 // status is the colored text at the foot of a card. busy marks work in progress on GitHub (checks running).
 export function status(c: Card): { text: string; cls: string; busy?: boolean } {
   if (c.blockers.length > 0) return { text: "Bloqueada", cls: "text-red-600 dark:text-red-400" };
-  if (c.threads.some((t) => t.status === "working")) return { text: "Trabajando", cls: "text-blue-600 dark:text-blue-400" };
+  if (c.threads.some((t) => t.status === "working")) {
+    const planning = c.reason === "planning" || c.threads.filter((t) => t.status === "working").every((t) => t.kind === "plan");
+    return planning
+      ? { text: "Planificando", cls: "text-indigo-600 dark:text-indigo-400" }
+      : { text: "Trabajando", cls: "text-blue-600 dark:text-blue-400" };
+  }
   if (c.threads.some((t) => t.status === "waiting")) return { text: "Te necesita", cls: "text-orange-600 dark:text-orange-400" };
   if (c.threads.some((t) => t.status === "error")) return { text: "Hilo fallido", cls: "text-red-600 dark:text-red-400" };
+  if (c.column === "needs_you" && c.reason === "ready_to_validate") return { text: "Lista para validar", cls: "text-indigo-600 dark:text-indigo-400" };
+  if (c.column === "needs_you" && c.reason === "plan_pending") return { text: "Plan pendiente", cls: "text-indigo-600 dark:text-indigo-400" };
+  if (c.column === "needs_you" && c.reason === "implemented_no_pr") return { text: "Sin PR · Validar", cls: "text-amber-600 dark:text-amber-400" };
+  if (c.column === "needs_you" && c.reason === "pr_closed_unmerged") return { text: "PR cerrada", cls: "text-red-600 dark:text-red-400" };
   const p = c.pull;
   if (p && c.pr_state !== "merged" && c.pr_state !== "closed") {
     const passed = p.ci_passed ?? 0, failed = p.ci_failed ?? 0, running = p.ci_pending ?? 0;
@@ -41,6 +50,7 @@ export function status(c: Card): { text: string; cls: string; busy?: boolean } {
     return { text: slot(c).label, cls: "text-amber-600 dark:text-amber-400" };
   }
   if (c.pr_state) return { text: slot(c).label, cls: "text-slate-500 dark:text-muted" };
-  return { text: c.column === "ready" ? "Lista" : "Sin empezar", cls: "text-slate-500 dark:text-muted" };
+  if (c.column === "ready") return c.plan_accepted ? { text: "Plan aceptado", cls: "text-emerald-600 dark:text-emerald-400" } : { text: "Lista", cls: "text-slate-500 dark:text-muted" };
+  return { text: "Sin empezar", cls: "text-slate-500 dark:text-muted" };
 }
 

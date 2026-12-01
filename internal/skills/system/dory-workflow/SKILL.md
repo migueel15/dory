@@ -1,7 +1,7 @@
 ---
 name: dory-workflow
 description: "How to work on a task with Dory (MCP server `dory`): register it, plan it, read and save memories, hand it over and close it with few calls. Use for any feature, fix or task in a project that Dory tracks, or to resume one."
-version: 4
+version: 5
 ---
 
 # Dory workflow
@@ -12,10 +12,12 @@ Dory tracks projects, tasks, plans and memories, and the user follows them in it
 
 | Entity | What it is |
 |---|---|
-| Task | A unit of work with branch, issue and pull request. `stage` is `inbox`, `ready`, `done` or `cancelled`; `description` holds the goal, the scope and how to test it. |
-| Column | The kanban state. Dory derives it from threads and the pull request; never set it. |
+| Task | A unit of work with branch, issue and pull request. `stage` is `inbox`, `ready`, `validating`, `done` or `cancelled`; `description` holds the goal, the scope and how to test it. |
+| Column | The kanban state. Dory derives it from threads, `stage` and the pull request; never set it directly. |
 | Plan | One Markdown document per task. Write it with `plan_write`, change it with `plan_edit`. Only the user accepts it. |
 | Memory | A durable decision or lesson. `scope` is `project`, `global` or `node`; `kind` is `decision`, `lesson` or `context`; it has a short `title`. |
+
+Task `stage` is independent from the pull request's `draft`/`open` state: a task can be finished and ready for user review (`stage: "validating"`) while its PR is still in `draft`, or stopped mid-way with a `draft` PR without being ready to validate.
 
 If the work needs a state or field that does not exist, ask the user; do not encode it some other way.
 
@@ -52,15 +54,18 @@ Use the answer of each write as its confirmation; do not read it back.
 | Scope agreed or changed | `save_task(id, description)` |
 | Issue created | `save_task(id, issue_number)` |
 | Blocked by another task | `add_task_dependency` |
+| Implementation finished & verified | `save_task(id, stage: "validating")` |
 | Abandoned | `save_task(id, stage: "cancelled")` |
 
 Dory links the pull request by the task branch; set `pr_number` only when the branch differs.
 
-## 6. Hand over and close
+## 6. Pull requests, hand over and close
 
-- When the work is finished, make sure the task description says how to test it and tell the user. The column moves with the pull request.
+- When implementing on a branch/worktree, create the pull request in **draft** mode (`draft: true`) by default and keep pushing updates there. Do **not** mark a draft PR as ready for review unless the user explicitly asks you to.
+- When the work is genuinely finished and verified (tests/checks passing), make sure the task description says how to test it, call `save_task(id, stage: "validating")`, and tell the user. That puts the task in **Needs you (Lista para validar)** so the user can review it and mark the PR ready when satisfied.
+- Do **not** set `stage: "validating"` if you stopped mid-way, hit an error, were told to pause, or are waiting on a question: leave the current stage as-is so the user knows it is not finished yet.
 - If the user asks for an independent check, start one subagent with the `single-test-run` skill.
-- A task with a pull request becomes done when the pull request is merged; never mark it yourself. A task without one: `save_task(id, stage: "done")` once the user confirms.
+- A task with an open or draft pull request becomes done when the pull request is merged; never mark it `done` yourself. A task without a PR: `save_task(id, stage: "done")` once the user confirms.
 
 ## Other Dory tools
 

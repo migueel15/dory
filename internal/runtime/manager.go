@@ -571,6 +571,7 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 		m.saveModelChange(ctx, marker, change)
 	}
 	m.save(ctx, Message{ID: run + ":user", ThreadID: t.ID, RunID: run, Role: "user", Text: text, Detail: attachmentsDetail(files), CreatedAt: startedAt, SenderThreadID: q.Sender})
+	m.clearTaskValidating(ctx, t)
 	return startedTurn{thread: t, session: sessionRun, marker: marker, change: change,
 		usage: newLedger(userPrompt, len(turn.Text)-len(prompt), historyChars), run: run, root: root, base: base}, nil
 }
@@ -601,6 +602,23 @@ func (m *Manager) setStatus(ctx context.Context, id, status, failure string) {
 	}
 	m.publish(Update{ThreadID: id, Status: status, Error: failure})
 	m.emitJSON(ctx, id, EventStateChanged, map[string]string{"status": status, "error": failure})
+}
+
+// clearTaskValidating clears stage="validating" on a thread's linked task when
+// a new turn starts working, so resumed work is not still marked ready to validate.
+func (m *Manager) clearTaskValidating(ctx context.Context, th data.Thread) {
+	if th.TaskID == nil || *th.TaskID == "" {
+		return
+	}
+	task, err := m.store.Tasks().Get(ctx, *th.TaskID)
+	if err != nil || task.Stage != "validating" {
+		return
+	}
+	next := "ready"
+	if task.Source != "" && task.Source != "internal" {
+		next = ""
+	}
+	_, _ = m.store.Tasks().Patch(ctx, task.ID, data.Fields{"stage": next})
 }
 
 // Message is stored with the thread it belongs to.

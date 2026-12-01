@@ -90,6 +90,22 @@ export function MergeButton({ c, pull }: { c: Card; pull: Pull }) {
   );
 }
 
+// MarkReadyButton marks a draft pull request ready for review, asking for a second click first.
+export function MarkReadyButton({ pull }: { pull: Pull }) {
+  const qc = useQueryClient();
+  const ready = useGithubAct<void>(pull.repo, "pulls", pull.number, () => ({ type: "ready" }), {
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.board() }),
+  });
+  const [armed, click] = useArm(() => ready.mutate());
+  return (
+    <button type="button" draggable={false} disabled={ready.isPending} title={ready.error ? ready.error.message : "Marcar pull request como lista para revisión"}
+      onClick={(e) => { e.stopPropagation(); click(); }}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-50 ${ready.error ? "bg-red-600 hover:bg-red-700" : "bg-indigo-600 hover:bg-indigo-700"}`}>
+      <GitPullRequest weight="bold" aria-hidden="true" className="size-3.5" />{ready.isPending ? "Marcando…" : armed ? "¿Confirmar?" : "Marcar Ready"}
+    </button>
+  );
+}
+
 // linkedAt is when the thread was assigned to its task.
 export const linkedAt = (t: Thread) => t.task_linked_at ?? t.created_at;
 
@@ -210,8 +226,13 @@ const NEEDS_YOU_REASON: Record<string, string> = {
   waiting_thread: "Hilo esperando respuesta",
   error_thread: "Hilo con error",
   idle_thread: "Requiere tu acción",
+  ready_to_validate: "Lista para validar",
+  plan_pending: "Plan pendiente de aprobar",
+  implemented_no_pr: "Implementación sin PR",
   ci_failed: "CI fallido",
+  merge_conflicts: "Conflictos de merge",
   changes_requested: "Cambios pedidos",
+  pr_closed_unmerged: "PR cerrada sin mergear",
   issue_open_pulls_merged: "Issue abierta con PRs mergeadas",
 };
 
@@ -245,7 +266,7 @@ export function TaskPills({ c }: { c: Card }) {
     <>
       {issueNum && <RefPill repo={repo} kind="issues" number={issueNum} state={issueState} title={c.source === "github" && issueNum === c.number ? c.title : undefined} />}
       {pulls.length > 0 ? (
-        pulls.map((p) => <RefPill key={`${p.repo}#${p.number}`} repo={p.repo || repo} kind="pulls" number={p.number} state={pullState(p.state, p.ci, full(p.number, p.repo)?.mergeable)} title={p.title || full(p.number, p.repo)?.title} />)
+        pulls.map((p) => <RefPill key={`${p.repo}#${p.number}`} repo={p.repo || repo} kind="pulls" number={p.number} state={pullState(p.state, p.ci, p.mergeable || full(p.number, p.repo)?.mergeable)} title={p.title || full(p.number, p.repo)?.title} />)
       ) : number ? (
         <RefPill repo={repo} kind="pulls" number={number} state={pullState(c.pr_state ?? (c.pull?.draft ? "draft" : undefined), full(number)?.ci, full(number)?.mergeable)} title={full(number)?.title} />
       ) : null}
@@ -261,9 +282,12 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
   const project = useProjects({ staleTime: 60_000 }).data?.find((p) => p.id === c.project_id);
   const working = c.blockers.length === 0 ? c.threads.filter((t) => t.status === "working").sort((a, b) => (b.last_activity_at ?? b.updated_at).localeCompare(a.last_activity_at ?? a.updated_at))[0] : undefined;
   const activity = useThreadActivity(working?.id);
+  const planning = !!working && (c.reason === "planning" || c.threads.filter((t) => t.status === "working").every((t) => t.kind === "plan"));
   const merge = c.column === "ready_to_merge" && !!c.pull;
-  const failed = c.threads.some((t) => t.status === "error") || c.pull?.ci === "FAILURE" || c.pull?.ci === "ERROR" || c.pull?.mergeable === "CONFLICTING";
+  const markReady = c.column === "needs_you" && c.reason === "ready_to_validate" && !!c.pull?.draft;
+  const failed = c.threads.some((t) => t.status === "error") || c.pull?.ci === "FAILURE" || c.pull?.ci === "ERROR" || c.pull?.mergeable === "CONFLICTING" || (c.pulls ?? []).some((p) => (p.state === "open" || p.state === "draft") && (p.ci === "FAILURE" || p.ci === "ERROR" || (p.ci_failed ?? 0) > 0 || p.mergeable === "CONFLICTING"));
   const reasonText = c.column === "needs_you" && c.reason ? NEEDS_YOU_REASON[c.reason] : undefined;
+  const footText = working ? (planning ? (activity ? `Planificando · ${activity}` : "Planificando") : activity ?? st.text) : reasonText ?? st.text;
   return (
     <div draggable onDragStart={onDrag} onClick={onOpen} onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
       className={`flex shrink-0 cursor-grab flex-col overflow-hidden rounded-lg border bg-white text-sm shadow-sm dark:bg-raised dark:shadow-black/40 ${failed ? "border-red-400 dark:border-red-500/60" : "border-slate-300 dark:border-white/10"}`}>
@@ -295,11 +319,12 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
         )}
         {c.threads.length > 0 && <ThreadRow threads={c.threads} />}
       </div>
-      <div className={`flex shrink-0 items-center gap-2 border-t border-slate-300 px-2.5 text-xs dark:border-white/10 ${merge ? "py-2.5" : "py-2"}`}>
-        <span key={working ? activity ?? st.text : reasonText ?? st.text} className={`notif-in inline-flex min-w-0 flex-1 items-center gap-1.5 font-medium ${st.cls}`} title={working ? activity ?? st.text : reasonText ?? st.text}>{st.busy && !working && <CircleNotch aria-hidden="true" className="size-3 shrink-0 animate-spin" />}<span className="truncate">{working ? activity ?? st.text : reasonText ?? st.text}</span></span>
+      <div className={`flex shrink-0 items-center gap-2 border-t border-slate-300 px-2.5 text-xs dark:border-white/10 ${merge || markReady ? "py-2.5" : "py-2"}`}>
+        <span key={footText} className={`notif-in inline-flex min-w-0 flex-1 items-center gap-1.5 font-medium ${st.cls}`} title={footText}>{st.busy && !working && <CircleNotch aria-hidden="true" className="size-3 shrink-0 animate-spin" />}<span className="truncate">{footText}</span></span>
         <span className="shrink-0 text-slate-500 dark:text-muted">{ago(lastActivity(c))}</span>
         {project && <Tip text={project.name}><span aria-label={project.name} className="inline-grid shrink-0 place-items-center"><ProjectIcon project={project} /></span></Tip>}
         {merge && c.pull && <MergeButton c={c} pull={c.pull} />}
+        {markReady && c.pull && <MarkReadyButton pull={c.pull} />}
       </div>
     </div>
   );

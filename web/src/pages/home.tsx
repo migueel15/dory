@@ -149,7 +149,7 @@ export function NewThread({ onCreated, centered = false }: { onCreated: (threadI
       let thread: Parameters<typeof api.createThread>[0] = { ...form.value, ...workspace, project_id: project || null, title, text: body };
       if (plan) {
         const task = await api.tasks.create({ project_id: project || null, title: body.split("\n")[0].slice(0, 80) || title || "Nueva tarea", description: body });
-        thread = { ...thread, task_id: task.id, title: `Definir: ${task.title}`, text: planMessage({ id: task.id, title: task.title }, body) };
+        thread = { ...thread, task_id: task.id, kind: "plan", title: `Definir: ${task.title}`, text: planMessage({ id: task.id, title: task.title }, body) };
       }
       if (!files.length) return api.createThread(thread);
       // With files the thread starts empty, takes the uploads and then the message.

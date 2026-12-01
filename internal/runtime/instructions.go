@@ -14,8 +14,11 @@ var instructionSections = []instructionSection{
 	{[]string{"search", "ensure_thread_task", "save_task", "plan_write"}, `## Tasks and plans
 - Dory is the source of truth for tasks, plans and memories; never keep them in files. Read only what the next step needs.
 - To work on a task, find an existing one with search, then link or create it with ensure_thread_task (pass issue_number/pr_number when already known). To create a new GitHub issue, use create_issue so it links atomically to the thread. Write its plan with plan_write or plan_edit, never as a plan file.
-- Write to Dory only when the work changes state: agreed scope, plan, issue or pull request, cancellation. A write's answer confirms it; do not read it back.
-- A task with a pull request is done when it is merged; do not mark it done yourself.`},
+- Task stage (inbox, ready, validating, done, cancelled) is independent from the PR draft/open state. Keep it accurate as the work progresses.
+- When implementing on a branch/worktree, open the pull request as a draft (draft: true) by default and push commits there; do not mark a draft PR ready for review unless the user asks for it.
+- When implementation is genuinely finished and verified, call save_task(id, stage: "validating") so the user knows it is ready to review (even if the PR is still a draft or there is no PR). Never set validating if you stopped mid-way, hit a blocker, or are waiting on a question.
+- Write to Dory only when the work changes state: agreed scope, plan, validating handoff, issue or pull request, cancellation. A write's answer confirms it; do not read it back.
+- A task with an open or draft pull request becomes done when the pull request is merged; do not mark it done yourself.`},
 	{[]string{"remember", "recall"}, `## Memories
 - Before a design decision or when you touch an area with history, recall a few memories by text and project. Do not load memories otherwise.
 - Remember only decisions the user agreed and lessons you verified that the code and git history do not tell, with a kind and a short title. Update an outdated memory by id. Use them instead of your own memory files.`},

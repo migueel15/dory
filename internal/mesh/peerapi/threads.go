@@ -14,6 +14,7 @@ type CreateThreadRequest struct {
 	Effort       string       `json:"effort"`
 	RuntimeMode  string       `json:"runtime_mode"`
 	Title        string       `json:"title"`
+	Kind         string       `json:"kind,omitempty"`
 	Text         string       `json:"text"`
 	Worktree     *bool        `json:"worktree,omitempty"`
 	Branch       string       `json:"branch"`
@@ -30,6 +31,8 @@ type CreateThreadResponse struct {
 type SendMessageRequest struct {
 	Text  string   `json:"text"`
 	Files []string `json:"files"`
+	// Kind optionally switches the thread kind (e.g. "plan" from the composer's plan button).
+	Kind string `json:"kind,omitempty"`
 	// SenderThreadID marks a message an agent of that thread wrote.
 	SenderThreadID string `json:"sender_thread_id"`
 	// Steer stops a running turn for this message instead of queueing it.

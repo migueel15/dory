@@ -71,7 +71,7 @@ func (a *Tasks) Launch(ctx context.Context, taskID string, in LaunchInput) (thre
 	worktree := true
 	th, err := a.Threads.Create(ctx, CreateThread{Node: in.Node, CreateThreadRequest: peerapi.CreateThreadRequest{
 		ProjectID: t.ProjectID, RepositoryID: *t.RepositoryID, TaskID: &t.ID, Provider: in.Provider, Model: in.Model,
-		Effort: in.Effort, RuntimeMode: in.RuntimeMode, Title: t.Title, Text: prompt, Worktree: &worktree, Branch: t.Branch, BaseBranch: in.BaseBranch,
+		Effort: in.Effort, RuntimeMode: in.RuntimeMode, Title: t.Title, Kind: "implement", Text: prompt, Worktree: &worktree, Branch: t.Branch, BaseBranch: in.BaseBranch,
 	}})
 	if err != nil {
 		return "", "", err
@@ -101,5 +101,6 @@ func (a *Tasks) Prompt(ctx context.Context, t data.Task) string {
 	if accepted != nil {
 		fmt.Fprintf(&b, "\nPlan aceptado:\n\n%s\n", PlanMarkdown(*accepted))
 	}
+	b.WriteString("\nPor defecto crea la pull request en modo draft (draft: true) y ve subiendo los cambios ahí; no la marques como ready sin confirmación del usuario. Cuando termines de implementar y verificar los cambios, marca la tarea como lista para validar con save_task(id, stage: \"validating\").\n")
 	return AutoMessage("implement", map[string]string{"task": t.ID, "title": t.Title, "branch": t.Branch, "issue": issue}, b.String(), "")
 }

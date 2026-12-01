@@ -28,7 +28,7 @@ type Repository struct {
 }
 
 // Task is one piece of work, either internal or backed by an external issue.
-// Stage keeps manual decisions: inbox, ready, done or cancelled (or "" for external).
+// Stage keeps manual/agent decisions: inbox, ready, validating, done or cancelled (or "" for external).
 type Task struct {
 	ID     string `json:"id"`
 	Source string `json:"source"`
@@ -116,6 +116,7 @@ type Thread struct {
 	Effort         string  `json:"effort"`
 	RuntimeMode    string  `json:"runtime_mode"`
 	Title          string  `json:"title"`
+	Kind           string  `json:"kind"`
 	Branch         string  `json:"branch"`
 	Status         string  `json:"status"`
 	StateStale     bool    `json:"state_stale,omitempty"`

@@ -3,7 +3,7 @@ import { type Card } from "../../api/client";
 
 // Fixed meaning of each state color (requirement RF-48).
 export const TONE = {
-  working: "text-blue-500", attention: "text-orange-500", ci: "text-yellow-500", review: "text-amber-500",
+  working: "text-blue-500", planning: "text-indigo-500", attention: "text-orange-500", ci: "text-yellow-500", review: "text-amber-500",
   ready: "text-emerald-500", merged: "text-purple-500", failed: "text-red-500", idle: "text-slate-400",
 };
 
@@ -24,7 +24,12 @@ function origin(c: Card): { icon: React.ReactNode; label: string } {
 
 // slot is the single icon of a card (requirement RF-47), with its meaning for the tooltip: its state, or its origin when there is none to show.
 export function slot(c: Card): { icon: React.ReactNode; label: string } {
-  if (c.threads.some((t) => t.status === "working")) return { icon: <CircleNotch weight="regular" className={`size-4 animate-spin ${TONE.working}`} />, label: "Un agente está trabajando" };
+  if (c.threads.some((t) => t.status === "working")) {
+    const planning = c.reason === "planning" || c.threads.filter((t) => t.status === "working").every((t) => t.kind === "plan");
+    return planning
+      ? { icon: <CircleNotch weight="regular" className={`size-4 animate-spin ${TONE.planning}`} />, label: "Planificando" }
+      : { icon: <CircleNotch weight="regular" className={`size-4 animate-spin ${TONE.working}`} />, label: "Un agente está trabajando" };
+  }
   const pull = c.pull;
   if (c.pr_state === "merged") return { icon: <GitMerge className={`size-4 ${TONE.merged}`} weight="fill" />, label: "PR fusionada" };
   if (c.pr_state === "closed") return { icon: <GitPullRequest className={`size-4 ${TONE.idle}`} />, label: "PR cerrada sin fusionar" };

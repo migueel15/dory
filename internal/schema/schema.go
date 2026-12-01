@@ -281,6 +281,7 @@ var registry = []Entity{
 			{Name: "effort", Kind: Text},
 			{Name: "runtime_mode", Kind: Text, Default: "full-access"},
 			{Name: "title", Kind: Text},
+			{Name: "kind", Kind: Text, Default: "implement"},
 			{Name: "branch", Kind: Text},
 			{Name: "pinned_at", Kind: Time, Nullable: true},
 			{Name: "read_at", Kind: Time, Nullable: true},

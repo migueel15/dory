@@ -169,6 +169,9 @@ func (s *Server) mountGitHub(mux *http.ServeMux) {
 			}
 			if next != "" {
 				_ = s.Tasks.RecordPullState(r.Context(), repo(r), n, next)
+				if action.Type == "ready" {
+					s.Tasks.ClearValidatingForPull(r.Context(), repo(r), n)
+				}
 				if s.Events != nil {
 					s.Events.Changed("github", "")
 				}
