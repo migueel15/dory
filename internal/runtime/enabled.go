@@ -11,6 +11,8 @@ func (m *Manager) SetEnabled(ctx context.Context, id string, enabled bool) error
 		return err
 	}
 	if enabled {
+		// A harness turned off is not detected again: refresh it now.
+		m.redetect()
 		go func() {
 			m.RefreshUsage(context.WithoutCancel(ctx))
 			log.Printf("runtime: %s enabled", id)
