@@ -32,11 +32,11 @@ func Save(ctx context.Context, store *data.Store, s data.Skill) (data.Skill, err
 	if !namePattern.MatchString(s.Name) {
 		return s, data.ErrInvalid.Msgf("the name must be kebab-case")
 	}
-	for path := range s.Files {
-		if path == "SKILL.md" || filepath.IsAbs(path) || strings.Contains(filepath.Clean(path), "..") {
-			return s, data.ErrInvalid.Msgf("bad file path %q", path)
-		}
+	cleanFiles, err := ValidateFiles(s.Files)
+	if err != nil {
+		return s, err
 	}
+	s.Files = cleanFiles
 	shipped, err := System()
 	if err != nil {
 		return s, err
@@ -224,7 +224,13 @@ func (r *Reconciler) reconcile(ctx context.Context) error {
 			for p, content := range files {
 				path := filepath.Join(dir, filepath.FromSlash(p))
 				want[path] = true
-				if msg := r.write(path, []byte(content), m); msg != "" {
+				raw, _, decErr := DecodeFile(content)
+				if decErr != nil {
+					problems = append(problems, "error: "+decErr.Error())
+					st.Status = "error"
+					continue
+				}
+				if msg := r.write(path, raw, fileMode(p, raw), m); msg != "" {
 					problems = append(problems, msg)
 					if strings.HasPrefix(msg, "conflicto") && st.Status != "error" {
 						st.Status = "conflict"
@@ -306,10 +312,13 @@ func (r *Reconciler) ownerName(path string) string {
 
 // write puts content at path when the path is free or holds what Dory wrote
 // last time. It returns a message when it cannot.
-func (r *Reconciler) write(path string, content []byte, m manifest) string {
+func (r *Reconciler) write(path string, content []byte, mode os.FileMode, m manifest) string {
 	current, err := os.ReadFile(path)
 	if err == nil {
 		if hash(current) == hash(content) {
+			if info, statErr := os.Stat(path); statErr == nil && info.Mode().Perm() != mode {
+				_ = os.Chmod(path, mode)
+			}
 			m[path] = hash(content)
 			return ""
 		}
@@ -325,7 +334,10 @@ func (r *Reconciler) write(path string, content []byte, m manifest) string {
 	if err = os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "error: " + err.Error()
 	}
-	if err = os.WriteFile(path, content, 0o644); err != nil {
+	if err = os.WriteFile(path, content, mode); err != nil {
+		return "error: " + err.Error()
+	}
+	if err = os.Chmod(path, mode); err != nil {
 		return "error: " + err.Error()
 	}
 	m[path] = hash(content)

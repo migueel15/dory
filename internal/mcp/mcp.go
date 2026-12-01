@@ -174,6 +174,7 @@ func build(s *Deps, devices, browser bool) *sdk.Server {
 	addPullTools(srv, s)
 	addPlanTools(srv, s)
 	addMemoryTools(srv, s)
+	addSkillTools(srv, s)
 	addUITools(srv, s)
 	addServiceTools(srv, s)
 	addThreadTools(srv, s)

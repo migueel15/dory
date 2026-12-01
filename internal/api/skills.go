@@ -41,6 +41,27 @@ func (s *Server) mountSkills(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, out)
 	}
 	mux.HandleFunc("POST /api/skills", func(w http.ResponseWriter, r *http.Request) { save(w, r, "") })
+	mux.HandleFunc("POST /api/skills/import", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Path      string            `json:"path"`
+			Name      string            `json:"name"`
+			Overwrite bool              `json:"overwrite"`
+			Targets   data.SkillTargets `json:"targets"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		out, err := skills.ImportDir(r.Context(), s.Store, body.Path, skills.ImportOptions{
+			Name:      body.Name,
+			Overwrite: body.Overwrite,
+			Targets:   body.Targets,
+		})
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, out)
+	})
 	mux.HandleFunc("PUT /api/skills/{id}", func(w http.ResponseWriter, r *http.Request) { save(w, r, r.PathValue("id")) })
 	mux.HandleFunc("PUT /api/skills/{id}/enabled", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
