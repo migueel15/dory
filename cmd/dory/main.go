@@ -286,15 +286,20 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		SearchEngine: func() string { return srv.Settings.Get().BrowserSearchEngine }}
 	go srv.Browser.Run(ctx)
 	localAPIURL := "http://" + loopbackAddr(cfg.Listen)
+	doryBin, _ := os.Executable()
 	srv.Terminals = &terminal.Manager{
 		Changed: func(id string) { events.Notify(api.Change{Entity: "terminal", ID: id}) },
 		Cwd:     func(ctx context.Context, id string) string { return srv.TerminalCwd(ctx, id) },
 		Env: func(id string) []string {
-			return []string{
+			env := []string{
 				"DORY_THREAD_ID=" + id,
 				"DORY_API_URL=" + localAPIURL,
 				"DORY_THREAD_TOKEN=" + auth.TerminalThreadToken(agentToken, id),
 			}
+			if doryBin != "" {
+				env = append(env, "DORY_BIN="+doryBin)
+			}
+			return env
 		},
 	}
 	filesGit := files.NewGit()
