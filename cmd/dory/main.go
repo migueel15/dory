@@ -64,6 +64,8 @@ const usage = `usage: dory <command>
   update [--channel stable|nightly] install the latest release
   user create --username NAME   create a local user (password in DORY_PASSWORD)
   token create --username NAME --name N [--scopes read,write]
+  attach [--file PATH] [--lines A-B] [TEXT]   add context to the current thread composer
+  send [--file PATH] [--lines A-B] [TEXT]     send a message to the current thread
   version                print the version`
 
 func main() {
@@ -84,6 +86,12 @@ func run() error {
 		v := version.Read()
 		fmt.Println(v.Short, v.Time)
 		return nil
+	}
+	if os.Args[1] == "attach" {
+		return runAttach(os.Args[2:])
+	}
+	if os.Args[1] == "send" {
+		return runSend(os.Args[2:])
 	}
 	if handled, err := control(os.Args[1:]); handled {
 		return err
@@ -277,9 +285,17 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		Changed:      func(id string) { events.Changed("browser", id) },
 		SearchEngine: func() string { return srv.Settings.Get().BrowserSearchEngine }}
 	go srv.Browser.Run(ctx)
+	localAPIURL := "http://" + loopbackAddr(cfg.Listen)
 	srv.Terminals = &terminal.Manager{
 		Changed: func(id string) { events.Notify(api.Change{Entity: "terminal", ID: id}) },
 		Cwd:     func(ctx context.Context, id string) string { return srv.TerminalCwd(ctx, id) },
+		Env: func(id string) []string {
+			return []string{
+				"DORY_THREAD_ID=" + id,
+				"DORY_API_URL=" + localAPIURL,
+				"DORY_THREAD_TOKEN=" + auth.TerminalThreadToken(agentToken, id),
+			}
+		},
 	}
 	filesGit := files.NewGit()
 	srv.Files = &files.Service{

@@ -150,6 +150,31 @@ func AgentMCPToken(secret, thread string) string {
 	return "dory-agent." + hex.EncodeToString(mac.Sum(nil))
 }
 
+// TerminalThreadToken derives a credential for a shell opened in a thread.
+// It is scoped to sending messages or drafting into that thread's composer.
+func TerminalThreadToken(secret, thread string) string {
+	if secret == "" || thread == "" {
+		return ""
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte("dory-term-thread:" + thread))
+	return "dory-term." + hex.EncodeToString(mac.Sum(nil))
+}
+
+// terminalThreadPath extracts the thread ID if the request targets a thread
+// endpoint allowed for terminal tokens.
+func terminalThreadPath(method, path string) string {
+	if method != http.MethodPost || !strings.HasPrefix(path, "/api/threads/") {
+		return ""
+	}
+	rest := strings.TrimPrefix(path, "/api/threads/")
+	id, suffix, ok := strings.Cut(rest, "/")
+	if !ok || id == "" || (suffix != "messages" && suffix != "composer") {
+		return ""
+	}
+	return id
+}
+
 type agentThreadKey struct{}
 
 func AgentThread(ctx context.Context) string {
@@ -187,6 +212,17 @@ func Middleware(svc Store, cfg config.Config, agentToken string) func(http.Handl
 					v.user, v.scopes = User{ID: "agent", Username: "agent"}, []string{"write"}
 					ctx := context.WithValue(r.Context(), identityKey{}, v)
 					next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, agentThreadKey{}, thread)))
+					return
+				}
+				if strings.HasPrefix(fields[1], "dory-term.") {
+					thread := terminalThreadPath(r.Method, path)
+					expected := TerminalThreadToken(agentToken, thread)
+					if thread == "" || expected == "" || !hmac.Equal([]byte(fields[1]), []byte(expected)) {
+						failure(w, 401)
+						return
+					}
+					v.user, v.scopes = User{ID: "terminal", Username: "terminal"}, []string{"write"}
+					next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, v)))
 					return
 				}
 				t, err = svc.FindToken(r.Context(), digest(fields[1]))

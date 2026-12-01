@@ -10,9 +10,10 @@ import { useNodeProviders } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { useAnswerQuestion,useAnswerSecret,useInterruptThread,useSendMessage,useSendText,useThreadSettings } from "../../api/queries/threads";
 import { useCommand,useShortcuts } from "../../components/shortcuts";
-import { ErrorText,iconButton } from "../../components/ui";
+import { ErrorText,iconButton,uuid } from "../../components/ui";
 import { modelId as concreteModelId,explicitModels,findModel,modelEffort,rememberModel } from "../../effort";
 import { autoMessage } from "../../lib/auto-message";
+import { addDraftQuote } from "../../lib/draft-quotes";
 import { events,useEmitter } from "../../lib/store";
 import { clearThreadDraft,getThreadDraft,onThreadDraftCleared,saveThreadDraft } from "../../lib/thread-drafts";
 import { codeRefText } from "../chat/code-ref";
@@ -47,6 +48,21 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
   const [text, setText] = useState(() => getThreadDraft(t.id)?.text ?? "");
   const mobile = useMobile();
   useEmitter(events.fillComposer, (d) => { if (d.threadId === t.id) { setText(d.text); area.current?.focus(); } });
+  useEmitter(events.composerInsert, (d) => {
+    if (d.thread !== t.id) return;
+    if (d.file || d.snippet) {
+      addDraftQuote(t.id, {
+        id: uuid(),
+        text: d.snippet ?? "",
+        reply: d.reply ?? "",
+        code: d.file ? { path: d.file, start: d.start ?? 1, end: d.end ?? d.start ?? 1 } : undefined,
+      });
+    }
+    if (d.text) {
+      setText((prev) => (prev ? `${prev}\n${d.text}` : d.text!));
+    }
+    area.current?.focus();
+  });
   const dictation = useLocalDictation(text, setText, area, { panelShortcut: true, onEnter: (steer) => latestSubmit.current(steer) });
   const showingDictation = !!dictation.preview;
   const dictating = useDictationInProgress();

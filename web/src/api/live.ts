@@ -4,7 +4,7 @@ import { noteThreadUpdate } from "./activity";
 import type { ThreadView } from "./types.gen";
 import { qk } from "./queries/keys";
 import { deltaGap, needsRefetch, reduceDelta, reduceEvent, type ThreadEvent } from "./thread-reducer";
-import { events, type DeviceEvent, type TerminalEvent } from "../lib/store";
+import { events, type ComposerInsertEvent, type DeviceEvent, type TerminalEvent } from "../lib/store";
 
 // useVisible tracks whether this tab is on screen. Live streams only stay open
 // while it is: over plain HTTP a browser allows about six connections per host.
@@ -104,6 +104,7 @@ export function useLiveUpdates(enabled: boolean) {
       // An agent opened or closed a device: the thread page reacts.
       if (entity === "device") events.deviceChanged.emit({ thread: id, ...(data as object) } as DeviceEvent);
       if (entity === "terminal" && data) events.terminalChanged.emit({ thread: id, ...(data as object) } as TerminalEvent);
+      if (entity === "composer" && data) events.composerInsert.emit({ thread: id, ...(data as object) } as ComposerInsertEvent);
       if (entity === "browser" && (data as { action?: string } | undefined)?.action === "open") {
         events.browserOpened.emit(id);
       }

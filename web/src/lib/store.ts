@@ -26,6 +26,16 @@ export type DeviceEvent = { thread: string; action: "open" | "close"; serial: st
 
 export type TerminalEvent = { thread: string; action: "open" | "close"; terminal: string };
 
+export type ComposerInsertEvent = {
+  thread: string;
+  text?: string;
+  file?: string;
+  start?: number;
+  end?: number;
+  snippet?: string;
+  reply?: string;
+};
+
 // events are the typed actions of the interface: who emits them and who
 // listens is explicit in the imports.
 export const events = {
@@ -33,6 +43,8 @@ export const events = {
   deviceChanged: createEmitter<DeviceEvent>(),
   /** An agent opened or closed a terminal of a thread. */
   terminalChanged: createEmitter<TerminalEvent>(),
+  /** External tool (e.g. Neovim in the terminal) pushed context into a thread's composer. */
+  composerInsert: createEmitter<ComposerInsertEvent>(),
   /** An agent asked the desktop app to open the browser of a thread (thread id). */
   browserOpened: createEmitter<string>(),
   /** Ask a thread's message box to take a text. */

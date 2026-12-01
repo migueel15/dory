@@ -130,6 +130,29 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	// Pushes a snippet or text into the thread's composer on open clients
+	// without sending it yet (e.g. from Neovim or the side-panel terminal).
+	mux.HandleFunc("POST /api/threads/{id}/composer", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
+		var body struct {
+			Text    string `json:"text,omitempty"`
+			File    string `json:"file,omitempty"`
+			Start   int    `json:"start,omitempty"`
+			End     int    `json:"end,omitempty"`
+			Snippet string `json:"snippet,omitempty"`
+			Reply   string `json:"reply,omitempty"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		if body.Text == "" && body.Snippet == "" && body.File == "" {
+			writeErr(w, r, apperr.New(apperr.Invalid, "text, snippet or file is required"))
+			return
+		}
+		if s.Events != nil {
+			s.Events.Notify(Change{Entity: "composer", ID: t.ID, Data: body})
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	// A subagent's node reports how its turn ended; the parent's node records
 	// it and wakes the parent.
 	mux.HandleFunc("POST /api/threads/{id}/delegations/complete", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {

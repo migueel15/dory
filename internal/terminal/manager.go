@@ -18,6 +18,8 @@ import (
 type Manager struct {
 	// Cwd says where the shell of a thread starts: its workspace.
 	Cwd func(ctx context.Context, threadID string) string
+	// Env returns extra KEY=VALUE pairs injected into a thread's shell.
+	Env func(threadID string) []string
 	// Changed tells that the sessions of a thread changed.
 	Changed func(threadID string)
 	// Start runs a shell; nil uses the system's. Tests replace it.
@@ -55,6 +57,9 @@ func (m *Manager) Open(ctx context.Context, threadID, name string, cols, rows in
 		return Info{}, apperr.New(apperr.Conflict, "the thread already has a terminal with that name").With("name", name)
 	}
 	env := append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor")
+	if m.Env != nil {
+		env = append(env, m.Env(threadID)...)
+	}
 	start := m.Start
 	if start == nil {
 		start = start0
