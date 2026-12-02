@@ -34,7 +34,13 @@ import org.json.JSONObject;
 public class DoryPlugin extends Plugin {
     private volatile Thread listener;
     private boolean downloadingAssistantModel;
+    private boolean downloadingUpdate;
     private WifiManager.MulticastLock lock;
+
+    @Override
+    public void load() {
+        new Thread(() -> AppUpdate.clean(getContext()), "app-update-clean").start();
+    }
 
     /** Listens for the UDP beacon every node sends on the local network. */
     @PluginMethod
@@ -244,6 +250,7 @@ public class DoryPlugin extends Plugin {
             JSObject result = new JSObject();
             result.put("name", info.versionName);
             result.put("build", Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode);
+            result.put("updatable", AppUpdate.updatable(getContext()));
             call.resolve(result);
         } catch (Exception e) {
             call.reject("No se pudo leer la versión.");
@@ -306,6 +313,43 @@ public class DoryPlugin extends Plugin {
                 } catch (Exception e) { call.reject(message(e)); }
                 finally { getActivity().runOnUiThread(() -> downloadingAssistantModel = false); }
             }, "assistant-model-download").start();
+        });
+    }
+
+    /** Downloads the APK of the release android-N and checks its SHA-256. */
+    @PluginMethod
+    public void downloadUpdate(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (!isLauncher()) { call.reject("Abre el selector de entornos."); return; }
+            if (downloadingUpdate) { call.reject("Ya hay una descarga en curso."); return; }
+            String tag = call.getString("tag", "");
+            String sha256 = call.getString("sha256", "");
+            downloadingUpdate = true;
+            new Thread(() -> {
+                try {
+                    AppUpdate.download(getContext(), tag, sha256, (done, total) -> {
+                        JSObject progress = new JSObject();
+                        progress.put("done", done);
+                        progress.put("total", total);
+                        notifyListeners("updateProgress", progress);
+                    });
+                    call.resolve();
+                } catch (Exception e) { call.reject(message(e)); }
+                finally { getActivity().runOnUiThread(() -> downloadingUpdate = false); }
+            }, "app-update-download").start();
+        });
+    }
+
+    /** Opens the system installer, or the permission it needs first. */
+    @PluginMethod
+    public void installUpdate(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (!isLauncher()) { call.reject("Abre el selector de entornos."); return; }
+            try {
+                JSObject result = new JSObject();
+                result.put("needsPermission", !AppUpdate.install(getContext(), call.getString("tag", "")));
+                call.resolve(result);
+            } catch (Exception e) { call.reject(message(e)); }
         });
     }
 

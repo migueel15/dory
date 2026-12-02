@@ -21,6 +21,10 @@
       <div id="refresh-indicator" class="refresh-indicator" role="status" aria-label="Actualizar entornos" hidden>
         <svg id="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>
       </div>
+      <div id="update-banner" class="update-banner" hidden>
+        <span>Hay una versión nueva de Dory</span>
+        <button id="update-banner-action" type="button">Actualizar</button>
+      </div>
       <section>
         <h2>Entornos</h2>
         <ul id="saved"></ul>
@@ -56,6 +60,8 @@
     <section aria-labelledby="version-heading">
       <h2 id="version-heading">Versión</h2>
       <p class="hint" id="app-version" role="status">Comprobando versión…</p>
+      <button id="update-app" class="settings-action" type="button" hidden>Actualizar</button>
+      <p class="hint" id="update-status" role="status" hidden></p>
     </section>
     </div>
   </main>
