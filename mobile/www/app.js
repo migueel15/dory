@@ -88,24 +88,81 @@ $("choose-assistant").onclick = async () => {
   }
 };
 
+// The newest android-N release that publishes its APK with a SHA-256.
+// Desktop nightlies share the list, so up to three pages are read.
+async function latestAndroidRelease() {
+  for (let page = 1; page <= 3; page++) {
+    const response = await fetch(`https://api.github.com/repos/migueel15/dory/releases?per_page=100&page=${page}`);
+    if (!response.ok) throw new Error(`GitHub respondió ${response.status}`);
+    const releases = await response.json();
+    for (const release of releases) {
+      const match = /^android-(\d+)-\d+$/.exec(release.tag_name);
+      const asset = match && (release.assets || []).find(a => a.name === "dory-android.apk");
+      const sha256 = asset && /^sha256:([0-9a-f]{64})$/.exec(asset.digest || "");
+      if (sha256) return { build: Number(match[1]), tag: release.tag_name, sha256: sha256[1] };
+    }
+    if (releases.length < 100) break;
+  }
+  return null;
+}
+
+let update = null;
+let updating = false;
+
+function updateStatus(text) {
+  $("update-status").textContent = text;
+  $("update-status").hidden = !text;
+}
+
+async function startUpdate() {
+  if (!update || updating) return;
+  updating = true;
+  $("update-app").disabled = $("update-banner-action").disabled = true;
+  try {
+    updateStatus("Preparando descarga…");
+    await Dory.downloadUpdate({ tag: update.tag, sha256: update.sha256 });
+    const { needsPermission } = await Dory.installUpdate({ tag: update.tag });
+    updateStatus(needsPermission
+      ? "Permite que Dory instale aplicaciones y vuelve a pulsar Instalar."
+      : "Confirma la instalación en Android. Dory se cerrará al terminar.");
+    $("update-app").textContent = $("update-banner-action").textContent = "Instalar";
+  } catch (error) {
+    updateStatus(error.message || "No se pudo actualizar.");
+    $("update-app").textContent = $("update-banner-action").textContent = "Reintentar";
+  } finally {
+    updating = false;
+    $("update-app").disabled = $("update-banner-action").disabled = false;
+  }
+}
+$("update-app").onclick = startUpdate;
+$("update-banner-action").onclick = () => {
+  if (location.hash !== "#settings") { settingsPushed = true; location.hash = "settings"; }
+  startUpdate();
+};
+Dory.addListener("updateProgress", ({ done, total }) => {
+  const mb = (n) => (n / 1048576).toFixed(1);
+  updateStatus(total > 0 ? `Descargando ${mb(done)} de ${mb(total)} MB · ${Math.floor(100 * done / total)}%` : `Descargando ${mb(done)} MB`);
+});
+
 async function showVersion() {
   const out = $("app-version");
-  let build = 0;
+  let installed;
   try {
-    const version = await Dory.appVersion();
-    build = Number(version.build) || 0;
-    out.textContent = `Instalada: ${version.name}`;
+    installed = await Dory.appVersion();
+    out.textContent = `Instalada: ${installed.name}`;
   } catch {
     out.textContent = "No se pudo leer la versión instalada.";
     return;
   }
+  if (!installed.updatable) return;
   try {
-    const response = await fetch("https://api.github.com/repos/migueel15/dory/releases?per_page=50");
-    const releases = await response.json();
-    const latest = releases.map(r => /^android-(\d+)-/.exec(r.tag_name)).find(Boolean);
+    const latest = await latestAndroidRelease();
     if (!latest) return;
-    const newest = Number(latest[1]);
-    out.textContent += newest > build ? ` · Disponible: android-${newest}` : " · Estás en la última";
+    if (latest.build <= Number(installed.build)) { out.textContent += " · Estás en la última"; return; }
+    update = latest;
+    out.textContent += ` · Disponible: android-${latest.build}`;
+    $("update-app").hidden = false;
+    $("update-banner").hidden = false;
   } catch {
     out.textContent += " · No se pudo consultar GitHub";
   }

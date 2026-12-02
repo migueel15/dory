@@ -49,3 +49,7 @@ dialog input { width: 100%; }
 .refresh-indicator.refreshing svg { animation: refresh-spin .8s linear infinite; }
 @keyframes refresh-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .refresh-indicator.refreshing svg { animation-duration: 1.6s; } }
+
+.update-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: 14px; }
+.update-banner button { padding: 6px 12px; border: 0; border-radius: 9px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; }
+.update-banner button:disabled, .settings-action:disabled { opacity: .6; }
