@@ -119,7 +119,7 @@ func git(t *testing.T, dir string, args ...string) {
 
 func TestArchiveRemovesWorktree(t *testing.T) {
 	ctx := context.Background()
-	s, dir := newFinishServer(t, Settings{ArchiveThreadsOnFinish: true, RemoveWorktreeOnArchive: true})
+	s, dir := newFinishServer(t, Settings{ArchiveThreadsOnFinish: true, Worktrees: WorktreeSettings{RemoveOnArchive: true}})
 	repo := filepath.Join(dir, "repo")
 	if err := os.MkdirAll(repo, 0o755); err != nil {
 		t.Fatal(err)

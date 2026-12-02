@@ -265,3 +265,22 @@ func TestAddWorktreeStartsFromFreshBase(t *testing.T) {
 		}
 	}
 }
+
+func TestAddWorktreeNoSyncBase(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	origin, clone := filepath.Join(root, "origin"), filepath.Join(root, "clone")
+	os.Mkdir(origin, 0o755)
+	git(t, origin, "init", "-q", "-b", "main")
+	git(t, origin, "commit", "-q", "--allow-empty", "-m", "base")
+	git(t, root, "clone", "-q", origin, clone)
+	git(t, origin, "commit", "-q", "--allow-empty", "-m", "merged-later")
+
+	wt := filepath.Join(t.TempDir(), "wt")
+	if err := AddWorktree(ctx, clone, wt, "feat/local-only", "main", WorktreeOptions{SyncBase: false}); err != nil {
+		t.Fatalf("AddWorktree(SyncBase=false): %v", err)
+	}
+	if msg, _ := Output(ctx, wt, "log", "-1", "--format=%s"); msg != "base" {
+		t.Fatalf("SyncBase=false tip = %q, want base", msg)
+	}
+}

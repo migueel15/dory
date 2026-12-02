@@ -48,13 +48,39 @@ func (a *Tasks) Launch(ctx context.Context, taskID string, in LaunchInput) (thre
 	if in.Node == "" || in.Node == "local" {
 		in.Node = a.Node
 	}
+	var repoPath string
 	if in.Node == a.Node {
-		if _, _, err := RepositoryCheckout(ctx, a.Store, t.ProjectID, *t.RepositoryID); err != nil {
+		if _, repoPath, err = RepositoryCheckout(ctx, a.Store, t.ProjectID, *t.RepositoryID); err != nil {
 			return "", "", err
 		}
 	}
 	if t.Branch == "" {
-		t.Branch = TaskBranch(t)
+		issueNum := 0
+		if t.Number != nil {
+			issueNum = int(*t.Number)
+		} else if t.IssueNumber != nil {
+			issueNum = int(*t.IssueNumber)
+		}
+		var mode, naming string
+		var namer BranchNamer
+		var exists func(context.Context, string) bool
+		if a.Threads != nil {
+			if a.Threads.Settings != nil {
+				defaults := a.Threads.Settings.ThreadSettings()
+				mode, naming = defaults.BranchMode, defaults.BranchNaming
+			}
+			namer = a.Threads.Namer
+			if repoPath != "" && a.Threads.Workspace != nil {
+				exists = func(ctx context.Context, name string) bool {
+					return a.Threads.Workspace.BranchExists(ctx, repoPath, name)
+				}
+			}
+		}
+		t.Branch = ResolveBranchName(ctx, namer, mode, naming, BranchContext{
+			Title:       t.Title,
+			IssueNumber: issueNum,
+			Description: t.Description,
+		}, exists)
 		fields["branch"] = t.Branch
 	}
 	if in.BaseBranch == "" {

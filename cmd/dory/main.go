@@ -218,7 +218,19 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	srv.Devices = devices.NewManager()
 	srv.Skills = reconciler
-	srv.Settings = api.NewSettingsStore(state, api.Settings{ArchiveThreadsOnFinish: cfg.Tasks.ArchiveThreadsOnFinish, RemoveWorktreeOnArchive: cfg.Threads.RemoveWorktreeOnArchive, AgentsUseDevices: true, AgentsUseBrowser: true, Projects: api.ProjectSettings{Root: app.DefaultProjectsRoot}, SourceControl: api.SourceControlSettings{AutoPull: true}})
+	srv.Settings = api.NewSettingsStore(state, api.Settings{
+		ArchiveThreadsOnFinish: cfg.Tasks.ArchiveThreadsOnFinish,
+		AgentsUseDevices:       true,
+		AgentsUseBrowser:       true,
+		Projects:               api.ProjectSettings{Root: app.DefaultProjectsRoot},
+		SourceControl:          api.SourceControlSettings{AutoPull: true},
+		Worktrees: api.WorktreeSettings{
+			SyncBase:        true,
+			BranchMode:      app.BranchModeConventional,
+			RemoveOnArchive: cfg.Threads.RemoveWorktreeOnArchive,
+			RemoveOnMerge:   true,
+		},
+	})
 	srv.Remote = net
 	srv.PeerClient = net.Client()
 	srv.Threads = &app.Threads{

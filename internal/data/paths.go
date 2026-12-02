@@ -9,6 +9,15 @@ import (
 	"time"
 )
 
+// ProjectSlug returns the slug of a project, or "" if not found.
+func (s *Store) ProjectSlug(ctx context.Context, projectID string) (string, error) {
+	p, err := s.Projects().Get(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	return p.Slug, nil
+}
+
 // ProjectRepository returns the first repository of a project, or an empty id.
 func (s *Store) ProjectRepository(ctx context.Context, projectID string) (string, error) {
 	repos, err := s.Repositories().List(ctx, Filter{Fields: Fields{"project_id": projectID}, Limit: 1})

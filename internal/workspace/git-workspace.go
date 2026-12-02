@@ -21,8 +21,8 @@ func (Git) SwitchBranch(ctx context.Context, repo, branch string) error {
 	return SwitchBranch(ctx, repo, branch)
 }
 
-func (Git) AddWorktree(ctx context.Context, repo, dir, branch, base string) (bool, error) {
-	return addWorktree(ctx, repo, dir, branch, base)
+func (Git) AddWorktree(ctx context.Context, repo, dir, branch, base string, syncBase bool) (bool, error) {
+	return addWorktree(ctx, repo, dir, branch, base, syncBase)
 }
 
 func (Git) RemoveWorktree(ctx context.Context, dir string, force bool) error {

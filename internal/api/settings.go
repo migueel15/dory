@@ -21,9 +21,8 @@ import (
 // They belong to the node and are not replicated: config.toml gives the
 // defaults and SQLite keeps what the user changes from the interface.
 type Settings struct {
-	ArchiveThreadsOnFinish  bool `json:"archive_threads_on_finish"`
-	RemoveWorktreeOnArchive bool `json:"remove_worktree_on_archive"`
-	StopServicesOnShutdown  bool `json:"stop_services_on_shutdown"`
+	ArchiveThreadsOnFinish bool `json:"archive_threads_on_finish"`
+	StopServicesOnShutdown bool `json:"stop_services_on_shutdown"`
 	// AgentsUseDevices lets the agents of this node drive Android devices
 	// through the device_* tools; on by default.
 	AgentsUseDevices bool `json:"agents_use_devices"`
@@ -98,12 +97,21 @@ type SourceControlSettings struct {
 
 // WorktreeSettings are the worktree choices of a node.
 type WorktreeSettings struct {
-	// Location is the absolute folder where new worktrees are created; empty
-	// means the data directory of the node.
+	// Location is the absolute folder (or starting with ~) where new worktrees
+	// are created; empty means the data directory of the node.
 	Location string `json:"location"`
+	// SyncBase fetches origin and starts new worktrees from origin/<base> when
+	// the local base branch is behind.
+	SyncBase bool `json:"sync_base"`
+	// BranchMode chooses how new worktree and task branches are named:
+	// "simple", "conventional" (default), or "custom".
+	BranchMode string `json:"branch_mode"`
 	// BranchNaming is a free-text instruction a small model follows to name
-	// the branch of a new worktree; empty keeps the generated name.
+	// the branch when BranchMode is "custom".
 	BranchNaming string `json:"branch_naming"`
+	// RemoveOnArchive deletes the clean worktree of a thread when it is
+	// archived or removed.
+	RemoveOnArchive bool `json:"remove_on_archive"`
 	// RemoveOnMerge deletes the clean worktree of a thread whose task pull
 	// request was merged.
 	RemoveOnMerge bool `json:"remove_on_merge"`
@@ -131,8 +139,9 @@ func (st *SettingsStore) ThreadSettings() app.ThreadSettings {
 	s := st.Get()
 	return app.ThreadSettings{
 		DefaultModel: app.ModelChoice(s.Threads.DefaultModel), FallbackModel: app.ModelChoice(s.Threads.FallbackModel),
-		DefaultWorkspace: s.Threads.DefaultWorkspace, WorktreeRoot: s.Worktrees.Location, BranchNaming: s.Worktrees.BranchNaming,
-		AutoPull: s.SourceControl.AutoPull, RemoveWorktreeOnArchive: s.RemoveWorktreeOnArchive,
+		DefaultWorkspace: s.Threads.DefaultWorkspace, WorktreeRoot: s.Worktrees.Location,
+		SyncBase: s.Worktrees.SyncBase, BranchMode: s.Worktrees.BranchMode, BranchNaming: s.Worktrees.BranchNaming,
+		AutoPull: s.SourceControl.AutoPull, RemoveWorktreeOnArchive: s.Worktrees.RemoveOnArchive,
 		RemoveWorktreeOnMerge: s.Worktrees.RemoveOnMerge,
 	}
 }
@@ -147,11 +156,45 @@ type SettingsStore struct {
 	value *nodestate.Value[Settings]
 }
 
+type legacySettings struct {
+	RemoveWorktreeOnArchive *bool `json:"remove_worktree_on_archive"`
+	Worktrees               *struct {
+		BranchMode      *string `json:"branch_mode"`
+		BranchNaming    *string `json:"branch_naming"`
+		RemoveOnArchive *bool   `json:"remove_on_archive"`
+	} `json:"worktrees"`
+}
+
 // NewSettingsStore starts from defaults and applies the saved settings.
 func NewSettingsStore(store *nodestate.Store, defaults Settings) *SettingsStore {
+	ctx := context.Background()
 	value := nodestate.NewValue(store, nodestate.KeySettings, normalizeSettings(defaults))
-	if err := value.Load(context.Background()); err != nil {
+	if err := value.Load(ctx); err != nil {
 		log.Printf("api: load settings: %v", err)
+	}
+	if store != nil {
+		var legacy legacySettings
+		if found, err := store.Get(ctx, nodestate.KeySettings, &legacy); err == nil && found {
+			cur := value.Get()
+			migrated := false
+			if legacy.Worktrees == nil || legacy.Worktrees.BranchMode == nil || strings.TrimSpace(*legacy.Worktrees.BranchMode) == "" {
+				if strings.TrimSpace(cur.Worktrees.BranchNaming) != "" {
+					cur.Worktrees.BranchMode = app.BranchModeCustom
+				} else {
+					cur.Worktrees.BranchMode = app.BranchModeConventional
+				}
+				migrated = true
+			}
+			if legacy.RemoveWorktreeOnArchive != nil && (legacy.Worktrees == nil || legacy.Worktrees.RemoveOnArchive == nil) {
+				cur.Worktrees.RemoveOnArchive = *legacy.RemoveWorktreeOnArchive
+				migrated = true
+			}
+			if migrated {
+				if err := value.Set(ctx, normalizeSettings(cur)); err != nil {
+					log.Printf("api: migrate settings: %v", err)
+				}
+			}
+		}
 	}
 	return &SettingsStore{value: value}
 }
@@ -171,13 +214,22 @@ func normalizeSettings(v Settings) Settings {
 	if v.Projects.Root == "" {
 		v.Projects.Root = app.DefaultProjectsRoot
 	}
+	v.Worktrees.Location = strings.TrimSpace(v.Worktrees.Location)
+	switch strings.TrimSpace(v.Worktrees.BranchMode) {
+	case app.BranchModeSimple, app.BranchModeConventional, app.BranchModeCustom:
+		v.Worktrees.BranchMode = strings.TrimSpace(v.Worktrees.BranchMode)
+	default:
+		v.Worktrees.BranchMode = app.BranchModeConventional
+	}
 	return v
 }
 
 // Get returns the current settings; without a store it returns the built-in defaults.
 func (st *SettingsStore) Get() Settings {
 	if st == nil {
-		return normalizeSettings(Settings{RemoveWorktreeOnArchive: true})
+		return normalizeSettings(Settings{Worktrees: WorktreeSettings{
+			SyncBase: true, BranchMode: app.BranchModeConventional, RemoveOnArchive: true, RemoveOnMerge: true,
+		}})
 	}
 	return normalizeSettings(st.value.Get())
 }
@@ -230,8 +282,12 @@ func (s *Server) mountSettings(mux *http.ServeMux) {
 				return
 			}
 		}
-		if loc := v.Worktrees.Location; loc != "" && !filepath.IsAbs(loc) {
-			writeErr(w, r, apperr.New(apperr.Invalid, "the worktree location must be an absolute path").With("reason", "worktree_root_not_absolute"))
+		if loc := strings.TrimSpace(v.Worktrees.Location); loc != "" && loc != "~" && !strings.HasPrefix(loc, "~/") && !strings.HasPrefix(loc, `~\`) && !filepath.IsAbs(loc) {
+			writeErr(w, r, apperr.New(apperr.Invalid, "the worktree location must be an absolute path or start with ~").With("reason", "worktree_root_not_absolute"))
+			return
+		}
+		if mode := strings.TrimSpace(v.Worktrees.BranchMode); mode != "" && mode != app.BranchModeSimple && mode != app.BranchModeConventional && mode != app.BranchModeCustom {
+			writeErr(w, r, apperr.New(apperr.Invalid, "invalid branch naming mode"))
 			return
 		}
 		if root := strings.TrimSpace(v.Projects.Root); root != "" && root != "~" && !strings.HasPrefix(root, "~/") && !strings.HasPrefix(root, `~\`) && !filepath.IsAbs(root) {

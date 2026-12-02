@@ -47,9 +47,9 @@ func TestInputSettingsPersist(t *testing.T) {
 		t.Fatal(err)
 	}
 	reloaded := NewSettingsStore(store, Settings{
-		ArchiveThreadsOnFinish: true, RemoveWorktreeOnArchive: true,
+		ArchiveThreadsOnFinish: true, Worktrees: WorktreeSettings{RemoveOnArchive: true},
 	}).Get()
-	if reloaded.ArchiveThreadsOnFinish || !reloaded.RemoveWorktreeOnArchive {
+	if reloaded.ArchiveThreadsOnFinish || !reloaded.Worktrees.RemoveOnArchive {
 		t.Fatalf("settings did not overlay defaults: %+v", reloaded)
 	}
 	got := reloaded.Input
@@ -82,5 +82,49 @@ func TestProjectsRootDefault(t *testing.T) {
 	}
 	if got := NewSettingsStore(store, Settings{}).Get().Projects.Root; got != "/srv/repos" {
 		t.Fatalf("persisted projects.root = %q, want /srv/repos", got)
+	}
+}
+
+func TestWorktreeSettingsMigration(t *testing.T) {
+	ctx := context.Background()
+	db, err := localdb.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	store := nodestate.New(db)
+
+	// Legacy settings with custom branch_naming and remove_worktree_on_archive=false.
+	if err := store.Put(ctx, nodestate.KeySettings, map[string]any{
+		"remove_worktree_on_archive": false,
+		"worktrees": map[string]any{
+			"branch_naming": "feat/<issue>-<slug>",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := NewSettingsStore(store, Settings{
+		Worktrees: WorktreeSettings{SyncBase: true, BranchMode: "conventional", RemoveOnArchive: true, RemoveOnMerge: true},
+	}).Get()
+	if got.Worktrees.BranchMode != "custom" {
+		t.Fatalf("migrated branch_mode = %q, want custom", got.Worktrees.BranchMode)
+	}
+	if got.Worktrees.RemoveOnArchive {
+		t.Fatalf("migrated remove_on_archive = true, want false")
+	}
+
+	// Legacy settings with empty branch_naming migrate to conventional.
+	if err := store.Put(ctx, nodestate.KeySettings, map[string]any{
+		"worktrees": map[string]any{
+			"branch_naming": "",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got = NewSettingsStore(store, Settings{
+		Worktrees: WorktreeSettings{SyncBase: true, BranchMode: "conventional", RemoveOnArchive: true, RemoveOnMerge: true},
+	}).Get()
+	if got.Worktrees.BranchMode != "conventional" {
+		t.Fatalf("migrated empty branch_naming mode = %q, want conventional", got.Worktrees.BranchMode)
 	}
 }
