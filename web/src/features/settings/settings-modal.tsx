@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import { useRouterState } from "@tanstack/react-router";
-import { MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, SquaresFour, X, type IconProps } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, SquaresFour, X, type IconProps } from "@phosphor-icons/react";
 import { ProvidersSettings } from "./settings-providers";
 import { DictationSettings } from "./settings-dictation";
 import { ShortcutsSettings } from "./settings-shortcuts";
@@ -113,17 +113,84 @@ function highlight(root: HTMLElement | null, option: string) {
   }
 }
 
+const MD_QUERY = "(max-width: 767px)";
+
+function useBelowMd() {
+  const [belowMd, setBelowMd] = useState(() => typeof window !== "undefined" && window.matchMedia(MD_QUERY).matches);
+  useEffect(() => {
+    const mql = window.matchMedia(MD_QUERY);
+    const onChange = () => setBelowMd(mql.matches);
+    onChange();
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return belowMd;
+}
+
 // SettingsModal covers most of the screen over a dimmed background. A click
 // outside it or Escape closes it. It renders on the body, so no ancestor of
 // the button that opens it can clip or position it.
 export function SettingsModal({ onClose }: { onClose: () => void }) {
-  const [active, setActive] = useState(SECTIONS[0].id);
+  const belowMd = useBelowMd();
+  const [active, setActive] = useState<string | null>(() =>
+    typeof window !== "undefined" && window.matchMedia(MD_QUERY).matches ? null : SECTIONS[0].id
+  );
   const [node, setNode] = useState(ALL_NODES);
   const nodes = useNodes();
   const [query, setQuery] = useState("");
   const hits = search(query);
   const body = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState<string | null>(null);
+  const pushedRef = useRef(0);
+  const closingRef = useRef(false);
+
+  const handleClose = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    const n = pushedRef.current;
+    pushedRef.current = 0;
+    if (n > 0) window.history.go(-n);
+    onClose();
+  }, [onClose]);
+
+  const selectSection = useCallback((id: string) => {
+    if (belowMd && active === null && !closingRef.current) {
+      window.history.pushState({ __dorySettings: "section", id }, "");
+      pushedRef.current += 1;
+    }
+    setActive(id);
+  }, [belowMd, active]);
+
+  const goBack = useCallback(() => {
+    if (pushedRef.current > 1) {
+      window.history.back();
+    } else {
+      setActive(null);
+    }
+  }, []);
+
+  // Push a history entry on open so the system/browser Back button navigates
+  // section -> list -> close without leaving the current page.
+  useEffect(() => {
+    if (pushedRef.current === 0 && !closingRef.current) {
+      window.history.pushState({ __dorySettings: "list" }, "");
+      pushedRef.current = 1;
+    }
+    const onPop = () => {
+      if (closingRef.current) return;
+      if (pushedRef.current > 1) {
+        pushedRef.current -= 1;
+        setActive(null);
+      } else if (pushedRef.current === 1) {
+        pushedRef.current = 0;
+        closingRef.current = true;
+        onClose();
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [onClose]);
+
   // After opening a hit, wait for the section to render (some load data) and point at the option.
   useEffect(() => {
     if (!target) return;
@@ -134,64 +201,92 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
     }, 100);
     return () => clearInterval(id);
   }, [target, active]);
-  const open = (h: Hit) => { setActive(h.section.id); setQuery(""); if (h.option) setTarget(h.option); };
-  // Following a link inside a section (a project, say) leaves the modal.
+  const open = (h: Hit) => { selectSection(h.section.id); setQuery(""); if (h.option) setTarget(h.option); };
+  // Following a link inside a section (a project, say) leaves the modal without unwinding history.
   const path = useRouterState({ select: (r) => r.location.pathname });
   const first = useRef(path);
-  useEffect(() => { if (path !== first.current) onClose(); }, [path, onClose]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    if (path !== first.current) {
+      closingRef.current = true;
+      pushedRef.current = 0;
+      onClose();
+    }
+  }, [path, onClose]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") handleClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [handleClose]);
   const section = SECTIONS.find((s) => s.id === active) ?? SECTIONS[0];
   const Body = section.component;
+  const showListOnMobile = active === null;
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-6" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-0 md:p-6" onClick={handleClose}>
       <div role="dialog" aria-modal="true" aria-label="Ajustes" onClick={(e) => e.stopPropagation()}
-        className="flex h-full max-h-[56rem] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-border dark:bg-surface md:flex-row">
-        <nav aria-label="Secciones de ajustes" className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 p-2 dark:border-border md:w-60 md:flex-col md:overflow-y-auto md:border-b-0 md:border-r md:p-3">
-          <label className="relative mb-1 flex shrink-0 items-center md:mx-0">
-            <MagnifyingGlass className="pointer-events-none absolute left-2.5 size-4 text-slate-400 dark:text-muted" aria-hidden="true" />
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar ajustes" aria-label="Buscar ajustes"
-              onKeyDown={(e) => { if (e.key === "Enter" && hits[0]) open(hits[0]); if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } }}
-              className="w-44 rounded-md border-0 bg-slate-100 py-1.5 pl-8 pr-2 text-sm outline-none ring-0 focus:outline-none focus-visible:outline-none dark:bg-raised md:w-full" />
-          </label>
-          {query.trim() ? (
-            <div className="flex gap-1 md:flex-col" role="list" aria-label="Resultados">
-              {hits.length === 0 && <span className="px-3 py-2 text-sm text-slate-500 dark:text-muted">Sin resultados</span>}
-              {hits.map((h, i) => (
-                <button key={`${h.section.id}-${h.option ?? ""}-${i}`} type="button" role="listitem" onClick={() => open(h)}
-                  className="flex min-w-0 shrink-0 flex-col items-start rounded-md px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-raised max-md:max-w-56">
-                  <span className="whitespace-normal break-words font-medium">{h.option ?? h.section.label}</span>
-                  <span className="whitespace-normal break-words text-xs text-slate-500 dark:text-muted">{h.group} · {h.section.label}</span>
-                </button>
-              ))}
-            </div>
-          ) : GROUPS.map((g) => (
-            <div key={g.title} className="flex gap-1 md:flex-col">
-              <span className="hidden px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-muted md:block">{g.title}</span>
-              {g.sections.map(({ id, label, icon: Icon }) => (
-                <button key={id} type="button" onClick={() => setActive(id)} aria-current={id === active ? "page" : undefined}
-                  className={`flex items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm ${id === active ? "bg-slate-100 font-semibold dark:bg-raised" : "text-slate-600 hover:bg-slate-50 dark:text-muted dark:hover:bg-raised"}`}>
-                  <Icon className="size-4" aria-hidden="true" />{label}
-                </button>
-              ))}
-            </div>
-          ))}
-        </nav>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <header className="flex items-center gap-2 border-b border-slate-200 px-5 py-3 text-sm dark:border-border">
-            <span className="text-slate-500 dark:text-muted">Ajustes</span>
-            <span className="text-slate-400">/</span>
-            <span className="font-semibold">{section.label}</span>
-            {section.perNode !== false && <Select className="ml-auto w-52" value={node} onChange={setNode} options={[{ value: ALL_NODES, label: "Todos los nodos" }, ...nodes]} />}
-            <button type="button" aria-label="Cerrar" onClick={onClose} className={`${section.perNode === false ? "ml-auto " : ""}grid size-8 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white`}>
+        className="flex h-full w-full flex-col overflow-hidden bg-white dark:bg-surface md:max-h-[56rem] md:max-w-6xl md:flex-row md:rounded-xl md:border md:border-slate-200 md:shadow-2xl md:dark:border-border">
+        <div className={`${showListOnMobile ? "flex min-h-0 flex-1" : "hidden"} flex-col md:flex md:w-60 md:flex-none md:shrink-0 md:border-r md:border-slate-200 md:dark:border-border`}>
+          <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-border md:hidden">
+            <span className="text-base font-semibold">Ajustes</span>
+            <button type="button" aria-label="Cerrar" onClick={handleClose} className="grid size-8 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
               <X weight="regular" className="size-4" aria-hidden="true" />
             </button>
           </header>
-          <div className="min-h-0 flex-1 overflow-auto p-5 sm:p-8">
-            <div ref={body} className="mx-auto max-w-4xl"><Body node={node} /></div>
+          <nav aria-label="Secciones de ajustes" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3">
+            <label className="relative mb-1 flex shrink-0 items-center">
+              <MagnifyingGlass className="pointer-events-none absolute left-2.5 size-4 text-slate-400 dark:text-muted" aria-hidden="true" />
+              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar ajustes" aria-label="Buscar ajustes"
+                onKeyDown={(e) => { if (e.key === "Enter" && hits[0]) open(hits[0]); if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } }}
+                className="w-full rounded-md border-0 bg-slate-100 py-2 pl-8 pr-2 text-sm outline-none ring-0 focus:outline-none focus-visible:outline-none dark:bg-raised md:py-1.5" />
+            </label>
+            {query.trim() ? (
+              <div className="flex flex-col gap-1" role="list" aria-label="Resultados">
+                {hits.length === 0 && <span className="px-3 py-2 text-sm text-slate-500 dark:text-muted">Sin resultados</span>}
+                {hits.map((h, i) => (
+                  <button key={`${h.section.id}-${h.option ?? ""}-${i}`} type="button" role="listitem" onClick={() => open(h)}
+                    className="flex min-h-[44px] w-full min-w-0 shrink-0 flex-col items-start justify-center rounded-md px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-raised md:min-h-0">
+                    <span className="whitespace-normal break-words font-medium">{h.option ?? h.section.label}</span>
+                    <span className="whitespace-normal break-words text-xs text-slate-500 dark:text-muted">{h.group} · {h.section.label}</span>
+                  </button>
+                ))}
+              </div>
+            ) : GROUPS.map((g) => (
+              <div key={g.title} className="flex flex-col gap-0.5">
+                <span className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-muted">{g.title}</span>
+                {g.sections.map(({ id, label, icon: Icon }) => (
+                  <button key={id} type="button" onClick={() => selectSection(id)} aria-current={id === section.id ? "page" : undefined}
+                    className={`flex min-h-[44px] items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2 text-sm md:min-h-0 md:gap-2 ${id === section.id ? "md:bg-slate-100 md:font-semibold md:dark:bg-raised" : "text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-raised md:text-slate-600 md:dark:text-muted"}`}>
+                    <Icon className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{label}</span>
+                    <CaretRight className="ml-auto size-4 shrink-0 text-slate-400 dark:text-muted md:hidden" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            ))}
+          </nav>
+        </div>
+        <div className={`${showListOnMobile ? "hidden md:flex" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}>
+          <header className="flex flex-col border-b border-slate-200 text-sm dark:border-border md:flex-row md:items-center md:gap-2 md:px-5 md:py-3">
+            <div className="flex items-center gap-2 px-3 py-2.5 md:contents">
+              <button type="button" aria-label="Volver" onClick={goBack}
+                className="grid size-9 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white md:hidden">
+                <CaretLeft className="size-4" aria-hidden="true" />
+              </button>
+              <span className="hidden text-slate-500 dark:text-muted md:inline">Ajustes</span>
+              <span className="hidden text-slate-400 md:inline">/</span>
+              <span className="min-w-0 truncate font-semibold">{section.label}</span>
+              <button type="button" aria-label="Cerrar" onClick={handleClose}
+                className={`ml-auto grid size-8 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white md:order-last ${section.perNode === false ? "" : "md:ml-0"}`}>
+                <X weight="regular" className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+            {section.perNode !== false && (
+              <div className="border-t border-slate-200 px-4 py-2 dark:border-border md:ml-auto md:border-t-0 md:p-0">
+                <Select className="w-full md:w-52" value={node} onChange={setNode} options={[{ value: ALL_NODES, label: "Todos los nodos" }, ...nodes]} />
+              </div>
+            )}
+          </header>
+          <div className="min-h-0 flex-1 overflow-auto p-4 md:p-8">
+            <div ref={body} className="mx-auto max-w-4xl">{(!belowMd || active !== null) && <Body node={node} />}</div>
           </div>
         </div>
       </div>
