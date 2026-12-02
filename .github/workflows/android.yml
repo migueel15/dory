@@ -34,6 +34,10 @@ jobs:
           if [ -n "$KEYSTORE" ]; then
             printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/dory.keystore"
             echo "DORY_ANDROID_KEYSTORE=$RUNNER_TEMP/dory.keystore" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_EVENT_NAME" != pull_request ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            # A release signed with a random debug key cannot update the installed app.
+            echo "::error::Faltan los secretos de firma de Android: la APK publicada no podría actualizar la instalada."
+            exit 1
           fi
       - name: Build APK
         env:
