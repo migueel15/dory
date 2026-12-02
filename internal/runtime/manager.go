@@ -185,8 +185,11 @@ func (m *Manager) Recover(ctx context.Context) error {
 }
 
 // providersFresh is how long a detection counts as current. An older one is
-// still served at once while a new detection runs in the background.
-const providersFresh = time.Minute
+// still served at once while a new detection runs in the background. Each
+// detection starts every harness several times, which on Windows means a
+// console host each, so it does not run more often: a login, update, install,
+// account change or a harness turned on asks for a new one at once.
+const providersFresh = 10 * time.Minute
 
 // Providers reports the harnesses of this machine, with their session.
 // Detecting runs each harness, which can take seconds, so the last answer is
@@ -253,9 +256,16 @@ func (m *Manager) detectLocked() chan struct{} {
 	return done
 }
 
-// detect runs every harness at once and keeps the registry order.
+// detect runs every harness at once and keeps the registry order. A harness
+// turned off keeps what the last detection found, so it is not started.
 func (m *Manager) detect(ctx context.Context) []Status {
 	home, _ := os.UserHomeDir()
+	m.mu.Lock()
+	last := make(map[string]Status, len(m.detected))
+	for _, st := range m.detected {
+		last[st.ID] = st
+	}
+	m.mu.Unlock()
 	all := m.registry.All()
 	out := make([]Status, len(all))
 	var wg sync.WaitGroup
@@ -264,6 +274,10 @@ func (m *Manager) detect(ctx context.Context) []Status {
 		go func() {
 			defer wg.Done()
 			info := p.Info()
+			if st, ok := last[info.ID]; ok && !m.Enabled(info.ID) {
+				out[i] = st
+				return
+			}
 			st := p.Detect(ctx)
 			st.ID, st.Driver, st.DriverName = info.ID, info.Driver, info.Name
 			st.Models, st.Catalog = m.rememberCatalog(info.ID, st)
@@ -287,6 +301,16 @@ func (m *Manager) detect(ctx context.Context) []Status {
 	}
 	wg.Wait()
 	return out
+}
+
+// redetect starts a new detection in the background, as when a harness is
+// turned on: until it ends, the last one is served.
+func (m *Manager) redetect() {
+	m.mu.Lock()
+	if m.detected != nil {
+		m.detectLocked()
+	}
+	m.mu.Unlock()
 }
 
 // invalidate forgets the cached harness state after a login, update, install

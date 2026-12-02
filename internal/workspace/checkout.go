@@ -79,7 +79,7 @@ func Clone(ctx context.Context, remote, dir string) error {
 		return apperr.Wrap(apperr.Invalid, err, "cannot create parent directories")
 	}
 	cmd := cmdexec.CommandContext(ctx, "git", "clone", "--", remote, dir)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(os.Environ(), nonInteractive...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		if !existed {

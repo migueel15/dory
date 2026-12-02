@@ -62,3 +62,37 @@ func TestProvidersServesStaleAndDetectsOnce(t *testing.T) {
 		t.Fatalf("after refresh = %+v", got)
 	}
 }
+
+func TestProvidersKeepsDisabledUntilTurnedOn(t *testing.T) {
+	ctx := context.Background()
+	calls := &atomic.Int32{}
+	m := NewManager(nil, nil, "n", t.TempDir(), testNodeState(t), nil, slowDriver{calls: calls})
+	changed := make(chan struct{}, 1)
+	m.OnProvidersChange = func() { changed <- struct{}{} }
+	m.Providers(ctx)
+	if err := m.SetEnabled(ctx, "slow", false); err != nil {
+		t.Fatal(err)
+	}
+
+	// A new detection keeps what the last one found for a harness turned off.
+	m.mu.Lock()
+	wait := m.detectLocked()
+	m.mu.Unlock()
+	<-wait
+	if calls.Load() != 1 {
+		t.Fatalf("detections with the harness off = %d, want 1", calls.Load())
+	}
+
+	// Turning it on detects it again at once.
+	if err := m.SetEnabled(ctx, "slow", true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-changed:
+	case <-time.After(time.Second):
+		t.Fatal("no detection after turning the harness on")
+	}
+	if got := m.Providers(ctx); got[0].Version != "2" {
+		t.Fatalf("after turning on = %+v", got)
+	}
+}

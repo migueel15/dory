@@ -126,6 +126,9 @@ func run() error {
 }
 
 func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplog.Log) error {
+	// shutdown stops the core like a signal does (see shutdownControl).
+	ctx, shutdown := context.WithCancel(ctx)
+	defer shutdown()
 	state := nodestate.New(store.LocalDB())
 	if err := importNodeState(ctx, state, cfg.DataDir); err != nil {
 		return err
@@ -376,7 +379,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		return err
 	}
 	authed := auth.Middleware(store.Accounts(), cfg, agentToken)(mux)
-	server := &http.Server{Addr: cfg.Listen, Handler: compress.Middleware(meshControl(control, mux, authed)),
+	server := &http.Server{Addr: cfg.Listen, Handler: compress.Middleware(shutdownControl(control, shutdown, meshControl(control, mux, authed))),
 		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	net.API = mux
 	net.Web = compress.Middleware(authed)
@@ -458,6 +461,28 @@ func meshControl(token string, mux http.Handler, next http.Handler) http.Handler
 			return
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+// shutdownPath is where the CLI of this machine asks the core to stop.
+const shutdownPath = "/api/control/shutdown"
+
+// shutdownControl lets requests carrying the control token stop the core with
+// the same cleanup as a signal. Windows has no signal for that: without it,
+// dory stop and the desktop app could only kill the process, which leaves
+// harnesses, shells and browsers running.
+func shutdownControl(token string, shutdown func(), next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != shutdownPath {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Method != http.MethodPost || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+		shutdown()
 	})
 }
 
