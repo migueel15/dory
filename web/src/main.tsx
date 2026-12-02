@@ -140,15 +140,13 @@ function ThemeToggle() {
 
 const SettingsModal = lazy(() => import("./features/settings/settings-modal").then((m) => ({ default: m.SettingsModal })));
 
-function SettingsLink() {
-  const [open, setOpen] = useState(false);
-  return <>
-    <button type="button" aria-label="Ajustes" title="Ajustes" aria-haspopup="dialog" onClick={() => setOpen(true)}
+function SettingsLink({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button type="button" aria-label="Ajustes" title="Ajustes" aria-haspopup="dialog" onClick={onOpen}
       className="inline-flex min-h-11 items-center justify-center rounded-md px-3 py-1.5 hover:bg-slate-200 dark:hover:bg-raised sm:min-h-0">
       <Gear weight="duotone" className="size-5" aria-hidden="true" />
     </button>
-    {open && <Suspense fallback={null}><SettingsModal onClose={() => setOpen(false)} /></Suspense>}
-  </>;
+  );
 }
 
 function VersionBadge() {
@@ -178,6 +176,7 @@ function Layout() {
   const path = useLocation({ select: (l) => l.pathname });
   const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // Notifications mount once (sidebar on desktop, top bar on phones) so toasts never repeat.
   const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 640px)").matches);
   useEffect(() => {
@@ -290,7 +289,7 @@ function Layout() {
         <nav aria-label="Navegación principal" className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden pt-2 pb-4">{railLinks}</nav>
         <div className="shrink-0 pb-2"><ProjectSwitcher folded /></div>
         <SidebarFooter username={me.data.username} onLogout={() => logout.mutate()} update={<MeshUpdateButton />}
-          controls={[<NoticeInbox key="i" />, <SettingsLink key="settings" />, <UsageQuick key="u" />]} />
+          controls={[<NoticeInbox key="i" />, <SettingsLink key="settings" onOpen={() => setSettingsOpen(true)} />, <UsageQuick key="u" />]} />
       </aside>
       )}
       {/* On desktop the current view is a card framed by the sidebar background. */}
@@ -337,7 +336,7 @@ function Layout() {
                 <NoticeInbox />
                 <NoticesToggle />
                 <ThemeToggle />
-                <SettingsLink />
+                <SettingsLink onOpen={() => { setMenu(false); setSettingsOpen(true); }} />
               </div>
               <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 py-1 pl-3 pr-1 dark:border-border">
                 <span className="truncate text-sm text-slate-500 dark:text-muted">{me.data.username}</span>
@@ -357,6 +356,7 @@ function Layout() {
         <UsageQuick tab />
         <button type="button" aria-controls="mobile-navigation" aria-expanded={menu} onClick={() => setMenu(!menu)} className={`${tab} ${menu || moreActive ? "text-slate-900 dark:text-white" : ""}`}><DotsThreeCircle className="size-6" aria-hidden="true" />Más</button>
       </nav><CommandPalette /><TooltipHost /><NoticeAlerts />
+      {settingsOpen && <Suspense fallback={null}><SettingsModal onClose={() => setSettingsOpen(false)} /></Suspense>}
     </div>
   );
 }
