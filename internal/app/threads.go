@@ -42,6 +42,7 @@ type RepositoryStore interface {
 
 type ThreadStore interface {
 	RepositoryStore
+	ProjectSlug(context.Context, string) (string, error)
 	Thread(context.Context, string) (data.Thread, error)
 	ArchiveThread(context.Context, string) error
 }
@@ -67,7 +68,7 @@ type Workspace interface {
 	DefaultBranch(context.Context, string) string
 	BranchExists(context.Context, string, string) bool
 	SwitchBranch(context.Context, string, string) error
-	AddWorktree(context.Context, string, string, string, string) (bool, error)
+	AddWorktree(context.Context, string, string, string, string, bool) (bool, error)
 	RemoveWorktree(context.Context, string, bool) error
 	DeleteBranch(context.Context, string, string) error
 	Pull(context.Context, string, string) error
@@ -78,10 +79,10 @@ type NodeSettings interface {
 }
 
 type ThreadSettings struct {
-	DefaultModel, FallbackModel                  ModelChoice
-	DefaultWorkspace, WorktreeRoot, BranchNaming string
-	AutoPull, RemoveWorktreeOnArchive            bool
-	RemoveWorktreeOnMerge                        bool
+	DefaultModel, FallbackModel                              ModelChoice
+	DefaultWorkspace, WorktreeRoot, BranchMode, BranchNaming string
+	SyncBase, AutoPull, RemoveWorktreeOnArchive              bool
+	RemoveWorktreeOnMerge                                    bool
 }
 
 type ModelChoice struct{ Provider, Model, Effort string }

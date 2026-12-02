@@ -452,7 +452,6 @@ export type NodeDefaults = {
 
 export type NodeSettings = {
   "archive_threads_on_finish": boolean;
-  "remove_worktree_on_archive": boolean;
   "stop_services_on_shutdown": boolean;
   "agents_use_devices": boolean;
   "agents_use_browser": boolean;
@@ -921,7 +920,10 @@ export type Version = {
 
 export type WorktreeSettings = {
   "location": string;
+  "sync_base": boolean;
+  "branch_mode": string;
   "branch_naming": string;
+  "remove_on_archive": boolean;
   "remove_on_merge": boolean;
 };
 

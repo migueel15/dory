@@ -75,7 +75,7 @@ type testWorkspace struct {
 	forced, cleanupCancelled bool
 }
 
-func (w *testWorkspace) AddWorktree(_ context.Context, _, dir, _, _ string) (bool, error) {
+func (w *testWorkspace) AddWorktree(_ context.Context, _, dir, _, _ string, _ bool) (bool, error) {
 	w.added = dir
 	return w.createdBranch, w.addError
 }

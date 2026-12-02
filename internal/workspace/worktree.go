@@ -45,28 +45,37 @@ func RemoteBranchExists(ctx context.Context, repo, name string) bool {
 	return err == nil
 }
 
+// WorktreeOptions controls how AddWorktree prepares the base branch.
+type WorktreeOptions struct {
+	SyncBase bool
+}
+
 // AddWorktree creates a worktree of repo at dir on branch. A branch that does
 // not exist is created, from base when it is given.
-func AddWorktree(ctx context.Context, repo, dir, branch, base string) error {
-	_, err := addWorktree(ctx, repo, dir, branch, base)
+func AddWorktree(ctx context.Context, repo, dir, branch, base string, opts ...WorktreeOptions) error {
+	syncBase := true
+	if len(opts) > 0 {
+		syncBase = opts[0].SyncBase
+	}
+	_, err := addWorktree(ctx, repo, dir, branch, base, syncBase)
 	return err
 }
 
 // addWorktree reports whether git created the branch, so callers can undo it.
-func addWorktree(ctx context.Context, repo, dir, branch, base string) (bool, error) {
+func addWorktree(ctx context.Context, repo, dir, branch, base string, syncBase bool) (bool, error) {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return false, err
 	}
 	args := []string{"worktree", "add"}
 	created := !BranchExists(ctx, repo, branch)
-	if created {
+	if created && syncBase {
 		// Start from the latest remote state; a failed fetch (offline, no
 		// remote) keeps the local refs.
 		_ = FetchOrigin(ctx, repo)
 	}
 	if !created {
 		args = append(args, dir, branch)
-	} else if base == "" && RemoteBranchExists(ctx, repo, branch) {
+	} else if base == "" && syncBase && RemoteBranchExists(ctx, repo, branch) {
 		args = append(args, "--track", "-b", branch, dir, "origin/"+branch)
 	} else {
 		args = append(args, "-b", branch, dir)
@@ -74,7 +83,7 @@ func addWorktree(ctx context.Context, repo, dir, branch, base string) (bool, err
 			base, _ = CurrentBranch(ctx, repo)
 		}
 		if base != "" {
-			if RemoteBranchExists(ctx, repo, base) && (!BranchExists(ctx, repo, base) || behindOrigin(ctx, repo, base)) {
+			if syncBase && RemoteBranchExists(ctx, repo, base) && (!BranchExists(ctx, repo, base) || behindOrigin(ctx, repo, base)) {
 				base = "origin/" + base
 			}
 			args = append(args, base)

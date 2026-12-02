@@ -2,15 +2,14 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
-	"github.com/migueel15/dory/internal/workspace"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/workspace"
 )
 
 var ErrRepositoryNotCloned = apperr.New(apperr.RepositoryNotClone, "the repository is not cloned on this node")
@@ -94,20 +93,37 @@ func (s *Threads) prepareWorkspace(ctx context.Context, t *data.Thread, in Creat
 		return out, data.ErrInvalid.Msgf("worktree needs a repository path")
 	}
 	if t.Branch == "" {
-		if s.Namer != nil {
-			t.Branch = s.Namer.Name(ctx, defaults.BranchNaming, t.Title, in.Text)
-		}
-		if t.Branch == "" || s.Workspace.BranchExists(ctx, repo, t.Branch) {
-			t.Branch = "dory/" + strings.ToLower(rand.Text()[:8])
-		}
+		t.Branch = ResolveBranchName(ctx, s.Namer, defaults.BranchMode, defaults.BranchNaming, BranchContext{
+			Title: t.Title,
+			Text:  in.Text,
+		}, func(ctx context.Context, name string) bool {
+			return s.Workspace.BranchExists(ctx, repo, name)
+		})
 	}
-	root := defaults.WorktreeRoot
+	root := strings.TrimSpace(defaults.WorktreeRoot)
 	if root == "" {
 		root = filepath.Join(s.DataDir, "worktrees")
+	} else {
+		var err error
+		root, err = expandHome(root)
+		if err != nil {
+			return out, err
+		}
 	}
-	out.dir, out.branch = filepath.Join(root, t.ID), t.Branch
+	var slug string
+	if t.ProjectID != nil && *t.ProjectID != "" {
+		if ps, err := s.Store.ProjectSlug(ctx, *t.ProjectID); err == nil {
+			slug = strings.TrimSpace(ps)
+		}
+	}
+	if slug != "" {
+		out.dir = filepath.Join(root, slug, t.ID)
+	} else {
+		out.dir = filepath.Join(root, t.ID)
+	}
+	out.branch = t.Branch
 	var err error
-	out.createdBranch, err = s.Workspace.AddWorktree(ctx, repo, out.dir, t.Branch, out.base)
+	out.createdBranch, err = s.Workspace.AddWorktree(ctx, repo, out.dir, t.Branch, out.base, defaults.SyncBase)
 	out.added = err == nil
 	return out, err
 }
