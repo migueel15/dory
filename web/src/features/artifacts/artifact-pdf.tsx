@@ -683,7 +683,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
               )}
             </div>
             {currentPageText ? (
-              <div className="whitespace-pre-wrap leading-relaxed text-slate-800 dark:text-text-primary">
+              <div className="whitespace-pre-wrap leading-relaxed text-slate-800 dark:text-text">
                 <HighlightedText text={currentPageText} query={searchQuery} />
               </div>
             ) : (
@@ -707,7 +707,7 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
     <>
       {parts.map((part, i) =>
         part.toLowerCase() === q.toLowerCase() ? (
-          <mark key={i} className="rounded bg-amber-200 px-0.5 text-slate-900 dark:bg-amber-500/40 dark:text-text-primary">
+          <mark key={i} className="rounded bg-amber-200 px-0.5 text-slate-900 dark:bg-amber-500/40 dark:text-text">
             {part}
           </mark>
         ) : (
