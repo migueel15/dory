@@ -41,10 +41,11 @@ function Loaded({ a, lead, actions, bottom = "", top }: Props & { a: Artifact })
     <div className="flex h-full min-h-0 flex-col">
       <div className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border dark:text-muted ${top && hasWindowClose ? "sm:pr-28" : ""}`}>
         {lead}
-        <input key={a.title} defaultValue={a.title} disabled={archived} aria-label="Título del artefacto"
+        <input key={a.title} defaultValue={a.title} disabled={archived} aria-label="Título del artefacto" placeholder="Sin título"
+          onFocus={(e) => { if (e.currentTarget.value === "Sin título") e.currentTarget.select(); }}
           onBlur={(e) => { const title = e.target.value.trim(); if (title && title !== a.title) rename.mutate(title); else e.target.value = a.title; }}
           onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-          className="min-w-32 flex-1 truncate rounded bg-transparent px-1 py-0.5 text-sm font-semibold text-slate-900 outline-none focus:ring-1 focus:ring-slate-300 dark:text-text dark:focus:ring-border-strong" />
+          className="min-w-32 flex-1 truncate rounded bg-transparent px-1.5 py-0.5 text-sm font-semibold text-slate-900 outline-none transition-colors hover:bg-slate-100 focus:bg-slate-100 focus:ring-1 focus:ring-slate-300 dark:text-text dark:hover:bg-raised dark:focus:bg-raised dark:focus:ring-border-strong" />
         <span>{project?.name ?? (a.project_id ? "Proyecto" : "General")}</span>
         <span aria-live="polite">{syncLabel(doc.state)}</span>
         <FollowButton following={following} onChange={setFollow} />
