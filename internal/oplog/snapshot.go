@@ -58,15 +58,17 @@ type RowSnapshot struct {
 
 // SnapshotPage contains a page of rows at one applied horizon.
 type SnapshotPage struct {
-	Horizon Vector        `json:"horizon"`
-	Rows    []RowSnapshot `json:"rows"`
+	Horizon      Vector        `json:"horizon"`
+	Rows         []RowSnapshot `json:"rows"`
+	PurgeHorizon string        `json:"purge_horizon,omitempty"`
 }
 
 // SnapshotBatch carries a complete snapshot and the missing operations after it.
 type SnapshotBatch struct {
-	Horizon Vector        `json:"horizon"`
-	Rows    []RowSnapshot `json:"rows"`
-	Ops     []Op          `json:"ops"`
+	Horizon      Vector        `json:"horizon"`
+	Rows         []RowSnapshot `json:"rows"`
+	Ops          []Op          `json:"ops"`
+	PurgeHorizon string        `json:"purge_horizon,omitempty"`
 }
 
 // Covers reports whether v includes every sequence in other.
@@ -233,6 +235,9 @@ func (l *Log) SnapshotPage(ctx context.Context, page int) (SnapshotPage, error) 
 	}
 	defer tx.Rollback()
 	out.Horizon, err = readHorizon(ctx, tx)
+	if err == nil {
+		out.PurgeHorizon, err = readPurgeHorizon(ctx, tx)
+	}
 	if err != nil || page < 0 {
 		return out, err
 	}
@@ -300,6 +305,14 @@ func (l *Log) ApplySnapshot(ctx context.Context, batch SnapshotBatch) error {
 	}
 	touched := map[[2]string]bool{}
 	var latest hlc.Timestamp
+	if batch.PurgeHorizon != "" {
+		if err := dropMissing(ctx, tx, batch); err != nil {
+			return err
+		}
+		if err := savePurgeHorizon(ctx, tx, batch.PurgeHorizon); err != nil {
+			return err
+		}
+	}
 	for _, incoming := range batch.Rows {
 		if !batch.Horizon.Covers(incoming.Horizon) {
 			return fmt.Errorf("oplog: row snapshot exceeds batch horizon")
@@ -386,7 +399,7 @@ func (s *RowSnapshot) values(ctx context.Context, tx *sql.Tx, merge string) (map
 }
 
 func knownEntities() (string, error) {
-	var names []string
+	names := []string{redacted}
 	for _, entity := range schema.All() {
 		names = append(names, entity.Name)
 	}

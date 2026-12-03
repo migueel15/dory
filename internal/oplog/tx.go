@@ -14,6 +14,7 @@ type Tx struct {
 	ctx     context.Context
 	sql     *sql.Tx
 	changes []Op
+	purged  []Target
 	err     error
 }
 
@@ -35,6 +36,7 @@ func (l *Log) Tx(ctx context.Context, fn func(*Tx) error) error {
 	if err = sqlTx.Commit(); err != nil {
 		return err
 	}
+	l.notifyPurged(tx.purged)
 	if onChange := l.OnChange; onChange != nil {
 		for _, op := range tx.changes {
 			onChange(op.Entity, op.EntityID)
@@ -84,7 +86,14 @@ func (tx *Tx) write(entity, id string, fields map[string]any) (Op, error) {
 	if err != nil {
 		return Op{}, err
 	}
-	return op, materialize(tx.ctx, tx.sql, entity, id)
+	if err := materialize(tx.ctx, tx.sql, entity, id); err != nil || entity != purgeEntity {
+		return op, err
+	}
+	target, err := enforce(tx.ctx, tx.sql, id)
+	if err == nil && target != (Target{}) {
+		tx.purged = append(tx.purged, target)
+	}
+	return op, err
 }
 
 // Write records and applies a single local change.

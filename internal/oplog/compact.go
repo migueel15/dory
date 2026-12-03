@@ -28,11 +28,14 @@ func (l *Log) Compact(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	cutoff := time.Now().UTC().Add(-30 * 24 * time.Hour).Format(time.RFC3339Nano)
+	cutoff := time.Now().UTC().Add(-compactionWindow).Format(time.RFC3339Nano)
 	for {
 		n, err := l.compactBatch(ctx, known, cutoff)
-		if err != nil || n < BatchSize {
+		if err != nil {
 			return err
+		}
+		if n < BatchSize {
+			return l.collectPurges(ctx, cutoff)
 		}
 	}
 }
@@ -72,6 +75,10 @@ func (l *Log) compactBatch(ctx context.Context, known, cutoff string) (int, erro
 	}
 	snapshots := map[[2]string]*RowSnapshot{}
 	for _, op := range ops {
+		horizon[op.Node] = op.Seq
+		if op.Entity == redacted {
+			continue
+		}
 		key := [2]string{op.Entity, op.EntityID}
 		s := snapshots[key]
 		if s == nil {
@@ -90,7 +97,6 @@ func (l *Log) compactBatch(ctx context.Context, known, cutoff string) (int, erro
 			return 0, err
 		}
 		s.Horizon[op.Node] = op.Seq
-		horizon[op.Node] = op.Seq
 	}
 	for _, s := range snapshots {
 		if err := s.save(ctx, tx); err != nil {

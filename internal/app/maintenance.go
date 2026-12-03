@@ -1,0 +1,254 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"io/fs"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/oplog"
+	"github.com/migueel15/dory/internal/workspace"
+)
+
+// Maintenance reports and frees the space Dory takes on this node.
+type Maintenance struct {
+	Store   *data.Store
+	Log     *oplog.Log
+	Tasks   *Tasks
+	DataDir string
+}
+
+// MaintenanceReport is the state of one node.
+type MaintenanceReport struct {
+	DatabaseBytes int64        `json:"database_bytes"`
+	Log           oplog.Status `json:"log"`
+	// AttachmentsBytes includes the ones of archived threads.
+	AttachmentsBytes         int64          `json:"attachments_bytes"`
+	ArchivedAttachmentsBytes int64          `json:"archived_attachments_bytes"`
+	ModelsBytes              int64          `json:"models_bytes"`
+	Worktrees                []NodeWorktree `json:"worktrees"`
+	DiskFreeBytes            int64          `json:"disk_free_bytes"`
+	DiskTotalBytes           int64          `json:"disk_total_bytes"`
+}
+
+// NodeWorktree is a worktree on this node and whether it can be cleaned.
+type NodeWorktree struct {
+	Path   string `json:"path"`
+	Branch string `json:"branch"`
+	Bytes  int64  `json:"bytes"`
+	Merged bool   `json:"merged"`
+	Closed bool   `json:"closed"`
+	Dirty  bool   `json:"dirty"`
+	// Removable worktrees are clean, idle, and every active thread using them
+	// belongs to a merged or closed task.
+	Removable bool `json:"removable"`
+}
+
+// Report measures this node.
+func (m *Maintenance) Report(ctx context.Context) (MaintenanceReport, error) {
+	var out MaintenanceReport
+	var err error
+	for _, name := range []string{"dory.db", "dory.db-wal", "dory.db-shm"} {
+		if info, err := os.Stat(filepath.Join(m.DataDir, name)); err == nil {
+			out.DatabaseBytes += info.Size()
+		}
+	}
+	if out.Log, err = m.Log.Status(ctx); err != nil {
+		return out, err
+	}
+	out.AttachmentsBytes = dirSize(filepath.Join(m.DataDir, "attachments"))
+	archived, err := m.archivedAttachments(ctx)
+	if err != nil {
+		return out, err
+	}
+	for _, dir := range archived {
+		out.ArchivedAttachmentsBytes += dirSize(dir)
+	}
+	out.ModelsBytes = dirSize(filepath.Join(m.DataDir, "dictation-models"))
+	if out.Worktrees, err = m.worktrees(ctx, true); err != nil {
+		return out, err
+	}
+	out.DiskFreeBytes, out.DiskTotalBytes = diskSpace(m.DataDir)
+	return out, nil
+}
+
+// Compact checkpoints the log and gives the freed pages back to the system.
+func (m *Maintenance) Compact(ctx context.Context) error {
+	if err := m.Log.Compact(ctx); err != nil {
+		return err
+	}
+	return vacuum(ctx, m.Store.LocalDB())
+}
+
+func vacuum(ctx context.Context, db *sql.DB) error {
+	// VACUUM may renumber the rows the full text indexes point at.
+	for _, query := range []string{
+		`VACUUM`,
+		`INSERT INTO tasks_fts(tasks_fts) VALUES ('rebuild')`,
+		`INSERT INTO memories_fts(memories_fts) VALUES ('rebuild')`,
+		`PRAGMA wal_checkpoint(TRUNCATE)`,
+	} {
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *Maintenance) archivedAttachments(ctx context.Context) ([]string, error) {
+	threads, err := m.Store.Threads().ListAll(ctx, data.Filter{IncludeArchived: true})
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, t := range threads {
+		if t.ArchivedAt == nil || !safeName(t.ID) {
+			continue
+		}
+		dir := filepath.Join(m.DataDir, "attachments", t.ID)
+		if _, err := os.Stat(dir); err == nil {
+			out = append(out, dir)
+		}
+	}
+	return out, nil
+}
+
+// RemoveArchivedAttachments deletes the files of the archived threads.
+func (m *Maintenance) RemoveArchivedAttachments(ctx context.Context) error {
+	dirs, err := m.archivedAttachments(ctx)
+	if err != nil {
+		return err
+	}
+	for _, dir := range dirs {
+		if err := os.RemoveAll(dir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Purged drops the local files of a row deleted for good.
+func (m *Maintenance) Purged(t oplog.Target) {
+	// "tasks" is the folder that holds the attachments of every task.
+	if t.Entity != "task" || !safeName(t.ID) {
+		return
+	}
+	if err := os.RemoveAll(filepath.Join(m.DataDir, "attachments", "tasks", t.ID)); err != nil {
+		log.Printf("app: remove attachments of purged task %s: %v", t.ID, err)
+	}
+}
+
+func safeName(id string) bool { return id != "" && id != "tasks" && !strings.ContainsAny(id, `/\.`) }
+
+func (m *Maintenance) worktrees(ctx context.Context, measure bool) ([]NodeWorktree, error) {
+	list, err := m.Tasks.Threads.Runtime.Worktrees(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var tasks []data.Task
+	seen := map[string]bool{}
+	for _, w := range list {
+		for _, t := range w.Threads {
+			if t.TaskID == nil || seen[*t.TaskID] {
+				continue
+			}
+			seen[*t.TaskID] = true
+			if task, err := m.Store.Tasks().Get(ctx, *t.TaskID); err == nil {
+				tasks = append(tasks, task)
+			}
+		}
+	}
+	cards, err := m.Tasks.Cards(ctx, tasks)
+	if err != nil {
+		return nil, err
+	}
+	merged, closed := map[string]bool{}, map[string]bool{}
+	for _, c := range cards {
+		merged[c.ID] = c.PRState == "merged"
+		closed[c.ID] = c.Stage == "done" || c.Stage == "cancelled"
+	}
+	out := []NodeWorktree{}
+	for _, w := range list {
+		n := NodeWorktree{Path: w.Path}
+		finished, idle := true, true
+		for _, t := range w.Threads {
+			task := ""
+			if t.TaskID != nil {
+				task = *t.TaskID
+			}
+			n.Merged = n.Merged || merged[task]
+			n.Closed = n.Closed || closed[task]
+			if t.ArchivedAt == nil {
+				finished = finished && (merged[task] || closed[task])
+				idle = idle && !m.Tasks.Threads.Runtime.Running(t.ID)
+			}
+		}
+		n.Branch, _ = workspace.CurrentBranch(ctx, w.Path)
+		dirty, err := workspace.Dirty(ctx, w.Path)
+		// A worktree that cannot be read is treated as holding changes.
+		n.Dirty = dirty || err != nil
+		n.Removable = !n.Dirty && idle && finished && (n.Merged || n.Closed)
+		if measure {
+			n.Bytes = dirSize(w.Path)
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// CleanWorktrees removes every removable worktree of this node.
+func (m *Maintenance) CleanWorktrees(ctx context.Context) error {
+	list, err := m.worktrees(ctx, false)
+	if err != nil {
+		return err
+	}
+	for _, w := range list {
+		if !w.Removable {
+			continue
+		}
+		if err := workspace.RemoveWorktree(ctx, w.Path, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Start applies the trash retention and compacts every hour.
+func (m *Maintenance) Start(ctx context.Context) {
+	go func() {
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			if err := m.Store.ApplyRetention(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("app: trash retention: %v", err)
+			}
+			if err := m.Log.Compact(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("app: compact: %v", err)
+			}
+		}
+	}()
+}
+
+// dirSize adds up the files under dir, without following links.
+func dirSize(dir string) int64 {
+	var total int64
+	filepath.WalkDir(dir, func(_ string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.Type().IsRegular() {
+			if info, err := entry.Info(); err == nil {
+				total += info.Size()
+			}
+		}
+		return nil
+	})
+	return total
+}

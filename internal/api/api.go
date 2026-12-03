@@ -84,6 +84,8 @@ type Server struct {
 	Files *files.Service
 	// MeshPort is the mesh port, which the browser tunnel never reaches.
 	MeshPort int
+	// Maintenance frees space on this node; nil disables its routes and the trash.
+	Maintenance *app.Maintenance
 	// Skills installs the catalog on this node; nil disables conflict resolution.
 	Skills *skills.Reconciler
 }
@@ -120,6 +122,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	s.mountWorktrees(mux)
 	s.mountWorktreeState(mux)
 	s.mountSettings(mux)
+	s.mountMaintenance(mux)
 	s.mountExternal(mux)
 	s.mountUsageHistory(mux)
 	s.mountDictation(mux)

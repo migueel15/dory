@@ -48,6 +48,7 @@ type ThreadStore interface {
 }
 
 type ThreadRuntime interface {
+	Worktrees(context.Context) ([]runtime.ThreadWorktree, error)
 	ResolveSettings(context.Context, data.Thread, *runtime.ThreadSettings) error
 	Register(context.Context, data.Thread, string, string) (data.Thread, error)
 	RegisterExternal(context.Context, data.Thread, runtime.External) (data.Thread, error)

@@ -35,6 +35,9 @@ type Log struct {
 	clock *hlc.Clock
 	// OnChange is called after a write, local or received, commits.
 	OnChange func(entity, id string)
+	// OnPurge is called after a deletion mark has been applied, so the node
+	// can drop local data derived from the row.
+	OnPurge func(Target)
 }
 
 // Open resumes the clock of this node from its stored state.
@@ -47,7 +50,11 @@ func Open(ctx context.Context, db *sql.DB) (*Log, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Log{db: db, node: node, clock: hlc.New(node, ts)}, nil
+	l := &Log{db: db, node: node, clock: hlc.New(node, ts)}
+	if err := l.applyStoredPurges(ctx); err != nil {
+		return nil, fmt.Errorf("oplog: stored purges: %w", err)
+	}
+	return l, nil
 }
 
 // Node returns the identity of this node.
