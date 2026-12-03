@@ -797,7 +797,17 @@ function PdfQuickMessageBox({
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      if (formRef.current && !formRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [onClose]);
   const submit = () => {
     if (draft.trim() && !busy) void onSend(draft);
   };
@@ -805,6 +815,7 @@ function PdfQuickMessageBox({
 
   return (
     <form
+      ref={formRef}
       onSubmit={(e) => {
         e.preventDefault();
         if (dictation.active) {
