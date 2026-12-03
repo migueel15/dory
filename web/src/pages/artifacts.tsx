@@ -8,6 +8,7 @@ import { useCall,useProjects } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { Badge,Button,ErrorText,Input,Modal,Notice,PageHeader,Select,iconButton } from "../components/ui";
 import { ArtifactDoc } from "../features/artifacts/artifact-doc";
+import { ArtifactPdf } from "../features/artifacts/artifact-pdf";
 import { FloatingBox,FloatingComposer } from "../features/artifacts/floating-composer";
 import { showPanelTab } from "../features/thread/side-panel";
 import { autoMessage } from "../lib/auto-message";
@@ -187,21 +188,25 @@ export function ArtifactView() {
     showPanelTab(threadId, "artifacts", { artifact: id, full: true });
     void navigate({ to: "/threads/$threadId", params: { threadId } });
   };
+  const lead = <Link to="/artifacts" className={iconButton} aria-label="Artefactos" title="Artefactos"><ArrowLeft weight="regular" className="size-4" /></Link>;
+  const actions = <>
+    {!!threads.data?.length && (
+      <LinkedThreadsMenu
+        threads={threads.data}
+        onSelect={goTo}
+        onNew={a && !a.archived_at ? () => setPicked(NEW) : undefined}
+      />
+    )}
+    {a && !a.archived_at && <button type="button" className={iconButton} title="Enviar a la papelera" aria-label="Enviar a la papelera" onClick={() => archive.mutate()} disabled={archive.isPending}><Trash className="size-4" /></button>}
+    <ErrorText error={archive.error ?? threads.error} />
+  </>;
   return (
     <div className="keyboard-follow relative flex h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 flex-col sm:h-[calc(100dvh-3rem-2px)]">
-      <ArtifactDoc id={id} top bottom="pb-64"
-        lead={<Link to="/artifacts" className={iconButton} aria-label="Artefactos" title="Artefactos"><ArrowLeft weight="regular" className="size-4" /></Link>}
-        actions={<>
-          {!!threads.data?.length && (
-            <LinkedThreadsMenu
-              threads={threads.data}
-              onSelect={goTo}
-              onNew={a && !a.archived_at ? () => setPicked(NEW) : undefined}
-            />
-          )}
-          {a && !a.archived_at && <button type="button" className={iconButton} title="Enviar a la papelera" aria-label="Enviar a la papelera" onClick={() => archive.mutate()} disabled={archive.isPending}><Trash className="size-4" /></button>}
-          <ErrorText error={archive.error ?? threads.error} />
-        </>} />
+      {a?.kind === "pdf" ? (
+        <ArtifactPdf id={id} threadId={target && target !== NEW ? target : undefined} bottom="pb-64" lead={lead} actions={actions} />
+      ) : (
+        <ArtifactDoc id={id} top bottom="pb-64" lead={lead} actions={actions} />
+      )}
       {a && !a.archived_at && target && (target === NEW ? (
         <FloatingBox>
           <div className="rounded-xl bg-slate-50 px-3 pb-3 dark:bg-canvas">

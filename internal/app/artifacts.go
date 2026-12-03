@@ -207,6 +207,9 @@ func (s *Artifacts) Write(ctx context.Context, id, body string, base int64, auth
 }
 
 func (s *Artifacts) write(ctx context.Context, cur data.Artifact, body string, base int64, author string) (data.Artifact, error) {
+	if cur.Kind == "pdf" {
+		return cur, data.ErrInvalid.Msgf("pdf artifact text is read-only")
+	}
 	if base >= 0 && base != cur.Revision {
 		return cur, ErrArtifactConflict.Msgf("now at revision %d", cur.Revision).With("revision", cur.Revision)
 	}
