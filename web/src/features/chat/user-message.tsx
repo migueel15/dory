@@ -17,6 +17,7 @@ export const AUTO: Record<string, { label: string; hint: string; icon: typeof Cl
   "pr-conflicts": { label: "Conflictos", hint: "resolver los conflictos de la pull request", icon: GitMerge },
   "pr-review": { label: "Revisión", hint: "revisar la pull request", icon: GitPullRequest },
   "pr-question": { label: "Pregunta sobre el código", hint: "", icon: GitPullRequest },
+  artifact: { label: "Artefacto", hint: "", icon: FileText },
 };
 
 // AutoStart shows a message Dory wrote for the user: what it is for, a link

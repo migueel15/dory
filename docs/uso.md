@@ -49,6 +49,17 @@ En el detalle de una tarea puedes:
 
 Para implementar, las dependencias deben estar resueltas.
 
+## Artefactos
+
+Un artefacto es un documento de Dory, no un fichero del repositorio ni el plan de una tarea. Puede ser general o de un proyecto, se vincula a uno o varios hilos y se replica por la malla. El primer tipo es el documento Markdown, de hasta 1 MB. Todos los nodos deben estar actualizados para verlos.
+
+- En el panel lateral de un hilo, la pestaña **Artefactos** lista los vinculados; **Añadir** busca entre los del proyecto y los generales o crea un documento. La pestaña se abre sola cuando el agente crea o cambia uno.
+- El documento se guarda solo tras una pausa al escribir. Si el agente lo cambió a la vez, se fusionan las dos ediciones como en el plan.
+- **Pantalla completa** ocupa el panel y el chat, con la caja del hilo flotando abajo y, encima, el estado del agente y su última respuesta.
+- La sección **Artefactos** de la barra principal los lista todos, con búsqueda por título y contenido, filtros por proyecto y tipo, y la papelera para restaurar.
+- Al abrir uno desde esa sección, el mensaje va al hilo vinculado con actividad más reciente, o crea un hilo nuevo si no tiene ninguno. El selector **Enviar a** cambia el destino y **Hilos vinculados** abre uno. Desde un hilo, **Nuevo hilo con este artefacto** empieza con el contexto limpio.
+- Enviar a la papelera conserva los vínculos. Todavía no hay borrado definitivo.
+
 ## Hilos
 
 La bandeja reúne los hilos de todos los nodos, con filtros (activos, te necesitan, trabajando, archivados).

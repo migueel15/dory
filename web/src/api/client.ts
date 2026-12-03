@@ -2,6 +2,7 @@
 // Wire types come from types.gen.ts (generated from Go); only types of the web
 // itself live in the domain files.
 import type { Column, Provider } from "./types.gen";
+import { artifactsApi } from "./artifacts";
 import { authApi } from "./auth";
 import { githubApi } from "./github";
 import { memoriesApi } from "./memories";
@@ -16,7 +17,7 @@ import { threadsApi } from "./threads";
 import { usageApi } from "./usage";
 
 export type {
-  Attachment, Card, Column, Dependency, Entry, External, ExternalView, FileEdit, GithubClosed,
+  Artifact, ArtifactSummary, Attachment, Card, Column, Dependency, Entry, External, ExternalView, FileEdit, GithubClosed,
   GithubDetail, GithubDeviceCode, GithubDeviceState, GithubEvent, GithubIssue, GithubLink,
   GithubMilestone, GithubOverview, GithubPull, GithubRef, GithubSubIssue, GithubThread,
   GithubThreadComment, GithubUser, Hit, InputChord, InputSettings, Job, KeptWorktree, Memory,
@@ -44,7 +45,7 @@ export const usable = (p: Provider) => p.installed && p.enabled !== false;
 
 export const api = {
   ...meshApi, ...authApi, ...nodeApi, ...providersApi, ...skillsApi, ...usageApi, ...projectsApi,
-  ...tasksApi, ...plansApi, ...memoriesApi, ...threadsApi, ...githubApi,
+  ...tasksApi, ...plansApi, ...artifactsApi, ...memoriesApi, ...threadsApi, ...githubApi,
 };
 
 export const COLUMN_LABELS: Record<Column, string> = {
