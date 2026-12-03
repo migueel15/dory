@@ -701,14 +701,13 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
                 title={zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
                 aria-label={zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
                 aria-pressed={zoneMode}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition ${
+                className={`inline-flex size-7 items-center justify-center rounded-full transition ${
                   zoneMode
                     ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300"
                     : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
                 }`}
               >
-                <ChatCircle weight={zoneMode ? "fill" : "regular"} className="size-3.5" />
-                <span>Zona</span>
+                <ChatCircle weight={zoneMode ? "fill" : "regular"} className="size-4" />
               </button>
               <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
               <button
