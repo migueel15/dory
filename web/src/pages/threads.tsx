@@ -1,7 +1,7 @@
 import { ProjectIcon } from "../components/project-icon";
 import { Check,FunnelSimple,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
-import { useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type PointerEvent as ReactPointerEvent,type TouchEvent as ReactTouchEvent } from "react";
+import { useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type PointerEvent as ReactPointerEvent } from "react";
 import { repoName,type Project,type Thread } from "../api/client";
 import { useMesh,useNode,useProjects,useRepositories } from "../api/queries/hooks";
 import { useExternalSessions,useThreadList } from "../api/queries/threads";
@@ -13,6 +13,7 @@ import { KeptWorktrees } from "../features/settings/kept-worktrees";
 import { useThreadMenu } from "../features/thread/thread-menu";
 import { RefChip,useThreadRefs,type GhRef } from "../features/thread/thread-refs";
 import { storage,storageKeys } from "../lib/storage";
+import { useSwipeDrawer } from "../lib/swipe";
 import { events,useEmitter } from "../lib/store";
 import { clearNewThreadDraft,clearThreadDraft,useNewThreadDraft,useThreadDrafts,type NewThreadDraft } from "../lib/thread-drafts";
 import { ThreadsFold } from "../lib/threads-fold";
@@ -42,42 +43,9 @@ export function Threads() {
   // On mobile the thread list is a full-screen drawer closed by default,
   // opened via the top-left button or by swiping right (and closed by swiping left).
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [swipeProgress, setSwipeProgress] = useState<number | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const touchRef = useRef<{ x0: number; y0: number; t0: number; axis: "x" | "y" | null; startOpen: boolean; width: number } | null>(null);
+  // Swipes are ignored inside tables, code blocks and other sideways scrollers.
+  const { progress: swipeProgress, handlers: swipe } = useSwipeDrawer({ side: "left", open: mobileOpen, setOpen: setMobileOpen });
   useEffect(() => { setMobileOpen(false); }, [threadId]);
-  const onTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
-    if (window.innerWidth >= 640 || e.touches.length !== 1) return;
-    const touch = e.touches[0];
-    const width = containerRef.current?.clientWidth || window.innerWidth;
-    touchRef.current = { x0: touch.clientX, y0: touch.clientY, t0: Date.now(), axis: null, startOpen: mobileOpen, width };
-  };
-  const onTouchMove = (e: ReactTouchEvent<HTMLDivElement>) => {
-    const g = touchRef.current;
-    if (!g || e.touches.length !== 1) return;
-    const dx = e.touches[0].clientX - g.x0;
-    const dy = e.touches[0].clientY - g.y0;
-    if (!g.axis) {
-      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-      g.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-    }
-    if (g.axis !== "x") return;
-    if (!g.startOpen && dx <= 0) { setSwipeProgress(null); return; }
-    if (g.startOpen && dx >= 0) { setSwipeProgress(null); return; }
-    const next = g.startOpen ? 1 + dx / g.width : dx / g.width;
-    setSwipeProgress(Math.max(0, Math.min(1, next)));
-  };
-  const onTouchEnd = (e: ReactTouchEvent<HTMLDivElement>) => {
-    const g = touchRef.current;
-    touchRef.current = null;
-    if (!g || g.axis !== "x" || swipeProgress === null) { setSwipeProgress(null); return; }
-    const dx = (e.changedTouches[0]?.clientX ?? g.x0) - g.x0;
-    const dt = Math.max(1, Date.now() - g.t0);
-    const velocity = dx / dt;
-    const open = g.startOpen ? !(swipeProgress < 0.7 || velocity < -0.35) : (swipeProgress > 0.3 || velocity > 0.35);
-    setMobileOpen(open);
-    setSwipeProgress(null);
-  };
   const searchInput = useRef<HTMLInputElement>(null);
   useEmitter(events.focusThreadSearch, () => { foldList(false); setMobileOpen(true); requestAnimationFrame(() => searchInput.current?.focus()); });
   useEmitter(events.toggleThreadList, () => { foldList(!listFolded); setMobileOpen((v) => !v); });
@@ -148,7 +116,7 @@ export function Threads() {
   }, [threads.data, projects.data, repos.data, filter, query, project, drafts, threadId]);
   const mobileTranslate = swipeProgress !== null ? `${(swipeProgress - 1) * 100}%` : mobileOpen ? "0%" : "-100%";
   return (
-    <div ref={containerRef} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { touchRef.current = null; setSwipeProgress(null); }}
+    <div {...swipe}
       className="keyboard-follow relative flex h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 overflow-hidden sm:h-[calc(100dvh-3rem-2px)] sm:overflow-visible"
       style={{ "--list-w": `${listWidth}px`, "--mobile-x": mobileTranslate } as CSSProperties}>
       <div className="absolute left-0 top-0 z-40 bg-slate-50 pr-1 dark:bg-canvas sm:-left-4 sm:-top-2 sm:z-30 sm:pl-2">
