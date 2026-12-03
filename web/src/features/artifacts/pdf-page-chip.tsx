@@ -1,8 +1,8 @@
-import { CheckCircle, CircleNotch, FilePdf, WarningCircle, X } from "@phosphor-icons/react";
+import { CircleNotch, FilePdf, WarningCircle, X } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useArtifact } from "../../api/queries/artifacts";
 import { events, useEmitter, type PdfUploadStatus } from "../../lib/store";
-import { showPanelTab, useSidePanel } from "../thread/side-panel";
+import { useSidePanel } from "../thread/side-panel";
 import { formatVisibleRange } from "./pdf-utils";
 
 export type ActivePdfContext = {
@@ -58,6 +58,11 @@ export function PdfUploadBanner({ threadId }: { threadId: string }) {
   const [uploads, setUploads] = useState<PdfUploadStatus[]>([]);
   useEmitter(events.pdfUpload, (status) => {
     if (status.threadId !== threadId) return;
+    if (status.phase === "done") {
+      // Side panel opens automatically when ready; drop the progress bar.
+      setUploads((prev) => prev.filter((u) => u.id !== status.id));
+      return;
+    }
     setUploads((prev) => {
       const idx = prev.findIndex((u) => u.id === status.id);
       if (idx === -1) return [...prev, status];
@@ -70,7 +75,7 @@ export function PdfUploadBanner({ threadId }: { threadId: string }) {
   if (uploads.length === 0) return null;
 
   return (
-    <div className="mx-3 mb-2 space-y-1.5 sm:mx-6">
+    <div className="mb-2 space-y-1.5">
       {uploads.map((u) => (
         <div
           key={u.id}
@@ -78,35 +83,23 @@ export function PdfUploadBanner({ threadId }: { threadId: string }) {
         >
           {u.phase === "uploading" || u.phase === "extracting" ? (
             <CircleNotch className="size-4 shrink-0 animate-spin text-blue-500" />
-          ) : u.phase === "done" ? (
-            <CheckCircle className="size-4 shrink-0 text-emerald-500" />
           ) : (
             <WarningCircle className="size-4 shrink-0 text-red-500" />
           )}
           <FilePdf className="size-4 shrink-0 text-red-500" />
           <div className="min-w-0 flex-1">
-            <div className="truncate font-medium text-slate-800 dark:text-text-primary">{u.fileName}</div>
+            <div className="truncate font-medium text-slate-900 dark:text-text">{u.fileName}</div>
             <div className="text-[11px] text-slate-500 dark:text-muted">
               {u.phase === "uploading" && "Subiendo PDF…"}
               {u.phase === "extracting" && (u.pages ? `Extrayendo texto (${u.extractedPages ?? 0} / ${u.pages} págs.)…` : "Extrayendo texto…")}
-              {u.phase === "done" && `${u.pages ?? 0} páginas · texto extraído`}
               {u.phase === "error" && (u.error || "Error al procesar el PDF")}
             </div>
           </div>
-          {u.phase === "done" && u.artifactId && (
-            <button
-              type="button"
-              onClick={() => showPanelTab(threadId, "artifacts", { artifact: u.artifactId, full: false, page: 1 })}
-              className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
-            >
-              Abrir
-            </button>
-          )}
           <button
             type="button"
             onClick={() => setUploads((prev) => prev.filter((x) => x.id !== u.id))}
             aria-label="Cerrar"
-            className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-text-primary"
+            className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-white"
           >
             <X className="size-3.5" />
           </button>
