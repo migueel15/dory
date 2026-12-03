@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowBendUpLeft, Microphone, Plus, Quotes, X } from "@phosphor-icons/react";
+import { ArrowBendUpLeft, FileText, Microphone, Plus, Quotes, X } from "@phosphor-icons/react";
 import { useLocalDictation } from "../composer/local-dictation";
 import { useSpeechModel, useSpeechModels } from "../composer/speech-models";
 import { autosizeTextarea } from "../composer/composer-styles";
@@ -8,10 +8,11 @@ import { DictationMic, DictationPreview } from "../composer/dictation-ui";
 import { hasDictationPopupOutside, isTextInput, useDictationShortcut } from "../composer/dictation-shortcut";
 import { ErrorText } from "../../components/ui";
 
-// A quote is a piece of the chat or, with code, lines of a file in the diff or files panel.
+// A quote is a piece of the chat, lines of a file in the diff/files panel, or text from an artifact.
 export type CodeRef = { path: string; start: number; end: number };
-export type DraftQuote = { id: string; text: string; reply: string; code?: CodeRef };
-type Selection = { text: string; code?: CodeRef; returnFocus?: HTMLElement | null; getRect: () => DOMRect | null };
+export type ArtifactQuoteRef = { id: string; title: string };
+export type DraftQuote = { id: string; text: string; reply: string; code?: CodeRef; artifact?: ArtifactQuoteRef };
+type Selection = { text: string; code?: CodeRef; artifact?: ArtifactQuoteRef; returnFocus?: HTMLElement | null; getRect: () => DOMRect | null };
 
 const codeSources = new WeakMap<HTMLElement, () => CodeRef | undefined>();
 
@@ -36,11 +37,16 @@ function readSelection(): Selection | undefined {
   const cloned = range.cloneRange();
   const fileHost = element.closest<HTMLElement>("[data-file-path]");
   const code = fileHost ? codeSources.get(fileHost)?.() : undefined;
+  const artifactHost = element.closest<HTMLElement>("[data-artifact-id]");
+  const artifactId = artifactHost?.dataset.artifactId;
+  const artifact = artifactId
+    ? { id: artifactId, title: artifactHost.dataset.artifactTitle?.trim() || "Sin título" }
+    : undefined;
   const returnFocus = fileHost ? (fileHost.querySelector<HTMLElement>(".cm-content") ?? fileHost) : null;
-  return { text, code, returnFocus, getRect: () => cloned.getBoundingClientRect() };
+  return { text, code, artifact, returnFocus, getRect: () => cloned.getBoundingClientRect() };
 }
 
-export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: string, code?: CodeRef) => void }) {
+export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef) => void }) {
   const [selection, setSelection] = useState<Selection>();
   const [editing, setEditing] = useState<"manual" | "dictate">();
   const catalog = useSpeechModels();
@@ -56,9 +62,9 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
   };
   const append = (note: string) => {
     if (!selection) return;
-    const { text, code } = selection;
+    const { text, code, artifact } = selection;
     dismiss();
-    onQuote(text, note.trim(), code);
+    onQuote(text, note.trim(), code, artifact);
   };
 
   useEffect(() => {
@@ -151,7 +157,7 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
     <div ref={panel} data-quote-ui role={editing ? "dialog" : "group"} aria-label={editing ? "Responder a la cita" : "Acciones de la selección"}
       className={`fixed z-50 max-w-[calc(100vw-1rem)] rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border-strong dark:bg-surface ${editing ? "w-[min(26rem,calc(100vw-1rem))] p-3" : "flex gap-0.5 p-1"}`}>
       {editing ? (
-        <QuoteReply autoDictate={editing === "dictate"} text={selection.text} code={selection.code} onCancel={dismiss} onAdd={append} />
+        <QuoteReply autoDictate={editing === "dictate"} text={selection.text} code={selection.code} artifact={selection.artifact} onCancel={dismiss} onAdd={append} />
       ) : (
         <>
           <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => append("")} className={quoteAction}>
@@ -171,7 +177,7 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
 }
 
 
-function QuoteReply({ autoDictate, text, code, onCancel, onAdd }: { autoDictate: boolean; text: string; code?: CodeRef; onCancel: () => void; onAdd: (reply: string) => void }) {
+function QuoteReply({ autoDictate, text, code, artifact, onCancel, onAdd }: { autoDictate: boolean; text: string; code?: CodeRef; artifact?: ArtifactQuoteRef; onCancel: () => void; onAdd: (reply: string) => void }) {
   const [reply, setReply] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const dictation = useLocalDictation(reply, setReply, input);
@@ -203,6 +209,12 @@ function QuoteReply({ autoDictate, text, code, onCancel, onAdd }: { autoDictate:
           {code && (
             <div className="mb-1 truncate font-mono text-[11px] text-slate-500 dark:text-muted" title={code.path}>
               {code.path}:{code.start === code.end ? code.start : `${code.start}-${code.end}`}
+            </div>
+          )}
+          {!code && artifact && (
+            <div className="mb-1 flex items-center gap-1 truncate text-[11px] text-slate-500 dark:text-muted" title={artifact.title}>
+              <FileText weight="thin" aria-hidden="true" className="size-3.5 shrink-0" />
+              <span className="truncate">{artifact.title}</span>
             </div>
           )}
           <blockquote className="line-clamp-2 border-l-2 border-slate-300 pl-2 text-sm text-slate-600 dark:border-border-strong dark:text-muted">{text}</blockquote>

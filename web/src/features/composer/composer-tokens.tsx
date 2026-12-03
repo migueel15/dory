@@ -1,4 +1,6 @@
 import { GitPullRequest, Lightning, LinkSimple, Quotes, Terminal, type Icon } from "@phosphor-icons/react";
+import { codeRefText } from "../chat/code-ref";
+import type { DraftQuote } from "../chat/quote-selection";
 
 // Composer tokens: a /command, $skill, @file or #pull request picked from the
 // menu. In the draft they are plain characters (what the harness receives); the UI always
@@ -23,6 +25,17 @@ export const quoteLabel = (text: string, max = 32) => {
 };
 export const quoteBlock = (label: string, body: string) =>
   `\n\n> «${label}»\n${body.split("\n").map((l) => `> ${l}`).join("\n")}\n\n`;
+
+export function formatDraftQuote(quote: DraftQuote): string {
+  if (quote.code) return codeRefText({ ...quote.code, code: quote.text, comment: quote.reply });
+  const block = quoteBlock(quoteLabel(quote.text).replaceAll("»", "›"), quote.text).trim();
+  if (quote.artifact) {
+    const title = quote.artifact.title.trim() || "Sin título";
+    const head = `Sobre el artefacto «${title}» (id: ${quote.artifact.id}):`;
+    return quote.reply ? `${head}\n\n${block}\n\n**Respuesta a la cita**\n\n${quote.reply}` : `${head}\n\n${block}`;
+  }
+  return quote.reply ? `${block}\n\n**Respuesta a la cita**\n\n${quote.reply}` : block;
+}
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

@@ -5,7 +5,7 @@ import { useThreadView } from "../../api/queries/hooks";
 import { Md } from "../../components/markdown";
 import { ErrorText,uuid } from "../../components/ui";
 import { addDraftQuote,removeDraftQuotes,useDraftQuotes } from "../../lib/draft-quotes";
-import { QuoteSelection,type CodeRef } from "../chat/quote-selection";
+import { QuoteSelection,type ArtifactQuoteRef,type CodeRef } from "../chat/quote-selection";
 import { Composer } from "../composer/composer";
 
 // FloatingComposer is the box of a thread floating over a full screen
@@ -23,7 +23,7 @@ export function FloatingComposer({ threadId, onSent, above }: { threadId: string
     }
     quoteCount.current = quotes.length;
   }, [quotes.length]);
-  const quote = (text: string, reply: string, code?: CodeRef) => addDraftQuote(threadId, { id: uuid(), text, reply, code });
+  const quote = (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef) => addDraftQuote(threadId, { id: uuid(), text, reply, code, artifact });
   const [open, setOpen] = useState(false);
   const answer = [...(t?.messages ?? [])].reverse().find((m) => m.role === "assistant" && m.text.trim())?.text;
   const scroll = useRef<HTMLDivElement>(null);

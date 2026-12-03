@@ -23,7 +23,7 @@ import { TaskDetail } from "../board/task-detail";
 import { Messages } from "../chat/chat";
 import { ToEnd,useFollow } from "../chat/follow";
 import { ModelChangeDivider } from "../chat/model-change";
-import { QuoteSelection, type CodeRef } from "../chat/quote-selection";
+import { QuoteSelection, type ArtifactQuoteRef, type CodeRef } from "../chat/quote-selection";
 import { changeTurns } from "../chat/steps";
 import { ParentLink } from "../chat/subagents";
 import { setTurnFilter,useTurnFilter } from "../chat/turn-changes";
@@ -278,7 +278,7 @@ function ThreadConversation({ threadId }: { threadId: string }) {
     }
     quoteCount.current = quotes.length;
   }, [quotes.length]);
-  const quote = (text: string, reply: string, code?: CodeRef) => addDraftQuote(threadId, { id: uuid(), text, reply, code });
+  const quote = (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef) => addDraftQuote(threadId, { id: uuid(), text, reply, code, artifact });
   const removeQuotes = (ids: string[]) => removeDraftQuotes(threadId, ids);
   // Entering the chat with the pointer takes the keyboard to its box, so
   // dictation and Enter work without a click after the side panels.

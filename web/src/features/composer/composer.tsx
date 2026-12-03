@@ -1,4 +1,4 @@
-import { ArrowUp,ClipboardText,Code,ListBullets,Quotes,Stop,X } from "@phosphor-icons/react";
+import { ArrowUp,ClipboardText,Code,FileText,ListBullets,Quotes,Stop,X } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api,usable,type ThreadView } from "../../api/client";
@@ -16,12 +16,11 @@ import { autoMessage } from "../../lib/auto-message";
 import { addDraftQuote } from "../../lib/draft-quotes";
 import { events,useEmitter } from "../../lib/store";
 import { clearThreadDraft,getThreadDraft,onThreadDraftCleared,saveThreadDraft } from "../../lib/thread-drafts";
-import { codeRefText } from "../chat/code-ref";
 import { QuestionPanel,askAnswerText,openAsk,useQuestionFlow } from "../chat/question-card";
 import type { DraftQuote } from "../chat/quote-selection";
 import { SecretPanel } from "../chat/secret-card";
 import { useComposerFiles } from "./composer-files";
-import { paintTokens,quoteBlock,quoteLabel,tokenRanges,type Token,type Tokens } from "./composer-tokens";
+import { formatDraftQuote,paintTokens,quoteLabel,tokenRanges,type Token,type Tokens } from "./composer-tokens";
 import { formatChord } from "./dictation-shortcut";
 import { DictationMic,DictationPreview } from "./dictation-ui";
 import { ProviderIcon } from "./launch-picker";
@@ -154,11 +153,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
       return token.kind === "path" ? `${value.slice(0, range.start)}@${token.value}${value.slice(range.end)}` : value;
     }, draft).trim();
     return [
-      ...quotes.map((quote) => {
-        if (quote.code) return codeRefText({ ...quote.code, code: quote.text, comment: quote.reply });
-        const block = quoteBlock(quoteLabel(quote.text).replaceAll("»", "›"), quote.text).trim();
-        return quote.reply ? `${block}\n\n**Respuesta a la cita**\n\n${quote.reply}` : block;
-      }),
+      ...quotes.map(formatDraftQuote),
       outgoingText,
     ].filter(Boolean).join("\n\n");
   };
@@ -316,6 +311,37 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
     ...attach.formProps,
   };
   const errors = Boolean(send.error || planning.error || settings.error || stop.error || dictation.error) && <div className="px-4 pb-2"><ErrorText error={send.error ?? planning.error ?? settings.error ?? stop.error ?? dictation.error} /></div>;
+  const quoteTray = quotes.length > 0 && (
+    <ul ref={quoteList} aria-label="Citas del mensaje" className="mx-2 mt-2 max-h-44 space-y-1.5 overflow-y-auto overscroll-contain px-1 py-1">
+      {quotes.map((quote) => (
+        <li key={quote.id} title={quote.code ? undefined : quote.reply ? `${quote.text}\n\n${quote.reply}` : quote.text}
+          className="flex min-w-0 items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5 text-sm dark:bg-raised">
+          <div
+            onPointerEnter={quote.code ? (e) => codeTip.show(e.currentTarget, quote) : undefined}
+            onPointerLeave={quote.code ? codeTip.hide : undefined}
+            className="flex min-w-0 flex-1 items-center gap-2">
+            {quote.code ? <>
+              <Code weight="thin" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+              <span className="min-w-0 flex-1 truncate font-mono text-xs">{quote.code.path.split("/").pop()}<span className="text-slate-500 dark:text-muted">:{quote.code.start === quote.code.end ? quote.code.start : `${quote.code.start}-${quote.code.end}`}</span>{quote.reply && <span className="ml-2 font-sans text-sm">{quote.reply}</span>}</span>
+            </> : quote.artifact ? <>
+              <FileText weight="thin" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+              <span className="max-w-[40%] shrink-0 truncate text-xs font-medium text-slate-600 dark:text-text-secondary" title={quote.artifact.title}>{quote.artifact.title}</span>
+              <span className="min-w-0 flex-1 truncate text-slate-500 dark:text-muted">{quote.text}</span>
+              {quote.reply && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Con respuesta</span>}
+            </> : <>
+              <Quotes weight="thin" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+              <span className="min-w-0 flex-1 truncate">{quote.text}</span>
+              {quote.reply && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Con respuesta</span>}
+            </>}
+          </div>
+          <button type="button" onPointerEnter={quote.code ? codeTip.close : undefined} onClick={() => { codeTip.close(); onRemoveQuotes([quote.id]); }} aria-label={quote.code ? `Quitar referencia ${quote.code.path}` : quote.artifact ? `Quitar cita de ${quote.artifact.title}` : `Quitar cita ${quoteLabel(quote.text)}`}
+            className="grid size-6 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
+            <X weight="regular" className="size-4" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <div className="relative mx-auto w-full max-w-[55.2rem] px-3 pb-4 pt-2 sm:px-6">
       {mobile ? (
@@ -325,32 +351,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
           : asking && <QuestionPanel flow={flow} busy={reply.isPending} error={reply.error} />}
         {!dictation.active && suggest.menu}
         {codeTip.card}
-        {quotes.length > 0 && (
-          <ul ref={quoteList} aria-label="Citas del mensaje" className="mx-2 mt-2 max-h-44 space-y-1.5 overflow-y-auto overscroll-contain px-1 py-1">
-            {quotes.map((quote) => (
-              <li key={quote.id} title={quote.code ? undefined : quote.reply ? `${quote.text}\n\n${quote.reply}` : quote.text}
-                className="flex min-w-0 items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5 text-sm dark:bg-raised">
-                <div
-                  onPointerEnter={quote.code ? (e) => codeTip.show(e.currentTarget, quote) : undefined}
-                  onPointerLeave={quote.code ? codeTip.hide : undefined}
-                  className="flex min-w-0 flex-1 items-center gap-2">
-                  {quote.code ? <>
-                    <Code weight="thin" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
-                    <span className="min-w-0 flex-1 truncate font-mono text-xs">{quote.code.path.split("/").pop()}<span className="text-slate-500 dark:text-muted">:{quote.code.start === quote.code.end ? quote.code.start : `${quote.code.start}-${quote.code.end}`}</span>{quote.reply && <span className="ml-2 font-sans text-sm">{quote.reply}</span>}</span>
-                  </> : <>
-                    <Quotes weight="thin" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
-                    <span className="min-w-0 flex-1 truncate">{quote.text}</span>
-                    {quote.reply && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Con respuesta</span>}
-                  </>}
-                </div>
-                <button type="button" onPointerEnter={quote.code ? codeTip.close : undefined} onClick={() => { codeTip.close(); onRemoveQuotes([quote.id]); }} aria-label={quote.code ? `Quitar referencia ${quote.code.path}` : `Quitar cita ${quoteLabel(quote.text)}`}
-                  className="grid size-6 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
-                  <X weight="regular" className="size-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        {quoteTray}
         {attach.tray}
         </>} field={<>
 
@@ -424,32 +425,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
           : asking && <QuestionPanel flow={flow} busy={reply.isPending} error={reply.error} />}
         {!dictation.active && suggest.menu}
         {codeTip.card}
-        {quotes.length > 0 && (
-          <ul ref={quoteList} aria-label="Citas del mensaje" className="mx-2 mt-2 max-h-44 space-y-1.5 overflow-y-auto overscroll-contain px-1 py-1">
-            {quotes.map((quote) => (
-              <li key={quote.id} title={quote.code ? undefined : quote.reply ? `${quote.text}\n\n${quote.reply}` : quote.text}
-                className="flex min-w-0 items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5 text-sm dark:bg-raised">
-                <div
-                  onPointerEnter={quote.code ? (e) => codeTip.show(e.currentTarget, quote) : undefined}
-                  onPointerLeave={quote.code ? codeTip.hide : undefined}
-                  className="flex min-w-0 flex-1 items-center gap-2">
-                  {quote.code ? <>
-                    <Code weight="thin" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
-                    <span className="min-w-0 flex-1 truncate font-mono text-xs">{quote.code.path.split("/").pop()}<span className="text-slate-500 dark:text-muted">:{quote.code.start === quote.code.end ? quote.code.start : `${quote.code.start}-${quote.code.end}`}</span>{quote.reply && <span className="ml-2 font-sans text-sm">{quote.reply}</span>}</span>
-                  </> : <>
-                    <Quotes weight="thin" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
-                    <span className="min-w-0 flex-1 truncate">{quote.text}</span>
-                    {quote.reply && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Con respuesta</span>}
-                  </>}
-                </div>
-                <button type="button" onPointerEnter={quote.code ? codeTip.close : undefined} onClick={() => { codeTip.close(); onRemoveQuotes([quote.id]); }} aria-label={quote.code ? `Quitar referencia ${quote.code.path}` : `Quitar cita ${quoteLabel(quote.text)}`}
-                  className="grid size-6 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
-                  <X weight="regular" className="size-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        {quoteTray}
         {attach.tray}
         <div className="relative">
 

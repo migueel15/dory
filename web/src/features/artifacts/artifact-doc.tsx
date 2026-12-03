@@ -93,7 +93,7 @@ function Loaded({ a, lead, actions, bottom = "", top }: Props & { a: Artifact })
         <DocSearchBar search={search} />
         <div className="relative mx-auto w-full max-w-[55.2rem]">
           {doc.empty && <p className="pointer-events-none absolute left-5 top-4 text-sm text-slate-400 dark:text-muted">Documento vacío. Escribe o pide al agente que lo escriba.</p>}
-          <EditorContent editor={doc.editor} data-doc-editor data-panel-focus className={`${prose} plan-editor px-5 py-4`} />
+          <EditorContent editor={doc.editor} data-doc-editor data-artifact-id={a.id} data-artifact-title={a.title} data-panel-focus className={`${prose} plan-editor px-5 py-4`} />
         </div>
         <div className="px-5 pb-3"><ErrorText error={doc.error ?? rename.error ?? restore.error} /></div>
       </div>
