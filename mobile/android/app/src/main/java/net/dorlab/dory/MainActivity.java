@@ -48,15 +48,76 @@ public class MainActivity extends BridgeActivity {
     private final ActivityResultLauncher<String> notificationPermission = registerForActivityResult(
         new ActivityResultContracts.RequestPermission(), granted -> { });
 
-    /**
-     * Lets the interface of a paired node show a system notification while it is
-     * open but without focus. Android's WebView has no Notification API or Web Push.
-     */
-    private class NoticeBridge {
+    private DeviceDictation dictation;
+    private String pendingDictation;
+    private final ActivityResultLauncher<String> dictationPermission = registerForActivityResult(
+        new ActivityResultContracts.RequestPermission(), this::finishDictationPermission);
+
+    /** What the interface of a paired node may ask of the phone. */
+    private class PageBridge {
+        /**
+         * Shows a system notification while the interface is open but without
+         * focus. Android's WebView has no Notification API or Web Push.
+         */
         @JavascriptInterface
         public void notify(String title, String body, String tag) {
             runOnUiThread(() -> showNotice(title, body, tag));
         }
+
+        // Dictation on the phone (ADR-049): events come back through window.__doryDictation.
+        @JavascriptInterface
+        public void dictationCheck() {
+            runOnUiThread(() -> { if (pairedPage()) dictation.check(); });
+        }
+
+        @JavascriptInterface
+        public void dictationStart(String id) {
+            runOnUiThread(() -> startDictation(id));
+        }
+
+        @JavascriptInterface
+        public void dictationStop(String id) {
+            runOnUiThread(() -> { if (pairedPage()) dictation.stop(id); });
+        }
+
+        @JavascriptInterface
+        public void dictationCancel(String id) {
+            runOnUiThread(() -> { if (pairedPage()) dictation.cancel(id); });
+        }
+    }
+
+    private boolean pairedPage() {
+        String url = bridge.getWebView().getUrl();
+        return url != null && trustedOrigin(Uri.parse(url));
+    }
+
+    private void startDictation(String id) {
+        if (id == null || !pairedPage()) return;
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            dictation.start(id);
+            return;
+        }
+        pendingDictation = id;
+        dictationPermission.launch(Manifest.permission.RECORD_AUDIO);
+    }
+
+    private void finishDictationPermission(boolean granted) {
+        String id = pendingDictation;
+        pendingDictation = null;
+        if (id == null || !pairedPage()) return;
+        if (granted) { dictation.start(id); return; }
+        try {
+            sendDictation(new org.json.JSONObject().put("id", id).put("type", "error").put("code", "permission")
+                .put("message", "Dory necesita permiso de micrófono para dictar."));
+        } catch (org.json.JSONException ignored) {
+            // put with a non-null string key cannot fail.
+        }
+    }
+
+    private void sendDictation(org.json.JSONObject event) {
+        runOnUiThread(() -> {
+            if (pairedPage()) bridge.getWebView().evaluateJavascript("window.__doryDictation&&__doryDictation(" + event + ")", null);
+        });
     }
 
     private void showNotice(String title, String body, String tag) {
@@ -88,6 +149,19 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         visible = false;
         super.onPause();
+    }
+
+    // Android silences the microphone of an app in the background.
+    @Override
+    public void onStop() {
+        dictation.cancel(null);
+        super.onStop();
+    }
+
+    @Override
+    public void onDestroy() {
+        dictation.close();
+        super.onDestroy();
     }
 
     @Override
@@ -142,7 +216,8 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         bridge.getWebView().setBackgroundColor(night ? Color.parseColor("#0f0f11") : Color.parseColor("#f8fafc"));
-        bridge.getWebView().addJavascriptInterface(new NoticeBridge(), "DoryAndroid");
+        dictation = new DeviceDictation(this::sendDictation);
+        bridge.getWebView().addJavascriptInterface(new PageBridge(), "DoryAndroid");
         followKeyboard();
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
