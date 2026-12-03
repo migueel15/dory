@@ -14,6 +14,7 @@ import { Button,ErrorText,uuid } from "../../components/ui";
 import { setDiffBase,useDiffBase } from "../../lib/diff-base";
 import { addDraftQuote,removeDraftQuotes,useDraftQuotes } from "../../lib/draft-quotes";
 import { storage,storageKeys } from "../../lib/storage";
+import { useSwipeDrawer } from "../../lib/swipe";
 import { events } from "../../lib/store";
 import { useThreadsFold } from "../../lib/threads-fold";
 import { hasWindowClose } from "../../lib/window-close";
@@ -50,6 +51,8 @@ export function ThreadView() {
   const { threadId } = useParams({ strict: false }) as { threadId: string };
   const panel = useSidePanel(threadId);
   useCommand("thread-panel", panel.toggle);
+  // On phones the panel covers the thread: swiping left opens it and right closes it.
+  const { progress: swipeProgress, handlers: swipe } = useSwipeDrawer({ side: "right", open: panel.open, setOpen: panel.setOpen });
   const thread = useThread(threadId).data;
   const local = thread?.local;
   const taskId = thread?.task_id ?? null;
@@ -111,14 +114,14 @@ export function ThreadView() {
   const deviceView = (k: string, floating = false) => <DevicePanel key={k} node={thread?.node_id ?? "local"} serial={panel.meta[k]?.serial ?? null} floating={floating} onFloat={(v) => panel.setMeta(k, { floating: v })}
     onSerial={(serial, name) => panel.setMeta(k, serial ? { serial, ...(panel.meta[k]?.name ? {} : { name }) } : { serial: undefined })} />;
   return (
-    <div className="keyboard-follow relative flex h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
+    <div {...swipe} className="keyboard-follow relative flex max-lg:overflow-x-clip h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
       {/* The panel toggle is pinned to the page corner, so opening the panel never moves it. */}
-      <div className={`absolute right-1 top-0 z-30 sm:-top-2 ${hasWindowClose ? "sm:right-14" : "sm:-right-1"}`}><SidePanelToggle panel={panel} /></div>
+      <div className={`absolute right-1 top-0 z-30 sm:-top-2 max-sm:group-has-[[data-drawer-open]]/threads:hidden ${hasWindowClose ? "sm:right-14" : "sm:-right-1"}`}><SidePanelToggle panel={panel} /></div>
       <div onPointerEnter={toComposer} className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Header threadId={threadId} panel={panel} />
         <ThreadChat threadId={threadId} />
       </div>
-      <SidePanel panel={panel} threadId={threadId} onRename={renameTab} onCloseTab={closeTab} available={[...(local ? ["diff" as const] : []), ...(taskId ? ["plan" as const] : []), "files" as const, "device" as const, "terminal" as const, ...(window.doryDesktop?.browser ? ["browser" as const] : [])]}
+      <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} available={[...(local ? ["diff" as const] : []), ...(taskId ? ["plan" as const] : []), "files" as const, "device" as const, "terminal" as const, ...(window.doryDesktop?.browser ? ["browser" as const] : [])]}
         render={(k) => (k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? <BrowserPanel threadId={threadId} remote={local === false} /> : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
           : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc taskId={taskId} /></Suspense>)} />

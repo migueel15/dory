@@ -59,6 +59,7 @@ export function useSidePanel(threadId: string) {
   return {
     ...s,
     toggle: () => update((s) => ({ ...s, open: !s.open })),
+    setOpen: (open: boolean) => update((s) => (s.open === open ? s : { ...s, open })),
     // show opens the panel on a tab, adding it when the thread has none of that kind;
     // kinds that allow several always get a new tab.
     show: (kind: TabKind, meta?: TabMeta) => {
@@ -90,11 +91,15 @@ export function SidePanelToggle({ panel }: { panel: SidePanelState }) {
 
 // SidePanel draws the tabs and the active one; with no tabs it offers what
 // can be created.
-export function SidePanel({ panel, threadId, render, available, onRename, onCloseTab }: { panel: SidePanelState; threadId: string; render: (tab: string) => ReactNode; available: TabKind[]; onRename?: (tab: string, name: string) => boolean; onCloseTab?: (tab: string) => void }) {
+// Below lg it covers the thread instead; progress, while a swipe moves it, is
+// how far it is open (0 to 1).
+export function SidePanel({ panel, threadId, render, available, onRename, onCloseTab, progress = null }: { panel: SidePanelState; threadId: string; render: (tab: string) => ReactNode; available: TabKind[]; onRename?: (tab: string, name: string) => boolean; onCloseTab?: (tab: string) => void; progress?: number | null }) {
   const aside = useRef<HTMLElement>(null);
   // The content mounts on first open and then stays, so closing slides it out.
   const [opened, setOpened] = useState(panel.open);
-  useEffect(() => { if (panel.open) setOpened(true); }, [panel.open]);
+  useEffect(() => { if (panel.open || progress !== null) setOpened(true); }, [panel.open, progress]);
+  const shown = panel.open || progress !== null;
+  const mobileX = progress !== null ? `${(1 - progress) * 100}%` : panel.open ? "0%" : "100%";
   const [width, setWidth] = useState(() => { try { return Number(storage.get(storageKeys.panelWidth)) || 560; } catch { return 560; } });
   const resize = (w: number) => { setWidth(w); try { storage.set(storageKeys.panelWidth, String(w)); } catch { /* per-viewer only */ } };
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -121,11 +126,11 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
     // As on main: always mounted, its width slides between 0 and a fixed
     // pixel width while the content stays pinned right at full width, so it
     // enters from the right edge and the chat slides aside.
-    <aside ref={aside} aria-label="Panel lateral" aria-hidden={!panel.open} inert={!panel.open}
-      className={`hidden min-h-0 overflow-hidden lg:-mt-2 lg:flex lg:shrink-0 lg:transition-[width] lg:duration-[260ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${panel.open ? "lg:w-[var(--panel-w)]" : "lg:w-0"}`}
-      style={{ "--panel-w": `${width}px` } as CSSProperties}>
-      <div className="ml-auto flex min-h-0 w-[var(--panel-w)] shrink-0 [contain:layout_paint]">
-      <ResizeHandle panel={aside} width={width} onResize={resize} />
+    <aside ref={aside} aria-label="Panel lateral" aria-hidden={!shown} inert={!shown} data-side-panel-open={shown ? "" : undefined}
+      className={`flex min-h-0 overflow-hidden max-lg:absolute max-lg:inset-0 max-lg:z-[25] max-lg:bg-slate-50 max-lg:dark:bg-canvas max-lg:translate-x-[var(--mobile-x)] ${progress !== null ? "max-lg:!transition-none" : "max-lg:transition-transform max-lg:duration-[260ms] max-lg:ease-[cubic-bezier(0.22,1,0.36,1)]"} lg:-mt-2 lg:shrink-0 lg:transition-[width] lg:duration-[260ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${panel.open ? "lg:w-[var(--panel-w)]" : "lg:w-0"}`}
+      style={{ "--panel-w": `${width}px`, "--mobile-x": mobileX } as CSSProperties}>
+      <div className="ml-auto flex min-h-0 w-full shrink-0 [contain:layout_paint] lg:w-[var(--panel-w)]">
+      <div className="hidden lg:contents"><ResizeHandle panel={aside} width={width} onResize={resize} /></div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-slate-200 dark:border-border">
       <div role="tablist" className={`flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 dark:border-border ${hasWindowClose ? "pr-28" : "pr-10"}`}>
         {panel.tabs.map((k) => (
