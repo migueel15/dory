@@ -84,9 +84,11 @@ function overlayCoversBrowser(box: { x: number; y: number; width: number; height
 export function BrowserPanel({ threadId, remote }: { threadId: string; remote: boolean }) {
   const qc = useQueryClient();
   const [state, setState] = useState<BrowserState>({ tabs: [], user_control: false });
-  const [preview, setPreview] = useState<{ tab: string; src: string } | null>(null);
+  const [preview, setPreview] = useState<{ tab: string; src: string; w: number; h: number } | null>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
   const [zoneComment, setZoneComment] = useState(false);
+  const zoneCommentRef = useRef(false);
+  zoneCommentRef.current = zoneComment;
   const [agentAt, setAgentAt] = useState<{ tab: string; at: number } | null>(null);
   const [error, setError] = useState("");
   const [attached, setAttached] = useState<string | null>(null);
@@ -221,7 +223,7 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
         const x = Math.max(r.left, clip.left), y = Math.max(r.top, clip.top);
         const box = { x, y, width: Math.max(0, Math.min(r.right, clip.right) - x), height: Math.max(0, Math.min(r.bottom, clip.bottom) - y) };
         const panelVisible = !el.closest("[aria-hidden=true]") && box.width > 1 && box.height > 1 && document.visibilityState === "visible";
-        const covered = panelVisible && overlayCoversBrowser(box);
+        const covered = panelVisible && (zoneCommentRef.current || overlayCoversBrowser(box));
         if (covered && capture === "idle") {
           capture = "pending";
           void b.cdp(attached, "Page.captureScreenshot", { format: "jpeg", quality: 85 })
@@ -229,7 +231,7 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
               const image = new Image();
               image.src = `data:image/jpeg;base64,${(result as { data: string }).data}`;
               await image.decode();
-              if (!disposed) setPreview({ tab: attached, src: image.src });
+              if (!disposed) setPreview({ tab: attached, src: image.src, w: image.naturalWidth, h: image.naturalHeight });
             })
             .catch(() => {})
             .finally(() => { capture = "ready"; });
@@ -282,15 +284,18 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
   const agentOn = (tab: string) => agentAt?.tab === tab && Math.max(now, Date.now()) - agentAt.at < 4000;
 
   const activeFrame = active && frame?.tab === active.id ? frame : null;
-  const canZoneComment = !!active && !!activeFrame && attached !== active.id;
+  const activePreview = active && preview?.tab === active.id ? preview : null;
+  const isAttached = !!active && attached === active.id;
+  const canZoneComment = !!active && (!!activeFrame || isAttached);
+  const zoneSource = isAttached ? activePreview : activeFrame;
 
   useEffect(() => {
     if (!canZoneComment) setZoneComment(false);
   }, [canZoneComment, active?.id]);
 
   const captureZone = async (rect: NormalizedRect) => {
-    if (!active || !activeFrame) throw new Error("No hay ninguna imagen disponible para capturar.");
-    const { crop, context } = await captureImageZone(activeFrame.src, rect);
+    if (!active || !zoneSource) throw new Error("No hay ninguna imagen disponible para capturar.");
+    const { crop, context } = await captureImageZone(zoneSource.src, rect);
     return {
       crop,
       context,
@@ -347,8 +352,25 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
               {connected && <button type="button" onClick={newTab} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 hover:bg-slate-50 dark:border-border dark:hover:bg-raised"><Plus weight="regular" className="size-3.5" />Nueva pestaña</button>}
             </div>
           </div>
-        ) : attached === active.id ? (
-          preview?.tab === active.id && <img src={preview.src} alt="" className="pointer-events-none absolute inset-0 h-full w-full" draggable={false} />
+        ) : isAttached ? (
+          <>
+            {activePreview && (
+              <img
+                src={activePreview.src}
+                alt=""
+                className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                draggable={false}
+              />
+            )}
+            <ZoneCommentLayer
+              active={zoneComment}
+              contentSize={activePreview ? { w: activePreview.w, h: activePreview.h } : undefined}
+              sourceLabel="Navegador"
+              capture={captureZone}
+              onSubmit={handleZoneSubmit}
+              onCancel={() => setZoneComment(false)}
+            />
+          </>
         ) : (
           <>
             <Screencast tab={active.id} frame={activeFrame} send={send} disabled={zoneComment} />
