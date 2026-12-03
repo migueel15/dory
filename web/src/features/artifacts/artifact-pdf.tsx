@@ -122,8 +122,16 @@ export function ArtifactPdf({
     return customZoom;
   }, [zoomMode, containerWidth, basePageWidth, customZoom]);
 
-  const stepZoom = (delta: number) => {
-    const next = Math.max(0.4, Math.min(2.5, Math.round((zoom + delta) * 100) / 100));
+const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
+
+  const stepZoom = (dir: 1 | -1) => {
+    const eps = 0.005;
+    let next: number;
+    if (dir > 0) {
+      next = ZOOM_STEPS.find((s) => s > zoom + eps) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1]!;
+    } else {
+      next = [...ZOOM_STEPS].reverse().find((s) => s < zoom - eps) ?? ZOOM_STEPS[0]!;
+    }
     setCustomZoom(next);
     setZoomMode("custom");
   };
@@ -421,7 +429,7 @@ export function ArtifactPdf({
             className="grid size-7 place-items-center rounded text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
             title="Alejar"
             aria-label="Alejar"
-            onClick={() => stepZoom(-0.15)}
+            onClick={() => stepZoom(-1)}
           >
             <MagnifyingGlassMinus className="size-3.5" />
           </button>
@@ -449,7 +457,7 @@ export function ArtifactPdf({
             className="grid size-7 place-items-center rounded text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
             title="Acercar"
             aria-label="Acercar"
-            onClick={() => stepZoom(0.15)}
+            onClick={() => stepZoom(1)}
           >
             <MagnifyingGlassPlus className="size-3.5" />
           </button>
