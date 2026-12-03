@@ -1,4 +1,4 @@
-import { ArrowLeft,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,MagnifyingGlass,Plus,Trash } from "@phosphor-icons/react";
+import { ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,MagnifyingGlass,Plus,Trash } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
 import { useEffect,useRef,useState,type ComponentType } from "react";
@@ -197,11 +197,25 @@ export function ArtifactView() {
         onNew={a && !a.archived_at ? () => setPicked(NEW) : undefined}
       />
     )}
+    {target && target !== NEW && (
+      <button
+        type="button"
+        className={iconButton}
+        title="Abrir chat con el artefacto en el panel lateral"
+        aria-label="Abrir chat con el artefacto en el panel lateral"
+        onClick={() => {
+          showPanelTab(target, "artifacts", { artifact: id, full: false });
+          void navigate({ to: "/threads/$threadId", params: { threadId: target } });
+        }}
+      >
+        <ArrowsIn className="size-4" />
+      </button>
+    )}
     {a && !a.archived_at && <button type="button" className={iconButton} title="Enviar a la papelera" aria-label="Enviar a la papelera" onClick={() => archive.mutate()} disabled={archive.isPending}><Trash className="size-4" /></button>}
     <ErrorText error={archive.error ?? threads.error} />
   </>;
   return (
-    <div className="fixed inset-0 z-[45] flex flex-col bg-slate-50 sm:left-14 dark:bg-canvas">
+    <div className="fixed inset-0 z-[35] flex flex-col bg-slate-50 sm:left-14 dark:bg-canvas">
       {a?.kind === "pdf" ? (
         <ArtifactPdf id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
       ) : (
