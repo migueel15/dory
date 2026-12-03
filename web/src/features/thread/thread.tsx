@@ -80,6 +80,11 @@ export function ThreadView() {
     if (!window.doryDesktop?.browser) return;
     return events.browserOpened.on((id) => { if (id === threadId) latest.current.show("browser"); });
   }, [threadId]);
+  useEffect(() => {
+    return events.artifactOpened.on((d) => {
+      if (d.thread === threadId) latest.current.show("artifacts", { artifact: d.artifact });
+    });
+  }, [threadId]);
   // The agent opens or closes a terminal; its tab appears in the panel and shows the name the node gives it.
   const qc = useQueryClient();
   const hasTerminal = panel.tabs.some((k) => kindOf(k) === "terminal");

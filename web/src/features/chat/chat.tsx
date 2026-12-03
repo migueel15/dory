@@ -5,11 +5,12 @@ import { Md } from "../../components/markdown";
 import { copyText } from "../../components/ui";
 import { messageText,t } from "../../i18n/es";
 import { events } from "../../lib/store";
+import { ArtifactCards } from "./artifact-card";
 import { HtmlCard,htmlRef } from "./html-card";
 import { MemoryCitations,extractMemoryCitations } from "./memory-citation";
 import { ModelChangeDivider,readModelChange } from "./model-change";
 import { NativeQuestionCard,QuestionCard } from "./question-card";
-import { Changes,QuestionStep,Reasoning,StepLine,Worked,WorkedBlock,layout } from "./steps";
+import { Artifacts,Changes,QuestionStep,Reasoning,StepLine,Worked,WorkedBlock,layout } from "./steps";
 import { rehypeFade,useSmoothText } from "./stream";
 import { AgentMessage,agentNote } from "./subagents";
 import { TodoCard,ToolCard,isAsk } from "./tool-card";
@@ -61,8 +62,8 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
   // Dory reloads the conversation from the harness's file with new ids, and
   // the reader must stay on the same message.
   let turn = 0, at = 0;
-  const place = (m: Message | Worked | Changes) => { if ("role" in m && m.role === "user") { turn++; at = 0; } return `${turn}:${at++}`; };
-  return <>{layout(messages, running).map((m) => <div key={m.id} data-anchor={place(m)} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "worked" in m ? <WorkedBlock Entry={Entry} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
+  const place = (m: Message | Worked | Changes | Artifacts) => { if ("role" in m && m.role === "user") { turn++; at = 0; } return `${turn}:${at++}`; };
+  return <>{layout(messages, running).map((m) => <div key={m.id} data-anchor={place(m)} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "artifacts" in m ? <ArtifactCards threadId={threadId} items={m.items} /> : "worked" in m ? <WorkedBlock Entry={Entry} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
     : <Entry m={m} threadId={threadId} fresh={!initial.current?.has(m.id)} openQuestion={m.id === openQuestion} />}</div>)}</>;
 });
 
@@ -82,7 +83,7 @@ export function Entry({ m, threadId = "", fresh = false, openQuestion = false }:
       return (
         <div data-message className={`group flex flex-col items-end ${fresh ? "msg-in" : ""}`}>
           {threadId && <SentFiles threadId={threadId} detail={m.detail} />}
-          {m.text && <UserMessageBody text={m.text} />}
+          {m.text && <UserMessageBody text={m.text} threadId={threadId} />}
           <MessageMeta m={m} threadId={threadId} />
         </div>
       );

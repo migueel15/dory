@@ -47,6 +47,8 @@ export const events = {
   composerInsert: createEmitter<ComposerInsertEvent>(),
   /** An agent asked the desktop app to open the browser of a thread (thread id). */
   browserOpened: createEmitter<string>(),
+  /** Open an artifact in a thread's side panel. */
+  artifactOpened: createEmitter<{ thread: string; artifact: string }>(),
   /** Ask a thread's message box to take a text. */
   fillComposer: createEmitter<{ threadId: string; text: string }>(),
   /** The stored state of a thread's side panel changed (storage key). */
