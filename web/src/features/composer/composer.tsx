@@ -35,12 +35,13 @@ import { threadSource,useSuggest } from "./suggest";
 // files, model, effort and permissions, and send, queue or stop.
 
 
-export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
+export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   t: ThreadView;
   onSent: () => void;
   area: React.RefObject<HTMLTextAreaElement | null>;
   quotes: DraftQuote[];
   onRemoveQuotes: (ids: string[]) => void;
+  header?: React.ReactNode;
 }) {
   const qc = useQueryClient();
   const getShortcut = useShortcuts();
@@ -444,6 +445,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
           </>} />
       ) : (
       <form {...formProps} className={composerFrame}>
+        {header}
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
           onSend={(values) => answerSecret.mutate({ values })} onDecline={() => answerSecret.mutate({ decline: true })} />
           : asking && <QuestionPanel flow={flow} busy={reply.isPending} error={reply.error} />}
