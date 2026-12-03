@@ -1,0 +1,770 @@
+import {
+  CaretDown,
+  CaretLeft,
+  CaretRight,
+  CaretUp,
+  CircleNotch,
+  FilePdf,
+  MagnifyingGlass,
+  MagnifyingGlassMinus,
+  MagnifyingGlassPlus,
+  SidebarSimple,
+  Sparkle,
+  TextAa,
+  X,
+} from "@phosphor-icons/react";
+import { useQueryClient } from "@tanstack/react-query";
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api } from "../../api/client";
+import { useArtifact } from "../../api/queries/artifacts";
+import { useCall } from "../../api/queries/hooks";
+import { qk } from "../../api/queries/keys";
+import { ErrorText, iconButton } from "../../components/ui";
+import { ZoneCommentButton, ZoneCommentLayer, type ZoneCommentSubmission } from "../../components/zone-comment";
+import { events, useEmitter } from "../../lib/store";
+import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
+import { submitZoneComment } from "../chat/zone-comment-submit";
+import { formatPdfPageContext, openPdfDocument, parsePdfPageBody, renderPdfPageToPng } from "./pdf-utils";
+
+type SentZone = { page: number; rect: NormalizedRect };
+
+export type ArtifactPdfProps = {
+  id: string;
+  threadId?: string;
+  lead?: ReactNode;
+  actions?: ReactNode;
+  bottom?: string;
+  initialPage?: number;
+  onPageChange?: (page: number, visiblePages: number[]) => void;
+};
+
+export function ArtifactPdf({
+  id,
+  threadId,
+  lead,
+  actions,
+  bottom,
+  initialPage = 1,
+  onPageChange,
+}: ArtifactPdfProps) {
+  const qc = useQueryClient();
+  const artifact = useArtifact(id);
+  const a = artifact.data;
+
+  const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
+  const [loadingPdf, setLoadingPdf] = useState(true);
+  const [offline, setOffline] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+
+  const [page, setPage] = useState(initialPage);
+  const [visiblePages, setVisiblePages] = useState<number[]>([initialPage]);
+  const [zoom, setZoom] = useState(1);
+  const [showThumbs, setShowThumbs] = useState(false);
+  const [showText, setShowText] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [matchIdx, setMatchIdx] = useState(0);
+  const [zoneMode, setZoneMode] = useState(false);
+  const [sentZones, setSentZones] = useState<SentZone[]>([]);
+  const [quickMenu, setQuickMenu] = useState(false);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const [renaming, setRenaming] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
+  const rename = useCall((title: string) => api.artifacts.rename(id, title), {
+    onSuccess: () => {
+      setRenaming(false);
+      return qc.invalidateQueries({ queryKey: qk.artifacts() });
+    },
+  });
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const canvasRefs = useRef<Map<number, HTMLCanvasElement>>(new Map());
+  const onPageChangeRef = useRef(onPageChange);
+  onPageChangeRef.current = onPageChange;
+
+  const metaPages = useMemo(() => {
+    const m = a?.metadata as { pages?: number } | undefined;
+    return typeof m?.pages === "number" ? m.pages : 0;
+  }, [a?.metadata]);
+  const totalPages = doc?.numPages ?? metaPages;
+
+  const pageTexts = useMemo(() => parsePdfPageBody(a?.body ?? ""), [a?.body]);
+
+  // Load PDF binary from backend
+  useEffect(() => {
+    let cancelled = false;
+    let loaded: PDFDocumentProxy | null = null;
+    setLoadingPdf(true);
+    setOffline(false);
+    setPdfError(null);
+    setDoc(null);
+
+    (async () => {
+      try {
+        const res = await fetch(api.artifacts.pdfUrl(id), { credentials: "include" });
+        if (res.status === 404) {
+          if (!cancelled) {
+            setOffline(true);
+            setLoadingPdf(false);
+          }
+          return;
+        }
+        if (!res.ok) {
+          throw new Error(`Error cargando PDF (${res.status})`);
+        }
+        const buf = await res.arrayBuffer();
+        if (cancelled) return;
+        loaded = await openPdfDocument(buf);
+        if (cancelled) {
+          void (loaded as { destroy?: () => Promise<void> }).destroy?.();
+          return;
+        }
+        setDoc(loaded);
+        setLoadingPdf(false);
+      } catch (err) {
+        if (!cancelled) {
+          setPdfError(err instanceof Error ? err.message : String(err));
+          setLoadingPdf(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (loaded) void (loaded as { destroy?: () => Promise<void> }).destroy?.();
+    };
+  }, [id]);
+
+  // Jump to a specific 1-based page
+  const goToPage = useCallback((target: number) => {
+    const clamped = Math.max(1, Math.min(totalPages || target, target));
+    setPage(clamped);
+    setVisiblePages([clamped]);
+    onPageChangeRef.current?.(clamped, [clamped]);
+    const el = pageRefs.current.get(clamped);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [totalPages]);
+
+  // Listen for live pdfGoto events (from MCP artifact_pdf_goto or chat "p. N" links)
+  useEmitter(events.pdfGoto, (ev) => {
+    if (ev.artifact && ev.artifact !== id) return;
+    if (ev.thread && threadId && ev.thread !== threadId) return;
+    goToPage(ev.page);
+  });
+
+  // Track visible pages via IntersectionObserver
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!root || !totalPages) return;
+    const ratios = new Map<number, number>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          const p = Number((e.target as HTMLElement).dataset.pdfPage);
+          if (!p) continue;
+          if (e.isIntersecting) ratios.set(p, e.intersectionRatio);
+          else ratios.delete(p);
+        }
+        if (ratios.size === 0) return;
+        const vis = [...ratios.keys()].sort((x, y) => x - y);
+        let best = vis[0]!;
+        let bestR = -1;
+        for (const [p, r] of ratios) {
+          if (r > bestR) {
+            bestR = r;
+            best = p;
+          }
+        }
+        setPage(best);
+        setVisiblePages(vis);
+        onPageChangeRef.current?.(best, vis);
+      },
+      { root, threshold: [0.1, 0.35, 0.6, 0.9] },
+    );
+    for (const el of pageRefs.current.values()) io.observe(el);
+    return () => io.disconnect();
+  }, [doc, totalPages, showThumbs, showText]);
+
+  // Search matches across pages
+  const searchMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [] as number[];
+    const pages: number[] = [];
+    for (let p = 1; p <= totalPages; p++) {
+      const txt = (pageTexts.get(p) ?? "").toLowerCase();
+      if (txt.includes(q)) pages.push(p);
+    }
+    return pages;
+  }, [searchQuery, pageTexts, totalPages]);
+
+  useEffect(() => {
+    setMatchIdx(0);
+    if (searchMatches.length > 0) goToPage(searchMatches[0]!);
+  }, [searchQuery]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const stepMatch = (delta: number) => {
+    if (searchMatches.length === 0) return;
+    const next = (matchIdx + delta + searchMatches.length) % searchMatches.length;
+    setMatchIdx(next);
+    goToPage(searchMatches[next]!);
+  };
+
+  // Quick actions
+  const runExplainPage = async () => {
+    if (!threadId || !a) return;
+    setQuickMenu(false);
+    setActionBusy("explain");
+    setActionError(null);
+    try {
+      const fileIds: string[] = [];
+      if (doc) {
+        const png = await renderPdfPageToPng(doc, page, 1.5);
+        const uploaded = await api.upload(threadId, png);
+        fileIds.push(uploaded.id);
+      }
+      const ctx = formatPdfPageContext({ id: a.id, title: a.title, page, visiblePages });
+      await api.send(threadId, `${ctx}\n\nExplícame esta página.`, fileIds);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  const runSummarizePage = async () => {
+    if (!threadId || !a) return;
+    setQuickMenu(false);
+    setActionBusy("summarize-page");
+    setActionError(null);
+    try {
+      const ctx = formatPdfPageContext({ id: a.id, title: a.title, page, visiblePages });
+      await api.send(threadId, `${ctx}\n\nResume esta página.`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  const runSummarizeDoc = async () => {
+    if (!threadId || !a) return;
+    setQuickMenu(false);
+    setActionBusy("summarize-doc");
+    setActionError(null);
+    try {
+      await api.send(threadId, `Sobre el artefacto «${a.title}» (id: ${a.id}, pdf): resume el documento completo.`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  // Zone comment capture on the current page canvas
+  const captureZone = useCallback(async (rect: NormalizedRect) => {
+    if (!doc || !a) throw new Error("PDF no cargado");
+    const pngFile = await renderPdfPageToPng(doc, page, 2);
+    const url = URL.createObjectURL(pngFile);
+    try {
+      const { crop, context } = await captureImageZone(url, rect);
+      return {
+        crop,
+        context,
+        meta: {
+          source: `pdf:${a.id}`,
+          label: `${a.title} · p. ${page}`,
+          detail: `Sobre el artefacto «${a.title}» (id: ${a.id}, pdf): página ${page}`,
+        },
+      };
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }, [doc, a, page]);
+
+  const handleZoneSubmit = useCallback(async (submission: ZoneCommentSubmission) => {
+    if (!threadId) return;
+    await submitZoneComment(threadId, submission);
+    setSentZones((prev) => [...prev, { page, rect: submission.rect }]);
+    setZoneMode(false);
+  }, [threadId, page]);
+
+  const currentPageText = pageTexts.get(page) ?? "";
+  const pageNumbers = useMemo(() => Array.from({ length: totalPages }, (_, i) => i + 1), [totalPages]);
+
+  const isNearVisible = (p: number) => visiblePages.some((v) => Math.abs(v - p) <= 2);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-canvas">
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-white px-2 py-1.5 dark:border-border dark:bg-surface">
+        {lead}
+        <FilePdf className="size-4 shrink-0 text-red-500" />
+        {renaming ? (
+          <form
+            className="min-w-0 flex-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (titleDraft.trim()) rename.mutate(titleDraft.trim());
+            }}
+          >
+            <input
+              autoFocus
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onBlur={() => setRenaming(false)}
+              className="w-full rounded border border-slate-300 bg-transparent px-1.5 py-0.5 text-sm font-medium focus:outline-none dark:border-border"
+            />
+          </form>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              if (!a) return;
+              setTitleDraft(a.title);
+              setRenaming(true);
+            }}
+            className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline"
+            title={a?.title}
+          >
+            {a?.title ?? "Cargando…"}
+          </button>
+        )}
+
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            className={`${iconButton} ${showThumbs ? "bg-slate-100 dark:bg-raised" : ""}`}
+            title="Miniaturas"
+            aria-label="Miniaturas"
+            aria-pressed={showThumbs}
+            onClick={() => setShowThumbs((v) => !v)}
+          >
+            <SidebarSimple className="size-4" />
+          </button>
+
+          <button
+            type="button"
+            className={iconButton}
+            title="Página anterior"
+            aria-label="Página anterior"
+            disabled={page <= 1}
+            onClick={() => goToPage(page - 1)}
+          >
+            <CaretLeft className="size-3.5" />
+          </button>
+          <span className="px-1 text-xs tabular-nums text-slate-600 dark:text-text-secondary">
+            {totalPages > 0 ? `${page} / ${totalPages}` : "—"}
+          </span>
+          <button
+            type="button"
+            className={iconButton}
+            title="Página siguiente"
+            aria-label="Página siguiente"
+            disabled={totalPages === 0 || page >= totalPages}
+            onClick={() => goToPage(page + 1)}
+          >
+            <CaretRight className="size-3.5" />
+          </button>
+
+          <button
+            type="button"
+            className={iconButton}
+            title="Alejar"
+            aria-label="Alejar"
+            onClick={() => setZoom((z) => Math.max(0.5, Math.round((z - 0.15) * 100) / 100))}
+          >
+            <MagnifyingGlassMinus className="size-4" />
+          </button>
+          <span className="min-w-[2.5rem] text-center text-xs tabular-nums text-slate-600 dark:text-text-secondary">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            className={iconButton}
+            title="Acercar"
+            aria-label="Acercar"
+            onClick={() => setZoom((z) => Math.min(2.5, Math.round((z + 0.15) * 100) / 100))}
+          >
+            <MagnifyingGlassPlus className="size-4" />
+          </button>
+
+          <button
+            type="button"
+            className={`${iconButton} ${showSearch ? "bg-slate-100 dark:bg-raised" : ""}`}
+            title="Buscar en el PDF"
+            aria-label="Buscar en el PDF"
+            aria-pressed={showSearch}
+            onClick={() => setShowSearch((v) => !v)}
+          >
+            <MagnifyingGlass className="size-4" />
+          </button>
+
+          <button
+            type="button"
+            className={`inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised ${showText ? "bg-slate-100 text-slate-900 dark:bg-raised dark:text-text-primary" : ""}`}
+            title="Ver texto extraído junto a la página"
+            aria-pressed={showText}
+            onClick={() => setShowText((v) => !v)}
+          >
+            <TextAa className="size-4" />
+            <span className="hidden sm:inline">Texto</span>
+          </button>
+
+          {threadId && doc && (
+            <ZoneCommentButton active={zoneMode} onToggle={() => setZoneMode((v) => !v)} />
+          )}
+
+          {threadId && (
+            <div className="relative">
+              <button
+                type="button"
+                disabled={actionBusy !== null}
+                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
+                onClick={() => setQuickMenu((v) => !v)}
+                title="Acciones rápidas con el agente"
+              >
+                {actionBusy ? <CircleNotch className="size-3.5 animate-spin" /> : <Sparkle className="size-3.5" />}
+                <span className="hidden sm:inline">Preguntar</span>
+              </button>
+              {quickMenu && (
+                <div className="absolute right-0 top-full z-30 mt-1 w-48 rounded-lg border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-border dark:bg-surface">
+                  <button
+                    type="button"
+                    onClick={runExplainPage}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised"
+                  >
+                    Explicar página {page}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={runSummarizePage}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised"
+                  >
+                    Resumir página {page}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={runSummarizeDoc}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised"
+                  >
+                    Resumir documento
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {actions}
+        </div>
+      </div>
+
+      {/* Search bar */}
+      {showSearch && (
+        <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-border dark:bg-surface">
+          <MagnifyingGlass className="size-3.5 shrink-0 text-slate-400" />
+          <input
+            autoFocus
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") stepMatch(e.shiftKey ? -1 : 1);
+              if (e.key === "Escape") setShowSearch(false);
+            }}
+            placeholder="Buscar texto en el PDF…"
+            className="min-w-0 flex-1 bg-transparent focus:outline-none"
+          />
+          {searchQuery.trim() && (
+            <span className="shrink-0 tabular-nums text-slate-500 dark:text-muted">
+              {searchMatches.length > 0 ? `${matchIdx + 1} / ${searchMatches.length} págs.` : "0 coincidencias"}
+            </span>
+          )}
+          <button type="button" className={iconButton} onClick={() => stepMatch(-1)} disabled={searchMatches.length === 0} aria-label="Anterior">
+            <CaretUp className="size-3.5" />
+          </button>
+          <button type="button" className={iconButton} onClick={() => stepMatch(1)} disabled={searchMatches.length === 0} aria-label="Siguiente">
+            <CaretDown className="size-3.5" />
+          </button>
+          <button type="button" className={iconButton} onClick={() => { setShowSearch(false); setSearchQuery(""); }} aria-label="Cerrar búsqueda">
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
+
+      {(actionError || pdfError || artifact.error) && (
+        <div className="px-3 py-1.5">
+          <ErrorText error={actionError ?? pdfError ?? artifact.error} />
+        </div>
+      )}
+
+      {/* Main content: optional thumbnails + pages + optional text split */}
+      <div className="flex min-h-0 flex-1">
+        {showThumbs && doc && (
+          <div className="w-28 shrink-0 overflow-y-auto border-r border-slate-200 bg-slate-100/70 p-2 space-y-2 dark:border-border dark:bg-surface/60">
+            {pageNumbers.map((p) => (
+              <PdfThumb
+                key={p}
+                doc={doc}
+                pageNum={p}
+                active={p === page}
+                matched={searchMatches.includes(p)}
+                onClick={() => goToPage(p)}
+              />
+            ))}
+          </div>
+        )}
+
+        <div ref={scrollRef} className={`min-w-0 flex-1 overflow-y-auto p-4 ${bottom ?? ""}`}>
+          {loadingPdf && (
+            <div className="flex h-40 items-center justify-center gap-2 text-sm text-slate-500 dark:text-muted">
+              <CircleNotch className="size-4 animate-spin" />
+              Cargando PDF…
+            </div>
+          )}
+
+          {offline && (
+            <div className="mx-auto my-8 max-w-md rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+              <p className="font-medium">PDF no disponible sin conexión</p>
+              <p className="mt-1 text-xs opacity-80">
+                El binario no está en este nodo y ningún nodo conectado lo tiene disponible ahora. El texto extraído sigue disponible en «Aa Texto» y para el agente.
+              </p>
+            </div>
+          )}
+
+          {doc && (
+            <div className="mx-auto flex flex-col items-center gap-4">
+              {pageNumbers.map((p) => {
+                const pageZones = sentZones.filter((z) => z.page === p);
+                return (
+                  <div
+                    key={p}
+                    data-pdf-page={p}
+                    ref={(el) => {
+                      if (el) pageRefs.current.set(p, el);
+                      else pageRefs.current.delete(p);
+                    }}
+                    className="relative"
+                  >
+                    <PdfPageCanvas
+                      doc={doc}
+                      pageNum={p}
+                      scale={zoom}
+                      render={isNearVisible(p)}
+                      onCanvas={(c) => {
+                        if (c) canvasRefs.current.set(p, c);
+                        else canvasRefs.current.delete(p);
+                      }}
+                    />
+                    {/* Markers for zones already sent in this session */}
+                    {pageZones.map((z, i) => (
+                      <div
+                        key={i}
+                        className="pointer-events-none absolute rounded border-2 border-blue-500/80 bg-blue-500/10"
+                        style={{
+                          left: `${z.rect.x * 100}%`,
+                          top: `${z.rect.y * 100}%`,
+                          width: `${z.rect.w * 100}%`,
+                          height: `${z.rect.h * 100}%`,
+                        }}
+                      />
+                    ))}
+                    {/* Interactive zone selection layer on the active page */}
+                    {zoneMode && p === page && (
+                      <ZoneCommentLayer
+                        active={zoneMode}
+                        sourceLabel={`PDF · p. ${page}`}
+                        onCancel={() => setZoneMode(false)}
+                        capture={captureZone}
+                        onSubmit={handleZoneSubmit}
+                      />
+                    )}
+                    <div className="mt-1 text-center text-[11px] text-slate-400 dark:text-muted">
+                      Página {p}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Split text view ("Aa Texto") */}
+        {showText && (
+          <div
+            className={`w-72 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-3 text-sm dark:border-border dark:bg-surface lg:w-80 ${bottom ?? ""}`}
+            data-artifact-id={a?.id}
+            data-artifact-title={a?.title}
+            data-artifact-page={page}
+          >
+            <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-500 dark:text-muted">
+              <span>Texto · página {page}</span>
+              {!currentPageText && (
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] dark:bg-raised">
+                  sin texto (escaneada)
+                </span>
+              )}
+            </div>
+            {currentPageText ? (
+              <div className="whitespace-pre-wrap leading-relaxed text-slate-800 dark:text-text-primary">
+                <HighlightedText text={currentPageText} query={searchQuery} />
+              </div>
+            ) : (
+              <p className="text-xs italic text-slate-400 dark:text-muted">
+                Esta página no contiene texto seleccionable (página escaneada o solo imagen).
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function HighlightedText({ text, query }: { text: string; query: string }) {
+  const q = query.trim();
+  if (!q) return <>{text}</>;
+  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parts = text.split(new RegExp(`(${escaped})`, "gi"));
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.toLowerCase() === q.toLowerCase() ? (
+          <mark key={i} className="rounded bg-amber-200 px-0.5 text-slate-900 dark:bg-amber-500/40 dark:text-text-primary">
+            {part}
+          </mark>
+        ) : (
+          <span key={i}>{part}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+function PdfPageCanvas({
+  doc,
+  pageNum,
+  scale,
+  render,
+  onCanvas,
+}: {
+  doc: PDFDocumentProxy;
+  pageNum: number;
+  scale: number;
+  render: boolean;
+  onCanvas: (c: HTMLCanvasElement | null) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number }>({ w: 595 * scale, h: 842 * scale });
+
+  useEffect(() => {
+    onCanvas(canvasRef.current);
+    return () => onCanvas(null);
+  }, [onCanvas]);
+
+  useEffect(() => {
+    if (!render) return;
+    let cancelled = false;
+    let renderTask: { cancel: () => void; promise: Promise<void> } | null = null;
+
+    (async () => {
+      try {
+        const page = await doc.getPage(pageNum);
+        if (cancelled) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const vp = page.getViewport({ scale });
+        setSize({ w: vp.width, h: vp.height });
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const hiVp = page.getViewport({ scale: scale * dpr });
+        canvas.width = Math.ceil(hiVp.width);
+        canvas.height = Math.ceil(hiVp.height);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        renderTask = page.render({ canvasContext: ctx, canvas, viewport: hiVp });
+        await renderTask.promise;
+      } catch {
+        // Cancelled or destroyed
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      renderTask?.cancel();
+    };
+  }, [doc, pageNum, scale, render]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      style={{ width: size.w, height: size.h }}
+      className="block rounded bg-white shadow-sm ring-1 ring-slate-200 dark:ring-border"
+    />
+  );
+}
+
+function PdfThumb({
+  doc,
+  pageNum,
+  active,
+  matched,
+  onClick,
+}: {
+  doc: PDFDocumentProxy;
+  pageNum: number;
+  active: boolean;
+  matched: boolean;
+  onClick: () => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let task: { cancel: () => void; promise: Promise<void> } | null = null;
+    (async () => {
+      try {
+        const page = await doc.getPage(pageNum);
+        if (cancelled) return;
+        const vp = page.getViewport({ scale: 0.18 });
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        canvas.width = Math.ceil(vp.width);
+        canvas.height = Math.ceil(vp.height);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        task = page.render({ canvasContext: ctx, canvas, viewport: vp });
+        await task.promise;
+      } catch {
+        // ignore
+      }
+    })();
+    return () => {
+      cancelled = true;
+      task?.cancel();
+    };
+  }, [doc, pageNum]);
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex w-full flex-col items-center gap-1 rounded-md p-1 transition ${
+        active
+          ? "bg-blue-50 ring-2 ring-blue-500 dark:bg-blue-950/40"
+          : matched
+            ? "bg-amber-50 ring-1 ring-amber-400 dark:bg-amber-950/30"
+            : "hover:bg-slate-200/70 dark:hover:bg-raised"
+      }`}
+    >
+      <canvas ref={canvasRef} className="max-w-full rounded bg-white shadow-xs" />
+      <span className="text-[11px] tabular-nums text-slate-600 dark:text-text-secondary">{pageNum}</span>
+    </button>
+  );
+}

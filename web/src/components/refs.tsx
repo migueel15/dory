@@ -1,5 +1,6 @@
 import { createContext, useContext, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes } from "react";
 import { Link } from "@tanstack/react-router";
+import { events } from "../lib/store";
 import { storage, storageKeys } from "../lib/storage";
 
 // GitHub pull requests and issues open inside Dory, which shows them.
@@ -41,6 +42,21 @@ export function RefLink({ href, children, node: _n, onClick, ...rest }: AnchorHT
   const openInBrowser = useContext(ThreadBrowserContext);
   const gh = githubRoute(href);
   if (gh) return <Link to="/github/$owner/$repo/$kind/$number" params={gh} className={rest.className}>{children}</Link>;
+  if (href?.startsWith("#pdf-page-")) {
+    const page = Number(href.slice("#pdf-page-".length));
+    if (Number.isInteger(page) && page >= 1) {
+      return (
+        <button
+          type="button"
+          className={refCls}
+          onClick={() => events.pdfGoto.emit({ page })}
+          title={`Ir a la página ${page} del PDF`}
+        >
+          {children}
+        </button>
+      );
+    }
+  }
   const file = openRef && href ? parseFileRef(href) : undefined;
   if (file && openRef) return <button type="button" className={refCls} onClick={() => openRef(file)} title={`Abrir ${file.path}${file.line ? `:${file.line}` : ""} en el diff`}>{children}</button>;
   const isExternal = !!href && /^https?:\/\//i.test(href);

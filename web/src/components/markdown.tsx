@@ -53,6 +53,14 @@ const hasMath = (t: string) => /\$[^$\n]+\$|\$\$|\\\(|\\\[/.test(t);
 const dollars = (t: string) => t.replace(/\\\[([\s\S]+?)\\\]/g, (_, x) => `$$${x}$$`).replace(/\\\(([\s\S]+?)\\\)/g, (_, x) => `$${x}$`)
   .replace(/^[ \t]*\$\$([^\n]+?)\$\$[ \t]*$/gm, (_, x) => `$$\n${x}\n$$`);
 
+// linkifyPdfPages turns standalone "p. 12" / "pág. 12" references outside code
+// spans and links into clickable #pdf-page-12 links that jump the PDF viewer.
+const linkifyPdfPages = (md: string) => {
+  if (!/\b(?:p\.|pág\.)\s*\d+/i.test(md)) return md;
+  const parts = md.split(/(```[\s\S]*?```|`[^`\n]+`|\[[^\]]+\]\([^)]+\))/g);
+  return parts.map((part, idx) => (idx % 2 === 1 ? part : part.replace(/\b((?:p\.|pág\.)\s*(\d+))\b/gi, "[$1](#pdf-page-$2)"))).join("");
+};
+
 // Md renders GitHub-flavored markdown with formulas. serif gives an answer the
 // reading look of Claude; with onToggle, task checkboxes can be clicked and
 // report the source line of their item.
@@ -71,7 +79,7 @@ export function Md({ children, components, urlTransform, onToggle, serif = false
   return (
     <div className={serif ? `${prose} ${reading}` : prose}>
       <Markdown remarkPlugins={withMath ? [remarkGfm, math!.remark] : [remarkGfm]} rehypePlugins={withMath ? [math!.rehype, ...(rehypePlugins ?? [])] : rehypePlugins ?? []}
-        components={{ a: RefLink, code: RefCode, pre: CodeBlock, img: RefImg, ...tasks, ...components }} urlTransform={urlTransform ?? keepLocal}>{withMath ? dollars(children) : children}</Markdown>
+        components={{ a: RefLink, code: RefCode, pre: CodeBlock, img: RefImg, ...tasks, ...components }} urlTransform={urlTransform ?? keepLocal}>{linkifyPdfPages(withMath ? dollars(children) : children)}</Markdown>
     </div>
   );
 }

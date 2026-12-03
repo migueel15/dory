@@ -38,6 +38,7 @@ export type ArtifactSummary = {
   "project_id": string | null;
   "revision": number;
   "author": "agent" | "user";
+  "metadata": unknown;
   "created_at": string;
   "updated_at": string;
   "archived_at": string | null;

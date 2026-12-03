@@ -22,7 +22,7 @@ func TestArtifacts(t *testing.T) {
 	if err != nil || a.Kind != "document" || a.Revision != 1 || a.ProjectID != nil {
 		t.Fatalf("created %+v: %v", a, err)
 	}
-	if _, err = s.Create(ctx, NewArtifact{Title: "x", Kind: "pdf"}); !errors.Is(err, data.ErrInvalid) {
+	if _, err = s.Create(ctx, NewArtifact{Title: "x", Kind: "unknown"}); !errors.Is(err, data.ErrInvalid) {
 		t.Fatalf("unknown kind: %v", err)
 	}
 	if _, err = s.Write(ctx, a.ID, strings.Repeat("a", MaxArtifactBody+1), 1, "user"); !errors.Is(err, apperr.New(apperr.PayloadTooLarge, "")) {

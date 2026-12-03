@@ -20,6 +20,7 @@ type artifactReadInput struct {
 	ID      string `json:"id"`
 	Mode    string `json:"mode,omitempty" jsonschema:"full (default), outline (headings) or section"`
 	Section string `json:"section,omitempty" jsonschema:"Heading to read with mode section"`
+	Pages   string `json:"pages,omitempty" jsonschema:"Page or range for pdf artifacts, e.g. '12', '12-14' or '1,3,5'"`
 }
 
 type artifactCreateInput struct {
@@ -60,6 +61,11 @@ type artifactDiffInput struct {
 	To   *int64 `json:"to,omitempty" jsonschema:"Target revision to compare to; defaults to the latest revision"`
 }
 
+type artifactPDFGotoInput struct {
+	ID   string `json:"id"`
+	Page int    `json:"page" jsonschema:"1-based page number to navigate to"`
+}
+
 func addArtifactTools(srv *sdkServer, s *Deps) {
 	add(srv, "artifact_list", "List Dory artifacts (documents of Dory's own, not repository files) without their body.", func(ctx context.Context, in artifactListInput) (any, error) {
 		f := app.ArtifactFilter{ProjectID: in.ProjectID, Scope: in.Scope, Kind: in.Kind, Query: in.Query, Archived: in.Archived}
@@ -72,12 +78,28 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return s.Artifacts.List(ctx, f)
 	})
-	add(srv, "artifact_read", "Read an artifact and its revision. For long documents use mode outline, then section, to save tokens.", func(ctx context.Context, in artifactReadInput) (any, error) {
+	add(srv, "artifact_read", "Read an artifact and its revision. For long documents use mode outline, then section, to save tokens. For pdf artifacts pass pages (e.g. '12' or '12-14') to read specific pages.", func(ctx context.Context, in artifactReadInput) (any, error) {
 		a, err := s.Artifacts.Get(ctx, in.ID)
 		if err != nil {
 			return nil, err
 		}
 		out := map[string]any{"id": a.ID, "kind": a.Kind, "title": a.Title, "project_id": a.ProjectID, "revision": a.Revision, "archived": a.ArchivedAt != nil}
+		if a.Kind == "pdf" {
+			if meta, err := app.ParsePDFMetadata(a.Metadata); err == nil {
+				out["pages"] = meta.Pages
+				if meta.FileName != "" {
+					out["file_name"] = meta.FileName
+				}
+			}
+		}
+		if strings.TrimSpace(in.Pages) != "" {
+			body, err := app.Pages(a.Body, in.Pages)
+			if err != nil {
+				return nil, err
+			}
+			out["body"] = body
+			return out, nil
+		}
 		switch in.Mode {
 		case "", "full":
 			out["body"] = a.Body
@@ -152,5 +174,29 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 			return nil, err
 		}
 		return map[string]any{"id": in.ID, "thread_id": thread}, s.Artifacts.Unlink(ctx, in.ID, thread)
+	})
+	add(srv, "artifact_pdf_goto", "Move the user's PDF viewer to a specific 1-based page of a PDF artifact.", func(ctx context.Context, in artifactPDFGotoInput) (any, error) {
+		if in.Page < 1 {
+			return nil, data.ErrInvalid.Msgf("page must be >= 1")
+		}
+		a, err := s.Artifacts.Get(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		if a.Kind != "pdf" {
+			return nil, data.ErrInvalid.Msgf("artifact %q is not a pdf", in.ID)
+		}
+		thread := caller(ctx)
+		if s.Notify != nil && thread != "" {
+			s.Notify("artifact_pdf_goto", thread, map[string]any{"artifact": a.ID, "page": in.Page})
+		}
+		return map[string]any{"id": a.ID, "page": in.Page}, nil
+	})
+	add(srv, "artifact_pdf_path", "Get the local filesystem path of a PDF artifact (downloading it from a peer if needed) so you can inspect it directly.", func(ctx context.Context, in artifactIDInput) (any, error) {
+		path, meta, err := s.Artifacts.PDFBlobPath(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"id": in.ID, "path": path, "pages": meta.Pages, "file_name": meta.FileName, "size": meta.Size}, nil
 	})
 }

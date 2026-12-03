@@ -20,6 +20,8 @@ import { QuestionPanel,askAnswerText,openAsk,useQuestionFlow } from "../chat/que
 import type { DraftQuote } from "../chat/quote-selection";
 import { SecretPanel } from "../chat/secret-card";
 import { useComposerFiles } from "./composer-files";
+import { PdfPageChip, PdfUploadBanner, useActivePdfContext } from "../artifacts/pdf-page-chip";
+import { formatPdfPageContext, uploadPdfArtifact } from "../artifacts/pdf-utils";
 import { formatDraftQuote,paintTokens,quoteLabel,tokenRanges,type Token,type Tokens } from "./composer-tokens";
 import { formatChord } from "./dictation-shortcut";
 import { DictationMic,DictationPreview } from "./dictation-ui";
@@ -65,10 +67,18 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
   const dictation = useLocalDictation(text, setText, area, { panelShortcut: true, onEnter: (steer) => latestSubmit.current(steer) });
   const showingDictation = !!dictation.preview;
   const dictating = useDictationInProgress();
+  const pdfCtx = useActivePdfContext(t.id);
+  const [dismissedPdfId, setDismissedPdfId] = useState<string | null>(null);
+  const activePdf = pdfCtx && dismissedPdfId !== pdfCtx.id ? pdfCtx : null;
   // Each file uploads as soon as it is added; the message carries the results.
   const attach = useComposerFiles((file) => api.upload(t.id, file), {
     initial: getThreadDraft(t.id)?.files,
     previewUrl: (a) => api.attachmentUrl(t.id, a.id),
+    onPdfDrop: (file) => {
+      void uploadPdfArtifact({ file, threadId: t.id, projectId: t.project_id ?? null })
+        .then(() => qc.invalidateQueries({ queryKey: qk.artifacts() }))
+        .catch(() => {});
+    },
   });
   const files = attach.files;
   const uploadedFiles = useMemo(() => files.flatMap((f) => (f.done ? [f.done] : [])), [files]);
@@ -153,6 +163,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
       return token.kind === "path" ? `${value.slice(0, range.start)}@${token.value}${value.slice(range.end)}` : value;
     }, draft).trim();
     return [
+      activePdf ? formatPdfPageContext(activePdf) : "",
       ...quotes.map(formatDraftQuote),
       outgoingText,
     ].filter(Boolean).join("\n\n");
@@ -357,6 +368,12 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
   );
   return (
     <div className="relative mx-auto w-full max-w-[55.2rem] px-3 pb-4 pt-2 sm:px-6">
+      <PdfUploadBanner threadId={t.id} />
+      {activePdf && (
+        <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+          <PdfPageChip ctx={activePdf} onDismiss={() => setDismissedPdfId(activePdf.id)} />
+        </div>
+      )}
       {mobile ? (
         <MobileComposer form={formProps} active={dictation.active || !!text} top={<>
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}

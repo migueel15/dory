@@ -1,15 +1,17 @@
-import { ArrowLeft,ArrowsIn,ArrowsOut,ChatCircleDots,FileText,LinkBreak,Plus } from "@phosphor-icons/react";
+import { ArrowLeft,ArrowsIn,ArrowsOut,ChatCircleDots,FilePdf,FileText,LinkBreak,Plus,UploadSimple } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef,useState } from "react";
 import { api,type ArtifactSummary } from "../../api/client";
-import { useArtifacts,useThreadArtifacts } from "../../api/queries/artifacts";
+import { useArtifact,useArtifacts,useThreadArtifacts } from "../../api/queries/artifacts";
 import { useCall } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { Button,ErrorText,Input,iconButton } from "../../components/ui";
 import type { SidePanelState } from "../thread/side-panel";
 import { ArtifactDoc } from "./artifact-doc";
+import { ArtifactPdf } from "./artifact-pdf";
 import { FloatingComposer } from "./floating-composer";
+import { uploadPdfArtifact } from "./pdf-utils";
 
 const TAB = "artifacts";
 
@@ -27,30 +29,80 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
   const qc = useQueryClient();
   const linked = useThreadArtifacts(threadId);
   const [adding, setAdding] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadErr, setUploadErr] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const selected = panel.meta[TAB]?.artifact;
+  const selectedArtifact = useArtifact(selected ?? "");
   const open = (artifact?: string) => panel.setMeta(TAB, { artifact, full: false });
   const refresh = () => qc.invalidateQueries({ queryKey: qk.artifacts() });
   const unlink = useCall((id: string) => api.artifacts.unlink(threadId, id), { onSuccess: () => { open(); return refresh(); } });
+
+  const onPdfPick = async (file: File | undefined) => {
+    if (!file) return;
+    setUploading(true);
+    setUploadErr(null);
+    try {
+      await uploadPdfArtifact({ file, threadId, projectId });
+      void refresh();
+    } catch (err) {
+      setUploadErr(err instanceof Error ? err.message : String(err));
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  };
+
   if (selected) {
-    return <ArtifactDoc id={selected}
-      lead={<button type="button" className={iconButton} title="Artefactos del hilo" aria-label="Artefactos del hilo" onClick={() => open()}><ArrowLeft weight="regular" className="size-4" /></button>}
-      actions={<>
-        <button type="button" className={iconButton} title="Pantalla completa" aria-label="Pantalla completa" onClick={() => panel.setMeta(TAB, { full: true })}><ArrowsOut className="size-4" /></button>
-        <NewThreadWithArtifact id={selected} />
-        {linked.data?.some((a) => a.id === selected) && <button type="button" className={iconButton} title="Desvincular del hilo" aria-label="Desvincular del hilo" onClick={() => unlink.mutate(selected)}><LinkBreak className="size-4" /></button>}
-        <ErrorText error={unlink.error} />
-      </>} />;
+    const knownKind = selectedArtifact.data?.kind ?? linked.data?.find((a) => a.id === selected)?.kind;
+    const lead = <button type="button" className={iconButton} title="Artefactos del hilo" aria-label="Artefactos del hilo" onClick={() => open()}><ArrowLeft weight="regular" className="size-4" /></button>;
+    const actions = <>
+      <button type="button" className={iconButton} title="Pantalla completa" aria-label="Pantalla completa" onClick={() => panel.setMeta(TAB, { full: true })}><ArrowsOut className="size-4" /></button>
+      <NewThreadWithArtifact id={selected} />
+      {linked.data?.some((a) => a.id === selected) && <button type="button" className={iconButton} title="Desvincular del hilo" aria-label="Desvincular del hilo" onClick={() => unlink.mutate(selected)}><LinkBreak className="size-4" /></button>}
+      <ErrorText error={unlink.error} />
+    </>;
+    if (knownKind === "pdf") {
+      return (
+        <ArtifactPdf
+          id={selected}
+          threadId={threadId}
+          lead={lead}
+          actions={actions}
+          initialPage={panel.meta[TAB]?.page ?? 1}
+          onPageChange={(page, visiblePages) => panel.setMeta(TAB, { page, visiblePages })}
+        />
+      );
+    }
+    return <ArtifactDoc id={selected} lead={lead} actions={actions} />;
   }
   return (
     <div className="space-y-3 p-3">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">{adding ? "Añadir un artefacto" : "Artefactos del hilo"}</h2>
-        <Button variant="ghost" className="text-xs" onClick={() => setAdding(!adding)}>{adding ? "Cancelar" : <><Plus weight="regular" className="size-3.5" />Añadir</>}</Button>
+        <div className="flex items-center gap-1">
+          {!adding && (
+            <>
+              <input
+                ref={fileInput}
+                type="file"
+                accept="application/pdf,.pdf"
+                className="hidden"
+                onChange={(e) => void onPdfPick(e.target.files?.[0])}
+              />
+              <Button variant="ghost" className="text-xs" disabled={uploading} onClick={() => fileInput.current?.click()}>
+                <UploadSimple weight="regular" className="size-3.5" />
+                {uploading ? "Subiendo…" : "Subir PDF"}
+              </Button>
+            </>
+          )}
+          <Button variant="ghost" className="text-xs" onClick={() => setAdding(!adding)}>{adding ? "Cancelar" : <><Plus weight="regular" className="size-3.5" />Añadir</>}</Button>
+        </div>
       </div>
       {adding ? <AddArtifact threadId={threadId} projectId={projectId} linked={linked.data ?? []} onAdded={(id) => { setAdding(false); open(id); void refresh(); }} />
         : <>
-          <ErrorText error={linked.error} />
-          {linked.data?.length === 0 && <p className="text-sm text-slate-500 dark:text-muted">Ningún artefacto vinculado. Añade uno o pide al agente que lo cree.</p>}
+          <ErrorText error={uploadErr ?? linked.error} />
+          {linked.data?.length === 0 && <p className="text-sm text-slate-500 dark:text-muted">Ningún artefacto vinculado. Añade uno, sube un PDF o pide al agente que lo cree.</p>}
           <ul className="space-y-1">{linked.data?.map((a) => <li key={a.id}><Row a={a} onClick={() => open(a.id)} /></li>)}</ul>
         </>}
     </div>
@@ -58,9 +110,12 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
 }
 
 function Row({ a, onClick, disabled }: { a: ArtifactSummary; onClick: () => void; disabled?: boolean }) {
+  const pages = a.kind === "pdf" ? (a as { metadata?: { pages?: number } }).metadata?.pages : undefined;
   return (
     <button type="button" onClick={onClick} disabled={disabled} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-raised">
-      <FileText className="size-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{a.title}</span>
+      {a.kind === "pdf" ? <FilePdf className="size-4 shrink-0 text-red-500" /> : <FileText className="size-4 shrink-0" />}
+      <span className="min-w-0 flex-1 truncate">{a.title}</span>
+      {pages ? <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{pages} p.</span> : null}
       <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{a.project_id ? "Proyecto" : "General"}</span>
     </button>
   );
@@ -88,12 +143,18 @@ function AddArtifact({ threadId, projectId, linked, onAdded }: { threadId: strin
 // ArtifactFullscreen takes the place of the chat and the panel; the box of the
 // thread floats over the artifact.
 export function ArtifactFullscreen({ threadId, id, onExit }: { threadId: string; id: string; onExit: () => void }) {
+  const a = useArtifact(id).data;
+  const actions = <>
+    <NewThreadWithArtifact id={id} />
+    <button type="button" className={iconButton} title="Volver a la vista normal" aria-label="Volver a la vista normal" onClick={onExit}><ArrowsIn className="size-4" /></button>
+  </>;
   return (
     <div className="absolute inset-0 z-[35] flex flex-col bg-slate-50 dark:bg-canvas">
-      <ArtifactDoc id={id} top bottom="pb-52" actions={<>
-        <NewThreadWithArtifact id={id} />
-        <button type="button" className={iconButton} title="Volver a la vista normal" aria-label="Volver a la vista normal" onClick={onExit}><ArrowsIn className="size-4" /></button>
-      </>} />
+      {a?.kind === "pdf" ? (
+        <ArtifactPdf id={id} threadId={threadId} bottom="pb-52" actions={actions} />
+      ) : (
+        <ArtifactDoc id={id} top bottom="pb-52" actions={actions} />
+      )}
       <FloatingComposer threadId={threadId} />
     </div>
   );
