@@ -201,9 +201,9 @@ export function ArtifactView() {
     <ErrorText error={archive.error ?? threads.error} />
   </>;
   return (
-    <div className="keyboard-follow relative flex h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 flex-col sm:h-[calc(100dvh-3rem-2px)]">
+    <div className="fixed inset-0 z-[45] flex flex-col bg-slate-50 sm:left-14 dark:bg-canvas">
       {a?.kind === "pdf" ? (
-        <ArtifactPdf id={id} threadId={target && target !== NEW ? target : undefined} bottom="pb-64" lead={lead} actions={actions} />
+        <ArtifactPdf id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
       ) : (
         <ArtifactDoc id={id} top bottom="pb-64" lead={lead} actions={actions} />
       )}

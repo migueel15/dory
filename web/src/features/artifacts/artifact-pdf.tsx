@@ -24,6 +24,7 @@ import { qk } from "../../api/queries/keys";
 import { ErrorText, iconButton } from "../../components/ui";
 import { ZoneCommentButton, ZoneCommentLayer, type ZoneCommentSubmission } from "../../components/zone-comment";
 import { events, useEmitter } from "../../lib/store";
+import { hasWindowClose } from "../../lib/window-close";
 import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
 import { submitZoneComment } from "../chat/zone-comment-submit";
 import { formatPdfPageContext, loadPdfJs, openPdfDocument, parsePdfPageBody, renderPdfPageToPng } from "./pdf-utils";
@@ -33,6 +34,7 @@ export type ArtifactPdfProps = {
   threadId?: string;
   lead?: ReactNode;
   actions?: ReactNode;
+  top?: boolean;
   bottom?: string;
   initialPage?: number;
   onPageChange?: (page: number, visiblePages: number[]) => void;
@@ -43,6 +45,7 @@ export function ArtifactPdf({
   threadId,
   lead,
   actions,
+  top,
   bottom,
   initialPage = 1,
   onPageChange,
@@ -345,7 +348,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
   return (
     <div className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-canvas">
       {/* Row 1: Title & panel actions */}
-      <div className="flex items-center gap-1.5 border-b border-slate-200/70 bg-white px-2 py-1.5 dark:border-border/70 dark:bg-surface">
+      <div className={`flex items-center gap-1.5 border-b border-slate-200/70 bg-white px-2 py-1.5 dark:border-border/70 dark:bg-surface ${top && hasWindowClose ? "pr-12" : ""}`}>
         {lead}
         <FilePdf className="size-4 shrink-0 text-red-500" />
         {renaming ? (

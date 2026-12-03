@@ -149,9 +149,9 @@ export function ArtifactFullscreen({ threadId, id, onExit }: { threadId: string;
     <button type="button" className={iconButton} title="Volver a la vista normal" aria-label="Volver a la vista normal" onClick={onExit}><ArrowsIn className="size-4" /></button>
   </>;
   return (
-    <div className="absolute inset-0 z-[35] flex flex-col bg-slate-50 dark:bg-canvas">
+    <div className="fixed inset-0 z-[45] flex flex-col bg-slate-50 sm:left-14 dark:bg-canvas">
       {a?.kind === "pdf" ? (
-        <ArtifactPdf id={id} threadId={threadId} bottom="pb-52" actions={actions} />
+        <ArtifactPdf id={id} threadId={threadId} top bottom="pb-52" actions={actions} />
       ) : (
         <ArtifactDoc id={id} top bottom="pb-52" actions={actions} />
       )}
