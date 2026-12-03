@@ -84,7 +84,7 @@ export function Artifacts() {
               <div key={a.id} className="group relative flex flex-col rounded-xl border border-slate-200 bg-white transition-all hover:border-slate-300 hover:shadow-sm dark:border-border dark:bg-surface dark:hover:border-border-strong dark:hover:bg-raised/60">
                 <Link to="/artifacts/$id" params={{ id: a.id }} className="flex flex-1 flex-col gap-3 p-4">
                   <div className="flex items-start gap-3">
-                    <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-slate-200/80 dark:bg-raised dark:text-text-secondary dark:group-hover:text-white">
+                    <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-slate-200/80 dark:bg-raised dark:text-text-secondary dark:group-hover:bg-hover dark:group-hover:text-white">
                       <Icon className="size-4.5" />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -149,7 +149,7 @@ function NewArtifactModal({ projectId, projectName, onClose, onCreated }: { proj
               onClick={() => create.mutate(k.value)}
               className="group flex flex-col items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50 dark:border-border dark:bg-canvas/50 dark:hover:border-border-strong dark:hover:bg-raised"
             >
-              <div className="grid size-9 place-items-center rounded-lg bg-slate-100 text-slate-700 transition-colors group-hover:bg-slate-200 dark:bg-raised dark:text-text-secondary dark:group-hover:text-white">
+              <div className="grid size-9 place-items-center rounded-lg bg-slate-100 text-slate-700 transition-colors group-hover:bg-slate-200 dark:bg-raised dark:text-text-secondary dark:group-hover:bg-hover dark:group-hover:text-white">
                 <Icon className="size-5" />
               </div>
               <div className="space-y-1">
@@ -211,7 +211,11 @@ export function ArtifactView() {
               project: a.project_id ?? "",
               // The message names the artifact too: the link of a thread of
               // another node may arrive after it.
-              message: (text) => autoMessage("artifact", { title: a.title }, `Este hilo tiene vinculado el artefacto de Dory ${a.id} (${a.kind}): «${a.title}». Léelo con artifact_read y cámbialo con artifact_edit cuando haga falta.`, text),
+              message: (text) => {
+                const untitled = /^(documento )?sin título$/i.test(a.title.trim());
+                const titleHint = untitled ? " Como todavía tiene el título por defecto, ponle un título descriptivo acorde al contenido al empezar a redactarlo o editarlo." : "";
+                return autoMessage("artifact", { title: a.title }, `Este hilo tiene vinculado el artefacto de Dory ${a.id} (${a.kind}): «${a.title}». Léelo con artifact_read y cámbialo con artifact_edit cuando haga falta.${titleHint}`, text);
+              },
               link: (thread) => linkWhenKnown(thread, a.id),
             }} onCreated={goTo} />
           </div>

@@ -82,10 +82,23 @@ func (m *Manager) threadArtifacts(ctx context.Context, threadID string) []string
 	var lines []string
 	for _, l := range links {
 		if a, err := m.store.Artifacts().Get(ctx, l.ArtifactID); err == nil {
-			lines = append(lines, fmt.Sprintf("- Artifact %s (%s): %s.", a.ID, a.Kind, a.Title))
+			line := fmt.Sprintf("- Artifact %s (%s): %s", a.ID, a.Kind, a.Title)
+			if isDefaultArtifactTitle(a.Title) {
+				line += " (untitled: set a descriptive title when writing or editing it)"
+			}
+			lines = append(lines, line+".")
 		}
 	}
 	return lines
+}
+
+func isDefaultArtifactTitle(title string) bool {
+	switch strings.ToLower(strings.TrimSpace(title)) {
+	case "sin título", "documento sin título":
+		return true
+	default:
+		return false
+	}
 }
 
 // threadRepository is the task's repository, or the project's only one.

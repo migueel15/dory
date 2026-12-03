@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"strings"
 
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/data"
@@ -33,6 +34,7 @@ type artifactWriteInput struct {
 	ID       string `json:"id"`
 	Body     string `json:"body" jsonschema:"The whole content"`
 	Revision int64  `json:"revision" jsonschema:"Revision returned by artifact_read; the save fails if it changed since"`
+	Title    string `json:"title,omitempty" jsonschema:"Optional new title; set a descriptive title if the artifact still has a default untitled name ('Sin título' or 'Documento sin título'), omit otherwise unless explicitly asked"`
 }
 
 type artifactEditInput struct {
@@ -40,6 +42,12 @@ type artifactEditInput struct {
 	Old      string `json:"old" jsonschema:"Exact text to replace; it must appear once"`
 	New      string `json:"new"`
 	Revision *int64 `json:"revision,omitempty" jsonschema:"Revision returned by artifact_read; the edit fails if it changed since"`
+	Title    string `json:"title,omitempty" jsonschema:"Optional new title; set a descriptive title if the artifact still has a default untitled name ('Sin título' or 'Documento sin título'), omit otherwise unless explicitly asked"`
+}
+
+type artifactRenameInput struct {
+	ID    string `json:"id"`
+	Title string `json:"title" jsonschema:"New descriptive title for the artifact"`
 }
 
 type artifactIDInput struct {
@@ -85,15 +93,32 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return s.Artifacts.Create(ctx, n)
 	})
-	add(srv, "artifact_write", "Replace the whole content of an artifact. For small changes use artifact_edit.", func(ctx context.Context, in artifactWriteInput) (any, error) {
-		return s.Artifacts.Write(ctx, in.ID, in.Body, max(in.Revision, 0), "agent")
+	add(srv, "artifact_write", "Replace the whole content of an artifact (and optionally rename it via title). For small changes use artifact_edit. If the artifact still has a default title ('Sin título' or 'Documento sin título'), set a descriptive title; otherwise omit title unless asked.", func(ctx context.Context, in artifactWriteInput) (any, error) {
+		if in.Title != "" && strings.TrimSpace(in.Title) == "" {
+			return nil, data.ErrInvalid.Msgf("title is required")
+		}
+		a, err := s.Artifacts.Write(ctx, in.ID, in.Body, max(in.Revision, 0), "agent")
+		if err != nil || in.Title == "" {
+			return a, err
+		}
+		return s.Artifacts.Rename(ctx, in.ID, in.Title)
 	})
-	add(srv, "artifact_edit", "Replace one exact piece of an artifact; the user sees it change in place. old must appear once.", func(ctx context.Context, in artifactEditInput) (any, error) {
+	add(srv, "artifact_edit", "Replace one exact piece of an artifact (and optionally rename it via title); the user sees it change in place. old must appear once. If the artifact still has a default title ('Sin título' or 'Documento sin título'), set a descriptive title; otherwise omit title unless asked.", func(ctx context.Context, in artifactEditInput) (any, error) {
+		if in.Title != "" && strings.TrimSpace(in.Title) == "" {
+			return nil, data.ErrInvalid.Msgf("title is required")
+		}
 		base := int64(-1)
 		if in.Revision != nil {
 			base = *in.Revision
 		}
-		return s.Artifacts.Edit(ctx, in.ID, in.Old, in.New, base, "agent")
+		a, err := s.Artifacts.Edit(ctx, in.ID, in.Old, in.New, base, "agent")
+		if err != nil || in.Title == "" {
+			return a, err
+		}
+		return s.Artifacts.Rename(ctx, in.ID, in.Title)
+	})
+	add(srv, "artifact_rename", "Rename an artifact without changing its body. Use it to give a descriptive title to an untitled artifact ('Sin título' or 'Documento sin título'), or when the user explicitly asks to rename one.", func(ctx context.Context, in artifactRenameInput) (any, error) {
+		return s.Artifacts.Rename(ctx, in.ID, in.Title)
 	})
 	add(srv, "artifact_link", "Link an artifact to this thread.", func(ctx context.Context, in artifactIDInput) (any, error) {
 		thread, err := threadID(ctx, "")
