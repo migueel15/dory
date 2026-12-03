@@ -362,23 +362,29 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
             </div>
           </div>
         ) : isAttached ? (
-          <>
-            {activePreview && (
+          activePreview ? (
+            <div
+              className="relative"
+              style={{
+                width: `${activePreview.w / (window.devicePixelRatio || 1)}px`,
+                height: `${activePreview.h / (window.devicePixelRatio || 1)}px`,
+              }}
+            >
               <img
                 src={activePreview.src}
                 alt=""
-                className="pointer-events-none absolute inset-0 h-full w-full"
+                className="pointer-events-none block h-full w-full"
                 draggable={false}
               />
-            )}
-            <ZoneCommentLayer
-              active={zoneComment}
-              sourceLabel="Navegador"
-              capture={captureZone}
-              onSubmit={handleZoneSubmit}
-              onCancel={() => setZoneComment(false)}
-            />
-          </>
+              <ZoneCommentLayer
+                active={zoneComment}
+                sourceLabel="Navegador"
+                capture={captureZone}
+                onSubmit={handleZoneSubmit}
+                onCancel={() => setZoneComment(false)}
+              />
+            </div>
+          ) : null
         ) : (
           <>
             <Screencast tab={active.id} frame={activeFrame} send={send} disabled={zoneComment} />
