@@ -64,6 +64,8 @@ export const events = {
   artifactOpened: createEmitter<{ thread: string; artifact: string }>(),
   /** Jump the PDF viewer to a 1-based page. */
   pdfGoto: createEmitter<PdfGotoEvent>(),
+  /** Trigger a PDF viewer action (zone comment or quick ask) from the composer. */
+  pdfAction: createEmitter<{ artifact: string; action: "zone" | "explain" | "summarize-page" | "summarize-doc" }>(),
   /** Progress updates for a PDF being uploaded/processed in a thread. */
   pdfUpload: createEmitter<PdfUploadStatus>(),
   /** Ask a thread's message box to take a text. */

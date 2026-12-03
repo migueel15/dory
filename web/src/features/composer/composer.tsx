@@ -20,7 +20,7 @@ import { QuestionPanel,askAnswerText,openAsk,useQuestionFlow } from "../chat/que
 import type { DraftQuote } from "../chat/quote-selection";
 import { SecretPanel } from "../chat/secret-card";
 import { useComposerFiles } from "./composer-files";
-import { PdfUploadBanner, useActivePdfContext } from "../artifacts/pdf-page-chip";
+import { PdfComposerActions, PdfUploadBanner, useActivePdfContext } from "../artifacts/pdf-page-chip";
 import { formatPdfPageContext, uploadPdfArtifact } from "../artifacts/pdf-utils";
 import { formatDraftQuote,paintTokens,quoteLabel,tokenRanges,type Token,type Tokens } from "./composer-tokens";
 import { formatChord } from "./dictation-shortcut";
@@ -420,6 +420,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
                 if (settings.isPending || choice.provider !== t.provider || choice.model !== t.model || effort !== t.effort) settings.mutate(choice);
                 else rememberModel(choice);
               }} />
+          {!mobile && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!mobile && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
             <ClipboardText weight="regular" className="size-4" />
           </button>}
@@ -499,6 +500,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
                 else rememberModel(choice);
               }} />
           </div>
+          {!mobile && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!mobile && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
             <ClipboardText weight="regular" className="size-4" />
           </button>}

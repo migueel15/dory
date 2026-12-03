@@ -1,6 +1,7 @@
-import { CircleNotch, FilePdf, WarningCircle, X } from "@phosphor-icons/react";
+import { CircleNotch, CrosshairSimple, FilePdf, Sparkle, WarningCircle, X } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useArtifact } from "../../api/queries/artifacts";
+import { iconButton } from "../../components/ui";
 import { events, useEmitter, type PdfUploadStatus } from "../../lib/store";
 import { useSidePanel } from "../thread/side-panel";
 import { formatVisibleRange } from "./pdf-utils";
@@ -51,6 +52,49 @@ export function PdfPageChip({
         <X className="size-3" />
       </button>
     </span>
+  );
+}
+
+export function PdfComposerActions({ activePdf }: { activePdf: ActivePdfContext }) {
+  const [open, setOpen] = useState(false);
+  const fire = (action: "zone" | "explain" | "summarize-page" | "summarize-doc") => {
+    setOpen(false);
+    events.pdfAction.emit({ artifact: activePdf.id, action });
+  };
+  return (
+    <div className="relative flex items-center gap-0.5">
+      <button
+        type="button"
+        onClick={() => fire("zone")}
+        title="Comentar una zona del PDF"
+        aria-label="Comentar una zona del PDF"
+        className={iconButton}
+      >
+        <CrosshairSimple weight="regular" className="size-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        title={`Acciones rápidas del PDF (p. ${activePdf.page})`}
+        aria-label="Acciones rápidas del PDF"
+        className={iconButton}
+      >
+        <Sparkle weight="regular" className="size-4 text-blue-500 dark:text-blue-400" />
+      </button>
+      {open && (
+        <div className="absolute bottom-full right-0 z-30 mb-1.5 w-48 rounded-xl border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-border dark:bg-surface">
+          <button type="button" onClick={() => fire("explain")} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
+            Explicar página {activePdf.page}
+          </button>
+          <button type="button" onClick={() => fire("summarize-page")} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
+            Resumir página {activePdf.page}
+          </button>
+          <button type="button" onClick={() => fire("summarize-doc")} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
+            Resumir documento
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -238,13 +238,14 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
     return () => io.disconnect();
   }, [doc, totalPages, showThumbs, showText]);
 
-  // Search matches across pages
+  // Search matches across pages (case & diacritics insensitive)
+  const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const searchMatches = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = norm(searchQuery.trim());
     if (!q) return [] as number[];
     const pages: number[] = [];
     for (let p = 1; p <= totalPages; p++) {
-      const txt = (pageTexts.get(p) ?? "").toLowerCase();
+      const txt = norm(pageTexts.get(p) ?? "");
       if (txt.includes(q)) pages.push(p);
     }
     return pages;
@@ -312,6 +313,15 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
       setActionBusy(null);
     }
   };
+
+  // Listen for actions triggered from the composer toolbar
+  useEmitter(events.pdfAction, (ev) => {
+    if (ev.artifact !== id) return;
+    if (ev.action === "zone") setZoneMode((v) => !v);
+    else if (ev.action === "explain") void runExplainPage();
+    else if (ev.action === "summarize-page") void runSummarizePage();
+    else if (ev.action === "summarize-doc") void runSummarizeDoc();
+  });
 
   // Zone comment capture on the current page canvas
   const captureZone = useCallback(async (rect: NormalizedRect) => {
@@ -480,7 +490,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           </button>
         </div>
 
-        {/* Right: Search, Text, Zone, Ask */}
+        {/* Right: Search & Text */}
         <div className="flex items-center gap-0.5">
           <button
             type="button"
@@ -503,50 +513,6 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           >
             <TextAa className="size-4" />
           </button>
-
-          {threadId && doc && (
-            <ZoneCommentButton active={zoneMode} onToggle={() => setZoneMode((v) => !v)} />
-          )}
-
-          {threadId && (
-            <div className="relative">
-              <button
-                type="button"
-                disabled={actionBusy !== null}
-                className="inline-flex h-7 items-center gap-1 rounded-md bg-blue-50 px-2 text-xs font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-950/80"
-                onClick={() => setQuickMenu((v) => !v)}
-                title="Acciones rápidas con el agente"
-              >
-                {actionBusy ? <CircleNotch className="size-3.5 animate-spin" /> : <Sparkle className="size-3.5" />}
-                <span>Preguntar</span>
-              </button>
-              {quickMenu && (
-                <div className="absolute right-0 top-full z-30 mt-1 w-48 rounded-lg border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-border dark:bg-surface">
-                  <button
-                    type="button"
-                    onClick={runExplainPage}
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised"
-                  >
-                    Explicar página {page}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={runSummarizePage}
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised"
-                  >
-                    Resumir página {page}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={runSummarizeDoc}
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised"
-                  >
-                    Resumir documento
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </div>
 
@@ -641,6 +607,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
                     render={isNearVisible(p)}
                     artifactId={a?.id}
                     artifactTitle={a?.title}
+                    searchQuery={searchQuery}
                     disableTextSelect={zoneMode}
                     onCanvas={(c) => {
                       if (c) canvasRefs.current.set(p, c);
@@ -727,6 +694,7 @@ function PdfPageCanvas({
   render,
   artifactId,
   artifactTitle,
+  searchQuery,
   disableTextSelect,
   onCanvas,
 }: {
@@ -736,6 +704,7 @@ function PdfPageCanvas({
   render: boolean;
   artifactId?: string;
   artifactTitle?: string;
+  searchQuery?: string;
   disableTextSelect?: boolean;
   onCanvas: (c: HTMLCanvasElement | null) => void;
 }) {
@@ -810,24 +779,28 @@ function PdfPageCanvas({
           data-artifact-title={artifactTitle}
           data-artifact-page={pageNum}
         >
-          {spans.map((s, i) => (
-            <span
-              key={i}
-              style={{
-                position: "absolute",
-                left: s.left,
-                top: s.top,
-                fontSize: s.fontSize,
-                lineHeight: 1,
-                whiteSpace: "pre",
-                color: "transparent",
-                width: s.width > 0 ? s.width : undefined,
-              }}
-              className="selection:bg-blue-500/30"
-            >
-              {s.str}
-            </span>
-          ))}
+          {spans.map((s, i) => {
+            const q = searchQuery?.trim();
+            const hit = !!q && s.str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes(q.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase());
+            return (
+              <span
+                key={i}
+                style={{
+                  position: "absolute",
+                  left: s.left,
+                  top: s.top,
+                  fontSize: s.fontSize,
+                  lineHeight: 1,
+                  whiteSpace: "pre",
+                  color: "transparent",
+                  width: s.width > 0 ? s.width : undefined,
+                }}
+                className={`selection:bg-blue-500/30 ${hit ? "rounded-xs bg-amber-300/60" : ""}`}
+              >
+                {s.str}
+              </span>
+            );
+          })}
         </div>
       )}
     </div>
