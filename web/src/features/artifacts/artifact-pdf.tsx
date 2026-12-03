@@ -314,6 +314,11 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
     }
   };
 
+  // Broadcast live page and zoneMode so the composer stays in sync (including fullscreen)
+  useEffect(() => {
+    events.pdfState.emit({ artifact: id, page, visiblePages, zoneMode });
+  }, [id, page, visiblePages, zoneMode]);
+
   // Listen for actions triggered from the composer toolbar
   useEmitter(events.pdfAction, (ev) => {
     if (ev.artifact !== id) return;

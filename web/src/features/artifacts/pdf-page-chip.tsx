@@ -11,6 +11,7 @@ export type ActivePdfContext = {
   title: string;
   page: number;
   visiblePages?: number[];
+  zoneMode?: boolean;
 };
 
 export function useActivePdfContext(threadId: string): ActivePdfContext | null {
@@ -19,12 +20,18 @@ export function useActivePdfContext(threadId: string): ActivePdfContext | null {
   const isOpen = (panel.open && panel.active === "artifacts") || !!meta?.full;
   const artifactId = isOpen ? meta?.artifact : undefined;
   const artifact = useArtifact(artifactId ?? "");
+  const [live, setLive] = useState<{ artifact: string; page: number; visiblePages: number[]; zoneMode: boolean } | null>(null);
+  useEmitter(events.pdfState, (st) => {
+    if (st.artifact === artifactId) setLive(st);
+  });
   if (!artifactId || artifact.data?.kind !== "pdf") return null;
+  const matching = live?.artifact === artifactId ? live : null;
   return {
     id: artifactId,
     title: artifact.data.title,
-    page: meta?.page ?? 1,
-    visiblePages: meta?.visiblePages,
+    page: matching?.page ?? meta?.page ?? 1,
+    visiblePages: matching?.visiblePages ?? meta?.visiblePages,
+    zoneMode: matching?.zoneMode ?? false,
   };
 }
 
@@ -66,11 +73,12 @@ export function PdfComposerActions({ activePdf }: { activePdf: ActivePdfContext 
       <button
         type="button"
         onClick={() => fire("zone")}
-        title="Comentar una zona del PDF"
-        aria-label="Comentar una zona del PDF"
-        className={iconButton}
+        title={activePdf.zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
+        aria-label={activePdf.zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
+        aria-pressed={!!activePdf.zoneMode}
+        className={`${iconButton} ${activePdf.zoneMode ? "!bg-blue-100 !text-blue-700 dark:!bg-blue-950/60 dark:!text-blue-300" : ""}`}
       >
-        <ChatCircle weight="regular" className="size-4" />
+        <ChatCircle weight={activePdf.zoneMode ? "fill" : "regular"} className="size-4" />
       </button>
       <button
         type="button"

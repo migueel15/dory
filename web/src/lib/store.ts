@@ -66,6 +66,8 @@ export const events = {
   pdfGoto: createEmitter<PdfGotoEvent>(),
   /** Trigger a PDF viewer action (zone comment or quick ask) from the composer. */
   pdfAction: createEmitter<{ artifact: string; action: "zone" | "explain" | "summarize-page" | "summarize-doc" }>(),
+  /** Live state of an open PDF viewer (current page, visible pages, zone selection mode). */
+  pdfState: createEmitter<{ artifact: string; page: number; visiblePages: number[]; zoneMode: boolean }>(),
   /** Progress updates for a PDF being uploaded/processed in a thread. */
   pdfUpload: createEmitter<PdfUploadStatus>(),
   /** Ask a thread's message box to take a text. */
