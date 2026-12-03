@@ -4,6 +4,7 @@ import {
   CaretLeft,
   CaretRight,
   CaretUp,
+  ChatCircle,
   CircleNotch,
   FilePdf,
   MagnifyingGlass,
@@ -22,7 +23,7 @@ import { useArtifact } from "../../api/queries/artifacts";
 import { useCall } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { ErrorText, iconButton } from "../../components/ui";
-import { ZoneCommentButton, ZoneCommentLayer, type ZoneCommentSubmission } from "../../components/zone-comment";
+import { ZoneCommentLayer, type ZoneCommentSubmission } from "../../components/zone-comment";
 import { events, useEmitter } from "../../lib/store";
 import { hasWindowClose } from "../../lib/window-close";
 import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
@@ -693,7 +694,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
         {/* Floating bottom pill in side-panel mode for Zone Comment + Quick Ask */}
         {!top && threadId && doc && (
           <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center">
-            <div className="pointer-events-auto relative flex items-center gap-1 rounded-full border border-slate-200 bg-white/95 px-2 py-1 shadow-md backdrop-blur-xs dark:border-border dark:bg-surface/95">
+            <div className="pointer-events-auto relative flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-1.5 py-1 shadow-lg shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50">
               <button
                 type="button"
                 onClick={() => setZoneMode((v) => !v)}
@@ -702,24 +703,25 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
                 aria-pressed={zoneMode}
                 className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition ${
                   zoneMode
-                    ? "bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
-                    : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
+                    ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
                 }`}
               >
-                <ZoneCommentButton active={zoneMode} onToggle={() => setZoneMode((v) => !v)} />
+                <ChatCircle weight={zoneMode ? "fill" : "regular"} className="size-3.5" />
+                <span>Zona</span>
               </button>
-              <div className="h-4 w-px bg-slate-200 dark:bg-border" />
+              <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
               <button
                 type="button"
                 disabled={actionBusy !== null}
                 onClick={() => setQuickMenu((v) => !v)}
-                className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
+                className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-blue-600 transition hover:bg-blue-50 disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-500/15"
               >
                 {actionBusy ? <CircleNotch className="size-3.5 animate-spin" /> : <Sparkle className="size-3.5" />}
                 <span>Preguntar</span>
               </button>
               {quickMenu && (
-                <div className="absolute bottom-full right-0 z-30 mb-2 w-48 rounded-xl border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-border dark:bg-surface">
+                <div className="absolute bottom-full right-0 z-30 mb-2 w-48 rounded-xl border border-slate-200 bg-white py-1 text-xs shadow-xl dark:border-border-strong dark:bg-surface dark:shadow-black/50">
                   <button type="button" onClick={runExplainPage} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
                     Explicar página {page}
                   </button>
