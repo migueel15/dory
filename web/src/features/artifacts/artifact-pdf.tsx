@@ -1,5 +1,6 @@
 import {
   ArrowsHorizontal,
+  ArrowUp,
   CaretDown,
   CaretLeft,
   CaretRight,
@@ -10,6 +11,7 @@ import {
   MagnifyingGlass,
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
+  PencilSimple,
   SidebarSimple,
   Sparkle,
   TextAa,
@@ -98,6 +100,8 @@ export function ArtifactPdf({
   const [matchIdx, setMatchIdx] = useState(0);
   const [zoneMode, setZoneMode] = useState(false);
   const [quickMenu, setQuickMenu] = useState(false);
+  const [msgOpen, setMsgOpen] = useState(false);
+  const [msgDraft, setMsgDraft] = useState("");
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -344,6 +348,23 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
   useEffect(() => {
     events.pdfState.emit({ artifact: id, page, visiblePages, zoneMode });
   }, [id, page, visiblePages, zoneMode]);
+
+  const sendPdfMessage = async () => {
+    const body = msgDraft.trim();
+    if (!threadId || !a || !body) return;
+    setActionBusy("message");
+    setActionError(null);
+    try {
+      const ctx = formatPdfPageContext({ id: a.id, title: a.title, page, visiblePages });
+      await api.send(threadId, `${ctx}\n\n${body}`);
+      setMsgDraft("");
+      setMsgOpen(false);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setActionBusy(null);
+    }
+  };
 
   // Listen for actions triggered from the composer toolbar
   useEmitter(events.pdfAction, (ev) => {
@@ -691,10 +712,52 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             )}
           </div>
         )}
-        {/* Floating bottom pill in side-panel mode for Zone Comment + Quick Ask */}
+        {/* Floating bottom pill in side-panel mode for Message + Zone Comment + Quick Ask */}
         {!top && threadId && doc && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center">
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2 px-3">
+            {msgOpen && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void sendPdfMessage();
+                }}
+                className="pointer-events-auto flex w-full max-w-sm items-center gap-1.5 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-2 shadow-xl shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50"
+              >
+                <input
+                  autoFocus
+                  value={msgDraft}
+                  onChange={(e) => setMsgDraft(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Escape") setMsgOpen(false); }}
+                  placeholder={`Mensaje sobre p. ${page}…`}
+                  className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-text dark:placeholder:text-muted"
+                />
+                <button
+                  type="submit"
+                  disabled={!msgDraft.trim() || actionBusy !== null}
+                  aria-label="Enviar mensaje sobre esta página"
+                  className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-900 text-white disabled:opacity-40 dark:bg-accent"
+                >
+                  {actionBusy === "message" ? <CircleNotch className="size-3.5 animate-spin" /> : <ArrowUp className="size-3.5" />}
+                </button>
+              </form>
+            )}
             <div className="pointer-events-auto relative flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-1.5 py-1 shadow-lg shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50">
+              <button
+                type="button"
+                onClick={() => { setMsgOpen((v) => !v); setQuickMenu(false); }}
+                title={`Escribir mensaje sobre p. ${page}`}
+                aria-label={`Escribir mensaje sobre p. ${page}`}
+                aria-pressed={msgOpen}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition ${
+                  msgOpen
+                    ? "bg-slate-200/90 text-slate-900 dark:bg-raised dark:text-text"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
+                }`}
+              >
+                <PencilSimple className="size-3.5" />
+                <span>Mensaje</span>
+              </button>
+              <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
               <button
                 type="button"
                 onClick={() => setZoneMode((v) => !v)}
@@ -713,10 +776,10 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
               <button
                 type="button"
                 disabled={actionBusy !== null}
-                onClick={() => setQuickMenu((v) => !v)}
+                onClick={() => { setQuickMenu((v) => !v); setMsgOpen(false); }}
                 className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-blue-600 transition hover:bg-blue-50 disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-500/15"
               >
-                {actionBusy ? <CircleNotch className="size-3.5 animate-spin" /> : <Sparkle className="size-3.5" />}
+                {actionBusy && actionBusy !== "message" ? <CircleNotch className="size-3.5 animate-spin" /> : <Sparkle className="size-3.5" />}
                 <span>Preguntar</span>
               </button>
               {quickMenu && (

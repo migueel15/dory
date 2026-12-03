@@ -7,6 +7,7 @@ import { MobileComposer,mobileSendButton } from "./mobile-composer";
 import { autosizeTextarea,composerArea,composerFrame } from "./composer-styles";
 export { composerArea,composerFrame };
 import { useNodeProviders } from "../../api/queries/hooks";
+import { useThreadArtifacts } from "../../api/queries/artifacts";
 import { qk } from "../../api/queries/keys";
 import { useAnswerQuestion,useAnswerSecret,useInterruptThread,useSendMessage,useSendText,useThreadSettings } from "../../api/queries/threads";
 import { useCommand,useShortcuts } from "../../components/shortcuts";
@@ -68,6 +69,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const dictation = useLocalDictation(text, setText, area, { panelShortcut: true, onEnter: (steer) => latestSubmit.current(steer) });
   const showingDictation = !!dictation.preview;
   const dictating = useDictationInProgress();
+  const threadArtifacts = useThreadArtifacts(t.id).data;
   const activePdf = useActivePdfContext(t.id);
   // Each file uploads as soon as it is added; the message carries the results.
   const attach = useComposerFiles((file) => api.upload(t.id, file), {
@@ -163,7 +165,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     }, draft).trim();
     const hasPdfQuote = activePdf && quotes.some((q) => q.artifact?.id === activePdf.id || q.zone?.source === `pdf:${activePdf.id}`);
     return [
-      activePdf && !hasPdfQuote ? formatPdfPageContext(activePdf) : "",
+      !!header && activePdf && !hasPdfQuote ? formatPdfPageContext(activePdf) : "",
       ...quotes.map(formatDraftQuote),
       outgoingText,
     ].filter(Boolean).join("\n\n");
@@ -277,7 +279,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
       return qc.invalidateQueries({ queryKey: key });
     },
   });
-  const suggest = useSuggest(threadSource(t.id, t.provider), text, area, setText, addToken);
+  const suggest = useSuggest(threadSource(t.id, t.provider), text, area, setText, addToken, threadArtifacts);
   const readyToSend = !uploading && !send.isPending && !settings.isPending;
   // While this box is dictating, sending finishes the dictation first and then sends it.
   const canSend = (!!outgoing || files.some((file) => file.done) || dictation.active) && readyToSend && (!dictating || dictation.active) && dictation.phase !== "finishing";
