@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Nodo de desarrollo para probar la web desde la app de Android. Abre el puerto
-# de malla, sirve la web desde disco y la recompila en cuanto cambia: basta con
-# volver a abrir el nodo en la app. Con "pair" muestra un código para emparejar.
+# de malla, sirve la web desde disco y la recompila en cuanto cambia; la página
+# abierta en la app se recarga sola. Con "pair" muestra un código para emparejar.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

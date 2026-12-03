@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 func TestEmbeddedHandlerETagAndGzip(t *testing.T) {
@@ -98,22 +99,38 @@ func TestEmbeddedHandlerMissingAssetIsNotFound(t *testing.T) {
 }
 
 func TestDiskHandlerPicksUpNewBuild(t *testing.T) {
-	fsys := fstest.MapFS{"index.html": {Data: []byte("v1")}}
+	fsys := fstest.MapFS{"index.html": {Data: []byte("<head></head>v1")}}
 	h := diskHandler(fsys)
 	get := func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		return rec
 	}
-	if got := get("/").Body.String(); got != "v1" {
-		t.Fatalf("body = %q, want v1", got)
+	body := get("/").Body.String()
+	if !strings.Contains(body, devBuildPath) || !strings.HasSuffix(body, "</head>v1") {
+		t.Fatalf("body = %q, want the reload script and v1", body)
 	}
-	fsys["index.html"] = &fstest.MapFile{Data: []byte("v2!")}
+	if got := get(devBuildPath).Body.String(); got != "" {
+		t.Fatalf("build = %q before the folder settles, want empty", got)
+	}
+	time.Sleep(devSettle)
+	first := get(devBuildPath).Body.String()
+	if first == "" {
+		t.Fatal("no build reported once the folder settled")
+	}
+	fsys["index.html"] = &fstest.MapFile{Data: []byte("<head></head>v2!")}
 	fsys["assets/app-2.js"] = &fstest.MapFile{Data: []byte("js")}
-	if got := get("/").Body.String(); got != "v2!" {
-		t.Fatalf("body = %q, want v2!", got)
+	if got := get(devBuildPath).Body.String(); got != first {
+		t.Fatalf("build changed to %q before settling", got)
+	}
+	if body := get("/").Body.String(); !strings.HasSuffix(body, "v2!") {
+		t.Fatalf("body = %q, want v2!", body)
 	}
 	if rec := get("/assets/app-2.js"); rec.Code != http.StatusOK {
 		t.Fatalf("new asset status = %d, want 200", rec.Code)
+	}
+	time.Sleep(devSettle)
+	if got := get(devBuildPath).Body.String(); got == "" || got == first {
+		t.Fatalf("build = %q after the new build settled, want a new value", got)
 	}
 }
