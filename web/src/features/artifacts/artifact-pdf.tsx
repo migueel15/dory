@@ -1,4 +1,5 @@
 import {
+  ArrowsHorizontal,
   CaretDown,
   CaretLeft,
   CaretRight,
@@ -57,7 +58,10 @@ export function ArtifactPdf({
 
   const [page, setPage] = useState(initialPage);
   const [visiblePages, setVisiblePages] = useState<number[]>([initialPage]);
-  const [zoom, setZoom] = useState(1);
+  const [zoomMode, setZoomMode] = useState<"fit-width" | "custom">("fit-width");
+  const [customZoom, setCustomZoom] = useState(1);
+  const [containerWidth, setContainerWidth] = useState(0);
+  const [basePageWidth, setBasePageWidth] = useState(595);
   const [showThumbs, setShowThumbs] = useState(false);
   const [showText, setShowText] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
@@ -88,6 +92,41 @@ export function ArtifactPdf({
     return typeof m?.pages === "number" ? m.pages : 0;
   }, [a?.metadata]);
   const totalPages = doc?.numPages ?? metaPages;
+
+  // Measure natural width of page 1 for fit-to-width scaling
+  useEffect(() => {
+    if (!doc) return;
+    let cancelled = false;
+    void doc.getPage(1).then((p) => {
+      if (!cancelled) setBasePageWidth(p.getViewport({ scale: 1 }).width || 595);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [doc]);
+
+  // Track scroll container width with ResizeObserver so fit-to-width adapts live
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => setContainerWidth(el.clientWidth);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const zoom = useMemo(() => {
+    if (zoomMode === "fit-width" && containerWidth > 64 && basePageWidth > 0) {
+      const fitted = (containerWidth - 32) / basePageWidth;
+      return Math.max(0.4, Math.min(2.5, Math.round(fitted * 100) / 100));
+    }
+    return customZoom;
+  }, [zoomMode, containerWidth, basePageWidth, customZoom]);
+
+  const stepZoom = (delta: number) => {
+    const next = Math.max(0.4, Math.min(2.5, Math.round((zoom + delta) * 100) / 100));
+    setCustomZoom(next);
+    setZoomMode("custom");
+  };
 
   const pageTexts = useMemo(() => parsePdfPageBody(a?.body ?? ""), [a?.body]);
 
@@ -297,8 +336,8 @@ export function ArtifactPdf({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-canvas">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-white px-2 py-1.5 dark:border-border dark:bg-surface">
+      {/* Row 1: Title & panel actions */}
+      <div className="flex items-center gap-1.5 border-b border-slate-200/70 bg-white px-2 py-1.5 dark:border-border/70 dark:bg-surface">
         {lead}
         <FilePdf className="size-4 shrink-0 text-red-500" />
         {renaming ? (
@@ -331,11 +370,16 @@ export function ArtifactPdf({
             {a?.title ?? "Cargando…"}
           </button>
         )}
+        <div className="flex shrink-0 items-center gap-0.5">{actions}</div>
+      </div>
 
+      {/* Row 2: Chrome/Firefox-style PDF controls */}
+      <div className="flex flex-wrap items-center justify-between gap-1 border-b border-slate-200 bg-slate-50/90 px-2 py-1 dark:border-border dark:bg-surface/80">
+        {/* Left: Thumbnails + Page nav */}
         <div className="flex items-center gap-0.5">
           <button
             type="button"
-            className={`${iconButton} ${showThumbs ? "bg-slate-100 dark:bg-raised" : ""}`}
+            className={`${iconButton} ${showThumbs ? "bg-slate-200/80 dark:bg-raised" : ""}`}
             title="Miniaturas"
             aria-label="Miniaturas"
             aria-pressed={showThumbs}
@@ -343,56 +387,93 @@ export function ArtifactPdf({
           >
             <SidebarSimple className="size-4" />
           </button>
+          <div className="flex items-center rounded-md bg-white/80 px-0.5 ring-1 ring-slate-200/80 dark:bg-canvas/60 dark:ring-border">
+            <button
+              type="button"
+              className="grid size-7 place-items-center rounded text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-text-secondary dark:hover:bg-raised"
+              title="Página anterior"
+              aria-label="Página anterior"
+              disabled={page <= 1}
+              onClick={() => goToPage(page - 1)}
+            >
+              <CaretLeft className="size-3.5" />
+            </button>
+            <span className="px-1.5 text-xs tabular-nums text-slate-700 dark:text-text-secondary">
+              {totalPages > 0 ? `${page} / ${totalPages}` : "—"}
+            </span>
+            <button
+              type="button"
+              className="grid size-7 place-items-center rounded text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-text-secondary dark:hover:bg-raised"
+              title="Página siguiente"
+              aria-label="Página siguiente"
+              disabled={totalPages === 0 || page >= totalPages}
+              onClick={() => goToPage(page + 1)}
+            >
+              <CaretRight className="size-3.5" />
+            </button>
+          </div>
+        </div>
 
+        {/* Center: Zoom & Fit-to-width */}
+        <div className="flex items-center gap-0.5 rounded-md bg-white/80 px-0.5 ring-1 ring-slate-200/80 dark:bg-canvas/60 dark:ring-border">
           <button
             type="button"
-            className={iconButton}
-            title="Página anterior"
-            aria-label="Página anterior"
-            disabled={page <= 1}
-            onClick={() => goToPage(page - 1)}
-          >
-            <CaretLeft className="size-3.5" />
-          </button>
-          <span className="px-1 text-xs tabular-nums text-slate-600 dark:text-text-secondary">
-            {totalPages > 0 ? `${page} / ${totalPages}` : "—"}
-          </span>
-          <button
-            type="button"
-            className={iconButton}
-            title="Página siguiente"
-            aria-label="Página siguiente"
-            disabled={totalPages === 0 || page >= totalPages}
-            onClick={() => goToPage(page + 1)}
-          >
-            <CaretRight className="size-3.5" />
-          </button>
-
-          <button
-            type="button"
-            className={iconButton}
+            className="grid size-7 place-items-center rounded text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
             title="Alejar"
             aria-label="Alejar"
-            onClick={() => setZoom((z) => Math.max(0.5, Math.round((z - 0.15) * 100) / 100))}
+            onClick={() => stepZoom(-0.15)}
           >
-            <MagnifyingGlassMinus className="size-4" />
+            <MagnifyingGlassMinus className="size-3.5" />
           </button>
-          <span className="min-w-[2.5rem] text-center text-xs tabular-nums text-slate-600 dark:text-text-secondary">
-            {Math.round(zoom * 100)}%
-          </span>
           <button
             type="button"
-            className={iconButton}
+            className={`h-7 rounded px-1.5 text-xs tabular-nums transition ${
+              zoomMode === "fit-width"
+                ? "font-medium text-blue-600 dark:text-blue-400"
+                : "text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
+            }`}
+            title={zoomMode === "fit-width" ? "Ajustado al ancho (clic para 100%)" : "Ajustar al ancho del panel"}
+            onClick={() => {
+              if (zoomMode === "fit-width") {
+                setCustomZoom(1);
+                setZoomMode("custom");
+              } else {
+                setZoomMode("fit-width");
+              }
+            }}
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            className="grid size-7 place-items-center rounded text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
             title="Acercar"
             aria-label="Acercar"
-            onClick={() => setZoom((z) => Math.min(2.5, Math.round((z + 0.15) * 100) / 100))}
+            onClick={() => stepZoom(0.15)}
           >
-            <MagnifyingGlassPlus className="size-4" />
+            <MagnifyingGlassPlus className="size-3.5" />
           </button>
-
           <button
             type="button"
-            className={`${iconButton} ${showSearch ? "bg-slate-100 dark:bg-raised" : ""}`}
+            className={`grid size-7 place-items-center rounded transition ${
+              zoomMode === "fit-width"
+                ? "bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400"
+                : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
+            }`}
+            title="Ajustar al ancho"
+            aria-label="Ajustar al ancho"
+            aria-pressed={zoomMode === "fit-width"}
+            onClick={() => setZoomMode("fit-width")}
+          >
+            <ArrowsHorizontal className="size-3.5" />
+          </button>
+        </div>
+
+        {/* Right: Search, Text, Zone, Ask */}
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            className={`${iconButton} ${showSearch ? "bg-slate-200/80 dark:bg-raised" : ""}`}
             title="Buscar en el PDF"
             aria-label="Buscar en el PDF"
             aria-pressed={showSearch}
@@ -403,13 +484,13 @@ export function ArtifactPdf({
 
           <button
             type="button"
-            className={`inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised ${showText ? "bg-slate-100 text-slate-900 dark:bg-raised dark:text-text-primary" : ""}`}
+            className={`${iconButton} ${showText ? "bg-slate-200/80 text-slate-900 dark:bg-raised dark:text-white" : ""}`}
             title="Ver texto extraído junto a la página"
+            aria-label="Ver texto extraído"
             aria-pressed={showText}
             onClick={() => setShowText((v) => !v)}
           >
             <TextAa className="size-4" />
-            <span className="hidden sm:inline">Texto</span>
           </button>
 
           {threadId && doc && (
@@ -421,12 +502,12 @@ export function ArtifactPdf({
               <button
                 type="button"
                 disabled={actionBusy !== null}
-                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
+                className="inline-flex h-7 items-center gap-1 rounded-md bg-blue-50 px-2 text-xs font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-950/80"
                 onClick={() => setQuickMenu((v) => !v)}
                 title="Acciones rápidas con el agente"
               >
                 {actionBusy ? <CircleNotch className="size-3.5 animate-spin" /> : <Sparkle className="size-3.5" />}
-                <span className="hidden sm:inline">Preguntar</span>
+                <span>Preguntar</span>
               </button>
               {quickMenu && (
                 <div className="absolute right-0 top-full z-30 mt-1 w-48 rounded-lg border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-border dark:bg-surface">
@@ -455,8 +536,6 @@ export function ArtifactPdf({
               )}
             </div>
           )}
-
-          {actions}
         </div>
       </div>
 
