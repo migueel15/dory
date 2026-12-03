@@ -10,10 +10,12 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
+	"os"
 	"path"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 //go:embed all:dist
@@ -78,7 +80,11 @@ func acceptsGzip(r *http.Request) bool {
 }
 
 // Handler serves the embedded SPA; unknown paths fall back to index.html.
+// DORY_WEB_DIR serves a build folder from disk instead, for development.
 func Handler() http.Handler {
+	if dir := os.Getenv("DORY_WEB_DIR"); dir != "" {
+		return diskHandler(os.DirFS(dir))
+	}
 	root, err := fs.Sub(dist, "dist")
 	if err != nil {
 		panic(err)
@@ -86,8 +92,65 @@ func Handler() http.Handler {
 	return handlerForFS(root)
 }
 
-func handlerForFS(root fs.FS) http.Handler {
-	cache := make(map[string]*embeddedFile)
+// devBuildPath answers the current build of a DORY_WEB_DIR folder; the page
+// polls it and reloads itself when it changes.
+const devBuildPath = "/__dory_dev/build"
+
+// devReload is injected into index.html when the web is served from disk.
+const devReload = `<script>(()=>{let b;setInterval(async()=>{try{const t=await (await fetch("` + devBuildPath + `",{cache:"no-store"})).text();if(b&&t&&t!==b)location.reload();b=t||b}catch{}},1000)})()</script>`
+
+// devSettle is how long a build folder must stay unchanged before the page is
+// told to reload, so it never loads a half-written build.
+const devSettle = 800 * time.Millisecond
+
+// diskHandler reloads the build whenever a file in it changes, so a
+// `vite build --watch` shows up on the next request without a restart, and
+// open pages reload themselves.
+func diskHandler(root fs.FS) http.Handler {
+	var mu sync.Mutex
+	var stamp, settled string
+	var changed time.Time
+	var current http.Handler
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b strings.Builder
+		_ = fs.WalkDir(root, ".", func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			if info, err := d.Info(); err == nil {
+				b.WriteString(p + strconv.FormatInt(info.Size(), 10) + info.ModTime().String())
+			}
+			return nil
+		})
+		mu.Lock()
+		if current == nil || b.String() != stamp {
+			stamp, changed = b.String(), time.Now()
+			current = serveFS(root, func(name string, data []byte) []byte {
+				if name != "index.html" {
+					return data
+				}
+				return bytes.Replace(data, []byte("</head>"), []byte(devReload+"</head>"), 1)
+			})
+		}
+		if _, err := fs.Stat(root, "index.html"); err == nil && time.Since(changed) >= devSettle {
+			sum := sha256.Sum256([]byte(stamp))
+			settled = hex.EncodeToString(sum[:8])
+		}
+		h, build := current, settled
+		mu.Unlock()
+		if r.URL.Path == devBuildPath {
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write([]byte(build))
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func handlerForFS(root fs.FS) http.Handler { return serveFS(root, nil) }
+
+// serveFS serves root from memory; edit, when set, rewrites a file once.
+func serveFS(root fs.FS, edit func(name string, data []byte) []byte) http.Handler {	cache := make(map[string]*embeddedFile)
 	_ = fs.WalkDir(root, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
@@ -95,6 +158,9 @@ func handlerForFS(root fs.FS) http.Handler {
 		data, err := fs.ReadFile(root, p)
 		if err != nil {
 			return nil
+		}
+		if edit != nil {
+			data = edit(p, data)
 		}
 		sum := sha256.Sum256(data)
 		ct := mime.TypeByExtension(path.Ext(p))

@@ -74,6 +74,13 @@ Al abrir la app, Dory consulta las releases de GitHub. Si hay una `android-N` m�
 
 El WebView solicita el permiso de micrófono o cámara de Android cuando una página del nodo emparejado lo necesita; la denegación se respeta. La cámara queda preparada para una futura función de fotos. Android permite modificar estos permisos en los ajustes de la aplicación.
 
+### Probar cambios sin publicar
+
+Para probar en el móvil sin esperar a CI ni a una release:
+
+- **Interfaz web:** `scripts/dev-mobile.sh` arranca un nodo de desarrollo (`<host>-dev`) con datos en `~/.dory/dev`, el puerto de malla 7720 y la web servida desde `tmp/web-dev`. Un `vite build --watch` la recompila en cuanto cambia `web/`, y el nodo sirve la nueva compilación sin reiniciarse. La página abierta en la app se recarga sola cuando termina cada compilación. Emparéjalo una vez con el código de `scripts/dev-mobile.sh pair`; si no aparece en la lista, escribe su dirección y el puerto 7720 con «+». Cambia los puertos con `DORY_DEV_LISTEN` y `DORY_DEV_MESH_PORT`. El nodo de desarrollo anuncia su baliza en la red local, así que otros nodos lo verán como disponible para emparejar.
+- **Parte nativa:** `scripts/dev-android.sh [SERIAL]` compila la variante `devserver` («Dory Dev», `net.dorlab.dory.dev`) y la instala y abre por ADB. Convive con la app estable y tiene sus propios emparejamientos. Conecta antes el móvil con **Conectar por Wi-Fi** en el panel Dispositivo (ver [Dispositivos](dispositivos.md)) o con `adb pair` y `adb connect`. El script busca un JDK 21 en `/usr/lib/jvm` y usa Node 22 con `npx` si el del sistema es más antiguo.
+
 ### Dictar ideas con el asistente de Android
 
 Abre Dory una vez tras actualizar para que el dictado pueda usar los entornos ya emparejados. Si hay varios, elige el «Nodo de captura» en Ajustes de la app. Con un único entorno, Dory lo selecciona automáticamente.
