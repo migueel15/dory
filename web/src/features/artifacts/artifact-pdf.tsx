@@ -59,10 +59,35 @@ export function ArtifactPdf({
   const [offline, setOffline] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
+  const zoomPrefKey = top ? "dory:pdf-zoom:full" : "dory:pdf-zoom:panel";
+  const initialZoomPref = useMemo(() => {
+    try {
+      const raw = localStorage.getItem(zoomPrefKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { mode?: "fit-width" | "custom"; zoom?: number };
+        if (parsed.mode === "fit-width") return { mode: "fit-width" as const, zoom: 1 };
+        if (parsed.mode === "custom" && typeof parsed.zoom === "number" && parsed.zoom >= 0.4 && parsed.zoom <= 2.5) {
+          return { mode: "custom" as const, zoom: parsed.zoom };
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return top ? { mode: "custom" as const, zoom: 1.75 } : { mode: "fit-width" as const, zoom: 1 };
+  }, [zoomPrefKey, top]);
+
   const [page, setPage] = useState(initialPage);
   const [visiblePages, setVisiblePages] = useState<number[]>([initialPage]);
-  const [zoomMode, setZoomMode] = useState<"fit-width" | "custom">("fit-width");
-  const [customZoom, setCustomZoom] = useState(1);
+  const [zoomMode, setZoomMode] = useState<"fit-width" | "custom">(initialZoomPref.mode);
+  const [customZoom, setCustomZoom] = useState(initialZoomPref.zoom);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(zoomPrefKey, JSON.stringify({ mode: zoomMode, zoom: customZoom }));
+    } catch {
+      // ignore
+    }
+  }, [zoomPrefKey, zoomMode, customZoom]);
   const [containerWidth, setContainerWidth] = useState(0);
   const [basePageWidth, setBasePageWidth] = useState(595);
   const [showThumbs, setShowThumbs] = useState(false);
