@@ -25,7 +25,7 @@ import { ZoneCommentButton, ZoneCommentLayer, type ZoneCommentSubmission } from 
 import { events, useEmitter } from "../../lib/store";
 import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
 import { submitZoneComment } from "../chat/zone-comment-submit";
-import { formatPdfPageContext, openPdfDocument, parsePdfPageBody, renderPdfPageToPng } from "./pdf-utils";
+import { formatPdfPageContext, loadPdfJs, openPdfDocument, parsePdfPageBody, renderPdfPageToPng } from "./pdf-utils";
 
 export type ArtifactPdfProps = {
   id: string;
@@ -549,6 +549,9 @@ export function ArtifactPdf({
                     pageNum={p}
                     scale={zoom}
                     render={isNearVisible(p)}
+                    artifactId={a?.id}
+                    artifactTitle={a?.title}
+                    disableTextSelect={zoneMode}
                     onCanvas={(c) => {
                       if (c) canvasRefs.current.set(p, c);
                       else canvasRefs.current.delete(p);
@@ -625,21 +628,30 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
   );
 }
 
+type TextSpan = { str: string; left: number; top: number; fontSize: number; width: number };
+
 function PdfPageCanvas({
   doc,
   pageNum,
   scale,
   render,
+  artifactId,
+  artifactTitle,
+  disableTextSelect,
   onCanvas,
 }: {
   doc: PDFDocumentProxy;
   pageNum: number;
   scale: number;
   render: boolean;
+  artifactId?: string;
+  artifactTitle?: string;
+  disableTextSelect?: boolean;
   onCanvas: (c: HTMLCanvasElement | null) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 595 * scale, h: 842 * scale });
+  const [spans, setSpans] = useState<TextSpan[]>([]);
 
   useEffect(() => {
     onCanvas(canvasRef.current);
@@ -653,7 +665,7 @@ function PdfPageCanvas({
 
     (async () => {
       try {
-        const page = await doc.getPage(pageNum);
+        const [pdfjs, page] = await Promise.all([loadPdfJs(), doc.getPage(pageNum)]);
         if (cancelled) return;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const vp = page.getViewport({ scale });
@@ -669,6 +681,20 @@ function PdfPageCanvas({
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         renderTask = page.render({ canvasContext: ctx, canvas, viewport: hiVp });
         await renderTask.promise;
+        if (cancelled) return;
+        const tc = await page.getTextContent();
+        if (cancelled) return;
+        const next: TextSpan[] = [];
+        for (const item of tc.items) {
+          if (!("str" in item) || !item.str) continue;
+          const tx = pdfjs.Util.transform(vp.transform, item.transform);
+          const fontSize = Math.hypot(tx[0]!, tx[1]!) || Math.hypot(tx[2]!, tx[3]!) || 12;
+          const left = tx[4]!;
+          const top = tx[5]! - fontSize;
+          const width = item.width ? item.width * scale : 0;
+          next.push({ str: item.str, left, top, fontSize, width });
+        }
+        setSpans(next);
       } catch {
         // Cancelled or destroyed
       }
@@ -681,11 +707,40 @@ function PdfPageCanvas({
   }, [doc, pageNum, scale, render]);
 
   return (
-    <canvas
-      ref={canvasRef}
-      style={{ width: size.w, height: size.h }}
-      className="block rounded bg-white shadow-sm ring-1 ring-slate-200 dark:ring-border"
-    />
+    <div className="relative" style={{ width: size.w, height: size.h }}>
+      <canvas
+        ref={canvasRef}
+        style={{ width: size.w, height: size.h }}
+        className="block rounded bg-white shadow-sm ring-1 ring-slate-200 dark:ring-border"
+      />
+      {!disableTextSelect && spans.length > 0 && (
+        <div
+          className="absolute inset-0 overflow-hidden select-text"
+          data-artifact-id={artifactId}
+          data-artifact-title={artifactTitle}
+          data-artifact-page={pageNum}
+        >
+          {spans.map((s, i) => (
+            <span
+              key={i}
+              style={{
+                position: "absolute",
+                left: s.left,
+                top: s.top,
+                fontSize: s.fontSize,
+                lineHeight: 1,
+                whiteSpace: "pre",
+                color: "transparent",
+                width: s.width > 0 ? s.width : undefined,
+              }}
+              className="selection:bg-blue-500/30"
+            >
+              {s.str}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

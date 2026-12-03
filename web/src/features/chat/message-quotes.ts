@@ -2,11 +2,21 @@ import { readArtifactQuote, type ArtifactQuoteData } from "./artifact-quote";
 import { readCodeRef, type CodeRefData } from "./code-ref";
 import { readZoneQuote, type ZoneQuoteData } from "./zone-quote";
 
+export type PdfRefData = {
+  id: string;
+  title: string;
+  page: number;
+  visible?: string;
+};
+
+const PDF_REF_LINE = /^Sobre el artefacto «([^»]+)» \(id: ([0-9a-zA-Z-]+), pdf\): página actual (\d+)(?:, visibles ([\d–-]+))?$/;
+
 export type MessagePart =
   | { kind: "text" | "quote"; text: string }
   | { kind: "code"; text: string; ref: CodeRefData }
   | { kind: "artifact"; text: string; ref: ArtifactQuoteData }
-  | { kind: "zone"; text: string; ref: ZoneQuoteData };
+  | { kind: "zone"; text: string; ref: ZoneQuoteData }
+  | { kind: "pdf"; text: string; ref: PdfRefData };
 
 export function splitMessageQuotes(message: string): MessagePart[] {
   const lines = message.split("\n");
@@ -30,6 +40,17 @@ export function splitMessageQuotes(message: string): MessagePart[] {
       continue;
     }
     if (!fence) {
+      const pdfMatch = PDF_REF_LINE.exec(lines[index]);
+      if (pdfMatch) {
+        appendText(index);
+        parts.push({
+          kind: "pdf",
+          text: lines[index],
+          ref: { id: pdfMatch[2], title: pdfMatch[1], page: Number(pdfMatch[3]), visible: pdfMatch[4] },
+        });
+        textStart = index + 1;
+        continue;
+      }
       const artifactFound = readArtifactQuote(lines, index);
       if (artifactFound) {
         appendText(index);
