@@ -53,6 +53,8 @@ La comprobación de transporte con perfiles limpios y un MCP local de prueba alc
 | `artifact_write` | Reescribe el contenido entero; exige la `revision` leída. Admite `title` opcional para renombrarlo a la vez |
 | `artifact_edit` | Sustituye un fragmento exacto, que debe aparecer una sola vez. Admite `title` opcional para renombrarlo a la vez |
 | `artifact_rename` | Cambia el título de un artefacto sin alterar su cuerpo ni su revisión |
+| `artifact_history` | Historial de versiones de un artefacto (revisión, título, autor, fecha y líneas añadidas/eliminadas, sin el cuerpo) |
+| `artifact_diff` | Diff unificado compacto entre dos revisiones de un artefacto (por defecto, la última frente a la anterior) |
 | `artifact_link` | Vincula un artefacto al hilo actual |
 | `artifact_unlink` | Lo desvincula del hilo actual |
 | `remember` | Guarda o actualiza una memoria global, de proyecto o de nodo, con tipo, título y labels. Sin alcance, usa el proyecto del hilo; el mismo título en el mismo alcance actualiza la memoria existente |

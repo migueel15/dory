@@ -54,6 +54,12 @@ type artifactIDInput struct {
 	ID string `json:"id"`
 }
 
+type artifactDiffInput struct {
+	ID   string `json:"id"`
+	From *int64 `json:"from,omitempty" jsonschema:"Base revision to compare from (0 for empty); defaults to the revision before to"`
+	To   *int64 `json:"to,omitempty" jsonschema:"Target revision to compare to; defaults to the latest revision"`
+}
+
 func addArtifactTools(srv *sdkServer, s *Deps) {
 	add(srv, "artifact_list", "List Dory artifacts (documents of Dory's own, not repository files) without their body.", func(ctx context.Context, in artifactListInput) (any, error) {
 		f := app.ArtifactFilter{ProjectID: in.ProjectID, Scope: in.Scope, Kind: in.Kind, Query: in.Query, Archived: in.Archived}
@@ -119,6 +125,19 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 	})
 	add(srv, "artifact_rename", "Rename an artifact without changing its body. Use it to give a descriptive title to an untitled artifact ('Sin título' or 'Documento sin título'), or when the user explicitly asks to rename one.", func(ctx context.Context, in artifactRenameInput) (any, error) {
 		return s.Artifacts.Rename(ctx, in.ID, in.Title)
+	})
+	add(srv, "artifact_history", "List the version history of an artifact (revision, title, author, timestamp, added/removed line counts) without bodies.", func(ctx context.Context, in artifactIDInput) (any, error) {
+		return s.Artifacts.ListVersions(ctx, in.ID)
+	})
+	add(srv, "artifact_diff", "Get a compact unified diff between two revisions of an artifact. Defaults to the latest revision against the previous one.", func(ctx context.Context, in artifactDiffInput) (any, error) {
+		fromRev, toRev := int64(-1), int64(0)
+		if in.From != nil {
+			fromRev = *in.From
+		}
+		if in.To != nil {
+			toRev = *in.To
+		}
+		return s.Artifacts.DiffVersions(ctx, in.ID, fromRev, toRev)
 	})
 	add(srv, "artifact_link", "Link an artifact to this thread.", func(ctx context.Context, in artifactIDInput) (any, error) {
 		thread, err := threadID(ctx, "")

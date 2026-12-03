@@ -170,8 +170,14 @@ func (s *Artifacts) Create(ctx context.Context, in NewArtifact) (data.Artifact, 
 	}
 	a, err := s.Store.Artifacts().Create(ctx, data.Artifact{Kind: in.Kind, Title: title, ProjectID: in.ProjectID,
 		Body: body, Revision: 1, Author: in.Author, Metadata: json.RawMessage(`{}`)})
-	if err != nil || in.ThreadID == "" {
+	if err != nil {
 		return a, err
+	}
+	if err := s.Store.ArtifactVersions().Record(ctx, a); err != nil {
+		return a, err
+	}
+	if in.ThreadID == "" {
+		return a, nil
 	}
 	_, err = s.Link(ctx, a.ID, in.ThreadID)
 	return a, err
@@ -197,9 +203,13 @@ func (s *Artifacts) write(ctx context.Context, cur data.Artifact, body string, b
 	if err != nil || body == cur.Body {
 		return cur, err
 	}
+	_ = s.Store.ArtifactVersions().RecordIfMissing(ctx, cur)
 	out, err := s.Store.Artifacts().PatchIf(ctx, cur.ID, cur.UpdatedAt, data.Fields{"body": body, "revision": cur.Revision + 1, "author": author})
 	if errors.Is(err, data.ErrRevisionConflict) {
 		return cur, ErrArtifactConflict
+	}
+	if err == nil {
+		err = s.Store.ArtifactVersions().Record(ctx, out)
 	}
 	return out, err
 }
@@ -238,7 +248,11 @@ func (s *Artifacts) Rename(ctx context.Context, id, title string) (data.Artifact
 	if title = strings.TrimSpace(title); title == "" {
 		return cur, data.ErrInvalid.Msgf("title is required")
 	}
-	return s.Store.Artifacts().Patch(ctx, id, data.Fields{"title": title})
+	out, err := s.Store.Artifacts().Patch(ctx, id, data.Fields{"title": title})
+	if err == nil {
+		err = s.Store.ArtifactVersions().Record(ctx, out)
+	}
+	return out, err
 }
 
 // Archive sends an artifact to the trash; its links stay for a restore.

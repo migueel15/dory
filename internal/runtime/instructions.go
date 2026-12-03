@@ -20,7 +20,7 @@ var instructionSections = []instructionSection{
 - Write to Dory only when the work changes state: agreed scope, plan, validating handoff, issue or pull request, cancellation. A write's answer confirms it; do not read it back.
 - A task with an open or draft pull request becomes done when the pull request is merged; do not mark it done yourself.`},
 	{[]string{"artifact_read", "artifact_edit", "artifact_create"}, `## Artifacts
-- Artifacts are documents of Dory's own, not repository files; the thread card lists the linked ones. Read them with artifact_read, change them with artifact_edit (or artifact_write), rename them with artifact_rename, and create one with artifact_create when the user asks for a document in Dory.
+- Artifacts are documents of Dory's own, not repository files; the thread card lists the linked ones. Read them with artifact_read, change them with artifact_edit (or artifact_write), rename them with artifact_rename, inspect their history or latest changes with artifact_history and artifact_diff, and create one with artifact_create when the user asks for a document in Dory.
 - If an artifact has a default title ("Sin título" or "Documento sin título"), give it a descriptive title matching its content or context when you start writing or editing it (using artifact_rename or the optional title parameter of artifact_write/artifact_edit). If it already has its own title, do not change it unless the user explicitly asks.`},
 	{[]string{"remember", "recall"}, `## Memories
 - Before a design decision or when you touch an area with history, recall a few memories by text and project. Do not load memories otherwise.

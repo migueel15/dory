@@ -134,6 +134,8 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 @keyframes plan-changed { from { background-color: color-mix(in srgb, var(--color-accent) 22%, transparent); } to { background-color: transparent; } }
 .plan-changed { animation: plan-changed 2.4s ease-out; border-radius: 0.375rem; }
 @media (prefers-reduced-motion: reduce) { .plan-changed { animation: none; } }
+.doc-search-match { background-color: rgba(250, 204, 21, 0.35); border-radius: 2px; }
+.doc-search-active { background-color: rgba(245, 158, 11, 0.72); color: #0f172a; border-radius: 2px; }
 
 /* The plan editor (TipTap) uses the same look as rendered Markdown. */
 .plan-editor .ProseMirror { outline: none; min-height: 12rem; }

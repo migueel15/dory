@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
@@ -91,6 +92,32 @@ func (s *Server) mountArtifacts(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/artifacts/{id}/threads", func(w http.ResponseWriter, r *http.Request) {
 		threads, err := s.Artifacts.Threads(r.Context(), r.PathValue("id"))
 		reply[[]data.Thread](w, r, http.StatusOK, threads, err)
+	})
+	mux.HandleFunc("GET /api/artifacts/{id}/versions", func(w http.ResponseWriter, r *http.Request) {
+		versions, err := s.Artifacts.ListVersions(r.Context(), r.PathValue("id"))
+		reply(w, r, http.StatusOK, versions, err)
+	})
+	mux.HandleFunc("GET /api/artifacts/{id}/versions/diff", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		fromRev, toRev := int64(-1), int64(0)
+		if v := q.Get("from"); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n < 0 {
+				writeErr(w, r, apperr.New(apperr.Invalid, "invalid from revision"))
+				return
+			}
+			fromRev = n
+		}
+		if v := q.Get("to"); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n <= 0 {
+				writeErr(w, r, apperr.New(apperr.Invalid, "invalid to revision"))
+				return
+			}
+			toRev = n
+		}
+		diff, err := s.Artifacts.DiffVersions(r.Context(), r.PathValue("id"), fromRev, toRev)
+		reply(w, r, http.StatusOK, diff, err)
 	})
 	// Links are replicated rows, so any node serves them for any thread.
 	mux.HandleFunc("GET /api/threads/{id}/artifacts", func(w http.ResponseWriter, r *http.Request) {

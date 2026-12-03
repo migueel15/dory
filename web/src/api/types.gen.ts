@@ -14,6 +14,16 @@ export type Artifact = {
   "archived_at": string | null;
 };
 
+export type ArtifactDiff = {
+  "from": number;
+  "to": number;
+  "title_from": string;
+  "title_to": string;
+  "diff": string;
+  "added": number;
+  "removed": number;
+};
+
 export type ArtifactLink = {
   "artifact_id": string;
   "thread_id": string;
@@ -32,6 +42,15 @@ export type ArtifactSummary = {
   "updated_at": string;
   "archived_at": string | null;
   "threads": number;
+};
+
+export type ArtifactVersionSummary = {
+  "revision": number;
+  "title": string;
+  "author": "agent" | "user";
+  "created_at": string;
+  "added": number;
+  "removed": number;
 };
 
 export type Attachment = {

@@ -1,4 +1,4 @@
-import { Crosshair } from "@phosphor-icons/react";
+import { CaretDown,CaretUp,Crosshair,X } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { TaskItem,TaskList } from "@tiptap/extension-list";
 import { Markdown } from "@tiptap/markdown";
@@ -94,7 +94,7 @@ export function useDocEditor(p: Doc | undefined, following: boolean, source: Doc
   };
 
   const editor = useEditor({
-    extensions: [StarterKit.configure({ link: { openOnClick: false } }), TaskList, TaskItem.configure({ nested: true }), Markdown, Flash],
+    extensions: [StarterKit.configure({ link: { openOnClick: false } }), TaskList, TaskItem.configure({ nested: true }), Markdown, Flash, SearchHighlight],
     content: "",
     contentType: "markdown",
     onUpdate: ({ editor: ed }) => {
@@ -243,6 +243,166 @@ const Flash = Extension.create({
     })];
   },
 });
+
+type SearchMatch = { from: number; to: number };
+type SearchPluginState = { query: string; index: number; matches: SearchMatch[]; decorations: DecorationSet };
+const searchKey = new PluginKey<SearchPluginState>("doc-search");
+
+function findDocMatches(doc: PMNode, query: string): SearchMatch[] {
+  const q = query.toLowerCase();
+  if (!q) return [];
+  const matches: SearchMatch[] = [];
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    const segments: { text: string; from: number; offset: number }[] = [];
+    let full = "";
+    node.forEach((child, off) => {
+      if (child.isText && child.text) {
+        segments.push({ text: child.text, from: pos + 1 + off, offset: full.length });
+        full += child.text;
+      }
+    });
+    if (!full) return false;
+    const lower = full.toLowerCase();
+    let idx = lower.indexOf(q);
+    while (idx !== -1) {
+      const end = idx + q.length;
+      const toDocPos = (charOff: number) => {
+        for (const seg of segments) {
+          if (charOff <= seg.offset + seg.text.length) return seg.from + (charOff - seg.offset);
+        }
+        const last = segments[segments.length - 1];
+        return last ? last.from + last.text.length : pos + 1;
+      };
+      matches.push({ from: toDocPos(idx), to: toDocPos(end) });
+      idx = lower.indexOf(q, idx + Math.max(1, q.length));
+    }
+    return false;
+  });
+  return matches;
+}
+
+function buildSearchDecorations(doc: PMNode, matches: SearchMatch[], activeIndex: number): DecorationSet {
+  if (!matches.length) return DecorationSet.empty;
+  return DecorationSet.create(
+    doc,
+    matches.map((m, i) =>
+      Decoration.inline(m.from, m.to, { class: i === activeIndex ? "doc-search-match doc-search-active" : "doc-search-match" }),
+    ),
+  );
+}
+
+const SearchHighlight = Extension.create({
+  name: "docSearchHighlight",
+  addProseMirrorPlugins() {
+    return [new Plugin<SearchPluginState>({
+      key: searchKey,
+      state: {
+        init: () => ({ query: "", index: 0, matches: [], decorations: DecorationSet.empty }),
+        apply(tr, prev) {
+          const meta = tr.getMeta(searchKey) as { query: string; index: number } | undefined;
+          if (!meta && !tr.docChanged) return prev;
+          const query = meta ? meta.query : prev.query;
+          if (!query) return { query: "", index: 0, matches: [], decorations: DecorationSet.empty };
+          const matches = findDocMatches(tr.doc, query);
+          const rawIdx = meta ? meta.index : prev.index;
+          const index = matches.length ? ((rawIdx % matches.length) + matches.length) % matches.length : 0;
+          return { query, index, matches, decorations: buildSearchDecorations(tr.doc, matches, index) };
+        },
+      },
+      props: { decorations: (state) => searchKey.getState(state)?.decorations ?? DecorationSet.empty },
+    })];
+  },
+});
+
+export function useDocSearch(editor: Editor | null) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const [total, setTotal] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const sync = (q: string, idx: number, scroll: boolean) => {
+    if (!editor || editor.isDestroyed) return;
+    editor.view.dispatch(editor.state.tr.setMeta(searchKey, { query: q, index: idx }).setMeta("addToHistory", false));
+    const st = searchKey.getState(editor.state);
+    const count = st?.matches.length ?? 0;
+    const active = st?.index ?? 0;
+    setTotal(count);
+    setIndex(active);
+    if (scroll && count > 0) {
+      requestAnimationFrame(() => {
+        const el = editor.view.dom.querySelector(".doc-search-active");
+        if (el instanceof HTMLElement) el.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (!open) {
+      sync("", 0, false);
+      return;
+    }
+    sync(query, 0, true);
+  }, [editor, open, query]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openSearch = () => {
+    setOpen(true);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    });
+  };
+
+  const close = () => {
+    setOpen(false);
+    editor?.commands.focus();
+  };
+
+  const step = (delta: number) => {
+    if (!total) return;
+    const nextIdx = (index + delta + total) % total;
+    sync(query, nextIdx, true);
+  };
+
+  return { open, query, setQuery, index, total, inputRef, openSearch, close, next: () => step(1), prev: () => step(-1) };
+}
+
+export function DocSearchBar({ search }: { search: ReturnType<typeof useDocSearch> }) {
+  if (!search.open) return null;
+  return (
+    <div role="search" className="sticky top-2 z-20 ml-auto mr-3 mt-2 flex w-fit items-center gap-1 rounded-lg border border-slate-200 bg-white/95 px-2 py-1 text-xs shadow-md backdrop-blur dark:border-border dark:bg-surface/95">
+      <input
+        ref={search.inputRef}
+        type="text"
+        value={search.query}
+        onChange={(e) => search.setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") { e.preventDefault(); search.close(); }
+          else if (e.key === "Enter") { e.preventDefault(); if (e.shiftKey) search.prev(); else search.next(); }
+        }}
+        placeholder="Buscar en el documento…"
+        aria-label="Buscar en el documento"
+        className="w-44 bg-transparent text-xs text-slate-900 outline-none placeholder:text-slate-400 dark:text-text dark:placeholder:text-muted sm:w-56"
+      />
+      <span className="min-w-10 text-right tabular-nums text-[11px] text-slate-400 dark:text-muted">
+        {search.query ? `${search.total ? search.index + 1 : 0} / ${search.total}` : ""}
+      </span>
+      <button type="button" onClick={search.prev} disabled={!search.total} title="Anterior (Shift+Enter)" aria-label="Coincidencia anterior"
+        className="rounded p-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-35 dark:text-muted dark:hover:bg-raised">
+        <CaretUp className="size-3.5" />
+      </button>
+      <button type="button" onClick={search.next} disabled={!search.total} title="Siguiente (Enter)" aria-label="Coincidencia siguiente"
+        className="rounded p-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-35 dark:text-muted dark:hover:bg-raised">
+        <CaretDown className="size-3.5" />
+      </button>
+      <button type="button" onClick={search.close} title="Cerrar (Esc)" aria-label="Cerrar búsqueda"
+        className="rounded p-0.5 text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised">
+        <X className="size-3.5" />
+      </button>
+    </div>
+  );
+}
 
 function parse(ed: Editor, md: string): PMNode {
   return ed.schema.nodeFromJSON(ed.markdown!.parse(md));
