@@ -26,6 +26,8 @@ import { useCall } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { ErrorText, iconButton } from "../../components/ui";
 import { ZoneCommentLayer, type ZoneCommentSubmission } from "../../components/zone-comment";
+import { DictationMic } from "../composer/dictation-ui";
+import { useLocalDictation } from "../composer/local-dictation";
 import { events, useEmitter } from "../../lib/store";
 import { hasWindowClose } from "../../lib/window-close";
 import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
@@ -101,7 +103,6 @@ export function ArtifactPdf({
   const [zoneMode, setZoneMode] = useState(false);
   const [quickMenu, setQuickMenu] = useState(false);
   const [msgOpen, setMsgOpen] = useState(false);
-  const [msgDraft, setMsgDraft] = useState("");
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -349,15 +350,14 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
     events.pdfState.emit({ artifact: id, page, visiblePages, zoneMode });
   }, [id, page, visiblePages, zoneMode]);
 
-  const sendPdfMessage = async () => {
-    const body = msgDraft.trim();
+  const sendPdfMessage = async (rawBody: string) => {
+    const body = rawBody.trim();
     if (!threadId || !a || !body) return;
     setActionBusy("message");
     setActionError(null);
     try {
       const ctx = formatPdfPageContext({ id: a.id, title: a.title, page, visiblePages });
       await api.send(threadId, `${ctx}\n\n${body}`);
-      setMsgDraft("");
       setMsgOpen(false);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
@@ -716,30 +716,12 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
         {!top && threadId && doc && (
           <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2 px-3">
             {msgOpen && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void sendPdfMessage();
-                }}
-                className="pointer-events-auto flex w-full max-w-sm items-center gap-1.5 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-2 shadow-xl shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50"
-              >
-                <input
-                  autoFocus
-                  value={msgDraft}
-                  onChange={(e) => setMsgDraft(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Escape") setMsgOpen(false); }}
-                  placeholder={`Mensaje sobre p. ${page}…`}
-                  className="min-w-0 flex-1 border-0 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 !outline-none focus:ring-0 dark:text-text dark:placeholder:text-muted"
-                />
-                <button
-                  type="submit"
-                  disabled={!msgDraft.trim() || actionBusy !== null}
-                  aria-label="Enviar mensaje sobre esta página"
-                  className={iconButton}
-                >
-                  {actionBusy === "message" ? <CircleNotch className="size-4 animate-spin" /> : <ArrowUp weight="regular" className="size-4" />}
-                </button>
-              </form>
+              <PdfQuickMessageBox
+                page={page}
+                busy={actionBusy === "message"}
+                onSend={sendPdfMessage}
+                onClose={() => setMsgOpen(false)}
+              />
             )}
             <div className="pointer-events-auto relative flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-1.5 py-1 shadow-lg shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50">
               <button
@@ -800,6 +782,70 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
         )}
       </div>
     </div>
+  );
+}
+
+function PdfQuickMessageBox({
+  page,
+  busy,
+  onSend,
+  onClose,
+}: {
+  page: number;
+  busy: boolean;
+  onSend: (text: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const area = useRef<HTMLTextAreaElement>(null);
+  const submit = () => {
+    if (draft.trim() && !busy) void onSend(draft);
+  };
+  const dictation = useLocalDictation(draft, setDraft, area, { onEnter: submit });
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (dictation.active) {
+          dictation.finishAndSubmit((t) => { if (t.trim() && !busy) void onSend(t); });
+          return;
+        }
+        submit();
+      }}
+      className="pointer-events-auto flex w-full max-w-sm items-center gap-1 rounded-2xl border border-slate-200/90 bg-white/95 py-1.5 pl-3 pr-1.5 shadow-xl shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50"
+    >
+      <textarea
+        ref={area}
+        autoFocus
+        rows={1}
+        data-panel-focus
+        value={dictation.value}
+        readOnly={dictation.active}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            onClose();
+          } else if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            if (dictation.active) dictation.finishAndSubmit((t) => { if (t.trim() && !busy) void onSend(t); });
+            else submit();
+          }
+        }}
+        placeholder={dictation.active ? "Escuchando…" : `Mensaje sobre p. ${page}…`}
+        className="min-w-0 flex-1 resize-none border-0 bg-transparent py-1 text-xs leading-5 text-slate-900 placeholder:text-slate-400 !outline-none focus:ring-0 dark:text-text dark:placeholder:text-muted"
+      />
+      <button
+        type="submit"
+        disabled={(!draft.trim() && !dictation.active) || busy}
+        aria-label="Enviar mensaje sobre esta página"
+        className={iconButton}
+      >
+        {busy ? <CircleNotch className="size-4 animate-spin" /> : <ArrowUp weight="regular" className="size-4" />}
+      </button>
+      <DictationMic dictation={dictation} disabled={busy} />
+    </form>
   );
 }
 
