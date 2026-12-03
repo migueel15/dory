@@ -836,6 +836,7 @@ function PdfQuickMessageBox({
         placeholder={dictation.active ? "Escuchando…" : `Mensaje sobre p. ${page}…`}
         className="min-w-0 flex-1 resize-none border-0 bg-transparent py-1 text-xs leading-5 text-slate-900 placeholder:text-slate-400 !outline-none focus:ring-0 dark:text-text dark:placeholder:text-muted"
       />
+      <DictationMic dictation={dictation} disabled={busy} />
       <button
         type="submit"
         disabled={(!draft.trim() && !dictation.active) || busy}
@@ -844,7 +845,6 @@ function PdfQuickMessageBox({
       >
         {busy ? <CircleNotch className="size-4 animate-spin" /> : <ArrowUp weight="regular" className="size-4" />}
       </button>
-      <DictationMic dictation={dictation} disabled={busy} />
     </form>
   );
 }
