@@ -27,8 +27,6 @@ import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
 import { submitZoneComment } from "../chat/zone-comment-submit";
 import { formatPdfPageContext, openPdfDocument, parsePdfPageBody, renderPdfPageToPng } from "./pdf-utils";
 
-type SentZone = { page: number; rect: NormalizedRect };
-
 export type ArtifactPdfProps = {
   id: string;
   threadId?: string;
@@ -66,7 +64,6 @@ export function ArtifactPdf({
   const [searchQuery, setSearchQuery] = useState("");
   const [matchIdx, setMatchIdx] = useState(0);
   const [zoneMode, setZoneMode] = useState(false);
-  const [sentZones, setSentZones] = useState<SentZone[]>([]);
   const [quickMenu, setQuickMenu] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -290,9 +287,8 @@ export function ArtifactPdf({
   const handleZoneSubmit = useCallback(async (submission: ZoneCommentSubmission) => {
     if (!threadId) return;
     await submitZoneComment(threadId, submission);
-    setSentZones((prev) => [...prev, { page, rect: submission.rect }]);
     setZoneMode(false);
-  }, [threadId, page]);
+  }, [threadId]);
 
   const currentPageText = pageTexts.get(page) ?? "";
   const pageNumbers = useMemo(() => Array.from({ length: totalPages }, (_, i) => i + 1), [totalPages]);
@@ -538,57 +534,41 @@ export function ArtifactPdf({
 
           {doc && (
             <div className="mx-auto flex flex-col items-center gap-4">
-              {pageNumbers.map((p) => {
-                const pageZones = sentZones.filter((z) => z.page === p);
-                return (
-                  <div
-                    key={p}
-                    data-pdf-page={p}
-                    ref={(el) => {
-                      if (el) pageRefs.current.set(p, el);
-                      else pageRefs.current.delete(p);
+              {pageNumbers.map((p) => (
+                <div
+                  key={p}
+                  data-pdf-page={p}
+                  ref={(el) => {
+                    if (el) pageRefs.current.set(p, el);
+                    else pageRefs.current.delete(p);
+                  }}
+                  className="relative"
+                >
+                  <PdfPageCanvas
+                    doc={doc}
+                    pageNum={p}
+                    scale={zoom}
+                    render={isNearVisible(p)}
+                    onCanvas={(c) => {
+                      if (c) canvasRefs.current.set(p, c);
+                      else canvasRefs.current.delete(p);
                     }}
-                    className="relative"
-                  >
-                    <PdfPageCanvas
-                      doc={doc}
-                      pageNum={p}
-                      scale={zoom}
-                      render={isNearVisible(p)}
-                      onCanvas={(c) => {
-                        if (c) canvasRefs.current.set(p, c);
-                        else canvasRefs.current.delete(p);
-                      }}
+                  />
+                  {/* Interactive zone selection layer on the active page */}
+                  {zoneMode && p === page && (
+                    <ZoneCommentLayer
+                      active={zoneMode}
+                      sourceLabel={`PDF · p. ${page}`}
+                      onCancel={() => setZoneMode(false)}
+                      capture={captureZone}
+                      onSubmit={handleZoneSubmit}
                     />
-                    {/* Markers for zones already sent in this session */}
-                    {pageZones.map((z, i) => (
-                      <div
-                        key={i}
-                        className="pointer-events-none absolute rounded border-2 border-blue-500/80 bg-blue-500/10"
-                        style={{
-                          left: `${z.rect.x * 100}%`,
-                          top: `${z.rect.y * 100}%`,
-                          width: `${z.rect.w * 100}%`,
-                          height: `${z.rect.h * 100}%`,
-                        }}
-                      />
-                    ))}
-                    {/* Interactive zone selection layer on the active page */}
-                    {zoneMode && p === page && (
-                      <ZoneCommentLayer
-                        active={zoneMode}
-                        sourceLabel={`PDF · p. ${page}`}
-                        onCancel={() => setZoneMode(false)}
-                        capture={captureZone}
-                        onSubmit={handleZoneSubmit}
-                      />
-                    )}
-                    <div className="mt-1 text-center text-[11px] text-slate-400 dark:text-muted">
-                      Página {p}
-                    </div>
+                  )}
+                  <div className="mt-1 text-center text-[11px] text-slate-400 dark:text-muted">
+                    Página {p}
                   </div>
-                );
-              })}
+                </div>
+              ))}
             </div>
           )}
         </div>

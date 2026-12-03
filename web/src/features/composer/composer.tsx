@@ -20,7 +20,7 @@ import { QuestionPanel,askAnswerText,openAsk,useQuestionFlow } from "../chat/que
 import type { DraftQuote } from "../chat/quote-selection";
 import { SecretPanel } from "../chat/secret-card";
 import { useComposerFiles } from "./composer-files";
-import { PdfPageChip, PdfUploadBanner, useActivePdfContext } from "../artifacts/pdf-page-chip";
+import { PdfUploadBanner, useActivePdfContext } from "../artifacts/pdf-page-chip";
 import { formatPdfPageContext, uploadPdfArtifact } from "../artifacts/pdf-utils";
 import { formatDraftQuote,paintTokens,quoteLabel,tokenRanges,type Token,type Tokens } from "./composer-tokens";
 import { formatChord } from "./dictation-shortcut";
@@ -67,9 +67,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
   const dictation = useLocalDictation(text, setText, area, { panelShortcut: true, onEnter: (steer) => latestSubmit.current(steer) });
   const showingDictation = !!dictation.preview;
   const dictating = useDictationInProgress();
-  const pdfCtx = useActivePdfContext(t.id);
-  const [dismissedPdfId, setDismissedPdfId] = useState<string | null>(null);
-  const activePdf = pdfCtx && dismissedPdfId !== pdfCtx.id ? pdfCtx : null;
+  const activePdf = useActivePdfContext(t.id);
   // Each file uploads as soon as it is added; the message carries the results.
   const attach = useComposerFiles((file) => api.upload(t.id, file), {
     initial: getThreadDraft(t.id)?.files,
@@ -369,11 +367,6 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
   return (
     <div className="relative mx-auto w-full max-w-[55.2rem] px-3 pb-4 pt-2 sm:px-6">
       <PdfUploadBanner threadId={t.id} />
-      {activePdf && (
-        <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-          <PdfPageChip ctx={activePdf} onDismiss={() => setDismissedPdfId(activePdf.id)} />
-        </div>
-      )}
       {mobile ? (
         <MobileComposer form={formProps} active={dictation.active || !!text} top={<>
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
