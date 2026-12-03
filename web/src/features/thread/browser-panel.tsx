@@ -81,6 +81,18 @@ function overlayCoversBrowser(box: { x: number; y: number; width: number; height
   });
 }
 
+function viewBox(el: HTMLElement) {
+  const r = el.getBoundingClientRect();
+  const clip = el.closest("aside")?.getBoundingClientRect() ?? r;
+  // Use ceil/floor so the native WebContentsView stays strictly inside the
+  // container and never paints over the 1px border of the side panel or toolbar.
+  const x = Math.ceil(Math.max(r.left, clip.left));
+  const y = Math.ceil(Math.max(r.top, clip.top));
+  const right = Math.floor(Math.min(r.right, clip.right));
+  const bottom = Math.floor(Math.min(r.bottom, clip.bottom));
+  return { x, y, width: Math.max(0, right - x), height: Math.max(0, bottom - y) };
+}
+
 export function BrowserPanel({ threadId, remote }: { threadId: string; remote: boolean }) {
   const qc = useQueryClient();
   const [state, setState] = useState<BrowserState>({ tabs: [], user_control: false });
@@ -165,7 +177,7 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
             if (!view.current) return;
             // Record ownership before sending show so cleanup can queue hide behind it.
             attachment.shown = true;
-            await b.show(m.tab, m.url, view.current.getBoundingClientRect());
+            await b.show(m.tab, m.url, viewBox(view.current));
             if (nativeView.current !== attachment) return;
             setAttached(m.tab);
             setFrame(null);
@@ -218,10 +230,7 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
     const tick = () => {
       const el = view.current;
       if (el) {
-        const r = el.getBoundingClientRect();
-        const clip = el.closest("aside")?.getBoundingClientRect() ?? r;
-        const x = Math.max(r.left, clip.left), y = Math.max(r.top, clip.top);
-        const box = { x, y, width: Math.max(0, Math.min(r.right, clip.right) - x), height: Math.max(0, Math.min(r.bottom, clip.bottom) - y) };
+        const box = viewBox(el);
         const panelVisible = !el.closest("[aria-hidden=true]") && box.width > 1 && box.height > 1 && document.visibilityState === "visible";
         const covered = panelVisible && (zoneCommentRef.current || overlayCoversBrowser(box));
         if (covered && capture === "idle") {
