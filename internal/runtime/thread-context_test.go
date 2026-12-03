@@ -22,6 +22,13 @@ func TestThreadContext(t *testing.T) {
 			t.Fatalf("missing %q in %q", want, got)
 		}
 	}
+	doc, _ := store.Artifacts().Create(ctx, data.Artifact{Title: "Notas"})
+	if _, err := store.ArtifactLinks().Upsert(ctx, data.ArtifactLink{ArtifactID: doc.ID, ThreadID: "th"}); err != nil {
+		t.Fatal(err)
+	}
+	if got = m.threadContext(ctx, data.Thread{ID: "th"}, ""); !strings.Contains(got, "Artifact "+doc.ID+" (document): Notas") {
+		t.Fatalf("missing artifact in %q", got)
+	}
 	if got = m.threadContext(ctx, data.Thread{ID: "th", ProjectID: &p.ID}, ""); !strings.Contains(got, "No task linked") {
 		t.Fatalf("thread without task: %q", got)
 	}

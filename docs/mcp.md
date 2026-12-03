@@ -47,6 +47,13 @@ La comprobación de transporte con perfiles limpios y un MCP local de prueba alc
 | `plan_read` | Lee el plan de una tarea: un documento Markdown con su número de revisión |
 | `plan_write` | Escribe el plan entero para empezarlo; reescribir uno existente exige la `revision` leída y falla si el plan cambió desde entonces |
 | `plan_edit` | Sustituye un fragmento exacto del plan, que debe aparecer una sola vez |
+| `artifact_list` | Artefactos sin su cuerpo; filtra por proyecto, `scope` (`project`, `general`, `thread`), tipo, texto o papelera |
+| `artifact_read` | Un artefacto y su revisión: entero, solo sus encabezados (`outline`) o una sección (`section`) |
+| `artifact_create` | Crea un artefacto (`document`: Markdown), general o de proyecto, vinculado al hilo actual salvo `link_thread: false` |
+| `artifact_write` | Reescribe el contenido entero; exige la `revision` leída |
+| `artifact_edit` | Sustituye un fragmento exacto, que debe aparecer una sola vez |
+| `artifact_link` | Vincula un artefacto al hilo actual |
+| `artifact_unlink` | Lo desvincula del hilo actual |
 | `remember` | Guarda o actualiza una memoria global, de proyecto o de nodo, con tipo, título y labels. Sin alcance, usa el proyecto del hilo; el mismo título en el mismo alcance actualiza la memoria existente |
 | `recall` | Busca memorias por texto, proyecto, labels o tipo; filtra antes de limitar y devuelve 8 por defecto (`limit`). Con `id` lee una memoria completa |
 | `search` | Busca en tareas y memorias |

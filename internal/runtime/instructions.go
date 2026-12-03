@@ -19,6 +19,8 @@ var instructionSections = []instructionSection{
 - When implementation is genuinely finished and verified, call save_task(id, stage: "validating") so the user knows it is ready to review (even if the PR is still a draft or there is no PR). Never set validating if you stopped mid-way, hit a blocker, or are waiting on a question.
 - Write to Dory only when the work changes state: agreed scope, plan, validating handoff, issue or pull request, cancellation. A write's answer confirms it; do not read it back.
 - A task with an open or draft pull request becomes done when the pull request is merged; do not mark it done yourself.`},
+	{[]string{"artifact_read", "artifact_edit", "artifact_create"}, `## Artifacts
+- Artifacts are documents of Dory's own, not repository files; the thread card lists the linked ones. Read them with artifact_read, change them with artifact_edit, and create one with artifact_create when the user asks for a document in Dory.`},
 	{[]string{"remember", "recall"}, `## Memories
 - Before a design decision or when you touch an area with history, recall a few memories by text and project. Do not load memories otherwise.
 - Remember only decisions the user agreed and lessons you verified that the code and git history do not tell, with a kind and a short title. Update an outdated memory by id. Use them instead of your own memory files.`},

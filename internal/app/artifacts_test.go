@@ -68,3 +68,19 @@ func TestArtifacts(t *testing.T) {
 		t.Fatalf("relinked: %+v", list)
 	}
 }
+
+func TestOutlineAndSection(t *testing.T) {
+	body := "# A\n\nuno\n\n```sh\n# no es un encabezado\n```\n\n## B\n\ndos\n\n# C\n\ntres"
+	if got := strings.Join(Outline(body), "|"); got != "# A|## B|# C" {
+		t.Fatalf("outline = %q", got)
+	}
+	if got, err := Section(body, "## B"); err != nil || got != "## B\n\ndos" {
+		t.Fatalf("section = %q: %v", got, err)
+	}
+	if got, _ := Section(body, "a"); !strings.HasSuffix(got, "dos") {
+		t.Fatalf("section with children = %q", got)
+	}
+	if _, err := Section(body, "nada"); !errors.Is(err, data.ErrInvalid) {
+		t.Fatalf("missing section: %v", err)
+	}
+}

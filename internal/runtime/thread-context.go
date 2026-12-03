@@ -46,6 +46,7 @@ func (m *Manager) threadContext(ctx context.Context, t data.Thread, dir string) 
 	} else {
 		lines = append(lines, "- No project: call session_start if the work needs one.")
 	}
+	lines = append(lines, m.threadArtifacts(ctx, t.ID)...)
 	if task == nil {
 		lines = append(lines, "- No task linked. When the work needs one, search for it, then ensure_thread_task.")
 		return strings.Join(lines, "\n")
@@ -69,6 +70,22 @@ func (m *Manager) threadContext(ctx context.Context, t data.Thread, dir string) 
 		line += ", branch " + task.Branch
 	}
 	return strings.Join(append(lines, line+". Read its description and plan with get_task when you need them."), "\n")
+}
+
+// threadArtifacts names the artifacts linked to a thread, so the agent knows
+// what the user refers to.
+func (m *Manager) threadArtifacts(ctx context.Context, threadID string) []string {
+	links, err := m.store.ArtifactLinks().List(ctx, data.Filter{Fields: map[string]any{"thread_id": threadID}, Limit: 20})
+	if err != nil {
+		return nil
+	}
+	var lines []string
+	for _, l := range links {
+		if a, err := m.store.Artifacts().Get(ctx, l.ArtifactID); err == nil {
+			lines = append(lines, fmt.Sprintf("- Artifact %s (%s): %s.", a.ID, a.Kind, a.Title))
+		}
+	}
+	return lines
 }
 
 // threadRepository is the task's repository, or the project's only one.

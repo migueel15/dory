@@ -33,7 +33,7 @@ type sdkServer = sdk.Server
 // receiptDrops are the long or empty fields a write echoes back: the agent
 // just sent that text, so repeating it only spends tokens. Read tools such as
 // get_task, plan_read and recall return it in full.
-var receiptDrops = map[string]bool{"description": true, "content": true, "body_md": true, "created_at": true, "archived_at": true, "position": true}
+var receiptDrops = map[string]bool{"description": true, "content": true, "body": true, "body_md": true, "created_at": true, "archived_at": true, "position": true}
 
 // receipt shortens a write tool's JSON result to what identifies the change.
 func receipt(raw []byte) []byte {
@@ -75,7 +75,7 @@ func toolError(err error) *sdk.CallToolResult {
 func add[I any](server *sdk.Server, name, description string, fn func(context.Context, I) (any, error)) {
 	sdk.AddTool(server, &sdk.Tool{Name: name, Description: description}, func(ctx context.Context, _ *sdk.CallToolRequest, in I) (*sdk.CallToolResult, any, error) {
 		scope := "write"
-		for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "terminal_list", "terminal_read", "html_preview", "render_html"} {
+		for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "terminal_list", "terminal_read", "html_preview", "render_html"} {
 			if strings.HasPrefix(name, prefix) {
 				scope = "read"
 			}
@@ -114,16 +114,17 @@ type Node struct {
 // on the HTTP server.
 type Deps struct {
 	// Store is read by the thread, link and search tools that have no service yet.
-	Store    *data.Store
-	Node     Node
-	Threads  *app.Threads
-	Tasks    *app.Tasks
-	Plans    *app.Plans
-	Memories *app.Memories
-	Projects *app.Projects
-	Session  *app.Session
-	Runtime  *runtime.Manager
-	GitHub   *github.Client
+	Store     *data.Store
+	Node      Node
+	Threads   *app.Threads
+	Tasks     *app.Tasks
+	Plans     *app.Plans
+	Memories  *app.Memories
+	Artifacts *app.Artifacts
+	Projects  *app.Projects
+	Session   *app.Session
+	Runtime   *runtime.Manager
+	GitHub    *github.Client
 	// Peers lists the mesh nodes; nil when there is no mesh.
 	Peers PeerLister
 	// PeerClient calls another node.
@@ -173,6 +174,7 @@ func build(s *Deps, devices, browser bool) *sdk.Server {
 	addTaskTools(srv, s)
 	addPullTools(srv, s)
 	addPlanTools(srv, s)
+	addArtifactTools(srv, s)
 	addMemoryTools(srv, s)
 	addSkillTools(srv, s)
 	addUITools(srv, s)
