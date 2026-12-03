@@ -96,9 +96,9 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
   }, [editing]);
 
   useDictationShortcut((event, context) => {
-    const inCodeEditor = event.target instanceof Element && !!event.target.closest("[data-file-path]");
+    const inQuotableEditor = event.target instanceof Element && !!event.target.closest("[data-file-path], [data-doc-editor]");
     if (context !== "selection" || editing || !model || !(event.target instanceof Element) ||
-      (isTextInput(event.target) && !inCodeEditor) || hasDictationPopupOutside()) return false;
+      (isTextInput(event.target) && !inQuotableEditor) || hasDictationPopupOutside()) return false;
     const quote = selection ?? readSelection();
     if (!quote) return false;
     setSelection(quote);
