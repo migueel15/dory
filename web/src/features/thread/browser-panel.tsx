@@ -358,13 +358,12 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
               <img
                 src={activePreview.src}
                 alt=""
-                className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                className="pointer-events-none absolute inset-0 h-full w-full"
                 draggable={false}
               />
             )}
             <ZoneCommentLayer
               active={zoneComment}
-              contentSize={activePreview ? { w: activePreview.w, h: activePreview.h } : undefined}
               sourceLabel="Navegador"
               capture={captureZone}
               onSubmit={handleZoneSubmit}

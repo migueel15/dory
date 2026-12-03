@@ -219,12 +219,6 @@ export function ZoneCommentLayer({
     }
   };
 
-  const sizeText = selection && contentSize
-    ? `${Math.max(1, Math.round(selection.w * contentSize.w))}×${Math.max(1, Math.round(selection.h * contentSize.h))} px`
-    : displayRect
-      ? `${Math.round(displayRect.w)}×${Math.round(displayRect.h)} px`
-      : "";
-
   return (
     <div
       ref={layerRef}
@@ -238,7 +232,7 @@ export function ZoneCommentLayer({
       onClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
-      className="absolute inset-0 z-30 select-none touch-none bg-black/5"
+      className="absolute inset-0 z-30 select-none touch-none"
     >
       {displayRect && displayRect.w > 0 && displayRect.h > 0 && (
         <div
@@ -260,7 +254,7 @@ export function ZoneCommentLayer({
       {selection && anchor && (
         <ZoneCommentBox
           anchor={anchor}
-          contextLine={sizeText ? `${sourceLabel} · ${sizeText}` : sourceLabel}
+          contextLine={sourceLabel}
           busy={busy}
           error={error}
           onSend={(comment) => void handleAction("send", comment)}

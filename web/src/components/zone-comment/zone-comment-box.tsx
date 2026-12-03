@@ -2,12 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUp, Plus, X } from "@phosphor-icons/react";
 import { autosizeTextarea } from "../../features/composer/composer-styles";
-import { Button, ErrorText } from "../ui";
+import { DictationMic, DictationPreview } from "../../features/composer/dictation-ui";
+import { useLocalDictation } from "../../features/composer/local-dictation";
+import { ErrorText, iconButton } from "../ui";
 
 export type ZoneCommentBoxProps = {
   // Anchor rectangle in viewport (client) coordinates of the selected zone.
   anchor: DOMRect;
-  // Short context line shown at the top (e.g. "Navegador · 320×180 px").
+  // Short source label shown at the top (e.g. "Navegador").
   contextLine: string;
   busy?: boolean;
   error?: unknown;
@@ -15,6 +17,9 @@ export type ZoneCommentBoxProps = {
   onAdd: (comment: string) => void;
   onCancel: () => void;
 };
+
+const actionBtn =
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-text-secondary dark:hover:bg-raised";
 
 export function ZoneCommentBox({
   anchor,
@@ -28,11 +33,13 @@ export function ZoneCommentBox({
   const [comment, setComment] = useState("");
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const dictation = useLocalDictation(comment, setComment, inputRef, { panelShortcut: true });
+  const showingDictation = !!dictation.preview;
 
   useLayoutEffect(() => {
     const area = inputRef.current;
-    if (area) autosizeTextarea(area, 160);
-  }, [comment]);
+    if (area && !showingDictation) autosizeTextarea(area, 160);
+  }, [comment, showingDictation]);
 
   useLayoutEffect(() => {
     const box = boxRef.current;
@@ -79,32 +86,37 @@ export function ZoneCommentBox({
     inputRef.current?.focus();
   }, []);
 
-  const canSubmit = !busy;
-  const submitSend = () => {
-    if (canSubmit) onSend(comment.trim());
+  const canSubmit = !busy && dictation.phase !== "finishing";
+  const runAction = (fn: (text: string) => void) => {
+    if (!canSubmit) return;
+    if (dictation.active) {
+      dictation.finishAndSubmit((draft) => fn(draft.trim()));
+    } else {
+      fn(comment.trim());
+    }
   };
-  const submitAdd = () => {
-    if (canSubmit) onAdd(comment.trim());
-  };
+  const submitSend = () => runAction(onSend);
+  const submitAdd = () => runAction(onAdd);
 
   return createPortal(
     <div
       ref={boxRef}
       data-zone-comment-ui
+      data-dictation-panel
       role="dialog"
       aria-label="Comentar zona seleccionada"
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+        if (e.key === "Escape" && !e.nativeEvent.isComposing && !dictation.active) {
           e.preventDefault();
           e.stopPropagation();
           onCancel();
         }
       }}
-      className="fixed z-50 w-[min(22rem,calc(100vw-1rem))] rounded-xl border border-slate-200 bg-white p-3 shadow-lg dark:border-border-strong dark:bg-surface"
+      className="fixed z-50 w-[min(24rem,calc(100vw-1rem))] rounded-xl border border-slate-200 bg-white p-3 shadow-lg dark:border-border-strong dark:bg-surface"
     >
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-xs text-slate-500 dark:text-muted" title={contextLine}>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-[11px] font-medium text-slate-500 dark:text-muted" title={contextLine}>
           {contextLine}
         </span>
         <button
@@ -113,63 +125,72 @@ export function ZoneCommentBox({
           disabled={busy}
           title="Cancelar (Esc)"
           aria-label="Cancelar comentario de zona"
-          className="grid size-6 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 dark:text-muted dark:hover:bg-raised dark:hover:text-white"
+          className="grid size-6 shrink-0 place-items-center rounded-md text-slate-500 hover:text-slate-900 disabled:opacity-40 dark:text-muted dark:hover:text-white"
         >
           <X weight="regular" className="size-3.5" />
         </button>
       </div>
 
-      <textarea
-        ref={inputRef}
-        rows={2}
-        value={comment}
-        disabled={busy}
-        onChange={(e) => setComment(e.target.value)}
-        placeholder="¿Qué quieres preguntar sobre esta zona?"
-        aria-label="Comentario sobre la zona"
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            submitSend();
+      <div className="flex items-end gap-1.5">
+        {dictation.preview && (
+          <DictationPreview
+            value={dictation.value}
+            range={dictation.preview}
+            className="min-w-0 flex-1 !max-h-36 !px-1 !py-1.5 !text-sm !leading-5"
+          />
+        )}
+        <textarea
+          ref={inputRef}
+          rows={1}
+          value={dictation.value}
+          readOnly={dictation.active}
+          disabled={busy}
+          onChange={(e) => setComment(e.target.value)}
+          placeholder={dictation.active ? "" : "Escribe un comentario…"}
+          aria-label="Comentario sobre la zona"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submitSend();
+            }
+          }}
+          className={
+            showingDictation
+              ? "sr-only"
+              : "max-h-36 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm leading-5 text-slate-900 placeholder:text-slate-400 outline-none! focus-visible:outline-none! disabled:opacity-50 dark:text-text dark:placeholder:text-muted"
           }
-        }}
-        className="max-h-40 w-full resize-none overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2 text-sm leading-5 text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none disabled:opacity-50 dark:border-border dark:bg-raised/60 dark:text-text dark:placeholder:text-muted dark:focus:border-border-strong"
-      />
+        />
+        <DictationMic dictation={dictation} disabled={busy} />
+      </div>
 
-      {Boolean(error) && (
-        <div className="mt-1.5">
-          <ErrorText error={error} />
-        </div>
-      )}
-
-      <div className="mt-2.5 flex items-center justify-end gap-1.5">
-        <Button
+      <div className="mt-2 flex items-center justify-end gap-1 border-t border-slate-100 pt-2 dark:border-border/70">
+        <button
           type="button"
-          variant="ghost"
           disabled={!canSubmit}
           onClick={submitAdd}
-          className="!min-h-0 !px-2.5 !py-1 !text-xs"
+          className={actionBtn}
           title="Añadir esta zona al cuadro de mensaje"
         >
           <Plus weight="regular" className="size-3.5" />
           Añadir al mensaje
-        </Button>
-        <Button
+        </button>
+        <button
           type="button"
-          variant="default"
           disabled={!canSubmit}
           onClick={submitSend}
-          className="!min-h-0 !px-2.5 !py-1 !text-xs"
+          className={`${iconButton} !bg-slate-900 !text-white hover:!bg-slate-700 dark:!bg-accent dark:hover:!bg-accent-hover`}
           title="Enviar ahora (⌘/Ctrl+↵)"
+          aria-label="Enviar comentario"
         >
           {busy ? (
             <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
           ) : (
-            <ArrowUp weight="regular" className="size-3.5" />
+            <ArrowUp weight="regular" className="size-4" />
           )}
-          Enviar
-        </Button>
+        </button>
       </div>
+
+      <ErrorText error={error ?? dictation.error} />
     </div>,
     document.body,
   );
