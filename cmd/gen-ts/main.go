@@ -45,6 +45,7 @@ var roots = []any{
 	github.Pull{}, github.Overview{}, github.Detail{}, github.Closed{}, github.Action{},
 	github.DeviceCode{}, github.DeviceStatus{},
 	files.Entry{}, files.File{}, files.StatusEntry{}, files.StatusResult{},
+	api.Trash{}, api.TrashPurge{}, app.MaintenanceReport{},
 	files.Original{}, files.SearchMatch{}, files.SearchFile{}, files.SearchResult{}, files.Event{},
 }
 

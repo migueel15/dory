@@ -126,6 +126,18 @@ func Hash() string {
 }
 
 var registry = []Entity{
+	// purge marks a row as deleted for good on every node (ADR-050). It goes
+	// first so receivers know the marks before the rows they affect.
+	{Name: "purge", Table: "purges", Key: []string{"id"},
+		Columns: []Column{
+			{Name: "entity", Kind: Text},
+			{Name: "target_id", Kind: Text},
+			{Name: "reason", Kind: Text, Default: "manual"},
+			{Name: "created_at", Kind: Time},
+			{Name: "updated_at", Kind: Time},
+			{Name: "archived_at", Kind: Time, Nullable: true},
+		},
+	},
 	{Name: "project", Table: "projects", Key: []string{"id"},
 		Unique: "slug",
 		Columns: []Column{

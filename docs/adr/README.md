@@ -50,3 +50,4 @@
 | [ADR-048](adr-048-actualizacion-de-android-desde-la-app.md) | Actualización de Android desde la propia app | accepted |
 | [ADR-049](adr-049-dictado-en-el-movil-con-ml-kit.md) | Dictado de los hilos en el móvil con ML Kit | accepted |
 | [ADR-050](adr-050-artefactos.md) | Artefactos como entidad de Dory | accepted |
+| [ADR-050](adr-050-papelera-y-purga-replicada.md) | Papelera y purga replicada con marcas de borrado | accepted |

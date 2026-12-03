@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import { useRouterState } from "@tanstack/react-router";
-import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, SquaresFour, X, type IconProps } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, SquaresFour, X, type IconProps } from "@phosphor-icons/react";
+import { MaintenanceSettings } from "./settings-maintenance";
 import { ProvidersSettings } from "./settings-providers";
 import { DictationSettings } from "./settings-dictation";
 import { ShortcutsSettings } from "./settings-shortcuts";
@@ -37,6 +38,7 @@ const GROUPS: { title: string; sections: Section[] }[] = [
     { id: "notices", label: "Avisos", icon: Bell, component: NoticesSettings },
     { id: "browser", label: "Navegador", icon: Browser, component: BrowserSettings },
     { id: "connections", label: "Conexiones", icon: HardDrives, component: ConnectionsSettings },
+    { id: "maintenance", label: "Mantenimiento", icon: Broom, component: MaintenanceSettings },
   ] },
   { title: "Agentes", sections: [
     { id: "providers", label: "Proveedores", icon: Cpu, component: ProvidersSettings },
@@ -67,6 +69,7 @@ const OPTIONS: Record<string, string[]> = {
   dictation: ["Dictado local", "Modelos de dictado", "Vista previa en directo", "Transcribe al terminar", "Descargar modelo"],
   notices: ["Avisos", "Notificaciones push", "Siempre push", "Solo en la app", "Automático", "Desactivado"],
   connections: ["Conexiones", "Entornos", "Añadir conexión", "En tu red", "Mostrar código", "Conectar por dirección", "Actualizar todo", "Buscar actualizaciones", "Desactivar", "Eliminar", "Móviles"],
+  maintenance: ["Papelera", "Vaciar papelera", "Días en la papelera antes de eliminar", "Base de datos (dory.db)", "Adjuntos de hilos", "Modelos de dictado", "Worktrees", "Disco libre"],
   providers: ["Cuentas", "Añadir cuenta", "Nombre visible", "Carpeta de configuración", "Iniciar sesión", "Claude Code", "Codex", "OpenCode"],
   threads: ["Modelo por defecto", "Modelo de respaldo", "Workspace por defecto", "Rama actual (checkout)", "Nuevo worktree", "Archivar hilos al mergear su rama"],
   skills: ["Skills del sistema", "Conflictos de skills"],

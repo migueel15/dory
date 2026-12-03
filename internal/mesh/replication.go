@@ -127,7 +127,7 @@ func replicate(ctx context.Context, from replicationSource, to replicationTarget
 			if to.applySnapshot == nil {
 				return oplog.ErrSnapshotRequired
 			}
-			batch.Horizon = meta.Horizon
+			batch.Horizon, batch.PurgeHorizon = meta.Horizon, meta.PurgeHorizon
 			cursor.Include(meta.Horizon)
 			for page := 0; ; page++ {
 				part, err := from.snapshot(ctx, page)

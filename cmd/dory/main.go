@@ -291,6 +291,9 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		}
 	})
 	srv.Tasks.StartWorktreeMaintenance(ctx)
+	srv.Maintenance = &app.Maintenance{Store: store, Log: log_, Tasks: srv.Tasks, DataDir: cfg.DataDir}
+	log_.OnPurge = srv.Maintenance.Purged
+	srv.Maintenance.Start(ctx)
 	// What this node owes other nodes waits here until they are connected.
 	out := outbox.New(store.LocalDB(), srv.PeerClient)
 	rt.Outbox = out

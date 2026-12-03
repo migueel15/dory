@@ -90,6 +90,12 @@ Dory trae sus propias **skills del sistema** (`dory-workflow`, `single-test-run`
 
 Dory nunca pisa una carpeta o un fichero que no escribió (por ejemplo, enlaces simbólicos a otro repositorio). Tampoco pisa una copia editada a mano: lo marca como conflicto. Un conflicto se resuelve desde el estado del nodo en la sección de skills: se ven las copias que bloquean la instalación y se elige **Restaurar la versión de Dory** o **Quedarme con esta versión** (en una skill del sistema, **Hacer fork con esta versión**). Si la skill ya no debe estar en el nodo (desactivada o sin ese nodo como destino) pero su copia se editó a mano, la única opción es retirarla. Los nodos desconectados muestran su último estado conocido, atenuado, y no se pueden resolver hasta que vuelvan. Antes de sustituir nada, Dory mueve las copias del nodo a `<datos>/skill-backups/<fecha>`; de un enlace guarda solo su destino y nunca toca el destino.
 
+## Mantenimiento
+
+En **Ajustes → Mantenimiento** está la papelera, común a toda la malla: lo archivado se puede restaurar o eliminar. A los 30 días (configurable) se elimina solo de todos los nodos; los hilos se conservan.
+
+Por cada nodo muestra el espacio de la base de datos, los adjuntos, los modelos de dictado y los worktrees, y permite compactar (con `VACUUM`), borrar los adjuntos de hilos archivados y limpiar los worktrees limpios de ramas fusionadas o tareas cerradas. Ver [ADR-050](adr/adr-050-papelera-y-purga-replicada.md).
+
 ## Entornos y uso
 
 - **Entornos:** muestra este nodo y los emparejados, con sus agentes, su versión y si tienen sesión. Desde aquí se inicia sesión o se actualiza un agente en cualquier nodo conectado.

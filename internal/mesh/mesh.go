@@ -180,6 +180,7 @@ func (m *Mesh) Serve(ctx context.Context) error {
 		info["protocol"] = ProtocolVersion
 		info["schema"] = schema.Hash()
 		info["snapshots"] = true
+		info["purges"] = true
 		reply(w, info)
 	}))
 	m.mountReplication(mux)

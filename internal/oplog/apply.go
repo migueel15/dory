@@ -44,6 +44,9 @@ func (l *Log) apply(ctx context.Context, tx *sql.Tx, ops []Op, horizon Vector, t
 		if err != nil {
 			return err
 		}
+		if op, err = discardStale(ctx, tx, op); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO ops(node_id, seq, hlc, entity, entity_id, fields, base) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
 			op.Node, op.Seq, op.HLC, op.Entity, op.EntityID, string(op.Fields), op.Base)
 		if err != nil {
@@ -52,18 +55,16 @@ func (l *Log) apply(ctx context.Context, tx *sql.Tx, ops []Op, horizon Vector, t
 		if n, _ := res.RowsAffected(); n == 0 {
 			continue
 		}
-		touched[[2]string{op.Entity, op.EntityID}] = true
+		if op.Entity != redacted {
+			touched[[2]string{op.Entity, op.EntityID}] = true
+		}
 		if latest.Less(ts) {
 			latest = ts
 		}
 	}
-	for key := range touched {
-		if _, known := schema.Lookup(key[0]); !known {
-			continue
-		}
-		if err := materialize(ctx, tx, key[0], key[1]); err != nil {
-			return err
-		}
+	purged, err := materializeTouched(ctx, tx, touched)
+	if err != nil {
+		return err
 	}
 	if len(touched) > 0 {
 		next := l.clock.Observe(latest)
@@ -74,6 +75,7 @@ func (l *Log) apply(ctx context.Context, tx *sql.Tx, ops []Op, horizon Vector, t
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	l.notifyPurged(purged)
 	for key := range touched {
 		if _, known := schema.Lookup(key[0]); !known {
 			if _, reported := reportedUnknownEntities.LoadOrStore(key[0], struct{}{}); !reported {
@@ -144,7 +146,10 @@ func (l *Log) begin(ctx context.Context) (*sql.Tx, error) {
 // materialize rebuilds a row from its snapshot and remaining operations.
 // Each column takes the value of the latest operation that set it.
 func materialize(ctx context.Context, tx *sql.Tx, entity, id string) error {
-	t, _ := schema.Lookup(entity)
+	t, ok := schema.Lookup(entity)
+	if !ok {
+		return nil
+	}
 	s, err := readSnapshot(ctx, tx, entity, id)
 	if err != nil {
 		return err
@@ -163,6 +168,19 @@ func materialize(ctx context.Context, tx *sql.Tx, entity, id string) error {
 			return err
 		}
 	}
+	if len(s.Columns) == 0 {
+		return nil
+	}
+	if entity != purgeEntity {
+		mark, err := purgeClock(ctx, tx, entity, id)
+		if err != nil {
+			return err
+		}
+		// Only a creation written after the mark brings a purged id back.
+		if _, created := s.Columns["created_at"]; mark != "" && !created {
+			return deleteRow(ctx, tx, entity, id)
+		}
+	}
 	values, err := s.values(ctx, tx, t.Merge)
 	if err != nil {
 		return err
@@ -171,6 +189,12 @@ func materialize(ctx context.Context, tx *sql.Tx, entity, id string) error {
 	keys := strings.Split(id, "/")
 	if len(keys) != len(t.Key) {
 		return fmt.Errorf("oplog: %s id %q needs %d parts", entity, id, len(t.Key))
+	}
+	if keep, err := dropPurgedRefs(ctx, tx, t, keys, values); err != nil || !keep {
+		if err == nil {
+			err = deleteRow(ctx, tx, entity, id)
+		}
+		return err
 	}
 	cols := append([]string{}, t.Key...)
 	args := make([]any, 0, len(t.Key)+len(values))

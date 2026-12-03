@@ -452,6 +452,17 @@ export type KeptWorktree = {
   "dirty": boolean;
 };
 
+export type MaintenanceReport = {
+  "database_bytes": number;
+  "log": Status;
+  "attachments_bytes": number;
+  "archived_attachments_bytes": number;
+  "models_bytes": number;
+  "worktrees": NodeWorktree[];
+  "disk_free_bytes": number;
+  "disk_total_bytes": number;
+};
+
 export type Memory = {
   "id": string;
   "scope": "global" | "project" | "node";
@@ -524,6 +535,16 @@ export type NodeUpdate = {
   "error"?: string;
 };
 
+export type NodeWorktree = {
+  "path": string;
+  "branch": string;
+  "bytes": number;
+  "merged": boolean;
+  "closed": boolean;
+  "dirty": boolean;
+  "removable": boolean;
+};
+
 export type Notice = {
   "id": string;
   "kind": string;
@@ -539,6 +560,22 @@ export type Notice = {
 export type Option = {
   "label": string;
   "description"?: string;
+};
+
+export type PeerLag = {
+  "node": string;
+  "name": string;
+  "pending": number;
+  "synced_at": string;
+  "outdated": boolean;
+};
+
+export type PendingPurge = {
+  "entity": string;
+  "target_id": string;
+  "reason": string;
+  "at": string;
+  "waiting": string[];
 };
 
 export type PendingRequest = {
@@ -726,11 +763,25 @@ export type SourceControlSettings = {
 
 export type Stage = "inbox" | "ready" | "validating" | "done" | "cancelled";
 
+export type Status = {
+  "ops": number;
+  "ops_bytes": number;
+  "snapshots": number;
+  "snapshot_bytes": number;
+  "purges": PendingPurge[];
+  "peers": PeerLag[];
+};
+
 export type Step = {
   "id": string;
   "label": string;
   "detail"?: string;
   "status": string;
+};
+
+export type Target = {
+  "entity": string;
+  "id": string;
 };
 
 export type Task = {
@@ -868,6 +919,24 @@ export type ToolCall = {
 };
 
 export type ToolKind = "edit" | "command" | "todo" | "plan" | "read" | "search" | "web" | "agent" | "mcp" | "question" | "other";
+
+export type Trash = {
+  "items": TrashItem[];
+  "retention_days": number;
+};
+
+export type TrashItem = {
+  "entity": string;
+  "id": string;
+  "title": string;
+  "archived_at": string;
+  "bytes": number;
+};
+
+export type TrashPurge = {
+  "items": Target[];
+  "all": boolean;
+};
 
 export type TurnModel = {
   "provider": string;
