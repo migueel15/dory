@@ -87,6 +87,46 @@ func (l *Log) apply(ctx context.Context, tx *sql.Tx, ops []Op, horizon Vector, t
 	return nil
 }
 
+// Recover materializes the rows of operations this node stored before its
+// schema knew their entity (ADR-034). Rows that already exist are left alone.
+func (l *Log) Recover(ctx context.Context, entities ...string) error {
+	tx, err := l.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, entity := range entities {
+		t, ok := schema.Lookup(entity)
+		if !ok {
+			return fmt.Errorf("oplog: unknown entity %q", entity)
+		}
+		keys := "t." + strings.Join(t.Key, " || '/' || t.")
+		rows, err := tx.QueryContext(ctx, fmt.Sprintf(`SELECT entity_id FROM ops WHERE entity = ?
+			EXCEPT SELECT %s FROM %s AS t`, keys, t.Table), entity)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := materialize(ctx, tx, entity, id); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
 // begin defers foreign key checks to commit, because ops from several nodes
 // may reach a child row before its parent within one batch.
 func (l *Log) begin(ctx context.Context) (*sql.Tx, error) {

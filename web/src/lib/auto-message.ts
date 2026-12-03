@@ -11,7 +11,7 @@
 // a link to what it is about and only the user's words; the context folds.
 // The server writes the same format (internal/api/autotext.go).
 
-export type AutoKind = "plan" | "implement" | "issue-tasks" | "pr-conflicts" | "pr-review" | "pr-question";
+export type AutoKind = "plan" | "implement" | "issue-tasks" | "pr-conflicts" | "pr-review" | "pr-question" | "artifact";
 export type AutoMessage = { kind: string; attrs: Record<string, string>; context: string; body: string };
 
 const unescape = (s: string) => s.replace(/&#34;|&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");

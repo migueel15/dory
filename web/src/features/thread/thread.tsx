@@ -23,7 +23,7 @@ import { TaskDetail } from "../board/task-detail";
 import { Messages } from "../chat/chat";
 import { ToEnd,useFollow } from "../chat/follow";
 import { ModelChangeDivider } from "../chat/model-change";
-import { QuoteSelection, type CodeRef } from "../chat/quote-selection";
+import { QuoteSelection, type ArtifactQuoteRef, type CodeRef } from "../chat/quote-selection";
 import { changeTurns } from "../chat/steps";
 import { ParentLink } from "../chat/subagents";
 import { setTurnFilter,useTurnFilter } from "../chat/turn-changes";
@@ -35,6 +35,7 @@ import { type Suggestion } from "../github/diff-parts";
 import { Diff } from "../github/github-diff";
 import { BrowserPanel,openInThreadBrowser } from "./browser-panel";
 import { FilesPanel } from "../files/files-panel";
+import { useOpenArtifactOnAgentEdit } from "../artifacts/use-open-artifact";
 import { terminalApi } from "../../lib/terminal/client";
 import { DevicePanel,FloatingWindow } from "./device-panel";
 import { SidePanel,SidePanelToggle,kindOf,useSidePanel,type SidePanelState } from "./side-panel";
@@ -43,6 +44,8 @@ import { useThreadMenu } from "./thread-menu";
 
 // tiptap and xterm load only when a plan or a terminal tab is shown.
 const PlanDoc = lazy(() => import("../../components/plan-doc").then((m) => ({ default: m.PlanDoc })));
+const ArtifactsPanel = lazy(() => import("../artifacts/artifact-panel").then((m) => ({ default: m.ArtifactsPanel })));
+const ArtifactFullscreen = lazy(() => import("../artifacts/artifact-panel").then((m) => ({ default: m.ArtifactFullscreen })));
 const TerminalPanel = lazy(() => import("./terminal-panel").then((m) => ({ default: m.TerminalPanel })));
 
 // ThreadView is a whole thread page: header, chat and, on demand, its changes
@@ -58,6 +61,9 @@ export function ThreadView() {
   const taskId = thread?.task_id ?? null;
   // Until the thread loads its task is unknown, not missing.
   useOpenPlanOnAgentEdit(thread ? taskId : undefined, panel);
+  useOpenArtifactOnAgentEdit(threadId, panel);
+  const artifacts = panel.meta.artifacts;
+  const fullArtifact = artifacts?.full && panel.tabs.includes("artifacts") ? artifacts.artifact : undefined;
   // The agent opens or closes a device tab; the user watches what it does.
   const latest = useRef(panel);
   latest.current = panel;
@@ -73,6 +79,11 @@ export function ThreadView() {
   useEffect(() => {
     if (!window.doryDesktop?.browser) return;
     return events.browserOpened.on((id) => { if (id === threadId) latest.current.show("browser"); });
+  }, [threadId]);
+  useEffect(() => {
+    return events.artifactOpened.on((d) => {
+      if (d.thread === threadId) latest.current.show("artifacts", { artifact: d.artifact });
+    });
   }, [threadId]);
   // The agent opens or closes a terminal; its tab appears in the panel and shows the name the node gives it.
   const qc = useQueryClient();
@@ -119,10 +130,11 @@ export function ThreadView() {
       <div className={`absolute right-1 top-0 z-30 sm:-top-2 max-sm:group-has-[[data-drawer-open]]/threads:hidden ${hasWindowClose ? "sm:right-14" : "sm:-right-1"}`}><SidePanelToggle panel={panel} /></div>
       <div onPointerEnter={toComposer} className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Header threadId={threadId} panel={panel} />
-        <ThreadChat threadId={threadId} />
+        {!fullArtifact && <ThreadChat threadId={threadId} />}
       </div>
-      <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} available={[...(local ? ["diff" as const] : []), ...(taskId ? ["plan" as const] : []), "files" as const, "device" as const, "terminal" as const, ...(window.doryDesktop?.browser ? ["browser" as const] : [])]}
-        render={(k) => (k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? <BrowserPanel threadId={threadId} remote={local === false} /> : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
+      {fullArtifact && <Suspense fallback={null}><ArtifactFullscreen key={fullArtifact} threadId={threadId} id={fullArtifact} onExit={() => panel.setMeta("artifacts", { full: false })} /></Suspense>}
+      <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} available={[...(local ? ["diff" as const] : []), ...(taskId ? ["plan" as const] : []), "artifacts" as const, "files" as const, "device" as const, "terminal" as const, ...(window.doryDesktop?.browser ? ["browser" as const] : [])]}
+        render={(k) => (k === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? <BrowserPanel threadId={threadId} remote={local === false} /> : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
           : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc taskId={taskId} /></Suspense>)} />
       {panel.tabs.filter((k) => kindOf(k) === "device" && panel.meta[k]?.floating).map((k) => <FloatingWindow key={k} id={`${threadId}:${k}`}>{deviceView(k, true)}</FloatingWindow>)}
@@ -266,7 +278,7 @@ function ThreadConversation({ threadId }: { threadId: string }) {
     }
     quoteCount.current = quotes.length;
   }, [quotes.length]);
-  const quote = (text: string, reply: string, code?: CodeRef) => addDraftQuote(threadId, { id: uuid(), text, reply, code });
+  const quote = (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef) => addDraftQuote(threadId, { id: uuid(), text, reply, code, artifact });
   const removeQuotes = (ids: string[]) => removeDraftQuotes(threadId, ids);
   // Entering the chat with the pointer takes the keyboard to its box, so
   // dictation and Enter work without a click after the side panels.

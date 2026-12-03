@@ -47,7 +47,11 @@ func Open(ctx context.Context, db *sql.DB) (*Log, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Log{db: db, node: node, clock: hlc.New(node, ts)}, nil
+	l := &Log{db: db, node: node, clock: hlc.New(node, ts)}
+	if err := l.Recover(ctx, "artifact", "artifact_link"); err != nil {
+		return nil, fmt.Errorf("oplog: recover: %w", err)
+	}
+	return l, nil
 }
 
 // Node returns the identity of this node.

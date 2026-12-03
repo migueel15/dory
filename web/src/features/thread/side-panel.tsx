@@ -3,7 +3,7 @@ import { useShortcuts } from "../../components/shortcuts";
 import { formatChord } from "../composer/dictation-shortcut";
 import { ContextMenu } from "../../components/context-menu";
 import { ResizeHandle } from "../../components/resize-handle";
-import { Browser, ClipboardText, DeviceMobile, FolderOpen, GitDiff, Plus, SidebarSimple, TerminalWindow, X } from "@phosphor-icons/react";
+import { Browser, ClipboardText, DeviceMobile, FileText, FolderOpen, GitDiff, Plus, SidebarSimple, TerminalWindow, X } from "@phosphor-icons/react";
 import { useHasUnseen } from "../../lib/terminal/activity";
 import { useHasDirtyFiles } from "../../lib/files/buffers";
 import { events } from "../../lib/store";
@@ -12,10 +12,11 @@ import { hasWindowClose } from "../../lib/window-close";
 
 // A thread's side panel holds tabs of objects related to the thread: its
 // changes and the plan of its task; new kinds join TAB_KINDS.
-export type TabKind = "diff" | "plan" | "files" | "device" | "browser" | "terminal";
+export type TabKind = "diff" | "plan" | "artifacts" | "files" | "device" | "browser" | "terminal";
 export const TAB_KINDS: Record<TabKind, { label: string; icon: ReactNode }> = {
   diff: { label: "Cambios", icon: <GitDiff className="size-4" /> },
   plan: { label: "Plan", icon: <ClipboardText className="size-4" /> },
+  artifacts: { label: "Artefactos", icon: <FileText className="size-4" /> },
   files: { label: "Archivos", icon: <FolderOpen className="size-4" /> },
   device: { label: "Dispositivo", icon: <DeviceMobile className="size-4" /> },
   browser: { label: "Navegador", icon: <Browser className="size-4" /> },
@@ -24,7 +25,7 @@ export const TAB_KINDS: Record<TabKind, { label: string; icon: ReactNode }> = {
 
 // A tab is a kind ("diff", "plan") or, for the kinds that allow several,
 // "kind:<id>"; per-tab data (a custom name, the chosen device) lives in meta.
-export type TabMeta = { name?: string; serial?: string; floating?: boolean; terminal?: string };
+export type TabMeta = { name?: string; serial?: string; floating?: boolean; terminal?: string; artifact?: string; full?: boolean };
 type State = { open: boolean; tabs: string[]; active: string | null; meta: Record<string, TabMeta> };
 const empty: State = { open: false, tabs: [], active: null, meta: {} };
 export const kindOf = (key: string) => key.split(":")[0] as TabKind;
@@ -37,10 +38,10 @@ const read = (key: string): State => {
 
 // showPanelTab opens the side panel of a thread on a tab from anywhere in the
 // interface, whether or not the thread is on screen.
-export function showPanelTab(threadId: string, kind: TabKind) {
+export function showPanelTab(threadId: string, kind: TabKind, meta?: TabMeta) {
   const key = storageKeys.threadPanel(threadId);
   const s = read(key);
-  const next: State = { ...s, open: true, tabs: s.tabs.includes(kind) ? s.tabs : [...s.tabs, kind], active: kind };
+  const next: State = { ...s, open: true, tabs: s.tabs.includes(kind) ? s.tabs : [...s.tabs, kind], active: kind, meta: meta ? { ...s.meta, [kind]: meta } : s.meta };
   try { storage.set(key, JSON.stringify(next)); } catch { /* per-viewer only */ }
   events.panelChanged.emit(key);
 }

@@ -1,0 +1,156 @@
+package mcp
+
+import (
+	"context"
+	"strings"
+
+	"github.com/migueel15/dory/internal/app"
+	"github.com/migueel15/dory/internal/data"
+)
+
+type artifactListInput struct {
+	ProjectID string `json:"project_id,omitempty"`
+	Scope     string `json:"scope,omitempty" jsonschema:"project, general or thread (linked to this one); empty for all"`
+	Kind      string `json:"kind,omitempty"`
+	Query     string `json:"query,omitempty" jsonschema:"Text of the title or body"`
+	Archived  bool   `json:"archived,omitempty" jsonschema:"List the trash instead"`
+}
+
+type artifactReadInput struct {
+	ID      string `json:"id"`
+	Mode    string `json:"mode,omitempty" jsonschema:"full (default), outline (headings) or section"`
+	Section string `json:"section,omitempty" jsonschema:"Heading to read with mode section"`
+}
+
+type artifactCreateInput struct {
+	Kind       string `json:"kind,omitempty" jsonschema:"document (default): Markdown"`
+	Title      string `json:"title"`
+	ProjectID  string `json:"project_id,omitempty" jsonschema:"Empty for a general artifact"`
+	Body       string `json:"body,omitempty"`
+	LinkThread *bool  `json:"link_thread,omitempty" jsonschema:"Link it to this thread; default true"`
+}
+
+type artifactWriteInput struct {
+	ID       string `json:"id"`
+	Body     string `json:"body" jsonschema:"The whole content"`
+	Revision int64  `json:"revision" jsonschema:"Revision returned by artifact_read; the save fails if it changed since"`
+	Title    string `json:"title,omitempty" jsonschema:"Optional new title; set a descriptive title if the artifact still has a default untitled name ('Sin título' or 'Documento sin título'), omit otherwise unless explicitly asked"`
+}
+
+type artifactEditInput struct {
+	ID       string `json:"id"`
+	Old      string `json:"old" jsonschema:"Exact text to replace; it must appear once"`
+	New      string `json:"new"`
+	Revision *int64 `json:"revision,omitempty" jsonschema:"Revision returned by artifact_read; the edit fails if it changed since"`
+	Title    string `json:"title,omitempty" jsonschema:"Optional new title; set a descriptive title if the artifact still has a default untitled name ('Sin título' or 'Documento sin título'), omit otherwise unless explicitly asked"`
+}
+
+type artifactRenameInput struct {
+	ID    string `json:"id"`
+	Title string `json:"title" jsonschema:"New descriptive title for the artifact"`
+}
+
+type artifactIDInput struct {
+	ID string `json:"id"`
+}
+
+type artifactDiffInput struct {
+	ID   string `json:"id"`
+	From *int64 `json:"from,omitempty" jsonschema:"Base revision to compare from (0 for empty); defaults to the revision before to"`
+	To   *int64 `json:"to,omitempty" jsonschema:"Target revision to compare to; defaults to the latest revision"`
+}
+
+func addArtifactTools(srv *sdkServer, s *Deps) {
+	add(srv, "artifact_list", "List Dory artifacts (documents of Dory's own, not repository files) without their body.", func(ctx context.Context, in artifactListInput) (any, error) {
+		f := app.ArtifactFilter{ProjectID: in.ProjectID, Scope: in.Scope, Kind: in.Kind, Query: in.Query, Archived: in.Archived}
+		if in.Scope == "thread" {
+			id, err := threadID(ctx, "")
+			if err != nil {
+				return nil, err
+			}
+			f.Scope, f.ThreadID = "", id
+		}
+		return s.Artifacts.List(ctx, f)
+	})
+	add(srv, "artifact_read", "Read an artifact and its revision. For long documents use mode outline, then section, to save tokens.", func(ctx context.Context, in artifactReadInput) (any, error) {
+		a, err := s.Artifacts.Get(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]any{"id": a.ID, "kind": a.Kind, "title": a.Title, "project_id": a.ProjectID, "revision": a.Revision, "archived": a.ArchivedAt != nil}
+		switch in.Mode {
+		case "", "full":
+			out["body"] = a.Body
+		case "outline":
+			out["outline"] = app.Outline(a.Body)
+		case "section":
+			if out["body"], err = app.Section(a.Body, in.Section); err != nil {
+				return nil, err
+			}
+		default:
+			return nil, data.ErrInvalid.Msgf("mode must be full, outline or section")
+		}
+		return out, nil
+	})
+	add(srv, "artifact_create", "Create a Dory artifact, linked to this thread by default.", func(ctx context.Context, in artifactCreateInput) (any, error) {
+		n := app.NewArtifact{Kind: in.Kind, Title: in.Title, Body: in.Body, ProjectID: &in.ProjectID, Author: "agent"}
+		if in.LinkThread == nil || *in.LinkThread {
+			n.ThreadID = caller(ctx)
+		}
+		return s.Artifacts.Create(ctx, n)
+	})
+	add(srv, "artifact_write", "Replace the whole content of an artifact (and optionally rename it via title). For small changes use artifact_edit. If the artifact still has a default title ('Sin título' or 'Documento sin título'), set a descriptive title; otherwise omit title unless asked.", func(ctx context.Context, in artifactWriteInput) (any, error) {
+		if in.Title != "" && strings.TrimSpace(in.Title) == "" {
+			return nil, data.ErrInvalid.Msgf("title is required")
+		}
+		a, err := s.Artifacts.Write(ctx, in.ID, in.Body, max(in.Revision, 0), "agent")
+		if err != nil || in.Title == "" {
+			return a, err
+		}
+		return s.Artifacts.Rename(ctx, in.ID, in.Title)
+	})
+	add(srv, "artifact_edit", "Replace one exact piece of an artifact (and optionally rename it via title); the user sees it change in place. old must appear once. If the artifact still has a default title ('Sin título' or 'Documento sin título'), set a descriptive title; otherwise omit title unless asked.", func(ctx context.Context, in artifactEditInput) (any, error) {
+		if in.Title != "" && strings.TrimSpace(in.Title) == "" {
+			return nil, data.ErrInvalid.Msgf("title is required")
+		}
+		base := int64(-1)
+		if in.Revision != nil {
+			base = *in.Revision
+		}
+		a, err := s.Artifacts.Edit(ctx, in.ID, in.Old, in.New, base, "agent")
+		if err != nil || in.Title == "" {
+			return a, err
+		}
+		return s.Artifacts.Rename(ctx, in.ID, in.Title)
+	})
+	add(srv, "artifact_rename", "Rename an artifact without changing its body. Use it to give a descriptive title to an untitled artifact ('Sin título' or 'Documento sin título'), or when the user explicitly asks to rename one.", func(ctx context.Context, in artifactRenameInput) (any, error) {
+		return s.Artifacts.Rename(ctx, in.ID, in.Title)
+	})
+	add(srv, "artifact_history", "List the version history of an artifact (revision, title, author, timestamp, added/removed line counts) without bodies.", func(ctx context.Context, in artifactIDInput) (any, error) {
+		return s.Artifacts.ListVersions(ctx, in.ID)
+	})
+	add(srv, "artifact_diff", "Get a compact unified diff between two revisions of an artifact. Defaults to the latest revision against the previous one.", func(ctx context.Context, in artifactDiffInput) (any, error) {
+		fromRev, toRev := int64(-1), int64(0)
+		if in.From != nil {
+			fromRev = *in.From
+		}
+		if in.To != nil {
+			toRev = *in.To
+		}
+		return s.Artifacts.DiffVersions(ctx, in.ID, fromRev, toRev)
+	})
+	add(srv, "artifact_link", "Link an artifact to this thread.", func(ctx context.Context, in artifactIDInput) (any, error) {
+		thread, err := threadID(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		return s.Artifacts.Link(ctx, in.ID, thread)
+	})
+	add(srv, "artifact_unlink", "Unlink an artifact from this thread; the artifact stays.", func(ctx context.Context, in artifactIDInput) (any, error) {
+		thread, err := threadID(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"id": in.ID, "thread_id": thread}, s.Artifacts.Unlink(ctx, in.ID, thread)
+	})
+}

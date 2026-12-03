@@ -85,6 +85,30 @@ type Plan struct {
 	ArchivedAt *string `json:"archived_at"`
 }
 
+// Artifact is a document of Dory's own. ProjectID is nil for a general one;
+// Body holds the content in the format of Kind and Revision counts its saves.
+type Artifact struct {
+	ID         string          `json:"id"`
+	Kind       string          `json:"kind"`
+	Title      string          `json:"title"`
+	ProjectID  *string         `json:"project_id"`
+	Body       string          `json:"body"`
+	Revision   int64           `json:"revision"`
+	Author     string          `json:"author"`
+	Metadata   json.RawMessage `json:"metadata"`
+	CreatedAt  string          `json:"created_at"`
+	UpdatedAt  string          `json:"updated_at"`
+	ArchivedAt *string         `json:"archived_at"`
+}
+
+// ArtifactLink attaches an artifact to a thread.
+type ArtifactLink struct {
+	ArtifactID string  `json:"artifact_id"`
+	ThreadID   string  `json:"thread_id"`
+	CreatedAt  string  `json:"created_at"`
+	ArchivedAt *string `json:"archived_at"`
+}
+
 // Memory scope is global, project or node; ScopeID is empty for global.
 type Memory struct {
 	ID         string   `json:"id"`

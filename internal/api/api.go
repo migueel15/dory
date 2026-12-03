@@ -52,6 +52,7 @@ type Server struct {
 	PullReviews  *app.PullReviews
 	Plans        *app.Plans
 	Memories     *app.Memories
+	Artifacts    *app.Artifacts
 	Projects     *app.Projects
 	Ideas        *app.Ideas
 	GitHub       *github.Client
@@ -107,6 +108,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	})
 	s.mountRepositoryPaths(mux)
 	s.mountTasks(mux)
+	s.mountArtifacts(mux)
 	s.mountIdeas(mux)
 	s.mountThreads(mux)
 	s.mountGitHub(mux)

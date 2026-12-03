@@ -29,6 +29,8 @@ export function queriesFor(entity: string, id: string): unknown[][] {
     case "task_dependency": return [qk.board(), qk.card(), qk.dependencies()];
     case "plan": return [qk.plans(), qk.board(), qk.card()];
     case "memory": return [qk.memories()];
+    case "artifact": return [qk.artifacts(), qk.artifact(id)];
+    case "artifact_link": return [qk.artifacts()];
     case "thread":
     case "thread_state": return [qk.thread(id), qk.threads(), qk.board(), qk.card()];
     case "terminal": return [qk.threadTerminals(id)];
