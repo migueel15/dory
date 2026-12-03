@@ -110,6 +110,10 @@ export function useLiveUpdates(enabled: boolean) {
       if (entity === "browser" && (data as { action?: string } | undefined)?.action === "open") {
         events.browserOpened.emit(id);
       }
+      if (entity === "artifact_pdf_goto" && data) {
+        const d = data as { artifact?: string; page?: number };
+        if (typeof d.page === "number") events.pdfGoto.emit({ thread: id, artifact: d.artifact, page: d.page });
+      }
       for (const k of queriesFor(entity, id)) pending.set(JSON.stringify(k), k);
       clearTimeout(timer);
       timer = setTimeout(() => {

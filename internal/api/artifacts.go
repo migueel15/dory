@@ -2,8 +2,10 @@ package api
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
@@ -40,18 +42,93 @@ func (s *Server) mountArtifacts(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /api/artifacts", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Kind      string  `json:"kind"`
-			Title     string  `json:"title"`
-			Body      string  `json:"body"`
-			ProjectID *string `json:"project_id"`
-			ThreadID  string  `json:"thread_id"`
+			Kind      string          `json:"kind"`
+			Title     string          `json:"title"`
+			Body      string          `json:"body"`
+			ProjectID *string         `json:"project_id"`
+			ThreadID  string          `json:"thread_id"`
+			Metadata  json.RawMessage `json:"metadata"`
 		}
 		if !decodeArtifact(w, r, &body) {
 			return
 		}
 		a, err := s.Artifacts.Create(r.Context(), app.NewArtifact{Kind: body.Kind, Title: body.Title, Body: body.Body,
-			ProjectID: body.ProjectID, ThreadID: body.ThreadID, Author: "user"})
+			ProjectID: body.ProjectID, ThreadID: body.ThreadID, Metadata: body.Metadata, Author: "user"})
 		reply(w, r, http.StatusCreated, a, err)
+	})
+	mux.HandleFunc("POST /api/artifacts/pdf/upload", func(w http.ResponseWriter, r *http.Request) {
+		limit := s.Artifacts.MaxPDFSizeLimit()
+		r.Body = http.MaxBytesReader(w, r.Body, limit+(1<<20))
+		var raw []byte
+		var err error
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+			if err = r.ParseMultipartForm(limit); err != nil {
+				writeErr(w, r, apperr.Wrap(apperr.PayloadTooLarge, err, "PDF upload too large or invalid"))
+				return
+			}
+			f, _, ferr := r.FormFile("file")
+			if ferr != nil {
+				writeErr(w, r, apperr.Wrap(apperr.Invalid, ferr, "missing file field"))
+				return
+			}
+			defer f.Close()
+			raw, err = io.ReadAll(io.LimitReader(f, limit+1))
+		} else {
+			raw, err = io.ReadAll(io.LimitReader(r.Body, limit+1))
+		}
+		if err != nil {
+			writeErr(w, r, apperr.Wrap(apperr.Invalid, err, "failed to read PDF"))
+			return
+		}
+		hash, size, err := s.Artifacts.SavePDFBlob(raw)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"blob": hash, "size": size})
+	})
+	mux.HandleFunc("GET /api/artifacts/{id}/pdf", func(w http.ResponseWriter, r *http.Request) {
+		a, err := s.Artifacts.Get(r.Context(), r.PathValue("id"))
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		if a.Kind != "pdf" {
+			writeErr(w, r, data.ErrInvalid.Msgf("artifact %q is not a pdf", a.ID))
+			return
+		}
+		meta, err := app.ParsePDFMetadata(a.Metadata)
+		if err != nil || meta.Blob == "" {
+			writeErr(w, r, data.ErrNotFound.Msgf("artifact %q has no PDF blob", a.ID))
+			return
+		}
+		etag := `"` + meta.Blob + `"`
+		if r.Header.Get("If-None-Match") == etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		raw, err := s.Artifacts.ReadPDFBlob(r.Context(), meta.Blob)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(raw)
+	})
+	mux.HandleFunc("GET /api/blobs/{sha256}", func(w http.ResponseWriter, r *http.Request) {
+		raw, err := s.Artifacts.ReadLocalPDFBlob(r.PathValue("sha256"))
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(raw)
 	})
 	mux.HandleFunc("GET /api/artifacts/{id}", func(w http.ResponseWriter, r *http.Request) {
 		a, err := s.Artifacts.Get(r.Context(), r.PathValue("id"))

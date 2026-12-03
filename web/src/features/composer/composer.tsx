@@ -7,6 +7,7 @@ import { MobileComposer,mobileSendButton } from "./mobile-composer";
 import { autosizeTextarea,composerArea,composerFrame } from "./composer-styles";
 export { composerArea,composerFrame };
 import { useNodeProviders } from "../../api/queries/hooks";
+import { useThreadArtifacts } from "../../api/queries/artifacts";
 import { qk } from "../../api/queries/keys";
 import { useAnswerQuestion,useAnswerSecret,useInterruptThread,useSendMessage,useSendText,useThreadSettings } from "../../api/queries/threads";
 import { useCommand,useShortcuts } from "../../components/shortcuts";
@@ -20,6 +21,8 @@ import { QuestionPanel,askAnswerText,openAsk,useQuestionFlow } from "../chat/que
 import type { DraftQuote } from "../chat/quote-selection";
 import { SecretPanel } from "../chat/secret-card";
 import { useComposerFiles } from "./composer-files";
+import { PdfComposerActions, PdfUploadBanner, useActivePdfContext } from "../artifacts/pdf-page-chip";
+import { formatPdfPageContext, uploadPdfArtifact } from "../artifacts/pdf-utils";
 import { formatDraftQuote,paintTokens,quoteLabel,tokenRanges,type Token,type Tokens } from "./composer-tokens";
 import { formatChord } from "./dictation-shortcut";
 import { DictationMic,DictationPreview } from "./dictation-ui";
@@ -33,12 +36,13 @@ import { threadSource,useSuggest } from "./suggest";
 // files, model, effort and permissions, and send, queue or stop.
 
 
-export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
+export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   t: ThreadView;
   onSent: () => void;
   area: React.RefObject<HTMLTextAreaElement | null>;
   quotes: DraftQuote[];
   onRemoveQuotes: (ids: string[]) => void;
+  header?: React.ReactNode;
 }) {
   const qc = useQueryClient();
   const getShortcut = useShortcuts();
@@ -65,10 +69,17 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
   const dictation = useLocalDictation(text, setText, area, { panelShortcut: true, onEnter: (steer) => latestSubmit.current(steer) });
   const showingDictation = !!dictation.preview;
   const dictating = useDictationInProgress();
+  const threadArtifacts = useThreadArtifacts(t.id).data;
+  const activePdf = useActivePdfContext(t.id);
   // Each file uploads as soon as it is added; the message carries the results.
   const attach = useComposerFiles((file) => api.upload(t.id, file), {
     initial: getThreadDraft(t.id)?.files,
     previewUrl: (a) => api.attachmentUrl(t.id, a.id),
+    onPdfDrop: (file) => {
+      void uploadPdfArtifact({ file, threadId: t.id, projectId: t.project_id ?? null })
+        .then(() => qc.invalidateQueries({ queryKey: qk.artifacts() }))
+        .catch(() => {});
+    },
   });
   const files = attach.files;
   const uploadedFiles = useMemo(() => files.flatMap((f) => (f.done ? [f.done] : [])), [files]);
@@ -152,7 +163,9 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
       const token = tokens[range.text];
       return token.kind === "path" ? `${value.slice(0, range.start)}@${token.value}${value.slice(range.end)}` : value;
     }, draft).trim();
+    const hasPdfQuote = activePdf && quotes.some((q) => q.artifact?.id === activePdf.id || q.zone?.source === `pdf:${activePdf.id}`);
     return [
+      !!header && activePdf && !hasPdfQuote ? formatPdfPageContext(activePdf) : "",
       ...quotes.map(formatDraftQuote),
       outgoingText,
     ].filter(Boolean).join("\n\n");
@@ -266,7 +279,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
       return qc.invalidateQueries({ queryKey: key });
     },
   });
-  const suggest = useSuggest(threadSource(t.id, t.provider), text, area, setText, addToken);
+  const suggest = useSuggest(threadSource(t.id, t.provider), text, area, setText, addToken, threadArtifacts);
   const readyToSend = !uploading && !send.isPending && !settings.isPending;
   // While this box is dictating, sending finishes the dictation first and then sends it.
   const canSend = (!!outgoing || files.some((file) => file.done) || dictation.active) && readyToSend && (!dictating || dictation.active) && dictation.phase !== "finishing";
@@ -357,6 +370,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
   );
   return (
     <div className="relative mx-auto w-full max-w-[55.2rem] px-3 pb-4 pt-2 sm:px-6">
+      <PdfUploadBanner threadId={t.id} />
       {mobile ? (
         <MobileComposer form={formProps} active={dictation.active || !!text} top={<>
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
@@ -408,6 +422,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
                 if (settings.isPending || choice.provider !== t.provider || choice.model !== t.model || effort !== t.effort) settings.mutate(choice);
                 else rememberModel(choice);
               }} />
+          {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!mobile && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
             <ClipboardText weight="regular" className="size-4" />
           </button>}
@@ -433,6 +448,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
           </>} />
       ) : (
       <form {...formProps} className={composerFrame}>
+        {header}
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
           onSend={(values) => answerSecret.mutate({ values })} onDecline={() => answerSecret.mutate({ decline: true })} />
           : asking && <QuestionPanel flow={flow} busy={reply.isPending} error={reply.error} />}
@@ -486,6 +502,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
                 else rememberModel(choice);
               }} />
           </div>
+          {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!mobile && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
             <ClipboardText weight="regular" className="size-4" />
           </button>}

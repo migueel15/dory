@@ -46,8 +46,10 @@ function readSelection(): Selection | undefined {
   const code = fileHost ? codeSources.get(fileHost)?.() : undefined;
   const artifactHost = element.closest<HTMLElement>("[data-artifact-id]");
   const artifactId = artifactHost?.dataset.artifactId;
+  const artifactPage = artifactHost?.dataset.artifactPage ? Number(artifactHost.dataset.artifactPage) : undefined;
+  const baseTitle = artifactHost?.dataset.artifactTitle?.trim() || "Sin título";
   const artifact = artifactId
-    ? { id: artifactId, title: artifactHost.dataset.artifactTitle?.trim() || "Sin título" }
+    ? { id: artifactId, title: artifactPage ? `${baseTitle} · p. ${artifactPage}` : baseTitle }
     : undefined;
   const returnFocus = fileHost ? (fileHost.querySelector<HTMLElement>(".cm-content") ?? fileHost) : null;
   return { text, code, artifact, returnFocus, getRect: () => cloned.getBoundingClientRect() };

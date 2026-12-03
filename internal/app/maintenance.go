@@ -17,10 +17,11 @@ import (
 
 // Maintenance reports and frees the space Dory takes on this node.
 type Maintenance struct {
-	Store   *data.Store
-	Log     *oplog.Log
-	Tasks   *Tasks
-	DataDir string
+	Store     *data.Store
+	Log       *oplog.Log
+	Tasks     *Tasks
+	Artifacts *Artifacts
+	DataDir   string
 }
 
 // MaintenanceReport is the state of one node.
@@ -134,6 +135,12 @@ func (m *Maintenance) RemoveArchivedAttachments(ctx context.Context) error {
 
 // Purged drops the local files of a row deleted for good.
 func (m *Maintenance) Purged(t oplog.Target) {
+	if t.Entity == "artifact" && m.Artifacts != nil {
+		if err := m.Artifacts.PurgeUnusedPDFBlobs(context.Background()); err != nil {
+			log.Printf("app: purge unused pdf blobs after artifact %s: %v", t.ID, err)
+		}
+		return
+	}
 	// "tasks" is the folder that holds the attachments of every task.
 	if t.Entity != "task" || !safeName(t.ID) {
 		return

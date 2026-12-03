@@ -9,6 +9,7 @@ export type ComposerFilesOptions = {
   initial?: Attachment[];
   initialFiles?: File[];
   previewUrl?: (attachment: Attachment) => string;
+  onPdfDrop?: (file: File) => void;
 };
 
 const revokePreview = (preview: string) => {
@@ -38,6 +39,10 @@ export function useComposerFiles(upload?: (file: File) => Promise<Attachment>, o
   const picker = useRef<HTMLInputElement>(null);
   const add = (list: FileList | File[]) => {
     for (const file of Array.from(list)) {
+      if (options?.onPdfDrop && (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"))) {
+        options.onPdfDrop(file);
+        continue;
+      }
       const key = uuid();
       const named = file.name ? file : new File([file], `imagen-${new Date().toISOString().slice(11, 19).replace(/:/g, "")}.png`, { type: file.type });
       setFiles((fs) => [...fs, { key, file: named, name: named.name, mime: named.type, preview: URL.createObjectURL(named) }]);

@@ -28,12 +28,17 @@ type artifactKind struct {
 // artifactKinds is the registry of types; adding one does not touch the core.
 var artifactKinds = map[string]artifactKind{
 	"document": {normalize: func(body string) (string, error) { return strings.TrimSpace(body), nil }},
+	"pdf":      {normalize: func(body string) (string, error) { return strings.TrimSpace(body), nil }},
 }
 
 // Artifacts manages Dory's own documents and their links to threads. Its lock
 // serializes the saves on this node.
 type Artifacts struct {
-	Store *data.Store
+	Store      *data.Store
+	DataDir    string
+	MaxPDFSize int64
+	// FetchBlob asks connected peers for a PDF blob by SHA-256 when missing locally.
+	FetchBlob func(ctx context.Context, sha256 string) ([]byte, error)
 
 	mu sync.Mutex
 }
@@ -47,16 +52,17 @@ type ArtifactFilter struct {
 
 // ArtifactSummary is an artifact in a list: no body, plus the threads using it.
 type ArtifactSummary struct {
-	ID         string  `json:"id"`
-	Kind       string  `json:"kind"`
-	Title      string  `json:"title"`
-	ProjectID  *string `json:"project_id"`
-	Revision   int64   `json:"revision"`
-	Author     string  `json:"author"`
-	CreatedAt  string  `json:"created_at"`
-	UpdatedAt  string  `json:"updated_at"`
-	ArchivedAt *string `json:"archived_at"`
-	Threads    int     `json:"threads"`
+	ID         string          `json:"id"`
+	Kind       string          `json:"kind"`
+	Title      string          `json:"title"`
+	ProjectID  *string         `json:"project_id"`
+	Revision   int64           `json:"revision"`
+	Author     string          `json:"author"`
+	Metadata   json.RawMessage `json:"metadata"`
+	CreatedAt  string          `json:"created_at"`
+	UpdatedAt  string          `json:"updated_at"`
+	ArchivedAt *string         `json:"archived_at"`
+	Threads    int             `json:"threads"`
 }
 
 // List returns the matching artifacts, the latest change first.
@@ -92,7 +98,7 @@ func (s *Artifacts) List(ctx context.Context, f ArtifactFilter) ([]ArtifactSumma
 			query != "" && !strings.Contains(strings.ToLower(a.Title+"\n"+a.Body), query):
 			continue
 		}
-		out = append(out, ArtifactSummary{a.ID, a.Kind, a.Title, a.ProjectID, a.Revision, a.Author, a.CreatedAt, a.UpdatedAt, a.ArchivedAt, count[a.ID]})
+		out = append(out, ArtifactSummary{a.ID, a.Kind, a.Title, a.ProjectID, a.Revision, a.Author, a.Metadata, a.CreatedAt, a.UpdatedAt, a.ArchivedAt, count[a.ID]})
 	}
 	slices.SortStableFunc(out, func(x, y ArtifactSummary) int { return compareTimes(y.UpdatedAt, x.UpdatedAt) })
 	return out, nil
@@ -141,6 +147,7 @@ func normalizeArtifact(kind, body string) (string, error) {
 type NewArtifact struct {
 	Kind, Title, Body, Author, ThreadID string
 	ProjectID                           *string
+	Metadata                            json.RawMessage
 }
 
 func (s *Artifacts) Create(ctx context.Context, in NewArtifact) (data.Artifact, error) {
@@ -168,8 +175,12 @@ func (s *Artifacts) Create(ctx context.Context, in NewArtifact) (data.Artifact, 
 			return data.Artifact{}, err
 		}
 	}
+	meta := in.Metadata
+	if len(meta) == 0 {
+		meta = json.RawMessage(`{}`)
+	}
 	a, err := s.Store.Artifacts().Create(ctx, data.Artifact{Kind: in.Kind, Title: title, ProjectID: in.ProjectID,
-		Body: body, Revision: 1, Author: in.Author, Metadata: json.RawMessage(`{}`)})
+		Body: body, Revision: 1, Author: in.Author, Metadata: meta})
 	if err != nil {
 		return a, err
 	}
@@ -196,6 +207,9 @@ func (s *Artifacts) Write(ctx context.Context, id, body string, base int64, auth
 }
 
 func (s *Artifacts) write(ctx context.Context, cur data.Artifact, body string, base int64, author string) (data.Artifact, error) {
+	if cur.Kind == "pdf" {
+		return cur, data.ErrInvalid.Msgf("pdf artifact text is read-only")
+	}
 	if base >= 0 && base != cur.Revision {
 		return cur, ErrArtifactConflict.Msgf("now at revision %d", cur.Revision).With("revision", cur.Revision)
 	}

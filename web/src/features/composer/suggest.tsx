@@ -1,6 +1,6 @@
-import { File as FileIcon,Lightning,TerminalWindow } from "@phosphor-icons/react";
+import { File as FileIcon,FilePdf,FileText,Lightning,TerminalWindow } from "@phosphor-icons/react";
 import { useEffect,useState } from "react";
-import { api } from "../../api/client";
+import { api,type ArtifactSummary } from "../../api/client";
 import { useCommandCatalog,useFileSuggestions,type SuggestSource } from "../../api/queries/suggest";
 import { type Token } from "./composer-tokens";
 
@@ -15,7 +15,7 @@ export const titles = { "/": "Comandos", $: "Skills", "@": "Ficheros" } as const
 export type { CatalogEntry,SuggestSource } from "../../api/queries/suggest";
 export const threadSource = (threadId: string, provider: string): SuggestSource => ({ key: [threadId, provider], commands: () => api.threadCommands(threadId), files: (q) => api.threadFiles(threadId, q) });
 
-export function useSuggest(source: SuggestSource, text: string, area: React.RefObject<HTMLTextAreaElement | null>, setText: (t: string) => void, onToken: (insert: string, t: Token) => string = (insert) => insert) {
+export function useSuggest(source: SuggestSource, text: string, area: React.RefObject<HTMLTextAreaElement | null>, setText: (t: string) => void, onToken: (insert: string, t: Token) => string = (insert) => insert, artifacts?: ArtifactSummary[]) {
   const [word, setWord] = useState<{ start: number; sigil: "/" | "$" | "@"; q: string } | null>(null);
   const [index, setIndex] = useState(0);
   const catalog = useCommandCatalog(source, { enabled: word?.sigil === "/" || word?.sigil === "$", staleTime: 60_000 });
@@ -23,8 +23,21 @@ export function useSuggest(source: SuggestSource, text: string, area: React.RefO
   const q = word?.q.toLowerCase() ?? "";
   const hit = (e: { name: string; description: string }) => !q || e.name.toLowerCase().includes(q) || e.description.toLowerCase().includes(q);
   const entry = (e: { name: string; description: string; insert: string }, icon: React.ReactNode, kind: "command" | "skill"): Suggestion => ({ key: e.insert, label: e.insert, hint: e.description, insert: e.insert, icon, token: { kind, value: e.name, title: e.description } });
+  const artifactItems: Suggestion[] = (artifacts ?? [])
+    .filter((a) => !q || a.title.toLowerCase().includes(q))
+    .map((a) => ({
+      key: `artifact:${a.id}`,
+      label: a.title,
+      hint: a.kind === "pdf" ? "Artefacto PDF" : "Artefacto",
+      insert: `@${a.title.replace(/\s+/g, "_")}`,
+      icon: a.kind === "pdf" ? <FilePdf className="size-4 shrink-0 text-red-500" /> : <FileText className="size-4 shrink-0 text-slate-400" />,
+      token: { kind: "path", value: `artefacto «${a.title}» (id: ${a.id}${a.kind === "pdf" ? ", pdf" : ""})` },
+    }));
   const list: Suggestion[] = !word ? []
-    : word.sigil === "@" ? (files.data ?? []).map((f) => ({ key: f, label: f.split("/").pop()!, hint: f, insert: `@${f.split("/").pop()}`, icon: <FileIcon className="size-4 shrink-0 text-slate-400" />, token: { kind: "path", value: f } }))
+    : word.sigil === "@" ? [
+        ...artifactItems,
+        ...(files.data ?? []).map((f) => ({ key: f, label: f.split("/").pop()!, hint: f, insert: `@${f.split("/").pop()}`, icon: <FileIcon className="size-4 shrink-0 text-slate-400" />, token: { kind: "path" as const, value: f } })),
+      ]
     : word.sigil === "/" ? [...(catalog.data?.commands ?? []).filter((e) => hit(e) && (source.files || e.insert !== "/clear")).map((e) => entry(e, <TerminalWindow className="size-4 shrink-0 text-slate-400" />, "command")),
       ...(catalog.data?.skills ?? []).filter(hit).map((e) => entry(e, <Lightning className="size-4 shrink-0 text-slate-400" />, "skill"))]
     : (catalog.data?.skills ?? []).filter(hit).map((e) => entry(e, <Lightning className="size-4 shrink-0 text-slate-400" />, "skill"));

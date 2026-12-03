@@ -11,6 +11,7 @@ import { modelEffort,modelId } from "../effort";
 import { autosizeTextarea,composerArea,composerFrame } from "../features/composer/composer-styles";
 import { MobileComposer,mobileSendButton } from "../features/composer/mobile-composer";
 import { useComposerFiles } from "../features/composer/composer-files";
+import { uploadPdfArtifact } from "../features/artifacts/pdf-utils";
 import { formatChord } from "../features/composer/dictation-shortcut";
 import { DictationMic,DictationPreview } from "../features/composer/dictation-ui";
 import { ProviderIcon,useLaunchForm } from "../features/composer/launch-picker";
@@ -164,7 +165,13 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       // With files or an artifact the thread starts empty, takes them and then the message.
       const r = await api.createThread({ ...thread, text: "", title: thread.title ?? body.split("\n")[0].slice(0, 80) });
       await artifact?.link(r.thread_id);
-      const uploaded = await Promise.all(files.flatMap((f) => (f.file ? [api.upload(r.thread_id, f.file)] : [])));
+      const pdfFiles = files.flatMap((f) =>
+        f.file && (f.file.type === "application/pdf" || f.file.name.toLowerCase().endsWith(".pdf")) ? [f.file] : [],
+      );
+      const [uploaded] = await Promise.all([
+        Promise.all(files.flatMap((f) => (f.file ? [api.upload(r.thread_id, f.file)] : []))),
+        Promise.all(pdfFiles.map((file) => uploadPdfArtifact({ file, threadId: r.thread_id, projectId: project || null }).catch(() => undefined))),
+      ]);
       await api.send(r.thread_id, thread.text ?? "", uploaded.map((u) => u.id));
       return r;
     },

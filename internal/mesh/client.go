@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"github.com/migueel15/dory/internal/outbox"
 	"github.com/migueel15/dory/internal/runtime"
@@ -164,4 +165,70 @@ func (c *Client) StartUpdate(ctx context.Context, node string, opts update.Optio
 	var out update.Status
 	err := c.Call(ctx, node, http.MethodPost, "/api/nodes/"+url.PathEscape(node)+"/update", opts, &out)
 	return out, err
+}
+
+// FetchBlob asks all connected peers in parallel for a content-addressed blob
+// by SHA-256 and returns the first successful response.
+func (c *Client) FetchBlob(ctx context.Context, sha256Hex string) ([]byte, error) {
+	if c == nil || c.mesh == nil {
+		return nil, data.ErrNotFound.Msgf("blob %q", sha256Hex)
+	}
+	peers, err := c.mesh.Peers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var targets []Peer
+	for _, p := range peers {
+		if p.Connected && !p.Revoked && !p.Disabled && !p.Incompatible && p.Address != "" {
+			targets = append(targets, p)
+		}
+	}
+	if len(targets) == 0 {
+		return nil, data.ErrNotFound.Msgf("blob %q", sha256Hex)
+	}
+	reqCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type result struct {
+		raw []byte
+		err error
+	}
+	ch := make(chan result, len(targets))
+	for _, p := range targets {
+		go func(nodeID string) {
+			raw, err := c.getBytes(reqCtx, nodeID, "/api/blobs/"+url.PathEscape(sha256Hex))
+			ch <- result{raw: raw, err: err}
+		}(p.ID)
+	}
+	for range targets {
+		res := <-ch
+		if res.err == nil && len(res.raw) > 0 {
+			cancel()
+			return res.raw, nil
+		}
+	}
+	return nil, data.ErrNotFound.Msgf("blob %q", sha256Hex)
+}
+
+func (c *Client) getBytes(ctx context.Context, node, path string) ([]byte, error) {
+	peer, err := c.mesh.peer(ctx, node)
+	if err != nil || peer.address == "" {
+		return nil, unreachable(err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+peer.address+proxyPrefix+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := peer.client().Do(req)
+	if err != nil {
+		return nil, unreachable(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, data.ErrNotFound
+		}
+		return nil, apperr.Newf(apperr.Unreachable, "the environment answered %d", resp.StatusCode)
+	}
+	return io.ReadAll(resp.Body)
 }

@@ -36,6 +36,19 @@ export type ComposerInsertEvent = {
   reply?: string;
 };
 
+export type PdfGotoEvent = { thread?: string; artifact?: string; page: number };
+
+export type PdfUploadStatus = {
+  id: string;
+  threadId: string;
+  fileName: string;
+  phase: "uploading" | "extracting" | "done" | "error";
+  pages?: number;
+  extractedPages?: number;
+  artifactId?: string;
+  error?: string;
+};
+
 // events are the typed actions of the interface: who emits them and who
 // listens is explicit in the imports.
 export const events = {
@@ -49,6 +62,14 @@ export const events = {
   browserOpened: createEmitter<string>(),
   /** Open an artifact in a thread's side panel. */
   artifactOpened: createEmitter<{ thread: string; artifact: string }>(),
+  /** Jump the PDF viewer to a 1-based page. */
+  pdfGoto: createEmitter<PdfGotoEvent>(),
+  /** Trigger a PDF viewer action (zone comment or quick ask) from the composer. */
+  pdfAction: createEmitter<{ artifact: string; action: "zone" | "explain" | "summarize-page" | "summarize-doc" }>(),
+  /** Live state of an open PDF viewer (current page, visible pages, zone selection mode). */
+  pdfState: createEmitter<{ artifact: string; page: number; visiblePages: number[]; zoneMode: boolean }>(),
+  /** Progress updates for a PDF being uploaded/processed in a thread. */
+  pdfUpload: createEmitter<PdfUploadStatus>(),
   /** Ask a thread's message box to take a text. */
   fillComposer: createEmitter<{ threadId: string; text: string }>(),
   /** The stored state of a thread's side panel changed (storage key). */

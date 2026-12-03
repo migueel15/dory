@@ -2,7 +2,8 @@ import { del, get, patch, post, put } from "./http";
 import type { Artifact, ArtifactDiff, ArtifactLink, ArtifactSummary, ArtifactVersionSummary, Thread } from "./types.gen";
 
 export type ArtifactFilter = { project_id?: string; scope?: "project" | "general"; kind?: string; q?: string; archived?: boolean };
-export type NewArtifact = { kind?: string; title: string; body?: string; project_id?: string | null; thread_id?: string };
+export type NewArtifact = { kind?: string; title: string; body?: string; project_id?: string | null; thread_id?: string; metadata?: Record<string, unknown> };
+export type PdfMetadata = { blob?: string; size?: number; file_name?: string; pages?: number };
 
 const query = (f: ArtifactFilter) => {
   const p = new URLSearchParams(Object.entries(f).filter(([, v]) => v).map(([k, v]) => [k, String(v)]));
@@ -29,5 +30,16 @@ export const artifactsApi = {
     ofThread: (thread: string) => get<ArtifactSummary[]>(`/threads/${thread}/artifacts`),
     link: (thread: string, artifact: string) => post<ArtifactLink>(`/threads/${thread}/artifacts`, { artifact_id: artifact }),
     unlink: (thread: string, artifact: string) => del(`/threads/${thread}/artifacts/${artifact}`),
+    uploadPdf: async (file: File): Promise<{ blob: string; size: number }> => {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/artifacts/pdf/upload", { method: "POST", body: form, credentials: "include" });
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new Error(text || `Error subiendo PDF (${res.status})`);
+      }
+      return res.json() as Promise<{ blob: string; size: number }>;
+    },
+    pdfUrl: (id: string) => `/api/artifacts/${encodeURIComponent(id)}/pdf`,
   },
 };

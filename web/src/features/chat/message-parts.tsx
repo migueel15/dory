@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Browser, ChatCircle, FileText, X } from "@phosphor-icons/react";
+import { Browser, ChatCircle, FilePdf, FileText, X } from "@phosphor-icons/react";
 import { api, type Attachment } from "../../api/client";
 import { defaultUrlTransform, Md } from "../../components/markdown";
 import { events } from "../../lib/store";
 import { TokenChip, tokenize, type TokenKind } from "../composer/composer-tokens";
 import type { ArtifactQuoteData } from "./artifact-quote";
-import { splitMessageQuotes } from "./message-quotes";
+import { splitMessageQuotes, type PdfRefData } from "./message-quotes";
+import { showPanelTab } from "../thread/side-panel";
 import { CodeRefChip } from "./code-ref";
 import { ZONE_CROP_FILENAME, type ZoneQuoteData } from "./zone-quote";
 
@@ -110,11 +111,34 @@ function ZoneQuoteCard({ data, threadId, crop }: { data: ZoneQuoteData; threadId
   );
 }
 
+function PdfRefCard({ data, threadId }: { data: PdfRefData; threadId?: string }) {
+  const open = () => {
+    if (threadId) showPanelTab(threadId, "artifacts", { artifact: data.id, full: false, page: data.page });
+    events.pdfGoto.emit({ thread: threadId, artifact: data.id, page: data.page });
+  };
+  return (
+    <button
+      type="button"
+      onClick={open}
+      title={data.visible ? `${data.title} · visibles ${data.visible}` : `${data.title} · página ${data.page}`}
+      className="inline-flex max-w-full items-center gap-1.5 self-start rounded-lg border border-slate-200/80 bg-white/80 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-white dark:border-border dark:bg-surface/80 dark:text-text-secondary dark:hover:bg-surface"
+    >
+      <FilePdf className="size-3.5 shrink-0 text-red-500" aria-hidden="true" />
+      <span className="min-w-0 truncate">{data.title}</span>
+      <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600 dark:bg-raised dark:text-muted">
+        p. {data.page}
+      </span>
+    </button>
+  );
+}
+
 // MessageParts renders a user message, with its quotes as a bar on the left.
 export function MessageParts({ text, threadId, attachments }: { text: string; threadId?: string; attachments?: Attachment[] }) {
   const zoneCrops = (attachments ?? []).filter((f) => f.name === ZONE_CROP_FILENAME);
   let zoneIdx = 0;
-  return <>{splitMessageQuotes(text).map((part, index) => part.kind === "code" ? <CodeRefChip key={index} data={part.ref} /> : part.kind === "artifact" ? (
+  return <>{splitMessageQuotes(text).map((part, index) => part.kind === "code" ? <CodeRefChip key={index} data={part.ref} /> : part.kind === "pdf" ? (
+    <PdfRefCard key={index} data={part.ref} threadId={threadId} />
+  ) : part.kind === "artifact" ? (
     <ArtifactQuoteBlock key={index} data={part.ref} threadId={threadId} />
   ) : part.kind === "zone" ? (
     <ZoneQuoteCard key={index} data={part.ref} threadId={threadId} crop={zoneCrops[zoneIdx++]} />
