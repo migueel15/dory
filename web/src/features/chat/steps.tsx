@@ -155,12 +155,13 @@ export type Worked = {
 // the turn still running shows its live status and latest group.
 export type Changes = { changes: true; id: string; turn: Turn };
 export type Artifacts = { artifacts: true; id: string; items: ArtifactRef[] };
+export type LayoutMessage = Message & { attachedArtifacts?: ArtifactRef[] };
 
 // changeTurns lists the turns that edited files, oldest first.
 export const changeTurns = (ms: Message[]): Turn[] => layout(ms, false).flatMap((x) => ("changes" in x ? [x.turn] : []));
 
-export function layout(ms: Message[], live: boolean): (Message | Worked | Changes | Artifacts)[] {
-  const out: (Message | Worked | Changes | Artifacts)[] = [];
+export function layout(ms: Message[], live: boolean): (LayoutMessage | Worked | Changes | Artifacts)[] {
+  const out: (LayoutMessage | Worked | Changes | Artifacts)[] = [];
   // Questions, rendered HTML pages and errors stay outside the finished fold.
   const isWork = (m: Message) =>
     m.role === "reasoning" ||
@@ -186,22 +187,25 @@ export function layout(ms: Message[], live: boolean): (Message | Worked | Change
         secs: 0,
         since: head?.created_at || seg[0]?.created_at,
       });
-      out.push(...seg.filter((m) => !isLiveWork(m) || m === tail));
-      if (arts.length) out.push({ artifacts: true, id: `artifacts:${head?.id ?? seg[0]?.id ?? "turn"}`, items: arts });
+      out.push(...seg.filter((m) => !isLiveWork(m) || m === tail).map((m) => (m === tail && arts.length ? { ...m, attachedArtifacts: arts } : m)));
+      if (arts.length && !tail) out.push({ artifacts: true, id: `artifacts:${head?.id ?? seg[0]?.id ?? "turn"}`, items: arts });
       return;
     }
-    // A finished turn that touched artifacts shows clickable cards, and one
-    // that edited files ends with the box of its changes.
+    // A finished turn that touched artifacts attaches clickable cards to its
+    // final assistant reply (falling back to a standalone block when there is
+    // none), and one that edited files ends with the box of its changes.
     const arts = turnArtifacts(seg);
     const files = turnFiles(ms.slice(start, end));
-    const tailCards = () => {
-      if (arts.length) { const id = head?.id ?? seg[0].id; out.push({ artifacts: true, id: `artifacts:${id}`, items: arts }); }
-      if (files.length) { const id = head?.id ?? seg[0].id; out.push({ changes: true, id: `changes:${id}`, turn: { id, files } }); }
-    };
     let answer = -1;
     for (let i = seg.length - 1; i >= 0; i--) if (seg[i].role === "assistant") { answer = i; break; }
+    const answerMsg = answer >= 0 ? seg[answer] : undefined;
+    const attach = (m: Message): LayoutMessage => (m === answerMsg && arts.length ? { ...m, attachedArtifacts: arts } : m);
+    const tailCards = () => {
+      if (arts.length && !answerMsg) { const id = head?.id ?? seg[0].id; out.push({ artifacts: true, id: `artifacts:${id}`, items: arts }); }
+      if (files.length) { const id = head?.id ?? seg[0].id; out.push({ changes: true, id: `changes:${id}`, turn: { id, files } }); }
+    };
     const work = seg.filter((m, i) => isWork(m) && i !== answer);
-    if (!work.length) { out.push(...seg); tailCards(); return; }
+    if (!work.length) { out.push(...seg.map(attach)); tailCards(); return; }
     const stopped = seg.some((m) => m.role === "interrupt");
     const turnFailed = seg.some((m) => m.status === "failed");
     const from = Date.parse(head?.created_at || work[0].created_at);
@@ -216,7 +220,7 @@ export function layout(ms: Message[], live: boolean): (Message | Worked | Change
       stopped,
       expanded: turnFailed,
     });
-    out.push(...seg.filter((m, i) => !(isWork(m) && i !== answer)));
+    out.push(...seg.filter((m, i) => !(isWork(m) && i !== answer)).map(attach));
     tailCards();
   };
   let run = "";
