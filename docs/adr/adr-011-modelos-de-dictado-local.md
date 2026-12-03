@@ -1,6 +1,6 @@
 # ADR-011: Modelos de dictado local para el compositor
 
-- Status: accepted
+- Status: parcialmente sustituido por ADR-049 (dictado en el móvil con ML Kit en la app de Android)
 - Date: 2026-11-17
 
 ## Context
