@@ -78,10 +78,22 @@ export async function uploadPdfArtifact(opts: {
   };
   emit({ phase: "uploading" });
   try {
-    const [{ blob, size }, buf] = await Promise.all([
+    const [{ blob, size }, existingList] = await Promise.all([
       api.artifacts.uploadPdf(file),
-      file.arrayBuffer(),
+      api.artifacts.list({ kind: "pdf" }),
     ]);
+    const existing = existingList.find((a) => {
+      const meta = a.metadata as { blob?: string } | undefined;
+      return meta?.blob === blob && (!a.project_id || !projectId || a.project_id === projectId);
+    });
+    if (existing) {
+      await api.artifacts.link(threadId, existing.id);
+      const pages = (existing.metadata as { pages?: number } | undefined)?.pages;
+      emit({ phase: "done", pages, extractedPages: pages, artifactId: existing.id });
+      showPanelTab(threadId, "artifacts", { artifact: existing.id, full: false, page: 1, visiblePages: [1] });
+      return existing.id;
+    }
+    const buf = await file.arrayBuffer();
     emit({ phase: "extracting", extractedPages: 0 });
     const { pages, body } = await extractPdfText(buf, (done, total) => {
       emit({ phase: "extracting", extractedPages: done, pages: total });
