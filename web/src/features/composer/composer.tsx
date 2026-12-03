@@ -288,7 +288,8 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
   const sendDraft = (draft: string, steer = false) => {
     if (asking) { answerDraft(draft); return; }
     const message = payload(draft);
-    const fileIds = files.flatMap((file) => file.done ? [file.done.id] : []);
+    const zoneFileIds = quotes.flatMap((q) => q.zone?.files ?? []);
+    const fileIds = [...files.flatMap((file) => (file.done ? [file.done.id] : [])), ...zoneFileIds];
     if (readyToSend && (message || fileIds.length)) send.mutate({ message, fileIds, quoteIds: quotes.map(({ id }) => id), steer });
   };
   const latestSendDraft = useRef(sendDraft);
@@ -323,6 +324,18 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
             {quote.code ? <>
               <Code weight="thin" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
               <span className="min-w-0 flex-1 truncate font-mono text-xs">{quote.code.path.split("/").pop()}<span className="text-slate-500 dark:text-muted">:{quote.code.start === quote.code.end ? quote.code.start : `${quote.code.start}-${quote.code.end}`}</span>{quote.reply && <span className="ml-2 font-sans text-sm">{quote.reply}</span>}</span>
+            </> : quote.zone ? <>
+              {quote.zone.files[0] && (
+                <img
+                  src={api.attachmentUrl(t.id, quote.zone.files[0])}
+                  alt={quote.zone.label}
+                  className="size-7 shrink-0 rounded border border-slate-200 object-cover dark:border-border"
+                />
+              )}
+              <span className="max-w-[40%] shrink-0 truncate text-xs font-medium text-slate-600 dark:text-text-secondary" title={quote.zone.detail ? `${quote.zone.label} (${quote.zone.detail})` : quote.zone.label}>
+                {quote.zone.label}
+              </span>
+              {quote.reply && <span className="min-w-0 flex-1 truncate text-slate-500 dark:text-muted">{quote.reply}</span>}
             </> : quote.artifact ? <>
               <FileText weight="thin" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
               <span className="max-w-[40%] shrink-0 truncate text-xs font-medium text-slate-600 dark:text-text-secondary" title={quote.artifact.title}>{quote.artifact.title}</span>
@@ -334,7 +347,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
               {quote.reply && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Con respuesta</span>}
             </>}
           </div>
-          <button type="button" onPointerEnter={quote.code ? codeTip.close : undefined} onClick={() => { codeTip.close(); onRemoveQuotes([quote.id]); }} aria-label={quote.code ? `Quitar referencia ${quote.code.path}` : quote.artifact ? `Quitar cita de ${quote.artifact.title}` : `Quitar cita ${quoteLabel(quote.text)}`}
+          <button type="button" onPointerEnter={quote.code ? codeTip.close : undefined} onClick={() => { codeTip.close(); onRemoveQuotes([quote.id]); }} aria-label={quote.code ? `Quitar referencia ${quote.code.path}` : quote.zone ? `Quitar zona de ${quote.zone.label}` : quote.artifact ? `Quitar cita de ${quote.artifact.title}` : `Quitar cita ${quoteLabel(quote.text)}`}
             className="grid size-6 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
             <X weight="regular" className="size-4" />
           </button>

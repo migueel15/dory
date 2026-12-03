@@ -82,8 +82,8 @@ export function Entry({ m, threadId = "", fresh = false, openQuestion = false, a
       { const note = agentNote(m); if (note) return <AgentMessage note={note} />; }
       return (
         <div data-message className={`group flex flex-col items-end ${fresh ? "msg-in" : ""}`}>
-          {threadId && <SentFiles threadId={threadId} detail={m.detail} />}
-          {m.text && <UserMessageBody text={m.text} threadId={threadId} />}
+          {threadId && <SentFiles threadId={threadId} detail={m.detail} text={m.text} />}
+          {m.text && <UserMessageBody text={m.text} threadId={threadId} detail={m.detail} />}
           <MessageMeta m={m} threadId={threadId} />
         </div>
       );

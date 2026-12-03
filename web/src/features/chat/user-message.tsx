@@ -9,6 +9,7 @@ import { RefLink } from "../../components/refs";
 import { t } from "../../i18n/es";
 import { ArtifactCard, type ArtifactRef } from "./artifact-card";
 import { MessageParts } from "./message-parts";
+import { isZoneAttachmentName } from "./zone-quote";
 
 // AUTO names each kind of message Dory writes for the user, with its icon.
 export const AUTO: Record<string, { label: string; hint: string; icon: typeof ClipboardText }> = {
@@ -67,35 +68,46 @@ export function AutoStart({ msg, threadId = "" }: { msg: AutoMessage; threadId?:
   );
 }
 
-export function UserMessageBody({ text, threadId = "" }: { text: string; threadId?: string }) {
+function parseAttachments(detail?: string): Attachment[] {
+  if (!detail) return [];
+  try {
+    const parsed = JSON.parse(detail);
+    return Array.isArray(parsed) ? (parsed as Attachment[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function UserMessageBody({ text, threadId = "", detail }: { text: string; threadId?: string; detail?: string }) {
   const auto = parseAutoMessage(text);
   if (auto) return <AutoStart msg={auto} threadId={threadId} />;
   const parts = splitMessageQuotes(text);
   const hasQuotes = parts.some((part) => part.kind !== "text");
+  const attachments = parseAttachments(detail);
   if (!hasQuotes) {
     return (
       <div className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-white shadow-sm dark:bg-accent [&_*]:!text-inherit [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
-        <MessageParts text={text} threadId={threadId} />
+        <MessageParts text={text} threadId={threadId} attachments={attachments} />
       </div>
     );
   }
   return (
     <div className="flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-br-md bg-slate-100 px-4 py-2.5 dark:bg-raised">
-      <MessageParts text={text} threadId={threadId} />
+      <MessageParts text={text} threadId={threadId} attachments={attachments} />
     </div>
   );
 }
 
 // SentFiles shows the files sent with a message, above its bubble.
-export function SentFiles({ threadId, detail }: { threadId: string; detail?: string }) {
+export function SentFiles({ threadId, detail, text }: { threadId: string; detail?: string; text?: string }) {
   const [image, setImage] = useState<Attachment>();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (image && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [image]);
-  let files: Attachment[] = [];
-  try { files = detail ? JSON.parse(detail) : []; } catch { return null; }
-  if (!Array.isArray(files) || !files.length) return null;
+  const hasZoneQuote = text ? splitMessageQuotes(text).some((p) => p.kind === "zone") : false;
+  const files = parseAttachments(detail).filter((f) => !(hasZoneQuote && isZoneAttachmentName(f.name)));
+  if (!files.length) return null;
   return (
     <>
       <div className="mb-1 flex max-w-[85%] flex-wrap justify-end gap-2">

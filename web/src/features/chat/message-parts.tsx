@@ -1,10 +1,13 @@
-import { FileText } from "@phosphor-icons/react";
+import { useEffect, useRef, useState } from "react";
+import { Browser, ChatCircle, FileText, X } from "@phosphor-icons/react";
+import { api, type Attachment } from "../../api/client";
 import { defaultUrlTransform, Md } from "../../components/markdown";
 import { events } from "../../lib/store";
 import { TokenChip, tokenize, type TokenKind } from "../composer/composer-tokens";
 import type { ArtifactQuoteData } from "./artifact-quote";
 import { splitMessageQuotes } from "./message-quotes";
 import { CodeRefChip } from "./code-ref";
+import { ZONE_CROP_FILENAME, type ZoneQuoteData } from "./zone-quote";
 
 // Objects of a sent message (quotes, files, skills, commands) show as chips.
 export const keepToken = (url: string) => (url.startsWith("tok:") || url.startsWith("file://") ? url : defaultUrlTransform(url));
@@ -48,10 +51,73 @@ function ArtifactQuoteBlock({ data, threadId }: { data: ArtifactQuoteData; threa
   );
 }
 
+function ZoneQuoteCard({ data, threadId, crop }: { data: ZoneQuoteData; threadId?: string; crop?: Attachment }) {
+  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (open && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [open]);
+  const thumbUrl = threadId && crop ? api.attachmentUrl(threadId, crop.id) : undefined;
+  const Icon = data.source.toLowerCase() === "navegador" ? Browser : ChatCircle;
+  return (
+    <>
+      <div className="flex min-w-0 items-center gap-2.5 overflow-hidden rounded-xl border border-slate-200/80 bg-white/75 p-2 dark:border-border dark:bg-surface/75">
+        {thumbUrl ? (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            title={`Ampliar recorte de ${data.label}`}
+            aria-label={`Ampliar recorte de ${data.label}`}
+            className="shrink-0 cursor-zoom-in overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-border dark:bg-raised"
+          >
+            <img src={thumbUrl} alt={data.label} className="h-12 w-16 object-cover" />
+          </button>
+        ) : (
+          <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 dark:bg-raised dark:text-muted">
+            <Icon className="size-4" aria-hidden="true" />
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-text-secondary">
+            <Icon className="size-3.5 shrink-0 text-accent dark:text-accent-text" aria-hidden="true" />
+            <span className="truncate" title={data.label}>{data.label}</span>
+          </div>
+          {data.detail && (
+            <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-muted" title={data.detail}>
+              {data.detail}
+            </div>
+          )}
+        </div>
+      </div>
+      {open && thumbUrl && (
+        <dialog
+          ref={dialog}
+          aria-label={data.label}
+          onClose={() => setOpen(false)}
+          onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+          className="m-auto max-h-[92dvh] max-w-[94vw] overflow-hidden rounded-xl bg-white text-slate-900 backdrop:bg-black/75 dark:bg-surface dark:text-text"
+        >
+          <div className="flex items-center justify-between gap-4 px-3 py-2">
+            <span className="min-w-0 truncate text-sm">{data.label}</span>
+            <button type="button" aria-label="Cerrar imagen" onClick={() => dialog.current?.close()} className="grid size-7 shrink-0 place-items-center text-slate-400 hover:text-slate-900 dark:hover:text-white">
+              <X weight="regular" className="size-4" />
+            </button>
+          </div>
+          <img src={thumbUrl} alt={data.label} className="max-h-[82dvh] max-w-full object-contain" />
+        </dialog>
+      )}
+    </>
+  );
+}
+
 // MessageParts renders a user message, with its quotes as a bar on the left.
-export function MessageParts({ text, threadId }: { text: string; threadId?: string }) {
+export function MessageParts({ text, threadId, attachments }: { text: string; threadId?: string; attachments?: Attachment[] }) {
+  const zoneCrops = (attachments ?? []).filter((f) => f.name === ZONE_CROP_FILENAME);
+  let zoneIdx = 0;
   return <>{splitMessageQuotes(text).map((part, index) => part.kind === "code" ? <CodeRefChip key={index} data={part.ref} /> : part.kind === "artifact" ? (
     <ArtifactQuoteBlock key={index} data={part.ref} threadId={threadId} />
+  ) : part.kind === "zone" ? (
+    <ZoneQuoteCard key={index} data={part.ref} threadId={threadId} crop={zoneCrops[zoneIdx++]} />
   ) : part.kind === "quote" ? (
     <blockquote key={index} className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-slate-300 pl-2.5 text-sm leading-relaxed text-slate-600 dark:border-border-strong dark:text-muted">
       {part.text}

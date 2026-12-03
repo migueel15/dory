@@ -1,6 +1,7 @@
 import { GitPullRequest, Lightning, LinkSimple, Quotes, Terminal, type Icon } from "@phosphor-icons/react";
 import { formatArtifactQuote } from "../chat/artifact-quote";
 import { codeRefText } from "../chat/code-ref";
+import { formatZoneQuote } from "../chat/zone-quote";
 import type { DraftQuote } from "../chat/quote-selection";
 
 // Composer tokens: a /command, $skill, @file or #pull request picked from the
@@ -29,6 +30,15 @@ export const quoteBlock = (label: string, body: string) =>
 
 export function formatDraftQuote(quote: DraftQuote): string {
   if (quote.code) return codeRefText({ ...quote.code, code: quote.text, comment: quote.reply });
+  if (quote.zone) {
+    return formatZoneQuote({
+      source: quote.zone.source,
+      label: quote.zone.label,
+      detail: quote.zone.detail,
+      rect: quote.zone.rect,
+      reply: quote.reply,
+    });
+  }
   if (quote.artifact) {
     return formatArtifactQuote({
       id: quote.artifact.id,
