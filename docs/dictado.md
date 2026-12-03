@@ -17,6 +17,14 @@ Pulsa el micrófono en el inicio, dentro de un hilo o al redactar una respuesta 
 
 Un tono breve ascendente indica que el micrófono ya está grabando. Un tono descendente indica que ha dejado de grabar y empieza a finalizar la transcripción.
 
+## Dictado en el móvil
+
+En la app de Android, si el móvil admite ML Kit GenAI Speech Recognition en el idioma del sistema, el micrófono de los hilos y de los campos de texto transcribe en el propio teléfono y el audio no llega al nodo (ADR-049). El botón indica «Dictar con el móvil». Si no lo admite, se usa el modelo del nodo como en el escritorio.
+
+- Requiere Android 12 o superior y los servicios de voz de Google.
+- La primera vez descarga el modelo, así que hace falta red. Después funciona sin conexión.
+- Muestra el texto parcial mientras hablas. Cada dictado dura como máximo 5 minutos y se cancela si la app pasa a segundo plano.
+
 ## Atajo de dictado
 
 `Ctrl+D` inicia o detiene el dictado en el editor activo. Puedes cambiarlo en **Ajustes → Atajos**.

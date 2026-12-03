@@ -5,10 +5,12 @@ import { playDictationSound, prepareDictationSound } from "./dictation-sound";
 import { openDictationMicrophone } from "./dictation-microphone";
 import { events } from "../../lib/store";
 import { SpeechModel, modelsPath, useSpeechModels, useSpeechModel } from "./speech-models";
+import { deviceDictation, deviceDictationName, onDeviceDictation, useDeviceDictation } from "./device-dictation";
 
 type Draft = { source: string; start: number; end: number };
 type Session = {
-  draft: Draft; model: SpeechModel; abort: AbortController; recording: Float32Array[];
+  // device: the id of a session the Android app transcribes on the phone (ADR-049).
+  draft: Draft; model?: SpeechModel; device?: string; abort: AbortController; recording: Float32Array[];
   releaseMic: () => void; phase: Exclude<Phase, "idle">;
   completion: Promise<string | undefined>; complete: (text?: string) => void; submitQueued?: boolean; started: Promise<void>; markStarted: () => void;
   transcript: string; partial: string; socket?: WebSocket; stopCapture?: () => void; timeout?: number;
@@ -63,11 +65,14 @@ function release(session: Session) {
   stopCapture(session);
   session.abort.abort();
   session.socket?.close();
+  if (session.device) deviceDictation.cancel(session.device);
   session.releaseMic();
 }
 
 const dictationSampleRate = 16000;
 const batchMaxDurationMs = 5 * 60 * 1000;
+// The phone stops capturing at 5 minutes on its own; this only guards a lost app.
+const deviceMaxDurationMs = batchMaxDurationMs + 10 * 1000;
 const streamingMaxDurationMs = 30 * 60 * 1000;
 
 // Downsample to the 16 kHz PCM/WAV format shared with the dictation API.
@@ -97,11 +102,11 @@ function voiceLevel(samples: Float32Array) {
 export function createDictationMeter(meter: RefObject<HTMLSpanElement | null>) {
   const levels = Array<number>(meterBars).fill(0);
   let lastFrame = -Infinity;
-  return (samples: Float32Array, time: number) => {
+  return (samples: Float32Array | number, time: number) => {
     const bars = meter.current?.children;
     if (!bars || time - lastFrame < meterInterval) return;
     lastFrame = time;
-    levels.push(voiceLevel(samples));
+    levels.push(typeof samples === "number" ? samples : voiceLevel(samples));
     levels.shift();
     levels.forEach((level, index) => {
       const bar = bars.item(index);
@@ -113,7 +118,9 @@ export function createDictationMeter(meter: RefObject<HTMLSpanElement | null>) {
 export function useLocalDictation(text: string, setText: (text: string) => void, area: RefObject<HTMLTextAreaElement | null>,
   options?: { panelShortcut?: boolean; onEnter?: (steer: boolean) => void }) {
   const catalog = useSpeechModels();
-  const model = useSpeechModel(catalog.data);
+  const nodeModel = useSpeechModel(catalog.data);
+  const onDevice = useDeviceDictation();
+  const model = onDevice ? undefined : nodeModel;
   const [phase, setPhase] = useState<Phase>("idle");
   const [preview, setPreview] = useState("");
   const [error, setError] = useState<unknown>(null);
@@ -155,6 +162,8 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
     session.phase = "finishing";
     setPhase("finishing");
     window.clearTimeout(session.timeout);
+    // The phone drains its own microphone before it closes the audio.
+    if (session.device) { commitCapture(session); return session.completion; }
     // Drain the queued frame and the frame still being filled at the stop request.
     let framesRemaining = 2;
     const completeCapture = () => {
@@ -175,7 +184,9 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
     playDictationSound("stop");
     window.clearTimeout(session.timeout);
     session.timeout = window.setTimeout(() => end(session, undefined, new Error("El modelo tardó demasiado en terminar el dictado.")), 60000);
-    if (session.socket) {
+    if (session.device) {
+      deviceDictation.stop(session.device);
+    } else if (session.socket) {
       try {
         session.socket.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
       } catch (failure) {
@@ -187,6 +198,8 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
   };
 
   const finalizeBatch = async (session: Session) => {
+    const model = session.model;
+    if (!model) return;
     try {
       const audio = new Float32Array(session.recording.reduce((size, frame) => size + frame.length, 0));
       if (!audio.length) { end(session, ""); return; }
@@ -196,7 +209,7 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
       const body = new FormData();
       body.set("file", wav(audio), "dictation.wav");
       body.set("response_format", "json");
-      const response = await fetch(path(session.model, "transcribe"), { method: "POST", body, signal: session.abort.signal });
+      const response = await fetch(path(model, "transcribe"), { method: "POST", body, signal: session.abort.signal });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error?.message ?? "No se pudo transcribir el audio.");
       end(session, data.text ?? "");
@@ -214,7 +227,9 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
   };
 
   const start = async () => {
-    if (!model || current.current || area.current?.hasAttribute("data-dictation-disabled")) return;
+    if (current.current || area.current?.hasAttribute("data-dictation-disabled")) return;
+    if (onDevice) { startOnDevice(); return; }
+    if (!model) return;
     if (!window.isSecureContext || !navigator.mediaDevices) {
       setError(new Error("El micrófono requiere HTTPS o localhost."));
       return;
@@ -323,6 +338,54 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
     }
   };
 
+  // startOnDevice records and transcribes on the phone; the node never gets the audio.
+  const startOnDevice = () => {
+    const releaseMic = reserveDictation();
+    if (!releaseMic) return;
+    prepareDictationSound();
+    const startAt = area.current?.selectionStart ?? text.length;
+    let complete: Session["complete"] = () => {};
+    const completion = new Promise<string | undefined>((resolve) => { complete = resolve; });
+    let markStarted = () => {};
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const id = crypto.randomUUID();
+    const updateMeter = createDictationMeter(meter);
+    const session: Session = {
+      completion, complete, started, markStarted, phase: "starting", device: id,
+      draft: { source: text, start: startAt, end: area.current?.selectionEnd ?? startAt },
+      releaseMic, abort: new AbortController(), recording: [], transcript: "", partial: "",
+    };
+    const stop = onDeviceDictation((event) => {
+      if (event.id !== id || current.current !== session) return;
+      if (event.type === "recording") {
+        session.timeout = window.setTimeout(() => void finish(session), deviceMaxDurationMs);
+        session.phase = "recording";
+        setPhase("recording");
+        playDictationSound("start");
+        session.markStarted();
+      } else if (event.type === "level") {
+        updateMeter(event.level, performance.now() / 1000);
+      } else if (event.type === "finishing" && session.phase === "recording") {
+        // The phone reached its time limit before the user stopped.
+        void finish(session);
+      } else if (event.type === "partial") {
+        session.partial = event.text;
+        setPreview(event.text);
+      } else if (event.type === "final") {
+        end(session, event.text);
+      } else if (event.type === "error") {
+        if (event.code === "cancelled") end(session, "", undefined, true);
+        else end(session, undefined, new Error(event.message ?? "Falló el dictado en el móvil."));
+      }
+    });
+    session.abort.signal.addEventListener("abort", stop, { once: true });
+    current.current = session;
+    setError(null);
+    setPhase("starting");
+    area.current?.focus({ preventScroll: true });
+    deviceDictation.start(id);
+  };
+
   const toggle = () => {
     const session = current.current;
     if (!session) return start();
@@ -335,7 +398,7 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
     if (context === "active") {
       if (!current.current) return false;
     } else {
-      if (!model || input.disabled || input.hasAttribute("data-dictation-disabled") || isDictating() || !(event.target instanceof Element)) return false;
+      if ((!model && !onDevice) || input.disabled || input.hasAttribute("data-dictation-disabled") || isDictating() || !(event.target instanceof Element)) return false;
       const target = event.target;
       const panel = input.closest("[data-dictation-panel]");
       if (context === "editor") {
@@ -371,7 +434,7 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
   const provisional = draft && preview.trim() ? insertDictation(draft, preview) : undefined;
   const provisionalRange = provisional ? { start: provisional.cursor - preview.trim().length, end: provisional.cursor } : undefined;
   return {
-    active: phase !== "idle", phase, model, error, meter,
+    active: phase !== "idle", phase, model: onDevice ? { name: deviceDictationName } : model, error, meter,
     value: provisional?.text ?? text, preview: provisionalRange,
     toggle, start, finishAndSubmit,
   };

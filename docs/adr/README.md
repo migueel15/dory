@@ -12,7 +12,7 @@
 | [ADR-008](adr-008-runtime-propio.md) | Runtime de agentes propio, sin T3 Code | parcialmente sustituido por ADR-025, ADR-039 y ADR-040 |
 | [ADR-009](adr-009-malla-y-avisos.md) | Emparejamiento, sincronización y avisos entre nodos | accepted |
 | [ADR-010](adr-010-contexto-entre-proveedores.md) | Contexto entre proveedores de un mismo hilo | accepted |
-| [ADR-011](adr-011-modelos-de-dictado-local.md) | Modelos de dictado local para el compositor | accepted |
+| [ADR-011](adr-011-modelos-de-dictado-local.md) | Modelos de dictado local para el compositor | parcialmente sustituido por ADR-049 |
 | [ADR-012](adr-012-directorios-de-estado-local.md) | Directorios de estado local | accepted |
 | [ADR-013](adr-013-herramientas-comunes.md) | Herramientas comunes entre arneses | accepted |
 | [ADR-014](adr-014-app-movil.md) | App de Android que se conecta directamente a cada nodo | accepted |
@@ -48,3 +48,4 @@
 | [ADR-046](adr-046-adopcion-de-tareas-externas.md) | Adopción de tareas externas | accepted |
 | [ADR-047](adr-047-explorador-y-editor-de-archivos-del-hilo.md) | Explorador y editor de archivos del hilo | accepted |
 | [ADR-048](adr-048-actualizacion-de-android-desde-la-app.md) | Actualización de Android desde la propia app | accepted |
+| [ADR-049](adr-049-dictado-en-el-movil-con-ml-kit.md) | Dictado de los hilos en el móvil con ML Kit | accepted |
