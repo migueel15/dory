@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/migueel15/dory/internal/api"
+	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/files"
@@ -32,7 +33,7 @@ const output = "web/src/api/types.gen.ts"
 var roots = []any{
 	data.Project{}, data.Repository{}, data.RepositoryLocation{}, data.Task{}, data.Dependency{},
 	data.Plan{}, data.Memory{}, data.Skill{}, data.SkillState{}, data.Notice{}, data.Setting{},
-	data.Thread{}, data.Hit{},
+	data.Thread{}, data.Hit{}, data.Artifact{}, data.ArtifactLink{}, app.ArtifactSummary{},
 	runtime.Message{}, runtime.ToolCall{}, runtime.FileEdit{}, runtime.Todo{}, runtime.Question{},
 	runtime.Option{}, runtime.Request{}, runtime.SecretPrompt{}, runtime.Queued{}, runtime.Attachment{},
 	runtime.TurnModel{}, runtime.Window{}, runtime.Model{}, runtime.Status{}, runtime.External{},
@@ -89,6 +90,8 @@ var overrides = map[string]string{
 	"Thread.runtime_mode":              `"full-access" | "approval-required"`,
 	"ThreadDefaults.default_workspace": `"checkout" | "worktree" | ""`,
 	"Plan.author":                      `"agent" | "user"`,
+	"Artifact.author":                  `"agent" | "user"`,
+	"ArtifactSummary.author":           `"agent" | "user"`,
 	"Memory.scope":                     `"global" | "project" | "node"`,
 	"Memory.kind":                      `"decision" | "lesson" | "context"`,
 	"Hit.entity":                       `"task" | "memory"`,

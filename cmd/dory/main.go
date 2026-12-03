@@ -240,6 +240,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	srv.Plans = &app.Plans{Store: store}
 	srv.Memories = &app.Memories{Store: store}
+	srv.Artifacts = &app.Artifacts{Store: store}
 	srv.Projects = &app.Projects{Store: store, Settings: srv.Settings, Node: log_.Node()}
 	srv.Ideas = &app.Ideas{Store: store, Titles: rt}
 	srv.Tasks = &app.Tasks{

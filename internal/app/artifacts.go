@@ -1,0 +1,308 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/data"
+)
+
+// MaxArtifactBody bounds a body: every save travels whole in the operation log.
+const MaxArtifactBody = 1 << 20
+
+// ErrArtifactConflict refuses a save based on an older revision.
+var ErrArtifactConflict = apperr.New(apperr.RevisionConflict, "the artifact changed since it was read; read it again")
+
+// artifactKind is what the core needs to know about one type of artifact.
+type artifactKind struct {
+	// normalize validates a body and gives the form that is stored.
+	normalize func(string) (string, error)
+}
+
+// artifactKinds is the registry of types; adding one does not touch the core.
+var artifactKinds = map[string]artifactKind{
+	"document": {normalize: func(body string) (string, error) { return strings.TrimSpace(body), nil }},
+}
+
+// Artifacts manages Dory's own documents and their links to threads. Its lock
+// serializes the saves on this node.
+type Artifacts struct {
+	Store *data.Store
+
+	mu sync.Mutex
+}
+
+// ArtifactFilter narrows a list. Scope is "" (any), "project" or "general".
+type ArtifactFilter struct {
+	ProjectID, Scope, ThreadID, Kind, Query string
+	// Archived lists the trash instead of the active artifacts.
+	Archived bool
+}
+
+// ArtifactSummary is an artifact in a list: no body, plus the threads using it.
+type ArtifactSummary struct {
+	ID         string  `json:"id"`
+	Kind       string  `json:"kind"`
+	Title      string  `json:"title"`
+	ProjectID  *string `json:"project_id"`
+	Revision   int64   `json:"revision"`
+	Author     string  `json:"author"`
+	CreatedAt  string  `json:"created_at"`
+	UpdatedAt  string  `json:"updated_at"`
+	ArchivedAt *string `json:"archived_at"`
+	Threads    int     `json:"threads"`
+}
+
+// List returns the matching artifacts, the latest change first.
+func (s *Artifacts) List(ctx context.Context, f ArtifactFilter) ([]ArtifactSummary, error) {
+	fields := map[string]any{}
+	if f.Kind != "" {
+		fields["kind"] = f.Kind
+	}
+	if f.ProjectID != "" {
+		fields["project_id"] = f.ProjectID
+	}
+	all, err := s.Store.Artifacts().ListAll(ctx, data.Filter{Fields: fields, IncludeArchived: f.Archived})
+	if err != nil {
+		return nil, err
+	}
+	links, err := s.Store.ArtifactLinks().ListAll(ctx, data.Filter{})
+	if err != nil {
+		return nil, err
+	}
+	count, linked := map[string]int{}, map[string]bool{}
+	for _, l := range links {
+		count[l.ArtifactID]++
+		linked[l.ArtifactID] = linked[l.ArtifactID] || l.ThreadID == f.ThreadID
+	}
+	query := strings.ToLower(strings.TrimSpace(f.Query))
+	out := []ArtifactSummary{}
+	for _, a := range all {
+		switch {
+		case f.Archived != (a.ArchivedAt != nil),
+			f.Scope == "general" && a.ProjectID != nil,
+			f.Scope == "project" && a.ProjectID == nil,
+			f.ThreadID != "" && !linked[a.ID],
+			query != "" && !strings.Contains(strings.ToLower(a.Title+"\n"+a.Body), query):
+			continue
+		}
+		out = append(out, ArtifactSummary{a.ID, a.Kind, a.Title, a.ProjectID, a.Revision, a.Author, a.CreatedAt, a.UpdatedAt, a.ArchivedAt, count[a.ID]})
+	}
+	slices.SortStableFunc(out, func(x, y ArtifactSummary) int { return compareTimes(y.UpdatedAt, x.UpdatedAt) })
+	return out, nil
+}
+
+func compareTimes(a, b string) int {
+	x, _ := time.Parse(time.RFC3339Nano, a)
+	y, _ := time.Parse(time.RFC3339Nano, b)
+	return x.Compare(y)
+}
+
+// Get reads an artifact, archived or not.
+func (s *Artifacts) Get(ctx context.Context, id string) (data.Artifact, error) {
+	found, err := s.Store.Artifacts().ListAll(ctx, data.Filter{Fields: map[string]any{"id": id}, IncludeArchived: true})
+	if err != nil {
+		return data.Artifact{}, err
+	}
+	if len(found) == 0 {
+		return data.Artifact{}, data.ErrNotFound.Msgf("artifact %q", id)
+	}
+	return found[0], nil
+}
+
+// active reads an artifact that is not in the trash, so it can be changed.
+func (s *Artifacts) active(ctx context.Context, id string) (data.Artifact, error) {
+	a, err := s.Get(ctx, id)
+	if err == nil && a.ArchivedAt != nil {
+		err = data.ErrInvalid.Msgf("artifact %q is archived; restore it first", id)
+	}
+	return a, err
+}
+
+func normalizeArtifact(kind, body string) (string, error) {
+	k, ok := artifactKinds[kind]
+	if !ok {
+		return "", data.ErrInvalid.Msgf("unknown artifact kind %q", kind)
+	}
+	body, err := k.normalize(body)
+	if err == nil && len(body) > MaxArtifactBody {
+		err = apperr.Newf(apperr.PayloadTooLarge, "the artifact body is %d bytes; the limit is %d", len(body), MaxArtifactBody)
+	}
+	return body, err
+}
+
+// NewArtifact is what is needed to create one. ThreadID links it at once.
+type NewArtifact struct {
+	Kind, Title, Body, Author, ThreadID string
+	ProjectID                           *string
+}
+
+func (s *Artifacts) Create(ctx context.Context, in NewArtifact) (data.Artifact, error) {
+	if in.Kind == "" {
+		in.Kind = "document"
+	}
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return data.Artifact{}, data.ErrInvalid.Msgf("title is required")
+	}
+	body, err := normalizeArtifact(in.Kind, in.Body)
+	if err != nil {
+		return data.Artifact{}, err
+	}
+	if in.ProjectID != nil && *in.ProjectID == "" {
+		in.ProjectID = nil
+	}
+	if in.ProjectID != nil {
+		if _, err := s.Store.Projects().Get(ctx, *in.ProjectID); err != nil {
+			return data.Artifact{}, err
+		}
+	}
+	if in.ThreadID != "" {
+		if _, err := s.Store.Threads().Get(ctx, in.ThreadID); err != nil {
+			return data.Artifact{}, err
+		}
+	}
+	a, err := s.Store.Artifacts().Create(ctx, data.Artifact{Kind: in.Kind, Title: title, ProjectID: in.ProjectID,
+		Body: body, Revision: 1, Author: in.Author, Metadata: json.RawMessage(`{}`)})
+	if err != nil || in.ThreadID == "" {
+		return a, err
+	}
+	_, err = s.Link(ctx, a.ID, in.ThreadID)
+	return a, err
+}
+
+// Write replaces the body. With base >= 0 it refuses the save when the
+// artifact is no longer at that revision.
+func (s *Artifacts) Write(ctx context.Context, id, body string, base int64, author string) (data.Artifact, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur, err := s.active(ctx, id)
+	if err != nil {
+		return cur, err
+	}
+	return s.write(ctx, cur, body, base, author)
+}
+
+func (s *Artifacts) write(ctx context.Context, cur data.Artifact, body string, base int64, author string) (data.Artifact, error) {
+	if base >= 0 && base != cur.Revision {
+		return cur, ErrArtifactConflict.Msgf("now at revision %d", cur.Revision).With("revision", cur.Revision)
+	}
+	body, err := normalizeArtifact(cur.Kind, body)
+	if err != nil || body == cur.Body {
+		return cur, err
+	}
+	out, err := s.Store.Artifacts().PatchIf(ctx, cur.ID, cur.UpdatedAt, data.Fields{"body": body, "revision": cur.Revision + 1, "author": author})
+	if errors.Is(err, data.ErrRevisionConflict) {
+		return cur, ErrArtifactConflict
+	}
+	return out, err
+}
+
+// Edit replaces one exact piece of the body, which must appear once. A
+// negative base applies it to whatever is saved now.
+func (s *Artifacts) Edit(ctx context.Context, id, old, replacement string, base int64, author string) (data.Artifact, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur, err := s.active(ctx, id)
+	if err != nil {
+		return cur, err
+	}
+	if base >= 0 && base != cur.Revision {
+		return cur, ErrArtifactConflict.Msgf("now at revision %d", cur.Revision).With("revision", cur.Revision)
+	}
+	if old == "" {
+		return cur, data.ErrInvalid.Msgf("old is empty; write the whole body instead")
+	}
+	switch n := strings.Count(cur.Body, old); n {
+	case 0:
+		return cur, data.ErrInvalid.Msgf("old is not in the artifact; read it again")
+	case 1:
+	default:
+		return cur, data.ErrInvalid.Msgf("old appears %d times; include more context", n)
+	}
+	return s.write(ctx, cur, strings.Replace(cur.Body, old, replacement, 1), cur.Revision, author)
+}
+
+// Rename changes the title; the revision only counts saves of the body.
+func (s *Artifacts) Rename(ctx context.Context, id, title string) (data.Artifact, error) {
+	cur, err := s.active(ctx, id)
+	if err != nil {
+		return cur, err
+	}
+	if title = strings.TrimSpace(title); title == "" {
+		return cur, data.ErrInvalid.Msgf("title is required")
+	}
+	return s.Store.Artifacts().Patch(ctx, id, data.Fields{"title": title})
+}
+
+// Archive sends an artifact to the trash; its links stay for a restore.
+func (s *Artifacts) Archive(ctx context.Context, id string) error {
+	if _, err := s.active(ctx, id); err != nil {
+		return err
+	}
+	return s.Store.Artifacts().Archive(ctx, id)
+}
+
+func (s *Artifacts) Restore(ctx context.Context, id string) (data.Artifact, error) {
+	cur, err := s.Get(ctx, id)
+	if err != nil || cur.ArchivedAt == nil {
+		return cur, err
+	}
+	return s.Store.Artifacts().Patch(ctx, id, data.Fields{"archived_at": nil})
+}
+
+// Link attaches an artifact to a thread; linking again changes nothing.
+func (s *Artifacts) Link(ctx context.Context, id, threadID string) (data.ArtifactLink, error) {
+	if _, err := s.active(ctx, id); err != nil {
+		return data.ArtifactLink{}, err
+	}
+	if _, err := s.Store.Threads().Get(ctx, threadID); err != nil {
+		return data.ArtifactLink{}, err
+	}
+	return s.Store.ArtifactLinks().Upsert(ctx, data.ArtifactLink{ArtifactID: id, ThreadID: threadID})
+}
+
+func (s *Artifacts) Unlink(ctx context.Context, id, threadID string) error {
+	return s.Store.ArtifactLinks().Archive(ctx, id+"/"+threadID)
+}
+
+// OfThread is the active artifacts linked to a thread.
+func (s *Artifacts) OfThread(ctx context.Context, threadID string) ([]ArtifactSummary, error) {
+	if threadID == "" {
+		return []ArtifactSummary{}, nil
+	}
+	return s.List(ctx, ArtifactFilter{ThreadID: threadID})
+}
+
+// Threads is the threads linked to an artifact, the latest activity first.
+func (s *Artifacts) Threads(ctx context.Context, id string) ([]data.Thread, error) {
+	links, err := s.Store.ArtifactLinks().ListAll(ctx, data.Filter{Fields: map[string]any{"artifact_id": id}})
+	if err != nil {
+		return nil, err
+	}
+	out := []data.Thread{}
+	for _, l := range links {
+		t, err := s.Store.Threads().Get(ctx, l.ThreadID)
+		if errors.Is(err, data.ErrNotFound) {
+			continue // archived threads no longer use it
+		} else if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	slices.SortStableFunc(out, func(x, y data.Thread) int { return compareTimes(activity(y), activity(x)) })
+	return out, nil
+}
+
+func activity(t data.Thread) string {
+	if t.LastActivityAt != nil {
+		return *t.LastActivityAt
+	}
+	return t.CreatedAt
+}
