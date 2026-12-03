@@ -1,4 +1,5 @@
 import { GitPullRequest, Lightning, LinkSimple, Quotes, Terminal, type Icon } from "@phosphor-icons/react";
+import { formatArtifactQuote } from "../chat/artifact-quote";
 import { codeRefText } from "../chat/code-ref";
 import type { DraftQuote } from "../chat/quote-selection";
 
@@ -28,12 +29,16 @@ export const quoteBlock = (label: string, body: string) =>
 
 export function formatDraftQuote(quote: DraftQuote): string {
   if (quote.code) return codeRefText({ ...quote.code, code: quote.text, comment: quote.reply });
-  const block = quoteBlock(quoteLabel(quote.text).replaceAll("»", "›"), quote.text).trim();
   if (quote.artifact) {
-    const title = quote.artifact.title.trim() || "Sin título";
-    const head = `Sobre el artefacto «${title}» (id: ${quote.artifact.id}):`;
-    return quote.reply ? `${head}\n\n${block}\n\n**Respuesta a la cita**\n\n${quote.reply}` : `${head}\n\n${block}`;
+    return formatArtifactQuote({
+      id: quote.artifact.id,
+      title: quote.artifact.title,
+      quote: quote.text,
+      reply: quote.reply,
+      label: quoteLabel(quote.text),
+    });
   }
+  const block = quoteBlock(quoteLabel(quote.text).replaceAll("»", "›"), quote.text).trim();
   return quote.reply ? `${block}\n\n**Respuesta a la cita**\n\n${quote.reply}` : block;
 }
 

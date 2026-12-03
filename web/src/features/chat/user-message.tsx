@@ -56,7 +56,7 @@ export function AutoStart({ msg, threadId = "" }: { msg: AutoMessage; threadId?:
           <ArtifactCard threadId={threadId} artifact={artifact} />
         </div>
       )}
-      {msg.body.trim() && <div className="px-4 py-2.5"><MessageParts text={msg.body} /></div>}
+      {msg.body.trim() && <div className="px-4 py-2.5"><MessageParts text={msg.body} threadId={threadId} /></div>}
       <div className="border-t border-slate-200 px-4 py-1.5 dark:border-border">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
           {open ? <CaretDown className="size-3" /> : <CaretRight className="size-3" />}Contexto enviado al agente
@@ -75,7 +75,7 @@ export function UserMessageBody({ text, threadId = "" }: { text: string; threadI
   if (!hasQuotes) {
     return (
       <div className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-white shadow-sm dark:bg-accent [&_*]:!text-inherit [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
-        <MessageParts text={text} />
+        <MessageParts text={text} threadId={threadId} />
       </div>
     );
   }

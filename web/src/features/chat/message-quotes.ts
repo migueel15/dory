@@ -1,6 +1,10 @@
+import { readArtifactQuote, type ArtifactQuoteData } from "./artifact-quote";
 import { readCodeRef, type CodeRefData } from "./code-ref";
 
-type MessagePart = { kind: "text" | "quote"; text: string } | { kind: "code"; text: string; ref: CodeRefData };
+export type MessagePart =
+  | { kind: "text" | "quote"; text: string }
+  | { kind: "code"; text: string; ref: CodeRefData }
+  | { kind: "artifact"; text: string; ref: ArtifactQuoteData };
 
 export function splitMessageQuotes(message: string): MessagePart[] {
   const lines = message.split("\n");
@@ -9,7 +13,8 @@ export function splitMessageQuotes(message: string): MessagePart[] {
   let fence: string | undefined;
   const appendText = (end: number) => {
     let text = lines.slice(textStart, end).join("\n").trim();
-    if (parts.at(-1)?.kind === "quote") {
+    const prev = parts.at(-1)?.kind;
+    if (prev === "quote" || prev === "artifact") {
       text = text.replace(/^\*\*Respuesta a la cita\*\*\n\n/, "");
     }
     if (text) parts.push({ kind: "text", text });
@@ -23,6 +28,14 @@ export function splitMessageQuotes(message: string): MessagePart[] {
       continue;
     }
     if (!fence) {
+      const artifactFound = readArtifactQuote(lines, index);
+      if (artifactFound) {
+        appendText(index);
+        parts.push({ kind: "artifact", text: lines.slice(index, artifactFound.last + 1).join("\n"), ref: artifactFound.ref });
+        index = artifactFound.last;
+        textStart = index + 1;
+        continue;
+      }
       const found = readCodeRef(lines, index);
       if (found) {
         appendText(index);
