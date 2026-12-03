@@ -1,4 +1,4 @@
-import { CircleNotch, CrosshairSimple, FilePdf, Sparkle, WarningCircle, X } from "@phosphor-icons/react";
+import { ChatCircle, CircleNotch, FilePdf, Sparkle, WarningCircle, X } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useArtifact } from "../../api/queries/artifacts";
 import { iconButton } from "../../components/ui";
@@ -70,7 +70,7 @@ export function PdfComposerActions({ activePdf }: { activePdf: ActivePdfContext 
         aria-label="Comentar una zona del PDF"
         className={iconButton}
       >
-        <CrosshairSimple weight="regular" className="size-4" />
+        <ChatCircle weight="regular" className="size-4" />
       </button>
       <button
         type="button"

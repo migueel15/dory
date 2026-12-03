@@ -66,8 +66,8 @@ export function FloatingComposer({ threadId, onSent, above, disableQuoteSelectio
 // FloatingBox centres its content at the bottom, over the artifact.
 export function FloatingBox({ children }: { children: ReactNode }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center">
-      <div className="pointer-events-auto w-full max-w-[55.2rem]">{children}</div>
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col items-center">
+      <div className="pointer-events-auto cursor-auto w-full max-w-[55.2rem]">{children}</div>
     </div>
   );
 }
