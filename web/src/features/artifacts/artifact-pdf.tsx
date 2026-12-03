@@ -386,7 +386,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
   const isNearVisible = (p: number) => visiblePages.some((v) => Math.abs(v - p) <= 2);
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-canvas">
+    <div className="relative flex h-full min-h-0 flex-col bg-slate-50 dark:bg-canvas">
       {/* Row 1: Title & panel actions */}
       <div className={`flex items-center gap-1.5 border-b border-slate-200/70 bg-white px-2 py-1.5 dark:border-border/70 dark:bg-surface ${top && hasWindowClose ? "pr-12" : ""}`}>
         {lead}
@@ -688,6 +688,50 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
                 Esta página no contiene texto seleccionable (página escaneada o solo imagen).
               </p>
             )}
+          </div>
+        )}
+        {/* Floating bottom pill in side-panel mode for Zone Comment + Quick Ask */}
+        {!top && threadId && doc && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center">
+            <div className="pointer-events-auto relative flex items-center gap-1 rounded-full border border-slate-200 bg-white/95 px-2 py-1 shadow-md backdrop-blur-xs dark:border-border dark:bg-surface/95">
+              <button
+                type="button"
+                onClick={() => setZoneMode((v) => !v)}
+                title={zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
+                aria-label={zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
+                aria-pressed={zoneMode}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition ${
+                  zoneMode
+                    ? "bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
+                }`}
+              >
+                <ZoneCommentButton active={zoneMode} onToggle={() => setZoneMode((v) => !v)} />
+              </button>
+              <div className="h-4 w-px bg-slate-200 dark:bg-border" />
+              <button
+                type="button"
+                disabled={actionBusy !== null}
+                onClick={() => setQuickMenu((v) => !v)}
+                className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
+              >
+                {actionBusy ? <CircleNotch className="size-3.5 animate-spin" /> : <Sparkle className="size-3.5" />}
+                <span>Preguntar</span>
+              </button>
+              {quickMenu && (
+                <div className="absolute bottom-full right-0 z-30 mb-2 w-48 rounded-xl border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-border dark:bg-surface">
+                  <button type="button" onClick={runExplainPage} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
+                    Explicar página {page}
+                  </button>
+                  <button type="button" onClick={runSummarizePage} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
+                    Resumir página {page}
+                  </button>
+                  <button type="button" onClick={runSummarizeDoc} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
+                    Resumir documento
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

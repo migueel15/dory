@@ -420,7 +420,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
                 if (settings.isPending || choice.provider !== t.provider || choice.model !== t.model || effort !== t.effort) settings.mutate(choice);
                 else rememberModel(choice);
               }} />
-          {!mobile && activePdf && <PdfComposerActions activePdf={activePdf} />}
+          {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!mobile && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
             <ClipboardText weight="regular" className="size-4" />
           </button>}
@@ -500,7 +500,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
                 else rememberModel(choice);
               }} />
           </div>
-          {!mobile && activePdf && <PdfComposerActions activePdf={activePdf} />}
+          {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!mobile && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
             <ClipboardText weight="regular" className="size-4" />
           </button>}
