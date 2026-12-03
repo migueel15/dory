@@ -115,9 +115,9 @@ export function ArtifactPdf({
   }, []);
 
   const zoom = useMemo(() => {
-    if (zoomMode === "fit-width" && containerWidth > 64 && basePageWidth > 0) {
-      const fitted = (containerWidth - 32) / basePageWidth;
-      return Math.max(0.4, Math.min(2.5, Math.round(fitted * 100) / 100));
+    if (zoomMode === "fit-width" && containerWidth > 0 && basePageWidth > 0) {
+      const fitted = containerWidth / basePageWidth;
+      return Math.max(0.4, Math.min(2.5, Math.round(fitted * 1000) / 1000));
     }
     return customZoom;
   }, [zoomMode, containerWidth, basePageWidth, customZoom]);
@@ -602,7 +602,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           </div>
         )}
 
-        <div ref={scrollRef} className={`min-w-0 flex-1 overflow-y-auto p-4 ${bottom ?? ""}`}>
+        <div ref={scrollRef} className={`min-w-0 flex-1 overflow-y-auto ${zoomMode === "fit-width" ? "py-3" : "p-4"} ${bottom ?? ""}`}>
           {loadingPdf && (
             <div className="flex h-40 items-center justify-center gap-2 text-sm text-slate-500 dark:text-muted">
               <CircleNotch className="size-4 animate-spin" />
