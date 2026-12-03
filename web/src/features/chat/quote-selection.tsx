@@ -8,10 +8,17 @@ import { DictationMic, DictationPreview } from "../composer/dictation-ui";
 import { hasDictationPopupOutside, isTextInput, useDictationShortcut } from "../composer/dictation-shortcut";
 import { ErrorText } from "../../components/ui";
 
-// A quote is a piece of the chat, lines of a file in the diff/files panel, or text from an artifact.
+// A quote is a piece of the chat, lines of a file in the diff/files panel, text from an artifact, or a visual zone.
 export type CodeRef = { path: string; start: number; end: number };
 export type ArtifactQuoteRef = { id: string; title: string };
-export type DraftQuote = { id: string; text: string; reply: string; code?: CodeRef; artifact?: ArtifactQuoteRef };
+export type ZoneQuoteRef = {
+  source: string;
+  label: string;
+  detail?: string;
+  rect: { x: number; y: number; w: number; h: number };
+  files: string[];
+};
+export type DraftQuote = { id: string; text: string; reply: string; code?: CodeRef; artifact?: ArtifactQuoteRef; zone?: ZoneQuoteRef };
 type Selection = { text: string; code?: CodeRef; artifact?: ArtifactQuoteRef; returnFocus?: HTMLElement | null; getRect: () => DOMRect | null };
 
 const codeSources = new WeakMap<HTMLElement, () => CodeRef | undefined>();

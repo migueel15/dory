@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject, type MouseEvent, type WheelEvent } from "react";
 import { ArrowClockwise, ArrowLeft, ArrowRight, Browser, HandPointing, Plus, Robot, X } from "@phosphor-icons/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { req } from "../../api/client";
+import { qk } from "../../api/queries/keys";
+import { ZoneCommentButton, ZoneCommentLayer, type ZoneCommentSubmission } from "../../components/zone-comment";
+import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
+import { submitZoneComment } from "../chat/zone-comment-submit";
 import { showPanelTab } from "./side-panel";
 
 // The browser of a thread lives on the node of the thread (internal/browser).
@@ -76,10 +81,26 @@ function overlayCoversBrowser(box: { x: number; y: number; width: number; height
   });
 }
 
+function viewBox(el: HTMLElement) {
+  const r = el.getBoundingClientRect();
+  const clip = el.closest("aside")?.getBoundingClientRect() ?? r;
+  // Use ceil/floor so the native WebContentsView stays strictly inside the
+  // container and never paints over the 1px border of the side panel or toolbar.
+  const x = Math.ceil(Math.max(r.left, clip.left));
+  const y = Math.ceil(Math.max(r.top, clip.top));
+  const right = Math.floor(Math.min(r.right, clip.right));
+  const bottom = Math.floor(Math.min(r.bottom, clip.bottom));
+  return { x, y, width: Math.max(0, right - x), height: Math.max(0, bottom - y) };
+}
+
 export function BrowserPanel({ threadId, remote }: { threadId: string; remote: boolean }) {
+  const qc = useQueryClient();
   const [state, setState] = useState<BrowserState>({ tabs: [], user_control: false });
-  const [preview, setPreview] = useState<{ tab: string; src: string } | null>(null);
+  const [preview, setPreview] = useState<{ tab: string; src: string; w: number; h: number } | null>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
+  const [zoneComment, setZoneComment] = useState(false);
+  const zoneCommentRef = useRef(false);
+  zoneCommentRef.current = zoneComment;
   const [agentAt, setAgentAt] = useState<{ tab: string; at: number } | null>(null);
   const [error, setError] = useState("");
   const [attached, setAttached] = useState<string | null>(null);
@@ -156,7 +177,7 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
             if (!view.current) return;
             // Record ownership before sending show so cleanup can queue hide behind it.
             attachment.shown = true;
-            await b.show(m.tab, m.url, view.current.getBoundingClientRect());
+            await b.show(m.tab, m.url, viewBox(view.current));
             if (nativeView.current !== attachment) return;
             setAttached(m.tab);
             setFrame(null);
@@ -209,20 +230,17 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
     const tick = () => {
       const el = view.current;
       if (el) {
-        const r = el.getBoundingClientRect();
-        const clip = el.closest("aside")?.getBoundingClientRect() ?? r;
-        const x = Math.max(r.left, clip.left), y = Math.max(r.top, clip.top);
-        const box = { x, y, width: Math.max(0, Math.min(r.right, clip.right) - x), height: Math.max(0, Math.min(r.bottom, clip.bottom) - y) };
+        const box = viewBox(el);
         const panelVisible = !el.closest("[aria-hidden=true]") && box.width > 1 && box.height > 1 && document.visibilityState === "visible";
-        const covered = panelVisible && overlayCoversBrowser(box);
+        const covered = panelVisible && (zoneCommentRef.current || overlayCoversBrowser(box));
         if (covered && capture === "idle") {
           capture = "pending";
-          void b.cdp(attached, "Page.captureScreenshot", { format: "jpeg", quality: 85 })
+          void b.cdp(attached, "Page.captureScreenshot", { format: "jpeg", quality: 92, fromSurface: true })
             .then(async (result) => {
               const image = new Image();
               image.src = `data:image/jpeg;base64,${(result as { data: string }).data}`;
               await image.decode();
-              if (!disposed) setPreview({ tab: attached, src: image.src });
+              if (!disposed) setPreview({ tab: attached, src: image.src, w: image.naturalWidth, h: image.naturalHeight });
             })
             .catch(() => {})
             .finally(() => { capture = "ready"; });
@@ -274,6 +292,37 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
   useEffect(() => { if (!agentAt) return; const t = setTimeout(() => setNow(Date.now()), 4000); return () => clearTimeout(t); }, [agentAt]);
   const agentOn = (tab: string) => agentAt?.tab === tab && Math.max(now, Date.now()) - agentAt.at < 4000;
 
+  const activeFrame = active && frame?.tab === active.id ? frame : null;
+  const activePreview = active && preview?.tab === active.id ? preview : null;
+  const isAttached = !!active && attached === active.id;
+  const canZoneComment = !!active && (!!activeFrame || isAttached);
+  const zoneSource = isAttached ? activePreview : activeFrame;
+
+  useEffect(() => {
+    if (!canZoneComment) setZoneComment(false);
+  }, [canZoneComment, active?.id]);
+
+  const captureZone = async (rect: NormalizedRect) => {
+    if (!active || !zoneSource) throw new Error("No hay ninguna imagen disponible para capturar.");
+    const { crop, context } = await captureImageZone(zoneSource.src, rect);
+    return {
+      crop,
+      context,
+      meta: {
+        source: "navegador",
+        label: isBlank(active) ? "Nueva pestaña" : active.title || active.url,
+        detail: isBlank(active) ? undefined : active.url,
+      },
+    };
+  };
+
+  const handleZoneSubmit = async (submission: ZoneCommentSubmission) => {
+    await submitZoneComment(threadId, submission);
+    if (submission.mode === "send") {
+      await qc.invalidateQueries({ queryKey: qk.thread(threadId) });
+    }
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col" onKeyDownCapture={onPanelKey}>
       <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-200 px-2 py-1 dark:border-border">
@@ -292,7 +341,17 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
         <button type="button" onClick={newTab} title="Nueva pestaña" aria-label="Nueva pestaña"
           className="grid size-6 shrink-0 place-items-center text-slate-500 outline-none focus-visible:outline-none hover:text-slate-900 dark:text-muted dark:hover:text-white"><Plus weight="regular" className="size-3.5" /></button>
       </div>
-      {active && <AddressBar tab={active} userControl={state.user_control} send={send} input={urlInput} />}
+      {active && (
+        <AddressBar
+          tab={active}
+          userControl={state.user_control}
+          send={send}
+          input={urlInput}
+          zoneComment={zoneComment}
+          canZoneComment={canZoneComment}
+          onToggleZoneComment={() => setZoneComment((v) => !v)}
+        />
+      )}
       {error && <p className="shrink-0 bg-amber-50 px-3 py-1 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">{error}</p>}
       <div ref={view} className="relative min-h-0 flex-1 bg-white dark:bg-[#1a1a1d]">
         {!active ? (
@@ -302,17 +361,65 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
               {connected && <button type="button" onClick={newTab} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 hover:bg-slate-50 dark:border-border dark:hover:bg-raised"><Plus weight="regular" className="size-3.5" />Nueva pestaña</button>}
             </div>
           </div>
-        ) : attached === active.id ? (
-          preview?.tab === active.id && <img src={preview.src} alt="" className="pointer-events-none absolute inset-0 h-full w-full" draggable={false} />
+        ) : isAttached ? (
+          activePreview ? (
+            <div
+              className="relative"
+              style={{
+                width: `${activePreview.w / (window.devicePixelRatio || 1)}px`,
+                height: `${activePreview.h / (window.devicePixelRatio || 1)}px`,
+              }}
+            >
+              <img
+                src={activePreview.src}
+                alt=""
+                className="pointer-events-none block h-full w-full"
+                draggable={false}
+              />
+              <ZoneCommentLayer
+                active={zoneComment}
+                sourceLabel="Navegador"
+                capture={captureZone}
+                onSubmit={handleZoneSubmit}
+                onCancel={() => setZoneComment(false)}
+              />
+            </div>
+          ) : null
         ) : (
-          <Screencast tab={active.id} frame={frame?.tab === active.id ? frame : null} send={send} />
+          <>
+            <Screencast tab={active.id} frame={activeFrame} send={send} disabled={zoneComment} />
+            <ZoneCommentLayer
+              active={zoneComment}
+              contentSize={activeFrame ? { w: activeFrame.w, h: activeFrame.h } : undefined}
+              sourceLabel="Navegador"
+              capture={captureZone}
+              onSubmit={handleZoneSubmit}
+              onCancel={() => setZoneComment(false)}
+            />
+          </>
         )}
       </div>
     </div>
   );
 }
 
-function AddressBar({ tab, userControl, send, input }: { tab: BrowserTab; userControl: boolean; send: (m: Record<string, unknown>) => void; input: RefObject<HTMLInputElement | null> }) {
+function AddressBar({
+  tab,
+  userControl,
+  send,
+  input,
+  zoneComment,
+  canZoneComment,
+  onToggleZoneComment,
+}: {
+  tab: BrowserTab;
+  userControl: boolean;
+  send: (m: Record<string, unknown>) => void;
+  input: RefObject<HTMLInputElement | null>;
+  zoneComment: boolean;
+  canZoneComment: boolean;
+  onToggleZoneComment: () => void;
+}) {
   const [url, setUrl] = useState(tab.url);
   const [editing, setEditing] = useState(false);
   useEffect(() => { if (!editing) setUrl(isBlank(tab) ? "" : tab.url); }, [tab.url, editing]);
@@ -329,6 +436,7 @@ function AddressBar({ tab, userControl, send, input }: { tab: BrowserTab; userCo
           placeholder="Busca o escribe una dirección" spellCheck={false}
           className="h-7 w-full border-0 bg-transparent px-2 text-xs shadow-none outline-none focus-visible:outline-none ring-0 focus:outline-none focus-visible:outline-none focus:ring-0" />
       </form>
+      <ZoneCommentButton active={zoneComment} disabled={!canZoneComment} onToggle={onToggleZoneComment} />
       <button type="button" onClick={() => send({ t: "control", on: !userControl })}
         title={userControl ? "Devolver el control al agente" : "Tomar el control: el agente podrá leer y capturar, pero no actuar"}
         className={`flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs ${userControl ? "bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200" : "text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"}`}>
@@ -342,7 +450,7 @@ const buttons = ["left", "middle", "right"] as const;
 const mods = (e: { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
 
 // Screencast draws the node's page and sends the user's input back.
-function Screencast({ tab, frame, send }: { tab: string; frame: Frame | null; send: (m: Record<string, unknown>) => void }) {
+function Screencast({ tab, frame, send, disabled = false }: { tab: string; frame: Frame | null; send: (m: Record<string, unknown>) => void; disabled?: boolean }) {
   const img = useRef<HTMLImageElement>(null);
   const lastMove = useRef(0);
   const point = (e: { clientX: number; clientY: number }) => {
@@ -353,14 +461,16 @@ function Screencast({ tab, frame, send }: { tab: string; frame: Frame | null; se
   };
   const input = (method: string, params: Record<string, unknown>) => send({ t: "input", tab, method, params });
   const onMouse = (type: string) => (e: MouseEvent) => {
+    if (disabled) return;
     const p = point(e);
     if (!p) return;
     if (type === "mouseMoved") { const n = Date.now(); if (n - lastMove.current < 40) return; lastMove.current = n; }
     if (type === "mousePressed") (e.currentTarget as HTMLElement).focus();
     input("Input.dispatchMouseEvent", { type, ...p, button: type === "mouseMoved" ? "none" : buttons[e.button] ?? "left", clickCount: type === "mouseMoved" ? 0 : Math.max(1, e.detail), modifiers: mods(e) });
   };
-  const onWheel = (e: WheelEvent) => { const p = point(e); if (p) input("Input.dispatchMouseEvent", { type: "mouseWheel", ...p, deltaX: e.deltaX, deltaY: e.deltaY, modifiers: mods(e) }); };
+  const onWheel = (e: WheelEvent) => { if (disabled) return; const p = point(e); if (p) input("Input.dispatchMouseEvent", { type: "mouseWheel", ...p, deltaX: e.deltaX, deltaY: e.deltaY, modifiers: mods(e) }); };
   const onKey = (type: "keyDown" | "keyUp") => (e: KeyboardEvent) => {
+    if (disabled) return;
     e.preventDefault();
     const text = type === "keyDown" && e.key.length === 1 && !e.ctrlKey && !e.metaKey ? e.key : e.key === "Enter" && type === "keyDown" ? "\r" : undefined;
     input("Input.dispatchKeyEvent", { type: text ? "keyDown" : type === "keyDown" ? "rawKeyDown" : "keyUp", key: e.key, code: e.code, windowsVirtualKeyCode: e.keyCode, text, modifiers: mods(e) });
