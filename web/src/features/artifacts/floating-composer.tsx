@@ -10,7 +10,7 @@ import { Composer } from "../composer/composer";
 
 // FloatingComposer is the box of a thread floating over a full screen
 // artifact, with what the agent is doing and its last answer above it.
-export function FloatingComposer({ threadId, onSent, above }: { threadId: string; onSent?: () => void; above?: ReactNode }) {
+export function FloatingComposer({ threadId, onSent, above, disableQuoteSelection }: { threadId: string; onSent?: () => void; above?: ReactNode; disableQuoteSelection?: boolean }) {
   useThreadLive(threadId);
   const view = useThreadView(threadId, { staleTime: 5_000 });
   const t = view.data;
@@ -30,7 +30,7 @@ export function FloatingComposer({ threadId, onSent, above }: { threadId: string
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [open, answer]);
   return (
     <FloatingBox>
-      {t?.local && <QuoteSelection onQuote={quote} />}
+      {t?.local && !disableQuoteSelection && <QuoteSelection onQuote={quote} />}
       {above}
       {t && (
         <div className="mx-3 overflow-hidden rounded-xl border border-slate-200 bg-white text-sm shadow-sm sm:mx-6 dark:border-border dark:bg-surface">

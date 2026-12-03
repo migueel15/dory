@@ -155,7 +155,7 @@ export function ArtifactFullscreen({ threadId, id, onExit }: { threadId: string;
       ) : (
         <ArtifactDoc id={id} top bottom="pb-52" actions={actions} />
       )}
-      <FloatingComposer threadId={threadId} />
+      <FloatingComposer threadId={threadId} disableQuoteSelection />
     </div>
   );
 }

@@ -160,8 +160,9 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes }: {
       const token = tokens[range.text];
       return token.kind === "path" ? `${value.slice(0, range.start)}@${token.value}${value.slice(range.end)}` : value;
     }, draft).trim();
+    const hasPdfQuote = activePdf && quotes.some((q) => q.artifact?.id === activePdf.id || q.zone?.source === `pdf:${activePdf.id}`);
     return [
-      activePdf ? formatPdfPageContext(activePdf) : "",
+      activePdf && !hasPdfQuote ? formatPdfPageContext(activePdf) : "",
       ...quotes.map(formatDraftQuote),
       outgoingText,
     ].filter(Boolean).join("\n\n");
