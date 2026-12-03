@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
+	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -78,12 +79,43 @@ func acceptsGzip(r *http.Request) bool {
 }
 
 // Handler serves the embedded SPA; unknown paths fall back to index.html.
+// DORY_WEB_DIR serves a build folder from disk instead, for development.
 func Handler() http.Handler {
+	if dir := os.Getenv("DORY_WEB_DIR"); dir != "" {
+		return diskHandler(os.DirFS(dir))
+	}
 	root, err := fs.Sub(dist, "dist")
 	if err != nil {
 		panic(err)
 	}
 	return handlerForFS(root)
+}
+
+// diskHandler reloads the build whenever a file in it changes, so a
+// `vite build --watch` shows up on the next request without a restart.
+func diskHandler(root fs.FS) http.Handler {
+	var mu sync.Mutex
+	var stamp string
+	var current http.Handler
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b strings.Builder
+		_ = fs.WalkDir(root, ".", func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			if info, err := d.Info(); err == nil {
+				b.WriteString(p + strconv.FormatInt(info.Size(), 10) + info.ModTime().String())
+			}
+			return nil
+		})
+		mu.Lock()
+		if current == nil || b.String() != stamp {
+			stamp, current = b.String(), handlerForFS(root)
+		}
+		h := current
+		mu.Unlock()
+		h.ServeHTTP(w, r)
+	})
 }
 
 func handlerForFS(root fs.FS) http.Handler {

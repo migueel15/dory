@@ -96,3 +96,24 @@ func TestEmbeddedHandlerMissingAssetIsNotFound(t *testing.T) {
 		t.Fatalf("SPA route status = %d, want index.html", rec.Code)
 	}
 }
+
+func TestDiskHandlerPicksUpNewBuild(t *testing.T) {
+	fsys := fstest.MapFS{"index.html": {Data: []byte("v1")}}
+	h := diskHandler(fsys)
+	get := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec
+	}
+	if got := get("/").Body.String(); got != "v1" {
+		t.Fatalf("body = %q, want v1", got)
+	}
+	fsys["index.html"] = &fstest.MapFile{Data: []byte("v2!")}
+	fsys["assets/app-2.js"] = &fstest.MapFile{Data: []byte("js")}
+	if got := get("/").Body.String(); got != "v2!" {
+		t.Fatalf("body = %q, want v2!", got)
+	}
+	if rec := get("/assets/app-2.js"); rec.Code != http.StatusOK {
+		t.Fatalf("new asset status = %d, want 200", rec.Code)
+	}
+}
