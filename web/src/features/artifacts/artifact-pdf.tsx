@@ -729,15 +729,15 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
                   onChange={(e) => setMsgDraft(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Escape") setMsgOpen(false); }}
                   placeholder={`Mensaje sobre p. ${page}…`}
-                  className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-text dark:placeholder:text-muted"
+                  className="min-w-0 flex-1 border-0 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 !outline-none focus:ring-0 dark:text-text dark:placeholder:text-muted"
                 />
                 <button
                   type="submit"
                   disabled={!msgDraft.trim() || actionBusy !== null}
                   aria-label="Enviar mensaje sobre esta página"
-                  className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-900 text-white disabled:opacity-40 dark:bg-accent"
+                  className={iconButton}
                 >
-                  {actionBusy === "message" ? <CircleNotch className="size-3.5 animate-spin" /> : <ArrowUp className="size-3.5" />}
+                  {actionBusy === "message" ? <CircleNotch className="size-4 animate-spin" /> : <ArrowUp weight="regular" className="size-4" />}
                 </button>
               </form>
             )}
