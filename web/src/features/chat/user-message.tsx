@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { parseAutoMessage, type AutoMessage } from "../../lib/auto-message";
 import { RefLink } from "../../components/refs";
 import { t } from "../../i18n/es";
+import { ArtifactCard, type ArtifactRef } from "./artifact-card";
 import { MessageParts } from "./message-parts";
 
 // AUTO names each kind of message Dory writes for the user, with its icon.
@@ -17,18 +18,28 @@ export const AUTO: Record<string, { label: string; hint: string; icon: typeof Cl
   "pr-conflicts": { label: "Conflictos", hint: "resolver los conflictos de la pull request", icon: GitMerge },
   "pr-review": { label: "Revisión", hint: "revisar la pull request", icon: GitPullRequest },
   "pr-question": { label: "Pregunta sobre el código", hint: "", icon: GitPullRequest },
+  artifact: { label: "Artefacto", hint: "", icon: FileText },
 };
+
+function autoArtifactRef(msg: AutoMessage): ArtifactRef | undefined {
+  if (msg.kind !== "artifact") return undefined;
+  const match = msg.context.match(/artefacto de Dory ([0-9a-f-]{36})(?: \((\w+)\))?/i);
+  const id = msg.attrs.id || match?.[1];
+  if (!id) return undefined;
+  return { id, title: msg.attrs.title, kind: msg.attrs.kind || match?.[2] };
+}
 
 // AutoStart shows a message Dory wrote for the user: what it is for, a link
 // to what it is about and the user's own words. The context the agent got
 // folds below.
-export function AutoStart({ msg }: { msg: AutoMessage }) {
+export function AutoStart({ msg, threadId = "" }: { msg: AutoMessage; threadId?: string }) {
   const [open, setOpen] = useState(false);
   const meta = AUTO[msg.kind] ?? { label: "Mensaje de Dory", hint: "", icon: Lightning };
   const Icon = meta.icon;
   const { task, title, repo, pr, issue, path, start, end } = msg.attrs;
   const ref = pr ? `#${pr}` : issue ? `#${issue}` : "";
   const where = path ? `${path}${start && start !== "0" ? `:${start}${end && end !== start ? `-${end}` : ""}` : ""}` : "";
+  const artifact = autoArtifactRef(msg);
   return (
     <div className="w-full max-w-[85%] overflow-hidden rounded-2xl rounded-br-md border border-slate-200 bg-white dark:border-border dark:bg-surface">
       <div className="flex min-w-0 items-center gap-2 border-b border-slate-200 px-4 py-2 text-sm dark:border-border">
@@ -40,7 +51,12 @@ export function AutoStart({ msg }: { msg: AutoMessage }) {
           {repo && ref && <RefLink href={`https://github.com/${repo}/${pr ? "pull" : "issues"}/${pr ?? issue}`} className="hover:underline">{repo}{ref}</RefLink>}
         </span>
       </div>
-      {msg.body.trim() && <div className="px-4 py-2.5"><MessageParts text={msg.body} /></div>}
+      {artifact && threadId && (
+        <div className="px-4 pt-2.5">
+          <ArtifactCard threadId={threadId} artifact={artifact} />
+        </div>
+      )}
+      {msg.body.trim() && <div className="px-4 py-2.5"><MessageParts text={msg.body} threadId={threadId} /></div>}
       <div className="border-t border-slate-200 px-4 py-1.5 dark:border-border">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
           {open ? <CaretDown className="size-3" /> : <CaretRight className="size-3" />}Contexto enviado al agente
@@ -51,21 +67,21 @@ export function AutoStart({ msg }: { msg: AutoMessage }) {
   );
 }
 
-export function UserMessageBody({ text }: { text: string }) {
+export function UserMessageBody({ text, threadId = "" }: { text: string; threadId?: string }) {
   const auto = parseAutoMessage(text);
-  if (auto) return <AutoStart msg={auto} />;
+  if (auto) return <AutoStart msg={auto} threadId={threadId} />;
   const parts = splitMessageQuotes(text);
   const hasQuotes = parts.some((part) => part.kind !== "text");
   if (!hasQuotes) {
     return (
       <div className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-white shadow-sm dark:bg-accent [&_*]:!text-inherit [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
-        <MessageParts text={text} />
+        <MessageParts text={text} threadId={threadId} />
       </div>
     );
   }
   return (
     <div className="flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-br-md bg-slate-100 px-4 py-2.5 dark:bg-raised">
-      <MessageParts text={text} />
+      <MessageParts text={text} threadId={threadId} />
     </div>
   );
 }

@@ -52,6 +52,11 @@ func (s *Store) Threads() Resource[Thread]   { return Resource[Thread]{s, "threa
 func (s *Store) Notices() Resource[Notice]   { return Resource[Notice]{s, "notice"} }
 func (s *Store) Settings() Resource[Setting] { return Resource[Setting]{s, "setting"} }
 
+func (s *Store) Artifacts() Resource[Artifact] { return Resource[Artifact]{s, "artifact"} }
+func (s *Store) ArtifactLinks() Resource[ArtifactLink] {
+	return Resource[ArtifactLink]{s, "artifact_link"}
+}
+
 func (s *Store) Skills() Resource[Skill] { return Resource[Skill]{s, "skill"} }
 func (s *Store) RepositoryLocations() Resource[RepositoryLocation] {
 	return Resource[RepositoryLocation]{s, "repository_location"}

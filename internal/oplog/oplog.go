@@ -51,6 +51,9 @@ func Open(ctx context.Context, db *sql.DB) (*Log, error) {
 		return nil, err
 	}
 	l := &Log{db: db, node: node, clock: hlc.New(node, ts)}
+	if err := l.Recover(ctx, "artifact", "artifact_link"); err != nil {
+		return nil, fmt.Errorf("oplog: recover: %w", err)
+	}
 	if err := l.applyStoredPurges(ctx); err != nil {
 		return nil, fmt.Errorf("oplog: stored purges: %w", err)
 	}

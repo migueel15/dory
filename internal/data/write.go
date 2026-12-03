@@ -27,10 +27,11 @@ func (r Resource[T]) Create(ctx context.Context, v T) (T, error) {
 }
 
 // Upsert creates or updates a row with a natural identity: repositories,
-// repository locations, skill states, settings and task dependencies.
+// repository locations, skill states, settings, task dependencies and artifact
+// links.
 func (r Resource[T]) Upsert(ctx context.Context, v T) (T, error) {
 	switch r.entity {
-	case "repository", "repository_location", "skill_state", "setting", "task_dependency", "thread_pull":
+	case "repository", "repository_location", "skill_state", "setting", "task_dependency", "thread_pull", "artifact_link":
 		return r.save(ctx, v, true, nil)
 	default:
 		var zero T

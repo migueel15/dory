@@ -5,11 +5,12 @@ import { Md } from "../../components/markdown";
 import { copyText } from "../../components/ui";
 import { messageText,t } from "../../i18n/es";
 import { events } from "../../lib/store";
+import { ArtifactCards,type ArtifactRef } from "./artifact-card";
 import { HtmlCard,htmlRef } from "./html-card";
 import { MemoryCitations,extractMemoryCitations } from "./memory-citation";
 import { ModelChangeDivider,readModelChange } from "./model-change";
 import { NativeQuestionCard,QuestionCard } from "./question-card";
-import { Changes,QuestionStep,Reasoning,StepLine,Worked,WorkedBlock,layout } from "./steps";
+import { Artifacts,Changes,LayoutMessage,QuestionStep,Reasoning,StepLine,Worked,WorkedBlock,layout } from "./steps";
 import { rehypeFade,useSmoothText } from "./stream";
 import { AgentMessage,agentNote } from "./subagents";
 import { TodoCard,ToolCard,isAsk } from "./tool-card";
@@ -61,9 +62,9 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
   // Dory reloads the conversation from the harness's file with new ids, and
   // the reader must stay on the same message.
   let turn = 0, at = 0;
-  const place = (m: Message | Worked | Changes) => { if ("role" in m && m.role === "user") { turn++; at = 0; } return `${turn}:${at++}`; };
-  return <>{layout(messages, running).map((m) => <div key={m.id} data-anchor={place(m)} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "worked" in m ? <WorkedBlock Entry={Entry} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
-    : <Entry m={m} threadId={threadId} fresh={!initial.current?.has(m.id)} openQuestion={m.id === openQuestion} />}</div>)}</>;
+  const place = (m: LayoutMessage | Worked | Changes | Artifacts) => { if ("role" in m && m.role === "user") { turn++; at = 0; } return `${turn}:${at++}`; };
+  return <>{layout(messages, running).map((m) => <div key={m.id} data-anchor={place(m)} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "artifacts" in m ? <ArtifactCards threadId={threadId} items={m.items} /> : "worked" in m ? <WorkedBlock Entry={Entry} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
+    : <Entry m={m} threadId={threadId} fresh={!initial.current?.has(m.id)} openQuestion={m.id === openQuestion} artifacts={m.attachedArtifacts} />}</div>)}</>;
 });
 
 // latestTodos keeps, of a turn's task lists, only the last: each update of the
@@ -75,14 +76,14 @@ function latestTodos(ms: Message[]): Message[] {
   return ms.filter((m) => m.tool?.kind !== "todo" || last.get(m.run_id ?? "") === m.id);
 }
 
-export function Entry({ m, threadId = "", fresh = false, openQuestion = false }: { m: Message; threadId?: string; fresh?: boolean; openQuestion?: boolean }) {
+export function Entry({ m, threadId = "", fresh = false, openQuestion = false, artifacts }: { m: Message; threadId?: string; fresh?: boolean; openQuestion?: boolean; artifacts?: ArtifactRef[] }) {
   switch (m.role) {
     case "user":
       { const note = agentNote(m); if (note) return <AgentMessage note={note} />; }
       return (
         <div data-message className={`group flex flex-col items-end ${fresh ? "msg-in" : ""}`}>
           {threadId && <SentFiles threadId={threadId} detail={m.detail} />}
-          {m.text && <UserMessageBody text={m.text} />}
+          {m.text && <UserMessageBody text={m.text} threadId={threadId} />}
           <MessageMeta m={m} threadId={threadId} />
         </div>
       );
@@ -90,6 +91,11 @@ export function Entry({ m, threadId = "", fresh = false, openQuestion = false }:
       return (
         <div data-message className="group max-w-full pr-6">
           <Answer m={m} />
+          {artifacts && artifacts.length > 0 && (
+            <div className="mt-2.5">
+              <ArtifactCards threadId={threadId} items={artifacts} />
+            </div>
+          )}
           {m.streaming && !m.text ? <Dots /> : !m.streaming && <MessageMeta m={m} />}
         </div>
       );

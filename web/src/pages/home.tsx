@@ -28,11 +28,15 @@ import { useMobile } from "../lib/use-mobile";
 // title names the project, the box holds the model, and below it go the
 // environment (node) and the project the thread works in. With the plan
 // toggle on, the chat defines a task instead.
-export function NewThread({ onCreated, centered = false }: { onCreated: (threadId: string) => void; centered?: boolean }) {
+// artifact turns the box into the one that starts a thread on an artifact: in
+// its project, without the title or the draft of the home screen.
+export type ArtifactThread = { project: string; message: (text: string) => string; link: (threadId: string) => Promise<void> };
+
+export function NewThread({ onCreated, centered = false, artifact }: { onCreated: (threadId: string) => void; centered?: boolean; artifact?: ArtifactThread }) {
   const current = useProject();
   const getShortcut = useShortcuts();
-  const initialDraft = useRef(getNewThreadDraft()).current;
-  const [project, setProject] = useState(() => (initialDraft ? initialDraft.project : current));
+  const initialDraft = useRef(artifact ? undefined : getNewThreadDraft()).current;
+  const [project, setProject] = useState(() => (artifact ? artifact.project : initialDraft ? initialDraft.project : current));
   const [text, setText] = useState(() => initialDraft?.text ?? "");
   const [plan, setPlan] = useState(() => initialDraft?.plan ?? false);
   const mobile = useMobile();
@@ -105,7 +109,10 @@ export function NewThread({ onCreated, centered = false }: { onCreated: (threadI
     dirtyRef.current = false;
     saveNewThreadDraft(draftRef.current);
   };
+  // Only the home screen keeps a draft.
+  const keepsDraft = !artifact;
   useEffect(() => {
+    if (!keepsDraft) return;
     if (!mountedRef.current) {
       mountedRef.current = true;
       return;
@@ -120,6 +127,7 @@ export function NewThread({ onCreated, centered = false }: { onCreated: (threadI
     }, 300);
   }, [draftText, rawFiles, project, form.value.node, form.value.provider, form.value.model, form.value.effort, pickedMode, base, existing, plan]);
   useEffect(() => {
+    if (!keepsDraft) return;
     const onHide = () => flushDraft();
     const onVisibility = () => { if (document.visibilityState === "hidden") flushDraft(); };
     window.addEventListener("pagehide", onHide);
@@ -151,9 +159,11 @@ export function NewThread({ onCreated, centered = false }: { onCreated: (threadI
         const task = await api.tasks.create({ project_id: project || null, title: body.split("\n")[0].slice(0, 80) || title || "Nueva tarea", description: body });
         thread = { ...thread, task_id: task.id, kind: "plan", title: `Definir: ${task.title}`, text: planMessage({ id: task.id, title: task.title }, body) };
       }
-      if (!files.length) return api.createThread(thread);
-      // With files the thread starts empty, takes the uploads and then the message.
+      if (artifact) thread = { ...thread, title: thread.title ?? body.split("\n")[0].slice(0, 80), text: artifact.message(thread.text ?? "") };
+      if (!files.length && !artifact) return api.createThread(thread);
+      // With files or an artifact the thread starts empty, takes them and then the message.
       const r = await api.createThread({ ...thread, text: "", title: thread.title ?? body.split("\n")[0].slice(0, 80) });
+      await artifact?.link(r.thread_id);
       const uploaded = await Promise.all(files.flatMap((f) => (f.file ? [api.upload(r.thread_id, f.file)] : [])));
       await api.send(r.thread_id, thread.text ?? "", uploaded.map((u) => u.id));
       return r;
@@ -164,7 +174,7 @@ export function NewThread({ onCreated, centered = false }: { onCreated: (threadI
         saveTimerRef.current = null;
       }
       dirtyRef.current = false;
-      clearNewThreadDraft();
+      if (keepsDraft) clearNewThreadDraft();
       setText("");
       attach.clear();
       onCreated(r.thread_id);
@@ -230,9 +240,9 @@ export function NewThread({ onCreated, centered = false }: { onCreated: (threadI
   };
   const workspaceChips = (
     <>
-      {!mobile && <Chip below title="Entorno" icon={<Desktop className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
+      {(!mobile || artifact) && <Chip below title="Entorno" icon={<Desktop className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
       {!mobile && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
-      {!mobile && <Chip below title="Proyecto" icon={<Folder className="size-4 shrink-0" />} value={project} onChange={setProject} options={projectOptions} />}
+      {!mobile && !artifact && <Chip below title="Proyecto" icon={<Folder className="size-4 shrink-0" />} value={project} onChange={setProject} options={projectOptions} />}
       {project && (
         <>
           <Chip variant={mobile ? "pill" : "chip"} below={!mobile} title="Espacio de trabajo" icon={mode !== "checkout" ? <GitFork className="size-4 shrink-0" /> : <FolderOpen className="size-4 shrink-0" />}
@@ -252,7 +262,7 @@ export function NewThread({ onCreated, centered = false }: { onCreated: (threadI
     </>
   );
   const error = <ErrorText error={start.error ?? dictation.error ?? form.error ?? projects.error ?? branchList.error} />;
-  if (mobile) {
+  if (mobile && !artifact) {
     // On phones the box is one line pinned to the bottom; the project is
     // picked from the title and the rest hides behind the + button.
     const projectSelect = (variant: "pill" | "text") => <Chip below variant={variant} title="Proyecto" icon={<Folder className="size-4 shrink-0" />} value={project} onChange={setProject}
@@ -288,7 +298,7 @@ export function NewThread({ onCreated, centered = false }: { onCreated: (threadI
   }
   return (
     <div className={centered ? "relative" : "space-y-2"}>
-      <div className={`mb-6 space-y-2 text-center ${centered ? "absolute inset-x-0 bottom-full" : ""}`}>
+      {!artifact && <div className={`mb-6 space-y-2 text-center ${centered ? "absolute inset-x-0 bottom-full" : ""}`}>
         <h1 className="text-3xl font-light tracking-tight">
           {projectName ? <>¿Qué construimos en <span className="font-semibold">{projectName}</span>?</> : "¿Qué hacemos hoy?"}
         </h1>
@@ -297,7 +307,7 @@ export function NewThread({ onCreated, centered = false }: { onCreated: (threadI
             o empieza sin proyecto
           </button>
         )}
-      </div>
+      </div>}
       <form data-dictation-panel data-unsaved-draft={!!text.trim() || files.length > 0 || dictation.active} className={composerFrame} onSubmit={(e) => { e.preventDefault(); submit(); }}
         {...attach.formProps}>
         {!dictation.active && suggest.menu}
@@ -311,7 +321,7 @@ export function NewThread({ onCreated, centered = false }: { onCreated: (threadI
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
             {attach.attachButton}
             {modelPicker}
-            {planToggle}
+            {!artifact && planToggle}
           </div>
           <DictationMic dictation={dictation} disabled={start.isPending} />
           {sendButton}

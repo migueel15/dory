@@ -1,4 +1,7 @@
 import { GitPullRequest, Lightning, LinkSimple, Quotes, Terminal, type Icon } from "@phosphor-icons/react";
+import { formatArtifactQuote } from "../chat/artifact-quote";
+import { codeRefText } from "../chat/code-ref";
+import type { DraftQuote } from "../chat/quote-selection";
 
 // Composer tokens: a /command, $skill, @file or #pull request picked from the
 // menu. In the draft they are plain characters (what the harness receives); the UI always
@@ -23,6 +26,21 @@ export const quoteLabel = (text: string, max = 32) => {
 };
 export const quoteBlock = (label: string, body: string) =>
   `\n\n> «${label}»\n${body.split("\n").map((l) => `> ${l}`).join("\n")}\n\n`;
+
+export function formatDraftQuote(quote: DraftQuote): string {
+  if (quote.code) return codeRefText({ ...quote.code, code: quote.text, comment: quote.reply });
+  if (quote.artifact) {
+    return formatArtifactQuote({
+      id: quote.artifact.id,
+      title: quote.artifact.title,
+      quote: quote.text,
+      reply: quote.reply,
+      label: quoteLabel(quote.text),
+    });
+  }
+  const block = quoteBlock(quoteLabel(quote.text).replaceAll("»", "›"), quote.text).trim();
+  return quote.reply ? `${block}\n\n**Respuesta a la cita**\n\n${quote.reply}` : block;
+}
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

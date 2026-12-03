@@ -240,6 +240,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	srv.Plans = &app.Plans{Store: store}
 	srv.Memories = &app.Memories{Store: store}
+	srv.Artifacts = &app.Artifacts{Store: store}
 	srv.Projects = &app.Projects{Store: store, Settings: srv.Settings, Node: log_.Node()}
 	srv.Ideas = &app.Ideas{Store: store, Titles: rt}
 	srv.Tasks = &app.Tasks{
@@ -381,7 +382,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	auth.RegisterDevices(mux, store.Accounts())
 	mux.Handle("/mcp", mcp.Handler(&mcp.Deps{
 		Store: store, Node: mcp.Node{ID: srv.Node.ID, Name: srv.Node.Name},
-		Threads: srv.Threads, Tasks: srv.Tasks, Plans: srv.Plans, Memories: srv.Memories, Projects: srv.Projects,
+		Threads: srv.Threads, Tasks: srv.Tasks, Plans: srv.Plans, Artifacts: srv.Artifacts, Memories: srv.Memories, Projects: srv.Projects,
 		Session: &app.Session{Node: srv.Node.ID, Tasks: srv.Tasks, Memories: srv.Memories, Projects: srv.Projects},
 		Runtime: rt, GitHub: gh, Peers: net, PeerClient: srv.PeerClient, Devices: srv.Devices, Browser: srv.Browser, Terminals: srv.Terminals,
 		AgentsUseDevices: func() bool { return srv.Settings.Get().AgentsUseDevices },

@@ -44,6 +44,9 @@ export const qk = {
   plans: key<[taskId: string]>("plans"),
   planDoc: (taskId: string | null | undefined) => ["plans", taskId, "doc"],
   memories: key<[]>("memories"),
+  // Lists of artifacts, the ones of a thread and the threads of one.
+  artifacts: key<[scope: unknown, id?: string]>("artifacts"),
+  artifact: key<[id: string]>("artifact"),
 
   threads: key<[filter: unknown]>("threads"),
   threadsAttention: () => ["threads", "attention"],
