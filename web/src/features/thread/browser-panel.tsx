@@ -226,7 +226,7 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
         const covered = panelVisible && (zoneCommentRef.current || overlayCoversBrowser(box));
         if (covered && capture === "idle") {
           capture = "pending";
-          void b.cdp(attached, "Page.captureScreenshot", { format: "jpeg", quality: 85 })
+          void b.cdp(attached, "Page.captureScreenshot", { format: "jpeg", quality: 92, fromSurface: true })
             .then(async (result) => {
               const image = new Image();
               image.src = `data:image/jpeg;base64,${(result as { data: string }).data}`;
