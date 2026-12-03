@@ -1,7 +1,7 @@
-import { ArrowLeft,ArrowCounterClockwise,ChatCircle,FileText,MagnifyingGlass,Plus,Trash } from "@phosphor-icons/react";
+import { ArrowLeft,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,MagnifyingGlass,Plus,Trash } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
-import { useState,type ComponentType } from "react";
+import { useEffect,useRef,useState,type ComponentType } from "react";
 import { api,type Thread } from "../api/client";
 import { useArtifact,useArtifacts,useArtifactThreads } from "../api/queries/artifacts";
 import { useCall,useProjects } from "../api/queries/hooks";
@@ -187,25 +187,23 @@ export function ArtifactView() {
     showPanelTab(threadId, "artifacts", { artifact: id, full: true });
     void navigate({ to: "/threads/$threadId", params: { threadId } });
   };
-  const label = (t: Thread) => t.title || "Hilo";
-  const selector = !!target && (
-    <div className="mx-3 mb-2 flex items-center gap-2 text-xs text-slate-500 sm:mx-6 dark:text-muted">
-      <span>Enviar a</span>
-      <Select className="max-w-xs" value={target} onChange={setPicked} options={[{ value: NEW, label: "Hilo nuevo" }, ...(threads.data ?? []).map((t) => ({ value: t.id, label: label(t) }))]} />
-    </div>
-  );
   return (
     <div className="keyboard-follow relative flex h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 flex-col sm:h-[calc(100dvh-3rem-2px)]">
       <ArtifactDoc id={id} top bottom="pb-64"
         lead={<Link to="/artifacts" className={iconButton} aria-label="Artefactos" title="Artefactos"><ArrowLeft weight="regular" className="size-4" /></Link>}
         actions={<>
-          {!!threads.data?.length && <Select className="w-44" value="" placeholder="Hilos vinculados" onChange={goTo} options={threads.data.map((t) => ({ value: t.id, label: label(t) }))} />}
+          {!!threads.data?.length && (
+            <LinkedThreadsMenu
+              threads={threads.data}
+              onSelect={goTo}
+              onNew={a && !a.archived_at ? () => setPicked(NEW) : undefined}
+            />
+          )}
           {a && !a.archived_at && <button type="button" className={iconButton} title="Enviar a la papelera" aria-label="Enviar a la papelera" onClick={() => archive.mutate()} disabled={archive.isPending}><Trash className="size-4" /></button>}
           <ErrorText error={archive.error ?? threads.error} />
         </>} />
       {a && !a.archived_at && target && (target === NEW ? (
         <FloatingBox>
-          {selector}
           <div className="rounded-xl bg-slate-50 px-3 pb-3 dark:bg-canvas">
             <NewThread key={a.id} artifact={{
               project: a.project_id ?? "",
@@ -220,7 +218,80 @@ export function ArtifactView() {
             }} onCreated={goTo} />
           </div>
         </FloatingBox>
-      ) : <FloatingComposer key={target} threadId={target} above={selector} onSent={() => goTo(target)} />)}
+      ) : <FloatingComposer key={target} threadId={target} onSent={() => goTo(target)} />)}
+    </div>
+  );
+}
+
+function LinkedThreadsMenu({ threads, onSelect, onNew }: { threads: Thread[]; onSelect: (threadId: string) => void; onNew?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        className={iconButton}
+        title="Hilos vinculados"
+        aria-label="Hilos vinculados"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <LinkSimple className="size-4" />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label="Hilos vinculados"
+          className="absolute right-0 top-full z-30 mt-1.5 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg dark:border-border dark:bg-surface"
+        >
+          <div className="px-3 py-1.5 text-[11px] font-medium text-slate-400 dark:text-muted">Hilos vinculados</div>
+          <div className="max-h-60 overflow-y-auto">
+            {threads.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="menuitem"
+                onClick={() => { setOpen(false); onSelect(t.id); }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-hover dark:hover:text-white"
+              >
+                <ChatCircle className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
+                <span className="min-w-0 flex-1 truncate">{t.title || "Hilo"}</span>
+              </button>
+            ))}
+          </div>
+          {onNew && (
+            <div className="mt-1 border-t border-slate-100 pt-1 dark:border-border/60">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => { setOpen(false); onNew(); }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-slate-600 transition-colors hover:bg-slate-100 dark:text-muted dark:hover:bg-hover dark:hover:text-white"
+              >
+                <Plus className="size-3.5 shrink-0" />
+                <span>Nuevo hilo</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
