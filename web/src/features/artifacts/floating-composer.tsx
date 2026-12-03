@@ -1,10 +1,11 @@
 import { CaretDown,CaretRight,CircleNotch } from "@phosphor-icons/react";
-import { useLayoutEffect,useRef,useState,type ReactNode } from "react";
+import { useEffect,useLayoutEffect,useRef,useState,type ReactNode } from "react";
 import { useThreadLive } from "../../api/live";
 import { useThreadView } from "../../api/queries/hooks";
 import { Md } from "../../components/markdown";
-import { ErrorText } from "../../components/ui";
-import { removeDraftQuotes,useDraftQuotes } from "../../lib/draft-quotes";
+import { ErrorText,uuid } from "../../components/ui";
+import { addDraftQuote,removeDraftQuotes,useDraftQuotes } from "../../lib/draft-quotes";
+import { QuoteSelection,type CodeRef } from "../chat/quote-selection";
 import { Composer } from "../composer/composer";
 
 // FloatingComposer is the box of a thread floating over a full screen
@@ -15,12 +16,21 @@ export function FloatingComposer({ threadId, onSent, above }: { threadId: string
   const t = view.data;
   const area = useRef<HTMLTextAreaElement>(null);
   const quotes = useDraftQuotes(threadId);
+  const quoteCount = useRef(quotes.length);
+  useEffect(() => {
+    if (quotes.length > quoteCount.current && !document.activeElement?.closest("[data-file-path]")) {
+      area.current?.focus({ preventScroll: true });
+    }
+    quoteCount.current = quotes.length;
+  }, [quotes.length]);
+  const quote = (text: string, reply: string, code?: CodeRef) => addDraftQuote(threadId, { id: uuid(), text, reply, code });
   const [open, setOpen] = useState(false);
   const answer = [...(t?.messages ?? [])].reverse().find((m) => m.role === "assistant" && m.text.trim())?.text;
   const scroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [open, answer]);
   return (
     <FloatingBox>
+      {t?.local && <QuoteSelection onQuote={quote} />}
       {above}
       {t && (
         <div className="mx-3 overflow-hidden rounded-xl border border-slate-200 bg-white text-sm shadow-sm sm:mx-6 dark:border-border dark:bg-surface">

@@ -26,16 +26,13 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ARTIFACT_TOOL_RE = /(?:^|[_\s.:/])artifact_(?:create|write|edit|rename|link)$/;
 
 function isArtifactTool(m: Message): boolean {
   if (m.role !== "tool") return false;
-  if (m.tool?.kind === "mcp" && ARTIFACT_TOOLS.has(m.tool.tool ?? "")) return true;
-  const raw = m.tool?.name || m.title || "";
-  for (const name of ARTIFACT_TOOLS) {
-    if (raw === name || raw.endsWith(`__${name}`) || raw.endsWith(`· ${name}`) || raw.endsWith(`.${name}`)) {
-      return true;
-    }
-  }
+  if (m.tool?.tool && ARTIFACT_TOOLS.has(m.tool.tool)) return true;
+  if (m.tool?.name && ARTIFACT_TOOL_RE.test(m.tool.name)) return true;
+  if (m.title && ARTIFACT_TOOL_RE.test(m.title)) return true;
   return false;
 }
 
@@ -89,13 +86,14 @@ export function artifactRef(m: Message): ArtifactRef | undefined {
   if (!isArtifactTool(m)) return undefined;
   if (m.status === "failed" || m.status === "error") return undefined;
   const fromResult = extractRef(m.text);
+  const fromInput = m.tool?.input ? extractRef(m.tool.input) : undefined;
   const fromDetail = m.detail ? extractRef(m.detail) : undefined;
-  if (!fromResult && !fromDetail) return undefined;
-  const id = fromResult?.id ?? fromDetail!.id;
+  const id = fromResult?.id ?? fromInput?.id ?? fromDetail?.id;
+  if (!id) return undefined;
   return {
     id,
-    title: fromResult?.title ?? fromDetail?.title,
-    kind: fromResult?.kind ?? fromDetail?.kind,
+    title: fromResult?.title ?? fromInput?.title ?? fromDetail?.title,
+    kind: fromResult?.kind ?? fromInput?.kind ?? fromDetail?.kind,
   };
 }
 
