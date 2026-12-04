@@ -270,5 +270,6 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 .dory-wb .excalidraw .undo-redo-buttons,
 .dory-wb .excalidraw [data-testid="button-undo"],
 .dory-wb .excalidraw [data-testid="button-redo"] { display: none !important; }
+.dory-wb .excalidraw .HintViewer { display: none !important; }
 .dory-wb .excalidraw .App-bottom-bar > .Island { background: transparent; box-shadow: none; }
 .dory-wb .excalidraw .App-bottom-bar .App-toolbar-content { justify-content: flex-start; gap: 0.25rem; padding: 0.5rem; }
