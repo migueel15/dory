@@ -32,6 +32,7 @@ export const storageKeys = {
   threadFiles: (threadId: string) => `dory-thread-files:${threadId}`,
   threadFilesExpanded: (threadId: string) => `dory-thread-files-expanded:${threadId}`,
   editorVim: "dory.editor-vim",
+  whiteboardPressure: "dory.whiteboard-pressure",
   threadInfo: (threadId: string) => `dory-thread-info:${threadId}`,
   threadTask: (threadId: string) => `dory-thread-task:${threadId}`,
   threadDraft: (threadId: string) => `dory.thread-draft:${threadId}`,
