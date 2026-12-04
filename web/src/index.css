@@ -211,3 +211,60 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
    --wb-inset is the box's height, measured live. */
 .wb-inset .excalidraw { --sab: var(--wb-inset, 0px); }
 .wb-inset .excalidraw .App-menu_bottom { bottom: calc(1rem + var(--wb-inset, 0px)); }
+
+/* The whiteboard wears Dory's look: its surfaces, borders, accent and font;
+   the canvas is transparent, so the page shows through. */
+.dory-wb { background: #f8fafc; }
+.dark .dory-wb { background: var(--color-canvas); }
+.dory-wb .excalidraw {
+  --ui-font: var(--font-sans);
+  --island-bg-color: #ffffff;
+  --default-bg-color: #f8fafc;
+  --input-bg-color: #ffffff;
+  --input-hover-bg-color: #f1f5f9;
+  --popup-bg-color: #ffffff;
+  --button-hover-bg: #f1f5f9;
+  --button-active-bg: #e2e8f0;
+  --color-surface-low: #f1f5f9;
+  --color-surface-mid: #f8fafc;
+  --color-surface-high: #e2e8f0;
+  --color-on-surface: #1e293b;
+  --color-primary: var(--color-accent);
+  --color-primary-darker: var(--color-accent-hover);
+  --color-primary-darkest: var(--color-accent-hover);
+  --color-primary-hover: var(--color-accent-hover);
+  --color-primary-light: #e0e3fb;
+  --color-primary-light-darker: #cfd3f7;
+  --color-surface-primary-container: #e0e3fb;
+  --color-on-primary-container: var(--color-accent-hover);
+  --shadow-island: 0 1px 2px rgb(15 23 42 / 0.06), 0 0 0 1px #e2e8f0;
+  --text-primary-color: #1e293b;
+}
+.dory-wb .excalidraw.theme--dark {
+  --island-bg-color: var(--color-surface);
+  --default-bg-color: var(--color-canvas);
+  --input-bg-color: var(--color-raised);
+  --input-hover-bg-color: var(--color-hover);
+  --popup-bg-color: var(--color-surface);
+  --popup-secondary-bg-color: var(--color-raised);
+  --button-hover-bg: var(--color-hover);
+  --button-active-bg: var(--color-border-strong);
+  --color-surface-lowest: var(--color-canvas);
+  --color-surface-low: var(--color-raised);
+  --color-surface-mid: var(--color-surface);
+  --color-surface-high: var(--color-hover);
+  --color-on-surface: var(--color-text);
+  --color-primary: var(--color-accent-text);
+  --color-primary-darker: var(--color-accent-text);
+  --color-primary-darkest: var(--color-accent-text);
+  --color-primary-hover: var(--color-accent-text);
+  --color-primary-light: var(--color-accent-subtle);
+  --color-primary-light-darker: var(--color-accent-subtle);
+  --color-surface-primary-container: var(--color-accent-subtle);
+  --color-on-primary-container: var(--color-accent-text);
+  --shadow-island: 0 0 0 1px var(--color-border-strong);
+  --text-primary-color: var(--color-text);
+}
+/* Library and help are not used in Dory. */
+.dory-wb .excalidraw .default-sidebar-trigger,
+.dory-wb .excalidraw .help-icon { display: none !important; }

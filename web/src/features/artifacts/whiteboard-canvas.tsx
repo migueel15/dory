@@ -1,9 +1,9 @@
-import { CaptureUpdateAction,Excalidraw,exportToBlob,getSceneVersion,newElementWith,reconcileElements,restoreElements } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction,Excalidraw,MainMenu,exportToBlob,getSceneVersion,newElementWith,reconcileElements,restoreElements } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { RemoteExcalidrawElement } from "@excalidraw/excalidraw/data/reconcile";
 import type { AppState,ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { useEffect,useMemo,useRef } from "react";
+import { useEffect,useMemo,useRef,useState } from "react";
 import { api,type Artifact } from "../../api/client";
 import { ApiError } from "../../api/http";
 import { events,pendingWhiteboardView,useEmitter } from "../../lib/store";
@@ -25,17 +25,23 @@ const DELAY = 1500;
 // The PNG an agent can look at is made once the board settles.
 const PREVIEW_DELAY = 4000;
 
-// Excalidraw's own default, so an untouched board does not look changed.
-const DEFAULT_BG = "#ffffff";
+// The canvas is transparent, so the board shows Dory's own background; the
+// PNG for agents gets white instead. Boards saved with Excalidraw's white
+// default read as transparent.
+const DEFAULT_BG = "transparent";
+const EXPORT_BG = "#ffffff";
 
 const restore = (body: string) => {
   const board = parseBoard(body);
-  board.appState.viewBackgroundColor ??= DEFAULT_BG;
+  const bg = board.appState.viewBackgroundColor;
+  if (!bg || bg.toLowerCase() === "#ffffff") board.appState.viewBackgroundColor = DEFAULT_BG;
   return { ...board, elements: restoreElements(board.elements as never, null, { refreshDimensions: true, repairBindings: true }) };
 };
 
 // fingerprint changes with every element edit and with the background.
 const fingerprint = (els: readonly OrderedExcalidrawElement[], bg: string) => `${getSceneVersion(els)}:${bg}`;
+
+const bgForExport = (bg: string) => (bg === DEFAULT_BG ? EXPORT_BG : bg);
 
 // FLAT_PRESSURE is the pressure of every stroke. Excalidraw draws a freehand
 // stroke at about 1.4 times its size with a pressure of 0.5; at 0.05 it is half
@@ -92,7 +98,7 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
       if (!elements.length) return;
       try {
         const png = await exportToBlob({ elements, files: e.getFiles(), mimeType: "image/png", exportPadding: 24,
-          appState: { exportBackground: true, viewBackgroundColor: e.getAppState().viewBackgroundColor, exportWithDarkMode: false } });
+          appState: { exportBackground: true, viewBackgroundColor: bgForExport(e.getAppState().viewBackgroundColor), exportWithDarkMode: false } });
         await fetch(`/api/artifacts/${a.id}/preview?revision=${base.current}`, { method: "PUT", body: png, credentials: "include", headers: { "Content-Type": "image/png" } });
       } catch { /* the preview is a convenience for agents */ }
     }, PREVIEW_DELAY);
@@ -181,7 +187,18 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
     if (current()?.print !== saved.current) void save();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ui mirrors the view toggles the menu shows; Excalidraw keeps the state.
+  const [ui, setUi] = useState({ zen: false, grid: !!initial.appState.gridModeEnabled });
+  const toggle = (key: "zenModeEnabled" | "gridModeEnabled") => {
+    const e = ex.current;
+    if (!e) return;
+    const { zenModeEnabled, gridModeEnabled } = e.getAppState();
+    const appState = { zenModeEnabled, gridModeEnabled, [key]: !e.getAppState()[key] } as Pick<AppState, "zenModeEnabled" | "gridModeEnabled">;
+    e.updateScene({ appState, captureUpdate: CaptureUpdateAction.NEVER });
+  };
+
   const onChange = (els: readonly OrderedExcalidrawElement[], state: AppState) => {
+    if (state.zenModeEnabled !== ui.zen || state.gridModeEnabled !== ui.grid) setUi({ zen: state.zenModeEnabled, grid: state.gridModeEnabled });
     // Deleting keeps tombstones, so an empty list is the editor being reset
     // or torn down, never the user's drawing: it must not replace it.
     if (!els.length && latest.current.els.length) return;
@@ -197,7 +214,7 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
   };
 
   return (
-    <div className="absolute inset-0">
+    <div className="dory-wb absolute inset-0">
       <Excalidraw
         excalidrawAPI={(e) => {
           ex.current = e;
@@ -206,13 +223,22 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
           if (pending) window.setTimeout(() => view(pending), 100);
           else preview();
         }}
-        initialData={{ elements: initial.elements, appState: { ...initial.appState, theme: dark ? "dark" : "light" }, scrollToContent: true }}
+        initialData={{ elements: initial.elements, appState: { ...initial.appState, theme: dark ? "dark" : "light", currentItemStrokeWidth: 1 }, scrollToContent: true }}
         theme={dark ? "dark" : "light"}
         viewModeEnabled={readOnly}
         langCode="es-ES"
         onChange={onChange}
-        UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, toggleTheme: null }, tools: { image: false } }}
-      />
+        UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, toggleTheme: null, changeViewBackgroundColor: false }, tools: { image: false } }}
+      >
+        <MainMenu>
+          <MainMenu.Item onSelect={() => toggle("zenModeEnabled")} shortcut="Alt+Z">{ui.zen ? "Salir del modo zen" : "Modo zen"}</MainMenu.Item>
+          <MainMenu.Item onSelect={() => toggle("gridModeEnabled")} shortcut="Ctrl+'">{ui.grid ? "Ocultar cuadrícula" : "Mostrar cuadrícula"}</MainMenu.Item>
+          <MainMenu.Separator />
+          <MainMenu.DefaultItems.SearchMenu />
+          <MainMenu.DefaultItems.SaveAsImage />
+          {!readOnly && <MainMenu.DefaultItems.ClearCanvas />}
+        </MainMenu>
+      </Excalidraw>
     </div>
   );
 }
