@@ -4,7 +4,7 @@ import { noteThreadUpdate } from "./activity";
 import type { ThreadView } from "./types.gen";
 import { qk } from "./queries/keys";
 import { deltaGap, needsRefetch, reduceDelta, reduceEvent, type ThreadEvent } from "./thread-reducer";
-import { events, type ComposerInsertEvent, type DeviceEvent, type TerminalEvent } from "../lib/store";
+import { events, pendingWhiteboardView, type ComposerInsertEvent, type DeviceEvent, type TerminalEvent } from "../lib/store";
 
 // useVisible tracks whether this tab is on screen. Live streams only stay open
 // while it is: over plain HTTP a browser allows about six connections per host.
@@ -113,6 +113,14 @@ export function useLiveUpdates(enabled: boolean) {
       if (entity === "artifact_pdf_goto" && data) {
         const d = data as { artifact?: string; page?: number };
         if (typeof d.page === "number") events.pdfGoto.emit({ thread: id, artifact: d.artifact, page: d.page });
+      }
+      if (entity === "artifact_whiteboard_view" && data) {
+        const d = data as { artifact?: string; ids?: string[] | null };
+        if (d.artifact) {
+          pendingWhiteboardView.set(d.artifact, d.ids ?? []);
+          events.artifactOpened.emit({ thread: id, artifact: d.artifact });
+          events.whiteboardView.emit({ artifact: d.artifact, ids: d.ids ?? [] });
+        }
       }
       for (const k of queriesFor(entity, id)) pending.set(JSON.stringify(k), k);
       clearTimeout(timer);

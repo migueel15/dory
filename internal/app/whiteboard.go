@@ -2,7 +2,11 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -118,4 +122,59 @@ func mustInt(n json.Number) int64 {
 	}
 	f, _ := n.Float64()
 	return int64(f)
+}
+
+// maxWhiteboardPreview bounds the PNG an editor uploads.
+const maxWhiteboardPreview = 8 << 20
+
+// The preview is a PNG the editor exports after the board settles. It is a
+// local file of this node, not replicated: it only lets an agent look at
+// strokes that the element summary cannot describe.
+func (s *Artifacts) previewPath(id string) string {
+	return filepath.Join(s.DataDir, "whiteboard-previews", id+".png")
+}
+
+// SaveWhiteboardPreview stores the PNG of a board at a revision.
+func (s *Artifacts) SaveWhiteboardPreview(ctx context.Context, id string, revision int64, png []byte) error {
+	a, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if a.Kind != "whiteboard" {
+		return data.ErrInvalid.Msgf("artifact %q is not a whiteboard", id)
+	}
+	if len(png) > maxWhiteboardPreview || !bytes.HasPrefix(png, []byte("\x89PNG")) {
+		return data.ErrInvalid.Msgf("the preview must be a PNG under %d bytes", maxWhiteboardPreview)
+	}
+	path := s.previewPath(a.ID)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, png, 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path+".rev", []byte(strconv.FormatInt(revision, 10)), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// WhiteboardPreview gives the path of the last PNG of a board and the revision
+// it shows; it is older than the board when no editor has been open since.
+func (s *Artifacts) WhiteboardPreview(ctx context.Context, id string) (string, int64, data.Artifact, error) {
+	a, err := s.Get(ctx, id)
+	if err != nil {
+		return "", 0, a, err
+	}
+	if a.Kind != "whiteboard" {
+		return "", 0, a, data.ErrInvalid.Msgf("artifact %q is not a whiteboard", id)
+	}
+	path := s.previewPath(a.ID)
+	if _, err := os.Stat(path); err != nil {
+		return "", 0, a, data.ErrNotFound.Msgf("whiteboard %q has no preview yet: it is made when the user opens the board in Dory", id)
+	}
+	raw, _ := os.ReadFile(path + ".rev")
+	rev, _ := strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64)
+	return path, rev, a, nil
 }

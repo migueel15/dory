@@ -119,6 +119,18 @@ func (s *Server) mountArtifacts(mux *http.ServeMux) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(raw)
 	})
+	mux.HandleFunc("PUT /api/artifacts/{id}/preview", func(w http.ResponseWriter, r *http.Request) {
+		rev, _ := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
+		raw, err := io.ReadAll(io.LimitReader(r.Body, 8<<20+1))
+		if err == nil {
+			err = s.Artifacts.SaveWhiteboardPreview(r.Context(), r.PathValue("id"), rev, raw)
+		}
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("GET /api/blobs/{sha256}", func(w http.ResponseWriter, r *http.Request) {
 		raw, err := s.Artifacts.ReadLocalPDFBlob(r.PathValue("sha256"))
 		if err != nil {

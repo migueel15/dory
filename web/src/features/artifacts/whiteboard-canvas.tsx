@@ -1,4 +1,4 @@
-import { CaptureUpdateAction,Excalidraw,getSceneVersion,reconcileElements,restoreElements } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction,Excalidraw,exportToBlob,getSceneVersion,reconcileElements,restoreElements } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { RemoteExcalidrawElement } from "@excalidraw/excalidraw/data/reconcile";
@@ -6,6 +6,7 @@ import type { AppState,ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/ty
 import { useEffect,useMemo,useRef } from "react";
 import { api,type Artifact } from "../../api/client";
 import { ApiError } from "../../api/http";
+import { events,pendingWhiteboardView,useEmitter } from "../../lib/store";
 import type { SyncState } from "../../components/doc-editor";
 import { parseBoard,serializeBoard } from "./whiteboard-board";
 
@@ -21,9 +22,15 @@ export type CanvasProps = {
 
 // A save waits for a pause: each one travels whole to every node.
 const DELAY = 1500;
+// The PNG an agent can look at is made once the board settles.
+const PREVIEW_DELAY = 4000;
+
+// Excalidraw's own default, so an untouched board does not look changed.
+const DEFAULT_BG = "#ffffff";
 
 const restore = (body: string) => {
   const board = parseBoard(body);
+  board.appState.viewBackgroundColor ??= DEFAULT_BG;
   return { ...board, elements: restoreElements(board.elements as never, null, { refreshDimensions: true, repairBindings: true }) };
 };
 
@@ -42,6 +49,36 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
   const timer = useRef<number | undefined>(undefined);
   const busy = useRef(false);
   const again = useRef(false);
+  const previewTimer = useRef<number | undefined>(undefined);
+
+  // preview uploads a PNG of the board at the revision it last merged or saved.
+  const preview = () => {
+    window.clearTimeout(previewTimer.current);
+    previewTimer.current = window.setTimeout(async () => {
+      const e = ex.current;
+      if (!e) return;
+      const elements = e.getSceneElements();
+      if (!elements.length) return;
+      try {
+        const png = await exportToBlob({ elements, files: e.getFiles(), mimeType: "image/png", exportPadding: 24,
+          appState: { exportBackground: true, viewBackgroundColor: e.getAppState().viewBackgroundColor, exportWithDarkMode: false } });
+        await fetch(`/api/artifacts/${a.id}/preview?revision=${base.current}`, { method: "PUT", body: png, credentials: "include", headers: { "Content-Type": "image/png" } });
+      } catch { /* the preview is a convenience for agents */ }
+    }, PREVIEW_DELAY);
+  };
+
+  // view shows the elements an agent points at, or the whole board.
+  const view = (ids: string[]) => {
+    const e = ex.current;
+    if (!e) return;
+    pendingWhiteboardView.delete(a.id);
+    const all = e.getSceneElements();
+    const picked = ids.length ? all.filter((el) => ids.includes(el.id)) : all;
+    if (!picked.length) return;
+    if (ids.length) e.updateScene({ appState: { selectedElementIds: Object.fromEntries(picked.map((el) => [el.id, true])) }, captureUpdate: CaptureUpdateAction.NEVER });
+    e.scrollToContent(picked, { fitToViewport: true, viewportZoomFactor: 0.8, animate: true });
+  };
+  useEmitter(events.whiteboardView, (ev) => { if (ev.artifact === a.id) view(ev.ids); });
 
   const current = () => {
     const e = ex.current;
@@ -60,6 +97,7 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
     e.updateScene({ elements: merged, appState: { viewBackgroundColor: bg }, captureUpdate: CaptureUpdateAction.NEVER });
     base.current = remote.revision;
     saved.current = fingerprint(board.elements, bg);
+    preview();
     // Local changes the remote did not have are saved on top of it.
     if (fingerprint(merged, bg) !== saved.current) schedule();
   };
@@ -77,6 +115,7 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
       base.current = next.revision;
       saved.current = now.print;
       onSaved(next);
+      preview();
       onState(current()?.print === saved.current ? "saved" : "dirty");
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
@@ -100,7 +139,10 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
   useEffect(() => { merge(a); }, [a.revision]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Leaving with unsaved changes saves them at once.
-  useEffect(() => () => { if (current()?.print !== saved.current) void save(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    window.clearTimeout(previewTimer.current);
+    if (current()?.print !== saved.current) void save();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onChange = (els: readonly OrderedExcalidrawElement[], state: AppState) => {
     if (readOnly || fingerprint(els, state.viewBackgroundColor) === saved.current) return;
@@ -111,7 +153,13 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
   return (
     <div className="absolute inset-0">
       <Excalidraw
-        excalidrawAPI={(e) => { ex.current = e; onApi?.(e); }}
+        excalidrawAPI={(e) => {
+          ex.current = e;
+          onApi?.(e);
+          const pending = pendingWhiteboardView.get(a.id);
+          if (pending) window.setTimeout(() => view(pending), 100);
+          else preview();
+        }}
         initialData={{ elements: initial.elements, appState: { ...initial.appState, theme: dark ? "dark" : "light" }, scrollToContent: true }}
         theme={dark ? "dark" : "light"}
         viewModeEnabled={readOnly}

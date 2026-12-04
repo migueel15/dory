@@ -18,13 +18,13 @@ type artifactListInput struct {
 
 type artifactReadInput struct {
 	ID      string `json:"id"`
-	Mode    string `json:"mode,omitempty" jsonschema:"full (default), outline (headings) or section"`
+	Mode    string `json:"mode,omitempty" jsonschema:"full (default), outline (headings) or section. Whiteboards: summary (default, compact element list) or full (Excalidraw JSON)"`
 	Section string `json:"section,omitempty" jsonschema:"Heading to read with mode section"`
 	Pages   string `json:"pages,omitempty" jsonschema:"Page or range for pdf artifacts, e.g. '12', '12-14' or '1,3,5'"`
 }
 
 type artifactCreateInput struct {
-	Kind       string `json:"kind,omitempty" jsonschema:"document (default): Markdown"`
+	Kind       string `json:"kind,omitempty" jsonschema:"document (default): Markdown; whiteboard: an Excalidraw board, leave body empty and draw with artifact_whiteboard_apply"`
 	Title      string `json:"title"`
 	ProjectID  string `json:"project_id,omitempty" jsonschema:"Empty for a general artifact"`
 	Body       string `json:"body,omitempty"`
@@ -61,6 +61,17 @@ type artifactDiffInput struct {
 	To   *int64 `json:"to,omitempty" jsonschema:"Target revision to compare to; defaults to the latest revision"`
 }
 
+type whiteboardApplyInput struct {
+	ID       string             `json:"id"`
+	Ops      []app.WhiteboardOp `json:"ops" jsonschema:"Changes applied in order; later ops may use ids added by earlier ones"`
+	Revision *int64             `json:"revision,omitempty" jsonschema:"Revision returned by artifact_read; the change fails if the board changed since"`
+}
+
+type whiteboardViewInput struct {
+	ID         string   `json:"id"`
+	ElementIDs []string `json:"element_ids,omitempty" jsonschema:"Elements to select and fit in view; empty fits the whole board"`
+}
+
 type artifactPDFGotoInput struct {
 	ID   string `json:"id"`
 	Page int    `json:"page" jsonschema:"1-based page number to navigate to"`
@@ -91,6 +102,17 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 					out["file_name"] = meta.FileName
 				}
 			}
+		}
+		if a.Kind == "whiteboard" && (in.Mode == "" || in.Mode == "summary") {
+			board, err := app.ParseWhiteboard(a.Body)
+			if err != nil {
+				return nil, err
+			}
+			out["elements"] = board.Summary()
+			if bg, ok := board.AppState["viewBackgroundColor"]; ok {
+				out["background"] = bg
+			}
+			return out, nil
 		}
 		if strings.TrimSpace(in.Pages) != "" {
 			body, err := app.Pages(a.Body, in.Pages)
@@ -144,6 +166,40 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 			return a, err
 		}
 		return s.Artifacts.Rename(ctx, in.ID, in.Title)
+	})
+	add(srv, "artifact_whiteboard_apply", "Draw on a whiteboard artifact: add, update or delete elements (shapes with labels, text, arrows between elements, frames). Read it first with artifact_read to see ids and positions. Prefer relative placement (below, right_of...) over raw coordinates; arrows follow the elements they connect. The user sees the changes live.", func(ctx context.Context, in whiteboardApplyInput) (any, error) {
+		if len(in.Ops) == 0 {
+			return nil, data.ErrInvalid.Msgf("ops is empty")
+		}
+		base := int64(-1)
+		if in.Revision != nil {
+			base = *in.Revision
+		}
+		a, ids, err := s.Artifacts.ApplyWhiteboard(ctx, in.ID, in.Ops, base, "agent")
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"id": a.ID, "revision": a.Revision, "touched": ids}, nil
+	})
+	add(srv, "artifact_whiteboard_view", "Move the user's open whiteboard to show and select some elements (or the whole board), to point at what you are talking about.", func(ctx context.Context, in whiteboardViewInput) (any, error) {
+		a, err := s.Artifacts.Get(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		if a.Kind != "whiteboard" {
+			return nil, data.ErrInvalid.Msgf("artifact %q is not a whiteboard", in.ID)
+		}
+		if thread := caller(ctx); s.Notify != nil && thread != "" {
+			s.Notify("artifact_whiteboard_view", thread, map[string]any{"artifact": a.ID, "ids": in.ElementIDs})
+		}
+		return map[string]any{"id": a.ID, "element_ids": in.ElementIDs}, nil
+	})
+	add(srv, "artifact_whiteboard_image", "Get the local path of a PNG of a whiteboard, to look at freehand strokes the element summary cannot describe. It is made by the user's editor; check that its revision matches the board.", func(ctx context.Context, in artifactIDInput) (any, error) {
+		path, rev, a, err := s.Artifacts.WhiteboardPreview(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"id": a.ID, "path": path, "image_revision": rev, "revision": a.Revision, "current": rev == a.Revision}, nil
 	})
 	add(srv, "artifact_rename", "Rename an artifact without changing its body. Use it to give a descriptive title to an untitled artifact ('Sin título' or 'Documento sin título'), or when the user explicitly asks to rename one.", func(ctx context.Context, in artifactRenameInput) (any, error) {
 		return s.Artifacts.Rename(ctx, in.ID, in.Title)

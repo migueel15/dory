@@ -158,7 +158,7 @@ export function ArtifactFullscreen({ threadId, id, onExit }: { threadId: string;
       {a?.kind === "pdf" ? (
         <ArtifactPdf id={id} threadId={threadId} top bottom="pb-52" actions={actions} />
       ) : a?.kind === "whiteboard" ? (
-        <ArtifactWhiteboard id={id} top actions={actions} />
+        <ArtifactWhiteboard id={id} top bottom="pb-40" actions={actions} />
       ) : (
         <ArtifactDoc id={id} top bottom="pb-52" actions={actions} />
       )}

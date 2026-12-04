@@ -64,6 +64,9 @@ export const events = {
   artifactOpened: createEmitter<{ thread: string; artifact: string }>(),
   /** Jump the PDF viewer to a 1-based page. */
   pdfGoto: createEmitter<PdfGotoEvent>(),
+  /** Show and select elements of an open whiteboard (all of it with no ids); a
+   * board that opens later reads it from pendingWhiteboardView. */
+  whiteboardView: createEmitter<{ artifact: string; ids: string[] }>(),
   /** Trigger a PDF viewer action (zone comment or quick ask) from the composer. */
   pdfAction: createEmitter<{ artifact: string; action: "zone" | "explain" | "summarize-page" | "summarize-doc" }>(),
   /** Live state of an open PDF viewer (current page, visible pages, zone selection mode). */
@@ -88,3 +91,7 @@ export const events = {
   dictationModelChanged: createEmitter(),
   dictationActivityChanged: createEmitter(),
 };
+
+// pendingWhiteboardView keeps the last view an agent asked for, by artifact,
+// until a board shows it: the board may still be loading when it arrives.
+export const pendingWhiteboardView = new Map<string, string[]>();
