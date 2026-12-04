@@ -43,15 +43,16 @@ const fingerprint = (els: readonly OrderedExcalidrawElement[], bg: string) => `$
 // taken for a mouse and thinned by speed.
 const FLAT_PRESSURE = 0.05;
 
-// useFlatPressure makes every stroke even: while a board is open, the pointer
-// events of the page report the same pressure. Excalidraw reads it from the
-// events and has no option of its own.
+// useFlatPressure makes every stroke even, also while it is being drawn: as
+// long as a board is open, every pointer event reports the same pressure. It
+// patches the getter rather than each event, so no listener order, coalesced
+// or synthetic event escapes it. Excalidraw has no option of its own.
 function useFlatPressure() {
   useEffect(() => {
-    const flatten = (e: PointerEvent) => Object.defineProperty(e, "pressure", { value: FLAT_PRESSURE });
-    const kinds = ["pointerdown", "pointermove", "pointerup"] as const;
-    for (const k of kinds) window.addEventListener(k, flatten, true);
-    return () => { for (const k of kinds) window.removeEventListener(k, flatten, true); };
+    const original = Object.getOwnPropertyDescriptor(PointerEvent.prototype, "pressure");
+    if (!original?.configurable) return;
+    Object.defineProperty(PointerEvent.prototype, "pressure", { ...original, get: () => FLAT_PRESSURE });
+    return () => { Object.defineProperty(PointerEvent.prototype, "pressure", original); };
   }, []);
 }
 
