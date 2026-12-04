@@ -9,7 +9,7 @@ import { Button,ErrorText } from "../../components/ui";
 import { hasWindowClose } from "../../lib/window-close";
 import { useTheme } from "../../theme";
 import type { WhiteboardTools } from "./whiteboard-canvas";
-import { WhiteboardPill } from "./whiteboard-pill";
+import { WhiteboardFullComment,WhiteboardPill } from "./whiteboard-pill";
 
 // Excalidraw is heavy: it loads only when a board opens.
 const WhiteboardCanvas = lazy(() => import("./whiteboard-canvas"));
@@ -70,6 +70,7 @@ function Loaded({ a, lead, actions, bottom = "", top, threadId }: Props & { a: A
             onSaved={(next) => { setError(null); keep(next); }} onTools={setTools} onSelection={setSelection} />
         </Suspense>
         {pill && threadId && <WhiteboardPill a={a} threadId={threadId} tools={tools} selection={selection} />}
+        {top && threadId && !a.archived_at && <WhiteboardFullComment a={a} threadId={threadId} tools={tools} selection={selection} />}
       </div></div>
     </div>
   );

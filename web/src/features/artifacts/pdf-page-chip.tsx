@@ -2,7 +2,7 @@ import { ChatCircle, CircleNotch, FilePdf, Sparkle, WarningCircle, X } from "@ph
 import { useState } from "react";
 import { useArtifact } from "../../api/queries/artifacts";
 import { iconButton } from "../../components/ui";
-import { events, useEmitter, type PdfUploadStatus } from "../../lib/store";
+import { events, openBoards, useEmitter, type PdfUploadStatus } from "../../lib/store";
 import { useSidePanel } from "../thread/side-panel";
 import { formatVisibleRange } from "./pdf-utils";
 
@@ -158,5 +158,32 @@ export function PdfUploadBanner({ threadId }: { threadId: string }) {
         </div>
       ))}
     </div>
+  );
+}
+
+// useActiveBoard is the full screen board of a thread, if one is open, and
+// whether it is in comment mode.
+export function useActiveBoard(threadId: string): { artifact: string; picking: boolean } | null {
+  const [board, setBoard] = useState(() => openBoards.get(threadId) ?? null);
+  useEmitter(events.whiteboardState, (st) => {
+    if (st.thread === threadId) setBoard(st.open ? { artifact: st.artifact, picking: st.picking } : null);
+  });
+  return board;
+}
+
+// WhiteboardComposerActions is the comment button of the thread's box over a
+// full screen board: it turns the board's comment mode on and off.
+export function WhiteboardComposerActions({ board }: { board: { artifact: string; picking: boolean } }) {
+  return (
+    <button
+      type="button"
+      onClick={() => events.whiteboardAction.emit({ artifact: board.artifact, action: "comment" })}
+      title={board.picking ? "Dejar de comentar" : "Comentar: después arrastra o pulsa sobre lo que quieres comentar"}
+      aria-label={board.picking ? "Dejar de comentar" : "Comentar elementos de la pizarra"}
+      aria-pressed={board.picking}
+      className={`${iconButton} ${board.picking ? "!bg-blue-100 !text-blue-700 dark:!bg-blue-950/60 dark:!text-blue-300" : ""}`}
+    >
+      <ChatCircle weight={board.picking ? "fill" : "regular"} className="size-4" />
+    </button>
   );
 }

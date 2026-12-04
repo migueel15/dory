@@ -226,7 +226,7 @@ export function ArtifactView() {
       {a?.kind === "pdf" ? (
         <ArtifactPdf id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
       ) : a?.kind === "whiteboard" ? (
-        <ArtifactWhiteboard id={id} top lead={lead} actions={actions} />
+        <ArtifactWhiteboard id={id} threadId={target && target !== NEW ? target : undefined} top lead={lead} actions={actions} />
       ) : (
         <ArtifactDoc id={id} top bottom="pb-64" lead={lead} actions={actions} />
       )}

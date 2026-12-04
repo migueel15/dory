@@ -177,8 +177,15 @@ func (w *Whiteboard) add(op WhiteboardOp, byID map[string]map[string]any, now ti
 	switch op.Type {
 	case "rectangle", "ellipse", "diamond":
 		el["roundness"] = map[string]any{"type": 3}
-		w0 := math.Max(160, float64(len([]rune(op.Label)))*11+40)
-		el["width"], el["height"] = w0, 80.0
+		// Wide enough for the label at the editor's font (about 13 px a
+		// character at size 20); an ellipse or a diamond only fits text in
+		// its middle, so it needs more room.
+		w0 := math.Max(160, float64(len([]rune(op.Label)))*13+60)
+		h0 := 80.0
+		if op.Type != "rectangle" {
+			w0, h0 = w0*1.4, 100
+		}
+		el["width"], el["height"] = w0, h0
 	case "text":
 		if op.Label == "" {
 			return "", data.ErrInvalid.Msgf("text needs a label")
