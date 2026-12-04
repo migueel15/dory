@@ -1,5 +1,5 @@
 import { ChatCircle,PencilSimple } from "@phosphor-icons/react";
-import { useRef,useState } from "react";
+import { useEffect,useState } from "react";
 import { api,type Artifact } from "../../api/client";
 import { ZoneCommentBox } from "../../components/zone-comment";
 import { ErrorText } from "../../components/ui";
@@ -20,9 +20,15 @@ export function WhiteboardPill({ a, threadId, tools, selection }: { a: Artifact;
   const [commenting, setCommenting] = useState<DOMRect | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [hint, setHint] = useState(false);
-  const pill = useRef<HTMLDivElement>(null);
+  // picking is the comment mode: the next selection on the board opens the
+  // comment box next to it.
+  const [picking, setPicking] = useState(false);
   const hasSelection = selection.length > 0;
+  useEffect(() => {
+    if (!picking || !tools) return;
+    return tools.pick((anchor) => setCommenting(anchor));
+  }, [picking, tools]);
+  const stop = () => { setPicking(false); setCommenting(null); };
 
   const sendMessage = async (text: string) => {
     const body = text.trim();
@@ -54,7 +60,7 @@ export function WhiteboardPill({ a, threadId, tools, selection }: { a: Artifact;
         rect: zone.rect,
         capture: { crop: zone.crop, context: zone.context, meta: { source: "pizarra", label: a.title, detail: boardRef(a, zone.ids) } },
       });
-      setCommenting(null);
+      stop();
     } catch (err) {
       setError(err);
     } finally {
@@ -72,27 +78,22 @@ export function WhiteboardPill({ a, threadId, tools, selection }: { a: Artifact;
         <PdfQuickMessageBox busy={busy} onSend={sendMessage} onClose={() => setMsgOpen(false)}
           placeholder={hasSelection ? `Mensaje sobre ${selection.length === 1 ? "el elemento" : `${selection.length} elementos`}…` : "Mensaje sobre la pizarra…"} />
       )}
-      {hint && !hasSelection && (
-        <p className="pointer-events-auto rounded-full bg-slate-900/90 px-3 py-1 text-xs text-white dark:bg-raised dark:text-text">Selecciona en la pizarra lo que quieres comentar</p>
+      {picking && !commenting && (
+        <p className="pointer-events-auto rounded-full bg-slate-900/90 px-3 py-1 text-xs text-white dark:bg-raised dark:text-text">Arrastra o pulsa sobre lo que quieres comentar</p>
       )}
       {error ? <div className="pointer-events-auto rounded-md bg-white/95 px-2 dark:bg-surface/95"><ErrorText error={error} /></div> : null}
-      <div ref={pill} className="pointer-events-auto flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-1.5 py-1 shadow-lg shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50">
-        <button type="button" aria-pressed={msgOpen} onClick={() => { setMsgOpen((v) => !v); setCommenting(null); }}
+      <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-1.5 py-1 shadow-lg shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50">
+        <button type="button" aria-pressed={msgOpen} onClick={() => { setMsgOpen((v) => !v); stop(); }}
           title={hasSelection ? "Escribir un mensaje sobre la selección" : "Escribir un mensaje sobre la pizarra"}
           className={`${button} ${msgOpen ? on : idle}`}>
           <PencilSimple className="size-3.5" /><span>Mensaje</span>
         </button>
         <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
-        <button type="button" aria-pressed={!!commenting}
-          onClick={() => {
-            setMsgOpen(false);
-            // Without a selection it says what to do instead of doing nothing.
-            if (!hasSelection && !commenting) { setHint(true); window.setTimeout(() => setHint(false), 3000); return; }
-            setCommenting(commenting ? null : pill.current?.getBoundingClientRect() ?? null);
-          }}
-          title={hasSelection ? "Comentar los elementos seleccionados" : "Selecciona elementos para comentarlos"}
-          className={`${button} ${commenting ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" : idle}`}>
-          <ChatCircle weight={commenting ? "fill" : "regular"} className="size-4" /><span>Comentar</span>
+        <button type="button" aria-pressed={picking}
+          onClick={() => { setMsgOpen(false); if (picking) stop(); else setPicking(true); }}
+          title={picking ? "Dejar de comentar" : "Comentar: después arrastra o pulsa sobre lo que quieres comentar"}
+          className={`${button} ${picking ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" : idle}`}>
+          <ChatCircle weight={picking ? "fill" : "regular"} className="size-4" /><span>Comentar</span>
         </button>
       </div>
       {commenting && (

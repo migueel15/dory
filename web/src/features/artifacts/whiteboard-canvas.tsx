@@ -1,4 +1,4 @@
-import { CaptureUpdateAction,Excalidraw,MainMenu,exportToBlob,getCommonBounds,getSceneVersion,newElementWith,reconcileElements,restoreElements } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction,Excalidraw,MainMenu,exportToBlob,getCommonBounds,getSceneVersion,newElementWith,reconcileElements,restoreElements,sceneCoordsToViewportCoords } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { RemoteExcalidrawElement } from "@excalidraw/excalidraw/data/reconcile";
@@ -30,6 +30,10 @@ export type CanvasProps = {
 export type WhiteboardTools = {
   snapshot: () => Promise<{ png: Blob; ids: string[] } | null>;
   zone: () => Promise<{ crop: Blob; context: Blob; rect: { x: number; y: number; w: number; h: number }; ids: string[] } | null>;
+  // pick waits for the user to select elements (dragging a box or clicking
+  // them) and gives where the selection is on screen when the pointer lifts.
+  // It returns the way to stop waiting.
+  pick: (onPicked: (anchor: DOMRect) => void) => () => void;
 };
 
 // A save waits for a pause: each one travels whole to every node.
@@ -230,6 +234,26 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
       const rect = { x: (sx1 - ax1) / w, y: (sy1 - ay1) / h, w: (sx2 - sx1) / w, h: (sy2 - sy1) / h };
       const [crop, context] = await Promise.all([exportPng(picked, "image/jpeg"), exportPng(all, "image/jpeg")]);
       return { crop, context, rect, ids: picked.filter((el) => !(el.type === "text" && el.containerId)).map((el) => el.id) };
+    },
+    pick: (onPicked) => {
+      const e = ex.current;
+      if (!e) return () => {};
+      e.setActiveTool({ type: "selection" });
+      e.updateScene({ appState: { selectedElementIds: {} }, captureUpdate: CaptureUpdateAction.NEVER });
+      let timer = 0;
+      const off = e.onPointerUp(() => {
+        // The selection settles after the pointer lifts.
+        timer = window.setTimeout(() => {
+          const { picked } = selected();
+          if (!picked.length) return;
+          const state = e.getAppState();
+          const [x1, y1, x2, y2] = getCommonBounds(picked);
+          const a = sceneCoordsToViewportCoords({ sceneX: x1, sceneY: y1 }, state);
+          const b = sceneCoordsToViewportCoords({ sceneX: x2, sceneY: y2 }, state);
+          onPicked(new DOMRect(a.x, a.y, b.x - a.x, b.y - a.y));
+        }, 0);
+      });
+      return () => { window.clearTimeout(timer); off(); };
     },
   };
 
