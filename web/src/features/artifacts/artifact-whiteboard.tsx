@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { lazy,Suspense,useEffect,useState,type ReactNode } from "react";
+import { lazy,Suspense,useState,type ReactNode } from "react";
 import { api,type Artifact } from "../../api/client";
 import { useArtifact } from "../../api/queries/artifacts";
 import { useCall,useProjects } from "../../api/queries/hooks";
@@ -10,30 +10,6 @@ import { hasWindowClose } from "../../lib/window-close";
 import { useTheme } from "../../theme";
 import type { WhiteboardTools } from "./whiteboard-canvas";
 import { WhiteboardPill } from "./whiteboard-pill";
-
-// useFloatingInset gives the height of the box floating over a full screen
-// board ([data-floating-box]), so its bottom controls stay above it.
-function useFloatingInset(on: boolean) {
-  const [inset, setInset] = useState(0);
-  useEffect(() => {
-    if (!on) return;
-    let box: Element | null = null;
-    const observer = new ResizeObserver(() => setInset(box?.getBoundingClientRect().height ?? 0));
-    // The box may mount after the board: look for it until it is there.
-    const find = () => {
-      const next = document.querySelector("[data-floating-box]");
-      if (next === box) return;
-      if (box) observer.unobserve(box);
-      box = next;
-      if (box) observer.observe(box);
-      setInset(box?.getBoundingClientRect().height ?? 0);
-    };
-    find();
-    const timer = window.setInterval(find, 1000);
-    return () => { window.clearInterval(timer); observer.disconnect(); };
-  }, [on]);
-  return inset;
-}
 
 // Excalidraw is heavy: it loads only when a board opens.
 const WhiteboardCanvas = lazy(() => import("./whiteboard-canvas"));
@@ -50,16 +26,11 @@ export function ArtifactWhiteboard(props: Props) {
   return artifact.data ? <Loaded key={props.id} a={artifact.data} {...props} /> : null;
 }
 
-// PILL_INSET keeps Excalidraw's bottom controls above the side panel's pill.
-const PILL_INSET = 52;
-
 function Loaded({ a, lead, actions, bottom = "", top, threadId }: Props & { a: Artifact }) {
   const qc = useQueryClient();
   const projects = useProjects();
   const [dark] = useTheme();
-  const floating = useFloatingInset(!!top);
   const pill = !top && !!threadId && !a.archived_at;
-  const inset = pill ? PILL_INSET : floating;
   const [tools, setTools] = useState<WhiteboardTools | null>(null);
   const [selection, setSelection] = useState<string[]>([]);
   const [state, setState] = useState<SyncState>("saved");
@@ -93,8 +64,7 @@ function Loaded({ a, lead, actions, bottom = "", top, threadId }: Props & { a: A
         </p>
       )}
       <ErrorText error={error ?? rename.error ?? restore.error} />
-      <div className={`flex min-h-0 flex-1 flex-col ${bottom}`}><div className={`relative min-h-0 flex-1 ${top || pill ? "wb-inset" : ""}`}
-        style={top || pill ? { ["--wb-inset" as string]: `${Math.ceil(inset)}px` } : undefined} data-artifact-id={a.id} data-artifact-title={a.title}>
+      <div className={`flex min-h-0 flex-1 flex-col ${bottom}`}><div className="relative min-h-0 flex-1" data-artifact-id={a.id} data-artifact-title={a.title}>
         <Suspense fallback={<p className="p-4 text-sm text-slate-500 dark:text-muted">Cargando pizarra…</p>}>
           <WhiteboardCanvas a={a} dark={dark} readOnly={archived} onState={setState} onError={setError}
             onSaved={(next) => { setError(null); keep(next); }} onTools={setTools} onSelection={setSelection} />

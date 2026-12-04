@@ -20,6 +20,7 @@ export function WhiteboardPill({ a, threadId, tools, selection }: { a: Artifact;
   const [commenting, setCommenting] = useState<DOMRect | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [hint, setHint] = useState(false);
   const pill = useRef<HTMLDivElement>(null);
   const hasSelection = selection.length > 0;
 
@@ -65,10 +66,14 @@ export function WhiteboardPill({ a, threadId, tools, selection }: { a: Artifact;
   const idle = "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text";
   const on = "bg-slate-200/90 text-slate-900 dark:bg-raised dark:text-text";
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2 px-3">
+    // It sits above Excalidraw's own bottom bar, which stays at the bottom.
+    <div className="pointer-events-none absolute inset-x-0 bottom-[4.25rem] z-30 flex flex-col items-center gap-2 px-3">
       {msgOpen && (
         <PdfQuickMessageBox busy={busy} onSend={sendMessage} onClose={() => setMsgOpen(false)}
           placeholder={hasSelection ? `Mensaje sobre ${selection.length === 1 ? "el elemento" : `${selection.length} elementos`}…` : "Mensaje sobre la pizarra…"} />
+      )}
+      {hint && !hasSelection && (
+        <p className="pointer-events-auto rounded-full bg-slate-900/90 px-3 py-1 text-xs text-white dark:bg-raised dark:text-text">Selecciona en la pizarra lo que quieres comentar</p>
       )}
       {error ? <div className="pointer-events-auto rounded-md bg-white/95 px-2 dark:bg-surface/95"><ErrorText error={error} /></div> : null}
       <div ref={pill} className="pointer-events-auto flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-1.5 py-1 shadow-lg shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50">
@@ -78,8 +83,13 @@ export function WhiteboardPill({ a, threadId, tools, selection }: { a: Artifact;
           <PencilSimple className="size-3.5" /><span>Mensaje</span>
         </button>
         <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
-        <button type="button" disabled={!hasSelection} aria-pressed={!!commenting}
-          onClick={() => { setMsgOpen(false); setCommenting(commenting ? null : pill.current?.getBoundingClientRect() ?? null); }}
+        <button type="button" aria-pressed={!!commenting}
+          onClick={() => {
+            setMsgOpen(false);
+            // Without a selection it says what to do instead of doing nothing.
+            if (!hasSelection && !commenting) { setHint(true); window.setTimeout(() => setHint(false), 3000); return; }
+            setCommenting(commenting ? null : pill.current?.getBoundingClientRect() ?? null);
+          }}
           title={hasSelection ? "Comentar los elementos seleccionados" : "Selecciona elementos para comentarlos"}
           className={`${button} ${commenting ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" : idle}`}>
           <ChatCircle weight={commenting ? "fill" : "regular"} className="size-4" /><span>Comentar</span>
