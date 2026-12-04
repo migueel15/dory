@@ -38,8 +38,20 @@ func (o OpenCode) models(ctx context.Context) []harness.Model {
 			} `json:"variants"`
 		} `json:"data"`
 	}
-	if o.api(ctx, "/api/model", &res) != nil {
-		return nil
+	// The background service may still be starting with Dory: retry.
+	for try := 0; ; try++ {
+		err := o.api(ctx, "/api/model", &res)
+		if err == nil {
+			break
+		}
+		if try == 2 || ctx.Err() != nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(2 * time.Second):
+		}
 	}
 	var out []harness.Model
 	for _, m := range res.Data {

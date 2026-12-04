@@ -36,10 +36,11 @@ func (o OpenCode) Detect(ctx context.Context) harness.Status {
 		return st
 	}
 	// Models depend on the providers configured in OpenCode: ask it. The API
-	// also lists each model's reasoning variants; "models" is the fallback.
+	// also lists each model's reasoning variants, so it is kept as the
+	// catalog; "models" is the fallback while the service does not answer.
 	st.Models = append(st.Models, harness.Model{Slug: "", Name: "Por defecto"})
 	if models := o.models(ctx); len(models) > 0 {
-		st.Models = append(st.Models, models...)
+		st.Models, st.Catalog = append(st.Models, models...), true
 		return st
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -55,7 +56,7 @@ func (o OpenCode) Detect(ctx context.Context) harness.Status {
 
 func (o OpenCode) Info() harness.Info {
 	return harness.Info{ID: o.ID(), Driver: o.ID(), Name: "OpenCode", Order: 2,
-		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, SystemPrompt: true}}
+		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, SystemPrompt: true}}
 }
 
 func (o OpenCode) WithPool(p *procpool.Pool) harness.Driver { o.pool = p; return o }
