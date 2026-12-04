@@ -35,11 +35,16 @@ func (o OpenCode) Detect(ctx context.Context) harness.Status {
 	if !ok {
 		return st
 	}
-	// Models depend on the providers configured in OpenCode: ask it.
+	// Models depend on the providers configured in OpenCode: ask it. The API
+	// also lists each model's reasoning variants; "models" is the fallback.
+	st.Models = append(st.Models, harness.Model{Slug: "", Name: "Por defecto"})
+	if models := o.models(ctx); len(models) > 0 {
+		st.Models = append(st.Models, models...)
+		return st
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	out, _ := cmdexec.CommandContext(ctx, o.bin(), "models").Output()
-	st.Models = append(st.Models, harness.Model{Slug: "", Name: "Por defecto"})
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			st.Models = append(st.Models, harness.Model{Slug: line, Name: line})
