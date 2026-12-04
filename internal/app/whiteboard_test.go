@@ -72,6 +72,24 @@ func TestWhiteboardOps(t *testing.T) {
 	}
 }
 
+func TestWhiteboardMultilineLabels(t *testing.T) {
+	now := time.Now()
+	w, _ := ParseWhiteboard("")
+	_, err := w.ApplyOps([]WhiteboardOp{
+		{Op: "add", ID: "box", Type: "rectangle", Label: `1. Registro\nPOST /register\n(email + contraseña)`},
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := w.Summary()
+	if len(sum) != 1 || sum[0].Label != "1. Registro\nPOST /register\n(email + contraseña)" {
+		t.Fatalf("escaped newline not normalized: %+v", sum)
+	}
+	if sum[0].H < 100 {
+		t.Fatalf("expected taller box for 3-line label, got h=%v", sum[0].H)
+	}
+}
+
 func TestApplyWhiteboard(t *testing.T) {
 	ctx := context.Background()
 	plans, _ := newPlanServer(t)

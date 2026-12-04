@@ -143,6 +143,7 @@ func (w *Whiteboard) ApplyOps(ops []WhiteboardOp, now time.Time) ([]string, erro
 }
 
 func (w *Whiteboard) apply(op WhiteboardOp, now time.Time) (string, error) {
+	op.Label = normalizeLabel(op.Label)
 	byID := w.index()
 	switch op.Op {
 	case "add":
@@ -177,22 +178,28 @@ func (w *Whiteboard) add(op WhiteboardOp, byID map[string]map[string]any, now ti
 	switch op.Type {
 	case "rectangle", "ellipse", "diamond":
 		el["roundness"] = map[string]any{"type": 3}
-		// Wide enough for the label at the editor's font (about 13 px a
-		// character at size 20); an ellipse or a diamond only fits text in
+		// Wide and tall enough for the label at the editor's font (about 13 px
+		// a character at size 20); an ellipse or a diamond only fits text in
 		// its middle, so it needs more room.
-		w0 := math.Max(160, float64(len([]rune(op.Label)))*13+60)
-		h0 := 80.0
+		tw, th := measureLabel(op.Label, 20)
+		w0 := math.Max(160, tw+60)
+		h0 := math.Max(80, th+40)
 		if op.Type != "rectangle" {
-			w0, h0 = w0*1.4, 100
+			w0, h0 = w0*1.4, math.Max(100, h0*1.4)
 		}
 		el["width"], el["height"] = w0, h0
 	case "text":
 		if op.Label == "" {
 			return "", data.ErrInvalid.Msgf("text needs a label")
 		}
-		el["text"], el["originalText"], el["fontSize"], el["fontFamily"] = op.Label, op.Label, 20, 5
+		fs := 20.0
+		if op.FontSize != nil {
+			fs = *op.FontSize
+		}
+		tw, th := measureLabel(op.Label, fs)
+		el["text"], el["originalText"], el["fontSize"], el["fontFamily"] = op.Label, op.Label, fs, 5
 		el["textAlign"], el["verticalAlign"], el["lineHeight"], el["autoResize"] = "left", "top", 1.25, true
-		el["width"], el["height"] = float64(len([]rune(op.Label)))*11, 25.0
+		el["width"], el["height"] = tw, th
 	case "frame":
 		el["name"], el["width"], el["height"] = op.Label, 600.0, 400.0
 		el["strokeWidth"], el["roughness"] = 2, 0
@@ -406,6 +413,24 @@ func (w *Whiteboard) setLabel(el map[string]any, label string, byID map[string]m
 	bind(el, id, "text")
 }
 
+func normalizeLabel(s string) string {
+	return strings.ReplaceAll(s, `\n`, "\n")
+}
+
+func measureLabel(s string, fontSize float64) (float64, float64) {
+	if fontSize <= 0 {
+		fontSize = 20
+	}
+	lines := strings.Split(s, "\n")
+	maxRunes := 0
+	for _, l := range lines {
+		if n := len([]rune(l)); n > maxRunes {
+			maxRunes = n
+		}
+	}
+	return float64(maxRunes) * fontSize * 0.65, float64(len(lines)) * fontSize * 1.25
+}
+
 // syncLabelPosition keeps a bound label roughly centered; the editor refines it.
 func (w *Whiteboard) syncLabelPosition(el map[string]any, byID map[string]map[string]any, now time.Time) {
 	t := byID[boundTextID(el)]
@@ -413,12 +438,21 @@ func (w *Whiteboard) syncLabelPosition(el map[string]any, byID map[string]map[st
 		return
 	}
 	text := str(t, "text")
-	tw, th := float64(len([]rune(text)))*11, 25.0
+	fs := num(t, "fontSize")
+	if fs <= 0 {
+		fs = 20
+	}
+	tw, th := measureLabel(text, fs)
 	cx, cy := num(el, "x")+num(el, "width")/2, num(el, "y")+num(el, "height")/2
 	if p, _ := el["points"].([]any); len(p) == 2 { // arrow: the middle of the segment
 		if end, ok := p[1].([]any); ok && len(end) == 2 {
 			cx, cy = num(el, "x")+toFloat(end[0])/2, num(el, "y")+toFloat(end[1])/2
 		}
+	} else if maxW := num(el, "width") - 20; maxW > 0 && tw > maxW {
+		// Estimate wrapped height when the text is wider than its container.
+		wrapped := math.Ceil(tw / maxW)
+		tw = maxW
+		th = math.Max(th, wrapped*fs*1.25)
 	}
 	t["x"], t["y"], t["width"], t["height"] = cx-tw/2, cy-th/2, tw, th
 	t["frameId"] = el["frameId"]

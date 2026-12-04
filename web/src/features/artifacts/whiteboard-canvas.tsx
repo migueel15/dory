@@ -47,11 +47,41 @@ const PREVIEW_DELAY = 4000;
 const DEFAULT_BG = "transparent";
 const EXPORT_BG = "#ffffff";
 
+// recenterBoundText aligns bound text inside its container after
+// restoreElements recalculates wrapped dimensions (which updates width/height
+// but leaves the original x/y intact).
+const recenterBoundText = (els: readonly OrderedExcalidrawElement[]): readonly OrderedExcalidrawElement[] => {
+  const byId = new Map<string, OrderedExcalidrawElement>();
+  for (const el of els) byId.set(el.id, el);
+  return els.map((el) => {
+    if (el.type !== "text" || !el.containerId || el.isDeleted) return el;
+    const c = byId.get(el.containerId);
+    if (!c || c.isDeleted) return el;
+    let x = el.x;
+    let y = el.y;
+    if (c.type === "arrow" || c.type === "line") {
+      if (c.points.length < 2) return el;
+      const mid = c.points[Math.floor(c.points.length / 2)];
+      const prev = c.points.length === 2 ? c.points[0] : mid;
+      const cx = c.x + (prev[0] + mid[0]) / 2;
+      const cy = c.y + (prev[1] + mid[1]) / 2;
+      x = cx - el.width / 2;
+      y = cy - el.height / 2;
+    } else {
+      x = el.textAlign === "left" ? c.x + 5 : el.textAlign === "right" ? c.x + c.width - el.width - 5 : c.x + (c.width - el.width) / 2;
+      y = el.verticalAlign === "top" ? c.y + 5 : el.verticalAlign === "bottom" ? c.y + c.height - el.height - 5 : c.y + (c.height - el.height) / 2;
+    }
+    if (Math.abs(el.x - x) <= 1 && Math.abs(el.y - y) <= 1) return el;
+    return { ...el, x, y };
+  });
+};
+
 const restore = (body: string) => {
   const board = parseBoard(body);
   const bg = board.appState.viewBackgroundColor;
   if (!bg || bg.toLowerCase() === "#ffffff") board.appState.viewBackgroundColor = DEFAULT_BG;
-  return { ...board, elements: restoreElements(board.elements as never, null, { refreshDimensions: true, repairBindings: true }) };
+  const elements = recenterBoundText(restoreElements(board.elements as never, null, { refreshDimensions: true, repairBindings: true }));
+  return { ...board, elements };
 };
 
 // fingerprint changes with every element edit and with the background.
