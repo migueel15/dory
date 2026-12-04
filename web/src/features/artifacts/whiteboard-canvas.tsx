@@ -285,8 +285,22 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
     schedule();
   };
 
+  // Excalidraw draws the laser and eraser trails on a fixed layer in window
+  // coordinates; inside the side panel, whose containment makes it the box of
+  // fixed elements, that layer starts at the panel instead. Moving it back to
+  // the window's corner, when a press starts, puts the trail under the pointer.
+  const wrap = useRef<HTMLDivElement>(null);
+  const alignTrails = () => {
+    const layer = wrap.current?.querySelector<HTMLElement>(".SVGLayer");
+    if (!layer) return;
+    layer.style.left = layer.style.top = "0px";
+    const r = layer.getBoundingClientRect();
+    layer.style.left = `${-r.left}px`;
+    layer.style.top = `${-r.top}px`;
+  };
+
   return (
-    <div className="dory-wb absolute inset-0">
+    <div ref={wrap} onPointerDownCapture={alignTrails} className="dory-wb absolute inset-0">
       <Excalidraw
         excalidrawAPI={(e) => {
           ex.current = e;
