@@ -82,7 +82,10 @@ export function ThreadView() {
   }, [threadId]);
   useEffect(() => {
     return events.artifactOpened.on((d) => {
-      if (d.thread === threadId) latest.current.show("artifacts", { artifact: d.artifact });
+      if (d.thread !== threadId) return;
+      // A board or document already in full screen stays there.
+      const cur = latest.current.meta.artifacts;
+      latest.current.show("artifacts", { artifact: d.artifact, ...(cur?.full && cur.artifact === d.artifact ? { full: true } : {}) });
     });
   }, [threadId]);
   // The agent opens or closes a terminal; its tab appears in the panel and shows the name the node gives it.

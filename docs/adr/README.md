@@ -51,3 +51,4 @@
 | [ADR-049](adr-049-dictado-en-el-movil-con-ml-kit.md) | Dictado de los hilos en el móvil con ML Kit | accepted |
 | [ADR-050](adr-050-artefactos.md) | Artefactos como entidad de Dory | accepted |
 | [ADR-050](adr-050-papelera-y-purga-replicada.md) | Papelera y purga replicada con marcas de borrado | accepted |
+| [ADR-051](adr-051-pizarra-con-excalidraw.md) | Pizarra como artefacto con Excalidraw | accepted |

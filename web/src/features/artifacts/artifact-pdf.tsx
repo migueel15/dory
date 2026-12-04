@@ -785,13 +785,17 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
   );
 }
 
-function PdfQuickMessageBox({
+// PdfQuickMessageBox is the small floating box of the side panel that sends
+// one message about what is open; placeholder names it (a page, a board).
+export function PdfQuickMessageBox({
   page,
+  placeholder,
   busy,
   onSend,
   onClose,
 }: {
-  page: number;
+  page?: number;
+  placeholder?: string;
   busy: boolean;
   onSend: (text: string) => Promise<void>;
   onClose: () => void;
@@ -844,14 +848,14 @@ function PdfQuickMessageBox({
             else submit();
           }
         }}
-        placeholder={dictation.active ? "Escuchando…" : `Mensaje sobre p. ${page}…`}
+        placeholder={dictation.active ? "Escuchando…" : placeholder ?? `Mensaje sobre p. ${page}…`}
         className="min-w-0 flex-1 resize-none border-0 bg-transparent py-1 text-xs leading-5 text-slate-900 placeholder:text-slate-400 !outline-none focus:ring-0 dark:text-text dark:placeholder:text-muted"
       />
       <DictationMic dictation={dictation} disabled={busy} />
       <button
         type="submit"
         disabled={(!draft.trim() && !dictation.active) || busy}
-        aria-label="Enviar mensaje sobre esta página"
+        aria-label={placeholder ? "Enviar mensaje" : "Enviar mensaje sobre esta página"}
         className={iconButton}
       >
         {busy ? <CircleNotch className="size-4 animate-spin" /> : <ArrowUp weight="regular" className="size-4" />}

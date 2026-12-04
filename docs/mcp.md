@@ -48,8 +48,11 @@ La comprobación de transporte con perfiles limpios y un MCP local de prueba alc
 | `plan_write` | Escribe el plan entero para empezarlo; reescribir uno existente exige la `revision` leída y falla si el plan cambió desde entonces |
 | `plan_edit` | Sustituye un fragmento exacto del plan, que debe aparecer una sola vez |
 | `artifact_list` | Artefactos sin su cuerpo; filtra por proyecto, `scope` (`project`, `general`, `thread`), tipo, texto o papelera |
-| `artifact_read` | Un artefacto y su revisión: entero, solo sus encabezados (`outline`) o una sección (`section`) |
-| `artifact_create` | Crea un artefacto (`document`: Markdown), general o de proyecto, vinculado al hilo actual salvo `link_thread: false` |
+| `artifact_read` | Un artefacto y su revisión: entero, solo sus encabezados (`outline`) o una sección (`section`). En una pizarra devuelve por defecto un resumen de sus elementos (`id`, tipo, posición, tamaño, etiqueta, colores, marco, `from`/`to` de las flechas); `mode: full` da el JSON de Excalidraw |
+| `artifact_create` | Crea un artefacto (`document`: Markdown; `whiteboard`: pizarra Excalidraw), general o de proyecto, vinculado al hilo actual salvo `link_thread: false` |
+| `artifact_whiteboard_apply` | Aplica en orden operaciones `add`, `update` y `delete` a una pizarra: formas con etiqueta (`rectangle`, `ellipse`, `diamond`), `text`, `arrow` y `line` entre dos elementos, y `frame` con hijos. Admite colocación relativa (`below`, `above`, `right_of`, `left_of`) y `revision` opcional. Las flechas siguen a los elementos que unen y el marco crece con sus hijos |
+| `artifact_whiteboard_view` | Muestra y selecciona unos elementos de la pizarra abierta (o la pizarra entera) y la abre en el panel del hilo |
+| `artifact_whiteboard_image` | Ruta local del PNG de la pizarra entera, que el agente abre con su herramienta de leer imágenes para ver la letra y los dibujos a mano; indica si su revisión es la actual. `artifact_read` ya incluye esa ruta (`image`) y un aviso cuando hay trazos a mano |
 | `artifact_write` | Reescribe el contenido entero; exige la `revision` leída. Admite `title` opcional para renombrarlo a la vez |
 | `artifact_edit` | Sustituye un fragmento exacto, que debe aparecer una sola vez. Admite `title` opcional para renombrarlo a la vez |
 | `artifact_rename` | Cambia el título de un artefacto sin alterar su cuerpo ni su revisión |

@@ -21,7 +21,7 @@ import { QuestionPanel,askAnswerText,openAsk,useQuestionFlow } from "../chat/que
 import type { DraftQuote } from "../chat/quote-selection";
 import { SecretPanel } from "../chat/secret-card";
 import { useComposerFiles } from "./composer-files";
-import { PdfComposerActions, PdfUploadBanner, useActivePdfContext } from "../artifacts/pdf-page-chip";
+import { PdfComposerActions, PdfUploadBanner, WhiteboardComposerActions, useActiveBoard, useActivePdfContext } from "../artifacts/pdf-page-chip";
 import { formatPdfPageContext, uploadPdfArtifact } from "../artifacts/pdf-utils";
 import { formatDraftQuote,paintTokens,quoteLabel,tokenRanges,type Token,type Tokens } from "./composer-tokens";
 import { formatChord } from "./dictation-shortcut";
@@ -71,6 +71,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const dictating = useDictationInProgress();
   const threadArtifacts = useThreadArtifacts(t.id).data;
   const activePdf = useActivePdfContext(t.id);
+  const activeBoard = useActiveBoard(t.id);
   // Each file uploads as soon as it is added; the message carries the results.
   const attach = useComposerFiles((file) => api.upload(t.id, file), {
     initial: getThreadDraft(t.id)?.files,
@@ -423,6 +424,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
                 else rememberModel(choice);
               }} />
           {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
+          {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
           {!mobile && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
             <ClipboardText weight="regular" className="size-4" />
           </button>}
@@ -503,6 +505,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
               }} />
           </div>
           {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
+          {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
           {!mobile && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
             <ClipboardText weight="regular" className="size-4" />
           </button>}
