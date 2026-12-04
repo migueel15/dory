@@ -459,6 +459,7 @@ export type MaintenanceReport = {
   "attachments_bytes": number;
   "archived_attachments_bytes": number;
   "models_bytes": number;
+  "artifacts_bytes": number;
   "worktrees": NodeWorktree[];
   "disk_free_bytes": number;
   "disk_total_bytes": number;

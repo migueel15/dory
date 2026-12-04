@@ -7,7 +7,7 @@ import { Button, ErrorText, Input } from "../../components/ui";
 import { useNodes } from "../composer/launch-picker";
 import { ALL_NODES, type SectionProps } from "./settings-node";
 
-const KINDS: Record<string, string> = { project: "Proyectos", task: "Tareas", plan: "Planes", memory: "Memorias", skill: "Skills", notice: "Avisos" };
+const KINDS: Record<string, string> = { project: "Proyectos", task: "Tareas", plan: "Planes", memory: "Memorias", skill: "Skills", notice: "Avisos", artifact: "Artefactos" };
 const LOW_DISK = 5 * 1024 ** 3;
 const STALE_PEER = 60 * 60 * 1000;
 
@@ -132,6 +132,7 @@ function NodeMaintenance({ node, name }: { node: string; name: string }) {
             {button("attachments", "Borrar los archivados", "¿Borrar los adjuntos de los hilos archivados? No se pueden recuperar.", !r.archived_attachments_bytes)}
           </Row>
           <Row label="Modelos de dictado" value={size(r.models_bytes)} />
+          <Row label={<>Artefactos <span className={muted}>(historial local, PDFs y vistas previas de pizarras)</span></>} value={size(r.artifacts_bytes)} />
           <Row label={`Worktrees: ${r.worktrees.length} (${removable.length} se pueden limpiar)`} value={size(r.worktrees.reduce((n, w) => n + w.bytes, 0))}>
             {button("worktrees", "Limpiar worktrees", `¿Eliminar ${removable.length} worktrees limpios de ramas fusionadas o tareas cerradas?`, !removable.length)}
           </Row>

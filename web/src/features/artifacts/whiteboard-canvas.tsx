@@ -127,6 +127,10 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
   const ex = useRef<ExcalidrawImperativeAPI | null>(null);
   useFlatPressure();
   const base = useRef(a.revision);
+  // baseBody is the stored body at base. Two nodes may save the same revision
+  // number at once and the mesh keeps one: a different body at the same
+  // revision is a remote change too.
+  const baseBody = useRef(a.body);
   const initial = useMemo(() => restore(a.body), []); // eslint-disable-line react-hooks/exhaustive-deps
   const saved = useRef(fingerprint(initial.elements, String(initial.appState.viewBackgroundColor ?? "")));
   const timer = useRef<number | undefined>(undefined);
@@ -178,13 +182,14 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
 
   const merge = (remote: Artifact) => {
     const e = ex.current;
-    if (!e || remote.revision <= base.current) return;
+    if (!e || remote.revision < base.current || (remote.revision === base.current && remote.body === baseBody.current)) return;
     const board = restore(remote.body);
     const merged = reconcileElements(e.getSceneElementsIncludingDeleted(), board.elements as unknown as RemoteExcalidrawElement[], e.getAppState());
     const bg = typeof board.appState.viewBackgroundColor === "string" ? board.appState.viewBackgroundColor : e.getAppState().viewBackgroundColor;
     e.updateScene({ elements: merged, appState: { viewBackgroundColor: bg }, captureUpdate: CaptureUpdateAction.NEVER });
     latest.current = { els: merged, state: { ...latest.current.state, viewBackgroundColor: bg } };
     base.current = remote.revision;
+    baseBody.current = remote.body;
     saved.current = fingerprint(board.elements, bg);
     preview();
     // Local changes the remote did not have are saved on top of it.
@@ -202,6 +207,7 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
     try {
       const next = await api.artifacts.save(a.id, serializeBoard(now.els, now.state), base.current);
       base.current = next.revision;
+      baseBody.current = next.body;
       saved.current = now.print;
       onSaved(next);
       preview();
@@ -225,7 +231,7 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
   };
 
   // A newer stored revision arrives through the query (live events).
-  useEffect(() => { merge(a); }, [a.revision]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { merge(a); }, [a.revision, a.body]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Re-measure and recenter text once webfonts (e.g. Excalifont) finish
   // loading: the initial restore() runs before the font is ready, so canvas

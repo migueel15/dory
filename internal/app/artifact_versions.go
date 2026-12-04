@@ -5,9 +5,74 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/migueel15/dory/internal/data"
 )
+
+// The history is a recent reference of what changed, not an archive. Saves of
+// one writer close together are coalesced into one version, and maintenance
+// keeps the newest versions of the last weeks. The current revision of every
+// artifact always stays: its content lives in the replicated row.
+const (
+	// versionIdle is the pause after which the next save starts a new version.
+	versionIdle = 2 * time.Minute
+	// versionBurst bounds the time one coalesced version may span, so a long
+	// session still leaves a trail.
+	versionBurst = 15 * time.Minute
+	// versionKeep is how many versions maintenance keeps per artifact.
+	versionKeep = 50
+	// versionMaxAge is how long a version that is not the current one stays.
+	versionMaxAge = 30 * 24 * time.Hour
+)
+
+// recordVersion records the new revision and coalesces the one before it when
+// the same writer saved both within a pause and the stretch since the version
+// before them is still short. The first version is never coalesced.
+func (s *Artifacts) recordVersion(ctx context.Context, out data.Artifact) error {
+	versions := s.Store.ArtifactVersions()
+	if err := versions.Record(ctx, out); err != nil {
+		return err
+	}
+	prev, err := versions.Before(ctx, out.ID, out.Revision, 2)
+	if err != nil || len(prev) < 2 {
+		return err
+	}
+	now, ok1 := parseTime(out.UpdatedAt)
+	last, ok2 := parseTime(prev[0].CreatedAt)
+	start, ok3 := parseTime(prev[1].CreatedAt)
+	if !ok1 || !ok2 || !ok3 || prev[0].Author != out.Author || prev[0].Revision != out.Revision-1 ||
+		now.Sub(last) >= versionIdle || now.Sub(start) >= versionBurst {
+		return nil
+	}
+	return versions.Delete(ctx, out.ID, prev[0].Revision)
+}
+
+func parseTime(v string) (time.Time, bool) {
+	t, err := time.Parse(time.RFC3339Nano, v)
+	return t, err == nil
+}
+
+// legacyBatch bounds how many old plain versions one pass compresses.
+const legacyBatch = 200
+
+// TidyVersions applies the retention of the history on this node and
+// compresses the versions stored before compression existed.
+func (s *Artifacts) TidyVersions(ctx context.Context, now time.Time) error {
+	versions := s.Store.ArtifactVersions()
+	if _, err := versions.Prune(ctx, now.Add(-versionMaxAge).UTC().Format(time.RFC3339Nano), versionKeep); err != nil {
+		return err
+	}
+	for {
+		n, err := versions.CompressLegacy(ctx, legacyBatch)
+		if err != nil || n < legacyBatch {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+}
 
 // ArtifactVersionSummary is one entry in an artifact's version history (no body).
 type ArtifactVersionSummary struct {
@@ -38,10 +103,15 @@ func (s *Artifacts) ensureCurrentVersion(ctx context.Context, a data.Artifact) (
 	if err != nil {
 		return nil, err
 	}
+	// Two nodes may save the same revision number at once; the replicated row
+	// keeps one of them, and the local snapshot must show that one.
 	hasCurrent := false
-	for _, v := range versions {
+	for i, v := range versions {
 		if v.Revision == a.Revision {
-			hasCurrent = true
+			hasCurrent = v.Body == a.Body && v.Title == a.Title
+			if !hasCurrent {
+				versions = slices.Delete(versions, i, i+1)
+			}
 			break
 		}
 	}
@@ -126,7 +196,7 @@ func (s *Artifacts) DiffVersions(ctx context.Context, id string, fromRev, toRev 
 	}
 	toVer, ok := byRev[toRev]
 	if !ok {
-		return ArtifactDiff{}, data.ErrNotFound.Msgf("artifact %q revision %d", id, toRev)
+		return ArtifactDiff{}, data.ErrNotFound.Msgf("artifact %q revision %d is not kept; list the history for the kept ones", id, toRev)
 	}
 
 	if fromRev < 0 {
@@ -138,11 +208,21 @@ func (s *Artifacts) DiffVersions(ctx context.Context, id string, fromRev, toRev 
 		}
 	}
 
+	// A revision coalesced into a later one is not kept: the diff starts at the
+	// nearest older version, and From tells which one it was.
 	var fromVer data.ArtifactVersion
 	if fromRev > 0 {
-		fromVer, ok = byRev[fromRev]
-		if !ok {
-			return ArtifactDiff{}, data.ErrNotFound.Msgf("artifact %q revision %d", id, fromRev)
+		if fromVer, ok = byRev[fromRev]; !ok {
+			found := false
+			for _, v := range versions {
+				if v.Revision < fromRev {
+					fromVer, found = v, true
+				}
+			}
+			if !found {
+				return ArtifactDiff{}, data.ErrNotFound.Msgf("artifact %q revision %d is no longer kept; the oldest kept is %d", id, fromRev, versions[0].Revision)
+			}
+			fromRev = fromVer.Revision
 		}
 	}
 

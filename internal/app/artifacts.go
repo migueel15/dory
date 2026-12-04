@@ -224,7 +224,7 @@ func (s *Artifacts) write(ctx context.Context, cur data.Artifact, body string, b
 		return cur, ErrArtifactConflict
 	}
 	if err == nil {
-		err = s.Store.ArtifactVersions().Record(ctx, out)
+		err = s.recordVersion(ctx, out)
 	}
 	return out, err
 }
@@ -254,8 +254,11 @@ func (s *Artifacts) Edit(ctx context.Context, id, old, replacement string, base 
 	return s.write(ctx, cur, strings.Replace(cur.Body, old, replacement, 1), cur.Revision, author)
 }
 
-// Rename changes the title; the revision only counts saves of the body.
+// Rename changes the title; the revision only counts saves of the body. It
+// holds the lock so a save in flight does not fail on the changed row.
 func (s *Artifacts) Rename(ctx context.Context, id, title string) (data.Artifact, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	cur, err := s.active(ctx, id)
 	if err != nil {
 		return cur, err

@@ -59,7 +59,8 @@ Un artefacto es un documento de Dory, no un fichero del repositorio ni el plan d
 - **Pantalla completa** ocupa el panel y el chat, con la caja del hilo flotando abajo y, encima, el estado del agente y su última respuesta.
 - La sección **Artefactos** de la barra principal los lista todos, con búsqueda por título y contenido, filtros por proyecto y tipo, y la papelera para restaurar.
 - Al abrir uno desde esa sección, el mensaje va al hilo vinculado con actividad más reciente, o crea un hilo nuevo si no tiene ninguno. El selector **Enviar a** cambia el destino y **Hilos vinculados** abre uno. Desde un hilo, **Nuevo hilo con este artefacto** empieza con el contexto limpio.
-- Enviar a la papelera conserva los vínculos. Todavía no hay borrado definitivo.
+- El historial de versiones es una referencia reciente: los guardados seguidos de quien escribe se agrupan en una versión (como mucho una cada 15 minutos de edición continua) y cada nodo conserva las 50 más recientes del último mes. La versión actual nunca se borra.
+- Enviar a la papelera conserva los vínculos. Los artefactos archivados aparecen también en **Ajustes → Mantenimiento → Papelera**, donde se pueden restaurar o borrar para siempre, y se borran solos al cumplir la retención de la papelera, con su historial, su vista previa y los PDF que ya nadie usa.
 
 ## Hilos
 
