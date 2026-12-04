@@ -337,7 +337,11 @@ func (s *openCodeSession) run(ctx context.Context, events chan<- harness.Event) 
 		}
 	}
 	if provider, model, ok := strings.Cut(t.Model, "/"); ok {
-		if err := s.api.do(ctx, "POST", "/api/session/"+session+"/model", map[string]any{"model": map[string]string{"providerID": provider, "id": model}}, nil); err != nil {
+		ref := map[string]string{"providerID": provider, "id": model}
+		if t.Effort != "" {
+			ref["variant"] = t.Effort
+		}
+		if err := s.api.do(ctx, "POST", "/api/session/"+session+"/model", map[string]any{"model": ref}, nil); err != nil {
 			fail(err)
 			return
 		}
@@ -471,6 +475,7 @@ type openCodeEvent struct {
 		Model *struct {
 			ID         string `json:"id"`
 			ProviderID string `json:"providerID"`
+			Variant    string `json:"variant"`
 		} `json:"model"`
 		Form struct {
 			ID        string `json:"id"`
@@ -499,7 +504,11 @@ func (p *openCodeEvents) handle(session string, line []byte, emit func(harness.E
 	case "session.step.started":
 		if d.Model != nil && d.Model.ID != "" {
 			p.model = d.Model.ProviderID + "/" + d.Model.ID
-			emit(harness.SettingsReported{Model: p.model})
+			effort := d.Model.Variant
+			if effort == "default" {
+				effort = ""
+			}
+			emit(harness.SettingsReported{Model: p.model, Effort: effort})
 		}
 	case "session.step.ended", "session.step.failed":
 		if u := d.Tokens; u != nil && (e.ID == "" || e.ID != p.lastStep) {

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/migueel15/dory/internal/cmdexec"
-	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/harness/kit"
 )
 
@@ -30,5 +29,3 @@ func (OpenCode) InstallCommand() []string {
 	}
 	return kit.ShellInstall("https://opencode.ai/v2/install", "")
 }
-
-func (OpenCode) Usage(context.Context) ([]harness.Window, error) { return nil, harness.ErrNoUsage }

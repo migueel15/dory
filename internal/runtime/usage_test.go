@@ -47,7 +47,7 @@ func TestCodexUsage(t *testing.T) {
 }
 
 func TestUsageNotReported(t *testing.T) {
-	if _, err := (opencode.OpenCode{}).Usage(context.Background()); !errors.Is(err, ErrNoUsage) {
+	if _, err := (opencode.OpenCode{Bin: filepath.Join(t.TempDir(), "missing")}).Usage(context.Background()); !errors.Is(err, ErrNoUsage) {
 		t.Fatalf("err = %v", err)
 	}
 }
