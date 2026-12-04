@@ -1,4 +1,4 @@
-import { CaptureUpdateAction,Excalidraw,exportToBlob,getSceneVersion,reconcileElements,restoreElements } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction,Excalidraw,exportToBlob,getSceneVersion,newElementWith,reconcileElements,restoreElements } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { RemoteExcalidrawElement } from "@excalidraw/excalidraw/data/reconcile";
@@ -47,14 +47,22 @@ const FLAT_PRESSURE = 0.51;
 function useFlatPressure() {
   useEffect(() => {
     const flatten = (e: PointerEvent) => Object.defineProperty(e, "pressure", { value: FLAT_PRESSURE });
-    window.addEventListener("pointerdown", flatten, true);
-    window.addEventListener("pointermove", flatten, true);
-    return () => {
-      window.removeEventListener("pointerdown", flatten, true);
-      window.removeEventListener("pointermove", flatten, true);
-    };
+    const kinds = ["pointerdown", "pointermove", "pointerup"] as const;
+    for (const k of kinds) window.addEventListener(k, flatten, true);
+    return () => { for (const k of kinds) window.removeEventListener(k, flatten, true); };
   }, []);
 }
+
+// withPressure finds finished freehand strokes that still carry pressure (drawn
+// elsewhere or before the events were flattened).
+const withPressure = (els: readonly OrderedExcalidrawElement[]) =>
+  els.some((el) => el.type === "freedraw" && !el.isDeleted && (el.simulatePressure || el.pressures.some((p) => p !== FLAT_PRESSURE)));
+
+// flatten gives those strokes an even pressure, as a new version of each.
+const flatten = (els: readonly OrderedExcalidrawElement[]) =>
+  els.map((el) => el.type === "freedraw" && !el.isDeleted && (el.simulatePressure || el.pressures.some((p) => p !== FLAT_PRESSURE))
+    ? newElementWith(el, { simulatePressure: false, pressures: el.points.map(() => FLAT_PRESSURE) })
+    : el);
 
 // WhiteboardCanvas is the Excalidraw editor of one board. It saves on a pause
 // against the revision it last merged; a newer revision (from the agent or
@@ -165,6 +173,11 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onChange = (els: readonly OrderedExcalidrawElement[], state: AppState) => {
+    // A stroke is evened out once it ends; this change triggers onChange again.
+    if (!readOnly && !state.newElement && withPressure(els)) {
+      ex.current?.updateScene({ elements: flatten(els), captureUpdate: CaptureUpdateAction.NEVER });
+      return;
+    }
     if (readOnly || fingerprint(els, state.viewBackgroundColor) === saved.current) return;
     onState("dirty");
     schedule();
