@@ -173,14 +173,18 @@ export function useDocEditor(p: Doc | undefined, following: boolean, source: Doc
   const busy = useRef(false);
   const apply = async (ed: Editor) => {
     const next = latest.current;
-    if (busy.current || !next || next.revision === base.current) return;
+    // Two nodes may save the same revision number at once and the mesh keeps
+    // one: a different body at the revision of the editor is a remote change.
+    const same = next?.revision === base.current;
+    if (busy.current || !next || (same && next.body === stored.current)) return;
     if (base.current === undefined) { applying.current = true; ed.commands.setContent(next.body, { contentType: "markdown", emitUpdate: false }); applying.current = false; setEmpty(ed.isEmpty); base.current = next.revision; stored.current = next.body; return; }
     if (next.revision < base.current) return;
     // A save in flight runs this again when it ends; its conflict merges.
     if (stateRef.current === "saving") return;
     // Unsaved text is saved first (now, or at the writer's pause), and the
     // save merges with the newer version.
-    if (stateRef.current === "dirty") { if (!ed.isFocused) save(ed); return; }
+    // At the same revision a save would not conflict, so merge now.
+    if (stateRef.current === "dirty") { if (same) rebase(ed, next); else if (!ed.isFocused) save(ed); return; }
     const follow = followRef.current && !ed.isFocused;
     busy.current = true;
     try {
@@ -200,7 +204,7 @@ export function useDocEditor(p: Doc | undefined, following: boolean, source: Doc
     // A revision that arrived meanwhile comes next.
     if (latest.current && latest.current.revision > (base.current ?? 0) && stateRef.current === "saved") apply(ed);
   };
-  useEffect(() => { if (editor) apply(editor); }, [editor, p?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (editor) apply(editor); }, [editor, p?.revision, p?.body]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Leaving the browser tab saves without waiting for the pause.
   useEffect(() => {
