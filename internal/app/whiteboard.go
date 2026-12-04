@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -150,14 +151,83 @@ func (s *Artifacts) SaveWhiteboardPreview(ctx context.Context, id string, revisi
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, png, 0o644); err != nil {
+	// Two editors may upload at once: each writes its own temporary files, and
+	// the revision is renamed into place first so a reader never pairs a new
+	// image with an older revision than it shows.
+	if err := writeAtomic(path+".rev", []byte(strconv.FormatInt(revision, 10))); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path+".rev", []byte(strconv.FormatInt(revision, 10)), 0o644); err != nil {
+	return writeAtomic(path, png)
+}
+
+func writeAtomic(path string, raw []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	_, err = tmp.Write(raw)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+	return err
+}
+
+// removePreview drops the local PNG of a board.
+func (s *Artifacts) removePreview(id string) {
+	if !safeName(id) || s.DataDir == "" {
+		return
+	}
+	path := s.previewPath(id)
+	_ = os.Remove(path)
+	_ = os.Remove(path + ".rev")
+}
+
+// PurgeOrphanPreviews drops the previews of boards that no longer exist on
+// this node and the temporary files of interrupted uploads.
+func (s *Artifacts) PurgeOrphanPreviews(ctx context.Context) error {
+	if s.DataDir == "" {
+		return nil
+	}
+	dir := filepath.Join(s.DataDir, "whiteboard-previews")
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	all, err := s.Store.Artifacts().ListAll(ctx, data.Filter{Fields: map[string]any{"kind": "whiteboard"}, IncludeArchived: true})
+	if err != nil {
+		return err
+	}
+	boards := make(map[string]bool, len(all))
+	for _, a := range all {
+		boards[a.ID] = true
+	}
+	stale := time.Now().Add(-time.Hour)
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() {
+			continue
+		}
+		if strings.HasSuffix(name, ".tmp") {
+			if info, err := e.Info(); err == nil && info.ModTime().Before(stale) {
+				_ = os.Remove(filepath.Join(dir, name))
+			}
+			continue
+		}
+		id := strings.TrimSuffix(strings.TrimSuffix(name, ".rev"), ".png")
+		if !boards[id] {
+			_ = os.Remove(filepath.Join(dir, name))
+		}
+	}
+	return nil
 }
 
 // WhiteboardPreview gives the path of the last PNG of a board and the revision

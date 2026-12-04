@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/migueel15/dory/internal/data"
 )
@@ -79,6 +80,22 @@ func TestPDFBlobSaveReadFetchAndPurge(t *testing.T) {
 	orphanBytes := []byte("%PDF-1.4\norphan\n%%EOF\n")
 	orphanHash, _, err := a.SavePDFBlob(orphanBytes)
 	if err != nil {
+		t.Fatal(err)
+	}
+	// A fresh upload waits for the artifact that will use it.
+	if err := a.PurgeUnusedPDFBlobs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.ReadLocalPDFBlob(orphanHash); err != nil {
+		t.Fatalf("fresh orphan blob should stay within the grace period: %v", err)
+	}
+	orphanPath, _ := a.blobPath(orphanHash)
+	old := time.Now().Add(-2 * blobGrace)
+	if err := os.Chtimes(orphanPath, old, old); err != nil {
+		t.Fatal(err)
+	}
+	usedPath, _ := a.blobPath(hash)
+	if err := os.Chtimes(usedPath, old, old); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.PurgeUnusedPDFBlobs(ctx); err != nil {

@@ -34,6 +34,7 @@ var trashKinds = []struct{ entity, table, title, content, where string }{
 	{"memory", "memories", "title", "title || content", ""},
 	{"skill", "skills", "name", "description || body_md || files", " AND source <> 'system'"},
 	{"notice", "notices", "title", "title || body", ""},
+	{"artifact", "artifacts", "title", "title || body || metadata", ""},
 }
 
 func trashQuery() string {
@@ -91,7 +92,8 @@ var dependents = map[string][]struct{ entity, query string }{
 		{"repository_location", `SELECT repository_id || '/' || node_id FROM repository_locations WHERE repository_id = ?1`},
 		{"thread_pull", `SELECT thread_id || '/' || repository_id || '/' || number FROM thread_pulls WHERE repository_id = ?1`},
 	},
-	"skill": {{"skill_state", `SELECT skill_id || '/' || node_id FROM skill_states WHERE skill_id = ?1`}},
+	"skill":    {{"skill_state", `SELECT skill_id || '/' || node_id FROM skill_states WHERE skill_id = ?1`}},
+	"artifact": {{"artifact_link", `SELECT artifact_id || '/' || thread_id FROM artifact_links WHERE artifact_id = ?1`}},
 }
 
 // Purge deletes trashed items for good on every node, with what depends on

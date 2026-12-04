@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
@@ -184,8 +185,13 @@ func (s *Artifacts) PDFBlobPath(ctx context.Context, artifactID string) (string,
 	return path, meta, err
 }
 
+// blobGrace protects a blob uploaded moments ago: the artifact that uses it is
+// created by a second request, and until then nothing references it.
+const blobGrace = 24 * time.Hour
+
 // PurgeUnusedPDFBlobs removes any local PDF blob not referenced by any artifact
-// (active or archived).
+// (active or archived), and the temporary files of interrupted writes. Files
+// younger than blobGrace stay.
 func (s *Artifacts) PurgeUnusedPDFBlobs(ctx context.Context) error {
 	dir, err := s.blobsDir()
 	if err != nil {
@@ -208,14 +214,21 @@ func (s *Artifacts) PurgeUnusedPDFBlobs(ctx context.Context) error {
 			used[m.Blob] = true
 		}
 	}
+	cutoff := time.Now().Add(-blobGrace)
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".pdf") {
+		if e.IsDir() {
 			continue
 		}
-		hash := strings.TrimSuffix(e.Name(), ".pdf")
-		if sha256HexRe.MatchString(hash) && !used[hash] {
-			_ = os.Remove(filepath.Join(dir, e.Name()))
+		name := e.Name()
+		hash, isPDF := strings.CutSuffix(name, ".pdf")
+		unused := isPDF && sha256HexRe.MatchString(hash) && !used[hash]
+		if !unused && !strings.HasSuffix(name, ".tmp") {
+			continue
 		}
+		if info, err := e.Info(); err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, name))
 	}
 	return nil
 }

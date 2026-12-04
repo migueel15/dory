@@ -29,12 +29,14 @@ type MaintenanceReport struct {
 	DatabaseBytes int64        `json:"database_bytes"`
 	Log           oplog.Status `json:"log"`
 	// AttachmentsBytes includes the ones of archived threads.
-	AttachmentsBytes         int64          `json:"attachments_bytes"`
-	ArchivedAttachmentsBytes int64          `json:"archived_attachments_bytes"`
-	ModelsBytes              int64          `json:"models_bytes"`
-	Worktrees                []NodeWorktree `json:"worktrees"`
-	DiskFreeBytes            int64          `json:"disk_free_bytes"`
-	DiskTotalBytes           int64          `json:"disk_total_bytes"`
+	AttachmentsBytes         int64 `json:"attachments_bytes"`
+	ArchivedAttachmentsBytes int64 `json:"archived_attachments_bytes"`
+	ModelsBytes              int64 `json:"models_bytes"`
+	// ArtifactsBytes is the local history, PDF files and board previews.
+	ArtifactsBytes int64          `json:"artifacts_bytes"`
+	Worktrees      []NodeWorktree `json:"worktrees"`
+	DiskFreeBytes  int64          `json:"disk_free_bytes"`
+	DiskTotalBytes int64          `json:"disk_total_bytes"`
 }
 
 // NodeWorktree is a worktree on this node and whether it can be cleaned.
@@ -71,6 +73,11 @@ func (m *Maintenance) Report(ctx context.Context) (MaintenanceReport, error) {
 		out.ArchivedAttachmentsBytes += dirSize(dir)
 	}
 	out.ModelsBytes = dirSize(filepath.Join(m.DataDir, "dictation-models"))
+	if m.Artifacts != nil {
+		if out.ArtifactsBytes, err = m.Artifacts.LocalBytes(ctx); err != nil {
+			return out, err
+		}
+	}
 	if out.Worktrees, err = m.worktrees(ctx, true); err != nil {
 		return out, err
 	}
@@ -78,10 +85,16 @@ func (m *Maintenance) Report(ctx context.Context) (MaintenanceReport, error) {
 	return out, nil
 }
 
-// Compact checkpoints the log and gives the freed pages back to the system.
+// Compact checkpoints the log, tidies the artifacts and gives the freed pages
+// back to the system.
 func (m *Maintenance) Compact(ctx context.Context) error {
 	if err := m.Log.Compact(ctx); err != nil {
 		return err
+	}
+	if m.Artifacts != nil {
+		if err := m.Artifacts.Tidy(ctx); err != nil {
+			return err
+		}
 	}
 	return vacuum(ctx, m.Store.LocalDB())
 }
@@ -136,9 +149,7 @@ func (m *Maintenance) RemoveArchivedAttachments(ctx context.Context) error {
 // Purged drops the local files of a row deleted for good.
 func (m *Maintenance) Purged(t oplog.Target) {
 	if t.Entity == "artifact" && m.Artifacts != nil {
-		if err := m.Artifacts.PurgeUnusedPDFBlobs(context.Background()); err != nil {
-			log.Printf("app: purge unused pdf blobs after artifact %s: %v", t.ID, err)
-		}
+		m.Artifacts.Purged(context.Background(), t.ID)
 		return
 	}
 	// "tasks" is the folder that holds the attachments of every task.
@@ -225,7 +236,7 @@ func (m *Maintenance) CleanWorktrees(ctx context.Context) error {
 	return nil
 }
 
-// Start applies the trash retention and compacts every hour.
+// Start applies the trash retention, compacts and tidies the artifacts every hour.
 func (m *Maintenance) Start(ctx context.Context) {
 	go func() {
 		t := time.NewTicker(time.Hour)
@@ -241,6 +252,11 @@ func (m *Maintenance) Start(ctx context.Context) {
 			}
 			if err := m.Log.Compact(ctx); err != nil && ctx.Err() == nil {
 				log.Printf("app: compact: %v", err)
+			}
+			if m.Artifacts != nil {
+				if err := m.Artifacts.Tidy(ctx); err != nil && ctx.Err() == nil {
+					log.Printf("app: tidy artifacts: %v", err)
+				}
 			}
 		}
 	}()

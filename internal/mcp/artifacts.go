@@ -221,10 +221,10 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 	add(srv, "artifact_rename", "Rename an artifact without changing its body. Use it to give a descriptive title to an untitled artifact ('Sin título' or 'Documento sin título'), or when the user explicitly asks to rename one.", func(ctx context.Context, in artifactRenameInput) (any, error) {
 		return s.Artifacts.Rename(ctx, in.ID, in.Title)
 	})
-	add(srv, "artifact_history", "List the version history of an artifact (revision, title, author, timestamp, added/removed line counts) without bodies.", func(ctx context.Context, in artifactIDInput) (any, error) {
+	add(srv, "artifact_history", "List the recent version history of an artifact (revision, title, author, timestamp, added/removed line counts) without bodies. Consecutive saves of one writer are coalesced into one version and old versions are pruned, so revision numbers have gaps; the current revision is always listed.", func(ctx context.Context, in artifactIDInput) (any, error) {
 		return s.Artifacts.ListVersions(ctx, in.ID)
 	})
-	add(srv, "artifact_diff", "Get a compact unified diff between two revisions of an artifact. Defaults to the latest revision against the previous one.", func(ctx context.Context, in artifactDiffInput) (any, error) {
+	add(srv, "artifact_diff", "Get a compact unified diff between two revisions of an artifact. Defaults to the latest revision against the previous kept one. A from revision that was coalesced starts at the nearest older kept version; the result's from tells which.", func(ctx context.Context, in artifactDiffInput) (any, error) {
 		fromRev, toRev := int64(-1), int64(0)
 		if in.From != nil {
 			fromRev = *in.From
