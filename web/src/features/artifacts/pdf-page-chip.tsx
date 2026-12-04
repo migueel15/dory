@@ -1,5 +1,5 @@
 import { ChatCircle, CircleNotch, FilePdf, Sparkle, WarningCircle, X } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useArtifact } from "../../api/queries/artifacts";
 import { iconButton } from "../../components/ui";
 import { events, openBoards, useEmitter, type PdfUploadStatus } from "../../lib/store";
@@ -168,6 +168,9 @@ export function useActiveBoard(threadId: string): { artifact: string; picking: b
   useEmitter(events.whiteboardState, (st) => {
     if (st.thread === threadId) setBoard(st.open ? { artifact: st.artifact, picking: st.picking } : null);
   });
+  // A board that mounts with the box (going full screen from the panel) says
+  // so before the box listens: read it again once listening.
+  useEffect(() => setBoard(openBoards.get(threadId) ?? null), [threadId]);
   return board;
 }
 
