@@ -240,7 +240,7 @@ export function ArtifactView() {
               message: (text) => {
                 const untitled = /^((documento|pizarra) )?sin título$/i.test(a.title.trim());
                 const titleHint = untitled ? " Como todavía tiene el título por defecto, ponle un título descriptivo acorde al contenido al empezar a redactarlo o editarlo." : "";
-                return autoMessage("artifact", { id: a.id, kind: a.kind, title: a.title }, `Este hilo tiene vinculado el artefacto de Dory ${a.id} (${a.kind}): «${a.title}». ${a.kind === "whiteboard" ? "Es una pizarra: léela con artifact_read, dibuja con artifact_whiteboard_apply y señala con artifact_whiteboard_view." : "Léelo con artifact_read y cámbialo con artifact_edit cuando haga falta."}${titleHint}`, text);
+                return autoMessage("artifact", { id: a.id, kind: a.kind, title: a.title }, `Este hilo tiene vinculado el artefacto de Dory ${a.id} (${a.kind}): «${a.title}». ${a.kind === "whiteboard" ? "Es una pizarra: léela con artifact_read (si tiene trazos a mano, abre la imagen que indica o usa artifact_whiteboard_image), dibuja con artifact_whiteboard_apply y señala con artifact_whiteboard_view." : "Léelo con artifact_read y cámbialo con artifact_edit cuando haga falta."}${titleHint}`, text);
               },
               link: (thread) => linkWhenKnown(thread, a.id),
             }} onCreated={goTo} />

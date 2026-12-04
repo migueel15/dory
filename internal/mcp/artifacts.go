@@ -89,7 +89,7 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return s.Artifacts.List(ctx, f)
 	})
-	add(srv, "artifact_read", "Read an artifact and its revision. For long documents use mode outline, then section, to save tokens. For pdf artifacts pass pages (e.g. '12' or '12-14') to read specific pages.", func(ctx context.Context, in artifactReadInput) (any, error) {
+	add(srv, "artifact_read", "Read an artifact and its revision. For whiteboards it lists the elements; when it reports freehand strokes, open its image.path to see them. For long documents use mode outline, then section, to save tokens. For pdf artifacts pass pages (e.g. '12' or '12-14') to read specific pages.", func(ctx context.Context, in artifactReadInput) (any, error) {
 		a, err := s.Artifacts.Get(ctx, in.ID)
 		if err != nil {
 			return nil, err
@@ -108,9 +108,26 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 			if err != nil {
 				return nil, err
 			}
-			out["elements"] = board.Summary()
+			elements := board.Summary()
+			out["elements"] = elements
 			if bg, ok := board.AppState["viewBackgroundColor"]; ok {
 				out["background"] = bg
+			}
+			freehand := 0
+			for _, e := range elements {
+				if e.Type == "freedraw" {
+					freehand++
+				}
+			}
+			if freehand > 0 {
+				// Handwriting is only points: the agent has to look at the board.
+				out["freehand_strokes"] = freehand
+				if path, rev, _, err := s.Artifacts.WhiteboardPreview(ctx, a.ID); err == nil {
+					out["image"] = map[string]any{"path": path, "revision": rev, "current": rev == a.Revision}
+					out["note"] = "The board has freehand strokes (handwriting or drawings) that the element list cannot describe. Open image.path with your image/file reading tool (e.g. Read) to see them."
+				} else {
+					out["note"] = "The board has freehand strokes (handwriting or drawings) that the element list cannot describe, and no PNG of it exists yet: ask the user to open the board in Dory once, then call artifact_whiteboard_image."
+				}
 			}
 			return out, nil
 		}
@@ -194,7 +211,7 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return map[string]any{"id": a.ID, "element_ids": in.ElementIDs}, nil
 	})
-	add(srv, "artifact_whiteboard_image", "Get the local path of a PNG of a whiteboard, to look at freehand strokes the element summary cannot describe. It is made by the user's editor; check that its revision matches the board.", func(ctx context.Context, in artifactIDInput) (any, error) {
+	add(srv, "artifact_whiteboard_image", "Look at a whiteboard as an image: returns the local path of a PNG of the whole board, which you open with your image/file reading tool (e.g. Read). Use it to read handwriting and see freehand drawings, which artifact_read only lists as freedraw strokes. No browser tab is needed. The PNG is made by the user's editor; current tells whether it shows the latest revision.", func(ctx context.Context, in artifactIDInput) (any, error) {
 		path, rev, a, err := s.Artifacts.WhiteboardPreview(ctx, in.ID)
 		if err != nil {
 			return nil, err
