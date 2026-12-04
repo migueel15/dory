@@ -3,11 +3,9 @@ import "@excalidraw/excalidraw/index.css";
 import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { RemoteExcalidrawElement } from "@excalidraw/excalidraw/data/reconcile";
 import type { AppState,ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { PenNib } from "@phosphor-icons/react";
-import { useEffect,useMemo,useRef,useState } from "react";
+import { useEffect,useMemo,useRef } from "react";
 import { api,type Artifact } from "../../api/client";
 import { ApiError } from "../../api/http";
-import { storage,storageKeys } from "../../lib/storage";
 import { events,pendingWhiteboardView,useEmitter } from "../../lib/store";
 import type { SyncState } from "../../components/doc-editor";
 import { parseBoard,serializeBoard } from "./whiteboard-board";
@@ -39,29 +37,23 @@ const restore = (body: string) => {
 // fingerprint changes with every element edit and with the background.
 const fingerprint = (els: readonly OrderedExcalidrawElement[], bg: string) => `${getSceneVersion(els)}:${bg}`;
 
-// FLAT_PRESSURE is what a stroke gets without pen pressure: not 0.5, which
-// Excalidraw takes for a mouse and thins by speed, so the width stays even.
+// FLAT_PRESSURE is the pressure of every stroke: not 0.5, which Excalidraw
+// takes for a mouse and thins by speed, so the width stays even.
 const FLAT_PRESSURE = 0.51;
 
-// usePenPressure is the per-browser choice of drawing with the pen's pressure.
-// Off, every pointer event of the page reports the same pressure while a board
-// is open: Excalidraw reads it from the events and has no option of its own.
-function usePenPressure() {
-  const [on, setOn] = useState(() => storage.get(storageKeys.whiteboardPressure) !== "off");
+// useFlatPressure makes every stroke even: while a board is open, the pointer
+// events of the page report the same pressure. Excalidraw reads it from the
+// events and has no option of its own.
+function useFlatPressure() {
   useEffect(() => {
-    if (on) return;
-    const flatten = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") Object.defineProperty(e, "pressure", { value: FLAT_PRESSURE });
-    };
+    const flatten = (e: PointerEvent) => Object.defineProperty(e, "pressure", { value: FLAT_PRESSURE });
     window.addEventListener("pointerdown", flatten, true);
     window.addEventListener("pointermove", flatten, true);
     return () => {
       window.removeEventListener("pointerdown", flatten, true);
       window.removeEventListener("pointermove", flatten, true);
     };
-  }, [on]);
-  const toggle = () => setOn((v) => { storage.set(storageKeys.whiteboardPressure, v ? "off" : "on"); return !v; });
-  return [on, toggle] as const;
+  }, []);
 }
 
 // WhiteboardCanvas is the Excalidraw editor of one board. It saves on a pause
@@ -70,7 +62,7 @@ function usePenPressure() {
 // side loses its changes.
 export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, onError, onApi }: CanvasProps) {
   const ex = useRef<ExcalidrawImperativeAPI | null>(null);
-  const [pressure, togglePressure] = usePenPressure();
+  useFlatPressure();
   const base = useRef(a.revision);
   const initial = useMemo(() => restore(a.body), []); // eslint-disable-line react-hooks/exhaustive-deps
   const saved = useRef(fingerprint(initial.elements, String(initial.appState.viewBackgroundColor ?? "")));
@@ -193,14 +185,6 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
         viewModeEnabled={readOnly}
         langCode="es-ES"
         onChange={onChange}
-        renderTopRightUI={() => (
-          <button type="button" onClick={togglePressure} aria-pressed={pressure}
-            title={pressure ? "Presión del lápiz activada: el trazo varía con la presión" : "Presión del lápiz desactivada: trazo de grosor uniforme"}
-            aria-label="Presión del lápiz"
-            className={`grid size-9 place-items-center rounded-lg ${pressure ? "bg-[var(--color-primary-light)] text-[var(--color-primary)]" : "text-[var(--icon-fill-color)] hover:bg-[var(--button-hover-bg)]"}`}>
-            <PenNib className="size-4" weight={pressure ? "fill" : "regular"} />
-          </button>
-        )}
         UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, toggleTheme: null }, tools: { image: false } }}
       />
     </div>
