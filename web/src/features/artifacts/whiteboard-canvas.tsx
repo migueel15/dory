@@ -37,9 +37,11 @@ const restore = (body: string) => {
 // fingerprint changes with every element edit and with the background.
 const fingerprint = (els: readonly OrderedExcalidrawElement[], bg: string) => `${getSceneVersion(els)}:${bg}`;
 
-// FLAT_PRESSURE is the pressure of every stroke: not 0.5, which Excalidraw
-// takes for a mouse and thins by speed, so the width stays even.
-const FLAT_PRESSURE = 0.51;
+// FLAT_PRESSURE is the pressure of every stroke. Excalidraw draws a freehand
+// stroke at about 1.4 times its size with a pressure of 0.5; at 0.05 it is half
+// of that, so the pencil stays fine at every stroke width. 0.5 itself would be
+// taken for a mouse and thinned by speed.
+const FLAT_PRESSURE = 0.05;
 
 // useFlatPressure makes every stroke even: while a board is open, the pointer
 // events of the page report the same pressure. Excalidraw reads it from the
