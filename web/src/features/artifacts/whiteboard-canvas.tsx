@@ -304,7 +304,6 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
         UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, toggleTheme: null, changeViewBackgroundColor: false }, tools: { image: false } }}
       >
         <MainMenu>
-          <MainMenu.Item onSelect={() => toggle("zenModeEnabled")} shortcut="Alt+Z">{ui.zen ? "Salir del modo zen" : "Modo zen"}</MainMenu.Item>
           <MainMenu.Item onSelect={() => toggle("gridModeEnabled")} shortcut="Ctrl+'">{ui.grid ? "Ocultar cuadrícula" : "Mostrar cuadrícula"}</MainMenu.Item>
           <MainMenu.Separator />
           <MainMenu.DefaultItems.SearchMenu />

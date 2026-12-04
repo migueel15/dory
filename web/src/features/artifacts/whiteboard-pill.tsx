@@ -28,6 +28,8 @@ export function WhiteboardPill({ a, threadId, tools, selection }: { a: Artifact;
     if (!picking || !tools) return;
     return tools.pick((anchor) => setCommenting(anchor));
   }, [picking, tools]);
+  // Clicking away from the selection closes the box; picking goes on.
+  useEffect(() => { if (!hasSelection) setCommenting(null); }, [hasSelection]);
   const stop = () => { setPicking(false); setCommenting(null); };
 
   const sendMessage = async (text: string) => {
@@ -72,8 +74,8 @@ export function WhiteboardPill({ a, threadId, tools, selection }: { a: Artifact;
   const idle = "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text";
   const on = "bg-slate-200/90 text-slate-900 dark:bg-raised dark:text-text";
   return (
-    // It sits above Excalidraw's own bottom bar, which stays at the bottom.
-    <div className="pointer-events-none absolute inset-x-0 bottom-[4.25rem] z-30 flex flex-col items-center gap-2 px-3">
+    // Bottom right, level with Excalidraw's bottom buttons (packed to the left).
+    <div className="pointer-events-none absolute bottom-2.5 right-3 z-30 flex flex-col items-end gap-2 pl-3">
       {msgOpen && (
         <PdfQuickMessageBox busy={busy} onSend={sendMessage} onClose={() => setMsgOpen(false)}
           placeholder={hasSelection ? `Mensaje sobre ${selection.length === 1 ? "el elemento" : `${selection.length} elementos`}…` : "Mensaje sobre la pizarra…"} />
