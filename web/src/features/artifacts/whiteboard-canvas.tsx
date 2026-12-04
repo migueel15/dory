@@ -1,4 +1,4 @@
-import { CaptureUpdateAction,Excalidraw,MainMenu,exportToBlob,getSceneVersion,newElementWith,reconcileElements,restoreElements } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction,Excalidraw,MainMenu,exportToBlob,getCommonBounds,getSceneVersion,newElementWith,reconcileElements,restoreElements } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { RemoteExcalidrawElement } from "@excalidraw/excalidraw/data/reconcile";
@@ -18,6 +18,18 @@ export type CanvasProps = {
   onSaved: (a: Artifact) => void;
   onError: (e: unknown) => void;
   onApi?: (api: ExcalidrawImperativeAPI | null) => void;
+  // onSelection tells the ids of the selected elements when they change.
+  onSelection?: (ids: string[]) => void;
+  // onTools hands over the captures the surrounding view sends to the chat.
+  onTools?: (tools: WhiteboardTools) => void;
+};
+
+// WhiteboardTools captures the board as images for a message: a PNG of the
+// selection (or the whole board), or a zone (crop, context and where the crop
+// sits in the context) for a comment on the selection.
+export type WhiteboardTools = {
+  snapshot: () => Promise<{ png: Blob; ids: string[] } | null>;
+  zone: () => Promise<{ crop: Blob; context: Blob; rect: { x: number; y: number; w: number; h: number }; ids: string[] } | null>;
 };
 
 // A save waits for a pause: each one travels whole to every node.
@@ -77,7 +89,7 @@ const flatten = (els: readonly OrderedExcalidrawElement[]) =>
 // against the revision it last merged; a newer revision (from the agent or
 // another node) is merged per element, the higher version winning, so neither
 // side loses its changes.
-export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, onError, onApi }: CanvasProps) {
+export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, onError, onApi, onSelection, onTools }: CanvasProps) {
   const ex = useRef<ExcalidrawImperativeAPI | null>(null);
   useFlatPressure();
   const base = useRef(a.revision);
@@ -187,6 +199,40 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
     if (current()?.print !== saved.current) void save();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const selection = useRef("");
+  const selected = () => {
+    const e = ex.current;
+    if (!e) return { all: [], picked: [] };
+    const all = e.getSceneElements();
+    const ids = e.getAppState().selectedElementIds;
+    // A selected shape takes its label along.
+    const picked = all.filter((el) => ids[el.id] || (el.type === "text" && el.containerId && ids[el.containerId]));
+    return { all, picked };
+  };
+  const exportPng = (elements: readonly OrderedExcalidrawElement[], type = "image/png") => {
+    const e = ex.current!;
+    return exportToBlob({ elements, files: e.getFiles(), mimeType: type, quality: 0.9, exportPadding: 24,
+      appState: { exportBackground: true, viewBackgroundColor: bgForExport(e.getAppState().viewBackgroundColor), exportWithDarkMode: false } });
+  };
+  const tools: WhiteboardTools = {
+    snapshot: async () => {
+      const { all, picked } = selected();
+      const els = picked.length ? picked : all;
+      if (!els.length) return null;
+      return { png: await exportPng(els), ids: picked.filter((el) => !(el.type === "text" && el.containerId)).map((el) => el.id) };
+    },
+    zone: async () => {
+      const { all, picked } = selected();
+      if (!picked.length) return null;
+      const [ax1, ay1, ax2, ay2] = getCommonBounds(all);
+      const [sx1, sy1, sx2, sy2] = getCommonBounds(picked);
+      const w = Math.max(ax2 - ax1, 1), h = Math.max(ay2 - ay1, 1);
+      const rect = { x: (sx1 - ax1) / w, y: (sy1 - ay1) / h, w: (sx2 - sx1) / w, h: (sy2 - sy1) / h };
+      const [crop, context] = await Promise.all([exportPng(picked, "image/jpeg"), exportPng(all, "image/jpeg")]);
+      return { crop, context, rect, ids: picked.filter((el) => !(el.type === "text" && el.containerId)).map((el) => el.id) };
+    },
+  };
+
   // ui mirrors the view toggles the menu shows; Excalidraw keeps the state.
   const [ui, setUi] = useState({ zen: false, grid: !!initial.appState.gridModeEnabled });
   const toggle = (key: "zenModeEnabled" | "gridModeEnabled") => {
@@ -198,6 +244,8 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
   };
 
   const onChange = (els: readonly OrderedExcalidrawElement[], state: AppState) => {
+    const sel = Object.keys(state.selectedElementIds).filter((k) => state.selectedElementIds[k]).sort().join(",");
+    if (sel !== selection.current) { selection.current = sel; onSelection?.(sel ? sel.split(",") : []); }
     if (state.zenModeEnabled !== ui.zen || state.gridModeEnabled !== ui.grid) setUi({ zen: state.zenModeEnabled, grid: state.gridModeEnabled });
     // Deleting keeps tombstones, so an empty list is the editor being reset
     // or torn down, never the user's drawing: it must not replace it.
@@ -219,6 +267,7 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
         excalidrawAPI={(e) => {
           ex.current = e;
           onApi?.(e);
+          onTools?.(tools);
           const pending = pendingWhiteboardView.get(a.id);
           if (pending) window.setTimeout(() => view(pending), 100);
           else preview();

@@ -8,6 +8,8 @@ import { syncLabel,type SyncState } from "../../components/doc-editor";
 import { Button,ErrorText } from "../../components/ui";
 import { hasWindowClose } from "../../lib/window-close";
 import { useTheme } from "../../theme";
+import type { WhiteboardTools } from "./whiteboard-canvas";
+import { WhiteboardPill } from "./whiteboard-pill";
 
 // useFloatingInset gives the height of the box floating over a full screen
 // board ([data-floating-box]), so its bottom controls stay above it.
@@ -36,7 +38,7 @@ function useFloatingInset(on: boolean) {
 // Excalidraw is heavy: it loads only when a board opens.
 const WhiteboardCanvas = lazy(() => import("./whiteboard-canvas"));
 
-type Props = { id: string; lead?: ReactNode; actions?: ReactNode; bottom?: string; top?: boolean };
+type Props = { id: string; lead?: ReactNode; actions?: ReactNode; bottom?: string; top?: boolean; threadId?: string };
 
 // ArtifactWhiteboard shows one whiteboard artifact: its header and the editor.
 // lead and actions are what the surrounding view adds to the header; top says
@@ -48,11 +50,18 @@ export function ArtifactWhiteboard(props: Props) {
   return artifact.data ? <Loaded key={props.id} a={artifact.data} {...props} /> : null;
 }
 
-function Loaded({ a, lead, actions, bottom = "", top }: Props & { a: Artifact }) {
+// PILL_INSET keeps Excalidraw's bottom controls above the side panel's pill.
+const PILL_INSET = 52;
+
+function Loaded({ a, lead, actions, bottom = "", top, threadId }: Props & { a: Artifact }) {
   const qc = useQueryClient();
   const projects = useProjects();
   const [dark] = useTheme();
-  const inset = useFloatingInset(!!top);
+  const floating = useFloatingInset(!!top);
+  const pill = !top && !!threadId && !a.archived_at;
+  const inset = pill ? PILL_INSET : floating;
+  const [tools, setTools] = useState<WhiteboardTools | null>(null);
+  const [selection, setSelection] = useState<string[]>([]);
   const [state, setState] = useState<SyncState>("saved");
   const [error, setError] = useState<unknown>(null);
   const archived = !!a.archived_at;
@@ -84,12 +93,13 @@ function Loaded({ a, lead, actions, bottom = "", top }: Props & { a: Artifact })
         </p>
       )}
       <ErrorText error={error ?? rename.error ?? restore.error} />
-      <div className={`flex min-h-0 flex-1 flex-col ${bottom}`}><div className={`relative min-h-0 flex-1 ${top ? "wb-inset" : ""}`}
-        style={top ? { ["--wb-inset" as string]: `${Math.ceil(inset)}px` } : undefined} data-artifact-id={a.id} data-artifact-title={a.title}>
+      <div className={`flex min-h-0 flex-1 flex-col ${bottom}`}><div className={`relative min-h-0 flex-1 ${top || pill ? "wb-inset" : ""}`}
+        style={top || pill ? { ["--wb-inset" as string]: `${Math.ceil(inset)}px` } : undefined} data-artifact-id={a.id} data-artifact-title={a.title}>
         <Suspense fallback={<p className="p-4 text-sm text-slate-500 dark:text-muted">Cargando pizarra…</p>}>
           <WhiteboardCanvas a={a} dark={dark} readOnly={archived} onState={setState} onError={setError}
-            onSaved={(next) => { setError(null); keep(next); }} />
+            onSaved={(next) => { setError(null); keep(next); }} onTools={setTools} onSelection={setSelection} />
         </Suspense>
+        {pill && threadId && <WhiteboardPill a={a} threadId={threadId} tools={tools} selection={selection} />}
       </div></div>
     </div>
   );

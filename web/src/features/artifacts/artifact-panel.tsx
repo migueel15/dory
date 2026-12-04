@@ -75,7 +75,7 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
         />
       );
     }
-    if (knownKind === "whiteboard") return <ArtifactWhiteboard id={selected} lead={lead} actions={actions} />;
+    if (knownKind === "whiteboard") return <ArtifactWhiteboard id={selected} threadId={threadId} lead={lead} actions={actions} />;
     return <ArtifactDoc id={selected} lead={lead} actions={actions} />;
   }
   return (
