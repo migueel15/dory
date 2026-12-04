@@ -60,11 +60,11 @@ func TestSpawnRunsChildAndWakesParent(t *testing.T) {
 	}
 }
 
-func TestSpawnLimitsActiveChildren(t *testing.T) {
+func TestSpawnHasNoActiveChildrenLimit(t *testing.T) {
 	ctx := context.Background()
 	m, store := manager(t, 0)
 	parent, _ := registerTestThread(ctx, m, data.Thread{Provider: "replay", Model: "grabacion"})
-	for range MaxActiveChildren {
+	for range 8 {
 		child, err := registerTestThread(ctx, m, data.Thread{Provider: "replay", ParentID: &parent.ID})
 		if err != nil {
 			t.Fatal(err)
@@ -73,8 +73,8 @@ func TestSpawnLimitsActiveChildren(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := m.CanSpawn(ctx, parent); !errors.Is(err, data.ErrInvalid) {
-		t.Fatalf("limit not enforced: %v", err)
+	if err := m.CanSpawn(ctx, parent); err != nil {
+		t.Fatalf("spawn refused with 8 working children: %v", err)
 	}
 }
 

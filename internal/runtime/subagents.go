@@ -8,9 +8,6 @@ import (
 	"github.com/migueel15/dory/internal/data"
 )
 
-// MaxActiveChildren caps the subagents of one thread working at once.
-const MaxActiveChildren = 5
-
 // resultChars caps the result a subagent hands to its parent.
 const resultChars = 4000
 
@@ -19,17 +16,10 @@ const resultChars = 4000
 var harnessMarkers = regexp.MustCompile("\uE200[^\uE201]*\uE201")
 
 // CanSpawn says whether parent may launch one more subagent: a subagent
-// cannot launch its own, and at most MaxActiveChildren work at once.
-func (m *Manager) CanSpawn(ctx context.Context, parent data.Thread) error {
+// cannot launch its own. A thread may have any number working at once.
+func (m *Manager) CanSpawn(_ context.Context, parent data.Thread) error {
 	if parent.ParentID != nil {
 		return data.ErrInvalid.Msgf("a subagent cannot launch subagents")
-	}
-	working, err := m.store.Threads().List(ctx, data.Filter{Fields: map[string]any{"parent_id": parent.ID, "status": "working"}, Limit: MaxActiveChildren + 1})
-	if err != nil {
-		return err
-	}
-	if len(working) >= MaxActiveChildren {
-		return data.ErrInvalid.Msgf("%d subagents are already working; wait for one or stop it", MaxActiveChildren)
 	}
 	return nil
 }
