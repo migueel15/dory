@@ -111,11 +111,16 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
   };
   useEmitter(events.whiteboardView, (ev) => { if (ev.artifact === a.id) view(ev.ids); });
 
+  // latest is the scene as of the last onChange. Saves read it rather than the
+  // editor: when the board closes, Excalidraw empties its scene before the last
+  // save runs, and that empty scene would overwrite the drawing.
+  const latest = useRef<{ els: readonly OrderedExcalidrawElement[]; state: { viewBackgroundColor: string; gridModeEnabled?: boolean } }>({
+    els: initial.elements,
+    state: { viewBackgroundColor: String(initial.appState.viewBackgroundColor ?? DEFAULT_BG), gridModeEnabled: !!initial.appState.gridModeEnabled },
+  });
+
   const current = () => {
-    const e = ex.current;
-    if (!e) return null;
-    const els = e.getSceneElementsIncludingDeleted();
-    const state = e.getAppState();
+    const { els, state } = latest.current;
     return { els, state, print: fingerprint(els, state.viewBackgroundColor) };
   };
 
@@ -126,6 +131,7 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
     const merged = reconcileElements(e.getSceneElementsIncludingDeleted(), board.elements as unknown as RemoteExcalidrawElement[], e.getAppState());
     const bg = typeof board.appState.viewBackgroundColor === "string" ? board.appState.viewBackgroundColor : e.getAppState().viewBackgroundColor;
     e.updateScene({ elements: merged, appState: { viewBackgroundColor: bg }, captureUpdate: CaptureUpdateAction.NEVER });
+    latest.current = { els: merged, state: { ...latest.current.state, viewBackgroundColor: bg } };
     base.current = remote.revision;
     saved.current = fingerprint(board.elements, bg);
     preview();
@@ -176,6 +182,10 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onChange = (els: readonly OrderedExcalidrawElement[], state: AppState) => {
+    // Deleting keeps tombstones, so an empty list is the editor being reset
+    // or torn down, never the user's drawing: it must not replace it.
+    if (!els.length && latest.current.els.length) return;
+    latest.current = { els, state: { viewBackgroundColor: state.viewBackgroundColor, gridModeEnabled: state.gridModeEnabled } };
     // A stroke is evened out once it ends; this change triggers onChange again.
     if (!readOnly && !state.newElement && withPressure(els)) {
       ex.current?.updateScene({ elements: flatten(els), captureUpdate: CaptureUpdateAction.NEVER });
