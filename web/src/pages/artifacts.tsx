@@ -1,4 +1,4 @@
-import { ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,MagnifyingGlass,Plus,Trash } from "@phosphor-icons/react";
+import { ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,MagnifyingGlass,Plus,Scribble,Trash } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
 import { useEffect,useRef,useState,type ComponentType } from "react";
@@ -9,6 +9,7 @@ import { qk } from "../api/queries/keys";
 import { Badge,Button,ErrorText,Input,Modal,Notice,PageHeader,Select,iconButton } from "../components/ui";
 import { ArtifactDoc } from "../features/artifacts/artifact-doc";
 import { ArtifactPdf } from "../features/artifacts/artifact-pdf";
+import { ArtifactWhiteboard } from "../features/artifacts/artifact-whiteboard";
 import { FloatingBox,FloatingComposer } from "../features/artifacts/floating-composer";
 import { showPanelTab } from "../features/thread/side-panel";
 import { autoMessage } from "../lib/auto-message";
@@ -27,6 +28,12 @@ const KINDS: ArtifactKind[] = [
     label: "Documento",
     description: "Notas, especificaciones o borradores en Markdown editables con tus agentes.",
     icon: FileText,
+  },
+  {
+    value: "whiteboard",
+    label: "Pizarra",
+    description: "Diagramas y bocetos con Excalidraw que tus agentes pueden leer y dibujar.",
+    icon: Scribble,
   },
 ];
 
@@ -218,6 +225,8 @@ export function ArtifactView() {
     <div className="fixed inset-0 z-[35] flex flex-col bg-slate-50 sm:left-14 dark:bg-canvas">
       {a?.kind === "pdf" ? (
         <ArtifactPdf id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
+      ) : a?.kind === "whiteboard" ? (
+        <ArtifactWhiteboard id={id} top lead={lead} actions={actions} />
       ) : (
         <ArtifactDoc id={id} top bottom="pb-64" lead={lead} actions={actions} />
       )}

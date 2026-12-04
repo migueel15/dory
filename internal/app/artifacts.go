@@ -27,8 +27,9 @@ type artifactKind struct {
 
 // artifactKinds is the registry of types; adding one does not touch the core.
 var artifactKinds = map[string]artifactKind{
-	"document": {normalize: func(body string) (string, error) { return strings.TrimSpace(body), nil }},
-	"pdf":      {normalize: func(body string) (string, error) { return strings.TrimSpace(body), nil }},
+	"document":   {normalize: func(body string) (string, error) { return strings.TrimSpace(body), nil }},
+	"pdf":        {normalize: func(body string) (string, error) { return strings.TrimSpace(body), nil }},
+	"whiteboard": {normalize: normalizeWhiteboard},
 }
 
 // Artifacts manages Dory's own documents and their links to threads. Its lock
