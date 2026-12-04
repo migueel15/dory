@@ -227,6 +227,40 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
   // A newer stored revision arrives through the query (live events).
   useEffect(() => { merge(a); }, [a.revision]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Re-measure and recenter text once webfonts (e.g. Excalifont) finish
+  // loading: the initial restore() runs before the font is ready, so canvas
+  // text measurement uses a narrower fallback font and clips edges until the
+  // user edits each element.
+  useEffect(() => {
+    if (!document.fonts) return;
+    let alive = true;
+    const refreshText = () => {
+      const e = ex.current;
+      if (!alive || !e) return;
+      const cur = e.getSceneElementsIncludingDeleted();
+      if (!cur.some((el) => el.type === "text" && !el.isDeleted)) return;
+      const next = recenterBoundText(restoreElements(cur as never, null, { refreshDimensions: true, repairBindings: true }));
+      const changed = next.some((el, i) => {
+        const prev = cur[i];
+        return el.type === "text" && prev?.type === "text" && (
+          el.text !== prev.text ||
+          Math.abs(el.width - prev.width) > 1 ||
+          Math.abs(el.height - prev.height) > 1 ||
+          Math.abs(el.x - prev.x) > 1 ||
+          Math.abs(el.y - prev.y) > 1
+        );
+      });
+      if (!changed) return;
+      const wasClean = current().print === saved.current;
+      e.updateScene({ elements: next, captureUpdate: CaptureUpdateAction.NEVER });
+      latest.current = { ...latest.current, els: next };
+      if (wasClean) saved.current = fingerprint(next, latest.current.state.viewBackgroundColor);
+    };
+    void document.fonts.ready.then(refreshText);
+    document.fonts.addEventListener("loadingdone", refreshText);
+    return () => { alive = false; document.fonts.removeEventListener("loadingdone", refreshText); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Leaving with unsaved changes saves them at once.
   useEffect(() => () => {
     window.clearTimeout(previewTimer.current);
