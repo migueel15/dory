@@ -206,3 +206,8 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @keyframes sheet-fade { from { opacity: 0; } }
+
+/* A whiteboard under a floating box keeps its bottom controls above it:
+   --wb-inset is the box's height, measured live. */
+.wb-inset .excalidraw { --sab: var(--wb-inset, 0px); }
+.wb-inset .excalidraw .App-menu_bottom { bottom: calc(1rem + var(--wb-inset, 0px)); }
