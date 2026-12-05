@@ -5,8 +5,14 @@ const Dory = window.Capacitor.Plugins.Dory;
 const KEY = "dory.environments";
 const PORT = 7710;
 const CAPTURE_NODE = "dory.capture-node";
+const LAST_NODE = "dory.last-node";
+const STARTUP_NODE = "dory.startup-node";
+const AUTO_OPEN_TIMEOUT = 6_000;
 
 let saved = JSON.parse(localStorage.getItem(KEY) || "[]");
+let lastNode = localStorage.getItem(LAST_NODE) || "";
+let startupNode = localStorage.getItem(STARTUP_NODE) || "";
+let autoOpenCancel = null; // state of the automatic opening, null when idle
 const online = new Map(); // id → reachable now
 const localFound = new Map(); // id → anuncio reciente de la red local
 const meshFound = new Map(); // nodo emparejado → última lista de pares conectados
@@ -21,6 +27,7 @@ let settingsPushed = false;
 function showPage() {
   const settings = location.hash === "#settings";
   if (!settings) settingsPushed = false;
+  if (settings) cancelAutoOpen();
   $("home-view").hidden = settings;
   $("settings-view").hidden = !settings;
   $("open-settings").hidden = settings;
@@ -36,6 +43,7 @@ $("back-home").onclick = () => {
 window.addEventListener("hashchange", showPage);
 showPage();
 function openPair(environment) {
+  cancelAutoOpen();
   $("pair").reset();
   $("error").textContent = "";
   $("address-field").hidden = Boolean(environment);
@@ -74,8 +82,13 @@ function saveCaptureSettings() {
 
 function store() {
   if (!saved.some(node => node.id === captureNode)) captureNode = "";
+  if (startupNode && startupNode !== "list" && !saved.some(node => node.id === startupNode)) startupNode = "";
+  if (lastNode && !saved.some(node => node.id === lastNode)) lastNode = "";
   localStorage.setItem(KEY, JSON.stringify(saved));
   localStorage.setItem(CAPTURE_NODE, captureNode);
+  localStorage.setItem(STARTUP_NODE, startupNode);
+  if (lastNode) localStorage.setItem(LAST_NODE, lastNode);
+  else localStorage.removeItem(LAST_NODE);
   saveCaptureSettings();
 }
 
@@ -173,6 +186,11 @@ $("capture-node").onchange = (event) => {
   captureNode = event.target.value;
   store();
 };
+$("startup-node").onchange = (event) => {
+  startupNode = event.target.value;
+  store();
+};
+$("auto-open-cancel").onclick = cancelAutoOpen;
 let voiceModels = null;
 let voiceModelBusy = false;
 
@@ -260,7 +278,10 @@ function render() {
       render();
     };
     li.append(forget);
-    li.onclick = () => open(env);
+    li.onclick = () => {
+      cancelAutoOpen();
+      open(env);
+    };
     list.append(li);
   }
   $("capture-setting").hidden = saved.length < 2;
@@ -273,6 +294,19 @@ function render() {
     return option;
   }));
   captureSelect.value = captureNode;
+
+  $("startup-setting").hidden = saved.length === 0;
+  const startupSelect = $("startup-node");
+  const lastOption = el("option", null, "Último nodo usado");
+  lastOption.value = "";
+  const listOption = el("option", null, "Mostrar la lista de entornos");
+  listOption.value = "list";
+  startupSelect.replaceChildren(lastOption, ...saved.map(node => {
+    const option = el("option", null, node.name || node.address);
+    option.value = node.id;
+    return option;
+  }), listOption);
+  startupSelect.value = startupNode;
 
   const now = Date.now();
   const found = new Map();
@@ -301,17 +335,80 @@ function render() {
   );
 }
 
-async function open(env) {
+async function open(env, auto = false) {
   if (openingId) return;
   openingId = env.id;
   $("open-error").textContent = "";
   render();
   try {
-    await Dory.open({ address: env.address, pin: env.pin, token: env.token });
+    await Dory.open({ address: env.address, pin: env.pin, token: env.token, auto });
   } catch (e) {
     openingId = null;
     render();
     $("open-error").textContent = `${env.name}: ${e.message}`;
+    return;
+  }
+  lastNode = env.id;
+  localStorage.setItem(LAST_NODE, lastNode);
+}
+
+function showAutoOpenBanner(name) {
+  $("auto-open-status").textContent = `Conectando a ${name}…`;
+  $("auto-open-banner").hidden = false;
+}
+
+function cancelAutoOpen() {
+  const state = autoOpenCancel;
+  autoOpenCancel = null;
+  if (state) state.cancelled = true;
+  $("auto-open-banner").hidden = true;
+}
+
+// probeAuto asks the node directly: check() drops its result when a newer
+// check of the same node (a discovery beacon, the timer) overtakes it.
+function probeAuto(env) {
+  return Dory.get({ address: env.address, pin: env.pin, token: env.token, path: "/api/mesh" })
+    .then(() => true, () => false);
+}
+
+const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+// Opens the preferred paired node once per app start, falling back to the
+// first candidate that answers before the deadline.
+async function autoOpen() {
+  if (location.hash || saved.length === 0 || startupNode === "list") return;
+  let allowed = false;
+  try {
+    allowed = (await Dory.takeAutoOpen()).open === true;
+  } catch {
+    allowed = false;
+  }
+  if (!allowed || location.hash || saved.length === 0 || startupNode === "list") return;
+
+  const state = { cancelled: false };
+  autoOpenCancel = state;
+  const preferred = startupNode || lastNode;
+  const preferredEnv = preferred && saved.find(node => node.id === preferred);
+  const order = preferredEnv ? [preferredEnv, ...saved.filter(node => node !== preferredEnv)] : [...saved];
+  const probes = new Map(order.map(env => [env.id, probeAuto(env)]));
+  const deadline = Date.now() + AUTO_OPEN_TIMEOUT;
+  try {
+    for (const env of order) {
+      if (state.cancelled) return;
+      showAutoOpenBanner(env.name || env.address);
+      const left = deadline - Date.now();
+      const reachable = left > 0 && await Promise.race([probes.get(env.id), wait(left).then(() => false)]);
+      if (state.cancelled) return;
+      if (!reachable) continue;
+      autoOpenCancel = null;
+      $("auto-open-banner").hidden = true;
+      open(env, true);
+      return;
+    }
+    $("open-error").textContent = "Ningún entorno respondió; elige uno de la lista.";
+  } finally {
+    if (autoOpenCancel === state) autoOpenCancel = null;
+    $("auto-open-banner").hidden = true;
   }
 }
 
@@ -459,3 +556,4 @@ Dory.startDiscovery();
 saved.forEach(check);
 setInterval(() => saved.forEach(check), 30_000);
 setInterval(render, 5_000);
+autoOpen().catch(() => {});

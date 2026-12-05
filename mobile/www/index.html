@@ -18,6 +18,10 @@
   </header>
   <main>
     <div id="home-view">
+      <div id="auto-open-banner" class="update-banner" hidden>
+        <span id="auto-open-status" role="status"></span>
+        <button id="auto-open-cancel" type="button">Cancelar</button>
+      </div>
       <div id="refresh-indicator" class="refresh-indicator" role="status" aria-label="Actualizar entornos" hidden>
         <svg id="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>
       </div>
@@ -43,6 +47,12 @@
       <p id="open-error" class="error" role="status"></p>
     </div>
     <div id="settings-view" hidden>
+    <section id="startup-setting" aria-labelledby="startup-heading" hidden>
+      <h2 id="startup-heading">Inicio</h2>
+      <label>Abrir al iniciar
+        <select id="startup-node"></select>
+      </label>
+    </section>
     <section aria-labelledby="capture-heading">
       <h2 id="capture-heading">Dictado de ideas</h2>
       <p class="hint" id="capture-hint">Activa Dory como asistente digital para dictar ideas desde el móvil.</p>
