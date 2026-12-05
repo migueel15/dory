@@ -121,6 +121,10 @@ export function MermaidBlock({
 
         if (lastMermaidDark !== dark) {
           const p = dark ? PALETTES.dark : PALETTES.light;
+          const nodeFill = dark ? "#1f1f25" : "#ffffff";
+          const nodeBorder = dark ? "#32323c" : "#cbd5e1";
+          const surface = dark ? "#17171a" : "#f8fafc";
+          const line = dark ? "#6b6b78" : "#94a3b8";
           mermaid.initialize({
             startOnLoad: false,
             securityLevel: "strict",
@@ -128,22 +132,48 @@ export function MermaidBlock({
             fontFamily: FONT_SANS,
             themeVariables: {
               darkMode: dark,
-              background: p.background,
-              primaryColor: p.card,
+              background: surface,
+              primaryColor: nodeFill,
               primaryTextColor: p.foreground,
-              primaryBorderColor: p.border,
-              lineColor: p.muted,
-              secondaryColor: p.card,
-              tertiaryColor: p.card,
+              primaryBorderColor: nodeBorder,
+              lineColor: line,
+              secondaryColor: surface,
+              tertiaryColor: surface,
               textColor: p.foreground,
-              mainBkg: p.card,
-              nodeBorder: p.border,
-              clusterBkg: p.card,
-              clusterBorder: p.border,
+              mainBkg: nodeFill,
+              nodeBorder,
+              clusterBkg: surface,
+              clusterBorder: nodeBorder,
               titleColor: p.foreground,
-              edgeLabelBackground: p.background,
+              edgeLabelBackground: surface,
               fontFamily: FONT_SANS,
+              fontSize: "13px",
             },
+            themeCSS: `
+              .node rect, .node circle, .node ellipse, .node polygon, .node path,
+              .statediagram-state rect.basic, .statediagram-cluster rect,
+              .state-start, .state-end, circle.state-start, circle.state-end,
+              .actor, .note {
+                filter: none !important;
+              }
+              .statediagram-state rect.basic, .node rect {
+                rx: 8px;
+                ry: 8px;
+                stroke-width: 1.25px !important;
+              }
+              .edgeLabel, .edgeLabel p, .edgeLabel span {
+                background-color: ${surface} !important;
+                color: ${p.muted} !important;
+                font-size: 12px !important;
+              }
+              .edgeLabel rect {
+                fill: ${surface} !important;
+                opacity: 1 !important;
+              }
+              .transition, .flowchart-link {
+                stroke-width: 1.25px !important;
+              }
+            `,
           });
           lastMermaidDark = dark;
         }
