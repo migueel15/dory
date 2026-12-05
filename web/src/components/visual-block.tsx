@@ -187,6 +187,18 @@ export function MermaidBlock({
               // ER diagram
               attributeBackgroundColorOdd: nodeFill,
               attributeBackgroundColorEven: nodeFillAlt,
+              // Pie chart
+              pie1: c[0],
+              pie2: c[1],
+              pie3: c[2],
+              pie4: c[3],
+              pie5: c[4],
+              pie6: c[5],
+              pieTitleTextColor: p.foreground,
+              pieSectionTextColor: "#ffffff",
+              pieLegendTextColor: p.muted,
+              pieStrokeColor: surface,
+              pieOuterStrokeColor: nodeBorder,
             },
             themeCSS: `
               * {
