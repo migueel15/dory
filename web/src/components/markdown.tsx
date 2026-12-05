@@ -1,25 +1,35 @@
-import { isValidElement, useEffect, useMemo, useState } from "react";
+import { createContext, isValidElement, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Check, Copy } from "@phosphor-icons/react";
 import Markdown, { defaultUrlTransform, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { highlight, languageByName, loadLanguage } from "../highlight";
+import { visualKind } from "../lib/visual-blocks";
 import { RefCode, RefImg, RefLink } from "./refs";
 import { copyText, prose } from "./ui";
+import { MermaidBlock, VegaBlock } from "./visual-block";
 
 export { defaultUrlTransform };
+
+// MdStreaming tells visual code blocks inside Md whether the message is still
+// streaming, so incomplete mermaid/vega-lite blocks show a placeholder instead
+// of flashing an error.
+export const MdStreaming = createContext(false);
 
 // Md renders GitHub-flavored markdown. With onToggle, task checkboxes can be
 // clicked and report the source line of their item.
 // keepLocal lets file:// image paths through (react-markdown drops unknown schemes).
 const keepLocal = (url: string) => (url.startsWith("file://") ? url : defaultUrlTransform(url));
 
-// CodeBlock renders fenced code with syntax colors and a copy button.
+// CodeBlock renders fenced code with syntax colors and a copy button, or
+// delegates mermaid and vega-lite blocks to their inline visual renderers.
 function CodeBlock({ children }: { children?: ReactNode }) {
   const el = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children : undefined;
   const raw = el?.props.children;
   const code = (typeof raw === "string" ? raw : Array.isArray(raw) ? raw.join("") : "").replace(/\n$/, "");
   const lang = /language-([^\s]+)/.exec(el?.props.className ?? "")?.[1];
+  const visual = visualKind(lang);
+  const streaming = useContext(MdStreaming);
   const resolved = lang ? languageByName(lang) : undefined;
   const [ready, setReady] = useState<string>();
   const [copied, setCopied] = useState(false);
@@ -30,7 +40,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   const copy = async () => {
     if (await copyText(code)) { setCopied(true); setTimeout(() => setCopied(false), 1500); }
   };
-  return (
+  const codeEl = (
     <div className="group relative">
       <pre>{html !== undefined ? <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} /> : <code>{code}</code>}</pre>
       <button type="button" onClick={copy} aria-label={copied ? "Copiado" : "Copiar"} title={copied ? "Copiado" : "Copiar"} className="absolute right-2 top-2 grid size-7 place-items-center rounded-md border border-slate-200 bg-white/80 text-slate-500 opacity-100 hover:text-slate-900 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 dark:border-border dark:bg-surface/80 dark:text-muted dark:hover:text-white">
@@ -38,6 +48,9 @@ function CodeBlock({ children }: { children?: ReactNode }) {
       </button>
     </div>
   );
+  if (visual === "mermaid") return <MermaidBlock code={code} streaming={streaming} fallback={codeEl} />;
+  if (visual === "vega-lite") return <VegaBlock code={code} streaming={streaming} fallback={codeEl} />;
+  return codeEl;
 }
 
 // Formulas load the first time a message has one: remark-math, rehype-katex
