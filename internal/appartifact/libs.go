@@ -3,7 +3,9 @@
 package appartifact
 
 import (
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"io/fs"
 	"net/http"
 	"strings"
@@ -12,14 +14,24 @@ import (
 //go:embed libs/*.js
 var libsFS embed.FS
 
-// BuiltinLibs maps bare module specifiers to their embedded file under /api/artifact-libs/.
+// BuiltinLibs maps bare module specifiers to their embedded file under /api/artifact-libs/
+// with a content-hash query string so immutable browser caches bust whenever a bundle changes.
 var BuiltinLibs = map[string]string{
-	"react":             "/api/artifact-libs/react.js",
-	"react/jsx-runtime": "/api/artifact-libs/react-jsx-runtime.js",
-	"react-dom":         "/api/artifact-libs/react-dom.js",
-	"react-dom/client":  "/api/artifact-libs/react-dom-client.js",
-	"lucide-react":      "/api/artifact-libs/lucide-react.js",
-	"recharts":          "/api/artifact-libs/recharts.js",
+	"react":             libURL("react.js"),
+	"react/jsx-runtime": libURL("react-jsx-runtime.js"),
+	"react-dom":         libURL("react-dom.js"),
+	"react-dom/client":  libURL("react-dom-client.js"),
+	"lucide-react":      libURL("lucide-react.js"),
+	"recharts":          libURL("recharts.js"),
+}
+
+func libURL(name string) string {
+	data, err := libsFS.ReadFile("libs/" + name)
+	if err != nil {
+		return "/api/artifact-libs/" + name
+	}
+	sum := sha256.Sum256(data)
+	return "/api/artifact-libs/" + name + "?v=" + hex.EncodeToString(sum[:4])
 }
 
 // LibHandler serves the prebundled ESM libraries with CORS headers so

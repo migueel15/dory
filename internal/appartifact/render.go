@@ -37,7 +37,33 @@ const bridgeScript = `<script>
   const pending = new Map();
   window.addEventListener("message", (e) => {
     const d = e.data;
-    if (!d || typeof d.doryStorageRes !== "number") return;
+    if (!d || typeof d !== "object") return;
+    if (d.doryInspectRect && typeof d.reqId === "number") {
+      try {
+        const r = d.doryInspectRect;
+        const x1 = r.x * window.innerWidth, y1 = r.y * window.innerHeight;
+        const x2 = (r.x + r.w) * window.innerWidth, y2 = (r.y + r.h) * window.innerHeight;
+        const hits = new Set();
+        const root = document.getElementById("root") || document.body;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+        let node;
+        while ((node = walker.nextNode())) {
+          const b = node.getBoundingClientRect();
+          if (b.width <= 0 || b.height <= 0) continue;
+          if (b.right < x1 || b.left > x2 || b.bottom < y1 || b.top > y2) continue;
+          if (node.children.length === 0) {
+            const txt = (node.textContent || "").trim().replace(/\s+/g, " ");
+            if (txt) hits.add(txt.slice(0, 120));
+          }
+        }
+        const summary = Array.from(hits).slice(0, 8).join(" · ");
+        parent.postMessage({ doryInspectRes: d.reqId, summary }, "*");
+      } catch {
+        parent.postMessage({ doryInspectRes: d.reqId, summary: "" }, "*");
+      }
+      return;
+    }
+    if (typeof d.doryStorageRes !== "number") return;
     const p = pending.get(d.doryStorageRes);
     if (!p) return;
     pending.delete(d.doryStorageRes);
@@ -83,7 +109,7 @@ func RenderApp(tsx string, dark bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	inner := fmt.Sprintf(`<script type="importmap">%s</script>%s<div id="root"></div><script type="module">
+	inner := fmt.Sprintf(`<style>html{padding:0}html,body,#root{min-height:100%%}*,*::before,*::after{box-sizing:border-box}</style><script type="importmap">%s</script>%s<div id="root"></div><script type="module">
 import React from "react";
 import { createRoot } from "react-dom/client";
 

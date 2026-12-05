@@ -68,8 +68,8 @@ export default function App() { return <button onClick={() => confetti()}>Hi</bu
 	}
 	for _, want := range []string{
 		`<script type="importmap">`,
-		`"/api/artifact-libs/react.js"`,
-		`"/api/artifact-libs/recharts.js"`,
+		`"/api/artifact-libs/react.js?v=`,
+		`"/api/artifact-libs/recharts.js?v=`,
 		`"https://esm.sh/canvas-confetti@1.9.3?external=react,react-dom"`,
 		`window.dory`,
 		`createRoot`,

@@ -23,9 +23,21 @@ function exactExternal(names) {
     name: "exact-external",
     setup(build) {
       build.onResolve({ filter: /^[^./]/ }, (args) => {
-        if (set.has(args.path)) return { path: args.path, external: true };
+        if (args.namespace === "external-esm-shim") {
+          return { path: args.path, external: true };
+        }
+        if (set.has(args.path)) {
+          if (args.kind === "require-call") {
+            return { path: args.path, namespace: "external-esm-shim" };
+          }
+          return { path: args.path, external: true };
+        }
         return null;
       });
+      build.onLoad({ filter: /.*/, namespace: "external-esm-shim" }, (args) => ({
+        contents: `import * as ns from ${JSON.stringify(args.path)}; module.exports = ns.default ?? ns;`,
+        loader: "js",
+      }));
     },
   };
 }
