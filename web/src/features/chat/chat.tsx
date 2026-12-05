@@ -147,10 +147,11 @@ function Answer({ m }: { m: Message }) {
   const fade = useMemo(() => (live.current ? [rehypeFade(seen.current)] : []), [live.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const { body, citations } = useMemo(() => extractMemoryCitations(text, m.streaming), [text, m.streaming]);
   if (!body && !citations.length) return null;
+  const stillStreaming = !!m.streaming || text.length < m.text.length;
   return (
     <>
       {body && (
-        <MdStreaming.Provider value={!!m.streaming}>
+        <MdStreaming.Provider value={stillStreaming}>
           <Md serif rehypePlugins={fade}>{body}</Md>
         </MdStreaming.Provider>
       )}

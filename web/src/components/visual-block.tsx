@@ -396,11 +396,12 @@ export function VegaBlock({
     };
   }, [debounced, dark, streaming]);
 
-  if (error && !streaming) return <VisualError message={error} fallback={fallback} />;
+  const showError = Boolean(error && !streaming);
   return (
     <>
-      {!ready && <DrawingPlaceholder label="Generando gráfico…" />}
-      <div className={ready ? "" : "hidden"}>
+      {showError && <VisualError message={error!} fallback={fallback} />}
+      {!ready && !showError && <DrawingPlaceholder label="Generando gráfico…" />}
+      <div className={ready && !showError ? "" : "hidden"}>
         <VisualFrame code={code}>
           <div
             ref={hostRef}
