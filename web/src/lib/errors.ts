@@ -20,6 +20,7 @@ const TEXTS: Record<string, Text> = {
   "forbidden:tunnel_dory_port": "el túnel no llega a los puertos de Dory",
   "forbidden:pair_proof": "el otro nodo no demostró conocer el código",
   "forbidden:pair_rejected": (p) => `el otro nodo rechazó el emparejamiento: ${p.detail ?? ""}`,
+  "forbidden:mcp_servers_admin": "solo un administrador puede cambiar los servidores MCP del nodo",
   "unavailable:no_browser": "este nodo no tiene navegador",
   "unavailable:no_skills": "este nodo no instala skills",
   "upstream:github_login": "No se pudo contactar con GitHub para iniciar sesión.",
@@ -73,6 +74,9 @@ const TEXTS: Record<string, Text> = {
   "invalid_argument:no_conflict_in": (p) => `no hay conflicto en ${p.harness}`,
   "invalid_argument:node_skill_no_description": "el SKILL.md del nodo no tiene descripción",
   "invalid_argument:node_skill_too_large": "la skill del nodo ocupa más de 1 MB",
+  "invalid_argument:mcp_name": (p) => `nombre de servidor MCP no válido: ${p.name ?? ""} (minúsculas, números, - y _, y distinto de dory)`,
+  "invalid_argument:mcp_command": (p) => `el servidor MCP ${p.name ?? ""} necesita un comando`,
+  "invalid_argument:mcp_duplicate": (p) => `hay dos servidores MCP con el nombre ${p.name ?? ""}`,
 };
 
 // textFor is the Spanish text of a code, or the technical message when the web

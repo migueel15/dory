@@ -453,6 +453,14 @@ export type KeptWorktree = {
   "dirty": boolean;
 };
 
+export type MCPServer = {
+  "name": string;
+  "command": string;
+  "args"?: string[];
+  "env"?: Record<string, string>;
+  "enabled": boolean;
+};
+
 export type MaintenanceReport = {
   "database_bytes": number;
   "log": Status;
@@ -528,6 +536,7 @@ export type NodeSettings = {
   "source_control": SourceControlSettings;
   "worktrees": WorktreeSettings;
   "threads": ThreadDefaults;
+  "mcp_servers": MCPServer[];
 };
 
 export type NodeUpdate = {
