@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, Copy } from "@phosphor-icons/react";
 import { checkVegaSpec } from "../lib/visual-blocks";
 import { useTheme } from "../theme";
+import { copyText } from "./ui";
 
 // Keep in sync with palettes in internal/htmlrender/htmlrender.go.
 const PALETTES = {
@@ -41,17 +43,45 @@ function useDebounced(value: string, delayMs: number, immediate: boolean): strin
   return debounced;
 }
 
-function DrawingPlaceholder() {
+function DrawingPlaceholder({ label }: { label: string }) {
   return (
-    <div className="my-3 flex min-h-24 items-center justify-center rounded-lg border border-slate-200/80 bg-slate-50/70 px-4 py-6 text-xs text-slate-500 dark:border-border dark:bg-surface/50 dark:text-muted">
-      Dibujando…
+    <div
+      className="shimmer-box my-4 flex min-h-[220px] w-full flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-border/80 dark:bg-surface/60"
+      aria-busy="true"
+      aria-label={label}
+    >
+      <span className="shimmer-text text-xs font-medium">{label}</span>
+    </div>
+  );
+}
+
+function VisualFrame({ code, children }: { code: string; children: ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    if (await copyText(code)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }
+  };
+  return (
+    <div className="group relative my-4 max-w-full rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 shadow-xs dark:border-border/80 dark:bg-surface/60">
+      {children}
+      <button
+        type="button"
+        onClick={copy}
+        aria-label={copied ? "Copiado" : "Copiar fuente"}
+        title={copied ? "Copiado" : "Copiar fuente"}
+        className="absolute right-2.5 top-2.5 grid size-7 place-items-center rounded-md border border-slate-200 bg-white/85 text-slate-500 opacity-100 transition-opacity hover:text-slate-900 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 dark:border-border dark:bg-surface/85 dark:text-muted dark:hover:text-white"
+      >
+        {copied ? <Check weight="regular" aria-hidden="true" className="size-4" /> : <Copy weight="regular" aria-hidden="true" className="size-4" />}
+      </button>
     </div>
   );
 }
 
 function VisualError({ message, fallback }: { message: string; fallback: ReactNode }) {
   return (
-    <div className="my-3">
+    <div className="my-4">
       {fallback}
       <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">
         No se pudo dibujar el gráfico: {message}
@@ -144,12 +174,14 @@ export function MermaidBlock({
   }, [debounced, dark, streaming]);
 
   if (error && !streaming) return <VisualError message={error} fallback={fallback} />;
-  if (!svg) return <DrawingPlaceholder />;
+  if (!svg) return <DrawingPlaceholder label="Generando diagrama…" />;
   return (
-    <div
-      className="my-3 max-w-full overflow-x-auto rounded-lg border border-slate-200/80 bg-white/50 p-3 dark:border-border dark:bg-surface/40 [&_svg]:mx-auto [&_svg]:max-w-full"
-      dangerouslySetInnerHTML={{ __html: svg }}
-    />
+    <VisualFrame code={code}>
+      <div
+        className="max-w-full overflow-x-auto [&_svg]:mx-auto [&_svg]:max-w-full"
+        dangerouslySetInnerHTML={{ __html: svg }}
+      />
+    </VisualFrame>
   );
 }
 
@@ -265,16 +297,16 @@ export function VegaBlock({
 
   if (error && !streaming) return <VisualError message={error} fallback={fallback} />;
   return (
-    <div className="my-3 max-w-full overflow-x-auto">
-      {!ready && <DrawingPlaceholder />}
-      <div
-        ref={hostRef}
-        className={
-          ready
-            ? "w-full rounded-lg border border-slate-200/80 bg-white/50 p-3 dark:border-border dark:bg-surface/40 [&_.vega-bindings]:mt-2 [&_.vega-bindings]:flex [&_.vega-bindings]:flex-wrap [&_.vega-bindings]:gap-3 [&_.vega-bindings]:text-xs [&_.vega-bindings]:text-slate-600 dark:[&_.vega-bindings]:text-muted [&_.vega-bind]:flex [&_.vega-bind]:items-center [&_.vega-bind]:gap-2"
-            : "hidden"
-        }
-      />
-    </div>
+    <>
+      {!ready && <DrawingPlaceholder label="Generando gráfico…" />}
+      <div className={ready ? "" : "hidden"}>
+        <VisualFrame code={code}>
+          <div
+            ref={hostRef}
+            className="w-full overflow-x-auto [&_.vega-bindings]:mt-3 [&_.vega-bindings]:flex [&_.vega-bindings]:flex-wrap [&_.vega-bindings]:gap-3 [&_.vega-bindings]:border-t [&_.vega-bindings]:border-slate-200/70 [&_.vega-bindings]:pt-3 [&_.vega-bindings]:text-xs [&_.vega-bindings]:text-slate-600 dark:[&_.vega-bindings]:border-border/70 dark:[&_.vega-bindings]:text-muted [&_.vega-bind]:flex [&_.vega-bind]:items-center [&_.vega-bind]:gap-2 [&_.vega-bind_input[type=range]]:accent-accent [&_.vega-bind_select]:rounded-md [&_.vega-bind_select]:border [&_.vega-bind_select]:border-slate-200 [&_.vega-bind_select]:bg-white [&_.vega-bind_select]:px-2 [&_.vega-bind_select]:py-1 dark:[&_.vega-bind_select]:border-border dark:[&_.vega-bind_select]:bg-canvas dark:[&_.vega-bind_select]:text-white"
+          />
+        </VisualFrame>
+      </div>
+    </>
   );
 }
