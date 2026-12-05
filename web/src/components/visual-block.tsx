@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Check, Copy } from "@phosphor-icons/react";
 import { checkVegaSpec } from "../lib/visual-blocks";
 import { useTheme } from "../theme";
-import { copyText } from "./ui";
+import { Select, copyText } from "./ui";
 
 // Keep in sync with palettes in internal/htmlrender/htmlrender.go.
 const PALETTES = {
@@ -323,6 +323,79 @@ function vegaConfig(dark: boolean) {
   };
 }
 
+type VegaView = {
+  signal: (name: string, value?: unknown) => unknown;
+  runAsync: () => Promise<unknown>;
+  finalize: () => void;
+};
+
+type BoundParam =
+  | {
+      kind: "range";
+      name: string;
+      label: string;
+      min: number;
+      max: number;
+      step: number;
+      value: number;
+    }
+  | {
+      kind: "select";
+      name: string;
+      label: string;
+      options: { value: string; raw: unknown; label: string }[];
+      value: string;
+    };
+
+const NULL_SENTINEL = "__dory_vega_null__";
+
+function extractBoundParams(spec: Record<string, unknown>, view: VegaView): BoundParam[] | null {
+  const rawParams = spec.params;
+  if (!Array.isArray(rawParams) || rawParams.length === 0) return [];
+  const out: BoundParam[] = [];
+  for (const item of rawParams) {
+    if (!item || typeof item !== "object") continue;
+    const p = item as Record<string, unknown>;
+    const bind = p.bind;
+    if (!bind || typeof bind !== "object" || Array.isArray(bind)) continue;
+    const b = bind as Record<string, unknown>;
+    const name = typeof p.name === "string" ? p.name : "";
+    if (!name) return null;
+    const input = typeof b.input === "string" ? b.input : "";
+    const label = (typeof b.name === "string" ? b.name : name).replace(/:\s*$/, "");
+
+    if (input === "range") {
+      const min = typeof b.min === "number" ? b.min : 0;
+      const max = typeof b.max === "number" ? b.max : 100;
+      const step = typeof b.step === "number" ? b.step : 1;
+      let cur = typeof p.value === "number" ? p.value : min;
+      try {
+        const sig = view.signal(name);
+        if (typeof sig === "number" && !Number.isNaN(sig)) cur = sig;
+      } catch { /* keep default */ }
+      out.push({ kind: "range", name, label, min, max, step, value: cur });
+    } else if (input === "select" && Array.isArray(b.options)) {
+      const labels = Array.isArray(b.labels) ? b.labels : [];
+      const options = b.options.map((raw, i) => ({
+        value: raw === null ? NULL_SENTINEL : String(raw),
+        raw,
+        label: labels[i] !== undefined ? String(labels[i]) : raw === null ? "Todas" : String(raw),
+      }));
+      let curRaw: unknown = p.value !== undefined ? p.value : b.options[0];
+      try {
+        const sig = view.signal(name);
+        if (sig !== undefined) curRaw = sig;
+      } catch { /* keep default */ }
+      const value = curRaw === null ? NULL_SENTINEL : String(curRaw);
+      out.push({ kind: "select", name, label, options, value });
+    } else {
+      // Unsupported bind input type: fall back to Vega's native bindings.
+      return null;
+    }
+  }
+  return out;
+}
+
 export function VegaBlock({
   code,
   streaming,
@@ -335,8 +408,10 @@ export function VegaBlock({
   const [dark] = useTheme();
   const debounced = useDebounced(code, 250, !streaming);
   const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<VegaView | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string>();
+  const [controls, setControls] = useState<BoundParam[] | null>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -378,7 +453,13 @@ export function VegaBlock({
           result.view.finalize();
           return;
         }
-        finalize = () => result.view.finalize();
+        const view = result.view as unknown as VegaView;
+        viewRef.current = view;
+        finalize = () => {
+          viewRef.current = null;
+          result.view.finalize();
+        };
+        setControls(extractBoundParams(spec, view));
         setReady(true);
         setError(undefined);
       } catch (err) {
@@ -396,7 +477,30 @@ export function VegaBlock({
     };
   }, [debounced, dark, streaming]);
 
+  const updateRange = (name: string, next: number) => {
+    setControls((prev) =>
+      prev ? prev.map((c) => (c.kind === "range" && c.name === name ? { ...c, value: next } : c)) : prev,
+    );
+    const v = viewRef.current;
+    if (v) {
+      v.signal(name, next);
+      void v.runAsync();
+    }
+  };
+
+  const updateSelect = (name: string, nextValue: string, raw: unknown) => {
+    setControls((prev) =>
+      prev ? prev.map((c) => (c.kind === "select" && c.name === name ? { ...c, value: nextValue } : c)) : prev,
+    );
+    const v = viewRef.current;
+    if (v) {
+      v.signal(name, raw);
+      void v.runAsync();
+    }
+  };
+
   const showError = Boolean(error && !streaming);
+  const useCustomControls = controls !== null && controls.length > 0;
   return (
     <>
       {showError && <VisualError message={error!} fallback={fallback} />}
@@ -405,8 +509,43 @@ export function VegaBlock({
         <VisualFrame code={code}>
           <div
             ref={hostRef}
-            className="w-full overflow-x-auto [&_.vega-bindings]:mt-3 [&_.vega-bindings]:flex [&_.vega-bindings]:flex-wrap [&_.vega-bindings]:gap-3 [&_.vega-bindings]:border-t [&_.vega-bindings]:border-slate-200/70 [&_.vega-bindings]:pt-3 [&_.vega-bindings]:text-xs [&_.vega-bindings]:text-slate-600 dark:[&_.vega-bindings]:border-border/70 dark:[&_.vega-bindings]:text-muted [&_.vega-bind]:flex [&_.vega-bind]:items-center [&_.vega-bind]:gap-2 [&_.vega-bind_input[type=range]]:accent-accent [&_.vega-bind_select]:rounded-md [&_.vega-bind_select]:border [&_.vega-bind_select]:border-slate-200 [&_.vega-bind_select]:bg-white [&_.vega-bind_select]:px-2 [&_.vega-bind_select]:py-1 dark:[&_.vega-bind_select]:border-border dark:[&_.vega-bind_select]:bg-canvas dark:[&_.vega-bind_select]:text-white"
+            className={`w-full overflow-x-auto ${useCustomControls ? "[&_.vega-bindings]:hidden" : "[&_.vega-bindings]:mt-3 [&_.vega-bindings]:flex [&_.vega-bindings]:flex-wrap [&_.vega-bindings]:gap-4 [&_.vega-bindings]:border-t [&_.vega-bindings]:border-slate-200/70 [&_.vega-bindings]:pt-3 [&_.vega-bindings]:text-xs [&_.vega-bindings]:text-slate-600 dark:[&_.vega-bindings]:border-border/70 dark:[&_.vega-bindings]:text-muted [&_.vega-bind]:flex [&_.vega-bind]:items-center [&_.vega-bind]:gap-2.5"}`}
           />
+          {useCustomControls && (
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-slate-200/70 pt-3 text-xs text-slate-600 dark:border-border/70 dark:text-muted">
+              {controls.map((c) =>
+                c.kind === "range" ? (
+                  <label key={c.name} className="flex items-center gap-2.5">
+                    <span className="shrink-0 font-medium text-slate-700 dark:text-slate-300">{c.label}</span>
+                    <input
+                      type="range"
+                      min={c.min}
+                      max={c.max}
+                      step={c.step}
+                      value={c.value}
+                      onChange={(e) => updateRange(c.name, Number(e.target.value))}
+                      className="ui-range w-32"
+                      style={{ "--fill": `${c.max > c.min ? ((c.value - c.min) / (c.max - c.min)) * 100 : 0}%` } as CSSProperties}
+                    />
+                    <span className="min-w-8 text-right font-mono tabular-nums text-slate-500 dark:text-muted">{c.value}</span>
+                  </label>
+                ) : (
+                  <div key={c.name} className="flex items-center gap-2">
+                    <span className="shrink-0 font-medium text-slate-700 dark:text-slate-300">{c.label}</span>
+                    <Select
+                      value={c.value}
+                      onChange={(val) => {
+                        const opt = c.options.find((o) => o.value === val);
+                        updateSelect(c.name, val, opt ? opt.raw : val);
+                      }}
+                      options={c.options.map((o) => ({ value: o.value, label: o.label }))}
+                      className="h-7 min-w-28 text-xs"
+                    />
+                  </div>
+                ),
+              )}
+            </div>
+          )}
         </VisualFrame>
       </div>
     </>
