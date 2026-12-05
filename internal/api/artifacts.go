@@ -150,19 +150,14 @@ func (s *Server) mountArtifacts(mux *http.ServeMux) {
 			writeErr(w, r, err)
 			return
 		}
-		dark := r.URL.Query().Get("theme") != "light"
-		var doc string
-		switch a.Kind {
-		case "html":
-			doc = appartifact.RenderHTML(a.Body, dark)
-		case "app":
-			doc, err = appartifact.RenderApp(a.Body, dark)
-			if err != nil {
-				writeErr(w, r, err)
-				return
-			}
-		default:
+		if a.Kind != "app" {
 			writeErr(w, r, data.ErrInvalid.Msgf("artifact %q (kind %q) is not renderable", a.ID, a.Kind))
+			return
+		}
+		dark := r.URL.Query().Get("theme") != "light"
+		doc, err := appartifact.RenderApp(a.Body, dark)
+		if err != nil {
+			writeErr(w, r, err)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

@@ -26,7 +26,6 @@ const KIND_LABEL: Record<string, string> = {
   whiteboard: "Pizarra",
   pdf: "PDF",
   app: "App",
-  html: "HTML",
 };
 
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

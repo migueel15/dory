@@ -50,7 +50,7 @@ type htmlInput struct {
 
 type htmlPreviewInput struct {
 	htmlSource
-	ArtifactID string `json:"artifact_id,omitempty" jsonschema:"Preview an app or html artifact by ID instead of html/path"`
+	ArtifactID string `json:"artifact_id,omitempty" jsonschema:"Preview an app artifact by ID instead of html/path"`
 	Width      int    `json:"width,omitempty" jsonschema:"CSS pixels, 240 to 1600; default 728, about 390 for phones"`
 	Light      bool   `json:"light,omitempty" jsonschema:"Light theme; default dark"`
 }
@@ -108,7 +108,7 @@ func addUITools(srv *sdk.Server, s *Deps) {
 		return s.Runtime.RequestSecret(ctx, id, p, timeout)
 	})
 
-	add(srv, "html_preview", "Check an HTML page before render_html, or preview an app/html artifact by artifact_id: returns a PNG at the given width, content_height and console output. "+htmlrender.Guide, func(ctx context.Context, in htmlPreviewInput) (any, error) {
+	add(srv, "html_preview", "Check an HTML page before render_html, or preview an app artifact by artifact_id: returns a PNG at the given width, content_height and console output. "+htmlrender.Guide, func(ctx context.Context, in htmlPreviewInput) (any, error) {
 		if s.Browser == nil {
 			return nil, apperr.New(apperr.Unavailable, "this node has no browser to preview with")
 		}
@@ -125,17 +125,12 @@ func addUITools(srv *sdk.Server, s *Deps) {
 			if err != nil {
 				return nil, err
 			}
-			var doc string
-			switch a.Kind {
-			case "html":
-				doc = appartifact.RenderHTML(a.Body, !in.Light)
-			case "app":
-				doc, err = appartifact.RenderApp(a.Body, !in.Light)
-				if err != nil {
-					return nil, err
-				}
-			default:
+			if a.Kind != "app" {
 				return nil, apperr.Newf(apperr.Invalid, "artifact %q (kind %q) is not previewable", a.ID, a.Kind)
+			}
+			doc, err := appartifact.RenderApp(a.Body, !in.Light)
+			if err != nil {
+				return nil, err
 			}
 			p, err = previewArtifactDoc(ctx, s.Browser, doc, width)
 			if err != nil {

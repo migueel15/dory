@@ -24,7 +24,7 @@ function useIsDark(): boolean {
   return dark;
 }
 
-function ReadOnlyCode({ code, kind }: { code: string; kind: string }) {
+function ReadOnlyCode({ code }: { code: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const langComp = useRef(new Compartment());
@@ -50,9 +50,8 @@ function ReadOnlyCode({ code, kind }: { code: string; kind: string }) {
       }),
     });
     viewRef.current = view;
-    const targetName = kind === "html" ? "HTML" : "TSX";
-    const desc = languages.find((l) => l.name.toLowerCase() === targetName.toLowerCase()) ??
-      languages.find((l) => l.alias.includes(kind === "html" ? "html" : "tsx"));
+    const desc = languages.find((l) => l.name.toLowerCase() === "tsx") ??
+      languages.find((l) => l.alias.includes("tsx"));
     if (desc) {
       void desc.load().then((support) => {
         if (viewRef.current === view) {
@@ -64,7 +63,7 @@ function ReadOnlyCode({ code, kind }: { code: string; kind: string }) {
       view.destroy();
       viewRef.current = null;
     };
-  }, [kind]);
+  }, []);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -196,7 +195,7 @@ export function ArtifactApp({ id, lead, actions, top }: { id: string; lead?: Rea
       )}
       <div className="relative min-h-0 flex-1">
         {view === "code" ? (
-          <ReadOnlyCode code={a.body} kind={a.kind} />
+          <ReadOnlyCode code={a.body} />
         ) : (
           <iframe
             ref={iframeRef}

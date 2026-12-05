@@ -25,7 +25,7 @@ type artifactReadInput struct {
 }
 
 type artifactCreateInput struct {
-	Kind       string `json:"kind,omitempty" jsonschema:"document (default): Markdown; whiteboard: Excalidraw board (leave body empty and draw with artifact_whiteboard_apply); html: self-contained HTML page; app: interactive React TSX app with export default"`
+	Kind       string `json:"kind,omitempty" jsonschema:"document (default): Markdown; whiteboard: Excalidraw board (leave body empty and draw with artifact_whiteboard_apply); app: interactive React TSX app with export default"`
 	Title      string `json:"title"`
 	ProjectID  string `json:"project_id,omitempty" jsonschema:"Empty for a general artifact"`
 	Body       string `json:"body,omitempty"`

@@ -31,7 +31,6 @@ var artifactKinds = map[string]artifactKind{
 	"document":   {normalize: func(body string) (string, error) { return strings.TrimSpace(body), nil }},
 	"pdf":        {normalize: func(body string) (string, error) { return strings.TrimSpace(body), nil }},
 	"whiteboard": {normalize: normalizeWhiteboard},
-	"html":       {normalize: func(body string) (string, error) { return strings.TrimSpace(body), nil }},
 	"app":        {normalize: appartifact.Validate},
 }
 

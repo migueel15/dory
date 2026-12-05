@@ -16,8 +16,7 @@ const CSP = "sandbox allow-scripts allow-popups"
 const Guide = "For kind=app: single TSX file with `export default`, compiled with esbuild (JSX automatic). " +
 	"Bundled offline libraries: react, react-dom, lucide-react, recharts; any other bare import must pin a version (e.g. `canvas-confetti@1.9.3`) and loads from esm.sh. " +
 	"Use Dory theme CSS variables (--background, --foreground, --muted, --card, --border, --accent, --accent-foreground, --success, --warning, --destructive, --chart-1..6, --radius, --font-sans, --font-mono). " +
-	"Persistent key-value state is available via `await window.dory.storage.get(key)`, `.set(key, value)`, `.delete(key)`, `.list()`. " +
-	"For kind=html: self-contained HTML page rendered in the same themed sandboxed iframe."
+	"Persistent key-value state is available via `await window.dory.storage.get(key)`, `.set(key, value)`, `.delete(key)`, `.list()`."
 
 const bridgeScript = `<script>
 (() => {
@@ -61,11 +60,6 @@ const bridgeScript = `<script>
   };
 })();
 </script>`
-
-// RenderHTML wraps an html artifact body in Dory's theme and runtime bridge.
-func RenderHTML(body string, dark bool) string {
-	return htmlrender.Document(bridgeScript+body, dark)
-}
 
 // RenderApp compiles a TSX app artifact and builds the complete HTML document
 // with importmap, theme, error reporting, storage bridge, and React bootstrap.
