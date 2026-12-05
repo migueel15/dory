@@ -46,12 +46,10 @@ function useDebounced(value: string, delayMs: number, immediate: boolean): strin
 function DrawingPlaceholder({ label }: { label: string }) {
   return (
     <div
-      className="shimmer-box my-4 flex min-h-[220px] w-full flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-border/80 dark:bg-surface/60"
+      className="shimmer-box my-4 min-h-[220px] w-full rounded-xl border border-slate-200/80 bg-slate-50/70 dark:border-border/80 dark:bg-surface/60"
       aria-busy="true"
       aria-label={label}
-    >
-      <span className="shimmer-text text-xs font-medium">{label}</span>
-    </div>
+    />
   );
 }
 
