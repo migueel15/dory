@@ -30,6 +30,12 @@ function exactExternal(names) {
   };
 }
 
+function cjsEntry(pkg) {
+  const mod = require(pkg);
+  const names = Object.keys(mod).filter((k) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) && k !== "default");
+  return `import mod from ${JSON.stringify(pkg)};\nexport default mod;\nexport const { ${names.join(", ")} } = mod;\n`;
+}
+
 async function bundle(outfile, contents, externals = []) {
   await esbuild.build({
     stdin: { contents, resolveDir: process.cwd(), loader: "js" },
@@ -43,10 +49,10 @@ async function bundle(outfile, contents, externals = []) {
 }
 
 (async () => {
-  await bundle("react.js", `import * as R from "react"; export * from "react"; export default R;`);
-  await bundle("react-jsx-runtime.js", `export * from "react/jsx-runtime";`, ["react"]);
-  await bundle("react-dom.js", `import * as RD from "react-dom"; export * from "react-dom"; export default RD;`, ["react"]);
-  await bundle("react-dom-client.js", `import * as RDC from "react-dom/client"; export * from "react-dom/client"; export default RDC;`, ["react", "react-dom"]);
+  await bundle("react.js", cjsEntry("react"));
+  await bundle("react-jsx-runtime.js", cjsEntry("react/jsx-runtime"), ["react"]);
+  await bundle("react-dom.js", cjsEntry("react-dom"), ["react"]);
+  await bundle("react-dom-client.js", cjsEntry("react-dom/client"), ["react", "react-dom"]);
   await bundle("lucide-react.js", `export * from "lucide-react";`, ["react"]);
   await bundle("recharts.js", `export * from "recharts";`, ["react", "react-dom", "react/jsx-runtime"]);
 })();

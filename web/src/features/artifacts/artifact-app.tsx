@@ -86,14 +86,36 @@ export function ArtifactApp({ id, lead, actions, top }: { id: string; lead?: Rea
   const [view, setView] = useState<"preview" | "code">("preview");
   const [reloadKey, setReloadKey] = useState(0);
   const [runtimeErr, setRuntimeErr] = useState<AppRuntimeError | null>(null);
+  const [srcDoc, setSrcDoc] = useState<string | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const a = artifact.data;
 
-  // Clear runtime error when revision or reload changes.
+  // Fetch the rendered HTML with session credentials, then mount it in a
+  // sandboxed srcDoc iframe with <base href> so /api/artifact-libs/* resolves.
   useEffect(() => {
+    if (!a) return;
+    let cancelled = false;
     setRuntimeErr(null);
-  }, [id, a?.revision, reloadKey]);
+    setLoadErr(null);
+    const url = `${api.artifacts.renderUrl(id, dark ? "dark" : "light")}&r=${a.revision}&v=${reloadKey}`;
+    fetch(url, { credentials: "include" })
+      .then(async (res) => {
+        const text = await res.text();
+        if (!res.ok) throw new Error(text || `HTTP ${res.status}`);
+        return text;
+      })
+      .then((html) => {
+        if (cancelled) return;
+        const base = `<base href="${window.location.origin}/">`;
+        setSrcDoc(html.replace(/^<!doctype html>/i, `<!doctype html>${base}`));
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadErr(err instanceof Error ? err.message : String(err));
+      });
+    return () => { cancelled = true; };
+  }, [id, a?.revision, dark, reloadKey]);
 
   // Listen for runtime errors and storage RPC requests from this iframe.
   useEffect(() => {
@@ -150,7 +172,7 @@ export function ArtifactApp({ id, lead, actions, top }: { id: string; lead?: Rea
   if (artifact.isPending) return <Notice loading />;
   if (artifact.error || !a) return <div className="p-4"><ErrorText error={artifact.error ?? "No se pudo cargar el artefacto."} /></div>;
 
-  const src = `${api.artifacts.renderUrl(id, dark ? "dark" : "light")}&r=${a.revision}&v=${reloadKey}`;
+  const frameKey = `${id}-${a.revision}-${dark ? "dark" : "light"}-${reloadKey}`;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -196,11 +218,15 @@ export function ArtifactApp({ id, lead, actions, top }: { id: string; lead?: Rea
       <div className="relative min-h-0 flex-1">
         {view === "code" ? (
           <ReadOnlyCode code={a.body} />
+        ) : loadErr ? (
+          <div className="p-4"><ErrorText error={loadErr} /></div>
+        ) : srcDoc == null ? (
+          <Notice loading />
         ) : (
           <iframe
             ref={iframeRef}
-            key={src}
-            src={src}
+            key={frameKey}
+            srcDoc={srcDoc}
             title={a.title}
             sandbox="allow-scripts allow-popups"
             className="h-full w-full border-0 bg-transparent"
