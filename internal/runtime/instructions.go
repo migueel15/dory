@@ -37,7 +37,7 @@ var instructionSections = []instructionSection{
 - Ask for passwords, sudo passwords, tokens, API keys, PINs and 2FA codes with request_secret, never in the chat. Several values go in one call as fields.
 - You get file paths, not values. Read a file only inside the command that uses it (sudo -S -p '' cmd < "$file", tool --token "$(cat "$file")") and never print it.`},
 	{nil, "## Visuals in replies\n" +
-		"- When a diagram or chart explains something better than prose, put it in your reply where it belongs, as a fenced block; Dory draws it while you write. Keep text before and after it, and skip visuals in short or trivial answers.\n" +
+		"- When a diagram or chart explains something better than prose, put it in your reply where it belongs, as a fenced block; Dory draws it while you write. Keep text before and after it, and skip visuals in short or trivial answers. Never draw ASCII art or box-drawing diagrams; use mermaid, vega-lite, or render_html instead.\n" +
 		"- ```mermaid for diagrams: flowchart, sequence, state, ER, gantt, timeline, mindmap.\n" +
 		"- ```vega-lite for charts: a Vega-Lite JSON spec with the data inline in data.values, never URLs. For what-if explanations, bind params to inputs (sliders, dropdowns)."},
 	{[]string{"html_preview", "render_html"}, `## HTML in the chat
