@@ -122,9 +122,11 @@ export function MermaidBlock({
         if (lastMermaidDark !== dark) {
           const p = dark ? PALETTES.dark : PALETTES.light;
           const nodeFill = dark ? "#1f1f25" : "#ffffff";
+          const nodeFillAlt = dark ? "#1a1a20" : "#f1f5f9";
           const nodeBorder = dark ? "#32323c" : "#cbd5e1";
           const surface = dark ? "#17171a" : "#f8fafc";
           const line = dark ? "#6b6b78" : "#94a3b8";
+          const c = p.charts;
           mermaid.initialize({
             startOnLoad: false,
             securityLevel: "strict",
@@ -137,7 +139,7 @@ export function MermaidBlock({
               primaryTextColor: p.foreground,
               primaryBorderColor: nodeBorder,
               lineColor: line,
-              secondaryColor: surface,
+              secondaryColor: nodeFillAlt,
               tertiaryColor: surface,
               textColor: p.foreground,
               mainBkg: nodeFill,
@@ -148,6 +150,43 @@ export function MermaidBlock({
               edgeLabelBackground: surface,
               fontFamily: FONT_SANS,
               fontSize: "13px",
+              // Gantt
+              gridColor: dark ? "#2a2a32" : "#e2e8f0",
+              sectionBkgColor: surface,
+              altSectionBkgColor: dark ? "#1c1c21" : "#f1f5f9",
+              sectionBkgColor2: dark ? "#1c1c21" : "#f1f5f9",
+              taskBkgColor: dark ? "#2a2e4d" : "#e0e7ff",
+              taskBorderColor: c[0],
+              taskTextColor: p.foreground,
+              taskTextOutsideColor: p.foreground,
+              taskTextDarkColor: p.foreground,
+              activeTaskBkgColor: c[0],
+              activeTaskBorderColor: c[0],
+              doneTaskBkgColor: dark ? "#1f2937" : "#e2e8f0",
+              doneTaskBorderColor: nodeBorder,
+              todayLineColor: c[3],
+              // Timeline & Mindmap scale colors
+              cScale0: dark ? "#252842" : "#eef2ff",
+              cScale1: dark ? "#19303d" : "#e0f2fe",
+              cScale2: dark ? "#17332b" : "#d1fae5",
+              cScale3: dark ? "#362b19" : "#fef3c7",
+              cScale4: dark ? "#381f24" : "#fee2e2",
+              cScale5: dark ? "#2e223d" : "#f3e8ff",
+              cScalePeer0: c[0],
+              cScalePeer1: c[1],
+              cScalePeer2: c[2],
+              cScalePeer3: c[3],
+              cScalePeer4: c[4],
+              cScalePeer5: c[5],
+              cScaleLabel0: p.foreground,
+              cScaleLabel1: p.foreground,
+              cScaleLabel2: p.foreground,
+              cScaleLabel3: p.foreground,
+              cScaleLabel4: p.foreground,
+              cScaleLabel5: p.foreground,
+              // ER diagram
+              attributeBackgroundColorOdd: nodeFill,
+              attributeBackgroundColorEven: nodeFillAlt,
             },
             themeCSS: `
               * {
@@ -163,9 +202,34 @@ export function MermaidBlock({
                 color: ${p.muted} !important;
                 font-size: 12px !important;
               }
-              .edgeLabel rect {
+              .edgeLabel rect, .er.relationshipLabelBox {
                 fill: ${surface} !important;
                 opacity: 1 !important;
+              }
+              .er.relationshipLabel {
+                fill: ${p.muted} !important;
+                font-size: 12px !important;
+              }
+              .er.relationshipLine {
+                stroke: ${line} !important;
+                stroke-width: 1.25px !important;
+              }
+              marker circle {
+                fill: ${surface} !important;
+                stroke: ${line} !important;
+                stroke-width: 1.25px !important;
+              }
+              marker path {
+                stroke: ${line} !important;
+                stroke-width: 1.25px !important;
+              }
+              .mindmap-edge {
+                stroke: ${line} !important;
+                stroke-width: 2px !important;
+              }
+              .timeline-node rect, .taskWrapper rect, .eventWrapper rect {
+                rx: 8px;
+                ry: 8px;
               }
               .transition, .flowchart-link {
                 stroke-width: 1.25px !important;
