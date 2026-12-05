@@ -93,7 +93,10 @@ var dependents = map[string][]struct{ entity, query string }{
 		{"thread_pull", `SELECT thread_id || '/' || repository_id || '/' || number FROM thread_pulls WHERE repository_id = ?1`},
 	},
 	"skill":    {{"skill_state", `SELECT skill_id || '/' || node_id FROM skill_states WHERE skill_id = ?1`}},
-	"artifact": {{"artifact_link", `SELECT artifact_id || '/' || thread_id FROM artifact_links WHERE artifact_id = ?1`}},
+	"artifact": {
+		{"artifact_link", `SELECT artifact_id || '/' || thread_id FROM artifact_links WHERE artifact_id = ?1`},
+		{"artifact_data", `SELECT artifact_id || '/' || key FROM artifact_data WHERE artifact_id = ?1`},
+	},
 }
 
 // Purge deletes trashed items for good on every node, with what depends on

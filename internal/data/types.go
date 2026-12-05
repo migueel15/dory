@@ -109,6 +109,16 @@ type ArtifactLink struct {
 	ArchivedAt *string `json:"archived_at"`
 }
 
+// ArtifactData stores one replicated key-value entry for an executable artifact.
+type ArtifactData struct {
+	ArtifactID string `json:"artifact_id"`
+	Key        string `json:"key"`
+	Value      string `json:"value"`
+	CreatedAt  string `json:"created_at"`
+	UpdatedAt  string `json:"updated_at"`
+	Deleted    int    `json:"deleted"`
+}
+
 // Memory scope is global, project or node; ScopeID is empty for global.
 type Memory struct {
 	ID         string   `json:"id"`

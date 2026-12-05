@@ -41,5 +41,10 @@ export const artifactsApi = {
       return res.json() as Promise<{ blob: string; size: number }>;
     },
     pdfUrl: (id: string) => `/api/artifacts/${encodeURIComponent(id)}/pdf`,
+    renderUrl: (id: string, theme: "dark" | "light") => `/api/artifacts/${encodeURIComponent(id)}/render?theme=${theme}`,
+    dataList: (id: string) => get<string[]>(`/artifacts/${encodeURIComponent(id)}/data`),
+    dataGet: (id: string, key: string) => get<{ key: string; value: string | null }>(`/artifacts/${encodeURIComponent(id)}/data/${encodeURIComponent(key)}`),
+    dataSet: (id: string, key: string, value: string) => put<{ key: string; value: string }>(`/artifacts/${encodeURIComponent(id)}/data/${encodeURIComponent(key)}`, { value }),
+    dataDelete: (id: string, key: string) => del(`/artifacts/${encodeURIComponent(id)}/data/${encodeURIComponent(key)}`),
   },
 };

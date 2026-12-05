@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/migueel15/dory/internal/app"
+	"github.com/migueel15/dory/internal/appartifact"
 	"github.com/migueel15/dory/internal/data"
 )
 
@@ -24,7 +25,7 @@ type artifactReadInput struct {
 }
 
 type artifactCreateInput struct {
-	Kind       string `json:"kind,omitempty" jsonschema:"document (default): Markdown; whiteboard: an Excalidraw board, leave body empty and draw with artifact_whiteboard_apply"`
+	Kind       string `json:"kind,omitempty" jsonschema:"document (default): Markdown; whiteboard: Excalidraw board (leave body empty and draw with artifact_whiteboard_apply); html: self-contained HTML page; app: interactive React TSX app with export default"`
 	Title      string `json:"title"`
 	ProjectID  string `json:"project_id,omitempty" jsonschema:"Empty for a general artifact"`
 	Body       string `json:"body,omitempty"`
@@ -95,6 +96,11 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 			return nil, err
 		}
 		out := map[string]any{"id": a.ID, "kind": a.Kind, "title": a.Title, "project_id": a.ProjectID, "revision": a.Revision, "archived": a.ArchivedAt != nil}
+		if a.Kind == "app" {
+			if keys, err := s.Artifacts.DataList(ctx, a.ID); err == nil {
+				out["data_keys"] = keys
+			}
+		}
 		if a.Kind == "pdf" {
 			if meta, err := app.ParsePDFMetadata(a.Metadata); err == nil {
 				out["pages"] = meta.Pages
@@ -153,7 +159,7 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return out, nil
 	})
-	add(srv, "artifact_create", "Create a Dory artifact, linked to this thread by default.", func(ctx context.Context, in artifactCreateInput) (any, error) {
+	add(srv, "artifact_create", "Create a Dory artifact, linked to this thread by default. "+appartifact.Guide, func(ctx context.Context, in artifactCreateInput) (any, error) {
 		n := app.NewArtifact{Kind: in.Kind, Title: in.Title, Body: in.Body, ProjectID: &in.ProjectID, Author: "agent"}
 		if in.LinkThread == nil || *in.LinkThread {
 			n.ThreadID = caller(ctx)

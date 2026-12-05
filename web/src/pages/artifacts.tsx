@@ -1,4 +1,4 @@
-import { ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,MagnifyingGlass,Plus,Scribble,Trash } from "@phosphor-icons/react";
+import { AppWindow,ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FileHtml,FileText,LinkSimple,MagnifyingGlass,Plus,Scribble,Trash } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
 import { useEffect,useRef,useState,type ComponentType } from "react";
@@ -7,6 +7,7 @@ import { useArtifact,useArtifacts,useArtifactThreads } from "../api/queries/arti
 import { useCall,useProjects } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { Badge,Button,ErrorText,Input,Modal,Notice,PageHeader,Select,iconButton } from "../components/ui";
+import { ArtifactApp } from "../features/artifacts/artifact-app";
 import { ArtifactDoc } from "../features/artifacts/artifact-doc";
 import { ArtifactPdf } from "../features/artifacts/artifact-pdf";
 import { ArtifactWhiteboard } from "../features/artifacts/artifact-whiteboard";
@@ -34,6 +35,18 @@ const KINDS: ArtifactKind[] = [
     label: "Pizarra",
     description: "Diagramas y bocetos con Excalidraw que tus agentes pueden leer y dibujar.",
     icon: Scribble,
+  },
+  {
+    value: "app",
+    label: "App (React)",
+    description: "Aplicación interactiva en React TSX renderizada en el panel lateral con estado persistente.",
+    icon: AppWindow,
+  },
+  {
+    value: "html",
+    label: "HTML",
+    description: "Página HTML persistente y editable renderizada con el tema de Dory.",
+    icon: FileHtml,
   },
 ];
 
@@ -138,7 +151,14 @@ export function Artifacts() {
 function NewArtifactModal({ projectId, projectName, onClose, onCreated }: { projectId: string | null; projectName?: string; onClose: () => void; onCreated: (id: string) => void }) {
   const qc = useQueryClient();
   const create = useCall(
-    (kind: string) => api.artifacts.create({ kind, title: "Sin título", project_id: projectId }),
+    (kind: string) => {
+      const body = kind === "app"
+        ? `export default function App() {\n  return (\n    <div style={{ padding: 16 }}>\n      <h2>Nueva app</h2>\n      <p>Pide al agente que construya la aplicación aquí.</p>\n    </div>\n  );\n}\n`
+        : kind === "html"
+          ? `<div style="padding:16px"><h2>Nueva página HTML</h2></div>`
+          : "";
+      return api.artifacts.create({ kind, title: "Sin título", body, project_id: projectId });
+    },
     { onSuccess: (a) => { void qc.invalidateQueries({ queryKey: qk.artifacts() }); onCreated(a.id); } },
   );
   return (
@@ -227,6 +247,8 @@ export function ArtifactView() {
         <ArtifactPdf id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
       ) : a?.kind === "whiteboard" ? (
         <ArtifactWhiteboard id={id} threadId={target && target !== NEW ? target : undefined} top lead={lead} actions={actions} />
+      ) : a?.kind === "app" || a?.kind === "html" ? (
+        <ArtifactApp id={id} top lead={lead} actions={actions} />
       ) : (
         <ArtifactDoc id={id} top bottom="pb-64" lead={lead} actions={actions} />
       )}

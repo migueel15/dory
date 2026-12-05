@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/migueel15/dory/internal/app"
+	"github.com/migueel15/dory/internal/appartifact"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
 )
@@ -141,6 +142,68 @@ func (s *Server) mountArtifacts(mux *http.ServeMux) {
 		w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(raw)
+	})
+	mux.Handle("GET /api/artifact-libs/", http.StripPrefix("/api/artifact-libs/", appartifact.LibHandler()))
+	mux.HandleFunc("GET /api/artifacts/{id}/render", func(w http.ResponseWriter, r *http.Request) {
+		a, err := s.Artifacts.Get(r.Context(), r.PathValue("id"))
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		dark := r.URL.Query().Get("theme") != "light"
+		var doc string
+		switch a.Kind {
+		case "html":
+			doc = appartifact.RenderHTML(a.Body, dark)
+		case "app":
+			doc, err = appartifact.RenderApp(a.Body, dark)
+			if err != nil {
+				writeErr(w, r, err)
+				return
+			}
+		default:
+			writeErr(w, r, data.ErrInvalid.Msgf("artifact %q (kind %q) is not renderable", a.ID, a.Kind))
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", appartifact.CSP)
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, doc)
+	})
+	mux.HandleFunc("GET /api/artifacts/{id}/data", func(w http.ResponseWriter, r *http.Request) {
+		keys, err := s.Artifacts.DataList(r.Context(), r.PathValue("id"))
+		reply(w, r, http.StatusOK, keys, err)
+	})
+	mux.HandleFunc("GET /api/artifacts/{id}/data/{key}", func(w http.ResponseWriter, r *http.Request) {
+		key := r.PathValue("key")
+		val, err := s.Artifacts.DataGet(r.Context(), r.PathValue("id"), key)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"key": key, "value": val})
+	})
+	mux.HandleFunc("PUT /api/artifacts/{id}/data/{key}", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Value string `json:"value"`
+		}
+		if !decodeArtifact(w, r, &body) {
+			return
+		}
+		key := r.PathValue("key")
+		if err := s.Artifacts.DataSet(r.Context(), r.PathValue("id"), key, body.Value); err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"key": key, "value": body.Value})
+	})
+	mux.HandleFunc("DELETE /api/artifacts/{id}/data/{key}", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.Artifacts.DataDelete(r.Context(), r.PathValue("id"), r.PathValue("key")); err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /api/artifacts/{id}", func(w http.ResponseWriter, r *http.Request) {
 		a, err := s.Artifacts.Get(r.Context(), r.PathValue("id"))

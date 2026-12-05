@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/migueel15/dory/internal/appartifact"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
 )
@@ -30,6 +31,8 @@ var artifactKinds = map[string]artifactKind{
 	"document":   {normalize: func(body string) (string, error) { return strings.TrimSpace(body), nil }},
 	"pdf":        {normalize: func(body string) (string, error) { return strings.TrimSpace(body), nil }},
 	"whiteboard": {normalize: normalizeWhiteboard},
+	"html":       {normalize: func(body string) (string, error) { return strings.TrimSpace(body), nil }},
+	"app":        {normalize: appartifact.Validate},
 }
 
 // Artifacts manages Dory's own documents and their links to threads. Its lock
