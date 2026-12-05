@@ -190,7 +190,7 @@ $("startup-node").onchange = (event) => {
   startupNode = event.target.value;
   store();
 };
-$("auto-open-cancel").onclick = cancelAutoOpen;
+$("boot-cancel").onclick = cancelAutoOpen;
 let voiceModels = null;
 let voiceModelBusy = false;
 
@@ -335,13 +335,13 @@ function render() {
   );
 }
 
-async function open(env, auto = false) {
+async function open(env) {
   if (openingId) return;
   openingId = env.id;
   $("open-error").textContent = "";
   render();
   try {
-    await Dory.open({ address: env.address, pin: env.pin, token: env.token, auto });
+    await Dory.open({ address: env.address, pin: env.pin, token: env.token });
   } catch (e) {
     openingId = null;
     render();
@@ -352,16 +352,17 @@ async function open(env, auto = false) {
   localStorage.setItem(LAST_NODE, lastNode);
 }
 
-function showAutoOpenBanner(name) {
-  $("auto-open-status").textContent = `Conectando a ${name}…`;
-  $("auto-open-banner").hidden = false;
+// The launcher starts behind a boot screen (body.booting) while it may still
+// open a node on its own, so the list never flashes before the node's interface.
+function showLauncher() {
+  document.body.classList.remove("booting");
 }
 
 function cancelAutoOpen() {
   const state = autoOpenCancel;
   autoOpenCancel = null;
   if (state) state.cancelled = true;
-  $("auto-open-banner").hidden = true;
+  showLauncher();
 }
 
 // probeAuto asks the node directly: check() drops its result when a newer
@@ -372,47 +373,59 @@ function probeAuto(env) {
 }
 
 const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+const mayAutoOpen = () => !location.hash && saved.length > 0 && startupNode !== "list";
 
-// Opens the preferred paired node once per app start, falling back to the
-// first candidate that answers before the deadline.
+// Opens the preferred paired node once per app start. Its session request
+// already tells whether it answers, so it opens without a probe; the others
+// are probed meanwhile and the first that answers before the deadline opens.
 async function autoOpen() {
-  if (location.hash || saved.length === 0 || startupNode === "list") return;
+  if (!mayAutoOpen()) return showLauncher();
   let allowed = false;
   try {
     allowed = (await Dory.takeAutoOpen()).open === true;
   } catch {
     allowed = false;
   }
-  if (!allowed || location.hash || saved.length === 0 || startupNode === "list") return;
+  if (!allowed || !mayAutoOpen()) return showLauncher();
 
   const state = { cancelled: false };
   autoOpenCancel = state;
   const preferred = startupNode || lastNode;
-  const preferredEnv = preferred && saved.find(node => node.id === preferred);
-  const order = preferredEnv ? [preferredEnv, ...saved.filter(node => node !== preferredEnv)] : [...saved];
-  const probes = new Map(order.map(env => [env.id, probeAuto(env)]));
+  const first = saved.find(node => node.id === preferred) || saved[0];
+  const rest = saved.filter(node => node !== first);
+  const probes = new Map(rest.map(env => [env.id, probeAuto(env)]));
   const deadline = Date.now() + AUTO_OPEN_TIMEOUT;
-  try {
-    for (const env of order) {
-      if (state.cancelled) return;
-      showAutoOpenBanner(env.name || env.address);
+  for (const env of [first, ...rest]) {
+    if (state.cancelled) return;
+    $("boot-status").textContent = `Conectando a ${env.name || env.address}…`;
+    if (env !== first) {
       const left = deadline - Date.now();
       const reachable = left > 0 && await Promise.race([probes.get(env.id), wait(left).then(() => false)]);
       if (state.cancelled) return;
       if (!reachable) continue;
-      autoOpenCancel = null;
-      $("auto-open-banner").hidden = true;
-      open(env, true);
-      return;
     }
-    $("open-error").textContent = "Ningún entorno respondió; elige uno de la lista.";
-  } finally {
+    try {
+      await Dory.open({ address: env.address, pin: env.pin, token: env.token, auto: true });
+    } catch {
+      if (state.cancelled) return;
+      continue;
+    }
+    // The node's page replaces the launcher: keep the boot screen until then.
+    lastNode = env.id;
+    localStorage.setItem(LAST_NODE, lastNode);
     if (autoOpenCancel === state) autoOpenCancel = null;
-    $("auto-open-banner").hidden = true;
+    // Safety net: if the node page never replaces the launcher, show the list.
+    setTimeout(showLauncher, 15_000);
+    return;
   }
+  if (autoOpenCancel === state) autoOpenCancel = null;
+  $("open-error").textContent = "Ningún entorno respondió; elige uno de la lista.";
+  showLauncher();
 }
 
-window.addEventListener("pageshow", () => {
+window.addEventListener("pageshow", (event) => {
+  // Back from a node restored from the page cache: show the list, not the boot screen.
+  if (event.persisted) showLauncher();
   if (openingId) {
     openingId = null;
     render();
@@ -556,4 +569,4 @@ Dory.startDiscovery();
 saved.forEach(check);
 setInterval(() => saved.forEach(check), 30_000);
 setInterval(render, 5_000);
-autoOpen().catch(() => {});
+autoOpen().catch(showLauncher);
