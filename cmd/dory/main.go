@@ -231,6 +231,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 			RemoveOnMerge:   true,
 		},
 	})
+	rt.MCPServers = srv.Settings.MCPServers
 	srv.Remote = net
 	srv.PeerClient = net.Client()
 	srv.Threads = &app.Threads{

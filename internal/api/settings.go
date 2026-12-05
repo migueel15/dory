@@ -7,11 +7,14 @@ import (
 	"maps"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/nodestate"
 	"github.com/migueel15/dory/internal/runtime"
@@ -46,6 +49,9 @@ type Settings struct {
 	Worktrees     WorktreeSettings      `json:"worktrees"`
 	// Threads holds the defaults for new threads of this node.
 	Threads ThreadDefaults `json:"threads"`
+	// MCPServers are external MCP servers of this node, run over stdio next
+	// to Dory's own. They are local: their commands are local paths.
+	MCPServers []harness.MCPServer `json:"mcp_servers"`
 }
 
 // InputSettings are the shortcuts and the dictation choices of a node.
@@ -70,6 +76,26 @@ type DictationSettings struct {
 }
 
 var chordCode = regexp.MustCompile(`^(Key[A-Z]|Digit[0-9])$`)
+var mcpName = regexp.MustCompile(`^[a-z0-9_-]+$`)
+
+// validate rejects node MCP servers whose name a harness could not register
+// or whose command is empty.
+func (v Settings) validateMCPServers() error {
+	seen := make(map[string]bool, len(v.MCPServers))
+	for _, s := range v.MCPServers {
+		if !mcpName.MatchString(s.Name) || s.Name == "dory" {
+			return apperr.New(apperr.Invalid, "invalid MCP server name").With("reason", "mcp_name").With("name", s.Name)
+		}
+		if strings.TrimSpace(s.Command) == "" {
+			return apperr.New(apperr.Invalid, "the MCP server needs a command").With("reason", "mcp_command").With("name", s.Name)
+		}
+		if seen[s.Name] {
+			return apperr.New(apperr.Invalid, "duplicate MCP server name").With("reason", "mcp_duplicate").With("name", s.Name)
+		}
+		seen[s.Name] = true
+	}
+	return nil
+}
 
 // validate rejects chords that no keyboard event can produce.
 func (in *InputSettings) validate() error {
@@ -151,6 +177,20 @@ func (st *SettingsStore) ProjectSettings() app.ProjectSettings {
 	return app.ProjectSettings{Root: st.Get().Projects.Root}
 }
 
+// MCPServers returns the enabled external MCP servers of the node.
+func (st *SettingsStore) MCPServers() []harness.MCPServer {
+	if st == nil {
+		return nil
+	}
+	var out []harness.MCPServer
+	for _, s := range st.Get().MCPServers {
+		if s.Enabled {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // SettingsStore reads and saves the Settings of a node.
 type SettingsStore struct {
 	value *nodestate.Value[Settings]
@@ -205,11 +245,24 @@ func cloneSettings(v Settings) Settings {
 		input.Shortcuts = maps.Clone(input.Shortcuts)
 		v.Input = &input
 	}
+	if v.MCPServers != nil {
+		servers := make([]harness.MCPServer, len(v.MCPServers))
+		for i, s := range v.MCPServers {
+			s.Args = slices.Clone(s.Args)
+			s.Env = maps.Clone(s.Env)
+			servers[i] = s
+		}
+		v.MCPServers = servers
+	}
 	return v
 }
 
 func normalizeSettings(v Settings) Settings {
 	v = cloneSettings(v)
+	for i := range v.MCPServers {
+		v.MCPServers[i].Name = strings.TrimSpace(v.MCPServers[i].Name)
+		v.MCPServers[i].Command = strings.TrimSpace(v.MCPServers[i].Command)
+	}
 	v.Projects.Root = strings.TrimSpace(v.Projects.Root)
 	if v.Projects.Root == "" {
 		v.Projects.Root = app.DefaultProjectsRoot
@@ -259,7 +312,7 @@ func (s *Server) mountSettings(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("PUT /api/nodes/{node}/settings", s.onNode(func(w http.ResponseWriter, r *http.Request) {
 		v := s.Settings.Get()
-		prev := v.Input
+		prevInput, prevServers := v.Input, v.MCPServers
 		// Decode into a fresh Input: json merges into an existing pointer and map,
 		// so a removed shortcut would survive and the stored settings would be mutated.
 		v.Input = nil
@@ -267,10 +320,19 @@ func (s *Server) mountSettings(mux *http.ServeMux) {
 			return
 		}
 		if v.Input == nil {
-			v.Input = prev
+			v.Input = prevInput
 		}
 		if s.Settings == nil {
 			writeErr(w, r, apperr.New(apperr.Unavailable, "settings are not available"))
+			return
+		}
+		if !slices.EqualFunc(prevServers, v.MCPServers, func(a, b harness.MCPServer) bool { return reflect.DeepEqual(a, b) }) &&
+			!auth.Allowed(r.Context(), "admin") {
+			writeErr(w, r, apperr.New(apperr.Forbidden, "changing the node MCP servers needs admin").With("reason", "mcp_servers_admin"))
+			return
+		}
+		if err := v.validateMCPServers(); err != nil {
+			writeErr(w, r, err)
 			return
 		}
 		if v.Input != nil {
