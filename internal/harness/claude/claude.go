@@ -61,6 +61,10 @@ func (c Claude) Detect(ctx context.Context) harness.Status {
 	return status
 }
 
+// mcpToolTimeout is how long, in ms, a Dory tool may run, or stay silent,
+// before Claude Code gives up on it: a day, since ask_user waits for the user.
+const mcpToolTimeout = 86400000
+
 // Start runs a turn with stream-json on both ends. The process asks Dory over
 // stdio before using a tool, so AskUserQuestion pauses the turn until the
 // user answers it. The process stays open for the next turn of the thread
@@ -85,6 +89,9 @@ func (c Claude) Start(ctx context.Context, t harness.Turn) (harness.Session, err
 	if t.MCPURL != "" {
 		cfg, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"dory": map[string]any{
 			"type": "http", "url": t.MCPURL, "headers": map[string]string{"Authorization": "Bearer ${DORY_MCP_TOKEN}"},
+			// ask_user stays silent while the user thinks; without this Claude
+			// Code aborts the call after its idle timeout (300 s by default).
+			"timeout": mcpToolTimeout,
 		}}})
 		args = append(args, "--mcp-config", string(cfg))
 	}
@@ -97,7 +104,7 @@ func (c Claude) Start(ctx context.Context, t harness.Turn) (harness.Session, err
 		cmd := kit.ProviderCommand(context.Background(), t.ThreadID, c.bin(), args...)
 		cmd.Dir = t.Dir
 		// ask_user waits for the user, so an MCP call may take long (ms).
-		cmd.Env = append(kit.ThreadEnv(c.Environ(), t.ThreadID), "MCP_TOOL_TIMEOUT=86400000")
+		cmd.Env = append(kit.ThreadEnv(c.Environ(), t.ThreadID), fmt.Sprintf("MCP_TOOL_TIMEOUT=%d", mcpToolTimeout))
 		if t.MCPURL != "" {
 			cmd.Env = append(cmd.Env, "DORY_MCP_TOKEN="+t.MCPToken)
 		}
@@ -308,11 +315,11 @@ type claudeLine struct {
 		Usage   claudeTokens  `json:"usage"`
 		Content []claudeBlock `json:"content"`
 	} `json:"message"`
-	// ToolUseResult carries the answers of an AskUserQuestion result.
-	ToolUseResult struct {
-		Answers map[string]string `json:"answers"`
-	} `json:"tool_use_result"`
-	ParentToolUseID *string `json:"parent_tool_use_id"`
+	// ToolUseResult carries the answers of an AskUserQuestion result. A failed
+	// tool sends it as a string ("Error: ..."), so it is read apart: a
+	// mismatch must not drop the whole line with the tool's result.
+	ToolUseResult   json.RawMessage `json:"tool_use_result"`
+	ParentToolUseID *string         `json:"parent_tool_use_id"`
 	RateLimitInfo   struct {
 		Unified map[string]struct {
 			Utilization float64 `json:"utilization"`
@@ -397,8 +404,8 @@ func (p *claudeParser) parse(line []byte, emit func(harness.Event)) {
 				}
 				if m.Role == "plan" {
 					m.Status = "" // the plan keeps its text; the result is only an ack
-				} else if m.Tool != nil && m.Tool.Kind == "question" && len(l.ToolUseResult.Answers) > 0 {
-					m.Tool.Questions = withAnswers(m.Tool.Questions, l.ToolUseResult.Answers)
+				} else if answers := resultAnswers(l.ToolUseResult); m.Tool != nil && m.Tool.Kind == "question" && len(answers) > 0 {
+					m.Tool.Questions = withAnswers(m.Tool.Questions, answers)
 					m.Text = ""
 				} else {
 					m.Text = kit.Clip(kit.ResultText(b.Content), 4000)
@@ -518,6 +525,15 @@ func (p *claudeParser) block(id string, b claudeBlock, emit func(harness.Event))
 		p.tools[b.ID] = m
 		emit(kit.StartTool(m))
 	}
+}
+
+// resultAnswers reads the answers of an AskUserQuestion result, if any.
+func resultAnswers(raw json.RawMessage) map[string]string {
+	var r struct {
+		Answers map[string]string `json:"answers"`
+	}
+	_ = json.Unmarshal(raw, &r)
+	return r.Answers
 }
 
 func withAnswers(qs []harness.Question, answers map[string]string) []harness.Question {

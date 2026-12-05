@@ -442,19 +442,43 @@ func (m *Manager) Ask(ctx context.Context, id string, questions []Question) ([][
 	}
 	req := w.req
 	m.request(ctx, id, Request{ID: req, Kind: "question", MessageID: msg.ID, Questions: questions})
+	bg := context.WithoutCancel(ctx)
+	cancelled := func() {
+		msg.Status = "cancelled"
+		m.save(bg, msg)
+	}
 	select {
-	case a := <-w.answers:
+	case a, ok := <-w.answers:
+		if !ok {
+			// The agent gave up on the call (withdrawAsks); its turn goes on.
+			if err := m.resolved(bg, id, req); err != nil {
+				log.Printf("runtime: withdraw question: %v", err)
+			}
+			cancelled()
+			return nil, errAskWithdrawn
+		}
 		msg.Tool.Questions = kit.Answered(questions, a)
 		msg.Status = "done"
-		m.save(context.WithoutCancel(ctx), msg)
+		m.save(bg, msg)
 		return a, nil
 	case <-ctx.Done():
-		bg := context.WithoutCancel(ctx)
 		m.do(id, &command{kind: cmdForgetAsk, ctx: bg, req: req})
 		m.db.ExecContext(bg, `DELETE FROM thread_requests WHERE id = ?`, req)
 		m.emitJSON(bg, id, EventRequestResolved, map[string]string{"id": req, "kind": "question"})
+		cancelled()
 		return nil, ctx.Err()
 	}
+}
+
+// errAskWithdrawn ends an ask_user call the agent no longer waits for.
+var errAskWithdrawn = errors.New("ask_user: the agent stopped waiting for the answer")
+
+// withdrawAsks takes away the open ask_user questions of a thread whose call
+// failed on the agent's side, such as a client timeout: otherwise they stay
+// in the composer and their answers reach nobody.
+func (m *Manager) withdrawAsks(id string) {
+	// Asynchronous, as requestOpened: the recorder must not wait on the actor.
+	go m.do(id, &command{kind: cmdWithdrawAsks, ctx: context.Background()})
 }
 
 // Interrupt stops the running turn and drops the queue.

@@ -102,3 +102,25 @@ func TestLedgerUsesFinalOutputOnce(t *testing.T) {
 		t.Fatalf("steps = %+v, want %+v", steps, want)
 	}
 }
+
+// A failed tool sends tool_use_result as a string; its result must still
+// close the tool, or the chat keeps it running forever.
+func TestFailedToolResultClosesTheTool(t *testing.T) {
+	var events []harness.Event
+	parse := LineParser("r1")
+	for _, line := range []string{
+		`{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"mcp__dory__ask_user","input":{"question":"¿Seguimos?"}}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"MCP server \"dory\" tool \"ask_user\" sent no response or progress for 300s; aborting."}]},"tool_use_result":"Error: MCP server \"dory\" tool \"ask_user\" sent no response or progress for 300s; aborting."}`,
+	} {
+		parse([]byte(line), func(e harness.Event) { events = append(events, e) })
+	}
+	for _, e := range events {
+		if d, ok := e.(harness.ToolDone); ok {
+			if d.Status != "failed" {
+				t.Fatalf("status = %q", d.Status)
+			}
+			return
+		}
+	}
+	t.Fatalf("no ToolDone in %#v", events)
+}

@@ -3,6 +3,7 @@ package runtime
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -247,6 +248,40 @@ func TestAskWaitsForTheAnswer(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("ask_user did not return the answer")
+	}
+	if rs, _ := m.Requests(ctx, th.ID); len(rs) != 0 {
+		t.Fatalf("requests left: %v", rs)
+	}
+}
+
+// An ask_user call the agent gave up on (its call failed on the client side)
+// takes its question away instead of leaving it open in the composer.
+func TestWithdrawnAskLeavesNoQuestion(t *testing.T) {
+	m, _ := manager(t, 0)
+	ctx := context.Background()
+	th, err := registerTestThread(ctx, m, data.Thread{Provider: "replay", Title: "Pregunta"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := m.Ask(ctx, th.ID, []Question{{Question: "¿Seguimos?"}})
+		done <- err
+	}()
+	for range 200 {
+		if rs, _ := m.Requests(ctx, th.ID); len(rs) == 1 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	m.withdrawAsks(th.ID)
+	select {
+	case err := <-done:
+		if !errors.Is(err, errAskWithdrawn) {
+			t.Fatalf("err = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("ask_user kept waiting")
 	}
 	if rs, _ := m.Requests(ctx, th.ID); len(rs) != 0 {
 		t.Fatalf("requests left: %v", rs)
