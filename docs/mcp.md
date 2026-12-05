@@ -26,6 +26,22 @@ Para probar el flujo desde escritorio, prepara perfiles de cliente con acceso al
 
 La comprobación de transporte con perfiles limpios y un MCP local de prueba alcanzó el catálogo en Codex 0.171.0, Claude Code 2.1.330 y Antigravity 1.5.14 mediante stdio. OpenCode 2.3.2 informó del estado conectado desde el servidor que inicia Dory. Queda por comprobar la reanudación y el cambio de proveedor con modelos autenticados, incluido el panel de escritorio.
 
+## Servidores MCP del nodo
+
+Cada nodo puede registrar sus propios servidores MCP por stdio en **Ajustes → MCP del nodo** ([ADR-054](adr/adr-054-servidores-mcp-del-nodo.md)). Dory los inyecta en los hilos de ese nodo junto al suyo, con el mismo formato que el arnés usa para registrar su MCP. La lista es un ajuste local que no se replica: los comandos son rutas de esa máquina. Solo un usuario `admin` la cambia, porque ejecuta comandos locales.
+
+Cada servidor tiene un nombre único de `[a-z0-9_-]` (no puede ser `dory`), un comando, argumentos y variables de entorno, y un interruptor para activarlo. Solo se inyectan los activados.
+
+Ejemplo para las herramientas de escritorio de Zenda:
+
+| Campo | Valor |
+|---|---|
+| Nombre | `zenda` |
+| Comando | `zenda` |
+| Argumentos | `mcp` |
+
+El cambio se aplica en el siguiente turno. El proceso del arnés se abre de nuevo con los servidores nuevos; si el hilo tenía sesión guardada, se reanuda con ella, así que una sesión reanudada también recoge los servidores nuevos. Un proceso que sigue vivo y no ve cambios de ajustes conserva los que ya tenía.
+
 ## Catálogo
 
 | Herramienta | Qué hace |

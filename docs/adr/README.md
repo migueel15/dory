@@ -54,3 +54,4 @@
 | [ADR-051](adr-051-pizarra-con-excalidraw.md) | Pizarra como artefacto con Excalidraw | accepted |
 | [ADR-052](adr-052-historial-y-limpieza-de-artefactos.md) | Historial reciente y limpieza local de artefactos | accepted |
 | [ADR-053](adr-053-visuales-mermaid-vega-lite.md) | Visuales en las respuestas con Mermaid y Vega-Lite | accepted |
+| [ADR-054](adr-054-servidores-mcp-del-nodo.md) | Servidores MCP propios de un nodo | accepted |
