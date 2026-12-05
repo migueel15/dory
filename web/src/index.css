@@ -200,6 +200,39 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 }
 @media (prefers-reduced-motion: reduce) {
   .shimmer-text { animation: none; background: none; color: inherit; }
+  .shimmer-box::after { animation: none; opacity: 0; }
+}
+/* Shimmer sweep on placeholder surfaces (e.g. inline Mermaid/Vega-Lite visuals while streaming). */
+.shimmer-box {
+  position: relative;
+  overflow: hidden;
+}
+.shimmer-box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    transparent 35%,
+    rgb(255 255 255 / 0.55) 50%,
+    transparent 65%,
+    transparent 100%
+  );
+  background-size: 250% 100%;
+  animation: shimmer-sweep 2.2s linear infinite;
+}
+.dark .shimmer-box::after {
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    transparent 35%,
+    rgb(255 255 255 / 0.06) 50%,
+    transparent 65%,
+    transparent 100%
+  );
+  background-size: 250% 100%;
 }
 @keyframes extras-in {
   from { opacity: 0; transform: translateY(6px) scale(0.98); }

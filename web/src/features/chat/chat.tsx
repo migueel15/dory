@@ -1,7 +1,7 @@
 import { ArrowCounterClockwise,CaretDown,Check,Copy,ListChecks,Stop,WarningCircle } from "@phosphor-icons/react";
 import { memo,useEffect,useMemo,useRef,useState } from "react";
 import { api,type Message } from "../../api/client";
-import { Md } from "../../components/markdown";
+import { Md, MdStreaming } from "../../components/markdown";
 import { copyText } from "../../components/ui";
 import { messageText,t } from "../../i18n/es";
 import { events } from "../../lib/store";
@@ -147,9 +147,14 @@ function Answer({ m }: { m: Message }) {
   const fade = useMemo(() => (live.current ? [rehypeFade(seen.current)] : []), [live.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const { body, citations } = useMemo(() => extractMemoryCitations(text, m.streaming), [text, m.streaming]);
   if (!body && !citations.length) return null;
+  const stillStreaming = !!m.streaming || text.length < m.text.length;
   return (
     <>
-      {body && <Md serif rehypePlugins={fade}>{body}</Md>}
+      {body && (
+        <MdStreaming.Provider value={stillStreaming}>
+          <Md serif rehypePlugins={fade}>{body}</Md>
+        </MdStreaming.Provider>
+      )}
       <MemoryCitations citations={citations} />
     </>
   );
