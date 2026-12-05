@@ -65,6 +65,9 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 				m.doneWriting(t.ID, msg.ID)
 				delete(checkpoints, msg.ID)
 				m.save(bg, msg)
+				if done, ok := e.(harness.ToolDone); ok && done.Status == "failed" && isDoryAsk(msg.Tool) {
+					m.withdrawAsks(t.ID)
+				}
 			}
 			continue
 		}
@@ -135,4 +138,9 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 	}
 	m.syncBranch(bg, t.ID)
 	return turnOutcome{status: status, failure: failure}
+}
+
+// isDoryAsk is a call to Dory's own ask_user through its MCP server.
+func isDoryAsk(tool *ToolCall) bool {
+	return tool != nil && tool.Kind == "mcp" && tool.Tool == "ask_user"
 }

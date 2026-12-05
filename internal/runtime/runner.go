@@ -94,6 +94,7 @@ const (
 	cmdClear
 	cmdAsk
 	cmdForgetAsk
+	cmdWithdrawAsks
 	cmdAskSecret
 	cmdForgetSecret
 	cmdRequestOpened
@@ -192,6 +193,7 @@ func init() {
 	on(cmdClear, (*threadRunner).clear, stateIdle)
 	on(cmdAsk, (*threadRunner).ask, anyState...)
 	on(cmdForgetAsk, (*threadRunner).forgetAsk, anyState...)
+	on(cmdWithdrawAsks, (*threadRunner).withdrawAsks, anyState...)
 	on(cmdAskSecret, (*threadRunner).askSecret, anyState...)
 	on(cmdForgetSecret, (*threadRunner).forgetSecret, anyState...)
 	on(cmdRequestOpened, (*threadRunner).requestOpened, turnStates...)
@@ -614,6 +616,17 @@ func (r *threadRunner) ask(c *command) result {
 
 func (r *threadRunner) forgetAsk(c *command) result {
 	delete(r.waiters, c.req)
+	r.settle()
+	return result{}
+}
+
+// withdrawAsks drops the ask_user calls the agent gave up on: closing their
+// channel tells each waiting Ask to withdraw its question.
+func (r *threadRunner) withdrawAsks(c *command) result {
+	for req, ch := range r.waiters {
+		delete(r.waiters, req)
+		close(ch)
+	}
 	r.settle()
 	return result{}
 }
