@@ -6,7 +6,12 @@
   <title>Dory</title>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
+<body class="booting">
+  <div id="boot" role="status">
+    <span class="spinner"></span>
+    <span id="boot-status"></span>
+    <button id="boot-cancel" type="button">Mostrar la lista</button>
+  </div>
   <header class="topbar">
     <h1 id="page-title">Dory</h1>
     <button id="open-settings" class="icon-button" type="button" aria-label="Ajustes">
@@ -18,10 +23,6 @@
   </header>
   <main>
     <div id="home-view">
-      <div id="auto-open-banner" class="update-banner" hidden>
-        <span id="auto-open-status" role="status"></span>
-        <button id="auto-open-cancel" type="button">Cancelar</button>
-      </div>
       <div id="refresh-indicator" class="refresh-indicator" role="status" aria-label="Actualizar entornos" hidden>
         <svg id="refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>
       </div>

@@ -53,3 +53,11 @@ dialog input { width: 100%; }
 .update-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: 14px; }
 .update-banner button { padding: 6px 12px; border: 0; border-radius: 9px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; }
 .update-banner button:disabled, .settings-action:disabled { opacity: .6; }
+
+/* Boot screen: while the launcher may open a node on its own, the list stays hidden so it never flashes before the node's interface; the indicator only shows if connecting takes a while. */
+#boot { display: none; }
+body.booting > header, body.booting > main { visibility: hidden; }
+body.booting #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--muted); font-size: 14px; opacity: 0; animation: boot-in .25s ease .8s forwards; }
+#boot .spinner { width: 22px; height: 22px; }
+#boot button { padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--fg); font: inherit; }
+@keyframes boot-in { to { opacity: 1; } }
