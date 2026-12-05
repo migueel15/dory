@@ -1,4 +1,4 @@
-import { ChartBar,DotsThreeCircle,Files,Gear,GitPullRequest,House,IconContext,Kanban,Moon,SignOut,Sun,X } from "@phosphor-icons/react";
+import { ChartBar,DotsThreeCircle,Files,Gear,GitPullRequest,HardDrives,House,IconContext,Kanban,Moon,SignOut,Sun,X } from "@phosphor-icons/react";
 import { QueryClient,useQueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { Link,Outlet,RouterProvider,createRootRoute,createRoute,createRouter,lazyRouteComponent,redirect,useLocation,useNavigate } from "@tanstack/react-router";
@@ -344,6 +344,12 @@ function Layout() {
                 <span className="truncate text-sm text-slate-500 dark:text-muted">{me.data.username}</span>
                 <Button variant="bare" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => logout.mutate()}><SignOut weight="regular" className="size-5" aria-hidden="true" /></Button>
               </div>
+              {/* Inside the Android app, go back to the list of paired nodes. */}
+              {typeof window.DoryAndroid?.showNodes === "function" && (
+                <Button variant="ghost" className="w-full" onClick={() => { setMenu(false); window.DoryAndroid?.showNodes?.(); }}>
+                  <HardDrives weight="regular" className="size-5" aria-hidden="true" />Cambiar de nodo
+                </Button>
+              )}
               <VersionBadge />
             </>
           )}

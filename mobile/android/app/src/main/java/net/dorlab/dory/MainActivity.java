@@ -35,6 +35,7 @@ import androidx.core.view.WindowInsetsCompat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends BridgeActivity {
     /** Whether the app is on screen; then notices show inside the interface. */
@@ -42,6 +43,10 @@ public class MainActivity extends BridgeActivity {
     static final String NOTICE_NODE = "notice-node", NOTICE_URL = "notice-url";
     private PermissionRequest pendingPermission;
     private boolean mediaPromptOpen;
+    /** Whether this activity start may open a paired node on its own, once. */
+    final AtomicBoolean autoOpen = new AtomicBoolean(true);
+    /** A tapped notice already chose the node to open. */
+    volatile boolean noticeOpened = false;
     private final ActivityResultLauncher<String[]> mediaPermissions = registerForActivityResult(
         new ActivityResultContracts.RequestMultiplePermissions(), this::finishMediaPermission);
 
@@ -83,6 +88,12 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void dictationCancel(String id) {
             runOnUiThread(() -> { if (pairedPage()) dictation.cancel(id); });
+        }
+
+        /** Returns from a node's interface to the list of environments. */
+        @JavascriptInterface
+        public void showNodes() {
+            runOnUiThread(() -> bridge.getWebView().loadUrl(bridge.getLocalUrl()));
         }
     }
 
@@ -174,6 +185,8 @@ public class MainActivity extends BridgeActivity {
     private void openNotice(Intent intent) {
         String raw = intent == null ? null : intent.getStringExtra(NOTICE_NODE);
         if (raw == null) return;
+        autoOpen.set(false);
+        noticeOpened = true;
         String path = intent.getStringExtra(NOTICE_URL);
         intent.removeExtra(NOTICE_NODE);
         new Thread(() -> {

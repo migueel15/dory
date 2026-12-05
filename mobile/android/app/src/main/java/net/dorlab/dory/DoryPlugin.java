@@ -167,10 +167,20 @@ public class DoryPlugin extends Plugin {
         }, "session-warm").start();
     }
 
+    /** True only for the first call of this activity start, and never after a notice. */
+    @PluginMethod
+    public void takeAutoOpen(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("open", getActivity() instanceof MainActivity && ((MainActivity) getActivity()).autoOpen.getAndSet(false));
+        call.resolve(result);
+    }
+
     /** Trades the token for a session and shows the node in the web view. */
     @PluginMethod
     public void open(PluginCall call) {
         String address = call.getString("address"), pin = call.getString("pin"), token = call.getString("token");
+        boolean auto = call.getBoolean("auto", false);
+        if (auto && openedFromNotice()) { call.reject("Abierto desde una notificación"); return; }
         if (isSessionFresh(address, pin)) {
             String origin = "https://" + address;
             getActivity().runOnUiThread(() -> getBridge().getWebView().loadUrl(origin + "/"));
@@ -180,12 +190,18 @@ public class DoryPlugin extends Plugin {
         new Thread(() -> {
             try {
                 String origin = session(address, pin, token);
+                if (auto && openedFromNotice()) { call.reject("Abierto desde una notificación"); return; }
                 getActivity().runOnUiThread(() -> getBridge().getWebView().loadUrl(origin + "/"));
                 call.resolve();
             } catch (Exception e) {
                 call.reject(message(e));
             }
         }, "session-open").start();
+    }
+
+    /** A tapped notice picked the node already; the launcher must not override it. */
+    private boolean openedFromNotice() {
+        return getActivity() instanceof MainActivity && ((MainActivity) getActivity()).noticeOpened;
     }
 
     @PluginMethod
