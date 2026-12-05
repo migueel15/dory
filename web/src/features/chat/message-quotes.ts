@@ -9,12 +9,27 @@ export type PdfRefData = {
   visible?: string;
 };
 
+export type ArtifactRefData = {
+  id: string;
+  title: string;
+  kind: string;
+  detail?: string;
+};
+
 const PDF_REF_LINE = /^Sobre el artefacto «([^»]+)» \(id: ([0-9a-zA-Z-]+), pdf\): página actual (\d+)(?:, visibles ([\d–-]+))?$/;
+const ARTIFACT_REF_LINE = /^Sobre el artefacto «([^»]+)» \(id: ([0-9a-zA-Z-]+), ([a-z0-9_-]+)\)(?:: (.+))?$/;
+
+export function formatArtifactRef(a: { id: string; title: string; kind: string }, detail?: string) {
+  const safeTitle = a.title.replace(/[»\r\n]+/g, " ").trim() || "Sin título";
+  const safeDetail = detail?.replace(/[\r\n]+/g, " ").trim();
+  return `Sobre el artefacto «${safeTitle}» (id: ${a.id}, ${a.kind})${safeDetail ? `: ${safeDetail}` : ""}`;
+}
 
 export type MessagePart =
   | { kind: "text" | "quote"; text: string }
   | { kind: "code"; text: string; ref: CodeRefData }
   | { kind: "artifact"; text: string; ref: ArtifactQuoteData }
+  | { kind: "artifact-ref"; text: string; ref: ArtifactRefData }
   | { kind: "zone"; text: string; ref: ZoneQuoteData }
   | { kind: "pdf"; text: string; ref: PdfRefData };
 
@@ -47,6 +62,17 @@ export function splitMessageQuotes(message: string): MessagePart[] {
           kind: "pdf",
           text: lines[index],
           ref: { id: pdfMatch[2], title: pdfMatch[1], page: Number(pdfMatch[3]), visible: pdfMatch[4] },
+        });
+        textStart = index + 1;
+        continue;
+      }
+      const refMatch = ARTIFACT_REF_LINE.exec(lines[index]);
+      if (refMatch) {
+        appendText(index);
+        parts.push({
+          kind: "artifact-ref",
+          text: lines[index],
+          ref: { id: refMatch[2], title: refMatch[1], kind: refMatch[3], detail: refMatch[4] },
         });
         textStart = index + 1;
         continue;

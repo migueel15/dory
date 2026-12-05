@@ -1,4 +1,4 @@
-import { ArrowLeft,ArrowsIn,ArrowsOut,ChatCircleDots,FilePdf,FileText,LinkBreak,Plus,Scribble,UploadSimple } from "@phosphor-icons/react";
+import { AppWindow,ArrowLeft,ArrowsIn,ArrowsOut,ChatCircleDots,FilePdf,FileText,LinkBreak,Plus,Scribble,UploadSimple } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef,useState } from "react";
@@ -8,6 +8,7 @@ import { useCall } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { Button,ErrorText,Input,iconButton } from "../../components/ui";
 import type { SidePanelState } from "../thread/side-panel";
+import { ArtifactApp } from "./artifact-app";
 import { ArtifactDoc } from "./artifact-doc";
 import { ArtifactPdf } from "./artifact-pdf";
 import { ArtifactWhiteboard } from "./artifact-whiteboard";
@@ -76,6 +77,7 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
       );
     }
     if (knownKind === "whiteboard") return <ArtifactWhiteboard id={selected} threadId={threadId} lead={lead} actions={actions} />;
+    if (knownKind === "app") return <ArtifactApp id={selected} threadId={threadId} lead={lead} actions={actions} />;
     return <ArtifactDoc id={selected} lead={lead} actions={actions} />;
   }
   return (
@@ -115,7 +117,7 @@ function Row({ a, onClick, disabled }: { a: ArtifactSummary; onClick: () => void
   const pages = a.kind === "pdf" ? (a as { metadata?: { pages?: number } }).metadata?.pages : undefined;
   return (
     <button type="button" onClick={onClick} disabled={disabled} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-raised">
-      {a.kind === "pdf" ? <FilePdf className="size-4 shrink-0 text-red-500" /> : a.kind === "whiteboard" ? <Scribble className="size-4 shrink-0" /> : <FileText className="size-4 shrink-0" />}
+      {a.kind === "pdf" ? <FilePdf className="size-4 shrink-0 text-red-500" /> : a.kind === "whiteboard" ? <Scribble className="size-4 shrink-0" /> : a.kind === "app" ? <AppWindow className="size-4 shrink-0 text-indigo-500" /> : <FileText className="size-4 shrink-0" />}
       <span className="min-w-0 flex-1 truncate">{a.title}</span>
       {pages ? <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{pages} p.</span> : null}
       <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{a.project_id ? "Proyecto" : "General"}</span>
@@ -130,7 +132,13 @@ function AddArtifact({ threadId, projectId, linked, onAdded }: { threadId: strin
   const found = useArtifacts({ q: text.trim() });
   const options = (found.data ?? []).filter((a) => (!a.project_id || !projectId || a.project_id === projectId) && !linked.some((l) => l.id === a.id));
   const link = useCall(async (id: string) => { await api.artifacts.link(threadId, id); return id; }, { onSuccess: onAdded });
-  const create = useCall(async (kind: "document" | "whiteboard") => (await api.artifacts.create({ kind, title: text.trim() || (kind === "whiteboard" ? "Pizarra sin título" : "Documento sin título"), project_id: projectId, thread_id: threadId })).id, { onSuccess: onAdded });
+  const create = useCall(async (kind: "document" | "whiteboard" | "app") => {
+    const defaultTitle = kind === "whiteboard" ? "Pizarra sin título" : kind === "app" ? "App sin título" : "Documento sin título";
+    const defaultBody = kind === "app"
+      ? `export default function App() {\n  return (\n    <div style={{ padding: 16 }}>\n      <h2>Nueva app</h2>\n      <p>Pide al agente que construya la aplicación aquí.</p>\n    </div>\n  );\n}\n`
+      : "";
+    return (await api.artifacts.create({ kind, title: text.trim() || defaultTitle, body: defaultBody, project_id: projectId, thread_id: threadId })).id;
+  }, { onSuccess: onAdded });
   const busy = link.isPending || create.isPending;
   return (
     <div className="space-y-2">
@@ -138,6 +146,7 @@ function AddArtifact({ threadId, projectId, linked, onAdded }: { threadId: strin
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => create.mutate("document")} disabled={busy}><Plus weight="regular" className="size-4" />Crear documento{text.trim() && ` «${text.trim()}»`}</Button>
         <Button variant="ghost" onClick={() => create.mutate("whiteboard")} disabled={busy}><Scribble weight="regular" className="size-4" />Crear pizarra</Button>
+        <Button variant="ghost" onClick={() => create.mutate("app")} disabled={busy}><AppWindow weight="regular" className="size-4" />Crear app</Button>
       </div>
       <ErrorText error={found.error ?? link.error ?? create.error} />
       <ul className="space-y-1">{options.map((a) => <li key={a.id}><Row a={a} onClick={() => link.mutate(a.id)} disabled={busy} /></li>)}</ul>
@@ -159,6 +168,8 @@ export function ArtifactFullscreen({ threadId, id, onExit }: { threadId: string;
         <ArtifactPdf id={id} threadId={threadId} top bottom="pb-52" actions={actions} />
       ) : a?.kind === "whiteboard" ? (
         <ArtifactWhiteboard id={id} threadId={threadId} top actions={actions} />
+      ) : a?.kind === "app" ? (
+        <ArtifactApp id={id} top actions={actions} />
       ) : (
         <ArtifactDoc id={id} top bottom="pb-52" actions={actions} />
       )}

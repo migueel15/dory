@@ -3,10 +3,15 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/migueel15/dory/internal/appartifact"
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/browser"
 	"github.com/migueel15/dory/internal/htmlrender"
 	"github.com/migueel15/dory/internal/runtime"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -45,8 +50,9 @@ type htmlInput struct {
 
 type htmlPreviewInput struct {
 	htmlSource
-	Width int  `json:"width,omitempty" jsonschema:"CSS pixels, 240 to 1600; default 728, about 390 for phones"`
-	Light bool `json:"light,omitempty" jsonschema:"Light theme; default dark"`
+	ArtifactID string `json:"artifact_id,omitempty" jsonschema:"Preview an app artifact by ID instead of html/path"`
+	Width      int    `json:"width,omitempty" jsonschema:"CSS pixels, 240 to 1600; default 728, about 390 for phones"`
+	Light      bool   `json:"light,omitempty" jsonschema:"Light theme; default dark"`
 }
 
 // previewResult is html_preview's answer: the capture and its measures.
@@ -102,21 +108,43 @@ func addUITools(srv *sdk.Server, s *Deps) {
 		return s.Runtime.RequestSecret(ctx, id, p, timeout)
 	})
 
-	add(srv, "html_preview", "Check an HTML page before render_html: returns a PNG at the given width, content_height and console output. "+htmlrender.Guide, func(ctx context.Context, in htmlPreviewInput) (any, error) {
+	add(srv, "html_preview", "Check an HTML page before render_html, or preview an app artifact by artifact_id: returns a PNG at the given width, content_height and console output. "+htmlrender.Guide, func(ctx context.Context, in htmlPreviewInput) (any, error) {
 		if s.Browser == nil {
 			return nil, apperr.New(apperr.Unavailable, "this node has no browser to preview with")
-		}
-		page, err := htmlrender.Read(in.HTML, in.Path)
-		if err != nil {
-			return nil, err
 		}
 		width := htmlrender.ColumnWidth
 		if in.Width != 0 {
 			width = min(max(in.Width, 240), 1600)
 		}
-		p, err := s.Browser.Preview(ctx, htmlrender.Document(page, !in.Light), width)
-		if err != nil {
-			return nil, err
+		var p browser.Preview
+		if strings.TrimSpace(in.ArtifactID) != "" {
+			if in.HTML != "" || in.Path != "" {
+				return nil, apperr.New(apperr.Invalid, "pass artifact_id or html/path, not both")
+			}
+			a, err := s.Artifacts.Get(ctx, strings.TrimSpace(in.ArtifactID))
+			if err != nil {
+				return nil, err
+			}
+			if a.Kind != "app" {
+				return nil, apperr.Newf(apperr.Invalid, "artifact %q (kind %q) is not previewable", a.ID, a.Kind)
+			}
+			doc, err := appartifact.RenderApp(a.Body, !in.Light)
+			if err != nil {
+				return nil, err
+			}
+			p, err = previewArtifactDoc(ctx, s.Browser, doc, width)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			page, err := htmlrender.Read(in.HTML, in.Path)
+			if err != nil {
+				return nil, err
+			}
+			p, err = s.Browser.Preview(ctx, htmlrender.Document(page, !in.Light), width)
+			if err != nil {
+				return nil, err
+			}
 		}
 		info, _ := json.Marshal(map[string]any{"content_height": p.ContentHeight, "captured_height": p.CapturedHeight, "width": width, "console": p.Console})
 		return previewResult{png: p.PNG, info: string(info)}, nil
@@ -144,4 +172,22 @@ func addUITools(srv *sdk.Server, s *Deps) {
 		}
 		return map[string]any{"status": "shown", "html_render": map[string]any{"attachment_id": a.ID, "title": title, "height": in.Height}}, nil
 	})
+}
+
+func previewArtifactDoc(ctx context.Context, b *browser.Manager, doc string, width int) (browser.Preview, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return browser.Preview{}, err
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /api/artifact-libs/", http.StripPrefix("/api/artifact-libs/", appartifact.LibHandler()))
+	mux.HandleFunc("GET /render", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", appartifact.CSP)
+		_, _ = io.WriteString(w, doc)
+	})
+	srv := &http.Server{Handler: mux}
+	go func() { _ = srv.Serve(ln) }()
+	defer func() { _ = srv.Close() }()
+	return b.PreviewURL(ctx, "http://"+ln.Addr().String()+"/render", width)
 }

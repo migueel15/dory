@@ -324,4 +324,12 @@ var registry = []Entity{
 			{Name: "archived_at", Kind: Time, Nullable: true},
 		},
 	},
+	{Name: "artifact_data", Table: "artifact_data", Key: []string{"artifact_id", "key"},
+		Columns: []Column{
+			{Name: "value", Kind: Text},
+			{Name: "created_at", Kind: Time},
+			{Name: "updated_at", Kind: Time},
+			{Name: "deleted", Kind: Int},
+		},
+	},
 }
