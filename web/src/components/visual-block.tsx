@@ -150,10 +150,7 @@ export function MermaidBlock({
               fontSize: "13px",
             },
             themeCSS: `
-              .node rect, .node circle, .node ellipse, .node polygon, .node path,
-              .statediagram-state rect.basic, .statediagram-cluster rect,
-              .state-start, .state-end, circle.state-start, circle.state-end,
-              .actor, .note {
+              * {
                 filter: none !important;
               }
               .statediagram-state rect.basic, .node rect {
