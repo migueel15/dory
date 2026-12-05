@@ -12,6 +12,7 @@ import (
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/config"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/harness"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -27,12 +28,18 @@ func TestPrepareMCP(t *testing.T) {
 
 	m := NewManager(nil, nil, "", t.TempDir(), testNodeState(t), nil, codex.Codex{}, claude.Claude{})
 	m.MCPURL, m.MCPToken = server.URL+"/mcp", secret
+	m.MCPServers = func() []harness.MCPServer {
+		return []harness.MCPServer{{Name: "zenda", Command: "zenda", Args: []string{"mcp"}, Enabled: true}}
+	}
 	turn := Turn{ThreadID: "one", Text: "continúa"}
 	if err := m.prepareMCP(t.Context(), data.Thread{ID: "one", Provider: "codex"}, &turn); err != nil {
 		t.Fatal(err)
 	}
 	if turn.Text != "continúa" || !strings.HasPrefix(turn.Instructions, "# Dory") || strings.Contains(turn.Instructions, "## Browser") {
 		t.Fatalf("instructions must travel apart from the prompt: %q", turn.Text)
+	}
+	if len(turn.ExtraMCP) != 1 || turn.ExtraMCP[0].Name != "zenda" {
+		t.Fatalf("extra MCP servers not added to the turn: %+v", turn.ExtraMCP)
 	}
 	if _, err := checkMCP(t.Context(), server.URL+"/mcp?thread=two", turn.MCPToken); err == nil || !strings.Contains(err.Error(), "HTTP 401") {
 		t.Fatalf("credential accepted for the wrong thread: %v", err)

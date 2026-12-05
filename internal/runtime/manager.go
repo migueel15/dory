@@ -64,6 +64,8 @@ type Manager struct {
 	pool     *procpool.Pool
 	// MCPURL is the local endpoint. MCPToken is the node secret used to derive thread credentials.
 	MCPURL, MCPToken string
+	// MCPServers returns the node's own MCP servers, injected in every turn.
+	MCPServers func() []harness.MCPServer
 
 	// mu guards the subscriptions and the cached harness state.
 	mu     sync.Mutex

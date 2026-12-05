@@ -21,6 +21,9 @@ import (
 // session through its system channel, so user messages stay clean.
 func (m *Manager) prepareMCP(ctx context.Context, thread data.Thread, turn *Turn) error {
 	provider := thread.Provider
+	if m.MCPServers != nil {
+		turn.ExtraMCP = m.MCPServers()
+	}
 	if m.MCPURL == "" {
 		return nil
 	}

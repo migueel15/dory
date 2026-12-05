@@ -1,6 +1,9 @@
 package harness
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Message is one entry of a conversation as the interface shows it. Role is
 // user, assistant, reasoning, tool, plan or system. An adapter sends the same
@@ -59,10 +62,32 @@ type Turn struct {
 	FullAccess bool
 	// MCPURL and MCPToken point the agent at the Dory MCP of this node.
 	MCPURL, MCPToken string
+	// ExtraMCP are the node's own MCP servers, injected next to Dory's.
+	ExtraMCP []MCPServer
 	// Instructions is session guidance for the model's system prompt. It is
 	// never part of Text; see promptWithInstructions for harnesses without a
 	// system channel.
 	Instructions string
+}
+
+// MCPServer is an external MCP server of the node that the harness runs over
+// stdio next to Dory's own. It is a local setting, not replicated.
+type MCPServer struct {
+	Name    string            `json:"name"`
+	Command string            `json:"command"`
+	Args    []string          `json:"args,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+	Enabled bool              `json:"enabled"`
+}
+
+// MCPFingerprint identifies a set of extra servers, so a harness process is
+// reopened when the node's servers change.
+func MCPFingerprint(servers []MCPServer) string {
+	if len(servers) == 0 {
+		return ""
+	}
+	raw, _ := json.Marshal(servers)
+	return string(raw)
 }
 
 // Model is one model a provider offers, with its reasoning effort levels.
