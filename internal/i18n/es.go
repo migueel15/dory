@@ -120,6 +120,7 @@ var es = map[string]string{
 	"opencode.opencode_agoto_tiempo_conexion":    "opencode: se agotó el tiempo de conexión al MCP de Dory",
 	"opencode.opencode_no_pudo_consultar":        "opencode: no se pudo consultar el estado del MCP de Dory",
 	"opencode.opencode_no_pudo_registrar":        "opencode: no se pudo registrar el servidor MCP de Dory",
+	"opencode.opencode_no_pudo_registrar_extra":  "opencode: no se pudo registrar el servidor MCP %s",
 	"opencode.opencode_servidor_mcp_dory":        "opencode: el servidor MCP de Dory no se conectó",
 	"runtime.catalogo_devolvio_http":             "el catálogo devolvió HTTP %d",
 	"runtime.catalogo_herramientas_no_esta":      "el catálogo de herramientas no está disponible",

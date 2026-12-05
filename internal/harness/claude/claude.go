@@ -61,6 +61,32 @@ func (c Claude) Detect(ctx context.Context) harness.Status {
 	return status
 }
 
+// mcpConfig is the --mcp-config of a turn: Dory's MCP over HTTP plus the node's
+// own stdio servers.
+func mcpConfig(t harness.Turn) string {
+	servers := map[string]any{}
+	if t.MCPURL != "" {
+		servers["dory"] = map[string]any{
+			"type": "http", "url": t.MCPURL, "headers": map[string]string{"Authorization": "Bearer ${DORY_MCP_TOKEN}"},
+		}
+	}
+	for _, s := range t.ExtraMCP {
+		server := map[string]any{"command": s.Command}
+		if len(s.Args) > 0 {
+			server["args"] = s.Args
+		}
+		if len(s.Env) > 0 {
+			server["env"] = s.Env
+		}
+		servers[s.Name] = server
+	}
+	if len(servers) == 0 {
+		return ""
+	}
+	raw, _ := json.Marshal(map[string]any{"mcpServers": servers})
+	return string(raw)
+}
+
 // Start runs a turn with stream-json on both ends. The process asks Dory over
 // stdio before using a tool, so AskUserQuestion pauses the turn until the
 // user answers it. The process stays open for the next turn of the thread
@@ -82,16 +108,13 @@ func (c Claude) Start(ctx context.Context, t harness.Turn) (harness.Session, err
 	} else {
 		args = append(args, "--permission-mode", "acceptEdits")
 	}
-	if t.MCPURL != "" {
-		cfg, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"dory": map[string]any{
-			"type": "http", "url": t.MCPURL, "headers": map[string]string{"Authorization": "Bearer ${DORY_MCP_TOKEN}"},
-		}}})
-		args = append(args, "--mcp-config", string(cfg))
+	if cfg := mcpConfig(t); cfg != "" {
+		args = append(args, "--mcp-config", cfg)
 	}
 	if t.Instructions != "" {
 		args = append(args, "--append-system-prompt", t.Instructions)
 	}
-	key := strings.Join([]string{t.Model, t.Effort, fmt.Sprint(t.FullAccess), t.Dir, c.Home, t.MCPURL, t.Instructions}, "\x00")
+	key := strings.Join([]string{t.Model, t.Effort, fmt.Sprint(t.FullAccess), t.Dir, c.Home, t.MCPURL, t.Instructions, harness.MCPFingerprint(t.ExtraMCP)}, "\x00")
 	p := kit.ReuseStdio(c.pool, t.ThreadID, c.ID(), key)
 	if p == nil {
 		cmd := kit.ProviderCommand(context.Background(), t.ThreadID, c.bin(), args...)

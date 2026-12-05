@@ -12,6 +12,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"slices"
@@ -67,7 +68,7 @@ func (o OpenCode) Start(ctx context.Context, t harness.Turn) (harness.Session, e
 }
 
 func openCodeServerKey(t harness.Turn) string {
-	return t.Dir + "\x00" + t.MCPURL
+	return t.Dir + "\x00" + t.MCPURL + "\x00" + harness.MCPFingerprint(t.ExtraMCP)
 }
 
 // serve starts an "opencode serve" for the thread.
@@ -101,6 +102,14 @@ func (o OpenCode) serve(ctx context.Context, t harness.Turn) (*openCodeServer, e
 		close(srv.dead)
 		o.pool.Drop(t.ThreadID, o.ID(), srv)
 	}()
+	if len(t.ExtraMCP) > 0 {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if err := srv.api.registerExtra(ctx, t.ExtraMCP); err != nil {
+			srv.Close()
+			return nil, err
+		}
+	}
 	if t.MCPURL != "" {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
@@ -182,6 +191,21 @@ func listening(r io.Reader, timeout time.Duration) (string, error) {
 // openCodeAPI calls the HTTP API of one opencode serve.
 type openCodeAPI struct {
 	base, password string
+}
+
+// registerExtra adds the node's own MCP servers as local servers of the
+// thread's opencode serve.
+func (a *openCodeAPI) registerExtra(ctx context.Context, servers []harness.MCPServer) error {
+	for _, s := range servers {
+		config := map[string]any{"type": "local", "command": append([]string{s.Command}, s.Args...), "enabled": true}
+		if len(s.Env) > 0 {
+			config["environment"] = s.Env
+		}
+		if err := a.do(ctx, http.MethodPut, "/api/experimental/mcp/"+url.PathEscape(s.Name), map[string]any{"config": config}, nil); err != nil {
+			return fmt.Errorf(i18n.Text("opencode.opencode_no_pudo_registrar_extra"), s.Name)
+		}
+	}
+	return nil
 }
 
 func (a *openCodeAPI) registerDory(ctx context.Context, t harness.Turn) error {

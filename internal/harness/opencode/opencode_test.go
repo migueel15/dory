@@ -83,3 +83,35 @@ func TestRegisterDory(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRegisterExtra(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut || r.URL.Path != "/api/experimental/mcp/zenda" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		var body struct {
+			Config struct {
+				Type        string
+				Command     []string
+				Environment map[string]string
+				Enabled     bool
+			}
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Config.Type != "local" ||
+			!reflect.DeepEqual(body.Config.Command, []string{"/usr/bin/zenda", "mcp"}) ||
+			body.Config.Environment["TOKEN"] != "x" || !body.Config.Enabled {
+			t.Error("incorrect OpenCode local MCP configuration")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	api := openCodeAPI{base: server.URL}
+	servers := []harness.MCPServer{{Name: "zenda", Command: "/usr/bin/zenda", Args: []string{"mcp"}, Env: map[string]string{"TOKEN": "x"}, Enabled: true}}
+	if err := api.registerExtra(t.Context(), servers); err != nil {
+		t.Fatal(err)
+	}
+}

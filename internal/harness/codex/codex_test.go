@@ -110,3 +110,18 @@ func TestHidesMemoryCitations(t *testing.T) {
 	delta("citation>\nFin", "Respuesta\n\nFin", true)
 	notify("item/completed", item("Respuesta\n<oai-mem-citation>dato</oai-mem-citation>\nFin"), "Respuesta\n\nFin", true)
 }
+
+func TestExtraMCPArgs(t *testing.T) {
+	args := extraMCPArgs([]harness.MCPServer{{
+		Name: "zenda", Command: "/usr/bin/zenda", Args: []string{"mcp", "--flag"}, Env: map[string]string{"B": "2", "A": "1"}, Enabled: true,
+	}})
+	want := []string{
+		"-c", `mcp_servers.zenda.command="/usr/bin/zenda"`,
+		"-c", `mcp_servers.zenda.args=["mcp","--flag"]`,
+		"-c", `mcp_servers.zenda.env={"A"="1", "B"="2"}`,
+		"-c", "mcp_servers.zenda.enabled=true",
+	}
+	if !reflect.DeepEqual(args, want) {
+		t.Fatalf("args = %#v, want %#v", args, want)
+	}
+}

@@ -102,3 +102,33 @@ func TestLedgerUsesFinalOutputOnce(t *testing.T) {
 		t.Fatalf("steps = %+v, want %+v", steps, want)
 	}
 }
+
+func TestMCPConfigIncludesExtraServers(t *testing.T) {
+	cfg := mcpConfig(harness.Turn{
+		MCPURL: "http://127.0.0.1/mcp?thread=one",
+		ExtraMCP: []harness.MCPServer{{
+			Name: "zenda", Command: "/usr/bin/zenda", Args: []string{"mcp"}, Env: map[string]string{"TOKEN": "x"}, Enabled: true,
+		}},
+	})
+	var got struct {
+		Servers map[string]struct {
+			Type    string            `json:"type"`
+			URL     string            `json:"url"`
+			Command string            `json:"command"`
+			Args    []string          `json:"args"`
+			Env     map[string]string `json:"env"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal([]byte(cfg), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Servers["dory"].Type != "http" || got.Servers["zenda"].Command != "/usr/bin/zenda" {
+		t.Fatalf("mcp config = %s", cfg)
+	}
+	if len(got.Servers["zenda"].Args) != 1 || got.Servers["zenda"].Env["TOKEN"] != "x" {
+		t.Fatalf("extra server = %+v", got.Servers["zenda"])
+	}
+	if mcpConfig(harness.Turn{}) != "" {
+		t.Fatal("a turn without MCP servers needs no --mcp-config")
+	}
+}

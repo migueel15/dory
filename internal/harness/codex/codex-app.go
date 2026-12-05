@@ -14,13 +14,41 @@ import (
 	"github.com/migueel15/dory/internal/harness/kit"
 )
 
+// extraMCPArgs configures the node's stdio MCP servers as codex config pairs.
+func extraMCPArgs(servers []harness.MCPServer) []string {
+	var args []string
+	for _, s := range servers {
+		prefix := "mcp_servers." + s.Name
+		args = append(args, "-c", fmt.Sprintf("%s.command=%s", prefix, tomlString(s.Command)))
+		if len(s.Args) > 0 {
+			raw, _ := json.Marshal(s.Args)
+			args = append(args, "-c", fmt.Sprintf("%s.args=%s", prefix, raw))
+		}
+		if len(s.Env) > 0 {
+			env := make([]string, 0, len(s.Env))
+			for _, k := range slices.Sorted(maps.Keys(s.Env)) {
+				env = append(env, tomlString(k)+"="+tomlString(s.Env[k]))
+			}
+			args = append(args, "-c", fmt.Sprintf("%s.env={%s}", prefix, strings.Join(env, ", ")))
+		}
+		args = append(args, "-c", prefix+".enabled=true")
+	}
+	return args
+}
+
+// tomlString is a TOML basic string, which is also JSON string syntax.
+func tomlString(s string) string {
+	raw, _ := json.Marshal(s)
+	return string(raw)
+}
+
 // Start runs a turn over "codex app-server", Codex's JSON-RPC protocol on
 // stdio: initialize, start or resume the thread, start the turn. Its
 // request_user_input pauses the turn until the user answers. The process
 // stays open for the next turn of the thread (see live.go), which only
 // starts a turn, so what the agent left running survives.
 func (c Codex) Start(ctx context.Context, t harness.Turn) (harness.Session, error) {
-	key := strings.Join([]string{t.Model, fmt.Sprint(t.FullAccess), t.Dir, c.Home, t.MCPURL}, "\x00")
+	key := strings.Join([]string{t.Model, fmt.Sprint(t.FullAccess), t.Dir, c.Home, t.MCPURL, harness.MCPFingerprint(t.ExtraMCP)}, "\x00")
 	p := kit.ReuseStdio(c.pool, t.ThreadID, c.ID(), key)
 	if p == nil {
 		args := []string{"app-server", "--enable", "default_mode_request_user_input"}
@@ -37,6 +65,7 @@ func (c Codex) Start(ctx context.Context, t harness.Turn) (harness.Session, erro
 				"-c", "mcp_servers.dory.required=true")
 			cmd.Env = append(cmd.Env, "DORY_MCP_TOKEN="+t.MCPToken)
 		}
+		cmd.Args = append(cmd.Args, extraMCPArgs(t.ExtraMCP)...)
 		var err error
 		if p, err = kit.OpenStdio(c.pool, cmd, t.ThreadID, c.ID(), key); err != nil {
 			return nil, err

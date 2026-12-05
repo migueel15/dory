@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"github.com/migueel15/dory/internal/i18n"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -191,7 +193,7 @@ func (d *driver) Detect(ctx context.Context) harness.Status {
 // agent left running survives the turn.
 func (d *driver) Start(ctx context.Context, t harness.Turn) (harness.Session, error) {
 	pooled := d.pool != nil && t.ThreadID != ""
-	key := strings.Join([]string{t.Dir, fmt.Sprint(t.FullAccess), t.MCPURL}, "\x00")
+	key := strings.Join([]string{t.Dir, fmt.Sprint(t.FullAccess), t.MCPURL, harness.MCPFingerprint(t.ExtraMCP)}, "\x00")
 	var lv *liveProc
 	if pooled {
 		lv, _ = d.pool.Get(t.ThreadID, d.p.ID).(*liveProc)
@@ -287,6 +289,7 @@ func (d *driver) run(s *session) error {
 		if err != nil {
 			return err
 		}
+		servers = append(servers, extraMCP(s.turn.ExtraMCP)...)
 		sp := map[string]any{"cwd": s.turn.Dir, "mcpServers": servers}
 		if s.turn.Instructions != "" && d.p.SystemPrompt != nil {
 			if m, ok := d.p.SystemPrompt(info.AgentCapabilities.Meta, s.turn.Instructions); ok {
@@ -371,6 +374,26 @@ func (d *driver) promptText(info Initialize, t harness.Turn) string {
 		}
 	}
 	return "<dory_instructions>\n" + t.Instructions + "\n</dory_instructions>\n\n" + t.Text
+}
+
+// extraMCP is the ACP form of the node's stdio MCP servers.
+func extraMCP(servers []harness.MCPServer) []map[string]any {
+	var out []map[string]any
+	for _, s := range servers {
+		server := map[string]any{"name": s.Name, "command": s.Command}
+		if len(s.Args) > 0 {
+			server["args"] = s.Args
+		}
+		if len(s.Env) > 0 {
+			env := make([]map[string]any, 0, len(s.Env))
+			for _, k := range slices.Sorted(maps.Keys(s.Env)) {
+				env = append(env, map[string]any{"name": k, "value": s.Env[k]})
+			}
+			server["env"] = env
+		}
+		out = append(out, server)
+	}
+	return out
 }
 
 // standardMCP points the agent at the Dory MCP: over HTTP when the agent

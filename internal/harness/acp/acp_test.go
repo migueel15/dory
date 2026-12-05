@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -348,4 +349,17 @@ func TestWorktreePermissions(t *testing.T) {
 			t.Fatal("approved an edit outside the worktree through a symlink")
 		}
 	})
+}
+
+func TestExtraMCP(t *testing.T) {
+	got := extraMCP([]harness.MCPServer{{
+		Name: "zenda", Command: "/usr/bin/zenda", Args: []string{"mcp"}, Env: map[string]string{"B": "2", "A": "1"}, Enabled: true,
+	}})
+	want := []map[string]any{{
+		"name": "zenda", "command": "/usr/bin/zenda", "args": []string{"mcp"},
+		"env": []map[string]any{{"name": "A", "value": "1"}, {"name": "B", "value": "2"}},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("extra MCP = %#v, want %#v", got, want)
+	}
 }
