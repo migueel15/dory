@@ -119,125 +119,6 @@ type Deps struct {
 	ConnectorScopes connectors.ScopeResolver
 }
 
-// serverKey identifies a cached MCP server.
-type serverKey struct {
-	groups   string
-	scope    connectors.Scope
-	catalogs uint64
-}
-
-// serverCache builds and reuses one MCP server per tool configuration. The
-// connector tools only change when the catalog or the cache version changes.
-type serverCache struct {
-	deps     *Deps
-	resolver connectors.ScopeResolver
-
-	mu      sync.Mutex
-	servers map[serverKey]*sdk.Server
-}
-
-func (c *serverCache) get(ctx context.Context) *sdk.Server {
-	devices := c.deps.Devices != nil && c.deps.AgentsUseDevices != nil && c.deps.AgentsUseDevices()
-	browser := c.deps.AgentsUseBrowser == nil || c.deps.AgentsUseBrowser()
-	thread, _ := ctx.Value(threadKey{}).(string)
-	mode := threadmode.Code
-	if thread != "" && c.deps.Store != nil {
-		if t, err := c.deps.Store.Thread(ctx, thread); err == nil {
-			mode = threadmode.Of(t.Mode)
-		}
-	}
-	groups := groupsFor(mode, devices, browser)
-	key := serverKey{groups: groupKey(groups)}
-	if c.deps.Connectors != nil {
-		key.scope = c.resolver(ctx, thread)
-		key.catalogs = c.deps.Connectors.CatalogVersion()
-	}
-	c.mu.Lock()
-	if srv, ok := c.servers[key]; ok {
-		c.mu.Unlock()
-		return srv
-	}
-	c.mu.Unlock()
-
-	// Build outside the lock: it may connect to the upstream connectors.
-	srv := build(c.deps, groups, key.scope)
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if existing, ok := c.servers[key]; ok {
-		return existing
-	}
-	c.servers[key] = srv
-	return srv
-}
-
-// toolGroups registers the tools of each group. Every Dory tool belongs to
-// exactly one group, so a mode exposes a group or hides it as a whole.
-var toolGroups = map[threadmode.ToolGroup]func(*sdk.Server, *Deps){
-	threadmode.Tasks:     addTaskTools,
-	threadmode.Pulls:     addPullTools,
-	threadmode.Plans:     addPlanTools,
-	threadmode.Artifacts: addArtifactTools,
-	threadmode.Memories:  addMemoryTools,
-	threadmode.Skills:    addSkillTools,
-	threadmode.UI:        addUITools,
-	threadmode.Services:  addServiceTools,
-	threadmode.Threads:   addThreadTools,
-	threadmode.Terminal:  addTerminalTools,
-	threadmode.Browser:   addBrowser,
-	threadmode.Devices:   addDeviceTools,
-}
-
-// groupSet is the set of tool groups a server exposes.
-type groupSet map[threadmode.ToolGroup]bool
-
-// groupsFor is the intersection of the mode's profile and the node settings:
-// devices and the browser exist only while the node lets agents use them.
-func groupsFor(mode threadmode.Mode, devices, browse bool) groupSet {
-	out := groupSet{}
-	for _, group := range threadmode.ProfileFor(mode).DoryTools {
-		switch group {
-		case threadmode.Devices:
-			if !devices {
-				continue
-			}
-		case threadmode.Browser:
-			if !browse {
-				continue
-			}
-		}
-		out[group] = true
-	}
-	return out
-}
-
-// groupKey is the canonical name of a set: the groups sorted and joined, so
-// two requests that expose the same tools share one server.
-func groupKey(groups groupSet) string {
-	names := make([]string, 0, len(groups))
-	for group := range groups {
-		names = append(names, string(group))
-	}
-	sort.Strings(names)
-	return strings.Join(names, ",")
-}
-
-// build creates a server with the tools of the given groups and connector scope.
-func build(s *Deps, groups groupSet, scopes ...connectors.Scope) *sdk.Server {
-	scope := connectors.ScopeBoth
-	if len(scopes) > 0 && scopes[0] != "" {
-		scope = scopes[0]
-	}
-	srv := sdk.NewServer(&sdk.Implementation{Name: "dory", Version: "2.0.0"}, nil)
-	for group, add := range toolGroups {
-		if groups[group] {
-			add(srv, s)
-		}
-	}
-	addConnectorTools(srv, s, scope)
-	return srv
-}
-
 // exposure is the server variant a request gets.
 type exposure struct {
 	devices  bool
@@ -254,13 +135,19 @@ func (s *Deps) exposureFor(r *http.Request) exposure {
 		browser:  s.AgentsUseBrowser == nil || s.AgentsUseBrowser(),
 		deferred: q.Get("tools") == "deferred",
 	}
+	id := q.Get("thread")
+	if id == "" {
+		id, _ = r.Context().Value(threadKey{}).(string)
+	}
 	if s.ThreadMode != nil {
-		id := q.Get("thread")
-		if id == "" {
-			id, _ = r.Context().Value(threadKey{}).(string)
-		}
 		exp.mode = s.ThreadMode(r.Context(), id)
 		if exp.mode == "" {
+			exp.mode = toolindex.ModeCode
+		}
+	} else if id != "" && s.Store != nil {
+		if t, err := s.Store.Thread(r.Context(), id); err == nil && threadmode.Of(t.Mode) == threadmode.Chat {
+			exp.mode = toolindex.ModeChat
+		} else {
 			exp.mode = toolindex.ModeCode
 		}
 	} else if q.Get("mode") == string(toolindex.ModeChat) {
@@ -345,6 +232,13 @@ func defaultScopeResolver(s *Deps) connectors.ScopeResolver {
 		return connectors.ScopeCode
 	}
 }
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // build is the full, code-mode server used by tests and simple callers.
 func build(s *Deps, devices, browser bool, scopes ...connectors.Scope) *sdk.Server {
 	srv := buildCatalog(s, devices, browser).server(toolindex.ModeCode, false)
