@@ -68,6 +68,9 @@ type Manager struct {
 	// MCPDeferredTools reads the node setting that exposes only the core MCP
 	// tools to harnesses without native tool search; nil means off.
 	MCPDeferredTools func() bool
+	// generalInstructions returns the user's general instructions for chat
+	// threads; nil means none. Set with SetGeneralInstructions.
+	generalInstructions func(context.Context) string
 
 	// mu guards the subscriptions and the cached harness state.
 	mu     sync.Mutex
