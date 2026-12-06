@@ -1,6 +1,37 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestLoadMCPDeferredTools(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	t.Setenv("DORY_CONFIG", path)
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Threads.MCPDeferredTools {
+		t.Fatal("mcp_deferred_tools must default to true")
+	}
+
+	if err := os.WriteFile(path, []byte("[threads]\nmcp_deferred_tools = false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Threads.MCPDeferredTools {
+		t.Fatal("mcp_deferred_tools from the file was ignored")
+	}
+}
 
 func TestValidateOrigin(t *testing.T) {
 	valid := []string{"https://dory.dorlab.net", "http://localhost:8080"}

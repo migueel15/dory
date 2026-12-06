@@ -33,11 +33,21 @@ func (m *Manager) prepareMCP(ctx context.Context, thread data.Thread, turn *Turn
 	endpoint.RawQuery = query.Encode()
 	turn.MCPURL = endpoint.String()
 	turn.MCPToken = auth.AgentMCPToken(m.MCPToken, turn.ThreadID)
+	// The catalog is always read whole, so the guidance covers every tool the
+	// harness can discover, even when it starts with the deferred exposure.
 	tools, err := checkMCP(ctx, turn.MCPURL, turn.MCPToken)
 	if err != nil {
 		return fmt.Errorf("%s: MCP de Dory: %w", provider, err)
 	}
-	turn.Instructions = buildInstructions(provider, turn.Model, tools, m.registry.Capabilities(provider).DeferredTools)
+	caps := m.registry.Capabilities(provider)
+	deferred := !caps.DeferredTools && m.MCPDeferredTools != nil && m.MCPDeferredTools()
+	if deferred {
+		query = endpoint.Query()
+		query.Set("tools", "deferred")
+		endpoint.RawQuery = query.Encode()
+		turn.MCPURL = endpoint.String()
+	}
+	turn.Instructions = buildInstructions(provider, turn.Model, tools, caps.DeferredTools, deferred)
 	if card := m.threadContext(ctx, thread, turn.Dir); card != "" {
 		turn.Instructions += "\n\n" + card
 	}

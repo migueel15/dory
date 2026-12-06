@@ -13,6 +13,8 @@ import (
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/harness"
+	"github.com/migueel15/dory/internal/mcp"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/nodestate"
 	"github.com/migueel15/dory/internal/runtime"
 )
@@ -29,6 +31,10 @@ type Settings struct {
 	// AgentsUseBrowser lets the agents of this node use the thread's
 	// browser through the browser_* tools; on by default.
 	AgentsUseBrowser bool `json:"agents_use_browser"`
+	// MCPDeferredTools sends only the core MCP tools to harnesses without
+	// native tool search, which load the rest with tool_search on demand;
+	// on by default.
+	MCPDeferredTools bool `json:"mcp_deferred_tools"`
 	// BrowserSearchEngine is the id of the engine the address bar of the
 	// thread browser searches with (browser.SearchEngines); empty is Google.
 	BrowserSearchEngine string `json:"browser_search_engine"`
@@ -227,9 +233,12 @@ func normalizeSettings(v Settings) Settings {
 // Get returns the current settings; without a store it returns the built-in defaults.
 func (st *SettingsStore) Get() Settings {
 	if st == nil {
-		return normalizeSettings(Settings{Worktrees: WorktreeSettings{
-			SyncBase: true, BranchMode: app.BranchModeConventional, RemoveOnArchive: true, RemoveOnMerge: true,
-		}})
+		return normalizeSettings(Settings{
+			MCPDeferredTools: true,
+			Worktrees: WorktreeSettings{
+				SyncBase: true, BranchMode: app.BranchModeConventional, RemoveOnArchive: true, RemoveOnMerge: true,
+			},
+		})
 	}
 	return normalizeSettings(st.value.Get())
 }
@@ -245,7 +254,31 @@ type NodeDefaults struct {
 	CodexHome  string `json:"codex_home"`
 }
 
+// mcpDeps describes this node to the MCP catalog, which measures its tools.
+func (s *Server) mcpDeps() *mcp.Deps {
+	return &mcp.Deps{
+		Store: s.Store, Node: mcp.Node{ID: s.Node.ID, Name: s.Node.Name},
+		Threads: s.Threads, Tasks: s.Tasks, Plans: s.Plans, Artifacts: s.Artifacts, Memories: s.Memories, Projects: s.Projects,
+		Session:          &app.Session{Node: s.Node.ID, Tasks: s.Tasks, Memories: s.Memories, Projects: s.Projects},
+		Runtime:          s.Runtime,
+		GitHub:           s.GitHub,
+		PeerClient:       s.PeerClient,
+		Devices:          s.Devices,
+		Browser:          s.Browser,
+		Terminals:        s.Terminals,
+		AgentsUseDevices: func() bool { return s.Settings.Get().AgentsUseDevices },
+		AgentsUseBrowser: func() bool { return s.Settings.Get().AgentsUseBrowser },
+	}
+}
+
 func (s *Server) mountSettings(mux *http.ServeMux) {
+	stats := func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, mcp.Stats(s.mcpDeps(), toolindex.ModeCode))
+	}
+	mux.HandleFunc("GET /api/nodes/{node}/settings/mcp-tools", s.onNode(stats))
+	// The local node answers without the node segment too, which is enough
+	// while the interface shows the savings of the node it is connected to.
+	mux.HandleFunc("GET /api/settings/mcp-tools", stats)
 	mux.HandleFunc("GET /api/nodes/{node}/settings", s.onNode(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.Settings.Get())
 	}))

@@ -222,6 +222,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		ArchiveThreadsOnFinish: cfg.Tasks.ArchiveThreadsOnFinish,
 		AgentsUseDevices:       true,
 		AgentsUseBrowser:       true,
+		MCPDeferredTools:       cfg.Threads.MCPDeferredTools,
 		Projects:               api.ProjectSettings{Root: app.DefaultProjectsRoot},
 		SourceControl:          api.SourceControlSettings{AutoPull: true},
 		Worktrees: api.WorktreeSettings{
@@ -231,6 +232,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 			RemoveOnMerge:   true,
 		},
 	})
+	rt.MCPDeferredTools = func() bool { return srv.Settings.Get().MCPDeferredTools }
 	srv.Remote = net
 	srv.PeerClient = net.Client()
 	srv.Threads = &app.Threads{

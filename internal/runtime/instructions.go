@@ -56,8 +56,9 @@ var instructionSections = []instructionSection{
 
 // buildInstructions returns the Dory guidance for a session whose MCP catalog
 // offers tools. Claude Code defers MCP tools behind ToolSearch, so its copy
-// says how to load them.
-func buildInstructions(provider, model string, tools []string, deferredTools bool) string {
+// says how to load them; dorySearch marks the deferred exposure, where the
+// rest of the catalog is found with tool_search and run with tool_call.
+func buildInstructions(provider, model string, tools []string, deferredTools, dorySearch bool) string {
 	have := make(map[string]bool, len(tools))
 	for _, name := range tools {
 		have[name] = true
@@ -72,6 +73,8 @@ func buildInstructions(provider, model string, tools []string, deferredTools boo
 	head += `. The MCP server "dory" lets you manage this thread, its tasks and the user's other threads. When a Dory tool covers what you need, use it instead of your own equivalent: the user follows Dory's tools in its interface.`
 	if deferredTools {
 		head += " Dory tools are deferred: load them with ToolSearch (select:mcp__dory__<name>) before you call them."
+	} else if dorySearch {
+		head += " Dory loads only its core tools. Find any other Dory tool with `tool_search` (words or `select:name1,name2`) and run it with `tool_call` {name, arguments}."
 	} else {
 		head += " If a Dory tool seems missing, look it up in your MCP catalog before you assume it is absent."
 	}

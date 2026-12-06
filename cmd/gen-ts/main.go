@@ -21,6 +21,7 @@ import (
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/files"
 	"github.com/migueel15/dory/internal/github"
+	"github.com/migueel15/dory/internal/mcp"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"github.com/migueel15/dory/internal/runtime"
 	"github.com/migueel15/dory/internal/skills"
@@ -41,7 +42,7 @@ var roots = []any{
 	runtime.Job{}, runtime.Delegation{}, api.NodeDefaults{}, runtime.KeptWorktree{}, runtime.TitleModel{},
 	runtime.Entry{}, runtime.Service{}, runtime.UsageReport{}, runtime.UsageBreakdownRow{}, runtime.UsageTurn{},
 	skills.Conflict{}, version.Info{},
-	api.ThreadView{}, api.Card{}, api.Settings{}, api.NodeUpdate{}, api.ExternalView{}, peerapi.CreateThreadResponse{},
+	api.ThreadView{}, api.Card{}, api.Settings{}, api.NodeUpdate{}, api.ExternalView{}, mcp.ToolStats{}, peerapi.CreateThreadResponse{},
 	github.Pull{}, github.Overview{}, github.Detail{}, github.Closed{}, github.Action{},
 	github.DeviceCode{}, github.DeviceStatus{},
 	files.Entry{}, files.File{}, files.StatusEntry{}, files.StatusResult{},
