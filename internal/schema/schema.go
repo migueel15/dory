@@ -260,6 +260,15 @@ var registry = []Entity{
 			{Name: "archived_at", Kind: Time, Nullable: true},
 		},
 	},
+	{Name: "agent_instruction", Table: "agent_instructions", Key: []string{"id"},
+		Columns: []Column{
+			{Name: "body_md", Kind: Text},
+			{Name: "version", Kind: Int},
+			{Name: "created_at", Kind: Time},
+			{Name: "updated_at", Kind: Time},
+			{Name: "archived_at", Kind: Time, Nullable: true},
+		},
+	},
 	{Name: "notice", Table: "notices", Key: []string{"id"},
 		Columns: []Column{
 			{Name: "kind", Kind: Text},

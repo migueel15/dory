@@ -28,7 +28,7 @@ type tapInput struct {
 }
 
 func addDeviceTools(ts *toolset, s *Deps) {
-	ts.group("devices", toolindex.ScopeAll)
+	ts.group("devices", toolindex.ScopeCode)
 	m := s.Devices
 	// pick resolves the device to act on: the given serial, or the only one ready.
 	pick := func(ctx context.Context, serial string) (string, error) {

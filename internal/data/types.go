@@ -224,6 +224,17 @@ type RepositoryLocation struct {
 	ArchivedAt   *string `json:"archived_at"`
 }
 
+// AgentInstruction is one of the user's instruction documents, replicated to
+// every node: "general" for all modes and "code" for code threads.
+type AgentInstruction struct {
+	ID         string  `json:"id"`
+	BodyMD     string  `json:"body_md"`
+	Version    int64   `json:"version"`
+	CreatedAt  string  `json:"created_at"`
+	UpdatedAt  string  `json:"updated_at"`
+	ArchivedAt *string `json:"archived_at"`
+}
+
 // SkillState is what one node really has of a skill, published by that node.
 type SkillState struct {
 	SkillID    string  `json:"skill_id"`

@@ -84,12 +84,28 @@ Los conectores de Google no usan una aplicación OAuth de Dory: cada usuario apo
 
 Las credenciales se guardan cifradas en el nodo que completa la autorización y no se replican. La API solo devuelve si hay secreto (`has_client_secret`), nunca su valor. Si usas otro puerto o accedes por un origen distinto, el callback debe seguir siendo loopback; el nodo dueño es quien atiende la vuelta y canjea el código.
 
+### Instrucciones del agente
+
+Dory guarda las instrucciones de los agentes en dos documentos replicados por la malla: **Generales** (todos los modos) y **Código** (solo hilos de código). Se editan en **Instrucciones** de la interfaz o con las herramientas MCP `instructions_read`, `instructions_write` e `instructions_edit`. Empiezan vacíos: Dory no incluye instrucciones personales en el binario.
+
+Cada nodo escribe un archivo gestionado por cada proveedor instalado, con una cabecera de Dory, las Generales y las de Código:
+
+| Arnés | Archivo |
+|---|---|
+| Claude Code | `<cuenta>/CLAUDE.md` |
+| Codex | `<cuenta>/AGENTS.md` |
+| OpenCode | `~/.config/opencode/AGENTS.md` |
+| Antigravity | `~/.gemini/GEMINI.md` |
+
+La página muestra el estado de cada archivo. Si encuentra un enlace ajeno, un archivo que Dory nunca escribió o una copia editada a mano, lo marca como conflicto y no lo sobrescribe. **Adoptar** importa el contenido del nodo al documento que se elija y después instala la copia de Dory; **Restaurar** aparta el enlace o el archivo a `<datos>/instruction-backups` y escribe la versión de Dory. Nunca se escribe a través de un enlace. Si los dos documentos están vacíos, no se instala nada y los archivos ajenos quedan intactos.
+
 ## Ficheros del nodo
 
 El entorno de desarrollo iniciado con `scripts/dev.sh` (web) `scripts/dev-desktop.sh` (escritorio, abre Electron con `DORY_DESKTOP_URL` apuntando a Vite) o `scripts/dev-mobile.sh` (nodo para la app de Android) usa `~/.dory/dev`. Con `DORY_WEB_DIR`, el nodo sirve la web desde esa carpeta en lugar de la embebida y recoge cada compilación nueva sin reiniciarse; las páginas abiertas se recargan solas. Electron guarda su perfil en `~/.dory/desktop` (y `~/.dory/desktop-dev` en modo desarrollo). Las instalaciones con una base de datos o un perfil anterior siguen usando esas rutas hasta que su copia esté disponible en la nueva ubicación. Una ruta explícita de datos tiene prioridad.
 
 En `data_dir`:
-- `dory.db`: datos. La tabla local `node_kv` contiene, entre otros, los ajustes, las cuentas de los proveedores y el manifiesto de las skills. Las tablas replicadas solo cambian por el registro de operaciones.
+- `dory.db`: datos. La tabla local `node_kv` contiene, entre otros, los ajustes, las cuentas de los proveedores y los manifiestos de las skills y de las instrucciones. Las tablas replicadas solo cambian por el registro de operaciones.
+- `instruction-backups/<fecha>/<arnés>`: copia del archivo o enlace que se apartó al resolver un conflicto de instrucciones.
 - `attachments/<hilo>`: archivos adjuntos de los mensajes.
 - `node.key`: identidad del nodo (permisos 0600).
 - `connectors.key`: clave de 32 bytes que cifra las credenciales de los conectores MCP de este nodo (permisos 0600). No se replica: si se pierde, hay que volver a autorizar cada conector.

@@ -137,7 +137,7 @@ func resolveRepo(ctx context.Context, store *data.Store, repoArg, thID string) (
 }
 
 func addPullTools(ts *toolset, s *Deps) {
-	ts.group("pulls", toolindex.ScopeAll)
+	ts.group("pulls", toolindex.ScopeCode)
 	store := s.Store
 
 	add(ts, "create_issue", "Create a GitHub issue and link it to the current thread's task (promoting an internal task or creating a GitHub task atomically).", func(ctx context.Context, in struct {

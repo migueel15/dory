@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/migueel15/dory/internal/agentinstructions"
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/auth"
@@ -113,6 +114,9 @@ type Deps struct {
 	Notify func(entity, id string, data any)
 	// Connectors exposes the tools of the remote MCP servers; nil disables them.
 	Connectors connectors.Gateway
+	// Instructions are the user's agent instruction documents; nil disables
+	// the instruction tools.
+	Instructions *agentinstructions.Store
 	// ConnectorScopes resolves the scope of a thread. Nil uses the default:
 	// a thread with a project is code, a thread without one is chat and an
 	// external client without a thread gets both.
@@ -251,6 +255,7 @@ func build(s *Deps, devices, browser bool, scopes ...connectors.Scope) *sdk.Serv
 	}
 	return srv
 }
+
 // threadID returns the given thread or the one of this conversation.
 func threadID(ctx context.Context, id string) (string, error) {
 	if thread := auth.AgentThread(ctx); thread != "" && id != "" && id != thread {

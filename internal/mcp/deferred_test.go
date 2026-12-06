@@ -21,8 +21,13 @@ var deferredCore = []string{
 
 func TestDeferredExposureListsCoreAndMeta(t *testing.T) {
 	cat := buildCatalog(&Deps{}, false, true)
-	for _, mode := range []toolindex.Mode{toolindex.ModeCode, toolindex.ModeChat} {
-		want := append(append([]string{}, deferredCore...), "tool_call", "tool_search")
+	for mode, core := range map[toolindex.Mode][]string{
+		toolindex.ModeCode: deferredCore,
+		// A chat thread hides the task, plan and pull groups, so only the core
+		// tools of the groups it exposes stay loaded.
+		toolindex.ModeChat: {"ask_user", "recall", "remember", "request_secret", "search"},
+	} {
+		want := append(append([]string{}, core...), "tool_call", "tool_search")
 		slices.Sort(want)
 		got := make([]string, 0)
 		for name := range toolsOf(t, cat.deferredServer(mode)) {

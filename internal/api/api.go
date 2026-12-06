@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/migueel15/dory/internal/agentinstructions"
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/auth"
@@ -20,10 +21,10 @@ import (
 	"github.com/migueel15/dory/internal/dictation"
 	"github.com/migueel15/dory/internal/files"
 	"github.com/migueel15/dory/internal/github"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/mesh"
 	"github.com/migueel15/dory/internal/nodestate"
 	"github.com/migueel15/dory/internal/runtime"
-	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/skills"
 	"github.com/migueel15/dory/internal/terminal"
 	"github.com/migueel15/dory/internal/update"
@@ -93,6 +94,9 @@ type Server struct {
 	Maintenance *app.Maintenance
 	// Skills installs the catalog on this node; nil disables conflict resolution.
 	Skills *skills.Reconciler
+	// Instructions keeps and installs the user's agent instructions on this
+	// node; nil disables its routes.
+	Instructions *agentinstructions.Reconciler
 	// ConnectorCatalog, ConnectorVault, ConnectorAuth and ConnectorGateway are
 	// the connector services of this node; nil disables the routes.
 	ConnectorCatalog     connectors.Catalog
@@ -129,6 +133,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	s.mountPulls(mux)
 	s.mountProviders(mux)
 	s.mountSkills(mux)
+	s.mountInstructions(mux)
 	s.mountConnectors(mux)
 	s.mountFolders(mux)
 	s.mountBranches(mux)

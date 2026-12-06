@@ -63,6 +63,9 @@ type Profile struct {
 	TurnUsage func(session string, start, end time.Time) []harness.StepUsage
 	Commands  func(p harness.Paths, dir string) (commands, skills []harness.Entry)
 	SkillDir  func(p harness.Paths) harness.SkillLocation
+	// InstructionsFile is the managed file that receives the user's agent
+	// instructions; nil means the harness has none.
+	InstructionsFile func(p harness.Paths) string
 }
 
 // Declared is the profile of an agent the user declared in config.toml. It has

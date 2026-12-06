@@ -162,6 +162,7 @@ func buildCatalog(s *Deps, devices, browser bool) *catalog {
 	addArtifactTools(ts, s)
 	addMemoryTools(ts, s)
 	addSkillTools(ts, s)
+	addInstructionTools(ts, s)
 	addUITools(ts, s)
 	addServiceTools(ts, s)
 	addThreadTools(ts, s)

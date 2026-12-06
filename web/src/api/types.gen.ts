@@ -483,6 +483,25 @@ export type InputSettings = {
   "dictation": DictationSettings;
 };
 
+export type InstructionDocData = {
+  "body_md": string;
+  "version": number;
+  "updated_at": string;
+};
+
+export type InstructionState = {
+  "harness": string;
+  "path": string;
+  "status": "ok" | "conflict" | "error" | "absent";
+  "kind"?: "link" | "foreign" | "edited";
+  "node_content"?: string;
+};
+
+export type Instructions = {
+  "general": InstructionDocData;
+  "code": InstructionDocData;
+};
+
 export type Job = {
   "id": string;
   "provider": string;

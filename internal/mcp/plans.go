@@ -25,7 +25,7 @@ type planEditInput struct {
 }
 
 func addPlanTools(ts *toolset, s *Deps) {
-	ts.group("plans", toolindex.ScopeAll)
+	ts.group("plans", toolindex.ScopeCode)
 	add(ts, "plan_read", "Read a task's plan (Markdown) and its revision.", func(ctx context.Context, in planReadInput) (any, error) {
 		return s.Plans.Document(ctx, in.TaskID)
 	})

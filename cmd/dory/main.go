@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/migueel15/dory/internal/agentinstructions"
 	"github.com/migueel15/dory/internal/api"
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/auth"
@@ -182,16 +183,34 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	if err != nil {
 		return err
 	}
+	installedProviders := func(ctx context.Context) []string {
+		var ids []string
+		for _, p := range rt.Providers(ctx) {
+			if p.Installed {
+				ids = append(ids, p.ID)
+			}
+		}
+		return ids
+	}
 	reconciler := &skills.Reconciler{Store: store, Node: log_.Node(), Home: home, Locations: func() map[string]harness.SkillLocation { return rt.SkillDirs(home) }, State: state, DataDir: cfg.DataDir,
-		Installed: func(ctx context.Context) []string {
-			var ids []string
-			for _, p := range rt.Providers(ctx) {
-				if p.Installed {
-					ids = append(ids, p.ID)
+		Installed: installedProviders}
+	instructions := agentinstructions.New(store)
+	instructionsReconciler := &agentinstructions.Reconciler{
+		Store: instructions, Node: log_.Node(), State: state, DataDir: cfg.DataDir, Installed: installedProviders,
+		Targets: func() map[string]string {
+			out := map[string]string{}
+			paths := rt.Paths(home)
+			for _, d := range providers {
+				if target, ok := d.(harness.InstructionsTarget); ok {
+					if file := target.InstructionsFile(paths); file != "" {
+						out[d.Info().ID] = file
+					}
 				}
 			}
-			return ids
-		}}
+			return out
+		},
+	}
+	rt.SetGeneralInstructions(instructions.General)
 	notices, err := notify.New(ctx, store, log_.Node(), cfg.DataDir)
 	if err != nil {
 		return err
@@ -203,6 +222,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		events.Changed(entity, id)
 		net.Changed()
 		reconciler.Changed(entity)
+		instructionsReconciler.Changed(entity)
 		notices.Changed(entity, id)
 		if f := finishSoon.Load(); f != nil && (entity == "task" || entity == "thread") {
 			(*f)()
@@ -214,6 +234,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	rt.OnProvidersChange = func() {
 		events.Changed("providers", log_.Node())
 		net.Changed()
+		instructionsReconciler.Changed("agent_instruction")
 	}
 	// Detect the harnesses now, so the first page load does not wait for them.
 	go rt.Providers(ctx)
@@ -226,6 +247,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		}
 	}
 	go reconciler.Run(ctx)
+	go instructionsReconciler.Run(ctx)
 	go rt.Follow(ctx, rt.Paths(home))
 	gh := github.New(func(ctx context.Context) (map[string]string, error) { return followed(ctx, store) }, github.NewAuth(filepath.Join(cfg.DataDir, "github.token"), ghToken))
 	// A pull request change is not a stored write: tell clients directly.
@@ -237,6 +259,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	srv.Devices = devices.NewManager()
 	srv.Skills = reconciler
+	srv.Instructions = instructionsReconciler
 	srv.ConnectorCatalog = connectorCatalog
 	srv.ConnectorVault = connectorVault
 	srv.ConnectorAuth = connectorAuth
@@ -417,6 +440,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		AgentsUseBrowser: func() bool { return srv.Settings.Get().AgentsUseBrowser },
 		Notify:           func(entity, id string, data any) { events.Notify(api.Change{Entity: entity, ID: id, Data: data}) },
 		Connectors:       connectorGateway,
+		Instructions:     instructions,
 	}
 	srv.MCPToolStats = func(mode toolindex.Mode) toolindex.ToolStats {
 		return mcp.Stats(mcpDeps, mode)

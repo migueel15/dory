@@ -70,7 +70,7 @@ type dependencyInput struct {
 }
 
 func addTaskTools(ts *toolset, s *Deps) {
-	ts.group("tasks", toolindex.ScopeAll)
+	ts.group("tasks", toolindex.ScopeCode)
 	store := s.Store
 	add(ts, "session_start", "Index of projects and, if found, the project's repositories, open tasks and memory titles. Only when you lack the project or need its backlog; read details with get_task and recall.", func(ctx context.Context, in sessionInput) (any, error) {
 		return s.Session.Start(ctx, app.FindInput{Project: in.Project, RemoteURL: in.RemoteURL, Path: in.Path})

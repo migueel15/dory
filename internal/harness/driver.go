@@ -149,3 +149,11 @@ func DefaultConfigDir(home, driver string) string {
 
 // SkillLocation describes where the catalog installs a driver’s skills.
 type SkillLocation struct{ Dir, ManagedSubdir string }
+
+// InstructionsTarget is implemented by the drivers that accept the user's
+// agent instructions as one managed markdown file. The reconciler writes it
+// only when Dory wrote the file last, so a foreign file or link is never
+// overwritten without an explicit restore.
+type InstructionsTarget interface {
+	InstructionsFile(Paths) string
+}

@@ -70,6 +70,10 @@ func (s *Store) SkillStates() Resource[SkillState] {
 	return Resource[SkillState]{s, "skill_state"}
 }
 
+func (s *Store) AgentInstructions() Resource[AgentInstruction] {
+	return Resource[AgentInstruction]{s, "agent_instruction"}
+}
+
 // Filter matches columns exactly. Limit defaults to 100 (maximum 1000).
 type Filter struct {
 	Fields          map[string]any
