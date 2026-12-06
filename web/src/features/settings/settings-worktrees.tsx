@@ -10,6 +10,7 @@ type Worktrees = {
   branch_naming: string;
   remove_on_archive: boolean;
   remove_on_merge: boolean;
+  include_ignored: boolean;
 };
 
 const empty: Worktrees = {
@@ -19,6 +20,7 @@ const empty: Worktrees = {
   branch_naming: "",
   remove_on_archive: true,
   remove_on_merge: true,
+  include_ignored: true,
 };
 
 const branchModes: { value: BranchMode; label: string; help: string }[] = [
@@ -77,6 +79,13 @@ export function WorktreesSettings({ node }: SectionProps) {
         field={["worktrees", "sync_base"]}
         title="Sincronizar la rama origen"
         help="Hace fetch de origin antes de crear el worktree y parte de origin/<base> si la rama local va por detrás. Desactivado parte de la base local tal cual."
+      />
+
+      <SettingRow
+        settings={settings}
+        field={["worktrees", "include_ignored"]}
+        title="Copiar archivos ignorados al crear worktrees"
+        help="Copia en cada worktree nuevo los archivos ignorados por git que coinciden con `.worktreeinclude` en la raíz del repositorio (misma sintaxis que .gitignore), como `.env` o certificados locales. No sobrescribe archivos existentes."
       />
 
       <SettingRow

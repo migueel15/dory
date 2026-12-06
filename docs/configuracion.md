@@ -23,6 +23,30 @@ En **Ajustes → Tareas e hilos**, «Cerrar los servicios de los hilos al reinic
 
 En **Ajustes → Proyectos**, **Carpeta de proyectos** (`projects.root`) define la carpeta base por nodo donde se clonan proyectos nuevos cuando no se indica una ruta explícita (por ejemplo, desde `create_project` en el MCP). Su valor por defecto es `~/repos` y admite `~` respecto al home del nodo destino.
 
+### Worktrees
+
+En **Ajustes → Worktrees** se configuran los worktrees nuevos de este nodo. Los valores se guardan en el nodo, en su grupo `worktrees`.
+
+| Clave | Por defecto | Qué es |
+|---|---|---|
+| `worktrees.location` | vacío (`data_dir/worktrees`) | Carpeta donde se crean los worktrees nuevos (`<ubicación>/<proyecto>/<hilo>`); admite `~`. Vacío usa la carpeta de datos del nodo |
+| `worktrees.sync_base` | `true` | Hace fetch de origin y parte de `origin/<base>` si la rama local va por detrás; desactivado parte de la base local tal cual |
+| `worktrees.branch_mode` | `conventional` | Cómo se nombran las ramas nuevas: `simple`, `conventional` o `custom` |
+| `worktrees.branch_naming` | vacío | Instrucción libre para el modelo cuando `branch_mode` es `custom` |
+| `worktrees.remove_on_archive` | `true` | Al archivar un hilo se borra su worktree si está limpio y ningún otro hilo lo usa |
+| `worktrees.remove_on_merge` | `true` | Al mergear la pull request de la tarea del hilo se borra su worktree si está limpio y ningún otro hilo activo lo usa |
+| `worktrees.include_ignored` | `true` | Copia en cada worktree nuevo los archivos ignorados por git que coinciden con `.worktreeinclude` |
+
+Con `worktrees.include_ignored` activado, un `.worktreeinclude` en la raíz del repositorio indica qué archivos ignorados se copian al crear cada worktree, con la misma sintaxis que `.gitignore`:
+
+```gitignore
+.env
+.env.local
+certs/
+```
+
+Solo se copian archivos ignorados por git, y los que ya existen en el worktree no se sobrescriben.
+
 ### Arneses ACP propios
 Cada `[[acp]]` de `config.toml` declara un arnés que hable ACP (Agent Client Protocol) por stdio, sin tocar código. Aparece como proveedor si su `command` existe en el equipo.
 
