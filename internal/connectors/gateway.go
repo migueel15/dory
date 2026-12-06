@@ -569,7 +569,7 @@ func (g *gateway) recordTools(connectorID string, count int) {
 
 func (g *gateway) recordError(connectorID string, err error) {
 	status := StatusError
-	if errors.Is(err, ErrNeedsAuth) || apperr.CodeOf(err) == apperr.Unauthorized || isUnauthorized(err) {
+	if errors.Is(err, ErrNeedsAuth) || apperr.CodeOf(err) == apperr.ConnectorNeedsAuth || apperr.CodeOf(err) == apperr.Unauthorized || isUnauthorized(err) {
 		status = StatusNeedsAuth
 	}
 	g.setStatus(connectorID, status, err.Error())
@@ -612,7 +612,7 @@ func marshalSchema(schema any) json.RawMessage {
 }
 
 // MeshForwarder is the PeerForwarder over the mesh client. The peer exposes
-// the tools and calls of a connector it owns under /api/connectors/{id}.
+// the tools and calls of a connector it owns under /peer/v2/connectors/{id}.
 type MeshForwarder struct {
 	Client interface {
 		Call(ctx context.Context, node, method, path string, in, out any) error
@@ -626,7 +626,7 @@ func (f MeshForwarder) Tools(ctx context.Context, node, connectorID string) ([]T
 	var out struct {
 		Tools []Tool `json:"tools"`
 	}
-	path := "/api/connectors/" + url.PathEscape(connectorID) + "/tools"
+	path := "/peer/v2/connectors/" + url.PathEscape(connectorID) + "/tools"
 	if err := f.Client.Call(ctx, node, http.MethodGet, path, nil, &out); err != nil {
 		return nil, err
 	}
@@ -640,7 +640,7 @@ func (f MeshForwarder) Call(ctx context.Context, node, connectorID, tool string,
 		Arguments json.RawMessage `json:"arguments,omitempty"`
 	}{Tool: tool, Arguments: args}
 	var out sdk.CallToolResult
-	path := "/api/connectors/" + url.PathEscape(connectorID) + "/call"
+	path := "/peer/v2/connectors/" + url.PathEscape(connectorID) + "/call"
 	if err := f.Client.Call(ctx, node, http.MethodPost, path, in, &out); err != nil {
 		return nil, err
 	}

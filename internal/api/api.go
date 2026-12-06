@@ -14,6 +14,7 @@ import (
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/browser"
+	"github.com/migueel15/dory/internal/connectors"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/devices"
 	"github.com/migueel15/dory/internal/dictation"
@@ -89,6 +90,13 @@ type Server struct {
 	Maintenance *app.Maintenance
 	// Skills installs the catalog on this node; nil disables conflict resolution.
 	Skills *skills.Reconciler
+	// ConnectorCatalog, ConnectorVault, ConnectorAuth and ConnectorGateway are
+	// the connector services of this node; nil disables the routes.
+	ConnectorCatalog     connectors.Catalog
+	ConnectorVault       connectors.Vault
+	ConnectorAuth        connectors.Authorizer
+	ConnectorGateway     connectors.Gateway
+	ConnectorRedirectURI string
 }
 
 // Register mounts every /api route; auth owns /api/auth/* on the same mux.
@@ -118,6 +126,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	s.mountPulls(mux)
 	s.mountProviders(mux)
 	s.mountSkills(mux)
+	s.mountConnectors(mux)
 	s.mountFolders(mux)
 	s.mountBranches(mux)
 	s.mountNewThreadCommands(mux)

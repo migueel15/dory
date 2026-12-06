@@ -189,7 +189,11 @@ func Middleware(svc Store, cfg config.Config, agentToken string) func(http.Handl
 			path := r.URL.Path
 			mcp := path == "/mcp" || strings.HasPrefix(path, "/mcp/")
 			api := path == "/api" || strings.HasPrefix(path, "/api/")
-			if !mcp && (!api || path == "/api/auth/login" || path == "/api/auth/setup" || path == "/api/health" || strings.HasPrefix(path, "/api/artifact-libs/")) {
+			// The OAuth callback arrives from the browser after a redirect of
+			// the authorization server, with no session: its one-time state
+			// is what proves the request belongs to a flow started here.
+			if !mcp && (!api || path == "/api/auth/login" || path == "/api/auth/setup" || path == "/api/health" ||
+				path == "/api/connectors/oauth/callback" || strings.HasPrefix(path, "/api/artifact-libs/")) {
 				next.ServeHTTP(w, r)
 				return
 			}

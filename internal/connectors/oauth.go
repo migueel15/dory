@@ -22,7 +22,7 @@ import (
 
 // ErrNeedsAuth reports that a connector has no usable token and the user must
 // run the authorization flow again. The gateway maps it to StatusNeedsAuth.
-var ErrNeedsAuth = apperr.New(apperr.Unauthorized, "connector needs authorization")
+var ErrNeedsAuth = apperr.New(apperr.ConnectorNeedsAuth, "connector needs authorization")
 
 const (
 	// stateTTL bounds how long an authorization may sit between Begin and
@@ -196,7 +196,7 @@ func (a *OAuthAuthorizer) Begin(ctx context.Context, connectorID, returnURL stri
 		}
 	}
 	if conn.Auth == AuthBYOOAuth && (clientID == "" || clientSecret == "") {
-		return "", ErrInvalid.Msgf("connector %s needs its own client id and client secret in the vault", connectorID)
+		return "", ErrCredentials.Msgf("connector %s needs its own client id and client secret in the vault", connectorID)
 	}
 
 	verifier := oauth2.GenerateVerifier()
@@ -368,7 +368,7 @@ func (a *OAuthAuthorizer) token(ctx context.Context, connectorID string, force b
 	if err != nil {
 		if isAuthError(err) {
 			a.clearTokens(ctx, connectorID, cred)
-			return nil, apperr.Wrap(apperr.Unauthorized, err, ErrNeedsAuth.Message).
+			return nil, apperr.Wrap(apperr.ConnectorNeedsAuth, err, ErrNeedsAuth.Message).
 				With("connector_id", connectorID)
 		}
 		return nil, fmt.Errorf("connector %s: refresh token: %w", connectorID, err)

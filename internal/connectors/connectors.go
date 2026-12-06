@@ -190,7 +190,15 @@ type Gateway interface {
 type ScopeResolver func(ctx context.Context, threadID string) Scope
 
 // ErrInvalid wraps validation problems of the catalog.
-var ErrInvalid = apperr.New(apperr.Invalid, "invalid connector")
+var ErrInvalid = apperr.New(apperr.ConnectorInvalid, "invalid connector")
 
 // ErrNotFound reports a connector that does not exist or is archived.
-var ErrNotFound = apperr.New(apperr.NotFound, "connector not found")
+var ErrNotFound = apperr.New(apperr.ConnectorNotFound, "connector not found")
+
+// ErrCredentials reports that a connector is missing the credentials its auth
+// kind needs before the flow can start.
+var ErrCredentials = apperr.New(apperr.ConnectorCredentialsMissing, "connector credentials are missing")
+
+// ErrOAuthFailed reports that the authorization flow failed in a way the user
+// cannot fix by repeating it without checking the upstream.
+var ErrOAuthFailed = apperr.New(apperr.ConnectorOAuthFailed, "connector authorization failed")

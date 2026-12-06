@@ -47,6 +47,12 @@ var statuses = map[Code]int{
 	NoChromium:         http.StatusServiceUnavailable,
 	UserControl:        http.StatusConflict,
 
+	ConnectorNotFound:           http.StatusNotFound,
+	ConnectorInvalid:            http.StatusBadRequest,
+	ConnectorNeedsAuth:          http.StatusConflict,
+	ConnectorOAuthFailed:        http.StatusBadGateway,
+	ConnectorCredentialsMissing: http.StatusBadRequest,
+
 	ProviderUnavailable:     http.StatusBadRequest,
 	ThreadCreatedSendFailed: http.StatusConflict,
 }

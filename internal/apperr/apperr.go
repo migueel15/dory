@@ -29,33 +29,38 @@ const (
 
 // Specific codes: each one names a failure the web explains with its own text.
 const (
-	Upstream           Code = "upstream"
-	TooManyRequests    Code = "too_many_requests"
-	PayloadTooLarge    Code = "payload_too_large"
-	NodeOffline        Code = "node_offline"
-	RepositoryNotClone Code = "repository_not_cloned"
-	UnknownWorktree    Code = "unknown_worktree"
-	BranchSwitchFailed Code = "branch_switch_failed"
-	DirtyWorktree      Code = "dirty_worktree"
-	SharedProcessGroup Code = "shared_process_group"
-	NoRequest          Code = "no_request"
-	JobInputClosed     Code = "job_input_closed"
-	InvalidCode        Code = "invalid_code"
-	InvalidAccount     Code = "invalid_account"
-	InvalidIcon        Code = "invalid_icon"
-	InvalidRange       Code = "invalid_range"
-	PlanNotAccepted    Code = "plan_not_accepted"
-	PlanConflict       Code = "plan_conflict"
-	NoRepository       Code = "no_repository"
-	NoThread           Code = "no_thread"
-	InProgress         Code = "in_progress"
-	ConfirmRequired    Code = "confirm_required"
-	DeviceError        Code = "device_error"
-	NoADB              Code = "no_adb"
-	UpdateRefused      Code = "update_refused"
-	ModelMissing       Code = "model_missing"
-	NoChromium         Code = "no_chromium"
-	UserControl        Code = "user_control"
+	Upstream                    Code = "upstream"
+	TooManyRequests             Code = "too_many_requests"
+	PayloadTooLarge             Code = "payload_too_large"
+	NodeOffline                 Code = "node_offline"
+	RepositoryNotClone          Code = "repository_not_cloned"
+	UnknownWorktree             Code = "unknown_worktree"
+	BranchSwitchFailed          Code = "branch_switch_failed"
+	DirtyWorktree               Code = "dirty_worktree"
+	SharedProcessGroup          Code = "shared_process_group"
+	NoRequest                   Code = "no_request"
+	JobInputClosed              Code = "job_input_closed"
+	InvalidCode                 Code = "invalid_code"
+	InvalidAccount              Code = "invalid_account"
+	InvalidIcon                 Code = "invalid_icon"
+	InvalidRange                Code = "invalid_range"
+	PlanNotAccepted             Code = "plan_not_accepted"
+	PlanConflict                Code = "plan_conflict"
+	NoRepository                Code = "no_repository"
+	NoThread                    Code = "no_thread"
+	InProgress                  Code = "in_progress"
+	ConfirmRequired             Code = "confirm_required"
+	DeviceError                 Code = "device_error"
+	NoADB                       Code = "no_adb"
+	UpdateRefused               Code = "update_refused"
+	ModelMissing                Code = "model_missing"
+	NoChromium                  Code = "no_chromium"
+	UserControl                 Code = "user_control"
+	ConnectorNotFound           Code = "connector_not_found"
+	ConnectorInvalid            Code = "connector_invalid"
+	ConnectorNeedsAuth          Code = "connector_needs_auth"
+	ConnectorOAuthFailed        Code = "connector_oauth_failed"
+	ConnectorCredentialsMissing Code = "connector_credentials_missing"
 )
 
 const (
@@ -70,6 +75,7 @@ var Specific = []Code{
 	BranchSwitchFailed, DirtyWorktree, SharedProcessGroup, NoRequest, JobInputClosed, InvalidCode,
 	InvalidAccount, InvalidIcon, InvalidRange, PlanNotAccepted, PlanConflict, NoRepository, NoThread,
 	InProgress, ConfirmRequired, DeviceError, NoADB, UpdateRefused, ModelMissing, NoChromium, UserControl,
+	ConnectorNotFound, ConnectorInvalid, ConnectorNeedsAuth, ConnectorOAuthFailed, ConnectorCredentialsMissing,
 	ProviderUnavailable, ThreadCreatedSendFailed, Busy, RevisionConflict,
 }
 

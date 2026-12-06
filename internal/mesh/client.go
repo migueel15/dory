@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
@@ -43,7 +44,13 @@ func (c *Client) Call(ctx context.Context, node, method, path string, in, out an
 		}
 		body = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "https://"+peer.address+proxyPrefix+path, body)
+	// Paths under the peer prefix are peer routes themselves; everything else
+	// goes through the proxy into the API of the owner node.
+	target := proxyPrefix + path
+	if strings.HasPrefix(path, peerPrefix+"/") {
+		target = path
+	}
+	req, err := http.NewRequestWithContext(ctx, method, "https://"+peer.address+target, body)
 	if err != nil {
 		return err
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/migueel15/dory/internal/api"
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/connectors"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/files"
 	"github.com/migueel15/dory/internal/github"
@@ -42,6 +43,8 @@ var roots = []any{
 	runtime.Entry{}, runtime.Service{}, runtime.UsageReport{}, runtime.UsageBreakdownRow{}, runtime.UsageTurn{},
 	skills.Conflict{}, version.Info{},
 	api.ThreadView{}, api.Card{}, api.Settings{}, api.NodeUpdate{}, api.ExternalView{}, peerapi.CreateThreadResponse{},
+	connectors.Connector{}, connectors.Preset{}, connectors.OAuthConfig{}, connectors.Tool{},
+	api.ConnectorView{}, api.ConnectorPresets{},
 	github.Pull{}, github.Overview{}, github.Detail{}, github.Closed{}, github.Action{},
 	github.DeviceCode{}, github.DeviceStatus{},
 	files.Entry{}, files.File{}, files.StatusEntry{}, files.StatusResult{},
