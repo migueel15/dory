@@ -292,6 +292,7 @@ var registry = []Entity{
 			{Name: "model", Kind: Text},
 			{Name: "effort", Kind: Text},
 			{Name: "runtime_mode", Kind: Text, Default: "full-access"},
+			{Name: "mode", Kind: Text, Default: "code"},
 			{Name: "title", Kind: Text},
 			{Name: "kind", Kind: Text, Default: "implement"},
 			{Name: "branch", Kind: Text},

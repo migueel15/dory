@@ -382,6 +382,7 @@ type newThreadInput struct {
 	Project     string `json:"project,omitempty" jsonschema:"Project id, slug or name; this thread's by default"`
 	Environment string `json:"environment,omitempty" jsonschema:"Node id or name to run on (list_environments); this thread's by default"`
 	TaskID      string `json:"task_id,omitempty" jsonschema:"Task to link the new thread to"`
+	Mode        string `json:"mode,omitempty" jsonschema:"code or chat; inherits this thread's mode by default"`
 }
 
 // threadInput resolves the names accepted by MCP before calling the application.
@@ -402,6 +403,7 @@ func threadInput(ctx context.Context, s *Deps, in newThreadInput, node string, p
 	}
 	req := app.CreateThread{Node: node, CreateThreadRequest: peerapi.CreateThreadRequest{
 		ProjectID: project, Provider: in.Provider, Model: in.Model, Effort: in.Effort, Title: in.Title, Text: in.Prompt,
+		Mode: in.Mode,
 	}}
 	if in.TaskID != "" {
 		req.TaskID = &in.TaskID

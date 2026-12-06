@@ -10,6 +10,7 @@ import (
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/domain/threadmode"
 	"github.com/migueel15/dory/internal/i18n"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"github.com/migueel15/dory/internal/runtime"
@@ -80,7 +81,7 @@ type NodeSettings interface {
 }
 
 type ThreadSettings struct {
-	DefaultModel, FallbackModel                              ModelChoice
+	DefaultModel, FallbackModel, ChatModel                   ModelChoice
 	DefaultWorkspace, WorktreeRoot, BranchMode, BranchNaming string
 	SyncBase, AutoPull, RemoveWorktreeOnArchive              bool
 	RemoveWorktreeOnMerge                                    bool
@@ -116,9 +117,25 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 	if in.Node != s.Node {
 		return s.createRemote(ctx, in)
 	}
-	_, repo, err := RepositoryCheckout(ctx, s.Store, in.ProjectID, in.RepositoryID)
+	mode, err := resolveMode(in)
 	if err != nil {
 		return data.Thread{}, err
+	}
+	profile := threadmode.ProfileFor(mode)
+	repo := ""
+	if profile.Workspace {
+		if _, repo, err = RepositoryCheckout(ctx, s.Store, in.ProjectID, in.RepositoryID); err != nil {
+			return data.Thread{}, err
+		}
+	} else {
+		if err := rejectWorkspace(in); err != nil {
+			return data.Thread{}, err
+		}
+		// A chat lives outside any repository: drop everything that would
+		// pull it into a workspace.
+		in.ProjectID = nil
+		in.RepositoryID, in.Branch, in.BaseBranch, in.WorktreePath = "", "", "", ""
+		in.Worktree = nil
 	}
 	defaults := s.Settings.ThreadSettings()
 	kind := "implement"
@@ -128,6 +145,7 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 	t := data.Thread{
 		ID: data.NewThreadID(), NodeID: s.Node, ProjectID: in.ProjectID, TaskID: in.TaskID,
 		ParentID: in.ParentID, OriginID: in.OriginID, Title: in.Title, Kind: kind, Branch: in.Branch,
+		Mode: string(mode),
 	}
 	if t.Title == "" {
 		t.Title = shortTitle(in.Text)
@@ -136,18 +154,20 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 		at := time.Now().UTC().Format(time.RFC3339Nano)
 		t.TaskLinkedAt = &at
 	}
-	if err := s.resolveSelection(ctx, &t, in, defaults); err != nil {
+	if err := s.resolveSelection(ctx, &t, in, defaults, mode); err != nil {
 		return data.Thread{}, err
 	}
-	prepared, err := s.prepareWorkspace(ctx, &t, in, repo, defaults)
-	if err != nil {
-		return data.Thread{}, err
+	prepared := preparedWorkspace{}
+	if profile.Workspace {
+		if prepared, err = s.prepareWorkspace(ctx, &t, in, repo, defaults); err != nil {
+			return data.Thread{}, err
+		}
 	}
 	t, err = s.Runtime.Register(ctx, t, prepared.dir, prepared.base)
 	if err != nil {
 		return data.Thread{}, errors.Join(err, s.undoWorkspace(ctx, prepared))
 	}
-	if defaults.AutoPull && t.Branch != "" && prepared.dir != "" {
+	if profile.Workspace && defaults.AutoPull && t.Branch != "" && prepared.dir != "" {
 		if err := s.Workspace.Pull(ctx, prepared.dir, t.Branch); errors.Is(err, workspace.ErrDirtyWorktree) {
 			if s.Notices != nil {
 				s.Notices.Emit(ctx, "branch.not_synced", t.ID, "", i18n.Textf("push.branch.not_synced.body", t.Branch), "/threads/"+t.ID)
@@ -173,8 +193,61 @@ func (s *Threads) createRemote(ctx context.Context, in CreateThread) (data.Threa
 	return data.Thread{ID: out.ThreadID, NodeID: in.Node}, err
 }
 
-func (s *Threads) resolveSelection(ctx context.Context, t *data.Thread, in CreateThread, defaults ThreadSettings) error {
+// resolveMode picks the mode of a new thread: an explicit one wins, then the
+// mode of the inherited thread and, with neither, Code.
+func resolveMode(in CreateThread) (threadmode.Mode, error) {
+	if value := strings.TrimSpace(in.Mode); value != "" {
+		mode, err := threadmode.Parse(value)
+		if err != nil {
+			return "", data.ErrInvalid.Msgf("%v", err)
+		}
+		return mode, nil
+	}
+	if in.Inherit != nil {
+		return threadmode.Of(in.Inherit.Mode), nil
+	}
+	return threadmode.Code, nil
+}
+
+// rejectWorkspace refuses a chat that asks for a workspace explicitly.
+func rejectWorkspace(in CreateThread) error {
+	switch {
+	case in.RepositoryID != "":
+		return data.ErrInvalid.Msgf("a chat thread cannot use a repository")
+	case in.Branch != "":
+		return data.ErrInvalid.Msgf("a chat thread cannot use a branch")
+	case in.BaseBranch != "":
+		return data.ErrInvalid.Msgf("a chat thread cannot use a base branch")
+	case in.WorktreePath != "":
+		return data.ErrInvalid.Msgf("a chat thread cannot use a worktree path")
+	case in.Worktree != nil:
+		return data.ErrInvalid.Msgf("a chat thread cannot use a worktree")
+	}
+	return nil
+}
+
+// SetMode checks the mode of an existing thread against an update. A thread
+// never changes mode once created.
+func (s *Threads) SetMode(ctx context.Context, id, mode string) (data.Thread, error) {
+	t, err := s.Store.Thread(ctx, id)
+	if err != nil {
+		return data.Thread{}, err
+	}
+	m, err := threadmode.Parse(strings.TrimSpace(mode))
+	if err != nil {
+		return data.Thread{}, data.ErrInvalid.Msgf("%v", err)
+	}
+	if m != threadmode.Of(t.Mode) {
+		return data.Thread{}, data.ErrInvalid.Msgf("a thread cannot change its mode")
+	}
+	return t, nil
+}
+
+func (s *Threads) resolveSelection(ctx context.Context, t *data.Thread, in CreateThread, defaults ThreadSettings, mode threadmode.Mode) error {
 	choice := defaults.DefaultModel
+	if mode == threadmode.Chat && defaults.ChatModel.Provider != "" {
+		choice = defaults.ChatModel
+	}
 	if in.Inherit != nil && in.Inherit.Provider != "" {
 		choice = ModelChoice{in.Inherit.Provider, in.Inherit.Model, in.Inherit.Effort}
 		t.RuntimeMode = in.Inherit.RuntimeMode

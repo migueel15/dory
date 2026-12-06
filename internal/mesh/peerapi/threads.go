@@ -13,6 +13,7 @@ type CreateThreadRequest struct {
 	Model        string       `json:"model"`
 	Effort       string       `json:"effort"`
 	RuntimeMode  string       `json:"runtime_mode"`
+	Mode         string       `json:"mode,omitempty"`
 	Title        string       `json:"title"`
 	Kind         string       `json:"kind,omitempty"`
 	Text         string       `json:"text"`
