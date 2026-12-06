@@ -101,6 +101,25 @@ type Artifact struct {
 	ArchivedAt *string         `json:"archived_at"`
 }
 
+// Connector is the public definition of a remote MCP server. Secrets are not
+// part of it: they live in the local, encrypted vault of the owner node.
+type Connector struct {
+	ID              string          `json:"id"`
+	Slug            string          `json:"slug"`
+	Name            string          `json:"name"`
+	Icon            string          `json:"icon"`
+	URL             string          `json:"url"`
+	Scope           string          `json:"scope"`
+	Enabled         int             `json:"enabled"`
+	AuthKind        string          `json:"auth_kind"`
+	Preset          string          `json:"preset"`
+	OwnerNode       string          `json:"owner_node"`
+	OAuthConfigJSON json.RawMessage `json:"oauth_config_json"`
+	CreatedAt       string          `json:"created_at"`
+	UpdatedAt       string          `json:"updated_at"`
+	ArchivedAt      *string         `json:"archived_at"`
+}
+
 // ArtifactLink attaches an artifact to a thread.
 type ArtifactLink struct {
 	ArtifactID string  `json:"artifact_id"`

@@ -332,4 +332,24 @@ var registry = []Entity{
 			{Name: "deleted", Kind: Int},
 		},
 	},
+	// connector holds the public definition of a remote MCP server. Secrets
+	// live only in the local connector_credentials table and never replicate.
+	{Name: "connector", Table: "connectors", Key: []string{"id"},
+		Unique: "slug",
+		Columns: []Column{
+			{Name: "slug", Kind: Text},
+			{Name: "name", Kind: Text},
+			{Name: "icon", Kind: Text, Default: ""},
+			{Name: "url", Kind: Text},
+			{Name: "scope", Kind: Text, Default: "both"},
+			{Name: "enabled", Kind: Int, Default: 1},
+			{Name: "auth_kind", Kind: Text, Default: "none"},
+			{Name: "preset", Kind: Text, Default: ""},
+			{Name: "owner_node", Kind: Text, Default: ""},
+			{Name: "oauth_config_json", Kind: JSON, Default: map[string]any{}},
+			{Name: "created_at", Kind: Time},
+			{Name: "updated_at", Kind: Time},
+			{Name: "archived_at", Kind: Time, Nullable: true},
+		},
+	},
 }
