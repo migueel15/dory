@@ -24,7 +24,7 @@ export type {
   Message, Model, ModelChoice, NodeDefaults, NodeSettings, NodeUpdate, PendingRequest, Plan,
   Project, Provider, ProviderVersion, Pull, Question, Queued, Repository, RepositoryLocation,
   Role, SecretField, SecretPrompt, Skill, SkillConflict, SkillState, Stage, Task, Thread,
-  ThreadDefaults, ThreadKind, ThreadService, ThreadStatus, ThreadView, TitleModel, Todo, ToolCall, ToolKind,
+  ThreadDefaults, ThreadKind, ThreadService, ThreadStatus, ThreadView, TitleModel, Todo, ToolCall, ToolKind, ToolStats,
   TurnModel, UpdateStatus, UsageBreakdownRow, UsageCost, UsageReport, UsageRow, UsageTokens,
   UsageTurn, UsageTurnCall, UsageWindow, Version,
 } from "./types.gen";

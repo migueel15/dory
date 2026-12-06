@@ -24,6 +24,7 @@ export const qk = {
   speechModels: key<[]>("speech-models"),
 
   nodeSettings: key<[node: string]>("node-settings"),
+  mcpToolStats: key<[node: string]>("mcp-tool-stats"),
   nodeDefaults: key<[node: string]>("node-defaults"),
   providers: key<[node: string]>("node-providers"),
 

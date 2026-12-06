@@ -2,6 +2,7 @@ import { type ReactNode } from "react";
 import type { ModelChoice, NodeSettings, ThreadDefaults } from "../../api/client";
 import { explicitModels, findModel, modelId } from "../../effort";
 import { useProviders } from "../composer/launch-picker";
+import { useMCPToolStats } from "../../api/queries/settings";
 import { ErrorText, Select } from "../../components/ui";
 import { ALL_NODES, NodeDiff, SettingRow, useNodeSettings, type SectionProps } from "./settings-node";
 
@@ -17,6 +18,10 @@ export function ThreadsSettings({ node }: SectionProps) {
   const list = (providers.data ?? []).map((p) => ({ ...p, models: explicitModels(p.models) })).filter((p) => p.models.length > 0);
   const threads = { ...EMPTY, ...settings.get("threads") };
   const disabled = !settings.loaded || settings.pending;
+  const stats = useMCPToolStats(node === ALL_NODES ? "local" : node);
+  const measured = stats.data;
+  const savings = measured ? Math.max(0, Math.round((measured.full_tokens - measured.deferred_tokens) / 1000)) : 0;
+  const showStats = !!measured && measured.total > 0 && measured.full_tokens > measured.deferred_tokens;
   
   const modelPicker = (field: "default_model" | "fallback_model", title: string, help: ReactNode) => {
     const choice = threads[field];
@@ -55,6 +60,16 @@ export function ThreadsSettings({ node }: SectionProps) {
       </div>
       <SettingRow settings={settings} field="archive_threads_on_finish" title="Archivar hilos al mergear su rama"
         help="Cuando la pull request de la rama de un hilo se mergea (o la tarea se cierra o cancela), se archivan los hilos de esa tarea y se detienen los que estén en marcha." />
+      <div className="space-y-2 border-t border-slate-100 pt-4 dark:border-border">
+        <h3 className="text-sm font-semibold">Herramientas MCP</h3>
+        <SettingRow settings={settings} field="mcp_deferred_tools" title="Cargar herramientas bajo demanda"
+          help="Los arneses sin búsqueda de herramientas propia reciben solo las esenciales y buscan el resto cuando lo necesitan" />
+        {showStats && (
+          <p className="text-xs text-muted tabular-nums">
+            {measured.core} de {measured.total} herramientas cargadas al empezar · ~{savings} k tokens menos por sesión
+          </p>
+        )}
+      </div>
       <ErrorText error={settings.error ?? providers.error} />
     </section>
   );

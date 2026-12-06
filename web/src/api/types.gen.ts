@@ -521,6 +521,7 @@ export type NodeSettings = {
   "stop_services_on_shutdown": boolean;
   "agents_use_devices": boolean;
   "agents_use_browser": boolean;
+  "mcp_deferred_tools": boolean;
   "browser_search_engine": string;
   "browser_tunnel_disabled": boolean;
   "input"?: InputSettings | null;
@@ -921,6 +922,13 @@ export type ToolCall = {
 };
 
 export type ToolKind = "edit" | "command" | "todo" | "plan" | "read" | "search" | "web" | "agent" | "mcp" | "question" | "other";
+
+export type ToolStats = {
+  "total": number;
+  "core": number;
+  "full_tokens": number;
+  "deferred_tokens": number;
+};
 
 export type Trash = {
   "items": TrashItem[];
