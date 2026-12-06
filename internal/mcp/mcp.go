@@ -10,11 +10,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/browser"
+	"github.com/migueel15/dory/internal/connectors"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/devices"
 	"github.com/migueel15/dory/internal/github"
@@ -141,18 +143,70 @@ type Deps struct {
 	AgentsUseBrowser func() bool
 	// Notify tells the open clients about something that is not a stored change.
 	Notify func(entity, id string, data any)
+	// Connectors exposes the tools of the remote MCP servers; nil disables them.
+	Connectors connectors.Gateway
+	// ConnectorScopes resolves the scope of a thread. Nil uses the default:
+	// a thread with a project is code, a thread without one is chat and an
+	// external client without a thread gets both.
+	ConnectorScopes connectors.ScopeResolver
+}
+
+// serverKey identifies a cached MCP server.
+type serverKey struct {
+	devices  bool
+	browser  bool
+	scope    connectors.Scope
+	catalogs uint64
+}
+
+// serverCache builds and reuses one MCP server per tool configuration. The
+// connector tools only change when the catalog or the cache version changes.
+type serverCache struct {
+	deps     *Deps
+	resolver connectors.ScopeResolver
+
+	mu      sync.Mutex
+	servers map[serverKey]*sdk.Server
+}
+
+func (c *serverCache) get(ctx context.Context) *sdk.Server {
+	devices := c.deps.Devices != nil && c.deps.AgentsUseDevices != nil && c.deps.AgentsUseDevices()
+	browser := c.deps.AgentsUseBrowser == nil || c.deps.AgentsUseBrowser()
+	key := serverKey{devices: devices, browser: browser}
+	if c.deps.Connectors != nil {
+		thread, _ := ctx.Value(threadKey{}).(string)
+		key.scope = c.resolver(ctx, thread)
+		key.catalogs = c.deps.Connectors.CatalogVersion()
+	}
+	c.mu.Lock()
+	if srv, ok := c.servers[key]; ok {
+		c.mu.Unlock()
+		return srv
+	}
+	c.mu.Unlock()
+
+	// Build outside the lock: it may connect to the upstream connectors.
+	srv := build(c.deps, devices, browser, key.scope)
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if existing, ok := c.servers[key]; ok {
+		return existing
+	}
+	c.servers[key] = srv
+	return srv
 }
 
 // Handler serves the tools. The caller authenticates the request; a thread
 // passes its id as ?thread= so questions reach the right conversation.
 func Handler(s *Deps) http.Handler {
-	// servers[devices][browser]: each tool group exists only while the node
-	// setting allows agents to use it.
-	servers := [2][2]*sdk.Server{{build(s, false, false), build(s, false, true)}, {build(s, true, false), build(s, true, true)}}
-	h := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
-		devices := s.Devices != nil && s.AgentsUseDevices != nil && s.AgentsUseDevices()
-		browser := s.AgentsUseBrowser == nil || s.AgentsUseBrowser()
-		return servers[b2i(devices)][b2i(browser)]
+	resolver := s.ConnectorScopes
+	if resolver == nil {
+		resolver = defaultScopeResolver(s)
+	}
+	cache := &serverCache{deps: s, resolver: resolver, servers: make(map[serverKey]*sdk.Server)}
+	h := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {
+		return cache.get(r.Context())
 	}, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if id := r.URL.Query().Get("thread"); id != "" {
@@ -162,14 +216,32 @@ func Handler(s *Deps) http.Handler {
 	})
 }
 
-func b2i(b bool) int {
-	if b {
-		return 1
+// defaultScopeResolver derives the scope from the thread: a project thread is
+// code, a personal thread is chat and a client without a thread gets both.
+func defaultScopeResolver(s *Deps) connectors.ScopeResolver {
+	return func(ctx context.Context, threadID string) connectors.Scope {
+		if threadID == "" {
+			return connectors.ScopeBoth
+		}
+		if s.Store == nil {
+			return connectors.ScopeChat
+		}
+		thread, err := s.Store.Threads().Get(ctx, threadID)
+		if err != nil {
+			return connectors.ScopeChat
+		}
+		if thread.ProjectID != nil && *thread.ProjectID != "" {
+			return connectors.ScopeCode
+		}
+		return connectors.ScopeChat
 	}
-	return 0
 }
 
-func build(s *Deps, devices, browser bool) *sdk.Server {
+func build(s *Deps, devices, browser bool, scopes ...connectors.Scope) *sdk.Server {
+	scope := connectors.ScopeBoth
+	if len(scopes) > 0 && scopes[0] != "" {
+		scope = scopes[0]
+	}
 	srv := sdk.NewServer(&sdk.Implementation{Name: "dory", Version: "2.0.0"}, nil)
 	addTaskTools(srv, s)
 	addPullTools(srv, s)
@@ -187,6 +259,7 @@ func build(s *Deps, devices, browser bool) *sdk.Server {
 	if devices {
 		addDeviceTools(srv, s)
 	}
+	addConnectorTools(srv, s, scope)
 	return srv
 }
 

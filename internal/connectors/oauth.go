@@ -289,9 +289,19 @@ func (a *OAuthAuthorizer) Complete(ctx context.Context, state, code string) (str
 	return p.connectorID, nil
 }
 
-// Token returns a usable token, refreshing it shortly before it expires. One
+// Token returns a valid token, refreshing it shortly before it expires. One
 // mutex per connector keeps concurrent refreshes from racing.
 func (a *OAuthAuthorizer) Token(ctx context.Context, connectorID string) (*oauth2.Token, error) {
+	return a.token(ctx, connectorID, false)
+}
+
+// RefreshToken forces a token refresh. The gateway uses it after an upstream
+// answers 401 even when the local expiry still looks valid.
+func (a *OAuthAuthorizer) RefreshToken(ctx context.Context, connectorID string) (*oauth2.Token, error) {
+	return a.token(ctx, connectorID, true)
+}
+
+func (a *OAuthAuthorizer) token(ctx context.Context, connectorID string, force bool) (*oauth2.Token, error) {
 	lock := a.lockFor(connectorID)
 	lock.Lock()
 	defer lock.Unlock()
@@ -330,7 +340,7 @@ func (a *OAuthAuthorizer) Token(ctx context.Context, connectorID string) (*oauth
 		Expiry:       cred.Expiry,
 		TokenType:    cred.TokenType,
 	}
-	if cred.AccessToken != "" && (cred.Expiry.IsZero() || a.now().Add(refreshLeeway).Before(cred.Expiry)) {
+	if !force && cred.AccessToken != "" && (cred.Expiry.IsZero() || a.now().Add(refreshLeeway).Before(cred.Expiry)) {
 		return token, nil
 	}
 	if cred.RefreshToken == "" {

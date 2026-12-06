@@ -164,6 +164,7 @@ type ConnectorStatus struct {
 	Slug        string `json:"slug"`
 	Status      string `json:"status"`
 	Tools       int    `json:"tools"`
+	OwnerNode   string `json:"owner_node,omitempty"`
 	LastError   string `json:"last_error,omitempty"`
 }
 
@@ -172,7 +173,16 @@ type ConnectorStatus struct {
 type Gateway interface {
 	Tools(ctx context.Context, scope Scope) ([]Tool, error)
 	Call(ctx context.Context, connectorID, tool string, args json.RawMessage) (*sdk.CallToolResult, error)
+	// Test forgets the cached tools of a connector, connects to it and lists
+	// them again.
+	Test(ctx context.Context, connectorID string) ([]Tool, error)
 	Status(ctx context.Context) []ConnectorStatus
+	// Invalidate forgets the cached tool list of a connector.
+	Invalidate(connectorID string)
+	// InvalidateAll forgets every cached tool list.
+	InvalidateAll()
+	// CatalogVersion changes when the connectors or the cache change.
+	CatalogVersion() uint64
 }
 
 // ScopeResolver decides the scope of a thread. An empty thread id is an
