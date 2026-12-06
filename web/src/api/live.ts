@@ -37,6 +37,7 @@ export function queriesFor(entity: string, id: string): unknown[][] {
     case "notice": return [qk.notices()];
     case "github": return [qk.board(), qk.card(), qk.github(), qk.githubDetail()];
     case "providers": return [qk.node(), qk.providers()];
+    case "connector": return [qk.connectors()];
     default: return [];
   }
 }

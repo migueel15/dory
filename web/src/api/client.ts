@@ -4,6 +4,7 @@
 import type { Column, Provider } from "./types.gen";
 import { artifactsApi } from "./artifacts";
 import { authApi } from "./auth";
+import { connectorsApi } from "./connectors";
 import { githubApi } from "./github";
 import { memoriesApi } from "./memories";
 import { meshApi } from "./mesh";
@@ -27,6 +28,7 @@ export type {
   ThreadDefaults, ThreadKind, ThreadService, ThreadStatus, ThreadView, TitleModel, Todo, ToolCall, ToolKind,
   TurnModel, UpdateStatus, UsageBreakdownRow, UsageCost, UsageReport, UsageRow, UsageTokens,
   UsageTurn, UsageTurnCall, UsageWindow, Version,
+  Connector, ConnectorPresets, ConnectorView, Preset, Tool,
 } from "./types.gen";
 export { ApiError, apiError, req } from "./http";
 export type { Mesh, NodeInfo, Peer } from "./mesh";
@@ -46,6 +48,7 @@ export const usable = (p: Provider) => p.installed && p.enabled !== false;
 export const api = {
   ...meshApi, ...authApi, ...nodeApi, ...providersApi, ...skillsApi, ...usageApi, ...projectsApi,
   ...tasksApi, ...plansApi, ...artifactsApi, ...memoriesApi, ...threadsApi, ...githubApi,
+  ...connectorsApi,
 };
 
 export const COLUMN_LABELS: Record<Column, string> = {

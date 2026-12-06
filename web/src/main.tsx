@@ -1,4 +1,4 @@
-import { ChartBar,DotsThreeCircle,Files,Gear,GitPullRequest,HardDrives,House,IconContext,Kanban,Moon,SignOut,Sun,X } from "@phosphor-icons/react";
+import { ChartBar,DotsThreeCircle,Files,Gear,GitPullRequest,HardDrives,House,IconContext,Kanban,Moon,Plugs,SignOut,Sun,X } from "@phosphor-icons/react";
 import { QueryClient,useQueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { Link,Outlet,RouterProvider,createRootRoute,createRoute,createRouter,lazyRouteComponent,redirect,useLocation,useNavigate } from "@tanstack/react-router";
@@ -264,16 +264,18 @@ function Layout() {
       <Link to="/threads" className={railLink} aria-label="Inicio" title="Inicio"><House weight="duotone" className={railIco} aria-hidden="true" />{attention > 0 && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-orange-500" />}</Link>
       <Link to="/tasks" className={railLink} aria-label="Tareas" title="Tareas"><Kanban weight="duotone" className={railIco} aria-hidden="true" /></Link>
       <Link to="/artifacts" className={railLink} aria-label="Artefactos" title="Artefactos"><Files weight="duotone" className={railIco} aria-hidden="true" /></Link>
+      <Link to="/connectors" className={railLink} aria-label="Conectores" title="Conectores"><Plugs weight="duotone" className={railIco} aria-hidden="true" /></Link>
       <Link to="/github" className={railLink} aria-label="GitHub" title="GitHub"><GitPullRequest weight="duotone" className={railIco} aria-hidden="true" /></Link>
       <Link to="/usage" className={railLink} aria-label="Uso" title="Uso"><ChartBar weight="duotone" className={railIco} aria-hidden="true" /></Link>
     </>
   );
   // Phone tabs: the main sections are one tap away; the rest sits under "Más".
   const tab = "outline-none flex h-14 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium text-slate-500 dark:text-muted [&.active]:text-slate-900 dark:[&.active]:text-white";
-  const moreActive = path.startsWith("/usage") || path.startsWith("/artifacts");
+  const moreActive = path.startsWith("/usage") || path.startsWith("/artifacts") || path.startsWith("/connectors");
   const moreLinks = (
     <>
       <Link to="/artifacts" className={link}><Files weight="duotone" className={ico} aria-hidden="true" />Artefactos</Link>
+      <Link to="/connectors" className={link}><Plugs weight="duotone" className={ico} aria-hidden="true" />Conectores</Link>
       <Link to="/usage" className={link}><ChartBar weight="duotone" className={ico} aria-hidden="true" />Uso</Link>
     </>
   );
@@ -381,6 +383,7 @@ const pages = {
   projects: () => import("./pages/projects"),
   projectDetail: () => import("./pages/project-detail"),
   skills: () => import("./pages/skills"),
+  connectors: () => import("./pages/connectors"),
   artifacts: () => import("./pages/artifacts"),
   crud: () => import("./pages/crud"),
 };
@@ -393,6 +396,7 @@ const Usage = lazyRouteComponent(pages.usage, "Usage");
 const Projects = lazyRouteComponent(pages.projects, "Projects");
 const ProjectDetail = lazyRouteComponent(pages.projectDetail, "ProjectDetail");
 const Skills = lazyRouteComponent(pages.skills, "Skills");
+const Connectors = lazyRouteComponent(pages.connectors, "Connectors");
 const Artifacts = lazyRouteComponent(pages.artifacts, "Artifacts");
 const ArtifactView = lazyRouteComponent(pages.artifacts, "ArtifactView");
 const Environments = lazyRouteComponent(pages.crud, "Environments");
@@ -415,6 +419,7 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: "/inbox", beforeLoad: () => { throw redirect({ to: "/tasks" }); } }),
   createRoute({ getParentRoute: () => root, path: "/usage", component: Usage }),
   createRoute({ getParentRoute: () => root, path: "/skills", component: Skills }),
+  createRoute({ getParentRoute: () => root, path: "/connectors", component: Connectors }),
   createRoute({ getParentRoute: () => root, path: "/artifacts", component: Artifacts }),
   createRoute({ getParentRoute: () => root, path: "/artifacts/$id", component: ArtifactView, validateSearch: (s: Record<string, unknown>): { new?: boolean } => ({ new: s.new === true || undefined }) }),
   createRoute({ getParentRoute: () => root, path: "/github", component: Github }),

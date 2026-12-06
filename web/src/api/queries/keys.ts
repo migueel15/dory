@@ -70,6 +70,9 @@ export const qk = {
   skillStates: () => ["skills", "states"],
   skillConflicts: (node: string, id: string) => ["skills", "conflicts", node, id],
 
+  connectors: key<[]>("connectors"),
+  connectorPresets: key<[]>("connector-presets"),
+
   usageHistory: key<[range: string, node: string]>("usage-history"),
   usageBreakdown: key<[range: string, node: string]>("usage-breakdown"),
   usageTurns: (node: string, thread: string, range: string) => ["usage-breakdown", "turns", node, thread, range],
