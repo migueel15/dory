@@ -26,6 +26,27 @@ Para probar el flujo desde escritorio, prepara perfiles de cliente con acceso al
 
 La comprobación de transporte con perfiles limpios y un MCP local de prueba alcanzó el catálogo en Codex 0.171.0, Claude Code 2.1.330 y Antigravity 1.5.14 mediante stdio. OpenCode 2.3.2 informó del estado conectado desde el servidor que inicia Dory. Queda por comprobar la reanudación y el cambio de proveedor con modelos autenticados, incluido el panel de escritorio.
 
+## Modo del hilo
+
+El catálogo de Dory se filtra según el modo del hilo ([ADR-055](adr/adr-055-modo-de-hilo.md)). Dory sirve un servidor por conjunto de grupos y lo elige por el hilo de la petición (`?thread=`); sin hilo, o con uno desconocido, aplica el perfil de código. El modo se fija al crear el hilo y no cambia.
+
+| Grupo | Herramientas | Código | Chat |
+|---|---|---|---|
+| `tasks` | `session_start`, `list_projects`, `create_project`, tareas y dependencias | sí | no |
+| `pulls` | `create_issue`, `list_pulls`, `get_pull`, `create_pull`, `link_pull`, `unlink_pull`, `update_pull`, `review_pull`, `merge_pull` | sí | no |
+| `plans` | `plan_read`, `plan_write`, `plan_edit` | sí | no |
+| `artifacts` | Artefactos, documentos, pizarras y PDF | sí | sí |
+| `memories` | `remember`, `recall`, `search` | sí | sí |
+| `skills` | Catálogo y edición de skills | sí | sí |
+| `ui` | `ask_user`, `request_secret`, `html_preview`, `render_html` | sí | sí |
+| `services` | `start_service`, `list_services`, `stop_service` | sí | no |
+| `threads` | `list_models`, `list_threads`, `get_thread`, `thread_configure`, `thread_send`, `thread_create`, `list_environments`, `subagent_*`, `thread_stop` | sí | sí |
+| `terminal` | Terminales del hilo | sí | no |
+| `browser` | Navegador del hilo | sí | sí, si el nodo lo permite |
+| `devices` | Dispositivos Android | sí, si el nodo lo permite | no |
+
+`thread_create` y `subagent_spawn` aceptan un `mode` opcional (`code` o `chat`). Sin él, el hilo nuevo hereda el modo de quien lo crea. Un chat no tiene espacio de trabajo: no hay repositorio, rama ni worktree. Un chat puede crear un hilo de código con `mode: "code"` y su `project`.
+
 ## Catálogo
 
 | Herramienta | Qué hace |
