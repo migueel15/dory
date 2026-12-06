@@ -186,6 +186,38 @@ func TestFakeServerCancel(t *testing.T) {
 	}
 }
 
+func TestPermissionHonorsToolPolicy(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		tools harness.ToolPolicy
+		kind  string
+		allow bool
+	}{
+		{"edit denied", harness.ToolPolicy{NoEdit: true}, "edit", false},
+		{"execute denied", harness.ToolPolicy{NoShell: true}, "execute", false},
+		{"other tool allowed", harness.ToolPolicy{NoEdit: true}, "execute", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			in := &fixtureInput{}
+			c := &conn{name: "Fake", in: in, frames: make(chan rpcFrame, 1)}
+			s := newSession(t.Context(), c, harness.Turn{RunID: "r", Dir: t.TempDir(), FullAccess: true, Tools: tt.tools}, "fake-default")
+			s.live, s.id = true, "s1"
+			params := `{"sessionId":"s1","toolCall":{"toolCallId":"t1","kind":"` + tt.kind + `"},` +
+				`"options":[{"kind":"allow_once","optionId":"yes","name":"Yes"},{"kind":"reject_once","optionId":"no","name":"No"}]}`
+			if err := s.permission(rpcFrame{ID: json.RawMessage("9"), Params: json.RawMessage(params)}); err != nil {
+				t.Fatal(err)
+			}
+			out := in.String()
+			if tt.allow && !strings.Contains(out, `"optionId":"yes"`) {
+				t.Fatalf("allowed %s was rejected: %s", tt.kind, out)
+			}
+			if !tt.allow && !strings.Contains(out, `"optionId":"no"`) {
+				t.Fatalf("%s was not rejected: %s", tt.kind, out)
+			}
+		})
+	}
+}
+
 type fixtureInput struct{ bytes.Buffer }
 
 func (*fixtureInput) Close() error { return nil }

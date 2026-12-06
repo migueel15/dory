@@ -57,12 +57,22 @@ type Turn struct {
 	Attachments []Attachment
 	// FullAccess skips the harness approval prompts.
 	FullAccess bool
+	// Tools says which tools the harness must refuse for this turn. It is
+	// owned here, not by a domain package, so adapters stay independent.
+	Tools ToolPolicy
 	// MCPURL and MCPToken point the agent at the Dory MCP of this node.
 	MCPURL, MCPToken string
 	// Instructions is session guidance for the model's system prompt. It is
 	// never part of Text; see promptWithInstructions for harnesses without a
 	// system channel.
 	Instructions string
+}
+
+// ToolPolicy is what a harness must not do in a turn. Its zero value allows
+// both shell commands and file edits.
+type ToolPolicy struct {
+	NoShell bool
+	NoEdit  bool
 }
 
 // Model is one model a provider offers, with its reasoning effort levels.

@@ -54,10 +54,20 @@ var instructionSections = []instructionSection{
 - adb stays fine for builds, installs and logs. If a device tool fails, quote its error and stop instead of falling back to adb.`},
 }
 
+// chatHeader opens the guidance of a chat thread: no workspace, no shell and
+// no file edits.
+const chatHeader = "This is a general chat thread, not a coding session: there is no repository or worktree, and shell and file editing are off. Use web search, memories and artifacts."
+
+// chatMemories replaces the code-thread memory section: a chat has no project
+// scope, so its memories are global or personal.
+const chatMemories = `## Memories
+- This is a general chat: recall by text, without project, since the thread has no project scope. Global and personal memories are the relevant ones.
+- Remember only decisions the user agreed and lessons you verified that the code and git history do not tell, with a kind and a short title. Update an outdated memory by id. Use them instead of your own memory files.`
+
 // buildInstructions returns the Dory guidance for a session whose MCP catalog
 // offers tools. Claude Code defers MCP tools behind ToolSearch, so its copy
-// says how to load them.
-func buildInstructions(provider, model string, tools []string, deferredTools bool) string {
+// says how to load them. A chat thread gets its own header and memory scope.
+func buildInstructions(provider, model string, tools []string, deferredTools, chat bool) string {
 	have := make(map[string]bool, len(tools))
 	for _, name := range tools {
 		have[name] = true
@@ -76,13 +86,20 @@ func buildInstructions(provider, model string, tools []string, deferredTools boo
 		head += " If a Dory tool seems missing, look it up in your MCP catalog before you assume it is absent."
 	}
 	parts := []string{head}
+	if chat {
+		parts = append(parts, chatHeader)
+	}
 	for _, section := range instructionSections {
 		ok := true
 		for _, name := range section.needs {
 			ok = ok && have[name]
 		}
 		if ok {
-			parts = append(parts, section.text)
+			text := section.text
+			if chat && len(section.needs) > 0 && section.needs[0] == "remember" {
+				text = chatMemories
+			}
+			parts = append(parts, text)
 		}
 	}
 	return strings.Join(parts, "\n\n")

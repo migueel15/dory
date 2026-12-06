@@ -7,7 +7,7 @@ import (
 
 func TestBuildInstructionsVisualsAndHTML(t *testing.T) {
 	t.Run("includes visuals section even without tools", func(t *testing.T) {
-		got := buildInstructions("codex", "gpt-5", nil, false)
+		got := buildInstructions("codex", "gpt-5", nil, false, false)
 		if !strings.Contains(got, "## Visuals in replies") {
 			t.Fatalf("expected visuals section in instructions, got:\n%s", got)
 		}
@@ -20,7 +20,7 @@ func TestBuildInstructionsVisualsAndHTML(t *testing.T) {
 	})
 
 	t.Run("scopes HTML section when html tools are available", func(t *testing.T) {
-		got := buildInstructions("claude", "claude-sonnet", []string{"html_preview", "render_html"}, true)
+		got := buildInstructions("claude", "claude-sonnet", []string{"html_preview", "render_html"}, true, false)
 		if !strings.Contains(got, "## Visuals in replies") {
 			t.Fatalf("expected visuals section in instructions, got:\n%s", got)
 		}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/domain/threadmode"
 )
 
 // threadContext is the short card of a thread that travels with the session
@@ -17,6 +18,12 @@ func (m *Manager) threadContext(ctx context.Context, t data.Thread, dir string) 
 		return ""
 	}
 	lines := []string{"## This thread", fmt.Sprintf("- Thread %s, node %s.", t.ID, m.node)}
+	if !threadmode.ProfileFor(threadmode.Of(t.Mode)).Workspace {
+		// A chat thread has no folder, branch, project or task: only its
+		// artifacts can be part of its context.
+		lines = append(lines, "- Chat mode: general conversation.")
+		return strings.Join(append(lines, m.threadArtifacts(ctx, t.ID)...), "\n")
+	}
 	if dir != "" {
 		line := "- Folder " + dir
 		if t.Branch != "" {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/domain/threadmode"
 	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/harness/kit"
 	"github.com/migueel15/dory/internal/harness/procpool"
@@ -551,6 +552,13 @@ type startedTurn struct {
 	base    string
 }
 
+// turnTools is the harness policy of a thread's mode: chat turns cannot run
+// shell commands or edit files.
+func turnTools(mode string) harness.ToolPolicy {
+	profile := threadmode.ProfileFor(threadmode.Of(mode))
+	return harness.ToolPolicy{NoShell: !profile.Harness.Shell, NoEdit: !profile.Harness.Edit}
+}
+
 // start prepares and launches a turn; the actor then records it.
 func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTurn, error) {
 	run, text, files := q.RunID, q.Text, q.Files
@@ -582,7 +590,7 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 	}
 	startedAt := now()
 	turn := Turn{ThreadID: t.ID, RunID: run, Dir: dir, Text: prompt, Model: t.Model, Effort: t.Effort, Session: session, Attachments: files,
-		FullAccess: t.RuntimeMode != "approval-required"}
+		FullAccess: t.RuntimeMode != "approval-required", Tools: turnTools(t.Mode)}
 	historyChars := len(turn.Text) - len(userPrompt)
 	if err := m.prepareMCP(ctx, t, &turn); err != nil {
 		return startedTurn{}, err

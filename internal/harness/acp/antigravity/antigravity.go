@@ -52,7 +52,7 @@ func Profile(bin string) acp.Profile {
 		Catalog:      true,
 		Sessions:     true,
 		Account:      "Google",
-		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, UsageSnapshot: true, LoginCode: true, SystemPrompt: true},
+		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, UsageSnapshot: true, LoginCode: true, SystemPrompt: true, ToolPolicy: true},
 		ProcessNames: []string{"agy"},
 		SystemPrompt: systemPrompt,
 		LatestVersion: func(ctx context.Context) string {

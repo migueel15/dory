@@ -14,6 +14,7 @@ import (
 
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/domain/threadmode"
 )
 
 // prepareMCP uses the same connection and guidance for new and resumed turns.
@@ -37,7 +38,7 @@ func (m *Manager) prepareMCP(ctx context.Context, thread data.Thread, turn *Turn
 	if err != nil {
 		return fmt.Errorf("%s: MCP de Dory: %w", provider, err)
 	}
-	turn.Instructions = buildInstructions(provider, turn.Model, tools, m.registry.Capabilities(provider).DeferredTools)
+	turn.Instructions = buildInstructions(provider, turn.Model, tools, m.registry.Capabilities(provider).DeferredTools, !threadmode.ProfileFor(threadmode.Of(thread.Mode)).Workspace)
 	if card := m.threadContext(ctx, thread, turn.Dir); card != "" {
 		turn.Instructions += "\n\n" + card
 	}

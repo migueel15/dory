@@ -33,6 +33,8 @@ type Info struct {
 type Capabilities struct {
 	Resume, MidTurnRequests, UsageReport, UsageSnapshot, SystemPrompt bool
 	DeferredTools, LoginCode, Effort, OfflineHistory                  bool
+	// ToolPolicy says the driver honors Turn.Tools.
+	ToolPolicy bool
 }
 
 func (c Capabilities) Names() []string {
@@ -44,6 +46,7 @@ func (c Capabilities) Names() []string {
 		{c.Resume, "resume"}, {c.MidTurnRequests, "mid_turn_requests"},
 		{c.UsageReport, "usage"}, {c.Effort, "effort"}, {c.UsageSnapshot, "usage_snapshot"},
 		{c.SystemPrompt, "system_prompt"}, {c.LoginCode, "login_code"},
+		{c.ToolPolicy, "tool_policy"},
 	} {
 		if feature.enabled {
 			names = append(names, feature.name)

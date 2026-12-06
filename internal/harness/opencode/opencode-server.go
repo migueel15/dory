@@ -67,7 +67,49 @@ func (o OpenCode) Start(ctx context.Context, t harness.Turn) (harness.Session, e
 }
 
 func openCodeServerKey(t harness.Turn) string {
-	return t.Dir + "\x00" + t.MCPURL
+	return t.Dir + "\x00" + t.MCPURL + "\x00" + fmt.Sprint(t.Tools)
+}
+
+// openCodeConfig builds the OPENCODE_CONFIG_CONTENT that denies the tools a
+// turn may not use. It merges with the configuration already in the
+// environment, if any. It returns "" when the turn allows both tools.
+func openCodeConfig(p harness.ToolPolicy) string {
+	permission := map[string]string{}
+	if p.NoEdit {
+		permission["edit"] = "deny"
+	}
+	if p.NoShell {
+		permission["bash"] = "deny"
+	}
+	if len(permission) == 0 {
+		return ""
+	}
+	config := map[string]any{}
+	if raw := os.Getenv("OPENCODE_CONFIG_CONTENT"); raw != "" {
+		_ = json.Unmarshal([]byte(raw), &config)
+	}
+	existing, _ := config["permission"].(map[string]any)
+	if existing == nil {
+		existing = map[string]any{}
+	}
+	for name, value := range permission {
+		existing[name] = value
+	}
+	config["permission"] = existing
+	out, _ := json.Marshal(config)
+	return string(out)
+}
+
+// setEnv replaces the value of key in env, adding it when absent.
+func setEnv(env []string, key, value string) []string {
+	prefix := key + "="
+	out := env[:0]
+	for _, entry := range env {
+		if !strings.HasPrefix(entry, prefix) {
+			out = append(out, entry)
+		}
+	}
+	return append(out, prefix+value)
 }
 
 // serve starts an "opencode serve" for the thread.
@@ -76,6 +118,9 @@ func (o OpenCode) serve(ctx context.Context, t harness.Turn) (*openCodeServer, e
 	cmd := kit.ProviderCommand(context.Background(), t.ThreadID, o.bin(), "serve", "--hostname", "127.0.0.1", "--port", "0")
 	cmd.Dir = t.Dir
 	cmd.Env = append(os.Environ(), "OPENCODE_SERVER_PASSWORD="+password)
+	if cfg := openCodeConfig(t.Tools); cfg != "" {
+		cmd.Env = setEnv(cmd.Env, "OPENCODE_CONFIG_CONTENT", cfg)
+	}
 	cmd.Env = kit.ThreadEnv(cmd.Env, t.ThreadID)
 	kit.Interruptible(cmd)
 	cmd.WaitDelay = 10 * time.Second
