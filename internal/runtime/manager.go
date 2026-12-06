@@ -565,6 +565,16 @@ func turnTools(mode string) harness.ToolPolicy {
 	return harness.ToolPolicy{NoShell: !profile.Harness.Shell, NoEdit: !profile.Harness.Edit}
 }
 
+// chatDir returns the private folder a chat thread works in, creating it on
+// demand with permissions only its user can read.
+func chatDir(dataDir, id string) (string, error) {
+	dir := filepath.Join(dataDir, "chats", id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
 // start prepares and launches a turn; the actor then records it.
 func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTurn, error) {
 	run, text, files := q.RunID, q.Text, q.Files
@@ -579,6 +589,13 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 	}
 	prompt := withAttachments(text, files)
 	userPrompt := prompt
+	if !threadmode.ProfileFor(threadmode.Of(t.Mode)).Workspace && dir == "" {
+		// A chat thread has no repository: it works in a private, empty folder
+		// of its own instead of inheriting Dory's process directory.
+		if dir, err = chatDir(m.dataDir, t.ID); err != nil {
+			return startedTurn{}, err
+		}
+	}
 	var transferred bool
 	if sessionProvider != t.Provider {
 		session = ""

@@ -179,6 +179,14 @@ func (s *codexSession) response(r codexRPC, emit func(harness.Event)) {
 		if t.Instructions != "" {
 			params["developerInstructions"] = t.Instructions
 		}
+		if t.Tools.NoShell && t.Tools.NoEdit {
+			// Chat: live web search and no shell tool. Codex has no config key
+			// to skip the global $CODEX_HOME/AGENTS.md, so it still arrives.
+			params["config"] = map[string]any{
+				"web_search": "live",
+				"features":   map[string]any{"shell_tool": false},
+			}
+		}
 		if t.Session != "" {
 			params["threadId"] = t.Session
 			s.call("thread/resume", params)

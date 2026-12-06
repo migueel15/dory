@@ -94,6 +94,39 @@ func TestReadOnlySandboxWhenEditingIsOff(t *testing.T) {
 	}
 }
 
+func TestChatConfig(t *testing.T) {
+	in := &buffer{}
+	s := newCodexSession(harness.Turn{RunID: "r1", Dir: "/tmp/x", Tools: harness.ToolPolicy{NoEdit: true, NoShell: true}}, in)
+	s.call("initialize", nil)
+	s.handle([]byte(`{"id":1,"result":{}}`), func(harness.Event) {})
+	var params struct {
+		Config struct {
+			WebSearch string `json:"web_search"`
+			Features  struct {
+				ShellTool *bool `json:"shell_tool"`
+			} `json:"features"`
+		} `json:"config"`
+	}
+	for _, line := range strings.Split(strings.TrimSpace(in.String()), "\n") {
+		var r struct {
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
+		}
+		json.Unmarshal([]byte(line), &r)
+		if r.Method == "thread/start" {
+			if err := json.Unmarshal(r.Params, &params); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if params.Config.WebSearch != "live" {
+		t.Fatalf("chat needs live web search: %s", in.String())
+	}
+	if params.Config.Features.ShellTool == nil || *params.Config.Features.ShellTool {
+		t.Fatalf("chat must disable the shell tool: %s", in.String())
+	}
+}
+
 func TestHidesMemoryCitations(t *testing.T) {
 	s := newCodexSession(harness.Turn{RunID: "run"}, nil)
 	var visible string

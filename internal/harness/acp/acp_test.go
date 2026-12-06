@@ -191,16 +191,19 @@ func TestPermissionHonorsToolPolicy(t *testing.T) {
 		name  string
 		tools harness.ToolPolicy
 		kind  string
+		full  bool
 		allow bool
 	}{
-		{"edit denied", harness.ToolPolicy{NoEdit: true}, "edit", false},
-		{"execute denied", harness.ToolPolicy{NoShell: true}, "execute", false},
-		{"other tool allowed", harness.ToolPolicy{NoEdit: true}, "execute", true},
+		{"edit denied", harness.ToolPolicy{NoEdit: true}, "edit", true, false},
+		{"execute denied", harness.ToolPolicy{NoShell: true}, "execute", true, false},
+		{"other tool allowed", harness.ToolPolicy{NoEdit: true}, "execute", true, true},
+		{"chat web search allowed without full access", harness.ToolPolicy{NoShell: true, NoEdit: true}, "fetch", false, true},
+		{"chat file edit still denied", harness.ToolPolicy{NoShell: true, NoEdit: true}, "edit", false, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			in := &fixtureInput{}
 			c := &conn{name: "Fake", in: in, frames: make(chan rpcFrame, 1)}
-			s := newSession(t.Context(), c, harness.Turn{RunID: "r", Dir: t.TempDir(), FullAccess: true, Tools: tt.tools}, "fake-default")
+			s := newSession(t.Context(), c, harness.Turn{RunID: "r", Dir: t.TempDir(), FullAccess: tt.full, Tools: tt.tools}, "fake-default")
 			s.live, s.id = true, "s1"
 			params := `{"sessionId":"s1","toolCall":{"toolCallId":"t1","kind":"` + tt.kind + `"},` +
 				`"options":[{"kind":"allow_once","optionId":"yes","name":"Yes"},{"kind":"reject_once","optionId":"no","name":"No"}]}`

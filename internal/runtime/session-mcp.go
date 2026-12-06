@@ -49,7 +49,11 @@ func (m *Manager) prepareMCP(ctx context.Context, thread data.Thread, turn *Turn
 		turn.MCPURL = endpoint.String()
 	}
 	chat := !threadmode.ProfileFor(threadmode.Of(thread.Mode)).Workspace
-	turn.Instructions = buildInstructions(provider, turn.Model, tools, caps.DeferredTools, deferred, chat)
+	general := ""
+	if chat {
+		general = m.userGeneral(ctx)
+	}
+	turn.Instructions = buildInstructions(provider, turn.Model, tools, caps.DeferredTools, deferred, chat, general)
 	if card := m.threadContext(ctx, thread, turn.Dir); card != "" {
 		turn.Instructions += "\n\n" + card
 	}

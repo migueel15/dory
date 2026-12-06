@@ -99,7 +99,7 @@ func mustQuery(t *testing.T, raw string) url.Values {
 }
 
 func TestBuildInstructions(t *testing.T) {
-	got := buildInstructions("claude", "opus", []string{"subagent_spawn", "subagent_status", "subagent_cancel", "device_list"}, true, false)
+	got := buildInstructions("claude", "opus", []string{"subagent_spawn", "subagent_status", "subagent_cancel", "device_list"}, true, false, false, "")
 	if !strings.Contains(got, "through claude, as opus") || !strings.Contains(got, "ToolSearch") {
 		t.Fatalf("missing runtime header: %q", got)
 	}
@@ -109,7 +109,7 @@ func TestBuildInstructions(t *testing.T) {
 	if strings.Contains(got, "## Devices") || strings.Contains(got, "## Threads") {
 		t.Fatal("guidance sent for tools the catalog does not offer")
 	}
-	if strings.Contains(buildInstructions("codex", "", nil, false, false), "ToolSearch") {
+	if strings.Contains(buildInstructions("codex", "", nil, false, false, false, ""), "ToolSearch") {
 		t.Fatal("ToolSearch hint is only for Claude Code")
 	}
 }

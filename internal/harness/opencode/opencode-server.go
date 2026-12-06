@@ -73,6 +73,8 @@ func openCodeServerKey(t harness.Turn) string {
 // openCodeConfig builds the OPENCODE_CONFIG_CONTENT that denies the tools a
 // turn may not use. It merges with the configuration already in the
 // environment, if any. It returns "" when the turn allows both tools.
+// A chat turn also allows web access. OpenCode reads its global AGENTS.md on
+// its own and offers no setting to skip it, so that file still applies.
 func openCodeConfig(p harness.ToolPolicy) string {
 	permission := map[string]string{}
 	if p.NoEdit {
@@ -80,6 +82,10 @@ func openCodeConfig(p harness.ToolPolicy) string {
 	}
 	if p.NoShell {
 		permission["bash"] = "deny"
+	}
+	if p.NoShell && p.NoEdit {
+		permission["webfetch"] = "allow"
+		permission["websearch"] = "allow"
 	}
 	if len(permission) == 0 {
 		return ""

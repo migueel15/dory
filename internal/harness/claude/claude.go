@@ -112,6 +112,13 @@ func turnArgs(t harness.Turn) []string {
 	if disallowed := disallowedTools(t.Tools); disallowed != "" {
 		args = append(args, "--disallowedTools", disallowed)
 	}
+	if t.Tools.NoShell && t.Tools.NoEdit {
+		// Chat: leave out the user's ~/.claude/CLAUDE.md and user settings,
+		// keep MCP, and offer only the built-in web tools, pre-approved so
+		// they run without a prompt that no one is there to answer.
+		args = append(args, "--setting-sources", "project,local",
+			"--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch")
+	}
 	return args
 }
 

@@ -68,6 +68,9 @@ func TestConfigDeniesTools(t *testing.T) {
 	if cfg.Permission["webfetch"] != "allow" || cfg.Theme != "x" {
 		t.Fatalf("existing config was not merged: %s", raw)
 	}
+	if cfg.Permission["websearch"] != "allow" {
+		t.Fatalf("chat must allow web search: %s", raw)
+	}
 	if got := openCodeConfig(harness.ToolPolicy{}); got != "" {
 		t.Fatalf("a permissive turn needs no config: %s", got)
 	}

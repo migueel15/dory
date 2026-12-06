@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -21,9 +23,15 @@ func TestTurnToolsFollowMode(t *testing.T) {
 }
 
 func TestChatInstructions(t *testing.T) {
-	got := buildInstructions("claude", "opus", []string{"remember", "recall", "artifact_read"}, false, true)
+	got := buildInstructions("claude", "opus", []string{"remember", "recall", "artifact_read"}, false, true, true, "")
 	if !strings.Contains(got, chatHeader) {
 		t.Fatalf("missing chat header: %q", got)
+	}
+	if !strings.Contains(got, chatPersona) {
+		t.Fatalf("missing chat persona: %q", got)
+	}
+	if strings.Contains(got, "its tasks") {
+		t.Fatalf("a chat head must not talk about tasks: %q", got)
 	}
 	if !strings.Contains(got, "recall by text, without project") {
 		t.Fatalf("chat memories must be global: %q", got)
@@ -31,8 +39,39 @@ func TestChatInstructions(t *testing.T) {
 	if strings.Contains(got, "and project") {
 		t.Fatalf("chat memories must not mention a project: %q", got)
 	}
-	if code := buildInstructions("claude", "opus", []string{"remember", "recall"}, false, false); strings.Contains(code, chatHeader) {
+	if strings.Contains(got, "## User instructions") {
+		t.Fatalf("no user instructions were configured: %q", got)
+	}
+	withUser := buildInstructions("claude", "opus", []string{"remember", "recall"}, false, true, true, "  Be brief.  ")
+	if !strings.Contains(withUser, "## User instructions\nBe brief.") {
+		t.Fatalf("missing the user's general instructions: %q", withUser)
+	}
+	if code := buildInstructions("claude", "opus", []string{"remember", "recall"}, false, false, false, ""); strings.Contains(code, chatHeader) {
 		t.Fatal("a code thread must not claim to be a chat")
+	}
+	if code := buildInstructions("claude", "opus", nil, false, false, false, "Be brief."); strings.Contains(code, "## User instructions") {
+		t.Fatal("code threads do not receive the chat instructions")
+	}
+}
+
+func TestChatDir(t *testing.T) {
+	dataDir := t.TempDir()
+	dir, err := chatDir(dataDir, "chat-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dataDir, "chats", "chat-1"); dir != want {
+		t.Fatalf("chat dir = %q, want %q", dir, want)
+	}
+	st, err := os.Stat(dir)
+	if err != nil || !st.IsDir() {
+		t.Fatalf("chat dir was not created: %v", err)
+	}
+	if perm := st.Mode().Perm(); perm != 0o700 {
+		t.Fatalf("chat dir permissions = %o, want 700", perm)
+	}
+	if _, err := chatDir(dataDir, "chat-1"); err != nil {
+		t.Fatalf("an existing chat dir must be reused: %v", err)
 	}
 }
 
