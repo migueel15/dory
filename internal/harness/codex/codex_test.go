@@ -73,6 +73,27 @@ func TestSessionAsks(t *testing.T) {
 	}
 }
 
+func TestReadOnlySandboxWhenEditingIsOff(t *testing.T) {
+	in := &buffer{}
+	s := newCodexSession(harness.Turn{RunID: "r1", Dir: "/tmp/x", Tools: harness.ToolPolicy{NoEdit: true, NoShell: true}}, in)
+	s.call("initialize", nil)
+	s.handle([]byte(`{"id":1,"result":{}}`), func(harness.Event) {})
+	var start string
+	for _, line := range strings.Split(strings.TrimSpace(in.String()), "\n") {
+		var r struct {
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
+		}
+		json.Unmarshal([]byte(line), &r)
+		if r.Method == "thread/start" {
+			start = string(r.Params)
+		}
+	}
+	if !strings.Contains(start, `"sandbox":"read-only"`) {
+		t.Fatalf("thread/start without read-only sandbox: %s", start)
+	}
+}
+
 func TestHidesMemoryCitations(t *testing.T) {
 	s := newCodexSession(harness.Turn{RunID: "run"}, nil)
 	var visible string

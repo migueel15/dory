@@ -20,7 +20,7 @@ import (
 // stays open for the next turn of the thread (see live.go), which only
 // starts a turn, so what the agent left running survives.
 func (c Codex) Start(ctx context.Context, t harness.Turn) (harness.Session, error) {
-	key := strings.Join([]string{t.Model, fmt.Sprint(t.FullAccess), t.Dir, c.Home, t.MCPURL}, "\x00")
+	key := strings.Join([]string{t.Model, fmt.Sprint(t.FullAccess), fmt.Sprint(t.Tools), t.Dir, c.Home, t.MCPURL}, "\x00")
 	p := kit.ReuseStdio(c.pool, t.ThreadID, c.ID(), key)
 	if p == nil {
 		args := []string{"app-server", "--enable", "default_mode_request_user_input"}
@@ -166,7 +166,11 @@ func (s *codexSession) response(r codexRPC, emit func(harness.Event)) {
 	case "initialize":
 		s.write(map[string]any{"jsonrpc": "2.0", "method": "initialized"})
 		params := map[string]any{"cwd": t.Dir, "approvalPolicy": "never", "sandbox": "workspace-write"}
-		if t.FullAccess {
+		switch {
+		case t.Tools.NoEdit || t.Tools.NoShell:
+			// No files may change and, with NoShell, no command may run.
+			params["sandbox"] = "read-only"
+		case t.FullAccess:
 			params["sandbox"] = "danger-full-access"
 		}
 		if t.Model != "" {

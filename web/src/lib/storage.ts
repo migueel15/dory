@@ -36,6 +36,7 @@ export const storageKeys = {
   threadTask: (threadId: string) => `dory-thread-task:${threadId}`,
   threadDraft: (threadId: string) => `dory.thread-draft:${threadId}`,
   newThreadDraft: "dory.new-thread-draft",
+  newThreadMode: "dory.new-thread-mode",
   deviceFloat: (id: string) => `dory.device-float:${id}`,
 } as const;
 

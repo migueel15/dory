@@ -144,11 +144,14 @@ type Thread struct {
 	TaskLinkedAt *string `json:"task_linked_at"`
 	ParentID     *string `json:"parent_id"`
 	// OriginID is the thread whose agent created this one; it is not its parent.
-	OriginID       *string `json:"origin_id"`
-	Provider       string  `json:"provider"`
-	Model          string  `json:"model"`
-	Effort         string  `json:"effort"`
-	RuntimeMode    string  `json:"runtime_mode"`
+	OriginID    *string `json:"origin_id"`
+	Provider    string  `json:"provider"`
+	Model       string  `json:"model"`
+	Effort      string  `json:"effort"`
+	RuntimeMode string  `json:"runtime_mode"`
+	// Mode is "code" for a thread that works on a repository or "chat" for a
+	// general conversation without workspace. It never changes.
+	Mode           string  `json:"mode"`
 	Title          string  `json:"title"`
 	Kind           string  `json:"kind"`
 	Branch         string  `json:"branch"`

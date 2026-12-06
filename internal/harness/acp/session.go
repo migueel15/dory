@@ -280,7 +280,8 @@ func (s *session) permission(frame rpcFrame) error {
 	if s.live && s.id == p.SessionID && strings.HasPrefix(p.ToolCall.ToolCallID, "interaction_") {
 		return s.permissionQuestion(frame, p.ToolCall, p.Options)
 	}
-	allowed := s.live && s.id == p.SessionID && (s.turn.FullAccess || worktreeEdit(s.turn.Dir, p.ToolCall))
+	allowed := s.live && s.id == p.SessionID && (s.turn.FullAccess || worktreeEdit(s.turn.Dir, p.ToolCall)) &&
+		!toolDenied(s.turn.Tools, p.ToolCall.Kind)
 	kinds := []string{"reject_once", "reject_always"}
 	if allowed {
 		kinds = []string{"allow_once"}
@@ -296,6 +297,17 @@ func (s *session) permission(frame rpcFrame) error {
 		}
 	}
 	return s.conn.reply(frame.ID, params{"outcome": outcome})
+}
+
+// toolDenied says whether the turn's tool policy refuses a tool kind.
+func toolDenied(p harness.ToolPolicy, kind string) bool {
+	switch kind {
+	case "edit", "delete", "move":
+		return p.NoEdit
+	case "execute":
+		return p.NoShell
+	}
+	return false
 }
 
 // Require concrete targets. An unfamiliar input shape or an unresolved path

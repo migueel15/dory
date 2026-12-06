@@ -817,6 +817,7 @@ export type Thread = {
   "model": string;
   "effort": string;
   "runtime_mode": "full-access" | "approval-required";
+  "mode": string;
   "title": string;
   "kind": ThreadKind;
   "branch": string;
@@ -836,6 +837,7 @@ export type Thread = {
 export type ThreadDefaults = {
   "default_model": ModelChoice;
   "fallback_model": ModelChoice;
+  "chat_model": ModelChoice;
   "default_workspace": "checkout" | "worktree" | "";
 };
 
@@ -863,6 +865,7 @@ export type ThreadView = {
   "model": string;
   "effort": string;
   "runtime_mode": "full-access" | "approval-required";
+  "mode": string;
   "title": string;
   "kind": ThreadKind;
   "branch": string;

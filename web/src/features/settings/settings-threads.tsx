@@ -6,7 +6,7 @@ import { ErrorText, Select } from "../../components/ui";
 import { ALL_NODES, NodeDiff, SettingRow, useNodeSettings, type SectionProps } from "./settings-node";
 
 const NONE: ModelChoice = { provider: "", model: "", effort: "" };
-const EMPTY: ThreadDefaults = { default_model: NONE, fallback_model: NONE, default_workspace: "" };
+const EMPTY: ThreadDefaults = { default_model: NONE, fallback_model: NONE, chat_model: NONE, default_workspace: "" };
 const WORKSPACES = [{ value: "checkout", label: "Rama actual (checkout)" }, { value: "worktree", label: "Nuevo worktree" }];
 
 // ThreadsSettings is the "Hilos" section: what a new thread starts with on the
@@ -18,7 +18,7 @@ export function ThreadsSettings({ node }: SectionProps) {
   const threads = { ...EMPTY, ...settings.get("threads") };
   const disabled = !settings.loaded || settings.pending;
   
-  const modelPicker = (field: "default_model" | "fallback_model", title: string, help: ReactNode) => {
+  const modelPicker = (field: "default_model" | "fallback_model" | "chat_model", title: string, help: ReactNode) => {
     const choice = threads[field];
     const provider = list.find((p) => p.id === choice.provider);
     const model = provider && findModel(provider.models, choice.model);
@@ -48,6 +48,7 @@ export function ThreadsSettings({ node }: SectionProps) {
       <h2 id="threads-title" className="text-lg font-semibold">Hilos</h2>
       {modelPicker("default_model", "Modelo por defecto", "Lo que usan los hilos nuevos de este nodo. Sin definir, se usa el último modelo elegido.")}
       {modelPicker("fallback_model", "Modelo de respaldo", "Se usa si el proveedor seleccionado está desactivado o no está instalado en este nodo.")}
+      {modelPicker("chat_model", "Modelo para chats", "Se usa al crear hilos en modo Chat. Elige uno rápido; puedes cambiarlo en cada hilo.")}
       <div className="flex items-start gap-3 text-sm">
         <span className="min-w-0 flex-1"><strong className="block font-medium">Workspace por defecto</strong><span className="text-slate-600 dark:text-muted">Dónde empiezan los hilos nuevos de un proyecto. Puedes cambiarlo al crear cada hilo.</span></span>
         <div className="w-56 shrink-0"><Select disabled={disabled} value={threads.default_workspace || "checkout"} onChange={(v) => settings.setPath(["threads", "default_workspace"], v)} options={WORKSPACES} /></div>

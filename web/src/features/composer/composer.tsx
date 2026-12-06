@@ -17,6 +17,7 @@ import { autoMessage } from "../../lib/auto-message";
 import { addDraftQuote } from "../../lib/draft-quotes";
 import { events,useEmitter } from "../../lib/store";
 import { clearThreadDraft,getThreadDraft,onThreadDraftCleared,saveThreadDraft } from "../../lib/thread-drafts";
+import { modeFeatures,threadMode } from "../../thread-mode";
 import { QuestionPanel,askAnswerText,openAsk,useQuestionFlow } from "../chat/question-card";
 import type { DraftQuote } from "../chat/quote-selection";
 import { SecretPanel } from "../chat/secret-card";
@@ -69,6 +70,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const dictation = useLocalDictation(text, setText, area, { panelShortcut: true, onEnter: (steer) => latestSubmit.current(steer) });
   const showingDictation = !!dictation.preview;
   const dictating = useDictationInProgress();
+  const features = modeFeatures(threadMode(t));
   const threadArtifacts = useThreadArtifacts(t.id).data;
   const activePdf = useActivePdfContext(t.id);
   const activeBoard = useActiveBoard(t.id);
@@ -266,7 +268,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   });
   const asking = !!question && !!flow.q;
   const planQueued = t.queue.some((item) => item.text.includes(`<dory-context kind="plan" thread="${t.id}">`));
-  const canPlan = t.local && !asking && !dictating && !planning.isPending && !send.isPending && !planQueued;
+  const canPlan = features.tasks && t.local && !asking && !dictating && !planning.isPending && !send.isPending && !planQueued;
   useCommand("plan", () => { if (canPlan) planning.mutate(); }, canPlan);
   const settings = useThreadSettings(t.id, {
     scope: { id: `thread-settings:${t.id}` },
@@ -425,7 +427,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
               }} />
           {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
-          {!mobile && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
+          {!mobile && features.tasks && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
             <ClipboardText weight="regular" className="size-4" />
           </button>}
           <DictationMic round={mobile} dictation={dictation} disabled={send.isPending} />
@@ -443,10 +445,10 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
         </>} below={errors}
           extras={(close) => <>
             {attach.attachButton}
-            <button type="button" onClick={() => { close(); planning.mutate(); }} disabled={!canPlan}
+            {features.tasks && <button type="button" onClick={() => { close(); planning.mutate(); }} disabled={!canPlan}
               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised">
               <ClipboardText className="size-4" />{planQueued ? "Planificación en cola" : "Planificar"}
-            </button>
+            </button>}
           </>} />
       ) : (
       <form {...formProps} className={composerFrame}>
@@ -506,7 +508,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           </div>
           {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
-          {!mobile && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
+          {!mobile && features.tasks && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
             <ClipboardText weight="regular" className="size-4" />
           </button>}
           <DictationMic round={mobile} dictation={dictation} disabled={send.isPending} />

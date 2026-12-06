@@ -1,4 +1,4 @@
-import { ArrowUp,CaretDown,ClipboardText,Desktop,Folder,FolderOpen,GitBranch,GitFork } from "@phosphor-icons/react";
+import { ArrowUp,CaretDown,ChatCircle,ClipboardText,Code,Desktop,Folder,FolderOpen,GitBranch,GitFork } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
@@ -21,7 +21,9 @@ import { useSuggest } from "../features/composer/suggest";
 import { planMessage } from "../lib/auto-message";
 import { clearNewThreadDraft,getNewThreadDraft,onNewThreadDraftCleared,saveNewThreadDraft } from "../lib/thread-drafts";
 import { ProjectIcon } from "../components/project-icon";
+import { storage,storageKeys } from "../lib/storage";
 import { useProject } from "../project";
+import { type ThreadMode } from "../thread-mode";
 import { useMobile } from "../lib/use-mobile";
 
 
@@ -40,6 +42,14 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   const [project, setProject] = useState(() => (artifact ? artifact.project : initialDraft ? initialDraft.project : current));
   const [text, setText] = useState(() => initialDraft?.text ?? "");
   const [plan, setPlan] = useState(() => initialDraft?.plan ?? false);
+  // The last chosen mode is remembered per browser. An artifact thread is
+  // always a coding session.
+  const [threadModeChoice, setThreadModeChoice] = useState<ThreadMode>(() => !artifact && storage.get(storageKeys.newThreadMode) === "chat" ? "chat" : "code");
+  const chat = !artifact && threadModeChoice === "chat";
+  const chooseMode = (next: ThreadMode) => {
+    setThreadModeChoice(next);
+    storage.set(storageKeys.newThreadMode, next);
+  };
   const mobile = useMobile();
   // Files wait in the box until the thread exists: then they are uploaded to
   // it and go out with the first message.
@@ -52,18 +62,19 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   const showingDictation = !!dictation.preview;
   const projects = useProjects();
   const form = useLaunchForm({
-    section: "home",
-    project,
+    section: chat ? "chat" : "home",
+    mode: threadModeChoice,
+    project: chat ? null : project,
     initial: initialDraft ? { node: initialDraft.node, provider: initialDraft.provider, model: initialDraft.model, effort: initialDraft.effort } : undefined,
   });
   const [pickedMode, setMode] = useState<"checkout" | "worktree" | "existing" | undefined>(() => initialDraft?.mode);
   const mode = pickedMode ?? form.defaultWorkspace;
   const worktree = mode === "worktree";
   const [existing, setExisting] = useState(() => initialDraft?.existing ?? "");
-  const worktreeList = useProjectWorktrees(form.value.node, project, { enabled: !!project && mode === "existing", retry: false });
+  const worktreeList = useProjectWorktrees(form.value.node, project, { enabled: !chat && !!project && mode === "existing", retry: false });
   const chosen = worktreeList.data?.find((w) => w.path === existing) ?? worktreeList.data?.[0];
   const [base, setBase] = useState(() => initialDraft?.base ?? "");
-  const branchList = useProjectBranches(form.value.node, project, { enabled: !!project, retry: false });
+  const branchList = useProjectBranches(form.value.node, project, { enabled: !chat && !!project, retry: false });
   const checkoutBranch = branchList.data?.current ?? "";
   const branch = base && branchList.data?.branches.includes(base) ? base : checkoutBranch;
   // workspace is where the first message starts the thread: the checkout,
@@ -155,8 +166,11 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       form.remember();
       const body = draft.trim();
       const title = body ? undefined : files.length > 1 ? `${files.length} adjuntos` : files[0]?.name;
-      let thread: Parameters<typeof api.createThread>[0] = { ...form.value, ...workspace, project_id: project || null, title, text: body };
-      if (plan) {
+      // A chat has no project, repository, worktree or branch.
+      let thread: Parameters<typeof api.createThread>[0] = chat
+        ? { ...form.value, mode: "chat", title, text: body }
+        : { ...form.value, ...workspace, project_id: project || null, title, text: body };
+      if (plan && !chat) {
         const task = await api.tasks.create({ project_id: project || null, title: body.split("\n")[0].slice(0, 80) || title || "Nueva tarea", description: body });
         thread = { ...thread, task_id: task.id, kind: "plan", title: `Definir: ${task.title}`, text: planMessage({ id: task.id, title: task.title }, body) };
       }
@@ -209,7 +223,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     })),
   );
   const provider = form.value.provider ?? "";
-  const suggest = useSuggest({ key: ["new", form.value.node, provider, project], commands: () => api.nodeCommands(form.value.node, provider, project || undefined) }, text, box, setText);
+  const suggest = useSuggest({ key: ["new", form.value.node, provider, project], commands: () => api.nodeCommands(form.value.node, provider, chat ? undefined : project || undefined) }, text, box, setText);
   const projectName = (projects.data ?? []).find((p) => p.id === project)?.name;
   const projectOptions = [{ value: "", label: "Sin proyecto" }, ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} /> }))];
   const modelPicker = (
@@ -225,11 +239,24 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
         if (model) form.selectModel(model.provider, model.model, effort);
       }} />
   );
-  const planToggle = (
+  const planToggle = !chat && (
     <button type="button" title={`Modo plan (${formatChord(getShortcut("plan"))})`} aria-pressed={plan} onClick={() => setPlan(!plan)}
       className={mobile ? "inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 aria-pressed:bg-slate-200 dark:border-border dark:text-text-secondary dark:hover:bg-raised dark:aria-pressed:bg-raised" : "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised"}>
       <ClipboardText className="size-4" />Modo plan
     </button>
+  );
+  const modeToggle = artifact ? null : (
+    <div role="tablist" aria-label="Modo del hilo" className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5 text-sm shadow-sm dark:border-border dark:bg-surface">
+      {([
+        { value: "code" as const, label: "Código", icon: <Code className="size-4" /> },
+        { value: "chat" as const, label: "Chat", icon: <ChatCircle className="size-4" /> },
+      ]).map((option) => (
+        <button key={option.value} type="button" role="tab" aria-selected={threadModeChoice === option.value} onClick={() => chooseMode(option.value)}
+          className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 font-medium transition-colors ${threadModeChoice === option.value ? "bg-slate-100 text-slate-900 dark:bg-raised dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"}`}>
+          {option.icon}{option.label}
+        </button>
+      ))}
+    </div>
   );
   const sendButton = (
     <button type="submit" className={mobile ? mobileSendButton : iconButton} title="Enviar" aria-label="Enviar" disabled={(!dictation.value.trim() && !files.length) || !form.ready || start.isPending}>
@@ -248,9 +275,9 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   const workspaceChips = (
     <>
       {(!mobile || artifact) && <Chip below title="Entorno" icon={<Desktop className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
-      {!mobile && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
-      {!mobile && !artifact && <Chip below title="Proyecto" icon={<Folder className="size-4 shrink-0" />} value={project} onChange={setProject} options={projectOptions} />}
-      {project && (
+      {!mobile && !chat && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
+      {!mobile && !artifact && !chat && <Chip below title="Proyecto" icon={<Folder className="size-4 shrink-0" />} value={project} onChange={setProject} options={projectOptions} />}
+      {!chat && project && (
         <>
           <Chip variant={mobile ? "pill" : "chip"} below={!mobile} title="Espacio de trabajo" icon={mode !== "checkout" ? <GitFork className="size-4 shrink-0" /> : <FolderOpen className="size-4 shrink-0" />}
             value={mode} onChange={(v) => setMode(v as typeof mode)}
@@ -278,13 +305,14 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
           <h1 className="text-3xl font-light tracking-tight">
-            {projectName ? <>¿Qué construimos en {projectSelect("text")}?</> : "¿Qué hacemos hoy?"}
+            {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en {projectSelect("text")}?</> : "¿Qué hacemos hoy?"}
           </h1>
+          {modeToggle && <div className="pt-1">{modeToggle}</div>}
           <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-            {!projectName && projectSelect("pill")}
+            {!chat && !projectName && projectSelect("pill")}
             <Chip below variant="pill" title="Entorno" icon={<Desktop className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />
           </div>
-          {projectName && <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>}
+          {!chat && projectName && <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>}
         </div>
         <div className="px-3 pb-3">
         <MobileComposer active={dictation.active || !!text}
@@ -294,7 +322,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           field={<>
             {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} />}
             <textarea ref={box} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
-              placeholder={dictation.active ? "" : plan ? "Describe la tarea…" : "¿En qué trabajamos?"} onKeyDown={onKeyDown}
+              placeholder={dictation.active ? "" : plan ? "Describe la tarea…" : chat ? "Escribe un mensaje…" : "¿En qué trabajamos?"} onKeyDown={onKeyDown}
               className={showingDictation ? "sr-only" : `${composerArea} !px-1 !py-1.5 !text-base`} />
           </>}
           actions={<>{modelPicker}<DictationMic round dictation={dictation} disabled={start.isPending} />{sendButton}</>} />
@@ -307,13 +335,14 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     <div className={centered ? "relative" : "space-y-2"}>
       {!artifact && <div className={`mb-6 space-y-2 text-center ${centered ? "absolute inset-x-0 bottom-full" : ""}`}>
         <h1 className="text-3xl font-light tracking-tight">
-          {projectName ? <>¿Qué construimos en <span className="font-semibold">{projectName}</span>?</> : "¿Qué hacemos hoy?"}
+          {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en <span className="font-semibold">{projectName}</span>?</> : "¿Qué hacemos hoy?"}
         </h1>
-        {projectName && (
+        {!chat && projectName && (
           <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-slate-200">
             o empieza sin proyecto
           </button>
         )}
+        {modeToggle && <div className="flex justify-center pt-2">{modeToggle}</div>}
       </div>}
       <form data-dictation-panel data-unsaved-draft={!!text.trim() || files.length > 0 || dictation.active} className={composerFrame} onSubmit={(e) => { e.preventDefault(); submit(); }}
         {...attach.formProps}>
@@ -321,7 +350,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
         {attach.tray}
         {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className="min-h-16" />}
         <textarea ref={box} data-dictation-disabled={start.isPending || undefined} rows={2} autoFocus value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
-          placeholder={dictation.active ? "" : plan ? "Describe la tarea que quieres definir…" : "¿En qué trabajamos?"}
+          placeholder={dictation.active ? "" : plan ? "Describe la tarea que quieres definir…" : chat ? "Escribe un mensaje…" : "¿En qué trabajamos?"}
           onKeyDown={onKeyDown}
           className={showingDictation ? "sr-only" : `${composerArea} min-h-16`} />
         <div className="flex items-end gap-0.5 px-2 pb-2">
