@@ -14,14 +14,15 @@ import (
 )
 
 const (
-	KeySettings          = "settings"
-	KeyUsage             = "usage"
-	KeyDisabledProviders = "providers.disabled"
-	KeyAccounts          = "accounts"
-	KeyModelCatalog      = "model-catalog"
-	KeyTitleModel        = "title-model"
-	KeyNodeIcon          = "node"
-	KeySkillsManifest    = "skills-manifest"
+	KeySettings             = "settings"
+	KeyUsage                = "usage"
+	KeyDisabledProviders    = "providers.disabled"
+	KeyAccounts             = "accounts"
+	KeyModelCatalog         = "model-catalog"
+	KeyTitleModel           = "title-model"
+	KeyNodeIcon             = "node"
+	KeySkillsManifest       = "skills-manifest"
+	KeyInstructionsManifest = "instructions-manifest"
 )
 
 type Store struct{ db *sql.DB }

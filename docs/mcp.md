@@ -26,6 +26,45 @@ Para probar el flujo desde escritorio, prepara perfiles de cliente con acceso al
 
 La comprobación de transporte con perfiles limpios y un MCP local de prueba alcanzó el catálogo en Codex 0.171.0, Claude Code 2.1.330 y Antigravity 1.5.14 mediante stdio. OpenCode 2.3.2 informó del estado conectado desde el servidor que inicia Dory. Queda por comprobar la reanudación y el cambio de proveedor con modelos autenticados, incluido el panel de escritorio.
 
+## Modo del hilo
+
+El catálogo de Dory se filtra según el modo del hilo ([ADR-055](adr/adr-055-modo-de-hilo.md)). Dory sirve un servidor por conjunto de grupos y lo elige por el hilo de la petición (`?thread=`); sin hilo, o con uno desconocido, aplica el perfil de código. El modo se fija al crear el hilo y no cambia.
+
+| Grupo | Herramientas | Código | Chat |
+|---|---|---|---|
+| `tasks` | `session_start`, `list_projects`, `create_project`, tareas y dependencias | sí | no |
+| `pulls` | `create_issue`, `list_pulls`, `get_pull`, `create_pull`, `link_pull`, `unlink_pull`, `update_pull`, `review_pull`, `merge_pull` | sí | no |
+| `plans` | `plan_read`, `plan_write`, `plan_edit` | sí | no |
+| `artifacts` | Artefactos, documentos, pizarras y PDF | sí | sí |
+| `memories` | `remember`, `recall`, `search` | sí | sí |
+| `skills` | Catálogo y edición de skills | sí | sí |
+| `ui` | `ask_user`, `request_secret`, `html_preview`, `render_html` | sí | sí |
+| `services` | `start_service`, `list_services`, `stop_service` | sí | no |
+| `threads` | `list_models`, `list_threads`, `get_thread`, `thread_configure`, `thread_send`, `thread_create`, `list_environments`, `subagent_*`, `thread_stop` | sí | sí |
+| `terminal` | Terminales del hilo | sí | no |
+| `browser` | Navegador del hilo | sí | sí, si el nodo lo permite |
+| `devices` | Dispositivos Android | sí, si el nodo lo permite | no |
+
+`thread_create` y `subagent_spawn` aceptan un `mode` opcional (`code` o `chat`). Sin él, el hilo nuevo hereda el modo de quien lo crea. Un chat no tiene espacio de trabajo: no hay repositorio, rama ni worktree. Un chat puede crear un hilo de código con `mode: "code"` y su `project`.
+
+## Carga diferida
+
+Con el ajuste **Cargar herramientas bajo demanda** activado (`mcp_deferred_tools`, activo por defecto), Dory reduce el contexto de cada turno. El catálogo completo ronda el centenar de herramientas, y la mayoría de turnos usan unas pocas: el resto solo cuesta tokens en la lista de herramientas.
+
+| Arnés | Cómo recibe el catálogo |
+|---|---|
+| Claude Code | Carga diferida nativa (`DeferredTools`): Dory le envía el catálogo entero y su `ToolSearch` lo deja detrás de la búsqueda que ya trae el arnés |
+| Codex | Recibe `?tools=deferred` en la URL del MCP y solo ve el núcleo, `tool_search` y `tool_call` |
+| OpenCode v2 | Igual que Codex: `?tools=deferred` |
+| Antigravity | Igual que Codex: `?tools=deferred` |
+
+El núcleo son doce herramientas que casi todo turno necesita: `get_task`, `ensure_thread_task`, `save_task`, `plan_read`, `plan_write`, `plan_edit`, `recall`, `remember`, `search`, `ask_user`, `request_secret` y `create_issue`. Con la exposición diferida se registran siempre que su ámbito incluya el modo del hilo, junto a las dos herramientas de búsqueda.
+
+- `tool_search` busca en el catálogo que no está cargado. Su descripción es un índice ligero con cada grupo visible, su número de herramientas y su propósito (`tasks`, `pulls`, `plans`, `artifacts`, `memory`, `skills`, `ui`, `services`, `threads`, `terminal`, `browser`, `devices`). Acepta palabras — coincidencia léxica sin dependencias sobre nombre, grupo, descripción y propiedades del esquema — o `select:nombre1,nombre2` para pedir herramientas exactas. Devuelve hasta 5 por defecto (20 como máximo) con su esquema de entrada y cuántas quedaron fuera.
+- `tool_call` ejecuta una de esas herramientas con `{name, arguments}`. Solo acepta herramientas visibles en el modo del hilo, aplica el mismo control de ámbitos que la llamada directa y devuelve el resultado con su recibo cuando la herramienta escribe. Una herramienta inexistente o fuera del modo responde `not_found`.
+
+El filtrado por modo es el mismo en la exposición completa y en la diferida. Un modo `code` ve los grupos con `ScopeCode`, y un modo `chat` los de `ScopeChat`; los grupos de terminal y servicios quedan en `ScopeCode`, preparados para separar los hilos de chat de los de código en #438. El esquema de ámbitos por grupo y el índice sin dependencias (`internal/mcp/toolindex`) son el contrato que los conectores externos de #439 reutilizan con sus propias fuentes. La decisión está en [ADR-055](adr/adr-055-carga-diferida-de-herramientas-mcp.md).
+
 ## Catálogo
 
 | Herramienta | Qué hace |
@@ -67,6 +106,45 @@ La comprobación de transporte con perfiles limpios y un MCP local de prueba alc
 | `html_preview` | Comprueba una página HTML antes de mostrarla: la abre en el Chromium del nodo con el tema de Dory y devuelve una captura PNG, `content_height` y la consola. Acepta `html` o `path` (ruta absoluta `.html`), `width` (728 por defecto) y `light` |
 | `render_html` | Muestra una página HTML (`html` o `path`, `title`, `height`) en el hilo, encima de la respuesta, para maquetas o páginas interactivas que los bloques Markdown `mermaid` y `vega-lite` ([ADR-053](adr/adr-053-visuales-mermaid-vega-lite.md)) no pueden expresar. Se guarda como adjunto del hilo en `<datos>/attachments/<hilo>/`; el mensaje solo lleva `{attachment_id, title, height}` y la web la carga de `GET /api/threads/{id}/renders/{id}` en un iframe aislado (`sandbox="allow-scripts allow-popups"`, también como CSP) que ajusta la altura al contenido. Hasta 512 000 bytes |
 | `request_secret` | Pide al usuario contraseñas, tokens u otros datos privados con un formulario en el composer; los valores se guardan en archivos `0600` de `<datos>/secrets/files` (borrados a las 24 h) y el agente solo recibe sus rutas |
+| `tool_search` | Busca en el catálogo MCP que no está cargado, por palabras o con `select:nombre1,nombre2`, y devuelve hasta 5 herramientas con su esquema (`limit`, 20 como máximo). Solo existe en la exposición diferida ([Carga diferida](#carga-diferida)) |
+| `tool_call` | Ejecuta una herramienta encontrada con `tool_search` pasando `{name, arguments}`; respeta los ámbitos y los recibos de la llamada directa y solo admite herramientas visibles en el modo del hilo. Solo existe en la exposición diferida |
+
+## Conectores MCP
+
+Dory es la pasarela MCP central de los conectores que autorizas. En lugar de configurar cada servidor MCP remoto en cada arnés y en cada nodo, registras el conector una vez en Dory y sus herramientas aparecen en el mismo servidor MCP `dory` que ya usan todos los arneses (`/mcp?thread=`). No hay que tocar su configuración: Claude Code, Codex, OpenCode, Antigravity y los clientes externos con token heredan la autenticación y los permisos del hilo.
+
+Cada herramienta de un conector se expone con el espacio de nombres `<slug>__<tool>` (doble guion bajo; ninguna herramienta propia lo usa). Por ejemplo, el conector `notion` publica `notion__search` y `notion__create_page`. El esquema de entrada es el del servidor remoto, sin transformarlo, y las llamadas exigen el ámbito `write` de la credencial del hilo. Los resultados de las herramientas se devuelven tal cual: el agente ya trata el contenido externo como no fiable.
+
+### Ámbito
+
+Cada conector declara dónde está disponible:
+
+| Ámbito | Cuándo aparece |
+|---|---|
+| `chat` | Hilos personales, sin proyecto |
+| `code` | Hilos con proyecto y su repositorio |
+| `both` | En todos los hilos |
+
+La resolución es provisional y vive en un `ScopeResolver` desacoplado (ADR-055): un hilo con proyecto resuelve a `code`, uno sin proyecto a `chat` y un cliente externo sin hilo recibe `both`. Un conector `both` aparece en cualquier hilo y un hilo `both` acepta cualquier conector. #438 sustituirá solo el resolver, sin tocar el catálogo, la autenticación ni la pasarela.
+
+### Autenticación
+
+- **OAuth 2.1 estándar** (`oauth`): descubrimiento de los metadatos del servidor de recursos (RFC 9728) y del servidor de autorización (RFC 8414), registro dinámico del cliente (DCR, RFC 7591) y PKCE S256 con `state` de un solo uso. Al pulsar **Conectar**, Dory devuelve la URL de autorización y el servidor de autorización vuelve a `http://127.0.0.1:<puerto>/api/connectors/oauth/callback`, un callback loopback en el nodo. La página de vuelta cierra la ventana y avisa a la web.
+- **BYO Credentials** (`byo_oauth`): para Google y otros servicios self-hosted, el usuario aporta su propio `Client ID` y `Client Secret` de Google Cloud. Dory no depende de una aplicación OAuth central. El servidor de autorización es `accounts.google.com` y la URL MCP remota del preset se puede editar.
+- **Bearer** (`bearer`): un token estático introducido por el usuario.
+- **Sin autenticación** (`none`): servidores MCP públicos.
+
+Los tokens se refrescan automáticamente poco antes de caducar; si el refresco falla con `invalid_grant`, el conector pasa a **Requiere login** y hay que reconectarlo.
+
+### Seguridad y malla
+
+- El catálogo replicado guarda solo la definición pública del conector: nombre, URL, ámbito, tipo de autenticación y la parte pública de OAuth. Nunca viaja un secreto por el registro de operaciones.
+- Los `Client ID`/`Client Secret` BYO, los tokens y el cliente registrado se guardan cifrados con AES-256-GCM en la tabla local `connector_credentials` del nodo que autorizó (`owner_node`). La clave de 32 bytes vive en `<datos>/connectors.key` con permisos `0600` y no se replica. El `connector_id` actúa como dato asociado del cifrado, así que un secreto no se puede reutilizar para otro conector.
+- La API nunca devuelve un secreto: solo si hay uno (`has_client_secret`), si el conector está conectado y cuándo caduca el token.
+- Un nodo que no es el dueño reenvía las llamadas a los nodos emparejados por la malla mTLS, en `/peer/v2/connectors/{id}/tools` y `/peer/v2/connectors/{id}/call`. El nodo dueño custodia las credenciales y habla con el servidor remoto.
+- Un conector solo funciona mientras el nodo dueño está encendido y alcanzable. Si se borra `connectors.key`, hay que volver a autorizar el conector.
+
+La gestión desde la interfaz y las credenciales propias de Google se explican en [Configuración](configuracion.md#conectores-mcp).
 
 ## Dispositivos Android
 

@@ -101,6 +101,25 @@ type Artifact struct {
 	ArchivedAt *string         `json:"archived_at"`
 }
 
+// Connector is the public definition of a remote MCP server. Secrets are not
+// part of it: they live in the local, encrypted vault of the owner node.
+type Connector struct {
+	ID              string          `json:"id"`
+	Slug            string          `json:"slug"`
+	Name            string          `json:"name"`
+	Icon            string          `json:"icon"`
+	URL             string          `json:"url"`
+	Scope           string          `json:"scope"`
+	Enabled         int             `json:"enabled"`
+	AuthKind        string          `json:"auth_kind"`
+	Preset          string          `json:"preset"`
+	OwnerNode       string          `json:"owner_node"`
+	OAuthConfigJSON json.RawMessage `json:"oauth_config_json"`
+	CreatedAt       string          `json:"created_at"`
+	UpdatedAt       string          `json:"updated_at"`
+	ArchivedAt      *string         `json:"archived_at"`
+}
+
 // ArtifactLink attaches an artifact to a thread.
 type ArtifactLink struct {
 	ArtifactID string  `json:"artifact_id"`
@@ -144,11 +163,14 @@ type Thread struct {
 	TaskLinkedAt *string `json:"task_linked_at"`
 	ParentID     *string `json:"parent_id"`
 	// OriginID is the thread whose agent created this one; it is not its parent.
-	OriginID       *string `json:"origin_id"`
-	Provider       string  `json:"provider"`
-	Model          string  `json:"model"`
-	Effort         string  `json:"effort"`
-	RuntimeMode    string  `json:"runtime_mode"`
+	OriginID    *string `json:"origin_id"`
+	Provider    string  `json:"provider"`
+	Model       string  `json:"model"`
+	Effort      string  `json:"effort"`
+	RuntimeMode string  `json:"runtime_mode"`
+	// Mode is "code" for a thread that works on a repository or "chat" for a
+	// general conversation without workspace. It never changes.
+	Mode           string  `json:"mode"`
 	Title          string  `json:"title"`
 	Kind           string  `json:"kind"`
 	Branch         string  `json:"branch"`
@@ -200,6 +222,17 @@ type RepositoryLocation struct {
 	CreatedAt    string  `json:"created_at"`
 	UpdatedAt    string  `json:"updated_at"`
 	ArchivedAt   *string `json:"archived_at"`
+}
+
+// AgentInstruction is one of the user's instruction documents, replicated to
+// every node: "general" for all modes and "code" for code threads.
+type AgentInstruction struct {
+	ID         string  `json:"id"`
+	BodyMD     string  `json:"body_md"`
+	Version    int64   `json:"version"`
+	CreatedAt  string  `json:"created_at"`
+	UpdatedAt  string  `json:"updated_at"`
+	ArchivedAt *string `json:"archived_at"`
 }
 
 // SkillState is what one node really has of a skill, published by that node.

@@ -4,6 +4,15 @@
 
 La pantalla inicial es un chat. Eliges proyecto y agente (proveedor, modelo, razonamiento y permisos) y escribes. Con **Modo plan** activado, la conversación crea una tarea y un hilo que la define con el agente; el plan lo acepta solo el usuario.
 
+## Modo Chat y Modo Código
+
+En la pantalla de inicio, el selector **Código / Chat** elige qué tipo de hilo vas a crear. La elección se fija al crearlo: un hilo no cambia de modo después.
+
+- **Código** trabaja sobre un proyecto: eliges entorno, proyecto, checkout o worktree y rama. El agente puede ejecutar comandos, editar archivos y usar todas las herramientas de Dory.
+- **Chat** es una conversación general sin repositorio ni worktree: no se eligen proyecto ni rama y el agente no puede usar shell ni editar archivos. Solo ve las herramientas de artefactos, memorias, skills, hilos, interfaz y navegador; no tiene tareas, planes, PRs, servicios, terminal ni dispositivos. En el panel del hilo no aparecen las pestañas de cambios, archivos, terminal ni plan, y la bandeja lo marca con el icono de chat y el filtro **Chats**.
+
+En **Ajustes → Hilos**, **Modelo para chats** elige el modelo por defecto de los hilos nuevos en modo Chat; si no está configurado se usa el modelo por defecto. Puedes cambiarlo dentro de cada hilo, y los subagentes heredan el modo del hilo que los crea. Ver [ADR-055](adr/adr-055-modo-de-hilo.md).
+
 ## Cambiar de proveedor en un hilo
 
 Cuando termine el turno, abre el selector de modelos del hilo y elige un modelo en otro proveedor. Al enviar el siguiente mensaje, el proveedor recibe un extracto de la conversación y continúa en el mismo hilo y directorio de trabajo. En conversaciones largas, el extracto prioriza la petición inicial y los mensajes recientes. Vuelve a adjuntar cualquier archivo anterior que el nuevo proveedor necesite. Al elegir otro modelo, se muestra un separador pendiente. Si vuelves al modelo del último turno, el aviso desaparece. Al enviar con el modelo nuevo, el separador se guarda en el historial e indica si se transfirió contexto a otra sesión.

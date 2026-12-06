@@ -52,17 +52,18 @@ func Profile(bin string) acp.Profile {
 		Catalog:      true,
 		Sessions:     true,
 		Account:      "Google",
-		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, UsageSnapshot: true, LoginCode: true, SystemPrompt: true},
+		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, UsageSnapshot: true, LoginCode: true, SystemPrompt: true, ToolPolicy: true},
 		ProcessNames: []string{"agy"},
 		SystemPrompt: systemPrompt,
 		LatestVersion: func(ctx context.Context) string {
 			return update.ManifestLatest(ctx, "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/")
 		},
-		Usage:     quota,
-		History:   history,
-		TurnUsage: turnUsage,
-		Commands:  commands,
-		SkillDir:  skillDir,
+		Usage:            quota,
+		History:          history,
+		TurnUsage:        turnUsage,
+		Commands:         commands,
+		SkillDir:         skillDir,
+		InstructionsFile: instructionsFile,
 	}
 }
 

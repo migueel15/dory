@@ -11,6 +11,7 @@ import (
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"github.com/migueel15/dory/internal/runtime"
+	"github.com/migueel15/dory/internal/workspace"
 )
 
 type testStore struct {
@@ -73,11 +74,21 @@ type testWorkspace struct {
 	createdBranch            bool
 	added, removed, deleted  string
 	forced, cleanupCancelled bool
+	worktrees                []workspace.Worktree
+	copied                   []string
+	copyErr                  error
 }
+
+func (w *testWorkspace) Worktrees(context.Context, string) []workspace.Worktree { return w.worktrees }
 
 func (w *testWorkspace) AddWorktree(_ context.Context, _, dir, _, _ string, _ bool) (bool, error) {
 	w.added = dir
 	return w.createdBranch, w.addError
+}
+
+func (w *testWorkspace) CopyIncluded(_ context.Context, _, dir string) (workspace.CopyResult, error) {
+	w.copied = append(w.copied, dir)
+	return workspace.CopyResult{}, w.copyErr
 }
 
 func (w *testWorkspace) RemoveWorktree(ctx context.Context, dir string, force bool) error {
@@ -117,6 +128,51 @@ func TestPersistenceFailureCompensatesWorktree(t *testing.T) {
 			w.removed != w.added || !w.forced || w.cleanupCancelled || (w.deleted == "feat/test") != created {
 			t.Fatalf("thread %+v, error %v, saves %+v, workspace %+v", th, err, r.saved, w)
 		}
+	}
+}
+
+func TestWorktreeIncludeCopiesIgnoredFiles(t *testing.T) {
+	w := &testWorkspace{}
+	r := &testRuntime{}
+	s := Threads{Node: "local-id", Store: testStore{}, Workspace: w, Runtime: r,
+		Settings: testSettings{ThreadSettings{IncludeIgnored: true}}}
+	yes := true
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test"}})
+	if err != nil || th.ID == "" || w.added == "" || len(w.copied) != 1 || w.copied[0] != w.added {
+		t.Fatalf("thread %+v, error %v, worktree %q, copied %v", th, err, w.added, w.copied)
+	}
+}
+
+func TestWorktreeIncludeDisabledSkipsCopy(t *testing.T) {
+	w := &testWorkspace{}
+	s := Threads{Node: "local-id", Store: testStore{}, Workspace: w, Runtime: &testRuntime{},
+		Settings: testSettings{}}
+	yes := true
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test"}})
+	if err != nil || th.ID == "" || w.added == "" || len(w.copied) != 0 {
+		t.Fatalf("thread %+v, error %v, worktree %q, copied %v", th, err, w.added, w.copied)
+	}
+}
+
+func TestWorktreeIncludeSkippedForExistingWorktree(t *testing.T) {
+	w := &testWorkspace{worktrees: []workspace.Worktree{{Path: "/existing", Branch: "feat/existing"}}}
+	r := &testRuntime{}
+	s := Threads{Node: "local-id", Store: testStore{}, Workspace: w, Runtime: r,
+		Settings: testSettings{ThreadSettings{IncludeIgnored: true}}}
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", WorktreePath: "/existing"}})
+	if err != nil || th.ID == "" || w.added != "" || len(w.copied) != 0 || r.dir != "/existing" {
+		t.Fatalf("thread %+v, error %v, worktree %q, copied %v, dir %q", th, err, w.added, w.copied, r.dir)
+	}
+}
+
+func TestWorktreeIncludeFailureKeepsWorktree(t *testing.T) {
+	w := &testWorkspace{copyErr: errors.New("copy failed")}
+	s := Threads{Node: "local-id", Store: testStore{}, Workspace: w, Runtime: &testRuntime{},
+		Settings: testSettings{ThreadSettings{IncludeIgnored: true}}}
+	yes := true
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test"}})
+	if err != nil || th.ID == "" || w.added == "" || len(w.copied) != 1 || w.removed != "" {
+		t.Fatalf("thread %+v, error %v, worktree %q, copied %v, removed %q", th, err, w.added, w.copied, w.removed)
 	}
 }
 
@@ -184,6 +240,85 @@ type testPeer struct {
 func (p *testPeer) CreateThread(_ context.Context, node string, in peerapi.CreateThreadRequest) (peerapi.CreateThreadResponse, error) {
 	p.node, p.in = node, in
 	return peerapi.CreateThreadResponse{ThreadID: "remote-thread", Thread: &data.Thread{ID: "remote-thread", NodeID: node, Provider: "claude"}}, nil
+}
+
+func TestCreateChatIgnoresWorkspaceAndUsesChatModel(t *testing.T) {
+	project := "project"
+	r := &testRuntime{}
+	s := Threads{Node: "node", Store: testStore{}, Runtime: r,
+		Settings: testSettings{ThreadSettings{
+			DefaultModel:     ModelChoice{Provider: "codex", Model: "gpt"},
+			DefaultWorkspace: "worktree",
+			ChatModel:        ModelChoice{Provider: "chat-provider", Model: "chat-model"},
+		}}}
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{
+		Mode: "chat", ProjectID: &project, Text: "Hola",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th.Mode != "chat" || th.ProjectID != nil || th.Branch != "" || th.Provider != "chat-provider" || th.Model != "chat-model" {
+		t.Fatalf("thread %+v", th)
+	}
+	if len(r.saved) != 1 || r.dir != "" {
+		t.Fatalf("saved %+v, dir %q", r.saved, r.dir)
+	}
+}
+
+func TestCreateChatFallsBackToDefaultModel(t *testing.T) {
+	r := &testRuntime{}
+	s := Threads{Node: "node", Store: testStore{}, Runtime: r,
+		Settings: testSettings{ThreadSettings{DefaultModel: ModelChoice{Provider: "codex", Model: "gpt"}}}}
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{Mode: "chat", Text: "Hola"}})
+	if err != nil || th.Provider != "codex" || th.Model != "gpt" {
+		t.Fatalf("thread %+v, error %v", th, err)
+	}
+}
+
+func TestCreateChatRejectsExplicitWorkspace(t *testing.T) {
+	yes := true
+	for name, req := range map[string]peerapi.CreateThreadRequest{
+		"repository":    {Mode: "chat", RepositoryID: "repo"},
+		"branch":        {Mode: "chat", Branch: "feat/x"},
+		"base branch":   {Mode: "chat", BaseBranch: "main"},
+		"worktree path": {Mode: "chat", WorktreePath: "/tmp/wt"},
+		"worktree":      {Mode: "chat", Worktree: &yes},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := &testRuntime{}
+			s := Threads{Node: "node", Store: testStore{}, Runtime: r, Settings: testSettings{}}
+			th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: req})
+			if !errors.Is(err, data.ErrInvalid) || th.ID != "" || len(r.saved) != 0 {
+				t.Fatalf("thread %+v, error %v, saves %+v", th, err, r.saved)
+			}
+		})
+	}
+}
+
+func TestCreateInheritsParentMode(t *testing.T) {
+	r := &testRuntime{}
+	s := Threads{Node: "node", Store: testStore{}, Runtime: r,
+		Settings: testSettings{ThreadSettings{DefaultModel: ModelChoice{Provider: "codex"}}}}
+	parent := &data.Thread{ID: "parent", NodeID: "node", Mode: "chat", Provider: "claude", Model: "sonnet"}
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{
+		Inherit: parent, Text: "Hola",
+	}})
+	if err != nil || th.Mode != "chat" || th.Provider != "claude" || th.Model != "sonnet" || r.dir != "" {
+		t.Fatalf("thread %+v, error %v, dir %q", th, err, r.dir)
+	}
+}
+
+func TestSetModeRejectsChanges(t *testing.T) {
+	s := Threads{Store: testStore{parent: data.Thread{ID: "thread", Mode: "chat"}}}
+	if th, err := s.SetMode(t.Context(), "thread", "chat"); err != nil || th.ID != "thread" {
+		t.Fatalf("same mode: thread %+v, error %v", th, err)
+	}
+	if _, err := s.SetMode(t.Context(), "thread", "code"); !errors.Is(err, data.ErrInvalid) {
+		t.Fatalf("changed mode: error %v", err)
+	}
+	if _, err := s.SetMode(t.Context(), "thread", "other"); !errors.Is(err, data.ErrInvalid) {
+		t.Fatalf("unknown mode: error %v", err)
+	}
 }
 
 func TestCreateDelegatesUnchangedInputToPeer(t *testing.T) {

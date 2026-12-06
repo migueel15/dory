@@ -1,0 +1,447 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"html"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/connectors"
+)
+
+// ConnectorView is the catalog definition of a connector plus the state this
+// node observes. It never carries a secret: only whether one is stored.
+type ConnectorView struct {
+	connectors.Connector
+	Status          string     `json:"status"`
+	ToolCount       int        `json:"tool_count"`
+	LastError       string     `json:"last_error,omitempty"`
+	Connected       bool       `json:"connected"`
+	LocalAuth       bool       `json:"local_auth"`
+	HasClientSecret bool       `json:"has_client_secret"`
+	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
+	RedirectURI     string     `json:"redirect_uri,omitempty"`
+}
+
+// ConnectorPresets is the gallery offered when adding a connector, together
+// with the loopback callback this node registers with the OAuth servers.
+type ConnectorPresets struct {
+	Presets     []connectors.Preset `json:"presets"`
+	RedirectURI string              `json:"redirect_uri"`
+}
+
+// connectorCredentialsRequest is write-only: the values go straight to the
+// encrypted vault and are never echoed back.
+type connectorCredentialsRequest struct {
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret"`
+	BearerToken  string `json:"bearer_token"`
+}
+
+type connectorCredentialsResponse struct {
+	OK              bool `json:"ok"`
+	HasClientSecret bool `json:"has_client_secret"`
+}
+
+// mountConnectors serves the connector catalog, its authorization flows and
+// the gateway test. Secrets never leave the vault.
+func (s *Server) mountConnectors(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/connectors", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorCatalog == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		list, err := s.ConnectorCatalog.List(r.Context())
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		status := map[string]connectors.ConnectorStatus{}
+		if s.ConnectorGateway != nil {
+			for _, st := range s.ConnectorGateway.Status(r.Context()) {
+				status[st.ConnectorID] = st
+			}
+		}
+		out := make([]ConnectorView, 0, len(list))
+		for _, conn := range list {
+			view := ConnectorView{
+				Connector:   conn,
+				Status:      status[conn.ID].Status,
+				ToolCount:   status[conn.ID].Tools,
+				LastError:   status[conn.ID].LastError,
+				Connected:   status[conn.ID].Status == connectors.StatusConnected,
+				LocalAuth:   conn.Auth == connectors.AuthNone,
+				RedirectURI: s.ConnectorRedirectURI,
+			}
+			if s.ConnectorVault != nil {
+				cred, ok, err := s.ConnectorVault.Get(r.Context(), conn.ID)
+				if err != nil {
+					writeErr(w, r, err)
+					return
+				}
+				if ok {
+					view.HasClientSecret = cred.ClientSecret != ""
+					if conn.Auth == connectors.AuthBearer {
+						view.LocalAuth = cred.BearerToken != ""
+					} else if conn.Auth == connectors.AuthOAuth || conn.Auth == connectors.AuthBYOOAuth {
+						view.LocalAuth = cred.AccessToken != "" || cred.RefreshToken != ""
+					}
+					if !cred.Expiry.IsZero() {
+						expiry := cred.Expiry
+						view.ExpiresAt = &expiry
+					}
+				}
+			}
+			out = append(out, view)
+		}
+		writeJSON(w, http.StatusOK, out)
+	})
+	mux.HandleFunc("GET /api/connectors/presets", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, ConnectorPresets{Presets: connectors.Presets(), RedirectURI: s.ConnectorRedirectURI})
+	})
+	mux.HandleFunc("POST /api/connectors", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorCatalog == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		var in connectors.Connector
+		if !decode(w, r, &in) {
+			return
+		}
+		if in.ID != "" {
+			writeErr(w, r, connectors.ErrInvalid.Msgf("a new connector must not carry an id"))
+			return
+		}
+		out, err := s.ConnectorCatalog.Save(r.Context(), in)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		s.connectorInvalidate(out.ID)
+		s.connectorChanged(out.ID)
+		writeJSON(w, http.StatusCreated, s.connectorView(r, out))
+	})
+	mux.HandleFunc("PUT /api/connectors/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorCatalog == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		var in connectors.Connector
+		if !decode(w, r, &in) {
+			return
+		}
+		in.ID = r.PathValue("id")
+		out, err := s.ConnectorCatalog.Save(r.Context(), in)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		s.connectorInvalidate(out.ID)
+		s.connectorChanged(out.ID)
+		writeJSON(w, http.StatusOK, s.connectorView(r, out))
+	})
+	mux.HandleFunc("DELETE /api/connectors/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorCatalog == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		id := r.PathValue("id")
+		if err := s.ConnectorCatalog.Archive(r.Context(), id); err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		if s.ConnectorVault != nil {
+			if err := s.ConnectorVault.Delete(r.Context(), id); err != nil {
+				writeErr(w, r, err)
+				return
+			}
+		}
+		s.connectorInvalidate(id)
+		s.connectorChanged(id)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("PUT /api/connectors/{id}/enabled", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorCatalog == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		var body struct {
+			Enabled bool `json:"enabled"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		id := r.PathValue("id")
+		if err := s.ConnectorCatalog.SetEnabled(r.Context(), id, body.Enabled); err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		conn, err := s.ConnectorCatalog.Get(r.Context(), id)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		s.connectorInvalidate(id)
+		s.connectorChanged(id)
+		writeJSON(w, http.StatusOK, s.connectorView(r, conn))
+	})
+	mux.HandleFunc("PUT /api/connectors/{id}/credentials", s.connectorCredentials)
+	mux.HandleFunc("POST /api/connectors/{id}/connect", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorAuth == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		authURL, err := s.ConnectorAuth.Begin(r.Context(), r.PathValue("id"), "")
+		if err != nil {
+			writeErr(w, r, connectorAuthFailure(err))
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"auth_url": authURL})
+	})
+	mux.HandleFunc("GET /api/connectors/oauth/callback", s.connectorCallback)
+	mux.HandleFunc("POST /api/connectors/{id}/disconnect", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorAuth == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		id := r.PathValue("id")
+		if err := s.ConnectorAuth.Disconnect(r.Context(), id); err != nil {
+			writeErr(w, r, connectorAuthFailure(err))
+			return
+		}
+		s.connectorInvalidate(id)
+		s.connectorChanged(id)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /api/connectors/{id}/test", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorGateway == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		id := r.PathValue("id")
+		tools, err := s.ConnectorGateway.Test(r.Context(), id)
+		if err != nil {
+			writeErr(w, r, connectorFailure(err))
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "tools": tools, "count": len(tools)})
+	})
+}
+
+// connectorCredentials stores the write-only credentials of a connector in
+// the local vault, updates its public client id and makes this the owner node.
+func (s *Server) connectorCredentials(w http.ResponseWriter, r *http.Request) {
+	if s.ConnectorCatalog == nil || s.ConnectorVault == nil {
+		s.connectorsUnavailable(w, r)
+		return
+	}
+	id := r.PathValue("id")
+	conn, err := s.ConnectorCatalog.Get(r.Context(), id)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	var in connectorCredentialsRequest
+	if !decode(w, r, &in) {
+		return
+	}
+	cred, _, err := s.ConnectorVault.Get(r.Context(), id)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	switch conn.Auth {
+	case connectors.AuthBYOOAuth:
+		clientID := strings.TrimSpace(in.ClientID)
+		if clientID == "" {
+			clientID = cred.ClientID
+		}
+		if in.ClientSecret != "" {
+			cred.ClientSecret = in.ClientSecret
+		}
+		if clientID == "" || cred.ClientSecret == "" {
+			writeErr(w, r, connectors.ErrCredentials.Msgf("connector %s needs its client id and client secret", id))
+			return
+		}
+		cred.ClientID = clientID
+		conn.OAuth.ClientID = clientID
+	case connectors.AuthBearer:
+		token := strings.TrimSpace(in.BearerToken)
+		if token == "" {
+			writeErr(w, r, connectors.ErrCredentials.Msgf("connector %s needs a bearer token", id))
+			return
+		}
+		cred.BearerToken = token
+	default:
+		writeErr(w, r, connectors.ErrInvalid.Msgf("connector %s does not accept credentials", id))
+		return
+	}
+	if err := s.ConnectorVault.Put(r.Context(), id, cred); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	if s.Node.ID != "" && conn.OwnerNode == "" {
+		conn.OwnerNode = s.Node.ID
+	}
+	if _, err := s.ConnectorCatalog.Save(r.Context(), conn); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	s.connectorInvalidate(id)
+	s.connectorChanged(id)
+	writeJSON(w, http.StatusOK, connectorCredentialsResponse{OK: true, HasClientSecret: cred.ClientSecret != ""})
+}
+
+// connectorCallback finishes the OAuth flow. It is reachable without a user
+// session because the browser comes here from the authorization server; the
+// one-time state of the flow is the proof that the request belongs to it.
+func (s *Server) connectorCallback(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	if reason := query.Get("error"); reason != "" {
+		detail := reason
+		if description := query.Get("error_description"); description != "" {
+			detail += ": " + description
+		}
+		connectorPage(w, http.StatusBadRequest, "No se pudo conectar el conector", detail)
+		return
+	}
+	if s.ConnectorAuth == nil {
+		connectorPage(w, http.StatusServiceUnavailable, "No se pudo conectar el conector", "este nodo no tiene conectores configurados")
+		return
+	}
+	id, err := s.ConnectorAuth.Complete(r.Context(), query.Get("state"), query.Get("code"))
+	if err != nil {
+		connectorPage(w, http.StatusBadRequest, "No se pudo conectar el conector", apperr.Format(connectorAuthFailure(err)))
+		return
+	}
+	s.connectorInvalidate(id)
+	s.connectorChanged(id)
+	connectorPage(w, http.StatusOK, "Conector conectado", "Ya puedes usar sus herramientas desde Dory.")
+}
+
+// ConnectorPeerHandler serves the tools and calls of the connectors this node
+// owns to paired nodes. It mounts under /peer/v2/connectors/{id}, next to the
+// rest of the peer protocol.
+func (s *Server) ConnectorPeerHandler() http.Handler {
+	if s.ConnectorGateway == nil {
+		return nil
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /peer/v2/connectors/{id}/tools", func(w http.ResponseWriter, r *http.Request) {
+		tools, err := s.ConnectorGateway.Test(r.Context(), r.PathValue("id"))
+		if err != nil {
+			writeErr(w, r, connectorFailure(err))
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"tools": tools})
+	})
+	mux.HandleFunc("POST /peer/v2/connectors/{id}/call", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Tool      string          `json:"tool"`
+			Arguments json.RawMessage `json:"arguments,omitempty"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		res, err := s.ConnectorGateway.Call(r.Context(), r.PathValue("id"), in.Tool, in.Arguments)
+		if err != nil {
+			writeErr(w, r, connectorFailure(err))
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+	return mux
+}
+
+// connectorView builds the view of one connector with the state of the node.
+func (s *Server) connectorView(r *http.Request, conn connectors.Connector) ConnectorView {
+	view := ConnectorView{Connector: conn, RedirectURI: s.ConnectorRedirectURI}
+	if s.ConnectorGateway != nil {
+		for _, st := range s.ConnectorGateway.Status(r.Context()) {
+			if st.ConnectorID == conn.ID {
+				view.Status = st.Status
+				view.ToolCount = st.Tools
+				view.LastError = st.LastError
+				view.Connected = st.Status == connectors.StatusConnected
+				break
+			}
+		}
+	}
+	if s.ConnectorVault != nil {
+		if cred, ok, err := s.ConnectorVault.Get(r.Context(), conn.ID); err == nil && ok {
+			view.HasClientSecret = cred.ClientSecret != ""
+			if !cred.Expiry.IsZero() {
+				expiry := cred.Expiry
+				view.ExpiresAt = &expiry
+			}
+		}
+	}
+	return view
+}
+
+func (s *Server) connectorInvalidate(id string) {
+	if s.ConnectorGateway != nil {
+		s.ConnectorGateway.Invalidate(id)
+	}
+}
+
+func (s *Server) connectorChanged(id string) {
+	if s.Events != nil {
+		s.Events.Notify(Change{Entity: "connector", ID: id})
+	}
+}
+
+func (s *Server) connectorsUnavailable(w http.ResponseWriter, r *http.Request) {
+	writeErr(w, r, apperr.New(apperr.Unavailable, "this node does not manage connectors").With("reason", "no_connectors"))
+}
+
+// connectorAuthFailure keeps a domain error and wraps anything else as an
+// authorization failure, whose detail the user can actually read.
+func connectorAuthFailure(err error) error {
+	if apperr.As(err) != nil {
+		return err
+	}
+	return apperr.Wrap(apperr.ConnectorOAuthFailed, err, "the authorization flow failed").With("detail", err.Error())
+}
+
+// connectorFailure keeps a domain error (a missing token, an unknown
+// connector) and wraps any other upstream failure with its detail.
+func connectorFailure(err error) error {
+	if apperr.As(err) != nil {
+		return err
+	}
+	return apperr.Wrap(apperr.Upstream, err, "the connector request failed").With("detail", err.Error())
+}
+
+// connectorPage answers the browser that comes back from the authorization
+// server: a minimal page that says what happened and closes the window.
+func connectorPage(w http.ResponseWriter, status int, title, detail string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	fmt.Fprintf(w, `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>%s · Dory</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;color:#1c1c1e;background:#f6f6f7}
+main{max-width:26rem;padding:2rem;text-align:center}
+h1{font-size:1.25rem;margin:0 0 .75rem}
+p{margin:0;color:#5c5c61;line-height:1.5;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<main>
+<h1>%s</h1>
+<p>%s</p>
+</main>
+<script>setTimeout(function () { window.close(); }, 1800);</script>
+</body>
+</html>
+`, html.EscapeString(title), html.EscapeString(title), html.EscapeString(detail))
+}

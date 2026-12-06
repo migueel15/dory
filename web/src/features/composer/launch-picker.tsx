@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect,useRef,useState } from "react";
 import { usable,type LaunchChoice,type Model } from "../../api/client";
 import { useNode,useNodeProviders,useNodeSettings,useRepositories,useRepositoryLocations } from "../../api/queries/hooks";
 import { ModelLogo } from "../../components/model-logo";
 import { Label,Select } from "../../components/ui";
 import { explicitModels,findModel,lastModel,modelEffort,modelId,rememberModel } from "../../effort";
 import { storage,storageKeys } from "../../lib/storage";
+import { type ThreadMode } from "../../thread-mode";
 
 export const ProviderIcon = (props: Parameters<typeof ModelLogo>[0]) => <ModelLogo {...props} />;
 
@@ -40,7 +41,7 @@ export function useProjectNodes(project?: string | null) {
 // useLaunchForm picks provider, model, effort and access for a new thread.
 // The last selected model is shared across launch forms. Permissions stay per section.
 // With a project, only the environments that keep its repository are offered.
-export function useLaunchForm({ section, project, borderless, initial }: { section: string; repo?: string; project?: string | null; borderless?: boolean; initial?: Partial<LaunchChoice> }) {
+export function useLaunchForm({ section, mode = "code", project, borderless, initial }: { section: string; mode?: ThreadMode; repo?: string; project?: string | null; borderless?: boolean; initial?: Partial<LaunchChoice> }) {
   const [picked, setNode] = useState(() => initial?.node || "local");
   const all = useNodes();
   const homes = useProjectNodes(project);
@@ -48,14 +49,24 @@ export function useLaunchForm({ section, project, borderless, initial }: { secti
   const node = nodes.some((n) => n.value === picked) ? picked : nodes[0]?.value ?? "local";
   const providers = useProviders(node);
   const [draft, setDraft] = useState<Partial<LaunchChoice>>(() => (initial?.provider ? { provider: initial.provider, model: initial.model, effort: initial.effort } : {}));
+  // Switching between code and chat starts again from that mode's model.
+  const previousMode = useRef(mode);
+  useEffect(() => {
+    if (previousMode.current === mode) return;
+    previousMode.current = mode;
+    setDraft({});
+  }, [mode]);
   const defaults = useNodeSettings(node).data?.threads;
   const last = lastModel() ?? stored(section);
   const list = (providers.data ?? []).map((p) => ({ ...p, models: explicitModels(p.models) })).filter((p) => p.models.length > 0);
-  // Precedence: what the user picked in this form, the node's default model,
-  // its fallback when the default is not available, the last one used.
+  // Precedence: what the user picked in this form, the model the node keeps for
+  // this mode, the code fallback when it is not available, the last one used.
+  // Chats start from chat_model and fall back to default_model.
   const available = (c?: { provider: string; model: string }) => !!c?.provider && !!findModel(list.find((p) => p.id === c.provider)?.models ?? [], c.model);
-  const preset = !draft.provider && available(defaults?.default_model) ? defaults!.default_model
-    : !draft.provider && defaults?.default_model?.provider && available(defaults.fallback_model) ? defaults.fallback_model : undefined;
+  const preferred = mode === "chat" ? defaults?.chat_model : defaults?.default_model;
+  const fallback = mode === "chat" ? defaults?.default_model : defaults?.fallback_model;
+  const preset = !draft.provider && available(preferred) ? preferred
+    : !draft.provider && available(fallback) && (mode === "chat" || preferred?.provider) ? fallback : undefined;
   const wanted = draft.provider ? draft : preset ?? last;
   const provider = list.find((p) => p.id === wanted.provider) ?? list[0];
   const model = provider && (findModel(provider.models, wanted.model ?? "") ?? provider.models[0]);

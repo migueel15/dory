@@ -56,7 +56,7 @@ func (o OpenCode) Detect(ctx context.Context) harness.Status {
 
 func (o OpenCode) Info() harness.Info {
 	return harness.Info{ID: o.ID(), Driver: o.ID(), Name: "OpenCode", Order: 2,
-		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, SystemPrompt: true}}
+		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, SystemPrompt: true, ToolPolicy: true}}
 }
 
 func (o OpenCode) WithPool(p *procpool.Pool) harness.Driver { o.pool = p; return o }

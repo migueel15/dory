@@ -1,5 +1,5 @@
 import { ProjectIcon } from "../components/project-icon";
-import { Check,FunnelSimple,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
+import { ChatCircle,Check,FunnelSimple,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type PointerEvent as ReactPointerEvent } from "react";
 import { repoName,type Project,type Thread } from "../api/client";
@@ -18,10 +18,11 @@ import { events,useEmitter } from "../lib/store";
 import { clearNewThreadDraft,clearThreadDraft,useNewThreadDraft,useThreadDrafts,type NewThreadDraft } from "../lib/thread-drafts";
 import { ThreadsFold } from "../lib/threads-fold";
 import { useProject } from "../project";
+import { threadMode } from "../thread-mode";
 import { NewThread } from "./home";
 
 // Filters of the single inbox of threads (requirement RF-19).
-const FILTERS = { active: "Activos", needs: "Te necesitan", working: "Trabajando", archived: "Archivados", external: "En los agentes" } as const;
+const FILTERS = { active: "Activos", chats: "Chats", needs: "Te necesitan", working: "Trabajando", archived: "Archivados", external: "En los agentes" } as const;
 type Filter = keyof typeof FILTERS;
 
 const LIST_W = 336;
@@ -93,11 +94,12 @@ export function Threads() {
     return (threads.data ?? [])
       // Subagents live in their parent's details, not in the list.
       .filter((t) => !t.parent_id)
-      .filter((t) => !project || t.project_id === project)
+      .filter((t) => filter === "chats" || !project || t.project_id === project)
       .filter((t) => !q || t.title.toLowerCase().includes(q) || projectOf(t.project_id)?.name.toLowerCase().includes(q) || repoOf(t.project_id).toLowerCase().includes(q))
       .filter((t) => {
         switch (filter) {
           case "archived": return !!t.archived_at;
+          case "chats": return !t.archived_at && threadMode(t) === "chat";
           case "needs": return !t.archived_at && (t.status === "waiting" || t.status === "error");
           case "working": return !t.archived_at && t.status === "working";
           default: return !t.archived_at && !t.settled_at && !snoozed(t);
@@ -210,9 +212,9 @@ export function ThreadsHome() {
   const navigate = useNavigate();
   // The main frame pads the right edge too: drop it here so the chat sits centred between the list and the window edge.
   return (
-    <div className="flex h-full flex-col sm:-mr-4 sm:grid sm:place-items-center sm:p-4">
-      <div className="flex w-full min-h-0 flex-1 flex-col sm:block sm:max-w-3xl sm:flex-none">
-        <NewThread onCreated={(id) => navigate({ to: "/threads/$threadId", params: { threadId: id } })} />
+    <div className="relative flex h-full flex-col sm:-mr-4 sm:p-4">
+      <div className="relative mx-auto flex w-full min-h-0 flex-1 flex-col sm:max-w-3xl">
+        <NewThread centered onCreated={(id) => navigate({ to: "/threads/$threadId", params: { threadId: id } })} />
       </div>
     </div>
   );
@@ -257,6 +259,7 @@ function ThreadRow({ t, project, refs, env, listVisible, hasDraft }: { t: Thread
   const menu = useThreadMenu(t);
   const offline = t.state_stale;
   const unread = t.unread;
+  const chat = threadMode(t) === "chat";
   const icons = <>
     {refs.map((r) => <RefChip key={r.kind} r={r} listVisible={listVisible} />)}
     <span className="flex shrink-0 items-center text-slate-400 dark:text-muted"><EnvIcon {...env} /></span>
@@ -265,8 +268,8 @@ function ThreadRow({ t, project, refs, env, listVisible, hasDraft }: { t: Thread
   const body = <>
         {/* Project, then the state: a pending action replaces the time. */}
         <span className={`flex h-5 min-w-0 items-center gap-2 text-[0.6875rem] ${hasDraft ? "pr-6 text-amber-900/75 dark:text-amber-200/80" : "text-slate-500 dark:text-muted"}`}>
-          <ProjectIcon project={project} className="-mr-1 size-[1.125rem]" />
-          <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">{project?.name ?? "Sin proyecto"}</span>
+          {chat ? <ChatCircle className="-mr-1 size-[1.125rem] shrink-0" /> : <ProjectIcon project={project} className="-mr-1 size-[1.125rem]" />}
+          <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">{chat ? "Chat" : project?.name ?? "Sin proyecto"}</span>
           {hasDraft && <span className="shrink-0 font-medium text-amber-800 dark:text-amber-300">Borrador</span>}
           {t.pinned_at && <PushPin weight="fill" className={`size-3 shrink-0 ${hasDraft ? "text-amber-700/70 dark:text-amber-300/70" : "text-slate-400"}`} aria-label="Fijado" />}
           <RowState t={t} unread={unread} offline={offline} />

@@ -63,6 +63,9 @@ type Profile struct {
 	TurnUsage func(session string, start, end time.Time) []harness.StepUsage
 	Commands  func(p harness.Paths, dir string) (commands, skills []harness.Entry)
 	SkillDir  func(p harness.Paths) harness.SkillLocation
+	// InstructionsFile is the managed file that receives the user's agent
+	// instructions; nil means the harness has none.
+	InstructionsFile func(p harness.Paths) string
 }
 
 // Declared is the profile of an agent the user declared in config.toml. It has
@@ -74,7 +77,7 @@ func Declared(id, name, command string, args, env []string) Profile {
 	return Profile{
 		ID: id, Name: name, Order: 100,
 		Bins: []string{command}, Args: args, Env: env,
-		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true},
+		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, ToolPolicy: true},
 	}
 }
 
@@ -191,7 +194,7 @@ func (d *driver) Detect(ctx context.Context) harness.Status {
 // agent left running survives the turn.
 func (d *driver) Start(ctx context.Context, t harness.Turn) (harness.Session, error) {
 	pooled := d.pool != nil && t.ThreadID != ""
-	key := strings.Join([]string{t.Dir, fmt.Sprint(t.FullAccess), t.MCPURL}, "\x00")
+	key := strings.Join([]string{t.Dir, fmt.Sprint(t.FullAccess), fmt.Sprint(t.Tools), t.MCPURL}, "\x00")
 	var lv *liveProc
 	if pooled {
 		lv, _ = d.pool.Get(t.ThreadID, d.p.ID).(*liveProc)

@@ -8,8 +8,8 @@ import (
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/workspace"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type createProjectInput struct {
@@ -69,15 +69,16 @@ type dependencyInput struct {
 	DependsOnID string `json:"depends_on_id" jsonschema:"The task that must finish first"`
 }
 
-func addTaskTools(srv *sdk.Server, s *Deps) {
+func addTaskTools(ts *toolset, s *Deps) {
+	ts.group("tasks", toolindex.ScopeCode)
 	store := s.Store
-	add(srv, "session_start", "Index of projects and, if found, the project's repositories, open tasks and memory titles. Only when you lack the project or need its backlog; read details with get_task and recall.", func(ctx context.Context, in sessionInput) (any, error) {
+	add(ts, "session_start", "Index of projects and, if found, the project's repositories, open tasks and memory titles. Only when you lack the project or need its backlog; read details with get_task and recall.", func(ctx context.Context, in sessionInput) (any, error) {
 		return s.Session.Start(ctx, app.FindInput{Project: in.Project, RemoteURL: in.RemoteURL, Path: in.Path})
 	})
-	add(srv, "list_projects", "List projects with id, slug and name.", func(ctx context.Context, _ struct{}) (any, error) {
+	add(ts, "list_projects", "List projects with id, slug and name.", func(ctx context.Context, _ struct{}) (any, error) {
 		return s.Projects.List(ctx)
 	})
-	add(srv, "create_project", "Register an existing git checkout or clone a remote repository into a project on this node or another connected node.", func(ctx context.Context, in createProjectInput) (any, error) {
+	add(ts, "create_project", "Register an existing git checkout or clone a remote repository into a project on this node or another connected node.", func(ctx context.Context, in createProjectInput) (any, error) {
 		var node string
 		if id := caller(ctx); id != "" && s.Store != nil {
 			if th, err := s.Store.Threads().Get(ctx, id); err == nil {
@@ -120,7 +121,7 @@ func addTaskTools(srv *sdk.Server, s *Deps) {
 		}
 		return res, nil
 	})
-	add(srv, "list_tasks", "Index of tasks (internal and GitHub issues): id, source, title, column, reason, PR summary and blockers. Filter by project_id, source, scope or open.", func(ctx context.Context, in taskListInput) (any, error) {
+	add(ts, "list_tasks", "Index of tasks (internal and GitHub issues): id, source, title, column, reason, PR summary and blockers. Filter by project_id, source, scope or open.", func(ctx context.Context, in taskListInput) (any, error) {
 		if in.IssueNumber != 0 {
 			cards, err := s.Tasks.ListCards(ctx, app.ListInput{ProjectID: in.ProjectID, IssueNumber: in.IssueNumber, Open: in.Open})
 			if err != nil {
@@ -144,14 +145,14 @@ func addTaskTools(srv *sdk.Server, s *Deps) {
 		}
 		return app.TaskIndex(cards), nil
 	})
-	add(srv, "get_task", "Read one task by id or repo+number: description, column, PRs, threads, current plan and dependencies.", func(ctx context.Context, in idInput) (any, error) {
+	add(ts, "get_task", "Read one task by id or repo+number: description, column, PRs, threads, current plan and dependencies.", func(ctx context.Context, in idInput) (any, error) {
 		tid, err := resolveTaskID(ctx, s.Tasks, in.ID, in.Repo, in.Number)
 		if err != nil {
 			return nil, err
 		}
 		return s.Tasks.Detail(ctx, tid)
 	})
-	add(srv, "set_task_state", "Change a task's state (open, done or cancelled, with optional reason for GitHub issues).", func(ctx context.Context, in struct {
+	add(ts, "set_task_state", "Change a task's state (open, done or cancelled, with optional reason for GitHub issues).", func(ctx context.Context, in struct {
 		ID     string `json:"id,omitempty"`
 		Repo   string `json:"repo,omitempty"`
 		Number int64  `json:"number,omitempty"`
@@ -164,7 +165,7 @@ func addTaskTools(srv *sdk.Server, s *Deps) {
 		}
 		return s.Tasks.SetState(ctx, tid, app.TaskStateInput{State: in.State, Reason: in.Reason})
 	})
-	add(srv, "comment_task", "Add a comment to an external task (GitHub issue).", func(ctx context.Context, in struct {
+	add(ts, "comment_task", "Add a comment to an external task (GitHub issue).", func(ctx context.Context, in struct {
 		ID     string `json:"id,omitempty"`
 		Repo   string `json:"repo,omitempty"`
 		Number int64  `json:"number,omitempty"`
@@ -176,11 +177,11 @@ func addTaskTools(srv *sdk.Server, s *Deps) {
 		}
 		return s.Tasks.Comment(ctx, tid, in.Body)
 	})
-	add(srv, "save_task", "Create a task, or change its title, description, issue, pull request or stage (inbox, ready, validating, done, cancelled). Set validating when implementation is complete and ready for review; done only without an unmerged pull request.", func(ctx context.Context, in taskInput) (any, error) {
+	add(ts, "save_task", "Create a task, or change its title, description, issue, pull request or stage (inbox, ready, validating, done, cancelled). Set validating when implementation is complete and ready for review; done only without an unmerged pull request.", func(ctx context.Context, in taskInput) (any, error) {
 		return s.Tasks.Save(ctx, app.SaveInput{ID: in.ID, ProjectID: in.ProjectID, RepositoryID: in.RepositoryID, Title: in.Title, Description: in.Description,
 			IssueNumber: in.IssueNumber, PRNumber: in.PRNumber, Stage: in.Stage, DependsOn: in.DependsOn})
 	})
-	add(srv, "set_task_project", "Move a task to a project, or out of it with an empty project_id.", func(ctx context.Context, in struct {
+	add(ts, "set_task_project", "Move a task to a project, or out of it with an empty project_id.", func(ctx context.Context, in struct {
 		TaskID    string `json:"task_id"`
 		ProjectID string `json:"project_id,omitempty" jsonschema:"Project id or slug; empty to unlink the task from its project"`
 	}) (any, error) {
@@ -189,7 +190,7 @@ func addTaskTools(srv *sdk.Server, s *Deps) {
 		}
 		return s.Projects.SetTaskProject(ctx, in.TaskID, in.ProjectID)
 	})
-	add(srv, "ensure_thread_task", "Get this conversation's task, creating and linking one if it has none. Use it before writing a plan. Safe to retry.", func(ctx context.Context, in struct {
+	add(ts, "ensure_thread_task", "Get this conversation's task, creating and linking one if it has none. Use it before writing a plan. Safe to retry.", func(ctx context.Context, in struct {
 		Title       string `json:"title,omitempty" jsonschema:"Concise title for a new task"`
 		Description string `json:"description,omitempty" jsonschema:"Description for a new task"`
 		TaskID      string `json:"task_id,omitempty" jsonschema:"Link this conversation to this existing task instead of creating one"`
@@ -269,7 +270,7 @@ func addTaskTools(srv *sdk.Server, s *Deps) {
 			PRNumber:    in.PRNumber,
 		})
 	})
-	add(srv, "link_thread", "Link a thread (this one by default) to an existing task. replace moves it from another task.", func(ctx context.Context, in struct {
+	add(ts, "link_thread", "Link a thread (this one by default) to an existing task. replace moves it from another task.", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id,omitempty" jsonschema:"Thread to link; empty for this conversation"`
 		TaskID   string `json:"task_id"`
 		Replace  bool   `json:"replace,omitempty" jsonschema:"Move the thread when it is linked to another task"`
@@ -280,7 +281,7 @@ func addTaskTools(srv *sdk.Server, s *Deps) {
 		}
 		return s.Tasks.LinkThread(ctx, id, in.TaskID, in.Replace)
 	})
-	add(srv, "unlink_thread", "Unlink a thread (this one by default) from its task.", func(ctx context.Context, in struct {
+	add(ts, "unlink_thread", "Unlink a thread (this one by default) from its task.", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id,omitempty" jsonschema:"Thread to unlink; empty for this conversation"`
 	}) (any, error) {
 		id, err := threadID(ctx, in.ThreadID)
@@ -289,7 +290,7 @@ func addTaskTools(srv *sdk.Server, s *Deps) {
 		}
 		return store.UnlinkThread(ctx, id)
 	})
-	add(srv, "list_task_threads", "List the threads of a task with title, node and status.", func(ctx context.Context, in planReadInput) (any, error) {
+	add(ts, "list_task_threads", "List the threads of a task with title, node and status.", func(ctx context.Context, in planReadInput) (any, error) {
 		threads, err := store.Threads().ListAll(ctx, data.Filter{Fields: map[string]any{"task_id": in.TaskID}})
 		if err != nil {
 			return nil, err
@@ -300,10 +301,10 @@ func addTaskTools(srv *sdk.Server, s *Deps) {
 		}
 		return out, nil
 	})
-	add(srv, "add_task_dependency", "Make a task wait until another finishes.", func(ctx context.Context, in dependencyInput) (any, error) {
+	add(ts, "add_task_dependency", "Make a task wait until another finishes.", func(ctx context.Context, in dependencyInput) (any, error) {
 		return s.Tasks.AddDependency(ctx, in.TaskID, in.DependsOnID)
 	})
-	add(srv, "remove_task_dependency", "Remove a blocker from a task.", func(ctx context.Context, in dependencyInput) (any, error) {
+	add(ts, "remove_task_dependency", "Remove a blocker from a task.", func(ctx context.Context, in dependencyInput) (any, error) {
 		if err := store.RemoveDependency(ctx, in.TaskID, in.DependsOnID); err != nil {
 			return nil, err
 		}

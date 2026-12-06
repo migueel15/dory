@@ -18,6 +18,63 @@ type buffer struct {
 
 func (b *buffer) Close() error { b.closed = true; return nil }
 
+func TestDisallowedToolsArgs(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		tools harness.ToolPolicy
+		want  string
+	}{
+		{"none", harness.ToolPolicy{}, ""},
+		{"no shell", harness.ToolPolicy{NoShell: true}, "Bash,BashOutput,KillShell"},
+		{"no edit", harness.ToolPolicy{NoEdit: true}, "Edit,Write,MultiEdit,NotebookEdit"},
+		{"chat", harness.ToolPolicy{NoShell: true, NoEdit: true}, "Bash,BashOutput,KillShell,Edit,Write,MultiEdit,NotebookEdit"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			args := turnArgs(harness.Turn{Tools: tt.tools})
+			if tt.want == "" {
+				for _, arg := range args {
+					if arg == "--disallowedTools" {
+						t.Fatalf("unexpected --disallowedTools in %v", args)
+					}
+				}
+				return
+			}
+			for i, arg := range args {
+				if arg == "--disallowedTools" && i+1 < len(args) && args[i+1] == tt.want {
+					return
+				}
+			}
+			t.Fatalf("missing --disallowedTools %q in %v", tt.want, args)
+		})
+	}
+}
+
+func TestChatArgs(t *testing.T) {
+	args := turnArgs(harness.Turn{Tools: harness.ToolPolicy{NoShell: true, NoEdit: true}})
+	want := map[string]string{
+		"--setting-sources": "project,local",
+		"--tools":           "WebSearch,WebFetch",
+		"--allowedTools":    "WebSearch,WebFetch",
+	}
+	for flag, value := range want {
+		found := false
+		for i, arg := range args {
+			if arg == flag && i+1 < len(args) && args[i+1] == value {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("missing %s %s in %v", flag, value, args)
+		}
+	}
+	noEditArgs := turnArgs(harness.Turn{Tools: harness.ToolPolicy{NoShell: true}})
+	for _, arg := range noEditArgs {
+		if arg == "--setting-sources" || arg == "--tools" {
+			t.Fatalf("only a chat turn narrows the built-in tools: %v", noEditArgs)
+		}
+	}
+}
+
 func TestGolden(t *testing.T) {
 	for _, name := range []string{"claude", "claude-split"} {
 		t.Run(name, func(t *testing.T) {

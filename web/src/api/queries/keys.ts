@@ -24,6 +24,7 @@ export const qk = {
   speechModels: key<[]>("speech-models"),
 
   nodeSettings: key<[node: string]>("node-settings"),
+  mcpToolStats: key<[node: string]>("mcp-tool-stats"),
   nodeDefaults: key<[node: string]>("node-defaults"),
   providers: key<[node: string]>("node-providers"),
 
@@ -69,6 +70,12 @@ export const qk = {
   skills: key<[]>("skills"),
   skillStates: () => ["skills", "states"],
   skillConflicts: (node: string, id: string) => ["skills", "conflicts", node, id],
+
+  instructions: key<[]>("instructions"),
+  instructionStates: key<[node: string]>("instructions-states"),
+
+  connectors: key<[]>("connectors"),
+  connectorPresets: key<[]>("connector-presets"),
 
   usageHistory: key<[range: string, node: string]>("usage-history"),
   usageBreakdown: key<[range: string, node: string]>("usage-breakdown"),

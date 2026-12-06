@@ -15,12 +15,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/migueel15/dory/internal/agentinstructions"
 	"github.com/migueel15/dory/internal/api"
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/connectors"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/files"
 	"github.com/migueel15/dory/internal/github"
+	"github.com/migueel15/dory/internal/mcp"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"github.com/migueel15/dory/internal/runtime"
 	"github.com/migueel15/dory/internal/skills"
@@ -40,8 +43,10 @@ var roots = []any{
 	runtime.TurnModel{}, runtime.Window{}, runtime.Model{}, runtime.Status{}, runtime.External{},
 	runtime.Job{}, runtime.Delegation{}, api.NodeDefaults{}, runtime.KeptWorktree{}, runtime.TitleModel{},
 	runtime.Entry{}, runtime.Service{}, runtime.UsageReport{}, runtime.UsageBreakdownRow{}, runtime.UsageTurn{},
-	skills.Conflict{}, version.Info{},
-	api.ThreadView{}, api.Card{}, api.Settings{}, api.NodeUpdate{}, api.ExternalView{}, peerapi.CreateThreadResponse{},
+	skills.Conflict{}, agentinstructions.Doc{}, agentinstructions.Docs{}, agentinstructions.State{}, version.Info{},
+	api.ThreadView{}, api.Card{}, api.Settings{}, api.NodeUpdate{}, api.ExternalView{}, mcp.ToolStats{}, peerapi.CreateThreadResponse{},
+	connectors.Connector{}, connectors.Preset{}, connectors.OAuthConfig{}, connectors.Tool{},
+	api.ConnectorView{}, api.ConnectorPresets{},
 	github.Pull{}, github.Overview{}, github.Detail{}, github.Closed{}, github.Action{},
 	github.DeviceCode{}, github.DeviceStatus{},
 	files.Entry{}, files.File{}, files.StatusEntry{}, files.StatusResult{},
@@ -50,25 +55,28 @@ var roots = []any{
 }
 
 var names = map[reflect.Type]string{
-	reflect.TypeFor[runtime.Service]():     "ThreadService",
-	reflect.TypeFor[skills.Conflict]():     "SkillConflict",
-	reflect.TypeFor[version.Info]():        "Version",
-	reflect.TypeFor[api.Settings]():        "NodeSettings",
-	reflect.TypeFor[api.Chord]():           "InputChord",
-	reflect.TypeFor[runtime.Request]():     "PendingRequest",
-	reflect.TypeFor[runtime.Window]():      "UsageWindow",
-	reflect.TypeFor[runtime.Status]():      "Provider",
-	reflect.TypeFor[update.Status]():       "UpdateStatus",
-	reflect.TypeFor[github.DeviceStatus](): "GithubDeviceState",
-	reflect.TypeFor[files.Entry]():         "FsEntry",
-	reflect.TypeFor[files.File]():          "FsFile",
-	reflect.TypeFor[files.StatusEntry]():   "FsStatusEntry",
-	reflect.TypeFor[files.StatusResult]():  "FsStatusResult",
-	reflect.TypeFor[files.Original]():      "FsOriginal",
-	reflect.TypeFor[files.SearchMatch]():   "FsSearchMatch",
-	reflect.TypeFor[files.SearchFile]():    "FsSearchFile",
-	reflect.TypeFor[files.SearchResult]():  "FsSearchResult",
-	reflect.TypeFor[files.Event]():         "FsEvent",
+	reflect.TypeFor[runtime.Service]():         "ThreadService",
+	reflect.TypeFor[skills.Conflict]():         "SkillConflict",
+	reflect.TypeFor[agentinstructions.Doc]():   "InstructionDocData",
+	reflect.TypeFor[agentinstructions.Docs]():  "Instructions",
+	reflect.TypeFor[agentinstructions.State](): "InstructionState",
+	reflect.TypeFor[version.Info]():            "Version",
+	reflect.TypeFor[api.Settings]():            "NodeSettings",
+	reflect.TypeFor[api.Chord]():               "InputChord",
+	reflect.TypeFor[runtime.Request]():         "PendingRequest",
+	reflect.TypeFor[runtime.Window]():          "UsageWindow",
+	reflect.TypeFor[runtime.Status]():          "Provider",
+	reflect.TypeFor[update.Status]():           "UpdateStatus",
+	reflect.TypeFor[github.DeviceStatus]():     "GithubDeviceState",
+	reflect.TypeFor[files.Entry]():             "FsEntry",
+	reflect.TypeFor[files.File]():              "FsFile",
+	reflect.TypeFor[files.StatusEntry]():       "FsStatusEntry",
+	reflect.TypeFor[files.StatusResult]():      "FsStatusResult",
+	reflect.TypeFor[files.Original]():          "FsOriginal",
+	reflect.TypeFor[files.SearchMatch]():       "FsSearchMatch",
+	reflect.TypeFor[files.SearchFile]():        "FsSearchFile",
+	reflect.TypeFor[files.SearchResult]():      "FsSearchResult",
+	reflect.TypeFor[files.Event]():             "FsEvent",
 }
 
 var aliases = map[string]string{
@@ -85,6 +93,8 @@ var aliases = map[string]string{
 // collections with a known nil representation.
 var overrides = map[string]string{
 	"SkillConflict.kind":               `"link" | "foreign" | "edited"`,
+	"InstructionState.status":          `"ok" | "conflict" | "error" | "absent"`,
+	"InstructionState.kind":            `"link" | "foreign" | "edited"`,
 	"UsageReport.bucket":               `"hour" | "day"`,
 	"Task.stage":                       "Stage",
 	"Thread.kind":                      "ThreadKind",

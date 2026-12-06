@@ -280,7 +280,9 @@ func (s *session) permission(frame rpcFrame) error {
 	if s.live && s.id == p.SessionID && strings.HasPrefix(p.ToolCall.ToolCallID, "interaction_") {
 		return s.permissionQuestion(frame, p.ToolCall, p.Options)
 	}
-	allowed := s.live && s.id == p.SessionID && (s.turn.FullAccess || worktreeEdit(s.turn.Dir, p.ToolCall))
+	chat := s.turn.Tools.NoShell && s.turn.Tools.NoEdit
+	allowed := s.live && s.id == p.SessionID && !toolDenied(s.turn.Tools, p.ToolCall.Kind) &&
+		(s.turn.FullAccess || worktreeEdit(s.turn.Dir, p.ToolCall) || (chat && chatWeb(p.ToolCall.Kind)))
 	kinds := []string{"reject_once", "reject_always"}
 	if allowed {
 		kinds = []string{"allow_once"}
@@ -296,6 +298,24 @@ func (s *session) permission(frame rpcFrame) error {
 		}
 	}
 	return s.conn.reply(frame.ID, params{"outcome": outcome})
+}
+
+// toolDenied says whether the turn's tool policy refuses a tool kind.
+func toolDenied(p harness.ToolPolicy, kind string) bool {
+	switch kind {
+	case "edit", "delete", "move":
+		return p.NoEdit
+	case "execute":
+		return p.NoShell
+	}
+	return false
+}
+
+// chatWeb says whether kind is a web access tool, which a chat always allows
+// even when the turn is not in full-access mode. The harness still loads its
+// own global instructions file: ACP has no request or setting to skip it.
+func chatWeb(kind string) bool {
+	return kind == "fetch" || kind == "search"
 }
 
 // Require concrete targets. An unfamiliar input shape or an unresolved path

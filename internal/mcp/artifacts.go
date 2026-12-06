@@ -7,6 +7,7 @@ import (
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/appartifact"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 )
 
 type artifactListInput struct {
@@ -77,8 +78,9 @@ type artifactPDFGotoInput struct {
 	Page int    `json:"page" jsonschema:"1-based page number to navigate to"`
 }
 
-func addArtifactTools(srv *sdkServer, s *Deps) {
-	add(srv, "artifact_list", "List Dory artifacts (documents of Dory's own, not repository files) without their body.", func(ctx context.Context, in artifactListInput) (any, error) {
+func addArtifactTools(ts *toolset, s *Deps) {
+	ts.group("artifacts", toolindex.ScopeAll)
+	add(ts, "artifact_list", "List Dory artifacts (documents of Dory's own, not repository files) without their body.", func(ctx context.Context, in artifactListInput) (any, error) {
 		f := app.ArtifactFilter{ProjectID: in.ProjectID, Scope: in.Scope, Kind: in.Kind, Query: in.Query, Archived: in.Archived}
 		if in.Scope == "thread" {
 			id, err := threadID(ctx, "")
@@ -89,7 +91,7 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return s.Artifacts.List(ctx, f)
 	})
-	add(srv, "artifact_read", "Read an artifact and its revision. For whiteboards it lists the elements; when it reports freehand strokes, open its image.path to see them. For long documents use mode outline, then section, to save tokens. For pdf artifacts pass pages (e.g. '12' or '12-14') to read specific pages.", func(ctx context.Context, in artifactReadInput) (any, error) {
+	add(ts, "artifact_read", "Read an artifact and its revision. For whiteboards it lists the elements; when it reports freehand strokes, open its image.path to see them. For long documents use mode outline, then section, to save tokens. For pdf artifacts pass pages (e.g. '12' or '12-14') to read specific pages.", func(ctx context.Context, in artifactReadInput) (any, error) {
 		a, err := s.Artifacts.Get(ctx, in.ID)
 		if err != nil {
 			return nil, err
@@ -158,14 +160,14 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return out, nil
 	})
-	add(srv, "artifact_create", "Create a Dory artifact, linked to this thread by default. "+appartifact.Guide, func(ctx context.Context, in artifactCreateInput) (any, error) {
+	add(ts, "artifact_create", "Create a Dory artifact, linked to this thread by default. "+appartifact.Guide, func(ctx context.Context, in artifactCreateInput) (any, error) {
 		n := app.NewArtifact{Kind: in.Kind, Title: in.Title, Body: in.Body, ProjectID: &in.ProjectID, Author: "agent"}
 		if in.LinkThread == nil || *in.LinkThread {
 			n.ThreadID = caller(ctx)
 		}
 		return s.Artifacts.Create(ctx, n)
 	})
-	add(srv, "artifact_write", "Replace the whole content of an artifact (and optionally rename it via title). For small changes use artifact_edit. If the artifact still has a default title ('Sin título' or 'Documento sin título'), set a descriptive title; otherwise omit title unless asked.", func(ctx context.Context, in artifactWriteInput) (any, error) {
+	add(ts, "artifact_write", "Replace the whole content of an artifact (and optionally rename it via title). For small changes use artifact_edit. If the artifact still has a default title ('Sin título' or 'Documento sin título'), set a descriptive title; otherwise omit title unless asked.", func(ctx context.Context, in artifactWriteInput) (any, error) {
 		if in.Title != "" && strings.TrimSpace(in.Title) == "" {
 			return nil, data.ErrInvalid.Msgf("title is required")
 		}
@@ -175,7 +177,7 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return s.Artifacts.Rename(ctx, in.ID, in.Title)
 	})
-	add(srv, "artifact_edit", "Replace one or more exact pieces of an artifact atomically in a single save (and optionally rename it via title); the user sees all changes apply at once. Each old must appear once in the current body and edits must not overlap. For full rewrites use artifact_write. If the artifact still has a default title ('Sin título' or 'Documento sin título'), set a descriptive title; otherwise omit title unless asked.", func(ctx context.Context, in artifactEditInput) (any, error) {
+	add(ts, "artifact_edit", "Replace one or more exact pieces of an artifact atomically in a single save (and optionally rename it via title); the user sees all changes apply at once. Each old must appear once in the current body and edits must not overlap. For full rewrites use artifact_write. If the artifact still has a default title ('Sin título' or 'Documento sin título'), set a descriptive title; otherwise omit title unless asked.", func(ctx context.Context, in artifactEditInput) (any, error) {
 		if len(in.Edits) == 0 {
 			return nil, data.ErrInvalid.Msgf("edits is empty")
 		}
@@ -192,7 +194,7 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return s.Artifacts.Rename(ctx, in.ID, in.Title)
 	})
-	add(srv, "artifact_whiteboard_apply", "Draw on a whiteboard artifact: add, update or delete elements (shapes with labels, text, arrows between elements, frames). Read it first with artifact_read to see ids and positions. Prefer relative placement (below, right_of...) over raw coordinates; arrows follow the elements they connect. The user sees the changes live.", func(ctx context.Context, in whiteboardApplyInput) (any, error) {
+	add(ts, "artifact_whiteboard_apply", "Draw on a whiteboard artifact: add, update or delete elements (shapes with labels, text, arrows between elements, frames). Read it first with artifact_read to see ids and positions. Prefer relative placement (below, right_of...) over raw coordinates; arrows follow the elements they connect. The user sees the changes live.", func(ctx context.Context, in whiteboardApplyInput) (any, error) {
 		if len(in.Ops) == 0 {
 			return nil, data.ErrInvalid.Msgf("ops is empty")
 		}
@@ -206,7 +208,7 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return map[string]any{"id": a.ID, "revision": a.Revision, "touched": ids}, nil
 	})
-	add(srv, "artifact_whiteboard_view", "Move the user's open whiteboard to show and select some elements (or the whole board), to point at what you are talking about.", func(ctx context.Context, in whiteboardViewInput) (any, error) {
+	add(ts, "artifact_whiteboard_view", "Move the user's open whiteboard to show and select some elements (or the whole board), to point at what you are talking about.", func(ctx context.Context, in whiteboardViewInput) (any, error) {
 		a, err := s.Artifacts.Get(ctx, in.ID)
 		if err != nil {
 			return nil, err
@@ -219,20 +221,20 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return map[string]any{"id": a.ID, "element_ids": in.ElementIDs}, nil
 	})
-	add(srv, "artifact_whiteboard_image", "Look at a whiteboard as an image: returns the local path of a PNG of the whole board, which you open with your image/file reading tool (e.g. Read). Use it to read handwriting and see freehand drawings, which artifact_read only lists as freedraw strokes. No browser tab is needed. The PNG is made by the user's editor; current tells whether it shows the latest revision.", func(ctx context.Context, in artifactIDInput) (any, error) {
+	add(ts, "artifact_whiteboard_image", "Look at a whiteboard as an image: returns the local path of a PNG of the whole board, which you open with your image/file reading tool (e.g. Read). Use it to read handwriting and see freehand drawings, which artifact_read only lists as freedraw strokes. No browser tab is needed. The PNG is made by the user's editor; current tells whether it shows the latest revision.", func(ctx context.Context, in artifactIDInput) (any, error) {
 		path, rev, a, err := s.Artifacts.WhiteboardPreview(ctx, in.ID)
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"id": a.ID, "path": path, "image_revision": rev, "revision": a.Revision, "current": rev == a.Revision}, nil
 	})
-	add(srv, "artifact_rename", "Rename an artifact without changing its body. Use it to give a descriptive title to an untitled artifact ('Sin título' or 'Documento sin título'), or when the user explicitly asks to rename one.", func(ctx context.Context, in artifactRenameInput) (any, error) {
+	add(ts, "artifact_rename", "Rename an artifact without changing its body. Use it to give a descriptive title to an untitled artifact ('Sin título' or 'Documento sin título'), or when the user explicitly asks to rename one.", func(ctx context.Context, in artifactRenameInput) (any, error) {
 		return s.Artifacts.Rename(ctx, in.ID, in.Title)
 	})
-	add(srv, "artifact_history", "List the recent version history of an artifact (revision, title, author, timestamp, added/removed line counts) without bodies. Consecutive saves of one writer are coalesced into one version and old versions are pruned, so revision numbers have gaps; the current revision is always listed.", func(ctx context.Context, in artifactIDInput) (any, error) {
+	add(ts, "artifact_history", "List the recent version history of an artifact (revision, title, author, timestamp, added/removed line counts) without bodies. Consecutive saves of one writer are coalesced into one version and old versions are pruned, so revision numbers have gaps; the current revision is always listed.", func(ctx context.Context, in artifactIDInput) (any, error) {
 		return s.Artifacts.ListVersions(ctx, in.ID)
 	})
-	add(srv, "artifact_diff", "Get a compact unified diff between two revisions of an artifact. Defaults to the latest revision against the previous kept one. A from revision that was coalesced starts at the nearest older kept version; the result's from tells which.", func(ctx context.Context, in artifactDiffInput) (any, error) {
+	add(ts, "artifact_diff", "Get a compact unified diff between two revisions of an artifact. Defaults to the latest revision against the previous kept one. A from revision that was coalesced starts at the nearest older kept version; the result's from tells which.", func(ctx context.Context, in artifactDiffInput) (any, error) {
 		fromRev, toRev := int64(-1), int64(0)
 		if in.From != nil {
 			fromRev = *in.From
@@ -242,21 +244,21 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return s.Artifacts.DiffVersions(ctx, in.ID, fromRev, toRev)
 	})
-	add(srv, "artifact_link", "Link an artifact to this thread.", func(ctx context.Context, in artifactIDInput) (any, error) {
+	add(ts, "artifact_link", "Link an artifact to this thread.", func(ctx context.Context, in artifactIDInput) (any, error) {
 		thread, err := threadID(ctx, "")
 		if err != nil {
 			return nil, err
 		}
 		return s.Artifacts.Link(ctx, in.ID, thread)
 	})
-	add(srv, "artifact_unlink", "Unlink an artifact from this thread; the artifact stays.", func(ctx context.Context, in artifactIDInput) (any, error) {
+	add(ts, "artifact_unlink", "Unlink an artifact from this thread; the artifact stays.", func(ctx context.Context, in artifactIDInput) (any, error) {
 		thread, err := threadID(ctx, "")
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"id": in.ID, "thread_id": thread}, s.Artifacts.Unlink(ctx, in.ID, thread)
 	})
-	add(srv, "artifact_pdf_goto", "Move the user's PDF viewer to a specific 1-based page of a PDF artifact.", func(ctx context.Context, in artifactPDFGotoInput) (any, error) {
+	add(ts, "artifact_pdf_goto", "Move the user's PDF viewer to a specific 1-based page of a PDF artifact.", func(ctx context.Context, in artifactPDFGotoInput) (any, error) {
 		if in.Page < 1 {
 			return nil, data.ErrInvalid.Msgf("page must be >= 1")
 		}
@@ -273,7 +275,7 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return map[string]any{"id": a.ID, "page": in.Page}, nil
 	})
-	add(srv, "artifact_pdf_path", "Get the local filesystem path of a PDF artifact (downloading it from a peer if needed) so you can inspect it directly.", func(ctx context.Context, in artifactIDInput) (any, error) {
+	add(ts, "artifact_pdf_path", "Get the local filesystem path of a PDF artifact (downloading it from a peer if needed) so you can inspect it directly.", func(ctx context.Context, in artifactIDInput) (any, error) {
 		path, meta, err := s.Artifacts.PDFBlobPath(ctx, in.ID)
 		if err != nil {
 			return nil, err

@@ -93,7 +93,7 @@ func itemMessage(run string, it codexAppItem, done bool) *harness.Message {
 // snapshots until more text arrives and resolves whether it starts a block.
 func (c Codex) Info() harness.Info {
 	return harness.Info{ID: c.ID(), Driver: "codex", Name: "Codex", Order: 1,
-		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, SystemPrompt: true, Effort: true, OfflineHistory: true}}
+		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, SystemPrompt: true, Effort: true, OfflineHistory: true, ToolPolicy: true}}
 }
 
 func (c Codex) WithPool(p *procpool.Pool) harness.Driver {

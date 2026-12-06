@@ -52,7 +52,8 @@ func (s *Store) Threads() Resource[Thread]   { return Resource[Thread]{s, "threa
 func (s *Store) Notices() Resource[Notice]   { return Resource[Notice]{s, "notice"} }
 func (s *Store) Settings() Resource[Setting] { return Resource[Setting]{s, "setting"} }
 
-func (s *Store) Artifacts() Resource[Artifact] { return Resource[Artifact]{s, "artifact"} }
+func (s *Store) Connectors() Resource[Connector] { return Resource[Connector]{s, "connector"} }
+func (s *Store) Artifacts() Resource[Artifact]   { return Resource[Artifact]{s, "artifact"} }
 func (s *Store) ArtifactLinks() Resource[ArtifactLink] {
 	return Resource[ArtifactLink]{s, "artifact_link"}
 }
@@ -67,6 +68,10 @@ func (s *Store) RepositoryLocations() Resource[RepositoryLocation] {
 
 func (s *Store) SkillStates() Resource[SkillState] {
 	return Resource[SkillState]{s, "skill_state"}
+}
+
+func (s *Store) AgentInstructions() Resource[AgentInstruction] {
+	return Resource[AgentInstruction]{s, "agent_instruction"}
 }
 
 // Filter matches columns exactly. Limit defaults to 100 (maximum 1000).

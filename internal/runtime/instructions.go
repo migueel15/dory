@@ -54,10 +54,33 @@ var instructionSections = []instructionSection{
 - adb stays fine for builds, installs and logs. If a device tool fails, quote its error and stop instead of falling back to adb.`},
 }
 
+// chatHeader opens the guidance of a chat thread: no workspace, no shell and
+// no file edits.
+const chatHeader = "This is a general chat thread, not a coding session: there is no repository or worktree, and shell and file editing are off. Use web search, memories and artifacts."
+
+// chatPersona keeps a chat thread from behaving like a coding agent: it never
+// talks about the machinery around it unless the user asks.
+const chatPersona = `## How to answer
+- You are a general assistant: answer the user's questions directly and skip the ceremony of a coding session.
+- Never mention Dory, your tools, threads, projects, tasks or the harness unless the user asks about them.
+- Use web search for facts that may be current or that you are not sure about.`
+
+// chatUser is the heading of the user's own general instructions.
+const chatUser = "## User instructions"
+
+// chatMemories replaces the code-thread memory section: a chat has no project
+// scope, so its memories are global or personal.
+const chatMemories = `## Memories
+- This is a general chat: recall by text, without project, since the thread has no project scope. Global and personal memories are the relevant ones.
+- Remember only decisions the user agreed and lessons you verified that the code and git history do not tell, with a kind and a short title. Update an outdated memory by id. Use them instead of your own memory files.`
+
 // buildInstructions returns the Dory guidance for a session whose MCP catalog
 // offers tools. Claude Code defers MCP tools behind ToolSearch, so its copy
-// says how to load them.
-func buildInstructions(provider, model string, tools []string, deferredTools bool) string {
+// says how to load them; dorySearch marks the deferred exposure, where the
+// rest of the catalog is found with tool_search and run with tool_call.
+// A chat thread gets its own head, persona, memory scope and, when the user
+// configured any, their general instructions. Code threads stay as they were.
+func buildInstructions(provider, model string, tools []string, deferredTools, dorySearch, chat bool, general string) string {
 	have := make(map[string]bool, len(tools))
 	for _, name := range tools {
 		have[name] = true
@@ -69,21 +92,37 @@ func buildInstructions(provider, model string, tools []string, deferredTools boo
 	if model != "" {
 		head += ", as " + strings.Join(strings.Fields(model), " ")
 	}
-	head += `. The MCP server "dory" lets you manage this thread, its tasks and the user's other threads. When a Dory tool covers what you need, use it instead of your own equivalent: the user follows Dory's tools in its interface.`
+	if chat {
+		head += `. The MCP server "dory" gives you the user's memories, artifacts, connectors and other threads. When a Dory tool covers what you need, use it instead of your own equivalent.`
+	} else {
+		head += `. The MCP server "dory" lets you manage this thread, its tasks and the user's other threads. When a Dory tool covers what you need, use it instead of your own equivalent: the user follows Dory's tools in its interface.`
+	}
 	if deferredTools {
 		head += " Dory tools are deferred: load them with ToolSearch (select:mcp__dory__<name>) before you call them."
+	} else if dorySearch {
+		head += " Dory loads only its core tools. Find any other Dory tool with `tool_search` (words or `select:name1,name2`) and run it with `tool_call` {name, arguments}."
 	} else {
 		head += " If a Dory tool seems missing, look it up in your MCP catalog before you assume it is absent."
 	}
 	parts := []string{head}
+	if chat {
+		parts = append(parts, chatHeader, chatPersona)
+	}
 	for _, section := range instructionSections {
 		ok := true
 		for _, name := range section.needs {
 			ok = ok && have[name]
 		}
 		if ok {
-			parts = append(parts, section.text)
+			text := section.text
+			if chat && len(section.needs) > 0 && section.needs[0] == "remember" {
+				text = chatMemories
+			}
+			parts = append(parts, text)
 		}
+	}
+	if chat && general != "" {
+		parts = append(parts, chatUser+"\n"+strings.TrimSpace(general))
 	}
 	return strings.Join(parts, "\n\n")
 }

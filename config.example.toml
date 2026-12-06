@@ -33,6 +33,11 @@ archive_threads_on_finish = false
 # conserva y se avisa en el hilo archivado.
 remove_worktree_on_archive = true
 
+# Enviar solo las herramientas MCP esenciales a los arneses que no tienen
+# búsqueda de herramientas propia; el resto se cargan con tool_search cuando
+# hacen falta.
+mcp_deferred_tools = true
+
 # Arneses extra que hablan ACP (Agent Client Protocol). Cada [[acp]] aparece
 # como proveedor si su comando existe. Dory arranca `command args...` y habla
 # ACP por stdio; el modelo es el predeterminado del arnés.

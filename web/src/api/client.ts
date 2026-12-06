@@ -4,7 +4,9 @@
 import type { Column, Provider } from "./types.gen";
 import { artifactsApi } from "./artifacts";
 import { authApi } from "./auth";
+import { connectorsApi } from "./connectors";
 import { githubApi } from "./github";
+import { instructionsApi } from "./instructions";
 import { memoriesApi } from "./memories";
 import { meshApi } from "./mesh";
 import { nodeApi } from "./node";
@@ -24,9 +26,10 @@ export type {
   Message, Model, ModelChoice, NodeDefaults, NodeSettings, NodeUpdate, PendingRequest, Plan,
   Project, Provider, ProviderVersion, Pull, Question, Queued, Repository, RepositoryLocation,
   Role, SecretField, SecretPrompt, Skill, SkillConflict, SkillState, Stage, Task, Thread,
-  ThreadDefaults, ThreadKind, ThreadService, ThreadStatus, ThreadView, TitleModel, Todo, ToolCall, ToolKind,
+  ThreadDefaults, ThreadKind, ThreadService, ThreadStatus, ThreadView, TitleModel, Todo, ToolCall, ToolKind, ToolStats,
   TurnModel, UpdateStatus, UsageBreakdownRow, UsageCost, UsageReport, UsageRow, UsageTokens,
   UsageTurn, UsageTurnCall, UsageWindow, Version,
+  Connector, ConnectorPresets, ConnectorView, Preset, Tool,
 } from "./types.gen";
 export { ApiError, apiError, req } from "./http";
 export type { Mesh, NodeInfo, Peer } from "./mesh";
@@ -46,6 +49,7 @@ export const usable = (p: Provider) => p.installed && p.enabled !== false;
 export const api = {
   ...meshApi, ...authApi, ...nodeApi, ...providersApi, ...skillsApi, ...usageApi, ...projectsApi,
   ...tasksApi, ...plansApi, ...artifactsApi, ...memoriesApi, ...threadsApi, ...githubApi,
+  ...connectorsApi, ...instructionsApi,
 };
 
 export const COLUMN_LABELS: Record<Column, string> = {

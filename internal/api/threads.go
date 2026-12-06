@@ -79,6 +79,23 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/threads", s.postThread)
 	// A thread runs where it is created: the mesh forwards it to the chosen node.
 	mux.HandleFunc("POST /api/nodes/{node}/threads", s.postThread)
+	// The mode of a thread is fixed at creation: an update may repeat it but
+	// never change it.
+	mux.HandleFunc("PATCH /api/threads/{id}", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
+		var body struct {
+			Mode *string `json:"mode,omitempty"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		if body.Mode != nil {
+			if _, err := s.Threads.SetMode(r.Context(), t.ID, *body.Mode); err != nil {
+				writeErr(w, r, err)
+				return
+			}
+		}
+		writeJSON(w, http.StatusOK, t)
+	}))
 	mux.HandleFunc("GET /api/threads/{id}/stream", s.owned(s.streamThread))
 	mux.HandleFunc("GET /api/threads/{id}", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
 		// Read before the messages: whatever is recorded in between is replayed.

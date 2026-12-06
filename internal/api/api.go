@@ -10,15 +10,18 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/migueel15/dory/internal/agentinstructions"
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/browser"
+	"github.com/migueel15/dory/internal/connectors"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/devices"
 	"github.com/migueel15/dory/internal/dictation"
 	"github.com/migueel15/dory/internal/files"
 	"github.com/migueel15/dory/internal/github"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/mesh"
 	"github.com/migueel15/dory/internal/nodestate"
 	"github.com/migueel15/dory/internal/runtime"
@@ -75,6 +78,8 @@ type Server struct {
 	InfoChanged func()
 	// Settings holds what this node does when work finishes; nil uses the defaults.
 	Settings *SettingsStore
+	// MCPToolStats measures the full and deferred MCP exposures of this node.
+	MCPToolStats func(mode toolindex.Mode) toolindex.ToolStats
 	// Devices bridges Android devices and emulators; nil disables the routes.
 	Devices *devices.Manager
 	// Browser runs the browsers of the threads of this node; nil disables them.
@@ -89,6 +94,16 @@ type Server struct {
 	Maintenance *app.Maintenance
 	// Skills installs the catalog on this node; nil disables conflict resolution.
 	Skills *skills.Reconciler
+	// Instructions keeps and installs the user's agent instructions on this
+	// node; nil disables its routes.
+	Instructions *agentinstructions.Reconciler
+	// ConnectorCatalog, ConnectorVault, ConnectorAuth and ConnectorGateway are
+	// the connector services of this node; nil disables the routes.
+	ConnectorCatalog     connectors.Catalog
+	ConnectorVault       connectors.Vault
+	ConnectorAuth        connectors.Authorizer
+	ConnectorGateway     connectors.Gateway
+	ConnectorRedirectURI string
 }
 
 // Register mounts every /api route; auth owns /api/auth/* on the same mux.
@@ -118,6 +133,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 	s.mountPulls(mux)
 	s.mountProviders(mux)
 	s.mountSkills(mux)
+	s.mountInstructions(mux)
+	s.mountConnectors(mux)
 	s.mountFolders(mux)
 	s.mountBranches(mux)
 	s.mountNewThreadCommands(mux)

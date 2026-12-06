@@ -23,6 +23,30 @@ En **Ajustes → Tareas e hilos**, «Cerrar los servicios de los hilos al reinic
 
 En **Ajustes → Proyectos**, **Carpeta de proyectos** (`projects.root`) define la carpeta base por nodo donde se clonan proyectos nuevos cuando no se indica una ruta explícita (por ejemplo, desde `create_project` en el MCP). Su valor por defecto es `~/repos` y admite `~` respecto al home del nodo destino.
 
+### Worktrees
+
+En **Ajustes → Worktrees** se configuran los worktrees nuevos de este nodo. Los valores se guardan en el nodo, en su grupo `worktrees`.
+
+| Clave | Por defecto | Qué es |
+|---|---|---|
+| `worktrees.location` | vacío (`data_dir/worktrees`) | Carpeta donde se crean los worktrees nuevos (`<ubicación>/<proyecto>/<hilo>`); admite `~`. Vacío usa la carpeta de datos del nodo |
+| `worktrees.sync_base` | `true` | Hace fetch de origin y parte de `origin/<base>` si la rama local va por detrás; desactivado parte de la base local tal cual |
+| `worktrees.branch_mode` | `conventional` | Cómo se nombran las ramas nuevas: `simple`, `conventional` o `custom` |
+| `worktrees.branch_naming` | vacío | Instrucción libre para el modelo cuando `branch_mode` es `custom` |
+| `worktrees.remove_on_archive` | `true` | Al archivar un hilo se borra su worktree si está limpio y ningún otro hilo lo usa |
+| `worktrees.remove_on_merge` | `true` | Al mergear la pull request de la tarea del hilo se borra su worktree si está limpio y ningún otro hilo activo lo usa |
+| `worktrees.include_ignored` | `true` | Copia en cada worktree nuevo los archivos ignorados por git que coinciden con `.worktreeinclude` |
+
+Con `worktrees.include_ignored` activado, un `.worktreeinclude` en la raíz del repositorio indica qué archivos ignorados se copian al crear cada worktree, con la misma sintaxis que `.gitignore`:
+
+```gitignore
+.env
+.env.local
+certs/
+```
+
+Solo se copian archivos ignorados por git, y los que ya existen en el worktree no se sobrescriben.
+
 ### Arneses ACP propios
 Cada `[[acp]]` de `config.toml` declara un arnés que hable ACP (Agent Client Protocol) por stdio, sin tocar código. Aparece como proveedor si su `command` existe en el equipo.
 
@@ -48,14 +72,43 @@ En **Ajustes → GitHub**, o en la vista de GitHub sin sesión, «Iniciar sesió
 El token se resuelve en este orden: `DORY_GITHUB_TOKEN`, el guardado desde la interfaz y `gh auth token`. Se vuelve a leer cada 30 s, tras un `401` o mientras no haya token, así que iniciar o cerrar sesión (también con `gh auth login`) no exige reiniciar el nodo.
 - `DORY_WHISPER_URL`: servidor de whisper.cpp para el dictado.
 
+### Conectores MCP
+
+La página **Conectores** (`/connectors`) registra los servidores MCP remotos que Dory expone a todos los arneses por su MCP central ([MCP → Conectores](mcp.md#conectores-mcp)). Cada tarjeta muestra el estado (**Conectado**, **Requiere login**, **Error** o **Desactivado**), el número de herramientas, el nodo dueño y un selector de ámbito **Chat**, **Código** o **Ambos**. Desde su menú puedes probar la conexión, desconectar, editar o eliminar.
+
+Al añadir un conector puedes elegir un preset —Notion, Linear, Figma, Sentry, Google Calendar, Gmail, Google Drive— o **Personalizado** con cualquier URL. Los conectores OAuth 2.1 se autorizan una sola vez con **Conectar**: se abre la URL del servidor de autorización y, al volver, Dory guarda los tokens. El callback es loopback, `http://127.0.0.1:<puerto>/api/connectors/oauth/callback`, con el puerto de la API del nodo.
+
+#### Credenciales propias de Google (BYO)
+
+Los conectores de Google no usan una aplicación OAuth de Dory: cada usuario aporta la suya. En Google Cloud Console, crea un proyecto, habilita la API del servicio (Calendar, Gmail o Drive) y configura una pantalla de consentimiento. Crea unas credenciales de tipo **ID de cliente de OAuth** para aplicación web y añade como URI de redirección autorizada la que muestra el asistente, copiada de la tarjeta del conector (`http://127.0.0.1:<puerto>/api/connectors/oauth/callback`). Después pega el **Client ID** y el **Client Secret** en el asistente y pulsa **Conectar**.
+
+Las credenciales se guardan cifradas en el nodo que completa la autorización y no se replican. La API solo devuelve si hay secreto (`has_client_secret`), nunca su valor. Si usas otro puerto o accedes por un origen distinto, el callback debe seguir siendo loopback; el nodo dueño es quien atiende la vuelta y canjea el código.
+
+### Instrucciones del agente
+
+Dory guarda las instrucciones de los agentes en dos documentos replicados por la malla: **Generales** (todos los modos) y **Código** (solo hilos de código). Se editan en **Instrucciones** de la interfaz o con las herramientas MCP `instructions_read`, `instructions_write` e `instructions_edit`. Empiezan vacíos: Dory no incluye instrucciones personales en el binario.
+
+Cada nodo escribe un archivo gestionado por cada proveedor instalado, con una cabecera de Dory, las Generales y las de Código:
+
+| Arnés | Archivo |
+|---|---|
+| Claude Code | `<cuenta>/CLAUDE.md` |
+| Codex | `<cuenta>/AGENTS.md` |
+| OpenCode | `~/.config/opencode/AGENTS.md` |
+| Antigravity | `~/.gemini/GEMINI.md` |
+
+La página muestra el estado de cada archivo. Si encuentra un enlace ajeno, un archivo que Dory nunca escribió o una copia editada a mano, lo marca como conflicto y no lo sobrescribe. **Adoptar** importa el contenido del nodo al documento que se elija y después instala la copia de Dory; **Restaurar** aparta el enlace o el archivo a `<datos>/instruction-backups` y escribe la versión de Dory. Nunca se escribe a través de un enlace. Si los dos documentos están vacíos, no se instala nada y los archivos ajenos quedan intactos.
+
 ## Ficheros del nodo
 
 El entorno de desarrollo iniciado con `scripts/dev.sh` (web) `scripts/dev-desktop.sh` (escritorio, abre Electron con `DORY_DESKTOP_URL` apuntando a Vite) o `scripts/dev-mobile.sh` (nodo para la app de Android) usa `~/.dory/dev`. Con `DORY_WEB_DIR`, el nodo sirve la web desde esa carpeta en lugar de la embebida y recoge cada compilación nueva sin reiniciarse; las páginas abiertas se recargan solas. Electron guarda su perfil en `~/.dory/desktop` (y `~/.dory/desktop-dev` en modo desarrollo). Las instalaciones con una base de datos o un perfil anterior siguen usando esas rutas hasta que su copia esté disponible en la nueva ubicación. Una ruta explícita de datos tiene prioridad.
 
 En `data_dir`:
-- `dory.db`: datos. La tabla local `node_kv` contiene, entre otros, los ajustes, las cuentas de los proveedores y el manifiesto de las skills. Las tablas replicadas solo cambian por el registro de operaciones.
+- `dory.db`: datos. La tabla local `node_kv` contiene, entre otros, los ajustes, las cuentas de los proveedores y los manifiestos de las skills y de las instrucciones. Las tablas replicadas solo cambian por el registro de operaciones.
+- `instruction-backups/<fecha>/<arnés>`: copia del archivo o enlace que se apartó al resolver un conflicto de instrucciones.
 - `attachments/<hilo>`: archivos adjuntos de los mensajes.
 - `node.key`: identidad del nodo (permisos 0600).
+- `connectors.key`: clave de 32 bytes que cifra las credenciales de los conectores MCP de este nodo (permisos 0600). No se replica: si se pierde, hay que volver a autorizar cada conector.
 - `vapid.json`: claves de los avisos push.
 - `worktrees/<hilo>`: un worktree por hilo de implementación.
 

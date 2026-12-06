@@ -8,9 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/devices"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 )
 
 const deviceFlow = " Flow: device_ui to read the screen, act (device_tap, device_type, device_key...), then device_ui or device_screenshot to check the result. Everything the agent does is shown live to the user."
@@ -28,7 +27,8 @@ type tapInput struct {
 	ID    string `json:"id,omitempty" jsonschema:"Resource id of an element of the last device_ui"`
 }
 
-func addDeviceTools(srv *sdk.Server, s *Deps) {
+func addDeviceTools(ts *toolset, s *Deps) {
+	ts.group("devices", toolindex.ScopeCode)
 	m := s.Devices
 	// pick resolves the device to act on: the given serial, or the only one ready.
 	pick := func(ctx context.Context, serial string) (string, error) {
@@ -62,7 +62,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		fmt.Printf("devices: thread=%s action=%s device=%s %s\n", thread, action, serial, detail)
 	}
 	act := func(name, desc string, fn func(ctx context.Context, serial string, in tapInput) (string, error)) {
-		add(srv, name, desc, func(ctx context.Context, in tapInput) (any, error) {
+		add(ts, name, desc, func(ctx context.Context, in tapInput) (any, error) {
 			serial, err := pick(ctx, in.Serial)
 			if err != nil {
 				return nil, err
@@ -76,7 +76,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		})
 	}
 
-	add(srv, "device_list", "List Android devices and emulators (AVD) this node can use."+deviceFlow, func(ctx context.Context, _ struct{}) (any, error) {
+	add(ts, "device_list", "List Android devices and emulators (AVD) this node can use."+deviceFlow, func(ctx context.Context, _ struct{}) (any, error) {
 		if m.Tools.ADB == "" {
 			return nil, devices.ErrNoADB
 		}
@@ -91,7 +91,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		}
 		return map[string]any{"devices": list, "avds": devices.ListAVDs(ctx, m.Tools), "avd_states": m.AVDStates()}, nil
 	})
-	add(srv, "device_open", "Show a device in this thread's panel; with avd, start that emulator first.", func(ctx context.Context, in struct {
+	add(ts, "device_open", "Show a device in this thread's panel; with avd, start that emulator first.", func(ctx context.Context, in struct {
 		deviceRef
 		AVD      string `json:"avd,omitempty" jsonschema:"Name of an emulator to start and open"`
 		Floating bool   `json:"floating,omitempty"`
@@ -136,7 +136,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		note(ctx, "device_open", serial, "")
 		return map[string]any{"device": serial, "opened_in_thread": thread != ""}, nil
 	})
-	add(srv, "device_close", "Close this thread's device tab, or turn off an emulator with stop.", func(ctx context.Context, in struct {
+	add(ts, "device_close", "Close this thread's device tab, or turn off an emulator with stop.", func(ctx context.Context, in struct {
 		deviceRef
 		Stop bool `json:"stop,omitempty" jsonschema:"Also shut the emulator down (physical phones are never powered off by agents)"`
 	}) (any, error) {
@@ -160,28 +160,21 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		return map[string]any{"device": serial, "closed": true}, nil
 	})
 
-	// The screenshot comes back as an image, so it does not go through add.
-	sdk.AddTool(srv, &sdk.Tool{Name: "device_screenshot", Description: "Capture a device screen (up to 900 px). Use it when device_ui fails; secure screens come out black."},
-		func(ctx context.Context, _ *sdk.CallToolRequest, in deviceRef) (*sdk.CallToolResult, any, error) {
-			if !auth.Allowed(ctx, "write") {
-				return toolError(apperr.New(apperr.Forbidden, "the write scope is required")), nil, nil
-			}
-			serial, err := pick(ctx, in.Serial)
-			if err != nil {
-				return toolError(err), nil, nil
-			}
-			png, w, h, err := m.Screenshot(ctx, serial, 900)
-			if err != nil {
-				return toolError(err), nil, nil
-			}
-			note(ctx, "device_screenshot", serial, "")
-			return &sdk.CallToolResult{Content: []sdk.Content{
-				&sdk.ImageContent{Data: png, MIMEType: "image/png"},
-				&sdk.TextContent{Text: fmt.Sprintf("device %s, real screen %dx%d px; coordinates for device_tap use the real size", serial, w, h)},
-			}}, nil, nil
-		})
+	// The screenshot comes back as an image and text, like html_preview.
+	add(ts, "device_screenshot", "Capture a device screen (up to 900 px). Use it when device_ui fails; secure screens come out black.", func(ctx context.Context, in deviceRef) (any, error) {
+		serial, err := pick(ctx, in.Serial)
+		if err != nil {
+			return nil, err
+		}
+		png, w, h, err := m.Screenshot(ctx, serial, 900)
+		if err != nil {
+			return nil, err
+		}
+		note(ctx, "device_screenshot", serial, "")
+		return previewResult{png: png, info: fmt.Sprintf("device %s, real screen %dx%d px; coordinates for device_tap use the real size", serial, w, h)}, nil
+	})
 
-	add(srv, "device_ui", "Read the screen as a list of elements with index, text and x, y. Fails on secure screens: use device_screenshot.", func(ctx context.Context, in deviceRef) (any, error) {
+	add(ts, "device_ui", "Read the screen as a list of elements with index, text and x, y. Fails on secure screens: use device_screenshot.", func(ctx context.Context, in deviceRef) (any, error) {
 		serial, err := pick(ctx, in.Serial)
 		if err != nil {
 			return nil, err
@@ -203,7 +196,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		}
 		return fmt.Sprintf("tapped %d,%d %s", x, y, what), nil
 	})
-	add(srv, "device_swipe", "Swipe between two points.", func(ctx context.Context, in struct {
+	add(ts, "device_swipe", "Swipe between two points.", func(ctx context.Context, in struct {
 		deviceRef
 		X1         int `json:"x1"`
 		Y1         int `json:"y1"`
@@ -221,7 +214,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		note(ctx, "device_swipe", serial, "")
 		return map[string]any{"device": serial, "result": "swiped"}, nil
 	})
-	add(srv, "device_type", "Type into the focused field; tap it first.", func(ctx context.Context, in struct {
+	add(ts, "device_type", "Type into the focused field; tap it first.", func(ctx context.Context, in struct {
 		deviceRef
 		Text string `json:"text"`
 	}) (any, error) {
@@ -235,7 +228,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		note(ctx, "device_type", serial, fmt.Sprintf("%d chars", len([]rune(in.Text))))
 		return map[string]any{"device": serial, "result": "typed"}, nil
 	})
-	add(srv, "device_key", "Press a key: "+strings.Join(sortedKeys(), ", ")+".", func(ctx context.Context, in struct {
+	add(ts, "device_key", "Press a key: "+strings.Join(sortedKeys(), ", ")+".", func(ctx context.Context, in struct {
 		deviceRef
 		Key string `json:"key"`
 	}) (any, error) {
@@ -249,7 +242,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		note(ctx, "device_key", serial, in.Key)
 		return map[string]any{"device": serial, "result": "pressed " + in.Key}, nil
 	})
-	add(srv, "device_launch", "Open an app by name (\"WhatsApp\") or package.", func(ctx context.Context, in struct {
+	add(ts, "device_launch", "Open an app by name (\"WhatsApp\") or package.", func(ctx context.Context, in struct {
 		deviceRef
 		Name    string `json:"name,omitempty" jsonschema:"App name as people call it"`
 		Package string `json:"package,omitempty" jsonschema:"Exact package name, instead of name"`
@@ -269,7 +262,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		note(ctx, "device_launch", serial, app.Package)
 		return map[string]any{"device": serial, "result": "launched " + app.Name, "package": app.Package}, nil
 	})
-	add(srv, "device_open_url", "Open a link or deep link with the app that handles it.", func(ctx context.Context, in struct {
+	add(ts, "device_open_url", "Open a link or deep link with the app that handles it.", func(ctx context.Context, in struct {
 		deviceRef
 		URL string `json:"url"`
 	}) (any, error) {
@@ -283,7 +276,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		note(ctx, "device_open_url", serial, in.URL)
 		return map[string]any{"device": serial, "result": "opened " + in.URL}, nil
 	})
-	add(srv, "device_apps", "List installed apps; filter by name or package.", func(ctx context.Context, in struct {
+	add(ts, "device_apps", "List installed apps; filter by name or package.", func(ctx context.Context, in struct {
 		deviceRef
 		All    bool   `json:"all,omitempty" jsonschema:"List raw packages instead of launcher apps"`
 		System bool   `json:"system,omitempty" jsonschema:"With all, include system packages"`
@@ -309,7 +302,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		}
 		return map[string]any{"device": serial, "apps": apps}, nil
 	})
-	add(srv, "device_scroll", "Scroll the content up, down, left or right.", func(ctx context.Context, in struct {
+	add(ts, "device_scroll", "Scroll the content up, down, left or right.", func(ctx context.Context, in struct {
 		deviceRef
 		Direction string `json:"direction" jsonschema:"up, down, left or right"`
 		Times     int    `json:"times,omitempty" jsonschema:"Repeat, default 1, at most 10"`
@@ -337,7 +330,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		}
 		return fmt.Sprintf("long pressed %d,%d %s", x, y, what), nil
 	})
-	add(srv, "device_tap_text", "Tap the first element whose text matches, in one call. Prefer it for a known label.", func(ctx context.Context, in struct {
+	add(ts, "device_tap_text", "Tap the first element whose text matches, in one call. Prefer it for a known label.", func(ctx context.Context, in struct {
 		deviceRef
 		Text string `json:"text"`
 	}) (any, error) {
@@ -358,7 +351,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		note(ctx, "device_tap_text", serial, in.Text)
 		return map[string]any{"device": serial, "result": fmt.Sprintf("tapped %q at %d,%d", what, x, y)}, nil
 	})
-	add(srv, "device_find", "Check whether a text is on screen and where.", func(ctx context.Context, in struct {
+	add(ts, "device_find", "Check whether a text is on screen and where.", func(ctx context.Context, in struct {
 		deviceRef
 		Text string `json:"text"`
 	}) (any, error) {
@@ -372,7 +365,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		}
 		return map[string]any{"device": serial, "found": len(els) > 0, "elements": els}, nil
 	})
-	add(srv, "device_wait_for", "Wait until a text appears on screen (up to 30 s).", func(ctx context.Context, in struct {
+	add(ts, "device_wait_for", "Wait until a text appears on screen (up to 30 s).", func(ctx context.Context, in struct {
 		deviceRef
 		Text    string `json:"text"`
 		Seconds int    `json:"seconds,omitempty"`
@@ -392,14 +385,14 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		note(ctx, "device_wait_for", serial, in.Text)
 		return map[string]any{"device": serial, "found": ok, "elements": els}, nil
 	})
-	add(srv, "device_state", "Read the device state: app in front, screen, battery, dark mode, network.", func(ctx context.Context, in deviceRef) (any, error) {
+	add(ts, "device_state", "Read the device state: app in front, screen, battery, dark mode, network.", func(ctx context.Context, in deviceRef) (any, error) {
 		serial, err := pick(ctx, in.Serial)
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"device": serial, "state": m.Overview(ctx, serial)}, nil
 	})
-	add(srv, "device_notifications", "List active notifications.", func(ctx context.Context, in deviceRef) (any, error) {
+	add(ts, "device_notifications", "List active notifications.", func(ctx context.Context, in deviceRef) (any, error) {
 		serial, err := pick(ctx, in.Serial)
 		if err != nil {
 			return nil, err
@@ -410,7 +403,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		}
 		return map[string]any{"device": serial, "notifications": list}, nil
 	})
-	add(srv, "device_screen", "Turn the screen on or off, or unlock one without PIN.", func(ctx context.Context, in struct {
+	add(ts, "device_screen", "Turn the screen on or off, or unlock one without PIN.", func(ctx context.Context, in struct {
 		deviceRef
 		State string `json:"state"`
 	}) (any, error) {
@@ -424,7 +417,7 @@ func addDeviceTools(srv *sdk.Server, s *Deps) {
 		note(ctx, "device_screen", serial, in.State)
 		return map[string]any{"device": serial, "result": "screen " + in.State}, nil
 	})
-	add(srv, "device_setting", "Change and read back a device setting: dark_mode, font_scale, orientation, wifi, data, stay_awake, permission, location.", func(ctx context.Context, in struct {
+	add(ts, "device_setting", "Change and read back a device setting: dark_mode, font_scale, orientation, wifi, data, stay_awake, permission, location.", func(ctx context.Context, in struct {
 		deviceRef
 		devices.Action
 	}) (any, error) {

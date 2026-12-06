@@ -9,15 +9,19 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strings"
+	"sync"
 
+	"github.com/migueel15/dory/internal/agentinstructions"
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/browser"
+	"github.com/migueel15/dory/internal/connectors"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/devices"
+	"github.com/migueel15/dory/internal/domain/threadmode"
 	"github.com/migueel15/dory/internal/github"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/mesh"
 	"github.com/migueel15/dory/internal/runtime"
 	"github.com/migueel15/dory/internal/terminal"
@@ -26,10 +30,6 @@ import (
 
 type threadKey struct{}
 
-type sdkServer = sdk.Server
-
-// add registers a tool. Tools whose name starts with a read verb need the
-// read scope; the rest need write. Results are JSON text.
 // receiptDrops are the long or empty fields a write echoes back: the agent
 // just sent that text, so repeating it only spends tokens. Read tools such as
 // get_task, plan_read and recall return it in full.
@@ -72,38 +72,6 @@ func toolError(err error) *sdk.CallToolResult {
 	return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: apperr.Format(err)}}}
 }
 
-func add[I any](server *sdk.Server, name, description string, fn func(context.Context, I) (any, error)) {
-	sdk.AddTool(server, &sdk.Tool{Name: name, Description: description}, func(ctx context.Context, _ *sdk.CallToolRequest, in I) (*sdk.CallToolResult, any, error) {
-		scope := "write"
-		for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "terminal_list", "terminal_read", "html_preview", "render_html"} {
-			if strings.HasPrefix(name, prefix) {
-				scope = "read"
-			}
-		}
-		if !auth.Allowed(ctx, scope) {
-			return toolError(apperr.Newf(apperr.Forbidden, "the %s scope is required", scope)), nil, nil
-		}
-		value, err := fn(ctx, in)
-		if err != nil {
-			return toolError(err), nil, nil
-		}
-		if p, ok := value.(previewResult); ok {
-			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.ImageContent{Data: p.png, MIMEType: "image/png"}, &sdk.TextContent{Text: p.info}}}, nil, nil
-		}
-		if img, ok := value.(pngImage); ok {
-			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.ImageContent{Data: img, MIMEType: "image/png"}}}, nil, nil
-		}
-		raw, err := json.Marshal(value)
-		if err != nil {
-			return nil, nil, err
-		}
-		if scope == "write" && !strings.HasPrefix(name, "browser_") && !strings.HasPrefix(name, "device_") {
-			raw = receipt(raw)
-		}
-		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: string(raw)}}}, nil, nil
-	})
-}
-
 // Node identifies this node to the tools.
 type Node struct {
 	ID   string
@@ -139,20 +107,107 @@ type Deps struct {
 	AgentsUseDevices func() bool
 	// AgentsUseBrowser says whether the node setting lets agents use the browser.
 	AgentsUseBrowser func() bool
+	// ThreadMode resolves the mode of a thread. nil until #438; the query
+	// parameter mode is used only when it is nil.
+	ThreadMode func(ctx context.Context, threadID string) toolindex.Mode
 	// Notify tells the open clients about something that is not a stored change.
 	Notify func(entity, id string, data any)
+	// Connectors exposes the tools of the remote MCP servers; nil disables them.
+	Connectors connectors.Gateway
+	// Instructions are the user's agent instruction documents; nil disables
+	// the instruction tools.
+	Instructions *agentinstructions.Store
+	// ConnectorScopes resolves the scope of a thread. Nil uses the default:
+	// a thread with a project is code, a thread without one is chat and an
+	// external client without a thread gets both.
+	ConnectorScopes connectors.ScopeResolver
+}
+
+// exposure is the server variant a request gets.
+type exposure struct {
+	devices  bool
+	browser  bool
+	deferred bool
+	mode     toolindex.Mode
+}
+
+// exposureFor reads the variant from the node settings and the request query.
+func (s *Deps) exposureFor(r *http.Request) exposure {
+	q := r.URL.Query()
+	exp := exposure{
+		devices:  s.Devices != nil && s.AgentsUseDevices != nil && s.AgentsUseDevices(),
+		browser:  s.AgentsUseBrowser == nil || s.AgentsUseBrowser(),
+		deferred: q.Get("tools") == "deferred",
+	}
+	id := q.Get("thread")
+	if id == "" {
+		id, _ = r.Context().Value(threadKey{}).(string)
+	}
+	if s.ThreadMode != nil {
+		exp.mode = s.ThreadMode(r.Context(), id)
+		if exp.mode == "" {
+			exp.mode = toolindex.ModeCode
+		}
+	} else if id != "" && s.Store != nil {
+		if t, err := s.Store.Thread(r.Context(), id); err == nil && threadmode.Of(t.Mode) == threadmode.Chat {
+			exp.mode = toolindex.ModeChat
+		} else {
+			exp.mode = toolindex.ModeCode
+		}
+	} else if q.Get("mode") == string(toolindex.ModeChat) {
+		exp.mode = toolindex.ModeChat
+	} else {
+		exp.mode = toolindex.ModeCode
+	}
+	return exp
 }
 
 // Handler serves the tools. The caller authenticates the request; a thread
-// passes its id as ?thread= so questions reach the right conversation.
+// passes its id as ?thread= so questions reach the right conversation and the
+// thread's mode decides which tool groups it sees. Clients without a thread,
+// or with one that is gone, get the code profile.
 func Handler(s *Deps) http.Handler {
-	// servers[devices][browser]: each tool group exists only while the node
-	// setting allows agents to use it.
-	servers := [2][2]*sdk.Server{{build(s, false, false), build(s, false, true)}, {build(s, true, false), build(s, true, true)}}
-	h := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
-		devices := s.Devices != nil && s.AgentsUseDevices != nil && s.AgentsUseDevices()
-		browser := s.AgentsUseBrowser == nil || s.AgentsUseBrowser()
-		return servers[b2i(devices)][b2i(browser)]
+	resolver := s.ConnectorScopes
+	if resolver == nil {
+		resolver = defaultScopeResolver(s)
+	}
+	// catalogs[devices][browser]: each tool group exists only while the node
+	// setting allows agents to use it. They are built on first use.
+	var catalogs [2][2]*catalog
+	var catalogsOnce [2][2]sync.Once
+	catalogOf := func(devices, browser bool) *catalog {
+		d, b := b2i(devices), b2i(browser)
+		catalogsOnce[d][b].Do(func() { catalogs[d][b] = buildCatalog(s, d == 1, b == 1) })
+		return catalogs[d][b]
+	}
+	type serverKey struct {
+		devices  bool
+		browser  bool
+		deferred bool
+		mode     toolindex.Mode
+		scope    connectors.Scope
+		catalogs uint64
+	}
+	var cache sync.Map
+	serverOf := func(r *http.Request, exp exposure) *sdk.Server {
+		key := serverKey{devices: exp.devices, browser: exp.browser, deferred: exp.deferred, mode: exp.mode}
+		if s.Connectors != nil {
+			thread, _ := r.Context().Value(threadKey{}).(string)
+			key.scope = resolver(r.Context(), thread)
+			key.catalogs = s.Connectors.CatalogVersion()
+		}
+		if srv, ok := cache.Load(key); ok {
+			return srv.(*sdk.Server)
+		}
+		srv := catalogOf(exp.devices, exp.browser).server(exp.mode, exp.deferred)
+		if s.Connectors != nil {
+			addConnectorTools(srv, s, key.scope)
+		}
+		actual, _ := cache.LoadOrStore(key, srv)
+		return actual.(*sdk.Server)
+	}
+	h := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {
+		return serverOf(r, s.exposureFor(r))
 	}, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if id := r.URL.Query().Get("thread"); id != "" {
@@ -162,6 +217,25 @@ func Handler(s *Deps) http.Handler {
 	})
 }
 
+// defaultScopeResolver derives the scope from the thread's mode.
+func defaultScopeResolver(s *Deps) connectors.ScopeResolver {
+	return func(ctx context.Context, threadID string) connectors.Scope {
+		if threadID == "" {
+			return connectors.ScopeBoth
+		}
+		if s.Store == nil {
+			return connectors.ScopeChat
+		}
+		thread, err := s.Store.Thread(ctx, threadID)
+		if err != nil {
+			return connectors.ScopeChat
+		}
+		if threadmode.Of(thread.Mode) == threadmode.Chat {
+			return connectors.ScopeChat
+		}
+		return connectors.ScopeCode
+	}
+}
 func b2i(b bool) int {
 	if b {
 		return 1
@@ -169,23 +243,15 @@ func b2i(b bool) int {
 	return 0
 }
 
-func build(s *Deps, devices, browser bool) *sdk.Server {
-	srv := sdk.NewServer(&sdk.Implementation{Name: "dory", Version: "2.0.0"}, nil)
-	addTaskTools(srv, s)
-	addPullTools(srv, s)
-	addPlanTools(srv, s)
-	addArtifactTools(srv, s)
-	addMemoryTools(srv, s)
-	addSkillTools(srv, s)
-	addUITools(srv, s)
-	addServiceTools(srv, s)
-	addThreadTools(srv, s)
-	addTerminalTools(srv, s)
-	if browser {
-		addBrowser(srv, s)
-	}
-	if devices {
-		addDeviceTools(srv, s)
+// build is the full, code-mode server used by tests and simple callers.
+func build(s *Deps, devices, browser bool, scopes ...connectors.Scope) *sdk.Server {
+	srv := buildCatalog(s, devices, browser).server(toolindex.ModeCode, false)
+	if s.Connectors != nil {
+		scope := connectors.ScopeBoth
+		if len(scopes) > 0 && scopes[0] != "" {
+			scope = scopes[0]
+		}
+		addConnectorTools(srv, s, scope)
 	}
 	return srv
 }

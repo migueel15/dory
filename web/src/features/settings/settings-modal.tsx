@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import { useRouterState } from "@tanstack/react-router";
-import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, SquaresFour, X, type IconProps } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, Plugs, SquaresFour, TextAa, X, type IconProps } from "@phosphor-icons/react";
 import { MaintenanceSettings } from "./settings-maintenance";
 import { ProvidersSettings } from "./settings-providers";
 import { DictationSettings } from "./settings-dictation";
@@ -23,6 +23,8 @@ import { Select } from "../../components/ui";
 import { commands } from "../../components/shortcuts";
 import { Memories } from "../../pages/crud";
 import { Skills } from "../../pages/skills";
+import { Instructions } from "../../pages/instructions";
+import { Connectors } from "../../pages/connectors";
 
 // A section receives the selected node ("all" or a node id). perNode: false
 // hides the selector (device-local or global sections).
@@ -44,6 +46,8 @@ const GROUPS: { title: string; sections: Section[] }[] = [
     { id: "providers", label: "Proveedores", icon: Cpu, component: ProvidersSettings },
     { id: "threads", label: "Hilos", icon: ChatsCircle, component: ThreadsSettings },
     { id: "skills", label: "Skills", icon: Lightning, component: Skills },
+    { id: "instructions", label: "Instrucciones", icon: TextAa, component: Instructions, perNode: false },
+    { id: "connectors", label: "Conectores", icon: Plugs, component: Connectors },
     { id: "memories", label: "Memorias", icon: Brain, component: Memories, perNode: false },
   ] },
   { title: "Código", sections: [
@@ -73,6 +77,8 @@ const OPTIONS: Record<string, string[]> = {
   providers: ["Cuentas", "Añadir cuenta", "Nombre visible", "Carpeta de configuración", "Iniciar sesión", "Claude Code", "Codex", "OpenCode"],
   threads: ["Modelo por defecto", "Modelo de respaldo", "Workspace por defecto", "Rama actual (checkout)", "Nuevo worktree", "Archivar hilos al mergear su rama"],
   skills: ["Skills del sistema", "Conflictos de skills"],
+  instructions: ["Instrucciones", "Generales", "Código", "Instalación por nodo", "Conflictos de instrucciones"],
+  connectors: ["Conectores MCP", "Añadir conector", "Conectar", "Credenciales", "Ámbito"],
   memories: ["Memorias", "Decisiones", "Lecciones"],
   projects: ["Proyectos", "Repositorios", "Carpeta de proyectos"],
   "source-control": ["Actualizar la rama del hilo automáticamente", "Auto-pull", "Sincronizar rama"],

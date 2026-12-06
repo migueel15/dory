@@ -37,3 +37,7 @@ func (Git) DeleteBranch(ctx context.Context, repo, branch string) error {
 func (Git) Pull(ctx context.Context, dir, branch string) error {
 	return Pull(ctx, dir, branch)
 }
+
+func (Git) CopyIncluded(ctx context.Context, repo, dir string) (CopyResult, error) {
+	return CopyIncluded(ctx, repo, dir)
+}

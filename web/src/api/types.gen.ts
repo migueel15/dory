@@ -120,6 +120,53 @@ export type CardPull = {
 
 export type Column = "inbox" | "ready" | "working" | "needs_you" | "in_review" | "ready_to_merge" | "done" | "cancelled";
 
+export type Connector = {
+  "id": string;
+  "slug": string;
+  "name": string;
+  "icon": string;
+  "url": string;
+  "scope": string;
+  "enabled": boolean;
+  "auth": string;
+  "preset": string;
+  "owner_node": string;
+  "oauth": OAuthConfig;
+  "created_at": string;
+  "updated_at": string;
+  "archived_at"?: string | null;
+};
+
+export type ConnectorPresets = {
+  "presets": Preset[];
+  "redirect_uri": string;
+};
+
+export type ConnectorView = {
+  "id": string;
+  "slug": string;
+  "name": string;
+  "icon": string;
+  "url": string;
+  "scope": string;
+  "enabled": boolean;
+  "auth": string;
+  "preset": string;
+  "owner_node": string;
+  "oauth": OAuthConfig;
+  "created_at": string;
+  "updated_at": string;
+  "archived_at"?: string | null;
+  "status": string;
+  "tool_count": number;
+  "last_error"?: string;
+  "connected": boolean;
+  "local_auth": boolean;
+  "has_client_secret": boolean;
+  "expires_at"?: string | null;
+  "redirect_uri"?: string;
+};
+
 export type CreateThreadResponse = {
   "thread_id": string;
   "thread"?: Thread | null;
@@ -436,6 +483,25 @@ export type InputSettings = {
   "dictation": DictationSettings;
 };
 
+export type InstructionDocData = {
+  "body_md": string;
+  "version": number;
+  "updated_at": string;
+};
+
+export type InstructionState = {
+  "harness": string;
+  "path": string;
+  "status": "ok" | "conflict" | "error" | "absent";
+  "kind"?: "link" | "foreign" | "edited";
+  "node_content"?: string;
+};
+
+export type Instructions = {
+  "general": InstructionDocData;
+  "code": InstructionDocData;
+};
+
 export type Job = {
   "id": string;
   "provider": string;
@@ -521,6 +587,7 @@ export type NodeSettings = {
   "stop_services_on_shutdown": boolean;
   "agents_use_devices": boolean;
   "agents_use_browser": boolean;
+  "mcp_deferred_tools": boolean;
   "browser_search_engine": string;
   "browser_tunnel_disabled": boolean;
   "input"?: InputSettings | null;
@@ -557,6 +624,18 @@ export type Notice = {
   "created_at": string;
   "updated_at": string;
   "archived_at": string | null;
+};
+
+export type OAuthConfig = {
+  "auth_server"?: string;
+  "scopes"?: string[];
+  "client_id"?: string;
+  "authorization_endpoint"?: string;
+  "token_endpoint"?: string;
+  "registration_endpoint"?: string;
+  "revocation_endpoint"?: string;
+  "resource"?: string;
+  "redirect_uri"?: string;
 };
 
 export type Option = {
@@ -603,6 +682,17 @@ export type Plan = {
   "created_at": string;
   "updated_at": string;
   "archived_at": string | null;
+};
+
+export type Preset = {
+  "slug": string;
+  "name": string;
+  "icon"?: string;
+  "description"?: string;
+  "url": string;
+  "scope": string;
+  "auth": string;
+  "oauth"?: OAuthConfig;
 };
 
 export type Progress = {
@@ -817,6 +907,7 @@ export type Thread = {
   "model": string;
   "effort": string;
   "runtime_mode": "full-access" | "approval-required";
+  "mode": string;
   "title": string;
   "kind": ThreadKind;
   "branch": string;
@@ -836,6 +927,7 @@ export type Thread = {
 export type ThreadDefaults = {
   "default_model": ModelChoice;
   "fallback_model": ModelChoice;
+  "chat_model": ModelChoice;
   "default_workspace": "checkout" | "worktree" | "";
 };
 
@@ -863,6 +955,7 @@ export type ThreadView = {
   "model": string;
   "effort": string;
   "runtime_mode": "full-access" | "approval-required";
+  "mode": string;
   "title": string;
   "kind": ThreadKind;
   "branch": string;
@@ -899,6 +992,13 @@ export type Todo = {
   "active"?: string;
 };
 
+export type Tool = {
+  "connector": string;
+  "name": string;
+  "description": string;
+  "input_schema"?: unknown;
+};
+
 export type ToolCall = {
   "kind": ToolKind;
   "name": string;
@@ -921,6 +1021,13 @@ export type ToolCall = {
 };
 
 export type ToolKind = "edit" | "command" | "todo" | "plan" | "read" | "search" | "web" | "agent" | "mcp" | "question" | "other";
+
+export type ToolStats = {
+  "total": number;
+  "core": number;
+  "full_tokens": number;
+  "deferred_tokens": number;
+};
 
 export type Trash = {
   "items": TrashItem[];
@@ -1049,7 +1156,8 @@ export type WorktreeSettings = {
   "branch_naming": string;
   "remove_on_archive": boolean;
   "remove_on_merge": boolean;
+  "include_ignored": boolean;
 };
 
 // Codes the web must have a text for.
-export const specificErrorCodes = ["upstream", "too_many_requests", "payload_too_large", "node_offline", "repository_not_cloned", "unknown_worktree", "branch_switch_failed", "dirty_worktree", "shared_process_group", "no_request", "job_input_closed", "invalid_code", "invalid_account", "invalid_icon", "invalid_range", "plan_not_accepted", "plan_conflict", "no_repository", "no_thread", "in_progress", "confirm_required", "device_error", "no_adb", "update_refused", "model_missing", "no_chromium", "user_control", "provider_unavailable", "thread_created_send_failed", "thread_busy", "revision_conflict"] as const;
+export const specificErrorCodes = ["upstream", "too_many_requests", "payload_too_large", "node_offline", "repository_not_cloned", "unknown_worktree", "branch_switch_failed", "dirty_worktree", "shared_process_group", "no_request", "job_input_closed", "invalid_code", "invalid_account", "invalid_icon", "invalid_range", "plan_not_accepted", "plan_conflict", "no_repository", "no_thread", "in_progress", "confirm_required", "device_error", "no_adb", "update_refused", "model_missing", "no_chromium", "user_control", "connector_not_found", "connector_invalid", "connector_needs_auth", "connector_oauth_failed", "connector_credentials_missing", "provider_unavailable", "thread_created_send_failed", "thread_busy", "revision_conflict"] as const;

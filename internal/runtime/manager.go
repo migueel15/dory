@@ -16,6 +16,7 @@ import (
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/domain/threadmode"
 	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/harness/kit"
 	"github.com/migueel15/dory/internal/harness/procpool"
@@ -64,6 +65,12 @@ type Manager struct {
 	pool     *procpool.Pool
 	// MCPURL is the local endpoint. MCPToken is the node secret used to derive thread credentials.
 	MCPURL, MCPToken string
+	// MCPDeferredTools reads the node setting that exposes only the core MCP
+	// tools to harnesses without native tool search; nil means off.
+	MCPDeferredTools func() bool
+	// generalInstructions returns the user's general instructions for chat
+	// threads; nil means none. Set with SetGeneralInstructions.
+	generalInstructions func(context.Context) string
 
 	// mu guards the subscriptions and the cached harness state.
 	mu     sync.Mutex
@@ -551,6 +558,23 @@ type startedTurn struct {
 	base    string
 }
 
+// turnTools is the harness policy of a thread's mode: chat turns cannot run
+// shell commands or edit files.
+func turnTools(mode string) harness.ToolPolicy {
+	profile := threadmode.ProfileFor(threadmode.Of(mode))
+	return harness.ToolPolicy{NoShell: !profile.Harness.Shell, NoEdit: !profile.Harness.Edit}
+}
+
+// chatDir returns the private folder a chat thread works in, creating it on
+// demand with permissions only its user can read.
+func chatDir(dataDir, id string) (string, error) {
+	dir := filepath.Join(dataDir, "chats", id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
 // start prepares and launches a turn; the actor then records it.
 func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTurn, error) {
 	run, text, files := q.RunID, q.Text, q.Files
@@ -565,6 +589,13 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 	}
 	prompt := withAttachments(text, files)
 	userPrompt := prompt
+	if !threadmode.ProfileFor(threadmode.Of(t.Mode)).Workspace && dir == "" {
+		// A chat thread has no repository: it works in a private, empty folder
+		// of its own instead of inheriting Dory's process directory.
+		if dir, err = chatDir(m.dataDir, t.ID); err != nil {
+			return startedTurn{}, err
+		}
+	}
 	var transferred bool
 	if sessionProvider != t.Provider {
 		session = ""
@@ -582,7 +613,7 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 	}
 	startedAt := now()
 	turn := Turn{ThreadID: t.ID, RunID: run, Dir: dir, Text: prompt, Model: t.Model, Effort: t.Effort, Session: session, Attachments: files,
-		FullAccess: t.RuntimeMode != "approval-required"}
+		FullAccess: t.RuntimeMode != "approval-required", Tools: turnTools(t.Mode)}
 	historyChars := len(turn.Text) - len(userPrompt)
 	if err := m.prepareMCP(ctx, t, &turn); err != nil {
 		return startedTurn{}, err

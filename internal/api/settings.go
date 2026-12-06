@@ -13,6 +13,7 @@ import (
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/harness"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/nodestate"
 	"github.com/migueel15/dory/internal/runtime"
 )
@@ -29,6 +30,10 @@ type Settings struct {
 	// AgentsUseBrowser lets the agents of this node use the thread's
 	// browser through the browser_* tools; on by default.
 	AgentsUseBrowser bool `json:"agents_use_browser"`
+	// MCPDeferredTools sends only the core MCP tools to harnesses without
+	// native tool search, which load the rest with tool_search on demand;
+	// on by default.
+	MCPDeferredTools bool `json:"mcp_deferred_tools"`
 	// BrowserSearchEngine is the id of the engine the address bar of the
 	// thread browser searches with (browser.SearchEngines); empty is Google.
 	BrowserSearchEngine string `json:"browser_search_engine"`
@@ -115,6 +120,9 @@ type WorktreeSettings struct {
 	// RemoveOnMerge deletes the clean worktree of a thread whose task pull
 	// request was merged.
 	RemoveOnMerge bool `json:"remove_on_merge"`
+	// IncludeIgnored copies the ignored files listed by .worktreeinclude from
+	// the main checkout into a new worktree.
+	IncludeIgnored bool `json:"include_ignored"`
 }
 
 // ModelChoice is a provider, model and reasoning effort; empty means unset.
@@ -127,9 +135,11 @@ type ModelChoice struct {
 // ThreadDefaults are what a new thread gets when the request does not say.
 type ThreadDefaults struct {
 	// DefaultModel is used for new threads; FallbackModel replaces it when the
-	// selected provider is unavailable.
+	// selected provider is unavailable. ChatModel overrides DefaultModel for
+	// chat-mode threads when it is set.
 	DefaultModel  ModelChoice `json:"default_model"`
 	FallbackModel ModelChoice `json:"fallback_model"`
+	ChatModel     ModelChoice `json:"chat_model"`
 	// DefaultWorkspace is "checkout" (current branch, the default) or "worktree".
 	DefaultWorkspace string `json:"default_workspace"`
 }
@@ -139,10 +149,11 @@ func (st *SettingsStore) ThreadSettings() app.ThreadSettings {
 	s := st.Get()
 	return app.ThreadSettings{
 		DefaultModel: app.ModelChoice(s.Threads.DefaultModel), FallbackModel: app.ModelChoice(s.Threads.FallbackModel),
+		ChatModel:        app.ModelChoice(s.Threads.ChatModel),
 		DefaultWorkspace: s.Threads.DefaultWorkspace, WorktreeRoot: s.Worktrees.Location,
 		SyncBase: s.Worktrees.SyncBase, BranchMode: s.Worktrees.BranchMode, BranchNaming: s.Worktrees.BranchNaming,
 		AutoPull: s.SourceControl.AutoPull, RemoveWorktreeOnArchive: s.Worktrees.RemoveOnArchive,
-		RemoveWorktreeOnMerge: s.Worktrees.RemoveOnMerge,
+		RemoveWorktreeOnMerge: s.Worktrees.RemoveOnMerge, IncludeIgnored: s.Worktrees.IncludeIgnored,
 	}
 }
 
@@ -227,9 +238,13 @@ func normalizeSettings(v Settings) Settings {
 // Get returns the current settings; without a store it returns the built-in defaults.
 func (st *SettingsStore) Get() Settings {
 	if st == nil {
-		return normalizeSettings(Settings{Worktrees: WorktreeSettings{
-			SyncBase: true, BranchMode: app.BranchModeConventional, RemoveOnArchive: true, RemoveOnMerge: true,
-		}})
+		return normalizeSettings(Settings{
+			MCPDeferredTools: true,
+			Worktrees: WorktreeSettings{
+				SyncBase: true, BranchMode: app.BranchModeConventional, RemoveOnArchive: true, RemoveOnMerge: true,
+				IncludeIgnored: true,
+			},
+		})
 	}
 	return normalizeSettings(st.value.Get())
 }
@@ -246,6 +261,17 @@ type NodeDefaults struct {
 }
 
 func (s *Server) mountSettings(mux *http.ServeMux) {
+	stats := func(w http.ResponseWriter, r *http.Request) {
+		var res toolindex.ToolStats
+		if s.MCPToolStats != nil {
+			res = s.MCPToolStats(toolindex.ModeCode)
+		}
+		writeJSON(w, http.StatusOK, res)
+	}
+	mux.HandleFunc("GET /api/nodes/{node}/settings/mcp-tools", s.onNode(stats))
+	// The local node answers without the node segment too, which is enough
+	// while the interface shows the savings of the node it is connected to.
+	mux.HandleFunc("GET /api/settings/mcp-tools", stats)
 	mux.HandleFunc("GET /api/nodes/{node}/settings", s.onNode(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.Settings.Get())
 	}))

@@ -65,11 +65,22 @@ func (c Claude) Detect(ctx context.Context) harness.Status {
 // before Claude Code gives up on it: a day, since ask_user waits for the user.
 const mcpToolTimeout = 86400000
 
-// Start runs a turn with stream-json on both ends. The process asks Dory over
-// stdio before using a tool, so AskUserQuestion pauses the turn until the
-// user answers it. The process stays open for the next turn of the thread
-// (see live.go), so what the agent left running in the background survives.
-func (c Claude) Start(ctx context.Context, t harness.Turn) (harness.Session, error) {
+// disallowedTools lists the tools a turn may not use, in the order Claude
+// Code's --disallowedTools expects. Shell tools come before edit tools.
+func disallowedTools(p harness.ToolPolicy) string {
+	var names []string
+	if p.NoShell {
+		names = append(names, "Bash", "BashOutput", "KillShell")
+	}
+	if p.NoEdit {
+		names = append(names, "Edit", "Write", "MultiEdit", "NotebookEdit")
+	}
+	return strings.Join(names, ",")
+}
+
+// turnArgs is the command line of one turn, including what its tool policy
+// forbids. Claude Code's --disallowedTools takes the names comma-separated.
+func turnArgs(t harness.Turn) []string {
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--include-partial-messages", "--permission-prompt-tool", "stdio"}
 	if t.Model != "" {
@@ -98,7 +109,26 @@ func (c Claude) Start(ctx context.Context, t harness.Turn) (harness.Session, err
 	if t.Instructions != "" {
 		args = append(args, "--append-system-prompt", t.Instructions)
 	}
-	key := strings.Join([]string{t.Model, t.Effort, fmt.Sprint(t.FullAccess), t.Dir, c.Home, t.MCPURL, t.Instructions}, "\x00")
+	if disallowed := disallowedTools(t.Tools); disallowed != "" {
+		args = append(args, "--disallowedTools", disallowed)
+	}
+	if t.Tools.NoShell && t.Tools.NoEdit {
+		// Chat: leave out the user's ~/.claude/CLAUDE.md and user settings,
+		// keep MCP, and offer only the built-in web tools, pre-approved so
+		// they run without a prompt that no one is there to answer.
+		args = append(args, "--setting-sources", "project,local",
+			"--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch")
+	}
+	return args
+}
+
+// Start runs a turn with stream-json on both ends. The process asks Dory over
+// stdio before using a tool, so AskUserQuestion pauses the turn until the
+// user answers it. The process stays open for the next turn of the thread
+// (see live.go), so what the agent left running in the background survives.
+func (c Claude) Start(ctx context.Context, t harness.Turn) (harness.Session, error) {
+	args := turnArgs(t)
+	key := strings.Join([]string{t.Model, t.Effort, fmt.Sprint(t.FullAccess), fmt.Sprint(t.Tools), t.Dir, c.Home, t.MCPURL, t.Instructions}, "\x00")
 	p := kit.ReuseStdio(c.pool, t.ThreadID, c.ID(), key)
 	if p == nil {
 		cmd := kit.ProviderCommand(context.Background(), t.ThreadID, c.bin(), args...)
@@ -552,7 +582,7 @@ func withAnswers(qs []harness.Question, answers map[string]string) []harness.Que
 
 func (c Claude) Info() harness.Info {
 	return harness.Info{ID: c.ID(), Driver: "claude", Name: "Claude Code", Order: 0,
-		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, SystemPrompt: true, Effort: true, OfflineHistory: true, DeferredTools: true, LoginCode: true}}
+		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, SystemPrompt: true, Effort: true, OfflineHistory: true, DeferredTools: true, LoginCode: true, ToolPolicy: true}}
 }
 
 func (c Claude) WithPool(p *procpool.Pool) harness.Driver {

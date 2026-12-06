@@ -52,6 +52,38 @@ func TestEventsOtherSession(t *testing.T) {
 	}
 }
 
+func TestConfigDeniesTools(t *testing.T) {
+	t.Setenv("OPENCODE_CONFIG_CONTENT", `{"permission":{"webfetch":"allow"},"theme":"x"}`)
+	raw := openCodeConfig(harness.ToolPolicy{NoShell: true, NoEdit: true})
+	var cfg struct {
+		Permission map[string]string `json:"permission"`
+		Theme      string            `json:"theme"`
+	}
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Permission["edit"] != "deny" || cfg.Permission["bash"] != "deny" {
+		t.Fatalf("tools not denied: %s", raw)
+	}
+	if cfg.Permission["webfetch"] != "allow" || cfg.Theme != "x" {
+		t.Fatalf("existing config was not merged: %s", raw)
+	}
+	if cfg.Permission["websearch"] != "allow" {
+		t.Fatalf("chat must allow web search: %s", raw)
+	}
+	if got := openCodeConfig(harness.ToolPolicy{}); got != "" {
+		t.Fatalf("a permissive turn needs no config: %s", got)
+	}
+}
+
+func TestServerKeyIncludesTools(t *testing.T) {
+	base := harness.Turn{Dir: "/w"}
+	restricted := harness.Turn{Dir: "/w", Tools: harness.ToolPolicy{NoEdit: true}}
+	if openCodeServerKey(base) == openCodeServerKey(restricted) {
+		t.Fatal("a different tool policy needs its own server")
+	}
+}
+
 func TestRegisterDory(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
