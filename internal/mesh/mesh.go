@@ -70,6 +70,9 @@ type Mesh struct {
 	OnThreadState func(threadID string)
 	// API serves calls forwarded from peers for threads this node owns.
 	API http.Handler
+	// Connectors serves the connector tools and calls of this node to peers
+	// under /peer/v2/connectors/{id}; nil disables them.
+	Connectors http.Handler
 	// Web serves the interface and the authenticated API to paired phones.
 	Web http.Handler
 	// IssueDevice creates the token of a phone that showed the pairing code.
@@ -208,6 +211,16 @@ func (m *Mesh) Serve(ctx context.Context) error {
 			}
 			flusher.Flush()
 		}
+	}))
+	// connectors serves the tools and calls of the connectors this node owns.
+	// The gateway of the calling node reaches them directly, not through the
+	// proxy, so the paths stay under the peer prefix.
+	mux.HandleFunc(peerPrefix+"/connectors/", m.members(func(w http.ResponseWriter, r *http.Request, _ string) {
+		if m.Connectors == nil {
+			http.NotFound(w, r)
+			return
+		}
+		m.Connectors.ServeHTTP(w, r)
 	}))
 	// proxy runs an API call of a peer's client here, for threads this node owns.
 	mux.HandleFunc(proxyPrefix+"/", m.members(func(w http.ResponseWriter, r *http.Request, node string) {

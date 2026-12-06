@@ -89,6 +89,43 @@ El catálogo de Dory se filtra según el modo del hilo ([ADR-055](adr/adr-055-mo
 | `render_html` | Muestra una página HTML (`html` o `path`, `title`, `height`) en el hilo, encima de la respuesta, para maquetas o páginas interactivas que los bloques Markdown `mermaid` y `vega-lite` ([ADR-053](adr/adr-053-visuales-mermaid-vega-lite.md)) no pueden expresar. Se guarda como adjunto del hilo en `<datos>/attachments/<hilo>/`; el mensaje solo lleva `{attachment_id, title, height}` y la web la carga de `GET /api/threads/{id}/renders/{id}` en un iframe aislado (`sandbox="allow-scripts allow-popups"`, también como CSP) que ajusta la altura al contenido. Hasta 512 000 bytes |
 | `request_secret` | Pide al usuario contraseñas, tokens u otros datos privados con un formulario en el composer; los valores se guardan en archivos `0600` de `<datos>/secrets/files` (borrados a las 24 h) y el agente solo recibe sus rutas |
 
+## Conectores MCP
+
+Dory es la pasarela MCP central de los conectores que autorizas. En lugar de configurar cada servidor MCP remoto en cada arnés y en cada nodo, registras el conector una vez en Dory y sus herramientas aparecen en el mismo servidor MCP `dory` que ya usan todos los arneses (`/mcp?thread=`). No hay que tocar su configuración: Claude Code, Codex, OpenCode, Antigravity y los clientes externos con token heredan la autenticación y los permisos del hilo.
+
+Cada herramienta de un conector se expone con el espacio de nombres `<slug>__<tool>` (doble guion bajo; ninguna herramienta propia lo usa). Por ejemplo, el conector `notion` publica `notion__search` y `notion__create_page`. El esquema de entrada es el del servidor remoto, sin transformarlo, y las llamadas exigen el ámbito `write` de la credencial del hilo. Los resultados de las herramientas se devuelven tal cual: el agente ya trata el contenido externo como no fiable.
+
+### Ámbito
+
+Cada conector declara dónde está disponible:
+
+| Ámbito | Cuándo aparece |
+|---|---|
+| `chat` | Hilos personales, sin proyecto |
+| `code` | Hilos con proyecto y su repositorio |
+| `both` | En todos los hilos |
+
+La resolución es provisional y vive en un `ScopeResolver` desacoplado (ADR-055): un hilo con proyecto resuelve a `code`, uno sin proyecto a `chat` y un cliente externo sin hilo recibe `both`. Un conector `both` aparece en cualquier hilo y un hilo `both` acepta cualquier conector. #438 sustituirá solo el resolver, sin tocar el catálogo, la autenticación ni la pasarela.
+
+### Autenticación
+
+- **OAuth 2.1 estándar** (`oauth`): descubrimiento de los metadatos del servidor de recursos (RFC 9728) y del servidor de autorización (RFC 8414), registro dinámico del cliente (DCR, RFC 7591) y PKCE S256 con `state` de un solo uso. Al pulsar **Conectar**, Dory devuelve la URL de autorización y el servidor de autorización vuelve a `http://127.0.0.1:<puerto>/api/connectors/oauth/callback`, un callback loopback en el nodo. La página de vuelta cierra la ventana y avisa a la web.
+- **BYO Credentials** (`byo_oauth`): para Google y otros servicios self-hosted, el usuario aporta su propio `Client ID` y `Client Secret` de Google Cloud. Dory no depende de una aplicación OAuth central. El servidor de autorización es `accounts.google.com` y la URL MCP remota del preset se puede editar.
+- **Bearer** (`bearer`): un token estático introducido por el usuario.
+- **Sin autenticación** (`none`): servidores MCP públicos.
+
+Los tokens se refrescan automáticamente poco antes de caducar; si el refresco falla con `invalid_grant`, el conector pasa a **Requiere login** y hay que reconectarlo.
+
+### Seguridad y malla
+
+- El catálogo replicado guarda solo la definición pública del conector: nombre, URL, ámbito, tipo de autenticación y la parte pública de OAuth. Nunca viaja un secreto por el registro de operaciones.
+- Los `Client ID`/`Client Secret` BYO, los tokens y el cliente registrado se guardan cifrados con AES-256-GCM en la tabla local `connector_credentials` del nodo que autorizó (`owner_node`). La clave de 32 bytes vive en `<datos>/connectors.key` con permisos `0600` y no se replica. El `connector_id` actúa como dato asociado del cifrado, así que un secreto no se puede reutilizar para otro conector.
+- La API nunca devuelve un secreto: solo si hay uno (`has_client_secret`), si el conector está conectado y cuándo caduca el token.
+- Un nodo que no es el dueño reenvía las llamadas a los nodos emparejados por la malla mTLS, en `/peer/v2/connectors/{id}/tools` y `/peer/v2/connectors/{id}/call`. El nodo dueño custodia las credenciales y habla con el servidor remoto.
+- Un conector solo funciona mientras el nodo dueño está encendido y alcanzable. Si se borra `connectors.key`, hay que volver a autorizar el conector.
+
+La gestión desde la interfaz y las credenciales propias de Google se explican en [Configuración](configuracion.md#conectores-mcp).
+
 ## Dispositivos Android
 
 Con el ajuste **Los agentes pueden usar dispositivos** activado en el nodo ([Dispositivos Android](dispositivos.md)), el MCP añade estas herramientas. Flujo: `device_ui` para leer la pantalla, actuar y comprobar de nuevo.

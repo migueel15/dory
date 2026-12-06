@@ -120,6 +120,53 @@ export type CardPull = {
 
 export type Column = "inbox" | "ready" | "working" | "needs_you" | "in_review" | "ready_to_merge" | "done" | "cancelled";
 
+export type Connector = {
+  "id": string;
+  "slug": string;
+  "name": string;
+  "icon": string;
+  "url": string;
+  "scope": string;
+  "enabled": boolean;
+  "auth": string;
+  "preset": string;
+  "owner_node": string;
+  "oauth": OAuthConfig;
+  "created_at": string;
+  "updated_at": string;
+  "archived_at"?: string | null;
+};
+
+export type ConnectorPresets = {
+  "presets": Preset[];
+  "redirect_uri": string;
+};
+
+export type ConnectorView = {
+  "id": string;
+  "slug": string;
+  "name": string;
+  "icon": string;
+  "url": string;
+  "scope": string;
+  "enabled": boolean;
+  "auth": string;
+  "preset": string;
+  "owner_node": string;
+  "oauth": OAuthConfig;
+  "created_at": string;
+  "updated_at": string;
+  "archived_at"?: string | null;
+  "status": string;
+  "tool_count": number;
+  "last_error"?: string;
+  "connected": boolean;
+  "local_auth": boolean;
+  "has_client_secret": boolean;
+  "expires_at"?: string | null;
+  "redirect_uri"?: string;
+};
+
 export type CreateThreadResponse = {
   "thread_id": string;
   "thread"?: Thread | null;
@@ -559,6 +606,18 @@ export type Notice = {
   "archived_at": string | null;
 };
 
+export type OAuthConfig = {
+  "auth_server"?: string;
+  "scopes"?: string[];
+  "client_id"?: string;
+  "authorization_endpoint"?: string;
+  "token_endpoint"?: string;
+  "registration_endpoint"?: string;
+  "revocation_endpoint"?: string;
+  "resource"?: string;
+  "redirect_uri"?: string;
+};
+
 export type Option = {
   "label": string;
   "description"?: string;
@@ -603,6 +662,17 @@ export type Plan = {
   "created_at": string;
   "updated_at": string;
   "archived_at": string | null;
+};
+
+export type Preset = {
+  "slug": string;
+  "name": string;
+  "icon"?: string;
+  "description"?: string;
+  "url": string;
+  "scope": string;
+  "auth": string;
+  "oauth"?: OAuthConfig;
 };
 
 export type Progress = {
@@ -902,6 +972,13 @@ export type Todo = {
   "active"?: string;
 };
 
+export type Tool = {
+  "connector": string;
+  "name": string;
+  "description": string;
+  "input_schema"?: unknown;
+};
+
 export type ToolCall = {
   "kind": ToolKind;
   "name": string;
@@ -1056,4 +1133,4 @@ export type WorktreeSettings = {
 };
 
 // Codes the web must have a text for.
-export const specificErrorCodes = ["upstream", "too_many_requests", "payload_too_large", "node_offline", "repository_not_cloned", "unknown_worktree", "branch_switch_failed", "dirty_worktree", "shared_process_group", "no_request", "job_input_closed", "invalid_code", "invalid_account", "invalid_icon", "invalid_range", "plan_not_accepted", "plan_conflict", "no_repository", "no_thread", "in_progress", "confirm_required", "device_error", "no_adb", "update_refused", "model_missing", "no_chromium", "user_control", "provider_unavailable", "thread_created_send_failed", "thread_busy", "revision_conflict"] as const;
+export const specificErrorCodes = ["upstream", "too_many_requests", "payload_too_large", "node_offline", "repository_not_cloned", "unknown_worktree", "branch_switch_failed", "dirty_worktree", "shared_process_group", "no_request", "job_input_closed", "invalid_code", "invalid_account", "invalid_icon", "invalid_range", "plan_not_accepted", "plan_conflict", "no_repository", "no_thread", "in_progress", "confirm_required", "device_error", "no_adb", "update_refused", "model_missing", "no_chromium", "user_control", "connector_not_found", "connector_invalid", "connector_needs_auth", "connector_oauth_failed", "connector_credentials_missing", "provider_unavailable", "thread_created_send_failed", "thread_busy", "revision_conflict"] as const;

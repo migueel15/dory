@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -29,6 +30,7 @@ import (
 	"github.com/migueel15/dory/internal/cmdexec"
 	"github.com/migueel15/dory/internal/compress"
 	"github.com/migueel15/dory/internal/config"
+	"github.com/migueel15/dory/internal/connectors"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/devices"
 	"github.com/migueel15/dory/internal/dictation"
@@ -159,6 +161,22 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		return err
 	}
 	net := mesh.New(store.LocalDB(), log_, id, cfg.NodeName, cfg.MeshPort)
+	// Connectors: the public catalog replicates, the credentials stay encrypted
+	// in this node, and the gateway proxies the tools of every enabled one.
+	connectorCatalog := connectors.NewCatalog(store)
+	connectorVault, err := connectors.NewVault(store.LocalDB(), cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	connectorRedirect := connectorRedirectURI(cfg.Listen)
+	connectorAuth := connectors.NewOAuthAuthorizer(connectorCatalog, connectorVault,
+		connectors.WithNodeID(log_.Node()),
+		connectors.WithRedirectURIBuilder(func() string { return connectorRedirect }))
+	gatewayOptions := []connectors.GatewayOption{connectors.WithVault(connectorVault)}
+	if cfg.MeshPort > 0 {
+		gatewayOptions = append(gatewayOptions, connectors.WithPeerForwarder(connectors.MeshForwarder{Client: net.Client()}))
+	}
+	connectorGateway := connectors.NewGateway(connectorCatalog, connectorAuth, log_.Node(), gatewayOptions...)
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -218,6 +236,11 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	srv.Devices = devices.NewManager()
 	srv.Skills = reconciler
+	srv.ConnectorCatalog = connectorCatalog
+	srv.ConnectorVault = connectorVault
+	srv.ConnectorAuth = connectorAuth
+	srv.ConnectorGateway = connectorGateway
+	srv.ConnectorRedirectURI = connectorRedirect
 	srv.Settings = api.NewSettingsStore(state, api.Settings{
 		ArchiveThreadsOnFinish: cfg.Tasks.ArchiveThreadsOnFinish,
 		AgentsUseDevices:       true,
@@ -375,6 +398,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		peers, _ := net.Peers(context.Background())
 		return peers
 	}
+	net.Connectors = srv.ConnectorPeerHandler()
 	mux := http.NewServeMux()
 	net.Mount(mux)
 	notices.Mount(mux)
@@ -389,6 +413,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		AgentsUseDevices: func() bool { return srv.Settings.Get().AgentsUseDevices },
 		AgentsUseBrowser: func() bool { return srv.Settings.Get().AgentsUseBrowser },
 		Notify:           func(entity, id string, data any) { events.Notify(api.Change{Entity: entity, ID: id, Data: data}) },
+		Connectors:       connectorGateway,
 	}))
 	mux.Handle("/", web.Handler())
 	control, err := controlToken(cfg.DataDir)
@@ -501,6 +526,16 @@ func shutdownControl(token string, shutdown func(), next http.Handler) http.Hand
 		w.WriteHeader(http.StatusAccepted)
 		shutdown()
 	})
+}
+
+// connectorRedirectURI is the loopback callback the OAuth servers return to.
+// It follows the port the API listens on, so the flow works on any node.
+func connectorRedirectURI(listen string) string {
+	_, port, err := net.SplitHostPort(loopbackAddr(listen))
+	if err != nil || port == "" {
+		return "http://127.0.0.1:7700/api/connectors/oauth/callback"
+	}
+	return "http://127.0.0.1:" + port + "/api/connectors/oauth/callback"
 }
 
 // loopbackAddr is where local agents reach this node.

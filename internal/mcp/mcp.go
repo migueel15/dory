@@ -17,6 +17,7 @@ import (
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/browser"
+	"github.com/migueel15/dory/internal/connectors"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/devices"
 	"github.com/migueel15/dory/internal/domain/threadmode"
@@ -144,6 +145,64 @@ type Deps struct {
 	AgentsUseBrowser func() bool
 	// Notify tells the open clients about something that is not a stored change.
 	Notify func(entity, id string, data any)
+	// Connectors exposes the tools of the remote MCP servers; nil disables them.
+	Connectors connectors.Gateway
+	// ConnectorScopes resolves the scope of a thread. Nil uses the default:
+	// a thread with a project is code, a thread without one is chat and an
+	// external client without a thread gets both.
+	ConnectorScopes connectors.ScopeResolver
+}
+
+// serverKey identifies a cached MCP server.
+type serverKey struct {
+	groups   string
+	scope    connectors.Scope
+	catalogs uint64
+}
+
+// serverCache builds and reuses one MCP server per tool configuration. The
+// connector tools only change when the catalog or the cache version changes.
+type serverCache struct {
+	deps     *Deps
+	resolver connectors.ScopeResolver
+
+	mu      sync.Mutex
+	servers map[serverKey]*sdk.Server
+}
+
+func (c *serverCache) get(ctx context.Context) *sdk.Server {
+	devices := c.deps.Devices != nil && c.deps.AgentsUseDevices != nil && c.deps.AgentsUseDevices()
+	browser := c.deps.AgentsUseBrowser == nil || c.deps.AgentsUseBrowser()
+	thread, _ := ctx.Value(threadKey{}).(string)
+	mode := threadmode.Code
+	if thread != "" && c.deps.Store != nil {
+		if t, err := c.deps.Store.Thread(ctx, thread); err == nil {
+			mode = threadmode.Of(t.Mode)
+		}
+	}
+	groups := groupsFor(mode, devices, browser)
+	key := serverKey{groups: groupKey(groups)}
+	if c.deps.Connectors != nil {
+		key.scope = c.resolver(ctx, thread)
+		key.catalogs = c.deps.Connectors.CatalogVersion()
+	}
+	c.mu.Lock()
+	if srv, ok := c.servers[key]; ok {
+		c.mu.Unlock()
+		return srv
+	}
+	c.mu.Unlock()
+
+	// Build outside the lock: it may connect to the upstream connectors.
+	srv := build(c.deps, groups, key.scope)
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if existing, ok := c.servers[key]; ok {
+		return existing
+	}
+	c.servers[key] = srv
+	return srv
 }
 
 // toolGroups registers the tools of each group. Every Dory tool belongs to
@@ -197,28 +256,19 @@ func groupKey(groups groupSet) string {
 	return strings.Join(names, ",")
 }
 
-// serverCache keeps one server per group set.
-type serverCache struct {
-	servers sync.Map // group key -> *sdk.Server
-}
-
-func (c *serverCache) get(s *Deps, groups groupSet) *sdk.Server {
-	key := groupKey(groups)
-	if srv, ok := c.servers.Load(key); ok {
-		return srv.(*sdk.Server)
+// build creates a server with the tools of the given groups and connector scope.
+func build(s *Deps, groups groupSet, scopes ...connectors.Scope) *sdk.Server {
+	scope := connectors.ScopeBoth
+	if len(scopes) > 0 && scopes[0] != "" {
+		scope = scopes[0]
 	}
-	srv, _ := c.servers.LoadOrStore(key, build(s, groups))
-	return srv.(*sdk.Server)
-}
-
-// build creates a server with the tools of the given groups.
-func build(s *Deps, groups groupSet) *sdk.Server {
 	srv := sdk.NewServer(&sdk.Implementation{Name: "dory", Version: "2.0.0"}, nil)
 	for group, add := range toolGroups {
 		if groups[group] {
 			add(srv, s)
 		}
 	}
+	addConnectorTools(srv, s, scope)
 	return srv
 }
 
@@ -227,22 +277,13 @@ func build(s *Deps, groups groupSet) *sdk.Server {
 // thread's mode decides which tool groups it sees. Clients without a thread,
 // or with one that is gone, get the code profile.
 func Handler(s *Deps) http.Handler {
-	cache := &serverCache{}
-	devices := func() bool { return s.Devices != nil && s.AgentsUseDevices != nil && s.AgentsUseDevices() }
-	browse := func() bool { return s.AgentsUseBrowser == nil || s.AgentsUseBrowser() }
-	mode := func(r *http.Request) threadmode.Mode {
-		id := r.URL.Query().Get("thread")
-		if id == "" || s.Store == nil {
-			return threadmode.Code
-		}
-		thread, err := s.Store.Thread(r.Context(), id)
-		if err != nil {
-			return threadmode.Code
-		}
-		return threadmode.Of(thread.Mode)
+	resolver := s.ConnectorScopes
+	if resolver == nil {
+		resolver = defaultScopeResolver(s)
 	}
+	cache := &serverCache{deps: s, resolver: resolver, servers: make(map[serverKey]*sdk.Server)}
 	h := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {
-		return cache.get(s, groupsFor(mode(r), devices(), browse()))
+		return cache.get(r.Context())
 	}, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if id := r.URL.Query().Get("thread"); id != "" {
@@ -252,6 +293,25 @@ func Handler(s *Deps) http.Handler {
 	})
 }
 
+// defaultScopeResolver derives the scope from the thread's mode.
+func defaultScopeResolver(s *Deps) connectors.ScopeResolver {
+	return func(ctx context.Context, threadID string) connectors.Scope {
+		if threadID == "" {
+			return connectors.ScopeBoth
+		}
+		if s.Store == nil {
+			return connectors.ScopeChat
+		}
+		thread, err := s.Store.Thread(ctx, threadID)
+		if err != nil {
+			return connectors.ScopeChat
+		}
+		if threadmode.Of(thread.Mode) == threadmode.Chat {
+			return connectors.ScopeChat
+		}
+		return connectors.ScopeCode
+	}
+}
 // threadID returns the given thread or the one of this conversation.
 func threadID(ctx context.Context, id string) (string, error) {
 	if thread := auth.AgentThread(ctx); thread != "" && id != "" && id != thread {
