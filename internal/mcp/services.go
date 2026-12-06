@@ -4,11 +4,12 @@ import (
 	"context"
 
 	"github.com/migueel15/dory/internal/apperr"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 )
 
-func addServiceTools(srv *sdk.Server, s *Deps) {
-	add(srv, "start_service", "Run a long-lived process for this thread (dev server, database, watcher) detached in its folder; the user sees its ports. Use it instead of backgrounding in your shell.", func(ctx context.Context, in struct {
+func addServiceTools(ts *toolset, s *Deps) {
+	ts.group("services", toolindex.ScopeCode)
+	add(ts, "start_service", "Run a long-lived process for this thread (dev server, database, watcher) detached in its folder; the user sees its ports. Use it instead of backgrounding in your shell.", func(ctx context.Context, in struct {
 		Command string `json:"command" jsonschema:"Shell command to run, e.g. npm run dev -- --port 5173"`
 	}) (any, error) {
 		id, _ := ctx.Value(threadKey{}).(string)
@@ -21,14 +22,14 @@ func addServiceTools(srv *sdk.Server, s *Deps) {
 		}
 		return map[string]any{"pid": pid, "log": log}, nil
 	})
-	add(srv, "list_services", "List this thread's processes listening on a port.", func(ctx context.Context, _ struct{}) (any, error) {
+	add(ts, "list_services", "List this thread's processes listening on a port.", func(ctx context.Context, _ struct{}) (any, error) {
 		id, _ := ctx.Value(threadKey{}).(string)
 		if id == "" {
 			return nil, apperr.New(apperr.Invalid, "list_services only works inside a Dory thread")
 		}
 		return s.Runtime.ThreadServices(id), nil
 	})
-	add(srv, "stop_service", "Stop one of this thread's listening processes by pid.", func(ctx context.Context, in struct {
+	add(ts, "stop_service", "Stop one of this thread's listening processes by pid.", func(ctx context.Context, in struct {
 		PID int `json:"pid"`
 	}) (any, error) {
 		id, _ := ctx.Value(threadKey{}).(string)

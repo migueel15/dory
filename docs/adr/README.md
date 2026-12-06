@@ -57,3 +57,4 @@
 | [ADR-054](adr-054-artefactos-ejecutables.md) | Artefactos ejecutables (`app` y `html`) | accepted |
 | [ADR-055](adr-055-modo-de-hilo.md) | Modo de hilo: conversación general separada del desarrollo | accepted |
 | [ADR-055](adr-055-conectores-mcp-pasarela-centralizada.md) | Conectores MCP y pasarela centralizada | accepted |
+| [ADR-055](adr-055-carga-diferida-de-herramientas-mcp.md) | Carga diferida de herramientas MCP | accepted |

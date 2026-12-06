@@ -1,5 +1,5 @@
 import { get, post, put, del } from "./http";
-import type { KeptWorktree, NodeDefaults, NodeSettings, TitleModel, UsageWindow, Version, Provider } from "./types.gen";
+import type { KeptWorktree, NodeDefaults, NodeSettings, TitleModel, ToolStats, UsageWindow, Version, Provider } from "./types.gen";
 import type { NodeInfo, Peer } from "./mesh";
 
 export type NodeStatus = { node: NodeInfo; providers: Provider[]; usage: Record<string, UsageWindow[]>; peers?: Peer[] };
@@ -14,6 +14,7 @@ export const nodeApi = {
   nodeDefaults: (node: string) => get<NodeDefaults>(`/nodes/${node}/defaults`),
   nodeSettings: (node = "local") => get<NodeSettings>(`/nodes/${node}/settings`),
   setNodeSettings: (settings: NodeSettings, node = "local") => put<NodeSettings>(`/nodes/${node}/settings`, settings),
+  mcpToolStats: (node = "local") => get<ToolStats>(`/nodes/${node}/settings/mcp-tools`),
   keptWorktrees: (node = "local") => get<KeptWorktree[]>(`/nodes/${node}/kept-worktrees`),
   titleModel: () => get<TitleModel>("/title-model"),
   setTitleModel: (body: TitleModel) => put<TitleModel>("/title-model", body),

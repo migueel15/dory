@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -22,10 +23,13 @@ func TestToolErrorCarriesCodeMessageAndParams(t *testing.T) {
 
 func TestAddReportsDomainErrorsAsToolResults(t *testing.T) {
 	ctx := t.Context()
-	server := sdk.NewServer(&sdk.Implementation{Name: "test"}, nil)
-	add(server, "get_thing", "fails", func(_ context.Context, _ struct{}) (any, error) {
+	ts := &toolset{}
+	ts.group("test", toolindex.ScopeAll)
+	add(ts, "get_thing", "fails", func(_ context.Context, _ struct{}) (any, error) {
 		return nil, apperr.New(apperr.NotFound, "no such thing")
 	})
+	server := sdk.NewServer(&sdk.Implementation{Name: "test"}, nil)
+	ts.defs[0].register(server)
 	serverT, clientT := sdk.NewInMemoryTransports()
 	if _, err := server.Connect(ctx, serverT, nil); err != nil {
 		t.Fatal(err)

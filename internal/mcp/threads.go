@@ -10,6 +10,7 @@ import (
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/mesh"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"github.com/migueel15/dory/internal/runtime"
@@ -56,9 +57,10 @@ type threadConfigureInput struct {
 	ContinueWith string  `json:"continue_with,omitempty" jsonschema:"Message that starts the next turn with the new selection"`
 }
 
-func addThreadTools(srv *sdkServer, s *Deps) {
+func addThreadTools(ts *toolset, s *Deps) {
+	ts.group("threads", toolindex.ScopeAll)
 	m := s.Runtime
-	add(srv, "list_models", "List providers, models and efforts of this node. Use it to turn \"haiku\", \"opus\" or \"codex\" into provider and model. A model is accepted by slug, display name (\"Sonnet 5.5\") or resolved id (\"claude-sonnet-5-5\").", func(ctx context.Context, in struct {
+	add(ts, "list_models", "List providers, models and efforts of this node. Use it to turn \"haiku\", \"opus\" or \"codex\" into provider and model. A model is accepted by slug, display name (\"Sonnet 5.5\") or resolved id (\"claude-sonnet-5-5\").", func(ctx context.Context, in struct {
 		Provider string `json:"provider,omitempty"`
 	}) (any, error) {
 		out := []map[string]any{}
@@ -70,7 +72,7 @@ func addThreadTools(srv *sdkServer, s *Deps) {
 		}
 		return out, nil
 	})
-	add(srv, "list_threads", "Find threads by project, task, parent, status or title words. Use it when the user names another thread.", func(ctx context.Context, in threadListInput) (any, error) {
+	add(ts, "list_threads", "Find threads by project, task, parent, status or title words. Use it when the user names another thread.", func(ctx context.Context, in threadListInput) (any, error) {
 		fields := map[string]any{}
 		for k, v := range map[string]string{"project_id": in.ProjectID, "task_id": in.TaskID, "parent_id": in.ParentID, "status": in.Status} {
 			if v != "" {
@@ -102,7 +104,7 @@ func addThreadTools(srv *sdkServer, s *Deps) {
 		}
 		return out, nil
 	})
-	add(srv, "get_thread", "Read a thread (this one by default): model, status, queue, children and last messages.", func(ctx context.Context, in struct {
+	add(ts, "get_thread", "Read a thread (this one by default): model, status, queue, children and last messages.", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id,omitempty"`
 		Messages int    `json:"messages,omitempty" jsonschema:"Last visible messages to return; default 5"`
 	}) (any, error) {
@@ -147,7 +149,7 @@ func addThreadTools(srv *sdkServer, s *Deps) {
 		out["messages"] = visible[max(0, len(visible)-n):]
 		return out, nil
 	})
-	add(srv, "thread_configure", "Read or change a thread's provider, model or effort (this one by default), e.g. \"cámbiate a haiku\". Your own change applies after this turn; continue_with starts the next one.", func(ctx context.Context, in threadConfigureInput) (any, error) {
+	add(ts, "thread_configure", "Read or change a thread's provider, model or effort (this one by default), e.g. \"cámbiate a haiku\". Your own change applies after this turn; continue_with starts the next one.", func(ctx context.Context, in threadConfigureInput) (any, error) {
 		id, err := target(ctx, in.ThreadID)
 		if err != nil {
 			return nil, err
@@ -184,7 +186,7 @@ func addThreadTools(srv *sdkServer, s *Deps) {
 		}
 		return out, nil
 	})
-	add(srv, "thread_send", "Send a message to another thread, as the user would; it queues while that thread works.", func(ctx context.Context, in struct {
+	add(ts, "thread_send", "Send a message to another thread, as the user would; it queues while that thread works.", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id"`
 		Text     string `json:"text"`
 	}) (any, error) {
@@ -208,7 +210,7 @@ func addThreadTools(srv *sdkServer, s *Deps) {
 		}
 		return map[string]any{"thread_id": in.ThreadID, "sent": true, "queued": len(m.Queue(in.ThreadID)) > 0}, nil
 	})
-	add(srv, "thread_create", "Create a new chat in the user's thread list (\"créame un hilo nuevo\"), here or in another project or environment. Not for subagents: use subagent_spawn.", func(ctx context.Context, in newThreadInput) (any, error) {
+	add(ts, "thread_create", "Create a new chat in the user's thread list (\"créame un hilo nuevo\"), here or in another project or environment. Not for subagents: use subagent_spawn.", func(ctx context.Context, in newThreadInput) (any, error) {
 		var base data.Thread
 		var origin *string
 		if id := caller(ctx); id != "" {
@@ -227,7 +229,7 @@ func addThreadTools(srv *sdkServer, s *Deps) {
 		return map[string]any{"thread_id": t.ID, "title": t.Title, "provider": t.Provider, "model": t.Model,
 			"project_id": t.ProjectID, "environment": t.NodeID, "started": strings.TrimSpace(in.Prompt) != ""}, nil
 	})
-	add(srv, "list_environments", "List environments (this node and its peers) and whether they are connected.", func(ctx context.Context, _ struct{}) (any, error) {
+	add(ts, "list_environments", "List environments (this node and its peers) and whether they are connected.", func(ctx context.Context, _ struct{}) (any, error) {
 		out := []map[string]any{{"id": s.Node.ID, "name": s.Node.Name, "connected": true, "this_node": true}}
 		if peers := s.Peers; peers != nil {
 			list, err := peers.Peers(ctx)
@@ -242,7 +244,7 @@ func addThreadTools(srv *sdkServer, s *Deps) {
 		}
 		return out, nil
 	})
-	add(srv, "subagent_spawn", "Launch a subagent (\"lanza un subagente…\", \"delega…\"): a hidden child thread whose result comes back here. Same folder, project, environment and model by default. Not for a new chat: use thread_create.", func(ctx context.Context, in newThreadInput) (any, error) {
+	add(ts, "subagent_spawn", "Launch a subagent (\"lanza un subagente…\", \"delega…\"): a hidden child thread whose result comes back here. Same folder, project, environment and model by default. Not for a new chat: use thread_create.", func(ctx context.Context, in newThreadInput) (any, error) {
 		id := caller(ctx)
 		if id == "" {
 			return nil, apperr.New(apperr.Invalid, "subagent_spawn only works inside a Dory thread")
@@ -265,7 +267,7 @@ func addThreadTools(srv *sdkServer, s *Deps) {
 		return map[string]any{"task_id": task.ID, "thread_id": child.ID, "title": child.Title, "provider": child.Provider, "model": child.Model, "effort": child.Effort,
 			"environment": child.NodeID, "status": task.Status, "next": "Its result will arrive here as a message when it finishes. Do not poll it; continue with other work or end your turn."}, nil
 	})
-	add(srv, "subagent_status", "Read a delegated task by task_id (status and result), or list this thread's tasks. Not to wait: the end wakes you.", func(ctx context.Context, in struct {
+	add(ts, "subagent_status", "Read a delegated task by task_id (status and result), or list this thread's tasks. Not to wait: the end wakes you.", func(ctx context.Context, in struct {
 		TaskID string `json:"task_id,omitempty"`
 	}) (any, error) {
 		id := caller(ctx)
@@ -285,7 +287,7 @@ func addThreadTools(srv *sdkServer, s *Deps) {
 		}
 		return out, nil
 	})
-	add(srv, "subagent_cancel", "Cancel a running delegated task and stop its child.", func(ctx context.Context, in struct {
+	add(ts, "subagent_cancel", "Cancel a running delegated task and stop its child.", func(ctx context.Context, in struct {
 		TaskID string `json:"task_id"`
 	}) (any, error) {
 		d, err := m.CancelDelegation(ctx, in.TaskID)
@@ -301,7 +303,7 @@ func addThreadTools(srv *sdkServer, s *Deps) {
 		}
 		return map[string]any{"task_id": d.ID, "status": d.Status}, err
 	})
-	add(srv, "thread_stop", "Stop a thread's running turn and drop its queue.", func(ctx context.Context, in struct {
+	add(ts, "thread_stop", "Stop a thread's running turn and drop its queue.", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id"`
 	}) (any, error) {
 		if in.ThreadID == "" {

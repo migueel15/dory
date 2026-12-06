@@ -10,6 +10,7 @@ import (
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/skills"
 )
 
@@ -48,8 +49,9 @@ func summarizeSkill(s data.Skill) skillSummary {
 	}
 }
 
-func addSkillTools(srv *sdkServer, s *Deps) {
-	add(srv, "list_skills", "List the skills in Dory's catalog with their metadata, targets, enabled state and file paths.",
+func addSkillTools(ts *toolset, s *Deps) {
+	ts.group("skills", toolindex.ScopeAll)
+	add(ts, "list_skills", "List the skills in Dory's catalog with their metadata, targets, enabled state and file paths.",
 		func(ctx context.Context, _ struct{}) (any, error) {
 			all, err := s.Store.Skills().ListAll(ctx, data.Filter{})
 			if err != nil {
@@ -62,7 +64,7 @@ func addSkillTools(srv *sdkServer, s *Deps) {
 			return out, nil
 		})
 
-	add(srv, "get_skill", "Read a skill by id or name, including SKILL.md and its file list. Pass file to read one supporting file (binary files report their size).",
+	add(ts, "get_skill", "Read a skill by id or name, including SKILL.md and its file list. Pass file to read one supporting file (binary files report their size).",
 		func(ctx context.Context, in struct {
 			ID   string `json:"id,omitempty" jsonschema:"Skill id"`
 			Name string `json:"name,omitempty" jsonschema:"Skill name (kebab-case)"`
@@ -130,7 +132,7 @@ func addSkillTools(srv *sdkServer, s *Deps) {
 			}, nil
 		})
 
-	add(srv, "save_skill", "Create or update a skill (SKILL.md, optional supporting files and target nodes/harnesses).",
+	add(ts, "save_skill", "Create or update a skill (SKILL.md, optional supporting files and target nodes/harnesses).",
 		func(ctx context.Context, in struct {
 			ID          string            `json:"id,omitempty" jsonschema:"Skill id when updating an existing skill"`
 			Name        string            `json:"name" jsonschema:"Skill name in kebab-case"`
@@ -155,7 +157,7 @@ func addSkillTools(srv *sdkServer, s *Deps) {
 			return summarizeSkill(out), nil
 		})
 
-	add(srv, "skill_write_file", "Add or update a supporting file in a skill. Provide content (UTF-8 text), base64 (encoded bytes) or source_path (file on disk).",
+	add(ts, "skill_write_file", "Add or update a supporting file in a skill. Provide content (UTF-8 text), base64 (encoded bytes) or source_path (file on disk).",
 		func(ctx context.Context, in struct {
 			Skill      string `json:"skill" jsonschema:"Skill id or name"`
 			Path       string `json:"path" jsonschema:"Relative file path inside the skill folder (e.g. scripts/check.sh)"`
@@ -195,7 +197,7 @@ func addSkillTools(srv *sdkServer, s *Deps) {
 			return summarizeSkill(out), nil
 		})
 
-	add(srv, "skill_delete_file", "Delete a supporting file from a skill.",
+	add(ts, "skill_delete_file", "Delete a supporting file from a skill.",
 		func(ctx context.Context, in struct {
 			Skill string `json:"skill" jsonschema:"Skill id or name"`
 			Path  string `json:"path" jsonschema:"Relative file path to remove"`
@@ -211,7 +213,7 @@ func addSkillTools(srv *sdkServer, s *Deps) {
 			return summarizeSkill(out), nil
 		})
 
-	add(srv, "import_skill", "Import a local skill folder (SKILL.md and all supporting files) into Dory's catalog.",
+	add(ts, "import_skill", "Import a local skill folder (SKILL.md and all supporting files) into Dory's catalog.",
 		func(ctx context.Context, in struct {
 			Path      string   `json:"path" jsonschema:"Path to the local skill directory"`
 			Name      string   `json:"name,omitempty" jsonschema:"Optional override for the skill name (kebab-case)"`
@@ -230,7 +232,7 @@ func addSkillTools(srv *sdkServer, s *Deps) {
 			return summarizeSkill(out), nil
 		})
 
-	add(srv, "set_skill_enabled", "Enable or disable a skill across all nodes.",
+	add(ts, "set_skill_enabled", "Enable or disable a skill across all nodes.",
 		func(ctx context.Context, in struct {
 			Skill   string `json:"skill" jsonschema:"Skill id or name"`
 			Enabled bool   `json:"enabled" jsonschema:"true to enable, false to disable"`
@@ -246,7 +248,7 @@ func addSkillTools(srv *sdkServer, s *Deps) {
 			return summarizeSkill(out), nil
 		})
 
-	add(srv, "delete_skill", "Archive a user skill, uninstalling it from all nodes.",
+	add(ts, "delete_skill", "Archive a user skill, uninstalling it from all nodes.",
 		func(ctx context.Context, in struct {
 			Skill string `json:"skill" jsonschema:"Skill id or name"`
 		}) (any, error) {

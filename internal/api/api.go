@@ -23,6 +23,7 @@ import (
 	"github.com/migueel15/dory/internal/mesh"
 	"github.com/migueel15/dory/internal/nodestate"
 	"github.com/migueel15/dory/internal/runtime"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/skills"
 	"github.com/migueel15/dory/internal/terminal"
 	"github.com/migueel15/dory/internal/update"
@@ -76,6 +77,8 @@ type Server struct {
 	InfoChanged func()
 	// Settings holds what this node does when work finishes; nil uses the defaults.
 	Settings *SettingsStore
+	// MCPToolStats measures the full and deferred MCP exposures of this node.
+	MCPToolStats func(mode toolindex.Mode) toolindex.ToolStats
 	// Devices bridges Android devices and emulators; nil disables the routes.
 	Devices *devices.Manager
 	// Browser runs the browsers of the threads of this node; nil disables them.

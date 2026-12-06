@@ -8,6 +8,10 @@ import { qk } from "./keys";
 
 export const useTitleModel = (o?: Opts<Of<typeof api.titleModel>>) =>
   useQuery({ queryKey: qk.titleModel(), queryFn: api.titleModel, ...o });
+// useMCPToolStats measures the MCP catalog of a node: how many tools it exposes,
+// how many stay loaded with deferred exposure and what each costs in tokens.
+export const useMCPToolStats = (node: string, o?: Opts<Of<typeof api.mcpToolStats>>) =>
+  useQuery({ queryKey: qk.mcpToolStats(node), queryFn: () => api.mcpToolStats(node), ...o });
 export const useJob = (node: string, job: string | undefined, o?: Opts<Of<typeof api.job>>) =>
   useQuery({ queryKey: qk.job(job), queryFn: () => api.job(node, job!), ...o });
 export const useMeshUpdates = (o?: Opts<Of<typeof api.meshUpdates>>) =>
