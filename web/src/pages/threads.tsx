@@ -212,9 +212,9 @@ export function ThreadsHome() {
   const navigate = useNavigate();
   // The main frame pads the right edge too: drop it here so the chat sits centred between the list and the window edge.
   return (
-    <div className="flex h-full flex-col sm:-mr-4 sm:grid sm:place-items-center sm:p-4">
-      <div className="flex w-full min-h-0 flex-1 flex-col sm:block sm:max-w-3xl sm:flex-none">
-        <NewThread onCreated={(id) => navigate({ to: "/threads/$threadId", params: { threadId: id } })} />
+    <div className="relative flex h-full flex-col sm:-mr-4 sm:p-4">
+      <div className="relative mx-auto flex w-full min-h-0 flex-1 flex-col sm:max-w-3xl">
+        <NewThread centered onCreated={(id) => navigate({ to: "/threads/$threadId", params: { threadId: id } })} />
       </div>
     </div>
   );

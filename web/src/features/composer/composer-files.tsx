@@ -10,6 +10,7 @@ export type ComposerFilesOptions = {
   initialFiles?: File[];
   previewUrl?: (attachment: Attachment) => string;
   onPdfDrop?: (file: File) => void;
+  round?: boolean;
 };
 
 const revokePreview = (preview: string) => {
@@ -79,9 +80,12 @@ export function useComposerFiles(upload?: (file: File) => Promise<Attachment>, o
       ))}
     </div>
   );
+  const attachClass = options?.round
+    ? "grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:bg-raised dark:text-text-secondary dark:hover:bg-white/10 dark:hover:text-white"
+    : iconButton;
   const attachButton = <>
     <input ref={picker} type="file" multiple hidden onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = ""; }} />
-    <button type="button" onClick={() => picker.current?.click()} title="Adjuntar imágenes o ficheros" aria-label="Adjuntar" className={iconButton}>
+    <button type="button" onClick={() => picker.current?.click()} title="Adjuntar imágenes o ficheros" aria-label="Adjuntar" className={attachClass}>
       <Paperclip weight="regular" className="size-4" />
     </button>
   </>;

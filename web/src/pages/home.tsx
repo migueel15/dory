@@ -53,7 +53,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   const mobile = useMobile();
   // Files wait in the box until the thread exists: then they are uploaded to
   // it and go out with the first message.
-  const attach = useComposerFiles(undefined, { initialFiles: initialDraft?.files });
+  const attach = useComposerFiles(undefined, { initialFiles: initialDraft?.files, round: chat });
   const files = attach.files;
   const rawFiles = useMemo(() => files.flatMap((f) => (f.file ? [f.file] : [])), [files]);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -160,7 +160,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       flushDraft();
     };
   }, []);
-  useLayoutEffect(() => { const el = box.current; if (el && !showingDictation) autosizeTextarea(el, 240); }, [dictation.value, showingDictation]);
+  useLayoutEffect(() => { const el = box.current; if (el && !showingDictation) autosizeTextarea(el, 240); }, [dictation.value, showingDictation, chat]);
   const start = useMutation({
     mutationFn: async (draft: string) => {
       form.remember();
@@ -227,7 +227,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   const projectName = (projects.data ?? []).find((p) => p.id === project)?.name;
   const projectOptions = [{ value: "", label: "Sin proyecto" }, ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} /> }))];
   const modelPicker = (
-    <ModelPicker compact={mobile} models={models} providers={form.providers} modelId={form.value.model} selected={form.value.provider ? JSON.stringify([form.value.provider, form.value.model]) : ""} effort={form.value.effort}
+    <ModelPicker compact={mobile} iconOnly={chat && !mobile} align={chat ? "right" : "left"} models={models} providers={form.providers} modelId={form.value.model} selected={form.value.provider ? JSON.stringify([form.value.provider, form.value.model]) : ""} effort={form.value.effort}
       effortsOf={(value) => {
         const option = models.find((m) => m.value === value);
         const efforts = option?.model.efforts;
@@ -246,21 +246,25 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     </button>
   );
   const modeToggle = artifact ? null : (
-    <div role="tablist" aria-label="Modo del hilo" className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5 text-sm shadow-sm dark:border-border dark:bg-surface">
+    <div role="tablist" aria-label="Modo del hilo" className="relative inline-grid grid-cols-2 items-center rounded-full border border-slate-200 bg-white p-1 text-sm shadow-sm dark:border-border dark:bg-surface">
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-slate-100 shadow-xs transition-transform duration-200 ease-out dark:bg-raised ${threadModeChoice === "chat" ? "translate-x-full" : "translate-x-0"}`}
+      />
       {([
         { value: "code" as const, label: "Código", icon: <Code className="size-4" /> },
         { value: "chat" as const, label: "Chat", icon: <ChatCircle className="size-4" /> },
       ]).map((option) => (
         <button key={option.value} type="button" role="tab" aria-selected={threadModeChoice === option.value} onClick={() => chooseMode(option.value)}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 font-medium transition-colors ${threadModeChoice === option.value ? "bg-slate-100 text-slate-900 dark:bg-raised dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"}`}>
+          className={`relative z-10 inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-4 font-medium transition-colors duration-200 ${threadModeChoice === option.value ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"}`}>
           {option.icon}{option.label}
         </button>
       ))}
     </div>
   );
   const sendButton = (
-    <button type="submit" className={mobile ? mobileSendButton : iconButton} title="Enviar" aria-label="Enviar" disabled={(!dictation.value.trim() && !files.length) || !form.ready || start.isPending}>
-      {start.isPending ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <ArrowUp className="size-4" weight={mobile ? "bold" : "regular"} />}
+    <button type="submit" className={mobile || chat ? mobileSendButton : iconButton} title="Enviar" aria-label="Enviar" disabled={(!dictation.value.trim() && !files.length) || !form.ready || start.isPending}>
+      {start.isPending ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <ArrowUp className="size-4" weight={mobile || chat ? "bold" : "regular"} />}
     </button>
   );
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -303,11 +307,11 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       placeholder="Elegir proyecto" options={projectOptions} />;
     return (
       <div className="flex min-h-0 flex-1 flex-col">
+        {modeToggle && <div className="flex justify-center pt-3">{modeToggle}</div>}
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
           <h1 className="text-3xl font-light tracking-tight">
             {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en {projectSelect("text")}?</> : "¿Qué hacemos hoy?"}
           </h1>
-          {modeToggle && <div className="pt-1">{modeToggle}</div>}
           <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
             {!chat && !projectName && projectSelect("pill")}
             <Chip below variant="pill" title="Entorno" icon={<Desktop className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />
@@ -316,6 +320,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
         </div>
         <div className="px-3 pb-3">
         <MobileComposer active={dictation.active || !!text}
+          left={chat ? attach.attachButton : undefined}
           form={{ "data-dictation-panel": true, "data-unsaved-draft": !!text.trim() || files.length > 0 || dictation.active, onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
           extras={() => <>{attach.attachButton}{planToggle}{workspaceChips}</>}
           top={<>{!dictation.active && suggest.menu}{attach.tray}</>}
@@ -332,7 +337,14 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     );
   }
   return (
-    <div className={centered ? "relative" : "space-y-2"}>
+    <>
+      {modeToggle && (
+        <div className={centered ? "absolute inset-x-0 top-4 flex justify-center" : "mb-4 flex justify-center"}>
+          {modeToggle}
+        </div>
+      )}
+      <div className={centered ? "sm:absolute sm:inset-x-0 sm:top-[calc(50%-1.75rem)]" : "space-y-2"}>
+      <div className={centered ? "relative" : "space-y-2"}>
       {!artifact && <div className={`mb-6 space-y-2 text-center ${centered ? "absolute inset-x-0 bottom-full" : ""}`}>
         <h1 className="text-3xl font-light tracking-tight">
           {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en <span className="font-semibold">{projectName}</span>?</> : "¿Qué hacemos hoy?"}
@@ -342,34 +354,59 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
             o empieza sin proyecto
           </button>
         )}
-        {modeToggle && <div className="flex justify-center pt-2">{modeToggle}</div>}
       </div>}
-      <form data-dictation-panel data-unsaved-draft={!!text.trim() || files.length > 0 || dictation.active} className={composerFrame} onSubmit={(e) => { e.preventDefault(); submit(); }}
+      <form data-dictation-panel data-unsaved-draft={!!text.trim() || files.length > 0 || dictation.active}
+        className={`${composerFrame} transition-[border-radius] duration-200 ease-out ${chat ? "!rounded-[28px]" : ""}`}
+        onSubmit={(e) => { e.preventDefault(); submit(); }}
         {...attach.formProps}>
         {!dictation.active && suggest.menu}
         {attach.tray}
-        {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className="min-h-16" />}
-        <textarea ref={box} data-dictation-disabled={start.isPending || undefined} rows={2} autoFocus value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
-          placeholder={dictation.active ? "" : plan ? "Describe la tarea que quieres definir…" : chat ? "Escribe un mensaje…" : "¿En qué trabajamos?"}
-          onKeyDown={onKeyDown}
-          className={showingDictation ? "sr-only" : `${composerArea} min-h-16`} />
-        <div className="flex items-end gap-0.5 px-2 pb-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
-            {attach.attachButton}
-            {modelPicker}
-            {!artifact && planToggle}
+        <div className="flex flex-col p-2">
+          <div
+            style={{
+              marginBottom: chat ? -36 : 8,
+              marginLeft: chat ? 44 : 0,
+              marginRight: chat ? 124 : 0,
+            }}
+            className="relative min-w-0 transition-[margin] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+          >
+            {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={chat ? "!px-1.5 !py-1.5" : "!px-2 !py-1.5 min-h-14"} />}
+            <textarea ref={box} data-dictation-disabled={start.isPending || undefined} rows={1} autoFocus value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
+              placeholder={dictation.active ? "" : plan ? "Describe la tarea que quieres definir…" : chat ? "Escribe un mensaje…" : "¿En qué trabajamos?"}
+              onKeyDown={onKeyDown}
+              className={showingDictation ? "sr-only" : `${composerArea} ${chat ? "min-h-9 !px-1.5 !py-1.5" : "min-h-14 !px-2 !py-1.5"}`} />
           </div>
-          <DictationMic dictation={dictation} disabled={start.isPending} />
-          {sendButton}
+          <div className="pointer-events-none flex h-9 items-center justify-between gap-1">
+            <div className="pointer-events-auto flex min-w-0 items-center gap-0.5">
+              {attach.attachButton}
+              <div className={`flex items-center gap-0.5 transition-opacity duration-200 ease-out ${chat ? "pointer-events-none opacity-0" : "opacity-100"}`}>
+                {!chat && modelPicker}
+                {!artifact && planToggle}
+              </div>
+            </div>
+            <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-1">
+              <div className={`transition-opacity duration-200 ease-out ${chat ? "opacity-100" : "pointer-events-none opacity-0"}`}>
+                {chat && modelPicker}
+              </div>
+              <DictationMic round={chat} dictation={dictation} disabled={start.isPending} />
+              {sendButton}
+            </div>
+          </div>
         </div>
       </form>
       <div className={centered ? "absolute inset-x-0 top-full space-y-2 pt-2" : "space-y-2"}>
-      <div className="flex flex-wrap items-center gap-1 px-2 text-xs text-slate-500 dark:text-muted">
-        {workspaceChips}
+      <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${chat ? "pointer-events-none grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"}`}>
+        <div className={chat ? "overflow-hidden" : ""}>
+          <div className="flex flex-wrap items-center gap-1 px-2 text-xs text-slate-500 dark:text-muted">
+            {workspaceChips}
+          </div>
+        </div>
       </div>
       {error}
       </div>
-    </div>
+      </div>
+      </div>
+    </>
   );
 }
 
@@ -377,7 +414,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
 export function Home() {
   const navigate = useNavigate();
   return (
-    <div className="keyboard-follow mx-auto flex h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] max-w-3xl flex-col justify-center sm:h-[calc(100dvh-3rem-2px)]">
+    <div className="keyboard-follow relative mx-auto flex h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] max-w-3xl flex-col justify-center sm:h-[calc(100dvh-3rem-2px)]">
       <NewThread centered onCreated={(id) => navigate({ to: "/threads/$threadId", params: { threadId: id } })} />
     </div>
   );

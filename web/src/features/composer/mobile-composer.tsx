@@ -12,9 +12,10 @@ const plusButton = "pointer-events-auto [-webkit-tap-highlight-color:transparent
 // writing or dictating, the field smoothly expands out from between the
 // buttons onto its own full-width line above them; the same node stays
 // mounted, so focus and keyboard never drop.
-export function MobileComposer({ form, extras, top, field, actions, below, active }: {
+export function MobileComposer({ form, extras, left, top, field, actions, below, active }: {
   form: FormHTMLAttributes<HTMLFormElement> & Record<`data-${string}`, unknown>;
-  extras: (close: () => void) => ReactNode;
+  extras?: (close: () => void) => ReactNode;
+  left?: ReactNode;
   top?: ReactNode;
   field: ReactNode;
   actions: ReactNode;
@@ -24,7 +25,7 @@ export function MobileComposer({ form, extras, top, field, actions, below, activ
 }) {
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
-  const plusRef = useRef<HTMLButtonElement>(null);
+  const leftRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const [insets, setInsets] = useState({ left: 38, right: 112, bar: 36 });
@@ -34,19 +35,19 @@ export function MobileComposer({ form, extras, top, field, actions, below, activ
   const expanded = focused || !!active;
 
   useLayoutEffect(() => {
-    const plus = plusRef.current;
+    const leftEl = leftRef.current;
     const actionsEl = actionsRef.current;
     const bar = barRef.current;
-    if (!plus || !actionsEl || !bar) return;
+    if (!leftEl || !actionsEl || !bar) return;
     const measure = () => {
-      const left = Math.ceil(plus.getBoundingClientRect().width) + 2;
+      const leftW = Math.ceil(leftEl.getBoundingClientRect().width) + 2;
       const right = Math.ceil(actionsEl.getBoundingClientRect().width) + 2;
       const barH = Math.ceil(bar.getBoundingClientRect().height) || 36;
-      setInsets((prev) => (prev.left === left && prev.right === right && prev.bar === barH ? prev : { left, right, bar: barH }));
+      setInsets((prev) => (prev.left === leftW && prev.right === right && prev.bar === barH ? prev : { left: leftW, right, bar: barH }));
     };
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(plus);
+    ro.observe(leftEl);
     ro.observe(actionsEl);
     ro.observe(bar);
     return () => ro.disconnect();
@@ -54,7 +55,7 @@ export function MobileComposer({ form, extras, top, field, actions, below, activ
 
   return (
     <div ref={box} className="relative">
-      {open && (
+      {open && !left && extras && (
         <div className="absolute inset-x-0 bottom-full z-20 mb-2 flex origin-bottom animate-[extras-in_160ms_ease-out] flex-wrap items-center gap-1 rounded-2xl border border-slate-200 bg-white p-2 text-xs text-slate-500 shadow-sm dark:border-border dark:bg-surface dark:text-muted">
           {extras(() => setOpen(false))}
         </div>
@@ -78,9 +79,13 @@ export function MobileComposer({ form, extras, top, field, actions, below, activ
             <div className="relative min-w-0 w-full">{field}</div>
           </div>
           <div ref={barRef} className="pointer-events-none flex items-end justify-between gap-0.5">
-            <button ref={plusRef} type="button" aria-label="Más opciones" aria-expanded={open} onClick={() => setOpen(!open)} className={plusButton}>
-              <Plus weight="regular" className={`size-5 transition-transform duration-200 ${open ? "rotate-45" : ""}`} />
-            </button>
+            <div ref={leftRef} className="pointer-events-auto flex shrink-0 items-end">
+              {left ?? (
+                <button type="button" aria-label="Más opciones" aria-expanded={open} onClick={() => setOpen(!open)} className={plusButton}>
+                  <Plus weight="regular" className={`size-5 transition-transform duration-200 ${open ? "rotate-45" : ""}`} />
+                </button>
+              )}
+            </div>
             <div ref={actionsRef} className="pointer-events-auto ml-auto flex items-end gap-0.5">{actions}</div>
           </div>
         </div>

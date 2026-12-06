@@ -71,6 +71,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const showingDictation = !!dictation.preview;
   const dictating = useDictationInProgress();
   const features = modeFeatures(threadMode(t));
+  const chatMode = !features.workspace;
   const threadArtifacts = useThreadArtifacts(t.id).data;
   const activePdf = useActivePdfContext(t.id);
   const activeBoard = useActiveBoard(t.id);
@@ -78,6 +79,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const attach = useComposerFiles((file) => api.upload(t.id, file), {
     initial: getThreadDraft(t.id)?.files,
     previewUrl: (a) => api.attachmentUrl(t.id, a.id),
+    round: chatMode,
     onPdfDrop: (file) => {
       void uploadPdfArtifact({ file, threadId: t.id, projectId: t.project_id ?? null })
         .then(() => qc.invalidateQueries({ queryKey: qk.artifacts() }))
@@ -375,7 +377,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     <div className="relative mx-auto w-full max-w-[55.2rem] px-3 pb-4 pt-2 sm:px-6">
       <PdfUploadBanner threadId={t.id} />
       {mobile ? (
-        <MobileComposer form={formProps} active={dictation.active || !!text} top={<>
+        <MobileComposer form={formProps} active={dictation.active || !!text} left={chatMode ? attach.attachButton : undefined} top={<>
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
           onSend={(values) => answerSecret.mutate({ values })} onDecline={() => answerSecret.mutate({ decline: true })} />
           : asking && <QuestionPanel flow={flow} busy={reply.isPending} error={reply.error} />}
@@ -450,6 +452,77 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
               <ClipboardText className="size-4" />{planQueued ? "Planificación en cola" : "Planificar"}
             </button>}
           </>} />
+      ) : chatMode ? (
+      <form {...formProps} className={`${composerFrame} !rounded-[28px]`}>
+        {header}
+        {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
+          onSend={(values) => answerSecret.mutate({ values })} onDecline={() => answerSecret.mutate({ decline: true })} />
+          : asking && <QuestionPanel flow={flow} busy={reply.isPending} error={reply.error} />}
+        {!dictation.active && suggest.menu}
+        {codeTip.card}
+        {quoteTray}
+        {attach.tray}
+        <div className="flex items-end gap-1.5 px-2.5 py-2">
+          {attach.attachButton}
+          <div className="relative min-w-0 flex-1">
+            {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className="!px-1.5 !py-1.5" />}
+            {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1.5 py-1.5 text-[0.9375rem] leading-6">
+              {paintTokens(text, tokens)}{"\u200b"}
+            </div>}
+            <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} onClick={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
+              onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }}
+              placeholder={dictation.active ? "" : asking ? (flow.q?.options?.length ? "Escribe otra respuesta…" : "Escribe tu respuesta…") : t.status === "waiting" ? "Escribe tu respuesta…" : "Escribe un mensaje…"}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (dictation.active) {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    if (!e.repeat) submit(e.ctrlKey || e.metaKey);
+                  }
+                  return;
+                }
+                if (suggest.onKeyDown(e) || deleteToken(e)) return;
+                if (e.key === "Enter" && !e.shiftKey && window.matchMedia("(min-width: 640px)").matches) {
+                  e.preventDefault();
+                  if (!e.repeat) submit(e.ctrlKey || e.metaKey);
+                }
+              }}
+              className={showingDictation ? "sr-only" : `${composerArea} !px-1.5 !py-1.5 ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`} />
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {!!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
+            {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
+            <ModelPicker iconOnly align="right" models={modelOptions} providers={pickerProviders} selected={JSON.stringify([t.provider, selectedModel])} effort={t.effort}
+              modelId={t.reported_settings?.model ?? selectedModel} reportedEffort={t.reported_settings?.effort}
+              effortsOf={(value) => {
+                const option = modelOptions.find((model) => model.value === value);
+                const efforts = option?.model.efforts;
+                return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
+              }}
+              onSelectClose={() => area.current?.focus()}
+              onChange={(value, effort) => {
+                const option = modelOptions.find((model) => model.value === value);
+                if (!option) return;
+                const choice = { provider: option.provider, model: option.modelId, effort };
+                if (settings.isPending || choice.provider !== t.provider || choice.model !== t.model || effort !== t.effort) settings.mutate(choice);
+                else rememberModel(choice);
+              }} />
+            <DictationMic round dictation={dictation} disabled={send.isPending} />
+            {busy && !asking && !outgoing && !files.length && !dictation.active ? (
+              <button type="button" onClick={() => stop.mutate()} disabled={stop.isPending} title="Parar el turno en curso" aria-label="Parar"
+                className={mobileSendButton}>
+                <Stop weight="fill" className="size-3.5" />
+              </button>
+            ) : (
+              <button type="submit" disabled={asking ? reply.isPending || uploading || (dictating && !dictation.active) || dictation.phase === "finishing" : !canSend} title={asking ? "Responder (Enter)" : busy ? "Encolar (Enter) · Mandar ya (Ctrl+Enter)" : "Enviar (Enter)"} aria-label={asking ? "Responder" : "Enviar"}
+                className={mobileSendButton}>
+                {send.isPending || reply.isPending ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : busy && !asking ? <ListBullets weight="regular" className="block size-4" /> : <ArrowUp weight="bold" className="block size-4" />}
+              </button>
+            )}
+          </div>
+        </div>
+        {errors}
+      </form>
       ) : (
       <form {...formProps} className={composerFrame}>
         {header}
