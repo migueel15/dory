@@ -40,11 +40,10 @@ type artifactWriteInput struct {
 }
 
 type artifactEditInput struct {
-	ID       string `json:"id"`
-	Old      string `json:"old" jsonschema:"Exact text to replace; it must appear once"`
-	New      string `json:"new"`
-	Revision *int64 `json:"revision,omitempty" jsonschema:"Revision returned by artifact_read; the edit fails if it changed since"`
-	Title    string `json:"title,omitempty" jsonschema:"Optional new title; set a descriptive title if the artifact still has a default untitled name ('Sin título' or 'Documento sin título'), omit otherwise unless explicitly asked"`
+	ID       string             `json:"id"`
+	Edits    []app.ArtifactEdit `json:"edits" jsonschema:"Non-empty list of {old, new} replacements applied atomically against the current body; each old must appear once and not overlap others"`
+	Revision *int64             `json:"revision,omitempty" jsonschema:"Revision returned by artifact_read; the edit fails if it changed since"`
+	Title    string             `json:"title,omitempty" jsonschema:"Optional new title; set a descriptive title if the artifact still has a default untitled name ('Sin título' or 'Documento sin título'), omit otherwise unless explicitly asked"`
 }
 
 type artifactRenameInput struct {
@@ -176,7 +175,10 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		}
 		return s.Artifacts.Rename(ctx, in.ID, in.Title)
 	})
-	add(srv, "artifact_edit", "Replace one exact piece of an artifact (and optionally rename it via title); the user sees it change in place. old must appear once. If the artifact still has a default title ('Sin título' or 'Documento sin título'), set a descriptive title; otherwise omit title unless asked.", func(ctx context.Context, in artifactEditInput) (any, error) {
+	add(srv, "artifact_edit", "Replace one or more exact pieces of an artifact atomically in a single save (and optionally rename it via title); the user sees all changes apply at once. Each old must appear once in the current body and edits must not overlap. For full rewrites use artifact_write. If the artifact still has a default title ('Sin título' or 'Documento sin título'), set a descriptive title; otherwise omit title unless asked.", func(ctx context.Context, in artifactEditInput) (any, error) {
+		if len(in.Edits) == 0 {
+			return nil, data.ErrInvalid.Msgf("edits is empty")
+		}
 		if in.Title != "" && strings.TrimSpace(in.Title) == "" {
 			return nil, data.ErrInvalid.Msgf("title is required")
 		}
@@ -184,7 +186,7 @@ func addArtifactTools(srv *sdkServer, s *Deps) {
 		if in.Revision != nil {
 			base = *in.Revision
 		}
-		a, err := s.Artifacts.Edit(ctx, in.ID, in.Old, in.New, base, "agent")
+		a, err := s.Artifacts.EditBatch(ctx, in.ID, in.Edits, base, "agent")
 		if err != nil || in.Title == "" {
 			return a, err
 		}

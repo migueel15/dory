@@ -3,6 +3,8 @@ package mcp
 import (
 	"context"
 
+	"github.com/migueel15/dory/internal/app"
+	"github.com/migueel15/dory/internal/data"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -17,10 +19,9 @@ type planWriteInput struct {
 }
 
 type planEditInput struct {
-	TaskID   string `json:"task_id"`
-	OldText  string `json:"old_text" jsonschema:"Exact text of the plan to replace; it must appear once"`
-	NewText  string `json:"new_text"`
-	Revision *int64 `json:"revision,omitempty" jsonschema:"Revision returned by plan_read; the edit fails if the plan changed since"`
+	TaskID   string         `json:"task_id"`
+	Edits    []app.TextEdit `json:"edits" jsonschema:"Non-empty list of {old, new} replacements applied atomically against the current plan; each old must appear once and not overlap others"`
+	Revision *int64         `json:"revision,omitempty" jsonschema:"Revision returned by plan_read; the edit fails if the plan changed since"`
 }
 
 func addPlanTools(srv *sdk.Server, s *Deps) {
@@ -30,7 +31,10 @@ func addPlanTools(srv *sdk.Server, s *Deps) {
 	add(srv, "plan_write", "Write a task's whole plan. For an existing plan use plan_edit, or pass the revision from plan_read. Only the user accepts it.", func(ctx context.Context, in planWriteInput) (any, error) {
 		return s.Plans.WriteByAgent(ctx, in.TaskID, in.BodyMD, in.Revision)
 	})
-	add(srv, "plan_edit", "Replace one exact piece of a task's plan; the user sees it change in place. old_text must appear once.", func(ctx context.Context, in planEditInput) (any, error) {
-		return s.Plans.EditByAgent(ctx, in.TaskID, in.OldText, in.NewText, in.Revision)
+	add(srv, "plan_edit", "Replace one or more exact pieces of a task's plan atomically in a single save; the user sees all changes apply at once. Each old must appear once in the current plan and edits must not overlap. For full rewrites use plan_write.", func(ctx context.Context, in planEditInput) (any, error) {
+		if len(in.Edits) == 0 {
+			return nil, data.ErrInvalid.Msgf("edits is empty")
+		}
+		return s.Plans.EditBatchByAgent(ctx, in.TaskID, in.Edits, in.Revision)
 	})
 }

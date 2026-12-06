@@ -84,3 +84,112 @@ func TestOutlineAndSection(t *testing.T) {
 		t.Fatalf("missing section: %v", err)
 	}
 }
+
+func TestArtifactEditBatch(t *testing.T) {
+	ctx := context.Background()
+	plans, _ := newPlanServer(t)
+	s := &Artifacts{Store: plans.Store}
+
+	// Empty batch is rejected.
+	if _, err := s.EditBatch(ctx, "any", nil, -1, "agent"); !errors.Is(err, data.ErrInvalid) {
+		t.Fatalf("empty edits: got %v, want ErrInvalid", err)
+	}
+
+	// Batch on a document artifact: multiple replacements in one save (+1 revision).
+	doc, err := s.Create(ctx, NewArtifact{Title: "Doc", Body: "alpha beta gamma", Author: "user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Replacing "alpha" -> "beta" and "beta" -> "BETA" must both match against the original body.
+	doc, err = s.EditBatch(ctx, doc.ID, []ArtifactEdit{
+		{Old: "gamma", New: "GAMMA"},
+		{Old: "alpha", New: "beta"},
+		{Old: "beta", New: "BETA"},
+	}, doc.Revision, "agent")
+	if err != nil {
+		t.Fatalf("batch edit failed: %v", err)
+	}
+	if doc.Body != "beta BETA GAMMA" || doc.Revision != 2 {
+		t.Fatalf("unexpected doc after batch: body=%q rev=%d", doc.Body, doc.Revision)
+	}
+
+	// Batch on an app artifact: single revision bump.
+	appArt, err := s.Create(ctx, NewArtifact{
+		Kind:   "app",
+		Title:  "Counter",
+		Body:   "export default function App() { const n = 1; return <div>{n}</div>; }",
+		Author: "user",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	appArt, err = s.EditBatch(ctx, appArt.ID, []ArtifactEdit{
+		{Old: "const n = 1;", New: "const n = 42;"},
+		{Old: "<div>{n}</div>", New: "<main>{n}</main>"},
+	}, appArt.Revision, "agent")
+	if err != nil {
+		t.Fatalf("app batch edit failed: %v", err)
+	}
+	if appArt.Revision != 2 || !strings.Contains(appArt.Body, "const n = 42;") || !strings.Contains(appArt.Body, "<main>{n}</main>") {
+		t.Fatalf("unexpected app after batch: %+v", appArt)
+	}
+
+	// Atomic failure: missing old in second edit leaves body and revision untouched.
+	if _, err := s.EditBatch(ctx, doc.ID, []ArtifactEdit{
+		{Old: "BETA", New: "B"},
+		{Old: "missing", New: "X"},
+	}, doc.Revision, "agent"); !errors.Is(err, data.ErrInvalid) || !strings.Contains(err.Error(), "edits[1]") {
+		t.Fatalf("missing edit: got %v, want ErrInvalid mentioning edits[1]", err)
+	}
+	got, _ := s.Get(ctx, doc.ID)
+	if got.Body != "beta BETA GAMMA" || got.Revision != 2 {
+		t.Fatalf("doc mutated after failed batch: %+v", got)
+	}
+
+	// Ambiguous match reports index and does not mutate.
+	dup, err := s.Create(ctx, NewArtifact{Title: "Dup", Body: "foo bar foo", Author: "user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.EditBatch(ctx, dup.ID, []ArtifactEdit{
+		{Old: "bar", New: "baz"},
+		{Old: "foo", New: "qux"},
+	}, -1, "agent"); !errors.Is(err, data.ErrInvalid) || !strings.Contains(err.Error(), "edits[1]") {
+		t.Fatalf("ambiguous edit: got %v, want ErrInvalid mentioning edits[1]", err)
+	}
+	gotDup, _ := s.Get(ctx, dup.ID)
+	if gotDup.Body != "foo bar foo" || gotDup.Revision != 1 {
+		t.Fatalf("dup mutated after ambiguous batch: %+v", gotDup)
+	}
+
+	// Empty old reports index.
+	if _, err := s.EditBatch(ctx, doc.ID, []ArtifactEdit{{Old: "", New: "x"}}, -1, "agent"); !errors.Is(err, data.ErrInvalid) || !strings.Contains(err.Error(), "edits[0]") {
+		t.Fatalf("empty old: got %v, want ErrInvalid mentioning edits[0]", err)
+	}
+
+	// Overlapping edits report both indices and do not mutate.
+	if _, err := s.EditBatch(ctx, doc.ID, []ArtifactEdit{
+		{Old: "beta BETA", New: "X"},
+		{Old: "BETA GAMMA", New: "Y"},
+	}, doc.Revision, "agent"); !errors.Is(err, data.ErrInvalid) || !strings.Contains(err.Error(), "edits[0]") || !strings.Contains(err.Error(), "edits[1]") {
+		t.Fatalf("overlapping edits: got %v, want ErrInvalid mentioning edits[0] and edits[1]", err)
+	}
+	got, _ = s.Get(ctx, doc.ID)
+	if got.Body != "beta BETA GAMMA" || got.Revision != 2 {
+		t.Fatalf("doc mutated after overlapping batch: %+v", got)
+	}
+
+	// Revision conflict returns ErrArtifactConflict.
+	if _, err := s.EditBatch(ctx, doc.ID, []ArtifactEdit{{Old: "GAMMA", New: "G"}}, 1, "agent"); !errors.Is(err, ErrArtifactConflict) {
+		t.Fatalf("stale revision: got %v, want ErrArtifactConflict", err)
+	}
+
+	// PDF artifact remains read-only.
+	pdf, err := s.Create(ctx, NewArtifact{Kind: "pdf", Title: "Doc.pdf", Body: "page 1", Author: "user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.EditBatch(ctx, pdf.ID, []ArtifactEdit{{Old: "page 1", New: "page 2"}}, -1, "agent"); !errors.Is(err, data.ErrInvalid) {
+		t.Fatalf("pdf edit: got %v, want ErrInvalid", err)
+	}
+}

@@ -105,7 +105,11 @@ func TestArtifactRenameAndTitleOnWriteEdit(t *testing.T) {
 	}
 
 	// artifact_edit with optional title updates both body and title.
-	text, isErr = call("artifact_edit", map[string]any{"id": a.ID, "old": "v2", "new": "v3", "title": "Guía de despliegue v3"})
+	text, isErr = call("artifact_edit", map[string]any{
+		"id":    a.ID,
+		"edits": []map[string]any{{"old": "v2", "new": "v3"}},
+		"title": "Guía de despliegue v3",
+	})
 	if isErr {
 		t.Fatalf("artifact_edit with title failed: %s", text)
 	}
@@ -118,12 +122,65 @@ func TestArtifactRenameAndTitleOnWriteEdit(t *testing.T) {
 	}
 
 	// artifact_edit failure does not rename the artifact.
-	text, isErr = call("artifact_edit", map[string]any{"id": a.ID, "old": "inexistente", "new": "x", "title": "No debe renombrar"})
+	text, isErr = call("artifact_edit", map[string]any{
+		"id":    a.ID,
+		"edits": []map[string]any{{"old": "inexistente", "new": "x"}},
+		"title": "No debe renombrar",
+	})
 	if !isErr {
 		t.Fatalf("expected error for missing old text, got %s", text)
 	}
 	got, _ = artifacts.Get(ctx, a.ID)
 	if got.Title != "Guía de despliegue v3" {
 		t.Fatalf("title changed despite failed edit: %+v", got)
+	}
+
+	// artifact_edit rejects empty edits array.
+	text, isErr = call("artifact_edit", map[string]any{
+		"id":    a.ID,
+		"edits": []map[string]any{},
+	})
+	if !isErr || !strings.HasPrefix(text, "invalid_argument:") {
+		t.Fatalf("expected invalid_argument for empty edits, got isErr=%v text=%q", isErr, text)
+	}
+
+	// artifact_edit applies multiple edits atomically on an app artifact (+1 revision).
+	appArt, err := artifacts.Create(ctx, app.NewArtifact{
+		Kind:   "app",
+		Title:  "Sin título",
+		Body:   "export default function App() { const a = 1; const b = 2; return <div>{a + b}</div>; }",
+		Author: "user",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, isErr = call("artifact_edit", map[string]any{
+		"id": appArt.ID,
+		"edits": []map[string]any{
+			{"old": "const a = 1;", "new": "const a = 10;"},
+			{"old": "const b = 2;", "new": "const b = 20;"},
+		},
+		"revision": appArt.Revision,
+		"title":    "Suma interactiva",
+	})
+	if isErr {
+		t.Fatalf("batch artifact_edit on app failed: %s", text)
+	}
+	gotApp, err := artifacts.Get(ctx, appArt.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotApp.Revision != 2 || gotApp.Title != "Suma interactiva" || !strings.Contains(gotApp.Body, "const a = 10;") || !strings.Contains(gotApp.Body, "const b = 20;") {
+		t.Fatalf("unexpected app artifact after batch edit: %+v", gotApp)
+	}
+
+	// artifact_edit with stale revision returns revision_conflict.
+	text, isErr = call("artifact_edit", map[string]any{
+		"id":       appArt.ID,
+		"edits":    []map[string]any{{"old": "const a = 10;", "new": "const a = 99;"}},
+		"revision": 1,
+	})
+	if !isErr || !strings.HasPrefix(text, "revision_conflict:") {
+		t.Fatalf("expected revision_conflict, got isErr=%v text=%q", isErr, text)
 	}
 }

@@ -157,6 +157,16 @@ func (s *Plans) adopt(ctx context.Context, taskID string) error {
 // Edit replaces one exact piece of the plan document. The piece must
 // appear once, so an edit never lands in the wrong place.
 func (s *Plans) Edit(ctx context.Context, taskID, old, replacement string, base int64, author string) (data.Plan, error) {
+	return s.EditBatch(ctx, taskID, []TextEdit{{Old: old, New: replacement}}, base, author)
+}
+
+// EditBatch applies all replacements atomically against the current plan in a
+// single save, producing at most one revision increment. Every old string must
+// appear once in the original plan and no two matches may overlap.
+func (s *Plans) EditBatch(ctx context.Context, taskID string, edits []TextEdit, base int64, author string) (data.Plan, error) {
+	if len(edits) == 0 {
+		return data.Plan{}, data.ErrInvalid.Msgf("edits is empty")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cur, err := s.Document(ctx, taskID)
@@ -166,17 +176,11 @@ func (s *Plans) Edit(ctx context.Context, taskID, old, replacement string, base 
 	if base >= 0 && base != cur.Revision {
 		return cur, ErrPlanConflict.Msgf("now at revision %d", cur.Revision).With("revision", cur.Revision)
 	}
-	if old == "" {
-		return cur, data.ErrInvalid.Msgf("old_text is empty; use plan_write to write the whole plan")
+	next, err := applyTextEdits(cur.BodyMD, edits, "plan")
+	if err != nil {
+		return cur, err
 	}
-	switch n := strings.Count(cur.BodyMD, old); n {
-	case 0:
-		return cur, data.ErrInvalid.Msgf("old_text is not in the plan; read it again")
-	case 1:
-	default:
-		return cur, data.ErrInvalid.Msgf("old_text appears %d times; include more context", n)
-	}
-	return s.write(ctx, taskID, strings.Replace(cur.BodyMD, old, replacement, 1), cur.Revision, author)
+	return s.write(ctx, taskID, next, cur.Revision, author)
 }
 
 // Pending says whether the latest plan of a task waits for the user to accept
@@ -226,9 +230,15 @@ func (s *Plans) WriteByAgent(ctx context.Context, taskID, body string, revision 
 // EditByAgent replaces one exact piece of the plan for an agent; a nil
 // revision skips the revision check.
 func (s *Plans) EditByAgent(ctx context.Context, taskID, old, replacement string, revision *int64) (data.Plan, error) {
+	return s.EditBatchByAgent(ctx, taskID, []TextEdit{{Old: old, New: replacement}}, revision)
+}
+
+// EditBatchByAgent applies a batch of replacements to the plan for an agent; a
+// nil revision skips the revision check.
+func (s *Plans) EditBatchByAgent(ctx context.Context, taskID string, edits []TextEdit, revision *int64) (data.Plan, error) {
 	base := int64(-1)
 	if revision != nil {
 		base = *revision
 	}
-	return s.Edit(ctx, taskID, old, replacement, base, "agent")
+	return s.EditBatch(ctx, taskID, edits, base, "agent")
 }
