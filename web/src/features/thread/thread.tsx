@@ -1,5 +1,5 @@
 import { ProjectIcon } from "../../components/project-icon";
-import { Circle,CircleNotch,ClockCounterClockwise,GitDiff,Info,Kanban,WarningCircle,XCircle } from "@phosphor-icons/react";
+import { ChatCircle,Circle,CircleNotch,ClockCounterClockwise,GitDiff,Info,Kanban,WarningCircle,XCircle } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate,useParams } from "@tanstack/react-router";
 import { Suspense,lazy,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type MouseEvent as ReactMouseEvent,type RefObject } from "react";
@@ -10,7 +10,7 @@ import { qk } from "../../api/queries/keys";
 import { useAdoptSession,useExternalSession,useThreadAction,useThreadDiff } from "../../api/queries/threads";
 import { ThreadBrowserContext } from "../../components/refs";
 import { useCommand } from "../../components/shortcuts";
-import { Button,ErrorText,uuid } from "../../components/ui";
+import { Badge,Button,ErrorText,uuid } from "../../components/ui";
 import { setDiffBase,useDiffBase } from "../../lib/diff-base";
 import { addDraftQuote,removeDraftQuotes,useDraftQuotes } from "../../lib/draft-quotes";
 import { storage,storageKeys } from "../../lib/storage";
@@ -18,6 +18,7 @@ import { useSwipeDrawer } from "../../lib/swipe";
 import { events } from "../../lib/store";
 import { useThreadsFold } from "../../lib/threads-fold";
 import { hasWindowClose } from "../../lib/window-close";
+import { modeFeatures,threadMode } from "../../thread-mode";
 import { turnDiff } from "../../lib/turn-changes";
 import { TaskDetail } from "../board/task-detail";
 import { Messages } from "../chat/chat";
@@ -59,6 +60,16 @@ export function ThreadView() {
   const thread = useThread(threadId).data;
   const local = thread?.local;
   const taskId = thread?.task_id ?? null;
+  const features = modeFeatures(threadMode(thread));
+  // A chat never keeps code tabs, even when it was opened from a remembered state.
+  useEffect(() => {
+    if (!thread) return;
+    const f = modeFeatures(threadMode(thread));
+    for (const tab of panel.tabs) {
+      const kind = kindOf(tab);
+      if ((kind === "diff" && !f.git) || (kind === "files" && !f.files) || (kind === "terminal" && !f.terminal) || (kind === "plan" && !f.tasks)) panel.close(tab);
+    }
+  }, [thread?.mode, threadId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Until the thread loads its task is unknown, not missing.
   useOpenPlanOnAgentEdit(thread ? taskId : undefined, panel);
   useOpenArtifactOnAgentEdit(threadId, panel);
@@ -136,7 +147,7 @@ export function ThreadView() {
         {!fullArtifact && <ThreadChat threadId={threadId} />}
       </div>
       {fullArtifact && <Suspense fallback={null}><ArtifactFullscreen key={fullArtifact} threadId={threadId} id={fullArtifact} onExit={() => panel.setMeta("artifacts", { full: false })} /></Suspense>}
-      <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} available={[...(local ? ["diff" as const] : []), ...(taskId ? ["plan" as const] : []), "artifacts" as const, "files" as const, "device" as const, "terminal" as const, ...(window.doryDesktop?.browser ? ["browser" as const] : [])]}
+      <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} available={[...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), ...(window.doryDesktop?.browser ? ["browser" as const] : [])]}
         render={(k) => (k === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? <BrowserPanel threadId={threadId} remote={local === false} /> : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
           : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc taskId={taskId} /></Suspense>)} />
@@ -205,6 +216,8 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
     }
   });
   const menu = useThreadMenu(t);
+  const features = modeFeatures(threadMode(t));
+  const chat = threadMode(t) === "chat";
   const projects = useProjects();
   const project = t?.project_id ? projects.data?.find((p) => p.id === t.project_id) : undefined;
   // Opening a thread marks it as read.
@@ -218,7 +231,7 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
   const setTaskOpen = useCallback((v: boolean) => { setTaskOpenState(v); try { if (v) storage.set(taskKey, "1"); else storage.remove(taskKey); } catch { /* per-viewer only */ } }, [taskKey]);
   return (
     <div className={`relative z-20 flex shrink-0 flex-wrap items-center gap-2 pb-2 pl-10 ${hasWindowClose ? "pr-[6.5rem]" : "pr-11"} transition-[padding,margin] ${fold?.folded ? "sm:pl-10" : "sm:pl-2"} duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:-mt-2 ${panel.open ? "lg:!pr-1" : ""} ${panel.open ? "lg:mr-0 sm:-mr-2" : "sm:-mr-2"}`}>
-      {project && <span className="flex min-w-0 max-w-[40%] shrink items-center gap-2 text-slate-500 dark:text-muted"><ProjectIcon project={project} /><span className="truncate">{project.name}</span><span aria-hidden="true">/</span></span>}
+      {features.workspace && project && <span className="flex min-w-0 max-w-[40%] shrink items-center gap-2 text-slate-500 dark:text-muted"><ProjectIcon project={project} /><span className="truncate">{project.name}</span><span aria-hidden="true">/</span></span>}
       {!t ? (
         <span className="min-w-0 flex-1" />
       ) : editing ? (
@@ -228,8 +241,9 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
       ) : (
         <h1 className="min-w-0 flex-1 cursor-text truncate font-semibold" title={`${t.title} · doble clic para renombrar`} onDoubleClick={() => { setTitle(t.title); setEditing(true); }} onContextMenu={menu.open}>{t.title || "Hilo"}</h1>
       )}
+      {chat && <Badge><span className="inline-flex items-center gap-1"><ChatCircle className="size-3" />Chat</span></Badge>}
       {t?.parent_id ? <ParentLink parentId={t.parent_id} /> : t?.origin_id && <ParentLink parentId={t.origin_id} origin />}
-      {t?.task_id && <TaskCard taskId={t.task_id} open={taskOpen} setOpen={setTaskOpen} popup={panel.open} />}
+      {features.tasks && t?.task_id && <TaskCard taskId={t.task_id} open={taskOpen} setOpen={setTaskOpen} popup={panel.open} />}
       {t ? (
         <ThreadInfo t={t} popup={panel.open} hidden={!!t.task_id && taskOpen} onOpen={() => setTaskOpen(false)} diff={panel.open && panel.active === "diff"} toggleDiff={() => { if (panel.open && panel.active === "diff") panel.toggle(); else { setTurnFilter(threadId, null); panel.show("diff"); } }} />
       ) : (
@@ -256,6 +270,7 @@ export function ThreadChat({ threadId }: { threadId?: string }) {
 function ThreadConversation({ threadId }: { threadId: string }) {
   const view = useThread(threadId);
   const t = view.data;
+  const features = modeFeatures(threadMode(t));
   const last = t?.last_turn_model;
   const pending = t?.local && last && (
     last.provider !== t.provider ||
@@ -305,7 +320,7 @@ function ThreadConversation({ threadId }: { threadId: string }) {
           {t && t.messages.length === 0 && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
             <ThreadBrowserContext.Provider value={(url) => { void openInThreadBrowser(t.id, url); }}>
-              <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} />
+              <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} hideChanges={!features.git} />
             </ThreadBrowserContext.Provider>
           )}
           {t && <Queue t={t} />}

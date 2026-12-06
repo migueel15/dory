@@ -38,7 +38,7 @@ export const shortTime = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", min
 const measuring = { contentVisibility: "visible", containIntrinsicSize: "auto 160px" } as const;
 const offscreen = { contentVisibility: "auto", containIntrinsicSize: "auto 160px" } as const;
 
-export const Messages = memo(function Messages({ threadId, messages: all, running }: { threadId: string; messages: Message[]; running: boolean }) {
+export const Messages = memo(function Messages({ threadId, messages: all, running, hideChanges = false }: { threadId: string; messages: Message[]; running: boolean; hideChanges?: boolean }) {
   const initial = useRef<Set<string> | null>(null);
   if (!initial.current) initial.current = new Set(all.map((m) => m.id));
   const [settled, setSettled] = useState(false);
@@ -51,9 +51,9 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
   // harness's session file; the question message Dory saved does not, so
   // when the call is there it is the one shown.
   const messages = useMemo(() => {
-    const ms = latestTodos(all);
+    const ms = latestTodos(hideChanges ? all.filter((m) => m.role !== "changes") : all);
     return ms.some(isAsk) ? ms.filter((m) => m.role !== "question") : ms;
-  }, [all]);
+  }, [all, hideChanges]);
   // A question is open while nothing the user sent came after it.
   let openQuestion: string | undefined;
   for (const m of messages) openQuestion = m.role === "user" ? undefined : isAsk(m) ? (m.status === "running" ? m.id : undefined) : m.role === "question" ? m.id : openQuestion;

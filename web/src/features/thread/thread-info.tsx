@@ -14,6 +14,7 @@ import { copyText } from "../../components/ui";
 import { useDiffBase } from "../../lib/diff-base";
 import { storage,storageKeys } from "../../lib/storage";
 import { expectedRemaining,windowLabel,windowMinutes,windowReset } from "../../lib/usage-pace";
+import { modeFeatures,threadMode } from "../../thread-mode";
 import { Related,Subagents } from "../chat/subagents";
 
 // diffStat counts added and removed lines of a unified diff.
@@ -60,6 +61,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   // The task card replaces this one: opening it closes this card for good.
   useEffect(() => { if (hidden) { setPop(false); setOpen(false); } }, [hidden]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = !hidden && (popup ? pop : open);
+  const features = modeFeatures(threadMode(t));
   const qc = useQueryClient();
   const services = useThreadServices(t.id, { enabled: shown, refetchInterval: 3000 });
   const [serviceRows, setServiceRows] = useState<{ service: ThreadService; leaving: boolean }[]>([]);
@@ -92,7 +94,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const card = useCard(t.task_id, { enabled: shown && !!t.task_id, staleTime: 30_000 });
   const pr = card.data?.repo && card.data.pr_number ? { repo: card.data.repo, number: card.data.pr_number, title: card.data.pull?.title, state: card.data.pr_state } : undefined;
   const base = useDiffBase(t.id);
-  const diff = useThreadDiff(t.id, base, { enabled: shown && t.local, refetchInterval: shown ? 5000 : false });
+  const diff = useThreadDiff(t.id, base, { enabled: shown && t.local && features.git, refetchInterval: shown ? 5000 : false });
   // The environment the thread runs in, which may be a peer of this node.
   const mesh = useMesh({ staleTime: 60_000, enabled: shown });
   const self = node.data?.node;
@@ -111,12 +113,12 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
         <div ref={panel} role="region" aria-label="Información del hilo" className="notif-in absolute right-1 top-11 z-30 w-80 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:divide-border dark:border-border dark:bg-surface">
           <div>
             <div className={row}><span className="shrink-0 text-slate-500"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span><span className="min-w-0 flex-1 truncate">{where}</span>
-              {t.worktree && <button type="button" onClick={() => copyText(t.worktree)} title={`Copiar la carpeta: ${t.worktree}`} aria-label="Copiar la carpeta"
+              {features.workspace && t.worktree && <button type="button" onClick={() => copyText(t.worktree)} title={`Copiar la carpeta: ${t.worktree}`} aria-label="Copiar la carpeta"
                 className="grid size-6 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"><Copy weight="regular" className="size-3.5" /></button>}
             </div>
-            {project && <div className={row}><ProjectIcon project={project} /><span className="min-w-0 flex-1 truncate">{project.name}</span></div>}
+            {features.workspace && project && <div className={row}><ProjectIcon project={project} /><span className="min-w-0 flex-1 truncate">{project.name}</span></div>}
           </div>
-          <div>
+          {features.git && <div>
             <div className={row}><GitBranch weight="regular" className="size-4 shrink-0 text-slate-500" /><span className="min-w-0 flex-1 truncate font-medium">{t.branch || "Sin rama"}</span></div>
             {pr && <Link to="/github/$owner/$repo/$kind/$number" params={{ owner: pr.repo.split("/")[0], repo: pr.repo.split("/")[1], kind: "pulls", number: String(pr.number) }} title={pr.title ?? `PR #${pr.number}`}
               className={`${row} w-full hover:bg-slate-50 dark:hover:bg-raised`}><GitPullRequest weight="regular" className="size-4 shrink-0 text-slate-500" /><span className="shrink-0 font-medium">#{pr.number}</span>
@@ -128,8 +130,8 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
               <span className="flex-1" />
               {stat ? <span className="shrink-0 font-mono tabular-nums"><span className="text-emerald-600 dark:text-emerald-400">+{stat.add.toLocaleString("es-ES")}</span> <span className="text-red-600 dark:text-red-400">-{stat.del.toLocaleString("es-ES")}</span></span> : <span className="text-xs text-slate-400">…</span>}
             </button>}
-          </div>
-          {!!serviceRows.length && <div className="px-2.5 py-2">
+          </div>}
+          {features.terminal && !!serviceRows.length && <div className="px-2.5 py-2">
             <div className="px-1.5 pb-1 text-xs text-slate-500">Servidores</div>
             {serviceRows.map(({ service: s, leaving }) => {
               const names: Record<string, string> = { postgresql: "postgres", redis: "redis", mysql: "mysql", mongodb: "mongodb", vite: "vite", next: "next", docker: "docker" };

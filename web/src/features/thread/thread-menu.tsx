@@ -6,6 +6,7 @@ import { qk } from "../../api/queries/keys";
 import { useThreadAction } from "../../api/queries/threads";
 import { askConfirm } from "../../components/confirm";
 import { ContextMenu } from "../../components/context-menu";
+import { threadMode } from "../../thread-mode";
 
 // useThreadMenu opens, on right click, the actions of a thread: pin or unpin
 // and archive. The thread header and the side list share it.
@@ -25,7 +26,9 @@ export function useThreadMenu(t: Thread | undefined) {
   const menu = at && t ? (
     <ContextMenu x={at.x} y={at.y} label="Acciones del hilo" onClose={() => setAt(null)} actions={[
       { label: t.pinned_at ? "Desfijar" : "Fijar", run: () => act.mutate({ action: t.pinned_at ? "unpin" : "pin" }) },
-      { label: "Archivar (borra su worktree)", run: () => askConfirm("¿Archivar el hilo? Se borra su worktree.", "Archivar").then((ok) => ok && act.mutate({ action: "archive" })) },
+      threadMode(t) === "chat"
+        ? { label: "Archivar", run: () => askConfirm("¿Archivar el hilo?", "Archivar").then((ok) => ok && act.mutate({ action: "archive" })) }
+        : { label: "Archivar (borra su worktree)", run: () => askConfirm("¿Archivar el hilo? Se borra su worktree.", "Archivar").then((ok) => ok && act.mutate({ action: "archive" })) },
     ]} />
   ) : null;
   return { open, menu, error: act.error };
