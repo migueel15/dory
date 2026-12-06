@@ -54,7 +54,7 @@ La comprobación de transporte con perfiles limpios y un MCP local de prueba alc
 | `artifact_whiteboard_view` | Muestra y selecciona unos elementos de la pizarra abierta (o la pizarra entera) y la abre en el panel del hilo |
 | `artifact_whiteboard_image` | Ruta local del PNG de la pizarra entera, que el agente abre con su herramienta de leer imágenes para ver la letra y los dibujos a mano; indica si su revisión es la actual. `artifact_read` ya incluye esa ruta (`image`) y un aviso cuando hay trazos a mano |
 | `artifact_write` | Reescribe el contenido entero; exige la `revision` leída. Admite `title` opcional para renombrarlo a la vez |
-| `artifact_edit` | Sustituye un fragmento exacto, que debe aparecer una sola vez. Admite `title` opcional para renombrarlo a la vez |
+| `artifact_edit` | Aplica en lote y de forma atómica una lista `edits` de reemplazos `{old, new}` en un único guardado; cada `old` debe aparecer una sola vez en el contenido actual y sin solaparse. Admite `revision` y `title` opcionales |
 | `artifact_rename` | Cambia el título de un artefacto sin alterar su cuerpo ni su revisión |
 | `artifact_history` | Historial reciente de versiones de un artefacto (revisión, título, autor, fecha y líneas añadidas/eliminadas, sin el cuerpo); los guardados seguidos del mismo autor se agrupan y las versiones antiguas se podan |
 | `artifact_diff` | Diff unificado compacto entre dos revisiones de un artefacto (por defecto, la última frente a la anterior conservada); desde una revisión agrupada empieza en la conservada más cercana |

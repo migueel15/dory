@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -231,29 +232,72 @@ func (s *Artifacts) write(ctx context.Context, cur data.Artifact, body string, b
 	return out, err
 }
 
+// ArtifactEdit describes one exact text replacement in an artifact body.
+type ArtifactEdit struct {
+	Old string `json:"old" jsonschema:"Exact text to replace; must appear once in the artifact"`
+	New string `json:"new" jsonschema:"Replacement text"`
+}
+
 // Edit replaces one exact piece of the body, which must appear once. A
 // negative base applies it to whatever is saved now.
 func (s *Artifacts) Edit(ctx context.Context, id, old, replacement string, base int64, author string) (data.Artifact, error) {
+	return s.EditBatch(ctx, id, []ArtifactEdit{{Old: old, New: replacement}}, base, author)
+}
+
+// EditBatch applies all replacements atomically against the current body in a
+// single save, producing at most one revision increment. Every old string must
+// appear once in the original body and no two matches may overlap.
+func (s *Artifacts) EditBatch(ctx context.Context, id string, edits []ArtifactEdit, base int64, author string) (data.Artifact, error) {
+	if len(edits) == 0 {
+		return data.Artifact{}, data.ErrInvalid.Msgf("edits is empty")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cur, err := s.active(ctx, id)
 	if err != nil {
 		return cur, err
 	}
+	if cur.Kind == "pdf" {
+		return cur, data.ErrInvalid.Msgf("pdf artifact text is read-only")
+	}
 	if base >= 0 && base != cur.Revision {
 		return cur, ErrArtifactConflict.Msgf("now at revision %d", cur.Revision).With("revision", cur.Revision)
 	}
-	if old == "" {
-		return cur, data.ErrInvalid.Msgf("old is empty; write the whole body instead")
+	type editSpan struct {
+		idx         int
+		start, end  int
+		replacement string
 	}
-	switch n := strings.Count(cur.Body, old); n {
-	case 0:
-		return cur, data.ErrInvalid.Msgf("old is not in the artifact; read it again")
-	case 1:
-	default:
-		return cur, data.ErrInvalid.Msgf("old appears %d times; include more context", n)
+	spans := make([]editSpan, 0, len(edits))
+	for i, e := range edits {
+		if e.Old == "" {
+			return cur, data.ErrInvalid.Msgf("edits[%d].old is empty; write the whole body instead", i)
+		}
+		switch n := strings.Count(cur.Body, e.Old); n {
+		case 0:
+			return cur, data.ErrInvalid.Msgf("edits[%d].old is not in the artifact; read it again", i)
+		case 1:
+		default:
+			return cur, data.ErrInvalid.Msgf("edits[%d].old appears %d times; include more context", i, n)
+		}
+		start := strings.Index(cur.Body, e.Old)
+		spans = append(spans, editSpan{idx: i, start: start, end: start + len(e.Old), replacement: e.New})
 	}
-	return s.write(ctx, cur, strings.Replace(cur.Body, old, replacement, 1), cur.Revision, author)
+	slices.SortFunc(spans, func(a, b editSpan) int { return cmp.Compare(a.start, b.start) })
+	for i := 1; i < len(spans); i++ {
+		if spans[i-1].end > spans[i].start {
+			return cur, data.ErrInvalid.Msgf("edits[%d] and edits[%d] overlap; combine them into one edit", spans[i-1].idx, spans[i].idx)
+		}
+	}
+	var b strings.Builder
+	pos := 0
+	for _, sp := range spans {
+		b.WriteString(cur.Body[pos:sp.start])
+		b.WriteString(sp.replacement)
+		pos = sp.end
+	}
+	b.WriteString(cur.Body[pos:])
+	return s.write(ctx, cur, b.String(), cur.Revision, author)
 }
 
 // Rename changes the title; the revision only counts saves of the body. It
