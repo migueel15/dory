@@ -229,6 +229,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 			BranchMode:      app.BranchModeConventional,
 			RemoveOnArchive: cfg.Threads.RemoveWorktreeOnArchive,
 			RemoveOnMerge:   true,
+			IncludeIgnored:  true,
 		},
 	})
 	srv.Remote = net

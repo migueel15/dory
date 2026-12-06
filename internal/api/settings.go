@@ -115,6 +115,9 @@ type WorktreeSettings struct {
 	// RemoveOnMerge deletes the clean worktree of a thread whose task pull
 	// request was merged.
 	RemoveOnMerge bool `json:"remove_on_merge"`
+	// IncludeIgnored copies the ignored files listed by .worktreeinclude from
+	// the main checkout into a new worktree.
+	IncludeIgnored bool `json:"include_ignored"`
 }
 
 // ModelChoice is a provider, model and reasoning effort; empty means unset.
@@ -142,7 +145,7 @@ func (st *SettingsStore) ThreadSettings() app.ThreadSettings {
 		DefaultWorkspace: s.Threads.DefaultWorkspace, WorktreeRoot: s.Worktrees.Location,
 		SyncBase: s.Worktrees.SyncBase, BranchMode: s.Worktrees.BranchMode, BranchNaming: s.Worktrees.BranchNaming,
 		AutoPull: s.SourceControl.AutoPull, RemoveWorktreeOnArchive: s.Worktrees.RemoveOnArchive,
-		RemoveWorktreeOnMerge: s.Worktrees.RemoveOnMerge,
+		RemoveWorktreeOnMerge: s.Worktrees.RemoveOnMerge, IncludeIgnored: s.Worktrees.IncludeIgnored,
 	}
 }
 
@@ -229,6 +232,7 @@ func (st *SettingsStore) Get() Settings {
 	if st == nil {
 		return normalizeSettings(Settings{Worktrees: WorktreeSettings{
 			SyncBase: true, BranchMode: app.BranchModeConventional, RemoveOnArchive: true, RemoveOnMerge: true,
+			IncludeIgnored: true,
 		}})
 	}
 	return normalizeSettings(st.value.Get())

@@ -11,6 +11,7 @@ import (
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"github.com/migueel15/dory/internal/runtime"
+	"github.com/migueel15/dory/internal/workspace"
 )
 
 type testStore struct {
@@ -73,11 +74,21 @@ type testWorkspace struct {
 	createdBranch            bool
 	added, removed, deleted  string
 	forced, cleanupCancelled bool
+	worktrees                []workspace.Worktree
+	copied                   []string
+	copyErr                  error
 }
+
+func (w *testWorkspace) Worktrees(context.Context, string) []workspace.Worktree { return w.worktrees }
 
 func (w *testWorkspace) AddWorktree(_ context.Context, _, dir, _, _ string, _ bool) (bool, error) {
 	w.added = dir
 	return w.createdBranch, w.addError
+}
+
+func (w *testWorkspace) CopyIncluded(_ context.Context, _, dir string) (workspace.CopyResult, error) {
+	w.copied = append(w.copied, dir)
+	return workspace.CopyResult{}, w.copyErr
 }
 
 func (w *testWorkspace) RemoveWorktree(ctx context.Context, dir string, force bool) error {
@@ -117,6 +128,51 @@ func TestPersistenceFailureCompensatesWorktree(t *testing.T) {
 			w.removed != w.added || !w.forced || w.cleanupCancelled || (w.deleted == "feat/test") != created {
 			t.Fatalf("thread %+v, error %v, saves %+v, workspace %+v", th, err, r.saved, w)
 		}
+	}
+}
+
+func TestWorktreeIncludeCopiesIgnoredFiles(t *testing.T) {
+	w := &testWorkspace{}
+	r := &testRuntime{}
+	s := Threads{Node: "local-id", Store: testStore{}, Workspace: w, Runtime: r,
+		Settings: testSettings{ThreadSettings{IncludeIgnored: true}}}
+	yes := true
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test"}})
+	if err != nil || th.ID == "" || w.added == "" || len(w.copied) != 1 || w.copied[0] != w.added {
+		t.Fatalf("thread %+v, error %v, worktree %q, copied %v", th, err, w.added, w.copied)
+	}
+}
+
+func TestWorktreeIncludeDisabledSkipsCopy(t *testing.T) {
+	w := &testWorkspace{}
+	s := Threads{Node: "local-id", Store: testStore{}, Workspace: w, Runtime: &testRuntime{},
+		Settings: testSettings{}}
+	yes := true
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test"}})
+	if err != nil || th.ID == "" || w.added == "" || len(w.copied) != 0 {
+		t.Fatalf("thread %+v, error %v, worktree %q, copied %v", th, err, w.added, w.copied)
+	}
+}
+
+func TestWorktreeIncludeSkippedForExistingWorktree(t *testing.T) {
+	w := &testWorkspace{worktrees: []workspace.Worktree{{Path: "/existing", Branch: "feat/existing"}}}
+	r := &testRuntime{}
+	s := Threads{Node: "local-id", Store: testStore{}, Workspace: w, Runtime: r,
+		Settings: testSettings{ThreadSettings{IncludeIgnored: true}}}
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", WorktreePath: "/existing"}})
+	if err != nil || th.ID == "" || w.added != "" || len(w.copied) != 0 || r.dir != "/existing" {
+		t.Fatalf("thread %+v, error %v, worktree %q, copied %v, dir %q", th, err, w.added, w.copied, r.dir)
+	}
+}
+
+func TestWorktreeIncludeFailureKeepsWorktree(t *testing.T) {
+	w := &testWorkspace{copyErr: errors.New("copy failed")}
+	s := Threads{Node: "local-id", Store: testStore{}, Workspace: w, Runtime: &testRuntime{},
+		Settings: testSettings{ThreadSettings{IncludeIgnored: true}}}
+	yes := true
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test"}})
+	if err != nil || th.ID == "" || w.added == "" || len(w.copied) != 1 || w.removed != "" {
+		t.Fatalf("thread %+v, error %v, worktree %q, copied %v, removed %q", th, err, w.added, w.copied, w.removed)
 	}
 }
 

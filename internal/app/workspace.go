@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"log"
 	"path/filepath"
 	"strings"
 	"time"
@@ -125,6 +126,13 @@ func (s *Threads) prepareWorkspace(ctx context.Context, t *data.Thread, in Creat
 	var err error
 	out.createdBranch, err = s.Workspace.AddWorktree(ctx, repo, out.dir, t.Branch, out.base, defaults.SyncBase)
 	out.added = err == nil
+	// Copying the ignored files must never break the new worktree: a failure is
+	// only logged.
+	if out.added && defaults.IncludeIgnored {
+		if _, copyErr := s.Workspace.CopyIncluded(ctx, repo, out.dir); copyErr != nil {
+			log.Printf("threads: copy included files to worktree %s: %v", out.dir, copyErr)
+		}
+	}
 	return out, err
 }
 

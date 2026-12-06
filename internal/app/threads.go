@@ -70,6 +70,7 @@ type Workspace interface {
 	BranchExists(context.Context, string, string) bool
 	SwitchBranch(context.Context, string, string) error
 	AddWorktree(context.Context, string, string, string, string, bool) (bool, error)
+	CopyIncluded(context.Context, string, string) (workspace.CopyResult, error)
 	RemoveWorktree(context.Context, string, bool) error
 	DeleteBranch(context.Context, string, string) error
 	Pull(context.Context, string, string) error
@@ -84,6 +85,7 @@ type ThreadSettings struct {
 	DefaultWorkspace, WorktreeRoot, BranchMode, BranchNaming string
 	SyncBase, AutoPull, RemoveWorktreeOnArchive              bool
 	RemoveWorktreeOnMerge                                    bool
+	IncludeIgnored                                           bool
 }
 
 type ModelChoice struct{ Provider, Model, Effort string }

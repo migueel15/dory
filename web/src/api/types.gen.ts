@@ -1049,6 +1049,7 @@ export type WorktreeSettings = {
   "branch_naming": string;
   "remove_on_archive": boolean;
   "remove_on_merge": boolean;
+  "include_ignored": boolean;
 };
 
 // Codes the web must have a text for.
