@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 )
 
 // pngImage is a tool result shown to the agent as an image.
@@ -15,7 +16,8 @@ type browserTab struct {
 // addBrowser registers the tools of the thread's browser. They run on the
 // node of the thread, whether the tab lives in the node's headless Chromium
 // or in the desktop app where the user watches it.
-func addBrowser(srv *sdkServer, s *Deps) {
+func addBrowser(ts *toolset, s *Deps) {
+	ts.group("browser", toolindex.ScopeAll)
 	thread := func(ctx context.Context) (string, error) {
 		id, _ := ctx.Value(threadKey{}).(string)
 		if id == "" {
@@ -26,7 +28,7 @@ func addBrowser(srv *sdkServer, s *Deps) {
 		}
 		return id, nil
 	}
-	add(srv, "browser_open", "Open a URL in this thread's browser and show it in the side panel, e.g. to show a mockup or test a page.", func(ctx context.Context, in struct {
+	add(ts, "browser_open", "Open a URL in this thread's browser and show it in the side panel, e.g. to show a mockup or test a page.", func(ctx context.Context, in struct {
 		URL    string `json:"url"`
 		NewTab bool   `json:"new_tab,omitempty" jsonschema:"Open in a new tab instead of the active one"`
 	}) (any, error) {
@@ -43,14 +45,14 @@ func addBrowser(srv *sdkServer, s *Deps) {
 		}
 		return tab, nil
 	})
-	add(srv, "browser_tabs", "List this thread's browser tabs and the active one.", func(ctx context.Context, _ struct{}) (any, error) {
+	add(ts, "browser_tabs", "List this thread's browser tabs and the active one.", func(ctx context.Context, _ struct{}) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
 			return nil, err
 		}
 		return s.Browser.State(ctx, id)
 	})
-	add(srv, "browser_activate", "Bring a browser tab to the front.", func(ctx context.Context, in struct {
+	add(ts, "browser_activate", "Bring a browser tab to the front.", func(ctx context.Context, in struct {
 		TabID string `json:"tab_id"`
 	}) (any, error) {
 		id, err := thread(ctx)
@@ -59,14 +61,14 @@ func addBrowser(srv *sdkServer, s *Deps) {
 		}
 		return ok(s.Browser.Activate(ctx, id, in.TabID))
 	})
-	add(srv, "browser_close", "Close a browser tab.", func(ctx context.Context, in browserTab) (any, error) {
+	add(ts, "browser_close", "Close a browser tab.", func(ctx context.Context, in browserTab) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
 			return nil, err
 		}
 		return ok(s.Browser.Close(ctx, id, in.TabID))
 	})
-	add(srv, "browser_navigate", "Go to a URL, back, forward or reload in a tab.", func(ctx context.Context, in struct {
+	add(ts, "browser_navigate", "Go to a URL, back, forward or reload in a tab.", func(ctx context.Context, in struct {
 		browserTab
 		To string `json:"to" jsonschema:"A URL, or back, forward or reload"`
 	}) (any, error) {
@@ -76,7 +78,7 @@ func addBrowser(srv *sdkServer, s *Deps) {
 		}
 		return s.Browser.Navigate(ctx, id, in.TabID, in.To)
 	})
-	add(srv, "browser_screenshot", "Capture a tab as PNG, the viewport or the whole page.", func(ctx context.Context, in struct {
+	add(ts, "browser_screenshot", "Capture a tab as PNG, the viewport or the whole page.", func(ctx context.Context, in struct {
 		browserTab
 		FullPage bool `json:"full_page,omitempty"`
 	}) (any, error) {
@@ -87,21 +89,21 @@ func addBrowser(srv *sdkServer, s *Deps) {
 		png, err := s.Browser.Screenshot(ctx, id, in.TabID, in.FullPage)
 		return pngImage(png), err
 	})
-	add(srv, "browser_read", "Read a tab as text: URL, title, visible text and clickable elements with their x, y. Prefer it to a screenshot.", func(ctx context.Context, in browserTab) (any, error) {
+	add(ts, "browser_read", "Read a tab as text: URL, title, visible text and clickable elements with their x, y. Prefer it to a screenshot.", func(ctx context.Context, in browserTab) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
 			return nil, err
 		}
 		return s.Browser.Read(ctx, id, in.TabID)
 	})
-	add(srv, "browser_console", "Read a tab's last console messages and exceptions.", func(ctx context.Context, in browserTab) (any, error) {
+	add(ts, "browser_console", "Read a tab's last console messages and exceptions.", func(ctx context.Context, in browserTab) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
 			return nil, err
 		}
 		return s.Browser.Console(ctx, id, in.TabID)
 	})
-	add(srv, "browser_click", "Click at x, y or on the element a CSS selector matches.", func(ctx context.Context, in struct {
+	add(ts, "browser_click", "Click at x, y or on the element a CSS selector matches.", func(ctx context.Context, in struct {
 		browserTab
 		X        float64 `json:"x,omitempty"`
 		Y        float64 `json:"y,omitempty"`
@@ -114,7 +116,7 @@ func addBrowser(srv *sdkServer, s *Deps) {
 		}
 		return ok(s.Browser.Click(ctx, id, in.TabID, in.X, in.Y, in.Selector, in.Double))
 	})
-	add(srv, "browser_type", "Type text into the focus or the element a CSS selector matches.", func(ctx context.Context, in struct {
+	add(ts, "browser_type", "Type text into the focus or the element a CSS selector matches.", func(ctx context.Context, in struct {
 		browserTab
 		Text     string `json:"text"`
 		Selector string `json:"selector,omitempty"`
@@ -125,7 +127,7 @@ func addBrowser(srv *sdkServer, s *Deps) {
 		}
 		return ok(s.Browser.Type(ctx, id, in.TabID, in.Text, in.Selector))
 	})
-	add(srv, "browser_key", "Press a key, with modifiers: Enter, Tab, Escape, Control+a…", func(ctx context.Context, in struct {
+	add(ts, "browser_key", "Press a key, with modifiers: Enter, Tab, Escape, Control+a…", func(ctx context.Context, in struct {
 		browserTab
 		Key string `json:"key"`
 	}) (any, error) {
@@ -135,7 +137,7 @@ func addBrowser(srv *sdkServer, s *Deps) {
 		}
 		return ok(s.Browser.Key(ctx, id, in.TabID, in.Key))
 	})
-	add(srv, "browser_scroll", "Scroll a tab by dx, dy.", func(ctx context.Context, in struct {
+	add(ts, "browser_scroll", "Scroll a tab by dx, dy.", func(ctx context.Context, in struct {
 		browserTab
 		X  float64 `json:"x,omitempty"`
 		Y  float64 `json:"y,omitempty"`
@@ -148,7 +150,7 @@ func addBrowser(srv *sdkServer, s *Deps) {
 		}
 		return ok(s.Browser.Scroll(ctx, id, in.TabID, in.X, in.Y, in.DX, in.DY))
 	})
-	add(srv, "browser_resize", "Set a tab's viewport size.", func(ctx context.Context, in struct {
+	add(ts, "browser_resize", "Set a tab's viewport size.", func(ctx context.Context, in struct {
 		browserTab
 		Width  int `json:"width"`
 		Height int `json:"height"`

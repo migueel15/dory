@@ -10,7 +10,7 @@ import (
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/github"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 )
 
 var closingIssueRe = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:([a-z0-9_.-]+/[a-z0-9_.-]+))?#(\d+)\b`)
@@ -136,10 +136,11 @@ func resolveRepo(ctx context.Context, store *data.Store, repoArg, thID string) (
 	return data.Repository{}, "", apperr.New(apperr.Invalid, "repo is required when it cannot be inferred from the thread")
 }
 
-func addPullTools(srv *sdk.Server, s *Deps) {
+func addPullTools(ts *toolset, s *Deps) {
+	ts.group("pulls", toolindex.ScopeAll)
 	store := s.Store
 
-	add(srv, "create_issue", "Create a GitHub issue and link it to the current thread's task (promoting an internal task or creating a GitHub task atomically).", func(ctx context.Context, in struct {
+	add(ts, "create_issue", "Create a GitHub issue and link it to the current thread's task (promoting an internal task or creating a GitHub task atomically).", func(ctx context.Context, in struct {
 		Title      string   `json:"title" jsonschema:"Issue title"`
 		Body       string   `json:"body,omitempty" jsonschema:"Issue description"`
 		Repo       string   `json:"repo,omitempty" jsonschema:"owner/repo; inferred from thread project if omitted"`
@@ -218,7 +219,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 		}, nil
 	})
 
-	add(srv, "list_pulls", "List pull requests linked to the current thread (or all thread_pulls).", func(ctx context.Context, in struct {
+	add(ts, "list_pulls", "List pull requests linked to the current thread (or all thread_pulls).", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id,omitempty"`
 	}) (any, error) {
 		thID, _ := threadID(ctx, in.ThreadID)
@@ -228,7 +229,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 		return store.ThreadPulls().ListAll(ctx, data.Filter{})
 	})
 
-	add(srv, "get_pull", "Get pull request checks and status from GitHub.", func(ctx context.Context, in struct {
+	add(ts, "get_pull", "Get pull request checks and status from GitHub.", func(ctx context.Context, in struct {
 		Repo   string `json:"repo,omitempty"`
 		Number int    `json:"number"`
 	}) (any, error) {
@@ -247,7 +248,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 		return map[string]any{"repo": repoName, "number": in.Number, "checks": checks}, nil
 	})
 
-	add(srv, "create_pull", "Create a GitHub pull request and link it to the current thread.", func(ctx context.Context, in struct {
+	add(ts, "create_pull", "Create a GitHub pull request and link it to the current thread.", func(ctx context.Context, in struct {
 		Repo  string `json:"repo,omitempty" jsonschema:"owner/repo; inferred from thread project if omitted"`
 		Title string `json:"title"`
 		Body  string `json:"body,omitempty"`
@@ -303,7 +304,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 		return pr, nil
 	})
 
-	add(srv, "link_pull", "Link an existing pull request to a thread (this one by default).", func(ctx context.Context, in struct {
+	add(ts, "link_pull", "Link an existing pull request to a thread (this one by default).", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id,omitempty"`
 		Repo     string `json:"repo,omitempty"`
 		Number   int64  `json:"number"`
@@ -327,7 +328,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 		return tp, nil
 	})
 
-	add(srv, "unlink_pull", "Unlink a pull request from a thread (this one by default).", func(ctx context.Context, in struct {
+	add(ts, "unlink_pull", "Unlink a pull request from a thread (this one by default).", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id,omitempty"`
 		Repo     string `json:"repo,omitempty"`
 		Number   int64  `json:"number"`
@@ -349,7 +350,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 		return map[string]any{"unlinked": true}, nil
 	})
 
-	add(srv, "update_pull", "Update a GitHub pull request's title, body, draft state, assignees or reviewers.", func(ctx context.Context, in struct {
+	add(ts, "update_pull", "Update a GitHub pull request's title, body, draft state, assignees or reviewers.", func(ctx context.Context, in struct {
 		Repo      string    `json:"repo,omitempty"`
 		Number    int       `json:"number"`
 		Title     *string   `json:"title,omitempty"`
@@ -392,7 +393,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 		return pr, nil
 	})
 
-	add(srv, "review_pull", "Submit a review on a GitHub pull request. Rejects APPROVE and REQUEST_CHANGES on your own PRs.", func(ctx context.Context, in struct {
+	add(ts, "review_pull", "Submit a review on a GitHub pull request. Rejects APPROVE and REQUEST_CHANGES on your own PRs.", func(ctx context.Context, in struct {
 		Repo     string                      `json:"repo,omitempty"`
 		Number   int                         `json:"number"`
 		Event    string                      `json:"event" jsonschema:"APPROVE, REQUEST_CHANGES or COMMENT"`
@@ -420,7 +421,7 @@ func addPullTools(srv *sdk.Server, s *Deps) {
 		return map[string]any{"reviewed": true}, nil
 	})
 
-	add(srv, "merge_pull", "Merge a GitHub pull request.", func(ctx context.Context, in struct {
+	add(ts, "merge_pull", "Merge a GitHub pull request.", func(ctx context.Context, in struct {
 		Repo         string `json:"repo,omitempty"`
 		Number       int    `json:"number"`
 		Method       string `json:"method,omitempty" jsonschema:"merge, squash or rebase"`

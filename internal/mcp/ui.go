@@ -13,8 +13,8 @@ import (
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/browser"
 	"github.com/migueel15/dory/internal/htmlrender"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/runtime"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type askInput struct {
@@ -61,8 +61,9 @@ type previewResult struct {
 	info string
 }
 
-func addUITools(srv *sdk.Server, s *Deps) {
-	add(srv, "ask_user", "Ask the user questions with options and wait for the answers in the chat. Use it when a decision is the user's.", func(ctx context.Context, in askInput) (any, error) {
+func addUITools(ts *toolset, s *Deps) {
+	ts.group("ui", toolindex.ScopeAll)
+	add(ts, "ask_user", "Ask the user questions with options and wait for the answers in the chat. Use it when a decision is the user's.", func(ctx context.Context, in askInput) (any, error) {
 		id, _ := ctx.Value(threadKey{}).(string)
 		if id == "" {
 			return nil, apperr.New(apperr.Invalid, "ask_user only works inside a Dory thread")
@@ -89,7 +90,7 @@ func addUITools(srv *sdk.Server, s *Deps) {
 		return map[string]any{"answers": out}, nil
 	})
 
-	add(srv, "request_secret", secretHelp, func(ctx context.Context, in secretInput) (any, error) {
+	add(ts, "request_secret", secretHelp, func(ctx context.Context, in secretInput) (any, error) {
 		id, _ := ctx.Value(threadKey{}).(string)
 		if id == "" {
 			return nil, apperr.New(apperr.Invalid, "request_secret only works inside a Dory thread")
@@ -108,7 +109,7 @@ func addUITools(srv *sdk.Server, s *Deps) {
 		return s.Runtime.RequestSecret(ctx, id, p, timeout)
 	})
 
-	add(srv, "html_preview", "Check an HTML page before render_html, or preview an app artifact by artifact_id: returns a PNG at the given width, content_height and console output. "+htmlrender.Guide, func(ctx context.Context, in htmlPreviewInput) (any, error) {
+	add(ts, "html_preview", "Check an HTML page before render_html, or preview an app artifact by artifact_id: returns a PNG at the given width, content_height and console output. "+htmlrender.Guide, func(ctx context.Context, in htmlPreviewInput) (any, error) {
 		if s.Browser == nil {
 			return nil, apperr.New(apperr.Unavailable, "this node has no browser to preview with")
 		}
@@ -150,7 +151,7 @@ func addUITools(srv *sdk.Server, s *Deps) {
 		return previewResult{png: p.PNG, info: string(info)}, nil
 	})
 
-	add(srv, "render_html", "Show a finished HTML page (chart, diagram, table, mockup) inline in this thread, above your final reply, in a sandboxed frame. Do not announce or restate the page. Check it first with html_preview. "+htmlrender.Guide, func(ctx context.Context, in htmlInput) (any, error) {
+	add(ts, "render_html", "Show a finished HTML page (chart, diagram, table, mockup) inline in this thread, above your final reply, in a sandboxed frame. Do not announce or restate the page. Check it first with html_preview. "+htmlrender.Guide, func(ctx context.Context, in htmlInput) (any, error) {
 		id, _ := ctx.Value(threadKey{}).(string)
 		if id == "" {
 			return nil, apperr.New(apperr.Invalid, "render_html only works inside a Dory thread")
