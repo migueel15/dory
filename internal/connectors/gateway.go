@@ -50,6 +50,13 @@ func WithPeerForwarder(f PeerForwarder) GatewayOption {
 	return func(g *gateway) { g.forwarder = f }
 }
 
+// WithVault lets the gateway prefer local credentials over forwarding to a
+// remote owner node. When local credentials exist, the gateway never falls
+// back to the remote node on error.
+func WithVault(v Vault) GatewayOption {
+	return func(g *gateway) { g.vault = v }
+}
+
 // WithGatewayClient replaces the base transport used to reach the upstreams.
 func WithGatewayClient(c *http.Client) GatewayOption {
 	return func(g *gateway) {
@@ -73,6 +80,7 @@ func WithClock(now func() time.Time) GatewayOption {
 type gateway struct {
 	catalog    Catalog
 	authorizer Authorizer
+	vault      Vault
 	nodeID     string
 	forwarder  PeerForwarder
 	base       *http.Client
@@ -145,7 +153,7 @@ func (g *gateway) Tools(ctx context.Context, scope Scope) ([]Tool, error) {
 		if !conn.Scope.Matches(scope) {
 			continue
 		}
-		if g.isRemote(conn) {
+		if g.isRemote(ctx, conn) {
 			if g.forwarder == nil {
 				g.setStatus(conn.ID, StatusError, "no mesh forwarder for the owner node")
 				continue
@@ -180,7 +188,7 @@ func (g *gateway) Call(ctx context.Context, connectorID, tool string, args json.
 		return nil, ErrNotFound
 	}
 	name := upstreamToolName(tool)
-	if g.isRemote(conn) {
+	if g.isRemote(ctx, conn) {
 		if g.forwarder == nil {
 			return nil, apperr.New(apperr.Unreachable, "no mesh forwarder for the owner node")
 		}
@@ -226,7 +234,7 @@ func (g *gateway) Test(ctx context.Context, connectorID string) ([]Tool, error) 
 	if conn.ArchivedAt != nil {
 		return nil, ErrNotFound
 	}
-	if g.isRemote(conn) {
+	if g.isRemote(ctx, conn) {
 		if g.forwarder == nil {
 			err := apperr.New(apperr.Unreachable, "no mesh forwarder for the owner node")
 			g.recordError(conn.ID, err)
@@ -264,7 +272,7 @@ func (g *gateway) Status(ctx context.Context) []ConnectorStatus {
 			out = append(out, g.statusOf(conn))
 			continue
 		}
-		if !g.isRemote(conn) {
+		if !g.isRemote(ctx, conn) {
 			_, _ = g.toolsFor(ctx, conn)
 		} else if g.forwarder == nil {
 			g.setStatus(conn.ID, StatusError, "no mesh forwarder for the owner node")
@@ -523,8 +531,35 @@ func (t *authTransport) refresh(ctx context.Context) (*oauth2.Token, error) {
 	return t.authorizer.Token(ctx, t.connectorID)
 }
 
-func (g *gateway) isRemote(conn Connector) bool {
-	return conn.OwnerNode != "" && conn.OwnerNode != g.nodeID
+func (g *gateway) isRemote(ctx context.Context, conn Connector) bool {
+	if conn.OwnerNode == "" || conn.OwnerNode == g.nodeID {
+		return false
+	}
+	if g.hasLocalCredentials(ctx, conn) {
+		return false
+	}
+	return true
+}
+
+func (g *gateway) hasLocalCredentials(ctx context.Context, conn Connector) bool {
+	if conn.Auth == AuthNone {
+		return true
+	}
+	if g.vault == nil {
+		return false
+	}
+	cred, ok, err := g.vault.Get(ctx, conn.ID)
+	if err != nil || !ok {
+		return false
+	}
+	switch conn.Auth {
+	case AuthBearer:
+		return cred.BearerToken != ""
+	case AuthOAuth, AuthBYOOAuth:
+		return cred.AccessToken != "" || cred.RefreshToken != ""
+	default:
+		return false
+	}
 }
 
 // statusOf builds the status of a connector from the tracked state. A

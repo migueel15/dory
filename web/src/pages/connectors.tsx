@@ -295,7 +295,10 @@ function ConnectorCard({ connector: c, waiting, result, disabled, onConnect, onC
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-muted">
             <span>{AUTH_LABELS[c.auth] ?? c.auth}</span>
             {c.connected && <span>{c.tool_count} {c.tool_count === 1 ? "herramienta" : "herramientas"}</span>}
-            {c.owner_node && <span className="truncate" title={c.owner_node}>nodo {c.owner_node.slice(0, 8)}</span>}
+            {c.auth !== "none" && (c.local_auth
+              ? <span title="Este nodo tiene sus propias credenciales locales">sesión local</span>
+              : c.owner_node && <span className="truncate" title={`Reenvía por malla al nodo ${c.owner_node}`}>vía nodo {c.owner_node.slice(0, 8)}</span>
+            )}
           </div>
 
           {c.status === "error" && c.last_error && (

@@ -172,7 +172,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	connectorAuth := connectors.NewOAuthAuthorizer(connectorCatalog, connectorVault,
 		connectors.WithNodeID(log_.Node()),
 		connectors.WithRedirectURIBuilder(func() string { return connectorRedirect }))
-	gatewayOptions := []connectors.GatewayOption{}
+	gatewayOptions := []connectors.GatewayOption{connectors.WithVault(connectorVault)}
 	if cfg.MeshPort > 0 {
 		gatewayOptions = append(gatewayOptions, connectors.WithPeerForwarder(connectors.MeshForwarder{Client: net.Client()}))
 	}

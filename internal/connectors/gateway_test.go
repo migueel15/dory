@@ -330,3 +330,70 @@ func TestGatewayTestInvalidatesCache(t *testing.T) {
 		t.Fatal("the catalog version did not change on InvalidateAll")
 	}
 }
+
+func newTestVault(t *testing.T) Vault {
+	t.Helper()
+	v, err := NewVault(openTestDB(t), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestGatewayPrefersLocalCredentialsOverOwnerNode(t *testing.T) {
+	up := newFakeUpstream(t, "echo", "local-token")
+	cat := newTestCatalog(t)
+	vault := newTestVault(t)
+	fwd := &fakeForwarder{
+		tools:  []Tool{{Connector: "remote", Name: "remote__peer_only"}},
+		result: &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "peer result"}}},
+	}
+	gw := NewGateway(cat, &fakeAuthorizer{access: "local-token"}, "local", WithVault(vault), WithPeerForwarder(fwd))
+	conn := saveConnector(t, cat, "remote", ScopeBoth, up.srv.URL)
+	conn.OwnerNode = "peer-1"
+	if _, err := cat.Save(t.Context(), conn); err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Put(t.Context(), conn.ID, Credential{AccessToken: "local-token"}); err != nil {
+		t.Fatal(err)
+	}
+
+	tools, err := gw.Tools(t.Context(), ScopeBoth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasTool(tools, "remote__echo") {
+		t.Fatalf("expected local upstream tool, got %v", toolNames(tools))
+	}
+	if len(fwd.forwarded) != 0 {
+		t.Fatalf("expected no peer forwarding when local credentials exist, got %v", fwd.forwarded)
+	}
+}
+
+func TestGatewayLocalFailureDoesNotFallbackToPeer(t *testing.T) {
+	up := newFakeUpstream(t, "echo", "expected-token")
+	cat := newTestCatalog(t)
+	vault := newTestVault(t)
+	fwd := &fakeForwarder{
+		tools:  []Tool{{Connector: "remote", Name: "remote__peer_only"}},
+		result: &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "peer result"}}},
+	}
+	// Local vault has a token, but the authorizer fails with ErrNeedsAuth:
+	// must NOT silently fall back to peer-1.
+	gw := NewGateway(cat, &fakeAuthorizer{err: ErrNeedsAuth}, "local", WithVault(vault), WithPeerForwarder(fwd))
+	conn := saveConnector(t, cat, "remote", ScopeBoth, up.srv.URL)
+	conn.OwnerNode = "peer-1"
+	if _, err := cat.Save(t.Context(), conn); err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Put(t.Context(), conn.ID, Credential{AccessToken: "expired-token"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := gw.Call(t.Context(), conn.ID, "echo", nil); err == nil {
+		t.Fatal("expected local auth error, got nil")
+	}
+	if fwd.called != "" || len(fwd.forwarded) != 0 {
+		t.Fatalf("must not fall back to peer on local failure, forwarded=%v called=%q", fwd.forwarded, fwd.called)
+	}
+}

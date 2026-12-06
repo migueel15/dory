@@ -20,6 +20,7 @@ type ConnectorView struct {
 	ToolCount       int        `json:"tool_count"`
 	LastError       string     `json:"last_error,omitempty"`
 	Connected       bool       `json:"connected"`
+	LocalAuth       bool       `json:"local_auth"`
 	HasClientSecret bool       `json:"has_client_secret"`
 	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
 	RedirectURI     string     `json:"redirect_uri,omitempty"`
@@ -72,6 +73,7 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 				ToolCount:   status[conn.ID].Tools,
 				LastError:   status[conn.ID].LastError,
 				Connected:   status[conn.ID].Status == connectors.StatusConnected,
+				LocalAuth:   conn.Auth == connectors.AuthNone,
 				RedirectURI: s.ConnectorRedirectURI,
 			}
 			if s.ConnectorVault != nil {
@@ -82,6 +84,11 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 				}
 				if ok {
 					view.HasClientSecret = cred.ClientSecret != ""
+					if conn.Auth == connectors.AuthBearer {
+						view.LocalAuth = cred.BearerToken != ""
+					} else if conn.Auth == connectors.AuthOAuth || conn.Auth == connectors.AuthBYOOAuth {
+						view.LocalAuth = cred.AccessToken != "" || cred.RefreshToken != ""
+					}
 					if !cred.Expiry.IsZero() {
 						expiry := cred.Expiry
 						view.ExpiresAt = &expiry
@@ -276,7 +283,7 @@ func (s *Server) connectorCredentials(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	if s.Node.ID != "" {
+	if s.Node.ID != "" && conn.OwnerNode == "" {
 		conn.OwnerNode = s.Node.ID
 	}
 	if _, err := s.ConnectorCatalog.Save(r.Context(), conn); err != nil {

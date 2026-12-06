@@ -280,7 +280,7 @@ func (a *OAuthAuthorizer) Complete(ctx context.Context, state, code string) (str
 		return "", err
 	}
 
-	if a.nodeID != "" && conn.OwnerNode != a.nodeID {
+	if a.nodeID != "" && conn.OwnerNode == "" {
 		conn.OwnerNode = a.nodeID
 		if _, err := a.catalog.Save(ctx, conn); err != nil {
 			return "", err

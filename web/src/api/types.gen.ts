@@ -161,6 +161,7 @@ export type ConnectorView = {
   "tool_count": number;
   "last_error"?: string;
   "connected": boolean;
+  "local_auth": boolean;
   "has_client_secret": boolean;
   "expires_at"?: string | null;
   "redirect_uri"?: string;
