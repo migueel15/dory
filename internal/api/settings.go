@@ -13,7 +13,6 @@ import (
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/harness"
-	"github.com/migueel15/dory/internal/mcp"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/nodestate"
 	"github.com/migueel15/dory/internal/runtime"
@@ -254,26 +253,13 @@ type NodeDefaults struct {
 	CodexHome  string `json:"codex_home"`
 }
 
-// mcpDeps describes this node to the MCP catalog, which measures its tools.
-func (s *Server) mcpDeps() *mcp.Deps {
-	return &mcp.Deps{
-		Store: s.Store, Node: mcp.Node{ID: s.Node.ID, Name: s.Node.Name},
-		Threads: s.Threads, Tasks: s.Tasks, Plans: s.Plans, Artifacts: s.Artifacts, Memories: s.Memories, Projects: s.Projects,
-		Session:          &app.Session{Node: s.Node.ID, Tasks: s.Tasks, Memories: s.Memories, Projects: s.Projects},
-		Runtime:          s.Runtime,
-		GitHub:           s.GitHub,
-		PeerClient:       s.PeerClient,
-		Devices:          s.Devices,
-		Browser:          s.Browser,
-		Terminals:        s.Terminals,
-		AgentsUseDevices: func() bool { return s.Settings.Get().AgentsUseDevices },
-		AgentsUseBrowser: func() bool { return s.Settings.Get().AgentsUseBrowser },
-	}
-}
-
 func (s *Server) mountSettings(mux *http.ServeMux) {
 	stats := func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, mcp.Stats(s.mcpDeps(), toolindex.ModeCode))
+		var res toolindex.ToolStats
+		if s.MCPToolStats != nil {
+			res = s.MCPToolStats(toolindex.ModeCode)
+		}
+		writeJSON(w, http.StatusOK, res)
 	}
 	mux.HandleFunc("GET /api/nodes/{node}/settings/mcp-tools", s.onNode(stats))
 	// The local node answers without the node segment too, which is enough

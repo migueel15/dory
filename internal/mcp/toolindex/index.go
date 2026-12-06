@@ -435,3 +435,11 @@ func schemaPropertyTokens(raw json.RawMessage) map[string]struct{} {
 	}
 	return props
 }
+
+// ToolStats is the token cost of the full and deferred exposures.
+type ToolStats struct {
+	Total          int `json:"total"`
+	Core           int `json:"core"`
+	FullTokens     int `json:"full_tokens"`
+	DeferredTokens int `json:"deferred_tokens"`
+}

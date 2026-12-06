@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/migueel15/dory/internal/localdb"
-	"github.com/migueel15/dory/internal/mcp"
+	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/nodestate"
 )
 
@@ -43,7 +43,15 @@ func TestMCPToolsStats(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	s := &Server{Settings: NewSettingsStore(nodestate.New(db), Settings{MCPDeferredTools: true})}
+	s := &Server{
+		Settings: NewSettingsStore(nodestate.New(db), Settings{MCPDeferredTools: true}),
+		MCPToolStats: func(mode toolindex.Mode) toolindex.ToolStats {
+			if mode != toolindex.ModeCode {
+				t.Errorf("unexpected mode %q", mode)
+			}
+			return toolindex.ToolStats{Total: 112, Core: 12, FullTokens: 14000, DeferredTokens: 2500}
+		},
+	}
 	mux := http.NewServeMux()
 	s.mountSettings(mux)
 
@@ -54,7 +62,7 @@ func TestMCPToolsStats(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d: %s", path, rec.Code, rec.Body)
 		}
-		var stats mcp.ToolStats
+		var stats toolindex.ToolStats
 		if err := json.NewDecoder(rec.Body).Decode(&stats); err != nil {
 			t.Fatalf("%s: %v", path, err)
 		}

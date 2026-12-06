@@ -378,12 +378,7 @@ func (c *catalog) call(ctx context.Context, in toolCallInput, mode toolindex.Mod
 }
 
 // ToolStats is the token cost of the full and deferred exposures.
-type ToolStats struct {
-	Total          int `json:"total"`
-	Core           int `json:"core"`
-	FullTokens     int `json:"full_tokens"`
-	DeferredTokens int `json:"deferred_tokens"`
-}
+type ToolStats = toolindex.ToolStats
 
 // Stats measures the exposures of a node in the given mode (empty means code).
 func Stats(s *Deps, mode toolindex.Mode) ToolStats {
