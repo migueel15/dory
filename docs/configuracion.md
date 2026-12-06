@@ -48,6 +48,18 @@ En **Ajustes → GitHub**, o en la vista de GitHub sin sesión, «Iniciar sesió
 El token se resuelve en este orden: `DORY_GITHUB_TOKEN`, el guardado desde la interfaz y `gh auth token`. Se vuelve a leer cada 30 s, tras un `401` o mientras no haya token, así que iniciar o cerrar sesión (también con `gh auth login`) no exige reiniciar el nodo.
 - `DORY_WHISPER_URL`: servidor de whisper.cpp para el dictado.
 
+### Conectores MCP
+
+La página **Conectores** (`/connectors`) registra los servidores MCP remotos que Dory expone a todos los arneses por su MCP central ([MCP → Conectores](mcp.md#conectores-mcp)). Cada tarjeta muestra el estado (**Conectado**, **Requiere login**, **Error** o **Desactivado**), el número de herramientas, el nodo dueño y un selector de ámbito **Chat**, **Código** o **Ambos**. Desde su menú puedes probar la conexión, desconectar, editar o eliminar.
+
+Al añadir un conector puedes elegir un preset —Notion, Linear, Figma, Sentry, Google Calendar, Gmail, Google Drive— o **Personalizado** con cualquier URL. Los conectores OAuth 2.1 se autorizan una sola vez con **Conectar**: se abre la URL del servidor de autorización y, al volver, Dory guarda los tokens. El callback es loopback, `http://127.0.0.1:<puerto>/api/connectors/oauth/callback`, con el puerto de la API del nodo.
+
+#### Credenciales propias de Google (BYO)
+
+Los conectores de Google no usan una aplicación OAuth de Dory: cada usuario aporta la suya. En Google Cloud Console, crea un proyecto, habilita la API del servicio (Calendar, Gmail o Drive) y configura una pantalla de consentimiento. Crea unas credenciales de tipo **ID de cliente de OAuth** para aplicación web y añade como URI de redirección autorizada la que muestra el asistente, copiada de la tarjeta del conector (`http://127.0.0.1:<puerto>/api/connectors/oauth/callback`). Después pega el **Client ID** y el **Client Secret** en el asistente y pulsa **Conectar**.
+
+Las credenciales se guardan cifradas en el nodo que completa la autorización y no se replican. La API solo devuelve si hay secreto (`has_client_secret`), nunca su valor. Si usas otro puerto o accedes por un origen distinto, el callback debe seguir siendo loopback; el nodo dueño es quien atiende la vuelta y canjea el código.
+
 ## Ficheros del nodo
 
 El entorno de desarrollo iniciado con `scripts/dev.sh` (web) `scripts/dev-desktop.sh` (escritorio, abre Electron con `DORY_DESKTOP_URL` apuntando a Vite) o `scripts/dev-mobile.sh` (nodo para la app de Android) usa `~/.dory/dev`. Con `DORY_WEB_DIR`, el nodo sirve la web desde esa carpeta en lugar de la embebida y recoge cada compilación nueva sin reiniciarse; las páginas abiertas se recargan solas. Electron guarda su perfil en `~/.dory/desktop` (y `~/.dory/desktop-dev` en modo desarrollo). Las instalaciones con una base de datos o un perfil anterior siguen usando esas rutas hasta que su copia esté disponible en la nueva ubicación. Una ruta explícita de datos tiene prioridad.
@@ -56,6 +68,7 @@ En `data_dir`:
 - `dory.db`: datos. La tabla local `node_kv` contiene, entre otros, los ajustes, las cuentas de los proveedores y el manifiesto de las skills. Las tablas replicadas solo cambian por el registro de operaciones.
 - `attachments/<hilo>`: archivos adjuntos de los mensajes.
 - `node.key`: identidad del nodo (permisos 0600).
+- `connectors.key`: clave de 32 bytes que cifra las credenciales de los conectores MCP de este nodo (permisos 0600). No se replica: si se pierde, hay que volver a autorizar cada conector.
 - `vapid.json`: claves de los avisos push.
 - `worktrees/<hilo>`: un worktree por hilo de implementación.
 

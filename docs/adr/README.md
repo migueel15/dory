@@ -55,3 +55,4 @@
 | [ADR-052](adr-052-historial-y-limpieza-de-artefactos.md) | Historial reciente y limpieza local de artefactos | accepted |
 | [ADR-053](adr-053-visuales-mermaid-vega-lite.md) | Visuales en las respuestas con Mermaid y Vega-Lite | accepted |
 | [ADR-054](adr-054-artefactos-ejecutables.md) | Artefactos ejecutables (`app` y `html`) | accepted |
+| [ADR-055](adr-055-conectores-mcp-pasarela-centralizada.md) | Conectores MCP y pasarela centralizada | accepted |
