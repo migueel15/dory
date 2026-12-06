@@ -71,6 +71,9 @@ export const qk = {
   skillStates: () => ["skills", "states"],
   skillConflicts: (node: string, id: string) => ["skills", "conflicts", node, id],
 
+  instructions: key<[]>("instructions"),
+  instructionStates: key<[node: string]>("instructions-states"),
+
   connectors: key<[]>("connectors"),
   connectorPresets: key<[]>("connector-presets"),
 

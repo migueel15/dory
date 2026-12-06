@@ -383,6 +383,7 @@ const pages = {
   projects: () => import("./pages/projects"),
   projectDetail: () => import("./pages/project-detail"),
   skills: () => import("./pages/skills"),
+  instructions: () => import("./pages/instructions"),
   connectors: () => import("./pages/connectors"),
   artifacts: () => import("./pages/artifacts"),
   crud: () => import("./pages/crud"),
@@ -396,6 +397,7 @@ const Usage = lazyRouteComponent(pages.usage, "Usage");
 const Projects = lazyRouteComponent(pages.projects, "Projects");
 const ProjectDetail = lazyRouteComponent(pages.projectDetail, "ProjectDetail");
 const Skills = lazyRouteComponent(pages.skills, "Skills");
+const Instructions = lazyRouteComponent(pages.instructions, "Instructions");
 const Connectors = lazyRouteComponent(pages.connectors, "Connectors");
 const Artifacts = lazyRouteComponent(pages.artifacts, "Artifacts");
 const ArtifactView = lazyRouteComponent(pages.artifacts, "ArtifactView");
@@ -419,6 +421,7 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: "/inbox", beforeLoad: () => { throw redirect({ to: "/tasks" }); } }),
   createRoute({ getParentRoute: () => root, path: "/usage", component: Usage }),
   createRoute({ getParentRoute: () => root, path: "/skills", component: Skills }),
+  createRoute({ getParentRoute: () => root, path: "/instructions", component: Instructions }),
   createRoute({ getParentRoute: () => root, path: "/connectors", component: Connectors }),
   createRoute({ getParentRoute: () => root, path: "/artifacts", component: Artifacts }),
   createRoute({ getParentRoute: () => root, path: "/artifacts/$id", component: ArtifactView, validateSearch: (s: Record<string, unknown>): { new?: boolean } => ({ new: s.new === true || undefined }) }),

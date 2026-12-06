@@ -6,6 +6,7 @@ import { artifactsApi } from "./artifacts";
 import { authApi } from "./auth";
 import { connectorsApi } from "./connectors";
 import { githubApi } from "./github";
+import { instructionsApi } from "./instructions";
 import { memoriesApi } from "./memories";
 import { meshApi } from "./mesh";
 import { nodeApi } from "./node";
@@ -48,7 +49,7 @@ export const usable = (p: Provider) => p.installed && p.enabled !== false;
 export const api = {
   ...meshApi, ...authApi, ...nodeApi, ...providersApi, ...skillsApi, ...usageApi, ...projectsApi,
   ...tasksApi, ...plansApi, ...artifactsApi, ...memoriesApi, ...threadsApi, ...githubApi,
-  ...connectorsApi,
+  ...connectorsApi, ...instructionsApi,
 };
 
 export const COLUMN_LABELS: Record<Column, string> = {
