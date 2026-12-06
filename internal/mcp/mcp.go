@@ -9,7 +9,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"sort"
 	"strings"
+	"sync"
 
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
@@ -17,6 +19,7 @@ import (
 	"github.com/migueel15/dory/internal/browser"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/devices"
+	"github.com/migueel15/dory/internal/domain/threadmode"
 	"github.com/migueel15/dory/internal/github"
 	"github.com/migueel15/dory/internal/mesh"
 	"github.com/migueel15/dory/internal/runtime"
@@ -143,16 +146,103 @@ type Deps struct {
 	Notify func(entity, id string, data any)
 }
 
+// toolGroups registers the tools of each group. Every Dory tool belongs to
+// exactly one group, so a mode exposes a group or hides it as a whole.
+var toolGroups = map[threadmode.ToolGroup]func(*sdk.Server, *Deps){
+	threadmode.Tasks:     addTaskTools,
+	threadmode.Pulls:     addPullTools,
+	threadmode.Plans:     addPlanTools,
+	threadmode.Artifacts: addArtifactTools,
+	threadmode.Memories:  addMemoryTools,
+	threadmode.Skills:    addSkillTools,
+	threadmode.UI:        addUITools,
+	threadmode.Services:  addServiceTools,
+	threadmode.Threads:   addThreadTools,
+	threadmode.Terminal:  addTerminalTools,
+	threadmode.Browser:   addBrowser,
+	threadmode.Devices:   addDeviceTools,
+}
+
+// groupSet is the set of tool groups a server exposes.
+type groupSet map[threadmode.ToolGroup]bool
+
+// groupsFor is the intersection of the mode's profile and the node settings:
+// devices and the browser exist only while the node lets agents use them.
+func groupsFor(mode threadmode.Mode, devices, browse bool) groupSet {
+	out := groupSet{}
+	for _, group := range threadmode.ProfileFor(mode).DoryTools {
+		switch group {
+		case threadmode.Devices:
+			if !devices {
+				continue
+			}
+		case threadmode.Browser:
+			if !browse {
+				continue
+			}
+		}
+		out[group] = true
+	}
+	return out
+}
+
+// groupKey is the canonical name of a set: the groups sorted and joined, so
+// two requests that expose the same tools share one server.
+func groupKey(groups groupSet) string {
+	names := make([]string, 0, len(groups))
+	for group := range groups {
+		names = append(names, string(group))
+	}
+	sort.Strings(names)
+	return strings.Join(names, ",")
+}
+
+// serverCache keeps one server per group set.
+type serverCache struct {
+	servers sync.Map // group key -> *sdk.Server
+}
+
+func (c *serverCache) get(s *Deps, groups groupSet) *sdk.Server {
+	key := groupKey(groups)
+	if srv, ok := c.servers.Load(key); ok {
+		return srv.(*sdk.Server)
+	}
+	srv, _ := c.servers.LoadOrStore(key, build(s, groups))
+	return srv.(*sdk.Server)
+}
+
+// build creates a server with the tools of the given groups.
+func build(s *Deps, groups groupSet) *sdk.Server {
+	srv := sdk.NewServer(&sdk.Implementation{Name: "dory", Version: "2.0.0"}, nil)
+	for group, add := range toolGroups {
+		if groups[group] {
+			add(srv, s)
+		}
+	}
+	return srv
+}
+
 // Handler serves the tools. The caller authenticates the request; a thread
-// passes its id as ?thread= so questions reach the right conversation.
+// passes its id as ?thread= so questions reach the right conversation and the
+// thread's mode decides which tool groups it sees. Clients without a thread,
+// or with one that is gone, get the code profile.
 func Handler(s *Deps) http.Handler {
-	// servers[devices][browser]: each tool group exists only while the node
-	// setting allows agents to use it.
-	servers := [2][2]*sdk.Server{{build(s, false, false), build(s, false, true)}, {build(s, true, false), build(s, true, true)}}
-	h := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
-		devices := s.Devices != nil && s.AgentsUseDevices != nil && s.AgentsUseDevices()
-		browser := s.AgentsUseBrowser == nil || s.AgentsUseBrowser()
-		return servers[b2i(devices)][b2i(browser)]
+	cache := &serverCache{}
+	devices := func() bool { return s.Devices != nil && s.AgentsUseDevices != nil && s.AgentsUseDevices() }
+	browse := func() bool { return s.AgentsUseBrowser == nil || s.AgentsUseBrowser() }
+	mode := func(r *http.Request) threadmode.Mode {
+		id := r.URL.Query().Get("thread")
+		if id == "" || s.Store == nil {
+			return threadmode.Code
+		}
+		thread, err := s.Store.Thread(r.Context(), id)
+		if err != nil {
+			return threadmode.Code
+		}
+		return threadmode.Of(thread.Mode)
+	}
+	h := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {
+		return cache.get(s, groupsFor(mode(r), devices(), browse()))
 	}, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if id := r.URL.Query().Get("thread"); id != "" {
@@ -160,34 +250,6 @@ func Handler(s *Deps) http.Handler {
 		}
 		h.ServeHTTP(w, r)
 	})
-}
-
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
-func build(s *Deps, devices, browser bool) *sdk.Server {
-	srv := sdk.NewServer(&sdk.Implementation{Name: "dory", Version: "2.0.0"}, nil)
-	addTaskTools(srv, s)
-	addPullTools(srv, s)
-	addPlanTools(srv, s)
-	addArtifactTools(srv, s)
-	addMemoryTools(srv, s)
-	addSkillTools(srv, s)
-	addUITools(srv, s)
-	addServiceTools(srv, s)
-	addThreadTools(srv, s)
-	addTerminalTools(srv, s)
-	if browser {
-		addBrowser(srv, s)
-	}
-	if devices {
-		addDeviceTools(srv, s)
-	}
-	return srv
 }
 
 // threadID returns the given thread or the one of this conversation.

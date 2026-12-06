@@ -17,6 +17,7 @@ import (
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/config"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/domain/threadmode"
 	"github.com/migueel15/dory/internal/localdb"
 	"github.com/migueel15/dory/internal/mesh"
 	"github.com/migueel15/dory/internal/nodestate"
@@ -28,7 +29,7 @@ import (
 func TestToolNames(t *testing.T) {
 	want := strings.Split("add_task_dependency,artifact_create,artifact_diff,artifact_edit,artifact_history,artifact_link,artifact_list,artifact_pdf_goto,artifact_pdf_path,artifact_read,artifact_rename,artifact_unlink,artifact_whiteboard_apply,artifact_whiteboard_image,artifact_whiteboard_view,artifact_write,ask_user,browser_activate,browser_click,browser_close,browser_console,browser_key,browser_navigate,browser_open,browser_read,browser_resize,browser_screenshot,browser_scroll,browser_tabs,browser_type,comment_task,create_issue,create_project,create_pull,delete_skill,ensure_thread_task,get_pull,get_skill,get_task,get_thread,html_preview,import_skill,link_pull,link_thread,list_environments,list_models,list_projects,list_pulls,list_services,list_skills,list_task_threads,list_tasks,list_threads,merge_pull,plan_edit,plan_read,plan_write,recall,remember,remove_task_dependency,render_html,request_secret,review_pull,save_skill,save_task,search,session_start,set_skill_enabled,set_task_project,set_task_state,skill_delete_file,skill_write_file,start_service,stop_service,subagent_cancel,subagent_spawn,subagent_status,terminal_close,terminal_list,terminal_open,terminal_read,terminal_rename,terminal_run,terminal_write,thread_configure,thread_create,thread_send,thread_stop,unlink_pull,unlink_thread,update_pull", ",")
 	var got []string
-	for name := range toolsOf(t, build(&Deps{}, false, true)) {
+	for name := range toolsOf(t, build(&Deps{}, groupsFor(threadmode.Code, false, true))) {
 		got = append(got, name)
 	}
 	slices.Sort(got)
