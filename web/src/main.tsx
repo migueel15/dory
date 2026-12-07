@@ -170,7 +170,7 @@ function Layout() {
   // The board, threads and pull requests need the full width.
   const wide = useLocation({ select: (l) => l.pathname.startsWith("/threads") || /^\/github\/[^/]+\/[^/]+\/(pulls|issues)\//.test(l.pathname) || l.pathname === "/tasks" });
   // Threads that wait for the user show as a count on their link.
-  const threads = useThreadsAttention({ enabled: !!me.data, refetchInterval: 30_000 });
+  const threads = useThreadsAttention({ enabled: !!me.data, refetchInterval: 60_000 });
   const attention = (threads.data ?? []).filter((t) => t.status === "waiting" || t.status === "error").length;
 
   const path = useLocation({ select: (l) => l.pathname });

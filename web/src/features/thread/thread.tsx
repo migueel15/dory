@@ -148,7 +148,7 @@ export function ThreadView() {
       </div>
       {fullArtifact && <Suspense fallback={null}><ArtifactFullscreen key={fullArtifact} threadId={threadId} id={fullArtifact} onExit={() => panel.setMeta("artifacts", { full: false })} /></Suspense>}
       <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} available={[...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), ...(window.doryDesktop?.browser ? ["browser" as const] : [])]}
-        render={(k) => (k === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? <BrowserPanel threadId={threadId} remote={local === false} /> : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
+        render={(k) => (k === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.active === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? <BrowserPanel threadId={threadId} remote={local === false} /> : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
           : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc taskId={taskId} /></Suspense>)} />
       {panel.tabs.filter((k) => kindOf(k) === "device" && panel.meta[k]?.floating).map((k) => <FloatingWindow key={k} id={`${threadId}:${k}`}>{deviceView(k, true)}</FloatingWindow>)}
@@ -337,7 +337,7 @@ function ThreadConversation({ threadId }: { threadId: string }) {
   );
 }
 
-function Changes({ threadId, messages }: { threadId: string; messages?: Message[] }) {
+function Changes({ threadId, messages, active }: { threadId: string; messages?: Message[]; active: boolean }) {
   const base = useDiffBase(threadId);
   // The tab shows the whole thread against its base, or one turn the chat's box chose.
   const filter = useTurnFilter(threadId);
@@ -353,7 +353,8 @@ function Changes({ threadId, messages }: { threadId: string; messages?: Message[
   const comment = useCallback(async (s: Suggestion) => {
     addDraftQuote(threadId, { id: uuid(), text: s.snippet, reply: s.question, code: { path: s.path, start: s.start, end: s.end } });
   }, [threadId]);
-  const diff = useThreadDiff(threadId, base, { refetchInterval: 5000 });
+  // The panel stays mounted once opened: poll only while the diff is on screen.
+  const diff = useThreadDiff(threadId, base, { refetchInterval: active ? 5000 : false });
   return (
     <>
       {diff.data?.branch && <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border">
