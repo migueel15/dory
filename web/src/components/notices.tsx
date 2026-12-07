@@ -44,7 +44,7 @@ type NoticeSetting = { kind: string; title: string; mode: "auto" | "push" | "app
 
 // useNotices lists the inbox, newest first; it is shared by every device of the mesh.
 function useNotices() {
-  return useNoticeInbox({ refetchInterval: 15_000, refetchIntervalInBackground: true });
+  return useNoticeInbox({ refetchInterval: 60_000 });
 }
 
 // NoticeInbox shows the inbox with its unread counter. Reading a notice marks

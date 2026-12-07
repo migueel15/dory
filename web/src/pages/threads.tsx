@@ -67,7 +67,7 @@ export function Threads() {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   };
-  const threads = useThreadList(filter, { refetchInterval: 15_000 });
+  const threads = useThreadList(filter, { refetchInterval: 60_000 });
   const nodes = useNode({ staleTime: 60_000 });
   // Conversations started in the harnesses of this node, outside Dory.
   const external = useExternalSessions("local", { enabled: filter === "external", refetchInterval: 30_000 });

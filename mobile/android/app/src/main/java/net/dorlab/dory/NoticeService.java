@@ -136,11 +136,11 @@ public class NoticeService extends Service {
     }
 
     private void listen(JSONObject node) throws Exception {
-        HttpsURLConnection c = Pin.open("https://" + node.getString("address") + "/api/events", node.getString("pin"), null);
+        HttpsURLConnection c = Pin.open("https://" + node.getString("address") + "/api/events?scope=notices", node.getString("pin"), null);
         c.setRequestProperty("Authorization", "Bearer " + node.getString("token"));
         c.setRequestProperty("Accept", "text/event-stream");
         c.setConnectTimeout(10_000);
-        c.setReadTimeout(60_000); // the node pings every 25 s
+        c.setReadTimeout(420_000); // with scope=notices the node pings every 3 min
         stream = c;
         try {
             if (c.getResponseCode() != 200) throw new Exception("status " + c.getResponseCode());

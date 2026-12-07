@@ -78,8 +78,19 @@ func (e *Events) serve(w http.ResponseWriter, r *http.Request) {
 		delete(e.subs, changes)
 		e.mu.Unlock()
 	}()
-	updates, stop := e.runtime.Subscribe("")
-	defer stop()
+	// scope=notices serves the phone's background service: only notice changes,
+	// no thread activity and a slow ping, so the radio can sleep between them.
+	notices := r.URL.Query().Get("scope") == "notices"
+	var updates <-chan runtime.Update
+	if !notices {
+		u, stop := e.runtime.Subscribe("")
+		defer stop()
+		updates = u
+	}
+	every := 25 * time.Second
+	if notices {
+		every = 3 * time.Minute
+	}
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
@@ -87,7 +98,7 @@ func (e *Events) serve(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprintf(w, ": ready\n\nevent: hello\ndata: {\"epoch\":%q}\n\n", e.epoch)
 	flusher.Flush()
-	ping := time.NewTicker(25 * time.Second)
+	ping := time.NewTicker(every)
 	defer ping.Stop()
 	send := func(kind string, v any) {
 		raw, _ := json.Marshal(v)
@@ -99,6 +110,9 @@ func (e *Events) serve(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case c := <-changes:
+			if notices && c.Entity != "notice" {
+				continue
+			}
 			send("change", c)
 		case u := <-updates:
 			send("thread", u)
