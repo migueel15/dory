@@ -8,7 +8,18 @@ export const composerArea = "relative block max-h-60 w-full resize-none break-wo
 // scroller above the composer) from growing and clamping scrollTop, which
 // otherwise makes messages jump up and snap back on every keystroke once the
 // draft spans two or more lines.
+// Where the browser sizes the field itself (field-sizing: content), no probe is
+// needed: measuring forces a full-page layout on every keystroke, which lags on
+// phones with a long chat.
+const nativeSizing = typeof CSS !== "undefined" && CSS.supports?.("field-sizing", "content");
+
 export function autosizeTextarea(el: HTMLTextAreaElement, maxHeight = Infinity) {
+  if (nativeSizing) {
+    el.style.setProperty("field-sizing", "content");
+    el.style.maxHeight = Number.isFinite(maxHeight) ? `${maxHeight}px` : "";
+    el.style.height = "";
+    return;
+  }
   const parent = el.parentElement;
   const prevMin = parent?.style.minHeight ?? "";
   const prevScroll = el.scrollTop;
