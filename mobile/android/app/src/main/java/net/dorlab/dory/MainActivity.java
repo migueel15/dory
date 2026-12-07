@@ -59,9 +59,6 @@ public class MainActivity extends BridgeActivity {
         new ActivityResultContracts.RequestPermission(), this::finishDictationPermission);
 
     /** What the interface of a paired node may ask of the phone. */
-    /** URL of the page in the WebView, readable from the JavaScript bridge thread. */
-    private volatile String currentUrl;
-
     private class PageBridge {
         /**
          * Shows a system notification while the interface is open but without
@@ -100,22 +97,26 @@ public class MainActivity extends BridgeActivity {
          */
         @JavascriptInterface
         public boolean connectorAuth(String authUrl) {
-            String page = currentUrl;
-            if (page == null || !trustedOrigin(Uri.parse(page)) || authUrl == null) return false;
+            if (authUrl == null) return false;
             Uri auth = Uri.parse(authUrl);
-            if (!"https".equals(auth.getScheme())) return false;
             String redirect = auth.getQueryParameter("redirect_uri");
             int port = redirect == null ? -1 : OAuthRelay.loopbackPort(redirect);
-            Uri node = Uri.parse(page);
-            String address = node.getHost() + ":" + node.getPort();
-            String pin = Pin.byHost.get(address);
-            if (port <= 0 || pin == null) return false;
-            try {
-                OAuthRelay.start(port, address, pin);
-            } catch (Exception e) {
-                return false;
-            }
-            runOnUiThread(() -> startActivity(new Intent(Intent.ACTION_VIEW, auth)));
+            if (!"https".equals(auth.getScheme()) || port <= 0) return false;
+            // The WebView may only be read on the UI thread.
+            runOnUiThread(() -> {
+                String page = bridge.getWebView().getUrl();
+                if (page == null || !trustedOrigin(Uri.parse(page))) return;
+                Uri node = Uri.parse(page);
+                String address = node.getHost() + ":" + (node.getPort() == -1 ? 443 : node.getPort());
+                String pin = Pin.byHost.get(address);
+                if (pin == null) return;
+                try {
+                    OAuthRelay.start(port, address, pin);
+                    startActivity(new Intent(Intent.ACTION_VIEW, auth));
+                } catch (Exception e) {
+                    android.widget.Toast.makeText(MainActivity.this, "No se pudo iniciar la conexión: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
             return true;
         }
 
@@ -305,12 +306,6 @@ public class MainActivity extends BridgeActivity {
                 WebResourceResponse cached = AssetCache.intercept(MainActivity.this, request);
                 if (cached != null) return cached;
                 return super.shouldInterceptRequest(view, request);
-            }
-
-            @Override
-            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-                currentUrl = url;
-                super.onPageStarted(view, url, favicon);
             }
 
             // Links inside an open node stay in the app.
