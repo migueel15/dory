@@ -283,6 +283,7 @@ public class DoryPlugin extends Plugin {
                 result.put("selected", AssistantModels.selected(getContext()));
                 result.put("tiny", AssistantModels.installed(getContext(), AssistantModels.TINY));
                 result.put("small", AssistantModels.installed(getContext(), AssistantModels.SMALL));
+                result.put("cohereNano", AssistantModels.installed(getContext(), AssistantModels.COHERE_NANO));
                 call.resolve(result);
             }, "assistant-model-status").start();
         });
@@ -308,16 +309,15 @@ public class DoryPlugin extends Plugin {
             if (!isLauncher()) { call.reject("Abre el selector de entornos."); return; }
             String id = call.getString("model", "");
             if (Build.VERSION.SDK_INT < 26) { call.reject("Moonshine requiere Android 8 o posterior."); return; }
-            if (!AssistantModels.TINY.equals(id) && !AssistantModels.SMALL.equals(id)) {
+            if (!AssistantModels.TINY.equals(id) && !AssistantModels.SMALL.equals(id) && !AssistantModels.COHERE_NANO.equals(id)) {
                 call.reject("Modelo desconocido."); return;
             }
             if (downloadingAssistantModel) { call.reject("Ya hay una descarga en curso."); return; }
             downloadingAssistantModel = true;
             new Thread(() -> {
                 try {
-                    new ai.moonshine.voice.AssetDownloader().ensureModelPresent(
-                        AssistantModels.directory(getContext(), id), AssistantModels.spec(id),
-                        (path, index, total, done, size) -> {
+                    if (AssistantModels.COHERE_NANO.equals(id)) {
+                        CohereNanoEngine.download(getContext(), (path, index, total, done, size) -> {
                             JSObject progress = new JSObject();
                             progress.put("model", id);
                             progress.put("file", index);
@@ -325,6 +325,18 @@ public class DoryPlugin extends Plugin {
                             progress.put("percent", size > 0 ? (int) (100 * done / size) : -1);
                             notifyListeners("assistantModelProgress", progress);
                         });
+                    } else {
+                        new ai.moonshine.voice.AssetDownloader().ensureModelPresent(
+                            AssistantModels.directory(getContext(), id), AssistantModels.spec(id),
+                            (path, index, total, done, size) -> {
+                                JSObject progress = new JSObject();
+                                progress.put("model", id);
+                                progress.put("file", index);
+                                progress.put("files", total);
+                                progress.put("percent", size > 0 ? (int) (100 * done / size) : -1);
+                                notifyListeners("assistantModelProgress", progress);
+                            });
+                    }
                     call.resolve();
                 } catch (Exception e) { call.reject(message(e)); }
                 finally { getActivity().runOnUiThread(() -> downloadingAssistantModel = false); }

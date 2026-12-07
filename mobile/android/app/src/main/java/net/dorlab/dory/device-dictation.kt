@@ -1,6 +1,7 @@
 package net.dorlab.dory
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.res.Resources
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -45,7 +46,7 @@ import org.json.JSONObject
  * GenAI Speech Recognition (ADR-049): the microphone audio never leaves it.
  * Every result goes to the page through events as one JSON event.
  */
-internal class DeviceDictation(private val events: Events) {
+internal class DeviceDictation(private val context: Context, private val events: Events) {
     fun interface Events { fun emit(event: JSONObject) }
 
     private class Session(val id: String) {
@@ -95,6 +96,7 @@ internal class DeviceDictation(private val events: Events) {
     private fun event(session: Session, type: String) = JSONObject().put("id", session.id).put("type", type)
 
     private suspend fun available(): Boolean {
+        if (CohereNanoEngine.isInstalled(context)) return true
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
         for (mode in modes) {
             client(mode).use { client ->
@@ -132,6 +134,11 @@ internal class DeviceDictation(private val events: Events) {
 
     @SuppressLint("MissingPermission") // MainActivity starts a session only with RECORD_AUDIO granted.
     private suspend fun run(session: Session): String {
+        if (CohereNanoEngine.isInstalled(context) &&
+            (AssistantModels.COHERE_NANO == AssistantModels.selected(context) || Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
+        ) {
+            return runCohereNano(session)
+        }
         val recognizer = prepare(session)
         val capacity = maxOf(32000, AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT))
         val microphone = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, capacity)
@@ -228,6 +235,50 @@ internal class DeviceDictation(private val events: Events) {
         locale = speechLocale(Resources.getSystem().configuration.locales[0])
         preferredMode = mode
     })
+
+    @SuppressLint("MissingPermission")
+    private suspend fun runCohereNano(session: Session): String {
+        val capacity = maxOf(32000, AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT))
+        val microphone = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, capacity)
+        if (microphone.state != AudioRecord.STATE_INITIALIZED) {
+            microphone.release()
+            throw DictationException("microphone")
+        }
+        val chunks = ArrayList<ShortArray>()
+        var totalSamples = 0
+        val buf = ShortArray(1600)
+        try {
+            microphone.startRecording()
+            if (microphone.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw DictationException("microphone")
+            emit(event(session, "recording"))
+            while (!session.stopping && totalSamples < rate * 300) {
+                currentCoroutineContext().ensureActive()
+                val read = microphone.read(buf, 0, buf.size)
+                if (read > 0) {
+                    val copy = buf.copyOf(read)
+                    chunks.add(copy)
+                    totalSamples += read
+                    var energy = 0.0
+                    for (s in copy) {
+                        val f = s / 32768.0
+                        energy += f * f
+                    }
+                    val db = 20.0 * log10(sqrt(energy / copy.size))
+                    val level = ((db + 48.0) / 30.0).coerceIn(0.0, 1.0)
+                    emit(event(session, "level").put("level", level))
+                }
+            }
+        } finally {
+            try { microphone.stop() } catch (_: Exception) {}
+            microphone.release()
+        }
+        val pcm = FloatArray(totalSamples)
+        var offset = 0
+        for (c in chunks) {
+            for (s in c) pcm[offset++] = s / 32768f
+        }
+        return CohereNanoEngine.transcribe(context, pcm)
+    }
 
     private class DictationException(val code: String) : Exception(code)
 

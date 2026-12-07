@@ -5,7 +5,7 @@ import { useCall,type MOpts } from "./hooks";
 import { qk } from "./keys";
 
 export type SpeechModel = {
-  id: string; name: string; bytes: number; streaming: boolean;
+  id: string; name: string; bytes: number; streaming: boolean; styles?: boolean;
   status: "available" | "downloading" | "installed" | "failed"; error?: string;
 };
 export type SpeechCatalog = { runtime: boolean; models: SpeechModel[] };

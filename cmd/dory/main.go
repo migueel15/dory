@@ -253,7 +253,9 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	// A pull request change is not a stored write: tell clients directly.
 	srv := &api.Server{
 		Store: store, NodeState: state, Runtime: rt, GitHub: gh, Dictation: dictationManager(), Events: events,
-		SpeechModels: dictation.NewLocalModels(ctx, filepath.Join(cfg.DataDir, "dictation-models"), os.Getenv("DORY_NEMO_SPEECH_BIN")),
+		SpeechModels: dictation.NewLocalModels(ctx, filepath.Join(cfg.DataDir, "dictation-models"), os.Getenv("DORY_NEMO_SPEECH_BIN")).
+			WithTranscribeBin(os.Getenv("DORY_TRANSCRIBE_BIN")).
+			WithCohereURL(os.Getenv("DORY_COHERE_TRANSCRIBE_URL")),
 		Node: api.Node{ID: log_.Node(), Name: cfg.NodeName, OS: goruntime.GOOS, Version: version.Read().Short,
 			DataDir: cfg.DataDir, Listen: cfg.Listen, Platform: goruntime.GOOS + "/" + goruntime.GOARCH},
 	}

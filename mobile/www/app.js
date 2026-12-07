@@ -209,6 +209,7 @@ function renderVoiceModels() {
     { id: "android", name: "Android", description: "Reconocedor del sistema", installed: true },
     { id: "tiny", name: "Moonshine Tiny", description: "Modelo local ligero · español", installed: voiceModels.tiny },
     { id: "small", name: "Moonshine Small", description: "Modelo local · español", installed: voiceModels.small },
+    { id: "cohere-nano", name: "Cohere Transcribe 2 Nano (450M)", description: "Modelo local ONNX · 14 idiomas (asistente y dictado)", installed: voiceModels.cohereNano },
   ];
   $("voice-model-list").replaceChildren(...choices.filter(choice => choice.id === "android" || voiceModels.supported).map(choice => {
     const row = el("li");
