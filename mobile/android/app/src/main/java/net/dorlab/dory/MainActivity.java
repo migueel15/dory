@@ -259,7 +259,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         bridge.getWebView().setBackgroundColor(night ? Color.parseColor("#0f0f11") : Color.parseColor("#f8fafc"));
-        dictation = new DeviceDictation(this::sendDictation);
+        dictation = new DeviceDictation(this, this::sendDictation);
         bridge.getWebView().addJavascriptInterface(new PageBridge(), "DoryAndroid");
         followKeyboard();
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

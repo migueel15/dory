@@ -52,6 +52,8 @@ repositories {
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation 'ai.moonshine:moonshine-voice:0.1.6'
+    // On-device Cohere Transcribe 2 Nano (450M) via ONNX Runtime.
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.21.0'
     // On-device dictation in the composer (ADR-049); it needs Android 12 at run time.
     implementation 'com.google.mlkit:genai-speech-recognition:1.0.0-alpha2'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'

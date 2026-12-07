@@ -10,9 +10,10 @@ final class AssistantModels {
     static final String ANDROID = "android";
     static final String TINY = "tiny";
     static final String SMALL = "small";
+    static final String COHERE_NANO = "cohere-nano";
 
     static boolean valid(String id) {
-        return ANDROID.equals(id) || TINY.equals(id) || SMALL.equals(id);
+        return ANDROID.equals(id) || TINY.equals(id) || SMALL.equals(id) || COHERE_NANO.equals(id);
     }
 
     static int arch(String id) {
@@ -30,7 +31,9 @@ final class AssistantModels {
     }
 
     static boolean installed(Context context, String id) {
-        return ANDROID.equals(id) || (android.os.Build.VERSION.SDK_INT >= 26 && new AssetDownloader().isModelPresent(directory(context, id), spec(id)));
+        if (ANDROID.equals(id)) return true;
+        if (COHERE_NANO.equals(id)) return CohereNanoEngine.isInstalled(context);
+        return android.os.Build.VERSION.SDK_INT >= 26 && new AssetDownloader().isModelPresent(directory(context, id), spec(id));
     }
 
     static String selected(Context context) {

@@ -24,14 +24,41 @@ import (
 var ErrModelMissing = apperr.New(apperr.ModelMissing, "download the dictation model before using it")
 
 type localModel struct {
-	ID, Name, Revision, SHA string
-	Bytes                   int64
-	Streaming               bool
+	ID, Name, Engine, Repo, Filename, Revision, SHA string
+	Bytes                                           int64
+	Streaming                                       bool
+	Styles                                          bool
 }
 
 var localCatalog = []localModel{
-	{"parakeet-tdt-0.6b-v3", "Parakeet TDT 0.6B v3", "541d1f99c6b0c3cd0b11a95167540bb8edefd82b", "e3880d0aaaaf2c308ea2c35016b2b895c423eb3fda924c1b463d1c19b7f4d32e", 713975456, false},
-	{"nemotron-3.5-asr-streaming-0.6b", "Nemotron Streaming 3.5 0.6B", "ea30d66debe3740a08b573244286791d423d6b3e", "3fc991d3badad7277c11030a7519832cddaf2057aafed6d4b25147e953a070b1", 742090464, true},
+	{
+		ID: "parakeet-tdt-0.6b-v3", Name: "Parakeet TDT 0.6B v3", Engine: engineNeMo,
+		Repo: "nvidia/parakeet-tdt-0.6b-v3", Filename: "parakeet-tdt-0.6b-v3.q8_0.gguf",
+		Revision: "541d1f99c6b0c3cd0b11a95167540bb8edefd82b",
+		SHA:      "e3880d0aaaaf2c308ea2c35016b2b895c423eb3fda924c1b463d1c19b7f4d32e",
+		Bytes:    713975456, Streaming: false,
+	},
+	{
+		ID: "nemotron-3.5-asr-streaming-0.6b", Name: "Nemotron Streaming 3.5 0.6B", Engine: engineNeMo,
+		Repo: "nvidia/nemotron-3.5-asr-streaming-0.6b", Filename: "nemotron-3.5-asr-streaming-0.6b.q8_0.gguf",
+		Revision: "ea30d66debe3740a08b573244286791d423d6b3e",
+		SHA:      "3fc991d3badad7277c11030a7519832cddaf2057aafed6d4b25147e953a070b1",
+		Bytes:    742090464, Streaming: true,
+	},
+	{
+		ID: "cohere-transcribe-2.0-nano", Name: "Cohere Transcribe 2 Nano (450M)", Engine: engineTranscribe,
+		Repo: "handy-computer/cohere-transcribe-2.0-nano-gguf", Filename: "cohere-transcribe-2.0-nano-Q8_0.gguf",
+		Revision: "e964315c3683c5c767418452ccce0819f455ac11",
+		SHA:      "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89",
+		Bytes:    527797280, Streaming: false, Styles: true,
+	},
+	{
+		ID: "cohere-transcribe-2.0", Name: "Cohere Transcribe 2 (2B)", Engine: engineTranscribe,
+		Repo: "handy-computer/cohere-transcribe-2.0-gguf", Filename: "cohere-transcribe-2.0-Q8_0.gguf",
+		Revision: "c5ee570b152bafdede71a08da15a10526d889209",
+		SHA:      "5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca",
+		Bytes:    2352361856, Streaming: false, Styles: true,
+	},
 }
 
 type ModelStatus struct {
@@ -39,6 +66,7 @@ type ModelStatus struct {
 	Name      string `json:"name"`
 	Bytes     int64  `json:"bytes"`
 	Streaming bool   `json:"streaming"`
+	Styles    bool   `json:"styles,omitempty"`
 	Status    string `json:"status"`
 	Error     string `json:"error,omitempty"`
 }
@@ -58,9 +86,11 @@ type nemoWorker struct {
 // LocalModels downloads pinned model artifacts and starts NeMo on loopback
 // on first use. The processes belong to the lifetime of the Dory node.
 type LocalModels struct {
-	ctx context.Context
-	dir string
-	bin string
+	ctx           context.Context
+	dir           string
+	bin           string
+	transcribeBin string
+	cohereURL     string
 
 	engineMu  sync.Mutex
 	mu        sync.Mutex
@@ -74,6 +104,19 @@ func NewLocalModels(ctx context.Context, dir, bin string) *LocalModels {
 	return &LocalModels{ctx: ctx, dir: dir, bin: bin, downloads: map[string]string{}, workers: map[string]*nemoWorker{}}
 }
 
+// WithTranscribeBin configures the transcribe-cli binary path for Cohere Transcribe 2 models.
+func (m *LocalModels) WithTranscribeBin(bin string) *LocalModels {
+	m.transcribeBin = bin
+	return m
+}
+
+// WithCohereURL configures an external OpenAI-compatible transcription server
+// (e.g. vLLM or mlx-audio) for Cohere Transcribe 2 models.
+func (m *LocalModels) WithCohereURL(rawURL string) *LocalModels {
+	m.cohereURL = rawURL
+	return m
+}
+
 func findLocalModel(id string) (localModel, error) {
 	for _, model := range localCatalog {
 		if model.ID == id {
@@ -84,7 +127,7 @@ func findLocalModel(id string) (localModel, error) {
 }
 
 func (m *LocalModels) path(model localModel) string {
-	return filepath.Join(m.dir, model.ID+".q8_0.gguf")
+	return filepath.Join(m.dir, model.Filename)
 }
 
 func (m *LocalModels) installed(model localModel) bool {
@@ -92,20 +135,34 @@ func (m *LocalModels) installed(model localModel) bool {
 	return err == nil && info.Mode().IsRegular() && info.Size() == model.Bytes
 }
 
+func (m *LocalModels) modelReady(model localModel, nemoEngine, transcribeEngine bool) bool {
+	if model.Engine == engineTranscribe {
+		return m.cohereURL != "" || (m.installed(model) && transcribeEngine)
+	}
+	return m.installed(model) && nemoEngine
+}
+
 func (m *LocalModels) Catalog() ModelCatalog {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	_, supported := platformAsset()
-	engine := m.binary() != ""
-	out := ModelCatalog{Runtime: supported || engine, Models: make([]ModelStatus, 0, len(localCatalog))}
+	nemoEngine := m.binary() != ""
+	transcribeEngine := m.transcribeBinary() != ""
+	out := ModelCatalog{
+		Runtime: supported || nemoEngine || transcribeEngine || m.cohereURL != "",
+		Models:  make([]ModelStatus, 0, len(localCatalog)),
+	}
 	for _, model := range localCatalog {
-		status := ModelStatus{ID: model.ID, Name: model.Name, Bytes: model.Bytes, Streaming: model.Streaming, Status: "available"}
+		status := ModelStatus{
+			ID: model.ID, Name: model.Name, Bytes: model.Bytes,
+			Streaming: model.Streaming, Styles: model.Styles, Status: "available",
+		}
 		if failure, ok := m.downloads[model.ID]; ok {
 			status.Status, status.Error = "downloading", failure
 			if failure != "" {
 				status.Status = "failed"
 			}
-		} else if m.installed(model) && engine {
+		} else if m.modelReady(model, nemoEngine, transcribeEngine) {
 			status.Status = "installed"
 		}
 		out.Models = append(out.Models, status)
@@ -120,14 +177,22 @@ func (m *LocalModels) Download(id string) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if failure, pending := m.downloads[id]; (pending && failure == "") || (m.installed(model) && m.binary() != "") {
+	nemoEngine := m.binary() != ""
+	transcribeEngine := m.transcribeBinary() != ""
+	if failure, pending := m.downloads[id]; (pending && failure == "") || m.modelReady(model, nemoEngine, transcribeEngine) {
 		return nil
 	}
 	m.downloads[id] = ""
 	go func() {
-		err := m.ensureEngine()
+		var err error
+		if model.Engine == engineNeMo {
+			err = m.ensureEngine()
+		}
 		if err == nil && !m.installed(model) {
 			err = m.download(model)
+		}
+		if err == nil && model.Engine == engineTranscribe && m.cohereURL == "" && m.transcribeBinary() == "" {
+			err = errors.New("instala transcribe-cli (transcribe.cpp) o define DORY_TRANSCRIBE_BIN / DORY_COHERE_TRANSCRIBE_URL")
 		}
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -152,7 +217,7 @@ func (m *LocalModels) download(model localModel) error {
 	defer file.Close()
 	ctx, cancel := context.WithTimeout(m.ctx, 30*time.Minute)
 	defer cancel()
-	address := "https://huggingface.co/nvidia/" + model.ID + "/resolve/" + model.Revision + "/" + filepath.Base(m.path(model))
+	address := "https://huggingface.co/" + model.Repo + "/resolve/" + model.Revision + "/" + filepath.Base(m.path(model))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return err
@@ -271,6 +336,9 @@ func (m *LocalModels) Transcribe(w http.ResponseWriter, r *http.Request, id stri
 	}
 	if model.Streaming != streaming {
 		return ErrUnavailable
+	}
+	if model.Engine == engineTranscribe {
+		return m.transcribeCohere(w, r, model)
 	}
 	worker, err := m.worker(r.Context(), model)
 	if err != nil {

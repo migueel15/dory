@@ -4,7 +4,7 @@ import { wav } from "./audio-wav";
 import { playDictationSound, prepareDictationSound } from "./dictation-sound";
 import { openDictationMicrophone } from "./dictation-microphone";
 import { events } from "../../lib/store";
-import { SpeechModel, modelsPath, useSpeechModels, useSpeechModel } from "./speech-models";
+import { SpeechModel, getTranscriptStyle, modelsPath, useSpeechModels, useSpeechModel } from "./speech-models";
 import { deviceDictation, deviceDictationName, onDeviceDictation, useDeviceDictation } from "./device-dictation";
 
 type Draft = { source: string; start: number; end: number };
@@ -209,6 +209,7 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
       const body = new FormData();
       body.set("file", wav(audio), "dictation.wav");
       body.set("response_format", "json");
+      if (model.styles) body.set("transcript_mode", getTranscriptStyle());
       const response = await fetch(path(model, "transcribe"), { method: "POST", body, signal: session.abort.signal });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error?.message ?? "No se pudo transcribir el audio.");

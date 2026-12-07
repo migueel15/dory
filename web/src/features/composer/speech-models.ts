@@ -6,6 +6,23 @@ import { modelKey,useInputSettingsSync } from "../settings/input-settings";
 
 export { modelsPath,speechKey,useSpeechModels,type SpeechCatalog,type SpeechModel } from "../../api/queries/dictation";
 export const preferenceKey = modelKey;
+export type TranscriptStyle = "clean" | "verbatim";
+export const transcriptStyleKey = "dory:dictation-style";
+
+export function getTranscriptStyle(): TranscriptStyle {
+  try {
+    return storage.get(transcriptStyleKey) === "verbatim" ? "verbatim" : "clean";
+  } catch {
+    return "clean";
+  }
+}
+
+export function setTranscriptStyle(style: TranscriptStyle) {
+  try {
+    storage.set(transcriptStyleKey, style);
+    events.dictationModelChanged.emit();
+  } catch {}
+}
 
 
 export function subscribe(notify: () => void) {

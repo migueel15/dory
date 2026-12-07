@@ -1,8 +1,9 @@
+import { useSyncExternalStore } from "react";
 import { Check,DownloadSimple } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useDownloadSpeechModel } from "../../api/queries/dictation";
 import { Button,ErrorText } from "../../components/ui";
-import { pickSpeechModel,speechKey,useSpeechModels } from "../composer/speech-models";
+import { getTranscriptStyle,pickSpeechModel,setTranscriptStyle,speechKey,subscribe,useSpeechModels,type TranscriptStyle } from "../composer/speech-models";
 import { ValueDiff,emptyInput } from "./input-settings";
 import { useNodeSettings,type SectionProps } from "./settings-node";
 
@@ -14,6 +15,7 @@ export function DictationSettings({ node }: SectionProps) {
   const catalog = useSpeechModels();
   const input = settings.get("input") ?? emptyInput;
   const active = pickSpeechModel(catalog.data, input.dictation.model);
+  const style = useSyncExternalStore(subscribe, getTranscriptStyle);
   const nameOf = (id?: string) => pickSpeechModel(catalog.data, id)?.name ?? "automático";
   const download = useDownloadSpeechModel({ onSuccess: (data) => qc.setQueryData(speechKey, data) });
   return (
@@ -48,6 +50,26 @@ export function DictationSettings({ node }: SectionProps) {
             </li>
           ))}
         </ul>
+        {active?.styles && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-border dark:bg-surface">
+            <div>
+              <h3 className="text-sm font-medium">Estilo de transcripción</h3>
+              <p className="text-xs text-slate-500 dark:text-muted">Limpio elimina muletillas y repeticiones; literal conserva todo lo dicho.</p>
+            </div>
+            <div className="flex items-center gap-1.5" role="group" aria-label="Estilo de transcripción">
+              {(["clean", "verbatim"] as TranscriptStyle[]).map((option) => (
+                <Button
+                  key={option}
+                  type="button"
+                  variant={style === option ? "default" : "ghost"}
+                  onClick={() => setTranscriptStyle(option)}
+                >
+                  {option === "clean" ? "Limpio (clean)" : "Literal (verbatim)"}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

@@ -53,6 +53,7 @@ public class IdeaCaptureActivity extends AppCompatActivity {
     private final Runnable watchdog = this::checkRecognizer;
     private SpeechRecognizer recognizer;
     private MoonshineCapture moonshine;
+    private CohereNanoCapture cohereNano;
     private String moonshineStopAction = "";
     private boolean foreground;
     private boolean usingOnDevice;
@@ -136,6 +137,10 @@ public class IdeaCaptureActivity extends AppCompatActivity {
                 display(State.SPEECH_ERROR, "El modelo seleccionado no está disponible.", "Continuar", this::requestMicrophone);
                 return;
             }
+            if (AssistantModels.COHERE_NANO.equals(model)) {
+                listenCohereNano();
+                return;
+            }
             listenMoonshine(model);
             return;
         }
@@ -213,6 +218,52 @@ public class IdeaCaptureActivity extends AppCompatActivity {
         }
     }
 
+    private void listenCohereNano() {
+        display(State.STARTING, "Cargando modelo…", null, null);
+        stateRow.setVisibility(View.VISIBLE);
+        final CohereNanoCapture[] ref = new CohereNanoCapture[1];
+        ref[0] = new CohereNanoCapture(this, new CohereNanoCapture.Listener() {
+            private boolean current() { return cohereNano == ref[0] && !ended; }
+            @Override public void onReady() {
+                main.post(() -> {
+                    if (current() && state == State.STARTING) display(State.LISTENING, "Escuchando…", null, null);
+                });
+            }
+            @Override public void onLevel(float value) {
+                main.post(() -> {
+                    if (current() && state == State.LISTENING) updateVoice(value);
+                });
+            }
+            @Override public void onFinal(String value) {
+                main.post(() -> {
+                    if (!current()) return;
+                    cohereNano = null;
+                    committed = join(committed, value);
+                    partial = "";
+                    updateTranscript(committed);
+                    saveDraft();
+                    refreshSend();
+                    String action = moonshineStopAction;
+                    moonshineStopAction = "";
+                    if ("send".equals(action) && !committed.isEmpty()) save();
+                    else if ("pause".equals(action)) {
+                        display(State.PAUSED, "En pausa", "Continuar", IdeaCaptureActivity.this::requestMicrophone);
+                        if (foreground) requestMicrophone();
+                    }
+                });
+            }
+            @Override public void onError(String message) {
+                main.post(() -> {
+                    if (!current()) return;
+                    cohereNano = null;
+                    display(State.SPEECH_ERROR, message, "Reintentar", IdeaCaptureActivity.this::requestMicrophone);
+                });
+            }
+        });
+        cohereNano = ref[0];
+        cohereNano.start();
+    }
+
     private void listenMoonshine(String model) {
         display(State.STARTING, "Cargando modelo…", null, null);
         stateRow.setVisibility(View.VISIBLE);
@@ -269,7 +320,8 @@ public class IdeaCaptureActivity extends AppCompatActivity {
     private void stopMoonshine(String action) {
         moonshineStopAction = action;
         display(State.FINISHING, "Terminando dictado…", null, null);
-        moonshine.stop();
+        if (cohereNano != null) cohereNano.stop();
+        else moonshine.stop();
     }
 
     /** Silencia los pitidos del reconocedor mientras se dicta, para que reiniciarlo tras cada pausa no suene. */
@@ -341,7 +393,7 @@ public class IdeaCaptureActivity extends AppCompatActivity {
         if (state == State.SAVING || state == State.SAVED || state == State.FINISHING) return;
         String text = join(committed, partial);
         if (text.isEmpty()) return;
-        if (moonshine != null) {
+        if (moonshine != null || cohereNano != null) {
             stopMoonshine("send");
             return;
         }
@@ -394,7 +446,7 @@ public class IdeaCaptureActivity extends AppCompatActivity {
     protected void onStop() {
         super.onStop();
         foreground = false;
-        if ((state == State.LISTENING || state == State.STARTING) && moonshine != null) {
+        if ((state == State.LISTENING || state == State.STARTING) && (moonshine != null || cohereNano != null)) {
             stopMoonshine("pause");
         } else if (state == State.LISTENING || state == State.STARTING) {
             closeRecognizer();
@@ -421,6 +473,7 @@ public class IdeaCaptureActivity extends AppCompatActivity {
     protected void onDestroy() {
         silence(false);
         if (moonshine != null) moonshine.stop();
+        if (cohereNano != null) cohereNano.cancel();
         closeRecognizer();
         main.removeCallbacksAndMessages(null);
         super.onDestroy();
