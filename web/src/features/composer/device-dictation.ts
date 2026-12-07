@@ -19,7 +19,7 @@ export type DeviceDictationEvent =
 
 declare global {
   interface Window {
-    DoryAndroid?: Partial<DeviceBridge> & { showNodes?: () => void };
+    DoryAndroid?: Partial<DeviceBridge> & { showNodes?: () => void; connectorAuth?: (url: string) => boolean };
     __doryDictation?: (event: DeviceDictationEvent) => void;
   }
 }

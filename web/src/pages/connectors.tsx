@@ -130,12 +130,11 @@ export function Connectors() {
       setByo({ preset: presetOf(c, presets.data?.presets), connector: c });
       return;
     }
-    const win = window.open("", "_blank");
+    const win = nativeAuth() ? null : window.open("", "_blank");
     setWaiting((w) => ({ ...w, [c.id]: true }));
     try {
       const { auth_url } = await connect.mutateAsync(c.id);
-      if (win) win.location.href = auth_url;
-      else window.location.href = auth_url;
+      openAuth(win, auth_url);
     } catch (e) {
       win?.close();
       setWaiting((w) => { const n = { ...w }; delete n[c.id]; return n; });
@@ -535,7 +534,7 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
 
   const finish = async () => {
     setError(undefined);
-    const win = window.open("", "_blank");
+    const win = nativeAuth() ? null : window.open("", "_blank");
     try {
       let id = connector?.id;
       if (!id) {
@@ -547,8 +546,7 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
       }
       await save.mutateAsync({ id, body: { client_id: clientId.trim(), client_secret: clientSecret } });
       const { auth_url } = await connect.mutateAsync(id);
-      if (win) win.location.href = auth_url;
-      else window.location.href = auth_url;
+      openAuth(win, auth_url);
       onClose();
     } catch (e) {
       win?.close();
@@ -673,4 +671,15 @@ function BearerDialog({ connector, onClose }: { connector: ConnectorView; onClos
       </form>
     </Modal>
   );
+}
+
+// In the Android app the authorization runs in the system browser, because
+// Google refuses OAuth inside a WebView, and the app relays the loopback
+// callback to this node. Elsewhere it runs in a new tab.
+const nativeAuth = () => typeof window.DoryAndroid?.connectorAuth === "function";
+
+function openAuth(win: Window | null, url: string) {
+  if (nativeAuth() && window.DoryAndroid?.connectorAuth?.(url)) return;
+  if (win) win.location.href = url;
+  else window.location.href = url;
 }
