@@ -74,7 +74,7 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 				LastError:   status[conn.ID].LastError,
 				Connected:   status[conn.ID].Status == connectors.StatusConnected,
 				LocalAuth:   conn.Auth == connectors.AuthNone,
-				RedirectURI: s.connectorRedirect(r),
+				RedirectURI: s.ConnectorRedirectURI,
 			}
 			if s.ConnectorVault != nil {
 				cred, ok, err := s.ConnectorVault.Get(r.Context(), conn.ID)
@@ -100,7 +100,7 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, out)
 	})
 	mux.HandleFunc("GET /api/connectors/presets", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, ConnectorPresets{Presets: connectors.Presets(), RedirectURI: s.connectorRedirect(r)})
+		writeJSON(w, http.StatusOK, ConnectorPresets{Presets: connectors.Presets(), RedirectURI: s.ConnectorRedirectURI})
 	})
 	mux.HandleFunc("POST /api/connectors", func(w http.ResponseWriter, r *http.Request) {
 		if s.ConnectorCatalog == nil {
@@ -194,7 +194,7 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 			s.connectorsUnavailable(w, r)
 			return
 		}
-		authURL, err := s.ConnectorAuth.Begin(connectors.WithRequestRedirect(r.Context(), s.connectorRedirect(r)), r.PathValue("id"), "")
+		authURL, err := s.ConnectorAuth.Begin(r.Context(), r.PathValue("id"), "")
 		if err != nil {
 			writeErr(w, r, connectorAuthFailure(err))
 			return
@@ -356,27 +356,9 @@ func (s *Server) ConnectorPeerHandler() http.Handler {
 	return mux
 }
 
-// connectorRedirect is the OAuth callback for the browser behind r. A browser
-// that reached the node over HTTPS (Tailscale, a proxy) returns through that
-// same origin; otherwise it uses the loopback callback of the node.
-func (s *Server) connectorRedirect(r *http.Request) string {
-	proto := r.Header.Get("X-Forwarded-Proto")
-	if r.TLS != nil {
-		proto = "https"
-	}
-	host := r.Host
-	if fh := r.Header.Get("X-Forwarded-Host"); fh != "" {
-		host = fh
-	}
-	if proto == "https" && host != "" && !strings.ContainsAny(host, "/?#@ ") {
-		return "https://" + host + "/api/connectors/oauth/callback"
-	}
-	return s.ConnectorRedirectURI
-}
-
 // connectorView builds the view of one connector with the state of the node.
 func (s *Server) connectorView(r *http.Request, conn connectors.Connector) ConnectorView {
-	view := ConnectorView{Connector: conn, RedirectURI: s.connectorRedirect(r)}
+	view := ConnectorView{Connector: conn, RedirectURI: s.ConnectorRedirectURI}
 	if s.ConnectorGateway != nil {
 		for _, st := range s.ConnectorGateway.Status(r.Context()) {
 			if st.ConnectorID == conn.ID {

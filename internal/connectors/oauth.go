@@ -159,18 +159,13 @@ func (a *OAuthAuthorizer) Begin(ctx context.Context, connectorID, returnURL stri
 		return "", err
 	}
 
-	redirectURI := a.redirect(ctx)
-	if conn.Auth == AuthOAuth && conn.OAuth.ClientID == "" && cred.ClientID != "" && !registeredFor(cred.RegisteredClient, redirectURI) {
-		// The client was registered for another callback (another origin):
-		// register again so the authorization server accepts this one.
-		cred.ClientID, cred.ClientSecret, cred.RegisteredClient = "", "", nil
-	}
 	clientID := firstNonEmpty(cred.ClientID, conn.OAuth.ClientID)
 	needRegistration := conn.Auth == AuthOAuth && clientID == ""
 	ep, err := a.resolve(ctx, conn, needRegistration)
 	if err != nil {
 		return "", err
 	}
+	redirectURI := a.redirect()
 
 	clientSecret := cred.ClientSecret
 	if conn.Auth == AuthOAuth && clientID == "" {
@@ -641,36 +636,7 @@ func origin(raw string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-type redirectKey struct{}
-
-// WithRequestRedirect makes Begin use uri as the callback instead of the
-// loopback one, so a browser on another device (a phone over Tailscale) can
-// return to the node through the origin it used to reach it.
-func WithRequestRedirect(ctx context.Context, uri string) context.Context {
-	return context.WithValue(ctx, redirectKey{}, uri)
-}
-
-// registeredFor reports whether a dynamically registered client lists uri.
-// Clients stored without metadata are assumed to use the loopback callback.
-func registeredFor(raw json.RawMessage, uri string) bool {
-	var reg struct {
-		RedirectURIs []string `json:"redirect_uris"`
-	}
-	if len(raw) == 0 || json.Unmarshal(raw, &reg) != nil || len(reg.RedirectURIs) == 0 {
-		return !strings.HasPrefix(uri, "https://")
-	}
-	for _, r := range reg.RedirectURIs {
-		if r == uri {
-			return true
-		}
-	}
-	return false
-}
-
-func (a *OAuthAuthorizer) redirect(ctx context.Context) string {
-	if uri, _ := ctx.Value(redirectKey{}).(string); uri != "" {
-		return uri
-	}
+func (a *OAuthAuthorizer) redirect() string {
 	if a.redirectBuilder != nil {
 		if uri := a.redirectBuilder(); uri != "" {
 			return uri

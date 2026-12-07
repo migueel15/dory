@@ -52,7 +52,7 @@ El token se resuelve en este orden: `DORY_GITHUB_TOKEN`, el guardado desde la in
 
 La página **Conectores** (`/connectors`) registra los servidores MCP remotos que Dory expone a todos los arneses por su MCP central ([MCP → Conectores](mcp.md#conectores-mcp)). Cada tarjeta muestra el estado (**Conectado**, **Requiere login**, **Error** o **Desactivado**), el número de herramientas, el nodo dueño y un selector de ámbito **Chat**, **Código** o **Ambos**. Desde su menú puedes probar la conexión, desconectar, editar o eliminar.
 
-Al añadir un conector puedes elegir un preset —Notion, Linear, Figma, Sentry, Google Calendar, Gmail, Google Drive— o **Personalizado** con cualquier URL. Los conectores OAuth 2.1 se autorizan una sola vez con **Conectar**: se abre la URL del servidor de autorización y, al volver, Dory guarda los tokens. Si abres Dory por HTTPS (por ejemplo, desde el móvil con Tailscale), el callback es `https://<tu-origen>/api/connectors/oauth/callback`; si no, es loopback, `http://127.0.0.1:<puerto>/api/connectors/oauth/callback`. Con BYO Google, añade en Google Cloud el callback que muestra el asistente.
+Al añadir un conector puedes elegir un preset —Notion, Linear, Figma, Sentry, Google Calendar, Gmail, Google Drive— o **Personalizado** con cualquier URL. Los conectores OAuth 2.1 se autorizan una sola vez con **Conectar**: se abre la URL del servidor de autorización y, al volver, Dory guarda los tokens. El callback es loopback, `http://127.0.0.1:<puerto>/api/connectors/oauth/callback`, con el puerto de la API del nodo.
 
 #### Credenciales propias de Google (BYO)
 
