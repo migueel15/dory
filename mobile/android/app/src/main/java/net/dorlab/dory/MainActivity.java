@@ -59,6 +59,9 @@ public class MainActivity extends BridgeActivity {
         new ActivityResultContracts.RequestPermission(), this::finishDictationPermission);
 
     /** What the interface of a paired node may ask of the phone. */
+    /** URL of the page in the WebView, readable from the JavaScript bridge thread. */
+    private volatile String currentUrl;
+
     private class PageBridge {
         /**
          * Shows a system notification while the interface is open but without
@@ -88,6 +91,32 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void dictationCancel(String id) {
             runOnUiThread(() -> { if (pairedPage()) dictation.cancel(id); });
+        }
+
+        /**
+         * Authorizes a connector in the system browser (Google refuses OAuth
+         * inside a WebView) and relays the loopback callback to the node.
+         * Returns false when the app cannot take the flow.
+         */
+        @JavascriptInterface
+        public boolean connectorAuth(String authUrl) {
+            String page = currentUrl;
+            if (page == null || !trustedOrigin(Uri.parse(page)) || authUrl == null) return false;
+            Uri auth = Uri.parse(authUrl);
+            if (!"https".equals(auth.getScheme())) return false;
+            String redirect = auth.getQueryParameter("redirect_uri");
+            int port = redirect == null ? -1 : OAuthRelay.loopbackPort(redirect);
+            Uri node = Uri.parse(page);
+            String address = node.getHost() + ":" + node.getPort();
+            String pin = Pin.byHost.get(address);
+            if (port <= 0 || pin == null) return false;
+            try {
+                OAuthRelay.start(port, address, pin);
+            } catch (Exception e) {
+                return false;
+            }
+            runOnUiThread(() -> startActivity(new Intent(Intent.ACTION_VIEW, auth)));
+            return true;
         }
 
         /** Returns from a node's interface to the list of environments. */
@@ -276,6 +305,12 @@ public class MainActivity extends BridgeActivity {
                 WebResourceResponse cached = AssetCache.intercept(MainActivity.this, request);
                 if (cached != null) return cached;
                 return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                currentUrl = url;
+                super.onPageStarted(view, url, favicon);
             }
 
             // Links inside an open node stay in the app.
