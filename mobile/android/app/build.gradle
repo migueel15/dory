@@ -41,6 +41,11 @@ android {
             matchingFallbacks = ['debug']
         }
     }
+    packaging {
+        jniLibs {
+            pickFirsts += ['**/libonnxruntime.so']
+        }
+    }
 }
 
 repositories {
