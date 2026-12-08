@@ -11,7 +11,11 @@ type Ref = { attachment_id: string; name?: string; title?: string };
 // JSON, an MCP result, a code-mode script output, or JSON escaped as a string
 // inside any of those. Any tool whose result carries one counts as an image.
 export function imageRef(m: Message): Ref | undefined {
-  if (m.role !== "tool" || !m.text.includes("image_render")) return undefined;
+  if (m.role !== "tool") return undefined;
+  const sources = [m.text, m.detail, m.title, m.tool?.command].filter(
+    (s): s is string => typeof s === "string" && s.includes("image_render"),
+  );
+  if (!sources.length) return undefined;
   const valid = (r: any): Ref | undefined =>
     typeof r?.attachment_id === "string" && /^[\w-]+$/.test(r.attachment_id) ? r : undefined;
   const walk = (v: any, depth: number): Ref | undefined => {
@@ -39,7 +43,11 @@ export function imageRef(m: Message): Ref | undefined {
     }
     return undefined;
   };
-  return walk(m.text, 0);
+  for (const s of sources) {
+    const r = walk(s, 0);
+    if (r) return r;
+  }
+  return undefined;
 }
 
 export function ImageCard({ m, threadId }: { m: Message; threadId: string }) {
