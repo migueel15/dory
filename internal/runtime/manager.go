@@ -440,13 +440,13 @@ func (m *Manager) Ask(ctx context.Context, id string, questions []Question) ([][
 	for _, q := range questions {
 		text = append(text, q.Question)
 	}
-	msg := Message{ID: newRunID(), ThreadID: id, Role: "question", Code: "question.title", Text: strings.Join(text, "\n"), Status: "waiting", CreatedAt: now(),
-		Tool: &ToolCall{Kind: "question", Name: "ask_user", Questions: questions}}
-	m.save(ctx, msg)
 	w := m.do(id, &command{kind: cmdAsk, ctx: ctx})
 	if w.err != nil {
 		return nil, w.err
 	}
+	msg := Message{ID: newRunID(), ThreadID: id, Role: "question", Code: "question.title", Text: strings.Join(text, "\n"), Status: "waiting", CreatedAt: now(),
+		Tool: &ToolCall{Kind: "question", Name: "ask_user", Questions: questions}}
+	m.save(ctx, msg)
 	req := w.req
 	m.request(ctx, id, Request{ID: req, Kind: "question", MessageID: msg.ID, Questions: questions})
 	bg := context.WithoutCancel(ctx)

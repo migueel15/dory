@@ -288,6 +288,27 @@ func TestWithdrawnAskLeavesNoQuestion(t *testing.T) {
 	}
 }
 
+func TestIsDoryAsk(t *testing.T) {
+	cases := []struct {
+		name string
+		tool *ToolCall
+		want bool
+	}{
+		{"nil", nil, false},
+		{"claude mcp", &ToolCall{Kind: "mcp", Server: "dory", Tool: "ask_user", Name: "mcp__dory__ask_user"}, true},
+		{"codex mcp", &ToolCall{Kind: "mcp", Server: "dory", Tool: "ask_user", Name: "ask_user"}, true},
+		{"opencode", &ToolCall{Kind: "other", Name: "dory_ask_user"}, true},
+		{"colon prefix", &ToolCall{Kind: "other", Name: "dory:ask_user"}, true},
+		{"slash prefix", &ToolCall{Kind: "other", Name: "dory/ask_user"}, true},
+		{"other tool", &ToolCall{Kind: "mcp", Server: "dory", Tool: "save_task", Name: "mcp__dory__save_task"}, false},
+	}
+	for _, tc := range cases {
+		if got := isDoryAsk(tc.tool); got != tc.want {
+			t.Errorf("%s: isDoryAsk = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func testNodeState(t *testing.T) *nodestate.Store {
 	t.Helper()
 	db, err := localdb.Open(context.Background(), ":memory:")

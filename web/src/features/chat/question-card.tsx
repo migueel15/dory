@@ -63,22 +63,6 @@ export function NativeQuestionCard({ m }: { m: Message }) {
   );
 }
 
-// openAsk finds a question asked through Dory's ask_user that is still
-// waiting: the call is running and nothing the user sent came after it. An
-// answered call has finished, since ask_user returns the answers itself.
-export function openAsk(messages: Message[]): { id: string; questions: Question[] } | undefined {
-  const viaTool = messages.some(isAsk);
-  let open: Message | undefined;
-  for (const m of messages) open = m.role === "user" ? undefined : isAsk(m) ? (m.status === "running" ? m : undefined) : (!viaTool && m.role === "question") ? m : open;
-  if (!open) return undefined;
-  const asked = isAsk(open) ? askQuestions(open) : open.tool?.questions ?? [];
-  return { id: open.id, questions: asked.length ? asked : [{ question: open.text }] };
-}
-
-// askAnswerText writes the answers to an ask_user call as one user message.
-export const askAnswerText = (questions: Question[], answers: string[][]) =>
-  questions.map((q, i) => `${questions.length > 1 ? `**${q.header || q.question}**\n` : ""}${answers[i]?.length ? answers[i].join(", ") : "(sin respuesta)"}`).join("\n\n");
-
 // QuestionFlow walks the questions of a pending request one by one. The
 // composer owns it: its text box writes the free answer of the current one.
 export type QuestionFlow = ReturnType<typeof useQuestionFlow>;
