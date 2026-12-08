@@ -10,7 +10,7 @@ import { HtmlCard, htmlRef } from "./html-card";
 import { ImageCard, imageRef } from "./image-card";
 import { MemoryCitations,extractMemoryCitations } from "./memory-citation";
 import { ModelChangeDivider,readModelChange } from "./model-change";
-import { NativeQuestionCard,QuestionCard } from "./question-card";
+import { NativeQuestionCard,QuestionCard,openAsk } from "./question-card";
 import { Artifacts,Changes,LayoutMessage,QuestionStep,Reasoning,StepLine,Worked,WorkedBlock,layout } from "./steps";
 import { rehypeFade,useSmoothText } from "./stream";
 import { AgentMessage,agentNote } from "./subagents";
@@ -55,9 +55,8 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
     const ms = latestTodos(hideChanges ? all.filter((m) => m.role !== "changes") : all);
     return ms.some(isAsk) ? ms.filter((m) => m.role !== "question") : ms;
   }, [all, hideChanges]);
-  // A question is open while nothing the user sent came after it.
-  let openQuestion: string | undefined;
-  for (const m of messages) openQuestion = m.role === "user" ? undefined : isAsk(m) ? (m.status === "running" ? m.id : undefined) : m.role === "question" ? m.id : openQuestion;
+  // A question is open while it is still waiting and nothing the user sent came after it.
+  const openQuestion = openAsk(all)?.id;
   const itemStyle = settled ? offscreen : measuring;
   // The anchor names a place by turn and position, not by id: after each turn
   // Dory reloads the conversation from the harness's file with new ids, and

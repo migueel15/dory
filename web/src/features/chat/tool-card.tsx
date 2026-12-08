@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { CaretDown, CaretRight, CheckCircle, Circle, CircleNotch, FileText, Globe, MagnifyingGlass, PencilSimple, Robot, TerminalWindow, Wrench, XCircle } from "@phosphor-icons/react";
-import type { Message, Question, ToolCall } from "../../api/client";
+import type { Message, ToolCall } from "../../api/client";
+import { askQuestions, isAsk } from "./ask";
+export { askQuestions, isAsk };
 
 // The cards of the tool calls in the chat, one per Dory tool kind. Every
 // harness maps its tools onto these kinds in the runtime (ToolCall), so a
@@ -155,20 +157,6 @@ function McpCard({ m, t }: { m: Message; t: ToolCall }) {
 }
 
 const pretty = (s: string) => { try { return JSON.stringify(JSON.parse(s), null, 2); } catch { return s; } };
-
-// isAsk is a call to Dory's ask_user (Claude names it mcp__dory__ask_user,
-// OpenCode dory_ask_user): the chat shows it as a question card.
-export const isAsk = (m: Message) => m.role === "tool" && !!m.tool && (m.tool.tool === "ask_user" || /(^|_)ask_user$/.test(m.tool.name));
-
-// askQuestions reads the questions of an ask_user call from its arguments.
-export function askQuestions(m: Message): Question[] {
-  try {
-    const a = JSON.parse(m.tool?.input ?? "{}");
-    const qs: Question[] = (a.questions ?? []).map((q: Question & { multiSelect?: boolean }) => ({ ...q, multi_select: q.multi_select ?? q.multiSelect }));
-    // A lone "question" repeated in "questions" keeps the richer entry (header, options).
-    return a.question && !qs.some((q) => q.question === a.question) ? [{ question: a.question }, ...qs] : qs;
-  } catch { return []; }
-}
 
 // ToolCard draws one tool call by its kind.
 export function ToolCard({ m }: { m: Message }) {

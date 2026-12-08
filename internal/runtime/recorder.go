@@ -6,6 +6,7 @@ import (
 	"log"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/migueel15/dory/internal/harness"
@@ -142,5 +143,11 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 
 // isDoryAsk is a call to Dory's own ask_user through its MCP server.
 func isDoryAsk(tool *ToolCall) bool {
-	return tool != nil && tool.Kind == "mcp" && tool.Tool == "ask_user"
+	if tool == nil {
+		return false
+	}
+	if tool.Tool == "ask_user" {
+		return true
+	}
+	return tool.Name == "ask_user" || strings.HasSuffix(tool.Name, "_ask_user") || strings.HasSuffix(tool.Name, ":ask_user") || strings.HasSuffix(tool.Name, "/ask_user")
 }
