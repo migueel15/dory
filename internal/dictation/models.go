@@ -92,10 +92,11 @@ type LocalModels struct {
 	transcribeBin string
 	cohereURL     string
 
-	engineMu  sync.Mutex
-	mu        sync.Mutex
-	downloads map[string]string
-	workers   map[string]*nemoWorker
+	engineMu         sync.Mutex
+	mu               sync.Mutex
+	downloads        map[string]string
+	workers          map[string]*nemoWorker
+	transcribeNative transcribeNativeRuntime
 }
 
 // NewLocalModels takes the NeMo binary configured for the node; when empty,
@@ -146,10 +147,11 @@ func (m *LocalModels) Catalog() ModelCatalog {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	_, supported := platformAsset()
+	_, transcribeSupported := transcribePlatformAsset()
 	nemoEngine := m.binary() != ""
-	transcribeEngine := m.transcribeBinary() != ""
+	transcribeEngine := m.transcribeBinary() != "" || m.transcribeLibInstalled()
 	out := ModelCatalog{
-		Runtime: supported || nemoEngine || transcribeEngine || m.cohereURL != "",
+		Runtime: supported || transcribeSupported || nemoEngine || transcribeEngine || m.cohereURL != "",
 		Models:  make([]ModelStatus, 0, len(localCatalog)),
 	}
 	for _, model := range localCatalog {
@@ -178,7 +180,7 @@ func (m *LocalModels) Download(id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	nemoEngine := m.binary() != ""
-	transcribeEngine := m.transcribeBinary() != ""
+	transcribeEngine := m.transcribeBinary() != "" || m.transcribeLibInstalled()
 	if failure, pending := m.downloads[id]; (pending && failure == "") || m.modelReady(model, nemoEngine, transcribeEngine) {
 		return nil
 	}
@@ -187,12 +189,11 @@ func (m *LocalModels) Download(id string) error {
 		var err error
 		if model.Engine == engineNeMo {
 			err = m.ensureEngine()
+		} else if model.Engine == engineTranscribe && m.cohereURL == "" {
+			err = m.ensureTranscribeEngine()
 		}
 		if err == nil && !m.installed(model) {
 			err = m.download(model)
-		}
-		if err == nil && model.Engine == engineTranscribe && m.cohereURL == "" && m.transcribeBinary() == "" {
-			err = errors.New("instala transcribe-cli (transcribe.cpp) o define DORY_TRANSCRIBE_BIN / DORY_COHERE_TRANSCRIBE_URL")
 		}
 		m.mu.Lock()
 		defer m.mu.Unlock()

@@ -3,7 +3,9 @@ package dictation
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"unsafe"
 )
 
 func TestWorkerArgsUploadLimit(t *testing.T) {
@@ -113,5 +116,92 @@ func TestTranscribeCohereBinaryDiscovery(t *testing.T) {
 	lm := NewLocalModels(context.Background(), dir, "")
 	if got := lm.transcribeBinary(); got != binPath {
 		t.Fatalf("transcribeBinary() = %q, want %q", got, binPath)
+	}
+}
+
+func TestTranscribePlatformAssetsAndLibDiscovery(t *testing.T) {
+	for _, key := range []string{"linux/amd64", "linux/arm64", "darwin/arm64", "darwin/amd64", "windows/amd64"} {
+		asset, ok := transcribeAssets[key]
+		if !ok {
+			t.Fatalf("missing transcribe asset for %s", key)
+		}
+		if len(asset.SHA) != 64 || asset.Bytes <= 0 || asset.File == "" {
+			t.Fatalf("invalid transcribe asset for %s: %+v", key, asset)
+		}
+	}
+
+	dir := t.TempDir()
+	lm := NewLocalModels(context.Background(), dir, "")
+	if lm.transcribeLibInstalled() {
+		t.Fatal("expected transcribeLibInstalled() = false in empty dir")
+	}
+	libPath := lm.transcribeLibPath()
+	if err := os.MkdirAll(filepath.Dir(libPath), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(libPath, []byte("fake"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if !lm.transcribeLibInstalled() {
+		t.Fatalf("expected transcribeLibInstalled() = true after creating %s", libPath)
+	}
+}
+
+func TestTranscribeRunParamsStructSize(t *testing.T) {
+	if unsafe.Sizeof(uintptr(0)) == 8 {
+		if got := unsafe.Sizeof(cTranscribeRunParams{}); got != 112 {
+			t.Fatalf("sizeof(cTranscribeRunParams) = %d, want 112", got)
+		}
+	}
+}
+
+func TestDecodeWAVToFloat32(t *testing.T) {
+	makeWAV := func(format, channels, bits uint16, payload []byte) []byte {
+		var buf bytes.Buffer
+		buf.WriteString("RIFF")
+		_ = binary.Write(&buf, binary.LittleEndian, uint32(36+len(payload)))
+		buf.WriteString("WAVE")
+		buf.WriteString("fmt ")
+		_ = binary.Write(&buf, binary.LittleEndian, uint32(16))
+		_ = binary.Write(&buf, binary.LittleEndian, format)
+		_ = binary.Write(&buf, binary.LittleEndian, channels)
+		_ = binary.Write(&buf, binary.LittleEndian, uint32(16000))
+		byteRate := uint32(16000) * uint32(channels) * uint32(bits/8)
+		_ = binary.Write(&buf, binary.LittleEndian, byteRate)
+		_ = binary.Write(&buf, binary.LittleEndian, channels*(bits/8))
+		_ = binary.Write(&buf, binary.LittleEndian, bits)
+		buf.WriteString("data")
+		_ = binary.Write(&buf, binary.LittleEndian, uint32(len(payload)))
+		buf.Write(payload)
+		return buf.Bytes()
+	}
+
+	// 16-bit mono PCM: 0, 16384 (~0.5), -32768 (-1.0)
+	var pcm16 bytes.Buffer
+	for _, s := range []int16{0, 16384, -32768} {
+		_ = binary.Write(&pcm16, binary.LittleEndian, s)
+	}
+	got, err := decodeWAVToFloat32(makeWAV(1, 1, 16, pcm16.Bytes()))
+	if err != nil {
+		t.Fatalf("decode 16-bit mono: %v", err)
+	}
+	if len(got) != 3 || math.Abs(float64(got[0])) > 1e-6 || math.Abs(float64(got[1]-0.5)) > 1e-4 || math.Abs(float64(got[2]+1.0)) > 1e-6 {
+		t.Fatalf("unexpected mono samples: %v", got)
+	}
+
+	// 32-bit float stereo downmixed to mono: (0.25, 0.75) -> 0.5
+	var f32 bytes.Buffer
+	_ = binary.Write(&f32, binary.LittleEndian, float32(0.25))
+	_ = binary.Write(&f32, binary.LittleEndian, float32(0.75))
+	got, err = decodeWAVToFloat32(makeWAV(3, 2, 32, f32.Bytes()))
+	if err != nil {
+		t.Fatalf("decode 32-bit float stereo: %v", err)
+	}
+	if len(got) != 1 || math.Abs(float64(got[0]-0.5)) > 1e-6 {
+		t.Fatalf("unexpected stereo downmix: %v", got)
+	}
+
+	if _, err := decodeWAVToFloat32([]byte("not-a-wav")); err == nil {
+		t.Fatal("expected error for invalid WAV")
 	}
 }

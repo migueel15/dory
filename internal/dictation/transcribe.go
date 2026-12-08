@@ -70,9 +70,13 @@ func (m *LocalModels) transcribeCohere(w http.ResponseWriter, r *http.Request, m
 	if !m.installed(model) {
 		return ErrModelMissing
 	}
-	bin := m.transcribeBinary()
-	if bin == "" {
-		return ErrUnavailable
+	useNative := m.transcribeBin == "" && m.transcribeLibInstalled()
+	var bin string
+	if !useNative {
+		bin = m.transcribeBinary()
+		if bin == "" {
+			return ErrUnavailable
+		}
 	}
 	if err := r.ParseMultipartForm(12 << 20); err != nil {
 		return err
@@ -82,6 +86,27 @@ func (m *LocalModels) transcribeCohere(w http.ResponseWriter, r *http.Request, m
 		return err
 	}
 	defer file.Close()
+
+	style := r.FormValue("transcript_mode")
+	if style == "" {
+		style = r.FormValue("style")
+	}
+	language := r.FormValue("language")
+
+	if useNative {
+		wav, err := io.ReadAll(io.LimitReader(file, 12<<20))
+		if err != nil {
+			return err
+		}
+		text, err := m.transcribeNative.transcribeWAV(m.transcribeLibPath(), m.path(model), wav, style, language)
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Content-Type", "application/json")
+		return json.NewEncoder(w).Encode(map[string]string{
+			"text": text,
+		})
+	}
 
 	tmp, err := os.CreateTemp("", "dory-cohere-*.wav")
 	if err != nil {
@@ -96,12 +121,6 @@ func (m *LocalModels) transcribeCohere(w http.ResponseWriter, r *http.Request, m
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-
-	style := r.FormValue("transcript_mode")
-	if style == "" {
-		style = r.FormValue("style")
-	}
-	language := r.FormValue("language")
 
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
