@@ -49,3 +49,23 @@ func TestPlanAndBashDescription(t *testing.T) {
 		t.Fatalf("bash description: %+v", c)
 	}
 }
+
+func TestStripFreeFormPrefix(t *testing.T) {
+	for _, tc := range []struct {
+		in, want string
+		matched  bool
+	}{
+		{"Optional free-form answer to: ¿Qué quieres hacer?", "¿Qué quieres hacer?", true},
+		{"  optional free-form answer to:   Pick one  ", "Pick one", true},
+		{"Normal question?", "Normal question?", false},
+	} {
+		got, ok := StripFreeFormPrefix(tc.in)
+		if got != tc.want || ok != tc.matched {
+			t.Errorf("StripFreeFormPrefix(%q) = (%q, %v), want (%q, %v)", tc.in, got, ok, tc.want, tc.matched)
+		}
+	}
+	qs := ParseQuestions(json.RawMessage(`{"questions":[{"question":"Optional free-form answer to: ¿Qué prefieres?","header":"Optional free-form answer to: Tema"}]}`))
+	if len(qs) != 1 || qs[0].Question != "¿Qué prefieres?" || qs[0].Header != "Tema" {
+		t.Fatalf("ParseQuestions: %+v", qs)
+	}
+}
