@@ -109,6 +109,18 @@ func McpName(name string) (server, tool string, ok bool) {
 	return parts[0], parts[1], true
 }
 
+const freeFormPrefix = "optional free-form answer to:"
+
+// StripFreeFormPrefix removes the ACP/harness "Optional free-form answer to:"
+// prefix from a question prompt and reports whether it was present.
+func StripFreeFormPrefix(s string) (string, bool) {
+	trimmed := strings.TrimSpace(s)
+	if len(trimmed) < len(freeFormPrefix) || !strings.EqualFold(trimmed[:len(freeFormPrefix)], freeFormPrefix) {
+		return s, false
+	}
+	return strings.TrimSpace(trimmed[len(freeFormPrefix):]), true
+}
+
 // parseQuestions reads AskUserQuestion's arguments (or ask_user's).
 func ParseQuestions(input json.RawMessage) []harness.Question {
 	var in struct {
@@ -124,7 +136,9 @@ func ParseQuestions(input json.RawMessage) []harness.Question {
 	_ = json.Unmarshal(input, &in)
 	var out []harness.Question
 	for _, q := range in.Questions {
-		out = append(out, harness.Question{ID: q.ID, Question: q.Question, Header: q.Header, Options: q.Options, MultiSelect: q.MultiSelect || q.Multi})
+		question, _ := StripFreeFormPrefix(q.Question)
+		header, _ := StripFreeFormPrefix(q.Header)
+		out = append(out, harness.Question{ID: q.ID, Question: question, Header: header, Options: q.Options, MultiSelect: q.MultiSelect || q.Multi})
 	}
 	return out
 }
