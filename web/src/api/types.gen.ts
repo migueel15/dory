@@ -118,7 +118,17 @@ export type CardPull = {
   "updated_at"?: string;
 };
 
+export type CodexConfig = {
+  "model": string;
+};
+
 export type Column = "inbox" | "ready" | "working" | "needs_you" | "in_review" | "ready_to_merge" | "done" | "cancelled";
+
+export type Config = {
+  "default_provider": string;
+  "codex": CodexConfig;
+  "gemini": GeminiConfig;
+};
 
 export type Connector = {
   "id": string;
@@ -288,6 +298,11 @@ export type FsStatusEntry = {
 export type FsStatusResult = {
   "repo": boolean;
   "entries": FsStatusEntry[];
+};
+
+export type GeminiConfig = {
+  "api_key": string;
+  "model": string;
 };
 
 export type GithubAction = {
@@ -595,6 +610,7 @@ export type NodeSettings = {
   "source_control": SourceControlSettings;
   "worktrees": WorktreeSettings;
   "threads": ThreadDefaults;
+  "image_generation": Config;
 };
 
 export type NodeUpdate = {

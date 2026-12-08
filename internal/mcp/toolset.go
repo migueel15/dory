@@ -42,7 +42,7 @@ var groupPurpose = map[string]string{
 	"artifacts": "artifacts, whiteboards and document viewers",
 	"memory":    "memories and text search",
 	"skills":    "skill catalog and files",
-	"ui":        "questions, secrets and HTML previews",
+	"ui":        "questions, secrets, images and HTML previews",
 	"services":  "thread processes and ports",
 	"threads":   "threads, models, subagents and environments",
 	"terminal":  "thread terminals and shells",
@@ -135,7 +135,7 @@ func runTool[I any](ctx context.Context, name string, in I, fn func(context.Cont
 
 // toolScope returns the scope a tool needs from its name.
 func toolScope(name string) string {
-	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "terminal_list", "terminal_read", "html_preview", "render_html", "show_image"} {
+	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "terminal_list", "terminal_read", "html_preview", "render_html", "show_image", "generate_image"} {
 		if strings.HasPrefix(name, prefix) {
 			return "read"
 		}

@@ -41,6 +41,7 @@ import (
 	"github.com/migueel15/dory/internal/harness/acp"
 	"github.com/migueel15/dory/internal/harness/acp/antigravity"
 	"github.com/migueel15/dory/internal/harness/procpool"
+	"github.com/migueel15/dory/internal/imagegen"
 	"github.com/migueel15/dory/internal/localdb"
 	"github.com/migueel15/dory/internal/mcp"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
@@ -443,6 +444,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		Notify:           func(entity, id string, data any) { events.Notify(api.Change{Entity: entity, ID: id, Data: data}) },
 		Connectors:       connectorGateway,
 		Instructions:     instructions,
+		ImageGen:         imagegen.NewService(func() imagegen.Config { return srv.Settings.Get().ImageGeneration }),
 	}
 	srv.MCPToolStats = func(mode toolindex.Mode) toolindex.ToolStats {
 		return mcp.Stats(mcpDeps, mode)

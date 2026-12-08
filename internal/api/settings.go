@@ -13,6 +13,7 @@ import (
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/harness"
+	"github.com/migueel15/dory/internal/imagegen"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/nodestate"
 	"github.com/migueel15/dory/internal/runtime"
@@ -51,6 +52,9 @@ type Settings struct {
 	Worktrees     WorktreeSettings      `json:"worktrees"`
 	// Threads holds the defaults for new threads of this node.
 	Threads ThreadDefaults `json:"threads"`
+	// ImageGeneration holds the default provider and per-provider settings for
+	// the generate_image MCP tool.
+	ImageGeneration imagegen.Config `json:"image_generation"`
 }
 
 // InputSettings are the shortcuts and the dictation choices of a node.
@@ -232,6 +236,13 @@ func normalizeSettings(v Settings) Settings {
 	default:
 		v.Worktrees.BranchMode = app.BranchModeConventional
 	}
+	v.ImageGeneration.DefaultProvider = strings.ToLower(strings.TrimSpace(v.ImageGeneration.DefaultProvider))
+	if v.ImageGeneration.DefaultProvider == "" {
+		v.ImageGeneration.DefaultProvider = imagegen.DefaultProvider
+	}
+	v.ImageGeneration.Codex.Model = strings.TrimSpace(v.ImageGeneration.Codex.Model)
+	v.ImageGeneration.Gemini.APIKey = strings.TrimSpace(v.ImageGeneration.Gemini.APIKey)
+	v.ImageGeneration.Gemini.Model = strings.TrimSpace(v.ImageGeneration.Gemini.Model)
 	return v
 }
 
@@ -318,6 +329,10 @@ func (s *Server) mountSettings(mux *http.ServeMux) {
 		}
 		if root := strings.TrimSpace(v.Projects.Root); root != "" && root != "~" && !strings.HasPrefix(root, "~/") && !strings.HasPrefix(root, `~\`) && !filepath.IsAbs(root) {
 			writeErr(w, r, apperr.New(apperr.Invalid, "the projects folder must be an absolute path or start with ~").With("reason", "projects_root_not_absolute"))
+			return
+		}
+		if dp := strings.ToLower(strings.TrimSpace(v.ImageGeneration.DefaultProvider)); dp != "" && dp != imagegen.ProviderCodex && dp != imagegen.ProviderGemini {
+			writeErr(w, r, apperr.New(apperr.Invalid, "invalid image generation provider"))
 			return
 		}
 		v = normalizeSettings(v)

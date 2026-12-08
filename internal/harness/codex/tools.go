@@ -97,10 +97,10 @@ func codexTool(name, args string) *harness.ToolCall {
 	case "exec":
 		// Code mode: a script that calls tools as tools.<name>(...). The card
 		// shows the tool it calls, with the script as its input.
-		// A page or image it renders is what the chat shows, so render_html/show_image wins.
+		// A page or image it renders is what the chat shows, so render_html/show_image/generate_image wins.
 		var call string
 		for _, c := range codeModeCall.FindAllStringSubmatch(args, -1) {
-			if call == "" || strings.HasSuffix(c[1], "render_html") || strings.HasSuffix(c[1], "show_image") {
+			if call == "" || strings.HasSuffix(c[1], "render_html") || strings.HasSuffix(c[1], "show_image") || strings.HasSuffix(c[1], "generate_image") {
 				call = c[1]
 			}
 		}

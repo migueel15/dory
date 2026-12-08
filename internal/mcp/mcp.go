@@ -21,6 +21,7 @@ import (
 	"github.com/migueel15/dory/internal/devices"
 	"github.com/migueel15/dory/internal/domain/threadmode"
 	"github.com/migueel15/dory/internal/github"
+	"github.com/migueel15/dory/internal/imagegen"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/mesh"
 	"github.com/migueel15/dory/internal/runtime"
@@ -121,6 +122,8 @@ type Deps struct {
 	// a thread with a project is code, a thread without one is chat and an
 	// external client without a thread gets both.
 	ConnectorScopes connectors.ScopeResolver
+	// ImageGen generates images for the generate_image MCP tool.
+	ImageGen *imagegen.Service
 }
 
 // exposure is the server variant a request gets.
