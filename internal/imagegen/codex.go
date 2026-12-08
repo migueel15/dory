@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/cmdexec"
 )
 
 // CodexProvider generates images using the local `codex exec` CLI with the
@@ -76,7 +76,7 @@ func (p *CodexProvider) Generate(ctx context.Context, req Request) (Result, erro
 	}
 	args = append(args, prompt)
 
-	cmd := exec.CommandContext(ctx, binary, args...)
+	cmd := cmdexec.CommandContext(ctx, binary, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
