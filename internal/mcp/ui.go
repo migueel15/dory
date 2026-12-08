@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/browser"
 	"github.com/migueel15/dory/internal/htmlrender"
+	"github.com/migueel15/dory/internal/imagegen"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/runtime"
 )
@@ -54,6 +56,16 @@ type htmlInput struct {
 type imageInput struct {
 	Path  string `json:"path" jsonschema:"Absolute path to an image file on disk (png, jpg, webp, gif, avif, svg)"`
 	Title string `json:"title,omitempty" jsonschema:"Short optional caption or title shown with the image"`
+}
+
+type generateImageInput struct {
+	Prompt         string `json:"prompt" jsonschema:"Detailed description of the image to generate or edit"`
+	Title          string `json:"title,omitempty" jsonschema:"Short optional caption or title shown with the image"`
+	AspectRatio    string `json:"aspect_ratio,omitempty" jsonschema:"Optional aspect ratio, e.g. 1:1, 16:9, 9:16, 4:3, 3:4"`
+	Size           string `json:"size,omitempty" jsonschema:"Optional output size, e.g. 1024x1024, 1K, 2K"`
+	ReferenceImage string `json:"reference_image,omitempty" jsonschema:"Optional absolute path to a local reference image to edit or guide generation"`
+	Provider       string `json:"provider,omitempty" jsonschema:"Optional provider override (codex or gemini); defaults to the node setting"`
+	Model          string `json:"model,omitempty" jsonschema:"Optional model override for the selected provider"`
 }
 
 type htmlPreviewInput struct {
@@ -226,6 +238,60 @@ func addUITools(ts *toolset, s *Deps) {
 				"title":         title,
 			},
 		}, nil
+	})
+
+	add(ts, "generate_image", "Generate an image from a prompt using the configured image provider (codex or gemini) and show it inline in this thread.", func(ctx context.Context, in generateImageInput) (any, error) {
+		id, _ := ctx.Value(threadKey{}).(string)
+		if id == "" {
+			return nil, apperr.New(apperr.Invalid, "generate_image only works inside a Dory thread")
+		}
+		if s.ImageGen == nil {
+			return nil, apperr.New(apperr.Unavailable, "image generation is not configured on this node")
+		}
+		prompt := strings.TrimSpace(in.Prompt)
+		if prompt == "" {
+			return nil, apperr.New(apperr.Invalid, "prompt is required")
+		}
+		title := strings.TrimSpace(in.Title)
+		if len(title) > 200 {
+			return nil, apperr.New(apperr.Invalid, "title must be at most 200 characters")
+		}
+		refImage := strings.TrimSpace(in.ReferenceImage)
+		if refImage != "" && !filepath.IsAbs(refImage) {
+			return nil, apperr.New(apperr.Invalid, "reference_image must be an absolute file path")
+		}
+		res, err := s.ImageGen.Generate(ctx, in.Provider, imagegen.Request{
+			Prompt:         prompt,
+			AspectRatio:    in.AspectRatio,
+			Size:           in.Size,
+			ReferenceImage: refImage,
+			Model:          in.Model,
+		})
+		if err != nil {
+			return nil, err
+		}
+		ext := res.Extension
+		if ext == "" {
+			ext = ".png"
+		}
+		fileName := "generated-image" + ext
+		a, err := s.Runtime.SaveAttachment(id, fileName, res.MIMEType, bytes.NewReader(res.Data))
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]any{
+			"status": "shown",
+			"image_render": map[string]any{
+				"attachment_id": a.ID,
+				"name":          a.Name,
+				"title":         title,
+			},
+			"provider": res.Provider,
+		}
+		if res.Model != "" {
+			out["model"] = res.Model
+		}
+		return out, nil
 	})
 }
 

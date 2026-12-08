@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import { useRouterState } from "@tanstack/react-router";
-import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, Plugs, SquaresFour, TextAa, X, type IconProps } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, Image, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, Plugs, SquaresFour, TextAa, X, type IconProps } from "@phosphor-icons/react";
 import { MaintenanceSettings } from "./settings-maintenance";
 import { ProvidersSettings } from "./settings-providers";
+import { ImageGenerationSettings } from "./settings-images";
 import { DictationSettings } from "./settings-dictation";
 import { ShortcutsSettings } from "./settings-shortcuts";
 import { AppearanceSettings } from "./settings-appearance";
@@ -44,6 +45,7 @@ const GROUPS: { title: string; sections: Section[] }[] = [
   ] },
   { title: "Agentes", sections: [
     { id: "providers", label: "Proveedores", icon: Cpu, component: ProvidersSettings },
+    { id: "images", label: "Imágenes", icon: Image, component: ImageGenerationSettings },
     { id: "threads", label: "Hilos", icon: ChatsCircle, component: ThreadsSettings },
     { id: "skills", label: "Skills", icon: Lightning, component: Skills },
     { id: "instructions", label: "Instrucciones", icon: TextAa, component: Instructions, perNode: false },
@@ -75,6 +77,7 @@ const OPTIONS: Record<string, string[]> = {
   connections: ["Conexiones", "Entornos", "Añadir conexión", "En tu red", "Mostrar código", "Conectar por dirección", "Actualizar todo", "Buscar actualizaciones", "Desactivar", "Eliminar", "Móviles"],
   maintenance: ["Papelera", "Vaciar papelera", "Días en la papelera antes de eliminar", "Base de datos (dory.db)", "Adjuntos de hilos", "Modelos de dictado", "Worktrees", "Disco libre"],
   providers: ["Cuentas", "Añadir cuenta", "Nombre visible", "Carpeta de configuración", "Iniciar sesión", "Claude Code", "Codex", "OpenCode"],
+  images: ["Generación de imágenes", "Proveedor por defecto", "Codex CLI", "Google Gemini", "Imagen API", "API key", "generate_image"],
   threads: ["Modelo por defecto", "Modelo de respaldo", "Workspace por defecto", "Rama actual (checkout)", "Nuevo worktree", "Archivar hilos al mergear su rama"],
   skills: ["Skills del sistema", "Conflictos de skills"],
   instructions: ["Instrucciones", "Generales", "Código", "Instalación por nodo", "Conflictos de instrucciones"],
