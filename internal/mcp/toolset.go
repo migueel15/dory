@@ -135,7 +135,7 @@ func runTool[I any](ctx context.Context, name string, in I, fn func(context.Cont
 
 // toolScope returns the scope a tool needs from its name.
 func toolScope(name string) string {
-	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "terminal_list", "terminal_read", "html_preview", "render_html"} {
+	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "terminal_list", "terminal_read", "html_preview", "render_html", "show_image"} {
 		if strings.HasPrefix(name, prefix) {
 			return "read"
 		}

@@ -43,6 +43,8 @@ var instructionSections = []instructionSection{
 	{[]string{"html_preview", "render_html"}, `## HTML in the chat
 - For mockups or interactive pages that mermaid or vega-lite blocks cannot express, write a self-contained page, check it with html_preview (PNG, content_height, console) and show it with render_html, passing that height. It appears in the thread above your reply; do not restate it.
 - Use the theme variables (--foreground, --muted, --border, --accent, --card, --chart-1..6), no page background, and let the content set the height.`},
+	{[]string{"show_image"}, `## Images in the chat
+- Whenever you generate, edit or want to show a local image file (PNG, JPG, WebP, GIF, AVIF, SVG) to the user, call show_image(path, title) so Dory displays it inline with preview, open and download actions. Never share local image files only as file:// links.`},
 	{[]string{"start_service", "list_services", "stop_service"}, `## Long-running processes
 - Start dev servers, databases and watchers with start_service instead of backgrounding them in your shell (&, nohup, setsid, run_in_background). The user sees their ports. Stop them with stop_service.`},
 	{[]string{"browser_open", "browser_tabs", "browser_close"}, `## Browser
