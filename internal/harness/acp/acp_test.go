@@ -384,3 +384,109 @@ func TestWorktreePermissions(t *testing.T) {
 		}
 	})
 }
+
+func TestElicitFreeFormPrefix(t *testing.T) {
+	runElicit := func(t *testing.T, rawParams string, answer [][]string) ([]harness.Question, map[string]any) {
+		t.Helper()
+		out := &fixtureInput{}
+		c := &conn{in: out, frames: make(chan rpcFrame, 1)}
+		s := newSession(t.Context(), c, harness.Turn{RunID: "turn", Dir: t.TempDir()}, "antigravity-default")
+		s.id = "ses-1"
+		s.live = true
+		done := make(chan error, 1)
+		go func() {
+			done <- s.elicit(rpcFrame{ID: json.RawMessage(`1`), Method: "elicitation/create", Params: json.RawMessage(rawParams)})
+			close(s.events)
+		}()
+		var gotQuestions []harness.Question
+		for event := range s.events {
+			if req, ok := event.(harness.RequestOpened); ok {
+				gotQuestions = req.Request.Questions
+				if err := s.Respond(req.Request.ID, answer); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		var reply struct {
+			Result struct {
+				Action  string         `json:"action"`
+				Content map[string]any `json:"content"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &reply); err != nil {
+			t.Fatalf("decode reply %q: %v", out.String(), err)
+		}
+		if reply.Result.Action != "accept" {
+			t.Fatalf("action=%q, want accept", reply.Result.Action)
+		}
+		return gotQuestions, reply.Result.Content
+	}
+
+	pairedSchema := `{
+		"sessionId": "ses-1",
+		"mode": "form",
+		"message": "¿Qué quieres hacer con este error de Cohere Transcribe 2?",
+		"requestedSchema": {
+			"properties": {
+				"q0": {
+					"type": "string",
+					"description": "¿Qué quieres hacer con este error de Cohere Transcribe 2?",
+					"enum": ["Reintentar", "Ignorar"]
+				},
+				"q0_other": {
+					"type": "string",
+					"description": "Optional free-form answer to: ¿Qué quieres hacer con este error de Cohere Transcribe 2?"
+				}
+			}
+		}
+	}`
+
+	t.Run("folds companion free-form field and routes custom answer", func(t *testing.T) {
+		qs, content := runElicit(t, pairedSchema, [][]string{{"Probar otro modelo"}})
+		if len(qs) != 1 {
+			t.Fatalf("got %d questions, want 1: %+v", len(qs), qs)
+		}
+		if qs[0].Question != "¿Qué quieres hacer con este error de Cohere Transcribe 2?" || len(qs[0].Options) != 2 {
+			t.Fatalf("unexpected question: %+v", qs[0])
+		}
+		if content["q0_other"] != "Probar otro modelo" || content["q0"] != nil {
+			t.Fatalf("unexpected content: %+v", content)
+		}
+	})
+
+	t.Run("folds companion free-form field and routes enum option", func(t *testing.T) {
+		qs, content := runElicit(t, pairedSchema, [][]string{{"Reintentar"}})
+		if len(qs) != 1 {
+			t.Fatalf("got %d questions, want 1: %+v", len(qs), qs)
+		}
+		if content["q0"] != "Reintentar" || content["q0_other"] != nil {
+			t.Fatalf("unexpected content: %+v", content)
+		}
+	})
+
+	t.Run("strips prefix from standalone free-form field", func(t *testing.T) {
+		standalone := `{
+			"sessionId": "ses-1",
+			"mode": "form",
+			"message": "Optional free-form answer to: ¿Qué prefieres?",
+			"requestedSchema": {
+				"properties": {
+					"q0": {
+						"type": "string",
+						"description": "Optional free-form answer to: ¿Qué prefieres?"
+					}
+				}
+			}
+		}`
+		qs, content := runElicit(t, standalone, [][]string{{"Lo que sea"}})
+		if len(qs) != 1 || qs[0].Question != "¿Qué prefieres?" {
+			t.Fatalf("unexpected questions: %+v", qs)
+		}
+		if content["q0"] != "Lo que sea" {
+			t.Fatalf("unexpected content: %+v", content)
+		}
+	})
+}

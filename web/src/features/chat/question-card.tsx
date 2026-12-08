@@ -2,7 +2,8 @@ import { useState } from "react";
 import { CaretLeft, CaretRight, Check, Question as QuestionIcon } from "@phosphor-icons/react";
 import { type Message, type Question } from "../../api/client";
 import { ErrorText } from "../../components/ui";
-import { askQuestions, isAsk } from "./tool-card";
+import { askAnswerText, askQuestions, isAsk, openAsk } from "./ask";
+export { askAnswerText, openAsk };
 
 // The agent's questions are answered from the composer: QuestionPanel sits
 // inside it, one question at a time, and its text box gives the free answer.
@@ -16,6 +17,9 @@ const ghost = "inline-flex h-8 items-center rounded-full px-3 text-sm text-slate
 const card = "rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-border dark:bg-surface";
 
 type Answer = string | string[];
+
+const freeFormPrefix = /^optional free-form answer to:\s*/i;
+export const cleanQuestionText = (text: string) => text.replace(freeFormPrefix, "").trim();
 
 function Mark({ multi, on }: { multi: boolean; on: boolean }) {
   const b = "grid size-4 shrink-0 place-items-center border transition-colors";
@@ -39,7 +43,7 @@ function AnsweredQuestions({ questions, waiting, done }: { questions: Question[]
     <ul className="space-y-2 text-sm">
       {questions.map((x, i) => (
         <li key={i}>
-          <p className="text-slate-700 dark:text-text-secondary">{x.question}</p>
+          <p className="text-slate-700 dark:text-text-secondary">{cleanQuestionText(x.question)}</p>
           {x.answer?.length ? <p className="mt-0.5 flex items-start gap-1.5 font-medium text-slate-900 dark:text-white"><Check weight="bold" className="mt-1 size-3.5 shrink-0" />{x.answer.join(", ")}</p>
             : waiting ? <p className="mt-0.5 text-xs text-slate-500 dark:text-muted">Esperando tu respuesta</p>
               : done && <p className="mt-0.5 text-xs italic text-slate-500 dark:text-muted">Sin respuesta</p>}
@@ -134,9 +138,9 @@ export function QuestionPanel({ flow, busy, error }: { flow: QuestionFlow; busy:
           </span>
         )}
       </div>
-      <p className="mb-1.5 text-[0.9375rem] font-medium text-slate-900 dark:text-white">{q.question}</p>
+      <p className="mb-1.5 text-[0.9375rem] font-medium text-slate-900 dark:text-white">{cleanQuestionText(q.question)}</p>
       {!!q.options?.length && (
-        <div role={multi ? "group" : "radiogroup"} aria-label={q.question} className="-mx-2 space-y-0.5">
+        <div role={multi ? "group" : "radiogroup"} aria-label={cleanQuestionText(q.question)} className="-mx-2 space-y-0.5">
           {q.options.map((o, i) => {
             const on = picked.includes(o.label);
             return (

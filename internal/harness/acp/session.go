@@ -423,16 +423,27 @@ func (s *session) elicit(frame rpcFrame) error {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	var questions []harness.Question
+	type parsedField struct {
+		q        harness.Question
+		freeForm bool
+	}
+	parsed := make([]parsedField, 0, len(ids))
+	optionByPrompt := map[string]string{}
 	for _, id := range ids {
 		field := p.RequestedSchema.Properties[id]
-		q := harness.Question{ID: id, Header: field.Title, Question: field.Description, MultiSelect: field.Type == "array"}
-		if q.Question == "" {
-			q.Question = field.Title
+		rawQuestion := field.Description
+		if rawQuestion == "" {
+			rawQuestion = field.Title
 		}
-		if q.Question == "" {
-			q.Question = p.Message
+		if rawQuestion == "" {
+			rawQuestion = p.Message
 		}
+		question, isFreeForm := kit.StripFreeFormPrefix(rawQuestion)
+		header, headerFreeForm := kit.StripFreeFormPrefix(field.Title)
+		if headerFreeForm {
+			isFreeForm = true
+		}
+		q := harness.Question{ID: id, Header: header, Question: question, MultiSelect: field.Type == "array"}
 		values := field.Enum
 		if q.MultiSelect {
 			values = field.Items.Enum
@@ -440,9 +451,27 @@ func (s *session) elicit(frame rpcFrame) error {
 		for _, value := range values {
 			q.Options = append(q.Options, harness.Option{Label: value})
 		}
-		questions = append(questions, q)
+		if len(q.Options) > 0 {
+			key := strings.TrimSpace(q.Question)
+			if _, exists := optionByPrompt[key]; !exists {
+				optionByPrompt[key] = q.ID
+			}
+		}
+		parsed = append(parsed, parsedField{q: q, freeForm: isFreeForm})
 	}
-	answers, err := s.ask(frame, p.Message, questions)
+	var questions []harness.Question
+	freeFormID := map[string]string{}
+	for _, item := range parsed {
+		if item.freeForm && !item.q.MultiSelect && len(item.q.Options) == 0 {
+			if targetID, ok := optionByPrompt[strings.TrimSpace(item.q.Question)]; ok {
+				freeFormID[targetID] = item.q.ID
+				continue
+			}
+		}
+		questions = append(questions, item.q)
+	}
+	title, _ := kit.StripFreeFormPrefix(p.Message)
+	answers, err := s.ask(frame, title, questions)
 	if err != nil {
 		return err
 	}
@@ -452,12 +481,43 @@ func (s *session) elicit(frame rpcFrame) error {
 			continue
 		}
 		if q.MultiSelect {
-			content[q.ID] = answers[i]
+			if ffID := freeFormID[q.ID]; ffID != "" {
+				var selected, custom []string
+				for _, a := range answers[i] {
+					if hasOption(q.Options, a) {
+						selected = append(selected, a)
+					} else {
+						custom = append(custom, a)
+					}
+				}
+				if len(selected) > 0 {
+					content[q.ID] = selected
+				}
+				if len(custom) > 0 {
+					content[ffID] = strings.Join(custom, ", ")
+				}
+			} else {
+				content[q.ID] = answers[i]
+			}
 		} else {
-			content[q.ID] = answers[i][0]
+			ans := answers[i][0]
+			if ffID := freeFormID[q.ID]; ffID != "" && !hasOption(q.Options, ans) {
+				content[ffID] = ans
+			} else {
+				content[q.ID] = ans
+			}
 		}
 	}
 	return action(params{"action": "accept", "content": content})
+}
+
+func hasOption(opts []harness.Option, label string) bool {
+	for _, o := range opts {
+		if o.Label == label {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *session) permissionQuestion(frame rpcFrame, tool toolCall, options []permissionOption) error {
