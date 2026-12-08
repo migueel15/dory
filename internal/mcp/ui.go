@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"mime"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -46,6 +49,11 @@ type htmlInput struct {
 	htmlSource
 	Title  string `json:"title" jsonschema:"Short title shown above the page"`
 	Height int    `json:"height" jsonschema:"Frame height in CSS pixels, 80 to 2000; use the content_height from html_preview"`
+}
+
+type imageInput struct {
+	Path  string `json:"path" jsonschema:"Absolute path to an image file on disk (png, jpg, webp, gif, avif, svg)"`
+	Title string `json:"title,omitempty" jsonschema:"Short optional caption or title shown with the image"`
 }
 
 type htmlPreviewInput struct {
@@ -173,6 +181,72 @@ func addUITools(ts *toolset, s *Deps) {
 		}
 		return map[string]any{"status": "shown", "html_render": map[string]any{"attachment_id": a.ID, "title": title, "height": in.Height}}, nil
 	})
+
+	add(ts, "show_image", "Show an image file (generated image, screenshot, diagram) inline in this thread so the user can view, open and download it. Use this instead of linking a local file:// path.", func(ctx context.Context, in imageInput) (any, error) {
+		id, _ := ctx.Value(threadKey{}).(string)
+		if id == "" {
+			return nil, apperr.New(apperr.Invalid, "show_image only works inside a Dory thread")
+		}
+		path := strings.TrimSpace(in.Path)
+		if path == "" || !filepath.IsAbs(path) {
+			return nil, apperr.New(apperr.Invalid, "path must be an absolute file path")
+		}
+		title := strings.TrimSpace(in.Title)
+		if len(title) > 200 {
+			return nil, apperr.New(apperr.Invalid, "title must be at most 200 characters")
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, apperr.Newf(apperr.Invalid, "cannot read image: %v", err)
+		}
+		if !info.Mode().IsRegular() {
+			return nil, apperr.New(apperr.Invalid, "path must point to a regular file")
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, apperr.Newf(apperr.Invalid, "cannot open image: %v", err)
+		}
+		defer f.Close()
+		contentType := detectImageMIME(path, f)
+		if contentType == "" {
+			return nil, apperr.New(apperr.Invalid, "file is not a supported image (png, jpg, webp, gif, avif, svg)")
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return nil, err
+		}
+		a, err := s.Runtime.SaveAttachment(id, filepath.Base(path), contentType, f)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"status": "shown",
+			"image_render": map[string]any{
+				"attachment_id": a.ID,
+				"name":          a.Name,
+				"title":         title,
+			},
+		}, nil
+	})
+}
+
+func detectImageMIME(path string, r io.Reader) string {
+	ext := strings.ToLower(filepath.Ext(path))
+	if ext == ".svg" {
+		return "image/svg+xml"
+	}
+	var head [512]byte
+	n, _ := io.ReadFull(r, head[:])
+	detected := http.DetectContentType(head[:n])
+	if strings.HasPrefix(detected, "image/") {
+		return detected
+	}
+	if byExt := mime.TypeByExtension(ext); strings.HasPrefix(byExt, "image/") {
+		if semi := strings.IndexByte(byExt, ';'); semi >= 0 {
+			byExt = strings.TrimSpace(byExt[:semi])
+		}
+		return byExt
+	}
+	return ""
 }
 
 func previewArtifactDoc(ctx context.Context, b *browser.Manager, doc string, width int) (browser.Preview, error) {

@@ -71,7 +71,7 @@ func TestChatThreadHidesDevelopmentTools(t *testing.T) {
 			t.Errorf("chat thread exposes %s", name)
 		}
 	}
-	for _, name := range []string{"artifact_create", "recall", "remember", "render_html", "thread_create", "list_skills"} {
+	for _, name := range []string{"artifact_create", "recall", "remember", "render_html", "show_image", "thread_create", "list_skills"} {
 		if !have[name] {
 			t.Errorf("chat thread is missing %s", name)
 		}

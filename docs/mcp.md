@@ -38,7 +38,7 @@ El catálogo de Dory se filtra según el modo del hilo ([ADR-055](adr/adr-055-mo
 | `artifacts` | Artefactos, documentos, pizarras y PDF | sí | sí |
 | `memories` | `remember`, `recall`, `search` | sí | sí |
 | `skills` | Catálogo y edición de skills | sí | sí |
-| `ui` | `ask_user`, `request_secret`, `html_preview`, `render_html` | sí | sí |
+| `ui` | `ask_user`, `request_secret`, `html_preview`, `render_html`, `show_image` | sí | sí |
 | `services` | `start_service`, `list_services`, `stop_service` | sí | no |
 | `threads` | `list_models`, `list_threads`, `get_thread`, `thread_configure`, `thread_send`, `thread_create`, `list_environments`, `subagent_*`, `thread_stop` | sí | sí |
 | `terminal` | Terminales del hilo | sí | no |
@@ -105,6 +105,7 @@ El filtrado por modo es el mismo en la exposición completa y en la diferida. Un
 | `ask_user` | Pregunta al usuario; el hilo queda esperando su respuesta |
 | `html_preview` | Comprueba una página HTML antes de mostrarla: la abre en el Chromium del nodo con el tema de Dory y devuelve una captura PNG, `content_height` y la consola. Acepta `html` o `path` (ruta absoluta `.html`), `width` (728 por defecto) y `light` |
 | `render_html` | Muestra una página HTML (`html` o `path`, `title`, `height`) en el hilo, encima de la respuesta, para maquetas o páginas interactivas que los bloques Markdown `mermaid` y `vega-lite` ([ADR-053](adr/adr-053-visuales-mermaid-vega-lite.md)) no pueden expresar. Se guarda como adjunto del hilo en `<datos>/attachments/<hilo>/`; el mensaje solo lleva `{attachment_id, title, height}` y la web la carga de `GET /api/threads/{id}/renders/{id}` en un iframe aislado (`sandbox="allow-scripts allow-popups"`, también como CSP) que ajusta la altura al contenido. Hasta 512 000 bytes |
+| `show_image` | Muestra una imagen local o generada (`path`, `title` opcional) en el hilo como tarjeta inline con visor a pantalla completa, apertura y descarga. Valida el tipo MIME (`png`, `jpg`, `webp`, `gif`, `avif`, `svg`), la guarda como adjunto del hilo en `<datos>/attachments/<hilo>/` y devuelve `{image_render: {attachment_id, name, title}}` |
 | `request_secret` | Pide al usuario contraseñas, tokens u otros datos privados con un formulario en el composer; los valores se guardan en archivos `0600` de `<datos>/secrets/files` (borrados a las 24 h) y el agente solo recibe sus rutas |
 | `tool_search` | Busca en el catálogo MCP que no está cargado, por palabras o con `select:nombre1,nombre2`, y devuelve hasta 5 herramientas con su esquema (`limit`, 20 como máximo). Solo existe en la exposición diferida ([Carga diferida](#carga-diferida)) |
 | `tool_call` | Ejecuta una herramienta encontrada con `tool_search` pasando `{name, arguments}`; respeta los ámbitos y los recibos de la llamada directa y solo admite herramientas visibles en el modo del hilo. Solo existe en la exposición diferida |

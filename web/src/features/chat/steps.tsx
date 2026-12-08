@@ -5,6 +5,7 @@ import { Md } from "../../components/markdown";
 import { t } from "../../i18n/es";
 import { turnArtifacts,type ArtifactRef } from "./artifact-card";
 import { htmlRef } from "./html-card";
+import { imageRef } from "./image-card";
 import { NativeQuestionCard,QuestionCard } from "./question-card";
 import { GroupCard,TodoCard,ToolCard,askQuestions,isAsk } from "./tool-card";
 import { turnFiles,type Turn } from "./turn-changes";
@@ -162,10 +163,10 @@ export const changeTurns = (ms: Message[]): Turn[] => layout(ms, false).flatMap(
 
 export function layout(ms: Message[], live: boolean): (LayoutMessage | Worked | Changes | Artifacts)[] {
   const out: (LayoutMessage | Worked | Changes | Artifacts)[] = [];
-  // Questions, rendered HTML pages and errors stay outside the finished fold.
+  // Questions, rendered HTML pages, images and errors stay outside the finished fold.
   const isWork = (m: Message) =>
     m.role === "reasoning" ||
-    (m.role === "tool" && !htmlRef(m) && !isQuestion(m)) ||
+    (m.role === "tool" && !htmlRef(m) && !imageRef(m) && !isQuestion(m)) ||
     m.role === "assistant";
   const isLiveWork = (m: Message) => isWork(m) || isQuestion(m);
   let start = 0;
