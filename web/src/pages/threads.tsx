@@ -63,7 +63,7 @@ export function Threads() {
     window.addEventListener("pointerup", up);
   };
   const threads = useThreadList("active", { refetchInterval: 60_000 });
-  const archivedThreads = useThreadList("archived", { enabled: archivedOpen, refetchInterval: 60_000 });
+  const archivedThreads = useThreadList("archived", { refetchInterval: 60_000 });
   const nodes = useNode({ staleTime: 60_000 });
   const local = nodes.data?.node.id;
   const mesh = useMesh({ staleTime: 30_000 });
@@ -217,7 +217,7 @@ export function Threads() {
               className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-[0.6875rem] font-medium uppercase tracking-wider text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-muted dark:hover:bg-raised dark:hover:text-text-secondary">
               <CaretRight weight="bold" className={`size-3 shrink-0 transition-transform duration-150 ${archivedOpen ? "rotate-90" : ""}`} />
               <span>Archivados</span>
-              {archivedOpen && archivedThreads.isSuccess && <span className="ml-auto tabular-nums text-[0.625rem] opacity-75">{sections.archived.length}</span>}
+              {archivedThreads.isSuccess && <span className="ml-auto tabular-nums text-[0.625rem] opacity-75">{sections.archived.length}</span>}
             </button>
             {archivedOpen && (
               <div className="mt-0.5">
