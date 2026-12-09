@@ -21,7 +21,7 @@ export const tokenLinks = {
       const q = (() => { try { return JSON.parse(value) as { label: string; body: string }; } catch { return { label: value, body: value }; } })();
       return <TokenChip kind="quote" label={q.label} title={q.body} />;
     }
-    const label = kind === "path" ? value.replace(/\/+$/, "").split("/").pop() || value : value;
+    const label = kind === "path" ? value.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || value : value;
     return <TokenChip kind={kind as TokenKind} label={label} title={value} />;
   },
 };

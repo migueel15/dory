@@ -6,6 +6,7 @@ package terminal
 import (
 	"io"
 	"os"
+	"sync/atomic"
 
 	gopty "github.com/aymanbagabas/go-pty"
 )
@@ -22,17 +23,22 @@ type PTY interface {
 
 // proc is the PTY of go-pty with the system's way to kill the process tree.
 type proc struct {
-	pty  gopty.Pty
-	cmd  *gopty.Cmd
-	kill func(*os.Process)
+	pty    gopty.Pty
+	cmd    *gopty.Cmd
+	kill   func(*os.Process)
+	exited atomic.Bool
 }
 
 func (p *proc) Read(b []byte) (int, error)  { return p.pty.Read(b) }
 func (p *proc) Write(b []byte) (int, error) { return p.pty.Write(b) }
 func (p *proc) Resize(cols, rows int) error { return p.pty.Resize(cols, rows) }
-func (p *proc) Wait() error                 { return p.cmd.Wait() }
+func (p *proc) Wait() error {
+	err := p.cmd.Wait()
+	p.exited.Store(true)
+	return err
+}
 func (p *proc) Close() error {
-	if p.cmd.Process != nil {
+	if p.cmd.Process != nil && !p.exited.Load() {
 		p.kill(p.cmd.Process)
 	}
 	return p.pty.Close()

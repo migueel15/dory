@@ -52,10 +52,17 @@ func (r *Root) Resolve(rel string) (string, error) {
 	if strings.HasPrefix(norm, "/") || filepath.IsAbs(rel) {
 		return "", apperr.New(apperr.Invalid, "path must be relative")
 	}
-	// Reject any ".." segment before cleaning so "a/../../b" can't sneak through.
+	// Reject any ".." segment before cleaning so "a/../../b" can't sneak through,
+	// and validate each segment against Windows-invalid names.
 	for _, seg := range strings.Split(norm, "/") {
 		if seg == ".." {
 			return "", apperr.New(apperr.Forbidden, "path escapes workspace")
+		}
+		if seg == "" || seg == "." {
+			continue
+		}
+		if err := validatePathSegment(seg); err != nil {
+			return "", err
 		}
 	}
 	cleaned := filepath.Clean(filepath.FromSlash(norm))
@@ -158,4 +165,33 @@ func (r *Root) contains(abs string) bool {
 
 func isGitInternal(rel string) bool {
 	return rel == ".git" || strings.HasPrefix(rel, ".git/")
+}
+
+func validatePathSegment(seg string) error {
+	if strings.ContainsRune(seg, ':') {
+		return apperr.New(apperr.Invalid, "invalid path")
+	}
+	if strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
+		return apperr.New(apperr.Invalid, "invalid path")
+	}
+	base := seg
+	if dot := strings.IndexByte(base, '.'); dot >= 0 {
+		base = base[:dot]
+	}
+	base = strings.ToUpper(strings.TrimRight(base, " "))
+	if isWindowsReservedName(base) {
+		return apperr.New(apperr.Invalid, "invalid path")
+	}
+	return nil
+}
+
+func isWindowsReservedName(upper string) bool {
+	switch upper {
+	case "CON", "PRN", "AUX", "NUL":
+		return true
+	}
+	if len(upper) == 4 && (strings.HasPrefix(upper, "COM") || strings.HasPrefix(upper, "LPT")) {
+		return upper[3] >= '1' && upper[3] <= '9'
+	}
+	return false
 }

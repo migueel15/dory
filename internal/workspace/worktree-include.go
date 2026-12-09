@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -65,9 +66,12 @@ func ignoredFiles(ctx context.Context, repo, exclude string) (map[string]struct{
 }
 
 // safeRelPath rejects the paths that could escape the destination: absolute
-// paths and paths with a parent component.
+// paths, backslashes, Windows drive-letter paths, and parent components.
 func safeRelPath(rel string) bool {
-	if rel == "" || filepath.IsAbs(rel) || strings.HasPrefix(rel, "/") {
+	if rel == "" || strings.Contains(rel, "\\") || filepath.IsAbs(rel) || strings.HasPrefix(rel, "/") || !filepath.IsLocal(rel) {
+		return false
+	}
+	if len(rel) >= 2 && rel[1] == ':' && ((rel[0] >= 'a' && rel[0] <= 'z') || (rel[0] >= 'A' && rel[0] <= 'Z')) {
 		return false
 	}
 	for _, part := range strings.Split(rel, "/") {
@@ -128,6 +132,12 @@ func copyEntry(src, dst string) (copied bool, err error) {
 			return false, err
 		}
 		if err := os.Symlink(target, dst); err != nil {
+			if runtime.GOOS == "windows" {
+				if targetInfo, statErr := os.Stat(src); statErr == nil && targetInfo.Mode().IsRegular() {
+					return copyFile(src, dst, targetInfo.Mode().Perm())
+				}
+				return false, nil
+			}
 			return false, err
 		}
 		return true, nil

@@ -18,8 +18,11 @@ export const MdStreaming = createContext(false);
 
 // Md renders GitHub-flavored markdown. With onToggle, task checkboxes can be
 // clicked and report the source line of their item.
-// keepLocal lets file:// image paths through (react-markdown drops unknown schemes).
-const keepLocal = (url: string) => (url.startsWith("file://") ? url : defaultUrlTransform(url));
+// keepLocal lets file:// image paths through (react-markdown drops unknown schemes)
+// and normalizes Windows paths (\ -> / and file://C:/... -> file:///C:/...).
+const normalizeFileUrl = (url: string) =>
+  url.replace(/\\/g, "/").replace(/^file:\/\/([A-Za-z]:\/)/, "file:///$1");
+const keepLocal = (url: string) => (url.startsWith("file://") ? normalizeFileUrl(url) : defaultUrlTransform(url));
 
 // CodeBlock renders fenced code with syntax colors and a copy button, or
 // delegates mermaid and vega-lite blocks to their inline visual renderers.
@@ -80,12 +83,13 @@ const linkifyCitations = (md: string) => {
         .replace(/:codex-file-citation\{([^}]+)\}/g, (full, attrs: string) => {
           const pm = /path="([^"]+)"/.exec(attrs);
           if (!pm) return full;
-          const p = pm[1]!;
+          const p = pm[1]!.replace(/\\/g, "/");
           const rawBase = p.split("/").pop() || p;
           const label = rawBase.replace(/^run-[a-z0-9]+-\d+-/i, "");
           const lm = /line=(\d+)/.exec(attrs);
           const ref = lm ? `${p}:${lm[1]}` : p;
-          return `[${label}](file://${ref})`;
+          const href = /^[A-Za-z]:\//.test(ref) ? `file:///${ref}` : `file://${ref}`;
+          return `[${label}](${href})`;
         })
         .replace(/\b((?:p\.|pág\.)\s*(\d+))\b/gi, "[$1](#pdf-page-$2)");
     })

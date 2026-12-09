@@ -289,7 +289,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           {!mobile && <span className="ml-auto" />}
           {mode === "existing" && (worktreeList.data?.length ? (
             <Chip variant={mobile ? "pill" : "chip"} below={!mobile} align={mobile ? "left" : "right"} title="Worktree" icon={<GitBranch className="size-4 shrink-0" />} value={chosen?.path ?? ""} onChange={setExisting}
-              options={worktreeList.data.map((w) => ({ value: w.path, label: `${w.branch || "(sin rama)"} · ${w.path.split("/").pop()}${w.working ? " · en marcha" : w.threads ? ` · ${w.threads} hilo${w.threads > 1 ? "s" : ""}` : ""}` }))} />
+              options={worktreeList.data.map((w) => ({ value: w.path, label: `${w.branch || "(sin rama)"} · ${w.path.split(/[/\\]/).pop()}${w.working ? " · en marcha" : w.threads ? ` · ${w.threads} hilo${w.threads > 1 ? "s" : ""}` : ""}` }))} />
           ) : worktreeList.isSuccess && <span>No hay worktrees</span>)}
           {mode !== "existing" && !!branchList.data?.branches.length && (
             <Chip variant={mobile ? "pill" : "chip"} below={!mobile} align={mobile ? "left" : "right"} shortcutBranch prefix={worktree ? "Desde" : undefined} title={worktree ? "Rama de la que sale el worktree" : "Rama del checkout"} icon={<GitBranch className="size-4 shrink-0" />} value={branch} onChange={setBase}

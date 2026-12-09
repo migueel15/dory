@@ -25,7 +25,7 @@ export const failed = (m: Message) => m.status === "failed" || m.status === "err
 export const commandName = (cmd = "") => {
   for (const part of cmd.split(/&&|\|\||;|\n/)) {
     const words = part.trim().split(/\s+/).filter((w) => w && !/^\w+=/.test(w));
-    if (words.length && words[0] !== "cd") return words[0].replace(/^.*\//, "");
+    if (words.length && words[0] !== "cd") return words[0].replace(/^.*[/\\]/, "");
   }
   return "";
 };
@@ -241,7 +241,7 @@ const elapsed = (secs: number) => {
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 };
 
-const baseName = (p = "") => p.replace(/\/+$/, "").split("/").pop() || p;
+const baseName = (p = "") => p.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || p;
 
 function actionIcon(m: Message) {
   const kind = m.tool?.kind;

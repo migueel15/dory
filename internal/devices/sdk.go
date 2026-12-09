@@ -55,7 +55,11 @@ func FindTools() Tools {
 	if t.Emulator == "" {
 		t.Emulator, _ = exec.LookPath("emulator")
 	}
-	if _, err := os.Stat("/dev/kvm"); err == nil {
+	if runtime.GOOS == "linux" {
+		if _, err := os.Stat("/dev/kvm"); err == nil {
+			t.KVM = true
+		}
+	} else {
 		t.KVM = true
 	}
 	return t

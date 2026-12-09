@@ -107,8 +107,27 @@ func RemoveWorktree(ctx context.Context, dir string, force bool) error {
 			return ErrDirtyWorktree
 		}
 	}
-	_, err := Run(ctx, dir, "worktree", "remove", "--force", dir)
+	workDir := mainRepoDir(ctx, dir)
+	if workDir == "" || filepath.Clean(workDir) == filepath.Clean(dir) {
+		workDir = filepath.Dir(dir)
+	}
+	_, err := Run(ctx, workDir, "worktree", "remove", "--force", dir)
 	return err
+}
+
+// mainRepoDir returns the main repository root for a worktree dir so git
+// commands that delete dir do not run with dir as their working directory.
+func mainRepoDir(ctx context.Context, dir string) string {
+	if common, err := Output(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil && common != "" {
+		if filepath.Base(common) == ".git" {
+			return filepath.Dir(common)
+		}
+		return common
+	}
+	if root := RepoRoot(ctx, dir); root != "" && filepath.Clean(root) != filepath.Clean(dir) {
+		return root
+	}
+	return filepath.Dir(dir)
 }
 
 // IsLinkedWorktree says whether dir, named after id, is a linked worktree: a

@@ -7,8 +7,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/migueel15/dory/internal/apperr"
@@ -262,11 +264,45 @@ func atomicWrite(abs string, data []byte, mode os.FileMode) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpName, abs); err != nil {
+	if err := renameWithRetry(tmpName, abs, runtime.GOOS == "windows"); err != nil {
 		return err
 	}
 	cleanup = false
 	return nil
+}
+
+var (
+	osRename            = os.Rename
+	windowsRenameDelays = []time.Duration{
+		20 * time.Millisecond,
+		30 * time.Millisecond,
+		40 * time.Millisecond,
+		50 * time.Millisecond,
+	}
+)
+
+func renameWithRetry(src, dst string, isWindows bool) error {
+	if isWindows {
+		clearReadOnly(dst)
+	}
+	err := osRename(src, dst)
+	if err == nil || !isWindows {
+		return err
+	}
+	for _, d := range windowsRenameDelays {
+		time.Sleep(d)
+		clearReadOnly(dst)
+		if err = osRename(src, dst); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
+func clearReadOnly(path string) {
+	if info, err := os.Stat(path); err == nil && info.Mode()&0200 == 0 {
+		_ = os.Chmod(path, info.Mode()|0200)
+	}
 }
 
 func createEntry(root *Root, rel, kind string) (Entry, error) {
@@ -339,8 +375,11 @@ func moveEntry(root *Root, fromRel, toRel string) (Entry, error) {
 		}
 		return Entry{}, apperr.Wrap(apperr.Invalid, err, "cannot stat source")
 	}
-	if _, err := os.Lstat(toAbs); err == nil {
-		return Entry{}, apperr.New(apperr.Conflict, "destination already exists")
+	if dstInfo, err := os.Lstat(toAbs); err == nil {
+		caseOnly := fromAbs != toAbs && strings.EqualFold(fromAbs, toAbs) && os.SameFile(info, dstInfo)
+		if !caseOnly {
+			return Entry{}, apperr.New(apperr.Conflict, "destination already exists")
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(toAbs), 0755); err != nil {
 		return Entry{}, apperr.Wrap(apperr.Internal, err, "cannot create destination parent")

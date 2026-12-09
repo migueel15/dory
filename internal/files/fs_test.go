@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
 )
@@ -125,5 +126,109 @@ func TestCreateMoveDeleteAndList(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "src")); !os.IsNotExist(err) {
 		t.Fatalf("expected src to be deleted")
+	}
+}
+
+func TestRenameWithRetryAndReadOnly(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src.tmp")
+	dst := filepath.Join(dir, "dst.txt")
+	if err := os.WriteFile(src, []byte("new"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, []byte("old"), 0444); err != nil {
+		t.Fatal(err)
+	}
+
+	origRename := osRename
+	origDelays := windowsRenameDelays
+	t.Cleanup(func() {
+		osRename = origRename
+		windowsRenameDelays = origDelays
+	})
+	windowsRenameDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond, time.Millisecond}
+
+	attempts := 0
+	transient := errors.New("sharing violation")
+	osRename = func(oldpath, newpath string) error {
+		attempts++
+		if attempts == 1 {
+			info, err := os.Stat(newpath)
+			if err != nil {
+				t.Fatalf("stat dst: %v", err)
+			}
+			if info.Mode()&0200 == 0 {
+				t.Fatalf("expected read-only bit to be cleared before rename, got mode %o", info.Mode())
+			}
+		}
+		if attempts < 3 {
+			return transient
+		}
+		return origRename(oldpath, newpath)
+	}
+
+	if err := renameWithRetry(src, dst, true); err != nil {
+		t.Fatalf("renameWithRetry: %v", err)
+	}
+	if attempts != 3 {
+		t.Fatalf("expected 3 attempts, got %d", attempts)
+	}
+	got, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "new" {
+		t.Fatalf("expected 'new', got %q", string(got))
+	}
+
+	// Exhausting all retries returns the last error.
+	attempts = 0
+	osRename = func(oldpath, newpath string) error {
+		attempts++
+		return transient
+	}
+	if err := renameWithRetry(src, dst, true); !errors.Is(err, transient) {
+		t.Fatalf("expected transient error, got %v", err)
+	}
+	if attempts != 1+len(windowsRenameDelays) {
+		t.Fatalf("expected %d attempts, got %d", 1+len(windowsRenameDelays), attempts)
+	}
+}
+
+func TestMoveEntryCaseOnlyRename(t *testing.T) {
+	dir := t.TempDir()
+	root, err := NewRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := createEntry(root, "readme.txt", "file"); err != nil {
+		t.Fatalf("createEntry: %v", err)
+	}
+
+	// Simulate a case-insensitive filesystem where Lstat(toAbs) returns the same file.
+	fromAbs := filepath.Join(dir, "readme.txt")
+	toAbs := filepath.Join(dir, "README.txt")
+	if err := os.Link(fromAbs, toAbs); err == nil {
+		moved, err := moveEntry(root, "readme.txt", "README.txt")
+		if err != nil {
+			t.Fatalf("expected case-only rename of same file to succeed, got %v", err)
+		}
+		if moved.Path != "README.txt" {
+			t.Fatalf("unexpected moved path: %+v", moved)
+		}
+	} else {
+		moved, err := moveEntry(root, "readme.txt", "README.txt")
+		if err != nil {
+			t.Fatalf("case-only moveEntry: %v", err)
+		}
+		if moved.Path != "README.txt" {
+			t.Fatalf("unexpected moved path: %+v", moved)
+		}
+	}
+
+	// Exact same path must still be rejected with Conflict.
+	if _, err := moveEntry(root, "README.txt", "README.txt"); !errors.Is(err, apperr.New(apperr.Conflict, "")) {
+		t.Fatalf("expected Conflict for identical path, got %v", err)
 	}
 }

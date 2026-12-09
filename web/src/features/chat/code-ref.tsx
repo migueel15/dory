@@ -90,7 +90,7 @@ export function CodeRefChip({ data }: { data: CodeRefData }) {
       <button type="button" onClick={(e) => setAnchor(anchor ? null : e.currentTarget)} aria-expanded={!!anchor} aria-label={`Referencia a ${data.path}, líneas ${lineLabel(data.start, data.end)}`}
         className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-sm hover:bg-slate-50 dark:border-border dark:bg-surface dark:hover:bg-raised">
         <Code weight="light" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
-        <span className="shrink-0 font-mono text-xs">{data.path.split("/").pop()}<span className="text-slate-500 dark:text-muted">:{lineLabel(data.start, data.end)}</span></span>
+        <span className="shrink-0 font-mono text-xs">{data.path.split(/[/\\]/).pop()}<span className="text-slate-500 dark:text-muted">:{lineLabel(data.start, data.end)}</span></span>
         {data.comment && <span className="min-w-0 flex-1 truncate text-slate-600 dark:text-text-secondary">{data.comment}</span>}
       </button>
       {anchor && <HoverCard anchor={anchor} interactive><CodeRefCard data={data} /></HoverCard>}

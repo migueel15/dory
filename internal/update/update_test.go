@@ -5,8 +5,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -65,5 +68,54 @@ func TestRunServiceReplaceFailureDoesNotRestart(t *testing.T) {
 	u := &Updater{DataDir: t.TempDir(), Restart: func() { restarted = true }}
 	if err := u.run(context.Background(), Options{}); err == nil || restarted {
 		t.Fatalf("err=%v restarted=%v", err, restarted)
+	}
+}
+
+func TestReplaceFileWindowsFallbackWhenOldLocked(t *testing.T) {
+	dir := t.TempDir()
+	self := filepath.Join(dir, "dory.exe")
+	next := filepath.Join(dir, "next.exe")
+	if err := os.WriteFile(self, []byte("old-bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(next, []byte("new-bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Make .old a non-empty directory so os.Remove(old) fails.
+	lockedOld := self + ".old"
+	if err := os.MkdirAll(filepath.Join(lockedOld, "busy"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := replaceFile(self, next, true); err != nil {
+		t.Fatalf("replaceFile: %v", err)
+	}
+	got, err := os.ReadFile(self)
+	if err != nil || string(got) != "new-bin" {
+		t.Fatalf("self = %q, err = %v; want new-bin", got, err)
+	}
+	pidOld := fmt.Sprintf("%s.old-%d", self, os.Getpid())
+	backup, err := os.ReadFile(pidOld)
+	if err != nil || string(backup) != "old-bin" {
+		t.Fatalf("backup = %q, err = %v; want old-bin", backup, err)
+	}
+	if _, err := os.Stat(self + ".new"); !os.IsNotExist(err) {
+		t.Fatalf("tmp file still exists: err=%v", err)
+	}
+}
+
+func TestReplaceFileCleansTmpOnRenameFailure(t *testing.T) {
+	dir := t.TempDir()
+	self := filepath.Join(dir, "missing.exe")
+	next := filepath.Join(dir, "next.exe")
+	if err := os.WriteFile(next, []byte("new-bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := replaceFile(self, next, true); err == nil {
+		t.Fatal("expected error when self does not exist")
+	}
+	if _, err := os.Stat(self + ".new"); !os.IsNotExist(err) {
+		t.Fatalf("tmp file was not cleaned up: err=%v", err)
 	}
 }

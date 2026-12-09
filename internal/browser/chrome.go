@@ -88,15 +88,15 @@ func startChrome(profile string, onEvent EventFunc) (*chrome, error) {
 	defer cancel()
 	c, err := dialCDP(ctx, url)
 	if err != nil {
-		cmd.Process.Kill()
-		cmd.Wait()
+		_ = cmdexec.KillTree(cmd.Process)
+		_ = cmd.Wait()
 		return nil, err
 	}
 	c.on("", onEvent)
 	go func() { cmd.Wait(); c.close() }()
 	if _, err := c.call(ctx, "", "Target.setDiscoverTargets", map[string]bool{"discover": true}); err != nil {
 		c.close()
-		cmd.Process.Kill()
+		_ = cmdexec.KillTree(cmd.Process)
 		return nil, err
 	}
 	return &chrome{cmd: cmd, conn: c}, nil
@@ -140,8 +140,8 @@ func launchChrome(bin, profile string) (*exec.Cmd, string, error) {
 	case url := <-found:
 		return cmd, url, nil
 	case <-time.After(20 * time.Second):
-		cmd.Process.Kill()
-		cmd.Wait()
+		_ = cmdexec.KillTree(cmd.Process)
+		_ = cmd.Wait()
 		mu.Lock()
 		defer mu.Unlock()
 		return nil, "", fmt.Errorf(i18n.Text("browser.chromium_no_abrio_puerto"), strings.Join(tail, " | "))
@@ -193,6 +193,6 @@ func (ch *chrome) newPage(ctx context.Context, url, targetID string, onEvent Eve
 func (ch *chrome) stop() {
 	ch.conn.close()
 	if ch.cmd.Process != nil {
-		ch.cmd.Process.Kill()
+		_ = cmdexec.KillTree(ch.cmd.Process)
 	}
 }

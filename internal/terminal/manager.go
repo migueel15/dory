@@ -56,7 +56,7 @@ func (m *Manager) Open(ctx context.Context, threadID, name string, cols, rows in
 	} else if m.byName(threadID, name) != nil {
 		return Info{}, apperr.New(apperr.Conflict, "the thread already has a terminal with that name").With("name", name)
 	}
-	env := append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor")
+	env := append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor", "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
 	if m.Env != nil {
 		env = append(env, m.Env(threadID)...)
 	}

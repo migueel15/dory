@@ -14,9 +14,11 @@ export const githubRoute = (href = "") => {
 // GitHub blob link to a file. The path needs a folder or an extension.
 export type FileRef = { path: string; line?: number; end?: number };
 const BLOB = /^https?:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[^/]+\/(.+)$/;
-const REF = /^(?:\.\/)?([\w@.-]+(?:\/[\w@.-]+)*\.[A-Za-z]\w*|[\w@.-]+(?:\/[\w@.-]+)+)(?:(?::|#L)(\d+)(?:-L?(\d+))?)?$/;
+const REF = /^(?:\.\/)?((?:[A-Za-z]:\/)?[\w@.-]+(?:\/[\w@.-]+)*\.[A-Za-z]\w*|(?:[A-Za-z]:\/)?[\w@.-]+(?:\/[\w@.-]+)+)(?:(?::|#L)(\d+)(?:-L?(\d+))?)?$/;
+const normalizeFileUrl = (url: string) =>
+  url.replace(/\\/g, "/").replace(/^file:\/\/([A-Za-z]:\/)/, "file:///$1");
 export const parseFileRef = (raw: string): FileRef | undefined => {
-  const text = raw.trim().replace(BLOB, "$1");
+  const text = raw.trim().replace(BLOB, "$1").replace(/\\/g, "/");
   if (/^[a-z]+:\/\//i.test(text)) return undefined;
   const m = REF.exec(text);
   if (!m) return undefined;
@@ -59,7 +61,8 @@ export function RefLink({ href, children, node: _n, onClick, ...rest }: AnchorHT
   }
   const file = openRef && href ? parseFileRef(href) : undefined;
   if (file && openRef) return <button type="button" className={refCls} onClick={() => openRef(file)} title={`Abrir ${file.path}${file.line ? `:${file.line}` : ""} en el diff`}>{children}</button>;
-  const isExternal = !!href && /^https?:\/\//i.test(href);
+  const normalizedHref = href?.startsWith("file://") ? normalizeFileUrl(href) : href;
+  const isExternal = !!normalizedHref && /^https?:\/\//i.test(normalizedHref);
   const handleClick: AnchorHTMLAttributes<HTMLAnchorElement>["onClick"] = (e) => {
     onClick?.(e);
     if (e.defaultPrevented || !isExternal || !openInBrowser) return;
@@ -69,10 +72,10 @@ export function RefLink({ href, children, node: _n, onClick, ...rest }: AnchorHT
     const useIntegrated = invert ? pref !== "integrated" : pref === "integrated";
     if (useIntegrated) {
       e.preventDefault();
-      openInBrowser(href);
+      openInBrowser(normalizedHref);
     }
   };
-  return <a href={href} target={isExternal ? "_blank" : rest.target} rel={isExternal ? "noreferrer" : rest.rel} onClick={handleClick} {...rest}>{children}</a>;
+  return <a href={normalizedHref} target={isExternal ? "_blank" : rest.target} rel={isExternal ? "noreferrer" : rest.rel} onClick={handleClick} {...rest}>{children}</a>;
 }
 
 // RefCode makes inline code that names a file (`a/b.go:12`) clickable when the

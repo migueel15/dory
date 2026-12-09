@@ -263,6 +263,19 @@ func serviceCtl(action string) error {
 			cmdexec.Command("launchctl", "unload", plist).Run()
 		}
 		return cmdexec.Command("launchctl", verb, "-w", plist).Run()
+	case "windows":
+		if action != "restart" {
+			return errors.New(i18n.Text("cli.este_sistema_nucleo_arranca"))
+		}
+		cfg, err := config.Load()
+		if err != nil {
+			return err
+		}
+		base := "http://" + loopbackAddr(cfg.Listen)
+		if err := stop(base, cfg.DataDir); err != nil {
+			return err
+		}
+		return start(base, cfg.DataDir)
 	}
 	return errors.New(i18n.Text("cli.este_sistema_nucleo_arranca"))
 }
@@ -325,7 +338,11 @@ func service(action string) error {
 		if action == "uninstall" {
 			return cmdexec.Command("reg", "delete", key, "/v", "Dory", "/f").Run()
 		}
-		value := fmt.Sprintf(`conhost.exe --headless "%s" serve`, self)
+		conhost := "conhost.exe"
+		if sysRoot := os.Getenv("SystemRoot"); sysRoot != "" {
+			conhost = filepath.Join(sysRoot, "System32", "conhost.exe")
+		}
+		value := fmt.Sprintf(`"%s" --headless "%s" serve`, conhost, self)
 		if out, err := cmdexec.Command("reg", "add", key, "/v", "Dory", "/t", "REG_SZ", "/d", value, "/f").CombinedOutput(); err != nil {
 			return fmt.Errorf("reg add: %s", out)
 		}
@@ -381,13 +398,13 @@ func desktopApp() *exec.Cmd {
 // because browsers add their own interface, such as the link status bubble.
 func openWindow(base string) error {
 	if app := desktopApp(); app != nil {
-		detach(app)
+		detachGUI(app)
 		return app.Start()
 	}
 	for _, b := range []string{"chromium", "google-chrome-stable", "google-chrome", "brave", "microsoft-edge"} {
 		if path, err := exec.LookPath(b); err == nil {
 			cmd := exec.Command(path, "--app="+base)
-			detach(cmd)
+			detachGUI(cmd)
 			return cmd.Start()
 		}
 	}

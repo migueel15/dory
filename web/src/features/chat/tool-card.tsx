@@ -11,7 +11,7 @@ export { askQuestions, isAsk };
 const done = ["completed", "failed", "error", "declined", "interrupted", "cancelled"];
 export const isLive = (m: Message) => m.streaming || !done.includes(m.status ?? "");
 export const isFailed = (m: Message) => m.status === "failed" || m.status === "error";
-const base = (p = "") => p.replace(/\/+$/, "").split("/").pop() || p;
+const base = (p = "") => p.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || p;
 const mono = "font-mono text-[0.75rem]";
 
 function State({ m }: { m: Message }) {

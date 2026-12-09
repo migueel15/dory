@@ -185,7 +185,7 @@ export function Threads() {
                 <ProviderIcon driver={e.provider} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{e.title}</span>
-                  <span className="block truncate font-mono text-[0.6875rem] text-slate-500 dark:text-muted">{e.dir.replace(/^\/home\/[^/]+/, "~")}</span>
+                  <span className="block truncate font-mono text-[0.6875rem] text-slate-500 dark:text-muted">{e.dir.replace(/^(?:\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+|[A-Za-z]:\/Users\/[^/]+)/i, "~")}</span>
                 </span>
                 {e.thread_id && <span className="shrink-0 text-[0.625rem] text-slate-500">en Dory</span>}
               </Link>
@@ -235,7 +235,7 @@ export function ThreadsHome() {
 // NewThreadDraftRow shows an unsent new-thread draft above the thread list.
 function NewThreadDraftRow({ draft, project, env }: { draft: NewThreadDraft; project?: Project; env: { name: string; icon?: string; os?: string } }) {
   const firstLine = draft.text.trim().split("\n")[0] || (draft.files.length > 1 ? `${draft.files.length} adjuntos` : draft.files[0]?.name || "Nuevo hilo");
-  const branchLabel = draft.mode === "existing" ? (draft.existing ? draft.existing.split("/").pop() : "Worktree") : draft.base;
+  const branchLabel = draft.mode === "existing" ? (draft.existing ? draft.existing.split(/[/\\]/).pop() : "Worktree") : draft.base;
   const icons = <>
     <span className="flex shrink-0 items-center text-amber-900/70 dark:text-amber-200/70"><EnvIcon {...env} /></span>
     {draft.provider && <ProviderIcon driver={draft.provider} model={draft.model} compact />}

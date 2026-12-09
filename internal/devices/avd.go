@@ -8,6 +8,7 @@ import (
 	"github.com/migueel15/dory/internal/i18n"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -94,7 +95,7 @@ func (m *Manager) StartAVD(name string) error {
 	if m.Tools.Emulator == "" {
 		return errors.New(i18n.Text("devices.emulador_android_no_esta"))
 	}
-	if !m.Tools.KVM {
+	if runtime.GOOS == "linux" && !m.Tools.KVM {
 		return errors.New(i18n.Text("devices.emulador_necesita_kvm_dev"))
 	}
 	m.mu.Lock()
@@ -127,7 +128,7 @@ func (m *Manager) StartAVD(name string) error {
 				_ = err
 				return
 			case <-deadline:
-				_ = cmd.Process.Kill()
+				_ = cmdexec.KillTree(cmd.Process)
 				p.set(AVDState{Status: "failed", Code: "avd.timeout", Error: "the emulator did not boot in 4 minutes"})
 				return
 			case <-tick.C:

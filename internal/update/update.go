@@ -602,6 +602,10 @@ func replace(next string) error {
 	if self, err = filepath.EvalSymlinks(self); err != nil {
 		return err
 	}
+	return replaceFile(self, next, runtime.GOOS == "windows")
+}
+
+func replaceFile(self, next string, windows bool) error {
 	raw, err := os.ReadFile(next)
 	if err != nil {
 		return err
@@ -610,14 +614,25 @@ func replace(next string) error {
 	if err = os.WriteFile(tmp, raw, 0o755); err != nil {
 		return err
 	}
-	if runtime.GOOS == "windows" {
-		old := self + ".old"
-		os.Remove(old)
+	var old string
+	if windows {
+		old = self + ".old"
+		if err = os.Remove(old); err != nil && !os.IsNotExist(err) {
+			old = fmt.Sprintf("%s.old-%d", self, os.Getpid())
+		}
 		if err = os.Rename(self, old); err != nil {
+			_ = os.Remove(tmp)
 			return err
 		}
 	}
-	return os.Rename(tmp, self)
+	if err = os.Rename(tmp, self); err != nil {
+		if old != "" {
+			_ = os.Rename(old, self)
+		}
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 func short(sha string) string {

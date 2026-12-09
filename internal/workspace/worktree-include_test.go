@@ -218,3 +218,18 @@ func TestCopyEntryMissingSource(t *testing.T) {
 		t.Fatalf("destination created: %v", err)
 	}
 }
+
+func TestSafeRelPath(t *testing.T) {
+	valid := []string{".env", "config/local/secret.json", "a/b.txt"}
+	for _, p := range valid {
+		if !safeRelPath(p) {
+			t.Errorf("safeRelPath(%q) = false, want true", p)
+		}
+	}
+	invalid := []string{"", "/etc/passwd", "../secret", "a/../b", `a\b`, `..\secret`, `\\server\share\file`, `C:foo`, `c:bar/baz`, `C:\foo`}
+	for _, p := range invalid {
+		if safeRelPath(p) {
+			t.Errorf("safeRelPath(%q) = true, want false", p)
+		}
+	}
+}

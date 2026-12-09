@@ -16,6 +16,7 @@ if (process.platform === "linux") {
   const props = "application.name=Dory application.icon_name=dory media.name=Dory";
   process.env.PULSE_PROP = process.env.PULSE_PROP ? `${process.env.PULSE_PROP} ${props}` : props;
 }
+if (process.platform === "win32") app.setAppUserModelId("net.dorlab.dory");
 
 // DORY_DESKTOP_URL opens the window over another core, such as the dev
 // server, with its own profile and without touching the installed core.
@@ -43,9 +44,9 @@ function doryBin() {
   return app.isPackaged && fs.existsSync(bundled) ? bundled : exe;
 }
 
-function run(bin, args) {
+function run(bin, args, timeout = 60_000) {
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout: 60_000, windowsHide: true }, (err, stdout, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve(stdout.trim())));
+    execFile(bin, args, { timeout, windowsHide: true }, (err, stdout, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve(stdout.trim())));
   });
 }
 
@@ -58,9 +59,10 @@ async function migrateCore() {
     await run(installed, ["stop"]).catch(() => {});
     await run(installed, ["service", "uninstall"]).catch(() => {});
   }
-  for (const f of [installed, `${installed}.old`, `${installed}.new`]) fs.rmSync(f, { force: true });
-  if (process.platform === "win32") fs.rmSync(path.dirname(installed), { recursive: true, force: true });
-  fs.rmSync(managed, { force: true });
+  for (const f of [installed, `${installed}.old`, `${installed}.new`]) {
+    try { fs.rmSync(f, { force: true }); } catch {}
+  }
+  try { fs.rmSync(managed, { force: true }); } catch {}
 }
 
 // installCLI leaves the dory command of the app on PATH: a copy in
@@ -117,7 +119,10 @@ function spawnCore() {
   } else {
     fs.closeSync(log);
   }
-  core.on("error", (err) => console.error("dory: core:", err.message));
+  core.on("error", (err) => {
+    core = undefined;
+    console.error("dory: core:", err.message);
+  });
   core.on("exit", () => {
     core = undefined;
     if (!quitting) setTimeout(() => startCore().catch(() => {}), 1000);
@@ -144,8 +149,22 @@ async function startCore(url = coreURL) {
   throw new Error(`el núcleo no arrancó; mira ${path.join(profile, "core.log")}`);
 }
 
+function killTree(child) {
+  if (!child) return;
+  if (process.platform === "win32" && child.pid) {
+    execFile("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {});
+  } else {
+    child.kill("SIGKILL");
+  }
+}
+
 function stopCore() {
-  if (core) core.kill();
+  if (!core) return;
+  if (process.platform === "win32" && core.pid) {
+    execFile("taskkill", ["/PID", String(core.pid), "/T", "/F"], { windowsHide: true }, () => {});
+  } else {
+    core.kill();
+  }
 }
 
 // stopCoreAndWait ends the core and resolves once it has exited, killing it
@@ -155,10 +174,15 @@ function stopCoreAndWait(timeout = 15_000) {
   if (!core) return Promise.resolve();
   const child = core;
   return new Promise((resolve) => {
-    const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(); }, timeout);
+    const timer = setTimeout(() => { killTree(child); resolve(); }, timeout);
     child.once("exit", () => { clearTimeout(timer); resolve(); });
-    if (process.platform === "win32") run(doryBin(), ["stop"]).catch(() => {}).finally(() => child.kill());
-    else child.kill();
+    if (process.platform === "win32") {
+      run(doryBin(), ["stop"], Math.min(10_000, timeout)).catch(() => {}).finally(() => {
+        if (child.exitCode === null) killTree(child);
+      });
+    } else {
+      child.kill();
+    }
   });
 }
 
@@ -259,12 +283,22 @@ function open({ show: showWindow = !hidden } = {}) {
     });
     attachContextMenu(win.webContents);
     // Links to other sites open in the system browser.
+    const appOrigin = new URL(url).origin;
+    const isInternal = (target) => {
+      try { return new URL(target).origin === appOrigin; } catch { return false; }
+    };
+    const openExternalSafe = (target) => {
+      try {
+        const { protocol } = new URL(target);
+        if (protocol === "http:" || protocol === "https:" || protocol === "mailto:") shell.openExternal(target);
+      } catch {}
+    };
     win.webContents.setWindowOpenHandler(({ url: target }) => {
-      if (!target.startsWith(url)) { shell.openExternal(target); return { action: "deny" }; }
+      if (!isInternal(target)) { openExternalSafe(target); return { action: "deny" }; }
       return { action: "allow" };
     });
     win.webContents.on("will-navigate", (e, target) => {
-      if (!target.startsWith(url)) { e.preventDefault(); shell.openExternal(target); }
+      if (!isInternal(target)) { e.preventDefault(); openExternalSafe(target); }
     });
     win.webContents.on("before-input-event", (e, input) => {
       if (input.type === "keyDown" && (input.control || input.meta) && !input.alt && !input.shift && input.key.toLowerCase() === "r") {
