@@ -97,7 +97,7 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, t)
 	}))
 	mux.HandleFunc("GET /api/threads/{id}/stream", s.owned(s.streamThread))
-	mux.HandleFunc("GET /api/threads/{id}", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
+	mux.HandleFunc("GET /api/threads/{id}", s.ownedArchived(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
 		// Read before the messages: whatever is recorded in between is replayed.
 		seq := s.Runtime.EventSeq(r.Context(), t.ID)
 		msgs, err := s.Runtime.Messages(r.Context(), t.ID)
@@ -434,6 +434,16 @@ func (s *Server) postThread(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) ThreadAction(ctx context.Context, id, action, title, until, taskID string, archive app.ArchiveOptions) (data.Thread, error) {
+	if action == "unarchive" {
+		found, err := s.Store.Threads().List(ctx, data.Filter{Fields: map[string]any{"id": id}, IncludeArchived: true, Limit: 1})
+		if err != nil {
+			return data.Thread{}, err
+		}
+		if len(found) == 0 {
+			return data.Thread{}, data.ErrNotFound
+		}
+		return s.Store.Threads().Patch(ctx, id, map[string]any{"archived_at": nil})
+	}
 	t, err := s.Store.Threads().Get(ctx, id)
 	if err != nil {
 		return t, err

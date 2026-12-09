@@ -10,7 +10,7 @@ import { threadMode } from "../../thread-mode";
 
 // useThreadMenu opens, on right click, the actions of a thread: pin or unpin
 // and archive. The thread header and the side list share it.
-export function useThreadMenu(t: Thread | undefined) {
+export function useThreadMenu(t: (Thread & { worktree?: string }) | undefined) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { threadId } = useParams({ strict: false }) as { threadId?: string };
@@ -23,13 +23,24 @@ export function useThreadMenu(t: Thread | undefined) {
     },
   });
   const open = (e: MouseEvent) => { if (!t) return; e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); };
+  const unarchive = () => act.mutate({ action: "unarchive" });
+  const deletesWorktree = !!t && threadMode(t) !== "chat" && ("worktree" in t ? !!t.worktree : !!t.project_id && !!t.branch);
+  const archive = () => {
+    if (deletesWorktree) {
+      askConfirm("¿Archivar el hilo? Se borra su worktree.", "Archivar").then((ok) => ok && act.mutate({ action: "archive" }));
+    } else {
+      act.mutate({ action: "archive" });
+    }
+  };
   const menu = at && t ? (
-    <ContextMenu x={at.x} y={at.y} label="Acciones del hilo" onClose={() => setAt(null)} actions={[
-      { label: t.pinned_at ? "Desfijar" : "Fijar", run: () => act.mutate({ action: t.pinned_at ? "unpin" : "pin" }) },
-      threadMode(t) === "chat"
-        ? { label: "Archivar", run: () => askConfirm("¿Archivar el hilo?", "Archivar").then((ok) => ok && act.mutate({ action: "archive" })) }
-        : { label: "Archivar (borra su worktree)", run: () => askConfirm("¿Archivar el hilo? Se borra su worktree.", "Archivar").then((ok) => ok && act.mutate({ action: "archive" })) },
-    ]} />
+    <ContextMenu x={at.x} y={at.y} label="Acciones del hilo" onClose={() => setAt(null)} actions={
+      t.archived_at
+        ? [{ label: "Desarchivar", run: unarchive }]
+        : [
+            { label: t.pinned_at ? "Desfijar" : "Fijar", run: () => act.mutate({ action: t.pinned_at ? "unpin" : "pin" }) },
+            { label: deletesWorktree ? "Archivar (borra su worktree)" : "Archivar", run: archive },
+          ]
+    } />
   ) : null;
-  return { open, menu, error: act.error };
+  return { open, menu, archive, unarchive, deletesWorktree, error: act.error };
 }
