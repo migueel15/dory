@@ -179,13 +179,25 @@ export const prose = [
 ].join(" ");
 
 export function Modal({ title, onClose, children, wide = false, className }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; className?: string }) {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
   useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Several stacked modals register this listener: only the topmost must react.
+      e.stopImmediatePropagation();
+      onCloseRef.current();
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => window.removeEventListener("keydown", onKey, { capture: true });
+  }, []);
+  const startedOnBackdrop = useRef(false);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4"
+      onMouseDown={(e) => { startedOnBackdrop.current = e.target === e.currentTarget; }}
+      onClick={(e) => { if (startedOnBackdrop.current && e.target === e.currentTarget) onClose(); }}
+    >
       <div role="dialog" aria-modal="true" aria-label={title} className={`max-h-full w-full max-w-lg space-y-3 overflow-auto rounded-lg bg-white dark:bg-surface p-3 sm:p-4${wide ? " lg:max-w-3xl" : ""} ${className ?? ""}`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-2">
           <h2 className="min-w-0 wrap-break-word text-lg font-semibold">{title}</h2>
