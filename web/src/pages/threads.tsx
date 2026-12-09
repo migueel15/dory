@@ -349,8 +349,8 @@ function ThreadRow({ t, project, refs, env, listVisible, hasDraft }: { t: Thread
         </span>}
   </>;
   const cardTone = hasDraft
-    ? "bg-amber-100/90 hover:bg-amber-200/80 [&.active]:bg-amber-200 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 dark:[&.active]:bg-amber-500/35"
-    : "hover:bg-slate-100 dark:hover:bg-raised/60 [&.active]:bg-slate-200 dark:[&.active]:bg-raised";
+    ? "bg-amber-100/90 group-hover/row:bg-amber-200/80 [&.active]:bg-amber-200 dark:bg-amber-500/20 dark:group-hover/row:bg-amber-500/30 dark:[&.active]:bg-amber-500/35"
+    : "group-hover/row:bg-slate-100 dark:group-hover/row:bg-raised/60 [&.active]:bg-slate-200 dark:[&.active]:bg-raised";
   return (
     <li className="group/row relative">
       {/* A thread whose node is offline stays listed but cannot be opened. */}
