@@ -1,4 +1,4 @@
-import { createContext, isValidElement, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, isValidElement, memo, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Check, Copy } from "@phosphor-icons/react";
 import Markdown, { defaultUrlTransform, type Options } from "react-markdown";
@@ -23,7 +23,8 @@ const keepLocal = (url: string) => (url.startsWith("file://") ? url : defaultUrl
 
 // CodeBlock renders fenced code with syntax colors and a copy button, or
 // delegates mermaid and vega-lite blocks to their inline visual renderers.
-function CodeBlock({ children }: { children?: ReactNode }) {
+// Memoized so the rest of the conversation does not re-render on each token.
+const CodeBlock = memo(function CodeBlock({ children }: { children?: ReactNode }) {
   const el = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children : undefined;
   const raw = el?.props.children;
   const code = (typeof raw === "string" ? raw : Array.isArray(raw) ? raw.join("") : "").replace(/\n$/, "");
@@ -36,7 +37,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   useEffect(() => {
     if (resolved) loadLanguage(resolved).then((ok) => { if (ok) setReady(resolved); });
   }, [resolved]);
-  const html = useMemo(() => (resolved && ready === resolved ? highlight(code, resolved) : undefined), [code, resolved, ready]);
+  const html = useMemo(() => (resolved && ready === resolved && !streaming ? highlight(code, resolved) : undefined), [code, resolved, ready, streaming]);
   const copy = async () => {
     if (await copyText(code)) { setCopied(true); setTimeout(() => setCopied(false), 1500); }
   };
@@ -51,7 +52,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   if (visual === "mermaid") return <MermaidBlock code={code} streaming={streaming} fallback={codeEl} />;
   if (visual === "vega-lite") return <VegaBlock code={code} streaming={streaming} fallback={codeEl} />;
   return codeEl;
-}
+});
 
 // Formulas load the first time a message has one: remark-math, rehype-katex
 // and KaTeX's styles stay out of the main bundle.
@@ -93,8 +94,9 @@ const linkifyCitations = (md: string) => {
 
 // Md renders GitHub-flavored markdown with formulas. serif gives an answer the
 // reading look of Claude; with onToggle, task checkboxes can be clicked and
-// report the source line of their item.
-export function Md({ children, components, urlTransform, onToggle, serif = false, rehypePlugins = [] }: { children: string; onToggle?: (line: number) => void; serif?: boolean } & Pick<Options, "components" | "urlTransform" | "rehypePlugins">) {
+// report the source line of their item. Memoized so unchanged content is not
+// re-parsed on each token of a streaming reply.
+export const Md = memo(function Md({ children, components, urlTransform, onToggle, serif = false, rehypePlugins = [] }: { children: string; onToggle?: (line: number) => void; serif?: boolean } & Pick<Options, "components" | "urlTransform" | "rehypePlugins">) {
   const wantsMath = hasMath(children);
   const [, setLoaded] = useState(!!math);
   useEffect(() => { if (wantsMath && !math) loadMath().then(() => setLoaded(true), () => {}); }, [wantsMath]);
@@ -112,7 +114,7 @@ export function Md({ children, components, urlTransform, onToggle, serif = false
         components={{ a: RefLink, code: RefCode, pre: CodeBlock, img: RefImg, ...tasks, ...components }} urlTransform={urlTransform ?? keepLocal}>{linkifyCitations(withMath ? dollars(children) : children)}</Markdown>
     </div>
   );
-}
+});
 
 // reading is the look of an answer, as in Claude: a serif at a comfortable
 // size and line height, with sans-serif code.

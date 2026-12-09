@@ -63,7 +63,9 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
   // the reader must stay on the same message.
   let turn = 0, at = 0;
   const place = (m: LayoutMessage | Worked | Changes | Artifacts) => { if ("role" in m && m.role === "user") { turn++; at = 0; } return `${turn}:${at++}`; };
-  return <>{layout(messages, running).map((m) => <div key={m.id} data-anchor={place(m)} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "artifacts" in m ? <ArtifactCards threadId={threadId} items={m.items} /> : "worked" in m ? <WorkedBlock Entry={Entry} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
+  // Recomputing the layout on every token would re-render every historical message.
+  const laid = useMemo(() => layout(messages, running), [messages, running]);
+  return <>{laid.map((m) => <div key={m.id} data-anchor={place(m)} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "artifacts" in m ? <ArtifactCards threadId={threadId} items={m.items} /> : "worked" in m ? <WorkedBlock Entry={Entry} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
     : <Entry m={m} threadId={threadId} fresh={!initial.current?.has(m.id)} openQuestion={m.id === openQuestion} artifacts={m.attachedArtifacts} />}</div>)}</>;
 });
 
@@ -76,7 +78,9 @@ function latestTodos(ms: Message[]): Message[] {
   return ms.filter((m) => m.tool?.kind !== "todo" || last.get(m.run_id ?? "") === m.id);
 }
 
-export function Entry({ m, threadId = "", fresh = false, openQuestion = false, artifacts }: { m: Message; threadId?: string; fresh?: boolean; openQuestion?: boolean; artifacts?: ArtifactRef[] }) {
+// Entry renders one message. Memoized so a token arriving in the last message
+// does not re-render every message above it.
+export const Entry = memo(function Entry({ m, threadId = "", fresh = false, openQuestion = false, artifacts }: { m: Message; threadId?: string; fresh?: boolean; openQuestion?: boolean; artifacts?: ArtifactRef[] }) {
   switch (m.role) {
     case "user":
       { const note = agentNote(m); if (note) return <AgentMessage note={note} />; }
@@ -135,7 +139,7 @@ export function Entry({ m, threadId = "", fresh = false, openQuestion = false, a
         </div>
       );
   }
-}
+});
 
 // Answer is the model's reply, rendered as in Claude: serif prose that, while
 // it is written, comes in at a steady pace with each word fading in. Replies
