@@ -1,7 +1,7 @@
 import { CheckCircle,CircleDashed,CircleNotch,Clock,FileDashed,FileText,GitMerge,GitPullRequest,Prohibit,Warning,XCircle } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useId,useLayoutEffect,useRef,useState } from "react";
+import { memo,useId,useLayoutEffect,useRef,useState } from "react";
 import { useThreadActivity } from "../../api/activity";
 import { type Card,type Pull,type Thread } from "../../api/client";
 import { useGithubAct } from "../../api/queries/github";
@@ -25,7 +25,7 @@ export function ColumnCards({ list, all, onExpand, card }: { list: Card[]; all: 
   const [mobileLimit, setMobileLimit] = useState(MOBILE_PAGE);
   // A column cannot show more than a screenful, so measuring the first cards is enough.
   const probed = list.slice(0, 40);
-  const key = probed.map((c) => `${c.id}:${c.title}:${c.column}:${c.threads.length}:${c.pr_number}:${c.pulls?.length}:${c.has_plan}:${c.labels?.length}`).join("|");
+  const key = probed.map((c) => `${c.id}:${c.title}:${c.column}:${c.threads.length}:${c.pr_number}:${c.pulls?.length}:${c.has_plan}:${c.labels?.length}:${c.description}:${c.reason ?? ""}:${c.blockers.length}:${c.pull?.ci ?? ""}`).join("|");
   useLayoutEffect(() => {
     const z = zone.current, p = probe.current;
     const desktop = window.matchMedia("(min-width: 640px)");
@@ -52,7 +52,7 @@ export function ColumnCards({ list, all, onExpand, card }: { list: Card[]; all: 
     if (p) ro.observe(p);
     desktop.addEventListener("change", measure);
     return () => { ro.disconnect(); desktop.removeEventListener("change", measure); };
-  }, [key, all, list.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, all, list.length, isDesktop]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = isDesktop
     ? (fit === Infinity || all ? list : list.slice(0, fit))
     : list.slice(0, mobileLimit);
@@ -69,7 +69,7 @@ export function ColumnCards({ list, all, onExpand, card }: { list: Card[]; all: 
           {isDesktop ? `+${remaining} más` : `Ver más (${remaining})`}
         </button>
       )}
-      {!all && <div ref={probe} aria-hidden="true" className="pointer-events-none invisible absolute inset-x-0 top-0 flex flex-col gap-2 p-2 max-sm:hidden">{probed.map(card)}</div>}
+      {!all && isDesktop && <div ref={probe} aria-hidden="true" className="pointer-events-none invisible absolute inset-x-0 top-0 flex flex-col gap-2 p-2 max-sm:hidden">{probed.map(card)}</div>}
     </div>
   );
 }
@@ -276,7 +276,7 @@ export function TaskPills({ c }: { c: Card }) {
 }
 
 // TaskCard has the height its content needs. Every row is separated by the same gap, and the footer divider uses the card's border color.
-export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () => void; onDrag: () => void; onMenu: (x: number, y: number) => void }) {
+export const TaskCard = memo(function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: (c: Card) => void; onDrag: (c: Card) => void; onMenu: (c: Card, x: number, y: number) => void }) {
   const s = slot(c);
   const st = status(c);
   const project = useProjects({ staleTime: 60_000 }).data?.find((p) => p.id === c.project_id);
@@ -289,7 +289,7 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
   const reasonText = c.column === "needs_you" && c.reason ? NEEDS_YOU_REASON[c.reason] : undefined;
   const footText = working ? (planning ? (activity ? `Planificando · ${activity}` : "Planificando") : activity ?? st.text) : reasonText ?? st.text;
   return (
-    <div draggable onDragStart={onDrag} onClick={onOpen} onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
+    <div draggable onDragStart={() => onDrag(c)} onClick={() => onOpen(c)} onContextMenu={(e) => { e.preventDefault(); onMenu(c, e.clientX, e.clientY); }}
       className={`flex shrink-0 cursor-grab flex-col overflow-hidden rounded-lg border bg-white text-sm shadow-sm dark:bg-raised dark:shadow-black/40 ${failed ? "border-red-400 dark:border-red-500/60" : "border-slate-300 dark:border-white/10"}`}>
       <div className="flex flex-col gap-2 p-2.5">
         <div className="flex items-start gap-2">
@@ -328,7 +328,7 @@ export function TaskCard({ c, onOpen, onDrag, onMenu }: { c: Card; onOpen: () =>
       </div>
     </div>
   );
-}
+});
 
 // ThreadDot is the v1 colored dot of a thread's state.
 export function ThreadDot({ t }: { t: Thread }) {

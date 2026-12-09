@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="theme-color" content="#ffffff" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -15,11 +15,35 @@
     </style>
     <script>
       (function () {
+        // Applied before the first paint so the interface does not jump from
+        // the defaults to the saved theme, scale and font. Same rules as
+        // src/theme.ts, src/scale.ts and src/lib/fonts.ts.
+        var root = document.documentElement;
+        var meta = document.querySelector('meta[name="theme-color"]');
         try {
           var t = localStorage.getItem("theme");
-          if (t === "dark" || (t !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
-            document.documentElement.classList.add("dark");
+          var dark = t === "dark" || (t !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          if (dark) root.classList.add("dark");
+          if (meta) meta.setAttribute("content", dark ? "#0f0f11" : "#ffffff");
+
+          var scale = Number(localStorage.getItem("ui-scale"));
+          if (!(scale >= 0.5 && scale <= 2)) scale = 1;
+          var size = Number(localStorage.getItem("dory.ui-font-size"));
+          if (!(size >= 12 && size <= 24)) size = 16;
+          var zoom = window.doryDesktop && window.doryDesktop.setZoom;
+          if (zoom) {
+            if (size !== 16) root.style.fontSize = size + "px";
+            zoom(scale);
+          } else if (scale !== 1 || size !== 16) {
+            root.style.fontSize = (size * scale) + "px";
           }
+
+          var family = (localStorage.getItem("dory.ui-font") || "").replace(/["\\]/g, "");
+          var stack = family
+            ? '"' + family + '", "Adwaita Sans", Inter, system-ui, ui-sans-serif, sans-serif'
+            : '"Adwaita Sans", Inter, system-ui, ui-sans-serif, sans-serif';
+          root.style.setProperty("--font-sans", stack);
+          root.style.setProperty("--font-reading", stack);
         } catch (e) {}
       })();
     </script>

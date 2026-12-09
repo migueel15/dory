@@ -5,28 +5,44 @@ import { useEffect, useRef, useState } from "react";
 
 const FADE_MS = 500;
 
+// ~30 fps: revealing text a little less often is imperceptible and saves half
+// the renders of the whole conversation while a reply streams.
+const FRAME_MS = 33;
+
 // useSmoothText reveals text that grows while streaming at a pace that keeps
-// up with what arrived; once the stream ends the rest shows at once.
+// up with what arrived; once the stream ends the rest shows at once. The loop
+// stops as soon as it caught up and restarts only when more text arrives.
 export function useSmoothText(text: string, streaming: boolean): string {
   const [shown, setShown] = useState(streaming ? 0 : text.length);
+  const shownRef = useRef(shown);
   const target = useRef(text);
   target.current = text;
+  const frame = useRef(0);
   useEffect(() => {
-    if (!streaming) { setShown(text.length); return; }
-    let frame = 0, last = performance.now();
+    if (!streaming) {
+      if (frame.current) { cancelAnimationFrame(frame.current); frame.current = 0; }
+      shownRef.current = text.length;
+      setShown(text.length);
+      return;
+    }
+    // A new chunk of text arrived while the loop runs: it reads target.current.
+    if (frame.current) return;
+    let last = performance.now();
     const tick = (now: number) => {
-      setShown((n) => {
-        const backlog = target.current.length - n;
-        if (backlog <= 0) return n;
-        // Faster when far behind, never slower than ~60 characters a second.
-        return Math.min(target.current.length, n + Math.max(1, Math.round(((now - last) / 1000) * Math.max(60, backlog * 3))));
-      });
+      frame.current = 0;
+      const backlog = target.current.length - shownRef.current;
+      if (backlog <= 0) return;
+      if (now - last < FRAME_MS) { frame.current = requestAnimationFrame(tick); return; }
+      // Faster when far behind, never slower than ~60 characters a second.
+      const next = Math.min(target.current.length, shownRef.current + Math.max(1, Math.round(((now - last) / 1000) * Math.max(60, backlog * 3))));
       last = now;
-      frame = requestAnimationFrame(tick);
+      shownRef.current = next;
+      setShown(next);
+      if (next < target.current.length) frame.current = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [streaming]); // eslint-disable-line react-hooks/exhaustive-deps
+    frame.current = requestAnimationFrame(tick);
+    return () => { if (frame.current) { cancelAnimationFrame(frame.current); frame.current = 0; } };
+  }, [text, streaming]);
   return streaming ? text.slice(0, shown) : text;
 }
 

@@ -121,8 +121,9 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
   --font-reading: var(--font-sans);
 }
 
-/* A word being written fades in (see components/stream.ts). */
-@keyframes word-in { from { opacity: 0; filter: blur(2px); } }
+/* A word being written fades in (see components/stream.ts). Only opacity and
+   transform, so the animation stays on the compositor. */
+@keyframes word-in { from { opacity: 0; transform: translateY(2px); } }
 .word-in { animation: word-in 0.5s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .word-in { animation: none; } }
 
@@ -207,10 +208,19 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
   position: relative;
   overflow: hidden;
 }
+/* The sweep is a moving stripe: transform stays on the compositor instead of
+   repainting the gradient through background-position. */
+@keyframes shimmer-box-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
 .shimmer-box::after {
   content: "";
   position: absolute;
-  inset: 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 50%;
   pointer-events: none;
   background: linear-gradient(
     105deg,
@@ -220,8 +230,8 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
     transparent 65%,
     transparent 100%
   );
-  background-size: 250% 100%;
-  animation: shimmer-sweep 2.2s linear infinite;
+  animation: shimmer-box-sweep 2.2s linear infinite;
+  will-change: transform;
 }
 .dark .shimmer-box::after {
   background: linear-gradient(
@@ -232,7 +242,6 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
     transparent 65%,
     transparent 100%
   );
-  background-size: 250% 100%;
 }
 @keyframes extras-in {
   from { opacity: 0; transform: translateY(6px) scale(0.98); }

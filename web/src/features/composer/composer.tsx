@@ -1,6 +1,6 @@
 import { ArrowUp,ClipboardText,Code,FileText,ListBullets,Quotes,Stop,X } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
+import { memo,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api,usable,type ThreadView } from "../../api/client";
 import { useMobile } from "../../lib/use-mobile";
 import { MobileComposer,mobileSendButton } from "./mobile-composer";
@@ -37,7 +37,7 @@ import { threadSource,useSuggest } from "./suggest";
 // files, model, effort and permissions, and send, queue or stop.
 
 
-export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
+function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   t: ThreadView;
   onSent: () => void;
   area: React.RefObject<HTMLTextAreaElement | null>;
@@ -175,7 +175,9 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
       outgoingText,
     ].filter(Boolean).join("\n\n");
   };
-  const outgoing = payload(text);
+  // Cheap emptiness check for the send controls: payload() rebuilds the full
+  // message and is only computed when actually sending.
+  const hasDraft = text.trim().length > 0 || quotes.length > 0 || (!!header && !!activePdf);
   const paint = useRef<HTMLDivElement>(null);
   // A selection never splits a token: an edge inside one grows to cover it,
   // and a caret inside one jumps past it in the direction it was moving.
@@ -232,20 +234,29 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const pickerProviders: ModelProvider[] = availableProviders.map((p) => ({
     id: p.id, name: p.name, disabled: t.running && p.id !== t.provider,
   }));
+  // The box is cleared as soon as the message is sent, keeping a snapshot to
+  // give the draft back if sending fails. Text typed meanwhile is preserved.
+  const sentDraft = useRef<{ text: string; tokens: Tokens } | null>(null);
   const send = useSendMessage<{ message: string; fileIds: string[]; quoteIds: string[]; steer?: boolean }>(t.id, {
     onSuccess: (_, { quoteIds }) => {
+      sentDraft.current = null;
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
       }
       dirtyRef.current = false;
       clearThreadDraft(t.id);
-      setText("");
-      setTokens({});
       onRemoveQuotes(quoteIds);
       attach.clear();
       onSent();
       qc.invalidateQueries({ queryKey: key });
+    },
+    onError: () => {
+      const snapshot = sentDraft.current;
+      sentDraft.current = null;
+      if (!snapshot) return;
+      setText((current) => current || snapshot.text);
+      setTokens((current) => (Object.keys(current).length ? current : snapshot.tokens));
     },
   });
   const planning = useSendText(t.id, autoMessage("plan", { thread: t.id },
@@ -287,7 +298,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const suggest = useSuggest(threadSource(t.id, t.provider), text, area, setText, addToken, threadArtifacts);
   const readyToSend = !uploading && !send.isPending && !settings.isPending;
   // While this box is dictating, sending finishes the dictation first and then sends it.
-  const canSend = (!!outgoing || files.some((file) => file.done) || dictation.active) && readyToSend && (!dictating || dictation.active) && dictation.phase !== "finishing";
+  const canSend = (hasDraft || files.some((file) => file.done) || dictation.active) && readyToSend && (!dictating || dictation.active) && dictation.phase !== "finishing";
   // answerDraft gives what the box holds (typed, dictated, files) as the free
   // answer of the current question; submitting empty leaves it unanswered.
   const answerDraft = (draft: string) => {
@@ -308,7 +319,12 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     const message = payload(draft);
     const zoneFileIds = quotes.flatMap((q) => q.zone?.files ?? []);
     const fileIds = [...files.flatMap((file) => (file.done ? [file.done.id] : [])), ...zoneFileIds];
-    if (readyToSend && (message || fileIds.length)) send.mutate({ message, fileIds, quoteIds: quotes.map(({ id }) => id), steer });
+    if (readyToSend && (message || fileIds.length)) {
+      sentDraft.current = { text, tokens };
+      setText("");
+      setTokens({});
+      send.mutate({ message, fileIds, quoteIds: quotes.map(({ id }) => id), steer });
+    }
   };
   const latestSendDraft = useRef(sendDraft);
   useLayoutEffect(() => { latestSendDraft.current = sendDraft; });
@@ -390,7 +406,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} />}
           {/* Tokens show as objects: this layer paints the text under a see-through textarea, glyph for glyph, so the caret stays aligned. */}
           {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${mobile ? "px-1 py-1.5" : "px-4 pb-1 pt-3.5"}`}>
-            {paintTokens(text, tokens)}{"\u200b"}
+            {paintTokens(text, tokens, ranges)}{"\u200b"}
           </div>}
           <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} onClick={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
             onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }}
@@ -433,7 +449,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
             <ClipboardText weight="regular" className="size-4" />
           </button>}
           <DictationMic round={mobile} dictation={dictation} disabled={send.isPending} />
-          {busy && !asking && !outgoing && !files.length && !dictation.active ? (
+          {busy && !asking && !hasDraft && !files.length && !dictation.active ? (
             <button type="button" onClick={() => stop.mutate()} disabled={stop.isPending} title="Parar el turno en curso" aria-label="Parar"
               className={mobile ? mobileSendButton : iconButton}>
               <Stop weight="fill" className="size-3.5" />
@@ -467,7 +483,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           <div className="relative min-w-0 flex-1">
             {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className="!px-1.5 !py-1.5" />}
             {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1.5 py-1.5 text-[0.9375rem] leading-6">
-              {paintTokens(text, tokens)}{"\u200b"}
+              {paintTokens(text, tokens, ranges)}{"\u200b"}
             </div>}
             <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} onClick={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
               onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }}
@@ -508,7 +524,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
                 else rememberModel(choice);
               }} />
             <DictationMic round dictation={dictation} disabled={send.isPending} />
-            {busy && !asking && !outgoing && !files.length && !dictation.active ? (
+            {busy && !asking && !hasDraft && !files.length && !dictation.active ? (
               <button type="button" onClick={() => stop.mutate()} disabled={stop.isPending} title="Parar el turno en curso" aria-label="Parar"
                 className={mobileSendButton}>
                 <Stop weight="fill" className="size-3.5" />
@@ -538,7 +554,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} />}
           {/* Tokens show as objects: this layer paints the text under a see-through textarea, glyph for glyph, so the caret stays aligned. */}
           {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${mobile ? "px-1 py-1.5" : "px-4 pb-1 pt-3.5"}`}>
-            {paintTokens(text, tokens)}{"\u200b"}
+            {paintTokens(text, tokens, ranges)}{"\u200b"}
           </div>}
           <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} onClick={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
             onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }}
@@ -585,7 +601,7 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
             <ClipboardText weight="regular" className="size-4" />
           </button>}
           <DictationMic round={mobile} dictation={dictation} disabled={send.isPending} />
-          {busy && !asking && !outgoing && !files.length && !dictation.active ? (
+          {busy && !asking && !hasDraft && !files.length && !dictation.active ? (
             <button type="button" onClick={() => stop.mutate()} disabled={stop.isPending} title="Parar el turno en curso" aria-label="Parar"
               className={mobile ? mobileSendButton : iconButton}>
               <Stop weight="fill" className="size-3.5" />
@@ -603,3 +619,31 @@ export function Composer({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     </div>
   );
 }
+
+// A thread stream replaces t with every agent token, including t.messages,
+// which this box only reads for Dory's own pending question. Comparing the
+// fields it actually uses keeps the composer from rerendering on each token.
+const sameThreadView = (a: ThreadView, b: ThreadView) =>
+  a === b ||
+  (a.id === b.id &&
+    a.node_id === b.node_id &&
+    a.project_id === b.project_id &&
+    a.local === b.local &&
+    a.running === b.running &&
+    a.status === b.status &&
+    a.mode === b.mode &&
+    a.queue === b.queue &&
+    a.requests === b.requests &&
+    a.provider === b.provider &&
+    a.model === b.model &&
+    a.effort === b.effort &&
+    a.reported_settings === b.reported_settings);
+
+export const Composer = memo(ComposerBase, (prev, next) =>
+  sameThreadView(prev.t, next.t) &&
+  prev.onSent === next.onSent &&
+  prev.area === next.area &&
+  prev.quotes === next.quotes &&
+  prev.onRemoveQuotes === next.onRemoveQuotes &&
+  prev.header === next.header,
+);

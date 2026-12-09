@@ -104,19 +104,27 @@ function SubLink({ s, here, dot }: { s: GithubDetail["sub_issues"][number]; here
 type ComposerHandle = { quote: (q: string) => void };
 
 // Composer owns the message text, so typing re-renders only the box and not the page or the diff.
-function Composer({ ref, boxRef, people, links, pull, viewer, open, onSend }: { ref: Ref<ComposerHandle>; boxRef: React.RefObject<HTMLTextAreaElement | null>; people: string[]; links: GithubDetail["links"]; pull?: GithubPull; viewer: string; open: boolean; onSend: (type: string, body: string) => void }) {
+function Composer({ ref, boxRef, people, links, pull, viewer, open, onSend }: { ref: Ref<ComposerHandle>; boxRef: React.RefObject<HTMLTextAreaElement | null>; people: string[]; links: GithubDetail["links"]; pull?: GithubPull; viewer: string; open: boolean; onSend: (type: string, body: string) => Promise<unknown> }) {
   const [text, setText] = useState("");
   const dictating = useDictationInProgress();
   useImperativeHandle(ref, () => ({ quote: (q) => { if (!dictating) setText((t) => q + t); } }), [dictating]);
   const discard = () => { setText(""); boxRef.current?.blur(); };
-  const send = (type: string) => { onSend(type, text); discard(); };
+  // Keep the text until GitHub confirms the message; a failure leaves it to retry.
+  const send = async (type: string) => {
+    try {
+      await onSend(type, text);
+      discard();
+    } catch {
+      // The error shows above; the text stays in the box.
+    }
+  };
   return (
     <Card className="space-y-2">
       <MentionArea boxRef={boxRef} people={people} links={links} id="composer" aria-label="Mensaje" value={text} onValue={setText} onKeyDown={(e) => e.key === "Escape" && boxRef.current?.blur()} rows={4} placeholder="Escribe un mensaje…" className="p-2" />
       <div className="flex flex-wrap gap-2">
-        <Button disabled={dictating || !text.trim()} onClick={() => send("comment")}>Comentar</Button>
-        {pull && open && <Button variant="ghost" disabled={dictating || !text.trim()} onClick={() => send("request_changes")}>Pedir cambios</Button>}
-        {pull && open && canApprove(pull, viewer) && <Button variant="ghost" disabled={dictating || !text.trim()} onClick={() => send("approve")}>Aprobar con mensaje</Button>}
+        <Button disabled={dictating || !text.trim()} onClick={() => void send("comment")}>Comentar</Button>
+        {pull && open && <Button variant="ghost" disabled={dictating || !text.trim()} onClick={() => void send("request_changes")}>Pedir cambios</Button>}
+        {pull && open && canApprove(pull, viewer) && <Button variant="ghost" disabled={dictating || !text.trim()} onClick={() => void send("approve")}>Aprobar con mensaje</Button>}
         {text && <Button variant="ghost" className="ml-auto" disabled={dictating} onClick={discard}>Descartar</Button>}
       </div>
     </Card>
@@ -199,29 +207,29 @@ export function GithubView() {
       {detail.isPending && <DetailSkeleton />}
       {d && <RefContext.Provider value={{ owner: full.split("/")[0], repo: full.split("/")[1], links: d.links }}>
         {d.pull?.state === "OPEN" && <StackBar repo={full} number={n} />}
-        <Header d={d} act={act} busy={false} people={people} actions={<>
+        <Header d={d} act={act} busy={action.isPending} people={people} actions={<>
           {d.pull && agent.data?.available === false && <Button disabled={createReview.isPending} onClick={() => { createReview.reset(); setLaunchReview(true); }}>Crear hilo de revisión</Button>}
           {launchReview && <ReviewLaunch busy={createReview.isPending} error={createReview.error} onClose={() => setLaunchReview(false)} onLaunch={(launch) => createReview.mutate(launch)} n={n} />}
-          {d.pull && <PullActions pull={d.pull} me={d.viewer} act={act} busy={false} diff={showDiff} toggleDiff={() => setShowDiff(!showDiff)} />}
+          {d.pull && <PullActions pull={d.pull} me={d.viewer} act={act} busy={action.isPending} diff={showDiff} toggleDiff={() => setShowDiff(!showDiff)} />}
           {d.pull?.mergeable === "CONFLICTING" && open && <Button variant="ghost" className="text-xs" onClick={() => setDefining(true)}>Resolver conflictos</Button>}
           {d.issue && open && <Button variant="ghost" className="text-xs" onClick={() => setDefining(true)}>Definir tareas</Button>}
-          {d.issue && <IssueActions open={open} act={act} busy={false} />}
+          {d.issue && <IssueActions open={open} act={act} busy={action.isPending} />}
         </>} />
         {defining && <DefineIssueDialog resolve={!!d.pull} repo={full} number={n} onClose={() => setDefining(false)} />}
         {showDiff && <Diff repo={full} pr={n} focus={focus} onAsked={onAsked} />}
-        <Threads threads={d.threads} me={d.viewer} people={people} links={d.links} act={action.mutateAsync} busy={false} />
+        <Threads threads={d.threads} me={d.viewer} people={people} links={d.links} act={action.mutateAsync} busy={action.isPending} />
         {d.timeline.map((e, i) => (
           <div key={i} className={e.body ? "" : "px-3 text-xs text-slate-500 dark:text-muted"}>
             {e.body ? (
               <Card>
-                <Message author={e.actor} verb={reviewStates[e.state] ?? labels[e.type] ?? e.type} at={e.at} body={e.body} mine={e.actor === d.viewer} editType={e.type === "PullRequestReview" ? "edit_review" : "edit_comment"} id={e.id} act={action.mutateAsync} busy={false}
+                <Message author={e.actor} verb={reviewStates[e.state] ?? labels[e.type] ?? e.type} at={e.at} body={e.body} mine={e.actor === d.viewer} editType={e.type === "PullRequestReview" ? "edit_review" : "edit_comment"} id={e.id} act={action.mutateAsync} busy={action.isPending}
                   onReply={(q) => { composer.current?.quote(q); write(); }} />
               </Card>
             ) : <>{e.actor} {reviewStates[e.state] ?? labels[e.type] ?? e.type} {e.detail} · {new Date(e.at).toLocaleString()}</>}
           </div>
         ))}
         <div ref={bottom}>
-          <Composer ref={composer} boxRef={box} people={people} links={d.links} pull={d.pull ?? undefined} viewer={d.viewer} open={open} onSend={(type, body) => action.mutate({ type, body })} />
+          <Composer ref={composer} boxRef={box} people={people} links={d.links} pull={d.pull ?? undefined} viewer={d.viewer} open={open} onSend={(type, body) => action.mutateAsync({ type, body })} />
         </div>
         {!atBottom && !showChat && (
           <span className="fixed bottom-5 right-5 z-40">

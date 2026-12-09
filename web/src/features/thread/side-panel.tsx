@@ -102,7 +102,12 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
   const shown = panel.open || progress !== null;
   const mobileX = progress !== null ? `${(1 - progress) * 100}%` : panel.open ? "0%" : "100%";
   const [width, setWidth] = useState(() => { try { return Number(storage.get(storageKeys.panelWidth)) || 560; } catch { return 560; } });
-  const resize = (w: number) => { setWidth(w); try { storage.set(storageKeys.panelWidth, String(w)); } catch { /* per-viewer only */ } };
+  // Dragging updates the width on every pixel, but the stored one waits until the
+  // drag settles, so a single drag does not write hundreds of times.
+  useEffect(() => {
+    const t = window.setTimeout(() => { try { storage.set(storageKeys.panelWidth, String(width)); } catch { /* per-viewer only */ } }, 250);
+    return () => window.clearTimeout(t);
+  }, [width]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   // Every kind is listed; the ones this thread cannot open (no changes, no task) show dimmed.
   const kinds = Object.keys(TAB_KINDS) as TabKind[];
@@ -131,24 +136,27 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
       className={`flex min-h-0 overflow-hidden max-lg:absolute max-lg:inset-0 max-lg:z-[25] max-lg:bg-slate-50 max-lg:dark:bg-canvas max-lg:translate-x-[var(--mobile-x)] ${progress !== null ? "max-lg:!transition-none" : "max-lg:transition-transform max-lg:duration-[260ms] max-lg:ease-[cubic-bezier(0.22,1,0.36,1)]"} lg:-mt-2 lg:shrink-0 lg:transition-[width] lg:duration-[260ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${panel.open ? "lg:w-[var(--panel-w)]" : "lg:w-0"}`}
       style={{ "--panel-w": `${width}px`, "--mobile-x": mobileX } as CSSProperties}>
       <div className="ml-auto flex min-h-0 w-full shrink-0 [contain:layout_paint] lg:w-[var(--panel-w)]">
-      <div className="hidden lg:contents"><ResizeHandle panel={aside} width={width} onResize={resize} /></div>
+      <div className="hidden lg:contents"><ResizeHandle panel={aside} width={width} onResize={setWidth} /></div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-slate-200 dark:border-border">
       <div role="tablist" className={`flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 dark:border-border ${hasWindowClose ? "pr-28" : "pr-10"}`}>
+        {/* Many tabs scroll sideways instead of squeezing each other or pushing + out. */}
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {panel.tabs.map((k) => (
           <div key={k}
             onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
             onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onCloseTab?.(k); panel.close(k); } }}
-            className={`group flex items-center rounded-md text-sm ${panel.active === k ? "bg-slate-100 font-medium dark:bg-raised" : "text-slate-500 hover:bg-slate-50 dark:text-muted dark:hover:bg-raised/60"}`}>
+            className={`group flex shrink-0 items-center rounded-md text-sm ${panel.active === k ? "bg-slate-100 font-medium dark:bg-raised" : "text-slate-500 hover:bg-slate-50 dark:text-muted dark:hover:bg-raised/60"}`}>
             {renaming === k ? (
               <input autoFocus defaultValue={panel.label(k)} aria-label="Nombre de la pestaña" className="mx-1 w-28 rounded bg-white px-1.5 py-0.5 text-sm outline-none ring-1 ring-slate-300 dark:bg-surface dark:ring-border-strong"
                 onBlur={(e) => { const name = e.target.value.trim(); if (name && !onRename?.(k, name)) panel.setMeta(k, { name }); setRenaming(null); }}
                 onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setRenaming(null); }} />
             ) : (
-              <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => MULTIPLE.includes(kindOf(k)) && setRenaming(k)} className="flex items-center gap-1.5 py-1 pl-2.5 pr-1">{TAB_KINDS[kindOf(k)].icon}{panel.label(k)}{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
+              <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => MULTIPLE.includes(kindOf(k)) && setRenaming(k)} className="flex min-w-0 items-center gap-1.5 py-1 pl-2.5 pr-1">{TAB_KINDS[kindOf(k)].icon}<span className="max-w-[12rem] truncate">{panel.label(k)}</span>{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
             )}
             <button type="button" onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${panel.label(k)}`} className="mr-1 grid size-5 place-items-center opacity-60 hover:opacity-100"><X weight="regular" className="size-3" /></button>
           </div>
         ))}
+        </div>
         <button type="button" aria-label="Abrir una pestaña" title="Abrir una pestaña" aria-haspopup="menu" aria-expanded={!!menu}
           onPointerDown={(e) => { if (menu) e.stopPropagation(); }}
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu(menu ? null : { x: r.left, y: r.bottom + 4 }); }}

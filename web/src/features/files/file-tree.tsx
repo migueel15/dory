@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CaretDown,
@@ -92,7 +92,7 @@ function iconForEntry(name: string, kind: string, open: boolean) {
   }
 }
 
-export function FileTree({
+export const FileTree = memo(function FileTree({
   threadId,
   activePath,
   statusEntries,
@@ -345,7 +345,7 @@ export function FileTree({
       )}
     </div>
   );
-}
+});
 
 type ModifiedNode =
   | { kind: "dir"; name: string; path: string; code: string; children: ModifiedNode[] }

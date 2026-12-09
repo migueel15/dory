@@ -49,7 +49,9 @@ export function useFollow(deps: unknown[]) {
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => { if (pinned.current) chasing.current = false; settle(); });
+    // While "Ir al final" glides, its own steps move the view: correcting it
+    // here would snap the glide to the end.
+    const ro = new ResizeObserver(() => { if (!chasing.current) settle(); });
     const watch = () => { ro.disconnect(); ro.observe(el); for (const c of Array.from(el.children)) ro.observe(c); };
     watch();
     const mo = new MutationObserver(watch);
@@ -71,8 +73,25 @@ export function useFollow(deps: unknown[]) {
     // Mark the anchor now: content may grow before the scroll event arrives,
     // and holding with no anchor or an old one moves the view.
     const leave = () => { touch(); if (pinned.current) { pinned.current = false; mark(); } };
-    const wheel = (e: WheelEvent) => { if (e.deltaY < 0) leave(); else down(); };
-    const key = (e: KeyboardEvent) => { if (["ArrowUp", "PageUp", "Home"].includes(e.key)) leave(); else if (["ArrowDown", "PageDown", "End", " "].includes(e.key)) down(); };
+    // A box inside the chat that scrolls on its own (a long command output, a
+    // reasoning panel) takes the wheel or the key: its scroll must not unpin.
+    const inner = (target: EventTarget | null, dir: -1 | 1) => {
+      if (!(target instanceof Element) || target === el) return false;
+      for (let n: Element | null = target; n && n !== el; n = n.parentElement) {
+        const oy = getComputedStyle(n).overflowY;
+        if (oy !== "auto" && oy !== "scroll") continue;
+        if (n.scrollHeight <= n.clientHeight + 1) continue;
+        const room = dir < 0 ? n.scrollTop > 0 : n.scrollTop + n.clientHeight < n.scrollHeight - 1;
+        if (room) return true;
+      }
+      return false;
+    };
+    const wheel = (e: WheelEvent) => { if (e.deltaY < 0) { if (!inner(e.target, -1)) leave(); } else down(); };
+    const key = (e: KeyboardEvent) => {
+      const up = ["ArrowUp", "PageUp", "Home"].includes(e.key);
+      if (up) { if (!inner(e.target, -1)) leave(); }
+      else if (["ArrowDown", "PageDown", "End", " "].includes(e.key)) down();
+    };
     const pointer = (e: PointerEvent) => { if (e.target === el) { held.current = true; touch(); } }; // the scrollbar
     const release = () => { held.current = false; };
     // A page rendered in a frame is another document: its wheel and keys never
@@ -92,6 +111,9 @@ export function useFollow(deps: unknown[]) {
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     const up = el.scrollTop < lastTop.current - 1;
     lastTop.current = el.scrollTop;
+    // The glide of "Ir al final" is done once it reaches the end: its own
+    // steps must not read as the user leaving.
+    if (distance < 2) chasing.current = false;
     // A move is the user's after a gesture, or with the pointer over a frame,
     // whose page may not have reported it. A move up by the user leaves the end
     // even within the last pixels; only the user (or "Ir al final") pins there:
@@ -99,7 +121,8 @@ export function useFollow(deps: unknown[]) {
     const mine = held.current || chasing.current || Date.now() - touched.current < 1000 || !!el.querySelector("iframe:hover");
     if (up && !chasing.current && mine) { if (pinned.current) anchor.current = null; pinned.current = false; }
     else if (distance < 40 && !up && (pinned.current || mine)) { pinned.current = true; chasing.current = false; }
-    else if (pinned.current) toEnd(); // the browser moved the view; go back to the end
+    // A glide in progress is already heading there; snapping would be a jump.
+    else if (pinned.current && !chasing.current) toEnd(); // the browser moved the view; go back to the end
     if (!pinned.current) mark();
     setAway(!pinned.current && distance > 200);
   };

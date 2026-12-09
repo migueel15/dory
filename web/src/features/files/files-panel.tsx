@@ -12,6 +12,7 @@ import {
 } from "@phosphor-icons/react";
 import { ApiError } from "../../api/http";
 import { qk } from "../../api/queries/keys";
+import type { FsStatusEntry } from "../../api/types.gen";
 import { fileBuffers, useThreadBuffers } from "../../lib/files/buffers";
 import { filesApi } from "../../lib/files/client";
 import { FileEventsClient } from "../../lib/files/events";
@@ -24,6 +25,8 @@ import { StaleBanner } from "./stale-banner";
 
 const CodeEditor = lazy(() => import("./code-editor"));
 const DiffView = lazy(() => import("./diff-view"));
+
+const EMPTY_STATUS: FsStatusEntry[] = [];
 
 type FilesPanelProps = {
   threadId: string;
@@ -51,7 +54,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
     enabled: active,
     refetchInterval: polling ? 5000 : false,
   });
-  const statusEntries = statusQuery.data?.entries ?? [];
+  const statusEntries = statusQuery.data?.entries ?? EMPTY_STATUS;
 
   // Load file content whenever a tab is opened or needs loading.
   const loadFile = useCallback(
@@ -178,6 +181,24 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
     [threadId],
   );
 
+  const handleTreeOpen = useCallback(
+    (path: string, preview: boolean) => {
+      fileBuffers.open(threadId, path, { preview });
+      setMobileShowEditor(true);
+    },
+    [threadId],
+  );
+
+  const handleTreeRenamed = useCallback(
+    (from: string, to: string) => fileBuffers.renamed(threadId, from, to),
+    [threadId],
+  );
+
+  const handleTreeDeleted = useCallback(
+    (path: string) => fileBuffers.diskRemoved(threadId, path),
+    [threadId],
+  );
+
   const handleMerge = useCallback(async () => {
     if (!activeFile) return;
     try {
@@ -241,10 +262,19 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
     window.addEventListener("mouseup", onUp);
   };
 
-  const canMerge =
-    !!activeFile &&
-    activeFile.text.split("\n").length <= 5000 &&
-    activeFile.base.split("\n").length <= 5000;
+  const canMerge = useMemo(
+    () =>
+      !!activeFile &&
+      activeFile.text.split("\n").length <= 5000 &&
+      activeFile.base.split("\n").length <= 5000,
+    [activeFile],
+  );
+
+  // Avoid flashing the whole file as added while the HEAD baseline loads.
+  const diffOriginalPending =
+    activeFile?.view === "diff" &&
+    diskPreviewContent === null &&
+    originalQuery.isPending;
 
   return (
     <div
@@ -297,12 +327,9 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
               threadId={threadId}
               activePath={state.active}
               statusEntries={statusEntries}
-              onOpen={(path, preview) => {
-                fileBuffers.open(threadId, path, { preview });
-                setMobileShowEditor(true);
-              }}
-              onRenamed={(from, to) => fileBuffers.renamed(threadId, from, to)}
-              onDeleted={(path) => fileBuffers.diskRemoved(threadId, path)}
+              onOpen={handleTreeOpen}
+              onRenamed={handleTreeRenamed}
+              onDeleted={handleTreeDeleted}
             />
           ) : (
             <SearchView
@@ -481,18 +508,24 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                   }
                 >
                   {activeFile.view === "diff" ? (
-                    <DiffView
-                      path={activeFile.path}
-                      original={
-                        diskPreviewContent !== null
-                          ? diskPreviewContent
-                          : (originalQuery.data?.content ?? "")
-                      }
-                      value={activeFile.text}
-                      readOnly={activeFile.readOnly}
-                      onChange={(next) => fileBuffers.edit(threadId, activeFile.path, next)}
-                      onSave={() => void handleSave()}
-                    />
+                    diffOriginalPending ? (
+                      <div className="grid h-full place-items-center text-xs text-slate-400 dark:text-muted">
+                        Cargando diferencias...
+                      </div>
+                    ) : (
+                      <DiffView
+                        path={activeFile.path}
+                        original={
+                          diskPreviewContent !== null
+                            ? diskPreviewContent
+                            : (originalQuery.data?.content ?? "")
+                        }
+                        value={activeFile.text}
+                        readOnly={activeFile.readOnly}
+                        onChange={(next) => fileBuffers.edit(threadId, activeFile.path, next)}
+                        onSave={() => void handleSave()}
+                      />
+                    )
                   ) : (
                     <CodeEditor
                       path={activeFile.path}

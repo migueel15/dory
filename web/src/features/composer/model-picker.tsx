@@ -24,16 +24,46 @@ export function Chip({ value, options, onChange, title, icon, below = false, ali
   const box = useOutside(open, () => setOpen(false));
   const current = options.find((o) => o.value === value);
   const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLUListElement>(null);
+  const [place, setPlace] = useState<{ left: number; top: number; right: "auto"; bottom: "auto"; marginTop: 0; marginBottom: 0; maxHeight?: number }>();
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const filtered = options.filter((o) => o.label.toLowerCase().includes(query.toLowerCase()));
   const mobile = useMobile();
   const close = () => { setOpen(false); setQuery(""); trigger.current?.focus(); };
   useCommand("branch", () => { if (!trigger.current?.getClientRects().length) return false; setQuery(""); setHighlight(0); setOpen(true); }, shortcutBranch);
+  // The desktop menu is clamped inside the viewport horizontally and flipped
+  // to the other side when the preferred one has no room.
+  useLayoutEffect(() => {
+    const boxEl = box.current;
+    const list = menu.current;
+    if (!open || mobile || !boxEl || !list) return;
+    const placeMenu = () => {
+      const a = trigger.current?.getBoundingClientRect();
+      const b = boxEl.getBoundingClientRect();
+      const t = list.getBoundingClientRect();
+      if (!a) return;
+      const m = 8, gap = 8;
+      const preferred = align === "right" ? a.right - t.width : a.left;
+      const left = Math.min(Math.max(m, preferred), window.innerWidth - t.width - m);
+      const fitsBelow = t.height + gap <= window.innerHeight - a.bottom - m;
+      const fitsAbove = t.height + gap <= a.top - m;
+      const belowSide = below ? fitsBelow || !fitsAbove : !fitsAbove && fitsBelow;
+      const top = belowSide ? a.bottom + gap - b.top : a.top - gap - t.height - b.top;
+      const maxHeight = Math.max(0, Math.floor(belowSide ? window.innerHeight - a.bottom - gap - m : a.top - gap - m));
+      setPlace({ left: Math.round(left - b.left), top: Math.round(top), right: "auto", bottom: "auto", marginTop: 0, marginBottom: 0, maxHeight: Math.min(288, maxHeight) });
+    };
+    placeMenu();
+    window.addEventListener("resize", placeMenu);
+    window.addEventListener("scroll", placeMenu, true);
+    return () => {
+      window.removeEventListener("resize", placeMenu);
+      window.removeEventListener("scroll", placeMenu, true);
+    };
+  }, [open, mobile, align, below]);
   return (
-    <div ref={box} className={variant === "text" ? "relative inline-block" : "relative"}>
+    <div ref={box} onKeyDown={(e) => { if (open && e.key === "Escape") { e.stopPropagation(); close(); } }} className={variant === "text" ? "relative inline-block" : "relative"}>
       <button ref={trigger} type="button" title={shortcutBranch ? `${title} (${formatChord(getShortcut("branch"))})` : title} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}
-        onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
         className={chipStyles[variant]}>
         {variant !== "text" && (current?.icon ?? icon)}<span className="truncate">{prefix && `${prefix} `}{!value && placeholder ? placeholder : current?.label ?? value}</span><CaretDown weight="regular" className="size-3 shrink-0 opacity-60" />
       </button>
@@ -55,7 +85,7 @@ export function Chip({ value, options, onChange, title, icon, below = false, ali
           ))}
         </ul>
       </Sheet> : (
-        <ul role="listbox" className={`absolute ${align === "right" ? "right-0" : "left-0"} z-20 max-h-72 min-w-[12rem] max-w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg dark:border-border dark:bg-surface ${below ? "top-full mt-2" : "bottom-full mb-2"}`}>
+        <ul ref={menu} role="listbox" style={place} className={`absolute ${align === "right" ? "right-0" : "left-0"} z-20 max-h-72 min-w-[12rem] max-w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg dark:border-border dark:bg-surface ${below ? "top-full mt-2" : "bottom-full mb-2"}`}>
           {shortcutBranch && <li><input autoFocus aria-label="Buscar rama" value={query} onChange={(e) => { setQuery(e.target.value); setHighlight(0); }} onKeyDown={(e) => {
             if (e.key === "Escape") { e.stopPropagation(); close(); }
             else if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((i) => Math.min(i + 1, filtered.length - 1)); }

@@ -13,8 +13,13 @@ export const storedTheme = (): Theme => {
 
 const isDark = (t: Theme) => t === "dark" || (t === "system" && media.matches);
 
+// The browser paints its own chrome (address bar, status area) with this.
+const THEME_COLOR = { dark: "#0f0f11", light: "#ffffff" } as const;
+
 export function applyTheme(t: Theme = storedTheme()) {
-  document.documentElement.classList.toggle("dark", isDark(t));
+  const dark = isDark(t);
+  document.documentElement.classList.toggle("dark", dark);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? THEME_COLOR.dark : THEME_COLOR.light);
 }
 
 // setTheme saves the choice of this browser and tells every useTheme.

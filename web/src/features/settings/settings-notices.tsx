@@ -19,7 +19,18 @@ const MODES = [
 export function NoticesSettings() {
   const qc = useQueryClient();
   const list = useNoticeSettings();
+  // The choice shows at once; the server confirms it after.
   const save = useSaveNoticeSetting({
+    onMutate: async ({ kind, mode }) => {
+      await qc.cancelQueries({ queryKey: qk.noticeSettings() });
+      const previous = qc.getQueryData<Setting[]>(qk.noticeSettings());
+      if (previous) qc.setQueryData<Setting[]>(qk.noticeSettings(), previous.map((s) => (s.kind === kind ? { ...s, mode } : s)));
+      return { previous };
+    },
+    onError: (_error, _vars, context) => {
+      const previous = (context as { previous?: Setting[] } | undefined)?.previous;
+      if (previous) qc.setQueryData(qk.noticeSettings(), previous);
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: qk.noticeSettings() }),
   });
   const supported = "Notification" in window;

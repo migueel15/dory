@@ -1,6 +1,6 @@
 // Hooks of tasks: plans, dependencies and the actions on a task.
-import { useQuery } from "@tanstack/react-query";
-import { api,type Stage } from "../client";
+import { useQuery,useQueryClient } from "@tanstack/react-query";
+import { api,type Card,type Column,type Stage } from "../client";
 import { useCall,type MOpts,type Of,type Opts } from "./hooks";
 import { qk } from "./keys";
 
@@ -13,8 +13,41 @@ type Task = Of<typeof api.tasks.update>;
 export const useUpdateTask = <V = void>(id: string, patch: (v: V) => Parameters<typeof api.tasks.update>[1], o?: MOpts<Task, V>) =>
   useCall((v: V) => api.tasks.update(id, patch(v)), o);
 export const useTaskStage = (id: string, o?: MOpts<Task, Stage>) => useUpdateTask(id, (stage: Stage) => ({ stage }), o);
-export const useMoveTask = (o?: MOpts<Task, { id: string; stage: Stage }>) =>
-  useCall(({ id, stage }: { id: string; stage: Stage }) => api.tasks.update(id, { stage }), o);
+// STAGE_COLUMN is the board column a card moves to when its stage changes by hand.
+const STAGE_COLUMN: Record<Stage, Column> = { inbox: "inbox", ready: "ready", validating: "needs_you", done: "done", cancelled: "cancelled" };
+type Board = Of<typeof api.board>;
+type MoveVars = { id: string; stage: Stage };
+// MoveCtx keeps what the optimistic move replaced, to restore it if the call fails.
+type MoveCtx = { boards: [readonly unknown[], Board | undefined][]; card: Card | undefined };
+export const useMoveTask = (o?: MOpts<Task, MoveVars>) => {
+  const qc = useQueryClient();
+  return useCall(({ id, stage }: MoveVars) => api.tasks.update(id, { stage }), {
+    ...o,
+    onMutate: async ({ id, stage }: MoveVars) => {
+      await qc.cancelQueries({ queryKey: qk.board() });
+      const boards = qc.getQueriesData<Board>({ queryKey: qk.board() });
+      const card = qc.getQueryData<Card>(qk.card(id));
+      const column = STAGE_COLUMN[stage];
+      for (const [key, data] of boards) {
+        if (!data) continue;
+        qc.setQueryData<Board>(key, { ...data, cards: data.cards.map((c) => (c.id === id ? { ...c, stage, column } : c)) });
+      }
+      if (card) qc.setQueryData<Card>(qk.card(id), { ...card, stage, column });
+      return { boards, card } satisfies MoveCtx;
+    },
+    onError: (error, vars, ctx, context) => {
+      const prev = ctx as MoveCtx | undefined;
+      if (prev) {
+        for (const [key, data] of prev.boards) qc.setQueryData(key, data);
+        if (prev.card) qc.setQueryData(qk.card(vars.id), prev.card);
+      }
+      o?.onError?.(error, vars, ctx, context);
+    },
+    onSettled: (data, error, vars, ctx, context) => {
+      o?.onSettled?.(data, error, vars, ctx, context);
+    },
+  });
+};
 export const useArchiveTask = (id: string, o?: MOpts<Of<typeof api.tasks.archive>, void>) => useCall(() => api.tasks.archive(id), o);
 export const useTaskDependency = (id: string, o?: MOpts<void, { other: string; add: boolean }>) =>
   useCall(({ other, add }: { other: string; add: boolean }) => (add ? api.addDependency(id, other) : api.removeDependency(id, other)).then(() => undefined), o);

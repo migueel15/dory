@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import type { InstructionDoc, InstructionDocData, Instructions } from "../api/instructions";
 import { useInstructions, useSaveInstruction } from "../api/queries/instructions";
@@ -68,17 +68,24 @@ function DocEditor({ doc, data }: { doc: InstructionDoc; data: InstructionDocDat
   const qc = useQueryClient();
   const dictating = useDictationInProgress();
   const [body, setBody] = useState(data.body_md);
+  const dirty = instructionsDirty(body, data.body_md);
+  // Keep the user's unsaved text when a refetch brings the stored one.
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const forceReload = useRef(false);
   // A reload or a save brings a new stored text: show it, unless the user is
   // writing (then their text stays until they choose to reload).
   useEffect(() => {
+    if (dirtyRef.current && !forceReload.current) return;
+    forceReload.current = false;
     setBody(data.body_md);
   }, [data.body_md, data.version]);
   const save = useSaveInstruction(doc, {
     onSuccess: (next) => qc.setQueryData(qk.instructions(), (cur: Instructions | undefined) => (cur ? { ...cur, [doc]: next } : cur)),
   });
-  const dirty = instructionsDirty(body, data.body_md);
   const stale = save.error instanceof ApiError && save.error.status === 409;
   const reload = () => {
+    forceReload.current = true;
     save.reset();
     void qc.invalidateQueries({ queryKey: qk.instructions() });
   };

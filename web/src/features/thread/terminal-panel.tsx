@@ -56,8 +56,11 @@ export function TerminalPanel({ threadId, tab, id, active, onId }: { threadId: s
     });
 
     const offFonts = events.fontsChanged.on(() => { term.options.fontFamily = terminalFont(); term.options.fontSize = fontSize("terminal"); refit(); });
-    let raf = 0;
-    const observer = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(refit); });
+    // The panel animates while it opens or closes, so the observer fires many
+    // times; fitting only once the size settles keeps the shell from being
+    // resized on every frame. The first fit above stays immediate.
+    let timer = 0;
+    const observer = new ResizeObserver(() => { window.clearTimeout(timer); timer = window.setTimeout(refit, 120); });
     observer.observe(el);
     const offTheme = events.themeChanged.on(() => { term.options.theme = terminalTheme(); setBackground(terminalTheme().background); });
 
@@ -84,7 +87,7 @@ export function TerminalPanel({ threadId, tab, id, active, onId }: { threadId: s
     return () => {
       disposed = true;
       client?.stop();
-      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
       observer.disconnect();
       offTheme();
       offFonts();

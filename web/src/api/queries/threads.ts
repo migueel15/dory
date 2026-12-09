@@ -1,15 +1,29 @@
 // Hooks of threads: lists, related threads, services, diffs and actions.
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData,useQuery } from "@tanstack/react-query";
 import { api } from "../client";
+import type { Thread } from "../client";
 import { useCall,type MOpts,type Of,type Opts } from "./hooks";
 import { qk } from "./keys";
 
 type ThreadList = Of<typeof api.threads>;
 
+// snoozed is true while the user asked for this thread to stay quiet.
+export const snoozed = (t: Thread) => !!t.snoozed_until && new Date(t.snoozed_until) > new Date();
+
+// needsAttention is the one rule of the badge and the "Te necesitan" list:
+// a thread that waits for the user or failed, unless it is settled or snoozed.
+export const needsAttention = (t: Thread) =>
+  !t.archived_at && !t.settled_at && !snoozed(t) && (t.status === "waiting" || t.status === "error");
+
 export const useThreadsAttention = (o?: Opts<ThreadList>) =>
-  useQuery({ queryKey: qk.threadsAttention(), queryFn: () => api.threads(), ...o });
+  useQuery({ queryKey: qk.threads("all"), queryFn: () => api.threads(), placeholderData: keepPreviousData, ...o });
 export const useThreadList = (filter: string, o?: Opts<ThreadList>) =>
-  useQuery({ queryKey: qk.threads(filter), queryFn: () => api.threads(undefined, filter === "archived"), ...o });
+  useQuery({
+    queryKey: qk.threads(filter === "archived" ? "archived" : "all"),
+    queryFn: () => api.threads(undefined, filter === "archived"),
+    placeholderData: keepPreviousData,
+    ...o,
+  });
 export const useThreadChildren = (id: string, o?: Opts<ThreadList>) =>
   useQuery({ queryKey: qk.threadChildren(id), queryFn: () => api.threads({ parent_id: id }, true), ...o });
 export const useThreadRelated = (id: string, o?: Opts<ThreadList>) =>

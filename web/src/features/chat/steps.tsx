@@ -1,5 +1,5 @@
 import { Brain,CaretDown,CaretRight,ChatText,FileText,Globe,MagnifyingGlass,PencilSimple,Question as QuestionIcon,Robot,TerminalWindow,Wrench,XCircle } from "@phosphor-icons/react";
-import { useEffect,useRef,useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { type Message } from "../../api/client";
 import { Md } from "../../components/markdown";
 import { t } from "../../i18n/es";
@@ -467,6 +467,24 @@ function NoteText({ m }: { m: Message }) {
   );
 }
 
+// Elapsed ticks its own header line: the seconds must not re-render the steps
+// below it every second.
+const Elapsed = memo(function Elapsed({ since }: { since?: string }) {
+  const from = Date.parse(since ?? "");
+  const ticking = Number.isFinite(from);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!ticking) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [ticking]);
+  return (
+    <span className="shrink-0 font-medium tabular-nums">
+      {ticking ? `Trabajando durante ${elapsed((now - from) / 1000)}` : "Trabajando…"}
+    </span>
+  );
+});
+
 // WorkedBlock is a turn's work: while it runs, a ticking "Trabajando durante 12s"
 // header with a live two-line group; once it ends, a folded "Trabajó durante 1m 59s".
 export function WorkedBlock({
@@ -489,13 +507,6 @@ export function WorkedBlock({
   expanded?: boolean;
 }) {
   const [open, setOpen] = useState(expanded);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!live) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [live]);
-  const from = Date.parse(since ?? "");
   const blocks = workBlocks(items);
   const renderBlock = (b: WorkBlock, index: number) => {
     const isLastLive = live && index === blocks.length - 1;
@@ -522,19 +533,17 @@ export function WorkedBlock({
       <div className="space-y-1.5">
         <div role="status" className="space-y-1">
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-muted">
-            <span className="shrink-0 font-medium tabular-nums">
-              {Number.isFinite(from) ? `Trabajando durante ${elapsed((now - from) / 1000)}` : "Trabajando…"}
-            </span>
+            <Elapsed since={since} />
           </div>
           <div className="h-px w-full bg-slate-200 dark:bg-border" />
         </div>
         {blocks.map(renderBlock)}
-        {showIdleThinking && (
-          <div className="flex min-h-6 items-center gap-2 text-[0.8125rem] leading-relaxed text-slate-500 dark:text-muted">
-            <Brain weight="regular" className="size-4 shrink-0" />
-            <span className="shimmer-text">Pensando</span>
-          </div>
-        )}
+        {/* Kept mounted so tools coming and going do not blink it or move the height. */}
+        <div aria-hidden={!showIdleThinking}
+          className={`flex min-h-6 items-center gap-2 text-[0.8125rem] leading-relaxed text-slate-500 transition-opacity duration-200 dark:text-muted ${showIdleThinking ? "opacity-100" : "pointer-events-none opacity-0"}`}>
+          <Brain weight="regular" className="size-4 shrink-0" />
+          <span className="shimmer-text">Pensando</span>
+        </div>
       </div>
     );
   }

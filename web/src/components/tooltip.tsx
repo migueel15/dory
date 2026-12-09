@@ -83,7 +83,7 @@ export function TooltipHost() {
       className={`tip-in pointer-events-none fixed z-[100] max-w-xs whitespace-pre-line rounded-md bg-slate-900 px-2.5 py-1.5 ${target.text.includes("\n") ? "text-left" : "text-center"} text-xs font-medium leading-snug text-white shadow-lg dark:bg-raised dark:text-text`}>
       {target.text}
     </div>,
-    document.body,
+    target.el.closest("dialog") ?? document.body,
   );
 }
 
