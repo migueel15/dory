@@ -1,7 +1,7 @@
 import { Plus } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate,useSearch } from "@tanstack/react-router";
-import { useEffect,useRef,useState } from "react";
+import { useCallback,useEffect,useMemo,useRef,useState } from "react";
 import { COLUMN_LABELS,type Card,type Column,type Stage } from "../../api/client";
 import { useGithubWatch } from "../../api/live";
 import { useBoard } from "../../api/queries/hooks";
@@ -49,11 +49,20 @@ export function Tasks() {
     onSettled: () => qc.invalidateQueries({ queryKey: qk.board() }),
   });
   // Newest activity first, in every column.
-  const cards = [...(board.data?.cards ?? [])]
+  const cards = useMemo(() => [...(board.data?.cards ?? [])]
     .filter((c) => sourceFilter === "all" || (c.source || "internal") === sourceFilter)
-    .sort((x, y) => lastActivity(y).localeCompare(lastActivity(x)));
-  const open = (id?: string, launch?: QuickLaunch) => { setPanel(undefined); navigate({ to: "/tasks", search: (id ? { task: id, ...(launch && { launch }) } : {}) as never }); };
-  const cardEl = (c: Card) => <TaskCard key={c.id} c={c} onOpen={() => open(c.id)} onDrag={() => { setQuick(undefined); setDrag(c.id); }} onMenu={(x, y) => { setQuickError(undefined); setQuick({ c, x, y }); }} />;
+    .sort((x, y) => lastActivity(y).localeCompare(lastActivity(x))), [board.data?.cards, sourceFilter]);
+  // Cards grouped once per render of the list, so every column and the footer share the same arrays.
+  const groups = useMemo(() => {
+    const by = Object.fromEntries(COLUMNS.map((col) => [col, [] as Card[]])) as Record<Column, Card[]>;
+    for (const c of cards) by[c.column].push(c);
+    return by;
+  }, [cards]);
+  const open = useCallback((id?: string, launch?: QuickLaunch) => { setPanel(undefined); navigate({ to: "/tasks", search: (id ? { task: id, ...(launch && { launch }) } : {}) as never }); }, [navigate]);
+  const openCard = useCallback((c: Card) => open(c.id), [open]);
+  const dragCard = useCallback((c: Card) => { setQuick(undefined); setDrag(c.id); }, []);
+  const menuCard = useCallback((c: Card, x: number, y: number) => { setQuickError(undefined); setQuick({ c, x, y }); }, []);
+  const cardEl = useCallback((c: Card) => <TaskCard key={c.id} c={c} onOpen={openCard} onDrag={dragCard} onMenu={menuCard} />, [openCard, dragCard, menuCard]);
   useEffect(() => {
     if (!panel) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !search.task) setPanel(undefined); };
@@ -91,7 +100,7 @@ export function Tasks() {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-border-strong/60 dark:bg-canvas">
         <div className="grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-6 sm:overflow-x-auto sm:[&>section]:min-w-44">
           {MAIN.map((col, i) => {
-            const list = cards.filter((c) => c.column === col);
+            const list = groups[col];
             const all = expanded === col;
             return (
               <section key={col} className={`flex min-h-24 min-w-0 flex-col border-slate-200 dark:border-border max-sm:border-b sm:min-h-0 ${i > 0 ? "sm:border-l" : ""} ${drag && MANUAL[col] ? "bg-blue-50/60 dark:bg-accent-subtle/40" : ""}`}
@@ -110,7 +119,7 @@ export function Tasks() {
         </div>
         <div ref={footer} className="relative flex shrink-0 items-center gap-2 border-t border-slate-200 px-3 py-2 dark:border-border">
           {ARCHIVED.map((col) => {
-            const n = cards.filter((c) => c.column === col).length;
+            const n = groups[col].length;
             return (
               <button key={col} type="button" aria-expanded={panel === col} onClick={() => setPanel(panel === col ? undefined : col)}
                 onDragOver={(e) => { if (MANUAL[col]) e.preventDefault(); }} onDrop={() => drop(col)}
@@ -122,10 +131,10 @@ export function Tasks() {
           {panel && (
             <div role="region" aria-label={COLUMN_LABELS[panel]} className="notif-in absolute inset-x-0 bottom-full z-20 border-t border-slate-200 bg-slate-100 shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.3)] dark:border-border-strong/60 dark:bg-canvas">
               <div className="flex items-start gap-2 overflow-x-auto p-2" onWheel={(e) => { if (e.deltaX === 0) e.currentTarget.scrollLeft += e.deltaY; }}>
-                {cards.filter((c) => c.column === panel).map((c) => (
+                {groups[panel].map((c) => (
                   <div key={c.id} className="w-60 shrink-0 [&>div]:cursor-pointer">{cardEl(c)}</div>
                 ))}
-                {!cards.some((c) => c.column === panel) && <p className="px-2 py-3 text-sm text-slate-500 dark:text-muted">Sin tareas.</p>}
+                {!groups[panel].length && <p className="px-2 py-3 text-sm text-slate-500 dark:text-muted">Sin tareas.</p>}
               </div>
             </div>
           )}
