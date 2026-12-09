@@ -1,6 +1,12 @@
 package github
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
 
 func TestParseRemote(t *testing.T) {
 	for in, want := range map[string]string{
@@ -82,5 +88,44 @@ func TestCountChecks(t *testing.T) {
 	)
 	if passed != 10 || failed != 3 || pending != 6 {
 		t.Fatalf("got %d passed, %d failed, %d pending", passed, failed, pending)
+	}
+}
+
+func TestResolveRepoCaseInsensitive(t *testing.T) {
+	auth := NewAuth("", func(context.Context) string { return "tok" })
+	c := New(func(context.Context) (map[string]string, error) {
+		return map[string]string{"https://github.com/bancosol-tfg/intranet": "proj-1"}, nil
+	}, auth)
+
+	name, project, err := c.resolveRepo(context.Background(), "Bancosol-TFG/intranet")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if name != "bancosol-tfg/intranet" || project != "proj-1" {
+		t.Fatalf("got (%q, %q), want (%q, %q)", name, project, "bancosol-tfg/intranet", "proj-1")
+	}
+
+	if _, _, err := c.resolveRepo(context.Background(), "other/repo"); !errors.Is(err, ErrUnknownRepo) {
+		t.Fatalf("got %v, want ErrUnknownRepo", err)
+	}
+}
+
+func TestDetailNotFound(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"viewer":{"login":"miguel"},"repository":{"issue":null,"pullRequest":null}}}`))
+	}))
+	defer srv.Close()
+
+	auth := NewAuth("", func(context.Context) string { return "tok" })
+	c := New(func(context.Context) (map[string]string, error) {
+		return map[string]string{"https://github.com/bancosol-tfg/intranet": "proj-1"}, nil
+	}, auth)
+	c.Base = srv.URL
+
+	for _, kind := range []string{"issues", "pulls"} {
+		if _, err := c.Detail(context.Background(), "Bancosol-TFG/intranet", kind, 999); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("%s: got %v, want ErrNotFound", kind, err)
+		}
 	}
 }

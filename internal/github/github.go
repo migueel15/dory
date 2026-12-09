@@ -32,6 +32,7 @@ const (
 var (
 	ErrUnconfigured = apperr.New(apperr.Unavailable, "github: not logged in")
 	ErrUnknownRepo  = apperr.New(apperr.NotFound, "github: repository is not registered")
+	ErrNotFound     = apperr.New(apperr.NotFound, "github: item not found")
 	remotePattern   = regexp.MustCompile(`github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$`)
 )
 
@@ -223,17 +224,32 @@ func (c *Client) graphql(ctx context.Context, query string, vars map[string]any,
 	return json.Unmarshal(result.Data, out)
 }
 
-// Diff returns a pull request diff, only for registered repositories.
-func (c *Client) Diff(ctx context.Context, repo string, number int) (string, error) {
+// resolveRepo matches repo case-insensitively against the registered
+// repositories and returns its canonical name and project id.
+func (c *Client) resolveRepo(ctx context.Context, repo string) (string, string, error) {
 	if !c.Configured(ctx) {
-		return "", ErrUnconfigured
+		return "", "", ErrUnconfigured
 	}
 	repos, err := c.repos(ctx)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	if _, ok := repos[repo]; !ok {
-		return "", ErrUnknownRepo
+	if project, ok := repos[repo]; ok {
+		return repo, project, nil
+	}
+	for name, project := range repos {
+		if strings.EqualFold(name, repo) {
+			return name, project, nil
+		}
+	}
+	return "", "", ErrUnknownRepo
+}
+
+// Diff returns a pull request diff, only for registered repositories.
+func (c *Client) Diff(ctx context.Context, repo string, number int) (string, error) {
+	repo, _, err := c.resolveRepo(ctx, repo)
+	if err != nil {
+		return "", err
 	}
 	body, err := c.get(ctx, fmt.Sprintf("/repos/%s/pulls/%d", repo, number), "application/vnd.github.diff")
 	return string(body), err
