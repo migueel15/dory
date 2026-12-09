@@ -1,4 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
+import type { TitleModel } from "../../api/types.gen";
+import { qk } from "../../api/queries/keys";
 import { useSetTitleModel,useTitleModel } from "../../api/queries/settings";
 import { ErrorText,Select } from "../../components/ui";
 import { useProviders } from "../composer/launch-picker";
@@ -9,7 +11,20 @@ export function IdeasSettings() {
   const qc = useQueryClient();
   const providers = useProviders();
   const current = useTitleModel();
-  const save = useSetTitleModel({ onSuccess: (data) => qc.setQueryData(["title-model"], data) });
+  // The choice shows at once; the server confirms it after.
+  const save = useSetTitleModel({
+    onMutate: async (next) => {
+      await qc.cancelQueries({ queryKey: qk.titleModel() });
+      const previous = qc.getQueryData<TitleModel>(qk.titleModel());
+      qc.setQueryData<TitleModel>(qk.titleModel(), next);
+      return { previous };
+    },
+    onError: (_error, _vars, context) => {
+      const previous = (context as { previous?: TitleModel } | undefined)?.previous;
+      if (previous) qc.setQueryData(qk.titleModel(), previous);
+    },
+    onSuccess: (data) => qc.setQueryData(qk.titleModel(), data),
+  });
   const value = current.data?.provider ? `${current.data.provider}\t${current.data.model}` : "";
   const options = [{ value: "", label: "Sin títulos automáticos" },
     ...(providers.data ?? []).flatMap((p) => p.models.map((m) => ({ value: `${p.id}\t${m.slug}`, label: `${p.name} · ${m.name}` })))];

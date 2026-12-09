@@ -75,6 +75,19 @@ export function useNodeSettings(node: string) {
       const current = queries[i].data;
       return current ? api.setNodeSettings({ ...current, ...(typeof patch === "function" ? patch(current) : patch) }, n.value).then((data) => qc.setQueryData(["node-settings", n.value], data)) : Promise.resolve();
     })),
+    // Show the change on every target node at once; the network confirms it after.
+    onMutate: async (patch: Patch) => {
+      await Promise.all(targets.map((n) => qc.cancelQueries({ queryKey: qk.nodeSettings(n.value) })));
+      const previous = targets.map((n) => [n.value, qc.getQueryData<NodeSettings>(qk.nodeSettings(n.value))] as const);
+      targets.forEach((n) => {
+        const cur = qc.getQueryData<NodeSettings>(qk.nodeSettings(n.value));
+        if (cur) qc.setQueryData<NodeSettings>(qk.nodeSettings(n.value), { ...cur, ...(typeof patch === "function" ? patch(cur) : patch) });
+      });
+      return { previous };
+    },
+    onError: (_error, _patch, context) => {
+      context?.previous.forEach(([node, data]) => qc.setQueryData(qk.nodeSettings(node), data));
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: qk.nodeSettings() }),
   });
   const loaded = queries.length > 0 && queries.every((q) => q.data);

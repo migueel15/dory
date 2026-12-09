@@ -1,6 +1,6 @@
 import { useQueries,useQueryClient } from "@tanstack/react-query";
 import { useEffect,useState } from "react";
-import { api,type Provider } from "../../api/client";
+import { api,type NodeStatus,type Provider } from "../../api/client";
 import { useNodeProviders } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { useAddAccount,useJob,useProviderJob,useRemoveAccount,useSetProviderEnabled,useUpdateAccount } from "../../api/queries/settings";
@@ -46,8 +46,22 @@ function NodeProviders({ node, onBack }: { node: string; onBack?: () => void }) 
   const qc = useQueryClient();
   const [selected, setSelected] = useState<string>();
   const list = useNodeProviders(node);
+  // The switch flips at once; the node confirms it after.
   const toggle = useSetProviderEnabled(node, {
-    onSuccess: () => {
+    onMutate: async ({ id, enabled }) => {
+      await Promise.all([qc.cancelQueries({ queryKey: qk.providers(node) }), qc.cancelQueries({ queryKey: qk.node() })]);
+      const previousList = qc.getQueryData<Provider[]>(qk.providers(node));
+      const previousNode = qc.getQueryData<NodeStatus>(qk.node());
+      if (previousList) qc.setQueryData<Provider[]>(qk.providers(node), previousList.map((p) => (p.id === id ? { ...p, enabled } : p)));
+      if (previousNode) qc.setQueryData<NodeStatus>(qk.node(), { ...previousNode, providers: previousNode.providers.map((p) => (p.id === id ? { ...p, enabled } : p)) });
+      return { previousList, previousNode };
+    },
+    onError: (_error, _vars, context) => {
+      const ctx = context as { previousList?: Provider[]; previousNode?: NodeStatus } | undefined;
+      if (ctx?.previousList) qc.setQueryData(qk.providers(node), ctx.previousList);
+      if (ctx?.previousNode) qc.setQueryData(qk.node(), ctx.previousNode);
+    },
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: qk.providers() });
       qc.invalidateQueries({ queryKey: qk.node() });
     },
@@ -266,8 +280,33 @@ function AccountForm({ node, provider: p }: { node: string; provider: Provider }
   const [home, setHome] = useState(p.home ?? "");
   const harnessHome = p.default_home ?? "";
   const done = () => { qc.invalidateQueries({ queryKey: qk.providers() }); qc.invalidateQueries({ queryKey: qk.node() }); };
-  const save = useUpdateAccount(node, p.id, { name, home }, { onSuccess: done });
-  const remove = useRemoveAccount(node, p.id, { onSuccess: done });
+  const snapshot = () => qc.getQueryData<Provider[]>(qk.providers(node));
+  const save = useUpdateAccount(node, p.id, { name, home }, {
+    onMutate: async () => {
+      await qc.cancelQueries({ queryKey: qk.providers(node) });
+      const previous = snapshot();
+      if (previous) qc.setQueryData<Provider[]>(qk.providers(node), previous.map((x) => (x.id === p.id ? { ...x, name, home } : x)));
+      return { previous };
+    },
+    onError: (_error, _vars, context) => {
+      const previous = (context as { previous?: Provider[] } | undefined)?.previous;
+      if (previous) qc.setQueryData(qk.providers(node), previous);
+    },
+    onSuccess: done,
+  });
+  const remove = useRemoveAccount(node, p.id, {
+    onMutate: async () => {
+      await qc.cancelQueries({ queryKey: qk.providers(node) });
+      const previous = snapshot();
+      if (previous) qc.setQueryData<Provider[]>(qk.providers(node), previous.filter((x) => x.id !== p.id));
+      return { previous };
+    },
+    onError: (_error, _vars, context) => {
+      const previous = (context as { previous?: Provider[] } | undefined)?.previous;
+      if (previous) qc.setQueryData(qk.providers(node), previous);
+    },
+    onSuccess: done,
+  });
   return (
     <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
       <label className="block space-y-1 text-sm">
