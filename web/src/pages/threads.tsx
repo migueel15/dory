@@ -1,5 +1,5 @@
 import { ProjectIcon } from "../components/project-icon";
-import { CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
+import { ArrowCounterClockwise,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type PointerEvent as ReactPointerEvent } from "react";
 import { repoName,type Project,type Thread } from "../api/client";
@@ -348,7 +348,7 @@ function ThreadRow({ t, project, refs, env, listVisible, hasDraft }: { t: Thread
     ? "bg-amber-100/90 hover:bg-amber-200/80 [&.active]:bg-amber-200 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 dark:[&.active]:bg-amber-500/35"
     : "hover:bg-slate-100 dark:hover:bg-raised/60 [&.active]:bg-slate-200 dark:[&.active]:bg-raised";
   return (
-    <li className="relative">
+    <li className="group/row relative">
       {/* A thread whose node is offline stays listed but cannot be opened. */}
       {offline ? <div aria-disabled title={`${env.name} no está conectado: este hilo no se puede abrir ahora`} onContextMenu={menu.open}
         className={`flex min-w-0 cursor-not-allowed flex-col gap-0.5 rounded-lg px-3 py-2.5 opacity-50 ${hasDraft ? "bg-amber-100/90 dark:bg-amber-500/20" : ""}`}>{body}</div>
@@ -358,6 +358,12 @@ function ThreadRow({ t, project, refs, env, listVisible, hasDraft }: { t: Thread
         <button type="button" onClick={() => clearThreadDraft(t.id)} title="Descartar borrador" aria-label="Descartar borrador"
           className="absolute right-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-md text-amber-800/80 transition-colors hover:bg-amber-300/60 hover:text-amber-950 dark:text-amber-200/80 dark:hover:bg-amber-400/25 dark:hover:text-amber-100">
           <X weight="regular" className="size-3.5" />
+        </button>
+      )}
+      {!hasDraft && t.archived_at && (
+        <button type="button" onClick={menu.unarchive} title="Desarchivar" aria-label="Desarchivar"
+          className="absolute right-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-md bg-slate-100/90 text-slate-600 opacity-0 transition-[opacity,background-color,color] hover:bg-slate-200 hover:text-slate-900 focus-visible:opacity-100 group-hover/row:opacity-100 dark:bg-raised/90 dark:text-text-secondary dark:hover:bg-surface dark:hover:text-white">
+          <ArrowCounterClockwise weight="regular" className="size-3.5" />
         </button>
       )}
       {menu.menu}

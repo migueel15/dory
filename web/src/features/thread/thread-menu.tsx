@@ -23,14 +23,19 @@ export function useThreadMenu(t: (Thread & { worktree?: string }) | undefined) {
     },
   });
   const open = (e: MouseEvent) => { if (!t) return; e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); };
+  const unarchive = () => act.mutate({ action: "unarchive" });
   const deletesWorktree = !!t && threadMode(t) !== "chat" && ("worktree" in t ? !!t.worktree : !!t.project_id && !!t.branch);
   const menu = at && t ? (
-    <ContextMenu x={at.x} y={at.y} label="Acciones del hilo" onClose={() => setAt(null)} actions={[
-      { label: t.pinned_at ? "Desfijar" : "Fijar", run: () => act.mutate({ action: t.pinned_at ? "unpin" : "pin" }) },
-      deletesWorktree
-        ? { label: "Archivar (borra su worktree)", run: () => askConfirm("¿Archivar el hilo? Se borra su worktree.", "Archivar").then((ok) => ok && act.mutate({ action: "archive" })) }
-        : { label: "Archivar", run: () => act.mutate({ action: "archive" }) },
-    ]} />
+    <ContextMenu x={at.x} y={at.y} label="Acciones del hilo" onClose={() => setAt(null)} actions={
+      t.archived_at
+        ? [{ label: "Desarchivar", run: unarchive }]
+        : [
+            { label: t.pinned_at ? "Desfijar" : "Fijar", run: () => act.mutate({ action: t.pinned_at ? "unpin" : "pin" }) },
+            deletesWorktree
+              ? { label: "Archivar (borra su worktree)", run: () => askConfirm("¿Archivar el hilo? Se borra su worktree.", "Archivar").then((ok) => ok && act.mutate({ action: "archive" })) }
+              : { label: "Archivar", run: () => act.mutate({ action: "archive" }) },
+          ]
+    } />
   ) : null;
-  return { open, menu, error: act.error };
+  return { open, menu, unarchive, error: act.error };
 }

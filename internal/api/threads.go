@@ -489,6 +489,8 @@ func (s *Server) ThreadAction(ctx context.Context, id, action, title, until, tas
 		}
 	case "archive":
 		return t, s.Threads.Archive(ctx, t.ID, archive)
+	case "unarchive":
+		fields["archived_at"] = nil
 	default:
 		return t, data.ErrInvalid.Msgf("unknown action %s", action)
 	}
