@@ -27,6 +27,9 @@ export default function DiffView({
 }: DiffViewProps) {
   const [dark] = useTheme();
   const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const themeComp = useRef(new Compartment());
+  const roComp = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   const onSaveRef = useRef(onSave);
   onChangeRef.current = onChange;
@@ -55,11 +58,11 @@ export default function DiffView({
         extensions: [
           langComp.of([]),
           doryLineNumbers(path),
-          ...doryEditorExtensions(dark),
+          themeComp.current.of(doryEditorExtensions(dark)),
+          roComp.current.of(EditorState.readOnly.of(readOnly)),
           saveKeymap,
           keymap.of([...defaultKeymap, ...historyKeymap]),
           history(),
-          EditorState.readOnly.of(readOnly),
           unifiedMergeView({ original }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current(u.state.doc.toString());
@@ -67,6 +70,7 @@ export default function DiffView({
         ],
       }),
     });
+    viewRef.current = view;
 
     const unregisterCodeSource = registerCodeSelectionSource(host, () => selectionCodeRef(view, path));
 
@@ -81,10 +85,26 @@ export default function DiffView({
       cancelled = true;
       unregisterCodeSource();
       view.destroy();
+      viewRef.current = null;
     };
-    // Rebuild unified merge view when path, original baseline, readOnly, or theme changes.
+    // Only rebuild when the file or its baseline changes; theme and read-only
+    // are swapped through compartments below without destroying the editor.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, original, readOnly, dark]);
+  }, [path, original]);
+
+  // Toggle theme dynamically.
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: themeComp.current.reconfigure(doryEditorExtensions(dark)),
+    });
+  }, [dark]);
+
+  // Toggle read-only dynamically.
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: roComp.current.reconfigure(EditorState.readOnly.of(readOnly)),
+    });
+  }, [readOnly]);
 
   return (
     <div

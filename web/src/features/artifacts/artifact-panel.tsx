@@ -67,6 +67,7 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
     if (knownKind === "pdf") {
       return (
         <ArtifactPdf
+          key={selected}
           id={selected}
           threadId={threadId}
           lead={lead}
@@ -77,8 +78,8 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
       );
     }
     if (knownKind === "whiteboard") return <ArtifactWhiteboard id={selected} threadId={threadId} lead={lead} actions={actions} />;
-    if (knownKind === "app") return <ArtifactApp id={selected} threadId={threadId} lead={lead} actions={actions} />;
-    return <ArtifactDoc id={selected} lead={lead} actions={actions} />;
+    if (knownKind === "app") return <ArtifactApp key={selected} id={selected} threadId={threadId} lead={lead} actions={actions} />;
+    return <ArtifactDoc key={selected} id={selected} lead={lead} actions={actions} />;
   }
   return (
     <div className="space-y-3 p-3">
@@ -165,13 +166,13 @@ export function ArtifactFullscreen({ threadId, id, onExit }: { threadId: string;
   return (
     <div className="fixed inset-0 z-[35] flex flex-col bg-slate-50 sm:left-14 dark:bg-canvas">
       {a?.kind === "pdf" ? (
-        <ArtifactPdf id={id} threadId={threadId} top bottom="pb-52" actions={actions} />
+        <ArtifactPdf key={id} id={id} threadId={threadId} top bottom="pb-52" actions={actions} />
       ) : a?.kind === "whiteboard" ? (
         <ArtifactWhiteboard id={id} threadId={threadId} top actions={actions} />
       ) : a?.kind === "app" ? (
-        <ArtifactApp id={id} top actions={actions} />
+        <ArtifactApp key={id} id={id} top actions={actions} />
       ) : (
-        <ArtifactDoc id={id} top bottom="pb-52" actions={actions} />
+        <ArtifactDoc key={id} id={id} top bottom="pb-52" actions={actions} />
       )}
       <FloatingComposer threadId={threadId} disableQuoteSelection />
     </div>

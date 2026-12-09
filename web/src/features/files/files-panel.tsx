@@ -241,10 +241,19 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
     window.addEventListener("mouseup", onUp);
   };
 
-  const canMerge =
-    !!activeFile &&
-    activeFile.text.split("\n").length <= 5000 &&
-    activeFile.base.split("\n").length <= 5000;
+  const canMerge = useMemo(
+    () =>
+      !!activeFile &&
+      activeFile.text.split("\n").length <= 5000 &&
+      activeFile.base.split("\n").length <= 5000,
+    [activeFile],
+  );
+
+  // Avoid flashing the whole file as added while the HEAD baseline loads.
+  const diffOriginalPending =
+    activeFile?.view === "diff" &&
+    diskPreviewContent === null &&
+    originalQuery.isPending;
 
   return (
     <div
@@ -481,18 +490,24 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                   }
                 >
                   {activeFile.view === "diff" ? (
-                    <DiffView
-                      path={activeFile.path}
-                      original={
-                        diskPreviewContent !== null
-                          ? diskPreviewContent
-                          : (originalQuery.data?.content ?? "")
-                      }
-                      value={activeFile.text}
-                      readOnly={activeFile.readOnly}
-                      onChange={(next) => fileBuffers.edit(threadId, activeFile.path, next)}
-                      onSave={() => void handleSave()}
-                    />
+                    diffOriginalPending ? (
+                      <div className="grid h-full place-items-center text-xs text-slate-400 dark:text-muted">
+                        Cargando diferencias...
+                      </div>
+                    ) : (
+                      <DiffView
+                        path={activeFile.path}
+                        original={
+                          diskPreviewContent !== null
+                            ? diskPreviewContent
+                            : (originalQuery.data?.content ?? "")
+                        }
+                        value={activeFile.text}
+                        readOnly={activeFile.readOnly}
+                        onChange={(next) => fileBuffers.edit(threadId, activeFile.path, next)}
+                        onSave={() => void handleSave()}
+                      />
+                    )
                   ) : (
                     <CodeEditor
                       path={activeFile.path}

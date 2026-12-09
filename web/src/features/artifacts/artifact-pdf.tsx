@@ -19,7 +19,7 @@ import {
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../../api/client";
 import { useArtifact } from "../../api/queries/artifacts";
 import { useCall } from "../../api/queries/hooks";
@@ -121,6 +121,49 @@ export function ArtifactPdf({
   const onPageChangeRef = useRef(onPageChange);
   onPageChangeRef.current = onPageChange;
 
+  // Stable canvas registration callback so memoized pages don't re-register.
+  const handleCanvas = useCallback((pageNum: number, c: HTMLCanvasElement | null) => {
+    if (c) canvasRefs.current.set(pageNum, c);
+    else canvasRefs.current.delete(pageNum);
+  }, []);
+
+  const lastPageRef = useRef(initialPage);
+  const lastVisibleKeyRef = useRef(String(initialPage));
+  const lastPersistPageRef = useRef(initialPage);
+  const lastPersistVisibleKeyRef = useRef(String(initialPage));
+  const pageChangeTimer = useRef<number | null>(null);
+
+  // Debounced persistence of the current page and visible pages.
+  const emitPageChange = useCallback((nextPage: number, vis: number[]) => {
+    if (pageChangeTimer.current !== null) window.clearTimeout(pageChangeTimer.current);
+    pageChangeTimer.current = window.setTimeout(() => {
+      pageChangeTimer.current = null;
+      onPageChangeRef.current?.(nextPage, vis);
+    }, 300);
+  }, []);
+
+  useEffect(() => () => {
+    if (pageChangeTimer.current !== null) window.clearTimeout(pageChangeTimer.current);
+  }, []);
+
+  // Deduplicate page/visible updates before touching state or persistence.
+  const commitPage = useCallback((nextPage: number, vis: number[]) => {
+    const visKey = vis.join(",");
+    if (nextPage !== lastPageRef.current) {
+      lastPageRef.current = nextPage;
+      setPage(nextPage);
+    }
+    if (visKey !== lastVisibleKeyRef.current) {
+      lastVisibleKeyRef.current = visKey;
+      setVisiblePages(vis);
+    }
+    if (nextPage !== lastPersistPageRef.current || visKey !== lastPersistVisibleKeyRef.current) {
+      lastPersistPageRef.current = nextPage;
+      lastPersistVisibleKeyRef.current = visKey;
+      emitPageChange(nextPage, vis);
+    }
+  }, [emitPageChange]);
+
   const metaPages = useMemo(() => {
     const m = a?.metadata as { pages?: number } | undefined;
     return typeof m?.pages === "number" ? m.pages : 0;
@@ -220,14 +263,12 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
   // Jump to a specific 1-based page
   const goToPage = useCallback((target: number) => {
     const clamped = Math.max(1, Math.min(totalPages || target, target));
-    setPage(clamped);
-    setVisiblePages([clamped]);
-    onPageChangeRef.current?.(clamped, [clamped]);
+    commitPage(clamped, [clamped]);
     const el = pageRefs.current.get(clamped);
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-  }, [totalPages]);
+  }, [totalPages, commitPage]);
 
   // Listen for live pdfGoto events (from MCP artifact_pdf_goto or chat "p. N" links)
   useEmitter(events.pdfGoto, (ev) => {
@@ -259,15 +300,13 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             best = p;
           }
         }
-        setPage(best);
-        setVisiblePages(vis);
-        onPageChangeRef.current?.(best, vis);
+        commitPage(best, vis);
       },
       { root, threshold: [0.1, 0.35, 0.6, 0.9] },
     );
     for (const el of pageRefs.current.values()) io.observe(el);
     return () => io.disconnect();
-  }, [doc, totalPages, showThumbs, showText]);
+  }, [doc, totalPages, showThumbs, showText, commitPage]);
 
   // Search matches across pages (case & diacritics insensitive)
   const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -661,10 +700,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
                     artifactTitle={a?.title}
                     searchQuery={searchQuery}
                     disableTextSelect={zoneMode}
-                    onCanvas={(c) => {
-                      if (c) canvasRefs.current.set(p, c);
-                      else canvasRefs.current.delete(p);
-                    }}
+                    onCanvas={handleCanvas}
                   />
                   {/* Interactive zone selection layer on the active page */}
                   {zoneMode && p === page && (
@@ -886,7 +922,7 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
 
 type TextSpan = { str: string; left: number; top: number; fontSize: number; width: number };
 
-function PdfPageCanvas({
+const PdfPageCanvas = memo(function PdfPageCanvas({
   doc,
   pageNum,
   scale,
@@ -905,16 +941,16 @@ function PdfPageCanvas({
   artifactTitle?: string;
   searchQuery?: string;
   disableTextSelect?: boolean;
-  onCanvas: (c: HTMLCanvasElement | null) => void;
+  onCanvas: (pageNum: number, c: HTMLCanvasElement | null) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 595 * scale, h: 842 * scale });
   const [spans, setSpans] = useState<TextSpan[]>([]);
 
   useEffect(() => {
-    onCanvas(canvasRef.current);
-    return () => onCanvas(null);
-  }, [onCanvas]);
+    onCanvas(pageNum, canvasRef.current);
+    return () => onCanvas(pageNum, null);
+  }, [onCanvas, pageNum]);
 
   useEffect(() => {
     if (!render) return;
@@ -1004,7 +1040,7 @@ function PdfPageCanvas({
       )}
     </div>
   );
-}
+});
 
 function PdfThumb({
   doc,
