@@ -217,7 +217,7 @@ export function Threads() {
               className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-[0.6875rem] font-medium uppercase tracking-wider text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-muted dark:hover:bg-raised dark:hover:text-text-secondary">
               <span>Archivados</span>
               <span className="ml-auto flex items-center gap-1.5">
-                {archivedThreads.isSuccess && <span className="tabular-nums text-[0.625rem] opacity-75">{sections.archived.length}</span>}
+                {archivedThreads.isSuccess && <span className="inline-flex items-center text-[0.625rem] leading-none tabular-nums opacity-75">{sections.archived.length}</span>}
                 <CaretRight weight="bold" className={`size-3 shrink-0 transition-transform duration-150 ${archivedOpen ? "rotate-90" : ""}`} />
               </span>
             </button>
