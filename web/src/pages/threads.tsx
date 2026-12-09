@@ -215,9 +215,11 @@ export function Threads() {
           <div className="mt-2 border-t border-slate-200/70 pt-1.5 dark:border-border/70">
             <button type="button" onClick={() => setArchivedOpen((v) => !v)} aria-expanded={archivedOpen}
               className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-[0.6875rem] font-medium uppercase tracking-wider text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-muted dark:hover:bg-raised dark:hover:text-text-secondary">
-              <CaretRight weight="bold" className={`size-3 shrink-0 transition-transform duration-150 ${archivedOpen ? "rotate-90" : ""}`} />
               <span>Archivados</span>
-              {archivedThreads.isSuccess && <span className="ml-auto tabular-nums text-[0.625rem] opacity-75">{sections.archived.length}</span>}
+              <span className="ml-auto flex items-center gap-1.5">
+                {archivedThreads.isSuccess && <span className="tabular-nums text-[0.625rem] opacity-75">{sections.archived.length}</span>}
+                <CaretRight weight="bold" className={`size-3 shrink-0 transition-transform duration-150 ${archivedOpen ? "rotate-90" : ""}`} />
+              </span>
             </button>
             {archivedOpen && (
               <div className="mt-0.5">
