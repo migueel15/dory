@@ -19,7 +19,16 @@ export function useSuggest(source: SuggestSource, text: string, area: React.RefO
   const [word, setWord] = useState<{ start: number; sigil: "/" | "$" | "@"; q: string } | null>(null);
   const [index, setIndex] = useState(0);
   const catalog = useCommandCatalog(source, { enabled: word?.sigil === "/" || word?.sigil === "$", staleTime: 60_000 });
-  const files = useFileSuggestions(source, word?.q, { enabled: word?.sigil === "@" && !!source.files, staleTime: 30_000 });
+  // Typing filters files on the server: wait for a pause so the query is not
+  // fired on every key.
+  const fileQ = word?.sigil === "@" ? word.q : undefined;
+  const [debouncedFileQ, setDebouncedFileQ] = useState<string | undefined>(fileQ);
+  useEffect(() => {
+    if (!fileQ) { setDebouncedFileQ(fileQ); return; }
+    const timer = window.setTimeout(() => setDebouncedFileQ(fileQ), 150);
+    return () => window.clearTimeout(timer);
+  }, [fileQ]);
+  const files = useFileSuggestions(source, debouncedFileQ, { enabled: word?.sigil === "@" && !!source.files && debouncedFileQ !== undefined, staleTime: 30_000 });
   const q = word?.q.toLowerCase() ?? "";
   const hit = (e: { name: string; description: string }) => !q || e.name.toLowerCase().includes(q) || e.description.toLowerCase().includes(q);
   const entry = (e: { name: string; description: string; insert: string }, icon: React.ReactNode, kind: "command" | "skill"): Suggestion => ({ key: e.insert, label: e.insert, hint: e.description, insert: e.insert, icon, token: { kind, value: e.name, title: e.description } });
@@ -71,7 +80,7 @@ export function useSuggest(source: SuggestSource, text: string, area: React.RefO
     return false;
   };
   const loading = word && (word.sigil === "@" ? files.isPending : catalog.isPending);
-  const menu = word && (shown.length > 0 || loading || word.sigil !== "@") && (
+  const menu = word && (
     <div className="absolute bottom-full left-3 z-30 mb-2 w-[min(32rem,calc(100%-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface">
       <p className="px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400">{titles[word.sigil]}</p>
       <ul role="listbox" aria-label={titles[word.sigil]} className="max-h-64 overflow-y-auto p-1">
@@ -85,7 +94,7 @@ export function useSuggest(source: SuggestSource, text: string, area: React.RefO
             </button>
           </li>
         ))}
-        {!shown.length && <li className="px-2 py-1.5 text-xs text-slate-400">{loading ? "Cargando…" : word.sigil === "/" ? "Este harness no tiene comandos." : "No hay skills que coincidan."}</li>}
+        {!shown.length && <li className="px-2 py-1.5 text-xs text-slate-400">{loading ? "Cargando…" : word.sigil === "/" ? "Este harness no tiene comandos." : word.sigil === "@" ? "No hay ficheros." : "No hay skills que coincidan."}</li>}
       </ul>
     </div>
   );

@@ -54,12 +54,24 @@ export function formatDraftQuote(quote: DraftQuote): string {
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// The token set is replaced (never mutated) on each change, so its identity
+// caches the compiled matcher. The RegExp is reused across calls because
+// matchAll clones it, leaving this lastIndex untouched.
+const matchers = new WeakMap<Tokens, RegExp | null>();
+function tokenMatcher(tokens: Tokens): RegExp | null {
+  const cached = matchers.get(tokens);
+  if (cached !== undefined) return cached;
+  const keys = Object.keys(tokens).sort((a, b) => b.length - a.length);
+  const re = keys.length ? new RegExp(`(^|\\s)(${keys.map(escape).join("|")})(?=\\s|$)`, "g") : null;
+  matchers.set(tokens, re);
+  return re;
+}
+
 // tokenRanges finds where the known tokens sit in text: each must stand alone
 // (start of text or after a space, and followed by a space or the end).
 export function tokenRanges(text: string, tokens: Tokens): { start: number; end: number; text: string }[] {
-  const keys = Object.keys(tokens).sort((a, b) => b.length - a.length);
-  if (!keys.length) return [];
-  const re = new RegExp(`(^|\\s)(${keys.map(escape).join("|")})(?=\\s|$)`, "g");
+  const re = tokenMatcher(tokens);
+  if (!re) return [];
   const out: { start: number; end: number; text: string }[] = [];
   for (const m of text.matchAll(re)) {
     const start = (m.index ?? 0) + m[1].length;
@@ -71,10 +83,10 @@ export function tokenRanges(text: string, tokens: Tokens): { start: number; end:
 // paintTokens renders composer text with each token as a chip. The chip keeps
 // the exact characters at the same weight (the icon covers the sigil), so the
 // painted layer lines up glyph for glyph with the textarea above it.
-export function paintTokens(text: string, tokens: Tokens) {
+export function paintTokens(text: string, tokens: Tokens, ranges: { start: number; end: number; text: string }[] = tokenRanges(text, tokens)) {
   const out: React.ReactNode[] = [];
   let last = 0;
-  for (const r of tokenRanges(text, tokens)) {
+  for (const r of ranges) {
     const t = tokens[r.text];
     const { icon: Glyph, color } = looks[t.kind];
     out.push(text.slice(last, r.start));
