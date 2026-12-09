@@ -1,5 +1,5 @@
 import { ProjectIcon } from "../components/project-icon";
-import { ArrowCounterClockwise,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
+import { Archive,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type PointerEvent as ReactPointerEvent } from "react";
 import { repoName,type Project,type Thread } from "../api/client";
@@ -360,11 +360,18 @@ function ThreadRow({ t, project, refs, env, listVisible, hasDraft }: { t: Thread
           <X weight="regular" className="size-3.5" />
         </button>
       )}
-      {!hasDraft && t.archived_at && (
-        <button type="button" onClick={menu.unarchive} title="Desarchivar" aria-label="Desarchivar"
-          className="absolute right-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-md bg-slate-100/90 text-slate-600 opacity-0 transition-[opacity,background-color,color] hover:bg-slate-200 hover:text-slate-900 focus-visible:opacity-100 group-hover/row:opacity-100 dark:bg-raised/90 dark:text-text-secondary dark:hover:bg-surface dark:hover:text-white">
-          <ArrowCounterClockwise weight="regular" className="size-3.5" />
-        </button>
+      {!hasDraft && (
+        t.archived_at ? (
+          <button type="button" onClick={menu.unarchive} title="Desarchivar" aria-label="Desarchivar"
+            className="absolute right-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-md bg-slate-100/90 text-slate-600 opacity-0 transition-[opacity,background-color,color] hover:bg-slate-200 hover:text-slate-900 focus-visible:opacity-100 group-hover/row:opacity-100 dark:bg-raised/90 dark:text-text-secondary dark:hover:bg-surface dark:hover:text-white">
+            <ArrowBendUpLeft weight="regular" className="size-3.5" />
+          </button>
+        ) : (
+          <button type="button" onClick={menu.archive} title={menu.deletesWorktree ? "Archivar (borra su worktree)" : "Archivar"} aria-label="Archivar"
+            className="absolute right-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-md bg-slate-100/90 text-slate-600 opacity-0 transition-[opacity,background-color,color] hover:bg-slate-200 hover:text-slate-900 focus-visible:opacity-100 group-hover/row:opacity-100 dark:bg-raised/90 dark:text-text-secondary dark:hover:bg-surface dark:hover:text-white">
+            <Archive weight="regular" className="size-3.5" />
+          </button>
+        )
       )}
       {menu.menu}
     </li>
