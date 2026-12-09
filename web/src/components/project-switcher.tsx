@@ -1,9 +1,10 @@
-import { CaretUpDown,Check,MagnifyingGlass,SquaresFour } from "@phosphor-icons/react";
+import { CaretUpDown,Check,FolderSimplePlus,MagnifyingGlass,SquaresFour } from "@phosphor-icons/react";
 import { useEffect,useLayoutEffect,useRef,useState,type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useProjects } from "../api/queries/hooks";
 import { formatChord } from "../features/composer/dictation-shortcut";
 import { setProject,useProject } from "../project";
+import { NewProject } from "../pages/projects";
 import { ProjectIcon } from "./project-icon";
 import { useCommand,useShortcuts } from "./shortcuts";
 import { Input } from "./ui";
@@ -21,6 +22,7 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
   const gone = !!project && !!projects.data && !current;
   useEffect(() => { if (gone) setProject(""); }, [gone]);
   const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const [pos, setPos] = useState<CSSProperties>({});
@@ -77,9 +79,15 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
       )}
       {open && createPortal(
         <div ref={panel} style={pos} className="notif-in fixed z-[100] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl dark:border-border dark:bg-surface">
-          <div className="relative border-b border-slate-200 p-1.5 dark:border-border">
-            <MagnifyingGlass weight="regular" aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-            <Input bare autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setHighlight(0); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((i) => Math.min(i + 1, options.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((i) => Math.max(i - 1, 0)); } else if (e.key === "Enter" && options[highlight]) { e.preventDefault(); pick(options[highlight].id); } }} placeholder="Buscar proyecto…" aria-label="Buscar proyecto" className="py-1.5 pl-8 pr-2" />
+          <div className="flex items-center gap-1 border-b border-slate-200 p-1.5 dark:border-border">
+            <div className="relative min-w-0 flex-1">
+              <MagnifyingGlass weight="regular" aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Input bare autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setHighlight(0); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((i) => Math.min(i + 1, options.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((i) => Math.max(i - 1, 0)); } else if (e.key === "Enter" && options[highlight]) { e.preventDefault(); pick(options[highlight].id); } }} placeholder="Buscar proyecto…" aria-label="Buscar proyecto" className="py-1.5 pl-8 pr-2" />
+            </div>
+            <button type="button" onClick={() => { setOpen(false); setAdding(true); }} title="Nuevo proyecto" aria-label="Nuevo proyecto"
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised">
+              <FolderSimplePlus weight="regular" className="size-4" />
+            </button>
           </div>
           <div role="listbox" className="max-h-72 overflow-auto p-1">
             {options.map((p, i) => (
@@ -95,6 +103,7 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
         </div>,
         document.body,
       )}
+      {adding && <NewProject onClose={() => setAdding(false)} />}
     </>
   );
 }

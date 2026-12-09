@@ -1,7 +1,7 @@
 import { ArrowUp,Desktop,FolderSimple,GitBranch,HardDrive,House,Plus } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect,useRef,useState } from "react";
 import { repoName,type Project } from "../api/client";
 import { useMesh,useNode,useProjects,useRepositories,useRepositoryLocations } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
@@ -60,24 +60,30 @@ export function FolderPicker({ env, dir, onDir, onBack, onPick }: { env: { id: s
   );
 }
 
-// NewProject creates a project from a folder: first the environment, then the
-// folder on that machine; name, remote, branch and path are detected.
-function NewProject({ onClose }: { onClose: () => void }) {
+// NewProject creates a project directly from a folder: first the environment,
+// then the folder on that machine; name, remote, branch and path are detected.
+// Only asks for confirmation when the folder is not a Git repo or already exists.
+export function NewProject({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
-  const dictating = useDictationInProgress();
   const repos = useRepositories();
   const [env, setEnv] = useState<{ id: string; name: string }>();
   const [dir, setDir] = useState("");
   const [picked, setPicked] = useState<string>();
   const envs = useAllEnvironments();
   const found = useCheckout(env?.id, picked, { enabled: !!env && !!picked });
-  const [form, setForm] = useState<{ name: string; slug: string; description: string; remote: string; branch: string }>();
   const c = found.data;
   const existing = c?.remote ? repos.data?.find((r) => repoName(r.remote_url).toLowerCase() === repoName(c.remote).toLowerCase()) : undefined;
-  if (c && !form) setForm({ name: c.name, slug: slugify(c.name), description: "", remote: c.remote, branch: c.default_branch || "main" });
-  const save = useAddProject(() => ({ name: form!.name.trim(), slug: form!.slug || slugify(form!.name), description: form!.description, remote: form!.remote.trim(), branch: form!.branch, node: env?.id ?? "", path: c?.path ?? "" }), {
+  const save = useAddProject(() => ({ name: c!.name.trim(), slug: slugify(c!.name), description: "", remote: c!.remote.trim(), branch: c!.default_branch || "main", node: env?.id ?? "", path: c?.path ?? "" }), {
     onSuccess: (id) => { qc.invalidateQueries({ queryKey: qk.projects() }); qc.invalidateQueries({ queryKey: qk.repositories() }); qc.invalidateQueries({ queryKey: qk.repositoryLocations() }); setProject(id); onClose(); },
   });
+  const autoSaved = useRef<string | null>(null);
+  useEffect(() => {
+    if (!picked || !c || !c.git || existing || autoSaved.current === picked) return;
+    autoSaved.current = picked;
+    save.mutate();
+  }, [picked, c, existing, save]);
+  const resetPicked = () => { autoSaved.current = null; save.reset(); setPicked(undefined); };
+  const autoCreating = !!picked && (found.isPending || (!!c && c.git && !existing && !save.error));
   return (
     <Modal title="Nuevo proyecto" onClose={onClose} wide>
       {!env ? (
@@ -91,27 +97,18 @@ function NewProject({ onClose }: { onClose: () => void }) {
         </div>
       ) : !picked ? (
         <FolderPicker env={env} onBack={() => setEnv(undefined)} dir={dir} onDir={setDir} onPick={setPicked} />
+      ) : autoCreating ? (
+        <p role="status" className="py-4 text-sm text-slate-500 dark:text-muted">Creando proyecto…</p>
       ) : (
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (!dictating && form?.name.trim()) save.mutate(); }}>
+        <div className="space-y-3">
           <p className="flex items-center gap-2 font-mono text-xs text-slate-500"><HardDrive className="size-4" />{env.name}: {c?.path ?? picked}
-            <button type="button" className="ml-auto text-slate-500 underline" onClick={() => { setPicked(undefined); setForm(undefined); }}>cambiar</button></p>
+            <button type="button" className="ml-auto text-slate-500 underline" onClick={resetPicked}>cambiar</button></p>
           <ErrorText error={found.error} />
           {c && !c.git && <p className="text-sm text-amber-700 dark:text-amber-300">No es un repositorio de Git: el proyecto se crea sin repositorio y no podrás lanzar hilos con worktree.</p>}
           {existing && <p className="text-sm text-slate-600 dark:text-muted">Este repositorio ya está en Dory: se guarda la ruta en este entorno y se usa su proyecto.</p>}
-          {form && !existing && <>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Label text="Nombre"><Input autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value, slug: slugify(e.target.value) })} /></Label>
-              <Label text="Slug"><Input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} className="font-mono" /></Label>
-            </div>
-            <DictationField label="Descripción" rows={2} value={form.description} onValue={(description) => setForm((current) => current && { ...current, description })} />
-            {c?.git && <div className="grid gap-2 sm:grid-cols-[1fr_10rem]">
-              <Label text="Remoto"><Input value={form.remote} onChange={(e) => setForm({ ...form, remote: e.target.value })} className="font-mono !text-xs" placeholder="Sin remoto" /></Label>
-              <Label text="Rama principal"><Input value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })} className="font-mono !text-xs" /></Label>
-            </div>}
-          </>}
           <ErrorText error={save.error} />
-          <Button disabled={dictating || !form?.name.trim() || save.isPending}>{existing ? "Guardar ruta" : "Crear proyecto"}</Button>
-        </form>
+          {c && <Button disabled={!c.name.trim() || save.isPending} onClick={() => save.mutate()}>{existing ? "Guardar ruta" : "Crear proyecto"}</Button>}
+        </div>
       )}
     </Modal>
   );

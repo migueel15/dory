@@ -1,5 +1,5 @@
 import { ProjectIcon } from "../components/project-icon";
-import { ChatCircle,Check,FunnelSimple,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
+import { ChatCircle,Check,FolderSimplePlus,FunnelSimple,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type PointerEvent as ReactPointerEvent } from "react";
 import { repoName,type Project,type Thread } from "../api/client";
@@ -20,6 +20,7 @@ import { ThreadsFold } from "../lib/threads-fold";
 import { useProject } from "../project";
 import { threadMode } from "../thread-mode";
 import { NewThread } from "./home";
+import { NewProject } from "./projects";
 
 // Filters of the single inbox of threads (requirement RF-19).
 const FILTERS = { active: "Activos", chats: "Chats", needs: "Te necesitan", working: "Trabajando", archived: "Archivados", external: "En los agentes" } as const;
@@ -36,6 +37,7 @@ export function Threads() {
   const [filter, setFilter] = useState<Filter>("active");
   const [query, setQuery] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
+  const [addingProject, setAddingProject] = useState(false);
   // On desktop the thread list folds away while a thread is open; remembered in this browser.
   const [listFolded, setListFolded] = useState(() => { try { return storage.get(storageKeys.threadsFolded) === "1"; } catch { return false; } });
   const foldList = (v: boolean) => { setListFolded(v); try { storage.set(storageKeys.threadsFolded, v ? "1" : "0"); } catch { /* per-browser only */ } };
@@ -168,6 +170,8 @@ export function Threads() {
               ))}
             </div>}
           </div>
+          <button type="button" onClick={() => setAddingProject(true)} title="Nuevo proyecto" aria-label="Nuevo proyecto"
+            className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"><FolderSimplePlus weight="regular" className="size-4" /></button>
           <Link to="/threads" title="Nuevo hilo" aria-label="Nuevo hilo" activeOptions={{ exact: true }}
             className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"><Plus weight="regular" className="size-4" /></Link>
         </div>
@@ -206,6 +210,7 @@ export function Threads() {
       <section className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${folded ? "sm:ml-2" : ""} sm:transition-[margin] sm:duration-[260ms] sm:ease-[cubic-bezier(0.22,1,0.36,1)]`}>
         <ThreadsFold.Provider value={threadId ? { folded, toggle: () => foldList(!folded) } : null}><Outlet /></ThreadsFold.Provider>
       </section>
+      {addingProject && <NewProject onClose={() => setAddingProject(false)} />}
     </div>
   );
 }
