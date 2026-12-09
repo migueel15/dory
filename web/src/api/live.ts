@@ -140,67 +140,92 @@ export function useLiveUpdates(enabled: boolean) {
   useEffect(() => { if (visible && !seen) void afterGap(qc); setSeen(visible); }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-// useThreadLive follows the stream of one thread: durable events (numbered)
+// One open stream per thread, shared by every component that follows it.
+// useThreadLive is called from several places at once (the thread page, its
+// terminal, the composer) and each call used to open its own EventSource; over
+// plain HTTP a browser allows about six connections per host. The entry counts
+// the callers and closes the stream when the last one goes away.
+type ThreadLiveEntry = { count: number; close: () => void };
+const threadStreams = new Map<string, ThreadLiveEntry>();
+
+// openThreadLive follows the stream of one thread: durable events (numbered)
 // patch the cached view, fragments extend the text being written. EventSource
 // reconnects with Last-Event-ID, so the server replays exactly what was missed.
+function openThreadLive(threadId: string, qc: QueryClient): () => void {
+  const key = qk.thread(threadId);
+  const url = `/api/threads/${encodeURIComponent(threadId)}/stream`;
+  let source: EventSource;
+  let refetch: ReturnType<typeof setTimeout> | undefined;
+  const later = () => {
+    clearTimeout(refetch);
+    refetch = setTimeout(() => qc.invalidateQueries({ queryKey: key }), 150);
+  };
+  // A fragment after a gap: reconnecting from the view's seq brings what
+  // was missed and the texts being written, whole.
+  let reconnecting = false;
+  const reconnect = () => {
+    if (reconnecting) return;
+    reconnecting = true;
+    source.close();
+    const v = qc.getQueryData<ThreadView>(key);
+    connect(v ? `${url}?after=${v.seq}` : url);
+  };
+  const connect = (at: string) => {
+    source = new EventSource(at, { withCredentials: true });
+    source.addEventListener("open", () => { reconnecting = false; });
+    // Without a past (first connection) the server says where the record
+    // is; a view older than that is fetched again.
+    source.addEventListener("snapshot", (e) => {
+      const { seq } = JSON.parse((e as MessageEvent).data) as { seq: number };
+      const v = qc.getQueryData<ThreadView>(key);
+      if (!v || v.seq < seq) later();
+    });
+    source.addEventListener("thread", (e) => {
+      const ev = JSON.parse((e as MessageEvent).data) as ThreadEvent;
+      let again = false;
+      qc.setQueryData<ThreadView>(key, (v) => {
+        if (!v) { again = true; return v; }
+        if (ev.seq && ev.seq <= v.seq) return v;
+        again = needsRefetch(ev);
+        return reduceEvent(v, ev);
+      });
+      if (again) later();
+      // A fetch started before the turn ended may still answer running.
+      if (ev.type === "turn.ended") later();
+    });
+    source.addEventListener("delta", (e) => {
+      const ev = JSON.parse((e as MessageEvent).data) as ThreadEvent;
+      let gap = false;
+      qc.setQueryData<ThreadView>(key, (v) => {
+        if (!v) return v;
+        gap = deltaGap(v, ev);
+        return reduceDelta(v, ev);
+      });
+      if (gap) reconnect();
+    });
+  };
+  connect(url);
+  return () => { clearTimeout(refetch); source.close(); };
+}
+
+// useThreadLive follows one thread through its shared stream.
 export function useThreadLive(threadId: string | undefined) {
   const qc = useQueryClient();
   const visible = useVisible();
   useEffect(() => {
     if (!threadId || !visible) return;
-    const key = qk.thread(threadId);
-    const url = `/api/threads/${encodeURIComponent(threadId)}/stream`;
-    let source: EventSource;
-    let refetch: ReturnType<typeof setTimeout> | undefined;
-    const later = () => {
-      clearTimeout(refetch);
-      refetch = setTimeout(() => qc.invalidateQueries({ queryKey: key }), 150);
+    let entry = threadStreams.get(threadId);
+    if (!entry) {
+      entry = { count: 0, close: openThreadLive(threadId, qc) };
+      threadStreams.set(threadId, entry);
+    }
+    const current = entry;
+    current.count++;
+    return () => {
+      current.count--;
+      if (current.count > 0) return;
+      current.close();
+      if (threadStreams.get(threadId) === current) threadStreams.delete(threadId);
     };
-    // A fragment after a gap: reconnecting from the view's seq brings what
-    // was missed and the texts being written, whole.
-    let reconnecting = false;
-    const reconnect = () => {
-      if (reconnecting) return;
-      reconnecting = true;
-      source.close();
-      const v = qc.getQueryData<ThreadView>(key);
-      connect(v ? `${url}?after=${v.seq}` : url);
-    };
-    const connect = (at: string) => {
-      source = new EventSource(at, { withCredentials: true });
-      source.addEventListener("open", () => { reconnecting = false; });
-      // Without a past (first connection) the server says where the record
-      // is; a view older than that is fetched again.
-      source.addEventListener("snapshot", (e) => {
-        const { seq } = JSON.parse((e as MessageEvent).data) as { seq: number };
-        const v = qc.getQueryData<ThreadView>(key);
-        if (!v || v.seq < seq) later();
-      });
-      source.addEventListener("thread", (e) => {
-        const ev = JSON.parse((e as MessageEvent).data) as ThreadEvent;
-        let again = false;
-        qc.setQueryData<ThreadView>(key, (v) => {
-          if (!v) { again = true; return v; }
-          if (ev.seq && ev.seq <= v.seq) return v;
-          again = needsRefetch(ev);
-          return reduceEvent(v, ev);
-        });
-        if (again) later();
-        // A fetch started before the turn ended may still answer running.
-        if (ev.type === "turn.ended") later();
-      });
-      source.addEventListener("delta", (e) => {
-        const ev = JSON.parse((e as MessageEvent).data) as ThreadEvent;
-        let gap = false;
-        qc.setQueryData<ThreadView>(key, (v) => {
-          if (!v) return v;
-          gap = deltaGap(v, ev);
-          return reduceDelta(v, ev);
-        });
-        if (gap) reconnect();
-      });
-    };
-    connect(url);
-    return () => { clearTimeout(refetch); source.close(); };
   }, [threadId, visible, qc]);
 }
