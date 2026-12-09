@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
 import {
   EditorView,
   drawSelection,
@@ -463,6 +463,10 @@ export default function CodeEditor({
   const onSaveRef = useRef(onSave);
   const onCloseRef = useRef(onClose);
   const onVimModeRef = useRef(onVimModeChange);
+  const lastEmittedRef = useRef(value);
+  const viewStateRef = useRef(
+    new Map<string, { anchor: number; head: number; scrollTop: number }>(),
+  );
   const [, setReady] = useState(false);
 
   onChangeRef.current = onChange;
@@ -486,8 +490,17 @@ export default function CodeEditor({
       },
     ]);
 
+    const savedViewState = viewStateRef.current.get(path);
+    const restoredSelection = savedViewState
+      ? EditorSelection.single(
+          Math.min(savedViewState.anchor, value.length),
+          Math.min(savedViewState.head, value.length),
+        )
+      : undefined;
+
     const state = EditorState.create({
       doc: value,
+      selection: restoredSelection,
       extensions: [
         vimComp.current.of(vimEnabled ? vim() : []),
         roComp.current.of(EditorState.readOnly.of(readOnly)),
@@ -515,7 +528,9 @@ export default function CodeEditor({
         EditorView.contentAttributes.of({ "data-panel-focus": "true" }),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {
-            onChangeRef.current(u.state.doc.toString());
+            const next = u.state.doc.toString();
+            lastEmittedRef.current = next;
+            onChangeRef.current(next);
           }
           if (vimEnabled) {
             const cm = getCM(u.view);
@@ -532,6 +547,14 @@ export default function CodeEditor({
 
     const view = new EditorView({ state, parent: host });
     viewRef.current = view;
+    lastEmittedRef.current = value;
+    if (savedViewState) {
+      view.scrollDOM.scrollTop = savedViewState.scrollTop;
+      // CodeMirror measures on the next frame; reapply after layout to keep it.
+      requestAnimationFrame(() => {
+        if (viewRef.current === view) view.scrollDOM.scrollTop = savedViewState.scrollTop;
+      });
+    }
     const unregisterCodeSource = registerCodeSelectionSource(host, () => selectionCodeRef(view, path));
     vimCallbacks.set(view, {
       onSave: () => onSaveRef.current(),
@@ -540,6 +563,12 @@ export default function CodeEditor({
     setReady(true);
 
     return () => {
+      const selection = view.state.selection.main;
+      viewStateRef.current.set(path, {
+        anchor: selection.anchor,
+        head: selection.head,
+        scrollTop: view.scrollDOM.scrollTop,
+      });
       unregisterCodeSource();
       vimCallbacks.delete(view);
       view.destroy();
@@ -596,6 +625,7 @@ export default function CodeEditor({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    if (value === lastEmittedRef.current) return;
     const current = view.state.doc.toString();
     if (current === value) return;
     const change = computeMinimalChange(current, value);
