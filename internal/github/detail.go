@@ -282,18 +282,8 @@ func (w wireEvent) event() Event {
 }
 
 func (c *Client) checkRepo(ctx context.Context, repo string) (string, error) {
-	if !c.Configured(ctx) {
-		return "", ErrUnconfigured
-	}
-	repos, err := c.repos(ctx)
-	if err != nil {
-		return "", err
-	}
-	project, ok := repos[repo]
-	if !ok {
-		return "", ErrUnknownRepo
-	}
-	return project, nil
+	_, project, err := c.resolveRepo(ctx, repo)
+	return project, err
 }
 
 type wireNodes struct {
@@ -339,7 +329,7 @@ func (c *Client) Detail(ctx context.Context, repo, kind string, number int) (*De
 		}
 		w := data.Repository.PullRequest
 		if w == nil {
-			return nil, ErrUnknownRepo
+			return nil, ErrNotFound
 		}
 		p := w.pull(repo, project)
 		c.fillRequired(ctx, &p)
@@ -369,7 +359,7 @@ func (c *Client) Detail(ctx context.Context, repo, kind string, number int) (*De
 		}
 		w := data.Repository.Issue
 		if w == nil {
-			return nil, ErrUnknownRepo
+			return nil, ErrNotFound
 		}
 		i := w.issue(repo, project)
 		d := &Detail{Kind: kind, Body: w.Body, Issue: &i, Timeline: timeline(w.Timeline), Threads: []Thread{},
@@ -531,7 +521,7 @@ func (c *Client) Act(ctx context.Context, repo, kind string, number int, a Actio
 		ID string `json:"id"`
 	}
 	if err := json.Unmarshal(data.Repository[field], &node); err != nil || node.ID == "" {
-		return ErrUnknownRepo
+		return ErrNotFound
 	}
 	if a.Type == "merge" && a.Method == "" {
 		var squash, merge, rebase bool

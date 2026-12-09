@@ -18,24 +18,11 @@ type PullRef struct {
 // PullRefs searches a repository's pull requests in every state (open, draft,
 // merged, closed), newest first. query matches the title or the number.
 func (c *Client) PullRefs(ctx context.Context, repo, query string) ([]PullRef, error) {
-	if !c.Configured(ctx) {
-		return nil, ErrUnconfigured
-	}
-	// Only followed repositories; the name may come lowercased.
-	repos, err := c.repos(ctx)
+	// Only followed repositories; the name may come with different casing.
+	repo, _, err := c.resolveRepo(ctx, repo)
 	if err != nil {
 		return nil, err
 	}
-	known := ""
-	for name := range repos {
-		if strings.EqualFold(name, repo) {
-			known = name
-		}
-	}
-	if known == "" {
-		return nil, ErrUnknownRepo
-	}
-	repo = known
 	q := "repo:" + repo + " is:pr"
 	if t := strings.TrimSpace(query); t != "" {
 		q += " " + t
