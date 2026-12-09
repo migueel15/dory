@@ -9,7 +9,7 @@ import { qk } from "./api/queries/keys";
 import { forget,persistOptions,setCacheDefaults } from "./lib/query-cache";
 import { useLiveUpdates } from "./api/live";
 import { useLogin,useLogout,useMe,useSetupNeeded,useVersion } from "./api/queries/session";
-import { useThreadsAttention } from "./api/queries/threads";
+import { needsAttention,useThreadsAttention } from "./api/queries/threads";
 import { CommandPalette } from "./components/commands";
 import { MeshUpdateButton } from "./components/mesh-update";
 import { NoticeAlerts,NoticeInbox,NoticesToggle } from "./components/notices";
@@ -171,7 +171,7 @@ function Layout() {
   const wide = useLocation({ select: (l) => l.pathname.startsWith("/threads") || /^\/github\/[^/]+\/[^/]+\/(pulls|issues)\//.test(l.pathname) || l.pathname === "/tasks" });
   // Threads that wait for the user show as a count on their link.
   const threads = useThreadsAttention({ enabled: !!me.data, refetchInterval: 60_000 });
-  const attention = (threads.data ?? []).filter((t) => t.status === "waiting" || t.status === "error").length;
+  const attention = (threads.data ?? []).filter(needsAttention).length;
 
   const path = useLocation({ select: (l) => l.pathname });
   const navigate = useNavigate();

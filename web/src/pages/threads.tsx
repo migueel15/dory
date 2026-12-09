@@ -4,7 +4,7 @@ import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type PointerEvent as ReactPointerEvent } from "react";
 import { repoName,type Project,type Thread } from "../api/client";
 import { useMesh,useNode,useProjects,useRepositories } from "../api/queries/hooks";
-import { useExternalSessions,useThreadList } from "../api/queries/threads";
+import { needsAttention,snoozed,useExternalSessions,useThreadList } from "../api/queries/threads";
 import { EnvIcon } from "../components/env-icon";
 import { useCommand } from "../components/shortcuts";
 import { ErrorText } from "../components/ui";
@@ -27,8 +27,6 @@ type Filter = keyof typeof FILTERS;
 
 const LIST_W = 336;
 const clampList = (w: number) => Math.round(Math.min(Math.max(w, 240), 560));
-
-const snoozed = (t: Thread) => !!t.snoozed_until && new Date(t.snoozed_until) > new Date();
 
 // Threads keeps the list of threads on the left and the open one on the right.
 export function Threads() {
@@ -86,9 +84,22 @@ export function Threads() {
   const showNewThreadDraft = !!newThreadDraft && !isNewThreadRoute;
   // Each thread shows the name of its project; the search also finds it by repository.
   const projects = useProjects({ staleTime: 60_000 });
-  const projectOf = (id: string | null) => projects.data?.find((p) => p.id === id);
+  // One lookup per project instead of a scan per thread and keystroke.
+  const projectsByID = useMemo(() => new Map((projects.data ?? []).map((p) => [p.id, p])), [projects.data]);
+  const projectOf = (id: string | null) => (id ? projectsByID.get(id) : undefined);
   const repos = useRepositories({ staleTime: 60_000 });
-  const repoOf = (projectID: string | null) => (repos.data ?? []).filter((r) => projectID && r.project_id === projectID && !r.archived_at).map((r) => repoName(r.remote_url)).join(", ");
+  // The repository labels of each project, joined once instead of filtered per row.
+  const repoNamesByProject = useMemo(() => {
+    const byProject = new Map<string, string>();
+    for (const r of repos.data ?? []) {
+      if (!r.project_id || r.archived_at) continue;
+      const label = repoName(r.remote_url);
+      const current = byProject.get(r.project_id);
+      byProject.set(r.project_id, current ? `${current}, ${label}` : label);
+    }
+    return byProject;
+  }, [repos.data]);
+  const repoOf = (projectID: string | null) => (projectID ? repoNamesByProject.get(projectID) ?? "" : "");
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (threads.data ?? [])
@@ -100,7 +111,7 @@ export function Threads() {
         switch (filter) {
           case "archived": return !!t.archived_at;
           case "chats": return !t.archived_at && threadMode(t) === "chat";
-          case "needs": return !t.archived_at && (t.status === "waiting" || t.status === "error");
+          case "needs": return needsAttention(t);
           case "working": return !t.archived_at && t.status === "working";
           default: return !t.archived_at && !t.settled_at && !snoozed(t);
         }
@@ -129,7 +140,7 @@ export function Threads() {
           <SidebarSimple weight="regular" className="size-4" aria-hidden="true" />
         </button>
       </div>
-      <aside inert={!mobileOpen && folded ? true : undefined} data-drawer-open={mobileOpen || swipeProgress !== null ? "" : undefined}
+      <aside inert={!mobileOpen && (folded || window.innerWidth < 640) ? true : undefined} data-drawer-open={mobileOpen || swipeProgress !== null ? "" : undefined}
         onClick={(e) => { if (window.innerWidth < 640 && (e.target as HTMLElement).closest("a")) setMobileOpen(false); }}
         className={`flex min-h-0 w-full shrink-0 flex-col overflow-hidden border-slate-200 dark:border-border max-sm:absolute max-sm:inset-0 max-sm:z-30 max-sm:bg-slate-50 max-sm:dark:bg-canvas max-sm:translate-x-[var(--mobile-x)] ${swipeProgress !== null ? "max-sm:!transition-none" : "max-sm:transition-transform max-sm:duration-[260ms] max-sm:ease-[cubic-bezier(0.22,1,0.36,1)]"} sm:relative ${dragging ? "sm:!transition-none" : ""} sm:-mt-2.5 sm:border-r sm:-ml-4 sm:items-end sm:transition-[width,border-color] sm:duration-[260ms] sm:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${folded ? "sm:w-0 sm:!border-r-0" : "sm:w-[var(--list-w)]"}`}>
         {!folded && <div role="separator" aria-orientation="vertical" aria-label="Redimensionar lista de hilos" onPointerDown={startDrag} onDoubleClick={() => saveWidth(LIST_W)}
@@ -163,6 +174,7 @@ export function Threads() {
         <KeptWorktrees />
         <div className="min-h-0 flex-1 no-scrollbar overflow-y-auto p-1">
           <ErrorText error={threads.error} />
+          {filter !== "external" && threads.isPending && !threads.data && <p role="status" className="p-3 text-sm text-slate-500 dark:text-muted">Cargando hilos…</p>}
           {filter === "external" && <ErrorText error={external.error} />}
           {filter === "external" && (external.data ?? []).filter((e) => !project || e.project_id === project)
             .filter((e) => !query.trim() || e.title.toLowerCase().includes(query.trim().toLowerCase()) || e.dir.toLowerCase().includes(query.trim().toLowerCase()))

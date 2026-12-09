@@ -12,7 +12,7 @@ const kept = new Set([
   "projects", "repositories", "repository-locations", "notices", "board",
 ]);
 const keep = (q: Query) =>
-  q.state.status === "success" && (kept.has(String(q.queryKey[0])) || (q.queryKey[0] === "threads" && q.queryKey[1] === "attention"));
+  q.state.status === "success" && (kept.has(String(q.queryKey[0])) || (q.queryKey[0] === "threads" && q.queryKey[1] === "all"));
 
 // maxAge is how old a saved cache can be and still paint the first screen.
 const maxAge = 7 * 24 * 60 * 60_000;
@@ -26,7 +26,7 @@ const stable = ["node-settings", "node-defaults", "node-providers", "title-model
 // the stable ones a longer freshness.
 export function setCacheDefaults(qc: QueryClient) {
   for (const k of kept) qc.setQueryDefaults([k], { gcTime: maxAge, ...(stable.includes(k) && { staleTime: 5 * 60_000 }) });
-  qc.setQueryDefaults(["threads", "attention"], { gcTime: maxAge });
+  qc.setQueryDefaults(["threads", "all"], { gcTime: maxAge });
 }
 
 const db = "dory-cache", store = "queries", slot = "client";
