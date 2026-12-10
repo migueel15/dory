@@ -428,7 +428,9 @@ func (s *session) elicit(frame rpcFrame) error {
 		freeForm bool
 	}
 	parsed := make([]parsedField, 0, len(ids))
-	optionByPrompt := map[string]string{}
+	// mainByPrompt maps a prompt to its main field: Antigravity pairs each
+	// question, with or without options, with a free-form "_other" field.
+	mainByPrompt := map[string]string{}
 	for _, id := range ids {
 		field := p.RequestedSchema.Properties[id]
 		rawQuestion := field.Description
@@ -443,6 +445,9 @@ func (s *session) elicit(frame rpcFrame) error {
 		if headerFreeForm {
 			isFreeForm = true
 		}
+		if strings.TrimSpace(header) == strings.TrimSpace(question) {
+			header = ""
+		}
 		q := harness.Question{ID: id, Header: header, Question: question, MultiSelect: field.Type == "array"}
 		values := field.Enum
 		if q.MultiSelect {
@@ -451,10 +456,10 @@ func (s *session) elicit(frame rpcFrame) error {
 		for _, value := range values {
 			q.Options = append(q.Options, harness.Option{Label: value})
 		}
-		if len(q.Options) > 0 {
+		if !isFreeForm {
 			key := strings.TrimSpace(q.Question)
-			if _, exists := optionByPrompt[key]; !exists {
-				optionByPrompt[key] = q.ID
+			if _, exists := mainByPrompt[key]; !exists {
+				mainByPrompt[key] = q.ID
 			}
 		}
 		parsed = append(parsed, parsedField{q: q, freeForm: isFreeForm})
@@ -463,7 +468,7 @@ func (s *session) elicit(frame rpcFrame) error {
 	freeFormID := map[string]string{}
 	for _, item := range parsed {
 		if item.freeForm && !item.q.MultiSelect && len(item.q.Options) == 0 {
-			if targetID, ok := optionByPrompt[strings.TrimSpace(item.q.Question)]; ok {
+			if targetID, ok := mainByPrompt[strings.TrimSpace(item.q.Question)]; ok {
 				freeFormID[targetID] = item.q.ID
 				continue
 			}
@@ -501,7 +506,8 @@ func (s *session) elicit(frame rpcFrame) error {
 			}
 		} else {
 			ans := answers[i][0]
-			if ffID := freeFormID[q.ID]; ffID != "" && !hasOption(q.Options, ans) {
+			// A main field without options takes the free answer itself.
+			if ffID := freeFormID[q.ID]; ffID != "" && len(q.Options) > 0 && !hasOption(q.Options, ans) {
 				content[ffID] = ans
 			} else {
 				content[q.ID] = ans
