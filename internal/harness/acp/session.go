@@ -430,7 +430,7 @@ func (s *session) elicit(frame rpcFrame) error {
 	parsed := make([]parsedField, 0, len(ids))
 	// mainByPrompt maps a prompt to its main field: Antigravity pairs each
 	// question, with or without options, with a free-form "_other" field.
-	mainByPrompt := map[string]string{}
+	mainByPrompt := map[string]harness.Question{}
 	for _, id := range ids {
 		field := p.RequestedSchema.Properties[id]
 		rawQuestion := field.Description
@@ -440,11 +440,9 @@ func (s *session) elicit(frame rpcFrame) error {
 		if rawQuestion == "" {
 			rawQuestion = p.Message
 		}
-		question, isFreeForm := kit.StripFreeFormPrefix(rawQuestion)
+		question, questionFreeForm := kit.StripFreeFormPrefix(rawQuestion)
 		header, headerFreeForm := kit.StripFreeFormPrefix(field.Title)
-		if headerFreeForm {
-			isFreeForm = true
-		}
+		isFreeForm := questionFreeForm || headerFreeForm
 		if strings.TrimSpace(header) == strings.TrimSpace(question) {
 			header = ""
 		}
@@ -459,7 +457,7 @@ func (s *session) elicit(frame rpcFrame) error {
 		if !isFreeForm {
 			key := strings.TrimSpace(q.Question)
 			if _, exists := mainByPrompt[key]; !exists {
-				mainByPrompt[key] = q.ID
+				mainByPrompt[key] = q
 			}
 		}
 		parsed = append(parsed, parsedField{q: q, freeForm: isFreeForm})
@@ -468,8 +466,11 @@ func (s *session) elicit(frame rpcFrame) error {
 	freeFormID := map[string]string{}
 	for _, item := range parsed {
 		if item.freeForm && !item.q.MultiSelect && len(item.q.Options) == 0 {
-			if targetID, ok := mainByPrompt[strings.TrimSpace(item.q.Question)]; ok {
-				freeFormID[targetID] = item.q.ID
+			if main, ok := mainByPrompt[strings.TrimSpace(item.q.Question)]; ok {
+				// A main field without options takes the free answer itself.
+				if len(main.Options) > 0 {
+					freeFormID[main.ID] = item.q.ID
+				}
 				continue
 			}
 		}
@@ -506,8 +507,7 @@ func (s *session) elicit(frame rpcFrame) error {
 			}
 		} else {
 			ans := answers[i][0]
-			// A main field without options takes the free answer itself.
-			if ffID := freeFormID[q.ID]; ffID != "" && len(q.Options) > 0 && !hasOption(q.Options, ans) {
+			if ffID := freeFormID[q.ID]; ffID != "" && !hasOption(q.Options, ans) {
 				content[ffID] = ans
 			} else {
 				content[q.ID] = ans
