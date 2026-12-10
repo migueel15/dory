@@ -126,6 +126,38 @@ function VisualError({ message, fallback }: { message: string; fallback: ReactNo
   );
 }
 
+function prepareLightboxSvg(rawSvg: string): string {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawSvg, "image/svg+xml");
+  const svg = doc.querySelector("svg");
+  if (!svg) return rawSvg;
+
+  // Avoid duplicate IDs between the inline diagram and the lightbox copy.
+  const id = svg.getAttribute("id");
+  let html = rawSvg;
+  if (id) {
+    html = rawSvg.split(id).join(`${id}-lightbox`);
+  }
+
+  const doc2 = parser.parseFromString(html, "image/svg+xml");
+  const svg2 = doc2.querySelector("svg");
+  if (!svg2) return html;
+
+  const vb = svg2.getAttribute("viewBox")?.trim().split(/[\s,]+/).map(Number);
+  if (vb && vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+    const [, , w, h] = vb;
+    svg2.setAttribute("width", String(w));
+    svg2.setAttribute("height", String(h));
+    svg2.style.maxWidth = "84vw";
+    svg2.style.maxHeight = "75dvh";
+    svg2.style.width = `${w}px`;
+    svg2.style.height = "auto";
+    svg2.style.display = "block";
+  }
+
+  return new XMLSerializer().serializeToString(svg2);
+}
+
 let mermaidSeq = 0;
 let lastMermaidDark: boolean | undefined;
 
@@ -341,8 +373,8 @@ export function MermaidBlock({
         actions={<CopySourceButton code={code} />}
       >
         <div
-          className="[&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-h-[75dvh] [&_svg]:w-auto [&_svg]:max-w-[84vw]"
-          dangerouslySetInnerHTML={{ __html: svg }}
+          className="[&_svg]:mx-auto"
+          dangerouslySetInnerHTML={{ __html: expanded ? prepareLightboxSvg(svg) : "" }}
         />
       </VisualLightbox>
     </>
@@ -480,7 +512,7 @@ export function VegaBlock({
   const openLightbox = () => {
     const svgEl = hostRef.current?.querySelector("svg");
     if (svgEl) {
-      setLightboxSvg(svgEl.outerHTML);
+      setLightboxSvg(prepareLightboxSvg(svgEl.outerHTML));
     }
   };
 
@@ -632,7 +664,7 @@ export function VegaBlock({
       >
         {lightboxSvg && (
           <div
-            className="[&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-h-[75dvh] [&_svg]:w-auto [&_svg]:max-w-[84vw]"
+            className="[&_svg]:mx-auto"
             dangerouslySetInnerHTML={{ __html: lightboxSvg }}
           />
         )}
