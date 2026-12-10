@@ -1,6 +1,7 @@
-import { ArrowSquareOut, DownloadSimple, X } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowSquareOut, DownloadSimple } from "@phosphor-icons/react";
+import { useState } from "react";
 import { api, type Message } from "../../api/client";
+import { VisualLightbox } from "../../components/visual-lightbox";
 
 // ImageCard shows the image of a show_image call. The file is stored as a
 // thread attachment on the node; the message only carries its reference.
@@ -53,13 +54,6 @@ export function imageRef(m: Message): Ref | undefined {
 export function ImageCard({ m, threadId }: { m: Message; threadId: string }) {
   const ref = imageRef(m);
   const [open, setOpen] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    if (open && dialog.current && !dialog.current.open) {
-      dialog.current.showModal();
-    }
-  }, [open]);
 
   if (!ref || !threadId) return null;
 
@@ -115,53 +109,41 @@ export function ImageCard({ m, threadId }: { m: Message; threadId: string }) {
         </div>
       </div>
 
-      {open && (
-        <dialog
-          ref={dialog}
-          aria-label={label}
-          onClose={() => setOpen(false)}
-          onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
-          className="m-auto max-h-[92dvh] max-w-[94vw] overflow-hidden rounded-xl bg-white text-slate-900 backdrop:bg-black/75 dark:bg-surface dark:text-text"
-        >
-          <div className="flex items-center justify-between gap-4 border-b border-slate-200 px-3 py-2 dark:border-border">
-            <span className="min-w-0 truncate text-sm font-medium">{label}</span>
-            <div className="flex shrink-0 items-center gap-1">
-              <a
-                href={url}
-                download={downloadName}
-                aria-label="Descargar imagen"
-                title="Descargar imagen"
-                className="grid size-7 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
-              >
-                <DownloadSimple className="size-4" />
-              </a>
-              <a
-                href={url}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Abrir en nueva pestaña"
-                title="Abrir en nueva pestaña"
-                className="grid size-7 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
-              >
-                <ArrowSquareOut className="size-4" />
-              </a>
-              <button
-                type="button"
-                aria-label="Cerrar imagen"
-                onClick={() => dialog.current?.close()}
-                className="grid size-7 place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-raised dark:hover:text-white"
-              >
-                <X weight="regular" className="size-4" />
-              </button>
-            </div>
-          </div>
-          <img
-            src={url}
-            alt={label}
-            className="max-h-[82dvh] max-w-full object-contain"
-          />
-        </dialog>
-      )}
+      <VisualLightbox
+        open={open}
+        onClose={() => setOpen(false)}
+        title={label}
+        actions={
+          <>
+            <a
+              href={url}
+              download={downloadName}
+              aria-label="Descargar imagen"
+              title="Descargar imagen"
+              className="grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
+            >
+              <DownloadSimple className="size-4" />
+            </a>
+            <a
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Abrir en nueva pestaña"
+              title="Abrir en nueva pestaña"
+              className="grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
+            >
+              <ArrowSquareOut className="size-4" />
+            </a>
+          </>
+        }
+      >
+        <img
+          src={url}
+          alt={label}
+          draggable={false}
+          className="max-h-[78dvh] max-w-[86vw] object-contain"
+        />
+      </VisualLightbox>
     </figure>
   );
 }
