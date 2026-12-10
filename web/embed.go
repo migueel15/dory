@@ -53,6 +53,27 @@ func (f *embeddedFile) gzipped() []byte {
 	return f.gzData
 }
 
+func contentTypeForFile(name string, data []byte) string {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".js", ".mjs":
+		return "text/javascript; charset=utf-8"
+	case ".css":
+		return "text/css; charset=utf-8"
+	case ".html":
+		return "text/html; charset=utf-8"
+	case ".json":
+		return "application/json"
+	case ".svg":
+		return "image/svg+xml"
+	case ".wasm":
+		return "application/wasm"
+	}
+	if ct := mime.TypeByExtension(path.Ext(name)); ct != "" {
+		return ct
+	}
+	return http.DetectContentType(data)
+}
+
 func isCompressibleExt(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".js", ".mjs", ".css", ".html", ".svg", ".json":
@@ -163,10 +184,7 @@ func serveFS(root fs.FS, edit func(name string, data []byte) []byte) http.Handle
 			data = edit(p, data)
 		}
 		sum := sha256.Sum256(data)
-		ct := mime.TypeByExtension(path.Ext(p))
-		if ct == "" {
-			ct = http.DetectContentType(data)
-		}
+		ct := contentTypeForFile(p, data)
 		cache[p] = &embeddedFile{
 			data:         data,
 			etag:         `"` + hex.EncodeToString(sum[:8]) + `"`,

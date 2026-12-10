@@ -134,3 +134,34 @@ func TestDiskHandlerPicksUpNewBuild(t *testing.T) {
 		t.Fatalf("build = %q after the new build settled, want a new value", got)
 	}
 }
+
+func TestEmbeddedHandlerModuleContentTypes(t *testing.T) {
+	fsys := fstest.MapFS{
+		"index.html":                      {Data: []byte("<!doctype html><html></html>")},
+		"assets/pdf.worker.min-abc.mjs":   {Data: []byte("export const ok = true;\n")},
+		"assets/app-abc.js":               {Data: []byte("console.log('ok');\n")},
+		"assets/styles-abc.css":           {Data: []byte("body { color: red; }\n")},
+		"assets/module-abc.wasm":          {Data: []byte{0x00, 0x61, 0x73, 0x6d}},
+	}
+	h := handlerForFS(fsys)
+
+	cases := []struct {
+		path string
+		want string
+	}{
+		{"/assets/pdf.worker.min-abc.mjs", "text/javascript; charset=utf-8"},
+		{"/assets/app-abc.js", "text/javascript; charset=utf-8"},
+		{"/assets/styles-abc.css", "text/css; charset=utf-8"},
+		{"/assets/module-abc.wasm", "application/wasm"},
+	}
+	for _, tc := range cases {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200", tc.path, rec.Code)
+		}
+		if got := rec.Header().Get("Content-Type"); got != tc.want {
+			t.Fatalf("%s Content-Type = %q, want %q", tc.path, got, tc.want)
+		}
+	}
+}

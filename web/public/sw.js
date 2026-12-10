@@ -4,7 +4,7 @@
 // Renaming the caches drops what older versions saved: v1 could keep a page
 // from an old build forever.
 const SHELL = "dory-shell-v2";
-const ASSETS = "dory-assets-v2";
+const ASSETS = "dory-assets-v3";
 // SHELL_WAIT is how long a page load waits for the node before it opens the
 // saved page.
 const SHELL_WAIT = 1500;
