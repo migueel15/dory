@@ -1,5 +1,5 @@
 import { ProjectIcon } from "../../components/project-icon";
-import { CaretDown,Check,Copy,Database,GitBranch,GitDiff,GitPullRequest,Globe,Info } from "@phosphor-icons/react";
+import { CaretDown,Check,Copy,Database,GitBranch,GitDiff,GitPullRequest,Globe,Info,X } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect,useRef,useState } from "react";
@@ -104,6 +104,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const [clonePrompt, setClonePrompt] = useState<{ nodeId: string; nodeName: string } | null>(null);
   const [migrateNotice, setMigrateNotice] = useState<{ text: string; tone: "info" | "warn" } | null>(null);
   useEffect(() => { setEnvMenuOpen(false); setClonePrompt(null); }, [t.id, shown]);
+  useEffect(() => { setMigrateNotice(null); }, [t.id]);
   const allNodes = [
     ...(self ? [{ id: self.id, name: self.name, icon: self.icon, os: self.os, online: true }] : []),
     ...(mesh.data?.peers ?? []).map((p) => ({
@@ -216,8 +217,12 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
               </div>
             )}
             {migrateNotice && (
-              <div className={`mx-3 mb-2 rounded-lg px-2.5 py-1.5 text-xs ${migrateNotice.tone === "warn" ? "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" : "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200"}`}>
+              <div className={`relative mx-3 mb-2 rounded-lg py-1.5 pl-2.5 pr-7 text-xs ${migrateNotice.tone === "warn" ? "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" : "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200"}`}>
                 {migrateNotice.text}
+                <button type="button" onClick={() => setMigrateNotice(null)} aria-label="Cerrar aviso" title="Cerrar"
+                  className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10">
+                  <X weight="bold" className="size-3" />
+                </button>
               </div>
             )}
             {features.workspace && project && <div className={row}><ProjectIcon project={project} /><span className="min-w-0 flex-1 truncate">{project.name}</span></div>}
