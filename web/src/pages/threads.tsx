@@ -1,7 +1,8 @@
 import { ProjectIcon } from "../components/project-icon";
 import { Archive,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
-import { useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type PointerEvent as ReactPointerEvent } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type RefObject,type PointerEvent as ReactPointerEvent } from "react";
 import { repoName,type Project,type Thread } from "../api/client";
 import { useMesh,useNode,useProjects,useRepositories } from "../api/queries/hooks";
 import { needsAttention,snoozed,useThreadList } from "../api/queries/threads";
@@ -32,6 +33,7 @@ export function Threads() {
   const project = useProject();
   const [query, setQuery] = useState("");
   const [archivedOpen, setArchivedOpen] = useState(false);
+  const listScroller = useRef<HTMLDivElement>(null);
   const [addingProject, setAddingProject] = useState(false);
   // On desktop the thread list folds away while a thread is open; remembered in this browser.
   const [listFolded, setListFolded] = useState(() => { try { return storage.get(storageKeys.threadsFolded) === "1"; } catch { return false; } });
@@ -171,7 +173,7 @@ export function Threads() {
             className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"><Plus weight="regular" className="size-4" /></Link>
         </div>
         <KeptWorktrees />
-        <div className="min-h-0 flex-1 no-scrollbar overflow-y-auto p-1">
+        <div ref={listScroller} className="min-h-0 flex-1 no-scrollbar overflow-y-auto p-1">
           <ErrorText error={threads.error} />
           {threads.isPending && !threads.data && <p role="status" className="p-3 text-sm text-slate-500 dark:text-muted">Cargando hilos…</p>}
           {(showNewThreadDraft || sections.draftRows.length > 0) && (
@@ -200,18 +202,10 @@ export function Threads() {
           )}
           {sections.regular.length > 0 && (
             hasTopSections ? (
-              <ThreadSection title="Hilos" count={sections.regular.length}>
-                {sections.regular.map((t) => (
-                  <ThreadRow key={t.id} t={t} project={projectOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} hasDraft={false} />
-                ))}
+              <ThreadSection title="Hilos" count={sections.regular.length} list={false}>
+                <VirtualThreads items={sections.regular} scroller={listScroller} row={(t, measure, index) => <ThreadRow key={t.id} t={t} project={projectOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} hasDraft={false} measure={measure} index={index} />} />
               </ThreadSection>
-            ) : (
-              <ul className="space-y-0.5">
-                {sections.regular.map((t) => (
-                  <ThreadRow key={t.id} t={t} project={projectOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} hasDraft={false} />
-                ))}
-              </ul>
-            )
+            ) : <VirtualThreads items={sections.regular} scroller={listScroller} row={(t, measure, index) => <ThreadRow key={t.id} t={t} project={projectOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} hasDraft={false} measure={measure} index={index} />} />
           )}
           {threads.isSuccess && !hasAnyActive && <p className="p-3 text-sm text-slate-500 dark:text-muted">No hay hilos activos.</p>}
           <div className="mt-2 border-t border-slate-200/70 pt-1.5 dark:border-border/70">
@@ -228,11 +222,7 @@ export function Threads() {
                 <ErrorText error={archivedThreads.error} />
                 {archivedThreads.isPending && !archivedThreads.data && <p role="status" className="px-2 py-2 text-xs text-slate-500 dark:text-muted">Cargando archivados…</p>}
                 {sections.archived.length > 0 && (
-                  <ul className="space-y-0.5">
-                    {sections.archived.map((t) => (
-                      <ThreadRow key={t.id} t={t} project={projectOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} hasDraft={false} />
-                    ))}
-                  </ul>
+                  <VirtualThreads items={sections.archived} scroller={listScroller} row={(t, measure, index) => <ThreadRow key={t.id} t={t} project={projectOf(t.project_id)} refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded} hasDraft={false} measure={measure} index={index} />} />
                 )}
                 {archivedThreads.isSuccess && sections.archived.length === 0 && <p className="px-2 py-2 text-xs text-slate-500 dark:text-muted">No hay hilos archivados.</p>}
               </div>
@@ -250,15 +240,44 @@ export function Threads() {
 }
 
 // ThreadSection groups threads under a compact header in the sidebar.
-function ThreadSection({ title, count, tone = "text-slate-500 dark:text-muted", children }: { title: string; count: number; tone?: string; children: ReactNode }) {
+function ThreadSection({ title, count, tone = "text-slate-500 dark:text-muted", list = true, children }: { title: string; count: number; tone?: string; list?: boolean; children: ReactNode }) {
   return (
     <section className="mb-2 last:mb-0">
       <header className={`flex items-center justify-between px-2 py-1 text-[0.6875rem] font-medium uppercase tracking-wider ${tone}`}>
         <span>{title}</span>
         <span className="tabular-nums text-[0.625rem] opacity-75">{count}</span>
       </header>
-      <ul className="space-y-0.5">{children}</ul>
+      {list ? <ul className="space-y-0.5">{children}</ul> : children}
     </section>
+  );
+}
+
+// VirtualThreads mounts only the rows near the visible part of the thread
+// list: with hundreds of threads, keeping every row in the DOM made each style
+// or layout pass of the page proportionally slower.
+function VirtualThreads({ items, scroller, row }: {
+  items: Thread[];
+  scroller: RefObject<HTMLDivElement | null>;
+  row: (t: Thread, measure: (el: HTMLElement | null) => void, index: number) => ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  // Where the list starts inside the scroller, after the sections above it.
+  const [margin, setMargin] = useState(0);
+  useLayoutEffect(() => {
+    const s = scroller.current, b = box.current;
+    if (s && b) setMargin(Math.round(b.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop));
+  });
+  const virt = useVirtualizer({
+    count: items.length, getScrollElement: () => scroller.current, estimateSize: () => 100, overscan: 10,
+    scrollMargin: margin, getItemKey: (i) => items[i]?.id ?? i,
+  });
+  const rows = virt.getVirtualItems();
+  return (
+    <div ref={box} className="relative" style={{ height: virt.getTotalSize() }}>
+      <ul className="absolute inset-x-0 top-0 [&>li]:pb-0.5" style={{ transform: `translateY(${(rows[0]?.start ?? margin) - margin}px)` }}>
+        {rows.map((r) => row(items[r.index], virt.measureElement, r.index))}
+      </ul>
+    </div>
   );
 }
 
@@ -319,7 +338,7 @@ function NewThreadDraftRow({ draft, project, env }: { draft: NewThreadDraft; pro
 }
 
 // ThreadRow is one thread of the side list; right click opens its actions.
-function ThreadRow({ t, project, refs, env, listVisible, hasDraft }: { t: Thread; project?: Project; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean; hasDraft: boolean }) {
+function ThreadRow({ t, project, refs, env, listVisible, hasDraft, measure, index }: { t: Thread; project?: Project; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean; hasDraft: boolean; measure?: (el: HTMLElement | null) => void; index?: number }) {
   const menu = useThreadMenu(t);
   const offline = t.state_stale;
   const unread = t.unread;
@@ -354,7 +373,7 @@ function ThreadRow({ t, project, refs, env, listVisible, hasDraft }: { t: Thread
     ? "bg-amber-100/90 group-hover/row:bg-amber-200/80 [&.active]:bg-amber-200 dark:bg-amber-500/20 dark:group-hover/row:bg-amber-500/30 dark:[&.active]:bg-amber-500/35"
     : "group-hover/row:bg-slate-100 dark:group-hover/row:bg-raised/60 [&.active]:bg-slate-200 dark:[&.active]:bg-raised";
   return (
-    <li className="group/row relative">
+    <li ref={measure} data-index={index} className="group/row relative">
       {/* A thread whose node is offline stays listed but cannot be opened. */}
       {offline ? <div aria-disabled title={`${env.name} no está conectado: este hilo no se puede abrir ahora`} onContextMenu={menu.open}
         className={`flex min-w-0 cursor-not-allowed flex-col gap-0.5 rounded-lg px-3 py-2.5 opacity-50 ${hasDraft ? "bg-amber-100/90 dark:bg-amber-500/20" : ""}`}>{body}</div>
