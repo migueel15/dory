@@ -11,7 +11,6 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
-  type WheelEvent as ReactWheelEvent,
 } from "react";
 
 const MIN_ZOOM = 0.25;
@@ -38,6 +37,7 @@ export function VisualLightbox({
   children: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
@@ -84,14 +84,27 @@ export function VisualLightbox({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, zoomable, zoomIn, zoomOut, reset]);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open || !zoomable) return;
+    const el = viewportRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+        setScale((s) => clampZoom(s * factor));
+      } else if (e.shiftKey) {
+        const delta = e.deltaY || e.deltaX;
+        setOffset((o) => ({ x: o.x - delta, y: o.y }));
+      } else {
+        setOffset((o) => ({ x: o.x - e.deltaX, y: o.y - e.deltaY }));
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [open, zoomable]);
 
-  const onWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
-    if (!zoomable) return;
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-    setScale((s) => clampZoom(s * factor));
-  };
+  if (!open) return null;
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!zoomable || e.button !== 0) return;
@@ -196,7 +209,7 @@ export function VisualLightbox({
 
       {zoomable ? (
         <div
-          onWheel={onWheel}
+          ref={viewportRef}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}
