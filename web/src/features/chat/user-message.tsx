@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { GitMerge, GitPullRequest, Lightning, Rocket, CaretDown, CaretRight, ClipboardText, FilePdf, FileText, ListChecks, X } from "@phosphor-icons/react";
+import { useState } from "react";
+import { GitMerge, GitPullRequest, Lightning, Rocket, CaretDown, CaretRight, ClipboardText, FilePdf, FileText, ListChecks } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, type Attachment } from "../../api/client";
 import { useThreadArtifacts } from "../../api/queries/artifacts";
@@ -7,6 +7,7 @@ import { qk } from "../../api/queries/keys";
 import { showPanelTab } from "../thread/side-panel";
 import { uploadPdfArtifact } from "../artifacts/pdf-utils";
 import { Md } from "../../components/markdown";
+import { VisualLightbox } from "../../components/visual-lightbox";
 import { splitMessageQuotes } from "./message-quotes";
 import { Link } from "@tanstack/react-router";
 import { parseAutoMessage, type AutoMessage } from "../../lib/auto-message";
@@ -108,10 +109,6 @@ export function SentFiles({ threadId, detail, text }: { threadId: string; detail
   const qc = useQueryClient();
   const threadArtifacts = useThreadArtifacts(threadId);
   const [image, setImage] = useState<Attachment>();
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (image && dialog.current && !dialog.current.open) dialog.current.showModal();
-  }, [image]);
   const hasZoneQuote = text ? splitMessageQuotes(text).some((p) => p.kind === "zone") : false;
   const files = parseAttachments(detail).filter((f) => !(hasZoneQuote && isZoneAttachmentName(f.name)));
   if (!files.length) return null;
@@ -153,17 +150,20 @@ export function SentFiles({ threadId, detail, text }: { threadId: string; detail
               : <a key={f.id} href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><FileText className="size-4" />{f.name}</a>;
         })}
       </div>
-      {image && (
-        <dialog ref={dialog} aria-label={image.name} onClose={() => setImage(undefined)}
-          onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
-          className="m-auto max-h-[92dvh] max-w-[94vw] overflow-hidden rounded-xl bg-white text-slate-900 backdrop:bg-black/75 dark:bg-surface dark:text-text">
-          <div className="flex items-center justify-between gap-4 px-3 py-2">
-            <span className="min-w-0 truncate text-sm">{image.name}</span>
-            <button type="button" aria-label="Cerrar imagen" onClick={() => dialog.current?.close()} className="grid size-7 shrink-0 place-items-center text-slate-400 hover:text-slate-900 dark:hover:text-white"><X weight="regular" className="size-4" /></button>
-          </div>
-          <img src={api.attachmentUrl(threadId, image.id)} alt={image.name} className="max-h-[82dvh] max-w-full object-contain" />
-        </dialog>
-      )}
+      <VisualLightbox
+        open={Boolean(image)}
+        onClose={() => setImage(undefined)}
+        title={image?.name}
+      >
+        {image && (
+          <img
+            src={api.attachmentUrl(threadId, image.id)}
+            alt={image.name}
+            draggable={false}
+            className="max-h-[78dvh] max-w-[86vw] object-contain"
+          />
+        )}
+      </VisualLightbox>
     </>
   );
 }

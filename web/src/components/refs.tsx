@@ -1,7 +1,9 @@
-import { createContext, useContext, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes } from "react";
+import { createContext, useContext, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes } from "react";
+import { ArrowSquareOut } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { events } from "../lib/store";
 import { storage, storageKeys } from "../lib/storage";
+import { VisualLightbox } from "./visual-lightbox";
 
 // GitHub pull requests and issues open inside Dory, which shows them.
 const GH = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(pull|issues)\/(\d+)(?:[/?#].*)?$/;
@@ -88,12 +90,48 @@ export function RefCode({ children, className, node: _n, ...rest }: HTMLAttribut
   return <code className={className} {...rest}>{children}</code>;
 }
 
-// RefImg renders Markdown images as a link to the full-size image.
+// RefImg renders Markdown images clickable to open a centered zoomable lightbox.
 export function RefImg({ src, alt, node: _n, ...rest }: ImgHTMLAttributes<HTMLImageElement> & { node?: unknown }) {
   const url = typeof src === "string" ? src : "";
+  const [open, setOpen] = useState(false);
+  const label = alt || "Imagen";
   return (
-    <a href={url} target="_blank" rel="noreferrer" className="inline-block max-w-full">
-      <img src={url} alt={alt ?? ""} loading="lazy" {...rest} className="max-h-[32rem] max-w-full rounded-lg border border-slate-200 dark:border-border" />
-    </a>
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={`Ampliar ${label}`}
+        title="Haz clic para ampliar"
+        className="inline-block max-w-full cursor-zoom-in bg-transparent p-0"
+      >
+        <img src={url} alt={alt ?? ""} loading="lazy" {...rest} className="max-h-[32rem] max-w-full rounded-lg border border-slate-200 dark:border-border" />
+      </button>
+      <VisualLightbox
+        open={open}
+        onClose={() => setOpen(false)}
+        title={alt || undefined}
+        actions={
+          url ? (
+            <a
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Abrir en nueva pestaña"
+              title="Abrir en nueva pestaña"
+              className="grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
+            >
+              <ArrowSquareOut className="size-4" />
+            </a>
+          ) : undefined
+        }
+      >
+        <img
+          src={url}
+          alt={alt ?? ""}
+          draggable={false}
+          className="max-h-[78dvh] max-w-[86vw] object-contain"
+        />
+      </VisualLightbox>
+    </>
   );
 }

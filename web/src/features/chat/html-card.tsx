@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { ArrowsOutSimple } from "@phosphor-icons/react";
 import type { Message } from "../../api/client";
 import { useTheme } from "../../theme";
+import { VisualLightbox } from "../../components/visual-lightbox";
 
 // HtmlCard shows the page of a render_html call. The page is a file of the
 // thread's node; the message only carries its reference, and the frame loads
@@ -55,6 +57,7 @@ export function HtmlCard({ m, threadId }: { m: Message; threadId: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const ref = htmlRef(m);
   const [height, setHeight] = useState(() => Math.min(2000, Math.max(MIN, ref?.height || 240)));
+  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     const on = (e: MessageEvent) => {
       if (e.source === frame.current?.contentWindow && typeof e.data?.doryHtml === "number") setHeight(Math.min(MAX, Math.max(MIN, Math.ceil(e.data.doryHtml))));
@@ -63,12 +66,38 @@ export function HtmlCard({ m, threadId }: { m: Message; threadId: string }) {
     return () => window.removeEventListener("message", on);
   }, []);
   if (!ref || !threadId) return null;
+  const src = `/api/threads/${threadId}/renders/${ref.attachment_id}?theme=${dark ? "dark" : "light"}`;
   return (
-    <figure className="my-1">
-      <figcaption className="mb-1 text-[0.8125rem] text-slate-500 dark:text-muted">{ref.title}</figcaption>
+    <figure className="group my-1">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <figcaption className="min-w-0 truncate text-[0.8125rem] text-slate-500 dark:text-muted">{ref.title}</figcaption>
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          aria-label={`Ampliar ${ref.title}`}
+          title="Ampliar"
+          className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"
+        >
+          <ArrowsOutSimple className="size-3.5" />
+          <span>Ampliar</span>
+        </button>
+      </div>
       <iframe ref={frame} title={ref.title} sandbox="allow-scripts allow-popups" loading="lazy"
-        src={`/api/threads/${threadId}/renders/${ref.attachment_id}?theme=${dark ? "dark" : "light"}`}
+        src={src}
         className="block w-full border-0" style={{ height }} />
+      <VisualLightbox
+        open={expanded}
+        onClose={() => setExpanded(false)}
+        title={ref.title || undefined}
+        zoomable={false}
+      >
+        <iframe
+          title={ref.title}
+          sandbox="allow-scripts allow-popups"
+          src={src}
+          className="h-full w-full flex-1 border-0"
+        />
+      </VisualLightbox>
     </figure>
   );
 }

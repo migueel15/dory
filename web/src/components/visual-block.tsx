@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Check, Copy } from "@phosphor-icons/react";
+import { ArrowsOutSimple, Check, Copy } from "@phosphor-icons/react";
 import { checkVegaSpec } from "../lib/visual-blocks";
 import { useTheme } from "../theme";
 import { Select, copyText } from "./ui";
+import { VisualLightbox } from "./visual-lightbox";
 
 // Keep in sync with palettes in internal/htmlrender/htmlrender.go.
 const PALETTES = {
@@ -53,7 +54,7 @@ function DrawingPlaceholder({ label }: { label: string }) {
   );
 }
 
-function VisualFrame({ code, children }: { code: string; children: ReactNode }) {
+function CopySourceButton({ code, className }: { code: string; className?: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     if (await copyText(code)) {
@@ -62,17 +63,54 @@ function VisualFrame({ code, children }: { code: string; children: ReactNode }) 
     }
   };
   return (
+    <button
+      type="button"
+      onClick={copy}
+      aria-label={copied ? "Copiado" : "Copiar fuente"}
+      title={copied ? "Copiado" : "Copiar fuente"}
+      className={
+        className ??
+        "grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
+      }
+    >
+      {copied ? (
+        <Check weight="regular" aria-hidden="true" className="size-4" />
+      ) : (
+        <Copy weight="regular" aria-hidden="true" className="size-4" />
+      )}
+    </button>
+  );
+}
+
+function VisualFrame({
+  code,
+  onExpand,
+  children,
+}: {
+  code: string;
+  onExpand?: () => void;
+  children: ReactNode;
+}) {
+  return (
     <div className="group relative my-4 max-w-full rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 shadow-xs dark:border-border/80 dark:bg-surface/60">
       {children}
-      <button
-        type="button"
-        onClick={copy}
-        aria-label={copied ? "Copiado" : "Copiar fuente"}
-        title={copied ? "Copiado" : "Copiar fuente"}
-        className="absolute right-2.5 top-2.5 grid size-7 place-items-center rounded-md border border-slate-200 bg-white/85 text-slate-500 opacity-100 transition-opacity hover:text-slate-900 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 dark:border-border dark:bg-surface/85 dark:text-muted dark:hover:text-white"
-      >
-        {copied ? <Check weight="regular" aria-hidden="true" className="size-4" /> : <Copy weight="regular" aria-hidden="true" className="size-4" />}
-      </button>
+      <div className="absolute right-2.5 top-2.5 flex items-center gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+        {onExpand && (
+          <button
+            type="button"
+            onClick={onExpand}
+            aria-label="Ampliar visualización"
+            title="Ampliar"
+            className="grid size-7 place-items-center rounded-md border border-slate-200 bg-white/85 text-slate-500 transition-colors hover:text-slate-900 dark:border-border dark:bg-surface/85 dark:text-muted dark:hover:text-white"
+          >
+            <ArrowsOutSimple weight="regular" aria-hidden="true" className="size-4" />
+          </button>
+        )}
+        <CopySourceButton
+          code={code}
+          className="grid size-7 place-items-center rounded-md border border-slate-200 bg-white/85 text-slate-500 transition-colors hover:text-slate-900 dark:border-border dark:bg-surface/85 dark:text-muted dark:hover:text-white"
+        />
+      </div>
     </div>
   );
 }
@@ -86,6 +124,39 @@ function VisualError({ message, fallback }: { message: string; fallback: ReactNo
       </p>
     </div>
   );
+}
+
+function prepareLightboxSvg(rawSvg: string): string {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawSvg, "image/svg+xml");
+  const svg = doc.querySelector("svg");
+  if (!svg) return rawSvg;
+
+  // Avoid duplicate IDs between the inline diagram and the lightbox copy.
+  const id = svg.getAttribute("id");
+  let html = rawSvg;
+  if (id) {
+    html = rawSvg.split(id).join(`${id}-lightbox`);
+  }
+
+  const doc2 = parser.parseFromString(html, "image/svg+xml");
+  const svg2 = doc2.querySelector("svg");
+  if (!svg2) return html;
+
+  const vb = svg2.getAttribute("viewBox")?.trim().split(/[\s,]+/).map(Number);
+  if (vb && vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+    const [, , w, h] = vb;
+    svg2.setAttribute("width", String(w));
+    svg2.setAttribute("height", String(h));
+    svg2.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    svg2.style.width = `${w}px`;
+    svg2.style.height = `${h}px`;
+    svg2.style.maxWidth = "100%";
+    svg2.style.maxHeight = "100%";
+    svg2.style.display = "block";
+  }
+
+  return new XMLSerializer().serializeToString(svg2);
 }
 
 let mermaidSeq = 0;
@@ -104,6 +175,7 @@ export function MermaidBlock({
   const debounced = useDebounced(code, 250, !streaming);
   const [svg, setSvg] = useState<string>();
   const [error, setError] = useState<string>();
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -277,12 +349,35 @@ export function MermaidBlock({
   if (error && !streaming) return <VisualError message={error} fallback={fallback} />;
   if (!svg) return <DrawingPlaceholder label="Generando diagrama…" />;
   return (
-    <VisualFrame code={code}>
-      <div
-        className="max-w-full overflow-x-auto [&_svg]:mx-auto [&_svg]:max-w-full"
-        dangerouslySetInnerHTML={{ __html: svg }}
-      />
-    </VisualFrame>
+    <>
+      <VisualFrame code={code} onExpand={() => setExpanded(true)}>
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Ampliar diagrama"
+          title="Haz clic para ampliar"
+          onClick={() => setExpanded(true)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setExpanded(true);
+            }
+          }}
+          className="max-w-full cursor-zoom-in overflow-x-auto outline-none focus:outline-none [&_svg]:mx-auto [&_svg]:max-w-full"
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
+      </VisualFrame>
+      <VisualLightbox
+        open={expanded}
+        onClose={() => setExpanded(false)}
+        actions={<CopySourceButton code={code} />}
+      >
+        <div
+          className="flex h-full w-full items-center justify-center"
+          dangerouslySetInnerHTML={{ __html: expanded ? prepareLightboxSvg(svg) : "" }}
+        />
+      </VisualLightbox>
+    </>
   );
 }
 
@@ -412,6 +507,14 @@ export function VegaBlock({
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string>();
   const [controls, setControls] = useState<BoundParam[] | null>([]);
+  const [lightboxSvg, setLightboxSvg] = useState<string | null>(null);
+
+  const openLightbox = () => {
+    const svgEl = hostRef.current?.querySelector("svg");
+    if (svgEl) {
+      setLightboxSvg(prepareLightboxSvg(svgEl.outerHTML));
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -506,10 +609,15 @@ export function VegaBlock({
       {showError && <VisualError message={error!} fallback={fallback} />}
       {!ready && !showError && <DrawingPlaceholder label="Generando gráfico…" />}
       <div className={ready && !showError ? "" : "hidden"}>
-        <VisualFrame code={code}>
+        <VisualFrame code={code} onExpand={openLightbox}>
           <div
             ref={hostRef}
-            className={`w-full overflow-x-auto ${useCustomControls ? "[&_.vega-bindings]:hidden" : "[&_.vega-bindings]:mt-3 [&_.vega-bindings]:flex [&_.vega-bindings]:flex-wrap [&_.vega-bindings]:gap-4 [&_.vega-bindings]:border-t [&_.vega-bindings]:border-slate-200/70 [&_.vega-bindings]:pt-3 [&_.vega-bindings]:text-xs [&_.vega-bindings]:text-slate-600 dark:[&_.vega-bindings]:border-border/70 dark:[&_.vega-bindings]:text-muted [&_.vega-bind]:flex [&_.vega-bind]:items-center [&_.vega-bind]:gap-2.5"}`}
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest(".vega-bindings")) return;
+              openLightbox();
+            }}
+            title="Haz clic para ampliar"
+            className={`w-full cursor-zoom-in overflow-x-auto ${useCustomControls ? "[&_.vega-bindings]:hidden" : "[&_.vega-bindings]:mt-3 [&_.vega-bindings]:flex [&_.vega-bindings]:cursor-default [&_.vega-bindings]:flex-wrap [&_.vega-bindings]:gap-4 [&_.vega-bindings]:border-t [&_.vega-bindings]:border-slate-200/70 [&_.vega-bindings]:pt-3 [&_.vega-bindings]:text-xs [&_.vega-bindings]:text-slate-600 dark:[&_.vega-bindings]:border-border/70 dark:[&_.vega-bindings]:text-muted [&_.vega-bind]:flex [&_.vega-bind]:items-center [&_.vega-bind]:gap-2.5"}`}
           />
           {useCustomControls && (
             <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-slate-200/70 pt-3 text-xs text-slate-600 dark:border-border/70 dark:text-muted">
@@ -548,6 +656,18 @@ export function VegaBlock({
           )}
         </VisualFrame>
       </div>
+      <VisualLightbox
+        open={lightboxSvg !== null}
+        onClose={() => setLightboxSvg(null)}
+        actions={<CopySourceButton code={code} />}
+      >
+        {lightboxSvg && (
+          <div
+            className="flex h-full w-full items-center justify-center"
+            dangerouslySetInnerHTML={{ __html: lightboxSvg }}
+          />
+        )}
+      </VisualLightbox>
     </>
   );
 }
