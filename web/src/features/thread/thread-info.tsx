@@ -1,12 +1,12 @@
 import { ProjectIcon } from "../../components/project-icon";
-import { Copy,Database,GitBranch,GitDiff,GitPullRequest,Globe,Info } from "@phosphor-icons/react";
+import { CaretDown,Check,Copy,Database,GitBranch,GitDiff,GitPullRequest,Globe,Info,X } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect,useRef,useState } from "react";
-import { type ThreadService,type ThreadView,type UsageWindow } from "../../api/client";
+import { ApiError,type ThreadService,type ThreadView,type UsageWindow } from "../../api/client";
 import { useCard,useMesh,useNode,useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
-import { useStopThreadService,useThreadDiff,useThreadServices } from "../../api/queries/threads";
+import { useMigrateThread,useStopThreadService,useThreadDiff,useThreadServices } from "../../api/queries/threads";
 import { EnvIcon } from "../../components/env-icon";
 import { PaceMark } from "../../components/pace-mark";
 import { HoverCard } from "../../components/tooltip";
@@ -100,6 +100,49 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const self = node.data?.node;
   const env = self && t.node_id === self.id ? self : mesh.data?.peers.find((p) => p.id === t.node_id)?.info.node;
   const where = env?.name ?? mesh.data?.peers.find((p) => p.id === t.node_id)?.name ?? `entorno ${t.node_id.slice(0, 8)}`;
+  const [envMenuOpen, setEnvMenuOpen] = useState(false);
+  const [clonePrompt, setClonePrompt] = useState<{ nodeId: string; nodeName: string } | null>(null);
+  const [migrateNotice, setMigrateNotice] = useState<{ text: string; tone: "info" | "warn" } | null>(null);
+  useEffect(() => { setEnvMenuOpen(false); setClonePrompt(null); }, [t.id, shown]);
+  useEffect(() => { setMigrateNotice(null); }, [t.id]);
+  const allNodes = [
+    ...(self ? [{ id: self.id, name: self.name, icon: self.icon, os: self.os, online: true }] : []),
+    ...(mesh.data?.peers ?? []).map((p) => ({
+      id: p.id,
+      name: p.info.node?.name ?? p.name,
+      icon: p.info.node?.icon,
+      os: p.info.node?.os,
+      online: p.connected && !p.disabled && !p.revoked,
+    })),
+  ];
+  const canSwitchEnv = allNodes.length > 1;
+  const migrate = useMigrateThread(t.id, {
+    onSuccess: (res) => {
+      setEnvMenuOpen(false);
+      setClonePrompt(null);
+      if (res.isolated_due_to_dirty) {
+        setMigrateNotice({
+          text: "Migrado en un worktree aislado porque el repositorio en destino tenía cambios sin commitear.",
+          tone: "warn",
+        });
+      } else {
+        const parts = ["Hilo migrado"];
+        if (res.cloned_repo) parts.push("repo clonado");
+        parts.push(res.native_session ? "sesión nativa" : "historial portable");
+        setMigrateNotice({ text: `${parts[0]} (${parts.slice(1).join(" · ")}).`, tone: "info" });
+      }
+      qc.invalidateQueries({ queryKey: qk.thread(t.id) });
+      qc.invalidateQueries({ queryKey: qk.threads("all") });
+      qc.invalidateQueries({ queryKey: qk.threadDiff(t.id, base) });
+      qc.invalidateQueries({ queryKey: qk.threadServices(t.id) });
+    },
+    onError: (err, vars) => {
+      if (err instanceof ApiError && err.code === "repository_not_cloned" && !vars.clone_if_missing) {
+        const target = allNodes.find((n) => n.id === vars.target_node_id);
+        setClonePrompt({ nodeId: vars.target_node_id, nodeName: target?.name ?? vars.target_node_id.slice(0, 8) });
+      }
+    },
+  });
   const stat = diff.data ? diffStat(diff.data.diff) : undefined;
   const usage = node.data?.usage[t.provider] ?? [];
   // Not positioned: the panel anchors to the thread header, so it opens at its far right edge.
@@ -112,10 +155,76 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
       {shown && (
         <div ref={panel} role="region" aria-label="Información del hilo" className="notif-in absolute right-1 top-11 z-30 w-80 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:divide-border dark:border-border dark:bg-surface">
           <div>
-            <div className={row}><span className="shrink-0 text-slate-500"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span><span className="min-w-0 flex-1 truncate">{where}</span>
+            <div className="flex items-center">
+              {canSwitchEnv ? (
+                <button type="button" onClick={() => { setEnvMenuOpen((v) => !v); setClonePrompt(null); setMigrateNotice(null); migrate.reset(); }}
+                  aria-expanded={envMenuOpen} title="Cambiar entorno del hilo"
+                  className={`${row} min-w-0 flex-1 text-left hover:bg-slate-50 dark:hover:bg-raised`}>
+                  <span className="shrink-0 text-slate-500"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
+                  <span className="min-w-0 flex-1 truncate">{where}</span>
+                  <CaretDown weight="bold" className={`size-3 shrink-0 text-slate-400 transition-transform ${envMenuOpen ? "rotate-180" : ""}`} />
+                </button>
+              ) : (
+                <div className={`${row} min-w-0 flex-1`}>
+                  <span className="shrink-0 text-slate-500"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
+                  <span className="min-w-0 flex-1 truncate">{where}</span>
+                </div>
+              )}
               {features.workspace && t.worktree && <button type="button" onClick={() => copyText(t.worktree)} title={`Copiar la carpeta: ${t.worktree}`} aria-label="Copiar la carpeta"
-                className="grid size-6 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"><Copy weight="regular" className="size-3.5" /></button>}
+                className="mr-2 grid size-6 shrink-0 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"><Copy weight="regular" className="size-3.5" /></button>}
             </div>
+            {envMenuOpen && (
+              <div className="border-t border-slate-100 bg-slate-50/70 px-2 py-1.5 dark:border-border dark:bg-raised/40">
+                <div className="px-2 pb-1 text-[11px] font-medium text-slate-500 dark:text-muted">Migrar hilo a otro entorno</div>
+                {t.running && <p className="px-2 pb-1 text-xs text-amber-600 dark:text-amber-400">Espera a que termine el turno actual para migrar.</p>}
+                {allNodes.map((n) => {
+                  const current = n.id === t.node_id;
+                  const disabled = current || !n.online || t.running || migrate.isPending;
+                  return (
+                    <button key={n.id} type="button" disabled={disabled}
+                      onClick={() => { setClonePrompt(null); migrate.mutate({ target_node_id: n.id }); }}
+                      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs ${disabled ? "opacity-60" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
+                      <EnvIcon icon={n.icon} os={n.os} name={n.name} className="size-3.5 shrink-0 text-slate-500" />
+                      <span className="min-w-0 flex-1 truncate">{n.name}</span>
+                      {current ? <Check weight="bold" className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        : !n.online ? <span className="shrink-0 text-[11px] text-slate-400">offline</span> : null}
+                    </button>
+                  );
+                })}
+                {migrate.isPending && (
+                  <p className="px-2 pt-1.5 text-xs text-slate-500 dark:text-muted">
+                    {migrate.variables?.clone_if_missing ? "Clonando repositorio y migrando hilo…" : "Migrando hilo…"}
+                  </p>
+                )}
+                {clonePrompt && !migrate.isPending && (
+                  <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                    <p><strong>{clonePrompt.nodeName}</strong> no tiene este repositorio clonado. ¿Quieres clonarlo ahora y migrar el hilo?</p>
+                    <div className="mt-2 flex items-center gap-1.5">
+                      <button type="button" onClick={() => migrate.mutate({ target_node_id: clonePrompt.nodeId, clone_if_missing: true })}
+                        className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
+                        Clonar y migrar
+                      </button>
+                      <button type="button" onClick={() => { setClonePrompt(null); migrate.reset(); }}
+                        className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-raised">
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {migrate.error && !clonePrompt && (
+                  <p className="px-2 pt-1.5 text-xs text-red-600 dark:text-red-400">{migrate.error.message}</p>
+                )}
+              </div>
+            )}
+            {migrateNotice && (
+              <div className={`relative mx-3 mb-2 rounded-lg py-1.5 pl-2.5 pr-7 text-xs ${migrateNotice.tone === "warn" ? "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" : "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200"}`}>
+                {migrateNotice.text}
+                <button type="button" onClick={() => setMigrateNotice(null)} aria-label="Cerrar aviso" title="Cerrar"
+                  className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10">
+                  <X weight="bold" className="size-3" />
+                </button>
+              </div>
+            )}
             {features.workspace && project && <div className={row}><ProjectIcon project={project} /><span className="min-w-0 flex-1 truncate">{project.name}</span></div>}
           </div>
           {features.git && <div>
