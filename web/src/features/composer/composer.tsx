@@ -310,14 +310,21 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
       if (e.key.length !== 1) return;
       const el = area.current;
       if (!el || el.disabled || document.activeElement === el) return;
-      if (document.querySelector('dialog[open], [aria-modal="true"]')) return;
       const active = document.activeElement as HTMLElement | null;
       if (active) {
         const tag = active.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active.isContentEditable) return;
         if (e.key === " " && (tag === "BUTTON" || tag === "A" || tag === "SUMMARY")) return;
-        if (active.closest('[role="dialog"], [role="menu"], [role="listbox"], .xterm, .excalidraw, .cm-editor')) return;
       }
+      const modal = document.querySelector<HTMLElement>('dialog[open], [aria-modal="true"]');
+      if (modal) {
+        const modalInput = modal.querySelector<HTMLElement>(
+          'textarea:not(:disabled), input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not(:disabled), [contenteditable="true"]',
+        );
+        if (modalInput && document.activeElement !== modalInput) modalInput.focus();
+        return;
+      }
+      if (active?.closest('[role="dialog"], [role="menu"], [role="listbox"], .xterm, .excalidraw, .cm-editor')) return;
       el.focus();
     };
     window.addEventListener("keydown", onKeyDown);
