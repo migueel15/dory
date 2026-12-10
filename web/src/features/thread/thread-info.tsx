@@ -102,7 +102,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const where = env?.name ?? mesh.data?.peers.find((p) => p.id === t.node_id)?.name ?? `entorno ${t.node_id.slice(0, 8)}`;
   const [envMenuOpen, setEnvMenuOpen] = useState(false);
   const [clonePrompt, setClonePrompt] = useState<{ nodeId: string; nodeName: string } | null>(null);
-  const [branchPrompt, setBranchPrompt] = useState<{ nodeId: string; nodeName: string; branch: string; existingPath: string; canRemoveWorktree: boolean } | null>(null);
+  const [branchPrompt, setBranchPrompt] = useState<{ nodeId: string; nodeName: string; branch: string; existingPath: string; canRemoveWorktree: boolean; mainDirty: boolean } | null>(null);
   const [migrateNotice, setMigrateNotice] = useState<{ text: string; tone: "info" | "warn" } | null>(null);
   useEffect(() => { setEnvMenuOpen(false); setClonePrompt(null); setBranchPrompt(null); }, [t.id, shown]);
   useEffect(() => { setMigrateNotice(null); }, [t.id]);
@@ -157,6 +157,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
           branch: String(err.params.branch ?? t.branch ?? ""),
           existingPath: String(err.params.existing_path ?? ""),
           canRemoveWorktree: Boolean(err.params.can_remove_worktree),
+          mainDirty: Boolean(err.params.main_dirty),
         });
       }
     },
@@ -218,7 +219,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                   <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                     <p><strong>{clonePrompt.nodeName}</strong> no tiene este repositorio clonado. ¿Quieres clonarlo ahora y migrar el hilo?</p>
                     <div className="mt-2 flex items-center gap-1.5">
-                      <button type="button" onClick={() => migrate.mutate({ target_node_id: clonePrompt.nodeId, clone_if_missing: true })}
+                      <button type="button" onClick={() => { const id = clonePrompt.nodeId; setClonePrompt(null); migrate.mutate({ target_node_id: id, clone_if_missing: true }); }}
                         className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
                         Clonar y migrar
                       </button>
@@ -231,14 +232,22 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                 )}
                 {branchPrompt && !migrate.isPending && (
                   <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                    <p>La rama <strong>{branchPrompt.branch}</strong> ya está abierta en <strong>{branchPrompt.nodeName}</strong>{branchPrompt.existingPath ? ` (${branchPrompt.existingPath})` : ""}.</p>
+                    <p>
+                      La rama <strong>{branchPrompt.branch}</strong> ya está abierta en <strong>{branchPrompt.nodeName}</strong>
+                      {branchPrompt.existingPath ? ` (${branchPrompt.existingPath})` : ""}
+                      {branchPrompt.mainDirty ? " con cambios sin commitear" : ""}.
+                    </p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <button type="button" onClick={() => migrate.mutate({ target_node_id: branchPrompt.nodeId, branch_conflict: "remove_worktree" })}
-                        className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
-                        {branchPrompt.canRemoveWorktree ? "Eliminar worktree y migrar" : "Liberar rama y migrar"}
-                      </button>
-                      <button type="button" onClick={() => migrate.mutate({ target_node_id: branchPrompt.nodeId, branch_conflict: "new_branch" })}
-                        className="rounded-md border border-slate-300 px-2 py-1 font-medium hover:bg-slate-200/60 dark:border-border dark:hover:bg-raised">
+                      {!branchPrompt.mainDirty && (
+                        <button type="button" onClick={() => { const id = branchPrompt.nodeId; setBranchPrompt(null); migrate.mutate({ target_node_id: id, branch_conflict: "remove_worktree" }); }}
+                          className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
+                          {branchPrompt.canRemoveWorktree ? "Eliminar worktree y migrar" : "Liberar rama y migrar"}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => { const id = branchPrompt.nodeId; setBranchPrompt(null); migrate.mutate({ target_node_id: id, branch_conflict: "new_branch" }); }}
+                        className={branchPrompt.mainDirty
+                          ? "rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+                          : "rounded-md border border-slate-300 px-2 py-1 font-medium hover:bg-slate-200/60 dark:border-border dark:hover:bg-raised"}>
                         Crear rama derivada
                       </button>
                       <button type="button" onClick={() => { setBranchPrompt(null); migrate.reset(); }}

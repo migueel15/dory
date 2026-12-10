@@ -316,11 +316,16 @@ func ImportGitState(ctx context.Context, repoDir, worktreeDir string, state *Git
 					targetBranch = nextDerivedBranch(ctx, repoDir, targetBranch)
 					derivedBranch = true
 				default:
+					mainDirty := false
+					if !canRemove {
+						mainDirty, _ = Dirty(ctx, repoDir)
+					}
 					return nil, apperr.Newf(apperr.Conflict, "la rama %q ya está abierta en otro worktree en el nodo destino", targetBranch).
 						With("reason", "branch_in_use").
 						With("branch", targetBranch).
 						With("existing_path", existing).
-						With("can_remove_worktree", canRemove)
+						With("can_remove_worktree", canRemove).
+						With("main_dirty", mainDirty)
 				}
 			}
 		}
