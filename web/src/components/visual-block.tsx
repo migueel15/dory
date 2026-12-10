@@ -362,7 +362,7 @@ export function MermaidBlock({
               setExpanded(true);
             }
           }}
-          className="max-w-full cursor-zoom-in overflow-x-auto [&_svg]:mx-auto [&_svg]:max-w-full"
+          className="max-w-full cursor-zoom-in overflow-x-auto outline-none focus:outline-none [&_svg]:mx-auto [&_svg]:max-w-full"
           dangerouslySetInnerHTML={{ __html: svg }}
         />
       </VisualFrame>
