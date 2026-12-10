@@ -301,7 +301,7 @@ function ThreadConversation({ threadId }: { threadId: string }) {
     quoteCount.current = quotes.length;
   }, [quotes.length]);
   const quote = (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef) => addDraftQuote(threadId, { id: uuid(), text, reply, code, artifact });
-  const removeQuotes = (ids: string[]) => removeDraftQuotes(threadId, ids);
+  const removeQuotes = useCallback((ids: string[]) => removeDraftQuotes(threadId, ids), [threadId]);
   // Entering the chat with the pointer takes the keyboard to its box, so
   // dictation and Enter work without a click after the side panels.
   const takeFocus = (e: ReactMouseEvent<HTMLElement>) => {

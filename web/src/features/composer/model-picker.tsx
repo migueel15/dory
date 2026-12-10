@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, CaretDown, Check, MagnifyingGlass } from "@phosphor-icons/react";
 import { claudeModelName } from "../../components/model-label";
 import { ProviderIcon } from "./launch-picker";
@@ -122,7 +122,7 @@ export type ModelOption = MenuOption & { provider: string };
 export type ModelProvider = { id: string; name: string; disabled?: boolean };
 
 // ModelPicker filters the active provider's catalog and shows the selected model's reasoning levels.
-export function ModelPicker({ models, providers, selected, effort, effortsOf, onChange, modelId = selected, reportedEffort, onSelectClose, compact = false, iconOnly = false, align = "left" }: { models: ModelOption[]; providers: ModelProvider[]; selected: string; effort: string; effortsOf: (value: string) => { values: string[]; initial: string } | undefined; onChange: (value: string, effort: string) => void; modelId?: string; reportedEffort?: string; onSelectClose?: () => void; compact?: boolean; iconOnly?: boolean; align?: "left" | "right" }) {
+export const ModelPicker = memo(function ModelPicker({ models, providers, selected, effort, effortsOf, onChange, modelId = selected, reportedEffort, onSelectClose, compact = false, iconOnly = false, align = "left" }: { models: ModelOption[]; providers: ModelProvider[]; selected: string; effort: string; effortsOf: (value: string) => { values: string[]; initial: string } | undefined; onChange: (value: string, effort: string) => void; modelId?: string; reportedEffort?: string; onSelectClose?: () => void; compact?: boolean; iconOnly?: boolean; align?: "left" | "right" }) {
   const [open, setOpen] = useState(false);
   const getShortcut = useShortcuts();
   const [focus, setFocus] = useState(selected);
@@ -426,5 +426,5 @@ export function ModelPicker({ models, providers, selected, effort, effortsOf, on
       ))}
     </div>
   );
-}
+});
 
