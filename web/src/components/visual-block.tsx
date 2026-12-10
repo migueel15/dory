@@ -369,7 +369,6 @@ export function MermaidBlock({
       <VisualLightbox
         open={expanded}
         onClose={() => setExpanded(false)}
-        title="Diagrama"
         actions={<CopySourceButton code={code} />}
       >
         <div
@@ -659,7 +658,6 @@ export function VegaBlock({
       <VisualLightbox
         open={lightboxSvg !== null}
         onClose={() => setLightboxSvg(null)}
-        title="Gráfico"
         actions={<CopySourceButton code={code} />}
       >
         {lightboxSvg && (

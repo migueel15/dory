@@ -153,7 +153,7 @@ export function SentFiles({ threadId, detail, text }: { threadId: string; detail
       <VisualLightbox
         open={Boolean(image)}
         onClose={() => setImage(undefined)}
-        title={image?.name || "Imagen"}
+        title={image?.name}
       >
         {image && (
           <img

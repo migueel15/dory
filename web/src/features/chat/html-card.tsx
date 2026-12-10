@@ -88,7 +88,7 @@ export function HtmlCard({ m, threadId }: { m: Message; threadId: string }) {
       <VisualLightbox
         open={expanded}
         onClose={() => setExpanded(false)}
-        title={ref.title || "Vista HTML"}
+        title={ref.title || undefined}
         zoomable={false}
       >
         <iframe

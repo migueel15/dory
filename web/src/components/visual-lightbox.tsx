@@ -32,7 +32,7 @@ export function VisualLightbox({
 }: {
   open: boolean;
   onClose: () => void;
-  title: string;
+  title?: string;
   actions?: ReactNode;
   zoomable?: boolean;
   children: ReactNode;
@@ -128,7 +128,7 @@ export function VisualLightbox({
   return (
     <dialog
       ref={dialogRef}
-      aria-label={title}
+      aria-label={title || "Vista ampliada"}
       onClose={onClose}
       onClick={(e) => {
         if (e.target === e.currentTarget) e.currentTarget.close();
@@ -136,7 +136,7 @@ export function VisualLightbox({
       className="m-auto flex h-[90dvh] w-[92vw] max-w-[1440px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl backdrop:bg-black/75 backdrop:backdrop-blur-[2px] dark:border-border dark:bg-surface dark:text-text"
     >
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-3.5 py-2 dark:border-border">
-        <span className="min-w-0 truncate text-sm font-medium">{title}</span>
+        <span className="min-w-0 truncate text-sm font-medium">{title || ""}</span>
         <div className="flex shrink-0 items-center gap-1">
           {zoomable && (
             <>
@@ -214,9 +214,6 @@ export function VisualLightbox({
             className="flex max-h-full max-w-full items-center justify-center transition-transform duration-75 ease-out will-change-transform"
           >
             {children}
-          </div>
-          <div className="pointer-events-none absolute bottom-3 left-1/2 hidden -translate-x-1/2 rounded-full border border-slate-200/80 bg-white/85 px-3 py-1 text-[11px] text-slate-500 shadow-xs backdrop-blur-xs sm:block dark:border-border/80 dark:bg-surface/85 dark:text-muted">
-            Rueda para zoom · Arrastra para mover · Doble clic para ajustar
           </div>
         </div>
       ) : (

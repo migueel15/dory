@@ -109,7 +109,7 @@ export function RefImg({ src, alt, node: _n, ...rest }: ImgHTMLAttributes<HTMLIm
       <VisualLightbox
         open={open}
         onClose={() => setOpen(false)}
-        title={label}
+        title={alt || undefined}
         actions={
           url ? (
             <a

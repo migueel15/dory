@@ -112,7 +112,7 @@ export function ImageCard({ m, threadId }: { m: Message; threadId: string }) {
       <VisualLightbox
         open={open}
         onClose={() => setOpen(false)}
-        title={label}
+        title={ref.title || ref.name}
         actions={
           <>
             <a
