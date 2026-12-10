@@ -102,8 +102,9 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const where = env?.name ?? mesh.data?.peers.find((p) => p.id === t.node_id)?.name ?? `entorno ${t.node_id.slice(0, 8)}`;
   const [envMenuOpen, setEnvMenuOpen] = useState(false);
   const [clonePrompt, setClonePrompt] = useState<{ nodeId: string; nodeName: string } | null>(null);
+  const [branchPrompt, setBranchPrompt] = useState<{ nodeId: string; nodeName: string; branch: string; existingPath: string; canRemoveWorktree: boolean } | null>(null);
   const [migrateNotice, setMigrateNotice] = useState<{ text: string; tone: "info" | "warn" } | null>(null);
-  useEffect(() => { setEnvMenuOpen(false); setClonePrompt(null); }, [t.id, shown]);
+  useEffect(() => { setEnvMenuOpen(false); setClonePrompt(null); setBranchPrompt(null); }, [t.id, shown]);
   useEffect(() => { setMigrateNotice(null); }, [t.id]);
   const allNodes = [
     ...(self ? [{ id: self.id, name: self.name, icon: self.icon, os: self.os, online: true }] : []),
@@ -120,7 +121,13 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
     onSuccess: (res) => {
       setEnvMenuOpen(false);
       setClonePrompt(null);
-      if (res.isolated_due_to_dirty) {
+      setBranchPrompt(null);
+      if (res.derived_branch) {
+        setMigrateNotice({
+          text: `Migrado en la rama derivada "${res.thread.branch}" porque la rama original ya estaba abierta en destino.`,
+          tone: "warn",
+        });
+      } else if (res.isolated_due_to_dirty) {
         setMigrateNotice({
           text: "Migrado en un worktree aislado porque el repositorio en destino tenía cambios sin commitear.",
           tone: "warn",
@@ -140,6 +147,17 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
       if (err instanceof ApiError && err.code === "repository_not_cloned" && !vars.clone_if_missing) {
         const target = allNodes.find((n) => n.id === vars.target_node_id);
         setClonePrompt({ nodeId: vars.target_node_id, nodeName: target?.name ?? vars.target_node_id.slice(0, 8) });
+        return;
+      }
+      if (err instanceof ApiError && err.code === "conflict" && err.params?.reason === "branch_in_use" && !vars.branch_conflict) {
+        const target = allNodes.find((n) => n.id === vars.target_node_id);
+        setBranchPrompt({
+          nodeId: vars.target_node_id,
+          nodeName: target?.name ?? vars.target_node_id.slice(0, 8),
+          branch: String(err.params.branch ?? t.branch ?? ""),
+          existingPath: String(err.params.existing_path ?? ""),
+          canRemoveWorktree: Boolean(err.params.can_remove_worktree),
+        });
       }
     },
   });
@@ -157,7 +175,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
           <div>
             <div className="flex items-center">
               {canSwitchEnv ? (
-                <button type="button" onClick={() => { setEnvMenuOpen((v) => !v); setClonePrompt(null); setMigrateNotice(null); migrate.reset(); }}
+                <button type="button" onClick={() => { setEnvMenuOpen((v) => !v); setClonePrompt(null); setBranchPrompt(null); setMigrateNotice(null); migrate.reset(); }}
                   aria-expanded={envMenuOpen} title="Cambiar entorno del hilo"
                   className={`${row} min-w-0 flex-1 text-left hover:bg-slate-50 dark:hover:bg-raised`}>
                   <span className="shrink-0 text-slate-500"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
@@ -182,7 +200,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                   const disabled = current || !n.online || t.running || migrate.isPending;
                   return (
                     <button key={n.id} type="button" disabled={disabled}
-                      onClick={() => { setClonePrompt(null); migrate.mutate({ target_node_id: n.id }); }}
+                      onClick={() => { setClonePrompt(null); setBranchPrompt(null); migrate.mutate({ target_node_id: n.id }); }}
                       className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs ${disabled ? "opacity-60" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
                       <EnvIcon icon={n.icon} os={n.os} name={n.name} className="size-3.5 shrink-0 text-slate-500" />
                       <span className="min-w-0 flex-1 truncate">{n.name}</span>
@@ -211,7 +229,26 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                     </div>
                   </div>
                 )}
-                {migrate.error && !clonePrompt && (
+                {branchPrompt && !migrate.isPending && (
+                  <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                    <p>La rama <strong>{branchPrompt.branch}</strong> ya está abierta en <strong>{branchPrompt.nodeName}</strong>{branchPrompt.existingPath ? ` (${branchPrompt.existingPath})` : ""}.</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <button type="button" onClick={() => migrate.mutate({ target_node_id: branchPrompt.nodeId, branch_conflict: "remove_worktree" })}
+                        className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
+                        {branchPrompt.canRemoveWorktree ? "Eliminar worktree y migrar" : "Liberar rama y migrar"}
+                      </button>
+                      <button type="button" onClick={() => migrate.mutate({ target_node_id: branchPrompt.nodeId, branch_conflict: "new_branch" })}
+                        className="rounded-md border border-slate-300 px-2 py-1 font-medium hover:bg-slate-200/60 dark:border-border dark:hover:bg-raised">
+                        Crear rama derivada
+                      </button>
+                      <button type="button" onClick={() => { setBranchPrompt(null); migrate.reset(); }}
+                        className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-raised">
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {migrate.error && !clonePrompt && !branchPrompt && (
                   <p className="px-2 pt-1.5 text-xs text-red-600 dark:text-red-400">{migrate.error.message}</p>
                 )}
               </div>

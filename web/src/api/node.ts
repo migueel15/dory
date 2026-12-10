@@ -8,6 +8,7 @@ export type MigrateThreadResult = {
   thread: { id: string; node_id: string; branch: string };
   worktree_path?: string;
   isolated_due_to_dirty: boolean;
+  derived_branch: boolean;
   native_session: boolean;
   cloned_repo: boolean;
 };
@@ -27,6 +28,6 @@ export const nodeApi = {
   titleModel: () => get<TitleModel>("/title-model"),
   setTitleModel: (body: TitleModel) => put<TitleModel>("/title-model", body),
   removeThreadWorktree: (id: string) => del(`/threads/${id}/worktree`),
-  migrateThread: (id: string, body: { target_node_id: string; clone_if_missing?: boolean }) =>
+  migrateThread: (id: string, body: { target_node_id: string; clone_if_missing?: boolean; branch_conflict?: "remove_worktree" | "new_branch" }) =>
     post<MigrateThreadResult>(`/threads/${id}/migrate`, body),
 };

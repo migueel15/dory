@@ -33,6 +33,13 @@ type ImportGitResult struct {
 	Branch             string
 	CreatedWorktree    bool
 	IsolatedDueToDirty bool
+	DerivedBranch      bool
+}
+
+// ImportGitOptions controls conflict resolution when importing git state.
+type ImportGitOptions struct {
+	// BranchConflict is "", "remove_worktree", or "new_branch".
+	BranchConflict string
 }
 
 func isWorktreeDir(ctx context.Context, dir string) bool {
@@ -210,13 +217,31 @@ func branchCheckedOutIn(ctx context.Context, repo, branch string) string {
 	return ""
 }
 
+func nextDerivedBranch(ctx context.Context, repo, base string) string {
+	candidate := base + "-migrated"
+	if !BranchExists(ctx, repo, candidate) && branchCheckedOutIn(ctx, repo, candidate) == "" {
+		return candidate
+	}
+	for i := 2; i < 100; i++ {
+		c := fmt.Sprintf("%s-migrated-%d", base, i)
+		if !BranchExists(ctx, repo, c) && branchCheckedOutIn(ctx, repo, c) == "" {
+			return c
+		}
+	}
+	return candidate
+}
+
 // ImportGitState restores a GitTransfer into repoDir (or a new worktree under
 // worktreeDir). If the source was not a worktree and repoDir has uncommitted
 // changes, it automatically creates an isolated worktree and sets
 // IsolatedDueToDirty = true.
-func ImportGitState(ctx context.Context, repoDir, worktreeDir string, state *GitTransfer) (*ImportGitResult, error) {
+func ImportGitState(ctx context.Context, repoDir, worktreeDir string, state *GitTransfer, opts ...ImportGitOptions) (*ImportGitResult, error) {
 	if state == nil || state.Head == "" {
 		return nil, apperr.New(apperr.Invalid, "missing git state")
+	}
+	var branchConflict string
+	if len(opts) > 0 {
+		branchConflict = opts[0].BranchConflict
 	}
 
 	// 1. Ensure commit objects are present in repoDir.
@@ -260,27 +285,57 @@ func ImportGitState(ctx context.Context, repoDir, worktreeDir string, state *Git
 	}
 
 	targetDir := repoDir
+	targetBranch := state.Branch
+	derivedBranch := false
 	if createWT {
 		if worktreeDir == "" {
 			return nil, apperr.New(apperr.Invalid, "worktree directory is required")
 		}
-		if state.Branch != "" {
-			if existing := branchCheckedOutIn(ctx, repoDir, state.Branch); existing != "" {
-				return nil, apperr.Newf(apperr.Conflict, "la rama %q ya está abierta en otro worktree en el nodo destino", state.Branch)
+		if targetBranch != "" {
+			if existing := branchCheckedOutIn(ctx, repoDir, targetBranch); existing != "" {
+				canRemove := filepath.Clean(existing) != filepath.Clean(repoDir)
+				switch branchConflict {
+				case "remove_worktree":
+					if canRemove {
+						if err := RemoveWorktree(ctx, existing, true); err != nil {
+							return nil, apperr.Wrap(apperr.Invalid, err, "no se pudo eliminar el worktree existente en destino")
+						}
+					} else {
+						dirty, err := Dirty(ctx, repoDir)
+						if err != nil {
+							return nil, err
+						}
+						if dirty {
+							return nil, apperr.Newf(apperr.DirtyWorktree, "el repositorio principal en destino tiene cambios sin commitear en %q; usa una rama derivada", targetBranch)
+						}
+						if out, err := Run(ctx, repoDir, "checkout", "--detach"); err != nil {
+							return nil, apperr.Wrap(apperr.Invalid, err, "no se pudo liberar la rama en el repositorio principal").With("detail", strings.TrimSpace(string(out)))
+						}
+					}
+				case "new_branch":
+					targetBranch = nextDerivedBranch(ctx, repoDir, targetBranch)
+					derivedBranch = true
+				default:
+					return nil, apperr.Newf(apperr.Conflict, "la rama %q ya está abierta en otro worktree en el nodo destino", targetBranch).
+						With("reason", "branch_in_use").
+						With("branch", targetBranch).
+						With("existing_path", existing).
+						With("can_remove_worktree", canRemove)
+				}
 			}
 		}
 		if err := os.MkdirAll(filepath.Dir(worktreeDir), 0o755); err != nil {
 			return nil, err
 		}
 		var args []string
-		if state.Branch != "" {
-			if BranchExists(ctx, repoDir, state.Branch) {
-				if out, err := Run(ctx, repoDir, "branch", "-f", state.Branch, state.Head); err != nil {
+		if targetBranch != "" {
+			if BranchExists(ctx, repoDir, targetBranch) {
+				if out, err := Run(ctx, repoDir, "branch", "-f", targetBranch, state.Head); err != nil {
 					return nil, apperr.Wrap(apperr.Invalid, err, "cannot update branch").With("detail", strings.TrimSpace(string(out)))
 				}
-				args = []string{"worktree", "add", worktreeDir, state.Branch}
+				args = []string{"worktree", "add", worktreeDir, targetBranch}
 			} else {
-				args = []string{"worktree", "add", "-b", state.Branch, worktreeDir, state.Head}
+				args = []string{"worktree", "add", "-b", targetBranch, worktreeDir, state.Head}
 			}
 		} else {
 			args = []string{"worktree", "add", "--detach", worktreeDir, state.Head}
@@ -291,8 +346,8 @@ func ImportGitState(ctx context.Context, repoDir, worktreeDir string, state *Git
 		targetDir = worktreeDir
 	} else {
 		var args []string
-		if state.Branch != "" {
-			args = []string{"checkout", "-B", state.Branch, state.Head}
+		if targetBranch != "" {
+			args = []string{"checkout", "-B", targetBranch, state.Head}
 		} else {
 			args = []string{"checkout", "--detach", state.Head}
 		}
@@ -333,9 +388,10 @@ func ImportGitState(ctx context.Context, repoDir, worktreeDir string, state *Git
 
 	return &ImportGitResult{
 		WorktreePath:       targetDir,
-		Branch:             state.Branch,
+		Branch:             targetBranch,
 		CreatedWorktree:    createWT,
 		IsolatedDueToDirty: isolatedDirty,
+		DerivedBranch:      derivedBranch,
 	}, nil
 }
 
