@@ -19,12 +19,14 @@ const maxMigrateBody = 64 << 20 // 64 MiB
 type migrateThreadRequest struct {
 	TargetNodeID   string `json:"target_node_id"`
 	CloneIfMissing bool   `json:"clone_if_missing"`
+	BranchConflict string `json:"branch_conflict"`
 }
 
 type migrateThreadResponse struct {
 	Thread             data.Thread `json:"thread"`
 	WorktreePath       string      `json:"worktree_path,omitempty"`
 	IsolatedDueToDirty bool        `json:"isolated_due_to_dirty"`
+	DerivedBranch      bool        `json:"derived_branch"`
 	NativeSession      bool        `json:"native_session"`
 	ClonedRepo         bool        `json:"cloned_repo"`
 }
@@ -53,6 +55,7 @@ func (s *Server) postMigrateThread(w http.ResponseWriter, r *http.Request, t dat
 		return
 	}
 	pkg.CloneIfMissing = body.CloneIfMissing
+	pkg.BranchConflict = body.BranchConflict
 
 	if t.ProjectID != nil && *t.ProjectID != "" {
 		repos, err := s.Store.Repositories().List(r.Context(), data.Filter{
@@ -90,6 +93,7 @@ func (s *Server) postMigrateThread(w http.ResponseWriter, r *http.Request, t dat
 		Thread:             updated,
 		WorktreePath:       res.WorktreePath,
 		IsolatedDueToDirty: res.IsolatedDueToDirty,
+		DerivedBranch:      res.DerivedBranch,
 		NativeSession:      res.NativeSession,
 		ClonedRepo:         res.ClonedRepo,
 	})

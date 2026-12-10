@@ -62,6 +62,7 @@ type ThreadMigrationPackage struct {
 	RepositoryID   string                  `json:"repository_id,omitempty"`
 	RemoteURL      string                  `json:"remote_url,omitempty"`
 	CloneIfMissing bool                    `json:"clone_if_missing,omitempty"`
+	BranchConflict string                  `json:"branch_conflict,omitempty"`
 	Messages       []MigratedMessage       `json:"messages"`
 	Events         []MigratedEvent         `json:"events"`
 	Queue          []MigratedQueueItem     `json:"queue"`
@@ -74,6 +75,7 @@ type ImportThreadResult struct {
 	WorktreePath       string `json:"worktree_path"`
 	Branch             string `json:"branch"`
 	IsolatedDueToDirty bool   `json:"isolated_due_to_dirty"`
+	DerivedBranch      bool   `json:"derived_branch"`
 	NativeSession      bool   `json:"native_session"`
 	ClonedRepo         bool   `json:"cloned_repo"`
 }
@@ -203,7 +205,9 @@ func (m *Manager) ImportThread(ctx context.Context, pkg *ThreadMigrationPackage,
 			return nil, apperr.New(apperr.RepositoryNotClone, "el repositorio no está clonado en el nodo destino")
 		}
 		wtDir := filepath.Join(m.dataDir, "worktrees", pkg.Thread.ID)
-		gitRes, err := workspace.ImportGitState(ctx, repoDir, wtDir, pkg.Git)
+		gitRes, err := workspace.ImportGitState(ctx, repoDir, wtDir, pkg.Git, workspace.ImportGitOptions{
+			BranchConflict: pkg.BranchConflict,
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -212,6 +216,7 @@ func (m *Manager) ImportThread(ctx context.Context, pkg *ThreadMigrationPackage,
 		res.WorktreePath = gitRes.WorktreePath
 		res.Branch = gitRes.Branch
 		res.IsolatedDueToDirty = gitRes.IsolatedDueToDirty
+		res.DerivedBranch = gitRes.DerivedBranch
 	}
 
 	rollbackGit := func() {
