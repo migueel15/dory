@@ -304,6 +304,25 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
   }, [modelOptions]);
   const focusArea = useCallback(() => { area.current?.focus(); }, [area]);
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      if (e.key.length !== 1) return;
+      const el = area.current;
+      if (!el || el.disabled || document.activeElement === el) return;
+      if (document.querySelector("dialog[open]")) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active) {
+        const tag = active.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active.isContentEditable) return;
+        if (e.key === " " && (tag === "BUTTON" || tag === "A" || tag === "SUMMARY")) return;
+        if (active.closest('[role="dialog"], [role="menu"], [role="listbox"], .xterm, .excalidraw, .cm-editor')) return;
+      }
+      el.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [area]);
   const settingsRef = useRef({ settings, provider: t.provider, model: t.model, effort: t.effort });
   settingsRef.current = { settings, provider: t.provider, model: t.model, effort: t.effort };
   const handleModelChange = useCallback((value: string, effort: string) => {
