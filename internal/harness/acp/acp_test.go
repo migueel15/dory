@@ -467,6 +467,36 @@ func TestElicitFreeFormPrefix(t *testing.T) {
 		}
 	})
 
+	t.Run("folds companion free-form field of a question without options", func(t *testing.T) {
+		// Antigravity sends a free question as a main field and an "Other" companion.
+		free := `{
+			"sessionId": "ses-1",
+			"mode": "form",
+			"message": "The agent has a question.",
+			"requestedSchema": {
+				"properties": {
+					"q1": {
+						"type": "string",
+						"title": "¿Qué modelo tenías seleccionado?",
+						"description": "¿Qué modelo tenías seleccionado?"
+					},
+					"q1_other": {
+						"type": "string",
+						"title": "Other",
+						"description": "Optional free-form answer to: ¿Qué modelo tenías seleccionado?"
+					}
+				}
+			}
+		}`
+		qs, content := runElicit(t, free, [][]string{{"Whisper"}})
+		if len(qs) != 1 || qs[0].ID != "q1" || qs[0].Header != "" || qs[0].Question != "¿Qué modelo tenías seleccionado?" {
+			t.Fatalf("unexpected questions: %+v", qs)
+		}
+		if content["q1"] != "Whisper" || content["q1_other"] != nil {
+			t.Fatalf("unexpected content: %+v", content)
+		}
+	})
+
 	t.Run("strips prefix from standalone free-form field", func(t *testing.T) {
 		standalone := `{
 			"sessionId": "ses-1",

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +26,16 @@ import (
 type askInput struct {
 	Question  string             `json:"question,omitempty" jsonschema:"A single free question; prefer questions"`
 	Questions []runtime.Question `json:"questions,omitempty" jsonschema:"One or more questions, each with a short header and 2-4 options; the user may also answer freely"`
+}
+
+// questions joins question and questions; a lone question repeated in
+// questions keeps only the richer entry, so the user is not asked twice.
+func (in askInput) questions() []runtime.Question {
+	q := strings.TrimSpace(in.Question)
+	if q == "" || slices.ContainsFunc(in.Questions, func(x runtime.Question) bool { return strings.TrimSpace(x.Question) == q }) {
+		return in.Questions
+	}
+	return append([]runtime.Question{{Question: in.Question}}, in.Questions...)
 }
 
 type secretInput struct {
@@ -88,10 +99,7 @@ func addUITools(ts *toolset, s *Deps) {
 		if id == "" {
 			return nil, apperr.New(apperr.Invalid, "ask_user only works inside a Dory thread")
 		}
-		qs := in.Questions
-		if in.Question != "" {
-			qs = append([]runtime.Question{{Question: in.Question}}, qs...)
-		}
+		qs := in.questions()
 		if len(qs) == 0 {
 			return nil, apperr.New(apperr.Invalid, "ask_user needs a question")
 		}
