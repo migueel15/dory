@@ -202,7 +202,7 @@ export function VisualLightbox({
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onDoubleClick={onDoubleClick}
-          className={`relative flex min-h-0 flex-1 select-none items-center justify-center overflow-hidden bg-slate-50/60 p-6 dark:bg-bg/70 ${
+          className={`relative flex min-h-0 flex-1 select-none items-center justify-center overflow-hidden bg-slate-50/60 p-6 dark:bg-canvas ${
             dragging ? "cursor-grabbing" : "cursor-grab"
           }`}
         >
@@ -220,7 +220,7 @@ export function VisualLightbox({
           </div>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-slate-50/40 dark:bg-bg/50">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-slate-50/40 dark:bg-canvas">
           {children}
         </div>
       )}
