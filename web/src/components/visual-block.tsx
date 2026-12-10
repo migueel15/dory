@@ -127,21 +127,19 @@ function VisualError({ message, fallback }: { message: string; fallback: ReactNo
 }
 
 function prepareLightboxSvg(rawSvg: string): string {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(rawSvg, "image/svg+xml");
-  const svg = doc.querySelector("svg");
+  const container = document.createElement("div");
+  container.innerHTML = rawSvg;
+  const svg = container.querySelector("svg");
   if (!svg) return rawSvg;
 
   // Avoid duplicate IDs between the inline diagram and the lightbox copy.
   const id = svg.getAttribute("id");
-  let html = rawSvg;
   if (id) {
-    html = rawSvg.split(id).join(`${id}-lightbox`);
+    container.innerHTML = rawSvg.split(id).join(`${id}-lightbox`);
   }
 
-  const doc2 = parser.parseFromString(html, "image/svg+xml");
-  const svg2 = doc2.querySelector("svg");
-  if (!svg2) return html;
+  const svg2 = container.querySelector("svg");
+  if (!svg2) return container.innerHTML;
 
   const vb = svg2.getAttribute("viewBox")?.trim().split(/[\s,]+/).map(Number);
   if (vb && vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
@@ -156,7 +154,7 @@ function prepareLightboxSvg(rawSvg: string): string {
     svg2.style.display = "block";
   }
 
-  return new XMLSerializer().serializeToString(svg2);
+  return container.innerHTML;
 }
 
 let mermaidSeq = 0;
