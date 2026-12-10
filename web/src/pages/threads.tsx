@@ -139,11 +139,13 @@ export function Threads() {
   const hasAnyActive = showNewThreadDraft || sections.draftRows.length > 0 || hasTopSections || sections.regular.length > 0;
   const mobileTranslate = swipeProgress !== null ? `${(swipeProgress - 1) * 100}%` : mobileOpen ? "0%" : "-100%";
   return (
-    <div {...swipe}
+    // The open drawer and side panel are marked on this container (not read
+    // with :has(), which re-styles the whole view on every keystroke).
+    <div {...swipe} data-drawer-open={mobileOpen || swipeProgress !== null ? "" : undefined}
       className="group/threads keyboard-follow relative flex h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 overflow-hidden sm:h-[calc(100dvh-3rem-2px)] sm:overflow-visible"
       style={{ "--list-w": `${listWidth}px`, "--mobile-x": mobileTranslate } as CSSProperties}>
       {/* An open drawer shows only its own button: the side panel hides this one. */}
-      <div className="absolute left-0 top-0 z-40 bg-slate-50 pr-1 dark:bg-canvas sm:-left-4 sm:-top-2 sm:z-30 sm:pl-2 max-lg:group-has-[[data-side-panel-open]]/threads:hidden">
+      <div className="absolute left-0 top-0 z-40 bg-slate-50 pr-1 dark:bg-canvas sm:-left-4 sm:-top-2 sm:z-30 sm:pl-2 max-lg:group-data-[side-panel-open]/threads:hidden">
         <button type="button" onClick={() => { if (window.innerWidth < 640) setMobileOpen((v) => !v); else foldList(!folded); }}
           aria-label={folded ? "Mostrar lista de hilos" : "Ocultar lista de hilos"} title={folded ? "Mostrar lista de hilos" : "Ocultar lista de hilos"}
           className="grid size-8 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised">

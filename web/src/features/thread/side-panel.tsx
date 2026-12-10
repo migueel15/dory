@@ -100,6 +100,14 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
   const [opened, setOpened] = useState(panel.open);
   useEffect(() => { if (panel.open || progress !== null) setOpened(true); }, [panel.open, progress]);
   const shown = panel.open || progress !== null;
+  // The threads view hides its list toggle under an open panel by reading this
+  // mark on its container instead of a :has() selector.
+  useEffect(() => {
+    const group = aside.current?.closest(".group\\/threads");
+    if (!group) return;
+    group.toggleAttribute("data-side-panel-open", shown);
+    return () => group.removeAttribute("data-side-panel-open");
+  }, [shown]);
   const mobileX = progress !== null ? `${(1 - progress) * 100}%` : panel.open ? "0%" : "100%";
   const [width, setWidth] = useState(() => { try { return Number(storage.get(storageKeys.panelWidth)) || 560; } catch { return 560; } });
   // Dragging updates the width on every pixel, but the stored one waits until the
