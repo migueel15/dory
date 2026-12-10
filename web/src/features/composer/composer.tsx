@@ -316,7 +316,12 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
         if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active.isContentEditable) return;
         if (e.key === " " && (tag === "BUTTON" || tag === "A" || tag === "SUMMARY")) return;
       }
-      const modal = document.querySelector<HTMLElement>('dialog[open], [aria-modal="true"]');
+      const dialogs = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          'dialog[open], [aria-modal="true"], [role="dialog"]:not([popover]), [role="dialog"]:popover-open',
+        ),
+      );
+      const modal = dialogs.at(-1);
       if (modal) {
         const modalInput = modal.querySelector<HTMLElement>(
           'textarea:not(:disabled), input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not(:disabled), [contenteditable="true"]',
