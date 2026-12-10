@@ -310,7 +310,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
       if (e.key.length !== 1) return;
       const el = area.current;
       if (!el || el.disabled || document.activeElement === el) return;
-      if (document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')) return;
+      if (document.querySelector('dialog[open], [aria-modal="true"]')) return;
       const active = document.activeElement as HTMLElement | null;
       if (active) {
         const tag = active.tagName;
