@@ -38,10 +38,44 @@ export function VisualLightbox({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
+  const scaleRef = useRef(1);
+  scaleRef.current = scale;
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+
+  const clampOffset = useCallback((x: number, y: number, targetScale: number) => {
+    const vp = viewportRef.current;
+    const content = contentRef.current;
+    if (!vp || !content) return { x: 0, y: 0 };
+    const target = content.querySelector("svg, img") ?? content;
+    const vpRect = vp.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    const curScale = scaleRef.current || 1;
+    const baseW = targetRect.width / curScale;
+    const baseH = targetRect.height / curScale;
+    const scaledW = baseW * targetScale;
+    const scaledH = baseH * targetScale;
+    const maxX = scaledW > vpRect.width ? (scaledW - vpRect.width) / 2 + 24 : 0;
+    const maxY = scaledH > vpRect.height ? (scaledH - vpRect.height) / 2 + 24 : 0;
+    return {
+      x: Math.min(maxX, Math.max(-maxX, x)),
+      y: Math.min(maxY, Math.max(-maxY, y)),
+    };
+  }, []);
+
+  const applyScale = useCallback(
+    (updater: (prev: number) => number) => {
+      setScale((prev) => {
+        const next = clampZoom(updater(prev));
+        setOffset((o) => clampOffset(o.x, o.y, next));
+        return next;
+      });
+    },
+    [clampOffset],
+  );
 
   const reset = useCallback(() => {
     setScale(1);
@@ -49,12 +83,12 @@ export function VisualLightbox({
   }, []);
 
   const zoomIn = useCallback(() => {
-    setScale((s) => clampZoom(s + STEP_ZOOM));
-  }, []);
+    applyScale((s) => s + STEP_ZOOM);
+  }, [applyScale]);
 
   const zoomOut = useCallback(() => {
-    setScale((s) => clampZoom(s - STEP_ZOOM));
-  }, []);
+    applyScale((s) => s - STEP_ZOOM);
+  }, [applyScale]);
 
   useEffect(() => {
     if (!open) return;
@@ -92,17 +126,17 @@ export function VisualLightbox({
       e.preventDefault();
       if (e.ctrlKey || e.metaKey) {
         const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-        setScale((s) => clampZoom(s * factor));
+        applyScale((s) => s * factor);
       } else if (e.shiftKey) {
         const delta = e.deltaY || e.deltaX;
-        setOffset((o) => ({ x: o.x - delta, y: o.y }));
+        setOffset((o) => clampOffset(o.x - delta, o.y, scaleRef.current));
       } else {
-        setOffset((o) => ({ x: o.x - e.deltaX, y: o.y - e.deltaY }));
+        setOffset((o) => clampOffset(o.x - e.deltaX, o.y - e.deltaY, scaleRef.current));
       }
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [open, zoomable]);
+  }, [open, zoomable, applyScale, clampOffset]);
 
   if (!open) return null;
 
@@ -117,7 +151,7 @@ export function VisualLightbox({
     if (!dragRef.current) return;
     const dx = e.clientX - dragRef.current.x;
     const dy = e.clientY - dragRef.current.y;
-    setOffset({ x: dragRef.current.ox + dx, y: dragRef.current.oy + dy });
+    setOffset(clampOffset(dragRef.current.ox + dx, dragRef.current.oy + dy, scaleRef.current));
   };
 
   const endDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -220,6 +254,7 @@ export function VisualLightbox({
           }`}
         >
           <div
+            ref={contentRef}
             style={{
               transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
               transformOrigin: "center center",
