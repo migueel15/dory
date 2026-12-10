@@ -73,3 +73,5 @@ export const useThreadSettings = (thread: string, o?: MOpts<Of<typeof api.thread
 export const useCreateThread = <V = void>(body: (v: V) => Parameters<typeof api.createThread>[0], o?: MOpts<Of<typeof api.createThread>, V>) =>
   useCall((v: V) => api.createThread(body(v)), o);
 export const useInterruptThread = (thread: string, o?: MOpts<Of<typeof api.interrupt>, void>) => useCall(() => api.interrupt(thread), o);
+export const useMigrateThread = (thread: string, o?: MOpts<Of<typeof api.migrateThread>, Parameters<typeof api.migrateThread>[1]>) =>
+  useCall((body: Parameters<typeof api.migrateThread>[1]) => api.migrateThread(thread, body), o);

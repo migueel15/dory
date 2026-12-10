@@ -72,6 +72,21 @@ type ExternalSessions interface {
 	SessionFile(Paths, string) string
 }
 
+// SessionPackage is an exported native agent session ready to be imported on
+// another node.
+type SessionPackage struct {
+	SessionID string `json:"session_id"`
+	RelPath   string `json:"rel_path"`
+	Data      []byte `json:"data"`
+}
+
+// SessionTransfer is implemented by harnesses that can export and import their
+// native on-disk session files across nodes.
+type SessionTransfer interface {
+	ExportSession(p Paths, sessionID string) (*SessionPackage, error)
+	ImportSession(p Paths, pkg *SessionPackage, srcWorktree, dstWorktree string) (string, error)
+}
+
 type Commands interface {
 	Commands(Paths, string) (commands, skills []Entry)
 	SkillDir(Paths) SkillLocation

@@ -4,6 +4,14 @@ import type { NodeInfo, Peer } from "./mesh";
 
 export type NodeStatus = { node: NodeInfo; providers: Provider[]; usage: Record<string, UsageWindow[]>; peers?: Peer[] };
 
+export type MigrateThreadResult = {
+  thread: { id: string; node_id: string; branch: string };
+  worktree_path?: string;
+  isolated_due_to_dirty: boolean;
+  native_session: boolean;
+  cloned_repo: boolean;
+};
+
 export const nodeApi = {
   version: () => get<Version>("/version"),
   folders: (node: string, path = "", hidden = false) => get<{ path: string; parent: string; home: string; folders: { name: string; path: string; git: boolean }[] }>(`/nodes/${node}/folders?${new URLSearchParams({ path, ...(hidden && { hidden: "true" }) })}`),
@@ -19,4 +27,6 @@ export const nodeApi = {
   titleModel: () => get<TitleModel>("/title-model"),
   setTitleModel: (body: TitleModel) => put<TitleModel>("/title-model", body),
   removeThreadWorktree: (id: string) => del(`/threads/${id}/worktree`),
+  migrateThread: (id: string, body: { target_node_id: string; clone_if_missing?: boolean }) =>
+    post<MigrateThreadResult>(`/threads/${id}/migrate`, body),
 };

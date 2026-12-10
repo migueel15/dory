@@ -97,6 +97,8 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, t)
 	}))
 	mux.HandleFunc("GET /api/threads/{id}/stream", s.owned(s.streamThread))
+	mux.HandleFunc("POST /api/threads/{id}/migrate", s.owned(s.postMigrateThread))
+	mux.HandleFunc("POST /api/threads/{id}/import", s.postImportThread)
 	mux.HandleFunc("GET /api/threads/{id}", s.ownedArchived(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
 		// Read before the messages: whatever is recorded in between is replayed.
 		seq := s.Runtime.EventSeq(r.Context(), t.ID)
