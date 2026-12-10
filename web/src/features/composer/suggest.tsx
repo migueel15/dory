@@ -58,8 +58,11 @@ export function useSuggest(source: SuggestSource, text: string, area: React.RefO
     const m = /(^|\s)([/$@])([^\s/$@]*)$/.exec(before);
     const start = m ? before.length - m[3].length - 1 : -1;
     // A command only makes sense at the start of the message.
-    if (!m || (m[2] === "/" && start !== 0) || (m[2] === "@" && !source.files)) { setWord(null); return; }
-    setWord((w) => (w && w.start === start && w.q === m[3] ? w : { start, sigil: m[2] as "/" | "$" | "@", q: m[3] }));
+    // Only touch state when the word changes: a no-op setState still re-runs
+    // the whole composer, and this runs on every keystroke (effect and select).
+    if (!m || (m[2] === "/" && start !== 0) || (m[2] === "@" && !source.files)) { if (word) setWord(null); return; }
+    if (word && word.start === start && word.q === m[3]) return;
+    setWord({ start, sigil: m[2] as "/" | "$" | "@", q: m[3] });
     setIndex(0);
   };
   useEffect(track, [text]); // eslint-disable-line react-hooks/exhaustive-deps
