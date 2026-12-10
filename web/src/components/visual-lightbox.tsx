@@ -211,7 +211,7 @@ export function VisualLightbox({
               transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
               transformOrigin: "center center",
             }}
-            className="flex max-h-full max-w-full items-center justify-center transition-transform duration-75 ease-out will-change-transform"
+            className="flex h-full w-full items-center justify-center transition-transform duration-75 ease-out will-change-transform"
           >
             {children}
           </div>

@@ -148,10 +148,11 @@ function prepareLightboxSvg(rawSvg: string): string {
     const [, , w, h] = vb;
     svg2.setAttribute("width", String(w));
     svg2.setAttribute("height", String(h));
-    svg2.style.maxWidth = "84vw";
-    svg2.style.maxHeight = "75dvh";
+    svg2.setAttribute("preserveAspectRatio", "xMidYMid meet");
     svg2.style.width = `${w}px`;
-    svg2.style.height = "auto";
+    svg2.style.height = `${h}px`;
+    svg2.style.maxWidth = "100%";
+    svg2.style.maxHeight = "100%";
     svg2.style.display = "block";
   }
 
@@ -372,7 +373,7 @@ export function MermaidBlock({
         actions={<CopySourceButton code={code} />}
       >
         <div
-          className="[&_svg]:mx-auto"
+          className="flex h-full w-full items-center justify-center"
           dangerouslySetInnerHTML={{ __html: expanded ? prepareLightboxSvg(svg) : "" }}
         />
       </VisualLightbox>
@@ -662,7 +663,7 @@ export function VegaBlock({
       >
         {lightboxSvg && (
           <div
-            className="[&_svg]:mx-auto"
+            className="flex h-full w-full items-center justify-center"
             dangerouslySetInnerHTML={{ __html: lightboxSvg }}
           />
         )}
