@@ -58,8 +58,8 @@ export function VisualLightbox({
     const baseH = targetRect.height / curScale;
     const scaledW = baseW * targetScale;
     const scaledH = baseH * targetScale;
-    const maxX = scaledW > vpRect.width ? (scaledW - vpRect.width) / 2 + 24 : 0;
-    const maxY = scaledH > vpRect.height ? (scaledH - vpRect.height) / 2 + 24 : 0;
+    const maxX = Math.max(vpRect.width * 0.35, (scaledW - vpRect.width) / 2 + vpRect.width * 0.25);
+    const maxY = Math.max(vpRect.height * 0.35, (scaledH - vpRect.height) / 2 + vpRect.height * 0.25);
     return {
       x: Math.min(maxX, Math.max(-maxX, x)),
       y: Math.min(maxY, Math.max(-maxY, y)),
