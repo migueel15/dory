@@ -11,6 +11,7 @@ import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import android.util.Log
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
@@ -75,6 +76,7 @@ internal class DeviceDictation(private val context: Context, private val events:
             } catch (_: CancellationException) {
                 emit(event(next, "error").put("code", "cancelled"))
             } catch (error: Throwable) {
+                Log.e("DeviceDictation", "Dictation failed", error)
                 emit(event(next, "error").put("code", code(error)).put("message", message(error)))
             } finally {
                 synchronized(lock) { if (session === next) session = null }
@@ -272,6 +274,7 @@ internal class DeviceDictation(private val context: Context, private val events:
             try { microphone.stop() } catch (_: Exception) {}
             microphone.release()
         }
+        emit(event(session, "finishing"))
         val pcm = FloatArray(totalSamples)
         var offset = 0
         for (c in chunks) {

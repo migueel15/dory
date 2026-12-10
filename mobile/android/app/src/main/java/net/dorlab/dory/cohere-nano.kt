@@ -3,18 +3,26 @@ package net.dorlab.dory
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
+import java.security.MessageDigest
 import java.util.Locale
+import java.util.zip.GZIPInputStream
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.ln
@@ -32,15 +40,18 @@ import org.json.JSONObject
 object CohereNanoEngine {
     private const val HF_REPO = "whisperian/cohere-transcribe-2.0-nano-onnx"
     private const val HF_REV = "main"
-    private const val SAMPLE_RATE = 16000
-    private const val MAX_TOKENS = 448
+    private const val DEFAULT_BLOCK_BYTES = 1024 * 1024
 
     private val REQUIRED_FILES = listOf(
-        "manifest.json",
+        "config.json",
         "tokenizer.json",
+        "frontend.f32",
         "encoder/model.onnx",
+        "encoder/model.onnx.data",
         "cache_init/model.onnx",
+        "cache_init/model.onnx.data",
         "decoder/model.onnx",
+        "decoder/model.onnx.data",
     )
 
     fun interface Progress {
@@ -66,53 +77,168 @@ object CohereNanoEngine {
         if (!dir.exists() && !dir.mkdirs()) {
             throw IllegalStateException("No se pudo crear la carpeta del modelo.")
         }
-        val total = REQUIRED_FILES.size
-        REQUIRED_FILES.forEachIndexed { idx, rel ->
-            val dest = File(dir, rel)
-            if (dest.isFile && dest.length() > 0) {
-                progress?.onProgress(rel, idx + 1, total, dest.length(), dest.length())
+
+        val configFile = File(dir, "config.json")
+        if (!configFile.isFile || configFile.length() == 0L) {
+            downloadRaw("config.json", configFile) { done, size ->
+                progress?.onProgress("config.json", 1, REQUIRED_FILES.size, done, size)
+            }
+        }
+        val bundle = JSONObject(configFile.readText()).getJSONObject("onnx_bundle")
+        val blockBytes = bundle.optInt("storage_block_bytes", DEFAULT_BLOCK_BYTES)
+        val filesObj = bundle.getJSONObject("files")
+
+        val entries = mutableListOf<Pair<String, JSONObject>>()
+        val keys = filesObj.keys()
+        while (keys.hasNext()) {
+            val name = keys.next()
+            entries.add(name to filesObj.getJSONObject(name))
+        }
+        val total = entries.size + 1
+        progress?.onProgress("config.json", 1, total, configFile.length(), configFile.length())
+
+        entries.forEachIndexed { idx, (name, entry) ->
+            val step = idx + 2
+            val expectedBytes = entry.getLong("bytes")
+            val expectedSha = entry.optString("sha256", "")
+            val asset = entry.getString("asset")
+            val encoding = entry.optString("encoding", "raw")
+            val dest = File(dir, name)
+            if (dest.isFile && dest.length() == expectedBytes) {
+                progress?.onProgress(name, step, total, expectedBytes, expectedBytes)
                 return@forEachIndexed
             }
             dest.parentFile?.mkdirs()
-            val part = File(dest.parentFile, "${dest.name}.part")
-            val url = URL("https://huggingface.co/$HF_REPO/resolve/$HF_REV/$rel")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20_000
-                readTimeout = 60_000
-                instanceFollowRedirects = true
-            }
-            try {
-                if (conn.responseCode != HttpURLConnection.HTTP_OK) {
-                    throw IllegalStateException("Hugging Face respondió HTTP ${conn.responseCode} para $rel")
+            if (encoding == "raw") {
+                downloadRaw(asset, dest) { done, size ->
+                    progress?.onProgress(name, step, total, done, size)
                 }
-                val size = conn.contentLengthLong
-                var done = 0L
-                conn.inputStream.use { input ->
-                    FileOutputStream(part).use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                            done += n
-                            progress?.onProgress(rel, idx + 1, total, done, size)
-                        }
+                if (dest.length() != expectedBytes) {
+                    dest.delete()
+                    throw IllegalStateException("Tamaño incorrecto para $name")
+                }
+            } else if (encoding == "byte-shuffle-gzip-v1") {
+                val packed = File(dest.parentFile, "${dest.name}.bsgz.part")
+                val unpacked = File(dest.parentFile, "${dest.name}.unpack")
+                try {
+                    downloadRaw(asset, packed) { done, size ->
+                        progress?.onProgress(name, step, total, done, size)
                     }
+                    unpackByteShuffleGzip(packed, unpacked, expectedBytes, blockBytes, expectedSha)
+                    if (dest.exists()) dest.delete()
+                    if (!unpacked.renameTo(dest)) {
+                        throw IllegalStateException("No se pudo guardar $name")
+                    }
+                } catch (e: Throwable) {
+                    unpacked.delete()
+                    throw e
+                } finally {
+                    packed.delete()
                 }
-                if (!part.renameTo(dest)) {
-                    throw IllegalStateException("No se pudo guardar $rel")
-                }
-            } catch (e: Throwable) {
-                part.delete()
-                throw e
-            } finally {
-                conn.disconnect()
+            } else {
+                throw IllegalStateException("Codificación no soportada: $encoding")
             }
         }
     }
 
+    private fun downloadRaw(relPath: String, dest: File, onProgress: (Long, Long) -> Unit) {
+        dest.parentFile?.mkdirs()
+        val part = File(dest.parentFile, "${dest.name}.part")
+        val url = URL("https://huggingface.co/$HF_REPO/resolve/$HF_REV/$relPath")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20_000
+            readTimeout = 60_000
+            instanceFollowRedirects = true
+        }
+        try {
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) {
+                throw IllegalStateException("Hugging Face respondió HTTP ${conn.responseCode} para $relPath")
+            }
+            val size = conn.contentLengthLong
+            var done = 0L
+            conn.inputStream.use { input ->
+                FileOutputStream(part).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        onProgress(done, size)
+                    }
+                }
+            }
+            if (dest.exists()) dest.delete()
+            if (!part.renameTo(dest)) {
+                throw IllegalStateException("No se pudo guardar $relPath")
+            }
+        } catch (e: Throwable) {
+            part.delete()
+            throw e
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    internal fun unpackByteShuffleGzip(
+        source: File,
+        target: File,
+        expectedBytes: Long,
+        blockBytes: Int,
+        expectedSha256: String = "",
+    ) {
+        val digest = if (expectedSha256.isNotEmpty()) MessageDigest.getInstance("SHA-256") else null
+        val block = ByteArray(blockBytes)
+        val restored = ByteArray(blockBytes)
+        GZIPInputStream(BufferedInputStream(FileInputStream(source), 64 * 1024)).use { gzip ->
+            BufferedOutputStream(FileOutputStream(target), 64 * 1024).use { out ->
+                var remaining = expectedBytes
+                while (remaining > 0L) {
+                    val count = min(remaining, blockBytes.toLong()).toInt()
+                    var readTotal = 0
+                    while (readTotal < count) {
+                        val n = gzip.read(block, readTotal, count - readTotal)
+                        if (n < 0) throw IllegalStateException("Archivo comprimido truncado: ${source.name}")
+                        readTotal += n
+                    }
+                    unshuffleBlock(block, restored, count)
+                    out.write(restored, 0, count)
+                    digest?.update(restored, 0, count)
+                    remaining -= count
+                }
+                if (gzip.read() != -1) {
+                    throw IllegalStateException("Archivo comprimido con datos extra: ${source.name}")
+                }
+            }
+        }
+        if (target.length() != expectedBytes) {
+            throw IllegalStateException("Tamaño restaurado incorrecto para ${target.name}")
+        }
+        if (digest != null) {
+            val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!actualSha.equals(expectedSha256, ignoreCase = true)) {
+                throw IllegalStateException("Checksum SHA-256 incorrecto para ${target.name}")
+            }
+        }
+    }
+
+    internal fun unshuffleBlock(src: ByteArray, dst: ByteArray, count: Int) {
+        val aligned = (count / 4) * 4
+        val stride = aligned / 4
+        for (i in 0 until stride) {
+            val base = i * 4
+            dst[base] = src[i]
+            dst[base + 1] = src[stride + i]
+            dst[base + 2] = src[2 * stride + i]
+            dst[base + 3] = src[3 * stride + i]
+        }
+        for (i in aligned until count) {
+            dst[i] = src[i]
+        }
+    }
+
     /**
-     * Transcribes 16 kHz mono float32 PCM using the installed ONNX encoder/decoder.
+     * Transcribes 16 kHz mono float32 PCM using the installed ONNX encoder/cache_init/decoder.
      * Supports 14 languages (defaults to device language when supported, else auto)
      * and clean vs verbatim transcript style.
      */
@@ -126,86 +252,426 @@ object CohereNanoEngine {
         if (!isInstalled(context)) {
             throw IllegalStateException("Descarga primero Cohere Transcribe 2 Nano.")
         }
-        if (pcm16k.size < 320) return ""
         val dir = directory(context)
-        val env = OrtEnvironment.getEnvironment()
-        val opts = OrtSession.SessionOptions().apply {
-            setIntraOpNumThreads(max(2, Runtime.getRuntime().availableProcessors() / 2))
-            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-        }
-        val vocab = loadVocab(File(dir, "tokenizer.json"))
-        val features = logMelSpectrogram(pcm16k)
-        val nFrames = features[0].size
-        val nMels = features.size
+        val bundle = JSONObject(File(dir, "config.json").readText()).getJSONObject("onnx_bundle")
+        val hopSize = bundle.optInt("hop_size", 160)
+        if (pcm16k.size < 2 * hopSize) return ""
 
-        env.createSession(File(dir, "encoder/model.onnx").absolutePath, opts).use { encoder ->
-            val flat = FloatArray(nMels * nFrames)
-            for (m in 0 until nMels) {
-                System.arraycopy(features[m], 0, flat, m * nFrames, nFrames)
-            }
-            val melTensor = OnnxTensor.createTensor(
-                env,
-                FloatBuffer.wrap(flat),
-                longArrayOf(1, nMels.toLong(), nFrames.toLong()),
-            )
-            val lenTensor = OnnxTensor.createTensor(
-                env,
-                LongBuffer.wrap(longArrayOf(nFrames.toLong())),
-                longArrayOf(1),
-            )
-            melTensor.use { mel ->
-                lenTensor.use { len ->
-                    val encInputs = mutableMapOf<String, OnnxTensor>()
-                    val names = encoder.inputNames.toList()
-                    encInputs[names[0]] = mel
-                    if (names.size > 1) encInputs[names[1]] = len
-                    encoder.run(encInputs).use { encOut ->
-                        val encHidden = encOut[0] as OnnxTensor
-                        return decodeAutoregressive(env, opts, dir, encHidden, vocab, language, clean)
+        val config = BundleConfig.fromJson(bundle)
+        val tables = loadFrontendTables(File(dir, "frontend.f32"))
+        val vocab = loadVocab(File(dir, "tokenizer.json"))
+        val lang = if (config.prompts.containsKey(language)) language else "auto"
+        val mode = if (clean) "clean" else "verbatim"
+        val prompt = config.prompts[lang]?.get(mode)
+            ?: config.prompts["auto"]?.get(mode)
+            ?: throw IllegalStateException("No se encontró prompt para $lang/$mode")
+
+        val env = OrtEnvironment.getEnvironment()
+        val threads = max(2, Runtime.getRuntime().availableProcessors() / 2)
+        val encOpts = sessionOptions(threads, arena = false)
+        val decOpts = sessionOptions(threads, arena = true)
+
+        try {
+            env.createSession(File(dir, "encoder/model.onnx").absolutePath, encOpts).use { encoder ->
+                env.createSession(File(dir, "cache_init/model.onnx").absolutePath, encOpts).use { cacheInit ->
+                    env.createSession(File(dir, "decoder/model.onnx").absolutePath, decOpts).use { decoder ->
+                        val parts = mutableListOf<String>()
+                        for (chunk in splitChunks(pcm16k, config)) {
+                            if (chunk.size < 2 * config.hopSize) continue
+                            val text = transcribeChunk(env, encoder, cacheInit, decoder, chunk, config, tables, vocab, prompt)
+                            if (text.isNotEmpty()) parts.add(text)
+                        }
+                        return parts.joinToString(" ").trim()
                     }
                 }
             }
+        } finally {
+            encOpts.close()
+            decOpts.close()
         }
     }
 
-    private fun decodeAutoregressive(
+    private fun sessionOptions(threads: Int, arena: Boolean): OrtSession.SessionOptions =
+        OrtSession.SessionOptions().apply {
+            setIntraOpNumThreads(threads)
+            setInterOpNumThreads(1)
+            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            setCPUArenaAllocator(arena)
+        }
+
+    private fun canonical(name: String): String =
+        name.removePrefix("input.").removePrefix("output.")
+
+    private fun transcribeChunk(
         env: OrtEnvironment,
-        opts: OrtSession.SessionOptions,
-        dir: File,
-        encHidden: OnnxTensor,
+        encoder: OrtSession,
+        cacheInit: OrtSession,
+        decoder: OrtSession,
+        audio: FloatArray,
+        config: BundleConfig,
+        tables: FloatArray,
         vocab: Vocab,
-        language: String,
-        clean: Boolean,
+        prompt: List<Int>,
     ): String {
-        val prompt = buildPromptTokens(vocab, language, clean)
-        val generated = mutableListOf<Int>()
-        env.createSession(File(dir, "decoder/model.onnx").absolutePath, opts).use { decoder ->
-            val tokens = prompt.toMutableList()
-            for (step in 0 until MAX_TOKENS) {
-                val ids = LongArray(tokens.size) { tokens[it].toLong() }
-                val idTensor = OnnxTensor.createTensor(
+        val feat = computeFeatures(audio, tables, config)
+        val featTensor = OnnxTensor.createTensor(
+            env,
+            FloatBuffer.wrap(feat.values),
+            longArrayOf(1L, feat.nFrames.toLong(), config.featureBins.toLong()),
+        )
+        val maskTensor = OnnxTensor.createTensor(env, arrayOf(feat.mask))
+        val encInputs = buildInputMap(encoder, mapOf(
+            "input_features" to featTensor,
+            "attention_mask" to maskTensor,
+        ))
+        try {
+            encoder.run(encInputs).use { encOut ->
+                val encMap = outputMap(encoder, encOut)
+                val lastHidden = encMap["last_hidden_state"] as OnnxTensor
+                val encMask = encMap["attention_mask"] as OnnxTensor
+                val initInputs = buildInputMap(cacheInit, mapOf(
+                    "encoder_outputs.last_hidden_state" to lastHidden,
+                    "encoder_outputs.attention_mask" to encMask,
+                ))
+                cacheInit.run(initInputs).use { cacheOut ->
+                    val cacheMap = outputMap(cacheInit, cacheOut)
+                    val generated = if (decoder.inputNames.contains("position_ids")) {
+                        decodeMerged(env, decoder, cacheMap, encMask, prompt, config)
+                    } else {
+                        decodeSingleToken(env, decoder, cacheMap, encMask, prompt, config)
+                    }
+                    return vocab.decode(generated).trim()
+                }
+            }
+        } finally {
+            featTensor.close()
+            maskTensor.close()
+        }
+    }
+
+    private fun buildInputMap(session: OrtSession, values: Map<String, OnnxTensor>): Map<String, OnnxTensor> {
+        val out = LinkedHashMap<String, OnnxTensor>()
+        for (name in session.inputNames) {
+            val tensor = values[canonical(name)]
+                ?: throw IllegalStateException("Falta la entrada ONNX: $name")
+            out[name] = tensor
+        }
+        return out
+    }
+
+    private fun outputMap(session: OrtSession, result: OrtSession.Result): Map<String, Any> {
+        val out = LinkedHashMap<String, Any>()
+        val names = session.outputNames.toList()
+        for (i in names.indices) {
+            out[canonical(names[i])] = result[i]
+        }
+        return out
+    }
+
+    private fun decodeMerged(
+        env: OrtEnvironment,
+        decoder: OrtSession,
+        cache: Map<String, Any>,
+        encMask: OnnxTensor,
+        prompt: List<Int>,
+        config: BundleConfig,
+    ): List<Int> {
+        val owned = mutableListOf<OnnxTensor>()
+        val values = HashMap<String, OnnxTensor>()
+        for ((k, v) in cache) {
+            if (v is OnnxTensor) values[k] = v
+        }
+        @Suppress("UNCHECKED_CAST")
+        val maskBool = (encMask.value as Array<BooleanArray>)[0]
+        val bias = FloatArray(maskBool.size) { i -> if (maskBool[i]) 0f else -1e4f }
+        val crossBias = OnnxTensor.createTensor(
+            env,
+            FloatBuffer.wrap(bias),
+            longArrayOf(1L, 1L, 1L, bias.size.toLong()),
+        )
+        owned.add(crossBias)
+        values["cross_bias"] = crossBias
+
+        for ((name, info) in decoder.inputInfo) {
+            if (name.startsWith("past_key_values.")) {
+                val shape = (info.info as TensorInfo).shape
+                val empty = OnnxTensor.createTensor(
                     env,
-                    LongBuffer.wrap(ids),
-                    longArrayOf(1, ids.size.toLong()),
+                    FloatBuffer.allocate(0),
+                    longArrayOf(1L, shape[1], 0L, shape[3]),
                 )
-                idTensor.use { tIds ->
-                    val inputs = mutableMapOf<String, OnnxTensor>()
-                    val names = decoder.inputNames.toList()
-                    inputs[names[0]] = tIds
-                    if (names.size > 1) inputs[names[1]] = encHidden
-                    decoder.run(inputs).use { out ->
-                        @Suppress("UNCHECKED_CAST")
-                        val logits = out[0].value as Array<Array<FloatArray>>
-                        val last = logits[0][logits[0].size - 1]
-                        val next = argmax(last)
-                        if (next == vocab.eosId || next == vocab.eotId) break
-                        tokens.add(next)
-                        generated.add(next)
+                owned.add(empty)
+                values[name] = empty
+            }
+        }
+
+        val stepResults = mutableListOf<OrtSession.Result>()
+        val generated = mutableListOf<Int>()
+        try {
+            var tokens = prompt
+            var position = 0
+            val maxSteps = max(0, config.maxLength - prompt.size)
+            for (step in 0 until maxSteps) {
+                val ids = LongArray(tokens.size) { tokens[it].toLong() }
+                val pos = LongArray(tokens.size) { (position + it).toLong() }
+                val idTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(ids), longArrayOf(1L, ids.size.toLong()))
+                val posTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(pos), longArrayOf(1L, pos.size.toLong()))
+                values["input_ids"] = idTensor
+                values["position_ids"] = posTensor
+                val result = try {
+                    decoder.run(buildInputMap(decoder, values))
+                } finally {
+                    idTensor.close()
+                    posTensor.close()
+                }
+                stepResults.add(result)
+                val outMap = outputMap(decoder, result)
+                val logitsTensor = outMap["logits"] as OnnxTensor
+                @Suppress("UNCHECKED_CAST")
+                val logits = logitsTensor.value as Array<Array<FloatArray>>
+                val last = logits[0][logits[0].size - 1]
+                val next = argmax(last)
+                if (next == config.eosTokenId) break
+                generated.add(next)
+                position += tokens.size
+                tokens = listOf(next)
+                for ((name, value) in outMap) {
+                    if (name.startsWith("present.") && value is OnnxTensor) {
+                        values["past_key_values." + name.removePrefix("present.")] = value
                     }
                 }
             }
+            return generated
+        } finally {
+            for (r in stepResults) runCatching { r.close() }
+            for (t in owned) runCatching { t.close() }
         }
-        return vocab.decode(generated).trim()
+    }
+
+    private fun decodeSingleToken(
+        env: OrtEnvironment,
+        decoder: OrtSession,
+        cache: Map<String, Any>,
+        encMask: OnnxTensor,
+        prompt: List<Int>,
+        config: BundleConfig,
+    ): List<Int> {
+        val owned = mutableListOf<OnnxTensor>()
+        val values = HashMap<String, OnnxTensor>()
+        for ((k, v) in cache) {
+            if (v is OnnxTensor) values[k] = v
+        }
+        values["encoder_outputs.attention_mask"] = encMask
+        for ((name, info) in decoder.inputInfo) {
+            if (name.contains("self_attention_cache")) {
+                val shape = (info.info as TensorInfo).shape
+                val empty = OnnxTensor.createTensor(
+                    env,
+                    FloatBuffer.allocate(0),
+                    longArrayOf(1L, shape[1], 0L, shape[3]),
+                )
+                owned.add(empty)
+                values[canonical(name)] = empty
+            }
+        }
+        val stepResults = mutableListOf<OrtSession.Result>()
+        fun step(token: Int): Int {
+            val idTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(token.toLong())), longArrayOf(1L, 1L))
+            values["decoder_input_ids"] = idTensor
+            val result = try {
+                decoder.run(buildInputMap(decoder, values))
+            } finally {
+                idTensor.close()
+            }
+            stepResults.add(result)
+            val outMap = outputMap(decoder, result)
+            for ((k, v) in outMap) {
+                if (k.startsWith("cache.") && v is OnnxTensor) values[k] = v
+            }
+            val logitsTensor = outMap["logits"] as OnnxTensor
+            val buf = logitsTensor.floatBuffer
+            val arr = FloatArray(buf.remaining())
+            buf.get(arr)
+            return argmax(arr)
+        }
+        val generated = mutableListOf<Int>()
+        try {
+            var nextToken = config.eosTokenId
+            for (t in prompt) nextToken = step(t)
+            val maxSteps = max(0, config.maxLength - prompt.size)
+            for (i in 0 until maxSteps) {
+                if (nextToken == config.eosTokenId) break
+                generated.add(nextToken)
+                nextToken = step(nextToken)
+            }
+            return generated
+        } finally {
+            for (r in stepResults) runCatching { r.close() }
+            for (t in owned) runCatching { t.close() }
+        }
+    }
+
+    private fun loadFrontendTables(file: File): FloatArray {
+        val bytes = file.readBytes()
+        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        val out = FloatArray(buf.remaining())
+        buf.get(out)
+        return out
+    }
+
+    private class Features(val values: FloatArray, val mask: BooleanArray, val nFrames: Int)
+
+    private fun computeFeatures(audio: FloatArray, tables: FloatArray, config: BundleConfig): Features {
+        val count = audio.size
+        val hopSize = config.hopSize
+        val winSize = config.windowSize
+        val fftSize = config.fftSize
+        val nMels = config.featureBins
+        val validFrames = count / hopSize
+        val nFrames = count / hopSize + 1
+        val bins = fftSize / 2 + 1
+
+        val wave = FloatArray(count)
+        wave[0] = audio[0]
+        val pre = config.preemphasis
+        for (i in 1 until count) {
+            wave[i] = audio[i] - pre * audio[i - 1]
+        }
+
+        val padLeft = (fftSize - winSize) / 2
+        val halfFft = fftSize / 2
+        val re = DoubleArray(fftSize)
+        val im = DoubleArray(fftSize)
+        val power = DoubleArray(bins)
+        val values = FloatArray(nFrames * nMels)
+        val eps = 1.0 / (1 shl 24)
+
+        for (f in 0 until nFrames) {
+            val frameStart = f * hopSize - halfFft
+            for (i in 0 until fftSize) {
+                val wIdx = i - padLeft
+                val s = if (wIdx in 0 until winSize) {
+                    val srcIdx = frameStart + i
+                    if (srcIdx in 0 until count) wave[srcIdx] * tables[wIdx] else 0f
+                } else {
+                    0f
+                }
+                re[i] = s.toDouble()
+                im[i] = 0.0
+            }
+            fft(re, im)
+            for (b in 0 until bins) {
+                power[b] = re[b] * re[b] + im[b] * im[b]
+            }
+            val rowOffset = f * nMels
+            for (m in 0 until nMels) {
+                val melOffset = winSize + m * bins
+                var sum = 0.0
+                for (b in 0 until bins) {
+                    sum += tables[melOffset + b] * power[b]
+                }
+                values[rowOffset + m] = ln(sum + eps).toFloat()
+            }
+        }
+
+        val mask = BooleanArray(nFrames) { it < validFrames }
+        for (m in 0 until nMels) {
+            var sum = 0.0
+            for (f in 0 until validFrames) sum += values[f * nMels + m]
+            val mean = sum / validFrames
+            var varSum = 0.0
+            for (f in 0 until validFrames) {
+                val d = values[f * nMels + m] - mean
+                varSum += d * d
+            }
+            val denom = sqrt(varSum / (validFrames - 1)) + 1e-5
+            for (f in 0 until validFrames) {
+                values[f * nMels + m] = ((values[f * nMels + m] - mean) / denom).toFloat()
+            }
+            for (f in validFrames until nFrames) {
+                values[f * nMels + m] = 0f
+            }
+        }
+        return Features(values, mask, nFrames)
+    }
+
+    private fun splitChunks(audio: FloatArray, config: BundleConfig): List<FloatArray> {
+        val out = mutableListOf<FloatArray>()
+        var start = 0
+        val maximum = config.maxChunkSamples
+        val window = config.energyWindowSamples
+        while (start < audio.size) {
+            var end = min(start + maximum, audio.size)
+            if (end < audio.size) {
+                val searchStart = max(start, end - config.boundarySearchSamples)
+                var bestEnd = (searchStart + end) / 2
+                var bestEnergy = Double.POSITIVE_INFINITY
+                var offset = searchStart
+                while (offset < end - window) {
+                    var e = 0.0
+                    for (i in offset until offset + window) {
+                        val s = audio[i].toDouble()
+                        e += s * s
+                    }
+                    if (e < bestEnergy) {
+                        bestEnergy = e
+                        bestEnd = offset
+                    }
+                    offset += window
+                }
+                end = bestEnd
+            }
+            out.add(audio.copyOfRange(start, end))
+            start = end
+        }
+        return out
+    }
+
+    private class BundleConfig(
+        val featureBins: Int,
+        val fftSize: Int,
+        val windowSize: Int,
+        val hopSize: Int,
+        val preemphasis: Float,
+        val maxChunkSamples: Int,
+        val boundarySearchSamples: Int,
+        val energyWindowSamples: Int,
+        val eosTokenId: Int,
+        val maxLength: Int,
+        val prompts: Map<String, Map<String, List<Int>>>,
+    ) {
+        companion object {
+            fun fromJson(obj: JSONObject): BundleConfig {
+                val prompts = HashMap<String, Map<String, List<Int>>>()
+                val pObj = obj.getJSONObject("prompts")
+                val langs = pObj.keys()
+                while (langs.hasNext()) {
+                    val lang = langs.next()
+                    val modesObj = pObj.getJSONObject(lang)
+                    val modeMap = HashMap<String, List<Int>>()
+                    val modes = modesObj.keys()
+                    while (modes.hasNext()) {
+                        val mode = modes.next()
+                        val arr = modesObj.getJSONArray(mode)
+                        modeMap[mode] = List(arr.length()) { arr.getInt(it) }
+                    }
+                    prompts[lang] = modeMap
+                }
+                return BundleConfig(
+                    featureBins = obj.optInt("feature_bins", 128),
+                    fftSize = obj.optInt("fft_size", 512),
+                    windowSize = obj.optInt("window_size", 400),
+                    hopSize = obj.optInt("hop_size", 160),
+                    preemphasis = obj.optDouble("preemphasis", 0.97).toFloat(),
+                    maxChunkSamples = obj.optInt("max_chunk_samples", 560000),
+                    boundarySearchSamples = obj.optInt("boundary_search_samples", 80000),
+                    energyWindowSamples = obj.optInt("energy_window_samples", 1600),
+                    eosTokenId = obj.optInt("eos_token_id", 3),
+                    maxLength = obj.optInt("max_length", 512),
+                    prompts = prompts,
+                )
+            }
+        }
     }
 
     private fun deviceLanguage(): String {
@@ -229,30 +695,14 @@ object CohereNanoEngine {
         return bestIdx
     }
 
-    private fun buildPromptTokens(vocab: Vocab, language: String, clean: Boolean): List<Int> {
-        val out = mutableListOf<Int>()
-        vocab.tokenId("<|startoftranscript|>")?.let(out::add)
-        val langTok = if (language in SUPPORTED_LANGUAGES) "<|$language|>" else "<|unklang|>"
-        vocab.tokenId(langTok)?.let(out::add)
-        val styleTok = if (clean) "<|clean|>" else "<|verbatim|>"
-        vocab.tokenId(styleTok)?.let(out::add)
-        vocab.tokenId("<|transcribe|>")?.let(out::add)
-        return if (out.isNotEmpty()) out else listOf(vocab.bosId)
-    }
-
     private class Vocab(
         private val idToToken: Map<Int, String>,
-        private val tokenToId: Map<String, Int>,
+        private val specialIds: Set<Int>,
     ) {
-        val bosId: Int = tokenToId["<|startoftranscript|>"] ?: tokenToId["<s>"] ?: 1
-        val eosId: Int = tokenToId["<|endoftext|>"] ?: tokenToId["</s>"] ?: 2
-        val eotId: Int = tokenToId["<|endoftranscript|>"] ?: eosId
-
-        fun tokenId(token: String): Int? = tokenToId[token]
-
         fun decode(ids: List<Int>): String {
             val sb = StringBuilder()
             for (id in ids) {
+                if (id in specialIds) continue
                 val tok = idToToken[id] ?: continue
                 if (tok.startsWith("<|") && tok.endsWith("|>")) continue
                 sb.append(tok.replace("▁", " ").replace("Ġ", " "))
@@ -264,15 +714,13 @@ object CohereNanoEngine {
     private fun loadVocab(file: File): Vocab {
         val root = JSONObject(file.readText())
         val idToToken = HashMap<Int, String>()
-        val tokenToId = HashMap<String, Int>()
+        val specialIds = HashSet<Int>()
         val modelVocab = root.optJSONObject("model")?.optJSONObject("vocab")
         if (modelVocab != null) {
             val keys = modelVocab.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
-                val id = modelVocab.getInt(k)
-                idToToken[id] = k
-                tokenToId[k] = id
+                idToToken[modelVocab.getInt(k)] = k
             }
         }
         val added = root.optJSONArray("added_tokens")
@@ -280,45 +728,11 @@ object CohereNanoEngine {
             for (i in 0 until added.length()) {
                 val item = added.getJSONObject(i)
                 val id = item.getInt("id")
-                val content = item.getString("content")
-                idToToken[id] = content
-                tokenToId[content] = id
+                idToToken[id] = item.getString("content")
+                if (item.optBoolean("special", false)) specialIds.add(id)
             }
         }
-        return Vocab(idToToken, tokenToId)
-    }
-
-    // 128-bin log-Mel spectrogram at 16 kHz (25 ms window, 10 ms hop) for FastConformer.
-    private fun logMelSpectrogram(pcm: FloatArray): Array<FloatArray> {
-        val nFft = 512
-        val winLen = 400
-        val hopLen = 160
-        val nMels = 128
-        val nFrames = max(1, (pcm.size - winLen) / hopLen + 1)
-        val window = FloatArray(winLen) { i -> (0.5 - 0.5 * cos(2.0 * PI * i / winLen)).toFloat() }
-        val bins = nFft / 2 + 1
-        val out = Array(nMels) { FloatArray(nFrames) }
-        val re = DoubleArray(nFft)
-        val im = DoubleArray(nFft)
-        val power = DoubleArray(bins)
-
-        for (f in 0 until nFrames) {
-            val offset = f * hopLen
-            for (i in 0 until nFft) {
-                val s = if (i < winLen && offset + i < pcm.size) pcm[offset + i] * window[i] else 0f
-                re[i] = s.toDouble()
-                im[i] = 0.0
-            }
-            fft(re, im)
-            for (b in 0 until bins) {
-                power[b] = re[b] * re[b] + im[b] * im[b]
-            }
-            for (m in 0 until nMels) {
-                val binIdx = min(bins - 1, (m * bins) / nMels)
-                out[m][f] = ln(max(1e-10, power[binIdx])).toFloat()
-            }
-        }
-        return out
+        return Vocab(idToToken, specialIds)
     }
 
     private fun fft(re: DoubleArray, im: DoubleArray) {
@@ -450,12 +864,13 @@ internal class CohereNanoCapture(
     }
 
     private fun rmsLevel(samples: ShortArray): Float {
-        var energy = 0.0
+        if (samples.isEmpty()) return 0f
+        var sum = 0.0
         for (s in samples) {
             val f = s / 32768.0
-            energy += f * f
+            sum += f * f
         }
-        val db = 20.0 * log10(sqrt(energy / max(1, samples.size)))
+        val db = 20.0 * log10(sqrt(sum / samples.size))
         return ((db + 48.0) / 30.0).toFloat().coerceIn(0f, 1f)
     }
 }
