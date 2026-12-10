@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown } from "@phosphor-icons/react";
 import { events } from "../../lib/store";
 
@@ -126,14 +126,14 @@ export function useFollow(deps: unknown[]) {
     if (!pinned.current) mark();
     setAway(!pinned.current && distance > 200);
   };
-  const follow = (smooth = false) => {
+  const follow = useCallback((smooth = false) => {
     pinned.current = true;
     const el = scroller.current;
     if (!el) return;
     const glide = smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     chasing.current = glide;
     el.scrollTo({ top: el.scrollHeight, behavior: glide ? "smooth" : "auto" });
-  };
+  }, []);
   return { scroller, onScroll, follow, away };
 }
 

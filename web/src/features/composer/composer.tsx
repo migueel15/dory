@@ -1,6 +1,6 @@
 import { ArrowUp,ClipboardText,Code,FileText,ListBullets,Quotes,Stop,X } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { memo,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
+import { memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api,usable,type ThreadView } from "../../api/client";
 import { useMobile } from "../../lib/use-mobile";
 import { MobileComposer,mobileSendButton } from "./mobile-composer";
@@ -160,7 +160,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     setTokens((ts) => ({ ...ts, [k]: tk }));
     return k;
   };
-  const ranges = tokenRanges(text, tokens);
+  const ranges = useMemo(() => (Object.keys(tokens).length ? tokenRanges(text, tokens) : []), [text, tokens]);
   // The harness receives full file paths and each quote with its own reply.
   const payload = (draft: string) => {
     const draftRanges = draft === text ? ranges : tokenRanges(draft, tokens);
@@ -219,21 +219,22 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     requestAnimationFrame(() => el.setSelectionRange(from, from));
     return true;
   };
-  const availableProviders = (providers.data ?? []).filter(usable);
+  const availableProviders = useMemo(() => (providers.data ?? []).filter(usable), [providers.data]);
   const currentProvider = availableProviders.find((p) => p.id === t.provider);
   const currentModel = findModel(currentProvider?.models ?? [], t.model);
   const selectedModel = currentModel ? concreteModelId(currentModel) : t.model;
-  const modelOptions = availableProviders.flatMap((provider) => explicitModels(provider.models).map((model) => ({
+  const selectedModelValue = useMemo(() => JSON.stringify([t.provider, selectedModel]), [t.provider, selectedModel]);
+  const modelOptions = useMemo(() => availableProviders.flatMap((provider) => explicitModels(provider.models).map((model) => ({
     value: JSON.stringify([provider.id, concreteModelId(model)]),
     modelId: concreteModelId(model),
     label: model.name,
     provider: provider.id,
     icon: <ProviderIcon driver={provider.id} model={model.slug} />,
     model,
-  })));
-  const pickerProviders: ModelProvider[] = availableProviders.map((p) => ({
+  }))), [availableProviders]);
+  const pickerProviders: ModelProvider[] = useMemo(() => availableProviders.map((p) => ({
     id: p.id, name: p.name, disabled: t.running && p.id !== t.provider,
-  }));
+  })), [availableProviders, t.running, t.provider]);
   // The box is cleared as soon as the message is sent, keeping a snapshot to
   // give the draft back if sending fails. Text typed meanwhile is preserved.
   const sentDraft = useRef<{ text: string; tokens: Tokens } | null>(null);
@@ -295,7 +296,24 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
       return qc.invalidateQueries({ queryKey: key });
     },
   });
-  const suggest = useSuggest(threadSource(t.id, t.provider), text, area, setText, addToken, threadArtifacts);
+  const suggestSource = useMemo(() => threadSource(t.id, t.provider), [t.id, t.provider]);
+  const suggest = useSuggest(suggestSource, text, area, setText, addToken, threadArtifacts);
+  const modelEffortsOf = useCallback((value: string) => {
+    const option = modelOptions.find((model) => model.value === value);
+    const efforts = option?.model.efforts;
+    return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
+  }, [modelOptions]);
+  const focusArea = useCallback(() => { area.current?.focus(); }, [area]);
+  const settingsRef = useRef({ settings, provider: t.provider, model: t.model, effort: t.effort });
+  settingsRef.current = { settings, provider: t.provider, model: t.model, effort: t.effort };
+  const handleModelChange = useCallback((value: string, effort: string) => {
+    const option = modelOptions.find((model) => model.value === value);
+    if (!option) return;
+    const choice = { provider: option.provider, model: option.modelId, effort };
+    const cur = settingsRef.current;
+    if (cur.settings.isPending || choice.provider !== cur.provider || choice.model !== cur.model || effort !== cur.effort) cur.settings.mutate(choice);
+    else rememberModel(choice);
+  }, [modelOptions]);
   const readyToSend = !uploading && !send.isPending && !settings.isPending;
   // While this box is dictating, sending finishes the dictation first and then sends it.
   const canSend = (hasDraft || files.some((file) => file.done) || dictation.active) && readyToSend && (!dictating || dictation.active) && dictation.phase !== "finishing";
@@ -428,21 +446,11 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
             }}
             className={showingDictation ? "sr-only" : `${composerArea} ${mobile ? "!px-1 !py-1.5 !text-base" : ""} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`} />
                 </>} actions={<>
-            <ModelPicker compact={mobile} models={modelOptions} providers={pickerProviders} selected={JSON.stringify([t.provider, selectedModel])} effort={t.effort}
+            <ModelPicker compact={mobile} models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
               modelId={t.reported_settings?.model ?? selectedModel} reportedEffort={t.reported_settings?.effort}
-              effortsOf={(value) => {
-                const option = modelOptions.find((model) => model.value === value);
-                const efforts = option?.model.efforts;
-                return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
-              }}
-              onSelectClose={() => area.current?.focus()}
-              onChange={(value, effort) => {
-                const option = modelOptions.find((model) => model.value === value);
-                if (!option) return;
-                const choice = { provider: option.provider, model: option.modelId, effort };
-                if (settings.isPending || choice.provider !== t.provider || choice.model !== t.model || effort !== t.effort) settings.mutate(choice);
-                else rememberModel(choice);
-              }} />
+              effortsOf={modelEffortsOf}
+              onSelectClose={focusArea}
+              onChange={handleModelChange} />
           {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
           {!mobile && features.tasks && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
@@ -508,21 +516,11 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           <div className="flex shrink-0 items-center gap-1">
             {!!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
             {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
-            <ModelPicker iconOnly align="right" models={modelOptions} providers={pickerProviders} selected={JSON.stringify([t.provider, selectedModel])} effort={t.effort}
+            <ModelPicker iconOnly align="right" models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
               modelId={t.reported_settings?.model ?? selectedModel} reportedEffort={t.reported_settings?.effort}
-              effortsOf={(value) => {
-                const option = modelOptions.find((model) => model.value === value);
-                const efforts = option?.model.efforts;
-                return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
-              }}
-              onSelectClose={() => area.current?.focus()}
-              onChange={(value, effort) => {
-                const option = modelOptions.find((model) => model.value === value);
-                if (!option) return;
-                const choice = { provider: option.provider, model: option.modelId, effort };
-                if (settings.isPending || choice.provider !== t.provider || choice.model !== t.model || effort !== t.effort) settings.mutate(choice);
-                else rememberModel(choice);
-              }} />
+              effortsOf={modelEffortsOf}
+              onSelectClose={focusArea}
+              onChange={handleModelChange} />
             <DictationMic round dictation={dictation} disabled={send.isPending} />
             {busy && !asking && !hasDraft && !files.length && !dictation.active ? (
               <button type="button" onClick={() => stop.mutate()} disabled={stop.isPending} title="Parar el turno en curso" aria-label="Parar"
@@ -579,21 +577,11 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
         <div className="flex items-center gap-0.5 px-2 pb-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
             {attach.attachButton}
-            <ModelPicker compact={mobile} models={modelOptions} providers={pickerProviders} selected={JSON.stringify([t.provider, selectedModel])} effort={t.effort}
+            <ModelPicker compact={mobile} models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
               modelId={t.reported_settings?.model ?? selectedModel} reportedEffort={t.reported_settings?.effort}
-              effortsOf={(value) => {
-                const option = modelOptions.find((model) => model.value === value);
-                const efforts = option?.model.efforts;
-                return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
-              }}
-              onSelectClose={() => area.current?.focus()}
-              onChange={(value, effort) => {
-                const option = modelOptions.find((model) => model.value === value);
-                if (!option) return;
-                const choice = { provider: option.provider, model: option.modelId, effort };
-                if (settings.isPending || choice.provider !== t.provider || choice.model !== t.model || effort !== t.effort) settings.mutate(choice);
-                else rememberModel(choice);
-              }} />
+              effortsOf={modelEffortsOf}
+              onSelectClose={focusArea}
+              onChange={handleModelChange} />
           </div>
           {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
