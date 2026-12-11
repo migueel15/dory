@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { addDraftQuote } from "../../lib/draft-quotes";
 import { AttachReference, ReviewContext, type Reference } from "./review-reference";
 import { windowCloseInset } from "../../lib/window-close";
@@ -127,31 +128,56 @@ function SubLink({ s, here, dot }: { s: GithubDetail["sub_issues"][number]; here
 type ComposerHandle = { quote: (q: string) => void };
 
 // Composer owns the message text, so typing re-renders only the box and not the page or the diff.
-function Composer({ ref, boxRef, people, links, pull, viewer, open, onSend }: { ref: Ref<ComposerHandle>; boxRef: React.RefObject<HTMLTextAreaElement | null>; people: string[]; links: GithubDetail["links"]; pull?: GithubPull; viewer: string; open: boolean; onSend: (type: string, body: string) => Promise<unknown> }) {
+function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, onSend }: { ref: Ref<ComposerHandle>; reviewHost?: HTMLElement | null; boxRef: React.RefObject<HTMLTextAreaElement | null>; people: string[]; links: GithubDetail["links"]; pull?: GithubPull; viewer: string; open: boolean; onSend: (type: string, body: string) => Promise<unknown> }) {
   const [text, setText] = useState("");
+  const [reviewing, setReviewing] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<unknown>(null);
   const dictating = useDictationInProgress();
   useImperativeHandle(ref, () => ({ quote: (q) => { if (!dictating) setText((t) => q + t); } }), [dictating]);
   const discard = () => { setText(""); boxRef.current?.blur(); };
   // Keep the text until GitHub confirms the message; a failure leaves it to retry.
   const send = async (type: string) => {
+    setSending(true);
+    setError(null);
     try {
       await onSend(type, text);
       discard();
-    } catch {
-      // The error shows above; the text stays in the box.
+      setReviewing(false);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setSending(false);
     }
   };
-  return (
-    <Card className="space-y-2">
-      <MentionArea boxRef={boxRef} people={people} links={links} id="composer" aria-label="Mensaje" value={text} onValue={setText} onKeyDown={(e) => e.key === "Escape" && boxRef.current?.blur()} rows={4} placeholder="Escribe un mensaje…" className="p-2" />
+  const form = (
+    <div className="space-y-2">
+      <MentionArea autoFocus={reviewing} disabled={sending} boxRef={boxRef} people={people} links={links} id="composer" aria-label="Mensaje" value={text} onValue={setText} onKeyDown={(e) => e.key === "Escape" && boxRef.current?.blur()} rows={4} placeholder="Escribe un mensaje…" className="p-2" />
       <div className="flex flex-wrap gap-2">
-        <Button disabled={dictating || !text.trim()} onClick={() => void send("comment")}>Comentar</Button>
-        {pull && open && <Button variant="ghost" disabled={dictating || !text.trim()} onClick={() => void send("request_changes")}>Pedir cambios</Button>}
-        {pull && open && canApprove(pull, viewer) && <Button variant="ghost" disabled={dictating || !text.trim()} onClick={() => void send("approve")}>Aprobar con mensaje</Button>}
-        {text && <Button variant="ghost" className="ml-auto" disabled={dictating} onClick={discard}>Descartar</Button>}
+        <Button disabled={sending || dictating || !text.trim()} onClick={() => void send("comment")}>Comentar</Button>
+        {pull && open && <Button variant="ghost" disabled={sending || dictating || !text.trim()} onClick={() => void send("request_changes")}>Pedir cambios</Button>}
+        {pull && open && canApprove(pull, viewer) && <Button variant="ghost" disabled={sending || dictating || !text.trim()} onClick={() => void send("approve")}>Aprobar con mensaje</Button>}
+        {text && <Button variant="ghost" className="ml-auto" disabled={sending || dictating} onClick={discard}>Descartar</Button>}
       </div>
-    </Card>
+    </div>
   );
+  if (reviewHost === undefined) return <Card>{form}</Card>;
+  if (!reviewHost || !pull) return null;
+  return <>
+    {createPortal(
+      <button type="button" aria-haspopup="dialog" onClick={() => setReviewing(true)}
+        className="flex h-8 items-center gap-1.5 rounded-md border border-slate-300 px-2.5 text-xs font-medium hover:bg-slate-100 dark:border-border-strong dark:hover:bg-raised">
+        <Icon i={icons.comment} className="size-4" />{open ? "Revisar" : "Comentar"}
+        {text && <span aria-label="Borrador" title="Borrador" className="size-1.5 rounded-full bg-blue-600 dark:bg-accent" />}
+      </button>, reviewHost)}
+    {reviewing && createPortal(
+      <Modal wide title={`${open ? "Revisar" : "Comentar"} PR #${pull.number} en GitHub`} onClose={() => {
+        if (!sending && !dictating) { setReviewing(false); reviewHost.querySelector("button")?.focus(); }
+      }}>
+        {form}
+        <ErrorText error={error} />
+      </Modal>, document.body)}
+  </>;
 }
 
 const stateColor: Record<string, string> = { OPEN: "bg-green-600", CLOSED: "bg-red-600", MERGED: "bg-purple-600" };
@@ -241,6 +267,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
   // File references in the chat open the diff on that line.
   const [focus, setFocus] = useState<FileRef & { seq: number }>();
   // With the chat open, the diff's full screen covers only the PR column.
+  const [reviewHost, setReviewHost] = useState<HTMLDivElement | null>(null);
   const [toolsHost, setToolsHost] = useState<HTMLDivElement | null>(null);
   const [column, setColumn] = useState<HTMLElement | null>(null);
   const openRef = (ref: FileRef) => { if (!window.matchMedia("(min-width: 1024px)").matches) setChat(false); selectView("code"); setFocus((p) => ({ ...ref, seq: (p?.seq ?? 0) + 1 })); };
@@ -279,8 +306,11 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
           </button>
         ))}
       </div>
-      {showDiff && <div ref={setToolsHost} role="group" aria-label="Vista del código"
-        className="order-last flex w-full shrink-0 items-center justify-end gap-1 border-t border-slate-200 pt-1 dark:border-border sm:order-none sm:ml-auto sm:w-auto sm:border-l sm:border-t-0 sm:pl-2 sm:pt-0" />}
+      {showDiff && <div
+        className="order-last flex w-full shrink-0 items-center justify-end gap-1 border-t border-slate-200 pt-1 dark:border-border sm:order-none sm:ml-auto sm:w-auto sm:border-l sm:border-t-0 sm:pl-2 sm:pt-0">
+        <div ref={setToolsHost} role="group" aria-label="Vista del código" className="flex gap-1" />
+        <div ref={setReviewHost} className="ml-1" />
+      </div>}
       <button type="button" disabled={agent.isPending || createReview.isPending} title={toggleLabel} aria-label={toggleLabel}
         aria-expanded={showChat} aria-controls={reviewThread ? "review-panel" : undefined}
         onClick={() => {
@@ -332,10 +362,10 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
           </div>
         ))}
         </div>
-        <div ref={bottom}>
-          <Composer ref={composer} boxRef={box} people={people} links={d.links} pull={d.pull ?? undefined} viewer={d.viewer} open={open} onSend={(type, body) => action.mutateAsync({ type, body })} />
+        <div ref={bottom} hidden={showDiff}>
+          <Composer ref={composer} reviewHost={showDiff ? reviewHost : undefined} boxRef={box} people={people} links={d.links} pull={d.pull ?? undefined} viewer={d.viewer} open={open} onSend={(type, body) => action.mutateAsync({ type, body })} />
         </div>
-        {!atBottom && !showChat && (
+        {!showDiff && !atBottom && !showChat && (
           <span className="fixed bottom-5 right-5 z-40">
             <Tip text="Escribir un mensaje">
               <button type="button" aria-label="Escribir un mensaje" onClick={write} className="grid size-12 place-items-center rounded-full bg-blue-600 dark:bg-accent text-white shadow-lg ring-4 ring-white/60 transition-transform hover:scale-105 hover:bg-blue-700 dark:hover:bg-accent dark:ring-surface/60">
