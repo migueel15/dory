@@ -131,6 +131,9 @@ type Thread struct {
 	Outdated   bool            `json:"outdated"`
 	ResolvedBy string          `json:"resolved_by"`
 	Comments   []ThreadComment `json:"comments"`
+	// StartLine is set for a range; Hunk is the diff GitHub shows above the thread, ending at Line.
+	StartLine int    `json:"start_line,omitempty"`
+	Hunk      string `json:"hunk,omitempty"`
 }
 
 // Action is a change requested by the user. Body is the comment or review text
@@ -181,8 +184,8 @@ const pullDetailQuery = `query($owner: String!, $name: String!, $number: Int!) {
   assignableUsers(first: 100) { nodes { id login } } ` + linksFields + `
   pullRequest(number: $number) {
   body ` + pullFields + ` assignees(first: 20) { nodes { id login } } timelineItems(last: 100, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW, PULL_REQUEST_COMMIT, CLOSED_EVENT, REOPENED_EVENT, MERGED_EVENT, LABELED_EVENT, ASSIGNED_EVENT, READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, REVIEW_REQUESTED_EVENT, CROSS_REFERENCED_EVENT]) { nodes { ` + pullTimelineFields + ` } }
-  reviewThreads(first: 100) { nodes { id path line originalLine isResolved isOutdated resolvedBy { login }
-    comments(first: 100) { nodes { id author { login } createdAt body url } } } }
+  reviewThreads(first: 100) { nodes { id path line originalLine startLine originalStartLine isResolved isOutdated resolvedBy { login }
+    comments(first: 100) { nodes { id author { login } createdAt body url diffHunk } } } }
 } } }`
 
 type wireThread struct {
@@ -190,6 +193,8 @@ type wireThread struct {
 	Path         string `json:"path"`
 	Line         *int   `json:"line"`
 	OriginalLine *int   `json:"originalLine"`
+	StartLine    *int   `json:"startLine"`
+	OrigStart    *int   `json:"originalStartLine"`
 	IsResolved   bool   `json:"isResolved"`
 	IsOutdated   bool   `json:"isOutdated"`
 	ResolvedBy   *login `json:"resolvedBy"`
@@ -200,6 +205,7 @@ type wireThread struct {
 			CreatedAt string `json:"createdAt"`
 			Body      string `json:"body"`
 			URL       string `json:"url"`
+			DiffHunk  string `json:"diffHunk"`
 		} `json:"nodes"`
 	} `json:"comments"`
 }
@@ -212,6 +218,14 @@ func threads(ws []wireThread) []Thread {
 			t.Line = *w.Line
 		} else if w.OriginalLine != nil {
 			t.Line = *w.OriginalLine
+		}
+		if w.StartLine != nil {
+			t.StartLine = *w.StartLine
+		} else if w.OrigStart != nil {
+			t.StartLine = *w.OrigStart
+		}
+		if len(w.Comments.Nodes) > 0 {
+			t.Hunk = w.Comments.Nodes[0].DiffHunk
 		}
 		if w.ResolvedBy != nil {
 			t.ResolvedBy = w.ResolvedBy.Login

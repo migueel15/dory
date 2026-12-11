@@ -474,6 +474,8 @@ export type GithubThread = {
   "outdated": boolean;
   "resolved_by": string;
   "comments": GithubThreadComment[];
+  "start_line"?: number;
+  "hunk"?: string;
 };
 
 export type GithubThreadComment = {
