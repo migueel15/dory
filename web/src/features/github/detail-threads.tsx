@@ -69,14 +69,14 @@ const signTone = { add: "text-green-600 dark:text-green-400", del: "text-red-600
 function HunkRows({ lines, numbers = true }: { lines: HunkLine[]; numbers?: boolean }) {
   return (
     <div className="overflow-x-auto font-mono text-xs leading-5">
-      {lines.map((l, i) => (
-        <div key={i} className={`flex min-w-max ${rowTone[l.kind]}`}>
+      <div className="w-max min-w-full">{lines.map((l, i) => (
+        <div key={i} className={`flex ${rowTone[l.kind]}`}>
           {numbers && <span className="w-10 shrink-0 select-none pr-2 text-right text-slate-400 dark:text-muted">{l.old ?? ""}</span>}
           {numbers && <span className="w-10 shrink-0 select-none pr-2 text-right text-slate-400 dark:text-muted">{l.new ?? ""}</span>}
           <span className={`w-5 shrink-0 select-none text-center ${signTone[l.kind]}`}>{l.kind === "add" ? "+" : l.kind === "del" ? "-" : " "}</span>
           <span className="whitespace-pre pr-3">{l.text}</span>
         </div>
-      ))}
+      ))}</div>
     </div>
   );
 }
