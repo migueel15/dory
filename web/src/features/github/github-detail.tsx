@@ -229,8 +229,8 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
       </Button>, reviewHost)}
     {reviewing && createPortal(
       <Modal title={`${open ? "Revisar" : "Comentar"} PR #${pull.number}${count ? ` · ${count} pendiente${count > 1 ? "s" : ""}` : ""}`} onClose={close} className="!max-w-lg !space-y-1 !p-3">
-        {count > 0 && <PendingNotes busy={sending} />}
-        <ReviewInput placeholder={count ? (needsText ? "Resumen de la revisión" : "Resumen de la revisión (opcional)") : undefined} text={batch.summary} onChange={(summary) => batch.update({ summary })} sending={sending} actions={<>
+        {count > 0 && <><PendingNotes busy={sending} /><p className="pt-2 text-xs font-medium text-slate-500 dark:text-muted">Resumen</p></>}
+        <ReviewInput placeholder={count ? (needsText ? "Explica qué cambios pides…" : "Opcional…") : undefined} text={batch.summary} onChange={(summary) => batch.update({ summary })} sending={sending} actions={<>
           {choices.length > 1 && <Select plain className="min-w-0" value={decision} options={choices} onChange={setDecision} disabled={sending} />}
           {batch.summary && <button type="button" aria-label="Borrar resumen" title="Borrar resumen" disabled={sending || dictating} onClick={() => batch.update({ summary: "" })}
             className="grid size-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-red-600 disabled:opacity-50 dark:text-muted dark:hover:bg-raised">
