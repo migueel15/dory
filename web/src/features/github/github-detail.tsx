@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 import { addDraftQuote } from "../../lib/draft-quotes";
 import { AttachReference, ReviewContext, type Reference } from "./review-reference";
 import { windowCloseInset } from "../../lib/window-close";
-import { Robot, SidebarSimple, Plus, Check, ArrowClockwise } from "@phosphor-icons/react";
+import { Robot, SidebarSimple, Plus, Check, ArrowClockwise, Trash } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useParams } from "@tanstack/react-router";
 import { useCallback,useEffect,useImperativeHandle,useRef,useState,type Ref } from "react";
@@ -11,10 +11,11 @@ import { useGithubWatch } from "../../api/live";
 import { useCreatePullReview,useGithubDetail,usePullAgent } from "../../api/queries/github";
 import { qk } from "../../api/queries/keys";
 import { FileRefContext,type FileRef } from "../../components/refs";
-import { uuid,Arrow,Badge,Button,Card,ErrorText,Input,Modal,keepAboveKeyboard,pill,toggleTask } from "../../components/ui";
+import { uuid,Arrow,Badge,Button,Card,ErrorText,Input,Modal,Select,keepAboveKeyboard,pill,toggleTask } from "../../components/ui";
 import { DefineIssueDialog } from "../../pages/define-issue";
 import { useLaunchForm } from "../composer/launch-picker";
-import { useDictationInProgress } from "../composer/local-dictation";
+import { DictationMic, DictationPreview, useEnterFinishesDictation } from "../composer/dictation-ui";
+import { useDictationInProgress, useLocalDictation } from "../composer/local-dictation";
 import { ResizeHandle } from "../../components/resize-handle";
 import { ThreadChat } from "../thread/thread";
 import { Assignees,IssueActions,MilestonePicker,PullActions,ReviewPicker } from "./detail-actions";
@@ -125,6 +126,31 @@ function SubLink({ s, here, dot }: { s: GithubDetail["sub_issues"][number]; here
   );
 }
 
+function ReviewInput({ text, onChange, sending, actions, children }: {
+  text: string; onChange: (value: string) => void; sending: boolean; actions: React.ReactNode; children: React.ReactNode;
+}) {
+  const input = useRef<HTMLTextAreaElement>(null);
+  const dictation = useLocalDictation(text, onChange, input);
+  useEnterFinishesDictation(dictation, input);
+  return (
+    <div data-dictation-panel>
+      {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className="min-h-16 max-h-[35vh] !text-sm" />}
+      <textarea ref={input} autoFocus rows={3} disabled={sending} readOnly={dictation.active}
+        aria-label="Mensaje de revisión" placeholder="Escribe tu revisión…" value={dictation.value}
+        onChange={(e) => onChange(e.currentTarget.value)}
+        className={dictation.preview ? "sr-only" : "block max-h-[35vh] min-h-16 w-full resize-none bg-transparent py-1 text-sm leading-5 outline-none! [field-sizing:content]"} />
+      <ErrorText error={dictation.error} />
+      <div className="flex flex-wrap items-center gap-1 border-t border-slate-200 pt-2 dark:border-border">
+        {actions}
+        <div className="ml-auto flex items-center gap-1.5">
+          <DictationMic dictation={dictation} disabled={sending} />
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 type ComposerHandle = { quote: (q: string) => void };
 
 // Composer owns the message text, so typing re-renders only the box and not the page or the diff.
@@ -152,7 +178,7 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
     }
   };
   const message = (
-    <MentionArea autoFocus={reviewing} disabled={sending} boxRef={boxRef} people={people} links={links} id="composer" aria-label="Mensaje" value={text} onValue={setText} onKeyDown={(e) => e.key === "Escape" && boxRef.current?.blur()} rows={reviewing ? 6 : 4} placeholder={reviewing ? "Escribe tu revisión…" : "Escribe un mensaje…"} className="p-2" />
+    <MentionArea disabled={sending} boxRef={boxRef} people={people} links={links} id="composer" aria-label="Mensaje" value={text} onValue={setText} onKeyDown={(e) => e.key === "Escape" && boxRef.current?.blur()} rows={4} placeholder="Escribe un mensaje…" className="p-2" />
   );
   if (reviewHost === undefined) return (
     <Card className="space-y-2">
@@ -167,11 +193,11 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
   );
   if (!reviewHost || !pull) return null;
   const choices = [
-    { type: "comment", label: "Comentar" },
-    ...(open ? [{ type: "request_changes", label: "Pedir cambios" }] : []),
-    ...(open && canApprove(pull, viewer) ? [{ type: "approve", label: "Aprobar" }] : []),
+    { value: "comment", label: "Comentar" },
+    ...(open ? [{ value: "request_changes", label: "Pedir cambios" }] : []),
+    ...(open && canApprove(pull, viewer) ? [{ value: "approve", label: "Aprobar" }] : []),
   ];
-  const selected = choices.find((item) => item.type === decision);
+  const selected = choices.find((item) => item.value === decision);
   const close = () => {
     if (sending || dictating) return;
     setReviewing(false);
@@ -184,27 +210,20 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
         {text && <span aria-label="Borrador" title="Borrador" className="size-1.5 rounded-full bg-blue-600 dark:bg-accent" />}
       </Button>, reviewHost)}
     {reviewing && createPortal(
-      <Modal title={`${open ? "Revisar" : "Comentar"} PR #${pull.number}`} onClose={close}>
-        <p className="truncate text-sm text-slate-500 dark:text-muted" title={pull.title}>{pull.title}</p>
-        {message}
-        {choices.length > 1 && (
-          <fieldset disabled={sending} className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 dark:bg-canvas">
-            <legend className="sr-only">Acción en GitHub</legend>
-            {choices.map(({ type, label }) => (
-              <label key={type} className="flex-1 cursor-pointer">
-                <input type="radio" name="review-action" className="peer sr-only" checked={decision === type} onChange={() => setDecision(type)} />
-                <span className="block whitespace-nowrap rounded-md px-2 py-1.5 text-center text-sm font-medium text-slate-500 peer-checked:bg-white peer-checked:text-slate-900 peer-checked:shadow-sm peer-focus-visible:ring-2 dark:text-muted dark:peer-checked:bg-raised dark:peer-checked:text-white">{label}</span>
-              </label>
-            ))}
-          </fieldset>
-        )}
-        <ErrorText error={error} />
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3 dark:border-border">
-          {text && <Button variant="bare" className="mr-auto" disabled={sending || dictating} onClick={discard}>Descartar</Button>}
-          <Button disabled={!selected || sending || dictating || !text.trim()} onClick={() => void send(decision)}>
-            <GithubMark className="size-4" />{sending ? "Enviando…" : `${selected?.label ?? "Publicar"} en GitHub`}
+      <Modal title={`${open ? "Revisar" : "Comentar"} PR #${pull.number}`} onClose={close} className="!max-w-md !space-y-1 !p-3">
+        <ReviewInput text={text} onChange={setText} sending={sending} actions={<>
+          {choices.length > 1 && <Select plain className="min-w-0" value={decision} options={choices} onChange={setDecision} disabled={sending} />}
+          {text && <button type="button" aria-label="Descartar borrador" title="Descartar borrador" disabled={sending || dictating} onClick={discard}
+            className="grid size-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-red-600 disabled:opacity-50 dark:text-muted dark:hover:bg-raised">
+            <Trash className="size-4" />
+          </button>}
+        </>}>
+          <Button className="h-8 min-h-0 px-3 text-xs" disabled={!selected || sending || dictating || !text.trim()} onClick={() => void send(decision)}
+            aria-label={`${selected?.label ?? "Publicar"} en GitHub`}>
+            <GithubMark className="size-4" />{sending ? "Enviando…" : "Publicar"}
           </Button>
-        </div>
+        </ReviewInput>
+        <ErrorText error={error} />
       </Modal>, document.body)}
   </>;
 }
