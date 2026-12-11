@@ -869,18 +869,22 @@ var ErrDirtyWorktree = workspace.ErrDirtyWorktree
 // worktreeDir returns the worktree dory created for a thread, or "" when the
 // thread works in a checkout of the user or has no worktree.
 func (m *Manager) worktreeDir(ctx context.Context, id string) (string, error) {
-	dir, err := m.Dir(ctx, id)
-	if err != nil {
+	dir, err := m.workspaceRoot(ctx, id)
+	if err != nil || !m.managedWorktree(dir, id) {
 		return "", err
 	}
-	if strings.HasPrefix(dir, filepath.Join(m.dataDir, "worktrees")) {
-		return dir, nil
-	}
-	// A custom location Dory named after the thread.
-	if workspace.IsLinkedWorktree(dir, id) {
-		return dir, nil
-	}
-	return "", nil
+	return dir, nil
+}
+
+func (m *Manager) workspaceRoot(ctx context.Context, id string) (string, error) {
+	var dir string
+	err := m.db.QueryRowContext(ctx, `SELECT COALESCE(NULLIF(workspace_root,''),worktree_path) FROM thread_runtime WHERE thread_id=?`, id).Scan(&dir)
+	return dir, err
+}
+
+func (m *Manager) managedWorktree(dir, id string) bool {
+	rel, err := filepath.Rel(filepath.Join(m.dataDir, "worktrees"), dir)
+	return (err == nil && rel != "." && filepath.IsLocal(rel)) || workspace.IsLinkedWorktree(dir, id)
 }
 
 // Dirty says whether dir has changes that are not committed.
@@ -912,7 +916,7 @@ type KeptWorktree struct {
 // KeptWorktrees lists the worktrees of archived threads of this node that
 // still exist and that no active thread uses.
 func (m *Manager) KeptWorktrees(ctx context.Context) ([]KeptWorktree, error) {
-	rows, err := m.db.QueryContext(ctx, `SELECT t.id, r.worktree_path FROM threads t JOIN thread_runtime r ON r.thread_id = t.id
+	rows, err := m.db.QueryContext(ctx, `SELECT t.id, COALESCE(NULLIF(r.workspace_root,''),r.worktree_path) FROM threads t JOIN thread_runtime r ON r.thread_id = t.id
 		WHERE t.archived_at IS NOT NULL AND t.node_id = ? AND r.worktree_path != ''`, m.node)
 	if err != nil {
 		return nil, err
@@ -951,7 +955,9 @@ func (m *Manager) Remove(ctx context.Context, id string, force bool) error {
 	if err != nil || dir == "" {
 		return err
 	}
-	if users, _ := m.WorktreeUse(ctx, dir, id); users.Threads > 0 {
+	if users, err := m.WorktreeUse(ctx, dir, id); err != nil {
+		return err
+	} else if users.Threads > 0 {
 		// Another thread still works in this worktree.
 		return nil
 	}
@@ -973,10 +979,10 @@ func (m *Manager) WorktreeUse(ctx context.Context, dir, except string) (Worktree
 	var u WorktreeUse
 	err := m.db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(s.status = 'working'), 0),
 		COALESCE((SELECT r2.base_branch FROM thread_runtime r2 JOIN threads t2 ON t2.id = r2.thread_id
-			WHERE r2.worktree_path = ? AND r2.base_branch != '' ORDER BY t2.created_at DESC LIMIT 1), '')
+			WHERE COALESCE(NULLIF(r2.workspace_root,''),r2.worktree_path) = ? AND r2.base_branch != '' ORDER BY t2.created_at DESC LIMIT 1), '')
 		FROM thread_runtime r JOIN threads t ON t.id = r.thread_id
 		LEFT JOIN thread_state s ON s.thread_id = t.id AND s.node_id = t.node_id
-		WHERE r.worktree_path = ? AND t.archived_at IS NULL AND t.id != ?`, dir, dir, except).Scan(&u.Threads, &u.Working, &u.BaseBranch)
+		WHERE COALESCE(NULLIF(r.workspace_root,''),r.worktree_path) = ? AND t.archived_at IS NULL AND t.id != ?`, dir, dir, except).Scan(&u.Threads, &u.Working, &u.BaseBranch)
 	return u, err
 }
 

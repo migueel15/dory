@@ -31,7 +31,7 @@ func (r Resource[T]) Create(ctx context.Context, v T) (T, error) {
 // links.
 func (r Resource[T]) Upsert(ctx context.Context, v T) (T, error) {
 	switch r.entity {
-	case "repository", "repository_location", "skill_state", "setting", "task_dependency", "thread_pull", "artifact_link", "artifact_data":
+	case "repository", "repository_location", "project_location", "skill_state", "setting", "task_dependency", "thread_pull", "artifact_link", "artifact_data":
 		return r.save(ctx, v, true, nil)
 	default:
 		var zero T

@@ -32,8 +32,7 @@ type Projects struct {
 	Node     string
 }
 
-// FindInput says how session_start finds a project: by id or slug, by git
-// remote, or by a local checkout path, in that order.
+// FindInput resolves an id or slug, the closest folder, then a Git remote.
 type FindInput struct {
 	Project   string
 	RemoteURL string
@@ -52,20 +51,47 @@ func (a *Projects) Find(ctx context.Context, projects []data.Project, in FindInp
 			return &projects[i], nil
 		}
 	}
-	remote := in.RemoteURL
-	if remote == "" && in.Path != "" {
+	if in.Project == "" && in.Path != "" {
+		// Match the deepest folder, including existing repository checkouts.
+		byID := make(map[string]*data.Project, len(projects))
+		for i := range projects {
+			byID[projects[i].ID] = &projects[i]
+		}
+		var best *data.Project
+		longest := 0
+		consider := func(path, id string) {
+			rel, err := filepath.Rel(path, in.Path)
+			if err == nil && filepath.IsLocal(rel) && len(path) > longest && byID[id] != nil {
+				best, longest = byID[id], len(path)
+			}
+		}
+		locs, err := a.Store.ProjectLocations().ListAll(ctx, data.Filter{Fields: data.Fields{"node_id": a.Node}})
+		if err != nil {
+			return nil, err
+		}
+		for _, loc := range locs {
+			consider(loc.Path, loc.ProjectID)
+		}
 		paths, err := a.Store.RepositoryPaths(ctx)
 		if err != nil {
 			return nil, err
 		}
 		for id, path := range paths {
-			if path == in.Path || strings.HasPrefix(in.Path, path+"/") {
-				if r, err := a.Store.Repositories().Get(ctx, id); err == nil {
-					remote = r.RemoteURL
-				}
+			if len(path) <= longest {
+				continue
+			}
+			if rel, e := filepath.Rel(path, in.Path); e != nil || !filepath.IsLocal(rel) {
+				continue
+			}
+			if r, e := a.Store.Repositories().Get(ctx, id); e == nil {
+				consider(path, r.ProjectID)
 			}
 		}
+		if best != nil {
+			return best, nil
+		}
 	}
+	remote := in.RemoteURL
 	if remote == "" {
 		return nil, nil
 	}
@@ -200,13 +226,12 @@ type RegisterResult struct {
 	Project     RegisteredProject    `json:"project"`
 	Created     bool                 `json:"created"`
 	Cloned      bool                 `json:"cloned"`
-	Repository  RegisteredRepository `json:"repository"`
+	Repository  RegisteredRepository `json:"repository,omitzero"`
 	Environment string               `json:"environment"`
 	Path        string               `json:"path"`
 }
 
-// Register clones (when needed), inspects, registers and binds the local path
-// of a git repository on this node.
+// Register preserves the selected directory even when Git is rooted above it.
 func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResult, error) {
 	remote := normalizeRemote(in.RemoteURL)
 	dir := strings.TrimSpace(in.Path)
@@ -243,6 +268,25 @@ func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResu
 		}
 	}
 
+	dir = filepath.Clean(dir)
+	rows, err := a.Store.ProjectLocations().ListAll(ctx, data.Filter{Fields: data.Fields{"node_id": a.Node, "path": dir}})
+	if err != nil {
+		return RegisterResult{}, err
+	}
+	for _, loc := range rows {
+		p, err := a.Store.Projects().Get(ctx, loc.ProjectID)
+		if err != nil {
+			return RegisterResult{}, err
+		}
+		if remote != "" {
+			return RegisterResult{}, apperr.New(apperr.Conflict, "folder already belongs to a project")
+		}
+		if _, err := a.Store.ProjectPath(ctx, p.ID); err != nil {
+			return RegisterResult{}, err
+		}
+		return folderResult(p, dir, a.Node, false), nil
+	}
+
 	var cloned bool
 	var chk workspace.Checkout
 	info, err := os.Stat(dir)
@@ -265,10 +309,7 @@ func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResu
 		if err != nil {
 			return RegisterResult{}, apperr.Wrap(apperr.Invalid, err, "cannot read directory")
 		}
-		if len(entries) == 0 {
-			if remote == "" {
-				return RegisterResult{}, apperr.New(apperr.Invalid, "remote_url is required when path is empty")
-			}
+		if len(entries) == 0 && remote != "" {
 			if err := workspace.Clone(ctx, remote, dir); err != nil {
 				return RegisterResult{}, err
 			}
@@ -276,7 +317,7 @@ func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResu
 			chk = workspace.Inspect(ctx, dir)
 		} else {
 			chk = workspace.Inspect(ctx, dir)
-			if !chk.Git {
+			if !chk.Git && remote != "" {
 				return RegisterResult{}, apperr.New(apperr.Invalid, "path exists, is not empty, and is not a git repository")
 			}
 			if remote != "" && (chk.Remote == "" || oplog.RepositoryID(chk.Remote) != oplog.RepositoryID(remote)) {
@@ -285,7 +326,7 @@ func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResu
 		}
 	}
 
-	checkoutPath := chk.Path
+	checkoutPath := chk.GitRoot
 	if checkoutPath == "" {
 		checkoutPath = dir
 	}
@@ -293,8 +334,24 @@ func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResu
 	if effectiveRemote == "" {
 		effectiveRemote = remote
 	}
-	if effectiveRemote == "" {
-		return RegisterResult{}, apperr.New(apperr.Invalid, "checkout has no origin remote")
+
+	if effectiveRemote == "" || filepath.Clean(checkoutPath) != dir {
+		name := strings.TrimSpace(in.Name)
+		if name == "" {
+			name = filepath.Base(dir)
+		}
+		slug := strings.TrimSpace(in.Slug)
+		if slug == "" {
+			slug = slugify(name)
+		}
+		if slug == "" {
+			slug = "project"
+		}
+		p, err := a.Store.CreateFolderProject(ctx, data.Project{Name: name, Slug: slug, Description: in.Description}, dir)
+		if err != nil {
+			return RegisterResult{}, err
+		}
+		return folderResult(p, dir, a.Node, true), nil
 	}
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
@@ -409,4 +466,8 @@ func (a *Projects) CreateEmpty(ctx context.Context, name, slug, description stri
 		return data.Project{}, data.ErrInvalid.Msgf("name and a usable slug are required")
 	}
 	return a.Store.Projects().Create(ctx, data.Project{Name: name, Slug: slug, Description: description})
+}
+
+func folderResult(p data.Project, path, node string, created bool) RegisterResult {
+	return RegisterResult{Project: RegisteredProject{ID: p.ID, Slug: p.Slug, Name: p.Name}, Created: created, Path: path, Environment: node}
 }

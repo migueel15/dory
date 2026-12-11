@@ -13,7 +13,7 @@ import (
 )
 
 type createProjectInput struct {
-	RemoteURL     string `json:"remote_url,omitempty" jsonschema:"Git remote to clone or register; required unless path is already a checkout with origin"`
+	RemoteURL     string `json:"remote_url,omitempty" jsonschema:"Git remote to clone or register; omit for any existing folder, including Git subdirectories"`
 	Path          string `json:"path,omitempty" jsonschema:"Folder on the target node; defaults to <projects folder>/<repository name>"`
 	Environment   string `json:"environment,omitempty" jsonschema:"Node id or name (list_environments); defaults to this thread's node, or this node outside a thread"`
 	Name          string `json:"name,omitempty" jsonschema:"Project name; defaults to the repository name"`
@@ -24,8 +24,8 @@ type createProjectInput struct {
 
 type sessionInput struct {
 	Project   string `json:"project,omitempty" jsonschema:"Project id or slug"`
-	RemoteURL string `json:"remote_url,omitempty" jsonschema:"Git remote used to find the project when project is omitted"`
-	Path      string `json:"path,omitempty" jsonschema:"Local checkout path used to find the project when the others are omitted"`
+	RemoteURL string `json:"remote_url,omitempty" jsonschema:"Git remote fallback when no project or folder matches"`
+	Path      string `json:"path,omitempty" jsonschema:"Local path matched against the closest project folder"`
 }
 
 type taskListInput struct {
@@ -78,10 +78,13 @@ func addTaskTools(ts *toolset, s *Deps) {
 	addProjectTools(ts, s)
 	add(ts, "list_projects", "List projects with id, slug and name. Include archived projects to find ids for restore_project.", func(ctx context.Context, in struct {
 		IncludeArchived bool `json:"include_archived,omitempty"`
-	}) (any, error) { if in.IncludeArchived {
-		return store.Projects().ListAll(ctx, data.Filter{IncludeArchived: true})
-	}; return s.Projects.List(ctx) })
-	add(ts, "create_project", "Register an existing git checkout or clone a remote repository into a project on this node or another connected node.", func(ctx context.Context, in createProjectInput) (any, error) {
+	}) (any, error) {
+		if in.IncludeArchived {
+			return store.Projects().ListAll(ctx, data.Filter{IncludeArchived: true})
+		}
+		return s.Projects.List(ctx)
+	})
+	add(ts, "create_project", "Register any existing folder (Git optional, preserves subdirectories) or clone a remote repository into a project on this node or another connected node.", func(ctx context.Context, in createProjectInput) (any, error) {
 		node, err := projectNode(ctx, s, in.Environment)
 		if err != nil {
 			return nil, err

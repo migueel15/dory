@@ -43,7 +43,22 @@ func (a *Tasks) Launch(ctx context.Context, taskID string, in LaunchInput) (thre
 		}
 	}
 	if t.RepositoryID == nil {
-		return "", "", apperr.New(apperr.NoRepository, "the task needs a repository")
+		if t.ProjectID == nil {
+			return "", "", apperr.New(apperr.NoRepository, "the task needs a repository or folder")
+		}
+		folders, err := a.Store.ProjectLocations().List(ctx, data.Filter{Fields: data.Fields{"project_id": *t.ProjectID}, Limit: 1})
+		if err != nil {
+			return "", "", err
+		}
+		if len(folders) == 0 {
+			return "", "", apperr.New(apperr.NoRepository, "the task needs a repository or folder")
+		}
+		text := in.Text
+		if text == "" {
+			text = a.Prompt(ctx, t)
+		}
+		th, err := a.Threads.Create(ctx, CreateThread{Node: in.Node, CreateThreadRequest: peerapi.CreateThreadRequest{ProjectID: t.ProjectID, TaskID: &t.ID, Provider: in.Provider, Model: in.Model, Effort: in.Effort, RuntimeMode: in.RuntimeMode, Title: t.Title, Kind: "implement", Text: text, BaseBranch: in.BaseBranch}})
+		return th.ID, th.Branch, err
 	}
 	if in.Node == "" || in.Node == "local" {
 		in.Node = a.Node
@@ -108,7 +123,11 @@ func (a *Tasks) Launch(ctx context.Context, taskID string, in LaunchInput) (thre
 // Prompt is the first message of an implementation thread.
 func (a *Tasks) Prompt(ctx context.Context, t data.Task) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Implementa esta tarea de Dory (id %s) en la rama %s.\n\n# %s\n\n%s\n", t.ID, t.Branch, t.Title, t.Description)
+	if t.RepositoryID == nil {
+		fmt.Fprintf(&b, "Implementa esta tarea de Dory (id %s) en la carpeta del proyecto.\n\n# %s\n\n%s\n", t.ID, t.Title, t.Description)
+	} else {
+		fmt.Fprintf(&b, "Implementa esta tarea de Dory (id %s) en la rama %s.\n\n# %s\n\n%s\n", t.ID, t.Branch, t.Title, t.Description)
+	}
 	issue := ""
 	if n := t.IssueNumber; t.Source == "github" && t.Number != nil {
 		issue = fmt.Sprint(*t.Number)
@@ -127,6 +146,10 @@ func (a *Tasks) Prompt(ctx context.Context, t data.Task) string {
 	if accepted != nil {
 		fmt.Fprintf(&b, "\nPlan aceptado:\n\n%s\n", PlanMarkdown(*accepted))
 	}
-	b.WriteString("\nPor defecto crea la pull request en modo draft (draft: true) y ve subiendo los cambios ahí; no la marques como ready sin confirmación del usuario. Cuando termines de implementar y verificar los cambios, marca la tarea como lista para validar con save_task(id, stage: \"validating\").\n")
+	if t.RepositoryID == nil {
+		b.WriteString("\nCuando termines de implementar y verificar los cambios, marca la tarea como lista para validar con save_task(id, stage: \"validating\").\n")
+	} else {
+		b.WriteString("\nPor defecto crea la pull request en modo draft (draft: true) y ve subiendo los cambios ahí; no la marques como ready sin confirmación del usuario. Cuando termines de implementar y verificar los cambios, marca la tarea como lista para validar con save_task(id, stage: \"validating\").\n")
+	}
 	return AutoMessage("implement", map[string]string{"task": t.ID, "title": t.Title, "branch": t.Branch, "issue": issue}, b.String(), "")
 }

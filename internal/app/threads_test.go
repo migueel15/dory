@@ -21,6 +21,7 @@ type testStore struct {
 
 func (s testStore) Thread(context.Context, string) (data.Thread, error) { return s.parent, nil }
 
+func (testStore) ProjectPath(context.Context, string) (string, error)    { return "", nil }
 func (testStore) RepositoryPath(context.Context, string) (string, error) { return "/repo", nil }
 
 type testSettings struct{ settings ThreadSettings }

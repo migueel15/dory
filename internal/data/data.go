@@ -62,6 +62,9 @@ func (s *Store) ArtifactData() Resource[ArtifactData] {
 }
 
 func (s *Store) Skills() Resource[Skill] { return Resource[Skill]{s, "skill"} }
+func (s *Store) ProjectLocations() Resource[ProjectLocation] {
+	return Resource[ProjectLocation]{s, "project_location"}
+}
 func (s *Store) RepositoryLocations() Resource[RepositoryLocation] {
 	return Resource[RepositoryLocation]{s, "repository_location"}
 }

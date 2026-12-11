@@ -16,6 +16,7 @@ const CloneTimeout = 10 * time.Minute
 
 // Checkout is what Dory detects in a folder to create a project from it.
 type Checkout struct {
+	GitRoot       string `json:"git_root,omitempty"`
 	Path          string `json:"path"`
 	Name          string `json:"name"`
 	Git           bool   `json:"git"`
@@ -38,7 +39,7 @@ func Inspect(ctx context.Context, dir string) Checkout {
 	}
 	c.Git = true
 	if top := git("rev-parse", "--show-toplevel"); top != "" {
-		c.Path, c.Name = top, filepath.Base(top)
+		c.GitRoot = top
 	}
 	c.Remote = git("remote", "get-url", "origin")
 	if ref := git("symbolic-ref", "--short", "refs/remotes/origin/HEAD"); ref != "" {
@@ -46,7 +47,7 @@ func Inspect(ctx context.Context, dir string) Checkout {
 	} else {
 		c.DefaultBranch = git("branch", "--show-current")
 	}
-	if name := RepoName(c.Remote); name != "" {
+	if name := RepoName(c.Remote); name != "" && c.GitRoot == dir {
 		c.Name = name
 	}
 	return c
@@ -92,4 +93,31 @@ func Clone(ctx context.Context, remote, dir string) error {
 		return apperr.Wrap(apperr.Upstream, err, "git clone failed").With("detail", msg)
 	}
 	return nil
+}
+
+func HasCommit(ctx context.Context, dir string) bool {
+	_, err := Run(ctx, dir, "rev-parse", "--verify", "HEAD")
+	return err == nil
+}
+
+// ProjectDirectory maps a project into a different worktree without following
+// a branch's symlink outside that worktree.
+func ProjectDirectory(root, dir, target string) (string, error) {
+	rel, err := filepath.Rel(root, dir)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", apperr.New(apperr.Invalid, "project is outside the Git root")
+	}
+	base, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		return "", err
+	}
+	dest := filepath.Join(base, rel)
+	resolved, err := filepath.EvalSymlinks(dest)
+	if err != nil || resolved != dest {
+		return "", apperr.Newf(apperr.Invalid, "project folder %s missing or redirected in worktree", rel)
+	}
+	if info, err := os.Stat(dest); err != nil || !info.IsDir() {
+		return "", apperr.Newf(apperr.Invalid, "project folder %s unavailable in worktree", rel)
+	}
+	return dest, nil
 }

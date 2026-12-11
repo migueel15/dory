@@ -15,11 +15,17 @@ import (
 
 var ErrRepositoryNotCloned = apperr.New(apperr.RepositoryNotClone, "the repository is not cloned on this node")
 
-// RepositoryCheckout resolves an explicit repository or the project's first one.
-// Projects without repositories can start threads in a scratch directory.
+// RepositoryCheckout resolves an explicit repository, project folder or default checkout.
+// Only projects without either use a scratch directory.
 func RepositoryCheckout(ctx context.Context, store RepositoryStore, project *string, repo string) (string, string, error) {
 	if repo == "" && project != nil {
-		var err error
+		path, err := store.ProjectPath(ctx, *project)
+		if err != nil {
+			return "", "", err
+		}
+		if path != "" {
+			return "", path, nil
+		}
 		repo, err = store.ProjectRepository(ctx, *project)
 		if err != nil {
 			return "", "", err
@@ -36,7 +42,7 @@ func RepositoryCheckout(ctx context.Context, store RepositoryStore, project *str
 }
 
 type preparedWorkspace struct {
-	dir, base            string
+	dir, base, root      string
 	repo, branch         string
 	added, createdBranch bool
 }
@@ -126,6 +132,7 @@ func (s *Threads) prepareWorkspace(ctx context.Context, t *data.Thread, in Creat
 	var err error
 	out.createdBranch, err = s.Workspace.AddWorktree(ctx, repo, out.dir, t.Branch, out.base, defaults.SyncBase)
 	out.added = err == nil
+	out.root = out.dir
 	// Copying the ignored files must never break the new worktree: a failure is
 	// only logged.
 	if out.added && defaults.IncludeIgnored {
@@ -152,7 +159,7 @@ func (s *Threads) undoWorkspace(ctx context.Context, prepared preparedWorkspace)
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	if err := s.Workspace.RemoveWorktree(ctx, prepared.dir, true); err != nil {
+	if err := s.Workspace.RemoveWorktree(ctx, prepared.root, true); err != nil {
 		return err
 	}
 	if prepared.createdBranch {
@@ -166,4 +173,40 @@ func sameProject(a, b *string) bool {
 		return a == b
 	}
 	return *a == *b
+}
+
+// prepareFolder separates the process cwd from the checkout used by Git.
+func (s *Threads) prepareFolder(ctx context.Context, t *data.Thread, in CreateThread, dir string, defaults ThreadSettings) (preparedWorkspace, error) {
+	root := workspace.RepoRoot(ctx, dir)
+	if root == "" || !workspace.HasCommit(ctx, root) {
+		if in.WorktreePath != "" || in.Branch != "" || (in.Worktree != nil && *in.Worktree) {
+			return preparedWorkspace{}, data.ErrInvalid.Msgf("branches and worktrees require a Git commit")
+		}
+		return preparedWorkspace{dir: dir}, nil
+	}
+	source, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return preparedWorkspace{}, err
+	}
+	out, err := s.prepareWorkspace(ctx, t, in, root, defaults)
+	if err != nil {
+		return out, err
+	}
+	if out.dir == root {
+		if _, err := workspace.ProjectDirectory(root, source, root); err != nil {
+			return out, err
+		}
+		out.dir = dir
+		return out, nil
+	}
+	// Inherited sessions already have the parent's exact working directory.
+	if !out.added && in.WorktreePath == "" {
+		return out, nil
+	}
+	cwd, err := workspace.ProjectDirectory(root, source, out.dir)
+	if err != nil {
+		return out, errors.Join(err, s.undoWorkspace(ctx, out))
+	}
+	out.dir = cwd
+	return out, nil
 }

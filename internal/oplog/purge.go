@@ -47,6 +47,7 @@ var references = []reference{
 	{"thread", "project_id", "project", false},
 	{"thread", "task_id", "task", false},
 	{"repository", "project_id", "project", true},
+	{"project_location", "project_id", "project", true},
 	{"repository_location", "repository_id", "repository", true},
 	{"plan", "task_id", "task", true},
 	{"task_dependency", "task_id", "task", true},

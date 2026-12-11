@@ -48,6 +48,19 @@ func (s *Server) mountFolders(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, res)
 	}))
+	mux.HandleFunc("PUT /api/nodes/{node}/projects/{id}/path", here(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Path string `json:"path"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		if err := s.Store.SetProjectPath(r.Context(), r.PathValue("id"), body.Path); err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	mux.HandleFunc("PUT /api/nodes/{node}/repositories/{id}/path", here(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Path string `json:"path"`

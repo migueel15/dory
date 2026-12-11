@@ -10,6 +10,7 @@ import (
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/localdb"
 	"github.com/migueel15/dory/internal/oplog"
+	"github.com/migueel15/dory/internal/workspace"
 )
 
 type testProjectSettings struct{ root string }
@@ -261,5 +262,75 @@ func TestSlugifyAndDefaultName(t *testing.T) {
 	}
 	if res.Project.Name != "Mi Proyecto Ágil" || res.Project.Slug != "mi-proyecto-agil" {
 		t.Fatalf("got %+v", res.Project)
+	}
+}
+
+func TestFolderProjectsAndWorktrees(t *testing.T) {
+	ctx := t.Context()
+	store, projects := openTestProjects(t, t.TempDir())
+	root := t.TempDir()
+	register := func(dir string) RegisterResult {
+		t.Helper()
+		res, err := projects.Register(ctx, RegisterInput{Path: dir})
+		if err != nil || res.Path != dir {
+			t.Fatalf("register %s: %+v %v", dir, res, err)
+		}
+		return res
+	}
+	parent := register(root)
+	if !parent.Created || register(root).Created {
+		t.Fatal("empty folder should be registered once")
+	}
+	threads := Threads{Store: store, Runtime: &testRuntime{}, Workspace: workspace.Git{}, DataDir: t.TempDir()}
+	plain, err := threads.prepareFolder(ctx, &data.Thread{}, CreateThread{}, root, ThreadSettings{DefaultWorkspace: "worktree"})
+	if err != nil || plain.dir != root || plain.added {
+		t.Fatalf("plain folder: %+v %v", plain, err)
+	}
+	runGit(t, root, "init", "-b", "main")
+	runGit(t, root, "remote", "add", "origin", "https://example.org/universidad.git")
+	for _, name := range []string{"IOT", "IA"} {
+		dir := filepath.Join(root, name)
+		if err := os.Mkdir(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "notes"), []byte(name), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGit(t, root, "add", ".")
+	runGit(t, root, "commit", "-m", "initial")
+	dir := filepath.Join(root, "IOT")
+	iot, ia := register(dir), register(filepath.Join(root, "IA"))
+	if iot.Project.ID == ia.Project.ID || iot.Project.ID == parent.Project.ID || register(dir).Project.ID != iot.Project.ID {
+		t.Fatal("subfolders must retain their identities")
+	}
+	_, got, err := projects.Checkout(ctx, iot.Project.ID)
+	if err != nil || got != dir {
+		t.Fatalf("checkout %q: %v", got, err)
+	}
+	all, err := projects.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := projects.Find(ctx, all, FindInput{Path: filepath.Join(dir, "notes")})
+	if err != nil || found == nil || found.ID != iot.Project.ID {
+		t.Fatalf("project match %+v: %v", found, err)
+	}
+	thread := data.Thread{ID: "test-folder", ProjectID: &iot.Project.ID, Branch: "feature"}
+	yes := true
+	in := CreateThread{}
+	in.Worktree = &yes
+	wt, err := threads.prepareFolder(ctx, &thread, in, dir, ThreadSettings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wt.dir != filepath.Join(wt.root, "IOT") {
+		t.Fatalf("unexpected working folder %+v", wt)
+	}
+	if err := threads.undoWorkspace(ctx, wt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(wt.root); !os.IsNotExist(err) {
+		t.Fatal("worktree was not removed")
 	}
 }

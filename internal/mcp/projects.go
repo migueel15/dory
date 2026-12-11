@@ -57,7 +57,11 @@ func addProjectTools(ts *toolset, s *Deps) {
 			}
 			locations = append(locations, rows...)
 		}
-		return map[string]any{"project": p, "repositories": repos, "locations": locations}, nil
+		folders, err := store.ProjectLocations().ListAll(ctx, data.Filter{Fields: data.Fields{"project_id": p.ID}})
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"project": p, "folders": folders, "repositories": repos, "locations": locations}, nil
 	})
 	add(ts, "create_empty_project", "Create a project without Git. For an existing folder or a clone use create_project.", func(ctx context.Context, in struct {
 		Name        string `json:"name"`
@@ -118,6 +122,11 @@ func addProjectTools(ts *toolset, s *Deps) {
 	}) (any, error) {
 		if _, err := store.Projects().Get(ctx, in.ProjectID); err != nil {
 			return nil, err
+		}
+		if folders, err := store.ProjectLocations().List(ctx, data.Filter{Fields: data.Fields{"project_id": in.ProjectID}, Limit: 1}); err != nil {
+			return nil, err
+		} else if len(folders) > 0 {
+			return nil, data.ErrConflict.Msgf("project already has a folder")
 		}
 		if existing, err := store.ProjectRepository(ctx, in.ProjectID); err != nil {
 			return nil, err
@@ -187,6 +196,29 @@ func addProjectNodeTools(ts *toolset, s *Deps) {
 		}
 		err = s.PeerClient.Call(ctx, node, http.MethodGet, "/api/nodes/"+url.PathEscape(node)+"/github/repos", nil, &result)
 		return result.Repos, err
+	})
+	add(ts, "set_project_path", "Choose an existing folder for a folder project on a node. Git is optional. For a registered repository use set_repository_path.", func(ctx context.Context, in struct {
+		ProjectID   string `json:"project_id"`
+		Path        string `json:"path"`
+		Environment string `json:"environment,omitempty"`
+	}) (any, error) {
+		node, err := projectNode(ctx, s, in.Environment)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = s.Store.Projects().Get(ctx, in.ProjectID); err != nil {
+			return nil, err
+		}
+		if node == s.Node.ID {
+			err = s.Store.SetProjectPath(ctx, in.ProjectID, in.Path)
+		} else {
+			err = s.PeerClient.Call(ctx, node, http.MethodPut, "/api/nodes/"+url.PathEscape(node)+"/projects/"+url.PathEscape(in.ProjectID)+"/path", map[string]string{"path": in.Path}, nil)
+		}
+		if err != nil {
+			return nil, err
+		}
+		in.Environment = node
+		return in, nil
 	})
 	add(ts, "set_repository_path", "Set a repository's Git checkout on an environment (default thread node). Pass an explicit empty path to unlink without deleting files.", func(ctx context.Context, in struct {
 		Environment  string  `json:"environment,omitempty"`
