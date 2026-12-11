@@ -1,3 +1,6 @@
+import { ApiError } from "../../api/http";
+import { parseDiff } from "./diff-parse";
+import { api } from "../../api/client";
 import { DraftContext, PendingNotes, ReviewDraft, reviewComment } from "./review-draft";
 import { storageKeys } from "../../lib/storage";
 import type { GithubAction } from "../../api/github";
@@ -163,6 +166,8 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
   const [reviewing, setReviewing] = useState(false);
   const [decision, setDecision] = useState("comment");
   const [sending, setSending] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const qc = useQueryClient();
   const [error, setError] = useState<unknown>(null);
   const dictating = useDictationInProgress();
   useImperativeHandle(ref, () => ({ quote: (q) => { if (!dictating) setText((t) => q + t); } }), [dictating]);
@@ -206,6 +211,17 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
     </Card>
   );
   if (!reviewHost || !pull || !batch) return null;
+  const stale = error instanceof ApiError && error.code === "conflict";
+  // Refreshing moves the pending notes to the latest diff and drops the ones whose file left the PR.
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      const latest = await qc.fetchQuery({ queryKey: qk.githubDiff(pull.repo, pull.number), queryFn: () => api.githubDiff(pull.repo, pull.number), staleTime: 0 });
+      const paths = new Set(parseDiff(latest.diff).map((f) => f.path));
+      batch.update({ notes: batch.notes.filter((n) => paths.has(n.path)).map((n) => ({ ...n, version: latest.version })) });
+      setError(null);
+    } catch (err) { setError(err); } finally { setRefreshing(false); }
+  };
   const count = batch.notes.length;
   const invalid = batch.notes.some((n) => n.replacement === undefined && !n.body.trim());
   const needsText = !count || decision === "request_changes";
@@ -242,9 +258,13 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
             <GithubMark className="size-4" />{sending ? "Enviando…" : "Publicar"}
           </Button>
         </ReviewInput>
+        {stale && <div className="flex items-center gap-2 rounded-md bg-amber-50 px-2.5 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+          <span className="flex-1">La PR ha cambiado desde que escribiste los comentarios. Revisa que siguen en su sitio.</span>
+          <Button variant="ghost" className="h-7 min-h-0 shrink-0 px-2 text-xs" disabled={refreshing} onClick={() => void refresh()}><ArrowClockwise className="size-3.5" />{refreshing ? "Actualizando…" : "Actualizar código"}</Button>
+        </div>}
         {count > 0 && !open && <p className="text-sm">La PR está cerrada. Se mantiene tu borrador.</p>}
         {invalid && <p className="text-sm">Completa o elimina los comentarios vacíos.</p>}
-        <ErrorText error={error || batch.error || null} />
+        <ErrorText error={(!stale && error) || batch.error || null} />
       </Modal>, document.body)}
   </>;
 }

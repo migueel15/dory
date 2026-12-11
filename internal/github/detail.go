@@ -10,6 +10,9 @@ import (
 )
 
 // ErrInvalid reports a kind or action that does not exist.
+// ErrStaleReview means the pull request changed after the pending comments were written.
+var ErrStaleReview = apperr.New(apperr.Conflict, "La PR ha cambiado desde que escribiste los comentarios.")
+
 var ErrInvalid = apperr.New(apperr.Invalid, "github: invalid request")
 
 // Event is one entry of the conversation and activity of an issue or pull request.
@@ -534,14 +537,14 @@ func (c *Client) Act(ctx context.Context, repo, kind string, number int, a Actio
 			return err
 		}
 		if meta.Repository.PullRequest.HeadRefOID == "" || !strings.EqualFold(meta.Viewer.Login, a.Viewer) {
-			return ErrInvalid.Msgf("Comprueba la cuenta de GitHub y la PR antes de publicar.")
+			return apperr.New(apperr.Invalid, "La cuenta de GitHub no coincide con la del borrador.")
 		}
 		diff, err := c.Diff(ctx, repo, number)
 		if err != nil {
 			return err
 		}
 		if DiffVersion(diff) != a.DiffVersion {
-			return ErrInvalid.Msgf("La PR ha cambiado. Actualiza el código y revisa los comentarios pendientes.")
+			return ErrStaleReview
 		}
 		return c.ReviewPull(ctx, repo, number, PullReviewInput{CommitID: meta.Repository.PullRequest.HeadRefOID, Event: a.Method, Body: a.Body, Comments: a.Comments})
 	}
