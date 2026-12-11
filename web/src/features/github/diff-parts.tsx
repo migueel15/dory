@@ -196,12 +196,6 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
       </div>
       <div className={`mt-1 flex flex-wrap items-center gap-2 ${suggest ? "border-t border-slate-100 pt-2 dark:border-border" : ""}`}>
         {suggest && steerable && <button type="button" disabled={dictation.active || pending || empty || rangeless} onClick={() => onSuggest(body, true)} className={formAction} title="Inyecta el comentario en el turno en curso"><Lightning weight="light" className="size-4" />Steer</button>}
-        {onAttach && <button type="button" disabled={!canQuote}
-          className={`${formAction} ${empty ? "enabled:text-blue-700 dark:enabled:text-accent-text" : ""}`}
-          title={empty ? "Citar en el borrador del agente (Enter)" : "Citar con comentario en el borrador del agente"}
-          onClick={() => onAttach(empty ? "" : body)}>
-          <Quotes className="size-4" />Citar
-        </button>}
         {!suggest && <button type="button" disabled={mainDisabled} onClick={main}
           title={agentAvailable ? "Preguntar al agente en privado (Enter)" : "Crear el hilo de revisión y enviar la pregunta (Enter)"}
           className={`${formAction} enabled:text-blue-700 dark:enabled:text-accent-text`}>
@@ -209,6 +203,12 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
         </button>}
         {!suggest && <PublishButton disabled={dictation.active || pending || empty} onPublish={() => onPublish(body)} />}
         <span className="flex-1" />
+        {onAttach && <button type="button" disabled={!canQuote}
+          className={`${formAction} ${empty ? "enabled:text-blue-700 dark:enabled:text-accent-text" : ""}`}
+          title={empty ? "Citar en el borrador del agente (Enter)" : "Citar con comentario en el borrador del agente"}
+          onClick={() => onAttach(empty ? "" : body)}>
+          <Quotes className="size-4" />Citar
+        </button>}
         <DictationMic dictation={dictation} />
         {suggest && <button type="button" disabled={mainDisabled} onClick={main} aria-label={steerable ? "Enviar" : "Añadir al mensaje"} className={`${formAction} w-8 justify-center px-0`}
           title={steerable ? "Enviar al hilo (Enter)" : "Añadir al borrador del hilo (Enter)"}>

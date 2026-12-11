@@ -110,13 +110,12 @@ export function saveThreadDraft(threadId: string, patch: Partial<DraftFields>) {
     }
     return;
   }
-  const existed = cache.has(threadId);
   cache.set(threadId, next);
   storage.setJSON(storageKeys.threadDraft(threadId), next);
   rebuildIndex();
   // Typing only refreshes the timestamp of a draft that already exists; notifying
   // would re-render the whole thread list on every pause while writing.
-  if (!existed) emit();
+  if (!current || current.quotes !== next.quotes) emit();
 }
 
 export function clearThreadDraft(threadId: string) {
