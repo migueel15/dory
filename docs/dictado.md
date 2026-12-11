@@ -8,7 +8,7 @@ No hace falta instalar nada. Al descargar un modelo, si el nodo no tiene motor, 
 
 Dory busca el motor en cada uso, en este orden: `DORY_NEMO_SPEECH_BIN` si está fijada, el motor descargado y `nemo-speech` en el PATH. Para usar otra variante, como CUDA o Vulkan, instálala y fija `DORY_NEMO_SPEECH_BIN` a su ruta absoluta.
 
-En **Ajustes → Atajos**, descarga el modelo y marca **Usar modelo**. La preferencia se guarda en el navegador y las descargas en `dictation-models/` dentro del directorio de datos del nodo.
+En **Ajustes → Dictado**, descarga el modelo y marca **Usar modelo**. La preferencia se guarda en los ajustes del nodo y el navegador mantiene una copia para los atajos. El usuario elige el modelo explícitamente: si el elegido no está instalado en el nodo destino, la interfaz lo indica y no usa otro en su lugar. La sección muestra el destino del audio como «En este dispositivo» o «En el nodo <nombre>». Las descargas se guardan en `dictation-models/` dentro del directorio de datos del nodo.
 
 - **Parakeet TDT 0.6B v3:** inserta el texto al detener la grabación.
 - **Nemotron Streaming 3.5 0.6B:** inserta una vista previa mientras hablas y completa la transcripción al detener la grabación.

@@ -11,6 +11,7 @@ import { useLiveUpdates } from "./api/live";
 import { useLogin,useLogout,useMe,useSetupNeeded,useVersion } from "./api/queries/session";
 import { needsAttention,useThreadsAttention } from "./api/queries/threads";
 import { CommandPalette } from "./components/commands";
+import { SettingsErrorBoundary } from "./features/settings/settings-error-boundary";
 import { MeshUpdateButton } from "./components/mesh-update";
 import { NoticeAlerts,NoticeInbox,NoticesToggle } from "./components/notices";
 import { ProjectSwitcher } from "./components/project-switcher";
@@ -366,7 +367,7 @@ function Layout() {
         <UsageQuick tab />
         <button type="button" aria-controls="mobile-navigation" aria-expanded={menu} onClick={() => setMenu(!menu)} className={`${tab} ${menu || moreActive ? "text-slate-900 dark:text-white" : ""}`}><DotsThreeCircle className="size-6" aria-hidden="true" />Más</button>
       </nav><CommandPalette /><TooltipHost /><NoticeAlerts />
-      {settingsOpen && <Suspense fallback={null}><SettingsModal onClose={() => setSettingsOpen(false)} /></Suspense>}
+      {settingsOpen && <SettingsErrorBoundary><Suspense fallback={null}><SettingsModal onClose={() => setSettingsOpen(false)} /></Suspense></SettingsErrorBoundary>}
     </div>
   );
 }

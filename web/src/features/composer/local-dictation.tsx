@@ -4,7 +4,7 @@ import { wav } from "./audio-wav";
 import { playDictationSound, prepareDictationSound } from "./dictation-sound";
 import { openDictationMicrophone } from "./dictation-microphone";
 import { events } from "../../lib/store";
-import { SpeechModel, getTranscriptStyle, modelsPath, useSpeechModels, useSpeechModel } from "./speech-models";
+import { SpeechModel, getTranscriptStyle, modelsPath, useSpeechModels, useSpeechModel, useSpeechPreference } from "./speech-models";
 import { deviceDictation, deviceDictationName, onDeviceDictation, useDeviceDictation } from "./device-dictation";
 
 type Draft = { source: string; start: number; end: number };
@@ -119,8 +119,11 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
   options?: { panelShortcut?: boolean; onEnter?: (steer: boolean) => void }) {
   const catalog = useSpeechModels();
   const nodeModel = useSpeechModel(catalog.data);
+  const preference = useSpeechPreference();
   const onDevice = useDeviceDictation();
   const model = onDevice ? undefined : nodeModel;
+  // A chosen model that is not installed must not be replaced in silence.
+  const unavailable = !onDevice && !!preference && !!catalog.data?.runtime && !nodeModel;
   const [phase, setPhase] = useState<Phase>("idle");
   const [preview, setPreview] = useState("");
   const [error, setError] = useState<unknown>(null);
@@ -435,7 +438,7 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
   const provisional = draft && preview.trim() ? insertDictation(draft, preview) : undefined;
   const provisionalRange = provisional ? { start: provisional.cursor - preview.trim().length, end: provisional.cursor } : undefined;
   return {
-    active: phase !== "idle", phase, model: onDevice ? { name: deviceDictationName } : model, error, meter,
+    active: phase !== "idle", phase, model: onDevice ? { name: deviceDictationName } : model, unavailable, error, meter,
     value: provisional?.text ?? text, preview: provisionalRange,
     toggle, start, finishAndSubmit,
   };

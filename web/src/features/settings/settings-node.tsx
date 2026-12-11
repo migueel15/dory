@@ -4,6 +4,7 @@ import { Warning } from "@phosphor-icons/react";
 import { api, type NodeDefaults, type NodeSettings } from "../../api/client";
 import { useNodes } from "../composer/launch-picker";
 import { qk } from "../../api/queries/keys";
+import { normalizeInput, normalizeNodeSettings } from "./input-normalize";
 
 // Per-node settings helper.
 //
@@ -65,15 +66,24 @@ const canon = (v: unknown): string => JSON.stringify(v ?? null, (_, x) => (isObj
 
 export type NodeSettingsView = ReturnType<typeof useNodeSettings>;
 
+// applyPatch merges a patch over a node's own settings and normalizes input, so
+// a partial patch never publishes shortcuts or dictation missing. A fallback to
+// the current input keeps the choices the patch does not mention.
+const applyPatch = (current: NodeSettings, patch: Patch): NodeSettings => {
+  const partial = typeof patch === "function" ? patch(current) : patch;
+  const input = "input" in partial ? (partial.input == null ? current.input : normalizeInput(partial.input, current.input)) : current.input;
+  return normalizeNodeSettings({ ...current, ...partial, input } as NodeSettings);
+};
+
 export function useNodeSettings(node: string) {
   const qc = useQueryClient();
   const nodes = useNodes();
   const targets = node === ALL_NODES ? nodes : nodes.filter((n) => n.value === node);
-  const queries = useQueries({ queries: targets.map((n) => ({ queryKey: qk.nodeSettings(n.value), queryFn: () => api.nodeSettings(n.value) })) });
+  const queries = useQueries({ queries: targets.map((n) => ({ queryKey: qk.nodeSettings(n.value), queryFn: () => api.nodeSettings(n.value).then(normalizeNodeSettings) })) });
   const save = useMutation({
     mutationFn: (patch: Patch) => Promise.all(targets.map((n, i) => {
       const current = queries[i].data;
-      return current ? api.setNodeSettings({ ...current, ...(typeof patch === "function" ? patch(current) : patch) }, n.value).then((data) => qc.setQueryData(["node-settings", n.value], data)) : Promise.resolve();
+      return current ? api.setNodeSettings(applyPatch(current, patch), n.value).then((data) => qc.setQueryData(["node-settings", n.value], normalizeNodeSettings(data))) : Promise.resolve();
     })),
     // Show the change on every target node at once; the network confirms it after.
     onMutate: async (patch: Patch) => {
@@ -81,7 +91,7 @@ export function useNodeSettings(node: string) {
       const previous = targets.map((n) => [n.value, qc.getQueryData<NodeSettings>(qk.nodeSettings(n.value))] as const);
       targets.forEach((n) => {
         const cur = qc.getQueryData<NodeSettings>(qk.nodeSettings(n.value));
-        if (cur) qc.setQueryData<NodeSettings>(qk.nodeSettings(n.value), { ...cur, ...(typeof patch === "function" ? patch(cur) : patch) });
+        if (cur) qc.setQueryData<NodeSettings>(qk.nodeSettings(n.value), applyPatch(cur, patch));
       });
       return { previous };
     },

@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/migueel15/dory/internal/localdb"
@@ -18,6 +20,33 @@ func TestInputSettingsValidate(t *testing.T) {
 		if bad.validate() == nil {
 			t.Fatalf("chord %+v accepted", c)
 		}
+	}
+}
+
+func TestNormalizeSettingsInput(t *testing.T) {
+	got := normalizeSettings(Settings{Input: &InputSettings{Dictation: DictationSettings{Model: "  nemo  "}}})
+	if got.Input == nil {
+		t.Fatal("a saved input must survive normalization")
+	}
+	if got.Input.Shortcuts == nil {
+		t.Fatal("shortcuts must normalize to an object, not null")
+	}
+	if got.Input.Dictation.Model != "nemo" {
+		t.Fatalf("dictation model = %q, want trimmed nemo", got.Input.Dictation.Model)
+	}
+	raw, err := json.Marshal(got.Input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"shortcuts":{}`) {
+		t.Fatalf("normalized input serialized as %s, want shortcuts {}", raw)
+	}
+
+	if normalizeSettings(Settings{}).Input != nil {
+		t.Fatal("an unsaved input must stay nil for the first-use migration")
+	}
+	if normalizeSettings(Settings{Input: &InputSettings{Shortcuts: map[string]Chord{}}}).Input.Dictation.Model != "" {
+		t.Fatal("an empty dictation model must stay empty")
 	}
 }
 

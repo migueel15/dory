@@ -6,6 +6,7 @@ import { useNodeSettings } from "../../api/queries/hooks";
 import { storage,storageKeys } from "../../lib/storage";
 import { events,type Emitter } from "../../lib/store";
 import { dictationShortcutKey } from "../composer/dictation-shortcut";
+import { normalizeInput, normalizeNodeSettings } from "./input-normalize";
 
 // Shortcuts and the dictation model live in the settings of each node
 // (NodeSettings.input). The running app is a client of the node that serves it
@@ -15,7 +16,7 @@ import { dictationShortcutKey } from "../composer/dictation-shortcut";
 export const shortcutsKey = storageKeys.shortcuts;
 export const modelKey = storageKeys.dictationModel;
 
-export const emptyInput: InputSettings = { shortcuts: {}, dictation: { model: "" } };
+export { emptyInput } from "./input-normalize";
 
 const read = (key: string) => { try { return storage.get(key); } catch { return null; } };
 
@@ -27,7 +28,7 @@ function fromBrowser(): InputSettings | undefined {
   const input: InputSettings = { shortcuts: {}, dictation: { model: model ?? "" } };
   try { const value = JSON.parse(shortcuts ?? "{}"); if (value && typeof value === "object" && !Array.isArray(value)) input.shortcuts = value; } catch { /* ignored */ }
   try { if (dictation) input.shortcuts.dictation = JSON.parse(dictation); } catch { /* ignored */ }
-  return input;
+  return normalizeInput(input);
 }
 
 function mirror(key: string, value: string | null, event: Emitter<void>) {
@@ -37,10 +38,11 @@ function mirror(key: string, value: string | null, event: Emitter<void>) {
 }
 
 function applyLocal(input: InputSettings) {
-  const { dictation, ...rest } = input.shortcuts;
+  const value = normalizeInput(input);
+  const { dictation, ...rest } = value.shortcuts;
   mirror(shortcutsKey, Object.keys(rest).length ? JSON.stringify(rest) : null, events.shortcutsChanged);
   mirror(dictationShortcutKey, dictation ? JSON.stringify(dictation) : null, events.dictationShortcutChanged);
-  mirror(modelKey, input.dictation.model || null, events.dictationModelChanged);
+  mirror(modelKey, value.dictation.model || null, events.dictationModelChanged);
 }
 
 let migrating = false;
@@ -53,12 +55,12 @@ export function useInputSettingsSync() {
   const { data } = useNodeSettings("local", { staleTime: 30_000, retry: false });
   useEffect(() => {
     if (!data) return;
-    if (data.input) { applyLocal(data.input); return; }
+    if (data.input) { applyLocal(normalizeInput(data.input)); return; }
     const old = fromBrowser();
     if (!old || migrating) return;
     migrating = true;
-    api.setNodeSettings({ ...data, input: old }, "local")
-      .then((saved) => qc.setQueryData(["node-settings", "local"], saved))
+    api.setNodeSettings({ ...data, input: normalizeInput(old) }, "local")
+      .then((saved) => qc.setQueryData(["node-settings", "local"], normalizeNodeSettings(saved)))
       .catch(() => {})
       .finally(() => { migrating = false; });
   }, [data, qc]);
