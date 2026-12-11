@@ -331,7 +331,15 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
     </section>
   ));
 
-  const toolBtn = "grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-300 bg-white hover:bg-slate-100 dark:border-border dark:bg-surface dark:hover:bg-raised";
+  const host = useContext(FullscreenHost);
+  // The PR navigation stays above the fullscreen column. Thread toolbars do not.
+  useEffect(() => {
+    if (gh && host && !toolsHost) setFull(false);
+  }, [gh, host, toolsHost]);
+  const toolbar = !full || host ? toolsHost : null;
+  const toolBtn = toolbar && gh
+    ? "grid size-8 shrink-0 place-items-center rounded-md text-slate-600 hover:bg-slate-100 aria-expanded:bg-blue-50 aria-expanded:text-blue-700 dark:text-text-secondary dark:hover:bg-raised dark:aria-expanded:bg-accent-subtle dark:aria-expanded:text-accent-text"
+    : "grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-300 bg-white hover:bg-slate-100 dark:border-border dark:bg-surface dark:hover:bg-raised";
   const tools = (
     <>
       <button type="button" onClick={() => setPanelOpen((v) => !v)} title={panelOpen ? "Ocultar explorador de archivos" : "Mostrar explorador de archivos"} aria-label={panelOpen ? "Ocultar explorador de archivos" : "Mostrar explorador de archivos"} aria-expanded={panelOpen} className={toolBtn}>
@@ -346,25 +354,21 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
     </>
   );
 
-  // Full screen fills the host column when the page provides one (the PR page
-  // with its chat open), else the whole window.
-  const host = useContext(FullscreenHost);
   const view = (
     <div className={full ? `${host ? "absolute" : "fixed h-dvh"} inset-0 z-50 overflow-hidden overscroll-none bg-slate-50 p-3 dark:bg-canvas` : fill ? "h-full min-h-0" : ""}>
-    {/* A host (the thread's changes panel) can take the buttons into its own header. */}
-    {toolsHost && !full && createPortal(tools, toolsHost)}
-    <div className={`grid gap-3 ${panelOpen ? "md:grid-cols-[16rem_1fr]" : toolsHost && !full ? "" : fill && !full ? "md:grid-cols-[3rem_1fr]" : "md:grid-cols-[2.25rem_1fr]"} ${full || fill ? "h-full grid-rows-[auto_minmax(0,1fr)] md:grid-rows-1" : ""}`}>
+    {toolbar && createPortal(tools, toolbar)}
+    <div className={`grid gap-3 ${panelOpen ? "md:grid-cols-[16rem_1fr]" : toolbar ? "grid-cols-1" : fill && !full ? "md:grid-cols-[3rem_1fr]" : "md:grid-cols-[2.25rem_1fr]"} ${full || fill ? (toolbar && !panelOpen ? "h-full grid-rows-1" : "h-full grid-rows-[auto_minmax(0,1fr)] md:grid-rows-1") : ""}`}>
       {panelOpen ? (
       <aside className={`${full || fill ? "h-[30vh] md:h-auto" : "h-[30vh] md:h-[80vh]"} ${panel} flex min-h-0 flex-col overflow-hidden`}>
           <div className="flex shrink-0 gap-1.5 p-2">
             <Input aria-label="Buscar fichero o texto" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.key === "Enter" && shown[0] && jump(shown[0].path)} placeholder="Buscar fichero o texto…" className="min-w-0 flex-1 py-1" />
-            {(!toolsHost || full) && tools}
+            {!toolbar && tools}
           </div>
           {!loading && gh && <div className="shrink-0 px-3 pb-1 text-xs text-slate-500 dark:text-muted">{files.filter((f) => reviewed.has(f.path)).length}/{files.length} revisados</div>}
           <div className="min-h-0 flex-1 overflow-auto overscroll-contain px-2 pb-2">{loading ? treeSkeleton : treeEl}</div>
       </aside>
       ) : (
-      (!toolsHost || full) && <aside className={`flex gap-1.5 md:flex-col ${fill && !full ? "justify-center p-2 md:items-center md:justify-start md:px-0" : ""}`}>{tools}</aside>
+      !toolbar && <aside className={`flex gap-1.5 md:flex-col ${fill && !full ? "justify-center p-2 md:items-center md:justify-start md:px-0" : ""}`}>{tools}</aside>
       )}
       <div className={`flex min-h-0 min-w-0 flex-col gap-3 ${full || fill ? "" : "h-[80vh]"}`}>
         <ErrorText error={diff.error ?? suggest.error ?? mark.error} />

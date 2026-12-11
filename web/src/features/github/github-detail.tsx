@@ -241,6 +241,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
   // File references in the chat open the diff on that line.
   const [focus, setFocus] = useState<FileRef & { seq: number }>();
   // With the chat open, the diff's full screen covers only the PR column.
+  const [toolsHost, setToolsHost] = useState<HTMLDivElement | null>(null);
   const [column, setColumn] = useState<HTMLElement | null>(null);
   const openRef = (ref: FileRef) => { if (!window.matchMedia("(min-width: 1024px)").matches) setChat(false); selectView("code"); setFocus((p) => ({ ...ref, seq: (p?.seq ?? 0) + 1 })); };
   const pending = d?.threads.filter((t) => !t.resolved).length ?? 0;
@@ -261,10 +262,10 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
   const toggleLabel = agent.isPending ? "Buscando agente" : unavailable ? "Reintentar conexión" :
     !reviewThread ? "Crear agente de revisión" : showChat ? "Ocultar agente asociado" : "Abrir agente asociado";
   const navigation = (
-    <nav aria-label="Revisión de la PR" className={`mb-2 flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-border dark:bg-surface ${windowCloseInset}`}>
+    <nav aria-label="Revisión de la PR" className={`mb-2 flex shrink-0 flex-wrap items-center gap-1 rounded-xl sm:flex-nowrap border border-slate-200 bg-white p-1 shadow-sm dark:border-border dark:bg-surface ${windowCloseInset}`}>
       <Link to="/github" aria-label="Volver a GitHub" title="Volver a GitHub" className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-raised"><Arrow back /></Link>
       <span className="mr-1 h-5 w-px shrink-0 bg-slate-200 dark:bg-border" />
-      <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
+      <div className="flex min-w-0 max-w-[calc(100%-8rem)] items-center gap-1 overflow-x-auto sm:max-w-none">
         {([
           ["conversation", icons.comment, "Conversación", null],
           ["code", icons.code, "Código", d?.pull?.changed_files],
@@ -278,6 +279,8 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
           </button>
         ))}
       </div>
+      {showDiff && <div ref={setToolsHost} role="group" aria-label="Vista del código"
+        className="order-last flex w-full shrink-0 items-center justify-end gap-1 border-t border-slate-200 pt-1 dark:border-border sm:order-none sm:ml-auto sm:w-auto sm:border-l sm:border-t-0 sm:pl-2 sm:pt-0" />}
       <button type="button" disabled={agent.isPending || createReview.isPending} title={toggleLabel} aria-label={toggleLabel}
         aria-expanded={showChat} aria-controls={reviewThread ? "review-panel" : undefined}
         onClick={() => {
@@ -285,7 +288,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
           else if (reviewThread) setChat(!chat);
           else { createReview.reset(); setLaunchReview(true); }
         }}
-        className={`ml-auto flex h-9 shrink-0 items-center gap-2 rounded-lg border px-2.5 transition-colors disabled:opacity-50 ${showChat ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-accent dark:bg-accent-subtle dark:text-accent-text" : "border-slate-200 hover:bg-slate-100 dark:border-border dark:hover:bg-raised"}`}>
+        className={`${showDiff ? "ml-auto sm:ml-1" : "ml-auto"} flex h-9 shrink-0 items-center gap-2 rounded-lg border px-2.5 transition-colors disabled:opacity-50 ${showChat ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-accent dark:bg-accent-subtle dark:text-accent-text" : "border-slate-200 hover:bg-slate-100 dark:border-border dark:hover:bg-raised"}`}>
         <span className="relative">
           <Robot className="size-5" weight={reviewThread ? "fill" : "regular"} />
           {reviewThread && <Check weight="bold" className="absolute -bottom-1 -right-1 size-3 rounded-full bg-emerald-600 p-px text-white" />}
@@ -310,7 +313,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
         </>} />
         {defining && <DefineIssueDialog resolve={!!d.pull} repo={full} number={n} onClose={() => setDefining(false)} />}
         {launchReview && <ReviewLaunch busy={createReview.isPending} error={createReview.error} onClose={() => { if (!createReview.isPending) { queued.current = null; setLaunchReview(false); } }} onLaunch={(launch) => createReview.mutate(launch)} n={n} />}
-        {visitedCode && <div hidden={!showDiff} className="h-[max(22rem,calc(100dvh-12rem))]"><Diff fill repo={full} pr={n} focus={focus} onAsked={onAsked} /></div>}
+        {visitedCode && <div hidden={!showDiff} className="h-[max(22rem,calc(100dvh-12rem))]"><Diff fill toolsHost={toolsHost} repo={full} pr={n} focus={focus} onAsked={onAsked} /></div>}
         <div hidden={!!d.pull && !showThreads}>
           {showThreads && !d.threads.length && <Card>No hay hilos de revisión en esta PR.</Card>}
           <FileRefContext.Provider value={openRef}>
