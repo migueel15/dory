@@ -58,3 +58,4 @@
 | [ADR-055](adr-055-modo-de-hilo.md) | Modo de hilo: conversación general separada del desarrollo | accepted |
 | [ADR-055](adr-055-conectores-mcp-pasarela-centralizada.md) | Conectores MCP y pasarela centralizada | accepted |
 | [ADR-055](adr-055-carga-diferida-de-herramientas-mcp.md) | Carga diferida de herramientas MCP | accepted |
+| [ADR-057](adr-057-proyectos-por-carpeta.md) | Carpeta del proyecto y raíz de Git | accepted |

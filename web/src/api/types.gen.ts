@@ -728,6 +728,15 @@ export type Project = {
   "archived_at": string | null;
 };
 
+export type ProjectLocation = {
+  "project_id": string;
+  "node_id": string;
+  "path": string;
+  "created_at": string;
+  "updated_at": string;
+  "archived_at": string | null;
+};
+
 export type ProjectSettings = {
   "root": string;
 };

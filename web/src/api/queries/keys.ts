@@ -33,6 +33,7 @@ export const qk = {
   repositories: key<[]>("repositories"),
   repositoriesOf: (project: string) => ["repositories", project],
   repositoryPaths: () => ["repositories", "paths"],
+  projectLocations: key<[]>("project-locations"),
   repositoryLocations: key<[]>("repository-locations"),
   projectWorktrees: key<[node: string, project: string]>("project-worktrees"),
   projectBranches: key<[node: string, project: string]>("project-branches"),

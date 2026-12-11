@@ -1,6 +1,6 @@
 import { useEffect,useRef,useState } from "react";
 import { usable,type LaunchChoice,type Model } from "../../api/client";
-import { useNode,useNodeProviders,useNodeSettings,useRepositories,useRepositoryLocations } from "../../api/queries/hooks";
+import { useNode,useNodeProviders,useNodeSettings,useRepositories,useRepositoryLocations,useProjectLocations } from "../../api/queries/hooks";
 import { ModelLogo } from "../../components/model-logo";
 import { Label,Select } from "../../components/ui";
 import { explicitModels,findModel,lastModel,modelEffort,modelId,rememberModel } from "../../effort";
@@ -27,20 +27,23 @@ export function useNodes() {
   return [{ value: "local", label: status.data?.node.name ?? "Este nodo" }, ...peers.map((p) => ({ value: p.id, label: p.name }))];
 }
 
-// useProjectNodes lists the nodes that keep a repository of a project, with
+// useProjectNodes lists the nodes that have a project folder, with
 // this node as "local". Empty when the project has no known environment.
 export function useProjectNodes(project?: string | null) {
   const status = useNode({ staleTime: 60_000 });
   const repos = useRepositories({ enabled: !!project });
   const locations = useRepositoryLocations({ enabled: !!project });
+  const folders = useProjectLocations({ enabled: !!project });
   const ids = new Set((repos.data ?? []).filter((r) => r.project_id === project).map((r) => r.id));
   const self = status.data?.node.id;
-  return [...new Set((locations.data ?? []).filter((l) => ids.has(l.repository_id)).map((l) => (l.node_id === self ? "local" : l.node_id)))];
+  const assigned = (folders.data ?? []).filter((l) => l.project_id === project);
+  const available = assigned.length ? assigned : (locations.data ?? []).filter((l) => ids.has(l.repository_id));
+  return [...new Set(available.map((l) => (l.node_id === self ? "local" : l.node_id)))];
 }
 
 // useLaunchForm picks provider, model, effort and access for a new thread.
 // The last selected model is shared across launch forms. Permissions stay per section.
-// With a project, only the environments that keep its repository are offered.
+// With a project, only the environments that have its folder are offered.
 export function useLaunchForm({ section, mode = "code", project, borderless, initial }: { section: string; mode?: ThreadMode; repo?: string; project?: string | null; borderless?: boolean; initial?: Partial<LaunchChoice> }) {
   const [picked, setNode] = useState(() => initial?.node || "local");
   const all = useNodes();

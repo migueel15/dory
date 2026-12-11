@@ -2,9 +2,9 @@ import { ArrowLeft,ArrowUp,Desktop,DownloadSimple,FolderSimple,GitBranch,House,L
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect,useRef,useState,type ReactNode } from "react";
-import { api,repoName,type Project } from "../api/client";
+import { repoName,type Project } from "../api/client";
 import type { RegisterProjectInput,RegisterProjectResult } from "../api/projects";
-import { useMesh,useNode,useNodeSettings,useProjects,useRepositories,useRepositoryLocations } from "../api/queries/hooks";
+import { useMesh,useNode,useNodeSettings,useProjects,useRepositories,useRepositoryLocations,useProjectLocations } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { useFolders,useGithubRepos,useRegisterProject,useSaveProject } from "../api/queries/projects";
 import { ProjectIcon } from "../components/project-icon";
@@ -39,10 +39,7 @@ type RegisterBody = RegisterProjectInput;
 type Phase =
   | { kind: "cloning"; name: string; body: RegisterBody }
   | { kind: "clone-error"; name: string; body: RegisterBody }
-  | { kind: "local-check" }
   | { kind: "local-busy"; name: string; body: RegisterBody }
-  | { kind: "local-existing"; project: string; name: string }
-  | { kind: "local-not-git"; path: string; name: string }
   | { kind: "local-error"; name?: string; body?: RegisterBody };
 
 // useAllEnvironments lists this node, as "local", and its peers.
@@ -131,6 +128,7 @@ export function NewProject({ onClose }: { onClose: () => void }) {
     qc.invalidateQueries({ queryKey: qk.projects() });
     qc.invalidateQueries({ queryKey: qk.repositories() });
     qc.invalidateQueries({ queryKey: qk.repositoryLocations() });
+    qc.invalidateQueries({ queryKey: qk.projectLocations() });
     setProject(res.project.id);
     onClose();
   };
@@ -158,19 +156,7 @@ export function NewProject({ onClose }: { onClose: () => void }) {
     if (choice) run({ remote_url: choice.remote, path: joinPath(root, choice.name) }, choice.name, "clone");
   };
 
-  const chooseLocal = async (path: string) => {
-    setPhase({ kind: "local-check" });
-    try {
-      const c = await api.checkout(node, path);
-      const name = c.name || path.split("/").filter(Boolean).pop() || "proyecto";
-      const existing = c.remote ? allRepos.data?.find((r) => repoName(r.remote_url).toLowerCase() === repoName(c.remote).toLowerCase()) : undefined;
-      if (!c.git) { setPhase({ kind: "local-not-git", path, name }); return; }
-      if (existing) { setPhase({ kind: "local-existing", project: existing.project_id, name }); return; }
-      run({ path }, name, "local");
-    } catch {
-      setPhase({ kind: "local-error" });
-    }
-  };
+  const chooseLocal = (path: string) => run({ path }, path.split(/[/\\]/).filter(Boolean).pop() || "proyecto", "local");
 
   const pickEnvironment = (id: string) => { setEnvId(id); setPhase(null); };
 
@@ -178,7 +164,7 @@ export function NewProject({ onClose }: { onClose: () => void }) {
     <ProjectDialog title="Nuevo proyecto" onClose={onClose}>
       {phase ? (
         <PhaseView phase={phase} onBack={() => setPhase(null)} onCancel={cancelClone}
-          onRetry={(body, name, kind) => run(body, name, kind)} onOpenProject={(id) => { setProject(id); onClose(); }} />
+          onRetry={(body, name, kind) => run(body, name, kind)} />
       ) : (
         <>
           <div className="flex items-center gap-2 px-4 pt-4">
@@ -288,9 +274,9 @@ function ProjectDialog({ title, onClose, children }: { title: string; onClose: (
 }
 
 // PhaseView holds the transient states of the flow: cloning, warnings and errors.
-function PhaseView({ phase, onBack, onCancel, onRetry, onOpenProject }: {
+function PhaseView({ phase, onBack, onCancel, onRetry }: {
   phase: Phase; onBack: () => void; onCancel: () => void;
-  onRetry: (body: RegisterBody, name: string, kind: "clone" | "local") => void; onOpenProject: (id: string) => void;
+  onRetry: (body: RegisterBody, name: string, kind: "clone" | "local") => void;
 }) {
   if (phase.kind === "cloning") {
     return (
@@ -312,41 +298,11 @@ function PhaseView({ phase, onBack, onCancel, onRetry, onOpenProject }: {
       </>
     );
   }
-  if (phase.kind === "local-check") {
-    return (
-      <>
-        <CenterView tone="neutral" icon={<span className="size-5 animate-spin rounded-full border-2 border-current border-t-transparent" />} title="Comprobando la carpeta…" />
-        <div className="flex justify-center px-4 pb-4 pt-5"><Button variant="ghost" onClick={onBack}>Cancelar</Button></div>
-      </>
-    );
-  }
   if (phase.kind === "local-busy") {
     return (
       <>
         <CenterView tone="accent" icon={<span className="size-5 animate-spin rounded-full border-2 border-current border-t-transparent" />} title={phase.name} text="Creando proyecto…" />
         <div className="h-4" />
-      </>
-    );
-  }
-  if (phase.kind === "local-existing") {
-    return (
-      <>
-        <CenterView tone="warning" icon={<WarningCircle className="size-5" />} title="Esta carpeta ya está en Dory" text="¿Quieres abrir el proyecto existente?" />
-        <div className="flex justify-center gap-2 px-4 pb-4 pt-5">
-          <Button variant="ghost" onClick={onBack}>Volver</Button>
-          <Button onClick={() => onOpenProject(phase.project)}>Abrir proyecto</Button>
-        </div>
-      </>
-    );
-  }
-  if (phase.kind === "local-not-git") {
-    return (
-      <>
-        <CenterView tone="warning" icon={<WarningCircle className="size-5" />} title="Esta carpeta no es un repositorio Git" text="Puedes crear el proyecto igualmente, pero no tendrá historial de Git." />
-        <div className="flex justify-center gap-2 px-4 pb-4 pt-5">
-          <Button variant="ghost" onClick={onBack}>Volver</Button>
-          <Button onClick={() => onRetry({ path: phase.path }, phase.name, "local")}>Crear igualmente</Button>
-        </div>
       </>
     );
   }
@@ -382,8 +338,9 @@ function useEnvironments() {
   const node = useNode();
   const mesh = useMesh();
   const locations = useRepositoryLocations();
+  const folders = useProjectLocations();
   const name = (id: string) => id === node.data?.node.id ? node.data.node.name : mesh.data?.peers.find((p) => p.id === id)?.name ?? id.slice(0, 8);
-  return (repoId: string) => (locations.data ?? []).filter((l) => l.repository_id === repoId).map((l) => ({ node: l.node_id, name: name(l.node_id), path: l.path }));
+  return (repoId: string, projectId?: string) => (projectId ? (folders.data ?? []).filter((l) => l.project_id === projectId) : (locations.data ?? []).filter((l) => l.repository_id === repoId)).map((l) => ({ node: l.node_id, name: name(l.node_id), path: l.path }));
 }
 
 // Projects lists the projects and creates new ones.
@@ -391,6 +348,7 @@ export function Projects() {
   const projects = useProjects();
   const repos = useRepositories();
   const envs = useEnvironments();
+  const folders = useProjectLocations();
   const [adding, setAdding] = useState(false);
   return (
     <div className="space-y-3">
@@ -401,12 +359,12 @@ export function Projects() {
           <Link key={p.id} to="/projects/$id" params={{ id: p.id }} className="rounded-lg border border-slate-200 bg-white p-3 hover:border-slate-400 dark:border-border dark:bg-surface">
             <p className="flex items-center gap-2 font-medium"><ProjectIcon project={p} />{p.name}</p>
             {p.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500 dark:text-muted">{p.description}</p>}
-            <p className="mt-2 font-mono text-xs text-slate-500">{(repos.data ?? []).filter((r) => r.project_id === p.id).map((r) => repoName(r.remote_url)).join(", ") || "sin repositorio"}</p>
-            {(() => { const names = [...new Set((repos.data ?? []).filter((r) => r.project_id === p.id).flatMap((r) => envs(r.id).map((e) => e.name)))]; return names.length > 0 && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><Desktop className="size-3.5" />{names.join(", ")}</p>; })()}
+            <p className="mt-2 font-mono text-xs text-slate-500">{(repos.data ?? []).filter((r) => r.project_id === p.id).map((r) => repoName(r.remote_url)).join(", ") || folders.data?.find((f) => f.project_id === p.id)?.path || "Sin carpeta"}</p>
+            {(() => { const names = [...new Set((repos.data ?? []).filter((r) => r.project_id === p.id).flatMap((r) => envs(r.id)).concat(envs("", p.id)).map((e) => e.name))]; return names.length > 0 && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><Desktop className="size-3.5" />{names.join(", ")}</p>; })()}
           </Link>
         ))}
       </div>
-      {projects.isSuccess && projects.data.length === 0 && <p className="text-sm text-slate-500 dark:text-muted">Crea tu primer proyecto y asócialo a un repositorio de Git.</p>}
+      {projects.isSuccess && projects.data.length === 0 && <p className="text-sm text-slate-500 dark:text-muted">Elige una carpeta o clona un repositorio para crear tu primer proyecto.</p>}
       {adding && <NewProject onClose={() => setAdding(false)} />}
     </div>
   );

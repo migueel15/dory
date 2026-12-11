@@ -79,7 +79,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   const branch = base && branchList.data?.branches.includes(base) ? base : checkoutBranch;
   // workspace is where the first message starts the thread: the checkout,
   // switched to branch, or a new worktree with its own branch made from it.
-  const workspace = !project ? {} : mode === "existing" ? (chosen ? { worktree_path: chosen.path } : {}) : !branch ? {} : worktree ? { worktree: true, base_branch: branch } : { branch };
+  const workspace = !project || !branchList.data?.branches.length ? {} : mode === "existing" ? (chosen ? { worktree_path: chosen.path } : {}) : !branch ? {} : worktree ? { worktree: true, base_branch: branch } : { branch, worktree: false };
   const draftText = dictation.value;
   const draftRef = useRef({
     text: draftText,
@@ -281,7 +281,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       {(!mobile || artifact) && <Chip below title="Entorno" icon={<Desktop className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
       {!mobile && !chat && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
       {!mobile && !artifact && !chat && <Chip below title="Proyecto" icon={<Folder className="size-4 shrink-0" />} value={project} onChange={setProject} options={projectOptions} />}
-      {!chat && project && (
+      {!chat && project && !!branchList.data?.branches.length && (
         <>
           <Chip variant={mobile ? "pill" : "chip"} below={!mobile} title="Espacio de trabajo" icon={mode !== "checkout" ? <GitFork className="size-4 shrink-0" /> : <FolderOpen className="size-4 shrink-0" />}
             value={mode} onChange={(v) => setMode(v as typeof mode)}

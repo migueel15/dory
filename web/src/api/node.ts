@@ -16,7 +16,7 @@ export type MigrateThreadResult = {
 export const nodeApi = {
   version: () => get<Version>("/version"),
   folders: (node: string, path = "", hidden = false) => get<{ path: string; parent: string; home: string; folders: { name: string; path: string; git: boolean }[] }>(`/nodes/${node}/folders?${new URLSearchParams({ path, ...(hidden && { hidden: "true" }) })}`),
-  checkout: (node: string, path: string) => get<{ path: string; name: string; git: boolean; remote: string; default_branch: string }>(`/nodes/${node}/checkout?path=${encodeURIComponent(path)}`),
+  checkout: (node: string, path: string) => get<{ path: string; name: string; git: boolean; git_root?: string; remote: string; default_branch: string }>(`/nodes/${node}/checkout?path=${encodeURIComponent(path)}`),
   setNodeRepositoryPath: (node: string, id: string, path: string) => put<void>(`/nodes/${node}/repositories/${id}/path`, { path }),
   setNodeIcon: (node: string, icon: string) => put<void>(`/nodes/${node}/icon`, { icon }),
   node: () => get<NodeStatus>("/node"),
