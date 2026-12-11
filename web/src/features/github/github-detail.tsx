@@ -33,8 +33,23 @@ function Header({ d, compact, actions, act, busy, people }: { d: GithubDetail; c
   const dictating = useDictationInProgress();
   const save = () => { if (draft) { act(d.pull ? "edit_pull" : "edit_issue", draft); setDraft(undefined); } };
   const box = "py-1";
+  const [expanded, setExpanded] = useState(false);
+  const controls = <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-slate-50 px-4 py-2.5 dark:border-border dark:bg-canvas/40">{actions}</div>;
+  const collapsed = compact && !expanded && !draft;
   return (
     <Card className="p-0">
+      {compact && d.pull && (
+        <button type="button" aria-expanded={!collapsed} disabled={!!draft} onClick={() => setExpanded(!expanded)}
+          className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-raised">
+          <span className="font-mono text-xs text-slate-500 dark:text-muted">#{e.number}</span>
+          <span className="min-w-0 flex-1 truncate font-semibold" title={e.title}>{collapsed ? e.title : e.repo}</span>
+          <span className="font-mono text-xs text-green-700 dark:text-green-400">+{d.pull.additions}</span>
+          <span className="font-mono text-xs text-red-600 dark:text-red-400">−{d.pull.deletions}</span>
+          <span className="hidden text-xs font-medium sm:inline">{collapsed ? "Acciones" : "Ocultar detalles"}</span>
+          <Icon i={icons.chevron} className={`size-4 transition-transform ${collapsed ? "" : "rotate-180"}`} />
+        </button>
+      )}
+      <div hidden={collapsed}>
       <div className="space-y-2 p-4">
         <div className="flex items-start gap-3">
           <span className={`mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold text-white ${stateColor[e.state] ?? "bg-slate-500"}`}>{stateName[e.state] ?? e.state}</span>
@@ -82,10 +97,12 @@ function Header({ d, compact, actions, act, busy, people }: { d: GithubDetail; c
           <ul className="space-y-1">{d.sub_issues.map((s) => <li key={`${s.repo}#${s.number}`}><SubLink s={s} here={e.repo} dot /></li>)}</ul>
         </div>
       )}
+      {d.pull && controls}
       {draft
         ? <div className="border-t border-slate-100 px-4 py-3 dark:border-border"><MentionArea aria-label="Descripción" value={draft.body} onValue={(body) => setDraft((current) => current && { ...current, body })} people={people} links={d.links} rows={12} className={`${box} font-mono`} /></div>
-        : !compact && d.body && <div className="max-h-[60vh] overflow-auto border-t border-slate-100 px-4 py-3 dark:border-border"><RefMd onToggle={busy ? undefined : (line) => act(d.pull ? "edit_pull" : "edit_issue", { title: e.title, body: toggleTask(d.body, line) })}>{d.body}</RefMd></div>}
-      <div className="flex flex-wrap items-center gap-2 rounded-b-lg border-t border-slate-100 bg-slate-50 px-4 py-2.5 dark:border-border dark:bg-canvas/40">{actions}</div>
+        : !compact && d.body && <div className={`border-t border-slate-100 px-4 py-3 dark:border-border ${d.issue ? "max-h-[60vh] overflow-auto" : ""}`}><RefMd onToggle={busy ? undefined : (line) => act(d.pull ? "edit_pull" : "edit_issue", { title: e.title, body: toggleTask(d.body, line) })}>{d.body}</RefMd></div>}
+      {d.issue && controls}
+      </div>
     </Card>
   );
 }
@@ -155,8 +172,10 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
   const [view, setView] = useState<"conversation" | "code" | "threads">("conversation");
   // Keep the inline comment draft when switching tabs, but fetch code only on demand.
   const [visitedCode, setVisitedCode] = useState(false);
+  const scrollArea = useRef<HTMLDivElement>(null);
   const selectView = (next: typeof view) => {
     if (next === "code") setVisitedCode(true);
+    scrollArea.current?.scrollTo({ top: 0 });
     setView(next);
   };
   const showDiff = kind === "pulls" && view === "code";
@@ -210,43 +229,53 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
   // With the chat open, the diff's full screen covers only the PR column.
   const [column, setColumn] = useState<HTMLElement | null>(null);
   const openRef = (ref: FileRef) => { selectView("code"); setFocus((p) => ({ ...ref, seq: (p?.seq ?? 0) + 1 })); };
+  const pending = d?.threads.filter((t) => !t.resolved).length ?? 0;
+  const navigation = (
+    <nav aria-label="Revisión de la PR" className="mb-2 flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-border dark:bg-surface">
+      <Link to="/github" aria-label="Volver a GitHub" title="Volver a GitHub" className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-raised"><Arrow back /></Link>
+      <span className="mr-1 h-5 w-px shrink-0 bg-slate-200 dark:bg-border" />
+      <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
+        {([
+          ["conversation", icons.comment, "Conversación", null],
+          ["code", icons.code, "Código", d?.pull?.changed_files],
+          ["threads", icons.eye, "Hilos", pending],
+        ] as const).map(([id, icon, label, count]) => (
+          <button key={id} type="button" aria-pressed={view === id} onClick={() => selectView(id)}
+            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${view === id ? "bg-blue-50 text-blue-700 dark:bg-accent-subtle dark:text-accent-text" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"}`}>
+            <Icon i={icon} className="hidden size-4 sm:block" />{label}
+            {count != null && d && <span title={id === "threads" ? "Hilos sin resolver" : "Archivos modificados"}
+              className={`rounded-md px-1.5 text-xs tabular-nums ${id === "threads" && count ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" : "bg-current/10"}`}>{count}</span>}
+          </button>
+        ))}
+      </div>
+      {(reviewThread || agent.data?.available === false) && (
+        <button type="button" disabled={createReview.isPending} title={showChat ? "Ocultar agente" : "Consultar al agente"} aria-label={showChat ? "Ocultar agente" : "Consultar al agente"}
+          onClick={() => {
+            if (reviewThread) setChat(!chat);
+            else { createReview.reset(); setLaunchReview(true); }
+          }}
+          className={`ml-auto h-9 shrink-0 items-center gap-2 rounded-lg px-2 text-sm font-medium hover:bg-slate-100 dark:hover:bg-raised ${reviewThread ? "hidden lg:flex" : "flex"} ${showChat ? "text-blue-700 dark:text-accent-text" : ""}`}>
+          <Robot className="size-5" /><span className="hidden xl:inline">{showChat ? "Ocultar agente" : "Consultar al agente"}</span>
+        </button>
+      )}
+    </nav>
+  );
   const page = (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <Link to="/github" className={pill}><Arrow back /> GitHub</Link>
-      </div>
+      {kind !== "pulls" && <Link to="/github" className={pill}><Arrow back /> GitHub</Link>}
       <ErrorText error={detail.error ?? action.error} />
       {detail.isPending && <DetailSkeleton />}
       {d && <RefContext.Provider value={{ owner: full.split("/")[0], repo: full.split("/")[1], links: d.links }}>
-        {d.pull?.state === "OPEN" && <StackBar repo={full} number={n} />}
+        {view === "conversation" && d.pull?.state === "OPEN" && <StackBar repo={full} number={n} />}
         <Header d={d} compact={showDiff || showThreads} act={act} busy={action.isPending} people={people} actions={<>
-          {d.pull && agent.data?.available === false && <Button disabled={createReview.isPending} onClick={() => { createReview.reset(); setLaunchReview(true); }}><Robot className="mr-1.5 inline size-4" />Consultar al agente</Button>}
-          {launchReview && <ReviewLaunch busy={createReview.isPending} error={createReview.error} onClose={() => setLaunchReview(false)} onLaunch={(launch) => createReview.mutate(launch)} n={n} />}
           {d.pull && <PullActions pull={d.pull} me={d.viewer} act={act} busy={action.isPending} />}
           {d.pull?.mergeable === "CONFLICTING" && open && <Button variant="ghost" className="text-xs" onClick={() => setDefining(true)}>Resolver conflictos</Button>}
           {d.issue && open && <Button variant="ghost" className="text-xs" onClick={() => setDefining(true)}>Definir tareas</Button>}
           {d.issue && <IssueActions open={open} act={act} busy={action.isPending} />}
         </>} />
         {defining && <DefineIssueDialog resolve={!!d.pull} repo={full} number={n} onClose={() => setDefining(false)} />}
-        {d.pull && (
-          <nav aria-label="Revisión de la PR" className="flex flex-wrap items-center gap-x-4 border-b border-slate-200 px-1 dark:border-border">
-            {([
-              ["conversation", icons.comment, "Conversación"],
-              ["code", icons.code, `Código · ${d.pull.changed_files}`],
-              ["threads", icons.eye, `Hilos · ${d.threads.filter((t) => !t.resolved).length}/${d.threads.length} sin resolver`],
-            ] as const).map(([id, icon, label]) => (
-              <button key={id} type="button" aria-pressed={view === id} onClick={() => selectView(id)}
-                className={`flex items-center gap-1.5 border-b-2 py-2.5 text-sm font-medium ${view === id ? "border-blue-600 text-blue-700 dark:border-accent dark:text-accent-text" : "border-transparent text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"}`}>
-                <Icon i={icon} className="size-4" />{label}
-              </button>
-            ))}
-            <span className="ml-auto flex gap-2 font-mono text-xs font-semibold">
-              <span className="text-green-700 dark:text-green-400">+{d.pull.additions}</span>
-              <span className="text-red-600 dark:text-red-400">−{d.pull.deletions}</span>
-            </span>
-          </nav>
-        )}
-        {visitedCode && <div hidden={!showDiff}><Diff repo={full} pr={n} focus={focus} onAsked={onAsked} /></div>}
+        {launchReview && <ReviewLaunch busy={createReview.isPending} error={createReview.error} onClose={() => setLaunchReview(false)} onLaunch={(launch) => createReview.mutate(launch)} n={n} />}
+        {visitedCode && <div hidden={!showDiff} className="h-[max(22rem,calc(100dvh-12rem))]"><Diff fill repo={full} pr={n} focus={focus} onAsked={onAsked} /></div>}
         <div hidden={!!d.pull && !showThreads}>
           {showThreads && !d.threads.length && <Card>No hay hilos de revisión en esta PR.</Card>}
           <Threads threads={d.threads} me={d.viewer} people={people} links={d.links} act={action.mutateAsync} busy={action.isPending} />
@@ -278,37 +307,33 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
       </RefContext.Provider>}
     </div>
   );
-  // The page uses the full width only with the chat; alone it keeps its usual width.
-  if (!reviewThread) return <div className="mx-auto max-w-6xl">{page}</div>;
+  if (kind !== "pulls") return <div className="mx-auto max-w-6xl">{page}</div>;
   // The chat panel stays mounted and slides its width like the thread's changes
   // panel; its content is pinned right so it enters from the right edge.
   return (
     <div ref={frame} className="keyboard-follow flex h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
-      <div ref={setColumn} className="relative min-h-0 min-w-0 flex-1">
-        {!chat && (
-          // Pinned to the top right while the PR scrolls, so the agent opens from anywhere.
-          <button type="button" onClick={() => setChat(true)} title="Abrir el agente de revisión" aria-label="Abrir el agente de revisión"
-            className={`${pill} !px-2 absolute right-3 top-0 z-30 hidden bg-white shadow-sm lg:inline-flex dark:bg-surface`}><Robot className="size-4" /> Consultar al agente</button>
-        )}
-        <div className="h-full overflow-y-auto pr-2"><FullscreenHost.Provider value={column}><div
-          // Same as a thread's chat: centred at its usual width inside the column, so the
-          // column shrinking under the panel slides it left and narrows it only when it no longer fits.
-          className="mx-auto max-w-6xl">{page}</div></FullscreenHost.Provider></div>
+      <div ref={setColumn} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {navigation}
+        <div ref={scrollArea} className="min-h-0 flex-1 overflow-y-auto">
+          <FullscreenHost.Provider value={column}>
+            <div className={showDiff ? "" : "mx-auto max-w-6xl"}>{page}</div>
+          </FullscreenHost.Provider>
+        </div>
       </div>
+      {reviewThread && (
       <aside ref={side} aria-label="Hilo de revisión" aria-hidden={!chat} style={{ "--panel-w": `${panelW}px` } as React.CSSProperties}
         className={`hidden min-h-0 overflow-hidden lg:flex lg:shrink-0 lg:transition-[width] lg:duration-300 lg:ease-out ${chat ? "lg:w-[var(--panel-w)]" : "lg:w-0"}`}>
         <div className="ml-auto flex min-h-0 w-[var(--panel-w)] shrink-0">
           <ResizeHandle panel={side} width={panelW} onResize={setWidth} storageKey={null} min={360} rest={420} />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {/* Open, the toggle lives at the chat's top left; closing it puts it back in the page header. */}
-            <div className="flex shrink-0 px-2 pt-1">
-              <button type="button" onClick={() => setChat(false)} title="Cerrar el agente de revisión" aria-label="Cerrar el agente de revisión"
-                className={`${pill} !px-2 !border-slate-500 !text-slate-900 dark:!text-white`}><Robot className="size-4" /> Ocultar agente</button>
+            <div className="mb-2 flex h-11 shrink-0 items-center justify-between gap-2 px-3 text-sm font-semibold">
+              <span className="flex items-center gap-2"><Robot className="size-5" />Agente de revisión</span>
+              <button type="button" onClick={() => setChat(false)} aria-label="Cerrar el agente de revisión" className="grid size-8 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-raised"><Icon i={icons.x} /></button>
             </div>
             <FileRefContext.Provider value={openRef}><ThreadChat threadId={reviewThread} /></FileRefContext.Provider>
           </div>
         </div>
-      </aside>
+      </aside>)}
     </div>
   );
 }
