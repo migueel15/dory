@@ -87,17 +87,15 @@ export function MergeButton({ pull, act, busy }: { pull: GithubPull; act: Act; b
   );
 }
 
-export function PullActions({ pull, me, act, busy, diff, toggleDiff }: { pull: GithubPull; me: string; act: Act; busy: boolean; diff: boolean; toggleDiff: () => void }) {
-  const view = <IconButton icon={icons.code} tip={diff ? "Ocultar diff" : "Ver diff"} tone={diff ? "active" : "plain"} onClick={toggleDiff} />;
-  if (pull.state !== "OPEN") return <>{view}{pull.state === "CLOSED" && <IconButton icon={icons.reopen} tip="Reabrir" disabled={busy} confirm onClick={() => act("reopen_pull")} />}</>;
+export function PullActions({ pull, me, act, busy }: { pull: GithubPull; me: string; act: Act; busy: boolean }) {
+  if (pull.state !== "OPEN") return <>{pull.state === "CLOSED" && <IconButton icon={icons.reopen} label="Reabrir" tip="Reabrir" disabled={busy} confirm onClick={() => act("reopen_pull")} />}</>;
   return (
     <>
-      {view}
       {pull.draft
-        ? <IconButton icon={icons.ready} tip="Marcar como lista para revisión" disabled={busy} confirm onClick={() => act("ready")} />
-        : <IconButton icon={icons.draft} tip="Pasar a draft" disabled={busy} confirm onClick={() => act("draft")} />}
-      {canApprove(pull, me) && <IconButton icon={icons.check} tip="Aprobar" tone="green" disabled={busy} onClick={() => act("approve")} />}
-      <IconButton icon={icons.x} tip="Cerrar sin mergear" tone="red" disabled={busy} confirm onClick={() => act("close_pull")} />
+        ? <IconButton icon={icons.ready} label="Lista para revisión" tip="Marcar como lista para revisión" disabled={busy} confirm onClick={() => act("ready")} />
+        : <IconButton icon={icons.draft} label="Pasar a borrador" tip="Pasar a draft" disabled={busy} confirm onClick={() => act("draft")} />}
+      {canApprove(pull, me) && <IconButton icon={icons.check} label="Aprobar" tip="Aprobar" tone="green" disabled={busy} onClick={() => act("approve")} />}
+      <IconButton icon={icons.x} label="Cerrar" tip="Cerrar sin mergear" tone="red" disabled={busy} confirm onClick={() => act("close_pull")} />
       <span className="ml-auto"><MergeButton pull={pull} act={act} busy={busy} /></span>
     </>
   );

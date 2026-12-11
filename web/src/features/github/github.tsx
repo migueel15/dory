@@ -40,8 +40,11 @@ const quick: Record<Tab, Quick[]> = {
   pulls: [
     { id: "mine", label: "Mías", me: true, test: (p, me) => p.author === me },
     { id: "assigned", label: "Asignadas a mí", me: true, test: (p, me) => p.assignees.includes(me) },
-    { id: "review", label: "Revisión pedida a mí", me: true, test: (p, me) => p.review_requests.includes(me) },
-    { id: "draft", label: "Drafts", test: (p) => p.draft },
+    { id: "review", label: "Para revisar", me: true, test: (p, me) => p.review_requests.includes(me) },
+    { id: "ci", label: "CI fallida", test: (p) => ["FAILURE", "ERROR"].includes(p.ci) },
+    { id: "conflicts", label: "Conflictos", test: (p) => p.mergeable === "CONFLICTING" },
+    { id: "changes", label: "Cambios solicitados", test: (p) => p.review_decision === "CHANGES_REQUESTED" },
+    { id: "draft", label: "Borradores", test: (p) => p.draft },
     { id: "unassigned", label: "Sin asignar", test: (p) => p.assignees.length === 0 },
   ],
   issues: [
@@ -118,6 +121,7 @@ export function Github() {
   const stacks = useMemo(() => buildStacks(openPulls), [data.data, project]);
   const shownPulls = groupByStack(pulls.filter(keep("pulls")), stacks);
   const shownIssues = issues.filter(keep("issues"));
+  const candidates = (tab === "pulls" ? pulls : issues).filter((x) => matches(x) && inMilestone(x));
   const loading = state === "closed" ? closed.isPending : data.isPending || (refreshing && openPulls.length + openIssues.length === 0) || (state === "all" && closed.isPending);
   // Counters show the open ones: closed totals are unknown until every page is read.
   const tabs: [Tab, string, number, PhosphorIcon][] = [["pulls", "Pull requests", openPulls.length, icons.pull], ["issues", "Issues", openIssues.length, icons.issue]];
@@ -177,20 +181,25 @@ export function Github() {
           </label>
           <Select value={milestone} onChange={setMilestone} options={milestoneOptions} className="min-w-44" />
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {quick[tab].map((f) => {
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <nav aria-label="Filtros de GitHub" className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-2 dark:border-border dark:bg-surface lg:sticky lg:top-2 lg:flex-col">
+          <h2 className="hidden px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-muted lg:block">Bandeja</h2>
+          {([{ id: "", label: "Todas", test: () => true }, ...quick[tab]] as Quick[]).map((f) => {
             const on = filter === f.id;
             const needsMe = !!f.me && !me;
+            const count = candidates.filter((x) => f.test(x as GithubPull & GithubIssue, me)).length;
             return (
-              <button key={f.id} type="button" disabled={needsMe} onClick={() => setFilter(on ? "" : f.id)}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-40 ${on ? "border-blue-500 bg-blue-50 text-blue-700 dark:border-accent dark:bg-accent-subtle dark:text-accent-text" : "border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"}`}>
+              <button key={f.id} type="button" aria-pressed={on} disabled={needsMe} onClick={() => setFilter(on ? "" : f.id)}
+                className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium disabled:opacity-40 ${on ? "bg-blue-50 text-blue-700 dark:bg-accent-subtle dark:text-accent-text" : "text-slate-600 hover:bg-slate-50 dark:text-text-secondary dark:hover:bg-raised"}`}>
                 {f.label}
+                {!loading && !needsMe && <span className="rounded-md bg-current/5 px-1.5 text-xs tabular-nums">{count}</span>}
               </button>
             );
           })}
-        </div>
-      </div>
-      <section className="space-y-2">
+          {more && <p className="px-3 py-1 text-xs text-slate-500 dark:text-muted">Totales de los resultados cargados</p>}
+        </nav>
+        <section className="min-w-0 space-y-2">
         {loading ? [0, 1, 2].map((n) => <Skeleton key={n} />)
           : tab === "pulls" ? (shownPulls.length === 0 ? <Empty kind="pulls" state={state} filtered={pulls.length > 0} /> : shownPulls.map(({ pull: p, depth, label }) => (
             <div key={p.url} style={depth ? { marginLeft: `${Math.min(depth, 4) * 1.25}rem` } : undefined} className={depth ? "border-l-2 border-violet-300 pl-2 dark:border-violet-800" : undefined}>
@@ -219,7 +228,8 @@ export function Github() {
             </button>
           </div>
         )}
-      </section>
+        </section>
+      </div>
     </div>
   );
 }

@@ -24,7 +24,7 @@ import { Avatar,PullStatus } from "./pull-row";
 
 // Header is the single card of the pull request or issue: what it is on top,
 // its review state and people in the middle, and the actions at the bottom.
-function Header({ d, actions, act, busy, people }: { d: GithubDetail; actions: React.ReactNode; act: Act; busy: boolean; people: string[] }) {
+function Header({ d, compact, actions, act, busy, people }: { d: GithubDetail; compact: boolean; actions: React.ReactNode; act: Act; busy: boolean; people: string[] }) {
   const e = d.pull ?? d.issue!;
   const live = d.pull?.state === "OPEN";
   const refs = d.pull?.issues ?? d.issue?.pulls ?? [];
@@ -84,7 +84,7 @@ function Header({ d, actions, act, busy, people }: { d: GithubDetail; actions: R
       )}
       {draft
         ? <div className="border-t border-slate-100 px-4 py-3 dark:border-border"><MentionArea aria-label="Descripción" value={draft.body} onValue={(body) => setDraft((current) => current && { ...current, body })} people={people} links={d.links} rows={12} className={`${box} font-mono`} /></div>
-        : d.body && <div className="max-h-[60vh] overflow-auto border-t border-slate-100 px-4 py-3 dark:border-border"><RefMd onToggle={busy ? undefined : (line) => act(d.pull ? "edit_pull" : "edit_issue", { title: e.title, body: toggleTask(d.body, line) })}>{d.body}</RefMd></div>}
+        : !compact && d.body && <div className="max-h-[60vh] overflow-auto border-t border-slate-100 px-4 py-3 dark:border-border"><RefMd onToggle={busy ? undefined : (line) => act(d.pull ? "edit_pull" : "edit_issue", { title: e.title, body: toggleTask(d.body, line) })}>{d.body}</RefMd></div>}
       <div className="flex flex-wrap items-center gap-2 rounded-b-lg border-t border-slate-100 bg-slate-50 px-4 py-2.5 dark:border-border dark:bg-canvas/40">{actions}</div>
     </Card>
   );
@@ -136,6 +136,10 @@ const stateName: Record<string, string> = { OPEN: "Abierta", CLOSED: "Cerrada", 
 
 export function GithubView() {
   const { owner, repo, kind, number } = useParams({ strict: false }) as Record<string, string>;
+  return <GithubItem key={`${owner}/${repo}/${kind}/${number}`} owner={owner} repo={repo} kind={kind} number={number} />;
+}
+
+function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string; kind: string; number: string }) {
   const full = `${owner}/${repo}`;
   const n = Number(number);
   const qc = useQueryClient();
@@ -148,7 +152,15 @@ export function GithubView() {
     keepAboveKeyboard(bottom.current);
   });
   const write = () => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); focusBox(); };
-  const [showDiff, setShowDiff] = useState(false);
+  const [view, setView] = useState<"conversation" | "code" | "threads">("conversation");
+  // Keep the inline comment draft when switching tabs, but fetch code only on demand.
+  const [visitedCode, setVisitedCode] = useState(false);
+  const selectView = (next: typeof view) => {
+    if (next === "code") setVisitedCode(true);
+    setView(next);
+  };
+  const showDiff = kind === "pulls" && view === "code";
+  const showThreads = kind === "pulls" && view === "threads";
   const onAsked = useCallback(() => setChat(true), []);
   const [defining, setDefining] = useState(false);
   useGithubWatch();
@@ -197,7 +209,7 @@ export function GithubView() {
   const [focus, setFocus] = useState<FileRef & { seq: number }>();
   // With the chat open, the diff's full screen covers only the PR column.
   const [column, setColumn] = useState<HTMLElement | null>(null);
-  const openRef = (ref: FileRef) => { setShowDiff(true); setFocus((p) => ({ ...ref, seq: (p?.seq ?? 0) + 1 })); };
+  const openRef = (ref: FileRef) => { selectView("code"); setFocus((p) => ({ ...ref, seq: (p?.seq ?? 0) + 1 })); };
   const page = (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
@@ -207,17 +219,39 @@ export function GithubView() {
       {detail.isPending && <DetailSkeleton />}
       {d && <RefContext.Provider value={{ owner: full.split("/")[0], repo: full.split("/")[1], links: d.links }}>
         {d.pull?.state === "OPEN" && <StackBar repo={full} number={n} />}
-        <Header d={d} act={act} busy={action.isPending} people={people} actions={<>
-          {d.pull && agent.data?.available === false && <Button disabled={createReview.isPending} onClick={() => { createReview.reset(); setLaunchReview(true); }}>Crear hilo de revisión</Button>}
+        <Header d={d} compact={showDiff || showThreads} act={act} busy={action.isPending} people={people} actions={<>
+          {d.pull && agent.data?.available === false && <Button disabled={createReview.isPending} onClick={() => { createReview.reset(); setLaunchReview(true); }}><Robot className="mr-1.5 inline size-4" />Consultar al agente</Button>}
           {launchReview && <ReviewLaunch busy={createReview.isPending} error={createReview.error} onClose={() => setLaunchReview(false)} onLaunch={(launch) => createReview.mutate(launch)} n={n} />}
-          {d.pull && <PullActions pull={d.pull} me={d.viewer} act={act} busy={action.isPending} diff={showDiff} toggleDiff={() => setShowDiff(!showDiff)} />}
+          {d.pull && <PullActions pull={d.pull} me={d.viewer} act={act} busy={action.isPending} />}
           {d.pull?.mergeable === "CONFLICTING" && open && <Button variant="ghost" className="text-xs" onClick={() => setDefining(true)}>Resolver conflictos</Button>}
           {d.issue && open && <Button variant="ghost" className="text-xs" onClick={() => setDefining(true)}>Definir tareas</Button>}
           {d.issue && <IssueActions open={open} act={act} busy={action.isPending} />}
         </>} />
         {defining && <DefineIssueDialog resolve={!!d.pull} repo={full} number={n} onClose={() => setDefining(false)} />}
-        {showDiff && <Diff repo={full} pr={n} focus={focus} onAsked={onAsked} />}
-        <Threads threads={d.threads} me={d.viewer} people={people} links={d.links} act={action.mutateAsync} busy={action.isPending} />
+        {d.pull && (
+          <nav aria-label="Revisión de la PR" className="flex flex-wrap items-center gap-x-4 border-b border-slate-200 px-1 dark:border-border">
+            {([
+              ["conversation", icons.comment, "Conversación"],
+              ["code", icons.code, `Código · ${d.pull.changed_files}`],
+              ["threads", icons.eye, `Hilos · ${d.threads.filter((t) => !t.resolved).length}/${d.threads.length} sin resolver`],
+            ] as const).map(([id, icon, label]) => (
+              <button key={id} type="button" aria-pressed={view === id} onClick={() => selectView(id)}
+                className={`flex items-center gap-1.5 border-b-2 py-2.5 text-sm font-medium ${view === id ? "border-blue-600 text-blue-700 dark:border-accent dark:text-accent-text" : "border-transparent text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"}`}>
+                <Icon i={icon} className="size-4" />{label}
+              </button>
+            ))}
+            <span className="ml-auto flex gap-2 font-mono text-xs font-semibold">
+              <span className="text-green-700 dark:text-green-400">+{d.pull.additions}</span>
+              <span className="text-red-600 dark:text-red-400">−{d.pull.deletions}</span>
+            </span>
+          </nav>
+        )}
+        {visitedCode && <div hidden={!showDiff}><Diff repo={full} pr={n} focus={focus} onAsked={onAsked} /></div>}
+        <div hidden={!!d.pull && !showThreads}>
+          {showThreads && !d.threads.length && <Card>No hay hilos de revisión en esta PR.</Card>}
+          <Threads threads={d.threads} me={d.viewer} people={people} links={d.links} act={action.mutateAsync} busy={action.isPending} />
+        </div>
+        <div hidden={showDiff || showThreads} className="space-y-3">
         {d.timeline.map((e, i) => (
           <div key={i} className={e.body ? "" : "px-3 text-xs text-slate-500 dark:text-muted"}>
             {e.body ? (
@@ -228,6 +262,7 @@ export function GithubView() {
             ) : <>{e.actor} {reviewStates[e.state] ?? labels[e.type] ?? e.type} {e.detail} · {new Date(e.at).toLocaleString()}</>}
           </div>
         ))}
+        </div>
         <div ref={bottom}>
           <Composer ref={composer} boxRef={box} people={people} links={d.links} pull={d.pull ?? undefined} viewer={d.viewer} open={open} onSend={(type, body) => action.mutateAsync({ type, body })} />
         </div>
@@ -253,7 +288,7 @@ export function GithubView() {
         {!chat && (
           // Pinned to the top right while the PR scrolls, so the agent opens from anywhere.
           <button type="button" onClick={() => setChat(true)} title="Abrir el agente de revisión" aria-label="Abrir el agente de revisión"
-            className={`${pill} !px-2 absolute right-3 top-0 z-30 hidden bg-white shadow-sm lg:inline-flex dark:bg-surface`}><Robot className="size-4" /></button>
+            className={`${pill} !px-2 absolute right-3 top-0 z-30 hidden bg-white shadow-sm lg:inline-flex dark:bg-surface`}><Robot className="size-4" /> Consultar al agente</button>
         )}
         <div className="h-full overflow-y-auto pr-2"><FullscreenHost.Provider value={column}><div
           // Same as a thread's chat: centred at its usual width inside the column, so the
@@ -268,7 +303,7 @@ export function GithubView() {
             {/* Open, the toggle lives at the chat's top left; closing it puts it back in the page header. */}
             <div className="flex shrink-0 px-2 pt-1">
               <button type="button" onClick={() => setChat(false)} title="Cerrar el agente de revisión" aria-label="Cerrar el agente de revisión"
-                className={`${pill} !px-2 !border-slate-500 !text-slate-900 dark:!text-white`}><Robot className="size-4" /></button>
+                className={`${pill} !px-2 !border-slate-500 !text-slate-900 dark:!text-white`}><Robot className="size-4" /> Ocultar agente</button>
             </div>
             <FileRefContext.Provider value={openRef}><ThreadChat threadId={reviewThread} /></FileRefContext.Provider>
           </div>
