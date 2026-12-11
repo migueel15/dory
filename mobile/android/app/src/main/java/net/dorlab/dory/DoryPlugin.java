@@ -35,6 +35,7 @@ public class DoryPlugin extends Plugin {
     private volatile Thread listener;
     private boolean downloadingAssistantModel;
     private boolean downloadingUpdate;
+    private PluginCall assistantModelCall;
     private WifiManager.MulticastLock lock;
 
     @Override
@@ -314,10 +315,15 @@ public class DoryPlugin extends Plugin {
             }
             if (downloadingAssistantModel) { call.reject("Ya hay una descarga en curso."); return; }
             downloadingAssistantModel = true;
+            if (AssistantModels.COHERE_NANO.equals(id)) {
+                downloadCohereNano(call);
+                return;
+            }
             new Thread(() -> {
                 try {
-                    if (AssistantModels.COHERE_NANO.equals(id)) {
-                        CohereNanoEngine.download(getContext(), (path, index, total, done, size) -> {
+                    new ai.moonshine.voice.AssetDownloader().ensureModelPresent(
+                        AssistantModels.directory(getContext(), id), AssistantModels.spec(id),
+                        (path, index, total, done, size) -> {
                             JSObject progress = new JSObject();
                             progress.put("model", id);
                             progress.put("file", index);
@@ -325,23 +331,62 @@ public class DoryPlugin extends Plugin {
                             progress.put("percent", size > 0 ? (int) (100 * done / size) : -1);
                             notifyListeners("assistantModelProgress", progress);
                         });
-                    } else {
-                        new ai.moonshine.voice.AssetDownloader().ensureModelPresent(
-                            AssistantModels.directory(getContext(), id), AssistantModels.spec(id),
-                            (path, index, total, done, size) -> {
-                                JSObject progress = new JSObject();
-                                progress.put("model", id);
-                                progress.put("file", index);
-                                progress.put("files", total);
-                                progress.put("percent", size > 0 ? (int) (100 * done / size) : -1);
-                                notifyListeners("assistantModelProgress", progress);
-                            });
-                    }
                     call.resolve();
                 } catch (Exception e) { call.reject(message(e)); }
                 finally { getActivity().runOnUiThread(() -> downloadingAssistantModel = false); }
             }, "assistant-model-download").start();
         });
+    }
+
+    /** The weights go through a foreground service so a backgrounded app does not cut them. */
+    private void downloadCohereNano(PluginCall call) {
+        assistantModelCall = call;
+        AssistantModelService.start(getContext(), new AssistantModelService.Listener() {
+            @Override
+            public void progress(String file, int index, int total, long done, long size) {
+                getActivity().runOnUiThread(() -> {
+                    JSObject event = new JSObject();
+                    event.put("model", AssistantModels.COHERE_NANO);
+                    event.put("file", index);
+                    event.put("files", total);
+                    event.put("percent", size > 0 ? (int) (100 * done / size) : -1);
+                    notifyListeners("assistantModelProgress", event);
+                });
+            }
+
+            @Override
+            public void finished() {
+                finishCohereNano(null);
+            }
+
+            @Override
+            public void cancelled() {
+                finishCohereNano("Descarga cancelada.");
+            }
+
+            @Override
+            public void failed(String error) {
+                finishCohereNano(error);
+            }
+        });
+    }
+
+    private void finishCohereNano(String error) {
+        getActivity().runOnUiThread(() -> {
+            PluginCall pending = assistantModelCall;
+            assistantModelCall = null;
+            downloadingAssistantModel = false;
+            AssistantModelService.clear();
+            if (pending == null) return;
+            if (error == null) pending.resolve();
+            else pending.reject(error);
+        });
+    }
+
+    @PluginMethod
+    public void cancelAssistantModelDownload(PluginCall call) {
+        AssistantModelService.cancel(getContext());
+        call.resolve();
     }
 
     /** Downloads the APK of the release android-N and checks its SHA-256. */
