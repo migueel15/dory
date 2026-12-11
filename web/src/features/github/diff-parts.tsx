@@ -136,10 +136,10 @@ export const FileHead = memo(function FileHead({ f, folded, hits, gh, reviewed, 
         {hits > 0 && <span className="rounded bg-amber-100 px-1.5 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">{hits} coincidencia{hits === 1 ? "" : "s"}</span>}
         <span className="text-green-700 dark:text-green-400">+{f.added}</span>
         <span className="text-red-700 dark:text-red-400">−{f.removed}</span>
-        {gh && <label className="flex cursor-pointer items-center gap-1 font-sans text-slate-500 dark:text-muted">
+        {gh && <label className="flex cursor-pointer items-center gap-1.5 border-l border-slate-200 pl-3 font-sans text-slate-500 dark:border-border dark:text-muted">
           <input type="checkbox" checked={reviewed} onChange={() => onReview(f.path)} />Revisado
         </label>}
-        {gh && <button type="button" title="Comentar el fichero" aria-label="Comentar el fichero" onClick={() => onComment(f.path)} className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-blue-600 dark:hover:bg-border dark:hover:text-accent-text">
+        {gh && <button type="button" title="Comentar el fichero" aria-label="Comentar el fichero" onClick={() => onComment(f.path)} className="ml-1 rounded border border-slate-200 bg-white p-0.5 text-slate-600 hover:bg-blue-50 hover:text-blue-600 dark:border-border dark:bg-surface dark:text-text-secondary dark:hover:text-accent-text">
           <ChatCircle aria-hidden="true" className="size-4" />
         </button>}
       </span>

@@ -1,4 +1,5 @@
-import { Robot } from "@phosphor-icons/react";
+import { windowCloseInset } from "../../lib/window-close";
+import { Robot, SidebarSimple } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useParams } from "@tanstack/react-router";
 import { useCallback,useEffect,useImperativeHandle,useRef,useState,type Ref } from "react";
@@ -45,8 +46,10 @@ function Header({ d, compact, actions, act, busy, people }: { d: GithubDetail; c
           <span className="min-w-0 flex-1 truncate font-semibold" title={e.title}>{collapsed ? e.title : e.repo}</span>
           <span className="font-mono text-xs text-green-700 dark:text-green-400">+{d.pull.additions}</span>
           <span className="font-mono text-xs text-red-600 dark:text-red-400">−{d.pull.deletions}</span>
-          <span className="hidden text-xs font-medium sm:inline">{collapsed ? "Acciones" : "Ocultar detalles"}</span>
-          <Icon i={icons.chevron} className={`size-4 transition-transform ${collapsed ? "" : "rotate-180"}`} />
+          <span className="ml-1 flex items-center gap-1 border-l border-slate-200 pl-3 text-xs font-medium dark:border-border">
+            <span className="hidden sm:inline">{collapsed ? "Acciones de la PR" : "Ocultar detalles"}</span>
+            <Icon i={icons.chevron} className={`size-4 transition-transform ${collapsed ? "" : "rotate-180"}`} />
+          </span>
         </button>
       )}
       <div hidden={collapsed}>
@@ -231,7 +234,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
   const openRef = (ref: FileRef) => { selectView("code"); setFocus((p) => ({ ...ref, seq: (p?.seq ?? 0) + 1 })); };
   const pending = d?.threads.filter((t) => !t.resolved).length ?? 0;
   const navigation = (
-    <nav aria-label="Revisión de la PR" className="mb-2 flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-border dark:bg-surface">
+    <nav aria-label="Revisión de la PR" className={`mb-2 flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-border dark:bg-surface ${showChat ? "" : windowCloseInset}`}>
       <Link to="/github" aria-label="Volver a GitHub" title="Volver a GitHub" className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-raised"><Arrow back /></Link>
       <span className="mr-1 h-5 w-px shrink-0 bg-slate-200 dark:bg-border" />
       <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
@@ -248,14 +251,14 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
           </button>
         ))}
       </div>
-      {(reviewThread || agent.data?.available === false) && (
-        <button type="button" disabled={createReview.isPending} title={showChat ? "Ocultar agente" : "Consultar al agente"} aria-label={showChat ? "Ocultar agente" : "Consultar al agente"}
+      {!showChat && (reviewThread || agent.data?.available === false) && (
+        <button type="button" disabled={createReview.isPending} title="Consultar al agente" aria-label="Consultar al agente"
           onClick={() => {
-            if (reviewThread) setChat(!chat);
+            if (reviewThread) setChat(true);
             else { createReview.reset(); setLaunchReview(true); }
           }}
-          className={`ml-auto h-9 shrink-0 items-center gap-2 rounded-lg px-2 text-sm font-medium hover:bg-slate-100 dark:hover:bg-raised ${reviewThread ? "hidden lg:flex" : "flex"} ${showChat ? "text-blue-700 dark:text-accent-text" : ""}`}>
-          <Robot className="size-5" /><span className="hidden xl:inline">{showChat ? "Ocultar agente" : "Consultar al agente"}</span>
+          className={`ml-auto h-9 shrink-0 items-center gap-2 rounded-lg bg-blue-50 px-3 text-sm font-medium text-blue-700 hover:bg-blue-100 dark:bg-accent-subtle dark:text-accent-text dark:hover:bg-raised ${reviewThread ? "hidden lg:flex" : "flex"}`}>
+          <Robot className="size-5" /><span className="hidden xl:inline">Consultar al agente</span>
         </button>
       )}
     </nav>
@@ -326,9 +329,14 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
         <div className="ml-auto flex min-h-0 w-[var(--panel-w)] shrink-0">
           <ResizeHandle panel={side} width={panelW} onResize={setWidth} storageKey={null} min={360} rest={420} />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="mb-2 flex h-11 shrink-0 items-center justify-between gap-2 px-3 text-sm font-semibold">
-              <span className="flex items-center gap-2"><Robot className="size-5" />Agente de revisión</span>
-              <button type="button" onClick={() => setChat(false)} aria-label="Cerrar el agente de revisión" className="grid size-8 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-raised"><Icon i={icons.x} /></button>
+            <div className={`mb-2 flex h-11 shrink-0 items-center gap-3 border-b border-slate-200 px-3 text-sm dark:border-border ${windowCloseInset}`}>
+              <span className="flex min-w-0 items-center gap-2 font-semibold">
+                <Robot className="size-5 shrink-0" /><span className="truncate">Agente de revisión</span>
+              </span>
+              <button type="button" onClick={() => setChat(false)} disabled={!chat} aria-label="Ocultar panel del agente"
+                className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-border dark:text-text-secondary dark:hover:bg-raised">
+                <SidebarSimple className="size-4 -scale-x-100" />Ocultar panel
+              </button>
             </div>
             <FileRefContext.Provider value={openRef}><ThreadChat threadId={reviewThread} /></FileRefContext.Provider>
           </div>
