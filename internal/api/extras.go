@@ -246,6 +246,34 @@ func (s *Server) mountDictation(mux *http.ServeMux) {
 			}
 			writeJSON(w, http.StatusAccepted, models.Catalog())
 		})
+		mux.HandleFunc("POST /api/dictation/models/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
+			if err := models.Cancel(r.PathValue("id")); err != nil {
+				writeErr(w, r, dictationFailure(err))
+				return
+			}
+			writeJSON(w, http.StatusOK, models.Catalog())
+		})
+		mux.HandleFunc("POST /api/dictation/models/{id}/verify", func(w http.ResponseWriter, r *http.Request) {
+			if err := models.Verify(r.PathValue("id")); err != nil {
+				writeErr(w, r, dictationFailure(err))
+				return
+			}
+			writeJSON(w, http.StatusOK, models.Catalog())
+		})
+		mux.HandleFunc("POST /api/dictation/models/{id}/repair", func(w http.ResponseWriter, r *http.Request) {
+			if err := models.Repair(r.PathValue("id")); err != nil {
+				writeErr(w, r, dictationFailure(err))
+				return
+			}
+			writeJSON(w, http.StatusAccepted, models.Catalog())
+		})
+		mux.HandleFunc("DELETE /api/dictation/models/{id}", func(w http.ResponseWriter, r *http.Request) {
+			if err := models.Remove(r.PathValue("id")); err != nil {
+				writeErr(w, r, dictationFailure(err))
+				return
+			}
+			writeJSON(w, http.StatusOK, models.Catalog())
+		})
 		mux.HandleFunc("POST /api/dictation/models/{id}/transcribe", func(w http.ResponseWriter, r *http.Request) {
 			if r.ContentLength > 12<<20 {
 				writeErr(w, r, apperr.New(apperr.PayloadTooLarge, "the recording exceeds 12 MiB").With("reason", "audio"))
