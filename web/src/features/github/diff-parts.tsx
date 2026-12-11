@@ -170,26 +170,38 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
     autosizeTextarea(area);
   }, [body, showingDictation]);
   const empty = !body.trim();
-  // A reference to code can go into the message box without a comment.
-  const mainDisabled = dictation.active || pending || (empty && (!suggest || steerable)) || (suggest ? rangeless : agentPending);
-  const main = () => { if (!mainDisabled) { if (suggest) onSuggest(body, false); else onAsk(body); } };
+  const busy = dictation.active || pending;
+  const canQuote = !!onAttach && !busy && !agentPending;
+  const mainDisabled = busy || (suggest ? rangeless || (empty && steerable) : agentPending || empty);
+  const main = () => {
+    if (empty && canQuote) return onAttach("");
+    if (mainDisabled) return;
+    if (suggest) onSuggest(body, false);
+    else onAsk(body);
+  };
   return (
     <div data-dictation-panel className="whitespace-normal py-2 font-sans">
       <div className="flex items-start gap-2">
         {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className="min-w-0 flex-1 !max-h-[7rem] !px-1 !py-1.5 !text-sm !leading-5" />}
-        <textarea ref={input} autoFocus rows={1} value={dictation.value} readOnly={dictation.active || pending} aria-label="Comentario de revisión" placeholder={placeholder}
+        <textarea ref={input} autoFocus rows={1} value={dictation.value} readOnly={dictation.active || pending} aria-label="Comentario de revisión" placeholder={onAttach && empty ? "Enter para citar o escribe una pregunta…" : placeholder}
           onFocus={(e) => keepAboveKeyboard(e.currentTarget.parentElement!)}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => {
-            // Enter sends to the agent or chat, like the chat box (Shift+Enter adds a line); Escape cancels. GitHub only by its button.
+            // An empty Enter quotes the selection privately. Publishing always requires its own button.
             if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (!pending) onCancel(); return; }
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); main(); }
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) main(); }
           }}
           className={showingDictation ? "sr-only" : "max-h-[7rem] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm leading-5 outline-none! focus-visible:outline-none!"} />
         <button type="button" disabled={pending} onClick={onCancel} aria-label="Cancelar" title="Cancelar (Esc)" className="-mr-1 grid size-8 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"><X weight="regular" className="size-4" /></button>
       </div>
       <div className={`mt-1 flex flex-wrap items-center gap-2 ${suggest ? "border-t border-slate-100 pt-2 dark:border-border" : ""}`}>
         {suggest && steerable && <button type="button" disabled={dictation.active || pending || empty || rangeless} onClick={() => onSuggest(body, true)} className={formAction} title="Inyecta el comentario en el turno en curso"><Lightning weight="light" className="size-4" />Steer</button>}
+        {onAttach && <button type="button" disabled={!canQuote}
+          className={`${formAction} ${empty ? "enabled:text-blue-700 dark:enabled:text-accent-text" : ""}`}
+          title={empty ? "Citar en el borrador del agente (Enter)" : "Citar con comentario en el borrador del agente"}
+          onClick={() => onAttach(empty ? "" : body)}>
+          <Quotes className="size-4" />Citar
+        </button>}
         {!suggest && <button type="button" disabled={mainDisabled} onClick={main}
           title={agentAvailable ? "Preguntar al agente en privado (Enter)" : "Crear el hilo de revisión y enviar la pregunta (Enter)"}
           className={`${formAction} enabled:text-blue-700 dark:enabled:text-accent-text`}>
@@ -197,10 +209,6 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
         </button>}
         {!suggest && <PublishButton disabled={dictation.active || pending || empty} onPublish={() => onPublish(body)} />}
         <span className="flex-1" />
-        {onAttach && <button type="button" disabled={dictation.active || pending || agentPending} className={formAction}
-          title="Citar en el borrador del agente sin enviar" aria-label="Citar en el borrador del agente" onClick={() => onAttach(body)}>
-          <Quotes className="size-4" />Citar
-        </button>}
         <DictationMic dictation={dictation} />
         {suggest && <button type="button" disabled={mainDisabled} onClick={main} aria-label={steerable ? "Enviar" : "Añadir al mensaje"} className={`${formAction} w-8 justify-center px-0`}
           title={steerable ? "Enviar al hilo (Enter)" : "Añadir al borrador del hilo (Enter)"}>
