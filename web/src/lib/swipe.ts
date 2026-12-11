@@ -37,7 +37,8 @@ export function useSwipeDrawer({ side, open, setOpen }: { side: "left" | "right"
   };
   const onTouchMove = (e: ReactTouchEvent<HTMLElement>) => {
     const g = gesture.current;
-    if (!g || e.touches.length !== 1) return;
+    if (!g) return;
+    if (e.touches.length !== 1) { cancel(); return; }
     const dx = (e.touches[0].clientX - g.x0) * sign;
     const dy = e.touches[0].clientY - g.y0;
     if (!g.axis) {
