@@ -132,11 +132,12 @@ public class IdeaCaptureActivity extends AppCompatActivity {
         if (isFinishing()) return;
         closeRecognizer();
         String model = AssistantModels.selected(this);
+        // The shared choice uses the selected local model when it is installed;
+        // the only automatic fallback is Android's native dictation.
+        if (!AssistantModels.ANDROID.equals(model) && !AssistantModels.installed(this, model)) {
+            model = AssistantModels.ANDROID;
+        }
         if (!AssistantModels.ANDROID.equals(model)) {
-            if (!AssistantModels.installed(this, model)) {
-                display(State.SPEECH_ERROR, "El modelo seleccionado no está disponible.", "Continuar", this::requestMicrophone);
-                return;
-            }
             if (AssistantModels.COHERE_NANO.equals(model)) {
                 listenCohereNano();
                 return;

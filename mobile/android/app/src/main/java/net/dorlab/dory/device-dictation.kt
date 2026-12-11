@@ -55,6 +55,12 @@ internal class DeviceDictation(private val context: Context, private val events:
         var job: Job? = null
     }
 
+    /** The engine chosen before recording, so availability and capture cannot disagree. */
+    private sealed class Engine {
+        object Nano : Engine()
+        class Native(val recognizer: SpeechRecognizer) : Engine()
+    }
+
     private fun emit(event: JSONObject) = events.emit(event)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
@@ -72,6 +78,9 @@ internal class DeviceDictation(private val context: Context, private val events:
             try {
                 previous?.job?.join()
                 val text = run(next)
+                // A blocked transcription cannot be cancelled mid-call; stop here
+                // instead of inserting text after a cancel or a move to background.
+                currentCoroutineContext().ensureActive()
                 emit(event(next, "final").put("text", text))
             } catch (_: CancellationException) {
                 emit(event(next, "error").put("code", "cancelled"))
@@ -97,19 +106,34 @@ internal class DeviceDictation(private val context: Context, private val events:
 
     private fun event(session: Session, type: String) = JSONObject().put("id", session.id).put("type", type)
 
+    // The shared dictation preference decides this once for the composer and the
+    // voice assistant: Cohere Nano only when the user chose it and it is installed.
+    private fun nanoSelected(): Boolean =
+        AssistantModels.COHERE_NANO == AssistantModels.selected(context) && CohereNanoEngine.isInstalled(context)
+
     private suspend fun available(): Boolean {
-        if (CohereNanoEngine.isInstalled(context)) return true
+        if (nanoSelected()) return true
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
         for (mode in modes) {
-            client(mode).use { client ->
-                val status = try { client.checkStatus() } catch (_: GenAiException) { FeatureStatus.UNAVAILABLE }
-                if (status != FeatureStatus.UNAVAILABLE) return true
+            val usable = client(mode).use { client ->
+                try { client.checkStatus() != FeatureStatus.UNAVAILABLE } catch (_: GenAiException) { false }
             }
+            if (usable) return true
         }
         return false
     }
 
-    // prepare returns the first mode whose model is on the phone, downloading it once if needed.
+    /**
+     * Resolves the engine once, before the microphone opens: the user's explicit
+     * choice when it is usable, otherwise Android's native dictation, the only
+     * automatic fallback. The microphone never starts for an engine that cannot finish.
+     */
+    private suspend fun resolve(session: Session): Engine {
+        if (nanoSelected()) return Engine.Nano
+        return Engine.Native(prepare(session))
+    }
+
+    // prepare returns the first native mode whose model is on the phone, downloading it once if needed.
     private suspend fun prepare(session: Session): SpeechRecognizer {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) throw DictationException("unavailable")
         for (mode in modes) {
@@ -134,14 +158,13 @@ internal class DeviceDictation(private val context: Context, private val events:
         throw DictationException("unavailable")
     }
 
+    private suspend fun run(session: Session): String = when (val engine = resolve(session)) {
+        Engine.Nano -> runCohereNano(session)
+        is Engine.Native -> runNative(session, engine.recognizer)
+    }
+
     @SuppressLint("MissingPermission") // MainActivity starts a session only with RECORD_AUDIO granted.
-    private suspend fun run(session: Session): String {
-        if (CohereNanoEngine.isInstalled(context) &&
-            (AssistantModels.COHERE_NANO == AssistantModels.selected(context) || Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
-        ) {
-            return runCohereNano(session)
-        }
-        val recognizer = prepare(session)
+    private suspend fun runNative(session: Session, recognizer: SpeechRecognizer): String {
         val capacity = maxOf(32000, AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT))
         val microphone = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, capacity)
         val pipe = ParcelFileDescriptor.createPipe()
@@ -256,6 +279,7 @@ internal class DeviceDictation(private val context: Context, private val events:
             while (!session.stopping && totalSamples < rate * 300) {
                 currentCoroutineContext().ensureActive()
                 val read = microphone.read(buf, 0, buf.size)
+                if (read < 0) throw DictationException("microphone")
                 if (read > 0) {
                     val copy = buf.copyOf(read)
                     chunks.add(copy)
@@ -274,19 +298,23 @@ internal class DeviceDictation(private val context: Context, private val events:
             try { microphone.stop() } catch (_: Exception) {}
             microphone.release()
         }
+        currentCoroutineContext().ensureActive()
         emit(event(session, "finishing"))
         val pcm = FloatArray(totalSamples)
         var offset = 0
         for (c in chunks) {
             for (s in c) pcm[offset++] = s / 32768f
         }
-        return CohereNanoEngine.transcribe(context, pcm)
+        val text = CohereNanoEngine.transcribe(context, pcm)
+        currentCoroutineContext().ensureActive()
+        return text
     }
 
     private class DictationException(val code: String) : Exception(code)
 
     private fun code(error: Throwable): String = when (error) {
         is DictationException -> error.code
+        is SecurityException -> "permission"
         is GenAiException -> when {
             error.message.orEmpty().contains("NO_SPEECH_DETECTED") -> "no-speech"
             error.errorCode == GenAiException.ErrorCode.NOT_ENOUGH_DISK_SPACE -> "storage"
@@ -302,6 +330,7 @@ internal class DeviceDictation(private val context: Context, private val events:
 
     private fun message(error: Throwable) = when (code(error)) {
         "unavailable" -> "El dictado en el móvil no está disponible para el idioma de este dispositivo."
+        "permission" -> "Dory necesita permiso de micrófono para dictar."
         "microphone" -> "No se pudo usar el micrófono del móvil."
         "no-speech" -> "No se detectó voz. Vuelve a dictar."
         "storage" -> "No hay espacio para el modelo de dictado. Libera almacenamiento y vuelve a intentarlo."

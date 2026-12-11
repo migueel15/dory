@@ -22,6 +22,7 @@ import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.CancellationException
 import java.util.zip.GZIPInputStream
 import kotlin.math.PI
 import kotlin.math.cos
@@ -41,38 +42,63 @@ object CohereNanoEngine {
     private const val HF_REPO = "whisperian/cohere-transcribe-2.0-nano-onnx"
     private const val HF_REV = "main"
     private const val DEFAULT_BLOCK_BYTES = 1024 * 1024
+    private const val MARKER = ".complete"
 
-    private val REQUIRED_FILES = listOf(
-        "config.json",
-        "tokenizer.json",
-        "frontend.f32",
-        "encoder/model.onnx",
-        "encoder/model.onnx.data",
-        "cache_init/model.onnx",
-        "cache_init/model.onnx.data",
-        "decoder/model.onnx",
-        "decoder/model.onnx.data",
-    )
+    @Volatile private var active: HttpURLConnection? = null
 
     fun interface Progress {
         fun onProgress(file: String, index: Int, total: Int, done: Long, size: Long)
     }
 
+    fun interface Cancellation {
+        fun isCancelled(): Boolean
+    }
+
+    /** Unblocks a read in progress when the user cancels the download. */
+    @JvmStatic
+    fun abort() {
+        active?.disconnect()
+    }
+
+    private class Entry(
+        val name: String,
+        val bytes: Long,
+        val sha256: String,
+        val asset: String,
+        val assetSha256: String,
+        val encoding: String,
+    )
+
     @JvmStatic
     fun directory(context: Context): File =
         AssistantModels.directory(context, AssistantModels.COHERE_NANO)
 
+    /**
+     * True only after a verified download wrote [MARKER]. The marker avoids
+     * treating a partial install or a corrupted same-size file as complete.
+     */
     @JvmStatic
     fun isInstalled(context: Context): Boolean {
         val dir = directory(context)
-        return REQUIRED_FILES.all { rel ->
-            val f = File(dir, rel)
-            f.isFile && f.length() > 0
-        }
+        val config = File(dir, "config.json")
+        if (!config.isFile || config.length() == 0L) return false
+        val entries = try { bundleEntries(dir) } catch (_: Throwable) { return false }
+        if (entries.isEmpty()) return false
+        if (entries.any { !sizeMatches(File(dir, it.name), it) }) return false
+        val expected = try { stamp(config, entries) } catch (_: Throwable) { return false }
+        val marker = File(dir, MARKER)
+        return marker.isFile && runCatching { marker.readText().trim() }.getOrNull() == expected
     }
 
     @JvmStatic
-    fun download(context: Context, progress: Progress?) {
+    fun download(context: Context, progress: Progress?) = download(context, progress, null)
+
+    /**
+     * Downloads or repairs the bundle. Existing files are re-verified by SHA-256,
+     * so a corrupted file of the right size is replaced instead of skipped.
+     */
+    @JvmStatic
+    fun download(context: Context, progress: Progress?, cancelled: Cancellation?) {
         val dir = directory(context)
         if (!dir.exists() && !dir.mkdirs()) {
             throw IllegalStateException("No se pudo crear la carpeta del modelo.")
@@ -80,76 +106,145 @@ object CohereNanoEngine {
 
         val configFile = File(dir, "config.json")
         if (!configFile.isFile || configFile.length() == 0L) {
-            downloadRaw("config.json", configFile) { done, size ->
-                progress?.onProgress("config.json", 1, REQUIRED_FILES.size, done, size)
+            downloadRaw("config.json", configFile, cancelled) { done, size ->
+                progress?.onProgress("config.json", 1, 0, done, size)
             }
         }
-        val bundle = JSONObject(configFile.readText()).getJSONObject("onnx_bundle")
-        val blockBytes = bundle.optInt("storage_block_bytes", DEFAULT_BLOCK_BYTES)
-        val filesObj = bundle.getJSONObject("files")
-
-        val entries = mutableListOf<Pair<String, JSONObject>>()
-        val keys = filesObj.keys()
-        while (keys.hasNext()) {
-            val name = keys.next()
-            entries.add(name to filesObj.getJSONObject(name))
-        }
+        val entries = bundleEntries(dir)
+        if (entries.isEmpty()) throw IllegalStateException("config.json no declara archivos.")
+        val blockBytes = JSONObject(configFile.readText())
+            .getJSONObject("onnx_bundle").optInt("storage_block_bytes", DEFAULT_BLOCK_BYTES)
         val total = entries.size + 1
         progress?.onProgress("config.json", 1, total, configFile.length(), configFile.length())
 
-        entries.forEachIndexed { idx, (name, entry) ->
+        var changed = false
+        entries.forEachIndexed { idx, entry ->
+            checkCancelled(cancelled)
             val step = idx + 2
-            val expectedBytes = entry.getLong("bytes")
-            val expectedSha = entry.optString("sha256", "")
-            val asset = entry.getString("asset")
-            val encoding = entry.optString("encoding", "raw")
-            val dest = File(dir, name)
-            if (dest.isFile && dest.length() == expectedBytes) {
-                progress?.onProgress(name, step, total, expectedBytes, expectedBytes)
-                return@forEachIndexed
-            }
-            dest.parentFile?.mkdirs()
-            if (encoding == "raw") {
-                downloadRaw(asset, dest) { done, size ->
-                    progress?.onProgress(name, step, total, done, size)
-                }
-                if (dest.length() != expectedBytes) {
-                    dest.delete()
-                    throw IllegalStateException("Tamaño incorrecto para $name")
-                }
-            } else if (encoding == "byte-shuffle-gzip-v1") {
-                val packed = File(dest.parentFile, "${dest.name}.bsgz.part")
-                val unpacked = File(dest.parentFile, "${dest.name}.unpack")
-                try {
-                    downloadRaw(asset, packed) { done, size ->
-                        progress?.onProgress(name, step, total, done, size)
+            val dest = File(dir, entry.name)
+            if (!matches(dest, entry)) {
+                // A crash in the middle must not leave the old marker claiming success.
+                if (!changed) File(dir, MARKER).delete()
+                changed = true
+                dest.parentFile?.mkdirs()
+                if (entry.encoding == "raw") {
+                    downloadRaw(entry.asset, dest, cancelled) { done, size ->
+                        progress?.onProgress(entry.name, step, total, done, size)
                     }
-                    unpackByteShuffleGzip(packed, unpacked, expectedBytes, blockBytes, expectedSha)
-                    if (dest.exists()) dest.delete()
-                    if (!unpacked.renameTo(dest)) {
-                        throw IllegalStateException("No se pudo guardar $name")
+                } else if (entry.encoding == "byte-shuffle-gzip-v1") {
+                    val packed = File(dest.parentFile, "${dest.name}.bsgz.part")
+                    val unpacked = File(dest.parentFile, "${dest.name}.unpack")
+                    try {
+                        downloadRaw(entry.asset, packed, cancelled) { done, size ->
+                            progress?.onProgress(entry.name, step, total, done, size)
+                        }
+                        if (entry.assetSha256.isNotEmpty() && !sha256(packed).equals(entry.assetSha256, ignoreCase = true)) {
+                            throw IllegalStateException("Checksum SHA-256 incorrecto para ${entry.asset}")
+                        }
+                        unpackByteShuffleGzip(packed, unpacked, entry.bytes, blockBytes, entry.sha256, cancelled)
+                        if (dest.exists()) dest.delete()
+                        if (!unpacked.renameTo(dest)) {
+                            throw IllegalStateException("No se pudo guardar ${entry.name}")
+                        }
+                    } catch (e: Throwable) {
+                        unpacked.delete()
+                        throw e
+                    } finally {
+                        packed.delete()
                     }
-                } catch (e: Throwable) {
-                    unpacked.delete()
-                    throw e
-                } finally {
-                    packed.delete()
+                } else {
+                    throw IllegalStateException("Codificación no soportada: ${entry.encoding}")
                 }
-            } else {
-                throw IllegalStateException("Codificación no soportada: $encoding")
             }
+            if (!matches(dest, entry)) {
+                dest.delete()
+                throw IllegalStateException("Verificación incorrecta para ${entry.name}")
+            }
+            progress?.onProgress(entry.name, step, total, entry.bytes, entry.bytes)
         }
+        File(dir, MARKER).writeText(stamp(configFile, entries))
     }
 
-    private fun downloadRaw(relPath: String, dest: File, onProgress: (Long, Long) -> Unit) {
+    private fun bundleEntries(dir: File): List<Entry> {
+        val filesObj = JSONObject(File(dir, "config.json").readText())
+            .getJSONObject("onnx_bundle").getJSONObject("files")
+        val out = ArrayList<Entry>()
+        val keys = filesObj.keys()
+        while (keys.hasNext()) {
+            val name = keys.next()
+            val obj = filesObj.getJSONObject(name)
+            out.add(Entry(
+                name = name,
+                bytes = obj.getLong("bytes"),
+                sha256 = obj.optString("sha256", ""),
+                asset = obj.getString("asset"),
+                assetSha256 = obj.optString("asset_sha256", ""),
+                encoding = obj.optString("encoding", "raw"),
+            ))
+        }
+        return out
+    }
+
+    private fun sizeMatches(file: File, entry: Entry) =
+        file.isFile && file.length() == entry.bytes
+
+    private fun matches(file: File, entry: Entry): Boolean {
+        if (!sizeMatches(file, entry)) return false
+        return entry.sha256.isEmpty() || sha256(file).equals(entry.sha256, ignoreCase = true)
+    }
+
+    /** Binds the marker to this bundle: any change in the manifest invalidates it. */
+    private fun stamp(config: File, entries: List<Entry>): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(config).use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        for (entry in entries) {
+            digest.update(entry.name.toByteArray())
+            digest.update(entry.bytes.toString().toByteArray())
+            digest.update(entry.sha256.toByteArray())
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun checkCancelled(cancelled: Cancellation?) {
+        if (cancelled?.isCancelled() == true) throw CancellationException("Descarga cancelada")
+    }
+
+    private fun downloadRaw(
+        relPath: String,
+        dest: File,
+        cancelled: Cancellation?,
+        onProgress: (Long, Long) -> Unit,
+    ) {
         dest.parentFile?.mkdirs()
         val part = File(dest.parentFile, "${dest.name}.part")
         val url = URL("https://huggingface.co/$HF_REPO/resolve/$HF_REV/$relPath")
+        checkCancelled(cancelled)
         val conn = (url.openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
             readTimeout = 60_000
             instanceFollowRedirects = true
         }
+        active = conn
         try {
             if (conn.responseCode != HttpURLConnection.HTTP_OK) {
                 throw IllegalStateException("Hugging Face respondió HTTP ${conn.responseCode} para $relPath")
@@ -160,6 +255,7 @@ object CohereNanoEngine {
                 FileOutputStream(part).use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
+                        checkCancelled(cancelled)
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
@@ -176,6 +272,7 @@ object CohereNanoEngine {
             part.delete()
             throw e
         } finally {
+            if (active === conn) active = null
             conn.disconnect()
         }
     }
@@ -186,6 +283,7 @@ object CohereNanoEngine {
         expectedBytes: Long,
         blockBytes: Int,
         expectedSha256: String = "",
+        cancelled: Cancellation? = null,
     ) {
         val digest = if (expectedSha256.isNotEmpty()) MessageDigest.getInstance("SHA-256") else null
         val block = ByteArray(blockBytes)
@@ -194,6 +292,7 @@ object CohereNanoEngine {
             BufferedOutputStream(FileOutputStream(target), 64 * 1024).use { out ->
                 var remaining = expectedBytes
                 while (remaining > 0L) {
+                    checkCancelled(cancelled)
                     val count = min(remaining, blockBytes.toLong()).toInt()
                     var readTotal = 0
                     while (readTotal < count) {
