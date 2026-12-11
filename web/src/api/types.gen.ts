@@ -365,6 +365,8 @@ export type GithubEvent = {
   "body": string;
   "state": string;
   "detail": string;
+  "can_edit"?: boolean;
+  "can_delete"?: boolean;
 };
 
 export type GithubIssue = {
@@ -484,6 +486,8 @@ export type GithubThreadComment = {
   "at": string;
   "body": string;
   "url": string;
+  "can_edit"?: boolean;
+  "can_delete"?: boolean;
 };
 
 export type GithubUser = {

@@ -25,6 +25,9 @@ type Event struct {
 	Body   string `json:"body"`
 	State  string `json:"state"`
 	Detail string `json:"detail"`
+	// CanEdit and CanDelete are the viewer's permissions on a comment or review.
+	CanEdit   bool `json:"can_edit,omitempty"`
+	CanDelete bool `json:"can_delete,omitempty"`
 }
 
 // Detail is the working view of one issue or pull request.
@@ -115,11 +118,13 @@ type User struct {
 
 // ThreadComment is one message inside a review thread.
 type ThreadComment struct {
-	ID     string `json:"id"`
-	Author string `json:"author"`
-	At     string `json:"at"`
-	Body   string `json:"body"`
-	URL    string `json:"url"`
+	ID        string `json:"id"`
+	Author    string `json:"author"`
+	At        string `json:"at"`
+	Body      string `json:"body"`
+	URL       string `json:"url"`
+	CanEdit   bool   `json:"can_edit,omitempty"`
+	CanDelete bool   `json:"can_delete,omitempty"`
 }
 
 // Thread is a review conversation on a pull request that can be resolved.
@@ -165,7 +170,7 @@ type Action struct {
 
 // Issue timelines reject pull request fragments, so only shared events go here.
 const issueTimelineFields = `__typename
-  ... on IssueComment { id commentAuthor: author { login } createdAt body }
+  ... on IssueComment { id commentAuthor: author { login } createdAt body viewerCanUpdate viewerCanDelete }
   ... on ClosedEvent { actor { login } createdAt }
   ... on ReopenedEvent { actor { login } createdAt }
   ... on LabeledEvent { actor { login } createdAt label { name } }
@@ -173,7 +178,7 @@ const issueTimelineFields = `__typename
   ... on CrossReferencedEvent { actor { login } createdAt source { ... on Issue { number title } ... on PullRequest { number title } } }`
 
 const pullTimelineFields = issueTimelineFields + `
-  ... on PullRequestReview { id reviewAuthor: author { login } createdAt body state }
+  ... on PullRequestReview { id reviewAuthor: author { login } createdAt body state viewerCanUpdate }
   ... on PullRequestCommit { commit { committedDate messageHeadline oid author { user { login } name } } }
   ... on MergedEvent { actor { login } createdAt }
   ... on ReadyForReviewEvent { actor { login } createdAt }
@@ -185,7 +190,7 @@ const pullDetailQuery = `query($owner: String!, $name: String!, $number: Int!) {
   pullRequest(number: $number) {
   body ` + pullFields + ` assignees(first: 20) { nodes { id login } } timelineItems(last: 100, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW, PULL_REQUEST_COMMIT, CLOSED_EVENT, REOPENED_EVENT, MERGED_EVENT, LABELED_EVENT, ASSIGNED_EVENT, READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, REVIEW_REQUESTED_EVENT, CROSS_REFERENCED_EVENT]) { nodes { ` + pullTimelineFields + ` } }
   reviewThreads(first: 100) { nodes { id path line originalLine startLine originalStartLine isResolved isOutdated resolvedBy { login }
-    comments(first: 100) { nodes { id author { login } createdAt body url diffHunk } } } }
+    comments(first: 100) { nodes { id author { login } createdAt body url diffHunk viewerCanUpdate viewerCanDelete } } } }
 } } }`
 
 type wireThread struct {
@@ -206,6 +211,8 @@ type wireThread struct {
 			Body      string `json:"body"`
 			URL       string `json:"url"`
 			DiffHunk  string `json:"diffHunk"`
+			CanUpdate bool   `json:"viewerCanUpdate"`
+			CanDelete bool   `json:"viewerCanDelete"`
 		} `json:"nodes"`
 	} `json:"comments"`
 }
@@ -231,7 +238,7 @@ func threads(ws []wireThread) []Thread {
 			t.ResolvedBy = w.ResolvedBy.Login
 		}
 		for _, c := range w.Comments.Nodes {
-			tc := ThreadComment{ID: c.ID, At: c.CreatedAt, Body: c.Body, URL: c.URL}
+			tc := ThreadComment{ID: c.ID, At: c.CreatedAt, Body: c.Body, URL: c.URL, CanEdit: c.CanUpdate, CanDelete: c.CanDelete}
 			if c.Author != nil {
 				tc.Author = c.Author.Login
 			}
@@ -261,6 +268,8 @@ type wireEvent struct {
 	CreatedAt     string `json:"createdAt"`
 	Body          string `json:"body"`
 	State         string `json:"state"`
+	CanUpdate     bool   `json:"viewerCanUpdate"`
+	CanDelete     bool   `json:"viewerCanDelete"`
 	Label         *struct {
 		Name string `json:"name"`
 	} `json:"label"`
@@ -277,7 +286,7 @@ type wireEvent struct {
 }
 
 func (w wireEvent) event() Event {
-	e := Event{ID: w.ID, Type: w.Type, At: w.CreatedAt, Body: w.Body, State: w.State}
+	e := Event{ID: w.ID, Type: w.Type, At: w.CreatedAt, Body: w.Body, State: w.State, CanEdit: w.CanUpdate, CanDelete: w.CanDelete}
 	switch {
 	case w.CommentAuthor != nil:
 		e.Actor = w.CommentAuthor.Login
@@ -434,6 +443,12 @@ var mutations = map[string]struct {
 	"edit_comment": {"issues pulls", `mutation($input: UpdateIssueCommentInput!) { updateIssueComment(input: $input) { clientMutationId } }`, func(a Action, _ string) map[string]any {
 		return map[string]any{"id": a.CommentID, "body": a.Body}
 	}},
+	"delete_comment": {"issues pulls", `mutation($input: DeleteIssueCommentInput!) { deleteIssueComment(input: $input) { clientMutationId } }`, func(a Action, _ string) map[string]any {
+		return map[string]any{"id": a.CommentID}
+	}},
+	"delete_thread_comment": {"pulls", `mutation($input: DeletePullRequestReviewCommentInput!) { deletePullRequestReviewComment(input: $input) { clientMutationId } }`, func(a Action, _ string) map[string]any {
+		return map[string]any{"id": a.CommentID}
+	}},
 	"edit_review": {"pulls", `mutation($input: UpdatePullRequestReviewInput!) { updatePullRequestReview(input: $input) { clientMutationId } }`, func(a Action, _ string) map[string]any {
 		return map[string]any{"pullRequestReviewId": a.CommentID, "body": a.Body}
 	}},
@@ -513,6 +528,9 @@ func validate(kind string, a Action) error {
 	}
 	if strings.HasPrefix(a.Type, "edit_") && a.Type != "edit_pull" && a.Type != "edit_issue" && (a.CommentID == "" || strings.TrimSpace(a.Body) == "") {
 		return ErrInvalid.Msgf("comment_id and text are required")
+	}
+	if strings.HasPrefix(a.Type, "delete_") && a.CommentID == "" {
+		return ErrInvalid.Msgf("comment_id is required")
 	}
 	if (a.Type == "edit_pull" || a.Type == "edit_issue") && strings.TrimSpace(a.Title) == "" {
 		return ErrInvalid.Msgf("title is required")

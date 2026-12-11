@@ -446,7 +446,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
           <div key={i} className={e.body ? "" : "px-3 text-xs text-slate-500 dark:text-muted"}>
             {e.body ? (
               <Card>
-                <Message author={e.actor} verb={reviewStates[e.state] ?? labels[e.type] ?? e.type} at={e.at} body={e.body} mine={e.actor === d.viewer} editType={e.type === "PullRequestReview" ? "edit_review" : "edit_comment"} id={e.id} act={action.mutateAsync} busy={action.isPending}
+                <Message author={e.actor} verb={reviewStates[e.state] ?? labels[e.type] ?? e.type} at={e.at} body={e.body} canEdit={!!e.can_edit} canDelete={e.type === "IssueComment" && e.can_delete} editType={e.type === "PullRequestReview" ? "edit_review" : "edit_comment"} deleteType="delete_comment" id={e.id} act={action.mutateAsync} busy={action.isPending}
                   onReply={(q) => { composer.current?.quote(q); write(); }} />
               </Card>
             ) : <>{e.actor} {reviewStates[e.state] ?? labels[e.type] ?? e.type} {e.detail} · {new Date(e.at).toLocaleString()}</>}

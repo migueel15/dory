@@ -1,11 +1,12 @@
-import { AttachReference } from "./review-reference";
+import { ReviewContext } from "./review-reference";
+import { ContextMenu, type ContextAction } from "../../components/context-menu";
 import { FileRefContext } from "../../components/refs";
 import { useContext, useState } from "react";
 import { type GithubDetail, type GithubThread } from "../../api/client";
 import { DictationField } from "../composer/dictation-field";
 import { useDictationInProgress } from "../composer/local-dictation";
-import { CaretDown } from "@phosphor-icons/react";
-import { Badge, Button, toggleTask } from "../../components/ui";
+import { CaretDown, DotsThree } from "@phosphor-icons/react";
+import { Badge, Button, Modal, toggleTask } from "../../components/ui";
 import { Avatar } from "./pull-row";
 import { Icon, RefMd, Tip, icons, MentionArea } from "./github-ui";
 
@@ -14,25 +15,49 @@ export type ThreadAct = (a: { type: string; thread_id?: string; body?: string; c
 // quote turns a message into a markdown quote to answer it.
 export const quote = (who: string, body: string) => `> **@${who}**\n${body.trim().split("\n").map((l) => `> ${l}`).join("\n")}\n\n`;
 
-// Message is one comment: who and when, the text, and buttons to answer it
-// or, when Dory's account wrote it, to edit it in place.
-export function Message({ author, verb, at, url, body, mine, editType, id, act, busy, onReply, location }: { location?: string; author: string; verb?: string; at: string; url?: string; body: string; mine: boolean; editType: string; id: string; act: ThreadAct; busy: boolean; onReply: (q: string) => void }) {
+// Message is one comment: who and when, the text, and a menu (⋯ or right click)
+// with the actions GitHub allows the viewer: quote, copy, edit and delete.
+export function Message({ author, verb, at, url, body, canEdit, canDelete, editType, deleteType, id, act, busy, onReply, location }: {
+  location?: string; author: string; verb?: string; at: string; url?: string; body: string; canEdit: boolean; canDelete?: boolean;
+  editType: string; deleteType?: string; id: string; act: ThreadAct; busy: boolean; onReply: (q: string) => void;
+}) {
   const [draft, setDraft] = useState<string>();
+  const [menu, setMenu] = useState<{ x: number; y: number }>();
+  const [confirming, setConfirming] = useState(false);
+  const attach = useContext(ReviewContext);
   const dictating = useDictationInProgress();
   const when = new Date(at).toLocaleString();
-  const small = "grid size-7 place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-raised dark:hover:text-text";
+  const real = !!id && !id.startsWith("pending-");
+  const editable = canEdit && real;
+  const actions: ContextAction[] = [
+    ...(body ? [{ label: "Responder citando", run: () => onReply(quote(author, body)) }] : []),
+    ...(body && attach ? [{ label: "Citar al agente", run: () => attach({ text: `@${author}${location ? " · " + location : ""}\n${body}`, reply: "" }) }] : []),
+    ...(body ? [{ label: "Copiar texto", run: () => void navigator.clipboard.writeText(body) }] : []),
+    ...(url ? [{ label: "Copiar enlace", run: () => void navigator.clipboard.writeText(url) }, { label: "Abrir en GitHub", run: () => window.open(url, "_blank", "noreferrer") }] : []),
+    ...(editable ? [{ label: "Editar", run: () => setDraft(body), separated: true }] : []),
+    ...(canDelete && deleteType && real ? [{ label: "Eliminar", run: () => setConfirming(true), danger: true, separated: !editable }] : []),
+  ];
+  const open = (x: number, y: number) => actions.length && setMenu({ x, y });
   return (
-    <div className="group/msg">
+    <div className="group/msg" onContextMenu={(e) => { if (draft !== undefined || (e.target as HTMLElement).closest("a,textarea")) return; e.preventDefault(); open(e.clientX, e.clientY); }}>
       <div className="mb-1 flex items-center gap-2 text-xs text-slate-500 dark:text-muted">
         <Avatar login={author} />
         <span><span className="font-medium text-slate-700 dark:text-text">{author}</span>{verb && ` ${verb}`} · {url ? <a href={url} target="_blank" rel="noreferrer" className="hover:underline">{when}</a> : when}</span>
-        <span className="ml-auto flex gap-0.5 opacity-60 transition-opacity group-hover/msg:opacity-100">
-          {body && <AttachReference className={small} text={`@${author}${location ? " · " + location : ""}\n${body}`} />}
-          {body && <Tip text="Responder citando"><button type="button" aria-label="Responder citando" onClick={() => onReply(quote(author, body))} className={small}><Icon i={icons.reply} /></button></Tip>}
-          {mine && id && !id.startsWith("pending-") && draft === undefined && <Tip text="Editar"><button type="button" aria-label="Editar" onClick={() => setDraft(body)} className={small}><Icon i={icons.edit} /></button></Tip>}
-        </span>
+        {actions.length > 0 && <button type="button" aria-label="Acciones del comentario" aria-haspopup="menu" title="Acciones"
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); open(r.right - 200, r.bottom + 4); }}
+          className="ml-auto grid size-7 place-items-center rounded-md text-slate-400 opacity-60 transition hover:bg-slate-100 hover:text-slate-700 group-hover/msg:opacity-100 dark:hover:bg-raised dark:hover:text-text">
+          <DotsThree weight="bold" className="size-4" />
+        </button>}
       </div>
-      {draft === undefined ? <RefMd onToggle={mine && id && !id.startsWith("pending-") && !busy ? (line) => act({ type: editType, comment_id: id, body: toggleTask(body, line) }) : undefined}>{body}</RefMd> : (
+      {menu && <ContextMenu x={menu.x} y={menu.y} actions={actions} label="Acciones del comentario" onClose={() => setMenu(undefined)} />}
+      {confirming && <Modal title="Eliminar comentario" onClose={() => setConfirming(false)}>
+        <p className="text-sm">Se eliminará en GitHub y no se puede deshacer.</p>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setConfirming(false)}>Cancelar</Button>
+          <Button variant="danger" disabled={busy} onClick={() => { act({ type: deleteType!, comment_id: id }).catch(() => {}); setConfirming(false); }}>Eliminar</Button>
+        </div>
+      </Modal>}
+      {draft === undefined ? <RefMd onToggle={editable && !busy ? (line) => act({ type: editType, comment_id: id, body: toggleTask(body, line) }) : undefined}>{body}</RefMd> : (
         <div className="space-y-2">
           <DictationField aria-label="Editar mensaje" autoFocus value={draft} onValue={setDraft} onKeyDown={(e) => e.key === "Escape" && setDraft(undefined)} rows={Math.min(14, draft.split("\n").length + 2)} className="p-2 font-mono" />
           <div className="flex justify-end gap-2">
@@ -136,7 +161,7 @@ export function ThreadCard({ t, me, people, links, act, busy }: { t: GithubThrea
             const plain = parts.every((p) => p.code === undefined);
             return (
               <div key={i} className="px-3 py-2.5">
-                <Message location={t.line ? `${t.path}:${t.line}` : t.path} author={c.author} at={c.at} url={c.url} body={plain ? c.body : parts.map((p) => p.text ?? "").join("").trim()} mine={c.author === me && plain} editType="edit_thread_comment" id={c.id} act={act} busy={busy} onReply={(q) => { if (!dictating) setReply(q + reply); }} />
+                <Message location={t.line ? `${t.path}:${t.line}` : t.path} author={c.author} at={c.at} url={c.url} body={plain ? c.body : parts.map((p) => p.text ?? "").join("").trim()} canEdit={!!c.can_edit && plain} canDelete={c.can_delete} editType="edit_thread_comment" deleteType="delete_thread_comment" id={c.id} act={act} busy={busy} onReply={(q) => { if (!dictating) setReply(q + reply); }} />
                 {!plain && parts.filter((p) => p.code !== undefined).map((p, k) => <Suggested key={k} code={p.code!} before={picked} />)}
               </div>
             );
