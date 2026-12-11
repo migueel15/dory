@@ -5,7 +5,7 @@ import { useContext, useState } from "react";
 import { type GithubDetail, type GithubThread } from "../../api/client";
 import { DictationField } from "../composer/dictation-field";
 import { useDictationInProgress } from "../composer/local-dictation";
-import { CaretDown, DotsThree } from "@phosphor-icons/react";
+import { ArrowSquareOut, CaretDown, DotsThree, LinkSimple, MarkdownLogo, PencilSimple, Quotes, TextIndent, Trash } from "@phosphor-icons/react";
 import { Badge, Button, Modal, toggleTask } from "../../components/ui";
 import { Avatar } from "./pull-row";
 import { Icon, RefMd, Tip, icons, MentionArea } from "./github-ui";
@@ -29,13 +29,15 @@ export function Message({ author, verb, at, url, body, canEdit, canDelete, editT
   const when = new Date(at).toLocaleString();
   const real = !!id && !id.startsWith("pending-");
   const editable = canEdit && real;
+  const i = "size-4";
   const actions: ContextAction[] = [
-    ...(body ? [{ label: "Responder citando", run: () => onReply(quote(author, body)) }] : []),
-    ...(body && attach ? [{ label: "Citar al agente", run: () => attach({ text: `@${author}${location ? " · " + location : ""}\n${body}`, reply: "" }) }] : []),
-    ...(body ? [{ label: "Copiar texto", run: () => void navigator.clipboard.writeText(body) }] : []),
-    ...(url ? [{ label: "Copiar enlace", run: () => void navigator.clipboard.writeText(url) }, { label: "Abrir en GitHub", run: () => window.open(url, "_blank", "noreferrer") }] : []),
-    ...(editable ? [{ label: "Editar", run: () => setDraft(body), separated: true }] : []),
-    ...(canDelete && deleteType && real ? [{ label: "Eliminar", run: () => setConfirming(true), danger: true, separated: !editable }] : []),
+    ...(url ? [{ label: "Copiar enlace", icon: <LinkSimple className={i} />, run: () => void navigator.clipboard.writeText(url) }] : []),
+    ...(body ? [{ label: "Copiar Markdown", icon: <MarkdownLogo className={i} />, run: () => void navigator.clipboard.writeText(body) },
+      { label: "Responder citando", icon: <TextIndent className={i} />, run: () => onReply(quote(author, body)) }] : []),
+    ...(body && attach ? [{ label: "Citar al agente", icon: <Quotes className={i} />, run: () => attach({ text: `@${author}${location ? " · " + location : ""}\n${body}`, reply: "" }) }] : []),
+    ...(url ? [{ label: "Abrir en GitHub", icon: <ArrowSquareOut className={i} />, run: () => window.open(url, "_blank", "noreferrer"), separated: true }] : []),
+    ...(editable ? [{ label: "Editar", icon: <PencilSimple className={i} />, run: () => setDraft(body), separated: true }] : []),
+    ...(canDelete && deleteType && real ? [{ label: "Eliminar", icon: <Trash className={i} />, run: () => setConfirming(true), danger: true, separated: !editable }] : []),
   ];
   const open = (x: number, y: number) => actions.length && setMenu({ x, y });
   return (
