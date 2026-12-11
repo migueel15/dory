@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Lightning, X, CaretDown, CaretRight, ChatCircle, File as FileIcon, Folder, FolderOpen } from "@phosphor-icons/react";
+import { Paperclip, Robot, ArrowUp, Lightning, X, CaretDown, CaretRight, ChatCircle, File as FileIcon, Folder, FolderOpen } from "@phosphor-icons/react";
 import { useLocalDictation } from "../composer/local-dictation";
 import { autosizeTextarea } from "../composer/composer-styles";
 import { DictationMic, DictationPreview, useEnterFinishesDictation } from "../composer/dictation-ui";
@@ -154,9 +154,9 @@ export const formAction = "inline-flex h-8 shrink-0 items-center gap-1.5 rounded
 // CommentForm writes a note on the selected lines. It looks like the reply to
 // a quote in the chat: a card with a borderless box that grows, and the
 // dictation and main action on its right; the rest goes in a quiet row below.
-export function CommentForm({ draft, placeholder, suggest, steerable = true, rangeless, pending, agentPending, agentAvailable, onAsk, onSuggest, onPublish, onCancel }: {
+export function CommentForm({ draft, placeholder, suggest, steerable = true, rangeless, pending, agentPending, agentAvailable, onAttach, onAsk, onSuggest, onPublish, onCancel }: {
   draft: { current: string }; placeholder: string; suggest: boolean; steerable?: boolean; rangeless: boolean; pending: boolean; agentPending: boolean; agentAvailable: boolean;
-  onAsk: (body: string) => void; onSuggest: (body: string, steer: boolean) => void; onPublish: (body: string) => void; onCancel: () => void;
+  onAttach?: (body: string) => void; onAsk: (body: string) => void; onSuggest: (body: string, steer: boolean) => void; onPublish: (body: string) => void; onCancel: () => void;
 }) {
   const [body, setBodyState] = useState(draft.current);
   const setBody = (text: string) => { setBodyState(text); draft.current = text; };
@@ -192,10 +192,14 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
         {suggest && steerable && <button type="button" disabled={dictation.active || pending || empty || rangeless} onClick={() => onSuggest(body, true)} className={formAction} title="Inyecta el comentario en el turno en curso"><Lightning weight="light" className="size-4" />Steer</button>}
         {!suggest && <PublishButton disabled={dictation.active || pending || empty} onPublish={() => onPublish(body)} />}
         <span className="flex-1" />
+        {onAttach && <button type="button" disabled={dictation.active || pending || agentPending} className={formAction}
+          title="Añadir al borrador privado del agente" aria-label="Añadir al borrador privado del agente" onClick={() => onAttach(body)}>
+          <Paperclip className="size-4" />
+        </button>}
         <DictationMic dictation={dictation} />
         <button type="button" disabled={mainDisabled} onClick={main} aria-label={suggest ? (steerable ? "Enviar" : "Añadir al mensaje") : "Preguntar al agente"} className={`${formAction} w-8 justify-center px-0`}
           title={suggest ? (steerable ? "Envía el comentario al hilo; si está trabajando, se encola (Enter)" : "Añade la referencia al mensaje del hilo, sin enviarlo (Enter)") : `${agentAvailable ? "Consulta privada al hilo de revisión de la PR" : "La primera pregunta crea el hilo de revisión de la PR"}; no se publica en GitHub (Enter)`}>
-          <ArrowUp weight="light" className="size-4" />
+          {suggest ? <ArrowUp weight="light" className="size-4" /> : <Robot className="size-5 text-blue-700 dark:text-accent-text" />}
         </button>
       </div>
       <ErrorText error={dictation.error} />

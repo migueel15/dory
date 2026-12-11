@@ -1,3 +1,4 @@
+import { ReviewContext } from "./review-reference";
 import { ArrowsIn,ArrowsOut,Columns,Rows,TreeView } from "@phosphor-icons/react";
 import { useMutation,useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -137,12 +138,16 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
   // the user picks the machine and model.
   const [launching, setLaunching] = useState<{ f: File; p: Pick; body: string }>();
   const done = () => { setPick(undefined); draft.current = ""; };
-  const ask = useAskPullAgent(repo, pr, ({ f, p, body, launch }: { f: File; p: Pick; body: string; launch?: LaunchChoice }) => {
+  const attach = useContext(ReviewContext);
+  const selection = (f: File, p: Pick) => {
     // A whole-file question goes with lines 0–0 and no snippet.
-    if (p.start < 0) return { path: f.path, start: 0, end: 0, snippet: "", question: body.trim(), launch };
+    if (p.start < 0) return { path: f.path, start: 0, end: 0, snippet: "" };
     const lines = f.lines.slice(p.start, p.end + 1).filter((l) => l.kind !== "hunk");
     const nums = lines.map(number);
-    return { path: f.path, start: Math.min(...nums), end: Math.max(...nums), snippet: lines.map((l) => l.text).join("\n"), question: body.trim(), launch };
+    return { path: f.path, start: Math.min(...nums), end: Math.max(...nums), snippet: lines.map((l) => l.text).join("\n") };
+  };
+  const ask = useAskPullAgent(repo, pr, ({ f, p, body, launch }: { f: File; p: Pick; body: string; launch?: LaunchChoice }) => {
+    return { ...selection(f, p), question: body.trim(), launch };
   }, {
     onSuccess: () => { done(); setLaunching(undefined); qc.invalidateQueries({ queryKey: qk.pullAgent(repo, pr) }); onAsked?.(); },
   });
@@ -262,6 +267,10 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
       return (
         <div className={`${box} border-y px-3`}>
           <CommentForm draft={draft} placeholder={label} suggest={!!onSuggest} steerable={steerable} rangeless={p.start < 0} pending={onSuggest ? suggest.isPending : ask.isPending} agentPending={agent.isPending} agentAvailable={!!agent.data?.available}
+            onAttach={gh && attach ? (body) => {
+              const { path, start, end, snippet } = selection(f, p);
+              attach(start ? { code: { path, start, end }, text: snippet, reply: body } : { text: `Archivo: ${path}`, reply: body }, done);
+            } : undefined}
             onAsk={(body) => askOrLaunch(f, p, body)} onSuggest={(body, steer) => suggest.mutate({ f, p, body, steer })} onPublish={(body) => publish(f, p, body)} onCancel={() => setPick(undefined)} />
         </div>
       );

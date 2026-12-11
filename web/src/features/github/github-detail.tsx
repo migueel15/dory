@@ -1,5 +1,7 @@
+import { addDraftQuote } from "../../lib/draft-quotes";
+import { AttachReference, ReviewContext, type Reference } from "./review-reference";
 import { windowCloseInset } from "../../lib/window-close";
-import { Robot, SidebarSimple } from "@phosphor-icons/react";
+import { Robot, SidebarSimple, Plus, Check, ArrowClockwise } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useParams } from "@tanstack/react-router";
 import { useCallback,useEffect,useImperativeHandle,useRef,useState,type Ref } from "react";
@@ -8,7 +10,7 @@ import { useGithubWatch } from "../../api/live";
 import { useCreatePullReview,useGithubDetail,usePullAgent } from "../../api/queries/github";
 import { qk } from "../../api/queries/keys";
 import { FileRefContext,type FileRef } from "../../components/refs";
-import { Arrow,Badge,Button,Card,ErrorText,Input,Modal,keepAboveKeyboard,pill,toggleTask } from "../../components/ui";
+import { uuid,Arrow,Badge,Button,Card,ErrorText,Input,Modal,keepAboveKeyboard,pill,toggleTask } from "../../components/ui";
 import { DefineIssueDialog } from "../../pages/define-issue";
 import { useLaunchForm } from "../composer/launch-picker";
 import { useDictationInProgress } from "../composer/local-dictation";
@@ -67,6 +69,7 @@ function Header({ d, compact, actions, act, busy, people }: { d: GithubDetail; c
           ) : (
             <Tip text="Editar título y descripción"><button type="button" aria-label="Editar título y descripción" onClick={() => setDraft({ title: e.title, body: d.body })} className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><Icon i={icons.edit} /></button></Tip>
           ))}
+          <AttachReference text={`${e.title} · ${e.url}\n${d.body}`} className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-raised" />
           <Tip text="Abrir en GitHub"><a href={e.url} target="_blank" rel="noreferrer" aria-label="Abrir en GitHub" className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><GithubMark /></a></Tip>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-muted">
@@ -208,10 +211,18 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
   // default and resizable; asking from the diff always opens it.
   const agent = usePullAgent(full, n, { enabled: kind === "pulls" });
   const [launchReview, setLaunchReview] = useState(false);
+  const queued = useRef<((id: string) => void) | null>(null);
   const createReview = useCreatePullReview(full, n, {
-    onSuccess: () => { setLaunchReview(false); setChat(true); qc.invalidateQueries({ queryKey: qk.pullAgent(full, n) }); },
+    onSuccess: (result) => {
+      if (!result.thread_id) return;
+      queued.current?.(result.thread_id);
+      queued.current = null;
+      qc.setQueryData(qk.pullAgent(full, n), result);
+      setLaunchReview(false);
+      setChat(true);
+    },
   });
-  const [chat, setChat] = useState(true);
+  const [chat, setChat] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
   const side = useRef<HTMLElement>(null);
   const [width, setWidth] = useState<number | null>(null);
   // Until dragged, the chat takes 40 % of the page.
@@ -231,10 +242,26 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
   const [focus, setFocus] = useState<FileRef & { seq: number }>();
   // With the chat open, the diff's full screen covers only the PR column.
   const [column, setColumn] = useState<HTMLElement | null>(null);
-  const openRef = (ref: FileRef) => { selectView("code"); setFocus((p) => ({ ...ref, seq: (p?.seq ?? 0) + 1 })); };
+  const openRef = (ref: FileRef) => { if (!window.matchMedia("(min-width: 1024px)").matches) setChat(false); selectView("code"); setFocus((p) => ({ ...ref, seq: (p?.seq ?? 0) + 1 })); };
   const pending = d?.threads.filter((t) => !t.resolved).length ?? 0;
+  const attach = (reference: Reference, added?: () => void) => {
+    const save = (id: string) => {
+      addDraftQuote(id, { ...reference, id: uuid() });
+      added?.();
+      setChat(true);
+    };
+    if (reviewThread) save(reviewThread);
+    else {
+      queued.current = save;
+      createReview.reset();
+      setLaunchReview(true);
+    }
+  };
+  const unavailable = agent.isError && !reviewThread;
+  const toggleLabel = agent.isPending ? "Buscando agente" : unavailable ? "Reintentar conexión" :
+    !reviewThread ? "Crear agente de revisión" : showChat ? "Ocultar agente asociado" : "Abrir agente asociado";
   const navigation = (
-    <nav aria-label="Revisión de la PR" className={`mb-2 flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-border dark:bg-surface ${showChat ? "" : windowCloseInset}`}>
+    <nav aria-label="Revisión de la PR" className={`mb-2 flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-border dark:bg-surface ${windowCloseInset}`}>
       <Link to="/github" aria-label="Volver a GitHub" title="Volver a GitHub" className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-raised"><Arrow back /></Link>
       <span className="mr-1 h-5 w-px shrink-0 bg-slate-200 dark:bg-border" />
       <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
@@ -243,7 +270,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
           ["code", icons.code, "Código", d?.pull?.changed_files],
           ["threads", icons.eye, "Hilos", pending],
         ] as const).map(([id, icon, label, count]) => (
-          <button key={id} type="button" aria-pressed={view === id} onClick={() => selectView(id)}
+          <button key={id} type="button" aria-pressed={view === id} onClick={() => { selectView(id); if (!window.matchMedia("(min-width: 1024px)").matches) setChat(false); }}
             className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${view === id ? "bg-blue-50 text-blue-700 dark:bg-accent-subtle dark:text-accent-text" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"}`}>
             <Icon i={icon} className="hidden size-4 sm:block" />{label}
             {count != null && d && <span title={id === "threads" ? "Hilos sin resolver" : "Archivos modificados"}
@@ -251,16 +278,21 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
           </button>
         ))}
       </div>
-      {!showChat && (reviewThread || agent.data?.available === false) && (
-        <button type="button" disabled={createReview.isPending} title="Consultar al agente" aria-label="Consultar al agente"
-          onClick={() => {
-            if (reviewThread) setChat(true);
-            else { createReview.reset(); setLaunchReview(true); }
-          }}
-          className={`ml-auto h-9 shrink-0 items-center gap-2 rounded-lg bg-blue-50 px-3 text-sm font-medium text-blue-700 hover:bg-blue-100 dark:bg-accent-subtle dark:text-accent-text dark:hover:bg-raised ${reviewThread ? "hidden lg:flex" : "flex"}`}>
-          <Robot className="size-5" /><span className="hidden xl:inline">Consultar al agente</span>
-        </button>
-      )}
+      <button type="button" disabled={agent.isPending || createReview.isPending} title={toggleLabel} aria-label={toggleLabel}
+        aria-expanded={showChat} aria-controls={reviewThread ? "review-panel" : undefined}
+        onClick={() => {
+          if (unavailable) void agent.refetch();
+          else if (reviewThread) setChat(!chat);
+          else { createReview.reset(); setLaunchReview(true); }
+        }}
+        className={`ml-auto flex h-9 shrink-0 items-center gap-2 rounded-lg border px-2.5 transition-colors disabled:opacity-50 ${showChat ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-accent dark:bg-accent-subtle dark:text-accent-text" : "border-slate-200 hover:bg-slate-100 dark:border-border dark:hover:bg-raised"}`}>
+        <span className="relative">
+          <Robot className="size-5" weight={reviewThread ? "fill" : "regular"} />
+          {reviewThread && <Check weight="bold" className="absolute -bottom-1 -right-1 size-3 rounded-full bg-emerald-600 p-px text-white" />}
+        </span>
+        {unavailable || agent.isPending ? <ArrowClockwise className={`size-4 ${agent.isPending ? "animate-spin" : ""}`} /> :
+          reviewThread ? <SidebarSimple weight={showChat ? "fill" : "regular"} className="size-5 -scale-x-100" /> : <Plus className="size-4" />}
+      </button>
     </nav>
   );
   const page = (
@@ -277,11 +309,13 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
           {d.issue && <IssueActions open={open} act={act} busy={action.isPending} />}
         </>} />
         {defining && <DefineIssueDialog resolve={!!d.pull} repo={full} number={n} onClose={() => setDefining(false)} />}
-        {launchReview && <ReviewLaunch busy={createReview.isPending} error={createReview.error} onClose={() => setLaunchReview(false)} onLaunch={(launch) => createReview.mutate(launch)} n={n} />}
+        {launchReview && <ReviewLaunch busy={createReview.isPending} error={createReview.error} onClose={() => { if (!createReview.isPending) { queued.current = null; setLaunchReview(false); } }} onLaunch={(launch) => createReview.mutate(launch)} n={n} />}
         {visitedCode && <div hidden={!showDiff} className="h-[max(22rem,calc(100dvh-12rem))]"><Diff fill repo={full} pr={n} focus={focus} onAsked={onAsked} /></div>}
         <div hidden={!!d.pull && !showThreads}>
           {showThreads && !d.threads.length && <Card>No hay hilos de revisión en esta PR.</Card>}
+          <FileRefContext.Provider value={openRef}>
           <Threads threads={d.threads} me={d.viewer} people={people} links={d.links} act={action.mutateAsync} busy={action.isPending} />
+          </FileRefContext.Provider>
         </div>
         <div hidden={showDiff || showThreads} className="space-y-3">
         {d.timeline.map((e, i) => (
@@ -314,34 +348,29 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
   // The chat panel stays mounted and slides its width like the thread's changes
   // panel; its content is pinned right so it enters from the right edge.
   return (
-    <div ref={frame} className="keyboard-follow flex h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
+    <div ref={frame} className="keyboard-follow flex flex-col h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
+      {navigation}
+      <div className="relative flex min-h-0 flex-1">
       <div ref={setColumn} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        {navigation}
         <div ref={scrollArea} className="min-h-0 flex-1 overflow-y-auto">
           <FullscreenHost.Provider value={column}>
-            <div className={showDiff ? "" : "mx-auto max-w-6xl"}>{page}</div>
+            <ReviewContext.Provider value={agent.data ? attach : null}>
+              <div className={showDiff ? "" : "mx-auto max-w-6xl"}>{page}</div>
+            </ReviewContext.Provider>
           </FullscreenHost.Provider>
         </div>
       </div>
       {reviewThread && (
-      <aside ref={side} aria-label="Hilo de revisión" aria-hidden={!chat} style={{ "--panel-w": `${panelW}px` } as React.CSSProperties}
-        className={`hidden min-h-0 overflow-hidden lg:flex lg:shrink-0 lg:transition-[width] lg:duration-300 lg:ease-out ${chat ? "lg:w-[var(--panel-w)]" : "lg:w-0"}`}>
-        <div className="ml-auto flex min-h-0 w-[var(--panel-w)] shrink-0">
-          <ResizeHandle panel={side} width={panelW} onResize={setWidth} storageKey={null} min={360} rest={420} />
+      <aside id="review-panel" inert={!chat} ref={side} aria-label="Hilo de revisión" aria-hidden={!chat} style={{ "--panel-w": `${panelW}px` } as React.CSSProperties}
+        className={`absolute inset-0 z-30 min-h-0 overflow-hidden bg-white dark:bg-canvas lg:static lg:flex lg:shrink-0 lg:transition-[width] lg:duration-300 lg:ease-out ${chat ? "flex lg:w-[var(--panel-w)]" : "hidden lg:w-0"}`}>
+        <div className="ml-auto flex min-h-0 w-full lg:w-[var(--panel-w)] shrink-0">
+          <div className="hidden shrink-0 lg:flex"><ResizeHandle panel={side} width={panelW} onResize={setWidth} storageKey={null} min={360} rest={420} /></div>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className={`mb-2 flex h-11 shrink-0 items-center gap-3 border-b border-slate-200 px-3 text-sm dark:border-border ${windowCloseInset}`}>
-              <span className="flex min-w-0 items-center gap-2 font-semibold">
-                <Robot className="size-5 shrink-0" /><span className="truncate">Agente de revisión</span>
-              </span>
-              <button type="button" onClick={() => setChat(false)} disabled={!chat} aria-label="Ocultar panel del agente"
-                className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-border dark:text-text-secondary dark:hover:bg-raised">
-                <SidebarSimple className="size-4 -scale-x-100" />Ocultar panel
-              </button>
-            </div>
             <FileRefContext.Provider value={openRef}><ThreadChat threadId={reviewThread} /></FileRefContext.Provider>
           </div>
         </div>
       </aside>)}
+      </div>
     </div>
   );
 }
