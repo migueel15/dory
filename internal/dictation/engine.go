@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -69,7 +70,7 @@ func (m *LocalModels) binary() string {
 }
 
 // ensureEngine downloads the engine of this platform when none is found.
-func (m *LocalModels) ensureEngine() error {
+func (m *LocalModels) ensureEngine(ctx context.Context) error {
 	m.engineMu.Lock()
 	defer m.engineMu.Unlock()
 	if m.binary() != "" {
@@ -88,7 +89,7 @@ func (m *LocalModels) ensureEngine() error {
 	}
 	defer os.Remove(archive.Name())
 	defer archive.Close()
-	ctx, cancel := context.WithTimeout(m.ctx, 10*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	name := "nemo-speech-" + engineVersion + "-" + asset.File
 	address := "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v" + engineVersion + "/" + name
@@ -125,8 +126,25 @@ func (m *LocalModels) ensureEngine() error {
 	if err != nil {
 		return fmt.Errorf(i18n.Text("dictation.no_pudo_descomprimir_nemo"), err)
 	}
-	os.RemoveAll(m.engineDir())
-	return os.Rename(staging, m.engineDir())
+	return replaceDir(staging, m.engineDir())
+}
+
+// replaceDir swaps a freshly extracted runtime into place. The old copy is
+// renamed aside first, so the swap is atomic per directory and still works on
+// Windows, where a directory with an open executable cannot be removed.
+func replaceDir(staging, target string) error {
+	backup := target + ".old-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	if _, err := os.Stat(target); err == nil {
+		if err := os.Rename(target, backup); err != nil {
+			return fmt.Errorf("%s: %w", i18n.Text("dictation.motor_en_uso"), err)
+		}
+		defer os.RemoveAll(backup)
+	}
+	if err := os.Rename(staging, target); err != nil {
+		_ = os.Rename(backup, target)
+		return fmt.Errorf("%s: %w", i18n.Text("dictation.no_pudo_instalar_motor"), err)
+	}
+	return nil
 }
 
 // entryPath drops the top folder of an archive entry and refuses paths that

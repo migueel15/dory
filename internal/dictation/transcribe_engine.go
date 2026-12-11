@@ -57,7 +57,7 @@ func (m *LocalModels) transcribeLibInstalled() bool {
 
 // ensureTranscribeEngine downloads the native libtranscribe runtime for this
 // platform when neither a CLI binary nor the native library is installed.
-func (m *LocalModels) ensureTranscribeEngine() error {
+func (m *LocalModels) ensureTranscribeEngine(ctx context.Context) error {
 	m.engineMu.Lock()
 	defer m.engineMu.Unlock()
 	if m.transcribeBinary() != "" || m.transcribeLibInstalled() {
@@ -76,7 +76,7 @@ func (m *LocalModels) ensureTranscribeEngine() error {
 	}
 	defer os.Remove(archive.Name())
 	defer archive.Close()
-	ctx, cancel := context.WithTimeout(m.ctx, 10*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	name := "transcribe-native-" + transcribeVersion + "-" + asset.File
 	address := "https://github.com/handy-computer/transcribe.cpp/releases/download/v" + transcribeVersion + "/" + name
@@ -108,6 +108,5 @@ func (m *LocalModels) ensureTranscribeEngine() error {
 	if err := extractTarGz(archive.Name(), staging); err != nil {
 		return fmt.Errorf("no se pudo descomprimir transcribe.cpp: %w", err)
 	}
-	os.RemoveAll(m.transcribeEngineDir())
-	return os.Rename(staging, m.transcribeEngineDir())
+	return replaceDir(staging, m.transcribeEngineDir())
 }
