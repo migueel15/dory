@@ -542,13 +542,29 @@ func (m *LocalModels) worker(ctx context.Context, model localModel) (*nemoWorker
 		go m.startWorker(bin, model, worker)
 		m.reapOnce.Do(func() { go m.reapIdle() })
 	}
+	// Count the request under the same lock ReleaseIdle uses, so a worker that
+	// is starting or waiting is never released under an active request.
+	worker.inFlight++
 	m.mu.Unlock()
 	select {
 	case <-ctx.Done():
+		m.releaseRequest(worker)
 		return nil, ctx.Err()
 	case <-worker.ready:
-		return worker, worker.err
+		if worker.err != nil {
+			m.releaseRequest(worker)
+			return worker, worker.err
+		}
+		return worker, nil
 	}
+}
+
+// releaseRequest ends a request counted by worker, even when it failed.
+func (m *LocalModels) releaseRequest(worker *nemoWorker) {
+	m.mu.Lock()
+	worker.inFlight--
+	worker.lastUsed = time.Now()
+	m.mu.Unlock()
 }
 
 func workerArgs(modelPath, port, token string, streaming bool) []string {
@@ -684,15 +700,7 @@ func (m *LocalModels) Transcribe(w http.ResponseWriter, r *http.Request, id stri
 	if err != nil {
 		return err
 	}
-	m.mu.Lock()
-	worker.inFlight++
-	m.mu.Unlock()
-	defer func() {
-		m.mu.Lock()
-		worker.inFlight--
-		worker.lastUsed = time.Now()
-		m.mu.Unlock()
-	}()
+	defer m.releaseRequest(worker)
 	endpoint := "/v1/audio/transcriptions"
 	if streaming {
 		endpoint += "/realtime"
