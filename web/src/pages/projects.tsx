@@ -86,11 +86,15 @@ export function FolderPicker({ env, dir, onDir, onBack, onPick, footer = true }:
 
 // NewProject registers a checkout of this node, either cloning a GitHub
 // repository or taking a folder that is already local.
-export function NewProject({ onClose }: { onClose: () => void }) {
+export function NewProject({ onClose, onCreated, initialNode = "local" }: {
+  onClose: () => void;
+  onCreated?: (project: RegisterProjectResult["project"], node: string) => void;
+  initialNode?: string;
+}) {
   const qc = useQueryClient();
   const allRepos = useRepositories();
   const envs = useAllEnvironments();
-  const [envId, setEnvId] = useState("local");
+  const [envId, setEnvId] = useState(initialNode);
   const env = envs.find((e) => e.id === envId) ?? envs[0];
   const node = env?.id ?? "local";
   const [tab, setTab] = useState<"github" | "local">("github");
@@ -129,7 +133,8 @@ export function NewProject({ onClose }: { onClose: () => void }) {
     qc.invalidateQueries({ queryKey: qk.repositories() });
     qc.invalidateQueries({ queryKey: qk.repositoryLocations() });
     qc.invalidateQueries({ queryKey: qk.projectLocations() });
-    setProject(res.project.id);
+    if (onCreated) onCreated(res.project, node);
+    else setProject(res.project.id);
     onClose();
   };
 

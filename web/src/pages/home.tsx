@@ -1,4 +1,4 @@
-import { ArrowUp,CaretDown,ChatCircle,ClipboardText,Code,Desktop,Folder,FolderOpen,GitBranch,GitFork } from "@phosphor-icons/react";
+import { ArrowUp,CaretDown,ChatCircle,ClipboardText,Code,Desktop,Folder,FolderOpen,GitBranch,GitFork,Plus } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
@@ -23,6 +23,8 @@ import { clearNewThreadDraft,getNewThreadDraft,onNewThreadDraftCleared,saveNewTh
 import { ProjectIcon } from "../components/project-icon";
 import { storage,storageKeys } from "../lib/storage";
 import { useProject } from "../project";
+import { NewProject } from "./projects";
+import { createPortal } from "react-dom";
 import { type ThreadMode } from "../thread-mode";
 import { useMobile } from "../lib/use-mobile";
 
@@ -35,11 +37,15 @@ import { useMobile } from "../lib/use-mobile";
 // its project, without the title or the draft of the home screen.
 export type ArtifactThread = { project: string; message: (text: string) => string; link: (threadId: string) => Promise<void> };
 
+const createProjectOption = "action:create-project";
+
 export function NewThread({ onCreated, centered = false, artifact }: { onCreated: (threadId: string) => void; centered?: boolean; artifact?: ArtifactThread }) {
   const current = useProject();
   const getShortcut = useShortcuts();
   const initialDraft = useRef(artifact ? undefined : getNewThreadDraft()).current;
   const [project, setProject] = useState(() => (artifact ? artifact.project : initialDraft ? initialDraft.project : current));
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [createdProject, setCreatedProject] = useState<{ id: string; name: string }>();
   const [text, setText] = useState(() => initialDraft?.text ?? "");
   const [plan, setPlan] = useState(() => initialDraft?.plan ?? false);
   // The last chosen mode is remembered per browser. An artifact thread is
@@ -224,8 +230,28 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   );
   const provider = form.value.provider ?? "";
   const suggest = useSuggest({ key: ["new", form.value.node, provider, project], commands: () => api.nodeCommands(form.value.node, provider, chat ? undefined : project || undefined) }, text, box, setText);
-  const projectName = (projects.data ?? []).find((p) => p.id === project)?.name;
-  const projectOptions = [{ value: "", label: "Sin proyecto" }, ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} /> }))];
+  // A project registered on a peer may arrive after the dialog closes.
+  const pendingProject = createdProject && !projects.data?.some((p) => p.id === createdProject.id) ? createdProject : undefined;
+  const projectOptions = [
+    { value: "", label: "Sin proyecto" },
+    { value: createProjectOption, label: "Crear proyecto", icon: <Plus className="size-4 shrink-0" /> },
+    ...(pendingProject ? [{ value: pendingProject.id, label: pendingProject.name }] : []),
+    ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} /> })),
+  ];
+  const projectName = project && projectOptions.find((o) => o.value === project)?.label;
+  const chooseProject = (id: string) => {
+    if (id === createProjectOption) setCreatingProject(true);
+    else setProject(id);
+  };
+  const projectDialog = creatingProject && createPortal(
+    <NewProject initialNode={form.value.node} onClose={() => setCreatingProject(false)}
+      onCreated={(created, node) => {
+        setCreatedProject(created);
+        form.setNode(node);
+        setProject(created.id);
+      }} />,
+    document.body,
+  );
   const modelPicker = (
     <ModelPicker compact={mobile} iconOnly={chat && !mobile} align={chat ? "right" : "left"} models={models} providers={form.providers} modelId={form.value.model} selected={form.value.provider ? JSON.stringify([form.value.provider, form.value.model]) : ""} effort={form.value.effort}
       effortsOf={(value) => {
@@ -280,7 +306,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     <>
       {(!mobile || artifact) && <Chip below title="Entorno" icon={<Desktop className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
       {!mobile && !chat && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
-      {!mobile && !artifact && !chat && <Chip below title="Proyecto" icon={<Folder className="size-4 shrink-0" />} value={project} onChange={setProject} options={projectOptions} />}
+      {!mobile && !artifact && !chat && <Chip below title="Proyecto" icon={<Folder className="size-4 shrink-0" />} value={project} onChange={chooseProject} options={projectOptions} />}
       {!chat && project && !!branchList.data?.branches.length && (
         <>
           <Chip variant={mobile ? "pill" : "chip"} below={!mobile} title="Espacio de trabajo" icon={mode !== "checkout" ? <GitFork className="size-4 shrink-0" /> : <FolderOpen className="size-4 shrink-0" />}
@@ -303,7 +329,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   if (mobile && !artifact) {
     // On phones the box is one line pinned to the bottom; the project is
     // picked from the title and the rest hides behind the + button.
-    const projectSelect = (variant: "pill" | "text") => <Chip below variant={variant} title="Proyecto" icon={<Folder className="size-4 shrink-0" />} value={project} onChange={setProject}
+    const projectSelect = (variant: "pill" | "text") => <Chip below variant={variant} title="Proyecto" icon={<Folder className="size-4 shrink-0" />} value={project} onChange={chooseProject}
       placeholder="Elegir proyecto" options={projectOptions} />;
     return (
       <div className="flex min-h-0 flex-1 flex-col">
@@ -333,11 +359,13 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           actions={<>{modelPicker}<DictationMic round dictation={dictation} disabled={start.isPending} />{sendButton}</>} />
         </div>
         {error}
+        {projectDialog}
       </div>
     );
   }
   return (
     <>
+      {projectDialog}
       {modeToggle && (
         <div className={centered ? "absolute inset-x-0 top-4 flex justify-center" : "mb-4 flex justify-center"}>
           {modeToggle}
