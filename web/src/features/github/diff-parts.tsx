@@ -174,7 +174,7 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
   const mainDisabled = dictation.active || pending || (empty && (!suggest || steerable)) || (suggest ? rangeless : agentPending);
   const main = () => { if (!mainDisabled) { if (suggest) onSuggest(body, false); else onAsk(body); } };
   return (
-    <div data-dictation-panel className={`whitespace-normal py-2 font-sans ${suggest ? "" : "rounded-xl border border-blue-200 border-l-4 border-l-blue-500 bg-white px-3 shadow-sm dark:border-border dark:border-l-accent dark:bg-surface"}`}>
+    <div data-dictation-panel className="whitespace-normal py-2 font-sans">
       <div className="flex items-start gap-2">
         {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className="min-w-0 flex-1 !max-h-[7rem] !px-1 !py-1.5 !text-sm !leading-5" />}
         <textarea ref={input} autoFocus rows={1} value={dictation.value} readOnly={dictation.active || pending} aria-label="Comentario de revisión" placeholder={placeholder}
@@ -188,11 +188,11 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
           className={showingDictation ? "sr-only" : "max-h-[7rem] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm leading-5 outline-none! focus-visible:outline-none!"} />
         <button type="button" disabled={pending} onClick={onCancel} aria-label="Cancelar" title="Cancelar (Esc)" className="-mr-1 grid size-8 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"><X weight="regular" className="size-4" /></button>
       </div>
-      <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 dark:border-border">
+      <div className={`mt-1 flex flex-wrap items-center gap-2 ${suggest ? "border-t border-slate-100 pt-2 dark:border-border" : ""}`}>
         {suggest && steerable && <button type="button" disabled={dictation.active || pending || empty || rangeless} onClick={() => onSuggest(body, true)} className={formAction} title="Inyecta el comentario en el turno en curso"><Lightning weight="light" className="size-4" />Steer</button>}
         {!suggest && <button type="button" disabled={mainDisabled} onClick={main}
           title={agentAvailable ? "Enviar al hilo privado del agente (Enter)" : "Crear el hilo de revisión y enviar la pregunta (Enter)"}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50 dark:bg-accent">
+          className={`${formAction} enabled:text-blue-700 dark:enabled:text-accent-text`}>
           <Robot className="size-4" />Enviar al hilo
         </button>}
         {!suggest && <PublishButton disabled={dictation.active || pending || empty} onPublish={() => onPublish(body)} />}

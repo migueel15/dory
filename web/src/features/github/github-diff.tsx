@@ -289,7 +289,7 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
       const p = pick!;
       const label = it.whole ? `Comentario sobre ${f.path}…` : `Comentario en líneas ${number(f.lines[p.start])}–${number(f.lines[p.end])}…`;
       return (
-        <div className={gh ? "border-y border-blue-200 bg-blue-50/80 px-3 py-3 dark:border-accent-border dark:bg-canvas" : `${box} border-y px-3`}>
+        <div className={gh ? "border border-slate-300 bg-slate-50 px-3 py-1 dark:border-border-strong dark:bg-canvas" : `${box} border-y px-3`}>
           <CommentForm draft={draft} placeholder={label} suggest={!!onSuggest} steerable={steerable} rangeless={p.start < 0} pending={onSuggest ? suggest.isPending : ask.isPending || send.isPending || comment.isPending} agentPending={agent.isPending} agentAvailable={!!agent.data?.available}
             error={send.error ?? comment.error}
             onAttach={gh && attach ? (body) => {
