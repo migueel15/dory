@@ -16,6 +16,8 @@ En **Ajustes → Atajos**, descarga el modelo y marca **Usar modelo**. La prefer
   - En local con GGUF (`handy-computer/cohere-transcribe-2.0*-gguf`): al descargar el modelo, Dory descarga automáticamente la librería nativa de [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp/releases) v0.6.0 (`libtranscribe.so` / `libtranscribe.dylib` / `transcribe.dll`), verifica su tamaño y SHA-256, la guarda en `dictation-models/runtime/transcribe/` y la carga directamente sin configuración manual. Opcionalmente se puede usar `transcribe-cli` fijando `DORY_TRANSCRIBE_BIN`.
   - Con servidor externo (vLLM, `mlx-audio` u otro endpoint OpenAI-compatible `/v1/audio/transcriptions`): fija `DORY_COHERE_TRANSCRIBE_URL` (p. ej. `http://127.0.0.1:8000`) y ambos modelos aparecen listos sin descargar GGUF.
 
+Los pesos se comprueban por tamaño y SHA-256; si no coinciden, el modelo se puede reparar. El catálogo indica el estado del motor, el de los pesos, el origen (`local` o `remote`) y el progreso real de la descarga. Al arrancar se eliminan los archivos `.part` huérfanos. Los workers sin peticiones se liberan a los 10 minutos y se relanzan al volver a dictar; una transcripción en curso no se interrumpe.
+
 Pulsa el micrófono en el inicio, dentro de un hilo o al redactar una respuesta a una cita. También está disponible en comentarios de revisión y campos de texto libre como ideas, descripciones y planes. Al terminar puedes editar el texto antes de enviarlo o guardarlo.
 
 Un tono breve ascendente indica que el micrófono ya está grabando. Un tono descendente indica que ha dejado de grabar y empieza a finalizar la transcripción.
@@ -63,6 +65,12 @@ Comprobación: `curl 127.0.0.1:8178/inference -F file=@audio.wav -F language=es 
 
 ## API
 
+- `GET /api/dictation/models` devuelve el catálogo con el estado del motor, el de los pesos, el origen y el progreso.
+- `POST /api/dictation/models/{id}/download` descarga el modelo en segundo plano.
+- `POST /api/dictation/models/{id}/cancel` detiene una descarga en curso.
+- `POST /api/dictation/models/{id}/verify` comprueba tamaño y SHA-256 de los pesos.
+- `POST /api/dictation/models/{id}/repair` vuelve a descargar unos pesos que no coinciden.
+- `DELETE /api/dictation/models/{id}` elimina los pesos locales; no toca los binarios de `DORY_NEMO_SPEECH_BIN`, `DORY_TRANSCRIBE_BIN` ni el PATH, y se rechaza mientras el modelo transcribe.
 - `POST /api/dictation` crea una sesión.
 - `POST /api/dictation/{id}/chunks?seq=n` sube un lote WAV (16 kHz mono, máx. 2 MiB), en orden desde 0.
 - `GET /api/dictation/{id}` devuelve el texto parcial y los lotes pendientes.
