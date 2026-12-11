@@ -1,4 +1,4 @@
-import { ArrowLeft,ArrowUp,BookBookmark,Check,Desktop,DownloadSimple,FolderOpen,FolderPlus,FolderSimple,GitBranch,GithubLogo,House,LockSimple,MagnifyingGlass,Plus,WarningCircle,X } from "@phosphor-icons/react";
+import { ArrowLeft,ArrowUp,BookBookmark,Check,Desktop,DownloadSimple,FolderOpen,FolderSimple,GitBranch,GithubLogo,House,LockSimple,MagnifyingGlass,Plus,WarningCircle } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect,useRef,useState,type ReactNode } from "react";
@@ -17,10 +17,9 @@ const slugify = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300
 
 const row = "flex w-full min-h-11 sm:min-h-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised";
 
-const repoRow = "flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm hover:bg-slate-100 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-700 sm:min-h-10 dark:hover:bg-raised dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-accent-text";
-const pickerList = "max-h-[min(36dvh,17rem)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 p-1 dark:border-border-strong/70";
-const pickerAction = "rounded-md px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-accent/10 dark:text-accent-text";
-const pickerFooter = "flex flex-wrap justify-end gap-2 border-t border-slate-200 px-4 py-3 sm:px-5 sm:py-4 dark:border-border-strong/50";
+const repoRow = `${row} aria-pressed:bg-blue-50 aria-pressed:font-medium aria-pressed:text-blue-900 dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-white`;
+const pickerList = "max-h-[min(36dvh,17rem)] overflow-y-auto overscroll-contain rounded-md border border-slate-200 p-1 dark:border-border";
+const pickerFooter = "flex flex-wrap justify-end gap-2";
 
 const joinPath = (base: string, name: string) => `${base.replace(/[\\/]+$/, "")}/${name}`;
 const repoLeaf = (name: string) => name.split("/").filter(Boolean).pop() ?? name;
@@ -79,7 +78,7 @@ export function FolderPicker({ env, dir, onDir, onBack, onPick, footer = true }:
               {f.git ? <GitBranch className="size-4 shrink-0 text-emerald-600" /> : <FolderSimple className="size-4 shrink-0 text-slate-400" />}
               <span className="truncate">{f.name}</span>
             </button>
-            <button type="button" className={pickerAction} onClick={() => onPick(f.path)}>Elegir</button>
+            <Button type="button" variant="bare" className="shrink-0 text-xs" onClick={() => onPick(f.path)}>Elegir</Button>
           </div>
         ))}
         {folders.isSuccess && folders.data.folders.length === 0 && <p className="px-2 py-3 text-sm text-slate-500 dark:text-muted">No hay carpetas aquí.</p>}
@@ -171,34 +170,27 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
   const pickEnvironment = (id: string) => { setEnvId(id); setPhase(null); };
 
   return (
-    <ProjectDialog title="Nuevo proyecto" onClose={onClose}>
+    <Modal title="Nuevo proyecto" onClose={onClose}>
       {phase ? (
         <PhaseView phase={phase} onBack={() => setPhase(null)} onCancel={cancelClone}
           onRetry={(body, name, kind) => run(body, name, kind)} />
       ) : (
         <>
-          <div className="flex items-center gap-2.5 px-4 pt-4 sm:px-5 sm:pt-5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-700 dark:bg-accent-subtle dark:text-accent-text">
-              <FolderPlus weight="regular" className="size-5" />
-            </span>
-            <h2 className="min-w-0 flex-1 text-base font-semibold tracking-tight sm:text-lg">Nuevo proyecto</h2>
-            {envs.length > 1 && (
-              <Select plain className="w-auto max-w-[28%]" value={node} onChange={pickEnvironment}
+          {envs.length > 1 && (
+            <Label text="Entorno">
+              <Select value={node} onChange={pickEnvironment}
                 options={envs.map((e) => ({ value: e.id, label: e.name, disabled: !e.online }))} />
-            )}
-            <button type="button" aria-label="Cerrar" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white">
-              <X weight="regular" className="size-4" />
-            </button>
-          </div>
-          <div className="mt-3 flex gap-4 border-b border-slate-200 px-4 sm:gap-6 sm:px-5 dark:border-border-strong/60">
+            </Label>
+          )}
+          <div role="group" aria-label="Origen del proyecto" className="grid grid-cols-2 gap-0.5 rounded-md bg-slate-100 p-0.5 dark:bg-hover">
             {([["github", "Clonar de GitHub", GithubLogo], ["local", "Carpeta local", FolderOpen]] as const).map(([value, label, Icon]) => (
               <button key={value} type="button" aria-pressed={tab === value} onClick={() => { setTab(value); setChoosingDest(false); }}
-                className="-mb-px flex min-h-11 items-center gap-1.5 border-b-2 border-transparent text-[13px] font-medium text-slate-500 transition-colors hover:text-slate-900 aria-pressed:border-accent aria-pressed:text-indigo-700 sm:text-sm dark:text-muted dark:hover:text-white dark:aria-pressed:text-accent-text">
+                className="flex min-h-11 items-center justify-center gap-1.5 rounded px-1 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 aria-pressed:bg-white aria-pressed:text-slate-900 aria-pressed:shadow-sm sm:min-h-0 sm:text-sm dark:text-muted dark:hover:text-white dark:aria-pressed:bg-raised dark:aria-pressed:text-white">
                 <Icon weight="regular" className="size-4 shrink-0" />{label}
               </button>
             ))}
           </div>
-          <div className="space-y-3 px-4 py-4 sm:px-5">
+          <div className="space-y-3">
             {choosingDest && <p className="text-sm font-medium">Elige la carpeta de destino</p>}
             {tab === "local" && <p className="text-sm text-slate-500 dark:text-muted">Elige una carpeta del equipo. Git es opcional.</p>}
             {tab === "github" ? (
@@ -206,10 +198,10 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
                 <FolderPicker env={{ id: node, name: env?.name ?? "este entorno" }} dir={dir} onDir={setDir} onPick={(path) => { setDestRoot(path); setChoosingDest(false); }} footer={false} />
               ) : (
                 <>
-                  <div className="flex h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15 dark:border-border-strong dark:bg-raised dark:focus-within:border-accent-text">
-                    <MagnifyingGlass weight="regular" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
-                    <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setChoice(undefined); }}
-                      placeholder="Buscar repositorio o pegar URL" aria-label="Buscar repositorio o pegar URL" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+                  <div className="relative">
+                    <MagnifyingGlass weight="regular" aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-muted" />
+                    <Input className="pl-8" type="search" value={query} onChange={(e) => { setQuery(e.target.value); setChoice(undefined); }}
+                      placeholder="Buscar repositorio o pegar URL" aria-label="Buscar repositorio o pegar URL" />
                   </div>
                   <div className={pickerList} role="group" aria-label="Repositorios de GitHub">
                     {showDirect && direct && (
@@ -243,13 +235,13 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
                     )}
                   </div>
                   <ErrorText error={github.error} />
-                  <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-raised">
-                    <FolderOpen weight="regular" className="size-5 shrink-0 text-slate-500 dark:text-muted" />
+                  <div className="flex items-center gap-2 text-sm">
+                    <FolderOpen weight="regular" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-slate-500 dark:text-muted">Carpeta de destino</p>
                       <p dir="rtl" className="truncate text-left font-mono text-[13px]" title={dest}><bdi dir="ltr">{dest}</bdi></p>
                     </div>
-                    <button type="button" className={pickerAction} onClick={() => { setDir(""); setChoosingDest(true); }}>Cambiar</button>
+                    <Button type="button" variant="bare" className="shrink-0 text-xs" onClick={() => { setDir(""); setChoosingDest(true); }}>Cambiar</Button>
                   </div>
                 </>
               )
@@ -259,7 +251,7 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
           </div>
           {tab === "local" ? (
             <div className={pickerFooter}>
-              <Button variant="bare" onClick={onClose}>Cancelar</Button>
+              <Button variant="ghost" onClick={onClose}>Cancelar</Button>
               <Button disabled={!folders.data} onClick={() => folders.data && chooseLocal(folders.data.path)}>Usar esta carpeta</Button>
             </div>
           ) : choosingDest ? (
@@ -269,39 +261,13 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
             </div>
           ) : (
             <div className={pickerFooter}>
-              <Button variant="bare" onClick={onClose}>Cancelar</Button>
+              <Button variant="ghost" onClick={onClose}>Cancelar</Button>
               <Button disabled={!choice} onClick={clone}><DownloadSimple weight="regular" className="size-4" />Clonar</Button>
             </div>
           )}
         </>
       )}
-    </ProjectDialog>
-  );
-}
-
-// ProjectDialog keeps both sources and their progress states in one modal.
-function ProjectDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const close = useRef(onClose);
-  useEffect(() => { close.current = onClose; }, [onClose]);
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopImmediatePropagation();
-      close.current();
-    };
-    window.addEventListener("keydown", onKey, { capture: true });
-    return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, []);
-  const startedOnBackdrop = useRef(false);
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 backdrop-blur-[2px] sm:p-4"
-      onMouseDown={(e) => { startedOnBackdrop.current = e.target === e.currentTarget; }}
-      onClick={(e) => { if (startedOnBackdrop.current && e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
-        className="max-h-full w-full max-w-[500px] overflow-auto overscroll-contain rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-border-strong/60 dark:bg-surface">
-        {children}
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -315,7 +281,7 @@ function PhaseView({ phase, onBack, onCancel, onRetry }: {
       <>
         <CenterView tone="accent" icon={<DownloadSimple className="size-5" />} title={phase.name} text="Clonando repositorio…" />
         <div className="mx-auto mt-5 h-1 max-w-[260px] overflow-hidden rounded-full bg-slate-200 dark:bg-raised"><span className="clone-bar block h-full w-[45%] rounded-full bg-accent" /></div>
-        <div className="flex justify-center px-4 pb-4 pt-5"><Button variant="ghost" onClick={onCancel}>Cancelar</Button></div>
+        <div className="flex justify-end"><Button variant="ghost" onClick={onCancel}>Cancelar</Button></div>
       </>
     );
   }
@@ -323,7 +289,7 @@ function PhaseView({ phase, onBack, onCancel, onRetry }: {
     return (
       <>
         <CenterView tone="danger" icon={<WarningCircle className="size-5" />} title="No se pudo clonar el repositorio" text="Comprueba tu conexión o el acceso al repositorio." />
-        <div className="flex justify-center gap-2 px-4 pb-4 pt-5">
+        <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onBack}>Volver</Button>
           <Button onClick={() => onRetry(phase.body, phase.name, "clone")}>Reintentar</Button>
         </div>
@@ -341,7 +307,7 @@ function PhaseView({ phase, onBack, onCancel, onRetry }: {
   return (
     <>
       <CenterView tone="danger" icon={<WarningCircle className="size-5" />} title="No se pudo añadir la carpeta" text="Comprueba que la carpeta existe y que tienes acceso a ella." />
-      <div className="flex justify-center gap-2 px-4 pb-4 pt-5">
+      <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onBack}>Volver</Button>
         {phase.body && <Button onClick={() => onRetry(phase.body!, phase.name ?? "proyecto", "local")}>Reintentar</Button>}
       </div>
@@ -357,7 +323,7 @@ function CenterView({ tone, icon, title, text }: { tone: "accent" | "warning" | 
     neutral: "bg-slate-100 text-slate-500 dark:bg-raised dark:text-muted",
   };
   return (
-    <div className="px-5 pb-2 pt-8 text-center">
+    <div className="px-3 py-4 text-center">
       <span className={`mx-auto grid size-10 place-items-center rounded-full ${tones[tone]}`}>{icon}</span>
       <h3 className="mt-3 text-[15px] font-semibold">{title}</h3>
       {text && <p className="mt-1 text-[13px] text-slate-500 dark:text-muted">{text}</p>}
