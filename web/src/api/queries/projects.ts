@@ -15,6 +15,14 @@ export const useFolders = (node: string | undefined, dir: string, hidden: boolea
 export const useCheckout = (node: string | undefined, path: string | undefined, o?: Opts<Of<typeof api.checkout>>) =>
   useQuery({ queryKey: qk.checkout(node, path), queryFn: () => api.checkout(node!, path!), ...o });
 
+export const useGithubRepos = (node: string | undefined, o?: Opts<Of<typeof api.githubRepos>>) =>
+  useQuery({ queryKey: qk.githubRepos(node), queryFn: () => api.githubRepos(node!), enabled: !!node, ...o });
+
+export const useRegisterProject = (
+  node: string | undefined,
+  o?: MOpts<Of<typeof api.registerProject>, { body: Parameters<typeof api.registerProject>[1]; signal?: AbortSignal }>,
+) => useCall(({ body, signal }: { body: Parameters<typeof api.registerProject>[1]; signal?: AbortSignal }) => api.registerProject(node!, body, signal), o);
+
 export const useCreateRepository = (project: string, remote: string, o?: MOpts<Of<typeof api.repositories.create>, void>) =>
   useCall(() => api.repositories.create({ project_id: project, remote_url: remote }), o);
 export const useArchiveProject = (id: string, o?: MOpts<Of<typeof api.projects.archive>, void>) => useCall(() => api.projects.archive(id), o);

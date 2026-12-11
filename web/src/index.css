@@ -92,6 +92,11 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 .skel-bar { animation: skel-bar 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .skel-bar { animation: none; } }
 
+/* The clone bar of the new-project dialog slides while the repository clones. */
+@keyframes clone-slide { from { transform: translateX(-100%); } to { transform: translateX(230%); } }
+.clone-bar { animation: clone-slide 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .clone-bar { animation: none; width: 100%; } }
+
 /* Base scrollbar for every scrolling area: a slim rounded thumb inset from
    the edge, no track, faint at rest and stronger on hover or drag. Chromium
    ignores the ::-webkit rules when scrollbar-color is set, so the standard

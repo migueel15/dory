@@ -215,6 +215,28 @@ func TestRegisterFailedCloneCleanup(t *testing.T) {
 	}
 }
 
+func TestNormalizeRemote(t *testing.T) {
+	cases := map[string]string{
+		"owner/repo":                 "https://github.com/owner/repo.git",
+		"  owner/repo  ":             "https://github.com/owner/repo.git",
+		"owner/repo.git":             "https://github.com/owner/repo.git",
+		"https://github.com/a/b.git": "https://github.com/a/b.git",
+		"git@github.com:a/b.git":     "git@github.com:a/b.git",
+		"/home/me/repos/local":       "/home/me/repos/local",
+		"~/repos/local":              "~/repos/local",
+		"just-a-name":                "just-a-name",
+		"owner/":                     "owner/",
+		"/repo":                      "/repo",
+		"owner/repo/extra":           "owner/repo/extra",
+		"owner/re po":                "owner/re po",
+	}
+	for in, want := range cases {
+		if got := normalizeRemote(in); got != want {
+			t.Errorf("normalizeRemote(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestSlugifyAndDefaultName(t *testing.T) {
 	cases := map[string]string{
 		"Dory":                 "dory",

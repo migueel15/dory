@@ -38,6 +38,7 @@ export const qk = {
   projectBranches: key<[node: string, project: string]>("project-branches"),
   folders: key<[node: string | undefined, dir: string, hidden: boolean]>("folders"),
   checkout: key<[node: string | undefined, path: string | null]>("checkout"),
+  githubRepos: key<[node: string]>("github-repos"),
 
   board: key<[project: string]>("board"),
   card: key<[id: string | null | undefined]>("card"),

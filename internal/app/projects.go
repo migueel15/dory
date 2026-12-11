@@ -208,7 +208,7 @@ type RegisterResult struct {
 // Register clones (when needed), inspects, registers and binds the local path
 // of a git repository on this node.
 func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResult, error) {
-	remote := strings.TrimSpace(in.RemoteURL)
+	remote := normalizeRemote(in.RemoteURL)
 	dir := strings.TrimSpace(in.Path)
 	var err error
 	if dir == "" {
@@ -333,6 +333,24 @@ func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResu
 		Environment: a.Node,
 		Path:        checkoutPath,
 	}, nil
+}
+
+// normalizeRemote expands a GitHub shorthand like "owner/repo" into its https
+// clone URL, so the name and the clone always use a full remote.
+func normalizeRemote(remote string) string {
+	remote = strings.TrimSpace(remote)
+	if remote == "" || strings.Contains(remote, "://") || strings.Contains(remote, "git@") {
+		return remote
+	}
+	if strings.Count(remote, "/") != 1 || strings.ContainsAny(remote, " \t") {
+		return remote
+	}
+	owner, repo, _ := strings.Cut(remote, "/")
+	repo = strings.TrimSuffix(repo, ".git")
+	if owner == "" || repo == "" {
+		return remote
+	}
+	return "https://github.com/" + owner + "/" + repo + ".git"
 }
 
 func expandHome(p string) (string, error) {
