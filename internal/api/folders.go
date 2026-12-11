@@ -14,6 +14,7 @@ import (
 
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/cmdexec"
 	"github.com/migueel15/dory/internal/workspace"
 )
 
@@ -121,7 +122,7 @@ func (s *Server) mountFolders(mux *http.ServeMux) {
 // listGitHubRepos lists the repositories the gh CLI of this node can see, so
 // the project picker can clone one of them.
 func listGitHubRepos(ctx context.Context) ([]GitHubRepo, error) {
-	cmd := exec.CommandContext(ctx, "gh", "repo", "list", "--limit", "100", "--json", "nameWithOwner,url,isPrivate,defaultBranchRef")
+	cmd := cmdexec.CommandContext(ctx, "gh", "repo", "list", "--limit", "100", "--json", "nameWithOwner,url,isPrivate,defaultBranchRef")
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
