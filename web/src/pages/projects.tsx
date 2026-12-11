@@ -1,4 +1,4 @@
-import { ArrowLeft,ArrowUp,Desktop,DownloadSimple,FolderSimple,GitBranch,House,LockSimple,MagnifyingGlass,Plus,WarningCircle,X } from "@phosphor-icons/react";
+import { ArrowLeft,ArrowUp,BookBookmark,Check,Desktop,DownloadSimple,FolderOpen,FolderPlus,FolderSimple,GitBranch,GithubLogo,House,LockSimple,MagnifyingGlass,Plus,WarningCircle,X } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect,useRef,useState,type ReactNode } from "react";
@@ -16,6 +16,11 @@ import { setProject } from "../project";
 const slugify = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 const row = "flex w-full min-h-11 sm:min-h-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised";
+
+const repoRow = "flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm hover:bg-slate-100 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-700 sm:min-h-10 dark:hover:bg-raised dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-accent-text";
+const pickerList = "max-h-[min(36dvh,17rem)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 p-1 dark:border-border-strong/70";
+const pickerAction = "rounded-md px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-accent/10 dark:text-accent-text";
+const pickerFooter = "flex flex-wrap justify-end gap-2 border-t border-slate-200 px-4 py-3 sm:px-5 sm:py-4 dark:border-border-strong/50";
 
 const joinPath = (base: string, name: string) => `${base.replace(/[\\/]+$/, "")}/${name}`;
 const repoLeaf = (name: string) => name.split("/").filter(Boolean).pop() ?? name;
@@ -67,14 +72,14 @@ export function FolderPicker({ env, dir, onDir, onBack, onPick, footer = true }:
         <span className="min-w-0 flex-1 truncate px-1 font-mono text-xs" title={current}>{pretty || "~"}</span>
       </div>
       <ErrorText error={folders.error} />
-      <div className="max-h-[240px] overflow-auto rounded-md border border-slate-200 p-1 dark:border-border">
+      <div className={pickerList}>
         {(folders.data?.folders ?? []).map((f) => (
-          <div key={f.path} className="flex items-center gap-1">
+          <div key={f.path} className="flex items-center gap-1 rounded-lg pr-1 hover:bg-slate-50 dark:hover:bg-raised">
             <button type="button" onClick={() => onDir(f.path)} className={`${row} min-w-0 flex-1`}>
               {f.git ? <GitBranch className="size-4 shrink-0 text-emerald-600" /> : <FolderSimple className="size-4 shrink-0 text-slate-400" />}
               <span className="truncate">{f.name}</span>
             </button>
-            <button type="button" className="shrink-0 rounded px-1.5 py-1 text-xs text-accent hover:bg-accent/10" onClick={() => onPick(f.path)}>Elegir</button>
+            <button type="button" className={pickerAction} onClick={() => onPick(f.path)}>Elegir</button>
           </div>
         ))}
         {folders.isSuccess && folders.data.folders.length === 0 && <p className="px-2 py-3 text-sm text-slate-500 dark:text-muted">No hay carpetas aquí.</p>}
@@ -172,57 +177,79 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
           onRetry={(body, name, kind) => run(body, name, kind)} />
       ) : (
         <>
-          <div className="flex items-center gap-2 px-4 pt-4">
-            <h2 className="min-w-0 flex-1 text-base font-semibold">Nuevo proyecto</h2>
+          <div className="flex items-center gap-2.5 px-4 pt-4 sm:px-5 sm:pt-5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-700 dark:bg-accent-subtle dark:text-accent-text">
+              <FolderPlus weight="regular" className="size-5" />
+            </span>
+            <h2 className="min-w-0 flex-1 text-base font-semibold tracking-tight sm:text-lg">Nuevo proyecto</h2>
             {envs.length > 1 && (
-              <Select plain className="w-auto max-w-[10rem]" value={node} onChange={pickEnvironment}
+              <Select plain className="w-auto max-w-[28%]" value={node} onChange={pickEnvironment}
                 options={envs.map((e) => ({ value: e.id, label: e.name, disabled: !e.online }))} />
             )}
             <button type="button" aria-label="Cerrar" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white">
-              <X className="size-4" />
+              <X weight="regular" className="size-4" />
             </button>
           </div>
-          <div className="mx-4 mt-3 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-raised">
-            {([["github", "Clonar de GitHub"], ["local", "Carpeta local"]] as const).map(([value, label]) => (
-              <button key={value} type="button" onClick={() => { setTab(value); setChoosingDest(false); }}
-                className={`h-8 rounded-md text-[13px] font-medium transition-colors ${tab === value ? "bg-white text-slate-900 shadow-sm dark:bg-surface dark:text-white" : "text-slate-500 dark:text-muted"}`}>
-                {label}
+          <div className="mt-3 flex gap-4 border-b border-slate-200 px-4 sm:gap-6 sm:px-5 dark:border-border-strong/60">
+            {([["github", "Clonar de GitHub", GithubLogo], ["local", "Carpeta local", FolderOpen]] as const).map(([value, label, Icon]) => (
+              <button key={value} type="button" aria-pressed={tab === value} onClick={() => { setTab(value); setChoosingDest(false); }}
+                className="-mb-px flex min-h-11 items-center gap-1.5 border-b-2 border-transparent text-[13px] font-medium text-slate-500 transition-colors hover:text-slate-900 aria-pressed:border-accent aria-pressed:text-indigo-700 sm:text-sm dark:text-muted dark:hover:text-white dark:aria-pressed:text-accent-text">
+                <Icon weight="regular" className="size-4 shrink-0" />{label}
               </button>
             ))}
           </div>
-          <div className="px-4 py-4">
+          <div className="space-y-3 px-4 py-4 sm:px-5">
+            {choosingDest && <p className="text-sm font-medium">Elige la carpeta de destino</p>}
+            {tab === "local" && <p className="text-sm text-slate-500 dark:text-muted">Elige una carpeta del equipo. Git es opcional.</p>}
             {tab === "github" ? (
               choosingDest ? (
                 <FolderPicker env={{ id: node, name: env?.name ?? "este entorno" }} dir={dir} onDir={setDir} onPick={(path) => { setDestRoot(path); setChoosingDest(false); }} footer={false} />
               ) : (
                 <>
-                  <div className="flex h-9 items-center gap-2 rounded-md border border-slate-300 bg-white px-2.5 dark:border-border-strong dark:bg-surface">
-                    <MagnifyingGlass className="size-4 shrink-0 text-slate-400" />
-                    <input value={query} onChange={(e) => { setQuery(e.target.value); setChoice(undefined); }} placeholder="Buscar o pegar URL"
-                      aria-label="Buscar o pegar URL" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+                  <div className="flex h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15 dark:border-border-strong dark:bg-raised dark:focus-within:border-accent-text">
+                    <MagnifyingGlass weight="regular" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+                    <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setChoice(undefined); }}
+                      placeholder="Buscar repositorio o pegar URL" aria-label="Buscar repositorio o pegar URL" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
                   </div>
-                  <div className="mt-2.5 max-h-[240px] overflow-auto">
+                  <div className={pickerList} role="group" aria-label="Repositorios de GitHub">
                     {showDirect && direct && (
-                      <button type="button" onClick={() => setChoice(direct)} className={`${row} ${choice?.remote === direct.remote ? "bg-accent/10" : ""}`}>
-                        <DownloadSimple className="size-4 shrink-0 text-slate-400" />
+                      <button type="button" aria-pressed={choice?.remote === direct.remote} onClick={() => setChoice(direct)} className={repoRow}>
+                        <DownloadSimple weight="regular" className="size-4 shrink-0" />
                         <span className="min-w-0 flex-1 truncate">Clonar {direct.owner}</span>
+                        {choice?.remote === direct.remote && <Check weight="bold" className="size-4 shrink-0" />}
                       </button>
                     )}
-                    {listed.map((r) => (
-                      <button key={r.name_with_owner} type="button" onClick={() => setChoice({ owner: r.name_with_owner, remote: r.url, name: repoLeaf(r.name_with_owner) })}
-                        className={`${row} ${choice?.owner === r.name_with_owner ? "bg-accent/10" : ""}`}>
-                        {r.is_private ? <LockSimple className="size-4 shrink-0 text-slate-400" /> : <FolderSimple className="size-4 shrink-0 text-slate-400" />}
-                        <span className="min-w-0 flex-1 truncate">{repoLeaf(r.name_with_owner)}</span>
-                        {known.has(r.name_with_owner.toLowerCase()) && <em className="shrink-0 text-[11px] not-italic text-slate-400">Ya en Dory</em>}
-                      </button>
-                    ))}
-                    {github.isSuccess && listed.length === 0 && !showDirect && <p className="px-2 py-3 text-sm text-slate-500 dark:text-muted">No hay repositorios que coincidan.</p>}
+                    {listed.map((r) => {
+                      const selected = choice?.owner === r.name_with_owner;
+                      const name = repoLeaf(r.name_with_owner);
+                      return (
+                        <button key={r.name_with_owner} type="button" aria-pressed={selected} title={r.name_with_owner} className={repoRow}
+                          onClick={() => setChoice({ owner: r.name_with_owner, remote: r.url, name })}>
+                          <BookBookmark weight="regular" className="size-4 shrink-0 opacity-75" />
+                          <span className="min-w-0 flex-1 truncate">
+                            <span className="text-slate-500 dark:text-muted">{r.name_with_owner.slice(0, -name.length)}</span>
+                            <span className="font-medium">{name}</span>
+                          </span>
+                          {r.is_private && <LockSimple aria-label="Privado" weight="regular" className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />}
+                          {known.has(r.name_with_owner.toLowerCase()) && <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-white/10 dark:text-muted">Ya en Dory</span>}
+                          {selected && <Check weight="bold" className="size-4 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                    {!showDirect && !listed.length && (
+                      <p role="status" className="px-3 py-6 text-center text-sm text-slate-500 dark:text-muted">
+                        {github.isPending ? "Cargando repositorios…" : github.isError ? "Puedes pegar la URL de un repositorio." : "No se encontraron repositorios."}
+                      </p>
+                    )}
                   </div>
                   <ErrorText error={github.error} />
-                  <div className="mt-3.5 flex items-center gap-2 text-[13px]">
-                    <FolderSimple className="size-4 shrink-0 text-slate-400" />
-                    <span className="min-w-0 flex-1 truncate text-slate-500 dark:text-muted" title={dest}>{dest}</span>
-                    <button type="button" className="shrink-0 font-medium text-accent" onClick={() => { setDir(""); setChoosingDest(true); }}>Cambiar</button>
+                  <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-raised">
+                    <FolderOpen weight="regular" className="size-5 shrink-0 text-slate-500 dark:text-muted" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-slate-500 dark:text-muted">Carpeta de destino</p>
+                      <p dir="rtl" className="truncate text-left font-mono text-[13px]" title={dest}><bdi dir="ltr">{dest}</bdi></p>
+                    </div>
+                    <button type="button" className={pickerAction} onClick={() => { setDir(""); setChoosingDest(true); }}>Cambiar</button>
                   </div>
                 </>
               )
@@ -231,19 +258,19 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
             )}
           </div>
           {tab === "local" ? (
-            <div className="flex justify-end gap-2 px-4 pb-4 pt-3">
-              <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+            <div className={pickerFooter}>
+              <Button variant="bare" onClick={onClose}>Cancelar</Button>
               <Button disabled={!folders.data} onClick={() => folders.data && chooseLocal(folders.data.path)}>Usar esta carpeta</Button>
             </div>
           ) : choosingDest ? (
-            <div className="flex justify-end gap-2 px-4 pb-4 pt-3">
+            <div className={pickerFooter}>
               <Button variant="ghost" onClick={() => setChoosingDest(false)}>Volver</Button>
               <Button disabled={!folders.data} onClick={() => { if (folders.data) { setDestRoot(folders.data.path); setChoosingDest(false); } }}>Usar esta carpeta</Button>
             </div>
           ) : (
-            <div className="flex justify-end gap-2 px-4 pb-4 pt-3">
-              <Button variant="ghost" onClick={onClose}>Cancelar</Button>
-              <Button disabled={!choice} onClick={clone}>Clonar</Button>
+            <div className={pickerFooter}>
+              <Button variant="bare" onClick={onClose}>Cancelar</Button>
+              <Button disabled={!choice} onClick={clone}><DownloadSimple weight="regular" className="size-4" />Clonar</Button>
             </div>
           )}
         </>
@@ -252,7 +279,7 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
   );
 }
 
-// ProjectDialog is the compact shell of the new-project flow: 460px, no extra chrome.
+// ProjectDialog keeps both sources and their progress states in one modal.
 function ProjectDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; }, [onClose]);
@@ -267,11 +294,11 @@ function ProjectDialog({ title, onClose, children }: { title: string; onClose: (
   }, []);
   const startedOnBackdrop = useRef(false);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4"
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 backdrop-blur-[2px] sm:p-4"
       onMouseDown={(e) => { startedOnBackdrop.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (startedOnBackdrop.current && e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
-        className="max-h-full w-full max-w-[460px] overflow-auto rounded-lg border border-slate-200 bg-white shadow-xl dark:border-border dark:bg-surface">
+        className="max-h-full w-full max-w-[500px] overflow-auto overscroll-contain rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-border-strong/60 dark:bg-surface">
         {children}
       </div>
     </div>
