@@ -1,4 +1,4 @@
-import { ArrowUp,CaretDown,ChatCircle,ClipboardText,Code,Desktop,Folder,FolderOpen,GitBranch,GitFork,Plus } from "@phosphor-icons/react";
+import { ArrowUp,CaretDown,ChatCircle,ClipboardText,Code,Desktop,FolderOpen,FolderPlus,GitBranch,GitFork } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
@@ -233,9 +233,9 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   // A project registered on a peer may arrive after the dialog closes.
   const pendingProject = createdProject && !projects.data?.some((p) => p.id === createdProject.id) ? createdProject : undefined;
   const projectOptions = [
-    { value: "", label: "Sin proyecto" },
-    { value: createProjectOption, label: "Crear proyecto", icon: <Plus className="size-4 shrink-0" /> },
-    ...(pendingProject ? [{ value: pendingProject.id, label: pendingProject.name }] : []),
+    { value: "", label: "Sin proyecto", icon: <ProjectIcon /> },
+    { value: createProjectOption, label: "Nuevo proyecto", icon: <FolderPlus weight="regular" aria-hidden="true" className="size-4 shrink-0" /> },
+    ...(pendingProject ? [{ value: pendingProject.id, label: pendingProject.name, icon: <ProjectIcon project={{ ...pendingProject, icon: "", color: "" }} /> }] : []),
     ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} /> })),
   ];
   const projectName = project && projectOptions.find((o) => o.value === project)?.label;
@@ -306,7 +306,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     <>
       {(!mobile || artifact) && <Chip below title="Entorno" icon={<Desktop className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
       {!mobile && !chat && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
-      {!mobile && !artifact && !chat && <Chip below title="Proyecto" icon={<Folder className="size-4 shrink-0" />} value={project} onChange={chooseProject} options={projectOptions} />}
+      {!mobile && !artifact && !chat && <Chip below title="Proyecto" icon={<ProjectIcon />} value={project} onChange={chooseProject} options={projectOptions} />}
       {!chat && project && !!branchList.data?.branches.length && (
         <>
           <Chip variant={mobile ? "pill" : "chip"} below={!mobile} title="Espacio de trabajo" icon={mode !== "checkout" ? <GitFork className="size-4 shrink-0" /> : <FolderOpen className="size-4 shrink-0" />}
@@ -329,7 +329,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   if (mobile && !artifact) {
     // On phones the box is one line pinned to the bottom; the project is
     // picked from the title and the rest hides behind the + button.
-    const projectSelect = (variant: "pill" | "text") => <Chip below variant={variant} title="Proyecto" icon={<Folder className="size-4 shrink-0" />} value={project} onChange={chooseProject}
+    const projectSelect = (variant: "pill" | "text") => <Chip below variant={variant} title="Proyecto" icon={<ProjectIcon />} value={project} onChange={chooseProject}
       placeholder="Elegir proyecto" options={projectOptions} />;
     return (
       <div className="flex min-h-0 flex-1 flex-col">
