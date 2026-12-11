@@ -1,3 +1,5 @@
+import { codeRefText } from "../chat/code-ref";
+import { useSendMessage } from "../../api/queries/threads";
 import { ReviewContext } from "./review-reference";
 import { ArrowsIn,ArrowsOut,Columns,Rows,TreeView } from "@phosphor-icons/react";
 import { useMutation,useQueryClient } from "@tanstack/react-query";
@@ -146,12 +148,34 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
     const nums = lines.map(number);
     return { path: f.path, start: Math.min(...nums), end: Math.max(...nums), snippet: lines.map((l) => l.text).join("\n") };
   };
-  const ask = useAskPullAgent(repo, pr, ({ f, p, body, launch }: { f: File; p: Pick; body: string; launch?: LaunchChoice }) => {
-    return { ...selection(f, p), question: body.trim(), launch };
-  }, {
-    onSuccess: () => { done(); setLaunching(undefined); qc.invalidateQueries({ queryKey: qk.pullAgent(repo, pr) }); onAsked?.(); },
+  const sent = (id: string) => {
+    done();
+    setLaunching(undefined);
+    qc.invalidateQueries({ queryKey: qk.thread(id) });
+    onAsked?.();
+  };
+  const ask = useAskPullAgent(repo, pr, ({ f, p, body, launch }: { f: File; p: Pick; body: string; launch: LaunchChoice }) => ({
+    ...selection(f, p), question: body.trim(), launch,
+  }), {
+    onSuccess: (result) => {
+      qc.setQueryData(qk.pullAgent(repo, pr), result);
+      if (result.thread_id) sent(result.thread_id);
+    },
   });
-  const askOrLaunch = (f: File, p: Pick, body: string) => (agent.data?.available ? ask.mutate({ f, p, body }) : setLaunching({ f, p, body }));
+  const thread = agent.data?.thread_id;
+  const send = useSendMessage(thread ?? "", { onSuccess: () => { if (thread) sent(thread); } });
+  const askOrLaunch = (f: File, p: Pick, body: string) => {
+    if (!thread) {
+      ask.reset();
+      setLaunching({ f, p, body });
+      return;
+    }
+    const { path, start, end, snippet } = selection(f, p);
+    const message = start
+      ? codeRefText({ path, start, end, code: snippet, comment: body.trim() })
+      : `Sobre \`${path}\`\n\n${body.trim()}`;
+    send.mutate({ message });
+  };
   const suggest = useMutation({
     mutationFn: ({ f, p, body, steer }: { f: File; p: Pick; body: string; steer: boolean }) => {
       const lines = f.lines.slice(p.start, p.end + 1).filter((l) => l.kind !== "hunk");
@@ -265,8 +289,9 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
       const p = pick!;
       const label = it.whole ? `Comentario sobre ${f.path}…` : `Comentario en líneas ${number(f.lines[p.start])}–${number(f.lines[p.end])}…`;
       return (
-        <div className={`${box} border-y px-3`}>
-          <CommentForm draft={draft} placeholder={label} suggest={!!onSuggest} steerable={steerable} rangeless={p.start < 0} pending={onSuggest ? suggest.isPending : ask.isPending} agentPending={agent.isPending} agentAvailable={!!agent.data?.available}
+        <div className={gh ? "border-y border-blue-200 bg-blue-50/80 px-3 py-3 dark:border-accent-border dark:bg-canvas" : `${box} border-y px-3`}>
+          <CommentForm draft={draft} placeholder={label} suggest={!!onSuggest} steerable={steerable} rangeless={p.start < 0} pending={onSuggest ? suggest.isPending : ask.isPending || send.isPending || comment.isPending} agentPending={agent.isPending} agentAvailable={!!agent.data?.available}
+            error={send.error ?? comment.error}
             onAttach={gh && attach ? (body) => {
               const { path, start, end, snippet } = selection(f, p);
               attach(start ? { code: { path, start, end }, text: snippet, reply: body } : { text: `Archivo: ${path}`, reply: body }, done);
@@ -342,7 +367,7 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
       (!toolsHost || full) && <aside className={`flex gap-1.5 md:flex-col ${fill && !full ? "justify-center p-2 md:items-center md:justify-start md:px-0" : ""}`}>{tools}</aside>
       )}
       <div className={`flex min-h-0 min-w-0 flex-col gap-3 ${full || fill ? "" : "h-[80vh]"}`}>
-        <ErrorText error={diff.error ?? comment.error ?? ask.error ?? suggest.error ?? mark.error} />
+        <ErrorText error={diff.error ?? suggest.error ?? mark.error} />
         {launching && <ReviewLaunch repo={repo} pr={pr} busy={ask.isPending} error={ask.error} onClose={() => setLaunching(undefined)} onLaunch={(launch) => ask.mutate({ ...launching, launch })} />}
         <div ref={scroller} className="min-h-0 flex-1 overflow-auto overscroll-contain">
           {loading ? <div className="space-y-3">{filesSkeleton}</div> : (

@@ -26,7 +26,7 @@ export function PublishButton({ disabled, onPublish }: { disabled: boolean; onPu
   const [armed, click] = useArm(onPublish);
   return (
     <button type="button" disabled={disabled} onClick={click} title="Publica el comentario en GitHub; pide confirmación"
-      className={`${formAction} ${armed ? "!text-amber-700 dark:!text-amber-400" : ""}`}><GithubLogo weight="light" className="size-4" />{armed ? "Confirmar publicación" : "Publicar en GitHub"}</button>
+      className={`${formAction} border border-slate-200 dark:border-border ${armed ? "!text-amber-700 dark:!text-amber-400" : ""}`}><GithubLogo weight="light" className="size-4" />{armed ? "Confirmar publicación" : "Publicar en GitHub"}</button>
   );
 }
 
