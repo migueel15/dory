@@ -133,11 +133,14 @@ type Thread struct {
 // Action is a change requested by the user. Body is the comment or review text
 // and Method the merge method (MERGE, SQUASH or REBASE).
 type Action struct {
-	Type     string `json:"type"`
-	Title    string `json:"title"`
-	Body     string `json:"body"`
-	Method   string `json:"method"`
-	ThreadID string `json:"thread_id"`
+	Comments    []ReviewCommentInput `json:"comments,omitempty"`
+	DiffVersion string               `json:"diff_version,omitempty"`
+	Viewer      string               `json:"viewer,omitempty"`
+	Type        string               `json:"type"`
+	Title       string               `json:"title"`
+	Body        string               `json:"body"`
+	Method      string               `json:"method"`
+	ThreadID    string               `json:"thread_id"`
 	// Path, Line and Side (LEFT or RIGHT) place a comment on the diff;
 	// StartLine and StartSide are set for a range of lines.
 	Path      string `json:"path"`
@@ -465,6 +468,18 @@ func threadInput(a Action, _ string) map[string]any { return map[string]any{"thr
 func issueInput(_ Action, id string) map[string]any { return map[string]any{"issueId": id} }
 
 func validate(kind string, a Action) error {
+	if a.Type == "submit_review" {
+		if kind != "pulls" || len(a.Comments) == 0 || a.DiffVersion == "" || a.Viewer == "" || !slices.Contains([]string{"COMMENT", "APPROVE", "REQUEST_CHANGES"}, a.Method) {
+			return ErrInvalid
+		}
+		for _, note := range a.Comments {
+			if note.Path == "" || strings.TrimSpace(note.Body) == "" || note.Line < 1 || (note.Side != "RIGHT" && note.Side != "LEFT") ||
+				(note.StartLine != 0 && (note.StartLine < 1 || note.StartLine >= note.Line || note.StartSide != note.Side)) {
+				return ErrInvalid
+			}
+		}
+		return nil
+	}
 	m, ok := mutations[a.Type]
 	if !ok || !slices.Contains(strings.Fields(m.kinds), kind) {
 		return ErrInvalid
@@ -509,6 +524,28 @@ func (c *Client) Act(ctx context.Context, repo, kind string, number int, a Actio
 		return err
 	}
 	owner, short, _ := strings.Cut(repo, "/")
+	if a.Type == "submit_review" {
+		var meta struct {
+			Viewer     struct{ Login string }
+			Repository struct{ PullRequest struct{ HeadRefOID string } }
+		}
+		query := `query($owner:String!, $name:String!, $number:Int!) { viewer { login } repository(owner:$owner, name:$name) { pullRequest(number:$number) { headRefOid } } }`
+		if err := c.graphql(ctx, query, map[string]any{"owner": owner, "name": short, "number": number}, &meta); err != nil {
+			return err
+		}
+		if meta.Repository.PullRequest.HeadRefOID == "" || !strings.EqualFold(meta.Viewer.Login, a.Viewer) {
+			return ErrInvalid.Msgf("Comprueba la cuenta de GitHub y la PR antes de publicar.")
+		}
+		diff, err := c.Diff(ctx, repo, number)
+		if err != nil {
+			return err
+		}
+		if DiffVersion(diff) != a.DiffVersion {
+			return ErrInvalid.Msgf("La PR ha cambiado. Actualiza el código y revisa los comentarios pendientes.")
+		}
+		return c.ReviewPull(ctx, repo, number, PullReviewInput{CommitID: meta.Repository.PullRequest.HeadRefOID, Event: a.Method, Body: a.Body, Comments: a.Comments})
+	}
+
 	field := map[string]string{"pulls": "pullRequest", "issues": "issue"}[kind]
 	var data struct {
 		Repository map[string]json.RawMessage `json:"repository"`

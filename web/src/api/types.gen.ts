@@ -306,6 +306,9 @@ export type GeminiConfig = {
 };
 
 export type GithubAction = {
+  "comments"?: GithubReviewCommentInput[];
+  "diff_version"?: string;
+  "viewer"?: string;
   "type": string;
   "title": string;
   "body": string;
@@ -445,6 +448,15 @@ export type GithubPull = {
 export type GithubRef = {
   "number": number;
   "title": string;
+};
+
+export type GithubReviewCommentInput = {
+  "start_line"?: number;
+  "start_side"?: string;
+  "path": string;
+  "line": number;
+  "side"?: string;
+  "body": string;
 };
 
 export type GithubSubIssue = {

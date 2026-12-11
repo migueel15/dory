@@ -17,6 +17,7 @@ import { storage,storageKeys } from "../../lib/storage";
 import { File,Pick,Review,Row,parseDiff,patchHash,splitRows,tree } from "./diff-parse";
 import { Choose,CommentForm,Extend,FileHead,Hl,SplitRow,Suggestion,Tree,UnifiedRow,number,panel,side } from "./diff-parts";
 import { ReviewLaunch } from "./diff-review";
+import { DraftContext, SuggestChange, type Note } from "./review-draft";
 
 type Item =
   | { key: string; kind: "head"; fi: number }
@@ -35,7 +36,7 @@ export const FullscreenHost = createContext<HTMLElement | null>(null);
 // onAsked runs after a question reaches the pull request's review thread.
 // focus opens a file on a line (or range) and scrolls to it, each time its seq changes.
 // Only the rows near the viewport are in the DOM; search and jumps work on the parsed files.
-export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, steerable = true, onAsked, focus, fill = false, toolsHost }: { repo?: string; pr?: number; text?: string; onSuggest?: (s: Suggestion) => Promise<void>; steerable?: boolean; onAsked?: () => void; focus?: FileRef & { seq: number }; fill?: boolean; toolsHost?: HTMLElement | null }) {
+export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, steerable = true, onAsked, focus, fill = false, toolsHost, allowReview = false }: { repo?: string; pr?: number; text?: string; onSuggest?: (s: Suggestion) => Promise<void>; steerable?: boolean; onAsked?: () => void; focus?: FileRef & { seq: number }; fill?: boolean; toolsHost?: HTMLElement | null; allowReview?: boolean }) {
   const qc = useQueryClient();
   const gh = !onSuggest && !!repo && !!pr;
   const diff = useGithubDiff(repo, pr, { enabled: text === undefined });
@@ -216,6 +217,19 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
     if (pick?.file === file && pick.start === start && pick.end === end) return;
     setPick({ file, start, end });
   }, []);
+  // Pending review notes stay on this device until the whole review is published.
+  const batch = useContext(DraftContext);
+  const [suggesting, setSuggesting] = useState<{ note: Note; original: string }>();
+  const noteFor = (f: File, p: Pick, body: string): Note => {
+    const first = f.lines[p.start], last = f.lines[p.end];
+    const range = p.start !== p.end && side(first) === side(last);
+    return { id: crypto.randomUUID(), version: diff.data!.version, path: f.path, body: body.trim(), line: number(last), side: side(last),
+      ...(range && number(first) < number(last) ? { start_line: number(first), start_side: side(first) } : {}) };
+  };
+  const reviewable = gh && allowReview && !!batch && !!diff.data?.version;
+  const addToReview = (f: File, p: Pick, body: string) => { if (batch!.update({ notes: [...batch!.notes, noteFor(f, p, body)] })) done(); };
+  // A suggestion replaces the selected lines of the new file, so it needs only right-side lines.
+  const suggestable = (f: File, p: Pick) => p.start >= 0 && f.lines.slice(p.start, p.end + 1).every((l) => l.kind !== "hunk" && l.kind !== "del");
   const publish = (f: File, p: Pick, body: string) => {
     if (p.start < 0) return comment.mutate({ type: "comment_file", body, path: f.path });
     const first = f.lines[p.start], last = f.lines[p.end];
@@ -296,6 +310,8 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
               const { path, start, end, snippet } = selection(f, p);
               attach(start ? { code: { path, start, end }, text: snippet, reply: body } : { text: `Archivo: ${path}`, reply: body }, done);
             } : undefined}
+            onAddToReview={reviewable && p.start >= 0 ? (body) => addToReview(f, p, body) : undefined}
+            onSuggestChange={reviewable && suggestable(f, p) ? (body) => setSuggesting({ note: noteFor(f, p, body), original: f.lines.slice(p.start, p.end + 1).map((l) => l.text.slice(1)).join("\n") }) : undefined}
             onAsk={(body) => askOrLaunch(f, p, body)} onSuggest={(body, steer) => suggest.mutate({ f, p, body, steer })} onPublish={(body) => publish(f, p, body)} onCancel={() => setPick(undefined)} />
         </div>
       );
@@ -373,6 +389,7 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
       <div className={`flex min-h-0 min-w-0 flex-col gap-3 ${full || fill ? "" : "h-[80vh]"}`}>
         <ErrorText error={diff.error ?? suggest.error ?? mark.error} />
         {launching && <ReviewLaunch repo={repo} pr={pr} busy={ask.isPending} error={ask.error} onClose={() => setLaunching(undefined)} onLaunch={(launch) => ask.mutate({ ...launching, launch })} />}
+        {suggesting && <SuggestChange note={suggesting.note} original={suggesting.original} close={() => setSuggesting(undefined)} saved={() => { setSuggesting(undefined); done(); }} />}
         <div ref={scroller} className="min-h-0 flex-1 overflow-auto overscroll-contain">
           {loading ? <div className="space-y-3">{filesSkeleton}</div> : (
             <>

@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useRef, useState } from "react";
-import { Quotes, Robot, ArrowUp, Lightning, X, CaretDown, CaretRight, ChatCircle, File as FileIcon, Folder, FolderOpen } from "@phosphor-icons/react";
+import { Quotes, ListPlus, PencilSimple, Robot, ArrowUp, Lightning, X, CaretDown, CaretRight, ChatCircle, File as FileIcon, Folder, FolderOpen } from "@phosphor-icons/react";
 import { useLocalDictation } from "../composer/local-dictation";
 import { autosizeTextarea } from "../composer/composer-styles";
 import { DictationMic, DictationPreview, useEnterFinishesDictation } from "../composer/dictation-ui";
@@ -154,9 +154,9 @@ export const formAction = "inline-flex h-8 shrink-0 items-center gap-1.5 rounded
 // CommentForm writes a note on the selected lines. It looks like the reply to
 // a quote in the chat: a card with a borderless box that grows, and the
 // dictation and main action on its right; the rest goes in a quiet row below.
-export function CommentForm({ draft, placeholder, suggest, steerable = true, rangeless, pending, agentPending, agentAvailable, error, onAttach, onAsk, onSuggest, onPublish, onCancel }: {
+export function CommentForm({ draft, placeholder, suggest, steerable = true, rangeless, pending, agentPending, agentAvailable, error, onAttach, onAddToReview, onSuggestChange, onAsk, onSuggest, onPublish, onCancel }: {
   draft: { current: string }; placeholder: string; suggest: boolean; steerable?: boolean; rangeless: boolean; pending: boolean; agentPending: boolean; agentAvailable: boolean;
-  error?: unknown; onAttach?: (body: string) => void; onAsk: (body: string) => void; onSuggest: (body: string, steer: boolean) => void; onPublish: (body: string) => void; onCancel: () => void;
+  error?: unknown; onAttach?: (body: string) => void; onAddToReview?: (body: string) => void; onSuggestChange?: (body: string) => void; onAsk: (body: string) => void; onSuggest: (body: string, steer: boolean) => void; onPublish: (body: string) => void; onCancel: () => void;
 }) {
   const [body, setBodyState] = useState(draft.current);
   const setBody = (text: string) => { setBodyState(text); draft.current = text; };
@@ -201,6 +201,8 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
           className={`${formAction} enabled:text-blue-700 dark:enabled:text-accent-text`}>
           <Robot className="size-4" />Preguntar al agente
         </button>}
+        {onAddToReview && <button type="button" disabled={busy || empty} onClick={() => onAddToReview(body)} className={formAction} title="Guardar como comentario pendiente de la revisión"><ListPlus className="size-4" />Añadir a revisión</button>}
+        {onSuggestChange && <button type="button" disabled={busy} onClick={() => onSuggestChange(body)} className={formAction} title="Proponer código para estas líneas en la revisión"><PencilSimple className="size-4" />Sugerir cambio</button>}
         {!suggest && <PublishButton disabled={dictation.active || pending || empty} onPublish={() => onPublish(body)} />}
         <span className="flex-1" />
         {onAttach && <button type="button" disabled={!canQuote}

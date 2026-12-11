@@ -1,3 +1,6 @@
+import { DraftContext, PendingNotes, ReviewDraft, reviewComment } from "./review-draft";
+import { storageKeys } from "../../lib/storage";
+import type { GithubAction } from "../../api/github";
 import { createPortal } from "react-dom";
 import { addDraftQuote } from "../../lib/draft-quotes";
 import { AttachReference, ReviewContext, type Reference } from "./review-reference";
@@ -5,7 +8,7 @@ import { windowCloseInset } from "../../lib/window-close";
 import { Robot, SidebarSimple, Plus, Check, ArrowClockwise, Trash } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useParams } from "@tanstack/react-router";
-import { useCallback,useEffect,useImperativeHandle,useRef,useState,type Ref } from "react";
+import { useCallback,useContext,useEffect,useImperativeHandle,useRef,useState,type Ref } from "react";
 import { type GithubDetail,type GithubPull } from "../../api/client";
 import { useGithubWatch } from "../../api/live";
 import { useCreatePullReview,useGithubDetail,usePullAgent } from "../../api/queries/github";
@@ -154,8 +157,9 @@ function ReviewInput({ text, onChange, sending, actions, children }: {
 type ComposerHandle = { quote: (q: string) => void };
 
 // Composer owns the message text, so typing re-renders only the box and not the page or the diff.
-function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, onSend }: { ref: Ref<ComposerHandle>; reviewHost?: HTMLElement | null; boxRef: React.RefObject<HTMLTextAreaElement | null>; people: string[]; links: GithubDetail["links"]; pull?: GithubPull; viewer: string; open: boolean; onSend: (type: string, body: string) => Promise<unknown> }) {
+function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, onSend }: { ref: Ref<ComposerHandle>; reviewHost?: HTMLElement | null; boxRef: React.RefObject<HTMLTextAreaElement | null>; people: string[]; links: GithubDetail["links"]; pull?: GithubPull; viewer: string; open: boolean; onSend: (action: GithubAction) => Promise<unknown> }) {
   const [text, setText] = useState("");
+  const batch = useContext(DraftContext);
   const [reviewing, setReviewing] = useState(false);
   const [decision, setDecision] = useState("comment");
   const [sending, setSending] = useState(false);
@@ -168,8 +172,18 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
     setSending(true);
     setError(null);
     try {
-      await onSend(type, text);
-      discard();
+      if (reviewing && batch) {
+        const { notes, summary } = batch;
+        await onSend(notes.length ? {
+          type: "submit_review", method: type.toUpperCase(), body: summary, viewer,
+          diff_version: notes[0].version, comments: notes.map(reviewComment),
+        } : { type, body: summary });
+        batch.clear();
+        setDecision("comment");
+      } else {
+        await onSend({ type, body: text });
+        discard();
+      }
       setReviewing(false);
     } catch (err) {
       setError(err);
@@ -191,10 +205,13 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
       </div>
     </Card>
   );
-  if (!reviewHost || !pull) return null;
+  if (!reviewHost || !pull || !batch) return null;
+  const count = batch.notes.length;
+  const invalid = batch.notes.some((n) => n.replacement === undefined && !n.body.trim());
+  const needsText = !count || decision === "request_changes";
   const choices = [
     { value: "comment", label: "Comentar" },
-    ...(open ? [{ value: "request_changes", label: "Pedir cambios" }] : []),
+    ...(open && pull.author !== viewer ? [{ value: "request_changes", label: "Pedir cambios" }] : []),
     ...(open && canApprove(pull, viewer) ? [{ value: "approve", label: "Aprobar" }] : []),
   ];
   const selected = choices.find((item) => item.value === decision);
@@ -207,23 +224,27 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
     {createPortal(
       <Button type="button" variant="ghost" aria-haspopup="dialog" onClick={() => setReviewing(true)} className="h-8 min-h-0 px-2.5 text-xs">
         <Icon i={icons.comment} className="size-4" />{open ? "Revisar" : "Comentar"}
-        {text && <span aria-label="Borrador" title="Borrador" className="size-1.5 rounded-full bg-blue-600 dark:bg-accent" />}
+        {count > 0 && <span className="font-semibold tabular-nums">({count})</span>}
+        {!count && batch.summary && <span aria-label="Borrador" title="Borrador" className="size-1.5 rounded-full bg-blue-600 dark:bg-accent" />}
       </Button>, reviewHost)}
     {reviewing && createPortal(
       <Modal title={`${open ? "Revisar" : "Comentar"} PR #${pull.number}`} onClose={close} className="!max-w-md !space-y-1 !p-3">
-        <ReviewInput text={text} onChange={setText} sending={sending} actions={<>
+        {count > 0 && <PendingNotes busy={sending} />}
+        <ReviewInput text={batch.summary} onChange={(summary) => batch.update({ summary })} sending={sending} actions={<>
           {choices.length > 1 && <Select plain className="min-w-0" value={decision} options={choices} onChange={setDecision} disabled={sending} />}
-          {text && <button type="button" aria-label="Descartar borrador" title="Descartar borrador" disabled={sending || dictating} onClick={discard}
+          {batch.summary && <button type="button" aria-label="Borrar resumen" title="Borrar resumen" disabled={sending || dictating} onClick={() => batch.update({ summary: "" })}
             className="grid size-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-red-600 disabled:opacity-50 dark:text-muted dark:hover:bg-raised">
             <Trash className="size-4" />
           </button>}
         </>}>
-          <Button className="h-8 min-h-0 px-3 text-xs" disabled={!selected || sending || dictating || !text.trim()} onClick={() => void send(decision)}
+          <Button className="h-8 min-h-0 px-3 text-xs" disabled={!selected || sending || dictating || invalid || (needsText && !batch.summary.trim()) || (!!count && !open)} onClick={() => void send(decision)}
             aria-label={`${selected?.label ?? "Publicar"} en GitHub`}>
             <GithubMark className="size-4" />{sending ? "Enviando…" : "Publicar"}
           </Button>
         </ReviewInput>
-        <ErrorText error={error} />
+        {count > 0 && !open && <p className="text-sm">La PR está cerrada. Se mantiene tu borrador.</p>}
+        {invalid && <p className="text-sm">Completa o elimina los comentarios vacíos.</p>}
+        <ErrorText error={error || batch.error || null} />
       </Modal>, document.body)}
   </>;
 }
@@ -377,6 +398,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
     </nav>
   );
   // The diff owns the remaining height. Only oversized expanded details can overflow.
+  const draftKey = d?.pull && d.viewer ? storageKeys.reviewDraft(d.viewer, full, n) : "";
   const page = (
     <div className={showDiff ? "flex h-full min-h-0 flex-col gap-3" : "space-y-3"}>
       {kind !== "pulls" && <Link to="/github" className={pill}><Arrow back /> GitHub</Link>}
@@ -392,7 +414,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
         </>} />
         {defining && <DefineIssueDialog resolve={!!d.pull} repo={full} number={n} onClose={() => setDefining(false)} />}
         {launchReview && <ReviewLaunch busy={createReview.isPending} error={createReview.error} onClose={() => { if (!createReview.isPending) { queued.current = null; setLaunchReview(false); } }} onLaunch={(launch) => createReview.mutate(launch)} n={n} />}
-        {visitedCode && <div hidden={!showDiff} className="min-h-0 flex-1"><Diff fill toolsHost={toolsHost} repo={full} pr={n} focus={focus} onAsked={onAsked} /></div>}
+        {visitedCode && <div hidden={!showDiff} className="min-h-0 flex-1"><Diff fill allowReview={open} toolsHost={toolsHost} repo={full} pr={n} focus={focus} onAsked={onAsked} /></div>}
         <div hidden={!!d.pull && !showThreads}>
           {showThreads && !d.threads.length && <Card>No hay hilos de revisión en esta PR.</Card>}
           <FileRefContext.Provider value={openRef}>
@@ -412,7 +434,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
         ))}
         </div>
         <div ref={bottom} hidden={showDiff}>
-          <Composer ref={composer} reviewHost={showDiff ? reviewHost : undefined} boxRef={box} people={people} links={d.links} pull={d.pull ?? undefined} viewer={d.viewer} open={open} onSend={(type, body) => action.mutateAsync({ type, body })} />
+          <Composer ref={composer} reviewHost={showDiff ? reviewHost : undefined} boxRef={box} people={people} links={d.links} pull={d.pull ?? undefined} viewer={d.viewer} open={open} onSend={action.mutateAsync} />
         </div>
         {!showDiff && !atBottom && !showChat && (
           <span className="fixed bottom-5 right-5 z-40">
@@ -437,7 +459,9 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
         <div ref={scrollArea} className={`min-h-0 flex-1 ${showDiff ? "overflow-hidden" : "overflow-y-auto"}`}>
           <FullscreenHost.Provider value={column}>
             <ReviewContext.Provider value={agent.data ? attach : null}>
-              <div className={showDiff ? "h-full min-h-0" : "mx-auto max-w-6xl"}>{page}</div>
+              <div className={showDiff ? "h-full min-h-0" : "mx-auto max-w-6xl"}>
+                {draftKey ? <ReviewDraft key={draftKey} name={draftKey}>{page}</ReviewDraft> : page}
+              </div>
             </ReviewContext.Provider>
           </FullscreenHost.Provider>
         </div>

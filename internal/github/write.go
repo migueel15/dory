@@ -55,13 +55,16 @@ type PullUpdateInput struct {
 }
 
 type ReviewCommentInput struct {
-	Path string `json:"path"`
-	Line int    `json:"line"`
-	Side string `json:"side,omitempty"`
-	Body string `json:"body"`
+	StartLine int    `json:"start_line,omitempty"`
+	StartSide string `json:"start_side,omitempty"`
+	Path      string `json:"path"`
+	Line      int    `json:"line"`
+	Side      string `json:"side,omitempty"`
+	Body      string `json:"body"`
 }
 
 type PullReviewInput struct {
+	CommitID string               `json:"commit_id,omitempty"`
 	Event    string               `json:"event"` // APPROVE | REQUEST_CHANGES | COMMENT
 	Body     string               `json:"body,omitempty"`
 	Comments []ReviewCommentInput `json:"comments,omitempty"`
@@ -401,6 +404,9 @@ func (c *Client) ReviewPull(ctx context.Context, repo string, number int, in Pul
 	payload := map[string]any{
 		"event": event,
 		"body":  in.Body,
+	}
+	if in.CommitID != "" {
+		payload["commit_id"] = in.CommitID
 	}
 	if len(in.Comments) > 0 {
 		payload["comments"] = in.Comments

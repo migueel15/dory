@@ -4,6 +4,7 @@ package github
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"github.com/migueel15/dory/internal/apperr"
@@ -253,4 +254,9 @@ func (c *Client) Diff(ctx context.Context, repo string, number int) (string, err
 	}
 	body, err := c.get(ctx, fmt.Sprintf("/repos/%s/pulls/%d", repo, number), "application/vnd.github.diff")
 	return string(body), err
+}
+
+// DiffVersion binds local review comments to the exact patch the user saw.
+func DiffVersion(diff string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(diff)))
 }

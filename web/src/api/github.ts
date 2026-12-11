@@ -22,7 +22,7 @@ export const githubApi = {
     get<GithubClosed>(`/github/closed?${new URLSearchParams({ kind, ...(project && { project }), ...(cursor && { cursor }) })}`),
   githubDetail: (repo: string, kind: string, number: number) => get<GithubDetail>(`/github/repos/${repo}/${kind}/${number}`),
   githubAct: (repo: string, kind: string, number: number, action: GithubAction) => post<void>(`/github/repos/${repo}/${kind}/${number}/actions`, action),
-  githubDiff: (repo: string, number: number) => get<{ diff: string }>(`/github/repos/${repo}/pulls/${number}/diff`),
+  githubDiff: (repo: string, number: number) => get<{ diff: string; version: string }>(`/github/repos/${repo}/pulls/${number}/diff`),
   pullReviews: (repo: string, number: number) => get<PullReview[]>(`/github/repos/${repo}/pulls/${number}/reviews`),
   markPullReview: (repo: string, number: number, path: string, patch_hash: string) => put<void>(`/github/repos/${repo}/pulls/${number}/reviews`, { path, patch_hash }),
   unmarkPullReview: (repo: string, number: number, path: string) => del(`/github/repos/${repo}/pulls/${number}/reviews?path=${encodeURIComponent(path)}`),
