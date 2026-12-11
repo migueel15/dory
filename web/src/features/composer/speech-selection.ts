@@ -24,3 +24,34 @@ export function dictationDestination(node: string, nodes: NodeOption[], options?
   const name = nodes.find((option) => option.value === node)?.label ?? node;
   return `En el nodo ${name}`;
 }
+
+export type SpeechModelCapabilities = {
+  engine?: string;
+  weights?: string;
+  origin?: string;
+  downloaded?: number;
+  total?: number;
+  percent?: number;
+};
+
+// catalogSupportsManagement is true when the node exposes the additive fields
+// added alongside cancel/verify/repair/delete endpoints.
+export function catalogSupportsManagement(catalog?: { models: SpeechModelCapabilities[] }): boolean {
+  return !!catalog?.models.some((m) => m.engine !== undefined || m.weights !== undefined || m.origin !== undefined);
+}
+
+// formatDownloadProgress renders the weights download progress when reported.
+export function formatDownloadProgress(model: SpeechModelCapabilities): string {
+  const total = model.total ?? 0;
+  const downloaded = model.downloaded ?? 0;
+  if (total > 0) {
+    const pct = model.percent ?? Math.min(100, Math.round((downloaded * 100) / total));
+    const haveMiB = Math.round(downloaded / 2 ** 20);
+    const totalMiB = Math.round(total / 2 ** 20);
+    return `Descargando ${pct} % (${haveMiB} / ${totalMiB} MiB)`;
+  }
+  if (model.percent !== undefined && model.percent > 0) {
+    return `Descargando ${model.percent} %`;
+  }
+  return "Descargando…";
+}

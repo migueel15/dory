@@ -7,6 +7,13 @@ import { qk } from "./keys";
 export type SpeechModel = {
   id: string; name: string; bytes: number; streaming: boolean; styles?: boolean;
   status: "available" | "downloading" | "installed" | "failed"; error?: string;
+  engine?: "ready" | "missing" | "remote";
+  weights?: "installed" | "missing" | "partial" | "corrupt" | "downloading";
+  origin?: "local" | "remote";
+  downloaded?: number;
+  total?: number;
+  percent?: number;
+  errorCode?: string;
 };
 export type SpeechCatalog = { runtime: boolean; models: SpeechModel[] };
 
@@ -23,3 +30,15 @@ export function useSpeechModels() {
 
 export const useDownloadSpeechModel = (o?: MOpts<SpeechCatalog, string>) =>
   useCall((id: string) => req<SpeechCatalog>("POST", `${modelsPath}/${encodeURIComponent(id)}/download`), o);
+
+export const useCancelSpeechModel = (o?: MOpts<SpeechCatalog, string>) =>
+  useCall((id: string) => req<SpeechCatalog>("POST", `${modelsPath}/${encodeURIComponent(id)}/cancel`), o);
+
+export const useVerifySpeechModel = (o?: MOpts<SpeechCatalog, string>) =>
+  useCall((id: string) => req<SpeechCatalog>("POST", `${modelsPath}/${encodeURIComponent(id)}/verify`), o);
+
+export const useRepairSpeechModel = (o?: MOpts<SpeechCatalog, string>) =>
+  useCall((id: string) => req<SpeechCatalog>("POST", `${modelsPath}/${encodeURIComponent(id)}/repair`), o);
+
+export const useRemoveSpeechModel = (o?: MOpts<SpeechCatalog, string>) =>
+  useCall((id: string) => req<SpeechCatalog>("DELETE", `${modelsPath}/${encodeURIComponent(id)}`), o);
