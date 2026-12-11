@@ -247,7 +247,8 @@ function options(mark: string, query: string, people: string[], links: Link[]): 
 
 // MentionArea is a textarea that suggests people after "@", in a list that
 // opens next to the caret. Arrows move, Enter or Tab pick, Escape closes.
-export function MentionArea({ value, onValue, people, links = [], boxRef, onKeyDown, className, ...rest }: MentionProps) {
+// inline puts the microphone inside the box, for one-line replies that share a row with buttons.
+export function MentionArea({ value, onValue, people, links = [], boxRef, onKeyDown, className, inline, wrapperClassName, ...rest }: MentionProps & { inline?: boolean; wrapperClassName?: string }) {
   const own = useRef<HTMLTextAreaElement | null>(null);
   const dictation = useLocalDictation(value, onValue, own);
   useEnterFinishesDictation(dictation, own);
@@ -289,7 +290,7 @@ export function MentionArea({ value, onValue, people, links = [], boxRef, onKeyD
     else if (boxRef) (boxRef as MutableRefObject<HTMLTextAreaElement | null>).current = el;
   };
   return (
-    <div data-dictation-panel className="relative">
+    <div data-dictation-panel className={`relative ${wrapperClassName ?? ""}`}>
       {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview}
         className="rounded-md border border-slate-300 bg-white !px-2 !py-1.5 !text-sm dark:border-border-strong dark:bg-surface" />}
       <Textarea
@@ -297,7 +298,7 @@ export function MentionArea({ value, onValue, people, links = [], boxRef, onKeyD
         ref={setRef}
         value={dictation.value}
         readOnly={rest.readOnly || dictation.active}
-        className={dictation.preview ? "sr-only" : className}
+        className={dictation.preview ? "sr-only" : `${className ?? ""} ${inline ? "pr-9" : ""}`}
         onChange={(e) => { onValue(e.target.value); look(e.target); }}
         onClick={(e) => { if (!dictation.active) look(e.currentTarget); }}
         onBlur={() => setTimeout(() => setM(undefined), 120)}
@@ -311,10 +312,13 @@ export function MentionArea({ value, onValue, people, links = [], boxRef, onKeyD
           onKeyDown?.(e);
         }}
       />
-      <div className="flex items-start justify-end gap-2">
+      {inline ? <>
+        <div className="absolute right-1 top-0 flex h-[34px] items-center"><DictationMic dictation={dictation} disabled={rest.disabled || rest.readOnly} /></div>
+        <ErrorText error={dictation.error} />
+      </> : <div className="flex items-start justify-end gap-2">
         <ErrorText error={dictation.error} />
         <DictationMic dictation={dictation} disabled={rest.disabled || rest.readOnly} />
-      </div>
+      </div>}
       {!dictation.active && m && found.length > 0 && (
         <div ref={list} role="listbox" style={{ left: Math.max(0, Math.min(m.x, (own.current?.clientWidth ?? 400) - (m.mark === "#" ? 352 : 224))), ...(up ? { top: m.top - 4, transform: "translateY(-100%)" } : { top: m.y + 4 }) }} className={`absolute z-30 ${m.mark === "#" ? "w-88" : "w-56"} overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-border dark:bg-surface`}>
           {found.map((p, i) => (

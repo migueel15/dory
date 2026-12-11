@@ -144,8 +144,8 @@ export function ThreadCard({ t, me, people, links, act, busy }: { t: GithubThrea
         </div>
         <div className="space-y-2 border-t border-slate-200 bg-slate-50 px-3 py-2 dark:border-border dark:bg-raised/40">
           <div className="flex items-start gap-2">
-            <MentionArea people={people} links={links} aria-label="Responder en el hilo" value={reply} onValue={setReply} rows={1} placeholder="Escribe una respuesta…" className="min-w-0 flex-1 px-2 py-1.5" />
-            {!reply && <Button variant="ghost" disabled={busy} className="h-8 min-h-0 shrink-0 px-3 text-xs" onClick={() => act({ type: t.resolved ? "unresolve_thread" : "resolve_thread", thread_id: t.id })}>
+            <MentionArea people={people} links={links} aria-label="Responder en el hilo" value={reply} onValue={setReply} rows={1} inline wrapperClassName="min-w-0 flex-1" placeholder="Escribe una respuesta…" className="block max-h-48 min-h-[34px] w-full resize-none px-2.5 py-1.5 text-sm leading-5 [field-sizing:content]" />
+            {!reply && <Button variant="ghost" disabled={busy} className="h-[34px] min-h-0 shrink-0 px-3 text-xs" onClick={() => act({ type: t.resolved ? "unresolve_thread" : "resolve_thread", thread_id: t.id })}>
               {t.resolved ? "Reabrir" : "Resolver"}
             </Button>}
           </div>

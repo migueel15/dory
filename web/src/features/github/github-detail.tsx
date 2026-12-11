@@ -197,16 +197,16 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
     }
   };
   const message = (
-    <MentionArea disabled={sending} boxRef={boxRef} people={people} links={links} id="composer" aria-label="Mensaje" value={text} onValue={setText} onKeyDown={(e) => e.key === "Escape" && boxRef.current?.blur()} rows={4} placeholder="Escribe un mensaje…" className="p-2" />
+    <MentionArea disabled={sending} boxRef={boxRef} people={people} links={links} id="composer" aria-label="Mensaje" value={text} onValue={setText} onKeyDown={(e) => e.key === "Escape" && boxRef.current?.blur()} rows={3} inline placeholder="Escribe un comentario…" className="block max-h-[40vh] min-h-20 w-full resize-none !rounded-none !border-0 bg-transparent px-3 py-2 text-sm leading-5 !ring-0 [field-sizing:content]" />
   );
   if (reviewHost === undefined) return (
-    <Card className="space-y-2">
+    <Card className="overflow-hidden !p-0">
       {message}
-      <div className="flex flex-wrap gap-2">
-        <Button disabled={sending || dictating || !text.trim()} onClick={() => void send("comment")}>Comentar</Button>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2 dark:border-border dark:bg-raised/40">
+        {text && <Button variant="bare" className="mr-auto" disabled={sending || dictating} onClick={discard}>Descartar</Button>}
         {pull && open && <Button variant="ghost" disabled={sending || dictating || !text.trim()} onClick={() => void send("request_changes")}>Pedir cambios</Button>}
         {pull && open && canApprove(pull, viewer) && <Button variant="ghost" disabled={sending || dictating || !text.trim()} onClick={() => void send("approve")}>Aprobar con mensaje</Button>}
-        {text && <Button variant="ghost" className="ml-auto" disabled={sending || dictating} onClick={discard}>Descartar</Button>}
+        <Button disabled={sending || dictating || !text.trim()} onClick={() => void send("comment")}>Comentar</Button>
       </div>
     </Card>
   );
