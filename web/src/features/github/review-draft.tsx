@@ -1,4 +1,4 @@
-import { PencilSimple, Trash } from "@phosphor-icons/react";
+import { Check, PencilSimple, Trash } from "@phosphor-icons/react";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { GithubReviewCommentInput } from "../../api/types.gen";
 import { Button, ErrorText, Modal } from "../../components/ui";
@@ -67,26 +67,41 @@ export function PendingNotes({ busy }: { busy: boolean }) {
   const draft = useContext(DraftContext)!;
   const [editing, setEditing] = useState("");
   const change = (note: Note) => draft.update({ notes: draft.notes.map((n) => n.id === note.id ? note : n) });
+  const files = [...new Set(draft.notes.map((n) => n.path))];
+  const field = "block w-full resize-none rounded border border-slate-300 bg-transparent px-2 py-1 text-sm dark:border-border";
+  const icon = "grid size-6 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 dark:text-muted dark:hover:bg-raised dark:hover:text-white";
   return (
-    <div className="max-h-[36vh] divide-y divide-slate-200 overflow-auto dark:divide-border">
-      {draft.notes.map((n) => (
-        <div key={n.id} className="space-y-1 py-2 text-sm">
-          <div className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate font-mono text-xs" title={location(n)}>{location(n)}</span>
-            <Button variant="bare" disabled={busy} className="px-2" aria-label="Editar comentario pendiente" onClick={() => setEditing(editing === n.id ? "" : n.id)}>
-              {editing === n.id ? "Listo" : <PencilSimple />}
-            </Button>
-            <Button variant="bare" disabled={busy} className="px-2" aria-label="Quitar de la revisión" onClick={() => draft.update({ notes: draft.notes.filter((item) => item.id !== n.id) })}><Trash /></Button>
-          </div>
-          {editing === n.id ? <>
-            <textarea disabled={busy} aria-label="Comentario pendiente" value={n.body} placeholder="Comentario" onChange={(e) => change({ ...n, body: e.target.value })} className="block w-full rounded border border-slate-300 p-2 dark:border-border dark:bg-canvas" />
-            {n.replacement !== undefined && <textarea disabled={busy} spellCheck={false} aria-label="Código propuesto" value={n.replacement} onChange={(e) => change({ ...n, replacement: e.target.value })} className="block w-full rounded border border-slate-300 p-2 font-mono dark:border-border dark:bg-canvas" />}
-          </> : <>
-            {n.body && <p className="whitespace-pre-wrap break-words">{n.body}</p>}
-            {n.replacement !== undefined && <pre className="overflow-auto rounded bg-green-50 p-2 text-xs dark:bg-green-950">{n.replacement || "Eliminar líneas"}</pre>}
-          </>}
-        </div>
-      ))}
+    <div className="-mx-3 max-h-[40vh] overflow-auto border-b border-slate-200 pb-2 dark:border-border">
+      {files.map((path) => {
+        const slash = path.lastIndexOf("/");
+        return (
+          <section key={path} className="px-3 pt-2">
+            <h3 className="truncate font-mono text-xs" title={path}>
+              <span className="text-slate-400 dark:text-muted">{path.slice(0, slash + 1)}</span><span className="font-medium">{path.slice(slash + 1)}</span>
+            </h3>
+            {draft.notes.filter((n) => n.path === path).map((n) => (
+              <div key={n.id} className="group flex items-start gap-2 rounded px-1 py-1 hover:bg-slate-50 dark:hover:bg-raised/40">
+                <span className="mt-0.5 shrink-0 font-mono text-[11px] tabular-nums text-slate-400 dark:text-muted">L{n.start_line ? n.start_line + "–" : ""}{n.line}</span>
+                <div className="min-w-0 flex-1 space-y-1 text-sm">
+                  {editing === n.id ? <>
+                    <textarea autoFocus disabled={busy} rows={2} aria-label="Comentario pendiente" value={n.body} placeholder="Comentario" onChange={(e) => change({ ...n, body: e.target.value })} className={field} />
+                    {n.replacement !== undefined && <textarea disabled={busy} spellCheck={false} rows={Math.min(8, n.replacement.split("\n").length + 1)} aria-label="Código propuesto" value={n.replacement} onChange={(e) => change({ ...n, replacement: e.target.value })} className={field + " font-mono text-xs"} />}
+                  </> : <>
+                    {n.body && <p className="whitespace-pre-wrap break-words leading-5">{n.body}</p>}
+                    {n.replacement !== undefined && <pre className="overflow-auto border-l-2 border-green-600 pl-2 font-mono text-xs leading-5 text-slate-600 dark:text-text-secondary">{n.replacement || "Eliminar líneas"}</pre>}
+                  </>}
+                </div>
+                <div className={`flex shrink-0 ${editing === n.id ? "" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
+                  <button type="button" disabled={busy} className={icon} aria-label="Editar comentario pendiente" title="Editar" onClick={() => setEditing(editing === n.id ? "" : n.id)}>
+                    {editing === n.id ? <Check className="size-3.5" /> : <PencilSimple className="size-3.5" />}
+                  </button>
+                  <button type="button" disabled={busy} className={icon + " hover:!text-red-600"} aria-label="Quitar de la revisión" title="Quitar" onClick={() => draft.update({ notes: draft.notes.filter((item) => item.id !== n.id) })}><Trash className="size-3.5" /></button>
+                </div>
+              </div>
+            ))}
+          </section>
+        );
+      })}
     </div>
   );
 }

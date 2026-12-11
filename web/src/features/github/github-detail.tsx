@@ -129,8 +129,8 @@ function SubLink({ s, here, dot }: { s: GithubDetail["sub_issues"][number]; here
   );
 }
 
-function ReviewInput({ text, onChange, sending, actions, children }: {
-  text: string; onChange: (value: string) => void; sending: boolean; actions: React.ReactNode; children: React.ReactNode;
+function ReviewInput({ text, onChange, sending, actions, children, placeholder = "Escribe tu revisión…" }: {
+  placeholder?: string; text: string; onChange: (value: string) => void; sending: boolean; actions: React.ReactNode; children: React.ReactNode;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const dictation = useLocalDictation(text, onChange, input);
@@ -138,10 +138,10 @@ function ReviewInput({ text, onChange, sending, actions, children }: {
   return (
     <div data-dictation-panel>
       {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className="min-h-16 max-h-[35vh] !text-sm" />}
-      <textarea ref={input} autoFocus rows={3} disabled={sending} readOnly={dictation.active}
-        aria-label="Mensaje de revisión" placeholder="Escribe tu revisión…" value={dictation.value}
+      <textarea ref={input} autoFocus rows={2} disabled={sending} readOnly={dictation.active}
+        aria-label="Mensaje de revisión" placeholder={placeholder} value={dictation.value}
         onChange={(e) => onChange(e.currentTarget.value)}
-        className={dictation.preview ? "sr-only" : "block max-h-[35vh] min-h-16 w-full resize-none bg-transparent py-1 text-sm leading-5 outline-none! [field-sizing:content]"} />
+        className={dictation.preview ? "sr-only" : "block max-h-[35vh] min-h-12 w-full resize-none bg-transparent py-1 text-sm leading-5 outline-none! [field-sizing:content]"} />
       <ErrorText error={dictation.error} />
       <div className="flex flex-wrap items-center gap-1 border-t border-slate-200 pt-2 dark:border-border">
         {actions}
@@ -228,9 +228,9 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
         {!count && batch.summary && <span aria-label="Borrador" title="Borrador" className="size-1.5 rounded-full bg-blue-600 dark:bg-accent" />}
       </Button>, reviewHost)}
     {reviewing && createPortal(
-      <Modal title={`${open ? "Revisar" : "Comentar"} PR #${pull.number}`} onClose={close} className="!max-w-md !space-y-1 !p-3">
+      <Modal title={`${open ? "Revisar" : "Comentar"} PR #${pull.number}${count ? ` · ${count} pendiente${count > 1 ? "s" : ""}` : ""}`} onClose={close} className="!max-w-lg !space-y-1 !p-3">
         {count > 0 && <PendingNotes busy={sending} />}
-        <ReviewInput text={batch.summary} onChange={(summary) => batch.update({ summary })} sending={sending} actions={<>
+        <ReviewInput placeholder={count ? (needsText ? "Resumen de la revisión" : "Resumen de la revisión (opcional)") : undefined} text={batch.summary} onChange={(summary) => batch.update({ summary })} sending={sending} actions={<>
           {choices.length > 1 && <Select plain className="min-w-0" value={decision} options={choices} onChange={setDecision} disabled={sending} />}
           {batch.summary && <button type="button" aria-label="Borrar resumen" title="Borrar resumen" disabled={sending || dictating} onClick={() => batch.update({ summary: "" })}
             className="grid size-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-red-600 disabled:opacity-50 dark:text-muted dark:hover:bg-raised">
