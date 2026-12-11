@@ -36,6 +36,8 @@ export type DictationControl = {
   phase: Phase;
   active: boolean;
   model?: { name: string };
+  // unavailable: a model is chosen but it is not installed on this node.
+  unavailable?: boolean;
   meter: RefObject<HTMLSpanElement | null>;
   toggle: () => void;
 };
@@ -68,7 +70,7 @@ export function DictationMic({ dictation, disabled, round = false }: {
   const busy = phase === "starting" || phase === "finishing";
   const label = recording ? "Parar dictado" : phase === "starting" ? "Preparando dictado" : phase === "finishing" ? "Transcribiendo" : "Dictar";
   const unavailable = disabled || busy || activeElsewhere || !model;
-  const hint = activeElsewhere ? "Termina el otro dictado para usar este micrófono" : !model ? "Configura un modelo de dictado en Ajustes" : phase === "idle" ? `Dictar con ${model.name}` : label;
+  const hint = activeElsewhere ? "Termina el otro dictado para usar este micrófono" : dictation.unavailable ? "El modelo elegido no está instalado en este nodo; elige otro en Ajustes" : !model ? "Configura un modelo de dictado en Ajustes" : phase === "idle" ? `Dictar con ${model.name}` : label;
   // The button grows while recording (level meter and timer): the wrapper
   // follows its width with a transition, so the buttons beside it slide
   // instead of jumping.

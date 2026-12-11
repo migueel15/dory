@@ -73,7 +73,8 @@ type Chord struct {
 	Meta  bool   `json:"meta"`
 }
 
-// DictationSettings holds the speech model a node uses; empty picks the best installed one.
+// DictationSettings holds the speech model a node uses; empty means none was
+// chosen, and web and desktop never replace it with another installed model.
 type DictationSettings struct {
 	Model string `json:"model"`
 }
@@ -225,6 +226,15 @@ func cloneSettings(v Settings) Settings {
 
 func normalizeSettings(v Settings) Settings {
 	v = cloneSettings(v)
+	// Input stays nil until someone saves it, which lets the web app migrate the
+	// choices it kept in the browser; once it exists, its shape is guaranteed so
+	// the interface can destructure shortcuts and dictation safely.
+	if v.Input != nil {
+		if v.Input.Shortcuts == nil {
+			v.Input.Shortcuts = map[string]Chord{}
+		}
+		v.Input.Dictation.Model = strings.TrimSpace(v.Input.Dictation.Model)
+	}
 	v.Projects.Root = strings.TrimSpace(v.Projects.Root)
 	if v.Projects.Root == "" {
 		v.Projects.Root = app.DefaultProjectsRoot

@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Button } from "../../components/ui";
 import { chordFromEvent, formatChord } from "../composer/dictation-shortcut";
 import { available, chordIn, commands, conflictIn, reserved, type CommandId } from "../../components/shortcuts";
-import { emptyInput, ValueDiff } from "./input-settings";
+import { ValueDiff } from "./input-settings";
+import { normalizeInput } from "./input-normalize";
 import { useNodeSettings, type SectionProps } from "./settings-node";
 import type { InputChord } from "../../api/client";
 
@@ -10,7 +11,7 @@ import type { InputChord } from "../../api/client";
 // written to each node on top of its own list.
 export function ShortcutsSettings({ node }: SectionProps) {
   const settings = useNodeSettings(node);
-  const input = settings.get("input") ?? emptyInput;
+  const input = normalizeInput(settings.get("input"));
   const get = (id: CommandId) => chordIn(input.shortcuts, id);
   const conflict = (id: CommandId, value: InputChord) => conflictIn(input.shortcuts, id, value);
   const save = (id: CommandId, value?: InputChord) => {

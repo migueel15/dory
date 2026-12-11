@@ -34,6 +34,10 @@ const sourceFiles = [
   "src/lib/visual-blocks.test.ts",
   "src/features/instructions/logic.ts",
   "src/features/instructions/logic.test.ts",
+  "src/features/settings/input-normalize.ts",
+  "src/features/settings/input-normalize.test.ts",
+  "src/features/composer/speech-selection.ts",
+  "src/features/composer/speech-selection.test.ts",
 ];
 
 const testFiles = [
@@ -52,6 +56,8 @@ const testFiles = [
   ".test/features/chat/zone-quote.test.js",
   ".test/lib/visual-blocks.test.js",
   ".test/features/instructions/logic.test.js",
+  ".test/features/settings/input-normalize.test.js",
+  ".test/features/composer/speech-selection.test.js",
 ];
 
 const tscBin = resolve("node_modules/typescript/bin/tsc");

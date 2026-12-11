@@ -18,6 +18,7 @@ import { ThreadsSettings } from "./settings-threads";
 import { SourceControlSettings } from "./settings-source-control";
 import { WorktreesSettings } from "./settings-worktrees";
 import { ProjectsSettings } from "./settings-projects";
+import { SettingsErrorBoundary } from "./settings-error-boundary";
 import { ALL_NODES, type SectionProps } from "./settings-node";
 import { useNodes } from "../composer/launch-picker";
 import { Select } from "../../components/ui";
@@ -72,7 +73,7 @@ const OPTIONS: Record<string, string[]> = {
   appearance: ["Tema", "Claro", "Oscuro", "Sistema", "Escala de la interfaz", "Zoom", "Fuente de la interfaz", "Fuente de la terminal", "Tipografía", "Tamaño de fuente"],
   browser: ["Permitir que los agentes usen el navegador", "Herramientas del navegador", "Abrir enlaces en", "Navegador integrado", "Navegador del sistema", "Motor de búsqueda", "Buscador", "Google", "DuckDuckGo", "Bloquear el túnel del navegador", "Importar sesiones desde", "Importar ahora", "Importar al iniciar Dory", "Cookies", "Zen", "Firefox", "Chrome"],
   shortcuts: commands.map((c) => c.label),
-  dictation: ["Dictado local", "Modelos de dictado", "Vista previa en directo", "Transcribe al terminar", "Descargar modelo"],
+  dictation: ["Dictado", "Modelos de dictado", "Vista previa en directo", "Transcribe al terminar", "Descargar modelo"],
   notices: ["Avisos", "Notificaciones push", "Siempre push", "Solo en la app", "Automático", "Desactivado"],
   connections: ["Conexiones", "Entornos", "Añadir conexión", "En tu red", "Mostrar código", "Conectar por dirección", "Actualizar todo", "Buscar actualizaciones", "Desactivar", "Eliminar", "Móviles"],
   maintenance: ["Papelera", "Vaciar papelera", "Días en la papelera antes de eliminar", "Base de datos (dory.db)", "Adjuntos de hilos", "Modelos de dictado", "Worktrees", "Disco libre"],
@@ -298,7 +299,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             )}
           </header>
           <div className="min-h-0 flex-1 overflow-auto p-4 md:p-8">
-            <div ref={body} className="mx-auto max-w-4xl">{(!belowMd || active !== null) && <Body node={node} />}</div>
+            <div ref={body} className="mx-auto max-w-4xl">{(!belowMd || active !== null) && <SettingsErrorBoundary key={`${section.id}:${node}`}><Body node={node} /></SettingsErrorBoundary>}</div>
           </div>
         </div>
       </div>
