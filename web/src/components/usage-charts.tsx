@@ -63,7 +63,7 @@ export function AreaChart({ labels, series, format }: { labels: string[]; series
           const pts = s.values.map((v, i) => [x(i), y(v)] as [number, number]);
           const line = smooth(pts);
           return (
-            <g key={s.id}>
+            <g key={s.id} className="usage-series">
               <path d={`${line} L${x(n - 1)},${y(0)} L${x(0)},${y(0)} Z`} fill={s.color} fillOpacity={0.18} />
               <path d={line} fill="none" stroke={s.color} strokeWidth={2} />
             </g>
@@ -90,7 +90,7 @@ export function StackedBar({ parts, format }: { parts: { label: string; color: s
   const total = parts.reduce((a, p) => a + p.value, 0);
   return (
     <div className="space-y-3">
-      <div className="flex h-3 overflow-hidden rounded-full bg-slate-200 dark:bg-hover">
+      <div className="usage-bar flex h-3 overflow-hidden rounded-full bg-slate-200 dark:bg-hover">
         {total > 0 && parts.map((p) => <div key={p.label} title={`${p.label}: ${format(p.value)}`} style={{ width: `${(p.value / total) * 100}%`, background: p.color }} />)}
       </div>
       <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">

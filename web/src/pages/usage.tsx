@@ -9,6 +9,8 @@ import { windowCloseInset } from "../lib/window-close";
 import { PaceMark } from "../components/pace-mark";
 import { qk } from "../api/queries/keys";
 import { useNode } from "../api/queries/hooks";
+import { historyGrid, UsageSkeleton } from "./usage-skeleton";
+import "./usage.css";
 import { Breakdown } from "./usage-breakdown";
 import { type Tab, type Search, RANGES, TABS, PROVIDER_NAMES, TYPE_COLORS, TYPE_LABELS, type Kind, KINDS, tokensOf, costOf, cx, date } from "./usage-shared";
 
@@ -25,7 +27,7 @@ export function Limit({ w }: { w: UsageWindow }) {
     <div className="space-y-1 text-sm" title={resetLabel && resetLabel + paceTitle(pace)}>
       <div className="flex justify-between gap-3"><span>{windowLabel(w)}</span><span>Queda {100 - used} %</span></div>
       <div className="relative h-2 rounded bg-slate-200 dark:bg-hover">
-        <div className={`h-full rounded ${tone}`} style={{ width: `${Math.max(0, 100 - used)}%` }} />
+        <div className={`usage-bar h-full rounded ${tone}`} style={{ width: `${Math.max(0, 100 - used)}%` }} />
         {pace !== null && <PaceMark pace={pace} />}
       </div>
       {resetLabel && <p className="text-xs text-slate-500 dark:text-muted">{resetLabel}</p>}
@@ -37,6 +39,7 @@ export function Limit({ w }: { w: UsageWindow }) {
 // The harness reports it while a turn runs, so it updates as the agents work.
 function Limits({ only }: { only: string }) {
   const node = useNode({ refetchInterval: 30_000 });
+  if (node.isPending) return <UsageSkeleton tab="limits" />;
   const usage = node.data?.usage ?? {};
   return (
     <div className="space-y-3">
@@ -144,13 +147,13 @@ export function Usage() {
         <>
           <ErrorText error={breakdownError} />
           {breakdown.some((r) => r.isPending && !r.isError)
-            ? <p className="text-sm text-slate-500 dark:text-muted">Leyendo los registros…</p>
+            ? <UsageSkeleton tab={tab} />
             : <Breakdown range={range} provider={provider} rows={breakdown.flatMap((r, i) => (r.data ?? []).map((row) => ({ ...row, node: selected[i].value }))).filter((row) => !provider || row.provider === provider)} />}
         </>
       ) : (
         <>
           <ErrorText error={history.error} />
-          {history.data ? <History report={history.data} provider={provider} money={tab === "cost"} by={by} setBy={(v) => set({ by: v })} /> : !history.error && <p className="text-sm text-slate-500 dark:text-muted">Leyendo los registros…</p>}
+          {history.data ? <History key={JSON.stringify([tab, range, provider, search.envs])} report={history.data} provider={provider} money={tab === "cost"} by={by} setBy={(v) => set({ by: v })} /> : !history.error && <UsageSkeleton tab={tab} />}
         </>
       )}
     </div>
@@ -191,7 +194,7 @@ function History({ report, provider, money, by, setBy }: { report: UsageReport; 
   const heading = "text-sm font-semibold";
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className={historyGrid}>
         <Card>
           <p className="text-3xl font-semibold tabular-nums">{fmt(total)}</p>
           <p className="text-sm text-slate-500 dark:text-muted">{sessions} sesiones{money ? " · estimación API" : " · tokens procesados"}</p>
@@ -255,7 +258,7 @@ function History({ report, provider, money, by, setBy }: { report: UsageReport; 
                       {g.provider && <ProviderIcon driver={g.provider} model={g.label} />}
                       <span className="truncate">{g.label}</span>
                     </div>
-                    <div className="mt-1 h-1 rounded-full" style={{ width: `${top ? (g.value / top) * 100 : 0}%`, background: g.provider ? providerColor(g.provider) : "#94a3b8" }} />
+                    <div className="usage-bar mt-1 h-1 rounded-full" style={{ width: `${top ? (g.value / top) * 100 : 0}%`, background: g.provider ? providerColor(g.provider) : "#94a3b8" }} />
                   </td>
                   <td className="py-1.5 text-right tabular-nums">{fmt(g.value)}</td>
                   <td className="py-1.5 text-right tabular-nums text-slate-500 dark:text-muted">{total ? percent(g.value / total) : "—"}</td>
