@@ -1,4 +1,4 @@
-import { Paperclip } from "@phosphor-icons/react";
+import { Quotes } from "@phosphor-icons/react";
 import { createContext, useContext } from "react";
 import type { DraftQuote } from "../chat/quote-selection";
 
@@ -8,11 +8,11 @@ export const ReviewContext = createContext<((ref: Reference, added?: () => void)
 export function AttachReference({ text, className }: { text: string; className: string }) {
   const attach = useContext(ReviewContext);
   if (!attach || !text) return null;
-  const label = "Añadir al borrador privado del agente";
+  const label = "Citar en el borrador del agente";
   return (
     <button type="button" className={className} title={label} aria-label={label}
       onClick={() => attach({ text, reply: "" })}>
-      <Paperclip className="size-4" />
+      <Quotes className="size-4" />
     </button>
   );
 }

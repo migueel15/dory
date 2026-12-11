@@ -15,7 +15,7 @@ export function ReviewLaunch({ pr, busy, error, onClose, onLaunch }: { repo?: st
       {form.fields}
       <p className="text-xs text-slate-500 dark:text-muted">Es la primera pregunta sobre esta PR: se crea un hilo para revisarla, sin modificar nada salvo que lo pidas, y recibe tu pregunta. Las siguientes van al mismo hilo.</p>
       <ErrorText error={form.error ?? error} />
-      <Button disabled={!form.ready || busy} onClick={() => { form.remember(); onLaunch(form.value); }}>{busy ? "Creando…" : "Crear y preguntar"}</Button>
+      <Button disabled={!form.ready || busy} onClick={() => { form.remember(); onLaunch(form.value); }}>{busy ? "Creando…" : "Crear hilo y preguntar"}</Button>
     </Modal>
   );
 }
@@ -26,7 +26,7 @@ export function PublishButton({ disabled, onPublish }: { disabled: boolean; onPu
   const [armed, click] = useArm(onPublish);
   return (
     <button type="button" disabled={disabled} onClick={click} title="Publica el comentario en GitHub; pide confirmación"
-      className={`${formAction} ${armed ? "!text-amber-700 dark:!text-amber-400" : ""}`}><GithubLogo weight="light" className="size-4" />{armed ? "Confirmar publicación" : "Publicar en GitHub"}</button>
+      className={`${formAction} ${armed ? "!text-amber-700 dark:!text-amber-400" : ""}`}><GithubLogo weight="light" className="size-4" />{armed ? "Confirmar publicación" : "Comentar en GitHub"}</button>
   );
 }
 

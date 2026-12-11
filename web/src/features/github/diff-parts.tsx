@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useRef, useState } from "react";
-import { Paperclip, Robot, ArrowUp, Lightning, X, CaretDown, CaretRight, ChatCircle, File as FileIcon, Folder, FolderOpen } from "@phosphor-icons/react";
+import { Quotes, Robot, ArrowUp, Lightning, X, CaretDown, CaretRight, ChatCircle, File as FileIcon, Folder, FolderOpen } from "@phosphor-icons/react";
 import { useLocalDictation } from "../composer/local-dictation";
 import { autosizeTextarea } from "../composer/composer-styles";
 import { DictationMic, DictationPreview, useEnterFinishesDictation } from "../composer/dictation-ui";
@@ -191,15 +191,15 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
       <div className={`mt-1 flex flex-wrap items-center gap-2 ${suggest ? "border-t border-slate-100 pt-2 dark:border-border" : ""}`}>
         {suggest && steerable && <button type="button" disabled={dictation.active || pending || empty || rangeless} onClick={() => onSuggest(body, true)} className={formAction} title="Inyecta el comentario en el turno en curso"><Lightning weight="light" className="size-4" />Steer</button>}
         {!suggest && <button type="button" disabled={mainDisabled} onClick={main}
-          title={agentAvailable ? "Enviar al hilo privado del agente (Enter)" : "Crear el hilo de revisión y enviar la pregunta (Enter)"}
+          title={agentAvailable ? "Preguntar al agente en privado (Enter)" : "Crear el hilo de revisión y enviar la pregunta (Enter)"}
           className={`${formAction} enabled:text-blue-700 dark:enabled:text-accent-text`}>
-          <Robot className="size-4" />Enviar al hilo
+          <Robot className="size-4" />Preguntar al agente
         </button>}
         {!suggest && <PublishButton disabled={dictation.active || pending || empty} onPublish={() => onPublish(body)} />}
         <span className="flex-1" />
         {onAttach && <button type="button" disabled={dictation.active || pending || agentPending} className={formAction}
-          title="Añadir al borrador privado del agente" aria-label="Añadir al borrador privado del agente" onClick={() => onAttach(body)}>
-          <Paperclip className="size-4" />
+          title="Citar en el borrador del agente sin enviar" aria-label="Citar en el borrador del agente" onClick={() => onAttach(body)}>
+          <Quotes className="size-4" />Citar
         </button>}
         <DictationMic dictation={dictation} />
         {suggest && <button type="button" disabled={mainDisabled} onClick={main} aria-label={steerable ? "Enviar" : "Añadir al mensaje"} className={`${formAction} w-8 justify-center px-0`}
