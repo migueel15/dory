@@ -1,0 +1,22 @@
+@media (prefers-reduced-motion: no-preference) {
+  .usage-series {
+    transform-box: fill-box;
+    animation: usage-reveal 560ms cubic-bezier(.22, .65, .3, 1);
+  }
+
+  .usage-bar {
+    transform-origin: left center;
+    animation: usage-grow 420ms ease-out;
+    transition: width 240ms ease-out;
+  }
+}
+
+@keyframes usage-reveal {
+  from { clip-path: inset(-2px 100% -2px -2px); }
+  to { clip-path: inset(-2px); }
+}
+
+@keyframes usage-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
