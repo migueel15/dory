@@ -106,7 +106,7 @@ export function Menu({ trigger, children, align = "left" }: { trigger: (open: bo
     <div ref={box} className="relative inline-flex">
       {trigger(open, () => setOpen(!open))}
       {open && (
-        <div ref={panel} className={`absolute z-20 ${up ? "bottom-full mb-1.5" : "top-full mt-1.5"} min-w-56 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-border dark:bg-surface ${align === "right" ? "right-0" : "left-0"}`}>
+        <div data-github-menu ref={panel} className={`absolute z-20 ${up ? "bottom-full mb-1.5" : "top-full mt-1.5"} min-w-56 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-border dark:bg-surface ${align === "right" ? "right-0" : "left-0"}`}>
           {children(() => setOpen(false))}
         </div>
       )}

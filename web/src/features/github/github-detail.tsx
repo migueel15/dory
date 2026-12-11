@@ -41,7 +41,7 @@ function Header({ d, compact, actions, act, busy, people }: { d: GithubDetail; c
   const controls = <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-slate-50 px-4 py-2.5 dark:border-border dark:bg-canvas/40">{actions}</div>;
   const collapsed = compact && !expanded && !draft;
   return (
-    <Card className="p-0">
+    <Card className={compact && !collapsed ? "max-h-[70%] shrink-0 overflow-y-auto p-0 has-[[data-github-menu]]:overflow-visible" : "shrink-0 p-0"}>
       {compact && d.pull && (
         <button type="button" aria-expanded={!collapsed} disabled={!!draft} onClick={() => setExpanded(!expanded)}
           className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-raised">
@@ -131,11 +131,12 @@ type ComposerHandle = { quote: (q: string) => void };
 function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, onSend }: { ref: Ref<ComposerHandle>; reviewHost?: HTMLElement | null; boxRef: React.RefObject<HTMLTextAreaElement | null>; people: string[]; links: GithubDetail["links"]; pull?: GithubPull; viewer: string; open: boolean; onSend: (type: string, body: string) => Promise<unknown> }) {
   const [text, setText] = useState("");
   const [reviewing, setReviewing] = useState(false);
+  const [decision, setDecision] = useState("comment");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const dictating = useDictationInProgress();
   useImperativeHandle(ref, () => ({ quote: (q) => { if (!dictating) setText((t) => q + t); } }), [dictating]);
-  const discard = () => { setText(""); boxRef.current?.blur(); };
+  const discard = () => { setDecision("comment"); setError(null); setText(""); boxRef.current?.blur(); };
   // Keep the text until GitHub confirms the message; a failure leaves it to retry.
   const send = async (type: string) => {
     setSending(true);
@@ -150,32 +151,60 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
       setSending(false);
     }
   };
-  const form = (
-    <div className="space-y-2">
-      <MentionArea autoFocus={reviewing} disabled={sending} boxRef={boxRef} people={people} links={links} id="composer" aria-label="Mensaje" value={text} onValue={setText} onKeyDown={(e) => e.key === "Escape" && boxRef.current?.blur()} rows={4} placeholder="Escribe un mensaje…" className="p-2" />
+  const message = (
+    <MentionArea autoFocus={reviewing} disabled={sending} boxRef={boxRef} people={people} links={links} id="composer" aria-label="Mensaje" value={text} onValue={setText} onKeyDown={(e) => e.key === "Escape" && boxRef.current?.blur()} rows={reviewing ? 6 : 4} placeholder={reviewing ? "Escribe tu revisión…" : "Escribe un mensaje…"} className="p-2" />
+  );
+  if (reviewHost === undefined) return (
+    <Card className="space-y-2">
+      {message}
       <div className="flex flex-wrap gap-2">
         <Button disabled={sending || dictating || !text.trim()} onClick={() => void send("comment")}>Comentar</Button>
         {pull && open && <Button variant="ghost" disabled={sending || dictating || !text.trim()} onClick={() => void send("request_changes")}>Pedir cambios</Button>}
         {pull && open && canApprove(pull, viewer) && <Button variant="ghost" disabled={sending || dictating || !text.trim()} onClick={() => void send("approve")}>Aprobar con mensaje</Button>}
         {text && <Button variant="ghost" className="ml-auto" disabled={sending || dictating} onClick={discard}>Descartar</Button>}
       </div>
-    </div>
+    </Card>
   );
-  if (reviewHost === undefined) return <Card>{form}</Card>;
   if (!reviewHost || !pull) return null;
+  const choices = [
+    { type: "comment", label: "Comentar" },
+    ...(open ? [{ type: "request_changes", label: "Pedir cambios" }] : []),
+    ...(open && canApprove(pull, viewer) ? [{ type: "approve", label: "Aprobar" }] : []),
+  ];
+  const selected = choices.find((item) => item.type === decision);
+  const close = () => {
+    if (sending || dictating) return;
+    setReviewing(false);
+    reviewHost.querySelector("button")?.focus();
+  };
   return <>
     {createPortal(
-      <button type="button" aria-haspopup="dialog" onClick={() => setReviewing(true)}
-        className="flex h-8 items-center gap-1.5 rounded-md border border-slate-300 px-2.5 text-xs font-medium hover:bg-slate-100 dark:border-border-strong dark:hover:bg-raised">
+      <Button type="button" variant="ghost" aria-haspopup="dialog" onClick={() => setReviewing(true)} className="h-8 min-h-0 px-2.5 text-xs">
         <Icon i={icons.comment} className="size-4" />{open ? "Revisar" : "Comentar"}
         {text && <span aria-label="Borrador" title="Borrador" className="size-1.5 rounded-full bg-blue-600 dark:bg-accent" />}
-      </button>, reviewHost)}
+      </Button>, reviewHost)}
     {reviewing && createPortal(
-      <Modal wide title={`${open ? "Revisar" : "Comentar"} PR #${pull.number} en GitHub`} onClose={() => {
-        if (!sending && !dictating) { setReviewing(false); reviewHost.querySelector("button")?.focus(); }
-      }}>
-        {form}
+      <Modal title={`${open ? "Revisar" : "Comentar"} PR #${pull.number}`} onClose={close}>
+        <p className="truncate text-sm text-slate-500 dark:text-muted" title={pull.title}>{pull.title}</p>
+        {message}
+        {choices.length > 1 && (
+          <fieldset disabled={sending} className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 dark:bg-canvas">
+            <legend className="sr-only">Acción en GitHub</legend>
+            {choices.map(({ type, label }) => (
+              <label key={type} className="flex-1 cursor-pointer">
+                <input type="radio" name="review-action" className="peer sr-only" checked={decision === type} onChange={() => setDecision(type)} />
+                <span className="block whitespace-nowrap rounded-md px-2 py-1.5 text-center text-sm font-medium text-slate-500 peer-checked:bg-white peer-checked:text-slate-900 peer-checked:shadow-sm peer-focus-visible:ring-2 dark:text-muted dark:peer-checked:bg-raised dark:peer-checked:text-white">{label}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <ErrorText error={error} />
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3 dark:border-border">
+          {text && <Button variant="bare" className="mr-auto" disabled={sending || dictating} onClick={discard}>Descartar</Button>}
+          <Button disabled={!selected || sending || dictating || !text.trim()} onClick={() => void send(decision)}>
+            <GithubMark className="size-4" />{sending ? "Enviando…" : `${selected?.label ?? "Publicar"} en GitHub`}
+          </Button>
+        </div>
       </Modal>, document.body)}
   </>;
 }
@@ -328,8 +357,9 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
       </button>
     </nav>
   );
+  // The diff owns the remaining height. Only oversized expanded details can overflow.
   const page = (
-    <div className="space-y-3">
+    <div className={showDiff ? "flex h-full min-h-0 flex-col gap-3" : "space-y-3"}>
       {kind !== "pulls" && <Link to="/github" className={pill}><Arrow back /> GitHub</Link>}
       <ErrorText error={detail.error ?? action.error} />
       {detail.isPending && <DetailSkeleton />}
@@ -343,7 +373,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
         </>} />
         {defining && <DefineIssueDialog resolve={!!d.pull} repo={full} number={n} onClose={() => setDefining(false)} />}
         {launchReview && <ReviewLaunch busy={createReview.isPending} error={createReview.error} onClose={() => { if (!createReview.isPending) { queued.current = null; setLaunchReview(false); } }} onLaunch={(launch) => createReview.mutate(launch)} n={n} />}
-        {visitedCode && <div hidden={!showDiff} className="h-[max(22rem,calc(100dvh-12rem))]"><Diff fill toolsHost={toolsHost} repo={full} pr={n} focus={focus} onAsked={onAsked} /></div>}
+        {visitedCode && <div hidden={!showDiff} className="min-h-0 flex-1"><Diff fill toolsHost={toolsHost} repo={full} pr={n} focus={focus} onAsked={onAsked} /></div>}
         <div hidden={!!d.pull && !showThreads}>
           {showThreads && !d.threads.length && <Card>No hay hilos de revisión en esta PR.</Card>}
           <FileRefContext.Provider value={openRef}>
@@ -385,10 +415,10 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
       {navigation}
       <div className="relative flex min-h-0 flex-1">
       <div ref={setColumn} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        <div ref={scrollArea} className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={scrollArea} className={`min-h-0 flex-1 ${showDiff ? "overflow-hidden" : "overflow-y-auto"}`}>
           <FullscreenHost.Provider value={column}>
             <ReviewContext.Provider value={agent.data ? attach : null}>
-              <div className={showDiff ? "" : "mx-auto max-w-6xl"}>{page}</div>
+              <div className={showDiff ? "h-full min-h-0" : "mx-auto max-w-6xl"}>{page}</div>
             </ReviewContext.Provider>
           </FullscreenHost.Provider>
         </div>
