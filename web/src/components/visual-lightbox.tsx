@@ -43,8 +43,12 @@ export function VisualLightbox({
   const scaleRef = useRef(1);
   scaleRef.current = scale;
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const offsetRef = useRef({ x: 0, y: 0 });
+  offsetRef.current = offset;
   const [dragging, setDragging] = useState(false);
-  const dragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const dragRef = useRef<{ id: number; x: number; y: number; ox: number; oy: number } | null>(null);
+  const pinchRef = useRef<{ dist: number; midX: number; midY: number; scale: number; ox: number; oy: number } | null>(null);
 
   const clampOffset = useCallback((x: number, y: number, targetScale: number) => {
     const vp = viewportRef.current;
@@ -78,6 +82,10 @@ export function VisualLightbox({
   );
 
   const reset = useCallback(() => {
+    pointersRef.current.clear();
+    dragRef.current = null;
+    pinchRef.current = null;
+    setDragging(false);
     setScale(1);
     setOffset({ x: 0, y: 0 });
   }, []);
@@ -140,27 +148,89 @@ export function VisualLightbox({
 
   if (!open) return null;
 
+  const startPinch = () => {
+    const pts = Array.from(pointersRef.current.values());
+    if (pts.length < 2) return;
+    const [p1, p2] = pts;
+    dragRef.current = null;
+    pinchRef.current = {
+      dist: Math.max(Math.hypot(p2.x - p1.x, p2.y - p1.y), 1),
+      midX: (p1.x + p2.x) / 2,
+      midY: (p1.y + p2.y) / 2,
+      scale: scaleRef.current,
+      ox: offsetRef.current.x,
+      oy: offsetRef.current.y,
+    };
+  };
+
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!zoomable || e.button !== 0) return;
+    if (!zoomable || (e.pointerType === "mouse" && e.button !== 0)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { x: e.clientX, y: e.clientY, ox: offset.x, oy: offset.y };
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size === 1) {
+      pinchRef.current = null;
+      dragRef.current = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        ox: offsetRef.current.x,
+        oy: offsetRef.current.y,
+      };
+    } else if (pointersRef.current.size === 2) {
+      startPinch();
+    }
     setDragging(true);
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current) return;
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size >= 2 && pinchRef.current) {
+      const [p1, p2] = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2;
+      const p = pinchRef.current;
+      const nextScale = clampZoom(p.scale * (dist / p.dist));
+      const vp = viewportRef.current?.getBoundingClientRect();
+      const cx = vp ? vp.left + vp.width / 2 : 0;
+      const cy = vp ? vp.top + vp.height / 2 : 0;
+      const ratio = nextScale / p.scale;
+      const rawX = midX - cx - (p.midX - cx - p.ox) * ratio;
+      const rawY = midY - cy - (p.midY - cy - p.oy) * ratio;
+      scaleRef.current = nextScale;
+      setScale(nextScale);
+      const clamped = clampOffset(rawX, rawY, nextScale);
+      offsetRef.current = clamped;
+      setOffset(clamped);
+      return;
+    }
+    if (!dragRef.current || dragRef.current.id !== e.pointerId) return;
     const dx = e.clientX - dragRef.current.x;
     const dy = e.clientY - dragRef.current.y;
-    setOffset(clampOffset(dragRef.current.ox + dx, dragRef.current.oy + dy, scaleRef.current));
+    const clamped = clampOffset(dragRef.current.ox + dx, dragRef.current.oy + dy, scaleRef.current);
+    offsetRef.current = clamped;
+    setOffset(clamped);
   };
 
   const endDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current) return;
-    dragRef.current = null;
-    setDragging(false);
+    pointersRef.current.delete(e.pointerId);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    if (pointersRef.current.size === 1) {
+      const [[id, pt]] = Array.from(pointersRef.current.entries());
+      pinchRef.current = null;
+      dragRef.current = { id, x: pt.x, y: pt.y, ox: offsetRef.current.x, oy: offsetRef.current.y };
+      return;
+    }
+    if (pointersRef.current.size >= 2) {
+      startPinch();
+      return;
+    }
+    pinchRef.current = null;
+    dragRef.current = null;
+    setDragging(false);
   };
 
   const onDoubleClick = () => {
@@ -175,6 +245,7 @@ export function VisualLightbox({
   return (
     <dialog
       ref={dialogRef}
+      data-no-swipe
       aria-label={title || "Vista ampliada"}
       onClose={onClose}
       onClick={(e) => {
@@ -249,7 +320,7 @@ export function VisualLightbox({
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onDoubleClick={onDoubleClick}
-          className={`relative flex min-h-0 flex-1 select-none items-center justify-center overflow-hidden bg-slate-50/60 p-6 dark:bg-canvas ${
+          className={`relative flex min-h-0 flex-1 touch-none select-none items-center justify-center overflow-hidden bg-slate-50/60 p-6 dark:bg-canvas ${
             dragging ? "cursor-grabbing" : "cursor-grab"
           }`}
         >
@@ -259,7 +330,9 @@ export function VisualLightbox({
               transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
               transformOrigin: "center center",
             }}
-            className="flex h-full w-full items-center justify-center transition-transform duration-75 ease-out will-change-transform"
+            className={`flex h-full w-full items-center justify-center will-change-transform ${
+              dragging ? "" : "transition-transform duration-75 ease-out"
+            }`}
           >
             {children}
           </div>

@@ -305,10 +305,13 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 /* Library and help are not used in Dory. */
 .dory-wb .excalidraw .default-sidebar-trigger,
 .dory-wb .excalidraw .help-icon { display: none !important; }
-/* Minimal: no zoom or undo/redo buttons (the keys and the wheel still work);
-   the narrow layout's bottom bar keeps its buttons, packed to the left,
+/* Minimal: no undo/redo buttons, and hide zoom buttons only on fine-pointer
+   devices where keys and wheel work; touch devices keep zoom controls.
+   The narrow layout's bottom bar keeps its buttons, packed to the left,
    without its own background. */
-.dory-wb .excalidraw .zoom-actions,
+@media (hover: hover) and (pointer: fine) {
+  .dory-wb .excalidraw .zoom-actions { display: none !important; }
+}
 .dory-wb .excalidraw .undo-redo-buttons,
 .dory-wb .excalidraw [data-testid="button-undo"],
 .dory-wb .excalidraw [data-testid="button-redo"] { display: none !important; }

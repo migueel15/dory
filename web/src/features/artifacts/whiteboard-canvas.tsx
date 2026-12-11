@@ -370,7 +370,7 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
   };
 
   return (
-    <div ref={wrap} onPointerDownCapture={alignTrails} className="dory-wb absolute inset-0">
+    <div ref={wrap} data-no-swipe onPointerDownCapture={alignTrails} className="dory-wb absolute inset-0 touch-none">
       <Excalidraw
         excalidrawAPI={(e) => {
           ex.current = e;
