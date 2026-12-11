@@ -32,7 +32,7 @@ El catálogo de Dory se filtra según el modo del hilo ([ADR-055](adr/adr-055-mo
 
 | Grupo | Herramientas | Código | Chat |
 |---|---|---|---|
-| `tasks` | `session_start`, `list_projects`, `create_project`, tareas y dependencias | sí | no |
+| `tasks` | `session_start`, proyectos, repositorios, carpetas, tareas y dependencias | sí | no |
 | `pulls` | `create_issue`, `list_pulls`, `get_pull`, `create_pull`, `link_pull`, `unlink_pull`, `update_pull`, `review_pull`, `merge_pull` | sí | no |
 | `plans` | `plan_read`, `plan_write`, `plan_edit` | sí | no |
 | `artifacts` | Artefactos, documentos, pizarras y PDF | sí | sí |
@@ -45,7 +45,7 @@ El catálogo de Dory se filtra según el modo del hilo ([ADR-055](adr/adr-055-mo
 | `browser` | Navegador del hilo | sí | sí, si el nodo lo permite |
 | `devices` | Dispositivos Android | sí, si el nodo lo permite | no |
 
-`thread_create` y `subagent_spawn` aceptan un `mode` opcional (`code` o `chat`). Sin él, el hilo nuevo hereda el modo de quien lo crea. Un chat no tiene espacio de trabajo: no hay repositorio, rama ni worktree. Un chat puede crear un hilo de código con `mode: "code"` y su `project`.
+`thread_create` y `subagent_spawn` aceptan un `mode` opcional (`code` o `chat`). Sin él, el hilo nuevo hereda el modo de quien lo crea. Un chat no tiene espacio de trabajo: no hay repositorio, rama ni worktree. Para continuar en otro proyecto se crea un hilo con `thread_create`, el proyecto de destino en `project`, `mode: "code"` y un resumen en `prompt`. El hilo original conserva su carpeta, rama y tarea. Un chat puede crear un hilo de código con `mode: "code"` y su `project`.
 
 ## Carga diferida
 
@@ -70,8 +70,14 @@ El filtrado por modo es el mismo en la exposición completa y en la diferida. Un
 | Herramienta | Qué hace |
 |---|---|
 | `session_start` | Índice para clientes sin ficha de hilo: proyectos, títulos de memorias globales y, si encuentra el proyecto (por id, slug, remoto o ruta), sus repositorios, tareas abiertas resumidas y títulos de memorias |
-| `list_projects` | Proyectos |
-| `create_project` | Registra un checkout existente o clona un remoto en este nodo u otro conectado (`environment`, `path`, `name`, `slug`, `description`, `default_branch`); sin `path`, clona en la carpeta de proyectos del nodo (`projects.root`, por defecto `~/repos`) |
+| `list_projects`, `get_project` | Lista proyectos (con `include_archived` también los de la papelera) o consulta uno por `project_id` con sus repositorios y rutas por nodo |
+| `create_empty_project`, `link_project_repository` | Crea un proyecto por nombre y vincula un remoto a un proyecto sin repositorio. La vinculación conserva la carpeta local |
+| `update_project` | Cambia solo los campos enviados. Admite nombre, slug, descripción, icono (`ph:Rocket`, `emoji:🚀`, `mono:AB`) y color (`blue`, `green`, `amber`, `red`, `violet`, `pink`, `cyan`). Una cadena vacía restablece el icono o el color |
+| `archive_project`, `restore_project` | Archiva sin borrar archivos o restaura por ID mientras el proyecto siga en la papelera |
+| `list_project_folders`, `get_project_checkout`, `list_github_repositories` | Explora carpetas, consulta el remoto y la rama de una carpeta o lista repositorios de GitHub en el nodo del hilo o el indicado en `environment` |
+| `set_project_path` | Asigna una carpeta existente por ruta absoluta a un proyecto de carpeta en `environment`. `get_project` devuelve estas rutas en `folders`. En `get_project_checkout`, `path` identifica la carpeta y `git_root` la raíz Git detectada |
+| `set_repository_path` | Elige la carpeta Git de un `repository_id` en un entorno. Con `path: ""` quita la asociación y conserva los archivos |
+| `create_project` | Registra una carpeta existente con `path` (Git opcional, conserva las subcarpetas) o clona un remoto en este nodo u otro conectado (`environment`, `path`, `name`, `slug`, `description`, `default_branch`); sin `path`, clona en la carpeta de proyectos del nodo (`projects.root`, por defecto `~/repos`) |
 | `list_tasks` | Índice de tareas con id, título, columna, rama, issue, PR y bloqueos; filtra por proyecto, issue o abiertas |
 | `get_task` | Una tarea con descripción, columna, rama, estado de la PR, hilos, plan vigente y dependencias |
 | `save_task` | Crea una tarea o cambia su título, descripción, issue, PR o `stage` (`inbox`, `ready`, `done`, `cancelled`); `depends_on` añade dependencias. `done` solo se acepta sin PR o con la PR fusionada; con una PR sin fusionar devuelve error. `list_tasks` con `open` excluye las tareas hechas |

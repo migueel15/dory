@@ -20,15 +20,21 @@ func (m *Manager) Worktrees(ctx context.Context) ([]ThreadWorktree, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Group by checkout root first: a second thread can use a subdirectory
+	// of a custom worktree named after the first thread.
 	index := map[string]int{}
+	managed := map[string]bool{}
 	out := []ThreadWorktree{}
 	for _, t := range threads {
-		dir, err := m.worktreeDir(ctx, t.ID)
+		dir, err := m.workspaceRoot(ctx, t.ID)
 		if err != nil || dir == "" {
 			continue
 		}
 		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 			continue
+		}
+		if m.managedWorktree(dir, t.ID) {
+			managed[dir] = true
 		}
 		i, ok := index[dir]
 		if !ok {
@@ -38,5 +44,11 @@ func (m *Manager) Worktrees(ctx context.Context) ([]ThreadWorktree, error) {
 		}
 		out[i].Threads = append(out[i].Threads, t)
 	}
-	return out, nil
+	kept := out[:0]
+	for _, w := range out {
+		if managed[w.Path] {
+			kept = append(kept, w)
+		}
+	}
+	return kept, nil
 }

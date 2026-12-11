@@ -210,7 +210,7 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return map[string]any{"thread_id": in.ThreadID, "sent": true, "queued": len(m.Queue(in.ThreadID)) > 0}, nil
 	})
-	add(ts, "thread_create", "Create a new chat in the user's thread list (\"créame un hilo nuevo\"), here or in another project or environment. Not for subagents: use subagent_spawn.", func(ctx context.Context, in newThreadInput) (any, error) {
+	add(ts, "thread_create", "Create a new chat in the user's thread list (\"créame un hilo nuevo\"), here or in another project or environment. To switch projects, provide project, mode code and a summary in prompt. Not for subagents: use subagent_spawn.", func(ctx context.Context, in newThreadInput) (any, error) {
 		var base data.Thread
 		var origin *string
 		if id := caller(ctx); id != "" {

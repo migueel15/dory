@@ -23,6 +23,8 @@ export const useProjects = (o?: Opts<Of<typeof api.projects.list>>) =>
   useQuery({ queryKey: qk.projects(), queryFn: () => api.projects.list(), ...o });
 export const useRepositories = (o?: Opts<Of<typeof api.repositories.list>>) =>
   useQuery({ queryKey: qk.repositories(), queryFn: () => api.repositories.list(), ...o });
+export const useProjectLocations = (o?: Opts<Of<typeof api.projectLocations>>) =>
+  useQuery({ queryKey: qk.projectLocations(), queryFn: api.projectLocations, ...o });
 export const useRepositoryLocations = (o?: Opts<Of<typeof api.repositoryLocations>>) =>
   useQuery({ queryKey: qk.repositoryLocations(), queryFn: api.repositoryLocations, ...o });
 export const useMemories = (o?: Opts<Of<typeof api.memories.list>>) =>

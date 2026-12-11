@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link,useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { repoName,type Repository } from "../api/client";
-import { useBoard,useRepositoryLocations } from "../api/queries/hooks";
+import { useBoard,useRepositoryLocations,useProjectLocations } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { useArchiveProject,useCreateRepository,useProject,useProjectMemories,useProjectRepositories,useRepositoryPaths,useSetNodePath } from "../api/queries/projects";
 import { askConfirm } from "../components/confirm";
@@ -27,6 +27,8 @@ export function ProjectDetail() {
   const qc = useQueryClient();
   const project = useProject(id);
   const repos = useProjectRepositories(id);
+  const folders = useProjectLocations();
+  const hasFolder = folders.data?.some((l) => l.project_id === id);
   const [editing, setEditing] = useState(false);
   const [remote, setRemote] = useState("");
   const [menu, setMenu] = useState(false);
@@ -59,7 +61,7 @@ export function ProjectDetail() {
             </div>}
           </div>
         </header>
-        <Card>
+        {!hasFolder && <Card>
           <h2 className="mb-2 font-semibold">{(repos.data?.length ?? 0) > 1 ? "Repositorios" : "Repositorio"}</h2>
           {(repos.data ?? []).map((r) => <RepoRow key={r.id} repo={r} />)}
           {repos.isSuccess && repos.data.length === 0 && <>
@@ -70,8 +72,9 @@ export function ProjectDetail() {
             </form>
             <ErrorText error={add.error} />
           </>}
-        </Card>
-        {(repos.data ?? []).map((r) => <Environments key={r.id} repo={r} named={repos.data!.length > 1} />)}
+        </Card>}
+        {repos.isSuccess && !repos.data.length && <Environments project={id} named={false} />}
+        {(repos.data ?? []).map((r) => <Environments project={id} key={r.id} repo={r} named={repos.data!.length > 1} />)}
         <div className="grid gap-3 sm:grid-cols-2">
           <TasksSummary project={p.id} />
           <MemoriesSummary project={p.id} />
@@ -97,29 +100,30 @@ function RepoRow({ repo }: { repo: Repository }) {
 }
 
 // Environments lists where a repository is kept; each machine has its own path.
-function Environments({ repo, named }: { repo: Repository; named: boolean }) {
+function Environments({ project, repo, named }: { project: string; repo?: Repository; named: boolean }) {
   const qc = useQueryClient();
   const envs = useAllEnvironments();
   const locations = useRepositoryLocations();
+  const folders = useProjectLocations();
   const paths = useRepositoryPaths();
   const [choosing, setChoosing] = useState<{ env?: string }>();
   const [dir, setDir] = useState("");
-  const pathOf = (env: { id: string; node: string }) => (env.id === "local" ? paths.data?.[repo.id] : undefined)
+  const pathOf = (env: { id: string; node: string }) => !repo ? folders.data?.find((l) => l.project_id === project && l.node_id === env.node)?.path || "" : (env.id === "local" ? paths.data?.[repo.id] : undefined)
     || locations.data?.find((l) => l.repository_id === repo.id && l.node_id === env.node && !l.archived_at)?.path || "";
   const linked = envs.filter((e) => pathOf(e));
   const free = envs.filter((e) => !pathOf(e));
   const chosen = envs.find((e) => e.id === choosing?.env);
   const close = () => { setChoosing(undefined); setDir(""); };
-  const save = useSetNodePath(repo.id, {
-    onSuccess: () => { qc.invalidateQueries({ queryKey: qk.repositoryPaths() }); qc.invalidateQueries({ queryKey: qk.repositoryLocations() }); close(); }
+  const save = useSetNodePath(project, repo?.id, {
+    onSuccess: () => { qc.invalidateQueries({ queryKey: qk.repositoryPaths() }); qc.invalidateQueries({ queryKey: qk.repositoryLocations() }); qc.invalidateQueries({ queryKey: qk.projectLocations() }); close(); }
   });
   return (
     <Card>
       <div className="mb-2 flex items-center gap-2">
-        <h2 className="min-w-0 flex-1 truncate font-semibold">Entornos · {linked.length}{named && <span className="font-normal text-slate-500 dark:text-muted"> · {repoName(repo.remote_url)}</span>}</h2>
+        <h2 className="min-w-0 flex-1 truncate font-semibold">Entornos · {linked.length}{named && repo && <span className="font-normal text-slate-500 dark:text-muted"> · {repoName(repo.remote_url)}</span>}</h2>
         {free.length > 0 && <Button variant="ghost" onClick={() => setChoosing({})}><Plus weight="regular" className="size-4" />Añadir entorno</Button>}
       </div>
-      <ErrorText error={locations.error ?? paths.error} />
+      <ErrorText error={folders.error ?? locations.error ?? paths.error} />
       {linked.map((e) => (
         <div key={e.id} className="flex items-center gap-3 border-t border-slate-200 py-2 first-of-type:border-t-0 dark:border-border">
           <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${e.online ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"}`} />
@@ -130,7 +134,7 @@ function Environments({ repo, named }: { repo: Repository; named: boolean }) {
           {e.online && <Button variant="ghost" onClick={() => setChoosing({ env: e.id })}>Cambiar ruta</Button>}
         </div>
       ))}
-      {locations.isSuccess && linked.length === 0 && <p className="text-sm text-slate-500 dark:text-muted">Ningún entorno tiene este repositorio: sin una ruta no se pueden lanzar hilos.</p>}
+      {locations.isSuccess && linked.length === 0 && <p className="text-sm text-slate-500 dark:text-muted">Añade la carpeta del proyecto en un entorno.</p>}
       {choosing && (
         <Modal title={chosen ? `Carpeta en ${chosen.name}` : "Añadir entorno"} onClose={close} wide>
           {chosen ? <FolderPicker env={chosen} dir={dir} onDir={setDir} onBack={() => { setChoosing({}); setDir(""); }} onPick={(path) => { if (!save.isPending) save.mutate({ node: chosen.id, path }); }} />

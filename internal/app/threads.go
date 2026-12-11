@@ -37,6 +37,7 @@ type Notices interface {
 }
 
 type RepositoryStore interface {
+	ProjectPath(context.Context, string) (string, error)
 	ProjectRepository(context.Context, string) (string, error)
 	RepositoryPath(context.Context, string) (string, error)
 }
@@ -125,8 +126,9 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 	}
 	profile := threadmode.ProfileFor(mode)
 	repo := ""
+	var repositoryID string
 	if profile.Workspace {
-		if _, repo, err = RepositoryCheckout(ctx, s.Store, in.ProjectID, in.RepositoryID); err != nil {
+		if repositoryID, repo, err = RepositoryCheckout(ctx, s.Store, in.ProjectID, in.RepositoryID); err != nil {
 			return data.Thread{}, err
 		}
 	} else {
@@ -161,7 +163,12 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 	}
 	prepared := preparedWorkspace{}
 	if profile.Workspace {
-		if prepared, err = s.prepareWorkspace(ctx, &t, in, repo, defaults); err != nil {
+		if repositoryID == "" && repo != "" {
+			prepared, err = s.prepareFolder(ctx, &t, in, repo, defaults)
+		} else {
+			prepared, err = s.prepareWorkspace(ctx, &t, in, repo, defaults)
+		}
+		if err != nil {
 			return data.Thread{}, err
 		}
 	}

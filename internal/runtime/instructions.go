@@ -31,7 +31,7 @@ var instructionSections = []instructionSection{
 - Do not poll subagent_status, sleep or loop: the child's end wakes you. Cancel a child you no longer need with subagent_cancel.
 - As a subagent, do the work yourself and start no subagents unless your task says to.`},
 	{[]string{"thread_create", "list_threads", "thread_send"}, `## Threads
-- Create a thread with thread_create only when the user asks for a new thread or chat. "Subagent", "delegate" and "in parallel" mean subagent_spawn.
+- Create a thread with thread_create only when the user asks for a new thread, a new chat or to continue in another project. To switch projects, pass the target project, mode "code" and a brief handoff in prompt. Leave the original thread, task and working tree intact. "Subagent", "delegate" and "in parallel" mean subagent_spawn.
 - When the user names another thread, find it with list_threads. Write to it with thread_send.`},
 	{[]string{"request_secret"}, `## Secrets
 - Ask for passwords, sudo passwords, tokens, API keys, PINs and 2FA codes with request_secret, never in the chat. Several values go in one call as fields.

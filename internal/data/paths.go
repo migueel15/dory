@@ -7,6 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/migueel15/dory/internal/oplog"
+	"github.com/migueel15/dory/internal/schema"
 )
 
 // ProjectSlug returns the slug of a project, or "" if not found.
@@ -107,4 +110,53 @@ func (s *Store) PublishLocations(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// ProjectPath resolves a folder on this node. A folder on another node
+// must never silently turn into a scratch workspace.
+func (s *Store) ProjectPath(ctx context.Context, id string) (string, error) {
+	rows, err := s.ProjectLocations().ListAll(ctx, Filter{Fields: Fields{"project_id": id}})
+	if err != nil {
+		return "", err
+	}
+	for _, row := range rows {
+		if row.NodeID == s.log.Node() {
+			if info, err := os.Stat(row.Path); err != nil || !info.IsDir() {
+				return "", ErrInvalid.Msgf("project folder unavailable: %s", row.Path)
+			}
+			return row.Path, nil
+		}
+	}
+	if len(rows) > 0 {
+		return "", ErrInvalid.Msgf("project has no folder on this node")
+	}
+	return "", nil
+}
+
+func (s *Store) SetProjectPath(ctx context.Context, id, path string) error {
+	if _, err := s.Projects().Get(ctx, id); err != nil {
+		return err
+	}
+	if repo, err := s.ProjectRepository(ctx, id); err != nil {
+		return err
+	} else if repo != "" {
+		return ErrInvalid.Msgf("use the repository path for this project")
+	}
+	if !filepath.IsAbs(path) {
+		return ErrInvalid.Msgf("absolute project folder required")
+	}
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+		return ErrInvalid.Msgf("project folder unavailable: %s", path)
+	}
+	_, err := s.ProjectLocations().Upsert(ctx, ProjectLocation{ProjectID: id, NodeID: s.log.Node(), Path: filepath.Clean(path)})
+	return err
+}
+
+// CreateFolderProject publishes the project and its first folder together.
+func (s *Store) CreateFolderProject(ctx context.Context, p Project, path string) (Project, error) {
+	return s.Projects().save(ctx, p, false, func(tx *oplog.Tx, saved Project) error {
+		spec, _ := schema.Lookup("project_location")
+		_, err := s.ProjectLocations().insert(ctx, tx, spec, saved.ID+"/"+s.log.Node(), Fields{"path": path})
+		return err
+	})
 }

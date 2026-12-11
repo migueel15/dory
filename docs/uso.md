@@ -27,6 +27,10 @@ Pega una imagen o añádela con el botón **Adjuntar**. La miniatura queda junto
 
 ## Proyectos
 
+En **Nuevo proyecto → Carpeta local** puedes elegir cualquier directorio existente del nodo, incluso uno vacío. Dory abre ahí los hilos sin inicializar Git. Si la carpeta está dentro de un repositorio, detecta la raíz superior y mantiene la carpeta elegida. Por ejemplo, `Universidad/IA` y `Universidad/IOT` pueden tener hilos y tareas independientes y compartir el historial de Git.
+
+Con commits disponibles puedes elegir un worktree. El hilo se abre en la misma subcarpeta dentro del árbol elegido. Si la rama no incluye esa carpeta, elige otra rama o trabaja en el checkout actual. En un checkout compartido, cambiar de rama afecta a todos los proyectos que lo usan.
+
 El detalle de un proyecto reúne su icono y color, el repositorio vinculado, los entornos que lo tienen con su ruta y un resumen de tareas y memorias. Pulsando el icono se elige entre las pestañas **Iconos** (todo Phosphor), **Emojis** y **Monograma** (por defecto, las letras del nombre, editables), además del color; se sincronizan entre entornos y se ven en selectores, barra lateral, hilos y tarjetas. **Añadir entorno** y **Cambiar ruta** eligen la carpeta en un entorno conectado. **Seleccionar** y **Archivar** están en el menú `⋯`.
 
 ## Tareas

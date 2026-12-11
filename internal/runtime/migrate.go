@@ -163,7 +163,7 @@ func (m *Manager) ExportThread(ctx context.Context, id string) (*ThreadMigration
 
 	// Git state (for code threads with a workspace)
 	if t.Mode != "chat" && worktreePath != "" {
-		gitState, err := workspace.ExportGitState(ctx, worktreePath, baseBranch)
+		gitState, err := workspace.ExportGitState(ctx, workspace.RepoRoot(ctx, worktreePath), baseBranch)
 		if err != nil {
 			return nil, err
 		}
@@ -198,22 +198,33 @@ func (m *Manager) ImportThread(ctx context.Context, pkg *ThreadMigrationPackage,
 		Branch: pkg.Thread.Branch,
 	}
 
-	var dstWorktree string
+	var dstWorktree, workspaceRoot string
 	var createdWT bool
 	if pkg.Git != nil {
 		if repoDir == "" {
 			return nil, apperr.New(apperr.RepositoryNotClone, "el repositorio no está clonado en el nodo destino")
 		}
 		wtDir := filepath.Join(m.dataDir, "worktrees", pkg.Thread.ID)
-		gitRes, err := workspace.ImportGitState(ctx, repoDir, wtDir, pkg.Git, workspace.ImportGitOptions{
+		root := workspace.RepoRoot(ctx, repoDir)
+		if root == "" {
+			return nil, apperr.New(apperr.NoRepository, "destination folder has no Git repository")
+		}
+		gitRes, err := workspace.ImportGitState(ctx, root, wtDir, pkg.Git, workspace.ImportGitOptions{
 			BranchConflict: pkg.BranchConflict,
 		})
 		if err != nil {
 			return nil, err
 		}
-		dstWorktree = gitRes.WorktreePath
+		workspaceRoot = gitRes.WorktreePath
+		dstWorktree, err = workspace.ProjectDirectory(root, repoDir, workspaceRoot)
+		if err != nil {
+			if gitRes.CreatedWorktree {
+				_ = workspace.RemoveWorktree(ctx, workspaceRoot, true)
+			}
+			return nil, err
+		}
 		createdWT = gitRes.CreatedWorktree
-		res.WorktreePath = gitRes.WorktreePath
+		res.WorktreePath = dstWorktree
 		res.Branch = gitRes.Branch
 		res.IsolatedDueToDirty = gitRes.IsolatedDueToDirty
 		res.DerivedBranch = gitRes.DerivedBranch
@@ -221,7 +232,7 @@ func (m *Manager) ImportThread(ctx context.Context, pkg *ThreadMigrationPackage,
 
 	rollbackGit := func() {
 		if createdWT && dstWorktree != "" {
-			_ = workspace.RemoveWorktree(ctx, dstWorktree, true)
+			_ = workspace.RemoveWorktree(ctx, workspaceRoot, true)
 		}
 	}
 
@@ -263,13 +274,14 @@ func (m *Manager) ImportThread(ctx context.Context, pkg *ThreadMigrationPackage,
 	}
 
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO thread_runtime (thread_id, session_id, worktree_path, base_branch)
-		VALUES (?, ?, ?, ?)
+		INSERT INTO thread_runtime (thread_id, session_id, worktree_path, base_branch, workspace_root)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(thread_id) DO UPDATE SET
 			session_id = excluded.session_id,
 			worktree_path = excluded.worktree_path,
+			workspace_root = excluded.workspace_root,
 			base_branch = excluded.base_branch`,
-		id, newSessionID, dstWorktree, pkg.BaseBranch,
+		id, newSessionID, dstWorktree, pkg.BaseBranch, workspaceRoot,
 	); err != nil {
 		rollbackGit()
 		return nil, err
@@ -332,7 +344,14 @@ func (m *Manager) CleanupMigratedSource(ctx context.Context, id, srcWorktree str
 		_ = tx.Commit()
 	}
 	if removeWorktree && srcWorktree != "" {
-		if err := workspace.RemoveWorktree(ctx, srcWorktree, true); err != nil {
+		root := workspace.RepoRoot(ctx, srcWorktree)
+		if root == "" {
+			return
+		}
+		if use, err := m.WorktreeUse(ctx, root, id); err != nil || use.Threads > 0 {
+			return
+		}
+		if err := workspace.RemoveWorktree(ctx, root, true); err != nil {
 			log.Printf("migrate: cleanup source worktree %s: %v", srcWorktree, err)
 		}
 	}

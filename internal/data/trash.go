@@ -87,12 +87,12 @@ var dependents = map[string][]struct{ entity, query string }{
 		{"plan", `SELECT id FROM plans WHERE task_id = ?1`},
 		{"task_dependency", `SELECT task_id || '/' || depends_on_id FROM task_dependencies WHERE task_id = ?1 OR depends_on_id = ?1`},
 	},
-	"project": {{"repository", `SELECT id FROM repositories WHERE project_id = ?1`}},
+	"project": {{"project_location", `SELECT project_id || '/' || node_id FROM project_locations WHERE project_id = ?1`}, {"repository", `SELECT id FROM repositories WHERE project_id = ?1`}},
 	"repository": {
 		{"repository_location", `SELECT repository_id || '/' || node_id FROM repository_locations WHERE repository_id = ?1`},
 		{"thread_pull", `SELECT thread_id || '/' || repository_id || '/' || number FROM thread_pulls WHERE repository_id = ?1`},
 	},
-	"skill":    {{"skill_state", `SELECT skill_id || '/' || node_id FROM skill_states WHERE skill_id = ?1`}},
+	"skill": {{"skill_state", `SELECT skill_id || '/' || node_id FROM skill_states WHERE skill_id = ?1`}},
 	"artifact": {
 		{"artifact_link", `SELECT artifact_id || '/' || thread_id FROM artifact_links WHERE artifact_id = ?1`},
 		{"artifact_data", `SELECT artifact_id || '/' || key FROM artifact_data WHERE artifact_id = ?1`},

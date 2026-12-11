@@ -161,6 +161,15 @@ var registry = []Entity{
 			{Name: "archived_at", Kind: Time, Nullable: true},
 		},
 	},
+	{Name: "project_location", Table: "project_locations", Key: []string{"project_id", "node_id"},
+		Columns: []Column{
+			{Name: "path", Kind: Text},
+			{Name: "created_at", Kind: Time},
+			{Name: "updated_at", Kind: Time},
+			{Name: "archived_at", Kind: Time, Nullable: true},
+		},
+	},
+
 	{Name: "repository_location", Table: "repository_locations", Key: []string{"repository_id", "node_id"},
 		Columns: []Column{
 			{Name: "path", Kind: Text},

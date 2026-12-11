@@ -34,7 +34,7 @@ import (
 const output = "web/src/api/types.gen.ts"
 
 var roots = []any{
-	data.Project{}, data.Repository{}, data.RepositoryLocation{}, data.Task{}, data.Dependency{},
+	data.Project{}, data.Repository{}, data.RepositoryLocation{}, data.ProjectLocation{}, data.Task{}, data.Dependency{},
 	data.Plan{}, data.Memory{}, data.Skill{}, data.SkillState{}, data.Notice{}, data.Setting{},
 	data.Thread{}, data.Hit{}, data.Artifact{}, data.ArtifactLink{}, app.ArtifactSummary{},
 	app.ArtifactVersionSummary{}, app.ArtifactDiff{},

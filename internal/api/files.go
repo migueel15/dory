@@ -217,6 +217,9 @@ func (s *Server) FilesRoot(ctx context.Context, threadID string) (string, error)
 	}
 	if s.Store != nil {
 		if t, err := s.Store.Threads().Get(ctx, threadID); err == nil && t.ProjectID != nil {
+			if path, err := s.Store.ProjectPath(ctx, *t.ProjectID); err == nil && path != "" {
+				return path, nil
+			}
 			if repo, err := s.Store.ProjectRepository(ctx, *t.ProjectID); err == nil && repo != "" {
 				if path, err := s.Store.RepositoryPath(ctx, repo); err == nil && path != "" {
 					return path, nil

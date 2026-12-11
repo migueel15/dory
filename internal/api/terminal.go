@@ -140,6 +140,9 @@ func (s *Server) TerminalCwd(ctx context.Context, threadID string) string {
 	if err != nil || t.ProjectID == nil {
 		return ""
 	}
+	if path, err := s.Store.ProjectPath(ctx, *t.ProjectID); err == nil && path != "" {
+		return path
+	}
 	repo, err := s.Store.ProjectRepository(ctx, *t.ProjectID)
 	if err != nil || repo == "" {
 		return ""

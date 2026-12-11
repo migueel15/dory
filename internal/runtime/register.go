@@ -8,6 +8,7 @@ import (
 
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/oplog"
+	"github.com/migueel15/dory/internal/workspace"
 )
 
 // Register persists a prepared thread and its local runtime.
@@ -30,9 +31,10 @@ func (m *Manager) Register(ctx context.Context, t data.Thread, dir, baseBranch s
 }
 
 func (m *Manager) register(ctx context.Context, t data.Thread, dir, baseBranch, session string) (data.Thread, error) {
+	root := workspace.RepoRoot(ctx, dir)
 	return m.store.CreateLocalThread(ctx, t, func(tx *oplog.Tx, saved data.Thread) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO thread_runtime(thread_id, worktree_path, base_branch, session_provider, session_id) VALUES (?, ?, ?, ?, ?)`,
-			saved.ID, dir, baseBranch, saved.Provider, session)
+		_, err := tx.ExecContext(ctx, `INSERT INTO thread_runtime(thread_id, worktree_path, base_branch, session_provider, session_id, workspace_root) VALUES (?, ?, ?, ?, ?, ?)`,
+			saved.ID, dir, baseBranch, saved.Provider, session, root)
 		return err
 	})
 }

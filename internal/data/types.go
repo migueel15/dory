@@ -214,6 +214,16 @@ type SkillTargets struct {
 	Harnesses []string `json:"harnesses"`
 }
 
+// ProjectLocation is where one node keeps a project, published by that node.
+type ProjectLocation struct {
+	ProjectID  string  `json:"project_id"`
+	NodeID     string  `json:"node_id"`
+	Path       string  `json:"path"`
+	CreatedAt  string  `json:"created_at"`
+	UpdatedAt  string  `json:"updated_at"`
+	ArchivedAt *string `json:"archived_at"`
+}
+
 // RepositoryLocation is where one node keeps a repository, published by that node.
 type RepositoryLocation struct {
 	RepositoryID string  `json:"repository_id"`

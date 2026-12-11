@@ -24,6 +24,14 @@ func (s *Server) mountRepositoryPaths(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, paths)
 	})
+	mux.HandleFunc("GET /api/project-locations", func(w http.ResponseWriter, r *http.Request) {
+		rows, err := s.Store.ProjectLocations().ListAll(r.Context(), data.Filter{})
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, rows)
+	})
 	// Every environment that keeps each repository, published by each node.
 	mux.HandleFunc("GET /api/repository-locations", func(w http.ResponseWriter, r *http.Request) {
 		locs, err := s.Store.RepositoryLocations().ListAll(r.Context(), data.Filter{})

@@ -18,7 +18,7 @@ func (s *Server) mountBranches(mux *http.ServeMux) {
 			return
 		}
 		out := workspace.Branches{Branches: []string{}}
-		if path != "" {
+		if path != "" && workspace.HasCommit(r.Context(), path) {
 			_ = workspace.FetchOrigin(r.Context(), path)
 			out = workspace.ListBranches(r.Context(), path)
 		}
@@ -57,7 +57,7 @@ func (s *Server) mountWorktrees(mux *http.ServeMux) {
 			return
 		}
 		out := []workspace.Worktree{}
-		if path != "" {
+		if path != "" && workspace.HasCommit(r.Context(), path) {
 			out = workspace.Worktrees(r.Context(), path)
 		}
 		for i := range out {
