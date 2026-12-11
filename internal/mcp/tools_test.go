@@ -27,6 +27,7 @@ import (
 // list changes only together with them.
 func TestToolNames(t *testing.T) {
 	want := strings.Split("add_task_dependency,artifact_create,artifact_diff,artifact_edit,artifact_history,artifact_link,artifact_list,artifact_pdf_goto,artifact_pdf_path,artifact_read,artifact_rename,artifact_unlink,artifact_whiteboard_apply,artifact_whiteboard_image,artifact_whiteboard_view,artifact_write,ask_user,browser_activate,browser_click,browser_close,browser_console,browser_key,browser_navigate,browser_open,browser_read,browser_resize,browser_screenshot,browser_scroll,browser_tabs,browser_type,comment_task,create_issue,create_project,create_pull,delete_skill,ensure_thread_task,generate_image,get_pull,get_skill,get_task,get_thread,html_preview,import_skill,instructions_edit,instructions_read,instructions_write,link_pull,link_thread,list_environments,list_models,list_projects,list_pulls,list_services,list_skills,list_task_threads,list_tasks,list_threads,merge_pull,plan_edit,plan_read,plan_write,recall,remember,remove_task_dependency,render_html,request_secret,review_pull,save_skill,save_task,search,session_start,set_skill_enabled,set_task_project,set_task_state,show_image,skill_delete_file,skill_write_file,start_service,stop_service,subagent_cancel,subagent_spawn,subagent_status,terminal_close,terminal_list,terminal_open,terminal_read,terminal_rename,terminal_run,terminal_write,thread_configure,thread_create,thread_send,thread_stop,unlink_pull,unlink_thread,update_pull", ",")
+	want = append(want, "get_project", "create_empty_project", "update_project", "archive_project", "restore_project", "link_project_repository", "list_project_folders", "get_project_checkout", "list_github_repositories", "set_repository_path")
 	var got []string
 	for name := range toolsOf(t, build(&Deps{}, false, true)) {
 		got = append(got, name)
@@ -97,10 +98,10 @@ func TestCreateProjectTool(t *testing.T) {
 
 	const secret = "test-agent-secret"
 	handler := auth.Middleware(nil, config.Config{}, secret)(Handler(deps))
-	call := func(args map[string]any) (string, bool) {
+	call := func(name string, args map[string]any) (string, bool) {
 		body, _ := json.Marshal(map[string]any{
 			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-			"params": map[string]any{"name": "create_project", "arguments": args},
+			"params": map[string]any{"name": name, "arguments": args},
 		})
 		req := httptest.NewRequestWithContext(ctx, "POST", "/mcp?thread=th-1", strings.NewReader(string(body)))
 		req.Header.Set("Accept", "application/json, text/event-stream")
@@ -120,7 +121,7 @@ func TestCreateProjectTool(t *testing.T) {
 		return reply.Result.Content[0].Text, reply.Result.IsError
 	}
 
-	text, isErr := call(map[string]any{"remote_url": bare})
+	text, isErr := call("create_project", map[string]any{"remote_url": bare})
 	if isErr {
 		t.Fatalf("create_project failed: %s", text)
 	}
@@ -134,8 +135,39 @@ func TestCreateProjectTool(t *testing.T) {
 	}
 
 	// Disconnected environment returns node_offline.
-	errText, isErr := call(map[string]any{"remote_url": bare, "environment": "infra"})
+	errText, isErr := call("create_project", map[string]any{"remote_url": bare, "environment": "infra"})
 	if !isErr || !strings.HasPrefix(errText, "node_offline:") {
 		t.Fatalf("expected node_offline error, got isErr=%v text=%q", isErr, errText)
+	}
+
+	mustCall := func(name string, args map[string]any) string {
+		t.Helper()
+		out, failed := call(name, args)
+		if failed {
+			t.Fatalf("%s: %s", name, out)
+		}
+		return out
+	}
+	ref := map[string]any{"project_id": res.Project.ID}
+	mustCall("update_project", map[string]any{"project_id": res.Project.ID, "name": "Nuevo", "icon": "ph:Rocket", "color": "blue"})
+	if detail := mustCall("get_project", ref); !strings.Contains(detail, wantPath) || !strings.Contains(detail, "ph:Rocket") {
+		t.Fatal(detail)
+	}
+	if _, failed := call("set_repository_path", map[string]any{"repository_id": res.Repository.ID}); !failed {
+		t.Fatal("missing path should fail")
+	}
+	for _, path := range []string{"", wantPath} {
+		mustCall("set_repository_path", map[string]any{"repository_id": res.Repository.ID, "path": path})
+		if detail := mustCall("get_project", ref); strings.Contains(detail, wantPath) != (path != "") {
+			t.Fatal(detail)
+		}
+	}
+	mustCall("archive_project", ref)
+	if _, failed := call("get_project", ref); !failed {
+		t.Fatal("archived project still active")
+	}
+	mustCall("restore_project", ref)
+	if p, err := store.Projects().Get(ctx, res.Project.ID); err != nil || p.Name != "Nuevo" || p.Slug != "demo" || p.Color != "blue" {
+		t.Fatalf("restored project: %+v %v", p, err)
 	}
 }

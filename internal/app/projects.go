@@ -398,3 +398,15 @@ func slugify(s string) string {
 func (a *Projects) Checkout(ctx context.Context, projectID string) (repositoryID, path string, err error) {
 	return RepositoryCheckout(ctx, a.Store, &projectID, "")
 }
+
+// CreateEmpty creates a project before a Git remote is available.
+func (a *Projects) CreateEmpty(ctx context.Context, name, slug, description string) (data.Project, error) {
+	name, slug = strings.TrimSpace(name), strings.TrimSpace(slug)
+	if slug == "" {
+		slug = slugify(name)
+	}
+	if name == "" || slug == "" {
+		return data.Project{}, data.ErrInvalid.Msgf("name and a usable slug are required")
+	}
+	return a.Store.Projects().Create(ctx, data.Project{Name: name, Slug: slug, Description: description})
+}

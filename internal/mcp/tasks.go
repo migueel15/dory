@@ -75,20 +75,14 @@ func addTaskTools(ts *toolset, s *Deps) {
 	add(ts, "session_start", "Index of projects and, if found, the project's repositories, open tasks and memory titles. Only when you lack the project or need its backlog; read details with get_task and recall.", func(ctx context.Context, in sessionInput) (any, error) {
 		return s.Session.Start(ctx, app.FindInput{Project: in.Project, RemoteURL: in.RemoteURL, Path: in.Path})
 	})
-	add(ts, "list_projects", "List projects with id, slug and name.", func(ctx context.Context, _ struct{}) (any, error) {
-		return s.Projects.List(ctx)
-	})
+	addProjectTools(ts, s)
+	add(ts, "list_projects", "List projects with id, slug and name. Include archived projects to find ids for restore_project.", func(ctx context.Context, in struct {
+		IncludeArchived bool `json:"include_archived,omitempty"`
+	}) (any, error) { if in.IncludeArchived {
+		return store.Projects().ListAll(ctx, data.Filter{IncludeArchived: true})
+	}; return s.Projects.List(ctx) })
 	add(ts, "create_project", "Register an existing git checkout or clone a remote repository into a project on this node or another connected node.", func(ctx context.Context, in createProjectInput) (any, error) {
-		var node string
-		if id := caller(ctx); id != "" && s.Store != nil {
-			if th, err := s.Store.Threads().Get(ctx, id); err == nil {
-				node = th.NodeID
-			}
-		}
-		if in.Environment != "" {
-			node = in.Environment
-		}
-		node, err := findEnvironment(ctx, s, node)
+		node, err := projectNode(ctx, s, in.Environment)
 		if err != nil {
 			return nil, err
 		}
