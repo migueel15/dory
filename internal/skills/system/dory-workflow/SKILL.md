@@ -1,7 +1,7 @@
 ---
 name: dory-workflow
 description: "How to work on a task with Dory (MCP server `dory`): register it, plan it, read and save memories, hand it over and close it with few calls. Use for any feature, fix or task in a project that Dory tracks, or to resume one."
-version: 6
+version: 7
 ---
 
 # Dory workflow
@@ -74,4 +74,4 @@ Dory links the pull request by the task branch; set `pr_number` only when the br
 - Charts, diagrams, tables or mockups shown in the chat: check the page with `html_preview`, then show it with `render_html`.
 - Generated or local images shown in the chat: call `show_image(path, title)` instead of linking a `file://` path.
 - Subagents: `subagent_spawn`; do not poll, the child's end wakes you.
-- The shared browser panel: `browser_*`. Android devices: `device_*`.
+- The shared browser: `browser_open` for a URL, `browser_show` to reveal an existing tab. Clients choose the layout unless the user asks for `floating=true` or the side panel (`floating=false`). Android devices: `device_*`.

@@ -89,8 +89,13 @@ export function ThreadView() {
     });
   }, [threadId]);
   useEffect(() => {
-    if (!window.doryDesktop?.browser) return;
-    return events.browserOpened.on((id) => { if (id === threadId) latest.current.show("browser"); });
+    return events.browserOpened.on((event) => {
+      if (event.thread !== threadId) return;
+      const floating = event.floating ?? !window.matchMedia("(min-width: 1024px)").matches;
+      const panel = latest.current;
+      panel.show("browser", { floating });
+      if (floating) panel.setOpen(false);
+    });
   }, [threadId]);
   useEffect(() => {
     return events.artifactOpened.on((d) => {
@@ -137,6 +142,22 @@ export function ThreadView() {
     if (document.querySelector('[role="menu"], dialog[open]') || !window.getSelection()?.isCollapsed) return;
     e.currentTarget.querySelector<HTMLTextAreaElement>('textarea[aria-label="Mensaje"]')?.focus({ preventScroll: true });
   };
+  const floatingBrowser = panel.tabs.includes("browser") && !!panel.meta.browser?.floating;
+  const dockBrowser = () => panel.show("browser", { floating: false });
+  const browserView = (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 justify-end gap-3 px-3 py-1 text-xs">
+        {floatingBrowser ? <>
+          <button type="button" className="py-1" onClick={dockBrowser}>Ampliar</button>
+          <button type="button" className="py-1" onClick={() => panel.setMeta("browser", { floating: false })}>Ocultar</button>
+        </> : <button type="button" className="py-1" onClick={() => {
+          panel.setMeta("browser", { floating: true });
+          panel.setOpen(false);
+        }}>Flotar sobre el chat</button>}
+      </div>
+      <div className="min-h-0 flex-1"><BrowserPanel compact={floatingBrowser} threadId={threadId} remote={local === false} /></div>
+    </div>
+  );
   const deviceView = (k: string, floating = false) => <DevicePanel key={k} node={thread?.node_id ?? "local"} serial={panel.meta[k]?.serial ?? null} floating={floating} onFloat={(v) => panel.setMeta(k, { floating: v })}
     onSerial={(serial, name) => panel.setMeta(k, serial ? { serial, ...(panel.meta[k]?.name ? {} : { name }) } : { serial: undefined })} />;
   return (
@@ -148,10 +169,11 @@ export function ThreadView() {
         {!fullArtifact && <ThreadChat threadId={threadId} />}
       </div>
       {fullArtifact && <Suspense fallback={null}><ArtifactFullscreen key={fullArtifact} threadId={threadId} id={fullArtifact} onExit={() => panel.setMeta("artifacts", { full: false })} /></Suspense>}
-      <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} available={[...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), ...(window.doryDesktop?.browser ? ["browser" as const] : [])]}
-        render={(k) => (k === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.active === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? <BrowserPanel threadId={threadId} remote={local === false} /> : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
+      <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} available={[...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), "browser" as const]}
+        render={(k) => (k === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.active === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
           : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc taskId={taskId} /></Suspense>)} />
+      {floatingBrowser && <FloatingWindow compact key={threadId} id={`${threadId}:browser`}>{browserView}</FloatingWindow>}
       {panel.tabs.filter((k) => kindOf(k) === "device" && panel.meta[k]?.floating).map((k) => <FloatingWindow key={k} id={`${threadId}:${k}`}>{deviceView(k, true)}</FloatingWindow>)}
     </div>
   );

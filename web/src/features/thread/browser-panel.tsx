@@ -93,7 +93,7 @@ function viewBox(el: HTMLElement) {
   return { x, y, width: Math.max(0, right - x), height: Math.max(0, bottom - y) };
 }
 
-export function BrowserPanel({ threadId, remote }: { threadId: string; remote: boolean }) {
+export function BrowserPanel({ threadId, remote, compact = false }: { threadId: string; remote: boolean; compact?: boolean }) {
   const qc = useQueryClient();
   const [state, setState] = useState<BrowserState>({ tabs: [], user_control: false });
   const [preview, setPreview] = useState<{ tab: string; src: string; w: number; h: number } | null>(null);
@@ -325,7 +325,7 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
 
   return (
     <div className="flex h-full min-h-0 flex-col" onKeyDownCapture={onPanelKey}>
-      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-200 px-2 py-1 dark:border-border">
+      {!compact && <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-200 px-2 py-1 dark:border-border">
         {state.tabs.map((t) => (
           <div key={t.id}
             onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
@@ -340,8 +340,8 @@ export function BrowserPanel({ threadId, remote }: { threadId: string; remote: b
         ))}
         <button type="button" onClick={newTab} title="Nueva pestaña" aria-label="Nueva pestaña"
           className="grid size-6 shrink-0 place-items-center text-slate-500 outline-none focus-visible:outline-none hover:text-slate-900 dark:text-muted dark:hover:text-white"><Plus weight="regular" className="size-3.5" /></button>
-      </div>
-      {active && (
+      </div>}
+      {!compact && active && (
         <AddressBar
           tab={active}
           userControl={state.user_control}
