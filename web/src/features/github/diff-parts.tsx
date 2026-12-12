@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Lightning, X, CaretDown, CaretRight, ChatCircle, File as FileIcon, Folder, FolderOpen } from "@phosphor-icons/react";
+import { Quotes, ListPlus, PencilSimple, Robot, ArrowUp, Lightning, X, CaretDown, CaretRight, ChatCircle, File as FileIcon, Folder, FolderOpen } from "@phosphor-icons/react";
 import { useLocalDictation } from "../composer/local-dictation";
 import { autosizeTextarea } from "../composer/composer-styles";
 import { DictationMic, DictationPreview, useEnterFinishesDictation } from "../composer/dictation-ui";
@@ -136,10 +136,10 @@ export const FileHead = memo(function FileHead({ f, folded, hits, gh, reviewed, 
         {hits > 0 && <span className="rounded bg-amber-100 px-1.5 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">{hits} coincidencia{hits === 1 ? "" : "s"}</span>}
         <span className="text-green-700 dark:text-green-400">+{f.added}</span>
         <span className="text-red-700 dark:text-red-400">−{f.removed}</span>
-        {gh && <label className="flex cursor-pointer items-center gap-1 font-sans text-slate-500 dark:text-muted">
+        {gh && <label className="flex cursor-pointer items-center gap-1.5 border-l border-slate-200 pl-3 font-sans text-slate-500 dark:border-border dark:text-muted">
           <input type="checkbox" checked={reviewed} onChange={() => onReview(f.path)} />Revisado
         </label>}
-        {gh && <button type="button" title="Comentar el fichero" aria-label="Comentar el fichero" onClick={() => onComment(f.path)} className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-blue-600 dark:hover:bg-border dark:hover:text-accent-text">
+        {gh && <button type="button" title="Comentar el fichero" aria-label="Comentar el fichero" onClick={() => onComment(f.path)} className="ml-1 rounded border border-slate-200 bg-white p-0.5 text-slate-600 hover:bg-blue-50 hover:text-blue-600 dark:border-border dark:bg-surface dark:text-text-secondary dark:hover:text-accent-text">
           <ChatCircle aria-hidden="true" className="size-4" />
         </button>}
       </span>
@@ -154,9 +154,9 @@ export const formAction = "inline-flex h-8 shrink-0 items-center gap-1.5 rounded
 // CommentForm writes a note on the selected lines. It looks like the reply to
 // a quote in the chat: a card with a borderless box that grows, and the
 // dictation and main action on its right; the rest goes in a quiet row below.
-export function CommentForm({ draft, placeholder, suggest, steerable = true, rangeless, pending, agentPending, agentAvailable, onAsk, onSuggest, onPublish, onCancel }: {
+export function CommentForm({ draft, placeholder, suggest, steerable = true, rangeless, pending, agentPending, agentAvailable, error, onAttach, onAddToReview, onSuggestChange, onAsk, onSuggest, onPublish, onCancel }: {
   draft: { current: string }; placeholder: string; suggest: boolean; steerable?: boolean; rangeless: boolean; pending: boolean; agentPending: boolean; agentAvailable: boolean;
-  onAsk: (body: string) => void; onSuggest: (body: string, steer: boolean) => void; onPublish: (body: string) => void; onCancel: () => void;
+  error?: unknown; onAttach?: (body: string) => void; onAddToReview?: (body: string) => void; onSuggestChange?: (body: string) => void; onAsk: (body: string) => void; onSuggest: (body: string, steer: boolean) => void; onPublish: (body: string) => void; onCancel: () => void;
 }) {
   const [body, setBodyState] = useState(draft.current);
   const setBody = (text: string) => { setBodyState(text); draft.current = text; };
@@ -170,34 +170,54 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
     autosizeTextarea(area);
   }, [body, showingDictation]);
   const empty = !body.trim();
-  // A reference to code can go into the message box without a comment.
-  const mainDisabled = dictation.active || pending || (empty && (!suggest || steerable)) || (suggest ? rangeless : agentPending);
-  const main = () => { if (!mainDisabled) { if (suggest) onSuggest(body, false); else onAsk(body); } };
+  const busy = dictation.active || pending;
+  const canQuote = !!onAttach && !busy && !agentPending;
+  const mainDisabled = busy || (suggest ? rangeless || (empty && steerable) : agentPending || empty);
+  const main = () => {
+    if (empty && canQuote) return onAttach("");
+    if (mainDisabled) return;
+    if (suggest) onSuggest(body, false);
+    else onAsk(body);
+  };
   return (
     <div data-dictation-panel className="whitespace-normal py-2 font-sans">
       <div className="flex items-start gap-2">
         {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className="min-w-0 flex-1 !max-h-[7rem] !px-1 !py-1.5 !text-sm !leading-5" />}
-        <textarea ref={input} autoFocus rows={1} value={dictation.value} readOnly={dictation.active} aria-label="Comentario de revisión" placeholder={placeholder}
+        <textarea ref={input} autoFocus rows={1} value={dictation.value} readOnly={dictation.active || pending} aria-label="Comentario de revisión" placeholder={onAttach && empty ? "Enter para citar o escribe una pregunta…" : placeholder}
           onFocus={(e) => keepAboveKeyboard(e.currentTarget.parentElement!)}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => {
-            // Enter sends to the agent or chat, like the chat box (Shift+Enter adds a line); Escape cancels. GitHub only by its button.
-            if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onCancel(); return; }
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); main(); }
+            // An empty Enter quotes the selection privately. Publishing always requires its own button.
+            if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (!pending) onCancel(); return; }
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) main(); }
           }}
           className={showingDictation ? "sr-only" : "max-h-[7rem] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm leading-5 outline-none! focus-visible:outline-none!"} />
-        <button type="button" onClick={onCancel} aria-label="Cancelar" title="Cancelar (Esc)" className="-mr-1 grid size-8 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"><X weight="regular" className="size-4" /></button>
+        <button type="button" disabled={pending} onClick={onCancel} aria-label="Cancelar" title="Cancelar (Esc)" className="-mr-1 grid size-8 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"><X weight="regular" className="size-4" /></button>
       </div>
-      <div className="mt-1 flex items-center gap-1 border-t border-slate-100 pt-1 dark:border-border">
+      <div className={`mt-1 flex flex-wrap items-center gap-2 ${suggest ? "border-t border-slate-100 pt-2 dark:border-border" : ""}`}>
         {suggest && steerable && <button type="button" disabled={dictation.active || pending || empty || rangeless} onClick={() => onSuggest(body, true)} className={formAction} title="Inyecta el comentario en el turno en curso"><Lightning weight="light" className="size-4" />Steer</button>}
+        {!suggest && <button type="button" disabled={mainDisabled} onClick={main}
+          title={agentAvailable ? "Preguntar al agente en privado (Enter)" : "Crear el hilo de revisión y enviar la pregunta (Enter)"}
+          className={`${formAction} enabled:text-blue-700 dark:enabled:text-accent-text`}>
+          <Robot className="size-4" />Preguntar al agente
+        </button>}
+        {onAddToReview && <button type="button" disabled={busy || empty} onClick={() => onAddToReview(body)} className={formAction} title="Guardar como comentario pendiente de la revisión"><ListPlus className="size-4" />Añadir a revisión</button>}
+        {onSuggestChange && <button type="button" disabled={busy} onClick={() => onSuggestChange(body)} className={formAction} title="Proponer código para estas líneas en la revisión"><PencilSimple className="size-4" />Sugerir cambio</button>}
         {!suggest && <PublishButton disabled={dictation.active || pending || empty} onPublish={() => onPublish(body)} />}
         <span className="flex-1" />
+        {onAttach && <button type="button" disabled={!canQuote}
+          className={`${formAction} ${empty ? "enabled:text-blue-700 dark:enabled:text-accent-text" : ""}`}
+          title={empty ? "Citar en el borrador del agente (Enter)" : "Citar con comentario en el borrador del agente"}
+          onClick={() => onAttach(empty ? "" : body)}>
+          <Quotes className="size-4" />Citar
+        </button>}
         <DictationMic dictation={dictation} />
-        <button type="button" disabled={mainDisabled} onClick={main} aria-label={suggest ? (steerable ? "Enviar" : "Añadir al mensaje") : "Preguntar al agente"} className={`${formAction} w-8 justify-center px-0`}
-          title={suggest ? (steerable ? "Envía el comentario al hilo; si está trabajando, se encola (Enter)" : "Añade la referencia al mensaje del hilo, sin enviarlo (Enter)") : `${agentAvailable ? "Consulta privada al hilo de revisión de la PR" : "La primera pregunta crea el hilo de revisión de la PR"}; no se publica en GitHub (Enter)`}>
+        {suggest && <button type="button" disabled={mainDisabled} onClick={main} aria-label={steerable ? "Enviar" : "Añadir al mensaje"} className={`${formAction} w-8 justify-center px-0`}
+          title={steerable ? "Enviar al hilo (Enter)" : "Añadir al borrador del hilo (Enter)"}>
           <ArrowUp weight="light" className="size-4" />
-        </button>
+        </button>}
       </div>
+      <ErrorText error={error} />
       <ErrorText error={dictation.error} />
     </div>
   );

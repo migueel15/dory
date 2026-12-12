@@ -200,7 +200,7 @@ func (s *Server) mountGitHub(mux *http.ServeMux) {
 			writeErr(w, r, githubFailure(err))
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"diff": diff})
+		writeJSON(w, http.StatusOK, map[string]string{"diff": diff, "version": github.DiffVersion(diff)})
 	})
 	mux.HandleFunc("GET /api/github/repos/{owner}/{repo}/pull-refs", func(w http.ResponseWriter, r *http.Request) {
 		refs, err := gh.PullRefs(r.Context(), repo(r), r.URL.Query().Get("q"))

@@ -1,3 +1,6 @@
+import { codeRefText } from "../chat/code-ref";
+import { useSendMessage } from "../../api/queries/threads";
+import { ReviewContext } from "./review-reference";
 import { ArrowsIn,ArrowsOut,Columns,Rows,TreeView } from "@phosphor-icons/react";
 import { useMutation,useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -14,6 +17,7 @@ import { storage,storageKeys } from "../../lib/storage";
 import { File,Pick,Review,Row,parseDiff,patchHash,splitRows,tree } from "./diff-parse";
 import { Choose,CommentForm,Extend,FileHead,Hl,SplitRow,Suggestion,Tree,UnifiedRow,number,panel,side } from "./diff-parts";
 import { ReviewLaunch } from "./diff-review";
+import { DraftContext, SuggestChange, type Note } from "./review-draft";
 
 type Item =
   | { key: string; kind: "head"; fi: number }
@@ -32,7 +36,7 @@ export const FullscreenHost = createContext<HTMLElement | null>(null);
 // onAsked runs after a question reaches the pull request's review thread.
 // focus opens a file on a line (or range) and scrolls to it, each time its seq changes.
 // Only the rows near the viewport are in the DOM; search and jumps work on the parsed files.
-export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, steerable = true, onAsked, focus, fill = false, toolsHost }: { repo?: string; pr?: number; text?: string; onSuggest?: (s: Suggestion) => Promise<void>; steerable?: boolean; onAsked?: () => void; focus?: FileRef & { seq: number }; fill?: boolean; toolsHost?: HTMLElement | null }) {
+export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, steerable = true, onAsked, focus, fill = false, toolsHost, allowReview = false }: { repo?: string; pr?: number; text?: string; onSuggest?: (s: Suggestion) => Promise<void>; steerable?: boolean; onAsked?: () => void; focus?: FileRef & { seq: number }; fill?: boolean; toolsHost?: HTMLElement | null; allowReview?: boolean }) {
   const qc = useQueryClient();
   const gh = !onSuggest && !!repo && !!pr;
   const diff = useGithubDiff(repo, pr, { enabled: text === undefined });
@@ -137,16 +141,42 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
   // the user picks the machine and model.
   const [launching, setLaunching] = useState<{ f: File; p: Pick; body: string }>();
   const done = () => { setPick(undefined); draft.current = ""; };
-  const ask = useAskPullAgent(repo, pr, ({ f, p, body, launch }: { f: File; p: Pick; body: string; launch?: LaunchChoice }) => {
+  const attach = useContext(ReviewContext);
+  const selection = (f: File, p: Pick) => {
     // A whole-file question goes with lines 0–0 and no snippet.
-    if (p.start < 0) return { path: f.path, start: 0, end: 0, snippet: "", question: body.trim(), launch };
+    if (p.start < 0) return { path: f.path, start: 0, end: 0, snippet: "" };
     const lines = f.lines.slice(p.start, p.end + 1).filter((l) => l.kind !== "hunk");
     const nums = lines.map(number);
-    return { path: f.path, start: Math.min(...nums), end: Math.max(...nums), snippet: lines.map((l) => l.text).join("\n"), question: body.trim(), launch };
-  }, {
-    onSuccess: () => { done(); setLaunching(undefined); qc.invalidateQueries({ queryKey: qk.pullAgent(repo, pr) }); onAsked?.(); },
+    return { path: f.path, start: Math.min(...nums), end: Math.max(...nums), snippet: lines.map((l) => l.text).join("\n") };
+  };
+  const sent = (id: string) => {
+    done();
+    setLaunching(undefined);
+    qc.invalidateQueries({ queryKey: qk.thread(id) });
+    onAsked?.();
+  };
+  const ask = useAskPullAgent(repo, pr, ({ f, p, body, launch }: { f: File; p: Pick; body: string; launch: LaunchChoice }) => ({
+    ...selection(f, p), question: body.trim(), launch,
+  }), {
+    onSuccess: (result) => {
+      qc.setQueryData(qk.pullAgent(repo, pr), result);
+      if (result.thread_id) sent(result.thread_id);
+    },
   });
-  const askOrLaunch = (f: File, p: Pick, body: string) => (agent.data?.available ? ask.mutate({ f, p, body }) : setLaunching({ f, p, body }));
+  const thread = agent.data?.thread_id;
+  const send = useSendMessage(thread ?? "", { onSuccess: () => { if (thread) sent(thread); } });
+  const askOrLaunch = (f: File, p: Pick, body: string) => {
+    if (!thread) {
+      ask.reset();
+      setLaunching({ f, p, body });
+      return;
+    }
+    const { path, start, end, snippet } = selection(f, p);
+    const message = start
+      ? codeRefText({ path, start, end, code: snippet, comment: body.trim() })
+      : `Sobre \`${path}\`\n\n${body.trim()}`;
+    send.mutate({ message });
+  };
   const suggest = useMutation({
     mutationFn: ({ f, p, body, steer }: { f: File; p: Pick; body: string; steer: boolean }) => {
       const lines = f.lines.slice(p.start, p.end + 1).filter((l) => l.kind !== "hunk");
@@ -187,6 +217,19 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
     if (pick?.file === file && pick.start === start && pick.end === end) return;
     setPick({ file, start, end });
   }, []);
+  // Pending review notes stay on this device until the whole review is published.
+  const batch = useContext(DraftContext);
+  const [suggesting, setSuggesting] = useState<{ note: Note; original: string }>();
+  const noteFor = (f: File, p: Pick, body: string): Note => {
+    const first = f.lines[p.start], last = f.lines[p.end];
+    const range = p.start !== p.end && side(first) === side(last);
+    return { id: crypto.randomUUID(), version: diff.data!.version, path: f.path, body: body.trim(), line: number(last), side: side(last),
+      ...(range && number(first) < number(last) ? { start_line: number(first), start_side: side(first) } : {}) };
+  };
+  const reviewable = gh && allowReview && !!batch && !!diff.data?.version;
+  const addToReview = (f: File, p: Pick, body: string) => { if (batch!.update({ notes: [...batch!.notes, noteFor(f, p, body)] })) done(); };
+  // A suggestion replaces the selected lines of the new file, so it needs only right-side lines.
+  const suggestable = (f: File, p: Pick) => p.start >= 0 && f.lines.slice(p.start, p.end + 1).every((l) => l.kind !== "hunk" && l.kind !== "del");
   const publish = (f: File, p: Pick, body: string) => {
     if (p.start < 0) return comment.mutate({ type: "comment_file", body, path: f.path });
     const first = f.lines[p.start], last = f.lines[p.end];
@@ -260,8 +303,15 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
       const p = pick!;
       const label = it.whole ? `Comentario sobre ${f.path}…` : `Comentario en líneas ${number(f.lines[p.start])}–${number(f.lines[p.end])}…`;
       return (
-        <div className={`${box} border-y px-3`}>
-          <CommentForm draft={draft} placeholder={label} suggest={!!onSuggest} steerable={steerable} rangeless={p.start < 0} pending={onSuggest ? suggest.isPending : ask.isPending} agentPending={agent.isPending} agentAvailable={!!agent.data?.available}
+        <div className={gh ? "border border-slate-300 bg-slate-50 px-3 py-1 dark:border-border-strong dark:bg-canvas" : `${box} border-y px-3`}>
+          <CommentForm draft={draft} placeholder={label} suggest={!!onSuggest} steerable={steerable} rangeless={p.start < 0} pending={onSuggest ? suggest.isPending : ask.isPending || send.isPending || comment.isPending} agentPending={agent.isPending} agentAvailable={!!agent.data?.available}
+            error={send.error ?? comment.error}
+            onAttach={gh && attach ? (body) => {
+              const { path, start, end, snippet } = selection(f, p);
+              attach(start ? { code: { path, start, end }, text: snippet, reply: body } : { text: `Archivo: ${path}`, reply: body }, done);
+            } : undefined}
+            onAddToReview={reviewable && p.start >= 0 ? (body) => addToReview(f, p, body) : undefined}
+            onSuggestChange={reviewable && suggestable(f, p) ? (body) => setSuggesting({ note: noteFor(f, p, body), original: f.lines.slice(p.start, p.end + 1).map((l) => l.text.slice(1)).join("\n") }) : undefined}
             onAsk={(body) => askOrLaunch(f, p, body)} onSuggest={(body, steer) => suggest.mutate({ f, p, body, steer })} onPublish={(body) => publish(f, p, body)} onCancel={() => setPick(undefined)} />
         </div>
       );
@@ -297,7 +347,15 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
     </section>
   ));
 
-  const toolBtn = "grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-300 bg-white hover:bg-slate-100 dark:border-border dark:bg-surface dark:hover:bg-raised";
+  const host = useContext(FullscreenHost);
+  // The PR navigation stays above the fullscreen column. Thread toolbars do not.
+  useEffect(() => {
+    if (gh && host && !toolsHost) setFull(false);
+  }, [gh, host, toolsHost]);
+  const toolbar = !full || host ? toolsHost : null;
+  const toolBtn = toolbar && gh
+    ? "grid size-8 shrink-0 place-items-center rounded-md text-slate-600 hover:bg-slate-100 aria-expanded:bg-blue-50 aria-expanded:text-blue-700 dark:text-text-secondary dark:hover:bg-raised dark:aria-expanded:bg-accent-subtle dark:aria-expanded:text-accent-text"
+    : "grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-300 bg-white hover:bg-slate-100 dark:border-border dark:bg-surface dark:hover:bg-raised";
   const tools = (
     <>
       <button type="button" onClick={() => setPanelOpen((v) => !v)} title={panelOpen ? "Ocultar explorador de archivos" : "Mostrar explorador de archivos"} aria-label={panelOpen ? "Ocultar explorador de archivos" : "Mostrar explorador de archivos"} aria-expanded={panelOpen} className={toolBtn}>
@@ -312,29 +370,26 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
     </>
   );
 
-  // Full screen fills the host column when the page provides one (the PR page
-  // with its chat open), else the whole window.
-  const host = useContext(FullscreenHost);
   const view = (
     <div className={full ? `${host ? "absolute" : "fixed h-dvh"} inset-0 z-50 overflow-hidden overscroll-none bg-slate-50 p-3 dark:bg-canvas` : fill ? "h-full min-h-0" : ""}>
-    {/* A host (the thread's changes panel) can take the buttons into its own header. */}
-    {toolsHost && !full && createPortal(tools, toolsHost)}
-    <div className={`grid gap-3 ${panelOpen ? "md:grid-cols-[16rem_1fr]" : toolsHost && !full ? "" : fill && !full ? "md:grid-cols-[3rem_1fr]" : "md:grid-cols-[2.25rem_1fr]"} ${full || fill ? "h-full grid-rows-[auto_minmax(0,1fr)] md:grid-rows-1" : ""}`}>
+    {toolbar && createPortal(tools, toolbar)}
+    <div className={`grid gap-3 ${panelOpen ? "md:grid-cols-[16rem_1fr]" : toolbar ? "grid-cols-1" : fill && !full ? "md:grid-cols-[3rem_1fr]" : "md:grid-cols-[2.25rem_1fr]"} ${full || fill ? (toolbar && !panelOpen ? "h-full grid-rows-1" : "h-full grid-rows-[auto_minmax(0,1fr)] md:grid-rows-1") : ""}`}>
       {panelOpen ? (
       <aside className={`${full || fill ? "h-[30vh] md:h-auto" : "h-[30vh] md:h-[80vh]"} ${panel} flex min-h-0 flex-col overflow-hidden`}>
           <div className="flex shrink-0 gap-1.5 p-2">
             <Input aria-label="Buscar fichero o texto" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.key === "Enter" && shown[0] && jump(shown[0].path)} placeholder="Buscar fichero o texto…" className="min-w-0 flex-1 py-1" />
-            {(!toolsHost || full) && tools}
+            {!toolbar && tools}
           </div>
           {!loading && gh && <div className="shrink-0 px-3 pb-1 text-xs text-slate-500 dark:text-muted">{files.filter((f) => reviewed.has(f.path)).length}/{files.length} revisados</div>}
           <div className="min-h-0 flex-1 overflow-auto overscroll-contain px-2 pb-2">{loading ? treeSkeleton : treeEl}</div>
       </aside>
       ) : (
-      (!toolsHost || full) && <aside className={`flex gap-1.5 md:flex-col ${fill && !full ? "justify-center p-2 md:items-center md:justify-start md:px-0" : ""}`}>{tools}</aside>
+      !toolbar && <aside className={`flex gap-1.5 md:flex-col ${fill && !full ? "justify-center p-2 md:items-center md:justify-start md:px-0" : ""}`}>{tools}</aside>
       )}
       <div className={`flex min-h-0 min-w-0 flex-col gap-3 ${full || fill ? "" : "h-[80vh]"}`}>
-        <ErrorText error={diff.error ?? comment.error ?? ask.error ?? suggest.error ?? mark.error} />
+        <ErrorText error={diff.error ?? suggest.error ?? mark.error} />
         {launching && <ReviewLaunch repo={repo} pr={pr} busy={ask.isPending} error={ask.error} onClose={() => setLaunching(undefined)} onLaunch={(launch) => ask.mutate({ ...launching, launch })} />}
+        {suggesting && <SuggestChange note={suggesting.note} original={suggesting.original} close={() => setSuggesting(undefined)} saved={() => { setSuggesting(undefined); done(); }} />}
         <div ref={scroller} className="min-h-0 flex-1 overflow-auto overscroll-contain">
           {loading ? <div className="space-y-3">{filesSkeleton}</div> : (
             <>

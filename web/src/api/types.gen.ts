@@ -306,6 +306,9 @@ export type GeminiConfig = {
 };
 
 export type GithubAction = {
+  "comments"?: GithubReviewCommentInput[];
+  "diff_version"?: string;
+  "viewer"?: string;
   "type": string;
   "title": string;
   "body": string;
@@ -362,6 +365,8 @@ export type GithubEvent = {
   "body": string;
   "state": string;
   "detail": string;
+  "can_edit"?: boolean;
+  "can_delete"?: boolean;
 };
 
 export type GithubIssue = {
@@ -447,6 +452,15 @@ export type GithubRef = {
   "title": string;
 };
 
+export type GithubReviewCommentInput = {
+  "start_line"?: number;
+  "start_side"?: string;
+  "path": string;
+  "line": number;
+  "side"?: string;
+  "body": string;
+};
+
 export type GithubSubIssue = {
   "repo": string;
   "number": number;
@@ -462,6 +476,8 @@ export type GithubThread = {
   "outdated": boolean;
   "resolved_by": string;
   "comments": GithubThreadComment[];
+  "start_line"?: number;
+  "hunk"?: string;
 };
 
 export type GithubThreadComment = {
@@ -470,6 +486,8 @@ export type GithubThreadComment = {
   "at": string;
   "body": string;
   "url": string;
+  "can_edit"?: boolean;
+  "can_delete"?: boolean;
 };
 
 export type GithubUser = {

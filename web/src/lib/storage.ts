@@ -11,6 +11,7 @@ export const storageKeys = {
   threadsWidth: "dory.threads-width",
   diffView: "dory.diff-view",
   githubTab: "github-tab",
+  reviewDraft: (viewer: string, repo: string, pr: number) => `dory.review:${viewer}:${repo}:${pr}`,
   uiFont: "dory.ui-font",
   terminalFont: "dory.terminal-font",
   uiFontSize: "dory.ui-font-size",

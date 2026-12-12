@@ -10,6 +10,9 @@ import (
 )
 
 // ErrInvalid reports a kind or action that does not exist.
+// ErrStaleReview means the pull request changed after the pending comments were written.
+var ErrStaleReview = apperr.New(apperr.Conflict, "La PR ha cambiado desde que escribiste los comentarios.")
+
 var ErrInvalid = apperr.New(apperr.Invalid, "github: invalid request")
 
 // Event is one entry of the conversation and activity of an issue or pull request.
@@ -22,6 +25,9 @@ type Event struct {
 	Body   string `json:"body"`
 	State  string `json:"state"`
 	Detail string `json:"detail"`
+	// CanEdit and CanDelete are the viewer's permissions on a comment or review.
+	CanEdit   bool `json:"can_edit,omitempty"`
+	CanDelete bool `json:"can_delete,omitempty"`
 }
 
 // Detail is the working view of one issue or pull request.
@@ -112,11 +118,13 @@ type User struct {
 
 // ThreadComment is one message inside a review thread.
 type ThreadComment struct {
-	ID     string `json:"id"`
-	Author string `json:"author"`
-	At     string `json:"at"`
-	Body   string `json:"body"`
-	URL    string `json:"url"`
+	ID        string `json:"id"`
+	Author    string `json:"author"`
+	At        string `json:"at"`
+	Body      string `json:"body"`
+	URL       string `json:"url"`
+	CanEdit   bool   `json:"can_edit,omitempty"`
+	CanDelete bool   `json:"can_delete,omitempty"`
 }
 
 // Thread is a review conversation on a pull request that can be resolved.
@@ -128,16 +136,22 @@ type Thread struct {
 	Outdated   bool            `json:"outdated"`
 	ResolvedBy string          `json:"resolved_by"`
 	Comments   []ThreadComment `json:"comments"`
+	// StartLine is set for a range; Hunk is the diff GitHub shows above the thread, ending at Line.
+	StartLine int    `json:"start_line,omitempty"`
+	Hunk      string `json:"hunk,omitempty"`
 }
 
 // Action is a change requested by the user. Body is the comment or review text
 // and Method the merge method (MERGE, SQUASH or REBASE).
 type Action struct {
-	Type     string `json:"type"`
-	Title    string `json:"title"`
-	Body     string `json:"body"`
-	Method   string `json:"method"`
-	ThreadID string `json:"thread_id"`
+	Comments    []ReviewCommentInput `json:"comments,omitempty"`
+	DiffVersion string               `json:"diff_version,omitempty"`
+	Viewer      string               `json:"viewer,omitempty"`
+	Type        string               `json:"type"`
+	Title       string               `json:"title"`
+	Body        string               `json:"body"`
+	Method      string               `json:"method"`
+	ThreadID    string               `json:"thread_id"`
 	// Path, Line and Side (LEFT or RIGHT) place a comment on the diff;
 	// StartLine and StartSide are set for a range of lines.
 	Path      string `json:"path"`
@@ -156,7 +170,7 @@ type Action struct {
 
 // Issue timelines reject pull request fragments, so only shared events go here.
 const issueTimelineFields = `__typename
-  ... on IssueComment { id commentAuthor: author { login } createdAt body }
+  ... on IssueComment { id commentAuthor: author { login } createdAt body viewerCanUpdate viewerCanDelete }
   ... on ClosedEvent { actor { login } createdAt }
   ... on ReopenedEvent { actor { login } createdAt }
   ... on LabeledEvent { actor { login } createdAt label { name } }
@@ -164,7 +178,7 @@ const issueTimelineFields = `__typename
   ... on CrossReferencedEvent { actor { login } createdAt source { ... on Issue { number title } ... on PullRequest { number title } } }`
 
 const pullTimelineFields = issueTimelineFields + `
-  ... on PullRequestReview { id reviewAuthor: author { login } createdAt body state }
+  ... on PullRequestReview { id reviewAuthor: author { login } createdAt body state viewerCanUpdate }
   ... on PullRequestCommit { commit { committedDate messageHeadline oid author { user { login } name } } }
   ... on MergedEvent { actor { login } createdAt }
   ... on ReadyForReviewEvent { actor { login } createdAt }
@@ -175,8 +189,8 @@ const pullDetailQuery = `query($owner: String!, $name: String!, $number: Int!) {
   assignableUsers(first: 100) { nodes { id login } } ` + linksFields + `
   pullRequest(number: $number) {
   body ` + pullFields + ` assignees(first: 20) { nodes { id login } } timelineItems(last: 100, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW, PULL_REQUEST_COMMIT, CLOSED_EVENT, REOPENED_EVENT, MERGED_EVENT, LABELED_EVENT, ASSIGNED_EVENT, READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, REVIEW_REQUESTED_EVENT, CROSS_REFERENCED_EVENT]) { nodes { ` + pullTimelineFields + ` } }
-  reviewThreads(first: 100) { nodes { id path line originalLine isResolved isOutdated resolvedBy { login }
-    comments(first: 100) { nodes { id author { login } createdAt body url } } } }
+  reviewThreads(first: 100) { nodes { id path line originalLine startLine originalStartLine isResolved isOutdated resolvedBy { login }
+    comments(first: 100) { nodes { id author { login } createdAt body url diffHunk viewerCanUpdate viewerCanDelete } } } }
 } } }`
 
 type wireThread struct {
@@ -184,6 +198,8 @@ type wireThread struct {
 	Path         string `json:"path"`
 	Line         *int   `json:"line"`
 	OriginalLine *int   `json:"originalLine"`
+	StartLine    *int   `json:"startLine"`
+	OrigStart    *int   `json:"originalStartLine"`
 	IsResolved   bool   `json:"isResolved"`
 	IsOutdated   bool   `json:"isOutdated"`
 	ResolvedBy   *login `json:"resolvedBy"`
@@ -194,6 +210,9 @@ type wireThread struct {
 			CreatedAt string `json:"createdAt"`
 			Body      string `json:"body"`
 			URL       string `json:"url"`
+			DiffHunk  string `json:"diffHunk"`
+			CanUpdate bool   `json:"viewerCanUpdate"`
+			CanDelete bool   `json:"viewerCanDelete"`
 		} `json:"nodes"`
 	} `json:"comments"`
 }
@@ -207,11 +226,19 @@ func threads(ws []wireThread) []Thread {
 		} else if w.OriginalLine != nil {
 			t.Line = *w.OriginalLine
 		}
+		if w.StartLine != nil {
+			t.StartLine = *w.StartLine
+		} else if w.OrigStart != nil {
+			t.StartLine = *w.OrigStart
+		}
+		if len(w.Comments.Nodes) > 0 {
+			t.Hunk = w.Comments.Nodes[0].DiffHunk
+		}
 		if w.ResolvedBy != nil {
 			t.ResolvedBy = w.ResolvedBy.Login
 		}
 		for _, c := range w.Comments.Nodes {
-			tc := ThreadComment{ID: c.ID, At: c.CreatedAt, Body: c.Body, URL: c.URL}
+			tc := ThreadComment{ID: c.ID, At: c.CreatedAt, Body: c.Body, URL: c.URL, CanEdit: c.CanUpdate, CanDelete: c.CanDelete}
 			if c.Author != nil {
 				tc.Author = c.Author.Login
 			}
@@ -241,6 +268,8 @@ type wireEvent struct {
 	CreatedAt     string `json:"createdAt"`
 	Body          string `json:"body"`
 	State         string `json:"state"`
+	CanUpdate     bool   `json:"viewerCanUpdate"`
+	CanDelete     bool   `json:"viewerCanDelete"`
 	Label         *struct {
 		Name string `json:"name"`
 	} `json:"label"`
@@ -257,7 +286,7 @@ type wireEvent struct {
 }
 
 func (w wireEvent) event() Event {
-	e := Event{ID: w.ID, Type: w.Type, At: w.CreatedAt, Body: w.Body, State: w.State}
+	e := Event{ID: w.ID, Type: w.Type, At: w.CreatedAt, Body: w.Body, State: w.State, CanEdit: w.CanUpdate, CanDelete: w.CanDelete}
 	switch {
 	case w.CommentAuthor != nil:
 		e.Actor = w.CommentAuthor.Login
@@ -414,6 +443,12 @@ var mutations = map[string]struct {
 	"edit_comment": {"issues pulls", `mutation($input: UpdateIssueCommentInput!) { updateIssueComment(input: $input) { clientMutationId } }`, func(a Action, _ string) map[string]any {
 		return map[string]any{"id": a.CommentID, "body": a.Body}
 	}},
+	"delete_comment": {"issues pulls", `mutation($input: DeleteIssueCommentInput!) { deleteIssueComment(input: $input) { clientMutationId } }`, func(a Action, _ string) map[string]any {
+		return map[string]any{"id": a.CommentID}
+	}},
+	"delete_thread_comment": {"pulls", `mutation($input: DeletePullRequestReviewCommentInput!) { deletePullRequestReviewComment(input: $input) { clientMutationId } }`, func(a Action, _ string) map[string]any {
+		return map[string]any{"id": a.CommentID}
+	}},
 	"edit_review": {"pulls", `mutation($input: UpdatePullRequestReviewInput!) { updatePullRequestReview(input: $input) { clientMutationId } }`, func(a Action, _ string) map[string]any {
 		return map[string]any{"pullRequestReviewId": a.CommentID, "body": a.Body}
 	}},
@@ -465,6 +500,18 @@ func threadInput(a Action, _ string) map[string]any { return map[string]any{"thr
 func issueInput(_ Action, id string) map[string]any { return map[string]any{"issueId": id} }
 
 func validate(kind string, a Action) error {
+	if a.Type == "submit_review" {
+		if kind != "pulls" || len(a.Comments) == 0 || a.DiffVersion == "" || a.Viewer == "" || !slices.Contains([]string{"COMMENT", "APPROVE", "REQUEST_CHANGES"}, a.Method) {
+			return ErrInvalid
+		}
+		for _, note := range a.Comments {
+			if note.Path == "" || strings.TrimSpace(note.Body) == "" || note.Line < 1 || (note.Side != "RIGHT" && note.Side != "LEFT") ||
+				(note.StartLine != 0 && (note.StartLine < 1 || note.StartLine >= note.Line || note.StartSide != note.Side)) {
+				return ErrInvalid
+			}
+		}
+		return nil
+	}
 	m, ok := mutations[a.Type]
 	if !ok || !slices.Contains(strings.Fields(m.kinds), kind) {
 		return ErrInvalid
@@ -481,6 +528,9 @@ func validate(kind string, a Action) error {
 	}
 	if strings.HasPrefix(a.Type, "edit_") && a.Type != "edit_pull" && a.Type != "edit_issue" && (a.CommentID == "" || strings.TrimSpace(a.Body) == "") {
 		return ErrInvalid.Msgf("comment_id and text are required")
+	}
+	if strings.HasPrefix(a.Type, "delete_") && a.CommentID == "" {
+		return ErrInvalid.Msgf("comment_id is required")
 	}
 	if (a.Type == "edit_pull" || a.Type == "edit_issue") && strings.TrimSpace(a.Title) == "" {
 		return ErrInvalid.Msgf("title is required")
@@ -509,6 +559,28 @@ func (c *Client) Act(ctx context.Context, repo, kind string, number int, a Actio
 		return err
 	}
 	owner, short, _ := strings.Cut(repo, "/")
+	if a.Type == "submit_review" {
+		var meta struct {
+			Viewer     struct{ Login string }
+			Repository struct{ PullRequest struct{ HeadRefOID string } }
+		}
+		query := `query($owner:String!, $name:String!, $number:Int!) { viewer { login } repository(owner:$owner, name:$name) { pullRequest(number:$number) { headRefOid } } }`
+		if err := c.graphql(ctx, query, map[string]any{"owner": owner, "name": short, "number": number}, &meta); err != nil {
+			return err
+		}
+		if meta.Repository.PullRequest.HeadRefOID == "" || !strings.EqualFold(meta.Viewer.Login, a.Viewer) {
+			return apperr.New(apperr.Invalid, "La cuenta de GitHub no coincide con la del borrador.")
+		}
+		diff, err := c.Diff(ctx, repo, number)
+		if err != nil {
+			return err
+		}
+		if DiffVersion(diff) != a.DiffVersion {
+			return ErrStaleReview
+		}
+		return c.ReviewPull(ctx, repo, number, PullReviewInput{CommitID: meta.Repository.PullRequest.HeadRefOID, Event: a.Method, Body: a.Body, Comments: a.Comments})
+	}
+
 	field := map[string]string{"pulls": "pullRequest", "issues": "issue"}[kind]
 	var data struct {
 		Repository map[string]json.RawMessage `json:"repository"`
