@@ -409,11 +409,11 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
         }}
         className={`${showDiff ? "ml-auto sm:ml-1" : "ml-auto"} flex h-9 shrink-0 items-center gap-2 rounded-lg border px-2.5 transition-colors disabled:opacity-50 ${showChat ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-accent dark:bg-accent-subtle dark:text-accent-text" : "border-slate-200 hover:bg-slate-100 dark:border-border dark:hover:bg-raised"}`}>
         <span className="relative">
-          <Robot className="size-5" />
+          <Robot weight="regular" className="size-5" />
           {reviewThread && <Check weight="bold" className="absolute -bottom-1 -right-1 size-3 rounded-full bg-emerald-600 p-px text-white" />}
         </span>
         {unavailable || agent.isPending ? <ArrowClockwise className={`size-4 ${agent.isPending ? "animate-spin" : ""}`} /> :
-          reviewThread ? <SidebarSimple className="size-5 -scale-x-100" /> : <Plus className="size-4" />}
+          reviewThread ? <SidebarSimple weight="regular" className="size-5 -scale-x-100" /> : <Plus weight="regular" className="size-4" />}
       </button>
     </nav>
   );
