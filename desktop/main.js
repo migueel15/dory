@@ -392,6 +392,12 @@ function dropView(tab) {
 
 const rect = (b) => ({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(0, Math.round(b.width)), height: Math.max(0, Math.round(b.height)) });
 
+ipcMain.handle("window:capture", async (e) => {
+  if (!fromUI(e) || e.senderFrame !== win.webContents.mainFrame || !win.isVisible() || win.isMinimized()) return "";
+  const image = await win.capturePage();
+  return image.isEmpty() ? "" : image.toPNG().toString("base64");
+});
+
 ipcMain.handle("browser:show", (e, tab, target, bounds) => {
   if (!fromUI(e)) return;
   const v = browserView(tab, target);

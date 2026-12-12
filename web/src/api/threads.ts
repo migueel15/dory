@@ -1,3 +1,4 @@
+import { clientSnapshot } from "./client-capture";
 import { get, post, del, listQuery, upload } from "./http";
 import type { Attachment, CreateThreadResponse, Entry, External, ExternalView, Message, Thread, ThreadService, ThreadView } from "./types.gen";
 
@@ -16,8 +17,8 @@ export const threadsApi = {
   thread: (id: string) => get<ThreadView>(`/threads/${id}`),
   projectWorktrees: (node: string, project: string) => get<{ path: string; branch: string; threads: number; working: number }[]>(`/nodes/${node || "local"}/projects/${project}/worktrees`),
   projectBranches: (node: string, project: string) => get<{ current: string; branches: string[] }>(`/nodes/${node || "local"}/projects/${project}/branches`),
-  createThread: ({ node, ...body }: NewThread) => post<CreateThreadResponse>(`/nodes/${node || "local"}/threads`, body),
-  send: (id: string, text: string, files: string[] = [], steer = false, kind?: Thread["kind"]) => post<void>(`/threads/${id}/messages`, { text, files, steer, ...(kind ? { kind } : {}) }),
+  createThread: ({ node, ...body }: NewThread) => post<CreateThreadResponse>(`/nodes/${node || "local"}/threads`, { ...body, capture_client: clientSnapshot() }),
+  send: (id: string, text: string, files: string[] = [], steer = false, kind?: Thread["kind"]) => post<void>(`/threads/${id}/messages`, { capture_client: clientSnapshot(), text, files, steer, ...(kind ? { kind } : {}) }),
   upload: (id: string, file: File) => {
     const form = new FormData();
     form.append("file", file);

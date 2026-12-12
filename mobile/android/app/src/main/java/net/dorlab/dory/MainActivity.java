@@ -60,6 +60,11 @@ public class MainActivity extends BridgeActivity {
 
     /** What the interface of a paired node may ask of the phone. */
     private class PageBridge {
+        @JavascriptInterface
+        public void capture() {
+            runOnUiThread(() -> captureWindow());
+        }
+
         /**
          * Shows a system notification while the interface is open but without
          * focus. Android's WebView has no Notification API or Web Push.
@@ -125,6 +130,34 @@ public class MainActivity extends BridgeActivity {
         public void showNodes() {
             runOnUiThread(() -> bridge.getWebView().loadUrl(bridge.getLocalUrl()));
         }
+    }
+
+    // PixelCopy reads only this activity, including hardware-rendered content.
+    // Deliver to the top-level paired page, never to a calling iframe.
+    private void captureWindow() {
+        if (!visible || !pairedPage() || Build.VERSION.SDK_INT < 26) return;
+        WebView web = bridge.getWebView();
+        String url = web.getUrl();
+        View view = getWindow().getDecorView();
+        int w = view.getWidth(), h = view.getHeight();
+        if (w <= 0 || h <= 0 || (long) w * h > 16000000) return;
+        android.graphics.Bitmap image = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+        try {
+            android.view.PixelCopy.request(getWindow(), image, result -> {
+                if (result != android.view.PixelCopy.SUCCESS) { image.recycle(); return; }
+                new Thread(() -> {
+                    java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();
+                    image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, data);
+                    image.recycle();
+                    if (data.size() > 12 * 1024 * 1024) return;
+                    String png = android.util.Base64.encodeToString(data.toByteArray(), android.util.Base64.NO_WRAP);
+                    runOnUiThread(() -> {
+                        if (visible && pairedPage() && url.equals(web.getUrl()))
+                            web.evaluateJavascript("window.__doryCapture?.('" + png + "')", null);
+                    });
+                }).start();
+            }, new android.os.Handler(getMainLooper()));
+        } catch (IllegalArgumentException ex) { image.recycle(); }
     }
 
     private boolean pairedPage() {

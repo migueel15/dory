@@ -67,6 +67,10 @@ Dory links the pull request by the task branch; set `pr_number` only when the br
 - If the user asks for an independent check, start one subagent with the `single-test-run` skill.
 - A task with an open or draft pull request becomes done when the pull request is merged; never mark it `done` yourself. A task without a PR: `save_task(id, stage: "done")` once the user confirms.
 
+## Dory diagnostics
+
+Use `dory_diagnostics` for node status and recent failures. Only when the user explicitly requests a screenshot of their own Dory interface, use `dory_screenshot` for the originating window. Its visible contents can be private.
+
 ## Other Dory tools
 
 - Long-running processes (dev servers, watchers): `start_service`, `stop_service`.

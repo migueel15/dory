@@ -1,7 +1,7 @@
 import { X } from "@phosphor-icons/react";
 
 declare global {
-  interface Window { doryDesktop?: { platform: string; setZoom?: (factor: number) => void; hide?: () => void; browser?: DesktopBrowser } }
+  interface Window { doryDesktop?: { platform: string; capture?: () => Promise<string>; setZoom?: (factor: number) => void; hide?: () => void; browser?: DesktopBrowser } }
   // DesktopBrowser is the bridge to the native views of the thread browser
   // (desktop/preload.js); bounds are CSS pixels of the interface.
   type CookieImportSettings = { source: string; auto: boolean };

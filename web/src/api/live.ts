@@ -1,3 +1,4 @@
+import { requestCapture } from "./client-capture";
 import { useEffect, useState } from "react";
 import { useQueryClient,type QueryClient } from "@tanstack/react-query";
 import { noteThreadUpdate } from "./activity";
@@ -104,6 +105,7 @@ export function useLiveUpdates(enabled: boolean) {
     });
     source.addEventListener("change", (e) => {
       const { entity, id, data } = JSON.parse((e as MessageEvent).data) as { entity: string; id: string; data?: unknown };
+      if (entity === "client_capture") void requestCapture(id, data).catch(() => {});
       // An agent opened or closed a device: the thread page reacts.
       if (entity === "device") events.deviceChanged.emit({ thread: id, ...(data as object) } as DeviceEvent);
       if (entity === "terminal" && data) events.terminalChanged.emit({ thread: id, ...(data as object) } as TerminalEvent);

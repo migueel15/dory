@@ -11,6 +11,8 @@ type instructionSection struct {
 }
 
 var instructionSections = []instructionSection{
+	{[]string{"dory_screenshot", "dory_diagnostics"}, `## Dory diagnostics
+- Use dory_diagnostics to investigate Dory itself. Only use dory_screenshot when the user explicitly asks to capture their real Dory window. It can include private material. Never capture other windows or substitute a browser tab for a missing client.`},
 	{[]string{"search", "ensure_thread_task", "save_task", "plan_write"}, `## Tasks and plans
 - Dory is the source of truth for tasks, plans and memories; never keep them in files. Read only what the next step needs.
 - To work on a task, find an existing one with search, then link or create it with ensure_thread_task (pass issue_number/pr_number when already known). To create a new GitHub issue, use create_issue so it links atomically to the thread. Write its plan with plan_write or plan_edit, never as a plan file.

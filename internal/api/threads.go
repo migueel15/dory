@@ -1,8 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image/png"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -45,6 +48,26 @@ type Remote interface {
 }
 
 func (s *Server) mountThreads(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/threads/{id}/captures/{request}", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 12<<20))
+		if err != nil {
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			return
+		}
+		if len(data) > 0 {
+			cfg, err := png.DecodeConfig(bytes.NewReader(data))
+			if err != nil || cfg.Width > 10000 || cfg.Height > 10000 {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+		}
+		if !s.Runtime.DeliverCapture(t.ID, r.PathValue("request"), r.Header.Get("X-Dory-Client"), data) {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
 	mux.HandleFunc("GET /api/threads/{id}/services", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
 		writeJSON(w, http.StatusOK, s.Runtime.ThreadServices(t.ID))
 	}))
@@ -138,6 +161,9 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 				writeErr(w, r, err)
 				return
 			}
+		}
+		if body.SenderThreadID == "" {
+			r = r.WithContext(runtime.WithOrigin(r.Context(), body.CaptureClient))
 		}
 		send := func() error { return s.Runtime.SendFrom(r.Context(), t.ID, body.SenderThreadID, body.Text, files...) }
 		if body.Steer && body.SenderThreadID == "" {
@@ -427,7 +453,7 @@ func (s *Server) postThread(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	t, err := s.Threads.Create(r.Context(), app.CreateThread{Node: r.PathValue("node"), CreateThreadRequest: body})
+	t, err := s.Threads.Create(runtime.WithOrigin(r.Context(), body.CaptureClient), app.CreateThread{Node: r.PathValue("node"), CreateThreadRequest: body})
 	if err != nil {
 		writeErr(w, r, err)
 		return
