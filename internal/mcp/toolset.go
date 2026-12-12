@@ -36,18 +36,19 @@ var coreTools = map[string]bool{
 // groupPurpose is the short description of each tool group in the light index
 // tool_search shows to the model.
 var groupPurpose = map[string]string{
-	"tasks":     "tasks, projects and thread links",
-	"pulls":     "GitHub issues and pull requests",
-	"plans":     "task plans",
-	"artifacts": "artifacts, whiteboards and document viewers",
-	"memory":    "memories and text search",
-	"skills":    "skill catalog and files",
-	"ui":        "questions, secrets, images and HTML previews",
-	"services":  "thread processes and ports",
-	"threads":   "threads, models, subagents and environments",
-	"terminal":  "thread terminals and shells",
-	"browser":   "thread browser tabs and pages",
-	"devices":   "Android devices and emulators",
+	"tasks":       "tasks, projects and thread links",
+	"pulls":       "GitHub issues and pull requests",
+	"plans":       "task plans",
+	"artifacts":   "artifacts, whiteboards and document viewers",
+	"memory":      "memories and text search",
+	"skills":      "skill catalog and files",
+	"ui":          "questions, secrets, images and HTML previews",
+	"services":    "thread processes and ports",
+	"threads":     "threads, models, subagents and environments",
+	"terminal":    "thread terminals and shells",
+	"browser":     "thread browser tabs and pages",
+	"diagnostics": "Dory client screenshot and node diagnostics",
+	"devices":     "Android devices and emulators",
 }
 
 // toolDef is a tool before it is registered on a sdk.Server. register keeps
@@ -135,7 +136,7 @@ func runTool[I any](ctx context.Context, name string, in I, fn func(context.Cont
 
 // toolScope returns the scope a tool needs from its name.
 func toolScope(name string) string {
-	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "terminal_list", "terminal_read", "html_preview", "render_html", "show_image", "generate_image"} {
+	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "dory_diagnostics", "terminal_list", "terminal_read", "html_preview", "render_html", "show_image", "generate_image"} {
 		if strings.HasPrefix(name, prefix) {
 			return "read"
 		}
@@ -164,6 +165,7 @@ func buildCatalog(s *Deps, devices, browser bool) *catalog {
 	addSkillTools(ts, s)
 	addInstructionTools(ts, s)
 	addUITools(ts, s)
+	addDiagnostics(ts, s)
 	addServiceTools(ts, s)
 	addThreadTools(ts, s)
 	addTerminalTools(ts, s)

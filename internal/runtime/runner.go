@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"log"
 	"slices"
 	"sync/atomic"
@@ -33,6 +34,7 @@ type threadRunner struct {
 	state  runnerState
 	cancel context.CancelFunc
 	// runID names the open turn, so a late report of an old one is ignored.
+	origin  *peerapi.ClientSnapshot
 	runID   string
 	session Session
 	queue   []Queued
@@ -75,6 +77,7 @@ func (s runnerState) busy() bool { return s != stateIdle }
 
 // runnerView is what other goroutines may read about a runner.
 type runnerView struct {
+	origin  *peerapi.ClientSnapshot
 	State   runnerState
 	Queue   []Queued
 	Pending *ThreadSettings
@@ -270,7 +273,7 @@ func (m *Manager) do(id string, c *command) result {
 }
 
 func (r *threadRunner) publishView() {
-	v := &runnerView{State: r.state, Queue: slices.Clone(r.queue)}
+	v := &runnerView{origin: r.origin, State: r.state, Queue: slices.Clone(r.queue)}
 	if r.pending != nil {
 		p := *r.pending
 		v.Pending = &p
@@ -497,6 +500,7 @@ func (r *threadRunner) begin(ctx context.Context, q Queued, wait bool) result {
 	if err != nil {
 		return result{err: err}
 	}
+	r.origin = q.origin
 	r.setState(stateStarting)
 	turnCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	r.cancel, r.starter = cancel, nil

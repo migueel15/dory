@@ -1,5 +1,5 @@
 {
   "dory-issue": {"version": 1, "sha256": "31ea62d26bdecf01742220f4a6a7ad2a757cff9f409535b2ade477f3b4fb2680"},
-  "dory-workflow": {"version": 7, "sha256": "1f11488c585a48d82ef3e782093283b97adf541f66d59c950fc945344c3823b1"},
+  "dory-workflow": {"version": 8, "sha256": "0626635b3b9e40e01a01e1ed2c50adf4225ced916899139c1f0089ebe5950cec"},
   "single-test-run": {"version": 1, "sha256": "1b5646372ef1f55b65f25c4876489c3d882990ea5684e2d47943649981aa6f30"}
 }

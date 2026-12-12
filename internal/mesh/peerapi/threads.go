@@ -3,25 +3,39 @@ package peerapi
 
 import "github.com/migueel15/dory/internal/data"
 
+// ClientFailure intentionally excludes message text, URLs and stack traces.
+type ClientFailure struct {
+	At        int64 `json:"at_ms"`
+	Line      int   `json:"line,omitempty"`
+	Column    int   `json:"column,omitempty"`
+	Rejection bool  `json:"unhandled_rejection,omitempty"`
+}
+
+type ClientSnapshot struct {
+	Window   string          `json:"window"`
+	Failures []ClientFailure `json:"failures,omitempty"`
+}
+
 type CreateThreadRequest struct {
-	ProjectID    *string      `json:"project_id"`
-	TaskID       *string      `json:"task_id"`
-	ParentID     *string      `json:"parent_id"`
-	OriginID     *string      `json:"origin_id"`
-	RepositoryID string       `json:"repository_id"`
-	Provider     string       `json:"provider"`
-	Model        string       `json:"model"`
-	Effort       string       `json:"effort"`
-	RuntimeMode  string       `json:"runtime_mode"`
-	Mode         string       `json:"mode,omitempty"`
-	Title        string       `json:"title"`
-	Kind         string       `json:"kind,omitempty"`
-	Text         string       `json:"text"`
-	Worktree     *bool        `json:"worktree,omitempty"`
-	Branch       string       `json:"branch"`
-	BaseBranch   string       `json:"base_branch"`
-	WorktreePath string       `json:"worktree_path"`
-	Inherit      *data.Thread `json:"inherit,omitempty"`
+	CaptureClient *ClientSnapshot `json:"capture_client,omitempty"`
+	ProjectID     *string         `json:"project_id"`
+	TaskID        *string         `json:"task_id"`
+	ParentID      *string         `json:"parent_id"`
+	OriginID      *string         `json:"origin_id"`
+	RepositoryID  string          `json:"repository_id"`
+	Provider      string          `json:"provider"`
+	Model         string          `json:"model"`
+	Effort        string          `json:"effort"`
+	RuntimeMode   string          `json:"runtime_mode"`
+	Mode          string          `json:"mode,omitempty"`
+	Title         string          `json:"title"`
+	Kind          string          `json:"kind,omitempty"`
+	Text          string          `json:"text"`
+	Worktree      *bool           `json:"worktree,omitempty"`
+	Branch        string          `json:"branch"`
+	BaseBranch    string          `json:"base_branch"`
+	WorktreePath  string          `json:"worktree_path"`
+	Inherit       *data.Thread    `json:"inherit,omitempty"`
 }
 
 type CreateThreadResponse struct {
@@ -30,8 +44,9 @@ type CreateThreadResponse struct {
 }
 
 type SendMessageRequest struct {
-	Text  string   `json:"text"`
-	Files []string `json:"files"`
+	CaptureClient *ClientSnapshot `json:"capture_client,omitempty"`
+	Text          string          `json:"text"`
+	Files         []string        `json:"files"`
 	// Kind optionally switches the thread kind (e.g. "plan" from the composer's plan button).
 	Kind string `json:"kind,omitempty"`
 	// SenderThreadID marks a message an agent of that thread wrote.

@@ -1,7 +1,7 @@
 ---
 name: dory-workflow
 description: "How to work on a task with Dory (MCP server `dory`): register it, plan it, read and save memories, hand it over and close it with few calls. Use for any feature, fix or task in a project that Dory tracks, or to resume one."
-version: 7
+version: 8
 ---
 
 # Dory workflow
@@ -66,6 +66,10 @@ Dory links the pull request by the task branch; set `pr_number` only when the br
 - Do **not** set `stage: "validating"` if you stopped mid-way, hit an error, were told to pause, or are waiting on a question: leave the current stage as-is so the user knows it is not finished yet.
 - If the user asks for an independent check, start one subagent with the `single-test-run` skill.
 - A task with an open or draft pull request becomes done when the pull request is merged; never mark it `done` yourself. A task without a PR: `save_task(id, stage: "done")` once the user confirms.
+
+## Dory diagnostics
+
+Use `dory_diagnostics` for node status and recent failures. Only when the user explicitly requests a screenshot of their own Dory interface, use `dory_screenshot` for the originating window. Its visible contents can be private.
 
 ## Other Dory tools
 

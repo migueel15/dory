@@ -39,6 +39,7 @@ El catálogo de Dory se filtra según el modo del hilo ([ADR-055](adr/adr-055-mo
 | `memories` | `remember`, `recall`, `search` | sí | sí |
 | `skills` | Catálogo y edición de skills | sí | sí |
 | `ui` | `ask_user`, `request_secret`, `html_preview`, `render_html`, `show_image`, `generate_image` | sí | sí |
+| `diagnostics` | `dory_diagnostics`, `dory_screenshot` | sí | sí |
 | `services` | `start_service`, `list_services`, `stop_service` | sí | no |
 | `threads` | `list_models`, `list_threads`, `get_thread`, `thread_configure`, `thread_send`, `thread_create`, `list_environments`, `subagent_*`, `thread_stop` | sí | sí |
 | `terminal` | Terminales del hilo | sí | no |
@@ -179,6 +180,12 @@ Con el ajuste **Los agentes pueden usar dispositivos** activado en el nodo ([Dis
 | `device_notifications` | Notificaciones activas con app, título y texto |
 | `device_screen` | Enciende o apaga la pantalla, o pasa un bloqueo sin PIN |
 | `device_setting` | Cambia modo oscuro, tamaño de texto, orientación, Wi-Fi, datos, permisos o ubicación (emulador) y devuelve el valor leído |
+
+## Diagnóstico de Dory
+
+Al pedir un diagnóstico, `dory_diagnostics` devuelve versión y sistema del nodo, hilos activos y sus agentes, modelos, colas, puertos del hilo y los últimos 20 fallos registrados por el nodo. Al enviar el mensaje, la ventana aporta hasta diez errores de JavaScript o promesas rechazadas desde la última carga, con hora y posición del código cuando están disponibles. El informe excluye mensajes, trazas, argumentos de procesos y direcciones web.
+
+Si pides una captura, `dory_screenshot` devuelve al agente un PNG de la ventana real que envió el turno. Puede incluir cualquier información visible. Android 8 o posterior y Dory Desktop usan captura nativa. En la web, elige la misma pestaña cuando el navegador lo pida. Hace falta un contexto seguro y soporte de Capture Handle. La petición caduca en 45 segundos y no pasa a otra ventana al cerrar o recargar la original. La asociación con la ventana solo se conserva en memoria.
 
 ## Navegador del hilo
 

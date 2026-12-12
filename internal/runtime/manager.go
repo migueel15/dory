@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"log"
 	"os"
 	"path/filepath"
@@ -45,9 +46,10 @@ type Update struct {
 
 // Queued is a message waiting for the running turn to end.
 type Queued struct {
-	RunID string       `json:"run_id"`
-	Text  string       `json:"text"`
-	Files []Attachment `json:"files,omitempty"`
+	origin *peerapi.ClientSnapshot
+	RunID  string       `json:"run_id"`
+	Text   string       `json:"text"`
+	Files  []Attachment `json:"files,omitempty"`
 	// Sender is the thread whose agent sent the message; empty for the user.
 	Sender string `json:"sender_thread_id,omitempty"`
 }
@@ -55,6 +57,7 @@ type Queued struct {
 // Manager owns the threads of this node: it starts turns, keeps their
 // messages and tells subscribers what changed.
 type Manager struct {
+	captures sync.Map
 	adoptMu  sync.Mutex
 	db       *sql.DB
 	state    *nodestate.Store
@@ -399,7 +402,8 @@ func (m *Manager) send(ctx context.Context, id, sender, text string, steer bool,
 	if _, err := m.local(ctx, id); err != nil {
 		return err
 	}
-	return m.do(id, &command{kind: cmdSend, ctx: ctx, steer: steer, queued: Queued{RunID: newRunID(), Text: text, Files: files, Sender: sender}}).err
+	origin, _ := ctx.Value(originKey{}).(*peerapi.ClientSnapshot)
+	return m.do(id, &command{kind: cmdSend, ctx: ctx, steer: steer, queued: Queued{origin: origin, RunID: newRunID(), Text: text, Files: files, Sender: sender}}).err
 }
 
 // ClearCommand is Dory's own /clear, the same for every harness.
