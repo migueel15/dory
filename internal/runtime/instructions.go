@@ -51,7 +51,7 @@ var instructionSections = []instructionSection{
 	{[]string{"browser_open", "browser_tabs", "browser_close"}, `## Browser
 - browser_* is the browser in the thread's side panel, shared with the user. Use it instead of other browser tools or scripted browsers when the user asks for browser work, names a page, or wants to see a mockup.
 - For a requested web screenshot, use browser_open with hidden=true and browser_screenshot with show=true to post it in the thread, even without a desktop.
-- To show a mockup, open its URL with browser_open and check the active tab with browser_tabs.
+- When asked to show a page live, use browser_show for an existing tab or browser_open for a new URL. Leave floating unset for automatic layout per client. Set floating=true for picture-in-picture or false for the side panel. Keep the requested tab open and check it with browser_tabs.
 - Do not use it unasked to verify your own edits. Close tabs you opened before you reply, unless the user asked for them.`},
 	{[]string{"device_list", "device_open", "device_screenshot"}, `## Devices
 - To drive an Android emulator or device (launch apps, tap, type, swipe, read the screen, screenshots), use the device_* tools so the user can watch it, never adb input, adb shell or scripts that wrap them.

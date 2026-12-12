@@ -89,8 +89,13 @@ export function ThreadView() {
     });
   }, [threadId]);
   useEffect(() => {
-    if (!window.doryDesktop?.browser) return;
-    return events.browserOpened.on((id) => { if (id === threadId) latest.current.show("browser"); });
+    return events.browserOpened.on((event) => {
+      if (event.thread !== threadId) return;
+      const floating = event.floating ?? !window.matchMedia("(min-width: 1024px)").matches;
+      const panel = latest.current;
+      panel.show("browser", { floating });
+      if (floating) panel.setOpen(false);
+    });
   }, [threadId]);
   useEffect(() => {
     return events.artifactOpened.on((d) => {
