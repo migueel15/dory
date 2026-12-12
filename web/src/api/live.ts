@@ -111,7 +111,7 @@ export function useLiveUpdates(enabled: boolean) {
       if (entity === "terminal" && data) events.terminalChanged.emit({ thread: id, ...(data as object) } as TerminalEvent);
       if (entity === "composer" && data) events.composerInsert.emit({ thread: id, ...(data as object) } as ComposerInsertEvent);
       if (entity === "browser" && (data as { action?: string } | undefined)?.action === "open") {
-        events.browserOpened.emit(id);
+        events.browserOpened.emit({ thread: id, floating: (data as { floating?: boolean | null }).floating });
       }
       if (entity === "artifact_pdf_goto" && data) {
         const d = data as { artifact?: string; page?: number };

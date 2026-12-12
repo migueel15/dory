@@ -69,6 +69,9 @@ type chrome struct {
 
 func startChrome(profile string, onEvent EventFunc) (*chrome, error) {
 	bin, err := findChromium()
+	if err == ErrNoChromium {
+		bin, err = downloadShell(profile)
+	}
 	if err != nil {
 		return nil, err
 	}

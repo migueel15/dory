@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
@@ -28,9 +29,40 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return id, nil
 	}
-	add(ts, "browser_open", "Open a URL in this thread's browser and show it in the side panel, e.g. to show a mockup or test a page.", func(ctx context.Context, in struct {
-		URL    string `json:"url"`
-		NewTab bool   `json:"new_tab,omitempty" jsonschema:"Open in a new tab instead of the active one"`
+	reveal := func(id string, floating *bool) {
+		if s.Notify != nil {
+			s.Notify("browser", id, map[string]any{"action": "open", "floating": floating})
+		}
+	}
+	add(ts, "browser_show", "Show an existing tab live without reloading. Each connected client defaults to floating on small screens and the side panel on wide screens.", func(ctx context.Context, in struct {
+		browserTab
+		Floating *bool `json:"floating,omitempty" jsonschema:"Override automatic layout: true to float over chat, false to dock"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if in.TabID != "" {
+			if err := s.Browser.Activate(ctx, id, in.TabID); err != nil {
+				return nil, err
+			}
+		} else {
+			state, err := s.Browser.State(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			if len(state.Tabs) == 0 {
+				return nil, apperr.New(apperr.Invalid, "no tabs to show, use browser_open first")
+			}
+		}
+		reveal(id, in.Floating)
+		return ok(nil)
+	})
+	add(ts, "browser_open", "Open a URL and show it live, floating on small screens and docked on wide screens unless hidden.", func(ctx context.Context, in struct {
+		URL      string `json:"url"`
+		Floating *bool  `json:"floating,omitempty" jsonschema:"Override automatic layout: true to float over chat, false to dock"`
+		Hidden   bool   `json:"hidden,omitempty" jsonschema:"Do not reveal the side panel"`
+		NewTab   bool   `json:"new_tab,omitempty" jsonschema:"Open in a new tab instead of the active one"`
 	}) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
@@ -40,8 +72,8 @@ func addBrowser(ts *toolset, s *Deps) {
 		if err != nil {
 			return nil, err
 		}
-		if s.Notify != nil {
-			s.Notify("browser", id, map[string]string{"action": "open"})
+		if !in.Hidden {
+			reveal(id, in.Floating)
 		}
 		return tab, nil
 	})
@@ -80,6 +112,7 @@ func addBrowser(ts *toolset, s *Deps) {
 	})
 	add(ts, "browser_screenshot", "Capture a tab as PNG, the viewport or the whole page.", func(ctx context.Context, in struct {
 		browserTab
+		Show     bool `json:"show,omitempty" jsonschema:"Publish the PNG in the thread instead of returning it privately"`
 		FullPage bool `json:"full_page,omitempty"`
 	}) (any, error) {
 		id, err := thread(ctx)
@@ -87,7 +120,14 @@ func addBrowser(ts *toolset, s *Deps) {
 			return nil, err
 		}
 		png, err := s.Browser.Screenshot(ctx, id, in.TabID, in.FullPage)
-		return pngImage(png), err
+		if err != nil || !in.Show {
+			return pngImage(png), err
+		}
+		a, err := s.Runtime.SaveAttachment(id, "captura.png", "image/png", bytes.NewReader(png))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"status": "shown", "image_render": map[string]any{"attachment_id": a.ID, "name": a.Name, "title": "Captura del navegador"}}, nil
 	})
 	add(ts, "browser_read", "Read a tab as text: URL, title, visible text and clickable elements with their x, y. Prefer it to a screenshot.", func(ctx context.Context, in browserTab) (any, error) {
 		id, err := thread(ctx)

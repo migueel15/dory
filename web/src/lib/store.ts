@@ -59,7 +59,7 @@ export const events = {
   /** External tool (e.g. Neovim in the terminal) pushed context into a thread's composer. */
   composerInsert: createEmitter<ComposerInsertEvent>(),
   /** An agent asked the desktop app to open the browser of a thread (thread id). */
-  browserOpened: createEmitter<string>(),
+  browserOpened: createEmitter<{ thread: string; floating?: boolean | null }>(),
   /** Open an artifact in a thread's side panel. */
   artifactOpened: createEmitter<{ thread: string; artifact: string }>(),
   /** Jump the PDF viewer to a 1-based page. */
