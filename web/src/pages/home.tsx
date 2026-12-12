@@ -16,6 +16,7 @@ import { formatChord } from "../features/composer/dictation-shortcut";
 import { DictationMic,DictationPreview } from "../features/composer/dictation-ui";
 import { ProviderIcon,useLaunchForm } from "../features/composer/launch-picker";
 import { useLocalDictation } from "../features/composer/local-dictation";
+import { paintTokens, tokenRanges, type Tokens } from "../features/composer/composer-tokens";
 import { Chip,ModelPicker } from "../features/composer/model-picker";
 import { useSuggest } from "../features/composer/suggest";
 import { planMessage } from "../lib/auto-message";
@@ -229,7 +230,25 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     })),
   );
   const provider = form.value.provider ?? "";
-  const suggest = useSuggest({ key: ["new", form.value.node, provider, project], commands: () => api.nodeCommands(form.value.node, provider, chat ? undefined : project || undefined) }, text, box, setText);
+  const effortsOf = (value: string) => {
+    const option = models.find((m) => m.value === value);
+    const efforts = option?.model.efforts;
+    return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
+  };
+  const [tokens, setTokens] = useState<Tokens>({});
+  const paint = useRef<HTMLDivElement>(null);
+  const ranges = tokenRanges(text, tokens);
+  const areaStyle = mobile ? "!px-1 !py-1.5 !text-base" : chat ? "min-h-9 !px-1.5 !py-1.5" : "min-h-14 !px-2 !py-1.5";
+  const areaClass = showingDictation ? "sr-only" : `${composerArea} ${areaStyle} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`;
+  const layer = !showingDictation && ranges.length > 0 && (
+    <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${areaStyle}`}>
+      {paintTokens(text, tokens, ranges)}{"\u200b"}
+    </div>
+  );
+  const suggest = useSuggest({ models, providers: form.providers, effortsOf, tokens }, { key: ["new", form.value.node, provider, project], commands: () => api.nodeCommands(form.value.node, provider, chat ? undefined : project || undefined) }, text, box, setText, (insert, token) => {
+    if (token.kind === "model") setTokens((prev) => ({ ...prev, [insert]: token }));
+    return insert;
+  });
   // A project registered on a peer may arrive after the dialog closes.
   const pendingProject = createdProject && !projects.data?.some((p) => p.id === createdProject.id) ? createdProject : undefined;
   const projectOptions = [
@@ -254,11 +273,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   );
   const modelPicker = (
     <ModelPicker compact={mobile} iconOnly={chat && !mobile} align={chat ? "right" : "left"} models={models} providers={form.providers} modelId={form.value.model} selected={form.value.provider ? JSON.stringify([form.value.provider, form.value.model]) : ""} effort={form.value.effort}
-      effortsOf={(value) => {
-        const option = models.find((m) => m.value === value);
-        const efforts = option?.model.efforts;
-        return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
-      }}
+      effortsOf={effortsOf}
       onSelectClose={() => box.current?.focus()}
       onChange={(value, effort) => {
         const model = models.find((m) => m.value === value);
@@ -352,9 +367,10 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           top={<>{!dictation.active && suggest.menu}{attach.tray}</>}
           field={<>
             {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} />}
-            <textarea ref={box} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
+            {layer}
+            <textarea ref={box} onClick={suggest.editModel} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
               placeholder={dictation.active ? "" : plan ? "Describe la tarea…" : chat ? "Escribe un mensaje…" : "¿En qué trabajamos?"} onKeyDown={onKeyDown}
-              className={showingDictation ? "sr-only" : `${composerArea} !px-1 !py-1.5 !text-base`} />
+              className={areaClass} />
           </>}
           actions={<>{modelPicker}<DictationMic round dictation={dictation} disabled={start.isPending} />{sendButton}</>} />
         </div>
@@ -399,10 +415,11 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
             className="relative min-w-0 transition-[margin] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
           >
             {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={chat ? "!px-1.5 !py-1.5" : "!px-2 !py-1.5 min-h-14"} />}
-            <textarea ref={box} data-dictation-disabled={start.isPending || undefined} rows={1} autoFocus value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
+            {layer}
+            <textarea ref={box} onClick={suggest.editModel} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} autoFocus value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
               placeholder={dictation.active ? "" : plan ? "Describe la tarea que quieres definir…" : chat ? "Escribe un mensaje…" : "¿En qué trabajamos?"}
               onKeyDown={onKeyDown}
-              className={showingDictation ? "sr-only" : `${composerArea} ${chat ? "min-h-9 !px-1.5 !py-1.5" : "min-h-14 !px-2 !py-1.5"}`} />
+              className={areaClass} />
           </div>
           <div className="pointer-events-none flex h-9 items-center justify-between gap-1">
             <div className="pointer-events-auto flex min-w-0 items-center gap-0.5">

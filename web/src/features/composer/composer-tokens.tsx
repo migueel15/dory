@@ -1,4 +1,4 @@
-import { GitPullRequest, Lightning, LinkSimple, Quotes, Terminal, type Icon } from "@phosphor-icons/react";
+import { Cpu, GitPullRequest, Lightning, LinkSimple, Quotes, Terminal, type Icon } from "@phosphor-icons/react";
 import { formatArtifactQuote } from "../chat/artifact-quote";
 import { codeRefText } from "../chat/code-ref";
 import { formatZoneQuote } from "../chat/zone-quote";
@@ -7,11 +7,12 @@ import type { DraftQuote } from "../chat/quote-selection";
 // Composer tokens: a /command, $skill, @file or #pull request picked from the
 // menu. In the draft they are plain characters (what the harness receives); the UI always
 // shows them as one object, and they delete as a whole.
-export type TokenKind = "command" | "skill" | "path" | "ref" | "quote";
-export type Token = { kind: TokenKind; value: string; title?: string };
+export type TokenKind = "command" | "skill" | "path" | "ref" | "quote" | "model";
+export type Token = { kind: TokenKind; value: string; title?: string; effort?: string };
 export type Tokens = Record<string, Token>; // keyed by the exact text in the composer
 
 const looks: Record<TokenKind, { icon: Icon; color: string }> = {
+  model: { icon: Cpu, color: "rounded bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300" },
   command: { icon: Terminal, color: "text-amber-600 dark:text-amber-400" },
   skill: { icon: Lightning, color: "text-violet-600 dark:text-violet-400" },
   path: { icon: LinkSimple, color: "text-sky-600 dark:text-sky-400" },
@@ -91,7 +92,7 @@ export function paintTokens(text: string, tokens: Tokens, ranges: { start: numbe
     const { icon: Glyph, color } = looks[t.kind];
     out.push(text.slice(last, r.start));
     out.push(
-      <span key={r.start} className={`underline decoration-current/30 underline-offset-2 ${color}`}>
+      <span key={r.start} data-model-start={t.kind === "model" ? r.start : undefined} className={`underline decoration-current/30 underline-offset-2 ${color}`}>
         <span className="relative"><span className="text-transparent">{r.text[0]}</span><Glyph weight="bold" className="absolute right-[0.25em] top-1/2 size-[0.8em] -translate-y-1/2" /></span>{r.text.slice(1)}
       </span>,
     );
