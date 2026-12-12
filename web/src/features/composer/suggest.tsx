@@ -1,5 +1,5 @@
 import { Cpu, File as FileIcon,FilePdf,FileText,Lightning,TerminalWindow } from "@phosphor-icons/react";
-import { useEffect,useState } from "react";
+import { useEffect,useLayoutEffect,useRef,useState } from "react";
 import { api,type ArtifactSummary } from "../../api/client";
 import { useCommandCatalog,useFileSuggestions,type SuggestSource } from "../../api/queries/suggest";
 import { ModelPicker, type ModelOption, type ModelProvider } from "./model-picker";
@@ -17,6 +17,8 @@ export const titles = { "/": "Comandos", $: "Skills", "@": "Referencias" } as co
 export type { CatalogEntry,SuggestSource } from "../../api/queries/suggest";
 export const threadSource = (threadId: string, provider: string): SuggestSource => ({ key: [threadId, provider], commands: () => api.threadCommands(threadId), files: (q) => api.threadFiles(threadId, q) });
 
+type Mention = { start: number; end: number; value: string; effort?: string; insertedText?: string };
+
 type MentionCatalog = {
   models: ModelOption[];
   providers: ModelProvider[];
@@ -27,7 +29,16 @@ type MentionCatalog = {
 export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, text: string, area: React.RefObject<HTMLTextAreaElement | null>, setText: (t: string) => void, onToken: (insert: string, t: Token) => string = (insert) => insert, artifacts?: ArtifactSummary[]) {
   const [word, setWord] = useState<{ start: number; sigil: "/" | "$" | "@"; q: string } | null>(null);
   const mobile = useMobile();
-  const [mention, setMention] = useState<{ start: number; end: number; value: string; effort?: string }>();
+  const [mention, setMention] = useState<Mention>();
+  const pendingCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const at = pendingCaret.current;
+    if (at === null) return;
+    pendingCaret.current = null;
+    area.current?.focus();
+    area.current?.setSelectionRange(at, at);
+  });
+  const quickPick = mention?.insertedText !== undefined;
   const [index, setIndex] = useState(0);
   const catalog = useCommandCatalog(source, { enabled: word?.sigil === "/" || word?.sigil === "$", staleTime: 60_000 });
   // Typing filters files on the server: wait for a pause so the query is not
@@ -93,7 +104,13 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     const end = word.start + 1 + word.q.length;
     if (s.token.kind === "model") {
       setWord(null);
-      setMention({ start: word.start, end, value: s.token.value });
+      const target = { start: word.start, end, value: s.token.value };
+      if (!target.value) setMention(target);
+      else {
+        const efforts = catalogue.effortsOf(target.value);
+        const inserted = insertModel(target, target.value, efforts?.initial ?? "");
+        if (efforts) setMention(inserted);
+      }
       return;
     }
     const written = onToken(s.insert, s.token);
@@ -103,6 +120,11 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     requestAnimationFrame(() => { const el = area.current; if (el) { const at = word.start + written.length + 1; el.focus(); el.setSelectionRange(at, at); } });
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (quickPick && e.key === "Escape") {
+      e.preventDefault();
+      setMention(undefined);
+      return true;
+    }
     if (mention || !shown.length) return false;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setIndex((i) => (i + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length); return true; }
     if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(shown[index] ?? shown[0]); return true; }
@@ -126,27 +148,29 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
       return true;
     }
   };
-  const insertModel = (value: string, effort: string) => {
+  const insertModel = (target: Mention, value: string, effort: string) => {
     const model = catalogue.models.find((m) => m.value === value);
-    if (!mention || !model) return;
+    if (!model) return;
     setWord(null);
-    const { start, end } = mention;
+    const { start, end } = target;
     const label = `@${model.provider}/${model.modelId}${effort ? " (" + effort + ")" : ""}`;
     const written = onToken(label, { kind: "model", value, effort });
     const suffix = text.slice(end);
-    const space = mention.effort === undefined && !suffix.startsWith(" ") ? " " : "";
-    setText(text.slice(0, start) + written + space + suffix);
-    requestAnimationFrame(() => {
-      const pos = start + written.length + (mention.effort === undefined ? 1 : 0);
-      area.current?.focus();
-      area.current?.setSelectionRange(pos, pos);
-    });
+    const inserting = target.effort === undefined || target.insertedText !== undefined;
+    const space = inserting && !suffix.startsWith(" ") ? " " : "";
+    const insertedText = text.slice(0, start) + written + space + suffix;
+    const nextEnd = start + written.length;
+    pendingCaret.current = nextEnd + (inserting ? 1 : 0);
+    setText(insertedText);
+    return { start, end: nextEnd, value, effort, insertedText };
   };
+  // Typing, paste and dictation all commit the default and dismiss the picker.
+  if (quickPick && mention.insertedText !== text) setMention(undefined);
   const menu = mention ? (
     <div className="absolute bottom-full left-3 z-30">
-      <ModelPicker compact={mobile} models={catalogue.models} providers={catalogue.providers}
+      <ModelPicker compact={mobile && !quickPick} keepComposerFocus={quickPick} models={catalogue.models} providers={catalogue.providers}
         selected={mention.value} effort={mention.effort ?? catalogue.effortsOf(mention.value)?.initial ?? ""}
-        effortsOf={catalogue.effortsOf} onChange={insertModel} onDismissMention={() => setMention(undefined)} />
+        effortsOf={catalogue.effortsOf} onChange={(value, effort) => insertModel(mention, value, effort)} onDismissMention={() => setMention(undefined)} />
     </div>
   ) : word && (
     <div className="absolute bottom-full left-3 z-30 mb-2 w-[min(32rem,calc(100%-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface">
