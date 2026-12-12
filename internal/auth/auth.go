@@ -234,6 +234,9 @@ func Middleware(svc Store, cfg config.Config, agentToken string) func(http.Handl
 					v.user, err = svc.GetUser(r.Context(), t.UserID)
 					v.scopes = t.Permissions
 				}
+			} else if !mcp && localDevelopment(r, cfg) {
+				v.user = User{ID: "local-dev", Username: "Desarrollo local"}
+				v.scopes = []string{"admin"}
 			} else if !mcp {
 				var c *http.Cookie
 				c, err = r.Cookie("dory_session")

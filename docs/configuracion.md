@@ -103,6 +103,10 @@ La página muestra el estado de cada archivo. Si encuentra un enlace ajeno, un a
 
 El entorno de desarrollo iniciado con `scripts/dev.sh` (web) `scripts/dev-desktop.sh` (escritorio, abre Electron con `DORY_DESKTOP_URL` apuntando a Vite) o `scripts/dev-mobile.sh` (nodo para la app de Android) usa `~/.dory/dev`. Con `DORY_WEB_DIR`, el nodo sirve la web desde esa carpeta en lugar de la embebida y recoge cada compilación nueva sin reiniciarse; las páginas abiertas se recargan solas. Electron guarda su perfil en `~/.dory/desktop` (y `~/.dory/desktop-dev` en modo desarrollo). Las instalaciones con una base de datos o un perfil anterior siguen usando esas rutas hasta que su copia esté disponible en la nueva ubicación. Una ruta explícita de datos tiene prioridad.
 
+Con `scripts/dev.sh` y `scripts/dev-desktop.sh`, abre `http://localhost:5173` o usa la ventana de Electron. Con los valores predeterminados entrarás directamente como **Desarrollo local**, incluso si ya hay cuentas. Esta identidad no crea una sesión y carece de botón de cierre. Para terminar el acceso, detén el servidor de desarrollo.
+
+Cualquier proceso local puede administrar ese nodo. Mantén `DORY_DATA_DIR` separado de los datos reales y evita publicar los puertos. Si el nodo escucha fuera de loopback, tiene la malla activa o tiene un origen público configurado, se exige la autenticación habitual. El desarrollo móvil conserva el emparejamiento.
+
 En `data_dir`:
 - `dory.db`: datos. La tabla local `node_kv` contiene, entre otros, los ajustes, las cuentas de los proveedores y los manifiestos de las skills y de las instrucciones. Las tablas replicadas solo cambian por el registro de operaciones.
 - `instruction-backups/<fecha>/<arnés>`: copia del archivo o enlace que se apartó al resolver un conflicto de instrucciones.

@@ -22,7 +22,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-go run ./cmd/dory serve &
+go run -tags dorydev ./cmd/dory serve &
 PIDS+=($!)
 
 (cd web && DORY_DEV_API="http://$DORY_LISTEN" npx vite --port "$WEB_PORT") &

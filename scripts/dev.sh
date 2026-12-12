@@ -11,6 +11,6 @@ WEB_PORT="${DORY_DEV_WEB_PORT:-5173}"
 
 [ -d web/node_modules ] || (cd web && npm ci --include=dev)
 [ -f web/dist/index.html ] || (cd web && npm run build)
-go run ./cmd/dory serve &
+go run -tags dorydev ./cmd/dory serve &
 trap 'kill %1 2>/dev/null' EXIT
 cd web && DORY_DEV_API="http://$DORY_LISTEN" npx vite --port "$WEB_PORT"

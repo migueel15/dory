@@ -294,7 +294,7 @@ function Layout() {
         </div>
         <nav aria-label="Navegación principal" className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden pt-2 pb-4">{railLinks}</nav>
         <div className="shrink-0 pb-2"><ProjectSwitcher folded /></div>
-        <SidebarFooter username={me.data.username} onLogout={() => logout.mutate()} update={<MeshUpdateButton />}
+        <SidebarFooter username={me.data.username} onLogout={me.data.id === "local-dev" ? undefined : () => logout.mutate()} update={<MeshUpdateButton />}
           controls={[<NoticeInbox key="i" />, <SettingsLink key="settings" onOpen={() => setSettingsOpen(true)} />, <UsageQuick key="u" />]} />
       </aside>
       )}
@@ -346,7 +346,7 @@ function Layout() {
               </div>
               <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 py-1 pl-3 pr-1 dark:border-border">
                 <span className="truncate text-sm text-slate-500 dark:text-muted">{me.data.username}</span>
-                <Button variant="bare" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => logout.mutate()}><SignOut weight="regular" className="size-5" aria-hidden="true" /></Button>
+                {me.data.id !== "local-dev" && <Button variant="bare" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => logout.mutate()}><SignOut weight="regular" className="size-5" aria-hidden="true" /></Button>}
               </div>
               {/* Inside the Android app, go back to the list of paired nodes. */}
               {typeof window.DoryAndroid?.showNodes === "function" && (
@@ -478,7 +478,7 @@ function DevBadge() {
   return <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">dev</span>;
 }
 
-function SidebarFooter({ username, onLogout, controls, update }: { username: string; onLogout: () => void; controls: React.ReactElement[]; update: React.ReactElement | null }) {
+function SidebarFooter({ username, onLogout, controls, update }: { username: string; onLogout?: () => void; controls: React.ReactElement[]; update: React.ReactElement | null }) {
   return (
     <div className="flex w-full shrink-0 flex-col items-center gap-1 border-t border-slate-200 py-3 dark:border-border [&_svg]:size-6">
       {controls.map((c) => (
@@ -487,9 +487,9 @@ function SidebarFooter({ username, onLogout, controls, update }: { username: str
         </div>
       ))}
       {update}
-      <Button variant="bare" aria-label="Cerrar sesión" title={`Cerrar sesión (${username})`} onClick={onLogout} className="grid size-10 shrink-0 place-items-center !rounded-lg !p-0 text-slate-500 hover:text-slate-900 dark:text-zinc-500 dark:hover:text-text">
+      {onLogout && <Button variant="bare" aria-label="Cerrar sesión" title={`Cerrar sesión (${username})`} onClick={onLogout} className="grid size-10 shrink-0 place-items-center !rounded-lg !p-0 text-slate-500 hover:text-slate-900 dark:text-zinc-500 dark:hover:text-text">
         <SignOut weight="regular" className="size-6" aria-hidden="true" />
-      </Button>
+      </Button>}
     </div>
   );
 }
