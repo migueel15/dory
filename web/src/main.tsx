@@ -264,6 +264,7 @@ function Layout() {
     <>
       <Link to="/threads" className={railLink} aria-label="Inicio" title="Inicio"><House weight="duotone" className={railIco} aria-hidden="true" />{attention > 0 && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-orange-500" />}</Link>
       <Link to="/tasks" className={railLink} aria-label="Tareas" title="Tareas"><Kanban weight="duotone" className={railIco} aria-hidden="true" /></Link>
+      <Link to="/github" className={railLink} aria-label="GitHub" title="GitHub"><GitPullRequest weight="duotone" className={railIco} aria-hidden="true" /></Link>
 
       <Link to="/artifacts" className={railLink} aria-label="Artefactos" title="Artefactos"><Files weight="duotone" className={railIco} aria-hidden="true" /></Link>
       <Link to="/connectors" className={railLink} aria-label="Conectores" title="Conectores"><Plugs weight="duotone" className={railIco} aria-hidden="true" /></Link>
