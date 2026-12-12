@@ -1,11 +1,13 @@
-import { File as FileIcon,FilePdf,FileText,Lightning,TerminalWindow } from "@phosphor-icons/react";
-import { useEffect,useState } from "react";
+import { Cpu, File as FileIcon,FilePdf,FileText,Lightning,TerminalWindow } from "@phosphor-icons/react";
+import { useEffect,useLayoutEffect,useRef,useState } from "react";
 import { api,type ArtifactSummary } from "../../api/client";
 import { useCommandCatalog,useFileSuggestions,type SuggestSource } from "../../api/queries/suggest";
-import { type Token } from "./composer-tokens";
+import { ModelPicker, type ModelOption, type ModelProvider } from "./model-picker";
+import { useMobile } from "../../lib/use-mobile";
+import { type Tokens, type Token } from "./composer-tokens";
 
 export type Suggestion = { key: string; label: string; hint?: string; insert: string; icon: React.ReactNode; token: Token };
-export const titles = { "/": "Comandos", $: "Skills", "@": "Ficheros" } as const;
+export const titles = { "/": "Comandos", $: "Skills", "@": "Referencias" } as const;
 
 // useSuggest autocompletes the composer as in v1: /command (only at the
 // start), $skill and @file of the thread's folder. A pick replaces the typed
@@ -15,8 +17,28 @@ export const titles = { "/": "Comandos", $: "Skills", "@": "Ficheros" } as const
 export type { CatalogEntry,SuggestSource } from "../../api/queries/suggest";
 export const threadSource = (threadId: string, provider: string): SuggestSource => ({ key: [threadId, provider], commands: () => api.threadCommands(threadId), files: (q) => api.threadFiles(threadId, q) });
 
-export function useSuggest(source: SuggestSource, text: string, area: React.RefObject<HTMLTextAreaElement | null>, setText: (t: string) => void, onToken: (insert: string, t: Token) => string = (insert) => insert, artifacts?: ArtifactSummary[]) {
+type Mention = { start: number; end: number; value: string; effort?: string; insertedText?: string };
+
+type MentionCatalog = {
+  models: ModelOption[];
+  providers: ModelProvider[];
+  effortsOf: (value: string) => { values: string[]; initial: string } | undefined;
+  tokens: Tokens;
+};
+
+export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, text: string, area: React.RefObject<HTMLTextAreaElement | null>, setText: (t: string) => void, onToken: (insert: string, t: Token) => string = (insert) => insert, artifacts?: ArtifactSummary[]) {
   const [word, setWord] = useState<{ start: number; sigil: "/" | "$" | "@"; q: string } | null>(null);
+  const mobile = useMobile();
+  const [mention, setMention] = useState<Mention>();
+  const pendingCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const at = pendingCaret.current;
+    if (at === null) return;
+    pendingCaret.current = null;
+    area.current?.focus();
+    area.current?.setSelectionRange(at, at);
+  });
+  const quickPick = mention?.insertedText !== undefined;
   const [index, setIndex] = useState(0);
   const catalog = useCommandCatalog(source, { enabled: word?.sigil === "/" || word?.sigil === "$", staleTime: 60_000 });
   // Typing filters files on the server: wait for a pause so the query is not
@@ -42,8 +64,19 @@ export function useSuggest(source: SuggestSource, text: string, area: React.RefO
       icon: a.kind === "pdf" ? <FilePdf className="size-4 shrink-0 text-red-500" /> : <FileText className="size-4 shrink-0 text-slate-400" />,
       token: { kind: "path", value: `artefacto «${a.title}» (id: ${a.id}${a.kind === "pdf" ? ", pdf" : ""})` },
     }));
+  const modelItems: Suggestion[] = word?.sigil !== "@" ? [] : !q ? [{
+    key: "models", label: "Modelos", hint: "Modelo y razonamiento", icon: <Cpu className="size-4" />,
+    insert: "", token: { kind: "model", value: "" },
+  }] : catalogue.models.filter((model) =>
+    [model.label, model.modelId].some((name) => name?.toLowerCase().includes(q)) &&
+    catalogue.providers.some((p) => p.id === model.provider && !p.disabled)
+  ).slice(0, 10).map((model) => ({
+    key: model.value, label: model.label, hint: model.provider, icon: model.icon,
+    insert: "", token: { kind: "model", value: model.value },
+  }));
   const list: Suggestion[] = !word ? []
     : word.sigil === "@" ? [
+        ...modelItems,
         ...artifactItems,
         ...(files.data ?? []).map((f) => ({ key: f, label: f.split("/").pop()!, hint: f, insert: `@${f.split("/").pop()}`, icon: <FileIcon className="size-4 shrink-0 text-slate-400" />, token: { kind: "path" as const, value: f } })),
       ]
@@ -60,7 +93,7 @@ export function useSuggest(source: SuggestSource, text: string, area: React.RefO
     // A command only makes sense at the start of the message.
     // Only touch state when the word changes: a no-op setState still re-runs
     // the whole composer, and this runs on every keystroke (effect and select).
-    if (!m || (m[2] === "/" && start !== 0) || (m[2] === "@" && !source.files)) { if (word) setWord(null); return; }
+    if (!m || (m[2] === "/" && start !== 0)) { if (word) setWord(null); return; }
     if (word && word.start === start && word.q === m[3]) return;
     setWord({ start, sigil: m[2] as "/" | "$" | "@", q: m[3] });
     setIndex(0);
@@ -69,6 +102,17 @@ export function useSuggest(source: SuggestSource, text: string, area: React.RefO
   const pick = (s: Suggestion) => {
     if (!word) return;
     const end = word.start + 1 + word.q.length;
+    if (s.token.kind === "model") {
+      setWord(null);
+      const target = { start: word.start, end, value: s.token.value };
+      if (!target.value) setMention(target);
+      else {
+        const efforts = catalogue.effortsOf(target.value);
+        const inserted = insertModel(target, target.value, efforts?.initial ?? "");
+        if (efforts) setMention(inserted);
+      }
+      return;
+    }
     const written = onToken(s.insert, s.token);
     const next = `${text.slice(0, word.start)}${written} ${text.slice(end).replace(/^ /, "")}`;
     setText(next);
@@ -76,14 +120,59 @@ export function useSuggest(source: SuggestSource, text: string, area: React.RefO
     requestAnimationFrame(() => { const el = area.current; if (el) { const at = word.start + written.length + 1; el.focus(); el.setSelectionRange(at, at); } });
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (!shown.length) return false;
+    if (quickPick && e.key === "Escape") {
+      e.preventDefault();
+      setMention(undefined);
+      return true;
+    }
+    if (mention || !shown.length) return false;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setIndex((i) => (i + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length); return true; }
-    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(shown[index]); return true; }
+    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(shown[index] ?? shown[0]); return true; }
     if (e.key === "Escape") { e.preventDefault(); setWord(null); return true; }
     return false;
   };
-  const loading = word && (word.sigil === "@" ? files.isPending : catalog.isPending);
-  const menu = word && (
+  const loading = word && (word.sigil === "@" ? !!source.files && files.isPending : catalog.isPending);
+  const editModel = (event: React.MouseEvent<HTMLTextAreaElement>) => {
+    const layer = event.currentTarget.previousElementSibling;
+    if (!layer || event.currentTarget.readOnly || event.currentTarget.selectionStart !== event.currentTarget.selectionEnd) return;
+    for (const chip of layer.querySelectorAll<HTMLElement>("[data-model-start]")) {
+      if (!Array.from(chip.getClientRects()).some((r) =>
+        event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom
+      )) continue;
+      const start = Number(chip.dataset.modelStart);
+      const key = chip.textContent ?? "";
+      const token = catalogue.tokens[key];
+      if (token?.kind !== "model") continue;
+      setWord(null);
+      setMention({ start, end: start + key.length, value: token.value, effort: token.effort });
+      return true;
+    }
+  };
+  const insertModel = (target: Mention, value: string, effort: string) => {
+    const model = catalogue.models.find((m) => m.value === value);
+    if (!model) return;
+    setWord(null);
+    const { start, end } = target;
+    const label = `@${model.provider}/${model.modelId}${effort ? " (" + effort + ")" : ""}`;
+    const written = onToken(label, { kind: "model", value, effort });
+    const suffix = text.slice(end);
+    const inserting = target.effort === undefined || target.insertedText !== undefined;
+    const space = inserting && !suffix.startsWith(" ") ? " " : "";
+    const insertedText = text.slice(0, start) + written + space + suffix;
+    const nextEnd = start + written.length;
+    pendingCaret.current = nextEnd + (inserting ? 1 : 0);
+    setText(insertedText);
+    return { start, end: nextEnd, value, effort, insertedText };
+  };
+  // Typing, paste and dictation all commit the default and dismiss the picker.
+  if (quickPick && mention.insertedText !== text) setMention(undefined);
+  const menu = mention ? (
+    <div className="absolute bottom-full left-3 z-30">
+      <ModelPicker compact={mobile && !quickPick} keepComposerFocus={quickPick} models={catalogue.models} providers={catalogue.providers}
+        selected={mention.value} effort={mention.effort ?? catalogue.effortsOf(mention.value)?.initial ?? ""}
+        effortsOf={catalogue.effortsOf} onChange={(value, effort) => insertModel(mention, value, effort)} onDismissMention={() => setMention(undefined)} />
+    </div>
+  ) : word && (
     <div className="absolute bottom-full left-3 z-30 mb-2 w-[min(32rem,calc(100%-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface">
       <p className="px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400">{titles[word.sigil]}</p>
       <ul role="listbox" aria-label={titles[word.sigil]} className="max-h-64 overflow-y-auto p-1">
@@ -97,10 +186,10 @@ export function useSuggest(source: SuggestSource, text: string, area: React.RefO
             </button>
           </li>
         ))}
-        {!shown.length && <li className="px-2 py-1.5 text-xs text-slate-400">{loading ? "Cargando…" : word.sigil === "/" ? "Este harness no tiene comandos." : word.sigil === "@" ? "No hay ficheros." : "No hay skills que coincidan."}</li>}
+        {!shown.length && <li className="px-2 py-1.5 text-xs text-slate-400">{loading ? "Cargando…" : word.sigil === "/" ? "Este harness no tiene comandos." : word.sigil === "@" ? "Sin coincidencias." : "No hay skills que coincidan."}</li>}
       </ul>
     </div>
   );
-  return { menu, track, onKeyDown };
+  return { menu, track, onKeyDown, editModel };
 }
 

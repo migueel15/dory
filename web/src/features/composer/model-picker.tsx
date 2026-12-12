@@ -122,11 +122,12 @@ export type ModelOption = MenuOption & { provider: string };
 export type ModelProvider = { id: string; name: string; disabled?: boolean };
 
 // ModelPicker filters the active provider's catalog and shows the selected model's reasoning levels.
-export const ModelPicker = memo(function ModelPicker({ models, providers, selected, effort, effortsOf, onChange, modelId = selected, reportedEffort, onSelectClose, compact = false, iconOnly = false, align = "left" }: { models: ModelOption[]; providers: ModelProvider[]; selected: string; effort: string; effortsOf: (value: string) => { values: string[]; initial: string } | undefined; onChange: (value: string, effort: string) => void; modelId?: string; reportedEffort?: string; onSelectClose?: () => void; compact?: boolean; iconOnly?: boolean; align?: "left" | "right" }) {
-  const [open, setOpen] = useState(false);
+export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false, onDismissMention, models, providers, selected, effort, effortsOf, onChange, modelId = selected, reportedEffort, onSelectClose, compact = false, iconOnly = false, align = "left" }: { keepComposerFocus?: boolean; onDismissMention?: () => void; models: ModelOption[]; providers: ModelProvider[]; selected: string; effort: string; effortsOf: (value: string) => { values: string[]; initial: string } | undefined; onChange: (value: string, effort: string) => void; modelId?: string; reportedEffort?: string; onSelectClose?: () => void; compact?: boolean; iconOnly?: boolean; align?: "left" | "right" }) {
+  const mentioning = !!onDismissMention;
+  const [open, setOpen] = useState(mentioning);
   const getShortcut = useShortcuts();
   const [focus, setFocus] = useState(selected);
-  const [provider, setProvider] = useState("");
+  const [provider, setProvider] = useState(() => models.find((m) => m.value === selected)?.provider ?? "");
   const [search, setSearch] = useState("");
   const [navigationIndex, setNavigationIndex] = useState<number>();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -136,9 +137,9 @@ export const ModelPicker = memo(function ModelPicker({ models, providers, select
   const modelList = useRef<HTMLUListElement>(null);
   const effortList = useRef<HTMLDivElement>(null);
   const listId = useId();
-  const box = useOutside(open, () => setOpen(false));
+  const box = useOutside(open, () => { setOpen(false); onDismissMention?.(); });
   useLayoutEffect(() => {
-    const button = trigger.current;
+    const button = mentioning ? box.current : trigger.current;
     const menu = panel.current;
     if (!open || !button || !menu) return;
 
@@ -169,7 +170,7 @@ export const ModelPicker = memo(function ModelPicker({ models, providers, select
       viewport?.removeEventListener("resize", place);
       viewport?.removeEventListener("scroll", place);
     };
-  }, [open]);
+  }, [open, mentioning, box]);
   const current = models.find((m) => m.value === selected);
   const activeProvider = providers.find((item) => item.id === provider && !item.disabled) ?? providers.find((item) => !item.disabled);
   const enabledProviders = new Set(providers.filter((item) => !item.disabled).map((item) => item.id));
@@ -185,6 +186,7 @@ export const ModelPicker = memo(function ModelPicker({ models, providers, select
   const highlightedModel = highlightedIndex === undefined ? undefined : visibleModels[highlightedIndex];
   const close = (confirmed = false) => {
     setOpen(false);
+    if (onDismissMention) { onDismissMention(); return; }
     if (confirmed && onSelectClose) {
       if (!touch) onSelectClose();
     } else {
@@ -202,7 +204,7 @@ export const ModelPicker = memo(function ModelPicker({ models, providers, select
     setNavigationIndex(undefined);
     setOpen(true);
   };
-  useCommand("model", () => { if (!trigger.current?.getClientRects().length) return false; toggle(); });
+  useCommand("model", () => { if (!trigger.current?.getClientRects().length) return false; toggle(); }, !onDismissMention);
   const claude = claudeModelName(modelId);
   const modelLabel = claude ||
     (modelId === (current?.modelId ?? selected) ? current?.label : undefined) ||
@@ -212,11 +214,24 @@ export const ModelPicker = memo(function ModelPicker({ models, providers, select
   const touch = window.matchMedia("(pointer: coarse)").matches;
   const settingsLabel = effortLabel ? `${modelLabel} · ${effortLabel}` : modelLabel;
   const efforts = visibleModels.some((model) => model.value === focus) ? effortsOf(focus) : undefined;
+  useLayoutEffect(() => {
+    if (!mentioning || !focus) return;
+    modelList.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+    if (keepComposerFocus && focus === selected) return;
+    const active = effortList.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    (active ?? effortList.current?.querySelector("button") ?? modelList.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]'))?.focus();
+  }, [focus, mentioning, keepComposerFocus, selected]);
+
   const pickModel = (value: string, mode: "stay" | "close" | "focusEfforts" = "stay") => {
     const picked = models.find((m) => m.value === value);
     if (picked) setProvider(picked.provider);
     const e = effortsOf(value);
     setFocus(value);
+    if (mentioning && e) {
+      setSearch("");
+      setNavigationIndex(undefined);
+      return;
+    }
     onChange(value, value === selected && effort ? effort : e?.initial ?? "");
     if (!e || mode === "close") {
       close(true);
@@ -233,7 +248,7 @@ export const ModelPicker = memo(function ModelPicker({ models, providers, select
   return (
     <div ref={box} className="relative flex">
       <button ref={trigger} type="button" title={`${settingsLabel}${claude ? ` (${modelId})` : ""} · ${formatChord(getShortcut("model"))}`} aria-label={`Modelo y razonamiento: ${settingsLabel}`} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}
-        className={compact ? "grid size-9 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary [&_svg]:size-5" : iconOnly ? "grid size-9 shrink-0 place-items-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white [&_svg]:size-5" : "inline-flex h-8 max-w-[20rem] items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"}>
+        className={onDismissMention ? "hidden" : compact ? "grid size-9 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary [&_svg]:size-5" : iconOnly ? "grid size-9 shrink-0 place-items-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white [&_svg]:size-5" : "inline-flex h-8 max-w-[20rem] items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"}>
         {compact || iconOnly ? current?.icon ?? <CaretDown weight="regular" className="size-4" /> : <>{current?.icon}<span className="truncate text-slate-900 dark:text-white">{modelLabel}</span>
         {effortLabel && <span className="shrink-0 text-slate-500 dark:text-muted">· {effortLabel}</span>}<CaretDown weight="regular" className="size-3 shrink-0 opacity-60" /></>}
       </button>
@@ -244,7 +259,7 @@ export const ModelPicker = memo(function ModelPicker({ models, providers, select
           className="w-full">
           <div className="flex items-center gap-2 border-b border-slate-200 px-3 dark:border-border">
             <MagnifyingGlass weight="regular" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
-            <input autoFocus={!touch} type="search" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
+            <input autoFocus={!touch && !keepComposerFocus} type="search" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
               aria-activedescendant={highlightedModel ? `${listId}-${highlightedIndex}` : undefined}
               value={search} placeholder="Buscar modelos…" aria-label="Buscar modelos"
               onChange={(e) => {
@@ -294,10 +309,10 @@ export const ModelPicker = memo(function ModelPicker({ models, providers, select
               {visibleModels.map((model, index) => (
                 <li key={model.value} role="presentation">
                   <button id={`${listId}-${index}`} type="button" role="option" onClick={() => pickModel(model.value)} title={model.label}
-                    aria-selected={model.value === selected}
+                    aria-selected={model.value === (mentioning ? focus : selected)}
                     className={`${row} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                     {model.icon}<span className="min-w-0 flex-1 truncate">{model.label}</span>
-                    {model.value === selected && <Check weight="thin" className="size-3.5 shrink-0" />}
+                    {model.value === (mentioning ? focus : selected) && <Check weight="thin" className="size-3.5 shrink-0" />}
                   </button>
                 </li>
               ))}
@@ -339,7 +354,7 @@ export const ModelPicker = memo(function ModelPicker({ models, providers, select
           className={`absolute z-20 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface ${compact ? "right-0 w-[calc(100vw-1.5rem)]" : `${align === "right" ? "right-0" : "left-0"} w-[min(36rem,calc(100vw-4.5rem))]`}`}>
           <div className="flex items-center gap-2 border-b border-slate-200 px-3 dark:border-border">
             <MagnifyingGlass weight="regular" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
-            <input autoFocus={!touch} type="search" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
+            <input autoFocus={!touch && !keepComposerFocus} type="search" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
               aria-activedescendant={highlightedModel ? `${listId}-${highlightedIndex}` : undefined}
               value={search} placeholder="Buscar modelos…" aria-label="Buscar modelos"
               onChange={(e) => {
@@ -389,10 +404,10 @@ export const ModelPicker = memo(function ModelPicker({ models, providers, select
               {visibleModels.map((model, index) => (
                 <li key={model.value} role="presentation">
                   <button id={`${listId}-${index}`} type="button" role="option" onClick={() => pickModel(model.value)} title={model.label}
-                    aria-selected={model.value === selected}
+                    aria-selected={model.value === (mentioning ? focus : selected)}
                     className={`${row} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                     {model.icon}<span className="min-w-0 flex-1 truncate">{model.label}</span>
-                    {model.value === selected && <Check weight="thin" className="size-3.5 shrink-0" />}
+                    {model.value === (mentioning ? focus : selected) && <Check weight="thin" className="size-3.5 shrink-0" />}
                   </button>
                 </li>
               ))}
