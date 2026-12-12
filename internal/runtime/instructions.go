@@ -50,6 +50,7 @@ var instructionSections = []instructionSection{
 - Start dev servers, databases and watchers with start_service instead of backgrounding them in your shell (&, nohup, setsid, run_in_background). The user sees their ports. Stop them with stop_service.`},
 	{[]string{"browser_open", "browser_tabs", "browser_close"}, `## Browser
 - browser_* is the browser in the thread's side panel, shared with the user. Use it instead of other browser tools or scripted browsers when the user asks for browser work, names a page, or wants to see a mockup.
+- For a requested web screenshot, use browser_open with hidden=true and browser_screenshot with show=true to post it in the thread, even without a desktop.
 - To show a mockup, open its URL with browser_open and check the active tab with browser_tabs.
 - Do not use it unasked to verify your own edits. Close tabs you opened before you reply, unless the user asked for them.`},
 	{[]string{"device_list", "device_open", "device_screenshot"}, `## Devices

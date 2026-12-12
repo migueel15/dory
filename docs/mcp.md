@@ -186,15 +186,19 @@ Cada hilo tiene un navegador propio en su nodo. Las herramientas solo funcionan 
 
 | Herramienta | Qué hace |
 |---|---|
-| `browser_open` | Abre una URL en la pestaña activa o en una nueva (`new_tab`). Si el hilo está abierto en Dory Desktop, despliega el panel lateral y selecciona **Navegador** |
+| `browser_open` | Abre una URL en la pestaña activa o en una nueva (`new_tab`). Con `hidden: true` omite la apertura del panel. Si el hilo está abierto en Dory Desktop, despliega el panel lateral y selecciona **Navegador** |
 | `browser_tabs` | Lista las pestañas y cuál está activa |
 | `browser_activate`, `browser_close` | Trae al frente o cierra una pestaña |
 | `browser_navigate` | Va a una URL, o `back`, `forward` o `reload` |
-| `browser_screenshot` | Devuelve una imagen PNG de la vista o de la página entera (`full_page`) |
+| `browser_screenshot` | Devuelve una imagen PNG de la vista o de la página entera (`full_page`). Con `show: true` guarda la captura como adjunto visible y descargable en el hilo |
 | `browser_read` | Devuelve URL, título, texto visible y los elementos interactivos con las coordenadas de su centro |
 | `browser_console` | Devuelve los últimos mensajes de consola y excepciones |
 | `browser_click`, `browser_type`, `browser_key`, `browser_scroll` | Actúan por coordenadas o por selector CSS |
 | `browser_resize` | Cambia el tamaño de la vista de una pestaña que corre en el nodo |
+
+En móvil, abre **Panel lateral → + → Navegador → Flotar sobre el chat**. Arrastra la franja superior para mover la ventana. **Ampliar** devuelve la vista al panel y **Ocultar** deja de mostrarla sin cerrar la pestaña del servidor.
+
+El nodo busca primero `DORY_CHROMIUM` o un navegador instalado. Si falta, descarga Chrome Headless Shell de Google al primer uso y lo reutiliza desde `browser-bin` en el directorio de datos. El servidor necesita conexión para la primera descarga, bibliotecas del sistema compatibles y un usuario que pueda ejecutar Chromium con su aislamiento activo.
 
 Una pestaña corre en el Chromium sin interfaz del nodo, o en una vista nativa de la app de escritorio mientras el usuario la tiene en la pestaña **Navegador** del panel lateral. Mientras el usuario ha tomado el control, las acciones devuelven un error y la lectura y las capturas siguen funcionando.
 

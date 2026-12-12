@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
@@ -30,6 +31,7 @@ func addBrowser(ts *toolset, s *Deps) {
 	}
 	add(ts, "browser_open", "Open a URL in this thread's browser and show it in the side panel, e.g. to show a mockup or test a page.", func(ctx context.Context, in struct {
 		URL    string `json:"url"`
+		Hidden bool   `json:"hidden,omitempty" jsonschema:"Do not reveal the side panel"`
 		NewTab bool   `json:"new_tab,omitempty" jsonschema:"Open in a new tab instead of the active one"`
 	}) (any, error) {
 		id, err := thread(ctx)
@@ -40,7 +42,7 @@ func addBrowser(ts *toolset, s *Deps) {
 		if err != nil {
 			return nil, err
 		}
-		if s.Notify != nil {
+		if !in.Hidden && s.Notify != nil {
 			s.Notify("browser", id, map[string]string{"action": "open"})
 		}
 		return tab, nil
@@ -80,6 +82,7 @@ func addBrowser(ts *toolset, s *Deps) {
 	})
 	add(ts, "browser_screenshot", "Capture a tab as PNG, the viewport or the whole page.", func(ctx context.Context, in struct {
 		browserTab
+		Show     bool `json:"show,omitempty" jsonschema:"Publish the PNG in the thread instead of returning it privately"`
 		FullPage bool `json:"full_page,omitempty"`
 	}) (any, error) {
 		id, err := thread(ctx)
@@ -87,7 +90,14 @@ func addBrowser(ts *toolset, s *Deps) {
 			return nil, err
 		}
 		png, err := s.Browser.Screenshot(ctx, id, in.TabID, in.FullPage)
-		return pngImage(png), err
+		if err != nil || !in.Show {
+			return pngImage(png), err
+		}
+		a, err := s.Runtime.SaveAttachment(id, "captura.png", "image/png", bytes.NewReader(png))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"status": "shown", "image_render": map[string]any{"attachment_id": a.ID, "name": a.Name, "title": "Captura del navegador"}}, nil
 	})
 	add(ts, "browser_read", "Read a tab as text: URL, title, visible text and clickable elements with their x, y. Prefer it to a screenshot.", func(ctx context.Context, in browserTab) (any, error) {
 		id, err := thread(ctx)

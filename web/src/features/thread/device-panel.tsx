@@ -291,15 +291,15 @@ function Tools({ node, device, onClose }: { node: string; device: Device; onClos
 
 // FloatingWindow holds a device above the chat: drag it by its bar and
 // resize it by the corner.
-export function FloatingWindow({ id, children }: { id: string; children: React.ReactNode }) {
+export function FloatingWindow({ id, children, compact = false }: { compact?: boolean; id: string; children: React.ReactNode }) {
   const storeKey = storageKeys.deviceFloat(id);
   const [pos, setPos] = useState<{ x: number; y: number }>(() => { try { return JSON.parse(storage.get(storeKey) ?? "") ; } catch { return { x: Math.max(16, window.innerWidth - 400), y: 80 }; } });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
-  const clamp = (x: number, y: number) => ({ x: Math.max(0, Math.min(window.innerWidth - 80, x)), y: Math.max(0, Math.min(window.innerHeight - 40, y)) });
+  const clamp = (x: number, y: number) => ({ x: Math.max(0, Math.min(window.innerWidth - (compact ? Math.min(300, window.innerWidth * 0.95) : 80), x)), y: Math.max(0, Math.min(window.innerHeight - (compact ? 100 : 40), y)) });
   return (
     <div className="fixed z-40 flex min-h-[320px] min-w-[240px] resize flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xl dark:border-border-strong dark:bg-surface"
-      style={{ left: pos.x, top: pos.y, width: 340, height: 640, maxWidth: "95vw", maxHeight: "92vh" }}>
-      <div className="h-3 shrink-0 cursor-move touch-none bg-slate-100 dark:bg-raised" title="Mover"
+      style={{ left: compact ? `min(${pos.x}px, max(5vw, 100vw - 300px))` : pos.x, top: compact ? `min(${pos.y}px, 100dvh - 100px)` : pos.y, width: compact ? 300 : 340, height: compact ? "40dvh" : 640, maxWidth: "95vw", maxHeight: "92dvh", minHeight: compact ? "min(260px, 85dvh)" : undefined }}>
+      <div className={`${compact ? "h-6" : "h-3"} shrink-0 cursor-move touch-none bg-slate-100 dark:bg-raised`} title="Mover"
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y }; }}
         onPointerMove={(e) => { if (drag.current) setPos(clamp(e.clientX - drag.current.dx, e.clientY - drag.current.dy)); }}
         onPointerUp={() => { drag.current = null; try { storage.set(storeKey, JSON.stringify(pos)); } catch { /* per-browser only */ } }} />
