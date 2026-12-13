@@ -41,7 +41,7 @@ El catálogo de Dory se filtra según el modo del hilo ([ADR-055](adr/adr-055-mo
 | `ui` | `ask_user`, `request_secret`, `html_preview`, `render_html`, `show_image`, `generate_image` | sí | sí |
 | `diagnostics` | `dory_diagnostics`, `dory_screenshot` | sí | sí |
 | `services` | `start_service`, `list_services`, `stop_service` | sí | no |
-| `threads` | `list_models`, `list_threads`, `get_thread`, `thread_configure`, `thread_send`, `thread_create`, `list_environments`, `subagent_*`, `thread_stop` | sí | sí |
+| `threads` | `list_models`, `list_threads`, `get_thread`, `thread_configure`, `thread_send`, `thread_create`, `list_environments`, `subagent_*`, `thread_stop`, `thread_archive` | sí | sí |
 | `terminal` | Terminales del hilo | sí | no |
 | `browser` | Navegador del hilo | sí | sí, si el nodo lo permite |
 | `devices` | Dispositivos Android | sí, si el nodo lo permite | no |

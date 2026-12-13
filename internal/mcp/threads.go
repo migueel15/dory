@@ -287,21 +287,108 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return out, nil
 	})
-	add(ts, "subagent_cancel", "Cancel a running delegated task and stop its child.", func(ctx context.Context, in struct {
+	add(ts, "subagent_cancel", "Cancel a delegated task by task_id and archive its child. If the child is still working, ask the user before stopping it; without confirmation the turn keeps running.", func(ctx context.Context, in struct {
 		TaskID string `json:"task_id"`
 	}) (any, error) {
+		if strings.TrimSpace(in.TaskID) == "" {
+			return nil, apperr.New(apperr.Invalid, "subagent_cancel needs task_id")
+		}
 		d, err := m.CancelDelegation(ctx, in.TaskID)
 		if err != nil {
 			return nil, err
 		}
-		if d.Status == "cancelled" {
-			if d.ChildNodeID == s.Node.ID {
-				err = m.Interrupt(ctx, d.ChildThreadID)
-			} else {
-				err = s.PeerClient.InterruptThread(ctx, d.ChildNodeID, d.ChildThreadID)
+		out := map[string]any{"task_id": d.ID, "status": d.Status, "archived": false, "interrupted": false}
+		if d.Status != "cancelled" {
+			out["next"] = "The task had already ended; its child keeps its result and its thread."
+			return out, nil
+		}
+		// A stale cancellation must not touch a later turn the child started
+		// after this delegation ended.
+		latest, err := m.IsLatestDelegation(ctx, d.ParentThreadID, d.ChildThreadID, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !latest {
+			out["next"] = "A newer delegation of this child exists; its turn was not touched."
+			return out, nil
+		}
+		child, err := s.Store.ThreadIncludingArchived(ctx, d.ChildThreadID)
+		if err != nil {
+			return nil, err
+		}
+		if child.ArchivedAt != nil {
+			out["archived"] = true
+			return out, nil
+		}
+		active := child.Status == "working" || (child.NodeID == s.Node.ID && m.Running(child.ID))
+		if active {
+			ok, how := confirmInterrupt(ctx, s, "Subagente en marcha", fmt.Sprintf("«%s» (%s) sigue trabajando. ¿Detener su turno y archivar el subagente? La cancelación ya está registrada.", child.Title, child.ID))
+			out["confirmation"] = how
+			if !ok {
+				out["next"] = "The cancellation is kept; the child was neither stopped nor archived."
+				return out, nil
 			}
 		}
-		return map[string]any{"task_id": d.ID, "status": d.Status}, err
+		if err := s.Threads.Archive(ctx, d.ChildThreadID, app.ArchiveOptions{KeepWorktree: true, StrictInterrupt: true}); err != nil {
+			out["error"] = err.Error()
+			out["next"] = "The cancellation is kept; the child could not be archived."
+			return out, nil
+		}
+		out["archived"], out["interrupted"] = true, active
+		return out, nil
+	})
+	add(ts, "thread_archive", "Archive a thread with its subagents (\"archiva este hilo\") and keep their folders. Stopping a running turn needs the user's confirmation. Archiving this thread runs after this turn ends.", func(ctx context.Context, in threadArchiveInput) (any, error) {
+		id, err := target(ctx, in.ThreadID)
+		if err != nil {
+			return nil, err
+		}
+		scope := app.ArchiveScope(strings.TrimSpace(in.Scope))
+		if scope == "" {
+			scope = app.ArchiveScopeThread
+		}
+		if scope != app.ArchiveScopeThread && scope != app.ArchiveScopeSubagents {
+			return nil, apperr.New(apperr.Invalid, "scope must be thread or subagents")
+		}
+		callerID := caller(ctx)
+		// Archiving the calling thread cannot happen during its own turn: that
+		// turn is excluded now and the archival is deferred until it ends.
+		includesCaller := scope == app.ArchiveScopeThread && id == callerID
+		bg := context.WithoutCancel(ctx)
+		req := app.ArchiveGroupRequest{ThreadID: id, Scope: scope, KeepWorktree: true}
+		if includesCaller {
+			req.ExcludeActiveID = callerID
+		}
+		res, err := s.Threads.ArchiveGroup(bg, req)
+		if err != nil {
+			return nil, err
+		}
+		out := archiveResult(res)
+		if res.NeedsConfirmation {
+			ok, how := confirmInterrupt(ctx, s, "Archivar con turnos en marcha", archiveQuestion(id, scope, res))
+			out["confirmation"] = how
+			if !ok {
+				return out, nil
+			}
+		}
+		if includesCaller {
+			confirmed, expected := res.NeedsConfirmation, res.ActiveIDs
+			m.DeferAfterTurn(callerID, func() { archiveAfterTurn(bg, s, id, scope, confirmed, expected) })
+			out["scheduled"] = true
+			out["next"] = "End your turn now: the archival runs when this turn ends and its reply is saved."
+			return out, nil
+		}
+		if res.NeedsConfirmation {
+			res, err = s.Threads.ArchiveGroup(bg, app.ArchiveGroupRequest{
+				ThreadID: id, Scope: scope, KeepWorktree: true,
+				AllowInterrupt: true, ExpectedActiveIDs: res.ActiveIDs,
+			})
+			if err != nil {
+				return nil, err
+			}
+			out = archiveResult(res)
+		}
+		out["scheduled"] = false
+		return out, nil
 	})
 	add(ts, "thread_stop", "Stop a thread's running turn and drop its queue.", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id"`
@@ -314,6 +401,83 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return map[string]any{"thread_id": in.ThreadID, "stopped": true}, nil
 	})
+}
+
+type threadArchiveInput struct {
+	ThreadID string `json:"thread_id,omitempty" jsonschema:"Thread to archive; this one by default"`
+	Scope    string `json:"scope,omitempty" jsonschema:"thread (default) archives the thread and its subagents; subagents archives only its subagents"`
+}
+
+const (
+	confirmInterruptLabel = "Sí, detener el turno y archivar"
+	declineInterruptLabel = "No, dejarlo como está"
+)
+
+// confirmInterrupt asks the user in the calling thread. An agent cannot
+// authorize stopping work by itself, so a missing thread, a refusal and an
+// unanswered question all mean no.
+func confirmInterrupt(ctx context.Context, s *Deps, header, question string) (bool, string) {
+	id := caller(ctx)
+	if id == "" {
+		return false, "no_thread"
+	}
+	answers, err := s.Runtime.Ask(ctx, id, []runtime.Question{{
+		Header:   header,
+		Question: question,
+		Options:  []runtime.Option{{Label: confirmInterruptLabel}, {Label: declineInterruptLabel}},
+	}})
+	if err != nil || len(answers) == 0 {
+		return false, "not_confirmed"
+	}
+	for _, a := range answers[0] {
+		switch strings.ToLower(strings.TrimSpace(a)) {
+		case strings.ToLower(confirmInterruptLabel), "sí", "si", "yes":
+			return true, "confirmed"
+		}
+	}
+	return false, "declined"
+}
+
+// archiveResult is what both thread_archive paths return about the group.
+func archiveResult(res app.ArchiveGroupResult) map[string]any {
+	return map[string]any{
+		"scope": string(res.Scope), "thread_id": res.ThreadID,
+		"archived": res.Archived, "skipped": res.Skipped, "pending": res.Pending, "failed": res.Failed,
+		"needs_confirmation": res.NeedsConfirmation, "active_ids": res.ActiveIDs, "active_count": res.ActiveCount,
+	}
+}
+
+// archiveQuestion says what stopping the turn of each active target means.
+func archiveQuestion(id string, scope app.ArchiveScope, res app.ArchiveGroupResult) string {
+	what := "el hilo y sus subagentes"
+	if scope == app.ArchiveScopeSubagents {
+		what = "los subagentes"
+	}
+	return fmt.Sprintf("Archivar %s de %s detendrá %d turno(s) en marcha (%s). ¿Continuar?",
+		what, id, res.ActiveCount, strings.Join(res.ActiveIDs, ", "))
+}
+
+// archiveAfterTurn revalidates the group once the calling thread's turn ended.
+// Work that appeared meanwhile needs a new authorization, so it is never
+// stopped behind the user's back; the failure stays visible in the thread.
+func archiveAfterTurn(ctx context.Context, s *Deps, id string, scope app.ArchiveScope, confirmed bool, expected []string) {
+	res, err := s.Threads.ArchiveGroup(ctx, app.ArchiveGroupRequest{
+		ThreadID: id, Scope: scope, KeepWorktree: true,
+		AllowInterrupt: confirmed, ExpectedActiveIDs: expected,
+	})
+	switch {
+	case err != nil:
+		s.Runtime.Note(ctx, id, fmt.Sprintf("No se pudo archivar el hilo: %v", err))
+	case res.NeedsConfirmation:
+		s.Runtime.Note(ctx, id, fmt.Sprintf("El archivado quedó pendiente: hay %d turno(s) nuevo(s) en marcha (%s). Repite thread_archive si quieres detenerlos.",
+			res.ActiveCount, strings.Join(res.ActiveIDs, ", ")))
+	case len(res.Failed) > 0:
+		var parts []string
+		for _, f := range res.Failed {
+			parts = append(parts, fmt.Sprintf("%s (%s): %s", f.Title, f.ThreadID, f.Error))
+		}
+		s.Runtime.Note(ctx, id, "El archivado terminó con fallos: "+strings.Join(parts, "; "))
+	}
 }
 
 func threadSummary(ctx context.Context, m *runtime.Manager, t data.Thread) map[string]any {

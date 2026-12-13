@@ -90,6 +90,10 @@ type Manager struct {
 	runners   map[string]*threadRunner
 	// runnerIdle is how long an actor with nothing to do stays alive.
 	runnerIdle time.Duration
+	// deferredMu guards deferred, the callbacks a thread keeps for the end of
+	// its turn, such as an archival that includes the thread itself.
+	deferredMu sync.Mutex
+	deferred   map[string][]func()
 	usage      *nodestate.Value[map[string][]Window]
 	// Outbox carries what this node owes other nodes, such as the outcome of
 	// a subagent turn to its parent; set at start-up.

@@ -600,6 +600,12 @@ func (r *threadRunner) turnEnded(c *command) result {
 	if next == nil && t.ParentID != nil {
 		m.notifyParent(bg, t, out.status, out.interrupted)
 	}
+	if next == nil {
+		// The reply is stored and the turn is over: a tool that deferred its
+		// action on this thread, such as thread_archive of this same thread,
+		// runs now.
+		m.afterTurn(r.id)
+	}
 	if next != nil {
 		if res := r.begin(bg, *next, false); res.err != nil {
 			m.setStatus(bg, r.id, "error", res.err.Error())
