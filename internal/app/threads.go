@@ -46,6 +46,8 @@ type ThreadStore interface {
 	RepositoryStore
 	ProjectSlug(context.Context, string) (string, error)
 	Thread(context.Context, string) (data.Thread, error)
+	ThreadIncludingArchived(context.Context, string) (data.Thread, error)
+	ChildThreads(context.Context, string, bool) ([]data.Thread, error)
 	ArchiveThread(context.Context, string) error
 }
 
@@ -59,6 +61,7 @@ type ThreadRuntime interface {
 	WorktreeUse(context.Context, string, string) (runtime.WorktreeUse, error)
 	CanSpawn(context.Context, data.Thread) error
 	RecordDelegation(context.Context, string, string, string, string) (runtime.Delegation, error)
+	CancelOpenDelegations(context.Context, string, string) error
 	Interrupt(context.Context, string) error
 	CloseThread(string)
 	DropSnapshots(context.Context, string)

@@ -60,6 +60,10 @@ func (s *Threads) Adopt(ctx context.Context, e runtime.External, projectID *stri
 
 type ArchiveOptions struct {
 	KeepWorktree bool
+	// StrictInterrupt returns the error of stopping a running turn instead of
+	// ignoring it, so a group archival reports which child could not be
+	// stopped. It interrupts once, never twice.
+	StrictInterrupt bool
 }
 
 // Archive stops the thread on its owner and removes its clean worktree when
@@ -75,7 +79,13 @@ func (s *Threads) Archive(ctx context.Context, id string, opts ArchiveOptions) e
 		}
 		return s.Peers.ArchiveThread(ctx, t.NodeID, id, opts.KeepWorktree)
 	}
-	_ = s.Runtime.Interrupt(ctx, id)
+	if opts.StrictInterrupt {
+		if err := s.Runtime.Interrupt(ctx, id); err != nil {
+			return err
+		}
+	} else {
+		_ = s.Runtime.Interrupt(ctx, id)
+	}
 	s.Runtime.CloseThread(id)
 	s.Runtime.DropSnapshots(ctx, id)
 	if !opts.KeepWorktree && s.Settings.ThreadSettings().RemoveWorktreeOnArchive {

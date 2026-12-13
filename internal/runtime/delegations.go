@@ -109,16 +109,52 @@ func (m *Manager) Delegations(ctx context.Context, parent string) ([]Delegation,
 	return out, rows.Err()
 }
 
+// IsLatestDelegation reports whether id is still the newest delegation from
+// parent to child. A stale cancellation uses it to avoid stopping a later turn
+// the child started after that delegation ended.
+func (m *Manager) IsLatestDelegation(ctx context.Context, parent, child, id string) (bool, error) {
+	d, err := m.LatestDelegation(ctx, parent, child)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return d.ID == id, nil
+}
+
 // CancelDelegation marks a running delegation cancelled; its child is stopped
-// by the caller and its end does not wake the parent.
+// by the caller and its end does not wake the parent. The update only applies
+// while the delegation is still running, so a completion that won the race
+// stays terminal and is what the caller reads back.
 func (m *Manager) CancelDelegation(ctx context.Context, id string) (Delegation, error) {
 	d, err := m.Delegation(ctx, id, false)
-	if err != nil || Terminal(d.Status) {
+	if err != nil {
 		return d, err
 	}
-	d.Status, d.UpdatedAt = "cancelled", now()
-	_, err = m.db.ExecContext(ctx, `UPDATE thread_delegations SET status = ?, updated_at = ? WHERE id = ?`, d.Status, d.UpdatedAt, d.ID)
-	return d, err
+	at := now()
+	res, err := m.db.ExecContext(ctx, `UPDATE thread_delegations SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = 'running'`, at, id)
+	if err != nil {
+		return d, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return d, err
+	}
+	if n == 0 {
+		return m.Delegation(ctx, id, false)
+	}
+	d.Status, d.UpdatedAt = "cancelled", at
+	return d, nil
+}
+
+// CancelOpenDelegations cancels the running delegations from parent to child,
+// leaving the terminal ones untouched. Archiving both shares it so no stale
+// outcome later wakes or unarchives the parent.
+func (m *Manager) CancelOpenDelegations(ctx context.Context, parent, child string) error {
+	_, err := m.db.ExecContext(ctx, `UPDATE thread_delegations SET status = 'cancelled', updated_at = ?
+		WHERE parent_thread_id = ? AND child_thread_id = ? AND status = 'running'`, now(), parent, child)
+	return err
 }
 
 // Complete records how a subagent turn ended on the parent's node and wakes
@@ -150,6 +186,11 @@ func (m *Manager) Complete(ctx context.Context, o Outcome) (err error) {
 	if parent.ArchivedAt != nil {
 		return nil
 	}
+	// A late outcome of an archived child changes nothing: its delegation is
+	// already terminal and the parent must not be woken or have it reopened.
+	if m.archivedThread(ctx, o.ChildThreadID) {
+		return nil
+	}
 	d, err := m.LatestDelegation(ctx, o.ParentThreadID, o.ChildThreadID)
 	switch {
 	case err == nil && d.Status == "cancelled":
@@ -167,6 +208,12 @@ func (m *Manager) Complete(ctx context.Context, o Outcome) (err error) {
 		return err
 	}
 	return m.SendFrom(ctx, o.ParentThreadID, o.ChildThreadID, wakeText(d.ID, o))
+}
+
+// archivedThread reports whether the local thread row is archived.
+func (m *Manager) archivedThread(ctx context.Context, id string) bool {
+	var found int
+	return m.db.QueryRowContext(ctx, `SELECT 1 FROM threads WHERE id = ? AND archived_at IS NOT NULL`, id).Scan(&found) == nil
 }
 
 // claimDelivery records that a delivery is being applied; false means it
