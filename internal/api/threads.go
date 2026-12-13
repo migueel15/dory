@@ -410,16 +410,31 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 	// Organisation of a thread replicates, so any node can change it.
 	mux.HandleFunc("POST /api/threads/{id}/actions", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Action       string `json:"action"`
-			Title        string `json:"title"`
-			Until        string `json:"until"`
-			TaskID       string `json:"task_id"`
-			KeepWorktree bool   `json:"keep_worktree"`
+			Action            string   `json:"action"`
+			Title             string   `json:"title"`
+			Until             string   `json:"until"`
+			TaskID            string   `json:"task_id"`
+			KeepWorktree      bool     `json:"keep_worktree"`
+			AllowInterrupt    bool     `json:"allow_interrupt"`
+			ExpectedActiveIDs []string `json:"expected_active_ids"`
 		}
 		if !decode(w, r, &body) {
 			return
 		}
-		t, err := s.ThreadAction(r.Context(), r.PathValue("id"), body.Action, body.Title, body.Until, body.TaskID, app.ArchiveOptions{KeepWorktree: body.KeepWorktree})
+		id := r.PathValue("id")
+		// A peer only ever asks for one thread, as when another node archives a
+		// child it already resolved; a person archives the whole group.
+		group := !strings.HasPrefix(auth.Actor(r.Context()), "peer:")
+		if group && (body.Action == "archive" || body.Action == "archive_subagents") {
+			t, res, err := s.archiveGroup(r.Context(), id, body.Action == "archive_subagents", body.KeepWorktree, body.AllowInterrupt, body.ExpectedActiveIDs)
+			if err != nil {
+				writeErr(w, r, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, ThreadArchive{Thread: t, Archive: res})
+			return
+		}
+		t, err := s.ThreadAction(r.Context(), id, body.Action, body.Title, body.Until, body.TaskID, app.ArchiveOptions{KeepWorktree: body.KeepWorktree})
 		if err != nil {
 			writeErr(w, r, err)
 			return
@@ -459,6 +474,39 @@ func (s *Server) postThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, peerapi.CreateThreadResponse{ThreadID: t.ID, Thread: &t})
+}
+
+// ThreadArchive is the thread as every action returns it, plus what the group
+// archival did or what the caller must confirm first. Keeping the thread fields
+// at the top level leaves the existing clients working.
+type ThreadArchive struct {
+	data.Thread
+	Archive app.ArchiveGroupResult `json:"archive"`
+}
+
+// archiveGroup archives a thread with its subagents, or only its subagents,
+// and returns the thread as the store sees it afterwards.
+func (s *Server) archiveGroup(ctx context.Context, id string, subagentsOnly, keepWorktree, allowInterrupt bool, expected []string) (data.Thread, app.ArchiveGroupResult, error) {
+	req := app.ArchiveGroupRequest{
+		ThreadID:          id,
+		Scope:             app.ArchiveScopeThread,
+		KeepWorktree:      keepWorktree,
+		AllowInterrupt:    allowInterrupt,
+		ExpectedActiveIDs: expected,
+	}
+	if subagentsOnly {
+		// Subagents keep their worktree: their branches are reviewed later.
+		req.Scope, req.KeepWorktree = app.ArchiveScopeSubagents, true
+	}
+	res, err := s.Threads.ArchiveGroup(ctx, req)
+	if err != nil {
+		return data.Thread{}, res, err
+	}
+	t, err := s.Store.ThreadIncludingArchived(ctx, id)
+	if err != nil {
+		return data.Thread{}, res, err
+	}
+	return t, res, nil
 }
 
 func (s *Server) ThreadAction(ctx context.Context, id, action, title, until, taskID string, archive app.ArchiveOptions) (data.Thread, error) {
