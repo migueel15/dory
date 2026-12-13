@@ -1,7 +1,7 @@
 import { groupThreads,type ThreadGroup } from "../features/thread/thread-groups";
 import { ChildStatus,ThreadTree } from "../features/thread/thread-tree";
 import { ProjectIcon } from "../components/project-icon";
-import { Archive,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
+import { Archive,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,Stack,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type RefObject,type PointerEvent as ReactPointerEvent } from "react";
@@ -159,7 +159,7 @@ export function Threads() {
     return <ThreadTree key={key} group={group} measure={measure} index={index}
       project={projectOf(group.parent.project_id)} attention={section === "needsYou"}
       limit={limits[key]} setLimit={n => setLimits(prev => ({ ...prev, [key]: n }))}
-      row={(t, child, disclosure) => <ThreadRow disclosure={disclosure} t={t} child={child} project={projectOf(t.project_id)}
+      row={(t, child, disclosure) => <ThreadRow disclosure={disclosure} t={t} child={child} hasChildren={!child && group.children.length > 0} project={projectOf(t.project_id)}
         refs={refsOf(t.task_id)} env={envOf(t.node_id)} listVisible={!folded}
         hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} />} />;
   };
@@ -363,8 +363,8 @@ function NewThreadDraftRow({ draft, project, env }: { draft: NewThreadDraft; pro
 }
 
 // ThreadRow is one thread of the side list; right click opens its actions.
-function ThreadRow({ t, project, refs, env, listVisible, hasDraft, child, disclosure }: { disclosure?: ReactNode; t: Thread; project?: Project; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean; hasDraft: boolean; child: boolean }) {
-  const menu = useThreadMenu(t);
+function ThreadRow({ t, project, refs, env, listVisible, hasDraft, child, hasChildren, disclosure }: { disclosure?: ReactNode; t: Thread; project?: Project; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean; hasDraft: boolean; child: boolean; hasChildren?: boolean }) {
+  const menu = useThreadMenu(t, { hasChildren, child });
   const offline = t.state_stale;
   const unread = t.unread;
   const chat = threadMode(t) === "chat";
@@ -432,6 +432,13 @@ function ThreadRow({ t, project, refs, env, listVisible, hasDraft, child, disclo
             <Archive weight="regular" className="size-3.5" />
           </button>
         )
+      )}
+      {!hasDraft && hasChildren && !t.archived_at && (
+        <button type="button" onClick={menu.archiveSubagents} title="Archivar subagentes" aria-label={`Archivar subagentes de ${t.title || "este hilo"}`}
+          disabled={menu.pending}
+          className="absolute right-9 top-2 z-10 grid size-6 place-items-center rounded-md text-slate-500 opacity-0 transition-[opacity,background-color,color] hover:bg-slate-200/80 hover:text-slate-900 focus-visible:opacity-100 group-hover/row:opacity-100 dark:text-muted dark:hover:bg-surface dark:hover:text-white">
+          <Stack weight="regular" className="size-3.5" />
+        </button>
       )}
       {menu.menu}
     </div>

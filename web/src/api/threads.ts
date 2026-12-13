@@ -7,7 +7,39 @@ export type NewThread = {
   runtime_mode?: Thread["runtime_mode"]; mode?: "code" | "chat"; title?: string; kind?: Thread["kind"]; text?: string; worktree?: boolean; branch?: string; base_branch?: string; worktree_path?: string;
 };
 export type Launch = { node?: string; provider: string; model?: string; effort?: string; runtime_mode?: Thread["runtime_mode"]; base_branch?: string; text?: string };
-export type ThreadActionName = "rename" | "pin" | "unpin" | "read" | "unread" | "settle" | "unsettle" | "snooze" | "unsnooze" | "link" | "archive" | "unarchive";
+export type ThreadActionName = "rename" | "pin" | "unpin" | "read" | "unread" | "settle" | "unsettle" | "snooze" | "unsnooze" | "link" | "archive" | "archive_subagents" | "unarchive";
+
+// ArchiveFailure is a thread of the group that could not be archived.
+export type ArchiveFailure = { thread_id: string; title: string; error: string };
+
+// ArchiveGroupResult says what archiving a thread with its subagents did, or
+// what the caller must confirm before it stops any running turn.
+export type ArchiveGroupResult = {
+  scope: "thread" | "subagents";
+  thread_id: string;
+  needs_confirmation: boolean;
+  active_ids?: string[];
+  active_count: number;
+  includes_parent: boolean;
+  archived?: string[];
+  skipped?: string[];
+  pending?: string[];
+  failed?: ArchiveFailure[];
+};
+
+export type ThreadActionBody = {
+  action: ThreadActionName;
+  title?: string;
+  until?: string;
+  task_id?: string;
+  keep_worktree?: boolean;
+  allow_interrupt?: boolean;
+  expected_active_ids?: string[];
+};
+
+// ThreadActionResponse keeps the thread at the top level, plus what the group
+// archival did when the action was archive or archive_subagents.
+export type ThreadActionResponse = Thread & { archive?: ArchiveGroupResult };
 
 export const threadsApi = {
   externalSessions: (node: string) => get<ExternalView[]>(`/nodes/${node}/external`),
@@ -37,5 +69,5 @@ export const threadsApi = {
   threadDiff: (id: string, base = "") => get<{ diff: string; branch: string; base?: string; branches?: string[] }>(`/threads/${id}/diff${base ? `?base=${encodeURIComponent(base)}` : ""}`),
   threadServices: (id: string) => get<ThreadService[]>(`/threads/${id}/services`),
   stopThreadService: (id: string, pid: number) => post<void>(`/threads/${id}/processes/${pid}/stop`),
-  threadAction: (id: string, body: { action: ThreadActionName; title?: string; until?: string; task_id?: string }) => post<Thread>(`/threads/${id}/actions`, body),
+  threadAction: (id: string, body: ThreadActionBody) => post<ThreadActionResponse>(`/threads/${id}/actions`, body),
 };

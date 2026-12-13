@@ -38,7 +38,7 @@ export type { User } from "./auth";
 export type { UsageRange } from "./usage";
 export type { MemoryInput } from "./memories";
 export type { TaskInput } from "./tasks";
-export type { Launch, NewThread, ThreadActionName } from "./threads";
+export type { ArchiveFailure, ArchiveGroupResult, Launch, NewThread, ThreadActionBody, ThreadActionName, ThreadActionResponse } from "./threads";
 export type { GithubAction, GithubAuth, LaunchChoice, PullAgent, PullReview } from "./github";
 export { devicesApi } from "./devices";
 export type { AvdState, Device, DeviceList, DeviceTools } from "./devices";
