@@ -16,8 +16,15 @@ import (
 // opened a form, answered with "Blue".
 func TestEventsAsk(t *testing.T) {
 	p := newOpenCodeEvents("r1")
+	var fields []openCodeField
 	events := goldentest.Lines(t, "opencode-serve.jsonl", func(line []byte, emit func(harness.Event)) {
-		p.handle("ses_e11afe441ffeZFhNs6jAXPCuXv", line, emit)
+		p.handle("ses_e11afe441ffeZFhNs6jAXPCuXv", line, func(e harness.Event) {
+			// The fields are dropped when the form closes: read them as it opens.
+			if r, ok := e.(harness.RequestOpened); ok {
+				fields = p.fields[r.Request.ID]
+			}
+			emit(e)
+		})
 	})
 	goldentest.Check(t, "opencode-serve", events)
 	var req *harness.Request
@@ -37,8 +44,8 @@ func TestEventsAsk(t *testing.T) {
 	if req == nil || req.ID != "frm_1ee50396b001pmpd6IsSWgo56S" || req.MessageID != "r1:call_92b74c10d9bf45839a397a67bf26805f" {
 		t.Fatalf("request: %+v", req)
 	}
-	if f := p.fields[req.ID]; len(f) != 1 || f[0].Key != "q0" || f[0].Type != "string" {
-		t.Fatalf("fields: %+v", f)
+	if len(fields) != 1 || fields[0].Key != "q0" || fields[0].Type != "string" {
+		t.Fatalf("fields: %+v", fields)
 	}
 }
 

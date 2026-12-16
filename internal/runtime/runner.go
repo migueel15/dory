@@ -108,6 +108,7 @@ const (
 	cmdAskSecret
 	cmdForgetSecret
 	cmdRequestOpened
+	cmdRequestClosed
 	cmdTurnEnded
 	cmdStarted
 	cmdAskAsync
@@ -219,6 +220,7 @@ func init() {
 	on(cmdAskSecret, (*threadRunner).askSecret, anyState...)
 	on(cmdForgetSecret, (*threadRunner).forgetSecret, anyState...)
 	on(cmdRequestOpened, (*threadRunner).requestOpened, turnStates...)
+	on(cmdRequestClosed, (*threadRunner).requestClosed, anyState...)
 	on(cmdTurnEnded, (*threadRunner).turnEnded, turnStates...)
 	on(cmdTurnEnded, (*threadRunner).turnEnded, stateStopping)
 	on(cmdStarted, (*threadRunner).started, stateStarting, stateStopping)
@@ -721,17 +723,52 @@ func (r *threadRunner) follow(ctx context.Context, run startedTurn) {
 	out := r.m.record(ctx, run, func(req harness.Request) {
 		// Asynchronous: the actor may be answering through this very turn.
 		go r.m.do(r.id, &command{kind: cmdRequestOpened, req: req.ID, run: run.run})
+	}, func(req string) {
+		go r.m.do(r.id, &command{kind: cmdRequestClosed, ctx: context.WithoutCancel(ctx), req: req, run: run.run})
 	})
 	out.interrupted = ctx.Err() != nil
 	r.m.do(r.id, &command{kind: cmdTurnEnded, thread: run.thread, outcome: out})
 }
 
 func (r *threadRunner) requestOpened(c *command) result {
-	if c.run == r.runID {
+	// The harness may have closed it before this command arrived.
+	if c.run != r.runID {
+		return result{}
+	}
+	pending, err := r.m.pending(context.Background(), r.id, c.req)
+	if err != nil {
+		log.Printf("runtime: find request: %v", err)
+		return result{err: err}
+	}
+	if pending {
 		r.native[c.req] = true
 		r.settle()
 	}
 	return result{}
+}
+
+// requestClosed drops a request the harness no longer waits for. It only
+// touches the open turn when the command belongs to it; a late close after
+// the turn ended drops the row without changing the thread status.
+func (r *threadRunner) requestClosed(c *command) result {
+	active := c.run == r.runID && (r.state == stateRunning || r.state == stateWaitingInput)
+	if active {
+		pending, err := r.m.pending(c.ctx, r.id, c.req)
+		if err != nil {
+			return result{err: err}
+		}
+		if !pending {
+			// The user's answer already resolved it.
+			return result{}
+		}
+		delete(r.native, c.req)
+		r.settle()
+	}
+	err := r.m.resolveRequest(c.ctx, r.id, c.req, active)
+	if err != nil {
+		log.Printf("runtime: close request: %v", err)
+	}
+	return result{err: err}
 }
 
 // turnEnded closes the turn: settings an agent chose apply, the thread
@@ -830,19 +867,24 @@ func (r *threadRunner) answer(c *command) result {
 		r.settle()
 		return result{err: r.m.resolved(c.ctx, r.id, c.req)}
 	}
-	var exists bool
-	if err := r.m.db.QueryRowContext(c.ctx, `SELECT EXISTS(SELECT 1 FROM thread_requests WHERE id = ? AND thread_id = ? AND kind <> 'secret')`, c.req, r.id).Scan(&exists); err != nil {
-		return result{err: err}
-	}
-	if r.session == nil || !exists {
+	if r.session == nil {
 		return result{err: ErrRequestNotPending}
 	}
-	if err := r.session.Respond(c.req, c.answers); err != nil {
+	pending, err := r.m.pending(c.ctx, r.id, c.req)
+	if err != nil {
 		return result{err: err}
 	}
+	if !pending {
+		return result{err: ErrRequestNotPending}
+	}
+	err = r.session.Respond(c.req, c.answers)
+	if err != nil && !errors.Is(err, ErrRequestNotPending) {
+		return result{err: err}
+	}
+	// The harness no longer has it: the card goes, and the client learns why.
 	delete(r.native, c.req)
 	r.settle()
-	return result{err: r.m.resolved(c.ctx, r.id, c.req)}
+	return result{err: errors.Join(r.m.resolved(c.ctx, r.id, c.req), err)}
 }
 
 func (r *threadRunner) answerSecret(c *command) result {

@@ -335,17 +335,19 @@ type openCodeForm struct {
 func (s *openCodeSession) Events() <-chan harness.Event { return s.events }
 
 // Respond replies to the form: one value per field key, a list for
-// multiselect fields.
+// multiselect fields. With no answer list at all the form is cancelled; an
+// empty answer for a question is still sent as an answer. The form is kept
+// until the server takes the response, so a failure can be retried.
 func (s *openCodeSession) Respond(id string, answers [][]string) error {
 	s.mu.Lock()
 	form, ok := s.forms[id]
-	delete(s.forms, id)
 	session := s.session
 	s.mu.Unlock()
 	if !ok {
 		return harness.ErrNoRequest
 	}
 	answer := map[string]any{}
+	cancelled := len(answers) == 0
 	for i, f := range form.fields {
 		var a []string
 		if i < len(answers) {
@@ -359,7 +361,29 @@ func (s *openCodeSession) Respond(id string, answers [][]string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return s.api.do(ctx, "POST", "/api/session/"+session+"/form/"+id+"/reply", map[string]any{"answer": answer}, nil)
+	path := "/api/session/" + session + "/form/" + id
+	var err error
+	if cancelled {
+		err = s.api.do(ctx, http.MethodDelete, path, nil, nil)
+	} else {
+		err = s.api.do(ctx, http.MethodPost, path+"/reply", map[string]any{"answer": answer}, nil)
+	}
+	// Not found or already settled: the form is gone for good.
+	var status *openCodeStatus
+	gone := errors.As(err, &status) && (status.code == http.StatusNotFound || status.code == http.StatusConflict)
+	if err == nil || gone {
+		s.forget(id)
+	}
+	if gone {
+		return harness.ErrNoRequest
+	}
+	return err
+}
+
+func (s *openCodeSession) forget(id string) {
+	s.mu.Lock()
+	delete(s.forms, id)
+	s.mu.Unlock()
 }
 
 // run opens or resumes the session, follows its events, sends the prompt
@@ -456,6 +480,9 @@ func (s *openCodeSession) run(ctx context.Context, events chan<- harness.Event) 
 				s.mu.Lock()
 				s.forms[request.Request.ID] = openCodeForm{fields: s.parser.fields[request.Request.ID]}
 				s.mu.Unlock()
+			}
+			if request, ok := e.(harness.RequestClosed); ok {
+				s.forget(request.ID)
 			}
 			_, done = e.(harness.TurnEnded)
 			events <- e
@@ -657,6 +684,13 @@ func (p *openCodeEvents) handle(session string, line []byte, emit func(harness.E
 			msg = p.run + ":" + f.Metadata.Tool.ID
 		}
 		emit(harness.RequestOpened{Request: harness.Request{ID: f.ID, Kind: "question", MessageID: msg, Questions: qs, CreatedAt: kit.Now()}})
+	case "form.replied", "form.cancelled":
+		id := d.ID
+		if id == "" {
+			id = d.Form.ID
+		}
+		delete(p.fields, id)
+		emit(harness.RequestClosed{ID: id})
 	case "session.execution.succeeded":
 		p.close(emit, harness.TurnEnded{Reason: harness.Completed})
 	case "session.execution.interrupted":

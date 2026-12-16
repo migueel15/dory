@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/migueel15/dory/internal/oplog"
@@ -23,8 +24,18 @@ type ThreadState struct {
 
 // SetThreadState changes the runtime state of a thread owned by this node.
 func (s *Store) SetThreadState(ctx context.Context, id, status, failure string) error {
+	return s.SetThreadStateTx(ctx, s.db, id, status, failure)
+}
+
+type stateExecer interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+// SetThreadStateTx changes the runtime state inside a transaction, so it can
+// be atomic with other local writes.
+func (s *Store) SetThreadStateTx(ctx context.Context, tx stateExecer, id, status, failure string) error {
 	at := s.now().UTC().Format(time.RFC3339Nano)
-	res, err := s.db.ExecContext(ctx, `INSERT INTO thread_state (thread_id, node_id, status, error, last_activity_at, updated_at)
+	res, err := tx.ExecContext(ctx, `INSERT INTO thread_state (thread_id, node_id, status, error, last_activity_at, updated_at)
 		SELECT id, node_id, ?, ?, ?, ? FROM threads WHERE id = ? AND node_id = ?
 		ON CONFLICT(thread_id) DO UPDATE SET node_id = excluded.node_id, status = excluded.status,
 			error = excluded.error, last_activity_at = excluded.last_activity_at, updated_at = excluded.updated_at`,

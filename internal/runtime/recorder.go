@@ -23,7 +23,7 @@ type turnOutcome struct {
 // record stores what a turn emits until it ends: messages, usage, the diff of
 // the turn and the branch. It touches no state of the actor; opened tells the
 // actor about a request of the harness.
-func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harness.Request)) turnOutcome {
+func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harness.Request), closed func(string)) turnOutcome {
 	t, marker, change, usage, run, root, base := turn.thread, turn.marker, turn.change, turn.usage, turn.run, turn.root, turn.base
 	events := turn.session.Events()
 	bg := context.WithoutCancel(ctx)
@@ -146,6 +146,8 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 		case harness.RequestOpened:
 			m.request(bg, t.ID, e.Request)
 			opened(e.Request)
+		case harness.RequestClosed:
+			closed(e.ID)
 		case harness.TurnEnded:
 			flush()
 			m.emitJSON(bg, t.ID, EventTurnEnded, map[string]any{"run_id": run, "reason": e.Reason})

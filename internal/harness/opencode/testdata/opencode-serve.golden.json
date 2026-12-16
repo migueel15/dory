@@ -67,6 +67,12 @@
     }
   },
   {
+    "Type": "RequestClosed",
+    "Event": {
+      "ID": "frm_1ee50396b001pmpd6IsSWgo56S"
+    }
+  },
+  {
     "Type": "ToolDone",
     "Event": {
       "ItemID": "r1:call_92b74c10d9bf45839a397a67bf26805f",

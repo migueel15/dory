@@ -51,8 +51,8 @@ type Queued struct {
 	userSaved   bool
 	startedAt   string
 	RunID       string       `json:"run_id"`
-	Text   string       `json:"text"`
-	Files  []Attachment `json:"files,omitempty"`
+	Text        string       `json:"text"`
+	Files       []Attachment `json:"files,omitempty"`
 	// Sender is the thread whose agent sent the message; empty for the user.
 	Sender string `json:"sender_thread_id,omitempty"`
 	// Question is the asynchronous question this message answers; such an
@@ -723,6 +723,15 @@ func (m *Manager) setStatus(ctx context.Context, id, status, failure string) {
 	if err := m.store.SetThreadState(ctx, id, status, failure); err != nil {
 		log.Printf("runtime: status of %s: %v", id, err)
 	} else if m.OnStateChange != nil {
+		m.OnStateChange(id)
+	}
+	m.publish(Update{ThreadID: id, Status: status, Error: failure})
+	m.emitJSON(ctx, id, EventStateChanged, map[string]string{"status": status, "error": failure})
+}
+
+// stateChanged announces a stored status change to listeners and clients.
+func (m *Manager) stateChanged(ctx context.Context, id, status, failure string) {
+	if m.OnStateChange != nil {
 		m.OnStateChange(id)
 	}
 	m.publish(Update{ThreadID: id, Status: status, Error: failure})

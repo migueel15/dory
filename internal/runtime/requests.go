@@ -21,6 +21,15 @@ func (m *Manager) request(ctx context.Context, thread string, r Request) {
 	m.emitJSON(ctx, thread, EventRequestOpened, map[string]string{"id": r.ID, "kind": r.Kind})
 }
 
+// pending says whether a request of the harness or ask_user still waits.
+func (m *Manager) pending(ctx context.Context, thread, id string) (bool, error) {
+	var exists bool
+	if err := m.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM thread_requests WHERE id = ? AND thread_id = ? AND kind <> 'secret')`, id, thread).Scan(&exists); err != nil {
+		return false, err
+	}
+	return exists, nil
+}
+
 // Requests returns what the agent of a thread is waiting for, oldest first.
 func (m *Manager) Requests(ctx context.Context, thread string) ([]Request, error) {
 	rows, err := m.db.QueryContext(ctx, `SELECT id, kind, message_id, questions, created_at FROM thread_requests WHERE thread_id = ? ORDER BY created_at`, thread)
@@ -64,13 +73,40 @@ func (m *Manager) Answer(ctx context.Context, thread, id string, answers [][]str
 
 // resolved forgets an answered request; the turn goes on.
 func (m *Manager) resolved(ctx context.Context, thread, id string) error {
-	if _, err := m.db.ExecContext(ctx, `DELETE FROM thread_requests WHERE id = ?`, id); err != nil {
+	return m.resolveRequest(ctx, thread, id, true)
+}
+
+// resolveRequest forgets a request. With an active turn it returns the thread
+// to working only if no other request waits, atomically with the delete, so a
+// request recorded meanwhile keeps the thread waiting. Without an active turn
+// it only drops the row and announces it, leaving the status as it is.
+func (m *Manager) resolveRequest(ctx context.Context, thread, id string, active bool) error {
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
 		return err
 	}
-	var left bool
-	m.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM thread_requests WHERE thread_id = ?)`, thread).Scan(&left)
-	if !left {
-		m.setStatus(ctx, thread, "working", "")
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM thread_requests WHERE id = ?`, id); err != nil {
+		return err
+	}
+	working := false
+	if active {
+		var left bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM thread_requests WHERE thread_id = ?)`, thread).Scan(&left); err != nil {
+			return err
+		}
+		if !left {
+			if err := m.store.SetThreadStateTx(ctx, tx, thread, "working", ""); err != nil {
+				return err
+			}
+			working = true
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if working {
+		m.stateChanged(ctx, thread, "working", "")
 	}
 	m.emitJSON(ctx, thread, EventRequestResolved, map[string]string{"id": id})
 	return nil

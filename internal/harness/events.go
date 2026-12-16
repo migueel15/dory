@@ -64,6 +64,10 @@ type PlanUpdated struct {
 }
 
 type RequestOpened struct{ Request Request }
+
+// RequestClosed is a request the harness settled or abandoned: nothing can
+// answer it any more.
+type RequestClosed struct{ ID string }
 type SessionBound struct{ ID string }
 type SettingsReported ReportedSettings
 type UsageReported struct{ Windows []Window }
@@ -96,6 +100,7 @@ func (ToolUpdated) isEvent()      {}
 func (ToolDone) isEvent()         {}
 func (PlanUpdated) isEvent()      {}
 func (RequestOpened) isEvent()    {}
+func (RequestClosed) isEvent()    {}
 func (SessionBound) isEvent()     {}
 func (SettingsReported) isEvent() {}
 func (UsageReported) isEvent()    {}
