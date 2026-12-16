@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject, useCallback, useMemo } from "react";
 import { hasDictationPopupOutside, isTextInput, useDictationShortcut } from "./dictation-shortcut";
 import { wav } from "./audio-wav";
 import { playDictationSound, prepareDictationSound } from "./dictation-sound";
@@ -434,12 +434,23 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
     return () => window.removeEventListener("keydown", handle, true);
   });
 
+  // What the microphone button reads, with a stable identity so the memoized
+  // button does not render again while the user types.
+  const latestToggle = useRef(toggle);
+  latestToggle.current = toggle;
+  const stableToggle = useCallback(() => { void latestToggle.current(); }, []);
+  const modelName = onDevice ? deviceDictationName : model?.name;
+  const control = useMemo(() => ({
+    phase, active: phase !== "idle", model: modelName === undefined ? undefined : { name: modelName },
+    unavailable, meter, toggle: stableToggle,
+  }), [phase, modelName, unavailable, stableToggle]);
+
   const draft = current.current?.draft;
   const provisional = draft && preview.trim() ? insertDictation(draft, preview) : undefined;
   const provisionalRange = provisional ? { start: provisional.cursor - preview.trim().length, end: provisional.cursor } : undefined;
   return {
     active: phase !== "idle", phase, model: onDevice ? { name: deviceDictationName } : model, unavailable, error, meter,
     value: provisional?.text ?? text, preview: provisionalRange,
-    toggle, start, finishAndSubmit,
+    toggle, start, finishAndSubmit, control,
   };
 }

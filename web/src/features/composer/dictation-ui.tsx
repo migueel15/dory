@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { CircleNotch, Microphone } from "@phosphor-icons/react";
 import { formatChord, isTextInput, useDictationShortcutSetting } from "./dictation-shortcut";
 import { iconButton } from "../../components/ui";
@@ -57,7 +57,7 @@ export function DictationTimer() {
   return <span className="text-xs tabular-nums">{minutes}:{String(seconds % 60).padStart(2, "0")}</span>;
 }
 
-export function DictationMic({ dictation, disabled, round = false }: {
+export const DictationMic = memo(function DictationMic({ dictation, disabled, round = false }: {
   dictation: DictationControl;
   disabled?: boolean;
   // round: the phone box's 36 px circular buttons.
@@ -106,7 +106,7 @@ export function DictationMic({ dictation, disabled, round = false }: {
     </button>
     </span>
   );
-}
+});
 
 // useEnterFinishesDictation makes Enter (and Ctrl/Cmd+Enter) work while
 // dictating in a field that does not handle it itself: the key finishes the

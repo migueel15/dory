@@ -84,10 +84,11 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
       ...(catalog.data?.skills ?? []).filter(hit).map((e) => entry(e, <Lightning className="size-4 shrink-0 text-slate-400" />, "skill"))]
     : (catalog.data?.skills ?? []).filter(hit).map((e) => entry(e, <Lightning className="size-4 shrink-0 text-slate-400" />, "skill"));
   const shown = list.slice(0, 50);
-  const track = () => {
+  // value is the text being typed, when the box has not re-rendered with it yet.
+  const track = (value = text) => {
     const el = area.current;
     if (!el) return;
-    const before = text.slice(0, el.selectionStart);
+    const before = value.slice(0, el.selectionStart);
     const m = /(^|\s)([/$@])([^\s/$@]*)$/.exec(before);
     const start = m ? before.length - m[3].length - 1 : -1;
     // A command only makes sense at the start of the message.
@@ -98,7 +99,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     setWord({ start, sigil: m[2] as "/" | "$" | "@", q: m[3] });
     setIndex(0);
   };
-  useEffect(track, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => track(), [text]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (s: Suggestion) => {
     if (!word) return;
     const end = word.start + 1 + word.q.length;

@@ -1,5 +1,5 @@
 import { ChatCircle, CircleNotch, FilePdf, Sparkle, WarningCircle, X } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useArtifact } from "../../api/queries/artifacts";
 import { iconButton } from "../../components/ui";
 import { events, openBoards, useEmitter, type PdfUploadStatus } from "../../lib/store";
@@ -106,7 +106,7 @@ export function PdfComposerActions({ activePdf }: { activePdf: ActivePdfContext 
   );
 }
 
-export function PdfUploadBanner({ threadId }: { threadId: string }) {
+export const PdfUploadBanner = memo(function PdfUploadBanner({ threadId }: { threadId: string }) {
   const [uploads, setUploads] = useState<PdfUploadStatus[]>([]);
   useEmitter(events.pdfUpload, (status) => {
     if (status.threadId !== threadId) return;
@@ -159,7 +159,7 @@ export function PdfUploadBanner({ threadId }: { threadId: string }) {
       ))}
     </div>
   );
-}
+});
 
 // useActiveBoard is the full screen board of a thread, if one is open, and
 // whether it is in comment mode.
