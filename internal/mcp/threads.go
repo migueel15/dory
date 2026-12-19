@@ -207,6 +207,24 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return out, nil
 	})
+	add(ts, "thread_rename", "Rename a thread (this one by default). Use it when the user asks to rename the conversation or give it a clearer title.", func(ctx context.Context, in struct {
+		ThreadID string `json:"thread_id,omitempty" jsonschema:"Thread to rename; empty for this conversation"`
+		Title    string `json:"title" jsonschema:"New short descriptive title for the thread"`
+	}) (any, error) {
+		id, err := target(ctx, in.ThreadID)
+		if err != nil {
+			return nil, err
+		}
+		title := strings.TrimSpace(in.Title)
+		if title == "" {
+			return nil, apperr.New(apperr.Invalid, "title is required")
+		}
+		t, err := s.Store.Threads().Patch(ctx, id, data.Fields{"title": title})
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"thread_id": t.ID, "title": t.Title}, nil
+	})
 	add(ts, "thread_send", "Send a message to another thread, as the user would; it queues while that thread works.", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id"`
 		Text     string `json:"text"`

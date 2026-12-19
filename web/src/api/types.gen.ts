@@ -978,6 +978,7 @@ export type ThreadDefaults = {
   "default_model": ModelChoice;
   "fallback_model": ModelChoice;
   "chat_model": ModelChoice;
+  "title_model": ModelChoice;
   "default_workspace": "checkout" | "worktree" | "";
 };
 

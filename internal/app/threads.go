@@ -109,7 +109,7 @@ type NodeSettings interface {
 }
 
 type ThreadSettings struct {
-	DefaultModel, FallbackModel, ChatModel                   ModelChoice
+	DefaultModel, FallbackModel, ChatModel, TitleModel       ModelChoice
 	DefaultWorkspace, WorktreeRoot, BranchMode, BranchNaming string
 	SyncBase, AutoPull, RemoveWorktreeOnArchive              bool
 	RemoveWorktreeOnMerge                                    bool
@@ -177,6 +177,7 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 		ParentID: in.ParentID, OriginID: in.OriginID, Title: in.Title, Kind: kind, Branch: in.Branch,
 		Mode: string(mode),
 	}
+	autoTitle := t.Title == "" && strings.TrimSpace(in.Text) != ""
 	if t.Title == "" {
 		t.Title = shortTitle(in.Text)
 	}
@@ -201,6 +202,9 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 	t, err = s.Runtime.Register(ctx, t, prepared.dir, prepared.base)
 	if err != nil {
 		return data.Thread{}, errors.Join(err, s.undoWorkspace(ctx, prepared))
+	}
+	if autoTitle && defaults.TitleModel.Provider != "" {
+		go s.generateTitle(context.WithoutCancel(ctx), t, in.Text, defaults.TitleModel)
 	}
 	var beforeStart func(context.Context) error
 	runAutoPull := profile.Workspace && defaults.AutoPull
