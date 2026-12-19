@@ -13,7 +13,10 @@ test("cadena lineal de 3", () => {
   const l = [pr(3, "c", "b"), pr(1, "a", "main"), pr(2, "b", "a")];
   assert.deepEqual(order(l, 2), ["1:0", "2:1", "3:2"]);
   const m = buildStacks(l);
-  assert.equal(m.get("o/r#3"), m.get("o/r#1"));
+  const stack = m.get("o/r#2");
+  assert.ok(stack);
+  assert.equal(m.get("o/r#1"), stack);
+  assert.equal(m.get("o/r#3"), stack);
 });
 test("bifurcación como árbol", () => {
   assert.deepEqual(order([pr(1, "a", "main"), pr(2, "b", "a"), pr(3, "c", "a"), pr(4, "d", "b")], 1), ["1:0", "2:1", "4:2", "3:1"]);

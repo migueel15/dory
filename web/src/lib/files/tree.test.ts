@@ -38,8 +38,8 @@ describe("files/tree", () => {
       { name: "README.md", path: "README.md", kind: "file", size: 1 },
       { name: "main.go", path: "main.go", kind: "file", size: 1 },
     ];
-    assert.equal(filterEntriesByName(entries, "read").length, 1);
-    assert.equal(filterEntriesByName(entries, "").length, 2);
+    assert.deepEqual(filterEntriesByName(entries, "read"), [entries[0]]);
+    assert.deepEqual(filterEntriesByName(entries, ""), entries);
   });
 
   it("extracts parentDir", () => {
