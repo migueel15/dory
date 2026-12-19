@@ -7,7 +7,7 @@ import { ErrorText, Select } from "../../components/ui";
 import { ALL_NODES, NodeDiff, SettingRow, useNodeSettings, type SectionProps } from "./settings-node";
 
 const NONE: ModelChoice = { provider: "", model: "", effort: "" };
-const EMPTY: ThreadDefaults = { default_model: NONE, fallback_model: NONE, chat_model: NONE, default_workspace: "" };
+const EMPTY: ThreadDefaults = { default_model: NONE, fallback_model: NONE, chat_model: NONE, title_model: NONE, default_workspace: "" };
 const WORKSPACES = [{ value: "checkout", label: "Rama actual (checkout)" }, { value: "worktree", label: "Nuevo worktree" }];
 
 // ThreadsSettings is the "Hilos" section: what a new thread starts with on the
@@ -23,7 +23,7 @@ export function ThreadsSettings({ node }: SectionProps) {
   const savings = measured ? Math.max(0, Math.round((measured.full_tokens - measured.deferred_tokens) / 1000)) : 0;
   const showStats = !!measured && measured.total > 0 && measured.full_tokens > measured.deferred_tokens;
   
-  const modelPicker = (field: "default_model" | "fallback_model" | "chat_model", title: string, help: ReactNode) => {
+  const modelPicker = (field: "default_model" | "fallback_model" | "chat_model" | "title_model", title: string, help: ReactNode, withEffort = true) => {
     const choice = threads[field];
     const provider = list.find((p) => p.id === choice.provider);
     const model = provider && findModel(provider.models, choice.model);
@@ -32,17 +32,19 @@ export function ThreadsSettings({ node }: SectionProps) {
       <div className="space-y-1.5 text-sm">
         <div className="flex items-start gap-3">
           <span className="min-w-0 flex-1"><strong className="block font-medium">{title}</strong><span className="text-slate-600 dark:text-muted">{help}</span></span>
-          <NodeDiff settings={settings} field={["threads", field]} format={(v) => { const c = v as ModelChoice | undefined; return c?.provider ? `${c.provider} · ${c.model}${c.effort ? ` · ${c.effort}` : ""}` : "sin definir"; }} />
+          <NodeDiff settings={settings} field={["threads", field]} format={(v) => { const c = v as ModelChoice | undefined; return c?.provider ? `${c.provider} · ${c.model}${withEffort && c.effort ? ` · ${c.effort}` : ""}` : "sin definir"; }} />
         </div>
-        <div className="grid gap-2 sm:grid-cols-3">
-          <Select disabled={disabled} value={choice.provider} placeholder="Sin definir" onChange={(v) => {
+        <div className={withEffort ? "grid gap-2 sm:grid-cols-3" : "grid gap-2 sm:grid-cols-2"}>
+          <Select disabled={disabled} value={choice.provider} placeholder={withEffort ? "Sin definir" : "Desactivado"} onChange={(v) => {
             const first = list.find((p) => p.id === v)?.models[0];
             setChoice(first ? { provider: v, model: modelId(first), effort: "" } : NONE);
-          }} options={[{ value: "", label: "Sin definir" }, ...list.map((p) => ({ value: p.id, label: p.name }))]} />
+          }} options={[{ value: "", label: withEffort ? "Sin definir" : "Desactivado" }, ...list.map((p) => ({ value: p.id, label: p.name }))]} />
           <Select disabled={disabled || !provider} value={model ? modelId(model) : choice.model} onChange={(v) => setChoice({ ...choice, model: v, effort: "" })}
             options={(provider?.models ?? []).map((m) => ({ value: modelId(m), label: m.name }))} />
-          <Select disabled={disabled || !model?.efforts?.length} value={choice.effort} placeholder="Razonamiento" onChange={(v) => setChoice({ ...choice, effort: v })}
-            options={[{ value: "", label: "Por defecto" }, ...(model?.efforts ?? []).map((e) => ({ value: e, label: e }))]} />
+          {withEffort && (
+            <Select disabled={disabled || !model?.efforts?.length} value={choice.effort} placeholder="Razonamiento" onChange={(v) => setChoice({ ...choice, effort: v })}
+              options={[{ value: "", label: "Por defecto" }, ...(model?.efforts ?? []).map((e) => ({ value: e, label: e }))]} />
+          )}
         </div>
       </div>
     );
@@ -54,6 +56,7 @@ export function ThreadsSettings({ node }: SectionProps) {
       {modelPicker("default_model", "Modelo por defecto", "Lo que usan los hilos nuevos de este nodo. Sin definir, se usa el último modelo elegido.")}
       {modelPicker("fallback_model", "Modelo de respaldo", "Se usa si el proveedor seleccionado está desactivado o no está instalado en este nodo.")}
       {modelPicker("chat_model", "Modelo para chats", "Se usa al crear hilos en modo Chat. Elige uno rápido; puedes cambiarlo en cada hilo.")}
+      {modelPicker("title_model", "Modelo para títulos automáticos", "Genera en segundo plano un título breve a partir del primer mensaje del hilo, sin razonamiento ni MCP. Desactivado usa el inicio del mensaje.", false)}
       <div className="flex items-start gap-3 text-sm">
         <span className="min-w-0 flex-1"><strong className="block font-medium">Workspace por defecto</strong><span className="text-slate-600 dark:text-muted">Dónde empiezan los hilos nuevos de un proyecto. Puedes cambiarlo al crear cada hilo.</span></span>
         <div className="w-56 shrink-0"><Select disabled={disabled} value={threads.default_workspace || "checkout"} onChange={(v) => settings.setPath(["threads", "default_workspace"], v)} options={WORKSPACES} /></div>

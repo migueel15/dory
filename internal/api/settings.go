@@ -141,10 +141,12 @@ type ModelChoice struct {
 type ThreadDefaults struct {
 	// DefaultModel is used for new threads; FallbackModel replaces it when the
 	// selected provider is unavailable. ChatModel overrides DefaultModel for
-	// chat-mode threads when it is set.
+	// chat-mode threads when it is set. TitleModel generates titles for new
+	// threads in the background when set.
 	DefaultModel  ModelChoice `json:"default_model"`
 	FallbackModel ModelChoice `json:"fallback_model"`
 	ChatModel     ModelChoice `json:"chat_model"`
+	TitleModel    ModelChoice `json:"title_model"`
 	// DefaultWorkspace is "checkout" (current branch, the default) or "worktree".
 	DefaultWorkspace string `json:"default_workspace"`
 }
@@ -155,6 +157,7 @@ func (st *SettingsStore) ThreadSettings() app.ThreadSettings {
 	return app.ThreadSettings{
 		DefaultModel: app.ModelChoice(s.Threads.DefaultModel), FallbackModel: app.ModelChoice(s.Threads.FallbackModel),
 		ChatModel:        app.ModelChoice(s.Threads.ChatModel),
+		TitleModel:       app.ModelChoice(s.Threads.TitleModel),
 		DefaultWorkspace: s.Threads.DefaultWorkspace, WorktreeRoot: s.Worktrees.Location,
 		SyncBase: s.Worktrees.SyncBase, BranchMode: s.Worktrees.BranchMode, BranchNaming: s.Worktrees.BranchNaming,
 		AutoPull: s.SourceControl.AutoPull, RemoveWorktreeOnArchive: s.Worktrees.RemoveOnArchive,

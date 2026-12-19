@@ -1,4 +1,5 @@
 import { isActiveState,rollupPriority,rollupThreads,type RollupState,type ThreadRollup } from "../features/thread/thread-groups";
+import { AnimatedTitle } from "../components/animated-title";
 import { ContextMenu, type ContextAction } from "../components/context-menu";
 import { askConfirm, askConfirmWithOption } from "../components/confirm";
 import { ProjectIcon } from "../components/project-icon";
@@ -485,7 +486,7 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
   const body = archived ? (
     <span className="flex h-6 min-w-0 items-center gap-2">
       {chat ? <ChatCircle className="size-4 shrink-0 text-slate-500 dark:text-muted" /> : <ProjectIcon project={project} className="size-4 shrink-0" />}
-      <span className="min-w-0 flex-1 truncate text-sm leading-none text-slate-600 dark:text-text-secondary">{t.title || "Hilo"}</span>
+      <span className="min-w-0 flex-1 truncate text-sm leading-none text-slate-600 dark:text-text-secondary"><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
       <span className="shrink-0 text-[0.6875rem] leading-none tabular-nums text-slate-400 transition-opacity duration-100 group-hover/row:opacity-0 group-focus-within/row:opacity-0">
         {ago(t.last_activity_at ?? t.created_at)}
       </span>
@@ -530,7 +531,7 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
           className={`-mx-1.5 min-w-0 flex-1 rounded border-0 bg-black/5 px-1.5 py-0.5 text-sm outline-none ring-0 focus:outline-none focus:ring-0 dark:bg-white/10 ${unread ? "font-semibold" : ""}`}
         />
       ) : (
-        <span className={`min-w-0 flex-1 truncate text-sm ${unread ? "font-semibold" : ""}`}>{t.title || "Hilo"}</span>
+        <span className={`min-w-0 flex-1 truncate text-sm ${unread ? "font-semibold" : ""}`}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
       )}
       {!t.branch && icons}
     </span>
