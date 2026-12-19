@@ -153,7 +153,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   const [provider, setProvider] = useState(() => models.find((m) => m.value === selected)?.provider ?? "");
   const [search, setSearch] = useState("");
   const [navigationIndex, setNavigationIndex] = useState<number>();
-  const [drag, setDrag] = useState<{ fromIndex: number; overIndex: number; offsetY: number; rowHeight: number } | null>(null);
+  const [drag, setDrag] = useState<{ fromIndex: number; overIndex: number; x: number; y: number; width: number; rowHeight: number } | null>(null);
   const suppressClick = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -226,23 +226,23 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   };
   const startReorder = (e: React.PointerEvent<HTMLLIElement>, index: number) => {
     if (!canReorder || e.button !== 0 || (e.target as Element).closest("[data-favorite-toggle]")) return;
+    const startX = e.clientX;
     const startY = e.clientY;
-    const rowHeight = e.currentTarget.getBoundingClientRect().height || 32;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const rowHeight = rect.height || 32;
     const count = favoriteModels.length;
     let active = false;
     let latestOver = index;
     const onMove = (ev: PointerEvent) => {
+      const deltaX = ev.clientX - startX;
       const deltaY = ev.clientY - startY;
-      if (!active && Math.abs(deltaY) < 4) return;
+      if (!active && Math.hypot(deltaX, deltaY) < 4) return;
       if (!active) {
         active = true;
         suppressClick.current = true;
       }
-      const minY = -index * rowHeight;
-      const maxY = (count - 1 - index) * rowHeight;
-      const offsetY = Math.max(minY, Math.min(maxY, deltaY));
-      latestOver = Math.max(0, Math.min(count - 1, index + Math.round(offsetY / rowHeight)));
-      setDrag({ fromIndex: index, overIndex: latestOver, offsetY, rowHeight });
+      latestOver = Math.max(0, Math.min(count - 1, index + Math.round(deltaY / rowHeight)));
+      setDrag({ fromIndex: index, overIndex: latestOver, x: rect.left + deltaX, y: rect.top + deltaY, width: rect.width, rowHeight });
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
@@ -420,14 +420,14 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                 }
                 const itemStyle = drag
                   ? isDragging
-                    ? { transform: `translate3d(0, ${drag.offsetY}px, 0)` }
+                    ? undefined
                     : { transform: `translate3d(0, ${shiftY}px, 0)`, transition: "transform 160ms cubic-bezier(0.2, 0, 0, 1)" }
                   : undefined;
                 return (
                   <li key={model.value} role="presentation"
                     onPointerDown={(e) => startReorder(e, index)}
                     style={itemStyle}
-                    className={`group relative flex items-center rounded-lg select-none ${canReorder ? (isDragging ? "z-20 cursor-grabbing bg-white shadow-md ring-1 ring-slate-200 dark:bg-raised dark:ring-border" : "cursor-grab") : ""} ${!isDragging && isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : !isDragging && !drag ? "hover:bg-slate-100 dark:hover:bg-raised" : ""} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
+                    className={`group relative flex items-center rounded-lg select-none ${canReorder ? "cursor-grab" : ""} ${isDragging ? "opacity-0" : ""} ${!isDragging && isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : !isDragging && !drag ? "hover:bg-slate-100 dark:hover:bg-raised" : ""} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                     <button id={`${listId}-${index}`} type="button" role="option" onClick={() => { if (!suppressClick.current) pickModel(model.value); }} title={model.label}
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
@@ -553,14 +553,14 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                 }
                 const itemStyle = drag
                   ? isDragging
-                    ? { transform: `translate3d(0, ${drag.offsetY}px, 0)` }
+                    ? undefined
                     : { transform: `translate3d(0, ${shiftY}px, 0)`, transition: "transform 160ms cubic-bezier(0.2, 0, 0, 1)" }
                   : undefined;
                 return (
                   <li key={model.value} role="presentation"
                     onPointerDown={(e) => startReorder(e, index)}
                     style={itemStyle}
-                    className={`group relative flex items-center rounded-lg select-none ${canReorder ? (isDragging ? "z-20 cursor-grabbing bg-white shadow-md ring-1 ring-slate-200 dark:bg-raised dark:ring-border" : "cursor-grab") : ""} ${!isDragging && isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : !isDragging && !drag ? "hover:bg-slate-100 dark:hover:bg-raised" : ""} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
+                    className={`group relative flex items-center rounded-lg select-none ${canReorder ? "cursor-grab" : ""} ${isDragging ? "opacity-0" : ""} ${!isDragging && isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : !isDragging && !drag ? "hover:bg-slate-100 dark:hover:bg-raised" : ""} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                     <button id={`${listId}-${index}`} type="button" role="option" onClick={() => { if (!suppressClick.current) pickModel(model.value); }} title={model.label}
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
@@ -605,6 +605,19 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
           </div>
         </div>
       ))}
+      {drag && favoriteModels[drag.fromIndex] && (
+        <div aria-hidden="true"
+          style={{ position: "fixed", left: drag.x, top: drag.y, width: drag.width }}
+          className="pointer-events-none z-50 flex items-center rounded-lg bg-white py-1.5 pl-2 pr-1 text-sm shadow-lg ring-1 ring-slate-200 dark:bg-raised dark:ring-border">
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            {favoriteModels[drag.fromIndex].icon}
+            <span className="min-w-0 flex-1 truncate">{favoriteModels[drag.fromIndex].label}</span>
+          </span>
+          <span className="mr-1 grid size-6 shrink-0 place-items-center text-amber-500 dark:text-amber-400">
+            <Star weight="fill" className="size-3.5" />
+          </span>
+        </div>
+      )}
     </div>
   );
 });
