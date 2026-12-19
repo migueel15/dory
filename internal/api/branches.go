@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
 
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/workspace"
@@ -12,7 +13,7 @@ import (
 // mountBranches lists the local and remote branches of a project's checkout on any node.
 func (s *Server) mountBranches(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/nodes/{node}/projects/{id}/branches", s.onNode(func(w http.ResponseWriter, r *http.Request) {
-		_, path, err := s.Projects.Checkout(r.Context(), r.PathValue("id"))
+		repoID, path, err := s.Projects.Checkout(r.Context(), r.PathValue("id"))
 		if err != nil {
 			writeErr(w, r, err)
 			return
@@ -21,6 +22,11 @@ func (s *Server) mountBranches(mux *http.ServeMux) {
 		if path != "" && workspace.HasCommit(r.Context(), path) {
 			_ = workspace.FetchOrigin(r.Context(), path)
 			out = workspace.ListBranches(r.Context(), path)
+			if out.Default == "" && repoID != "" {
+				if repo, err := s.Store.Repositories().Get(r.Context(), repoID); err == nil && repo.DefaultBranch != "" && slices.Contains(out.Branches, repo.DefaultBranch) {
+					out.Default = repo.DefaultBranch
+				}
+			}
 		}
 		writeJSON(w, http.StatusOK, out)
 	}))

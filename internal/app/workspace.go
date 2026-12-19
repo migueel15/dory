@@ -104,6 +104,11 @@ func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in C
 	if repo == "" {
 		return out, data.ErrInvalid.Msgf("worktree needs a repository path")
 	}
+	if out.base == "" && t.Branch == "" {
+		if def := s.Workspace.DefaultBranch(ctx, repo); def != "" && (s.Workspace.BranchExists(ctx, repo, def) || workspace.RemoteBranchExists(ctx, repo, def)) {
+			out.base = def
+		}
+	}
 	root := strings.TrimSpace(defaults.WorktreeRoot)
 	if root == "" {
 		root = filepath.Join(s.DataDir, "worktrees")

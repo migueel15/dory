@@ -128,6 +128,8 @@ func (w *testWorkspace) RemoveWorktree(ctx context.Context, dir string, force bo
 
 func (*testWorkspace) BranchExists(context.Context, string, string) bool { return false }
 
+func (*testWorkspace) DefaultBranch(context.Context, string) string { return "" }
+
 func (w *testWorkspace) DeleteBranch(_ context.Context, _, branch string) error {
 	w.deleted = branch
 	return nil
