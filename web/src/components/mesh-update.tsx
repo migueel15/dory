@@ -118,37 +118,41 @@ export function useMeshUpdates(enabled = true) {
   });
 }
 
-// Card anchored to the right of the button and growing upward so its bottom
-// edge never drops below the button itself.
+// Card anchored outside the sidebar with a consistent gap so it never overlaps
+// the sidebar itself, and growing upward with a bottom margin.
 function UpdateCard({ anchor, variant = "popover", children }: { anchor: HTMLElement | null; variant?: "tooltip" | "popover"; children: React.ReactNode }) {
-  const [pos, setPos] = useState<{ left: number; bottom: number; maxHeight: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; bottom: number; maxHeight: number; maxWidth: number } | null>(null);
 
   useLayoutEffect(() => {
     if (!anchor) return;
     const update = () => {
       const a = anchor.getBoundingClientRect();
-      const gap = 8;
-      const margin = 8;
+      const sidebar = anchor.closest("aside");
+      const edge = sidebar ? sidebar.getBoundingClientRect().right : a.right;
+      const gap = variant === "tooltip" ? 10 : 12;
+      const margin = 12;
+      const left = edge + gap;
       const bottom = Math.max(margin, window.innerHeight - a.bottom);
       const maxHeight = Math.max(140, window.innerHeight - bottom - margin);
-      setPos({ left: a.right + gap, bottom, maxHeight });
+      const maxWidth = Math.max(200, window.innerWidth - left - margin);
+      setPos({ left, bottom, maxHeight, maxWidth });
     };
     update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
-  }, [anchor]);
+  }, [anchor, variant]);
 
   if (!anchor || !pos) return null;
   const cls =
     variant === "tooltip"
-      ? "tip-in pointer-events-none fixed z-[100] max-w-xs rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-lg dark:bg-raised dark:text-text dark:ring-1 dark:ring-border"
-      : "tip-in fixed z-[100] w-80 max-w-[calc(100vw-4rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white text-xs text-slate-900 shadow-xl dark:border-border dark:bg-surface dark:text-text";
+      ? "tip-in pointer-events-none fixed z-[100] max-w-xs rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-md dark:bg-raised dark:text-text dark:ring-1 dark:ring-border"
+      : "notif-in fixed z-[100] w-80 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white text-xs text-slate-900 shadow-md dark:border-border dark:bg-surface dark:text-text";
 
   return createPortal(
     <div
       role={variant === "tooltip" ? "tooltip" : "dialog"}
       aria-label={variant === "popover" ? "Actualizaciones de Dory" : undefined}
-      style={{ left: pos.left, bottom: pos.bottom, maxHeight: pos.maxHeight }}
+      style={{ left: pos.left, bottom: pos.bottom, maxHeight: pos.maxHeight, maxWidth: pos.maxWidth }}
       className={cls}
     >
       {children}
