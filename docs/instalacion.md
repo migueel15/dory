@@ -1,14 +1,24 @@
 # Instalación
 
+## Descarga desde GitHub Releases
+
+La opción recomendada es descargar Dory ya compilado desde [GitHub Releases](https://github.com/migueel15/dory/releases). La app de escritorio incluye el núcleo. Solo necesitas descargar el binario independiente si quieres ejecutar el núcleo sin la app.
+
+- [Estable](https://github.com/migueel15/dory/releases/latest) abre la última versión estable. Hasta que se publique la primera, GitHub muestra el listado general.
+- [Nightly](https://github.com/migueel15/dory/releases?q=nightly) reúne las compilaciones de `main`. Elige la publicación más reciente que tenga el archivo de tu plataforma en **Assets**.
+- [Android](https://github.com/migueel15/dory/releases?q=android) tiene publicaciones independientes con el archivo `dory-android.apk`.
+
+| Sistema | App de escritorio | Núcleo independiente |
+| --- | --- | --- |
+| Linux | `Dory.AppImage` | `dory-linux-amd64` o `dory-linux-arm64` |
+| macOS | DMG `arm64` para Apple Silicon o `x64` para Intel | `dory-darwin-arm64` o `dory-darwin-amd64` |
+| Windows | Instalador `Dory-Setup-…exe` | `dory-windows-amd64.exe` |
+
+En Linux, da permiso de ejecución al AppImage con `chmod +x Dory.AppImage` y ábrelo con `./Dory.AppImage`. En macOS, sigue las [instrucciones del DMG](#instalación-y-actualización-en-macos). En Windows, ejecuta el instalador.
+
 ## Binario
 
-Necesita Go y Node.js para compilar desde el repositorio.
-
-```sh
-scripts/install.sh
-```
-
-El script compila la interfaz web y el binario, lo instala en `~/.local/bin/dory` y deja el núcleo como servicio de usuario (`dory service install`). El núcleo arranca con tu sesión y sigue en marcha aunque cierres la interfaz.
+Para usar solo el núcleo, renombra el archivo descargado a `dory` o `dory.exe`, colócalo en una carpeta del `PATH` y, en Linux o macOS, dale permiso de ejecución con `chmod +x dory` desde esa carpeta. Ejecuta `dory start` para iniciar el nodo.
 
 Al abrir `http://127.0.0.1:7700` por primera vez desde la misma máquina, creas la cuenta del nodo. Escribe una contraseña de al menos ocho caracteres y repítela para confirmarla.
 
@@ -24,12 +34,15 @@ Comandos del núcleo:
 | `dory user create --username X` | Crea una cuenta (contraseña de al menos ocho caracteres en `DORY_PASSWORD`) |
 | `dory token create --username X --name N --scopes read,write` | Crea un token para la API o el MCP |
 
-Un binario compilado en local (`scripts/install.sh`) es del canal `dev` y no se actualiza. Para pasar a la nightly la primera vez:
+### Compilación local
 
-```bash
-curl -fL -o ~/.local/bin/dory "https://github.com/migueel15/dory/releases/download/nightly/dory-$(go env GOOS)-$(go env GOARCH)"
-chmod +x ~/.local/bin/dory && dory restart
+Como alternativa, instala Go y Node.js con npm y ejecuta desde la raíz del repositorio en Bash.
+
+```sh
+scripts/install.sh
 ```
+
+El script compila la interfaz web y el núcleo, instala `~/.local/bin/dory` y configura el servicio de usuario. Esta compilación usa el canal `dev`. Para actualizarla, vuelve a ejecutar el script con el código actualizado.
 
 ### La orden `dory` en macOS
 
@@ -100,7 +113,9 @@ cd desktop && npm ci && npx electron-builder --mac --x64 --arm64 --publish never
 
 ## App de Android
 
-La app está en `mobile/`. Encuentra los nodos de tu red local, y por Tailscale los de la malla de un nodo ya emparejado, y abre directamente el que elijas. No necesita un servidor central (ADR-014).
+Descarga e instala [`dory-android.apk` desde GitHub Releases](https://github.com/migueel15/dory/releases?q=android). La app está en `mobile/`. Encuentra los nodos de tu red local, y por Tailscale los de la malla de un nodo ya emparejado, y abre directamente el que elijas. No necesita un servidor central (ADR-014).
+
+Para compilar una APK de desarrollo en local, ejecuta desde la raíz del repositorio.
 
 ```sh
 cd mobile && npm ci && npx cap sync android
@@ -143,10 +158,10 @@ La interfaz también funciona como PWA si publicas un nodo por HTTPS (`tailscale
 
 ## Versiones
 
-- **Estable:** cada etiqueta `v*` publica cada plataforma al terminar su compilación. La release completa para clientes anteriores aparece cuando terminan todas.
-- **Nightly:** cada push a `main` publica cada plataforma al terminar. La release `nightly` completa queda como versión de transición para clientes anteriores; el actualizador nuevo consulta la última release de su plataforma. El enlace de instalación `nightly` instala esa transición y después se puede ejecutar `dory update`.
-- **Pull requests:** se comprueban el núcleo y la interfaz y se generan binarios y apps de escritorio como artefactos. Los cambios de Android generan además una APK como artefacto.
+- **Estable**. Cada etiqueta de versión `v*` genera una publicación con esa etiqueta.
+- **Nightly**. Cada push a `main` genera una publicación preliminar `nightly-<ejecución>`.
+- **Pull requests**. Los binarios y las apps se guardan como artefactos de la ejecución de GitHub Actions. Los cambios en Android generan también una APK de prueba.
 
-Una plataforma puede ofrecer una versión más reciente que otra mientras se compila; si una falla, conserva la última publicación válida. La primera sustitución de la release `nightly` compartida debe realizarse sin actualizaciones simultáneas de clientes antiguos: su actualizador no puede garantizar coherencia mientras cambia esa release. Las descargas de las nuevas publicaciones por plataforma usan releases inmutables.
+El núcleo y la app de escritorio comparten una publicación por ejecución. Cada plataforma añade sus archivos cuando termina de compilar. Si falta tu plataforma en la última publicación, busca la anterior que la incluya.
 
-Un ordenador apagado durante la transición conserva su actualizador anterior. Cuando vuelva a conectarse, la release `nightly` completa le ofrece la versión de transición aunque ya existan publicaciones posteriores por plataforma. Después de instalarla y reiniciar, vuelve a comprobar las actualizaciones y aplica la más reciente que se ofrezca para su plataforma. No hace falta que todos los ordenadores estén encendidos al mismo tiempo. La actualización del núcleo se inicia desde Entornos o con `dory update`; encender el equipo no la aplica por sí solo.
+Para actualizar el núcleo, usa `dory update` en el equipo correspondiente o **Entornos → Actualizar la malla** para varios equipos.
