@@ -206,8 +206,9 @@ function useOpenPlanOnAgentEdit(taskId: string | null | undefined, panel: SidePa
 }
 
 function useThread(threadId?: string) {
-  useThreadLive(threadId);
-  return useThreadView(threadId, { staleTime: 5_000 });
+  const view = useThreadView(threadId, { staleTime: 5_000 });
+  useThreadLive(view.data?.archived_at ? undefined : threadId);
+  return view;
 }
 
 // TaskCard opens the thread's task as a side card in the place of the details
