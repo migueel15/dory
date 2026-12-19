@@ -382,7 +382,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
               className="min-w-0 flex-1 appearance-none border-0 bg-transparent py-2.5 text-sm outline-none! focus-visible:outline-none!" />
           </div>
           <div className="grid grid-cols-[3rem_minmax(0,1fr)] sm:grid-cols-[3rem_minmax(0,1fr)_7rem]">
-            <ul aria-label="Proveedores" className="row-span-2 h-64 space-y-px overflow-y-auto border-r border-slate-200 p-1 dark:border-border sm:row-span-1">
+            <ul aria-label="Proveedores" className="row-span-2 h-56 space-y-px overflow-y-auto border-r border-slate-200 p-1 dark:border-border sm:row-span-1">
               <li>
                 <button type="button" aria-pressed={!query && showingFavorites} aria-label="Favoritos" title="Favoritos"
                   onClick={() => {
@@ -412,7 +412,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                 </li>
               ))}
             </ul>
-            <ul ref={modelList} id={listId} role="listbox" aria-label="Modelos" className="h-44 min-w-0 overflow-y-auto p-1 sm:h-64">
+            <ul ref={modelList} id={listId} role="listbox" aria-label="Modelos" className="h-44 min-w-0 overflow-y-auto p-1 sm:h-56">
               {visibleModels.map((model, index) => {
                 const starred = isFavorite(model);
                 const isSelected = model.value === (mentioning ? focus : selected);
@@ -461,7 +461,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                   const next = Math.max(0, Math.min(buttons.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)));
                   buttons[next]?.focus();
                 }}
-                className="flex flex-wrap gap-1 border-t border-slate-200 p-1 dark:border-border sm:block sm:h-64 sm:overflow-y-auto sm:border-l sm:border-t-0">
+                className="flex flex-wrap gap-1 border-t border-slate-200 p-1 dark:border-border sm:block sm:h-56 sm:overflow-y-auto sm:border-l sm:border-t-0">
                 {efforts.values.map((level) => {
                   const active = level === (focus === selected ? effort : efforts.initial);
                   return (
@@ -515,7 +515,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
               className="min-w-0 flex-1 appearance-none border-0 bg-transparent py-2.5 text-sm outline-none! focus-visible:outline-none!" />
           </div>
           <div className="grid grid-cols-[3rem_minmax(0,1fr)] sm:grid-cols-[3rem_minmax(0,1fr)_7rem]">
-            <ul aria-label="Proveedores" className="row-span-2 h-64 space-y-px overflow-y-auto border-r border-slate-200 p-1 dark:border-border sm:row-span-1">
+            <ul aria-label="Proveedores" className="row-span-2 h-56 space-y-px overflow-y-auto border-r border-slate-200 p-1 dark:border-border sm:row-span-1">
               <li>
                 <button type="button" aria-pressed={!query && showingFavorites} aria-label="Favoritos" title="Favoritos"
                   onClick={() => {
@@ -545,7 +545,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                 </li>
               ))}
             </ul>
-            <ul ref={modelList} id={listId} role="listbox" aria-label="Modelos" className="h-44 min-w-0 overflow-y-auto p-1 sm:h-64">
+            <ul ref={modelList} id={listId} role="listbox" aria-label="Modelos" className="h-44 min-w-0 overflow-y-auto p-1 sm:h-56">
               {visibleModels.map((model, index) => {
                 const starred = isFavorite(model);
                 const isSelected = model.value === (mentioning ? focus : selected);
@@ -594,7 +594,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                   const next = Math.max(0, Math.min(buttons.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)));
                   buttons[next]?.focus();
                 }}
-                className="flex flex-wrap gap-1 border-t border-slate-200 p-1 dark:border-border sm:block sm:h-64 sm:overflow-y-auto sm:border-l sm:border-t-0">
+                className="flex flex-wrap gap-1 border-t border-slate-200 p-1 dark:border-border sm:block sm:h-56 sm:overflow-y-auto sm:border-l sm:border-t-0">
                 {efforts.values.map((level) => {
                   const active = level === (focus === selected ? effort : efforts.initial);
                   return (
