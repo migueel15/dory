@@ -127,6 +127,8 @@ Dory nunca pisa una carpeta o un fichero que no escribió (por ejemplo, enlaces 
 
 En **Ajustes → Mantenimiento** está la papelera, común a toda la malla: lo archivado se puede restaurar o eliminar. A los 30 días (configurable) se elimina solo de todos los nodos; los hilos se conservan.
 
+Cuando un nodo vuelve a conectarse y recibe la marca de borrado, descarta también las ediciones pendientes del elemento eliminado, aunque su reloj vaya adelantado. Solo una nueva creación posterior a la marca permite reutilizar el mismo identificador.
+
 Por cada nodo muestra el espacio de la base de datos, los adjuntos, los modelos de dictado y los worktrees, y permite compactar (con `VACUUM`), borrar los adjuntos de hilos archivados y limpiar los worktrees limpios de ramas fusionadas o tareas cerradas. Ver [ADR-050](adr/adr-050-papelera-y-purga-replicada.md).
 
 ## Entornos y uso

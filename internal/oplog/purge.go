@@ -160,32 +160,53 @@ func purgeClock(ctx context.Context, tx *sql.Tx, entity, id string) (string, err
 	return clock, err
 }
 
-// erase removes everything written to a row up to clock, keeping what a later
-// creation of the same id wrote.
+// A concurrent edit can sort after the mark without having seen it.
+// Only a creation starts a new lifetime (ADR-050). Look in both halves
+// of the log before removing anything, including for a mixed batch.
 func erase(ctx context.Context, tx *sql.Tx, t Target, clock string) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE ops SET entity = ?, entity_id = '', fields = '{}', base = ''
-		WHERE entity = ? AND entity_id = ? AND hlc <= ?`, redacted, t.Entity, t.ID, clock); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM row_snapshot_versions WHERE entity = ? AND entity_id = ? AND hlc <= ?`, t.Entity, t.ID, clock); err != nil {
-		return err
-	}
 	s, err := readSnapshot(ctx, tx, t.Entity, t.ID)
 	if err != nil {
 		return err
 	}
-	if s.HLC != "" {
+	var start string
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MIN(hlc), '') FROM ops
+		WHERE entity = ? AND entity_id = ? AND hlc > ?
+		AND json_type(fields, '$.created_at') IS NOT NULL`, t.Entity, t.ID, clock).Scan(&start); err != nil {
+		return err
+	}
+	if created := s.Columns["created_at"].HLC; created > clock && (start == "" || created < start) {
+		start = created
+	}
+	// Follow stale edits through Base before redacting them. A fast peer
+	// can issue a whole chain above start against the previous row.
+	if _, err := tx.ExecContext(ctx, `WITH RECURSIVE edits(hlc, base) AS MATERIALIZED (
+			SELECT hlc, base FROM ops WHERE entity = ?2 AND entity_id = ?3
+			AND json_type(fields, '$.created_at') IS NULL
+		), stale(hlc) AS (
+			SELECT hlc FROM edits WHERE base < ?4
+			UNION
+			SELECT e.hlc FROM edits e JOIN stale s ON e.base = s.hlc
+		)
+		UPDATE ops SET entity = ?1, entity_id = '', fields = '{}', base = ''
+		WHERE entity = ?2 AND entity_id = ?3 AND (?4 = '' OR hlc < ?4
+			OR hlc IN (SELECT hlc FROM stale))`, redacted, t.Entity, t.ID, start); err != nil {
+		return err
+	}
+	if start == "" || s.Columns["created_at"].HLC <= clock {
+		if err := deleteSnapshot(ctx, tx, t.Entity, t.ID); err != nil {
+			return err
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM row_snapshot_versions WHERE entity = ? AND entity_id = ? AND hlc < ?`, t.Entity, t.ID, start); err != nil {
+			return err
+		}
 		for name, col := range s.Columns {
-			if col.HLC <= clock {
+			if col.HLC < start {
 				delete(s.Columns, name)
 			}
 		}
-		s.Merge = slices.DeleteFunc(s.Merge, func(v snapshotVersion) bool { return v.HLC <= clock })
-		if len(s.Columns) == 0 {
-			if err := deleteSnapshot(ctx, tx, t.Entity, t.ID); err != nil {
-				return err
-			}
-		} else if err := s.save(ctx, tx); err != nil {
+		s.Merge = slices.DeleteFunc(s.Merge, func(v snapshotVersion) bool { return v.HLC < start })
+		if err := s.save(ctx, tx); err != nil {
 			return err
 		}
 	}
