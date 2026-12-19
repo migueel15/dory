@@ -392,8 +392,8 @@ export function MeshUpdateButton() {
         onFocus={() => setHover(true)}
         onBlur={() => setHover(false)}
         onClick={togglePopover}
-        className={`relative grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-500 dark:hover:bg-raised dark:hover:text-text ${
-          pinned ? "bg-slate-100 text-slate-900 dark:bg-raised dark:text-text" : ""
+        className={`relative grid size-10 shrink-0 place-items-center rounded-lg text-slate-900 transition-colors hover:bg-slate-100 dark:text-text dark:hover:bg-raised ${
+          pinned ? "bg-slate-100 dark:bg-raised" : ""
         }`}
       >
         {busy ? (
