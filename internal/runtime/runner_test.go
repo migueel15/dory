@@ -249,3 +249,74 @@ func TestRunnerInterruptDoesNotWaitForStart(t *testing.T) {
 	close(events)
 	settled(t, m, th.ID)
 }
+
+func TestRunnerPauseQueuedWhileEditing(t *testing.T) {
+	ctx := context.Background()
+	m, _ := manager(t)
+	p := scriptedProvider(m, 5)
+	th, _ := registerTestThread(ctx, m, data.Thread{Provider: p.id, Model: "haiku"})
+
+	sendMessages(t, m, th.ID, "t0")
+	receive(t, p.turns)
+	t0End := receive(t, p.ends)
+
+	sendMessages(t, m, th.ID, "m1", "m2", "m3")
+	q := m.Queue(th.ID)
+	if len(q) != 3 {
+		t.Fatalf("queue len = %d, want 3", len(q))
+	}
+
+	// Pause m2: m1 can still run, but m2 and everything after it must wait.
+	if err := m.PauseQueued(ctx, th.ID, q[1].RunID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	// Finishing t0 starts m1.
+	end(t0End)
+	if turn := receive(t, p.turns); turn.Text != "m1" {
+		t.Fatalf("turn = %q, want m1", turn.Text)
+	}
+	m1End := receive(t, p.ends)
+
+	// Finishing m1 leaves the thread idle because m2 is paused.
+	end(m1End)
+	settled(t, m, th.ID)
+	q = m.Queue(th.ID)
+	if len(q) != 2 || q[0].Text != "m2" || !q[0].Paused || q[1].Text != "m3" {
+		t.Fatalf("queue while paused = %+v", q)
+	}
+
+	// A new message sent while the head is paused queues behind m3.
+	sendMessages(t, m, th.ID, "m4")
+	if m.Running(th.ID) {
+		t.Fatal("m4 jumped ahead of paused m2")
+	}
+	q = m.Queue(th.ID)
+	if len(q) != 3 || q[2].Text != "m4" {
+		t.Fatalf("queue after m4 = %+v", q)
+	}
+
+	// Saving the edit on m2 unpauses it and resumes the queue automatically.
+	if err := m.EditQueued(ctx, th.ID, q[0].RunID, "m2-editado"); err != nil {
+		t.Fatal(err)
+	}
+	if turn := receive(t, p.turns); turn.Text != "m2-editado" {
+		t.Fatalf("turn = %q, want m2-editado", turn.Text)
+	}
+	end(receive(t, p.ends))
+
+	if turn := receive(t, p.turns); turn.Text != "m3" {
+		t.Fatalf("turn = %q, want m3", turn.Text)
+	}
+	end(receive(t, p.ends))
+
+	if turn := receive(t, p.turns); turn.Text != "m4" {
+		t.Fatalf("turn = %q, want m4", turn.Text)
+	}
+	end(receive(t, p.ends))
+
+	settled(t, m, th.ID)
+	if q := m.Queue(th.ID); len(q) != 0 {
+		t.Fatalf("queue after draining = %+v", q)
+	}
+}

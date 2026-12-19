@@ -1,17 +1,18 @@
-import { Lightning,PencilSimple,Trash } from "@phosphor-icons/react";
+import { FileText,Lightning,Pause,PencilSimple,Trash } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect,useRef,useState } from "react";
-import { type Attachment,type Message,type ThreadView } from "../../api/client";
+import { api,type Attachment,type Message,type ThreadView } from "../../api/client";
 import { qk } from "../../api/queries/keys";
 import { useQueueAction } from "../../api/queries/threads";
 import { HoverCard } from "../../components/tooltip";
-import { Button,ErrorText } from "../../components/ui";
+import { ErrorText } from "../../components/ui";
 import { iconBtn } from "../chat/chat";
 import { CodeRefCard } from "../chat/code-ref";
 import { MessageParts } from "../chat/message-parts";
 import type { DraftQuote } from "../chat/quote-selection";
 import { agentNote } from "../chat/subagents";
 import { splitAnswer } from "../chat/ask";
+import { useComposerFiles } from "./composer-files";
 import { DictationField } from "./dictation-field";
 import { useDictationInProgress } from "./local-dictation";
 
@@ -23,14 +24,18 @@ export function Queue({ t }: { t: ThreadView }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.thread(t.id) }),
   });
   if (!t.queue.length) return null;
+  const firstPaused = t.queue.findIndex((r) => r.paused);
   return (
     <section aria-label="Mensajes en cola" className="space-y-3 border-t border-dashed border-slate-300 pt-3 dark:border-border">
-      {t.queue.map((r) => r.question_id ? <QueuedAnswer key={r.run_id} card={t.messages.find((m) => m.params?.request_id === r.question_id)} canRun={!t.running}
+      {t.queue.map((r, i) => r.question_id ? <QueuedAnswer key={r.run_id} card={t.messages.find((m) => m.params?.request_id === r.question_id)} canRun={!t.running}
         onRun={() => act.mutate({ run: r.run_id, action: "steer" })}
-        onCancel={() => act.mutate({ run: r.run_id, action: "cancel" })} /> : <QueuedRow key={r.run_id} text={r.text} files={r.files ?? []} canSteer={t.running}
+        onCancel={() => act.mutate({ run: r.run_id, action: "cancel" })} /> : <QueuedRow key={r.run_id} threadId={t.id} text={r.text} files={r.files ?? []} canSteer={t.running}
+        paused={Boolean(r.paused)} held={firstPaused >= 0 && i > firstPaused}
         onSteer={() => act.mutate({ run: r.run_id, action: "steer" })}
         onCancel={() => act.mutate({ run: r.run_id, action: "cancel" })}
-        onEdit={(text) => act.mutate({ run: r.run_id, action: "edit", text })} />)}
+        onPause={() => act.mutate({ run: r.run_id, action: "pause" })}
+        onResume={() => act.mutate({ run: r.run_id, action: "resume" })}
+        onEdit={(text, files) => act.mutate({ run: r.run_id, action: "edit", text, files })} />)}
       <ErrorText error={act.error} />
     </section>
   );
@@ -53,33 +58,120 @@ function QueuedAnswer({ card, canRun, onRun, onCancel }: { card?: Message; canRu
   );
 }
 
-export function QueuedRow({ text, files, canSteer, onSteer, onCancel, onEdit }: { text: string; files: Attachment[]; canSteer: boolean; onSteer: () => void; onCancel: () => void; onEdit: (text: string) => void }) {
+function QueuedEditor({ threadId, initialText, initialFiles, onCancel, onSave }: { threadId: string; initialText: string; initialFiles: Attachment[]; onCancel: () => void; onSave: (text: string, files: string[]) => void }) {
+  const [draft, setDraft] = useState(initialText);
+  const dictating = useDictationInProgress();
+  const attach = useComposerFiles((file) => api.upload(threadId, file), {
+    initial: initialFiles,
+    previewUrl: (a) => api.attachmentUrl(threadId, a.id),
+  });
+  const readyFileIds = attach.files.flatMap((f) => (f.done ? [f.done.id] : []));
+  const canSave = !dictating && !attach.uploading && (draft.trim().length > 0 || readyFileIds.length > 0);
+  const save = () => {
+    if (!canSave) return;
+    onSave(draft, readyFileIds);
+  };
+  return (
+    <div className="msg-in flex flex-col items-end">
+      <form {...attach.formProps} onSubmit={(e) => { e.preventDefault(); save(); }}
+        className="w-full max-w-[85%] overflow-hidden rounded-2xl rounded-br-md border border-slate-200 bg-white shadow-sm dark:border-border dark:bg-surface">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs text-slate-500 dark:border-border dark:bg-raised dark:text-muted">
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <Pause className="size-3.5" />
+            Cola en pausa · Editando
+          </span>
+          <span className="text-[11px] opacity-75">Esc para cancelar</span>
+        </div>
+        {attach.tray}
+        <div className="px-2 py-1.5">
+          <DictationField autoFocus rows={2} aria-label="Editar mensaje en cola" value={draft} onValue={setDraft}
+            className="resize-none border-0 bg-transparent px-1.5 py-1 text-sm shadow-none focus:border-transparent focus:ring-0 focus:outline-none dark:border-transparent dark:bg-transparent"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") onCancel();
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); save(); }
+            }} />
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t border-slate-200 px-3 py-2 dark:border-border">
+          <div className="flex items-center gap-1">
+            {attach.attachButton}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={onCancel}
+              className="inline-flex h-7 items-center rounded-full px-3 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised">
+              Cancelar
+            </button>
+            <button type="submit" disabled={!canSave}
+              className="inline-flex h-7 items-center rounded-full bg-slate-900 px-3 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-50 dark:bg-accent dark:hover:bg-accent-hover">
+              Guardar
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export function QueuedRow({ threadId, text, files, canSteer, paused, held, onSteer, onCancel, onPause, onResume, onEdit }: { threadId: string; text: string; files: Attachment[]; canSteer: boolean; paused?: boolean; held?: boolean; onSteer: () => void; onCancel: () => void; onPause?: () => void; onResume?: () => void; onEdit: (text: string, files: string[]) => void }) {
   // A result from another agent waits as its one-line summary.
   const note = agentNote({ id: "", role: "user", text, streaming: false, created_at: "" });
-  const [draft, setDraft] = useState<string | null>(null);
-  const dictating = useDictationInProgress();
-  const save = () => {
-    if (dictating || draft === null) return;
-    onEdit(draft);
-    setDraft(null);
+  const [editing, setEditing] = useState(false);
+  const editingRef = useRef(false);
+  const resumeRef = useRef(onResume);
+  editingRef.current = editing;
+  resumeRef.current = onResume;
+  useEffect(() => () => {
+    if (editingRef.current) resumeRef.current?.();
+  }, []);
+  const startEdit = () => {
+    if (editing) return;
+    setEditing(true);
+    onPause?.();
   };
+  const cancelEdit = () => {
+    setEditing(false);
+    onResume?.();
+  };
+  const save = (nextText: string, nextFiles: string[]) => {
+    onEdit(nextText, nextFiles);
+    setEditing(false);
+  };
+  if (editing) {
+    return <QueuedEditor threadId={threadId} initialText={text} initialFiles={files} onCancel={cancelEdit} onSave={save} />;
+  }
   return (
     <div className="msg-in flex flex-col items-end gap-1">
       <div className="w-fit max-w-[85%] rounded-2xl rounded-br-md border border-dashed border-slate-400 px-4 py-2.5 text-slate-700 dark:border-border-strong dark:text-text-secondary">
-        {draft === null ? <div className="flex flex-col text-sm">{note ? <span className="truncate">{note.state ? `Subagente «${note.title}» ${note.state}` : `Mensaje de «${note.title}»`}</span> : <MessageParts text={text} />}</div> : (
-          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
-            <DictationField autoFocus rows={2} aria-label="Editar mensaje en cola" value={draft} onValue={setDraft} onKeyDown={(e) => {
-              if (e.key === "Escape") setDraft(null);
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); save(); }
-            }} />
-            <Button disabled={dictating}>Guardar</Button>
-          </form>
+        {(paused || held) && (
+          <p className="mb-1 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-muted">
+            <Pause className="size-3" />
+            {paused ? "En pausa (editando)" : "En espera por edición anterior"}
+          </p>
         )}
-        {files.length > 0 && <p className="mt-1 text-xs opacity-70">{files.map((f) => f.name).join(", ")}</p>}
+        <div className="flex flex-col text-sm">{note ? <span className="truncate">{note.state ? `Subagente «${note.title}» ${note.state}` : `Mensaje de «${note.title}»`}</span> : <MessageParts text={text} />}</div>
+        {files.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {files.map((f) => {
+              const url = api.attachmentUrl(threadId, f.id);
+              return (
+                <a key={f.id} href={url} target="_blank" rel="noreferrer" title={f.name}
+                  className="group relative flex items-center gap-1.5 overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:border-slate-300 dark:border-border dark:bg-raised dark:text-text-secondary">
+                  {f.mime.startsWith("image/") ? (
+                    <img src={url} alt={f.name} className="size-10 shrink-0 object-cover" />
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-1.5">
+                      <FileText className="size-3.5 shrink-0 text-slate-400" />
+                      <span className="max-w-36 truncate">{f.name}</span>
+                    </span>
+                  )}
+                </a>
+              );
+            })}
+          </div>
+        )}
       </div>
       <div className="flex items-center gap-0.5">
         <button type="button" className={iconBtn} title="Mandar ya: para el turno en curso y lo envía" disabled={!canSteer} onClick={onSteer}><Lightning /></button>
-        <button type="button" className={iconBtn} title="Editar" onClick={() => setDraft(text)}><PencilSimple /></button>
+        <button type="button" className={iconBtn} title="Editar" onClick={startEdit}><PencilSimple /></button>
         <button type="button" className={iconBtn} title="Eliminar de la cola" onClick={onCancel}><Trash /></button>
       </div>
     </div>

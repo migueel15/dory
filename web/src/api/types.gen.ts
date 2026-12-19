@@ -806,6 +806,7 @@ export type Queued = {
   "files"?: Attachment[];
   "sender_thread_id"?: string;
   "question_id"?: string;
+  "paused"?: boolean;
 };
 
 export type ReportedSettings = {

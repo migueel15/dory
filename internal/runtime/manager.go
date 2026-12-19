@@ -58,6 +58,9 @@ type Queued struct {
 	// Question is the asynchronous question this message answers; such an
 	// entry cannot be edited nor run ahead of a turn.
 	Question string `json:"question_id,omitempty"`
+	// Paused holds this message (and anything queued after it) while it is
+	// being edited; it is in-memory only so a restart never leaves it stuck.
+	Paused bool `json:"paused,omitempty"`
 }
 
 // Manager owns the threads of this node: it starts turns, keeps their

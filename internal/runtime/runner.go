@@ -95,6 +95,7 @@ type cmdKind int
 const (
 	cmdSend cmdKind = iota
 	cmdEditQueued
+	cmdPauseQueued
 	cmdCancelQueued
 	cmdSteer
 	cmdInterrupt
@@ -129,8 +130,11 @@ type command struct {
 	steer bool
 	// async returns as soon as the turn is accepted without waiting for the harness to start.
 	async bool
-	run   string
-	text  string
+	run      string
+	text     string
+	files    []Attachment
+	hasFiles bool
+	paused   bool
 
 	req     string
 	answers [][]string
@@ -201,6 +205,7 @@ func init() {
 	on(cmdSend, (*threadRunner).startNow, stateIdle)
 	on(cmdSend, (*threadRunner).enqueue, busyStates...)
 	on(cmdEditQueued, (*threadRunner).editQueued, anyState...)
+	on(cmdPauseQueued, (*threadRunner).pauseQueued, anyState...)
 	on(cmdCancelQueued, (*threadRunner).cancelQueued, anyState...)
 	// Steering stops the turn to run the chosen message; when idle (a queue
 	// kept over a restart) it just runs it.
@@ -453,8 +458,33 @@ func (r *threadRunner) editQueued(c *command) result {
 	if r.queue[i].Question != "" {
 		return result{err: errBadState}
 	}
+	wasPaused := r.queue[i].Paused
 	r.queue[i].Text = c.text
+	if c.hasFiles {
+		r.queue[i].Files = c.files
+	}
+	r.queue[i].Paused = false
 	r.persist()
+	if wasPaused && r.state == stateIdle && len(r.queue) > 0 && !r.queue[0].Paused {
+		return r.startHead()
+	}
+	return result{}
+}
+
+func (r *threadRunner) pauseQueued(c *command) result {
+	i := r.index(c.run)
+	if i < 0 {
+		return result{err: errNotQueue}
+	}
+	if r.queue[i].Question != "" {
+		return result{err: errBadState}
+	}
+	wasPaused := r.queue[i].Paused
+	r.queue[i].Paused = c.paused
+	r.persist()
+	if !c.paused && wasPaused && r.state == stateIdle && len(r.queue) > 0 && !r.queue[0].Paused {
+		return r.startHead()
+	}
 	return result{}
 }
 
@@ -463,6 +493,7 @@ func (r *threadRunner) cancelQueued(c *command) result {
 	if i < 0 {
 		return result{err: errNotQueue}
 	}
+	wasPaused := r.queue[i].Paused
 	question := r.queue[i].Question
 	rest := slices.Delete(slices.Clone(r.queue), i, i+1)
 	if question != "" {
@@ -472,6 +503,25 @@ func (r *threadRunner) cancelQueued(c *command) result {
 	}
 	r.queue = rest
 	r.persist()
+	if wasPaused && r.state == stateIdle && len(r.queue) > 0 && !r.queue[0].Paused {
+		return r.startHead()
+	}
+	return result{}
+}
+
+func (r *threadRunner) startHead() result {
+	for len(r.queue) > 0 && !r.queue[0].Paused {
+		waiting := len(r.queue)
+		if next, ok := r.take(r.queue[0].RunID); ok {
+			if res := r.begin(context.Background(), next, false); res.err != nil {
+				r.m.setStatus(context.Background(), r.id, "error", res.err.Error())
+			}
+			return result{}
+		}
+		if len(r.queue) == waiting {
+			break
+		}
+	}
 	return result{}
 }
 
@@ -481,6 +531,7 @@ func (r *threadRunner) toHead(run string) error {
 		return errNotQueue
 	}
 	head := r.queue[i]
+	head.Paused = false
 	r.queue = append([]Queued{head}, slices.Delete(r.queue, i, i+1)...)
 	r.persist()
 	return nil
@@ -635,6 +686,9 @@ func (r *threadRunner) interrupt(c *command) result {
 // ---- turns
 
 func (r *threadRunner) startNow(c *command) result {
+	if len(r.queue) > 0 && r.queue[0].Paused && !c.steer {
+		return r.enqueue(c)
+	}
 	return r.begin(c.ctx, c.queued, !c.async)
 }
 
@@ -752,6 +806,9 @@ func (r *threadRunner) turnEnded(c *command) result {
 	r.steering = false
 	var next *Queued
 	for next == nil && len(r.queue) > 0 && (!out.interrupted || steered) {
+		if r.queue[0].Paused && !steered {
+			break
+		}
 		waiting := len(r.queue)
 		if q, ok := r.take(r.queue[0].RunID); ok {
 			next = &q
