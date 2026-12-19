@@ -136,10 +136,10 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   const { data: favorites = [] } = useFavoriteModels();
   const saveFavorites = useMutation({
     mutationFn: api.setFavoriteModels,
-    onMutate: async (next) => {
-      await qc.cancelQueries({ queryKey: qk.favoriteModels() });
+    onMutate: (next) => {
       const previous = qc.getQueryData<FavoriteModel[]>(qk.favoriteModels());
       qc.setQueryData(qk.favoriteModels(), next);
+      void qc.cancelQueries({ queryKey: qk.favoriteModels() });
       return { previous };
     },
     onError: (_err, _next, ctx) => {
@@ -153,7 +153,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   const [provider, setProvider] = useState(() => models.find((m) => m.value === selected)?.provider ?? "");
   const [search, setSearch] = useState("");
   const [navigationIndex, setNavigationIndex] = useState<number>();
-  const [drag, setDrag] = useState<{ fromIndex: number; overIndex: number; x: number; y: number; width: number; rowHeight: number } | null>(null);
+  const [drag, setDrag] = useState<{ fromIndex: number; overIndex: number; originX: number; originY: number; dx: number; dy: number; width: number; rowHeight: number; dropping: boolean } | null>(null);
   const suppressClick = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -225,7 +225,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
     saveFavorites.mutate(next);
   };
   const startReorder = (e: React.PointerEvent<HTMLLIElement>, index: number) => {
-    if (!canReorder || e.button !== 0 || (e.target as Element).closest("[data-favorite-toggle]")) return;
+    if (!canReorder || drag?.dropping || e.button !== 0 || (e.target as Element).closest("[data-favorite-toggle]")) return;
     const startX = e.clientX;
     const startY = e.clientY;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -242,16 +242,20 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
         suppressClick.current = true;
       }
       latestOver = Math.max(0, Math.min(count - 1, index + Math.round(deltaY / rowHeight)));
-      setDrag({ fromIndex: index, overIndex: latestOver, x: rect.left + deltaX, y: rect.top + deltaY, width: rect.width, rowHeight });
+      setDrag({ fromIndex: index, overIndex: latestOver, originX: rect.left, originY: rect.top, dx: deltaX, dy: deltaY, width: rect.width, rowHeight, dropping: false });
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
       if (active) {
-        if (latestOver !== index) reorderFavoriteIndex(index, latestOver);
-        setDrag(null);
-        requestAnimationFrame(() => { suppressClick.current = false; });
+        const targetDy = (latestOver - index) * rowHeight;
+        setDrag({ fromIndex: index, overIndex: latestOver, originX: rect.left, originY: rect.top, dx: 0, dy: targetDy, width: rect.width, rowHeight, dropping: true });
+        window.setTimeout(() => {
+          if (latestOver !== index) reorderFavoriteIndex(index, latestOver);
+          setDrag(null);
+          suppressClick.current = false;
+        }, 180);
       }
     };
     window.addEventListener("pointermove", onMove);
@@ -607,8 +611,15 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
       ))}
       {drag && favoriteModels[drag.fromIndex] && (
         <div aria-hidden="true"
-          style={{ position: "fixed", left: drag.x, top: drag.y, width: drag.width }}
-          className="pointer-events-none z-50 flex items-center rounded-lg bg-white py-1.5 pl-2 pr-1 text-sm shadow-lg ring-1 ring-slate-200 dark:bg-raised dark:ring-border">
+          style={{
+            position: "fixed",
+            left: drag.originX,
+            top: drag.originY,
+            width: drag.width,
+            transform: `translate3d(${drag.dx}px, ${drag.dy}px, 0)`,
+            transition: drag.dropping ? "transform 180ms cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 180ms ease" : undefined,
+          }}
+          className={`pointer-events-none z-50 flex items-center rounded-lg bg-white py-1.5 pl-2 pr-1 text-sm ring-1 ring-slate-200 dark:bg-raised dark:ring-border ${drag.dropping ? "shadow-none" : "shadow-lg"}`}>
           <span className="flex min-w-0 flex-1 items-center gap-2">
             {favoriteModels[drag.fromIndex].icon}
             <span className="min-w-0 flex-1 truncate">{favoriteModels[drag.fromIndex].label}</span>
