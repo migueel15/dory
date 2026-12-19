@@ -347,8 +347,9 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 	// Messages waiting for the running turn: edit, drop or send now.
 	mux.HandleFunc("POST /api/threads/{id}/queue/{run}", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
 		var body struct {
-			Action string `json:"action"`
-			Text   string `json:"text"`
+			Action string    `json:"action"`
+			Text   string    `json:"text"`
+			Files  *[]string `json:"files"`
 		}
 		if !decode(w, r, &body) {
 			return
@@ -357,7 +358,20 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		var err error
 		switch body.Action {
 		case "edit":
-			err = s.Runtime.EditQueued(r.Context(), t.ID, run, body.Text)
+			if body.Files != nil {
+				files := make([]runtime.Attachment, 0, len(*body.Files))
+				for _, id := range *body.Files {
+					a, aerr := s.Runtime.Attachment(t.ID, id)
+					if aerr != nil {
+						writeErr(w, r, aerr)
+						return
+					}
+					files = append(files, a)
+				}
+				err = s.Runtime.EditQueuedWithFiles(r.Context(), t.ID, run, body.Text, files)
+			} else {
+				err = s.Runtime.EditQueued(r.Context(), t.ID, run, body.Text)
+			}
 		case "pause":
 			err = s.Runtime.PauseQueued(r.Context(), t.ID, run, true)
 		case "resume":

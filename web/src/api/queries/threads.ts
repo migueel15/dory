@@ -57,8 +57,8 @@ export const useAdoptSession = (node: string, provider: string, id: string, o?: 
   useCall(() => api.adoptSession(node, provider, id), o);
 export const useRemoveThreadWorktree = (o?: MOpts<Of<typeof api.removeThreadWorktree>, string>) =>
   useCall((id: string) => api.removeThreadWorktree(id), o);
-export const useQueueAction = (thread: string, o?: MOpts<Of<typeof api.queue>, { run: string; action: Parameters<typeof api.queue>[2]; text?: string }>) =>
-  useCall(({ run, action, text }: { run: string; action: Parameters<typeof api.queue>[2]; text?: string }) => api.queue(thread, run, action, text), o);
+export const useQueueAction = (thread: string, o?: MOpts<Of<typeof api.queue>, { run: string; action: Parameters<typeof api.queue>[2]; text?: string; files?: string[] }>) =>
+  useCall(({ run, action, text, files }: { run: string; action: Parameters<typeof api.queue>[2]; text?: string; files?: string[] }) => api.queue(thread, run, action, text, files), o);
 export const useSendMessage = <V extends { message: string; fileIds?: string[]; steer?: boolean }>(thread: string, o?: MOpts<void, V>) =>
   useCall((v: V) => api.send(thread, v.message, v.fileIds, v.steer), o);
 export const useSendText = (thread: string, text: string, o?: MOpts<void, void>, kind?: "plan" | "implement") => useCall(() => api.send(thread, text, [], false, kind), o);

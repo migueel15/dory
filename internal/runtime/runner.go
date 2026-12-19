@@ -130,9 +130,11 @@ type command struct {
 	steer bool
 	// async returns as soon as the turn is accepted without waiting for the harness to start.
 	async bool
-	run    string
-	text   string
-	paused bool
+	run      string
+	text     string
+	files    []Attachment
+	hasFiles bool
+	paused   bool
 
 	req     string
 	answers [][]string
@@ -458,6 +460,9 @@ func (r *threadRunner) editQueued(c *command) result {
 	}
 	wasPaused := r.queue[i].Paused
 	r.queue[i].Text = c.text
+	if c.hasFiles {
+		r.queue[i].Files = c.files
+	}
 	r.queue[i].Paused = false
 	r.persist()
 	if wasPaused && r.state == stateIdle && len(r.queue) > 0 && !r.queue[0].Paused {
