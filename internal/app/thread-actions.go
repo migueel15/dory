@@ -227,7 +227,7 @@ func (s *Threads) recoverWorkspaceOnUnarchive(ctx context.Context, t data.Thread
 	}
 	createdBranch, err := s.Workspace.AddWorktree(ctx, root, targetDir, t.Branch, "", syncBase)
 	if err != nil {
-		return preparedWorkspace{}, apperr.Wrap(apperr.Invalid, err, "could not recover worktree for branch %q", t.Branch)
+		return preparedWorkspace{}, apperr.Wrap(apperr.Invalid, err, fmt.Sprintf("could not recover worktree for branch %q", t.Branch))
 	}
 	prepared := preparedWorkspace{
 		dir:           targetDir,
