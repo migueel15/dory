@@ -153,6 +153,8 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   const [provider, setProvider] = useState(() => models.find((m) => m.value === selected)?.provider ?? "");
   const [search, setSearch] = useState("");
   const [navigationIndex, setNavigationIndex] = useState<number>();
+  const [draggingValue, setDraggingValue] = useState<string | null>(null);
+  const [dragOverValue, setDragOverValue] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<{ above: boolean; maxHeight: number }>();
@@ -209,11 +211,27 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
       : [...favorites, { provider: model.provider, model: id }];
     saveFavorites.mutate(next);
   };
+  const reorderFavorite = (fromValue: string, toValue: string) => {
+    if (fromValue === toValue) return;
+    const fromModel = models.find((m) => m.value === fromValue);
+    const toModel = models.find((m) => m.value === toValue);
+    if (!fromModel || !toModel) return;
+    const fromId = optionModelId(fromModel);
+    const toId = optionModelId(toModel);
+    const fromIndex = favorites.findIndex((f) => f.provider === fromModel.provider && f.model === fromId);
+    const toIndex = favorites.findIndex((f) => f.provider === toModel.provider && f.model === toId);
+    if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return;
+    const next = [...favorites];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    saveFavorites.mutate(next);
+  };
   const favoriteModels = favorites
     .map((fav) => models.find((model) => enabledProviders.has(model.provider) && model.provider === fav.provider && optionModelId(model) === fav.model))
     .filter((model): model is ModelOption => !!model);
   const showingFavorites = provider === FAVORITES_TAB;
   const query = search.trim().toLowerCase();
+  const canReorder = showingFavorites && !query && favoriteModels.length > 1;
   const visibleModels = query
     ? models.filter((model) =>
         enabledProviders.has(model.provider) &&
@@ -362,9 +380,35 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
               {visibleModels.map((model, index) => {
                 const starred = isFavorite(model);
                 const isSelected = model.value === (mentioning ? focus : selected);
+                const isDragging = draggingValue === model.value;
+                const isDropTarget = dragOverValue === model.value && draggingValue !== null && draggingValue !== model.value;
                 return (
                   <li key={model.value} role="presentation"
-                    className={`group flex items-center rounded-lg ${isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "hover:bg-slate-100 dark:hover:bg-raised"} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
+                    draggable={canReorder}
+                    onDragStart={(e) => {
+                      if (!canReorder) return;
+                      setDraggingValue(model.value);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", model.value);
+                    }}
+                    onDragOver={(e) => {
+                      if (!canReorder || !draggingValue) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragOverValue !== model.value) setDragOverValue(model.value);
+                    }}
+                    onDrop={(e) => {
+                      if (!canReorder || !draggingValue) return;
+                      e.preventDefault();
+                      reorderFavorite(draggingValue, model.value);
+                      setDraggingValue(null);
+                      setDragOverValue(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingValue(null);
+                      setDragOverValue(null);
+                    }}
+                    className={`group flex items-center rounded-lg ${canReorder ? "cursor-grab active:cursor-grabbing" : ""} ${isDragging ? "opacity-40" : ""} ${isDropTarget ? "ring-1 ring-inset ring-blue-500 dark:ring-accent-text" : ""} ${isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "hover:bg-slate-100 dark:hover:bg-raised"} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                     <button id={`${listId}-${index}`} type="button" role="option" onClick={() => pickModel(model.value)} title={model.label}
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
@@ -482,9 +526,35 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
               {visibleModels.map((model, index) => {
                 const starred = isFavorite(model);
                 const isSelected = model.value === (mentioning ? focus : selected);
+                const isDragging = draggingValue === model.value;
+                const isDropTarget = dragOverValue === model.value && draggingValue !== null && draggingValue !== model.value;
                 return (
                   <li key={model.value} role="presentation"
-                    className={`group flex items-center rounded-lg ${isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "hover:bg-slate-100 dark:hover:bg-raised"} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
+                    draggable={canReorder}
+                    onDragStart={(e) => {
+                      if (!canReorder) return;
+                      setDraggingValue(model.value);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", model.value);
+                    }}
+                    onDragOver={(e) => {
+                      if (!canReorder || !draggingValue) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragOverValue !== model.value) setDragOverValue(model.value);
+                    }}
+                    onDrop={(e) => {
+                      if (!canReorder || !draggingValue) return;
+                      e.preventDefault();
+                      reorderFavorite(draggingValue, model.value);
+                      setDraggingValue(null);
+                      setDragOverValue(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingValue(null);
+                      setDragOverValue(null);
+                    }}
+                    className={`group flex items-center rounded-lg ${canReorder ? "cursor-grab active:cursor-grabbing" : ""} ${isDragging ? "opacity-40" : ""} ${isDropTarget ? "ring-1 ring-inset ring-blue-500 dark:ring-accent-text" : ""} ${isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "hover:bg-slate-100 dark:hover:bg-raised"} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                     <button id={`${listId}-${index}`} type="button" role="option" onClick={() => pickModel(model.value)} title={model.label}
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
