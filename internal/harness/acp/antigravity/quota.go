@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os/exec"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,6 +21,9 @@ const usageTimeout = 45 * time.Second
 // Dory never reads Antigravity credentials nor calls Google directly: agy
 // answers "/quota" without a model and prints one TSV row per window.
 func quota(ctx context.Context, bin string) ([]harness.Window, error) {
+	if runtime.GOOS == "windows" {
+		return nil, harness.ErrNoUsage // see Profile: agy flashes a console here
+	}
 	bin, err := exec.LookPath(bin)
 	if err != nil {
 		return nil, harness.ErrNoUsage

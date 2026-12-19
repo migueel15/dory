@@ -52,7 +52,10 @@ func Profile(bin string) acp.Profile {
 		Catalog:      true,
 		Sessions:     true,
 		Account:      "Google",
-		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, UsageSnapshot: true, LoginCode: true, SystemPrompt: true, ToolPolicy: true},
+		// No quota on Windows: agy respawns itself with a visible console
+		// for /quota (delegated to Windows Terminal), flashing a window on
+		// every usage tick; a grandchild's console cannot be hidden here.
+		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: runtime.GOOS != "windows", UsageSnapshot: true, LoginCode: true, SystemPrompt: true, ToolPolicy: true},
 		ProcessNames: []string{"agy"},
 		SystemPrompt: systemPrompt,
 		LatestVersion: func(ctx context.Context) string {

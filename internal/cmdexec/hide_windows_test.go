@@ -28,8 +28,11 @@ func TestHideMergesSysProcAttr(t *testing.T) {
 	if !cmd.SysProcAttr.HideWindow {
 		t.Error("HideWindow = false, want true")
 	}
-	if cmd.SysProcAttr.CreationFlags&createNoWindow == 0 {
-		t.Errorf("CreationFlags = %#x, missing createNoWindow (%#x)", cmd.SysProcAttr.CreationFlags, createNoWindow)
+	if cmd.SysProcAttr.CreationFlags&createNewConsole == 0 {
+		t.Errorf("CreationFlags = %#x, missing createNewConsole (%#x)", cmd.SysProcAttr.CreationFlags, createNewConsole)
+	}
+	if cmd.SysProcAttr.CreationFlags&createNoWindow != 0 {
+		t.Errorf("CreationFlags = %#x, unexpected createNoWindow (%#x)", cmd.SysProcAttr.CreationFlags, createNoWindow)
 	}
 	if cmd.SysProcAttr.CreationFlags&existingFlag == 0 {
 		t.Errorf("CreationFlags = %#x, lost existingFlag (%#x)", cmd.SysProcAttr.CreationFlags, existingFlag)
@@ -57,8 +60,8 @@ func TestHideWrapsBatchCommand(t *testing.T) {
 	if cmd.SysProcAttr == nil {
 		t.Fatal("SysProcAttr is nil")
 	}
-	if !cmd.SysProcAttr.HideWindow || cmd.SysProcAttr.CreationFlags&createNoWindow == 0 {
-		t.Errorf("expected HideWindow=true and createNoWindow, got %+v", cmd.SysProcAttr)
+	if !cmd.SysProcAttr.HideWindow || cmd.SysProcAttr.CreationFlags&createNewConsole == 0 || cmd.SysProcAttr.CreationFlags&createNoWindow != 0 {
+		t.Errorf("expected HideWindow=true, createNewConsole and no createNoWindow, got %+v", cmd.SysProcAttr)
 	}
 	wantSubstr := `/d /s /c ""C:\Program Files\nodejs\opencode.cmd" --version "hello world""`
 	if !strings.Contains(cmd.SysProcAttr.CmdLine, wantSubstr) {
