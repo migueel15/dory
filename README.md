@@ -1,12 +1,23 @@
 <h1 align="center">Dory</h1>
 
 <p align="center">
+  <a href="https://github.com/migueel15/dory/releases/latest"><img alt="Estable aún sin publicar" src="https://img.shields.io/badge/estable-sin_publicar-64748b?logo=github"></a>
+  <a href="https://github.com/migueel15/dory/releases?q=nightly"><img alt="Última nightly" src="https://img.shields.io/github/v/release/migueel15/dory?include_prereleases&amp;filter=nightly-*&amp;label=nightly&amp;color=6366f1&amp;logo=github"></a>
+</p>
+
+<p align="center">
   Dory es una aplicación para trabajar con Claude Code, Codex, OpenCode y Antigravity. Permite abrir varios hilos por proyecto, editar archivos, ejecutar comandos y gestionar tareas vinculadas a GitHub.
 </p>
 
 <p align="center">
   <a href="docs/instalacion.md">Instalación</a> · <a href="docs/uso.md">Guía de uso</a> · <a href="docs/configuracion.md">Configuración</a>
 </p>
+
+## Instalación
+
+Descarga el binario de tu plataforma desde [GitHub Releases](https://github.com/migueel15/dory/releases). Mientras se publica la primera estable, elige la [nightly](https://github.com/migueel15/dory/releases?q=nightly) más reciente que incluya tu plataforma. La [APK de Android](https://github.com/migueel15/dory/releases?q=android) se publica por separado.
+
+Si quieres modificar el código, también puedes [compilar Dory en local](docs/instalacion.md#compilación-local).
 
 ## Hilos
 
