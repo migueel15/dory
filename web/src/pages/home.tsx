@@ -83,7 +83,9 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   const [base, setBase] = useState(() => initialDraft?.base ?? "");
   const branchList = useProjectBranches(form.value.node, project, { enabled: !chat && !!project, retry: false });
   const checkoutBranch = branchList.data?.current ?? "";
-  const branch = base && branchList.data?.branches.includes(base) ? base : checkoutBranch;
+  const defaultBranch = branchList.data?.default && branchList.data.branches.includes(branchList.data.default) ? branchList.data.default : checkoutBranch;
+  const suggestedBranch = worktree ? defaultBranch : checkoutBranch;
+  const branch = base && branchList.data?.branches.includes(base) ? base : suggestedBranch;
   // workspace is where the first message starts the thread: the checkout,
   // switched to branch, or a new worktree with its own branch made from it.
   const workspace = !project || !branchList.data?.branches.length ? {} : mode === "existing" ? (chosen ? { worktree_path: chosen.path } : {}) : !branch ? {} : worktree ? { worktree: true, base_branch: branch } : { branch, worktree: false };
@@ -260,7 +262,10 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   const projectName = project && projectOptions.find((o) => o.value === project)?.label;
   const chooseProject = (id: string) => {
     if (id === createProjectOption) setCreatingProject(true);
-    else setProject(id);
+    else {
+      setProject(id);
+      setBase("");
+    }
   };
   const projectDialog = creatingProject && createPortal(
     <NewProject initialNode={form.value.node} onClose={() => setCreatingProject(false)}
@@ -325,7 +330,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       {!chat && project && !!branchList.data?.branches.length && (
         <>
           <Chip variant={mobile ? "pill" : "chip"} below={!mobile} title="Espacio de trabajo" icon={mode !== "checkout" ? <GitFork className="size-4 shrink-0" /> : <FolderOpen className="size-4 shrink-0" />}
-            value={mode} onChange={(v) => setMode(v as typeof mode)}
+            value={mode} onChange={(v) => { setMode(v as typeof mode); setBase(""); }}
             options={[{ value: "checkout", label: "Checkout actual" }, { value: "worktree", label: "Nuevo worktree" }, { value: "existing", label: "Worktree existente" }]} />
           {!mobile && <span className="ml-auto" />}
           {mode === "existing" && (worktreeList.data?.length ? (

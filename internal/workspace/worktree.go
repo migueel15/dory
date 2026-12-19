@@ -152,6 +152,7 @@ func CurrentBranch(ctx context.Context, dir string) (string, error) {
 // Branches is what a new thread can start from in a checkout.
 type Branches struct {
 	Current  string   `json:"current"`
+	Default  string   `json:"default,omitempty"`
 	Branches []string `json:"branches"`
 }
 
@@ -190,6 +191,13 @@ func ListBranches(ctx context.Context, dir string) Branches {
 			}
 			seen[name] = struct{}{}
 			out.Branches = append(out.Branches, name)
+		}
+	}
+	if ref, err := Output(ctx, dir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		if name := strings.TrimPrefix(ref, "origin/"); name != "" {
+			if _, ok := seen[name]; ok {
+				out.Default = name
+			}
 		}
 	}
 	return out

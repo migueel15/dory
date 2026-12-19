@@ -68,7 +68,7 @@ export const threadsApi = {
   },
   thread: (id: string) => get<ThreadView>(`/threads/${id}`),
   projectWorktrees: (node: string, project: string) => get<{ path: string; branch: string; threads: number; working: number }[]>(`/nodes/${node || "local"}/projects/${project}/worktrees`),
-  projectBranches: (node: string, project: string) => get<{ current: string; branches: string[] }>(`/nodes/${node || "local"}/projects/${project}/branches`),
+  projectBranches: (node: string, project: string) => get<{ current: string; default?: string; branches: string[] }>(`/nodes/${node || "local"}/projects/${project}/branches`),
   createThread: ({ node, ...body }: NewThread) => post<CreateThreadResponse>(`/nodes/${node || "local"}/threads`, { ...body, capture_client: clientSnapshot() }),
   send: (id: string, text: string, files: string[] = [], steer = false, kind?: Thread["kind"]) => post<void>(`/threads/${id}/messages`, { capture_client: clientSnapshot(), text, files, steer, ...(kind ? { kind } : {}) }),
   upload: (id: string, file: File) => {

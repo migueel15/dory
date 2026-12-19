@@ -293,3 +293,27 @@ func TestAddWorktreeNoSyncBase(t *testing.T) {
 		t.Fatalf("SyncBase=false tip = %q, want base", msg)
 	}
 }
+
+func TestListBranchesDefaultNonMain(t *testing.T) {
+	ctx := context.Background()
+	origin := t.TempDir()
+	git(t, origin, "init", "-q", "-b", "dev")
+	git(t, origin, "config", "user.email", "t@t")
+	git(t, origin, "config", "user.name", "t")
+	git(t, origin, "commit", "-q", "--allow-empty", "-m", "init-dev")
+	git(t, origin, "checkout", "-q", "-b", "feat/other")
+	git(t, origin, "commit", "-q", "--allow-empty", "-m", "other")
+	git(t, origin, "checkout", "-q", "dev")
+
+	clone := filepath.Join(t.TempDir(), "clone")
+	git(t, filepath.Dir(clone), "clone", "-q", origin, clone)
+	git(t, clone, "checkout", "-q", "feat/other")
+
+	b := ListBranches(ctx, clone)
+	if b.Current != "feat/other" {
+		t.Fatalf("Current = %q, want feat/other", b.Current)
+	}
+	if b.Default != "dev" {
+		t.Fatalf("Default = %q, want dev", b.Default)
+	}
+}
