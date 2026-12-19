@@ -380,10 +380,11 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	filesGit := files.NewGit()
 	srv.Files = &files.Service{
-		Dir:      func(ctx context.Context, id string) (string, error) { return srv.FilesRoot(ctx, id) },
-		Git:      filesGit,
-		Searcher: files.NewSearcher(),
-		Watch:    files.NewHub(files.NewFSWatcher, filesGit),
+		Dir:        func(ctx context.Context, id string) (string, error) { return srv.FilesRoot(ctx, id) },
+		ProjectDir: func(ctx context.Context, id string) (string, error) { return srv.ProjectFilesRoot(ctx, id) },
+		Git:        filesGit,
+		Searcher:   files.NewSearcher(),
+		Watch:      files.NewHub(files.NewFSWatcher, filesGit),
 	}
 	notices.Columns = srv.Tasks.Columns
 	notices.InfoChanged = net.Changed

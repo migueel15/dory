@@ -6,6 +6,8 @@ import type {
   FsSearchResult,
   FsStatusResult,
 } from "../../api/types.gen";
+import type { FilesScope } from "./scope";
+import { scopeBase } from "./scope";
 
 const enc = encodeURIComponent;
 
@@ -18,47 +20,52 @@ export type SearchParams = {
   ignored?: boolean;
 };
 
-export const filesApi = {
-  list: (threadId: string, path = "", signal?: AbortSignal) =>
-    get<FsEntry[]>(`/threads/${enc(threadId)}/fs/tree?path=${enc(path)}`, signal),
+export function makeFilesClient(scope: FilesScope) {
+  const base = scopeBase(scope);
+  return {
+    list: (path = "", signal?: AbortSignal) =>
+      get<FsEntry[]>(`${base}/tree?path=${enc(path)}`, signal),
 
-  read: (threadId: string, path: string, signal?: AbortSignal) =>
-    get<FsFile>(`/threads/${enc(threadId)}/fs/file?path=${enc(path)}`, signal),
+    read: (path: string, signal?: AbortSignal) =>
+      get<FsFile>(`${base}/file?path=${enc(path)}`, signal),
 
-  write: (threadId: string, path: string, content: string, expectedVersion: string) =>
-    put<FsFile>(`/threads/${enc(threadId)}/fs/file`, {
-      path,
-      content,
-      expected_version: expectedVersion,
-    }),
+    write: (path: string, content: string, expectedVersion: string) =>
+      put<FsFile>(`${base}/file`, {
+        path,
+        content,
+        expected_version: expectedVersion,
+      }),
 
-  create: (threadId: string, path: string, kind: "file" | "dir") =>
-    post<FsEntry>(`/threads/${enc(threadId)}/fs/entries`, { path, kind }),
+    create: (path: string, kind: "file" | "dir") =>
+      post<FsEntry>(`${base}/entries`, { path, kind }),
 
-  move: (threadId: string, from: string, to: string) =>
-    post<FsEntry>(`/threads/${enc(threadId)}/fs/move`, { from, to }),
+    move: (from: string, to: string) =>
+      post<FsEntry>(`${base}/move`, { from, to }),
 
-  remove: (threadId: string, path: string) =>
-    del<void>(`/threads/${enc(threadId)}/fs/entries?path=${enc(path)}`),
+    remove: (path: string) =>
+      del<void>(`${base}/entries?path=${enc(path)}`),
 
-  status: (threadId: string, signal?: AbortSignal) =>
-    get<FsStatusResult>(`/threads/${enc(threadId)}/fs/status`, signal),
+    status: (signal?: AbortSignal) =>
+      get<FsStatusResult>(`${base}/status`, signal),
 
-  original: (threadId: string, path: string, base?: string, signal?: AbortSignal) =>
-    get<FsOriginal>(
-      `/threads/${enc(threadId)}/fs/original?path=${enc(path)}${base ? `&base=${enc(base)}` : ""}`,
-      signal,
-    ),
+    original: (path: string, originalBase?: string, signal?: AbortSignal) =>
+      get<FsOriginal>(
+        `${base}/original?path=${enc(path)}${originalBase ? `&base=${enc(originalBase)}` : ""}`,
+        signal,
+      ),
 
-  search: (threadId: string, params: SearchParams, signal?: AbortSignal) => {
-    const qs = new URLSearchParams({ q: params.q });
-    if (params.regex) qs.set("regex", "1");
-    if (params.caseSensitive) qs.set("case", "1");
-    if (params.word) qs.set("word", "1");
-    if (params.include) qs.set("include", params.include);
-    if (params.ignored) qs.set("ignored", "1");
-    return get<FsSearchResult>(`/threads/${enc(threadId)}/fs/search?${qs.toString()}`, signal);
-  },
+    search: (params: SearchParams, signal?: AbortSignal) => {
+      const qs = new URLSearchParams({ q: params.q });
+      if (params.regex) qs.set("regex", "1");
+      if (params.caseSensitive) qs.set("case", "1");
+      if (params.word) qs.set("word", "1");
+      if (params.include) qs.set("include", params.include);
+      if (params.ignored) qs.set("ignored", "1");
+      return get<FsSearchResult>(`${base}/search?${qs.toString()}`, signal);
+    },
 
-  eventsUrl: (threadId: string) => `/api/threads/${enc(threadId)}/fs/events`,
-};
+    eventsUrl: `/api${base}/events`,
+  };
+}
+
+export type FilesClient = ReturnType<typeof makeFilesClient>;

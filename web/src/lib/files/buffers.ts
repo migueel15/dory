@@ -6,7 +6,13 @@ export type FileViewMode = "editor" | "diff";
 export type OpenFile = {
   path: string;
   version: string;
+  // Content as loaded / last saved: merge ancestor, NOT the dirty baseline.
   base: string;
+  // Last known on-disk content (updated on load, save and external-change
+  // probes). dirty is always text !== diskText, so undoing back to base
+  // after the disk moved does NOT look clean, and a clean buffer whose file
+  // changes on disk can be reloaded safely.
+  diskText: string;
   text: string;
   dirty: boolean;
   preview?: boolean;
@@ -24,61 +30,83 @@ export type OpenFile = {
 export type ThreadBuffersState = {
   tabs: string[];
   active: string | null;
+  split: string | null;
   files: Record<string, OpenFile>;
 };
 
-const EMPTY: ThreadBuffersState = { tabs: [], active: null, files: {} };
+const EMPTY: ThreadBuffersState = { tabs: [], active: null, split: null, files: {} };
 
 const stores = new Map<string, ThreadBuffersState>();
 const listeners = new Set<() => void>();
 const recentSaved = new Map<string, { version: string; at: number }>();
 
+function filesStorageKey(key: string) {
+  if (key.startsWith("thread:")) return storageKeys.threadFiles(key.slice("thread:".length));
+  if (key.startsWith("project:")) return storageKeys.projectFiles(key.slice("project:".length));
+  return storageKeys.threadFiles(key);
+}
+
+export function filesExpandedStorageKey(key: string) {
+  if (key.startsWith("thread:")) {
+    return storageKeys.threadFilesExpanded(key.slice("thread:".length));
+  }
+  if (key.startsWith("project:")) {
+    return storageKeys.projectFilesExpanded(key.slice("project:".length));
+  }
+  return storageKeys.threadFilesExpanded(key);
+}
+
 function emit() {
   for (const fn of listeners) fn();
 }
 
-function persist(threadId: string, state: ThreadBuffersState) {
-  storage.setJSON(storageKeys.threadFiles(threadId), {
+function persist(key: string, state: ThreadBuffersState) {
+  storage.setJSON(filesStorageKey(key), {
     tabs: state.tabs,
     active: state.active,
+    split: state.split,
   });
 }
 
-function getState(threadId: string): ThreadBuffersState {
-  let s = stores.get(threadId);
+function getState(key: string): ThreadBuffersState {
+  let s = stores.get(key);
   if (!s) {
-    const saved = storage.getJSON<{ tabs?: string[]; active?: string | null }>(
-      storageKeys.threadFiles(threadId),
+    const saved = storage.getJSON<{ tabs?: string[]; active?: string | null; split?: string | null }>(
+      filesStorageKey(key),
       {},
     );
     const tabs = Array.isArray(saved.tabs) ? saved.tabs.filter((x) => typeof x === "string") : [];
     const active = typeof saved.active === "string" && tabs.includes(saved.active)
       ? saved.active
       : tabs[0] ?? null;
+    const split = typeof saved.split === "string" && tabs.includes(saved.split)
+      ? saved.split
+      : null;
     const files: Record<string, OpenFile> = {};
     for (const p of tabs) {
       files[p] = {
         path: p,
         version: "",
         base: "",
+        diskText: "",
         text: "",
         dirty: false,
         loading: true,
         view: "editor",
       };
     }
-    s = { tabs, active, files };
-    stores.set(threadId, s);
+    s = { tabs, active, split, files };
+    stores.set(key, s);
   }
   return s;
 }
 
-function update(threadId: string, fn: (prev: ThreadBuffersState) => ThreadBuffersState, saveTabs = false) {
-  const prev = getState(threadId);
+function update(key: string, fn: (prev: ThreadBuffersState) => ThreadBuffersState, saveTabs = false) {
+  const prev = getState(key);
   const next = fn(prev);
   if (next === prev) return;
-  stores.set(threadId, next);
-  if (saveTabs) persist(threadId, next);
+  stores.set(key, next);
+  if (saveTabs) persist(key, next);
   emit();
 }
 
@@ -92,8 +120,8 @@ export const fileBuffers = {
     };
   },
 
-  hasDirty(threadId: string): boolean {
-    const s = stores.get(threadId);
+  hasDirty(key: string): boolean {
+    const s = stores.get(key);
     if (!s) return false;
     return s.tabs.some((p) => s.files[p]?.dirty);
   },
@@ -105,9 +133,9 @@ export const fileBuffers = {
     return false;
   },
 
-  open(threadId: string, path: string, opts?: { preview?: boolean; view?: FileViewMode; line?: number; col?: number }) {
+  open(key: string, path: string, opts?: { preview?: boolean; view?: FileViewMode; line?: number; col?: number }) {
     update(
-      threadId,
+      key,
       (prev) => {
         const existing = prev.files[path];
         if (existing) {
@@ -129,9 +157,11 @@ export const fileBuffers = {
         // Replace an existing unedited preview tab if opening in preview mode.
         let tabs = [...prev.tabs];
         const files = { ...prev.files };
+        let replacedPreviewPath: string | undefined;
         if (opts?.preview) {
           const previewPath = tabs.find((p) => files[p]?.preview && !files[p]?.dirty);
           if (previewPath) {
+            replacedPreviewPath = previewPath;
             const idx = tabs.indexOf(previewPath);
             tabs[idx] = path;
             delete files[previewPath];
@@ -146,6 +176,7 @@ export const fileBuffers = {
           path,
           version: "",
           base: "",
+          diskText: "",
           text: "",
           dirty: false,
           preview: opts?.preview ?? false,
@@ -153,31 +184,66 @@ export const fileBuffers = {
           view: opts?.view ?? "editor",
           cursor: opts?.line ? { line: opts.line, col: opts.col ?? 1, seq: 1 } : undefined,
         };
-        return { tabs, active: path, files };
+        return {
+          ...prev,
+          tabs,
+          active: path,
+          split: prev.split === replacedPreviewPath ? null : prev.split,
+          files,
+        };
       },
       true,
     );
   },
 
-  pin(threadId: string, path: string) {
-    update(threadId, (prev) => {
+  pin(key: string, path: string) {
+    update(key, (prev) => {
       const f = prev.files[path];
       if (!f || !f.preview) return prev;
       return { ...prev, files: { ...prev.files, [path]: { ...f, preview: false } } };
     });
   },
 
-  setActive(threadId: string, path: string) {
+  setActive(key: string, path: string) {
     update(
-      threadId,
+      key,
       (prev) => (prev.tabs.includes(path) ? { ...prev, active: path } : prev),
       true,
     );
   },
 
-  close(threadId: string, path: string) {
+  reorder(key: string, path: string, toIndex: number) {
     update(
-      threadId,
+      key,
+      (prev) => {
+        const fromIndex = prev.tabs.indexOf(path);
+        if (fromIndex === -1 || Number.isNaN(toIndex)) return prev;
+        const tabs = [...prev.tabs];
+        tabs.splice(fromIndex, 1);
+        const targetIndex = Math.max(0, Math.min(Math.trunc(toIndex), tabs.length));
+        if (targetIndex === fromIndex) return prev;
+        tabs.splice(targetIndex, 0, path);
+        return { ...prev, tabs };
+      },
+      true,
+    );
+  },
+
+  setSplit(key: string, path: string | null) {
+    update(
+      key,
+      (prev) => {
+        if (path !== null && !prev.tabs.includes(path)) return prev;
+        if (prev.split === path) return prev;
+        return { ...prev, split: path };
+      },
+      true,
+    );
+  },
+
+  close(key: string, path: string) {
+    update(
+      key,
       (prev) => {
         if (!prev.tabs.includes(path)) return prev;
         const idx = prev.tabs.indexOf(path);
@@ -188,14 +254,19 @@ export const fileBuffers = {
         if (active === path) {
           active = tabs[Math.min(idx, tabs.length - 1)] ?? null;
         }
-        return { tabs, active, files };
+        return {
+          tabs,
+          active,
+          split: prev.split === path ? null : prev.split,
+          files,
+        };
       },
       true,
     );
   },
 
   loaded(
-    threadId: string,
+    key: string,
     path: string,
     data: {
       content: string;
@@ -207,14 +278,23 @@ export const fileBuffers = {
     },
     force = false,
   ) {
-    update(threadId, (prev) => {
+    update(key, (prev) => {
       const f = prev.files[path];
       if (!f) return prev;
       if (f.dirty && !force) {
         if (data.version !== f.version) {
           return {
             ...prev,
-            files: { ...prev.files, [path]: { ...f, disk: { version: data.version } } },
+            files: {
+              ...prev.files,
+              [path]: {
+                ...f,
+                version: data.version,
+                diskText: data.content,
+                dirty: f.text !== data.content,
+                disk: { version: data.version },
+              },
+            },
           };
         }
         return prev;
@@ -227,6 +307,7 @@ export const fileBuffers = {
             ...f,
             version: data.version,
             base: data.content,
+            diskText: data.content,
             text: data.content,
             dirty: false,
             loading: false,
@@ -242,8 +323,8 @@ export const fileBuffers = {
     });
   },
 
-  loadError(threadId: string, path: string, message: string) {
-    update(threadId, (prev) => {
+  loadError(key: string, path: string, message: string) {
+    update(key, (prev) => {
       const f = prev.files[path];
       if (!f) return prev;
       return {
@@ -253,11 +334,11 @@ export const fileBuffers = {
     });
   },
 
-  edit(threadId: string, path: string, text: string) {
-    update(threadId, (prev) => {
+  edit(key: string, path: string, text: string) {
+    update(key, (prev) => {
       const f = prev.files[path];
       if (!f) return prev;
-      const dirty = text !== f.base;
+      const dirty = text !== f.diskText;
       return {
         ...prev,
         files: {
@@ -268,9 +349,9 @@ export const fileBuffers = {
     });
   },
 
-  saved(threadId: string, path: string, content: string, version: string) {
-    recentSaved.set(`${threadId}:${path}`, { version, at: Date.now() });
-    update(threadId, (prev) => {
+  saved(key: string, path: string, content: string, version: string) {
+    recentSaved.set(`${key}:${path}`, { version, at: Date.now() });
+    update(key, (prev) => {
       const f = prev.files[path];
       if (!f) return prev;
       return {
@@ -281,6 +362,7 @@ export const fileBuffers = {
             ...f,
             version,
             base: content,
+            diskText: content,
             dirty: f.text !== content,
             disk: undefined,
           },
@@ -289,18 +371,18 @@ export const fileBuffers = {
     });
   },
 
-  isOwnSave(threadId: string, path: string, version?: string): boolean {
-    const rec = recentSaved.get(`${threadId}:${path}`);
+  isOwnSave(key: string, path: string, version?: string): boolean {
+    const rec = recentSaved.get(`${key}:${path}`);
     if (!rec) return false;
     if (Date.now() - rec.at > 4000) {
-      recentSaved.delete(`${threadId}:${path}`);
+      recentSaved.delete(`${key}:${path}`);
       return false;
     }
     return !version || rec.version === version;
   },
 
-  diskChanged(threadId: string, path: string, newVersion?: string) {
-    update(threadId, (prev) => {
+  diskChanged(key: string, path: string, newVersion?: string) {
+    update(key, (prev) => {
       const f = prev.files[path];
       if (!f) return prev;
       if (newVersion && newVersion === f.version) return prev;
@@ -314,8 +396,32 @@ export const fileBuffers = {
     });
   },
 
-  diskRemoved(threadId: string, path: string) {
-    update(threadId, (prev) => {
+  // Records freshly read on-disk content without touching the buffer text:
+  // dirty is recomputed against the disk, and the conflict flag is set only
+  // when the disk content diverged from what was loaded/last saved (base).
+  diskProbed(key: string, path: string, data: { content: string; version: string }) {
+    update(key, (prev) => {
+      const f = prev.files[path];
+      if (!f) return prev;
+      const diverged = data.content !== f.base;
+      return {
+        ...prev,
+        files: {
+          ...prev.files,
+          [path]: {
+            ...f,
+            diskText: data.content,
+            version: data.version,
+            dirty: f.text !== data.content,
+            disk: diverged ? { version: data.version } : f.disk?.removed ? f.disk : undefined,
+          },
+        },
+      };
+    });
+  },
+
+  diskRemoved(key: string, path: string) {
+    update(key, (prev) => {
       const f = prev.files[path];
       if (!f) return prev;
       return {
@@ -328,31 +434,33 @@ export const fileBuffers = {
     });
   },
 
-  keepMine(threadId: string, path: string, diskVersion: string) {
-    update(threadId, (prev) => {
+  keepMine(key: string, path: string, diskVersion: string) {
+    update(key, (prev) => {
       const f = prev.files[path];
       if (!f) return prev;
+      // The disk content becomes the new base, so the next save overwrites
+      // it with the buffer instead of conflicting again.
       return {
         ...prev,
         files: {
           ...prev.files,
-          [path]: { ...f, version: diskVersion, disk: undefined, dirty: true },
+          [path]: { ...f, version: diskVersion, base: f.diskText, disk: undefined, dirty: f.text !== f.diskText },
         },
       };
     });
   },
 
-  setView(threadId: string, path: string, view: FileViewMode) {
-    update(threadId, (prev) => {
+  setView(key: string, path: string, view: FileViewMode) {
+    update(key, (prev) => {
       const f = prev.files[path];
       if (!f || f.view === view) return prev;
       return { ...prev, files: { ...prev.files, [path]: { ...f, view } } };
     });
   },
 
-  renamed(threadId: string, from: string, to: string) {
+  renamed(key: string, from: string, to: string) {
     update(
-      threadId,
+      key,
       (prev) => {
         if (!prev.tabs.includes(from)) return prev;
         const tabs = prev.tabs.map((p) => (p === from ? to : p));
@@ -363,6 +471,7 @@ export const fileBuffers = {
         return {
           tabs,
           active: prev.active === from ? to : prev.active,
+          split: prev.split === from ? to : prev.split,
           files,
         };
       },
@@ -370,24 +479,24 @@ export const fileBuffers = {
     );
   },
 
-  reset(threadId: string) {
-    stores.delete(threadId);
+  reset(key: string) {
+    stores.delete(key);
     emit();
   },
 };
 
-export function useThreadBuffers(threadId: string): ThreadBuffersState {
+export function useThreadBuffers(key: string): ThreadBuffersState {
   return useSyncExternalStore(
     fileBuffers.subscribe,
-    () => fileBuffers.get(threadId),
+    () => fileBuffers.get(key),
     () => EMPTY,
   );
 }
 
-export function useHasDirtyFiles(threadId: string): boolean {
+export function useHasDirtyFiles(key: string): boolean {
   return useSyncExternalStore(
     fileBuffers.subscribe,
-    () => fileBuffers.hasDirty(threadId),
+    () => fileBuffers.hasDirty(key),
     () => false,
   );
 }

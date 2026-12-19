@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
 	"strings"
 
@@ -147,6 +148,27 @@ func (gitInspector) Show(ctx context.Context, root, ref, path string) ([]byte, b
 		return nil, false, nil
 	}
 	return out, true, nil
+}
+
+// eolWarningFor reproduces the warning git prints on diff when
+// core.autocrlf would convert a file's bare LF endings to CRLF the next
+// time git touches it. Empty when the content or config would not warn.
+func eolWarningFor(rel string, content []byte, autocrlf string) string {
+	if !bytes.Contains(content, []byte("\n")) || bytes.Contains(content, []byte("\r\n")) {
+		return ""
+	}
+	if autocrlf != "true" && autocrlf != "input" {
+		return ""
+	}
+	return fmt.Sprintf("warning: in the working copy of '%s', LF will be replaced by CRLF the next time Git touches it", rel)
+}
+
+func (gitInspector) EolWarning(ctx context.Context, root, rel string, content []byte) string {
+	out, err := cmdexec.CommandContext(ctx, "git", "-C", root, "config", "--get", "core.autocrlf").Output()
+	if err != nil {
+		return ""
+	}
+	return eolWarningFor(rel, content, strings.TrimSpace(string(out)))
 }
 
 func (gitInspector) Base(ctx context.Context, root, against string) (string, error) {

@@ -3,10 +3,17 @@ import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { unifiedMergeView } from "@codemirror/merge";
+import { useEditorZoom } from "../../lib/files/editor-settings";
 import { loadLanguageForPath } from "../../lib/files/language";
 import { useTheme } from "../../theme";
 import { registerCodeSelectionSource } from "../chat/quote-selection";
-import { doryEditorExtensions, doryLineNumbers, selectionCodeRef } from "./code-editor";
+import {
+  doryEditorExtensions,
+  doryLineNumbers,
+  selectionCodeRef,
+  selectionInfo,
+  type FileSelection,
+} from "./code-editor";
 
 export type DiffViewProps = {
   path: string;
@@ -14,6 +21,7 @@ export type DiffViewProps = {
   value: string;
   readOnly?: boolean;
   onChange: (next: string) => void;
+  onSelectionChange?: (sel: FileSelection | null) => void;
   onSave: () => void;
 };
 
@@ -23,16 +31,21 @@ export default function DiffView({
   value,
   readOnly = false,
   onChange,
+  onSelectionChange,
   onSave,
 }: DiffViewProps) {
   const [dark] = useTheme();
+  const [editorZoom] = useEditorZoom();
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const themeComp = useRef(new Compartment());
   const roComp = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
+  const onSelectionChangeRef = useRef(onSelectionChange);
   const onSaveRef = useRef(onSave);
+  const lastSelectionKeyRef = useRef<string | null>(null);
   onChangeRef.current = onChange;
+  onSelectionChangeRef.current = onSelectionChange;
   onSaveRef.current = onSave;
 
   useEffect(() => {
@@ -51,6 +64,15 @@ export default function DiffView({
       },
     ]);
 
+    const notifySelection = (view: EditorView) => {
+      const selection = selectionInfo(view, path);
+      const { from, to } = view.state.selection.main;
+      const key = `${path}:${from}:${to}:${selection?.text.length ?? 0}`;
+      if (key === lastSelectionKeyRef.current) return;
+      lastSelectionKeyRef.current = key;
+      onSelectionChangeRef.current?.(selection);
+    };
+
     const view = new EditorView({
       parent: host,
       state: EditorState.create({
@@ -58,7 +80,7 @@ export default function DiffView({
         extensions: [
           langComp.of([]),
           doryLineNumbers(path),
-          themeComp.current.of(doryEditorExtensions(dark)),
+          themeComp.current.of(doryEditorExtensions(dark, editorZoom)),
           roComp.current.of(EditorState.readOnly.of(readOnly)),
           saveKeymap,
           keymap.of([...defaultKeymap, ...historyKeymap]),
@@ -66,11 +88,13 @@ export default function DiffView({
           unifiedMergeView({ original }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current(u.state.doc.toString());
+            if (u.selectionSet || u.docChanged) notifySelection(u.view);
           }),
         ],
       }),
     });
     viewRef.current = view;
+    notifySelection(view);
 
     const unregisterCodeSource = registerCodeSelectionSource(host, () => selectionCodeRef(view, path));
 
@@ -92,12 +116,12 @@ export default function DiffView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, original]);
 
-  // Toggle theme dynamically.
+  // Toggle theme and editor zoom (Ajustes → Editor) dynamically.
   useEffect(() => {
     viewRef.current?.dispatch({
-      effects: themeComp.current.reconfigure(doryEditorExtensions(dark)),
+      effects: themeComp.current.reconfigure(doryEditorExtensions(dark, editorZoom)),
     });
-  }, [dark]);
+  }, [dark, editorZoom]);
 
   // Toggle read-only dynamically.
   useEffect(() => {
@@ -105,6 +129,7 @@ export default function DiffView({
       effects: roComp.current.reconfigure(EditorState.readOnly.of(readOnly)),
     });
   }, [readOnly]);
+
 
   return (
     <div

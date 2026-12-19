@@ -13,6 +13,7 @@ type Git interface {
 	Ignored(ctx context.Context, root string, paths []string) (map[string]bool, error)
 	Show(ctx context.Context, root, ref, path string) ([]byte, bool, error)
 	Base(ctx context.Context, root, against string) (string, error)
+	EolWarning(ctx context.Context, root, rel string, content []byte) string
 }
 
 // Searcher finds text in the files of a folder.
@@ -26,19 +27,28 @@ type Subscriber interface {
 	Close() error
 }
 
-// Service is the facade used by the HTTP API for thread file operations.
+// Service is the facade used by the HTTP API for thread and project file operations.
 type Service struct {
-	Dir      func(ctx context.Context, threadID string) (string, error)
-	Git      Git
-	Searcher Searcher
-	Watch    Subscriber
+	Dir        func(ctx context.Context, threadID string) (string, error)
+	ProjectDir func(ctx context.Context, projectID string) (string, error)
+	Git        Git
+	Searcher   Searcher
+	Watch      Subscriber
 }
 
 func (s *Service) root(ctx context.Context, threadID string) (*Root, error) {
-	if s.Dir == nil {
+	return s.rootFrom(ctx, threadID, s.Dir)
+}
+
+func (s *Service) projectRoot(ctx context.Context, projectID string) (*Root, error) {
+	return s.rootFrom(ctx, projectID, s.ProjectDir)
+}
+
+func (s *Service) rootFrom(ctx context.Context, id string, resolve func(context.Context, string) (string, error)) (*Root, error) {
+	if resolve == nil {
 		return nil, apperr.New(apperr.Unavailable, "files service not configured")
 	}
-	dir, err := s.Dir(ctx, threadID)
+	dir, err := resolve(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -51,6 +61,19 @@ func (s *Service) List(ctx context.Context, threadID, rel string) ([]Entry, erro
 	if err != nil {
 		return nil, err
 	}
+	return s.listIn(ctx, r, rel)
+}
+
+// ListProject returns the sorted entries of rel inside the project's folder.
+func (s *Service) ListProject(ctx context.Context, projectID, rel string) ([]Entry, error) {
+	r, err := s.projectRoot(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return s.listIn(ctx, r, rel)
+}
+
+func (s *Service) listIn(ctx context.Context, r *Root, rel string) ([]Entry, error) {
 	entries, err := listDir(r, rel)
 	if err != nil {
 		return nil, err
@@ -81,6 +104,19 @@ func (s *Service) Read(ctx context.Context, threadID, rel string) (File, error) 
 	if err != nil {
 		return File{}, err
 	}
+	return s.readIn(r, rel)
+}
+
+// ReadProject returns the content and metadata of a file in the project folder.
+func (s *Service) ReadProject(ctx context.Context, projectID, rel string) (File, error) {
+	r, err := s.projectRoot(ctx, projectID)
+	if err != nil {
+		return File{}, err
+	}
+	return s.readIn(r, rel)
+}
+
+func (s *Service) readIn(r *Root, rel string) (File, error) {
 	return readFile(r, rel)
 }
 
@@ -90,6 +126,19 @@ func (s *Service) Write(ctx context.Context, threadID, rel, content, expectedVer
 	if err != nil {
 		return File{}, err
 	}
+	return s.writeIn(r, rel, content, expectedVersion)
+}
+
+// WriteProject atomically writes content to rel if expectedVersion matches.
+func (s *Service) WriteProject(ctx context.Context, projectID, rel, content, expectedVersion string) (File, error) {
+	r, err := s.projectRoot(ctx, projectID)
+	if err != nil {
+		return File{}, err
+	}
+	return s.writeIn(r, rel, content, expectedVersion)
+}
+
+func (s *Service) writeIn(r *Root, rel, content, expectedVersion string) (File, error) {
 	return writeFile(r, rel, content, expectedVersion)
 }
 
@@ -99,6 +148,19 @@ func (s *Service) Create(ctx context.Context, threadID, rel, kind string) (Entry
 	if err != nil {
 		return Entry{}, err
 	}
+	return s.createIn(r, rel, kind)
+}
+
+// CreateProject creates a new empty file or directory in the project folder.
+func (s *Service) CreateProject(ctx context.Context, projectID, rel, kind string) (Entry, error) {
+	r, err := s.projectRoot(ctx, projectID)
+	if err != nil {
+		return Entry{}, err
+	}
+	return s.createIn(r, rel, kind)
+}
+
+func (s *Service) createIn(r *Root, rel, kind string) (Entry, error) {
 	return createEntry(r, rel, kind)
 }
 
@@ -108,6 +170,19 @@ func (s *Service) Move(ctx context.Context, threadID, fromRel, toRel string) (En
 	if err != nil {
 		return Entry{}, err
 	}
+	return s.moveIn(r, fromRel, toRel)
+}
+
+// MoveProject moves an entry inside the project folder.
+func (s *Service) MoveProject(ctx context.Context, projectID, fromRel, toRel string) (Entry, error) {
+	r, err := s.projectRoot(ctx, projectID)
+	if err != nil {
+		return Entry{}, err
+	}
+	return s.moveIn(r, fromRel, toRel)
+}
+
+func (s *Service) moveIn(r *Root, fromRel, toRel string) (Entry, error) {
 	return moveEntry(r, fromRel, toRel)
 }
 
@@ -117,6 +192,19 @@ func (s *Service) Delete(ctx context.Context, threadID, rel string) error {
 	if err != nil {
 		return err
 	}
+	return s.deleteIn(r, rel)
+}
+
+// DeleteProject removes a file or directory (recursively) in the project folder.
+func (s *Service) DeleteProject(ctx context.Context, projectID, rel string) error {
+	r, err := s.projectRoot(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	return s.deleteIn(r, rel)
+}
+
+func (s *Service) deleteIn(r *Root, rel string) error {
 	return deleteEntry(r, rel)
 }
 
@@ -126,6 +214,19 @@ func (s *Service) Status(ctx context.Context, threadID string) (StatusResult, er
 	if err != nil {
 		return StatusResult{}, err
 	}
+	return s.statusIn(ctx, r)
+}
+
+// StatusProject returns git status for the project's folder.
+func (s *Service) StatusProject(ctx context.Context, projectID string) (StatusResult, error) {
+	r, err := s.projectRoot(ctx, projectID)
+	if err != nil {
+		return StatusResult{}, err
+	}
+	return s.statusIn(ctx, r)
+}
+
+func (s *Service) statusIn(ctx context.Context, r *Root) (StatusResult, error) {
 	if s.Git == nil {
 		return StatusResult{Entries: []StatusEntry{}}, nil
 	}
@@ -138,6 +239,19 @@ func (s *Service) Original(ctx context.Context, threadID, rel, against string) (
 	if err != nil {
 		return Original{}, err
 	}
+	return s.originalIn(ctx, r, rel, against)
+}
+
+// OriginalProject returns baseline content for a file in the project folder.
+func (s *Service) OriginalProject(ctx context.Context, projectID, rel, against string) (Original, error) {
+	r, err := s.projectRoot(ctx, projectID)
+	if err != nil {
+		return Original{}, err
+	}
+	return s.originalIn(ctx, r, rel, against)
+}
+
+func (s *Service) originalIn(ctx context.Context, r *Root, rel, against string) (Original, error) {
 	abs, err := r.Resolve(rel)
 	if err != nil {
 		return Original{}, err
@@ -163,7 +277,7 @@ func (s *Service) Original(ctx context.Context, threadID, rel, against string) (
 	if IsBinary(data) {
 		return Original{Exists: true, Base: base, Binary: true}, nil
 	}
-	return Original{Content: string(data), Exists: true, Base: base}, nil
+	return Original{Content: string(data), Exists: true, Base: base, EolWarning: s.Git.EolWarning(ctx, r.Dir(), canonRel, data)}, nil
 }
 
 // Search searches for text across the thread's workspace.
@@ -172,6 +286,19 @@ func (s *Service) Search(ctx context.Context, threadID string, q SearchQuery) (S
 	if err != nil {
 		return SearchResult{}, err
 	}
+	return s.searchIn(ctx, r, q)
+}
+
+// SearchProject searches for text across the project's folder.
+func (s *Service) SearchProject(ctx context.Context, projectID string, q SearchQuery) (SearchResult, error) {
+	r, err := s.projectRoot(ctx, projectID)
+	if err != nil {
+		return SearchResult{}, err
+	}
+	return s.searchIn(ctx, r, q)
+}
+
+func (s *Service) searchIn(ctx context.Context, r *Root, q SearchQuery) (SearchResult, error) {
 	if s.Searcher == nil {
 		return SearchResult{Files: []SearchFile{}}, nil
 	}
@@ -184,6 +311,19 @@ func (s *Service) Subscribe(ctx context.Context, threadID string) (<-chan Event,
 	if err != nil {
 		return nil, nil, err
 	}
+	return s.subscribeIn(r)
+}
+
+// SubscribeProject streams filesystem events for the project's folder.
+func (s *Service) SubscribeProject(ctx context.Context, projectID string) (<-chan Event, func(), error) {
+	r, err := s.projectRoot(ctx, projectID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return s.subscribeIn(r)
+}
+
+func (s *Service) subscribeIn(r *Root) (<-chan Event, func(), error) {
 	if s.Watch == nil {
 		return nil, nil, apperr.New(apperr.Unavailable, "file watcher not configured")
 	}

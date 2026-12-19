@@ -1,5 +1,5 @@
 import type { FsEvent } from "../../api/types.gen";
-import { filesApi } from "./client";
+import type { FilesClient } from "./client";
 
 export type FileEventsCallbacks = {
   onEvent: (ev: FsEvent) => void;
@@ -7,7 +7,7 @@ export type FileEventsCallbacks = {
 };
 
 /**
- * EventSource client for /api/threads/{id}/fs/events with exponential backoff.
+ * EventSource client for a files scope with exponential backoff.
  */
 export class FileEventsClient {
   private es: EventSource | null = null;
@@ -16,7 +16,7 @@ export class FileEventsClient {
   private delay = 1000;
 
   constructor(
-    private readonly threadId: string,
+    private readonly client: Pick<FilesClient, "eventsUrl">,
     private readonly cb: FileEventsCallbacks,
   ) {
     this.connect();
@@ -24,8 +24,7 @@ export class FileEventsClient {
 
   private connect() {
     if (this.closed) return;
-    const url = filesApi.eventsUrl(this.threadId);
-    const es = new EventSource(url, { withCredentials: true });
+    const es = new EventSource(this.client.eventsUrl, { withCredentials: true });
     this.es = es;
 
     es.addEventListener("hello", () => {

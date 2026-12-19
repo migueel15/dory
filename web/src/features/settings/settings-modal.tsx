@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import { useRouterState } from "@tanstack/react-router";
-import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, Image, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, Plugs, SquaresFour, TextAa, X, type IconProps } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Code, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, Image, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, Plugs, SquaresFour, TextAa, X, type IconProps } from "@phosphor-icons/react";
 import { MaintenanceSettings } from "./settings-maintenance";
 import { ProvidersSettings } from "./settings-providers";
 import { ImageGenerationSettings } from "./settings-images";
@@ -18,6 +18,7 @@ import { ThreadsSettings } from "./settings-threads";
 import { SourceControlSettings } from "./settings-source-control";
 import { WorktreesSettings } from "./settings-worktrees";
 import { ProjectsSettings } from "./settings-projects";
+import { EditorSettings } from "./settings-editor";
 import { SettingsErrorBoundary } from "./settings-error-boundary";
 import { ALL_NODES, type SectionProps } from "./settings-node";
 import { useNodes } from "../composer/launch-picker";
@@ -55,6 +56,7 @@ const GROUPS: { title: string; sections: Section[] }[] = [
   ] },
   { title: "Código", sections: [
     { id: "projects", label: "Proyectos", icon: FolderSimple, component: ProjectsSettings },
+    { id: "editor", label: "Editor", icon: Code, component: EditorSettings, perNode: false },
     { id: "source-control", label: "Control de versiones", icon: GitBranch, component: SourceControlSettings },
     { id: "worktrees", label: "Worktrees", icon: GitFork, component: WorktreesSettings },
     { id: "github", label: "GitHub", icon: GithubLogo, component: GithubSettings },
@@ -85,6 +87,7 @@ const OPTIONS: Record<string, string[]> = {
   connectors: ["Conectores MCP", "Añadir conector", "Conectar", "Credenciales", "Ámbito"],
   memories: ["Memorias", "Decisiones", "Lecciones"],
   projects: ["Proyectos", "Repositorios", "Carpeta de proyectos"],
+  editor: ["Editor en la barra lateral", "Mostrar el Editor en la barra lateral", "Seguir al proyecto actual", "proyecto del editor", "Zoom del explorador lateral", "Zoom del editor"],
   "source-control": ["Actualizar la rama del hilo automáticamente", "Auto-pull", "Sincronizar rama"],
   worktrees: ["Ubicación por defecto", "Convención de nombres de rama", "Eliminar el worktree al borrar o archivar el hilo", "Eliminar el worktree al mergear su rama"],
   github: ["Conectar GitHub", "Cerrar sesión"],

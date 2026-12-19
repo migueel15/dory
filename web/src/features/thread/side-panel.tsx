@@ -6,6 +6,7 @@ import { ResizeHandle } from "../../components/resize-handle";
 import { Browser, ClipboardText, DeviceMobile, FileText, FolderOpen, GitDiff, Plus, SidebarSimple, TerminalWindow, X } from "@phosphor-icons/react";
 import { useHasUnseen } from "../../lib/terminal/activity";
 import { useHasDirtyFiles } from "../../lib/files/buffers";
+import { scopeKey, threadScope } from "../../lib/files/scope";
 import { events } from "../../lib/store";
 import { storage, storageKeys } from "../../lib/storage";
 import { hasWindowClose } from "../../lib/window-close";
@@ -220,7 +221,7 @@ function Unseen({ threadId, tab }: { threadId: string; tab: string }) {
 
 // DirtyFilesDot is the dot of the Files tab when at least one buffer has unsaved edits.
 function DirtyFilesDot({ threadId }: { threadId: string }) {
-  return useHasDirtyFiles(threadId) ? <span aria-label="Cambios sin guardar" className="size-1.5 rounded-full bg-amber-500" /> : null;
+  return useHasDirtyFiles(scopeKey(threadScope(threadId))) ? <span aria-label="Cambios sin guardar" className="size-1.5 rounded-full bg-amber-500" /> : null;
 }
 
 // KindRow is one thing the panel can open: its icon and name, dimmed when this thread cannot open it.

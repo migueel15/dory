@@ -90,6 +90,7 @@ export const events = {
   scaleChanged: createEmitter(),
   themeChanged: createEmitter(),
   editorVimChanged: createEmitter(),
+  editorSettingsChanged: createEmitter(),
   shortcutsChanged: createEmitter(),
   dictationShortcutChanged: createEmitter(),
   dictationModelChanged: createEmitter(),

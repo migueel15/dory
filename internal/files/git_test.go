@@ -1,8 +1,35 @@
 package files
 
 import (
+	"strings"
 	"testing"
 )
+
+func TestEolWarningFor(t *testing.T) {
+	lf := []byte("{\n  \"name\": \"x\"\n}\n")
+	crlf := []byte("{\r\n  \"name\": \"x\"\r\n}\r\n")
+	for _, tc := range []struct {
+		name     string
+		content  []byte
+		autocrlf string
+		wantSub  string
+	}{
+		{"LF file with autocrlf true warns", lf, "true", "LF will be replaced by CRLF"},
+		{"LF file with autocrlf input warns", lf, "input", "LF will be replaced by CRLF"},
+		{"LF file without autocrlf is silent", lf, "false", ""},
+		{"LF file with autocrlf unset is silent", lf, "", ""},
+		{"CRLF file never warns", crlf, "true", ""},
+		{"file without newlines never warns", []byte("one line"), "true", ""},
+	} {
+		got := eolWarningFor("package.json", tc.content, tc.autocrlf)
+		if tc.wantSub == "" && got != "" {
+			t.Errorf("%s: got %q, want empty", tc.name, got)
+		}
+		if tc.wantSub != "" && !strings.Contains(got, tc.wantSub) {
+			t.Errorf("%s: got %q, want it to contain %q", tc.name, got, tc.wantSub)
+		}
+	}
+}
 
 func TestParsePorcelainV2(t *testing.T) {
 	raw := "" +

@@ -23,7 +23,9 @@ import {
 import { ContextMenu } from "../../components/context-menu";
 import type { FsEntry, FsStatusEntry } from "../../api/types.gen";
 import { qk } from "../../api/queries/keys";
-import { filesApi } from "../../lib/files/client";
+import type { FilesClient } from "../../lib/files/client";
+import { filesExpandedStorageKey } from "../../lib/files/buffers";
+import { scopeKey as getScopeKey, type FilesScope } from "../../lib/files/scope";
 import {
   baseName,
   buildFolderStatusMap,
@@ -34,10 +36,11 @@ import {
   statusColorClass,
   strongerStatus,
 } from "../../lib/files/tree";
-import { storage, storageKeys } from "../../lib/storage";
+import { storage } from "../../lib/storage";
 
 type FileTreeProps = {
-  threadId: string;
+  scope: FilesScope;
+  client: FilesClient;
   activePath: string | null;
   statusEntries: FsStatusEntry[];
   onOpen: (path: string, preview: boolean) => void;
@@ -50,28 +53,28 @@ type ContextState = { x: number; y: number; path: string; kind: "file" | "dir" |
 
 function iconForEntry(name: string, kind: string, open: boolean) {
   if (kind === "dir") {
-    return open ? <FolderOpen className="size-4 shrink-0 text-amber-500/80" /> : <Folder className="size-4 shrink-0 text-amber-500/80" />;
+    return open ? <FolderOpen className="size-[1.3333em] shrink-0 text-amber-500/80" /> : <Folder className="size-[1.3333em] shrink-0 text-amber-500/80" />;
   }
   const ext = name.includes(".") ? name.split(".").pop()?.toLowerCase() ?? "" : "";
   switch (ext) {
     case "ts":
     case "tsx":
-      return <FileTs className="size-4 shrink-0 text-sky-500" />;
+      return <FileTs className="size-[1.3333em] shrink-0 text-sky-500" />;
     case "js":
     case "jsx":
     case "mjs":
     case "cjs":
-      return <FileJs className="size-4 shrink-0 text-amber-500" />;
+      return <FileJs className="size-[1.3333em] shrink-0 text-amber-500" />;
     case "py":
-      return <FilePy className="size-4 shrink-0 text-emerald-500" />;
+      return <FilePy className="size-[1.3333em] shrink-0 text-emerald-500" />;
     case "css":
     case "scss":
-      return <FileCss className="size-4 shrink-0 text-indigo-400" />;
+      return <FileCss className="size-[1.3333em] shrink-0 text-indigo-400" />;
     case "html":
-      return <FileHtml className="size-4 shrink-0 text-orange-500" />;
+      return <FileHtml className="size-[1.3333em] shrink-0 text-orange-500" />;
     case "md":
     case "mdx":
-      return <FileMd className="size-4 shrink-0 text-slate-500" />;
+      return <FileMd className="size-[1.3333em] shrink-0 text-slate-500" />;
     case "go":
     case "rs":
     case "java":
@@ -83,28 +86,31 @@ function iconForEntry(name: string, kind: string, open: boolean) {
     case "yml":
     case "toml":
     case "sh":
-      return <FileCode className="size-4 shrink-0 text-cyan-500" />;
+      return <FileCode className="size-[1.3333em] shrink-0 text-cyan-500" />;
     case "txt":
     case "log":
-      return <FileText className="size-4 shrink-0 text-slate-400" />;
+      return <FileText className="size-[1.3333em] shrink-0 text-slate-400" />;
     default:
-      return <FileIcon className="size-4 shrink-0 text-slate-400" />;
+      return <FileIcon className="size-[1.3333em] shrink-0 text-slate-400" />;
   }
 }
 
 export const FileTree = memo(function FileTree({
-  threadId,
+  scope,
+  client,
   activePath,
   statusEntries,
   onOpen,
   onRenamed,
   onDeleted,
 }: FileTreeProps) {
+  const scopeKey = getScopeKey(scope);
+  const expandedKey = filesExpandedStorageKey(scopeKey);
   const qc = useQueryClient();
   const [filter, setFilter] = useState("");
   const [onlyModified, setOnlyModified] = useState(false);
   const [expanded, setExpanded] = useState<string[]>(() =>
-    storage.getJSON<string[]>(storageKeys.threadFilesExpanded(threadId), []),
+    storage.getJSON<string[]>(expandedKey, []),
   );
   const [creating, setCreating] = useState<CreateState | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -112,13 +118,13 @@ export const FileTree = memo(function FileTree({
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
-    setExpanded(storage.getJSON<string[]>(storageKeys.threadFilesExpanded(threadId), []));
-  }, [threadId]);
+    setExpanded(storage.getJSON<string[]>(expandedKey, []));
+  }, [expandedKey]);
 
   const toggleDir = (dir: string) => {
     setExpanded((prev) => {
       const next = prev.includes(dir) ? prev.filter((d) => d !== dir) : [...prev, dir];
-      storage.setJSON(storageKeys.threadFilesExpanded(threadId), next);
+      storage.setJSON(expandedKey, next);
       return next;
     });
   };
@@ -128,7 +134,7 @@ export const FileTree = memo(function FileTree({
     setExpanded((prev) => {
       if (prev.includes(dir)) return prev;
       const next = [...prev, dir];
-      storage.setJSON(storageKeys.threadFilesExpanded(threadId), next);
+      storage.setJSON(expandedKey, next);
       return next;
     });
   };
@@ -137,8 +143,8 @@ export const FileTree = memo(function FileTree({
   const folderStatus = useMemo(() => buildFolderStatusMap(statusEntries), [statusEntries]);
 
   const invalidateDir = (dir: string) => {
-    void qc.invalidateQueries({ queryKey: qk.fsTree(threadId, dir) });
-    void qc.invalidateQueries({ queryKey: qk.fsStatus(threadId) });
+    void qc.invalidateQueries({ queryKey: qk.fsTree(scopeKey, dir) });
+    void qc.invalidateQueries({ queryKey: qk.fsStatus(scopeKey) });
   };
 
   const handleCreate = async (dir: string, kind: "file" | "dir", name: string) => {
@@ -148,7 +154,7 @@ export const FileTree = memo(function FileTree({
     const fullPath = dir ? `${dir}/${trimmed}` : trimmed;
     try {
       setActionError(null);
-      await filesApi.create(threadId, fullPath, kind);
+      await client.create(fullPath, kind);
       invalidateDir(dir);
       if (kind === "file") onOpen(fullPath, false);
       else ensureExpanded(fullPath);
@@ -165,7 +171,7 @@ export const FileTree = memo(function FileTree({
     const to = dir ? `${dir}/${trimmed}` : trimmed;
     try {
       setActionError(null);
-      await filesApi.move(threadId, from, to);
+      await client.move(from, to);
       invalidateDir(dir);
       onRenamed(from, to);
     } catch (err) {
@@ -178,7 +184,7 @@ export const FileTree = memo(function FileTree({
     if (!window.confirm(`¿Borrar ${label}?`)) return;
     try {
       setActionError(null);
-      await filesApi.remove(threadId, path);
+      await client.remove(path);
       invalidateDir(parentDir(path));
       onDeleted(path);
     } catch (err) {
@@ -201,25 +207,25 @@ export const FileTree = memo(function FileTree({
   const modifiedTree = useMemo(() => buildModifiedTree(filteredStatus), [filteredStatus]);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden text-xs">
+    <div className="flex h-full flex-col overflow-hidden">
       {/* Toolbar */}
       <div className="flex items-center gap-1 border-b border-slate-200 px-2 py-1.5 dark:border-border">
         <div className="relative flex-1">
-          <MagnifyingGlass className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-slate-400 dark:text-muted" />
+          <MagnifyingGlass className="pointer-events-none absolute left-[0.6667em] top-1/2 size-[1.1667em] -translate-y-1/2 text-slate-400 dark:text-muted" />
           <input
             type="text"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filtrar archivos..."
-            className="w-full rounded bg-slate-100 py-1 pl-7 pr-6 text-xs text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent dark:bg-raised dark:text-text dark:placeholder:text-muted"
+            className="w-full rounded bg-slate-100 py-1 pl-[2.3333em] pr-[2em] text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent dark:bg-raised dark:text-text dark:placeholder:text-muted"
           />
           {filter && (
             <button
               type="button"
               onClick={() => setFilter("")}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-muted dark:hover:text-text"
+              className="absolute right-[0.5em] top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-muted dark:hover:text-text"
             >
-              <X className="size-3" />
+              <X className="size-[1em]" />
             </button>
           )}
         </div>
@@ -228,36 +234,36 @@ export const FileTree = memo(function FileTree({
           onClick={() => setOnlyModified((v) => !v)}
           title="Solo modificados"
           aria-pressed={onlyModified}
-          className={`grid size-6 place-items-center rounded transition-colors ${
+          className={`grid size-[2em] place-items-center rounded transition-colors ${
             onlyModified
               ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
               : "text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
           }`}
         >
-          <GitDiff className="size-3.5" />
+          <GitDiff className="size-[1.1667em]" />
         </button>
         <button
           type="button"
           onClick={() => setCreating({ dir: "", kind: "file" })}
           title="Nuevo archivo"
-          className="grid size-6 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
+          className="grid size-[2em] place-items-center rounded text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
         >
-          <FilePlus className="size-3.5" />
+          <FilePlus className="size-[1.1667em]" />
         </button>
         <button
           type="button"
           onClick={() => setCreating({ dir: "", kind: "dir" })}
           title="Nueva carpeta"
-          className="grid size-6 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
+          className="grid size-[2em] place-items-center rounded text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
         >
-          <FolderPlus className="size-3.5" />
+          <FolderPlus className="size-[1.1667em]" />
         </button>
       </div>
 
       {actionError && (
-        <div className="flex items-center justify-between gap-2 bg-rose-500/10 px-2 py-1 text-[11px] text-rose-600 dark:text-rose-400">
+        <div className="flex items-center justify-between gap-2 bg-rose-500/10 px-2 py-1 text-[0.9167em] text-rose-600 dark:text-rose-400">
           <span className="truncate">{actionError}</span>
-          <button type="button" onClick={() => setActionError(null)}><X className="size-3" /></button>
+          <button type="button" onClick={() => setActionError(null)}><X className="size-[1em]" /></button>
         </div>
       )}
 
@@ -274,14 +280,19 @@ export const FileTree = memo(function FileTree({
               depth={0}
               collapsed={collapsedModified}
               activePath={activePath}
+              renaming={renaming}
               onToggle={toggleModifiedDir}
               onOpen={onOpen}
               onContext={(ctx) => setMenu(ctx)}
+              onRenameStart={(path) => setRenaming(path)}
+              onRenameSubmit={handleRename}
+              onRenameCancel={() => setRenaming(null)}
             />
           )
         ) : (
           <TreeBranch
-            threadId={threadId}
+            scopeKey={scopeKey}
+            client={client}
             dir=""
             depth={0}
             filter={filter}
@@ -298,6 +309,7 @@ export const FileTree = memo(function FileTree({
             onCreateCancel={() => setCreating(null)}
             onRenameSubmit={handleRename}
             onRenameCancel={() => setRenaming(null)}
+            onRenameStart={(path) => setRenaming(path)}
           />
         )}
       </div>
@@ -409,17 +421,25 @@ function ModifiedTreeBranch({
   depth,
   collapsed,
   activePath,
+  renaming,
   onToggle,
   onOpen,
   onContext,
+  onRenameStart,
+  onRenameSubmit,
+  onRenameCancel,
 }: {
   nodes: ModifiedNode[];
   depth: number;
   collapsed: string[];
   activePath: string | null;
+  renaming: string | null;
   onToggle: (dir: string) => void;
   onOpen: (path: string, preview: boolean) => void;
   onContext: (ctx: ContextState) => void;
+  onRenameStart: (path: string) => void;
+  onRenameSubmit: (from: string, newName: string) => void;
+  onRenameCancel: () => void;
 }) {
   return (
     <>
@@ -427,12 +447,29 @@ function ModifiedTreeBranch({
         const isDir = node.kind === "dir";
         const isOpen = isDir && !collapsed.includes(node.path);
         const isActive = activePath === node.path;
+        if (renaming === node.path) {
+          return (
+            <InlineNameInput
+              key={node.path}
+              depth={depth}
+              initial={node.name}
+              onSubmit={(name) => onRenameSubmit(node.path, name)}
+              onCancel={onRenameCancel}
+            />
+          );
+        }
         return (
           <div key={node.path}>
             <button
               type="button"
-              style={{ paddingLeft: depth * 12 + 8 }}
+              style={{ paddingLeft: `${depth + 0.6667}em` }}
               onClick={() => (isDir ? onToggle(node.path) : onOpen(node.path, true))}
+              onKeyDown={(e) => {
+                if (e.key === "F2") {
+                  e.preventDefault();
+                  onRenameStart(node.path);
+                }
+              }}
               onDoubleClick={() => {
                 if (!isDir) onOpen(node.path, false);
               }}
@@ -451,14 +488,14 @@ function ModifiedTreeBranch({
                   : "hover:bg-slate-100 dark:hover:bg-raised"
               } text-slate-700 dark:text-text-secondary`}
             >
-              <span className="grid size-3.5 shrink-0 place-items-center text-slate-400">
-                {isDir ? (isOpen ? <CaretDown className="size-3" /> : <CaretRight className="size-3" />) : null}
+              <span className="grid size-[1.1667em] shrink-0 place-items-center text-slate-400">
+                {isDir ? (isOpen ? <CaretDown className="size-[1em]" /> : <CaretRight className="size-[1em]" />) : null}
               </span>
               {iconForEntry(node.name, node.kind, isOpen)}
               <span className={`min-w-0 flex-1 truncate ${!isDir && node.code === "D" ? "line-through opacity-70" : ""}`}>
                 {node.name}
               </span>
-              <span className={`shrink-0 font-mono text-[10px] font-semibold ${statusColorClass(node.code)}`}>
+              <span className={`shrink-0 font-mono text-[0.8333em] font-semibold ${statusColorClass(node.code)}`}>
                 {isDir ? "•" : node.code}
               </span>
             </button>
@@ -468,9 +505,13 @@ function ModifiedTreeBranch({
                 depth={depth + 1}
                 collapsed={collapsed}
                 activePath={activePath}
+                renaming={renaming}
                 onToggle={onToggle}
                 onOpen={onOpen}
                 onContext={onContext}
+                onRenameStart={onRenameStart}
+                onRenameSubmit={onRenameSubmit}
+                onRenameCancel={onRenameCancel}
               />
             )}
           </div>
@@ -481,7 +522,8 @@ function ModifiedTreeBranch({
 }
 
 type TreeBranchProps = {
-  threadId: string;
+  scopeKey: string;
+  client: FilesClient;
   dir: string;
   depth: number;
   filter: string;
@@ -498,10 +540,12 @@ type TreeBranchProps = {
   onCreateCancel: () => void;
   onRenameSubmit: (from: string, newName: string) => void;
   onRenameCancel: () => void;
+  onRenameStart: (path: string) => void;
 };
 
 function TreeBranch({
-  threadId,
+  scopeKey,
+  client,
   dir,
   depth,
   filter,
@@ -518,16 +562,17 @@ function TreeBranch({
   onCreateCancel,
   onRenameSubmit,
   onRenameCancel,
+  onRenameStart,
 }: TreeBranchProps) {
   const { data, isLoading, error } = useQuery({
-    queryKey: qk.fsTree(threadId, dir),
-    queryFn: ({ signal }) => filesApi.list(threadId, dir, signal),
+    queryKey: qk.fsTree(scopeKey, dir),
+    queryFn: ({ signal }) => client.list(dir, signal),
     staleTime: 10_000,
   });
 
   if (isLoading && !data) {
     return (
-      <div style={{ paddingLeft: depth * 12 + 16 }} className="py-1 text-slate-400 dark:text-muted">
+      <div style={{ paddingLeft: `${depth + 1.3333}em` }} className="py-1 text-slate-400 dark:text-muted">
         Cargando...
       </div>
     );
@@ -576,8 +621,14 @@ function TreeBranch({
           <div key={entry.path}>
             <button
               type="button"
-              style={{ paddingLeft: depth * 12 + 8 }}
+              style={{ paddingLeft: `${depth + 0.6667}em` }}
               onClick={() => (isDir ? onToggle(entry.path) : onOpen(entry.path, true))}
+              onKeyDown={(e) => {
+                if (e.key === "F2") {
+                  e.preventDefault();
+                  onRenameStart(entry.path);
+                }
+              }}
               onDoubleClick={() => {
                 if (!isDir) onOpen(entry.path, false);
               }}
@@ -596,20 +647,21 @@ function TreeBranch({
                   : "hover:bg-slate-100 dark:hover:bg-raised"
               } ${muted ? "text-slate-400 dark:text-muted/60" : "text-slate-700 dark:text-text-secondary"}`}
             >
-              <span className="grid size-3.5 shrink-0 place-items-center text-slate-400">
-                {isDir ? (isOpen ? <CaretDown className="size-3" /> : <CaretRight className="size-3" />) : null}
+              <span className="grid size-[1.1667em] shrink-0 place-items-center text-slate-400">
+                {isDir ? (isOpen ? <CaretDown className="size-[1em]" /> : <CaretRight className="size-[1em]" />) : null}
               </span>
               {iconForEntry(entry.name, entry.kind, isOpen)}
               <span className="min-w-0 flex-1 truncate">{entry.name}</span>
               {code && (
-                <span className={`shrink-0 font-mono text-[10px] font-semibold ${statusColorClass(code)}`}>
+                <span className={`shrink-0 font-mono text-[0.8333em] font-semibold ${statusColorClass(code)}`}>
                   {isDir ? "•" : code}
                 </span>
               )}
             </button>
             {isOpen && (
               <TreeBranch
-                threadId={threadId}
+                scopeKey={scopeKey}
+                client={client}
                 dir={entry.path}
                 depth={depth + 1}
                 filter={filter}
@@ -626,6 +678,7 @@ function TreeBranch({
                 onCreateCancel={onCreateCancel}
                 onRenameSubmit={onRenameSubmit}
                 onRenameCancel={onRenameCancel}
+                onRenameStart={onRenameStart}
               />
             )}
           </div>
@@ -655,7 +708,7 @@ function InlineNameInput({
     ref.current?.select();
   }, []);
   return (
-    <div style={{ paddingLeft: depth * 12 + 24 }} className="pr-2 py-0.5">
+    <div style={{ paddingLeft: `${depth + 2}em` }} className="pr-2 py-0.5">
       <input
         ref={ref}
         type="text"
@@ -672,7 +725,7 @@ function InlineNameInput({
             onCancel();
           }
         }}
-        className="w-full rounded border border-accent bg-white px-1.5 py-0.5 text-xs text-slate-900 outline-none dark:border-accent-border dark:bg-surface dark:text-text"
+        className="w-full rounded border border-accent bg-white px-1.5 py-0.5 text-slate-900 outline-none dark:border-accent-border dark:bg-surface dark:text-text"
       />
     </div>
   );

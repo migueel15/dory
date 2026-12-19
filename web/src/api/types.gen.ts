@@ -273,6 +273,7 @@ export type FsOriginal = {
   "exists": boolean;
   "base": string;
   "binary"?: boolean;
+  "eol_warning"?: string;
 };
 
 export type FsSearchFile = {

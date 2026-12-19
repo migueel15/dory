@@ -4,6 +4,7 @@ import { MAX_SCALE, MIN_SCALE, setScale, useScale } from "../../scale";
 import { Select } from "../../components/ui";
 import { DEFAULT_TERMINAL_FONT, DEFAULT_UI_FONT, chosenFont, chooseFont, defaultFontName, chooseSize, fontSize, DEFAULT_SIZE, SIZE_RANGE, useInstalledFonts } from "../../lib/fonts";
 import { useEditorVim } from "../../lib/files/vim";
+import { zoomSliderPosition, zoomSliderValue } from "../../lib/zoom-slider";
 import { useTheme, type Theme } from "../../theme";
 
 const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
@@ -24,7 +25,9 @@ export function AppearanceSettings() {
   const ui = useInstalledFonts(false);
   const mono = useInstalledFonts(true);
   const min = MIN_SCALE * 100, max = MAX_SCALE * 100;
-  const fill = ((draft - min) / (max - min)) * 100;
+  // Calibrated around 100% like the editor zooms (lib/zoom-slider): the
+  // bar's centre is 100%, linear min–100 on the left, 100–max on the right.
+  const pos = zoomSliderPosition(draft, min, max);
   return (
     <div className="space-y-6 p-4">
       <div className="space-y-2">
@@ -44,9 +47,9 @@ export function AppearanceSettings() {
           Escala de la interfaz
           <span className="ml-auto rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-600 dark:bg-raised dark:text-muted">{draft}%</span>
         </label>
-        <input id="ui-scale" type="range" min={min} max={max} step={1} value={draft} className="ui-range w-full"
-          style={{ "--fill": `${fill}%` } as React.CSSProperties}
-          onChange={(e) => setDraft(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+        <input id="ui-scale" type="range" min={0} max={100} step={1} value={pos} className="ui-range w-full"
+          style={{ "--fill": `${pos}%` } as React.CSSProperties}
+          onChange={(e) => setDraft(zoomSliderValue(Number(e.target.value), min, max))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
         <div className="flex justify-between text-[11px] text-slate-400 dark:text-muted">
           <span>{min}%</span>
           <button type="button" className="hover:text-slate-700 dark:hover:text-white" onClick={() => setScale(1)}>100%</button>

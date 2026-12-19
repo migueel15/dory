@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 import { MagnifyingGlass, X } from "@phosphor-icons/react";
 import type { FsSearchResult } from "../../api/types.gen";
-import { filesApi } from "../../lib/files/client";
+import type { FilesClient } from "../../lib/files/client";
+import { scopeKey as getScopeKey, type FilesScope } from "../../lib/files/scope";
 
 type SearchViewProps = {
-  threadId: string;
+  scope: FilesScope;
+  client: FilesClient;
   onJump: (path: string, line: number, col: number) => void;
 };
 
-export function SearchView({ threadId, onJump }: SearchViewProps) {
+export function SearchView({ scope, client, onJump }: SearchViewProps) {
+  const key = getScopeKey(scope);
   const [query, setQuery] = useState("");
   const [include, setInclude] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -32,9 +35,8 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
     const timer = window.setTimeout(() => {
       setLoading(true);
       setError(null);
-      filesApi
+      client
         .search(
-          threadId,
           { q, regex, caseSensitive, word, include: include.trim() || undefined, ignored },
           ctrl.signal,
         )
@@ -53,30 +55,30 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
       window.clearTimeout(timer);
       ctrl.abort();
     };
-  }, [threadId, query, include, caseSensitive, word, regex, ignored]);
+  }, [key, client, query, include, caseSensitive, word, regex, ignored]);
 
   const totalMatches = result?.files.reduce((acc, f) => acc + f.matches.length, 0) ?? 0;
 
   return (
-    <div className="flex h-full flex-col overflow-hidden text-xs">
+    <div className="flex h-full flex-col overflow-hidden">
       <div className="space-y-1.5 border-b border-slate-200 p-2 dark:border-border">
         <div className="relative">
-          <MagnifyingGlass className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-slate-400 dark:text-muted" />
+          <MagnifyingGlass className="pointer-events-none absolute left-[0.6667em] top-1/2 size-[1.1667em] -translate-y-1/2 text-slate-400 dark:text-muted" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar en el proyecto..."
             autoFocus
-            className="w-full rounded bg-slate-100 py-1 pl-7 pr-6 text-xs text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent dark:bg-raised dark:text-text dark:placeholder:text-muted"
+            className="w-full rounded bg-slate-100 py-1 pl-[2.3333em] pr-[2em] text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent dark:bg-raised dark:text-text dark:placeholder:text-muted"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-muted dark:hover:text-text"
+              className="absolute right-[0.5em] top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-muted dark:hover:text-text"
             >
-              <X className="size-3" />
+              <X className="size-[1em]" />
             </button>
           )}
         </div>
@@ -87,7 +89,7 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
             value={include}
             onChange={(e) => setInclude(e.target.value)}
             placeholder="Archivos (ej. *.go)"
-            className="min-w-0 flex-1 rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent dark:bg-raised dark:text-text dark:placeholder:text-muted"
+            className="min-w-0 flex-1 rounded bg-slate-100 px-2 py-0.5 text-[0.9167em] text-slate-800 outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-accent dark:bg-raised dark:text-text dark:placeholder:text-muted"
           />
           <ToggleBtn active={caseSensitive} onClick={() => setCaseSensitive((v) => !v)} title="Mayúsculas/minúsculas">
             Aa
@@ -100,7 +102,7 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
           </ToggleBtn>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-500 dark:text-muted">
+        <label className="flex cursor-pointer items-center gap-1.5 text-[0.9167em] text-slate-500 dark:text-muted">
           <input
             type="checkbox"
             checked={ignored}
@@ -125,7 +127,7 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
         )}
         {!loading && !error && result && result.files.length > 0 && (
           <>
-            <div className="px-2.5 py-1 text-[11px] text-slate-400 dark:text-muted">
+            <div className="px-2.5 py-1 text-[0.9167em] text-slate-400 dark:text-muted">
               {totalMatches} coincidencia{totalMatches === 1 ? "" : "s"} en {result.files.length} archivo{result.files.length === 1 ? "" : "s"}
               {result.truncated ? " (truncado)" : ""}
             </div>
@@ -133,7 +135,7 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
               <div key={f.path} className="mb-1">
                 <div className="flex items-center justify-between px-2.5 py-1 font-medium text-slate-700 dark:text-text">
                   <span className="truncate" title={f.path}>{f.path}</span>
-                  <span className="ml-2 shrink-0 rounded bg-slate-200/80 px-1.5 text-[10px] text-slate-600 dark:bg-raised dark:text-muted">
+                  <span className="ml-2 shrink-0 rounded bg-slate-200/80 px-1.5 text-[0.8333em] text-slate-600 dark:bg-raised dark:text-muted">
                     {f.matches.length}
                   </span>
                 </div>
@@ -142,7 +144,7 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
                     key={`${m.line}:${m.col}:${idx}`}
                     type="button"
                     onClick={() => onJump(f.path, m.line, m.col)}
-                    className="flex w-full items-baseline gap-2 px-3 py-0.5 text-left font-mono text-[11px] text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
+                    className="flex w-full items-baseline gap-2 px-3 py-0.5 text-left font-mono text-[0.9167em] text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
                   >
                     <span className="w-7 shrink-0 text-right text-slate-400 dark:text-muted">
                       {m.line}
@@ -178,7 +180,7 @@ function ToggleBtn({
       onClick={onClick}
       title={title}
       aria-pressed={active}
-      className={`rounded px-1.5 py-0.5 font-mono text-[11px] transition-colors ${
+      className={`rounded px-1.5 py-0.5 font-mono text-[0.9167em] transition-colors ${
         active
           ? "bg-accent/20 text-accent dark:bg-accent-subtle dark:text-accent-text"
           : "text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"

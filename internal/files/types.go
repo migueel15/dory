@@ -42,6 +42,9 @@ type Original struct {
 	Exists  bool   `json:"exists"`
 	Base    string `json:"base"`
 	Binary  bool   `json:"binary,omitempty"`
+	// EolWarning mirrors the git warning shown when core.autocrlf would
+	// convert this file's LF endings to CRLF the next time git touches it.
+	EolWarning string `json:"eol_warning,omitempty"`
 }
 
 // SearchQuery configures a workspace text search.
