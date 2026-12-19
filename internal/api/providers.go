@@ -2,6 +2,7 @@ package api
 
 import (
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/data"
 	"net/http"
 	"strings"
 )
@@ -130,4 +131,25 @@ func (s *Server) mountProviders(mux *http.ServeMux) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.HandleFunc("GET /api/favorite-models", func(w http.ResponseWriter, r *http.Request) {
+		favs, err := s.Store.FavoriteModels(r.Context())
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, favs)
+	})
+	mux.HandleFunc("PUT /api/favorite-models", func(w http.ResponseWriter, r *http.Request) {
+		var body []data.FavoriteModel
+		r.Body = http.MaxBytesReader(w, r.Body, 65536)
+		if !decode(w, r, &body) {
+			return
+		}
+		favs, err := s.Store.SetFavoriteModels(r.Context(), body)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, favs)
+	})
 }
