@@ -1,15 +1,31 @@
 # Dory
 
-Dory es tu entorno de trabajo con agentes de IA: chats con Claude Code, Codex, OpenCode y Antigravity, proyectos y repositorios, tareas en un kanban ligado a issues y pull requests de GitHub, memoria compartida y skills.
+Trabaja con **Claude Code, Codex, OpenCode y Antigravity** desde un mismo lugar. Cada hilo guarda la conversación y cada tarea reúne los hilos, el plan y las pull requests de GitHub.
 
-Cada máquina ejecuta un nodo completo, que funciona sin red y se sincroniza con tus otros nodos cuando se ven. El servidor 24/7 es un nodo más, y desde él entra el móvil.
+[Instalar Dory](docs/instalacion.md) · [Guía de uso](docs/uso.md) · [Conectar equipos](docs/malla.md)
 
-- [Instalación](docs/instalacion.md): binario, servicio, app de escritorio y app móvil.
-- [Uso](docs/uso.md): tareas, hilos, plan, GitHub, skills y uso de los proveedores.
-- [Malla de nodos](docs/malla.md): emparejar máquinas y cómo se sincronizan.
-- [Configuración](docs/configuracion.md): opciones y variables `DORY_*`.
-- [MCP](docs/mcp.md): herramientas para los agentes.
-- [Arquitectura](docs/arquitectura.md): paquetes, flujo de un turno y deuda conocida.
-- [Dictado](docs/dictado.md): transcripción local con whisper.cpp.
-- [Dispositivos Android](docs/dispositivos.md): ver y controlar emuladores y móviles desde el hilo.
-- [Decisiones de arquitectura](docs/adr/README.md).
+![Hilo del proyecto Senderos donde se acuerda con el agente qué rutas debe incluir un filtro de distancia](docs/readme/chat.png)
+
+## De una pregunta a un cambio en el repositorio
+
+Usa **Chat** para explorar una idea o **Código** para trabajar en una rama de tu proyecto. Si quieres revisar los pasos antes de empezar, activa **Modo plan**.
+
+![Inicio de Dory con el selector de Código y Chat, el modo plan y los hilos recientes](docs/readme/threads.png)
+
+## Qué necesita tu atención
+
+El **kanban** te muestra en qué trabajan los agentes, qué planes esperan tu aprobación y qué pull requests están listas para integrar. Abre una tarjeta para retomar la tarea.
+
+![Tablero de Senderos con tareas en curso, un plan pendiente y dos pull requests en distintas fases](docs/readme/tasks.png)
+
+*Las capturas usan datos ficticios del proyecto Senderos.*
+
+## Sigue desde otro equipo
+
+Cada equipo puede trabajar sin conexión y sincronizarse con los demás cuando vuelven a encontrarse. También puedes acceder desde el móvil a través de un nodo siempre encendido.
+
+[Instalación en escritorio y móvil](docs/instalacion.md) · [Malla de nodos](docs/malla.md)
+
+### Más guías
+
+[Configuración](docs/configuracion.md) · [Dictado](docs/dictado.md) · [Dispositivos Android](docs/dispositivos.md) · [Herramientas MCP](docs/mcp.md) · [Arquitectura](docs/arquitectura.md) · [Decisiones de arquitectura](docs/adr/README.md)
