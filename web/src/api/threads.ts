@@ -77,7 +77,7 @@ export const threadsApi = {
     return upload<Attachment>(`/threads/${id}/attachments`, form);
   },
   attachmentUrl: (id: string, file: string) => `/api/threads/${id}/attachments/${file}`,
-  queue: (id: string, run: string, action: "edit" | "cancel" | "steer", text?: string) => post<void>(`/threads/${id}/queue/${run}`, { action, text }),
+  queue: (id: string, run: string, action: "edit" | "cancel" | "steer" | "pause" | "resume", text?: string) => post<void>(`/threads/${id}/queue/${run}`, { action, text }),
   threadSettings: (id: string, body: { provider?: string; model?: string; effort?: string; runtime_mode?: Thread["runtime_mode"] }) => post<Thread>(`/threads/${id}/settings`, body),
   nodeCommands: (node: string, provider: string, project?: string) => get<{ commands: Entry[]; skills: Entry[] }>(`/nodes/${node || "local"}/commands?provider=${encodeURIComponent(provider)}&project=${encodeURIComponent(project ?? "")}`),
   threadCommands: (id: string) => get<{ commands: Entry[]; skills: Entry[] }>(`/threads/${id}/commands`),

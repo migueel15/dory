@@ -358,12 +358,16 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		switch body.Action {
 		case "edit":
 			err = s.Runtime.EditQueued(r.Context(), t.ID, run, body.Text)
+		case "pause":
+			err = s.Runtime.PauseQueued(r.Context(), t.ID, run, true)
+		case "resume":
+			err = s.Runtime.PauseQueued(r.Context(), t.ID, run, false)
 		case "cancel":
 			err = s.Runtime.CancelQueued(r.Context(), t.ID, run)
 		case "steer":
 			err = s.Runtime.SteerQueued(r.Context(), t.ID, run)
 		default:
-			writeErr(w, r, apperr.New(apperr.Invalid, "action must be edit, cancel or steer"))
+			writeErr(w, r, apperr.New(apperr.Invalid, "action must be edit, cancel, steer, pause or resume"))
 			return
 		}
 		if err != nil {
