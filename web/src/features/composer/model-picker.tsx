@@ -375,7 +375,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                       title={starred ? "Quitar de favoritos" : "Añadir a favoritos"}
                       aria-label={starred ? `Quitar ${model.label} de favoritos` : `Añadir ${model.label} a favoritos`}
                       aria-pressed={starred}
-                      className={`mr-1 grid size-6 shrink-0 place-items-center rounded transition-[opacity,color] ${starred ? "text-amber-500 opacity-100 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-300" : "text-slate-400 opacity-0 hover:text-amber-500 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 dark:text-muted dark:hover:text-amber-400 [@media(pointer:coarse)]:opacity-60"}`}>
+                      className={`mr-1 grid size-6 shrink-0 place-items-center rounded transition-[opacity,color] ${starred ? "text-amber-500 opacity-100 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-300" : "text-slate-400 opacity-0 hover:text-amber-500 group-hover:opacity-100 focus-visible:opacity-100 dark:text-muted dark:hover:text-amber-400 [@media(pointer:coarse)]:opacity-60"}`}>
                       <Star weight={starred ? "fill" : "regular"} className="size-3.5" />
                     </button>
                   </li>
@@ -495,7 +495,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                       title={starred ? "Quitar de favoritos" : "Añadir a favoritos"}
                       aria-label={starred ? `Quitar ${model.label} de favoritos` : `Añadir ${model.label} a favoritos`}
                       aria-pressed={starred}
-                      className={`mr-1 grid size-6 shrink-0 place-items-center rounded transition-[opacity,color] ${starred ? "text-amber-500 opacity-100 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-300" : "text-slate-400 opacity-0 hover:text-amber-500 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 dark:text-muted dark:hover:text-amber-400 [@media(pointer:coarse)]:opacity-60"}`}>
+                      className={`mr-1 grid size-6 shrink-0 place-items-center rounded transition-[opacity,color] ${starred ? "text-amber-500 opacity-100 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-300" : "text-slate-400 opacity-0 hover:text-amber-500 group-hover:opacity-100 focus-visible:opacity-100 dark:text-muted dark:hover:text-amber-400 [@media(pointer:coarse)]:opacity-60"}`}>
                       <Star weight={starred ? "fill" : "regular"} className="size-3.5" />
                     </button>
                   </li>
