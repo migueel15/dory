@@ -153,8 +153,8 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   const [provider, setProvider] = useState(() => models.find((m) => m.value === selected)?.provider ?? "");
   const [search, setSearch] = useState("");
   const [navigationIndex, setNavigationIndex] = useState<number>();
-  const [draggingValue, setDraggingValue] = useState<string | null>(null);
-  const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [drag, setDrag] = useState<{ fromIndex: number; overIndex: number; offsetY: number; rowHeight: number } | null>(null);
+  const suppressClick = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<{ above: boolean; maxHeight: number }>();
@@ -211,30 +211,52 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
       : [...favorites, { provider: model.provider, model: id }];
     saveFavorites.mutate(next);
   };
-  const reorderFavoriteToSlot = (fromValue: string, slotIndex: number) => {
-    const fromVisibleIndex = favoriteModels.findIndex((m) => m.value === fromValue);
-    if (fromVisibleIndex === -1 || slotIndex === fromVisibleIndex || slotIndex === fromVisibleIndex + 1) return;
+  const reorderFavoriteIndex = (fromVisibleIndex: number, toVisibleIndex: number) => {
+    if (fromVisibleIndex === toVisibleIndex) return;
     const fromModel = favoriteModels[fromVisibleIndex];
-    const fromId = optionModelId(fromModel);
-    const fromIndex = favorites.findIndex((f) => f.provider === fromModel.provider && f.model === fromId);
-    if (fromIndex === -1) return;
-    let insertAt: number;
-    if (slotIndex >= favoriteModels.length) {
-      const lastModel = favoriteModels[favoriteModels.length - 1];
-      const lastIndex = favorites.findIndex((f) => f.provider === lastModel.provider && f.model === optionModelId(lastModel));
-      insertAt = lastIndex === -1 ? favorites.length : lastIndex + 1;
-    } else {
-      const targetModel = favoriteModels[slotIndex];
-      const targetIndex = favorites.findIndex((f) => f.provider === targetModel.provider && f.model === optionModelId(targetModel));
-      if (targetIndex === -1) return;
-      insertAt = targetIndex;
-    }
+    const toModel = favoriteModels[toVisibleIndex];
+    if (!fromModel || !toModel) return;
+    const fromIndex = favorites.findIndex((f) => f.provider === fromModel.provider && f.model === optionModelId(fromModel));
+    const toIndex = favorites.findIndex((f) => f.provider === toModel.provider && f.model === optionModelId(toModel));
+    if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return;
     const next = [...favorites];
     const [moved] = next.splice(fromIndex, 1);
-    if (fromIndex < insertAt) insertAt -= 1;
-    if (insertAt === fromIndex) return;
-    next.splice(insertAt, 0, moved);
+    next.splice(toIndex, 0, moved);
     saveFavorites.mutate(next);
+  };
+  const startReorder = (e: React.PointerEvent<HTMLLIElement>, index: number) => {
+    if (!canReorder || e.button !== 0 || (e.target as Element).closest("[data-favorite-toggle]")) return;
+    const startY = e.clientY;
+    const rowHeight = e.currentTarget.getBoundingClientRect().height || 32;
+    const count = favoriteModels.length;
+    let active = false;
+    let latestOver = index;
+    const onMove = (ev: PointerEvent) => {
+      const deltaY = ev.clientY - startY;
+      if (!active && Math.abs(deltaY) < 4) return;
+      if (!active) {
+        active = true;
+        suppressClick.current = true;
+      }
+      const minY = -index * rowHeight;
+      const maxY = (count - 1 - index) * rowHeight;
+      const offsetY = Math.max(minY, Math.min(maxY, deltaY));
+      latestOver = Math.max(0, Math.min(count - 1, index + Math.round(offsetY / rowHeight)));
+      setDrag({ fromIndex: index, overIndex: latestOver, offsetY, rowHeight });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      if (active) {
+        if (latestOver !== index) reorderFavoriteIndex(index, latestOver);
+        setDrag(null);
+        requestAnimationFrame(() => { suppressClick.current = false; });
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
   const favoriteModels = favorites
     .map((fav) => models.find((model) => enabledProviders.has(model.provider) && model.provider === fav.provider && optionModelId(model) === fav.model))
@@ -390,52 +412,29 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
               {visibleModels.map((model, index) => {
                 const starred = isFavorite(model);
                 const isSelected = model.value === (mentioning ? focus : selected);
-                const isDragging = draggingValue === model.value;
-                const draggedIndex = draggingValue ? visibleModels.findIndex((m) => m.value === draggingValue) : -1;
-                const showLineBefore = dropIndex === index && draggedIndex !== -1 && dropIndex !== draggedIndex && dropIndex !== draggedIndex + 1;
-                const showLineAfter = index === visibleModels.length - 1 && dropIndex === visibleModels.length && draggedIndex !== -1 && dropIndex !== draggedIndex + 1;
+                const isDragging = drag?.fromIndex === index;
+                let shiftY = 0;
+                if (drag && !isDragging) {
+                  if (drag.fromIndex < drag.overIndex && index > drag.fromIndex && index <= drag.overIndex) shiftY = -drag.rowHeight;
+                  else if (drag.fromIndex > drag.overIndex && index >= drag.overIndex && index < drag.fromIndex) shiftY = drag.rowHeight;
+                }
+                const itemStyle = drag
+                  ? isDragging
+                    ? { transform: `translate3d(0, ${drag.offsetY}px, 0)` }
+                    : { transform: `translate3d(0, ${shiftY}px, 0)`, transition: "transform 160ms cubic-bezier(0.2, 0, 0, 1)" }
+                  : undefined;
                 return (
                   <li key={model.value} role="presentation"
-                    draggable={canReorder}
-                    onDragStart={(e) => {
-                      if (!canReorder) return;
-                      setDraggingValue(model.value);
-                      setDropIndex(null);
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData("text/plain", model.value);
-                    }}
-                    onDragOver={(e) => {
-                      if (!canReorder || !draggingValue) return;
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = "move";
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const nextSlot = e.clientY < rect.top + rect.height / 2 ? index : index + 1;
-                      if (dropIndex !== nextSlot) setDropIndex(nextSlot);
-                    }}
-                    onDrop={(e) => {
-                      if (!canReorder || !draggingValue) return;
-                      e.preventDefault();
-                      if (dropIndex !== null) reorderFavoriteToSlot(draggingValue, dropIndex);
-                      setDraggingValue(null);
-                      setDropIndex(null);
-                    }}
-                    onDragEnd={() => {
-                      if (draggingValue && dropIndex !== null) {
-                        reorderFavoriteToSlot(draggingValue, dropIndex);
-                      }
-                      setDraggingValue(null);
-                      setDropIndex(null);
-                    }}
-                    className={`group relative flex items-center rounded-lg ${canReorder ? "cursor-grab active:cursor-grabbing" : ""} ${isDragging ? "opacity-40" : ""} ${isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "hover:bg-slate-100 dark:hover:bg-raised"} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
-                    {showLineBefore && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 top-0 z-10 h-0.5 rounded-full bg-blue-500 dark:bg-accent-text" />}
-                    {showLineAfter && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 bottom-0 z-10 h-0.5 rounded-full bg-blue-500 dark:bg-accent-text" />}
-                    <button id={`${listId}-${index}`} type="button" role="option" onClick={() => pickModel(model.value)} title={model.label}
+                    onPointerDown={(e) => startReorder(e, index)}
+                    style={itemStyle}
+                    className={`group relative flex items-center rounded-lg select-none ${canReorder ? (isDragging ? "z-20 cursor-grabbing bg-white shadow-md ring-1 ring-slate-200 dark:bg-raised dark:ring-border" : "cursor-grab") : ""} ${!isDragging && isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : !isDragging && !drag ? "hover:bg-slate-100 dark:hover:bg-raised" : ""} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
+                    <button id={`${listId}-${index}`} type="button" role="option" onClick={() => { if (!suppressClick.current) pickModel(model.value); }} title={model.label}
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
                       {model.icon}<span className="min-w-0 flex-1 truncate">{model.label}</span>
                       {isSelected && <Check weight="thin" className="size-3.5 shrink-0" />}
                     </button>
-                    <button type="button" onClick={() => toggleFavorite(model)}
+                    <button type="button" data-favorite-toggle onClick={() => toggleFavorite(model)}
                       title={starred ? "Quitar de favoritos" : "Añadir a favoritos"}
                       aria-label={starred ? `Quitar ${model.label} de favoritos` : `Añadir ${model.label} a favoritos`}
                       aria-pressed={starred}
@@ -546,52 +545,29 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
               {visibleModels.map((model, index) => {
                 const starred = isFavorite(model);
                 const isSelected = model.value === (mentioning ? focus : selected);
-                const isDragging = draggingValue === model.value;
-                const draggedIndex = draggingValue ? visibleModels.findIndex((m) => m.value === draggingValue) : -1;
-                const showLineBefore = dropIndex === index && draggedIndex !== -1 && dropIndex !== draggedIndex && dropIndex !== draggedIndex + 1;
-                const showLineAfter = index === visibleModels.length - 1 && dropIndex === visibleModels.length && draggedIndex !== -1 && dropIndex !== draggedIndex + 1;
+                const isDragging = drag?.fromIndex === index;
+                let shiftY = 0;
+                if (drag && !isDragging) {
+                  if (drag.fromIndex < drag.overIndex && index > drag.fromIndex && index <= drag.overIndex) shiftY = -drag.rowHeight;
+                  else if (drag.fromIndex > drag.overIndex && index >= drag.overIndex && index < drag.fromIndex) shiftY = drag.rowHeight;
+                }
+                const itemStyle = drag
+                  ? isDragging
+                    ? { transform: `translate3d(0, ${drag.offsetY}px, 0)` }
+                    : { transform: `translate3d(0, ${shiftY}px, 0)`, transition: "transform 160ms cubic-bezier(0.2, 0, 0, 1)" }
+                  : undefined;
                 return (
                   <li key={model.value} role="presentation"
-                    draggable={canReorder}
-                    onDragStart={(e) => {
-                      if (!canReorder) return;
-                      setDraggingValue(model.value);
-                      setDropIndex(null);
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData("text/plain", model.value);
-                    }}
-                    onDragOver={(e) => {
-                      if (!canReorder || !draggingValue) return;
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = "move";
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const nextSlot = e.clientY < rect.top + rect.height / 2 ? index : index + 1;
-                      if (dropIndex !== nextSlot) setDropIndex(nextSlot);
-                    }}
-                    onDrop={(e) => {
-                      if (!canReorder || !draggingValue) return;
-                      e.preventDefault();
-                      if (dropIndex !== null) reorderFavoriteToSlot(draggingValue, dropIndex);
-                      setDraggingValue(null);
-                      setDropIndex(null);
-                    }}
-                    onDragEnd={() => {
-                      if (draggingValue && dropIndex !== null) {
-                        reorderFavoriteToSlot(draggingValue, dropIndex);
-                      }
-                      setDraggingValue(null);
-                      setDropIndex(null);
-                    }}
-                    className={`group relative flex items-center rounded-lg ${canReorder ? "cursor-grab active:cursor-grabbing" : ""} ${isDragging ? "opacity-40" : ""} ${isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "hover:bg-slate-100 dark:hover:bg-raised"} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
-                    {showLineBefore && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 top-0 z-10 h-0.5 rounded-full bg-blue-500 dark:bg-accent-text" />}
-                    {showLineAfter && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 bottom-0 z-10 h-0.5 rounded-full bg-blue-500 dark:bg-accent-text" />}
-                    <button id={`${listId}-${index}`} type="button" role="option" onClick={() => pickModel(model.value)} title={model.label}
+                    onPointerDown={(e) => startReorder(e, index)}
+                    style={itemStyle}
+                    className={`group relative flex items-center rounded-lg select-none ${canReorder ? (isDragging ? "z-20 cursor-grabbing bg-white shadow-md ring-1 ring-slate-200 dark:bg-raised dark:ring-border" : "cursor-grab") : ""} ${!isDragging && isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : !isDragging && !drag ? "hover:bg-slate-100 dark:hover:bg-raised" : ""} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
+                    <button id={`${listId}-${index}`} type="button" role="option" onClick={() => { if (!suppressClick.current) pickModel(model.value); }} title={model.label}
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
                       {model.icon}<span className="min-w-0 flex-1 truncate">{model.label}</span>
                       {isSelected && <Check weight="thin" className="size-3.5 shrink-0" />}
                     </button>
-                    <button type="button" onClick={() => toggleFavorite(model)}
+                    <button type="button" data-favorite-toggle onClick={() => toggleFavorite(model)}
                       title={starred ? "Quitar de favoritos" : "Añadir a favoritos"}
                       aria-label={starred ? `Quitar ${model.label} de favoritos` : `Añadir ${model.label} a favoritos`}
                       aria-pressed={starred}
