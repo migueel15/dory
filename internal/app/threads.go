@@ -79,7 +79,7 @@ type ThreadRuntime interface {
 	RegisterExternal(context.Context, data.Thread, runtime.External) (data.Thread, error)
 	RebindWorkspace(context.Context, string, string, string, string) error
 	Send(context.Context, string, string, ...runtime.Attachment) error
-	SendAsync(context.Context, string, string, func(context.Context), ...runtime.Attachment) error
+	SendAsync(context.Context, string, string, func(context.Context) error, ...runtime.Attachment) error
 	Dir(context.Context, string) (string, error)
 	WorktreeUse(context.Context, string, string) (runtime.WorktreeUse, error)
 	CanSpawn(context.Context, data.Thread) error
@@ -190,9 +190,9 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 	prepared := preparedWorkspace{}
 	if profile.Workspace {
 		if repositoryID == "" && repo != "" {
-			prepared, err = s.prepareFolder(ctx, &t, in, repo, defaults)
+			prepared, err = s.prepareFolderMode(ctx, &t, in, repo, defaults, true)
 		} else {
-			prepared, err = s.prepareWorkspace(ctx, &t, in, repo, defaults)
+			prepared, err = s.prepareWorkspaceMode(ctx, &t, in, repo, defaults, true)
 		}
 		if err != nil {
 			return data.Thread{}, err
@@ -202,26 +202,42 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 	if err != nil {
 		return data.Thread{}, errors.Join(err, s.undoWorkspace(ctx, prepared))
 	}
-	var autoPull func(context.Context)
-	if profile.Workspace && defaults.AutoPull && t.Branch != "" && prepared.dir != "" {
+	var beforeStart func(context.Context) error
+	runAutoPull := profile.Workspace && defaults.AutoPull
+	if prepared.prepare != nil || (runAutoPull && t.Branch != "" && prepared.dir != "") {
 		dir, branch, threadID := prepared.dir, t.Branch, t.ID
-		autoPull = func(pctx context.Context) {
-			if err := s.Workspace.Pull(pctx, dir, branch); errors.Is(err, workspace.ErrDirtyWorktree) {
-				if s.Notices != nil {
-					s.Notices.Emit(pctx, "branch.not_synced", threadID, "", i18n.Textf("push.branch.not_synced.body", branch), "/threads/"+threadID)
+		prepare := prepared.prepare
+		beforeStart = func(pctx context.Context) error {
+			if prepare != nil {
+				var err error
+				dir, branch, err = prepare(pctx)
+				if err != nil {
+					return err
 				}
-			} else if err != nil {
-				log.Printf("threads: auto-pull %s: %v", branch, err)
 			}
+			if runAutoPull && branch != "" && dir != "" {
+				if err := s.Workspace.Pull(pctx, dir, branch); errors.Is(err, workspace.ErrDirtyWorktree) {
+					if s.Notices != nil {
+						s.Notices.Emit(pctx, "branch.not_synced", threadID, "", i18n.Textf("push.branch.not_synced.body", branch), "/threads/"+threadID)
+					}
+				} else if err != nil {
+					log.Printf("threads: auto-pull %s: %v", branch, err)
+				}
+			}
+			return nil
 		}
 	}
 	if strings.TrimSpace(in.Text) == "" {
-		if autoPull != nil {
-			go autoPull(context.WithoutCancel(ctx))
+		if beforeStart != nil {
+			go func() {
+				if err := beforeStart(context.WithoutCancel(ctx)); err != nil {
+					log.Printf("threads: prepare workspace %s: %v", t.ID, err)
+				}
+			}()
 		}
 		return t, nil
 	}
-	return t, s.sendInitial(ctx, t, in.Text, autoPull)
+	return t, s.sendInitial(ctx, t, in.Text, beforeStart)
 }
 
 func (s *Threads) createRemote(ctx context.Context, in CreateThread) (data.Thread, error) {
@@ -344,7 +360,7 @@ func (s *Threads) applySelection(ctx context.Context, t *data.Thread, choice Mod
 	return nil
 }
 
-func (s *Threads) sendInitial(ctx context.Context, t data.Thread, text string, beforeStart func(context.Context)) error {
+func (s *Threads) sendInitial(ctx context.Context, t data.Thread, text string, beforeStart func(context.Context) error) error {
 	if strings.TrimSpace(text) == "" {
 		return nil
 	}

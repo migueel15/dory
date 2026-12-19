@@ -45,9 +45,14 @@ type preparedWorkspace struct {
 	dir, base, root      string
 	repo, branch         string
 	added, createdBranch bool
+	prepare              func(context.Context) (dir, branch string, err error)
 }
 
 func (s *Threads) prepareWorkspace(ctx context.Context, t *data.Thread, in CreateThread, repo string, defaults ThreadSettings) (preparedWorkspace, error) {
+	return s.prepareWorkspaceMode(ctx, t, in, repo, defaults, false)
+}
+
+func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in CreateThread, repo string, defaults ThreadSettings, deferNew bool) (preparedWorkspace, error) {
 	out := preparedWorkspace{dir: repo, base: in.BaseBranch, repo: repo}
 	if in.ParentID != nil && in.Inherit != nil && in.Inherit.ID == *in.ParentID && in.Inherit.NodeID == s.Node &&
 		sameProject(t.ProjectID, in.Inherit.ProjectID) && in.RepositoryID == "" && in.WorktreePath == "" && in.Worktree == nil && in.Branch == "" && in.BaseBranch == "" {
@@ -99,14 +104,6 @@ func (s *Threads) prepareWorkspace(ctx context.Context, t *data.Thread, in Creat
 	if repo == "" {
 		return out, data.ErrInvalid.Msgf("worktree needs a repository path")
 	}
-	if t.Branch == "" {
-		t.Branch = ResolveBranchName(ctx, s.Namer, defaults.BranchMode, defaults.BranchNaming, BranchContext{
-			Title: t.Title,
-			Text:  in.Text,
-		}, func(ctx context.Context, name string) bool {
-			return s.Workspace.BranchExists(ctx, repo, name)
-		})
-	}
 	root := strings.TrimSpace(defaults.WorktreeRoot)
 	if root == "" {
 		root = filepath.Join(s.DataDir, "worktrees")
@@ -128,11 +125,55 @@ func (s *Threads) prepareWorkspace(ctx context.Context, t *data.Thread, in Creat
 	} else {
 		out.dir = filepath.Join(root, t.ID)
 	}
+	out.root = out.dir
+	if deferNew {
+		threadID, provider, title, initialBranch := t.ID, t.Provider, t.Title, t.Branch
+		worktreeDir, base := out.dir, out.base
+		out.branch = initialBranch
+		out.prepare = func(pctx context.Context) (string, string, error) {
+			branch := initialBranch
+			if branch == "" {
+				branch = ResolveBranchName(pctx, s.Namer, defaults.BranchMode, defaults.BranchNaming, BranchContext{
+					Title: title,
+					Text:  in.Text,
+				}, func(ctx context.Context, name string) bool {
+					return s.Workspace.BranchExists(ctx, repo, name)
+				})
+			}
+			createdBranch, err := s.Workspace.AddWorktree(pctx, repo, worktreeDir, branch, base, defaults.SyncBase)
+			if err != nil {
+				return "", "", err
+			}
+			undo := preparedWorkspace{root: worktreeDir, repo: repo, branch: branch, added: true, createdBranch: createdBranch}
+			if defaults.IncludeIgnored {
+				if _, copyErr := s.Workspace.CopyIncluded(pctx, repo, worktreeDir); copyErr != nil {
+					log.Printf("threads: copy included files to worktree %s: %v", worktreeDir, copyErr)
+				}
+			}
+			if err := s.Runtime.RebindWorkspace(pctx, threadID, provider, worktreeDir, base); err != nil {
+				return "", "", errors.Join(err, s.undoWorkspace(pctx, undo))
+			}
+			if branch != initialBranch {
+				if _, err := s.Store.PatchThread(pctx, threadID, data.Fields{"branch": branch}); err != nil {
+					log.Printf("threads: patch deferred branch %s: %v", threadID, err)
+				}
+			}
+			return worktreeDir, branch, nil
+		}
+		return out, nil
+	}
+	if t.Branch == "" {
+		t.Branch = ResolveBranchName(ctx, s.Namer, defaults.BranchMode, defaults.BranchNaming, BranchContext{
+			Title: t.Title,
+			Text:  in.Text,
+		}, func(ctx context.Context, name string) bool {
+			return s.Workspace.BranchExists(ctx, repo, name)
+		})
+	}
 	out.branch = t.Branch
 	var err error
 	out.createdBranch, err = s.Workspace.AddWorktree(ctx, repo, out.dir, t.Branch, out.base, defaults.SyncBase)
 	out.added = err == nil
-	out.root = out.dir
 	// Copying the ignored files must never break the new worktree: a failure is
 	// only logged.
 	if out.added && defaults.IncludeIgnored {
@@ -177,6 +218,10 @@ func sameProject(a, b *string) bool {
 
 // prepareFolder separates the process cwd from the checkout used by Git.
 func (s *Threads) prepareFolder(ctx context.Context, t *data.Thread, in CreateThread, dir string, defaults ThreadSettings) (preparedWorkspace, error) {
+	return s.prepareFolderMode(ctx, t, in, dir, defaults, false)
+}
+
+func (s *Threads) prepareFolderMode(ctx context.Context, t *data.Thread, in CreateThread, dir string, defaults ThreadSettings, deferNew bool) (preparedWorkspace, error) {
 	root := workspace.RepoRoot(ctx, dir)
 	if root == "" || !workspace.HasCommit(ctx, root) {
 		if in.WorktreePath != "" || in.Branch != "" || (in.Worktree != nil && *in.Worktree) {
@@ -188,7 +233,7 @@ func (s *Threads) prepareFolder(ctx context.Context, t *data.Thread, in CreateTh
 	if err != nil {
 		return preparedWorkspace{}, err
 	}
-	out, err := s.prepareWorkspace(ctx, t, in, root, defaults)
+	out, err := s.prepareWorkspaceMode(ctx, t, in, root, defaults, deferNew)
 	if err != nil {
 		return out, err
 	}
@@ -197,6 +242,27 @@ func (s *Threads) prepareFolder(ctx context.Context, t *data.Thread, in CreateTh
 			return out, err
 		}
 		out.dir = dir
+		return out, nil
+	}
+	if out.prepare != nil {
+		basePrepare := out.prepare
+		threadID, provider, base := t.ID, t.Provider, out.base
+		out.prepare = func(pctx context.Context) (string, string, error) {
+			worktreeDir, branch, err := basePrepare(pctx)
+			if err != nil {
+				return "", "", err
+			}
+			cwd, err := workspace.ProjectDirectory(root, source, worktreeDir)
+			if err != nil {
+				return "", "", err
+			}
+			if cwd != worktreeDir {
+				if err := s.Runtime.RebindWorkspace(pctx, threadID, provider, cwd, base); err != nil {
+					return "", "", err
+				}
+			}
+			return cwd, branch, nil
+		}
 		return out, nil
 	}
 	// Inherited sessions already have the parent's exact working directory.

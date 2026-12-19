@@ -16,13 +16,20 @@ import (
 
 type testStore struct {
 	ThreadStore
-	parent data.Thread
+	parent  data.Thread
+	patched map[string]data.Fields
 }
 
 func (s testStore) Thread(context.Context, string) (data.Thread, error) { return s.parent, nil }
 
 func (testStore) ProjectPath(context.Context, string) (string, error)    { return "", nil }
 func (testStore) RepositoryPath(context.Context, string) (string, error) { return "/repo", nil }
+func (s testStore) PatchThread(_ context.Context, id string, fields data.Fields) (data.Thread, error) {
+	if s.patched != nil {
+		s.patched[id] = fields
+	}
+	return data.Thread{ID: id}, nil
+}
 
 type testSettings struct{ settings ThreadSettings }
 
@@ -34,10 +41,14 @@ type testRuntime struct {
 	resolve          func(string) error
 	saved            []data.Thread
 	dir              string
+	reboundDir       string
+	rebindErr        error
 	registerErr      error
 	sendErr          error
 	sentTo, sentText string
 	delegated        bool
+	deferBeforeStart bool
+	lastBeforeStart  func(context.Context) error
 }
 
 func (r *testRuntime) ResolveSettings(_ context.Context, _ data.Thread, s *runtime.ThreadSettings) error {
@@ -53,14 +64,22 @@ func (r *testRuntime) Register(_ context.Context, th data.Thread, dir, _ string)
 	return th, r.registerErr
 }
 
+func (r *testRuntime) RebindWorkspace(_ context.Context, _, _, dir, _ string) error {
+	r.reboundDir = dir
+	return r.rebindErr
+}
+
 func (r *testRuntime) Send(_ context.Context, id, text string, _ ...runtime.Attachment) error {
 	r.sentTo, r.sentText = id, text
 	return r.sendErr
 }
 
-func (r *testRuntime) SendAsync(ctx context.Context, _, _ string, beforeStart func(context.Context), _ ...runtime.Attachment) error {
-	if beforeStart != nil {
-		beforeStart(ctx)
+func (r *testRuntime) SendAsync(ctx context.Context, _, _ string, beforeStart func(context.Context) error, _ ...runtime.Attachment) error {
+	r.lastBeforeStart = beforeStart
+	if beforeStart != nil && !r.deferBeforeStart {
+		if err := beforeStart(ctx); err != nil {
+			return err
+		}
 	}
 	return r.sendErr
 }
@@ -107,37 +126,65 @@ func (w *testWorkspace) RemoveWorktree(ctx context.Context, dir string, force bo
 	return nil
 }
 
+func (*testWorkspace) BranchExists(context.Context, string, string) bool { return false }
+
 func (w *testWorkspace) DeleteBranch(_ context.Context, _, branch string) error {
 	w.deleted = branch
 	return nil
 }
 
-func TestWorktreeFailureDoesNotRegisterOrTryFallback(t *testing.T) {
+func TestWorktreeFailureDoesNotTryFallback(t *testing.T) {
 	gitErr := errors.New("git failed")
 	w := &testWorkspace{addError: gitErr}
 	r := &testRuntime{}
 	s := Threads{Node: "local-id", Store: testStore{}, Workspace: w, Runtime: r,
 		Settings: testSettings{ThreadSettings{DefaultModel: ModelChoice{Provider: "codex"}, FallbackModel: ModelChoice{Provider: "claude"}}}}
 	yes := true
-	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test"}})
-	if !errors.Is(err, gitErr) || th.ID != "" || len(r.saved) != 0 || !reflect.DeepEqual(r.resolutions, []string{"codex"}) || w.added == "" {
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test", Text: "hola"}})
+	if !errors.Is(err, gitErr) || th.ID == "" || len(r.saved) != 1 || !reflect.DeepEqual(r.resolutions, []string{"codex"}) || w.added == "" {
 		t.Fatalf("thread %+v, error %v, saves %+v, settings %v, worktree %q", th, err, r.saved, r.resolutions, w.added)
 	}
 }
 
-func TestPersistenceFailureCompensatesWorktree(t *testing.T) {
+func TestRebindFailureCompensatesWorktree(t *testing.T) {
 	for _, created := range []bool{false, true} {
-		r := &testRuntime{registerErr: context.Canceled}
+		r := &testRuntime{rebindErr: context.Canceled}
 		w := &testWorkspace{createdBranch: created}
-		s := Threads{Store: testStore{}, Runtime: r, Workspace: w, Settings: testSettings{}}
-		ctx, cancel := context.WithCancel(t.Context())
-		cancel()
+		s := Threads{Node: "local-id", Store: testStore{}, Runtime: r, Workspace: w, Settings: testSettings{}}
 		yes := true
-		th, err := s.Create(ctx, CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test"}})
-		if !errors.Is(err, context.Canceled) || th.ID != "" || len(r.saved) != 1 || filepath.Base(w.added) != r.saved[0].ID ||
+		th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test", Text: "hola"}})
+		if !errors.Is(err, context.Canceled) || th.ID == "" || len(r.saved) != 1 || filepath.Base(w.added) != r.saved[0].ID ||
 			w.removed != w.added || !w.forced || w.cleanupCancelled || (w.deleted == "feat/test") != created {
 			t.Fatalf("thread %+v, error %v, saves %+v, workspace %+v", th, err, r.saved, w)
 		}
+	}
+}
+
+func TestAsyncWorktreeRegistersBeforeAddWorktree(t *testing.T) {
+	patched := map[string]data.Fields{}
+	w := &testWorkspace{createdBranch: true}
+	r := &testRuntime{deferBeforeStart: true}
+	s := Threads{Node: "local-id", Store: testStore{patched: patched}, Workspace: w, Runtime: r,
+		Settings: testSettings{ThreadSettings{BranchMode: BranchModeSimple}}}
+	yes := true
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Text: "añadir caché"}})
+	if err != nil || th.ID == "" || len(r.saved) != 1 {
+		t.Fatalf("thread %+v, error %v, saves %+v", th, err, r.saved)
+	}
+	if w.added != "" {
+		t.Fatalf("AddWorktree ran synchronously before Create returned: %q", w.added)
+	}
+	if r.lastBeforeStart == nil {
+		t.Fatalf("expected beforeStart hook")
+	}
+	if err := r.lastBeforeStart(t.Context()); err != nil {
+		t.Fatalf("beforeStart failed: %v", err)
+	}
+	if w.added == "" || r.reboundDir != w.added {
+		t.Fatalf("worktree %q, rebound %q", w.added, r.reboundDir)
+	}
+	if patched[th.ID]["branch"] == "" {
+		t.Fatalf("expected deferred branch to be patched, got %+v", patched[th.ID])
 	}
 }
 
@@ -147,7 +194,7 @@ func TestWorktreeIncludeCopiesIgnoredFiles(t *testing.T) {
 	s := Threads{Node: "local-id", Store: testStore{}, Workspace: w, Runtime: r,
 		Settings: testSettings{ThreadSettings{IncludeIgnored: true}}}
 	yes := true
-	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test"}})
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test", Text: "hola"}})
 	if err != nil || th.ID == "" || w.added == "" || len(w.copied) != 1 || w.copied[0] != w.added {
 		t.Fatalf("thread %+v, error %v, worktree %q, copied %v", th, err, w.added, w.copied)
 	}
@@ -158,7 +205,7 @@ func TestWorktreeIncludeDisabledSkipsCopy(t *testing.T) {
 	s := Threads{Node: "local-id", Store: testStore{}, Workspace: w, Runtime: &testRuntime{},
 		Settings: testSettings{}}
 	yes := true
-	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test"}})
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test", Text: "hola"}})
 	if err != nil || th.ID == "" || w.added == "" || len(w.copied) != 0 {
 		t.Fatalf("thread %+v, error %v, worktree %q, copied %v", th, err, w.added, w.copied)
 	}
@@ -180,7 +227,7 @@ func TestWorktreeIncludeFailureKeepsWorktree(t *testing.T) {
 	s := Threads{Node: "local-id", Store: testStore{}, Workspace: w, Runtime: &testRuntime{},
 		Settings: testSettings{ThreadSettings{IncludeIgnored: true}}}
 	yes := true
-	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test"}})
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{RepositoryID: "repo", Worktree: &yes, Branch: "feat/test", Text: "hola"}})
 	if err != nil || th.ID == "" || w.added == "" || len(w.copied) != 1 || w.removed != "" {
 		t.Fatalf("thread %+v, error %v, worktree %q, copied %v, removed %q", th, err, w.added, w.copied, w.removed)
 	}

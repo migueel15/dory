@@ -664,10 +664,16 @@ func (r *threadRunner) begin(ctx context.Context, q Queued, wait bool) result {
 	}
 	go func() {
 		if q.beforeStart != nil {
-			q.beforeStart(turnCtx)
+			if err := q.beforeStart(turnCtx); err != nil {
+				r.m.do(r.id, &command{kind: cmdStarted, ctx: turnCtx, thread: t, startErr: err})
+				return
+			}
 			if err := turnCtx.Err(); err != nil {
 				r.m.do(r.id, &command{kind: cmdStarted, ctx: turnCtx, thread: t, startErr: err})
 				return
+			}
+			if refreshed, err := r.m.local(turnCtx, r.id); err == nil {
+				t = refreshed
 			}
 		}
 		run, err := r.m.start(turnCtx, t, q)

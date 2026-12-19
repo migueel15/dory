@@ -47,7 +47,7 @@ type Update struct {
 // Queued is a message waiting for the running turn to end.
 type Queued struct {
 	origin      *peerapi.ClientSnapshot
-	beforeStart func(context.Context)
+	beforeStart func(context.Context) error
 	userSaved   bool
 	startedAt   string
 	RunID       string       `json:"run_id"`
@@ -404,7 +404,7 @@ func (m *Manager) Send(ctx context.Context, id, text string, files ...Attachment
 // SendAsync starts a turn without waiting for the harness to launch.
 // When beforeStart is non-nil it runs in the turn's background goroutine
 // before the harness starts (for example, auto-pulling the branch).
-func (m *Manager) SendAsync(ctx context.Context, id, text string, beforeStart func(context.Context), files ...Attachment) error {
+func (m *Manager) SendAsync(ctx context.Context, id, text string, beforeStart func(context.Context) error, files ...Attachment) error {
 	return m.send(ctx, id, "", text, false, true, beforeStart, files)
 }
 
@@ -419,7 +419,7 @@ func (m *Manager) SendSteer(ctx context.Context, id, text string, files ...Attac
 	return m.send(ctx, id, "", text, true, false, nil, files)
 }
 
-func (m *Manager) send(ctx context.Context, id, sender, text string, steer, async bool, beforeStart func(context.Context), files []Attachment) error {
+func (m *Manager) send(ctx context.Context, id, sender, text string, steer, async bool, beforeStart func(context.Context) error, files []Attachment) error {
 	if strings.TrimSpace(text) == ClearCommand && len(files) == 0 {
 		return m.Clear(ctx, id)
 	}
