@@ -5,7 +5,6 @@ import { type NodeUpdate, type ReleaseInfo, type ReleaseNote } from "../api/clie
 import { qk } from "../api/queries/keys";
 import { useMeshUpdates as useMeshUpdatesQuery, useUpdateMesh } from "../api/queries/settings";
 import { createPortal } from "react-dom";
-import { askConfirm } from "./confirm";
 
 interface DesktopUpdateEvent {
   phase: "verify" | "restart";
@@ -260,6 +259,7 @@ export function MeshUpdateButton() {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [hover, setHover] = useState(false);
   const [pinned, setPinned] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [desktopProgress, setDesktopProgress] = useState<DesktopUpdateEvent | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -276,11 +276,13 @@ export function MeshUpdateButton() {
       const target = e.target as Node | null;
       if (anchor?.contains(target) || cardRef.current?.contains(target)) return;
       setPinned(false);
+      setConfirming(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
       setPinned(false);
+      setConfirming(false);
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey, true);
@@ -320,28 +322,29 @@ export function MeshUpdateButton() {
   const { steps, percent } = mergeDesktopProgress(rawSteps, rawPercent, desktopProgress);
   const activeStep = steps.find((s) => s.status === "active");
 
-  const startAuto = async () => {
+  const targets = hasManual ? autoRows : rows;
+  const activeTurns = hasManual
+    ? targets.reduce((a, r) => a + (r.n.status?.active_turns ?? 0), 0)
+    : nodes.reduce((a, n) => a + (n.status?.active_turns ?? 0), 0);
+  const confirmMessage = hasManual
+    ? autoHasCore
+      ? "Los nodos que lo necesiten se reiniciarán al terminar."
+      : "Los cambios se aplican al terminar."
+    : "Cada nodo se reiniciará al terminar.";
+
+  const confirmAuto = () => {
     if (busy) return;
-    const targets = hasManual ? autoRows : rows;
-    const turns = hasManual
-      ? targets.reduce((a, r) => a + (r.n.status?.active_turns ?? 0), 0)
-      : nodes.reduce((a, n) => a + (n.status?.active_turns ?? 0), 0);
-    const note = turns ? ` Los nodos con turnos en marcha (${turns}) se saltarán.` : "";
-    const count = targets.length === 1 ? "1 nodo" : `${targets.length} nodos`;
-    const message = hasManual
-      ? autoHasCore
-        ? `¿Actualizar ${count}? Los nodos que lo necesiten se reiniciarán al terminar.${note}`
-        : `¿Actualizar los proveedores? Los cambios se aplican al terminar.${note}`
-      : `¿Actualizar ${count}? Cada nodo se reinicia al terminar.${note}`;
-    if (await askConfirm(message, "Actualizar")) {
-      setExpanded(false);
-      run.mutate();
-    }
+    setConfirming(false);
+    setExpanded(false);
+    run.mutate();
   };
 
   const togglePopover = () => {
     setHover(false);
-    setPinned((p) => !p);
+    setPinned((p) => {
+      if (p) setConfirming(false);
+      return !p;
+    });
   };
 
   const tooltipText = busy
@@ -519,21 +522,47 @@ export function MeshUpdateButton() {
                           </div>
                         ))}
                       </div>
-                      <button
-                        type="button"
-                        onClick={startAuto}
-                        disabled={busy}
-                        className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-default disabled:opacity-50"
-                      >
-                        <ArrowCircleUp weight="bold" className="size-4" aria-hidden="true" />
-                        {hasManual
-                          ? autoHasCore
-                            ? "Actualizar nodos automáticos"
-                            : "Actualizar proveedores"
-                          : autoRows.length === 1
-                            ? "Actualizar ahora"
-                            : `Actualizar ${autoRows.length} nodos`}
-                      </button>
+                      {confirming ? (
+                        <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-border dark:bg-raised/60">
+                          <p className="text-[11px] leading-relaxed text-slate-600 dark:text-muted">
+                            {confirmMessage}
+                            {activeTurns > 0 && ` Los nodos con turnos en marcha (${activeTurns}) se saltarán.`}
+                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setConfirming(false)}
+                              className="flex-1 cursor-pointer rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:border-border dark:bg-surface dark:text-text dark:hover:bg-raised"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={confirmAuto}
+                              disabled={busy}
+                              className="flex-1 cursor-pointer rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-default disabled:opacity-50"
+                            >
+                              Confirmar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirming(true)}
+                          disabled={busy}
+                          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-default disabled:opacity-50"
+                        >
+                          <ArrowCircleUp weight="bold" className="size-4" aria-hidden="true" />
+                          {hasManual
+                            ? autoHasCore
+                              ? "Actualizar nodos automáticos"
+                              : "Actualizar proveedores"
+                            : autoRows.length === 1
+                              ? "Actualizar ahora"
+                              : `Actualizar ${autoRows.length} nodos`}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
