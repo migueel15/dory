@@ -51,6 +51,8 @@ El navegador de los hilos usa Chromium sin interfaz en el nodo. Si defines `DORY
 
 El perfil (cookies y sesiones) se guarda en `browser-profile/` dentro del directorio de datos y lo comparten todos los hilos del nodo. Chromium arranca al usarlo y se cierra tras 10 minutos sin uso.
 
+Para comprobar las capturas desde la raíz del repositorio, ejecuta `go test -v -count=1 ./internal/browser -run '^(TestHeadlessTab|TestHeadlessInternalScreenshotRealPNG)$'`. Comprueba que ambas pruebas indiquen `PASS`. Si no encuentran un navegador instalado, se omiten (`SKIP`). Cada prueba usa un perfil temporal propio. La prueba interna comprueba los PNG de 1920×1080 y 2560×1440, el aislamiento de las pestañas visibles y el cierre. Si Chromium sigue escribiendo al salir, solo se reintenta el borrado del perfil durante un máximo de cinco segundos. Un error persistente hace fallar la prueba.
+
 ## App de escritorio
 
 La app de Electron incluye su propio núcleo y lo ejecuta como proceso hijo. Al cerrar la ventana, Dory sigue en segundo plano. Para detener la app y el núcleo que gestiona, elige **Salir** en el menú del icono de Dory. En Linux hace falta un panel con StatusNotifierItem, como KDE, Waybar o Quickshell, o la extensión AppIndicator de GNOME.

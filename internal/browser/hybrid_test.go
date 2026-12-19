@@ -404,20 +404,7 @@ func TestScreenshotLeavesSharedPagesSize(t *testing.T) {
 }
 
 func TestHeadlessInternalScreenshotRealPNG(t *testing.T) {
-	if _, err := findChromium(); err != nil {
-		t.Skip("no chrome:", err)
-	}
-	m, ctx := newTestManager(t)
-	m.Profile = filepath.Join(t.TempDir(), "profile")
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	defer func() {
-		m.mu.Lock()
-		if m.chrome != nil {
-			m.chrome.stop()
-		}
-		m.mu.Unlock()
-	}()
+	m, ctx := newHeadlessTestManager(t, 30*time.Second)
 
 	tab, err := m.OpenWithOptions(ctx, "th", OpenOptions{
 		URL:    "data:text/html,<h1>Hybrid</h1>",
