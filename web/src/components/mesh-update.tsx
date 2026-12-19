@@ -76,37 +76,48 @@ const NOTE_BADGE: Record<string, { label: string; cls: string }> = {
 
 // ReleaseNotesList renders the highlights of a release in a compact, scannable list.
 export function ReleaseNotesList({ notes, max, compact }: { notes?: ReleaseNote[]; max?: number; compact?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
   if (!notes?.length) return null;
-  const shown = max ? notes.slice(0, max) : notes;
+  const hasMore = Boolean(max && notes.length > max);
+  const shown = hasMore && !expanded ? notes.slice(0, max) : notes;
   const hidden = notes.length - shown.length;
   return (
-    <ul className={compact ? "space-y-1.5" : "space-y-2"}>
-      {shown.map((note, idx) => {
-        const badge = note.kind ? NOTE_BADGE[note.kind] : undefined;
-        return (
-          <li key={`${note.kind ?? "other"}-${idx}`} className="grid grid-cols-[4.25rem_1fr] items-start gap-2.5 text-xs leading-relaxed">
-            <span className="mt-0.5 flex justify-start">
-              {badge ? (
-                <span className={`inline-flex w-full justify-center rounded px-1.5 py-0.5 text-[10px] font-medium leading-none ${badge.cls}`}>
-                  {badge.label}
-                </span>
-              ) : (
-                <span className="ml-1 mt-1 size-1.5 rounded-full bg-slate-400 dark:bg-muted" aria-hidden="true" />
-              )}
-            </span>
-            <span className="min-w-0 text-slate-700 dark:text-text">
-              {note.scope && <span className="mr-1 font-medium text-slate-500 dark:text-muted">{note.scope}:</span>}
-              {note.text}
-            </span>
-          </li>
-        );
-      })}
-      {hidden > 0 && (
-        <li className="text-[11px] text-slate-500 dark:text-muted">
-          +{hidden} {hidden === 1 ? "cambio más" : "cambios más"}
-        </li>
+    <div className="space-y-2">
+      <ul className={compact ? "space-y-1.5" : "space-y-2"}>
+        {shown.map((note, idx) => {
+          const badge = note.kind ? NOTE_BADGE[note.kind] : undefined;
+          return (
+            <li key={`${note.kind ?? "other"}-${idx}`} className="grid grid-cols-[4.25rem_1fr] items-start gap-2.5 text-xs leading-relaxed">
+              <span className="mt-0.5 flex justify-start">
+                {badge ? (
+                  <span className={`inline-flex w-full justify-center rounded px-1.5 py-0.5 text-[10px] font-medium leading-none ${badge.cls}`}>
+                    {badge.label}
+                  </span>
+                ) : (
+                  <span className="ml-1 mt-1 size-1.5 rounded-full bg-slate-400 dark:bg-muted" aria-hidden="true" />
+                )}
+              </span>
+              <span className="min-w-0 text-slate-700 dark:text-text">
+                {note.scope && <span className="mr-1 font-medium text-slate-500 dark:text-muted">{note.scope}:</span>}
+                {note.text}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {hasMore && (
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          aria-expanded={expanded}
+          className="cursor-pointer text-[11px] font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-muted dark:hover:text-text"
+        >
+          {expanded
+            ? "Mostrar menos"
+            : `Ver ${hidden} ${hidden === 1 ? "cambio más" : "cambios más"}`}
+        </button>
       )}
-    </ul>
+    </div>
   );
 }
 

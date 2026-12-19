@@ -82,7 +82,7 @@ export function ConnectionsSettings(_: SectionProps) {
               <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-slate-400 dark:text-muted">
                 Novedades de esta versión
               </div>
-              <ReleaseNotesList notes={release.release.notes} />
+              <ReleaseNotesList notes={release.release.notes} max={5} />
             </div>
           )}
         </div>
