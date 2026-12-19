@@ -672,6 +672,7 @@ const sameThreadView = (a: ThreadView, b: ThreadView) =>
   (a.id === b.id &&
     a.node_id === b.node_id &&
     a.project_id === b.project_id &&
+    a.archived_at === b.archived_at &&
     a.local === b.local &&
     a.running === b.running &&
     a.status === b.status &&

@@ -3,7 +3,7 @@ import { ChatCircle,Circle,CircleNotch,ClockCounterClockwise,GitDiff,Info,Kanban
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate,useParams } from "@tanstack/react-router";
 import { Suspense,lazy,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type MouseEvent as ReactMouseEvent,type RefObject } from "react";
-import { type Message } from "../../api/client";
+import { ApiError, type Message } from "../../api/client";
 import { useThreadLive } from "../../api/live";
 import { useNodeProviders,usePlan,useProjects,useThreadView } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
@@ -253,7 +253,11 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
   const projects = useProjects();
   const project = t?.project_id ? projects.data?.find((p) => p.id === t.project_id) : undefined;
   // Opening a thread marks it as read.
-  useEffect(() => { if (t?.unread && t.status !== "working") act.mutate({ action: "read" }); }, [t?.id, t?.status, t?.unread, t?.last_activity_at]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (t?.unread && !t.archived_at && t.status !== "working") act.mutate({ action: "read" });
+  }, [t?.id, t?.status, t?.unread, t?.archived_at, t?.last_activity_at]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A read already in flight can reach the server after archival.
+  const obsoleteRead = t?.archived_at && act.variables?.action === "read" && act.error instanceof ApiError && act.error.status === 404;
   const fold = useThreadsFold();
   // Like the details card, each thread remembers whether its task card was left open.
   const taskKey = storageKeys.threadTask(threadId);
@@ -281,7 +285,7 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
       ) : (
         <button type="button" disabled aria-label="Detalles del hilo" className={headerButton(false)}><Info weight="regular" className="size-4" /></button>
       )}
-      <ErrorText error={act.error ?? menu.error} />
+      <ErrorText error={obsoleteRead ? menu.error : act.error ?? menu.error} />
       {menu.menu}
       {projectMenu && project && <ContextMenu x={projectMenu.x} y={projectMenu.y} label="Acciones del proyecto" onClose={() => setProjectMenu(null)} actions={[{ label: "Editar proyecto", run: () => navigate({ to: "/projects/$id", params: { id: project.id } }) }]} />}
     </div>
