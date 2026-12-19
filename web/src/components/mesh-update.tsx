@@ -1,4 +1,4 @@
-import { ArrowCircleUp, ArrowSquareOut, CaretUp, Check, CircleNotch, Sparkle } from "@phosphor-icons/react";
+import { ArrowCircleUp, ArrowSquareOut, CaretUp, Check, CircleNotch } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type NodeUpdate, type ReleaseInfo, type ReleaseNote } from "../api/client";
@@ -448,9 +448,8 @@ export function MeshUpdateButton() {
               <div>
                 <div className="flex items-start justify-between gap-2 border-b border-slate-100 px-3.5 py-3 dark:border-border">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-text">
-                      <Sparkle weight="fill" className="size-3.5 shrink-0 text-blue-500" aria-hidden="true" />
-                      <span className="truncate">{release?.release.title || "Nueva versión disponible"}</span>
+                    <div className="truncate font-semibold text-slate-900 dark:text-text">
+                      {release?.release.title || "Nueva versión disponible"}
                     </div>
                     {release?.current && release?.latest && (
                       <div className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-muted">

@@ -1,4 +1,4 @@
-import { ArrowCircleUp,ArrowSquareOut,ArrowsClockwise,CheckCircle,DeviceMobile,DotsThree,Plus,Sparkle,WifiHigh } from "@phosphor-icons/react";
+import { ArrowCircleUp,ArrowSquareOut,ArrowsClockwise,CheckCircle,DeviceMobile,DotsThree,Plus,WifiHigh } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef,useState } from "react";
 import { type NodeUpdate,type Provider } from "../../api/client";
@@ -49,23 +49,20 @@ export function ConnectionsSettings(_: SectionProps) {
       </div>
       <ErrorText error={node.error ?? mesh.error ?? all.error ?? recheck.error} />
       {pending > 0 && (
-        <div className="overflow-hidden rounded-xl border border-blue-200/80 bg-gradient-to-br from-blue-50/70 via-white to-white p-4 shadow-xs dark:border-blue-500/25 dark:from-blue-500/10 dark:via-surface dark:to-surface">
+        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-border dark:bg-raised/40">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex size-6 items-center justify-center rounded-lg bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300">
-                  <Sparkle weight="fill" className="size-3.5" aria-hidden="true" />
-                </span>
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-text">
                   {release?.release.title || "Actualización disponible"}
                 </h3>
                 {release?.current && release?.latest && (
-                  <span className="rounded-full bg-blue-100/80 px-2 py-0.5 font-mono text-[11px] font-medium text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
+                  <span className="rounded-md bg-slate-200/70 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-700 dark:bg-raised dark:text-muted">
                     Dory {release.current} → {release.latest}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-600 dark:text-muted">
+              <p className="text-xs text-slate-500 dark:text-muted">
                 {pending === 1 ? "1 entorno listo para actualizar." : `${pending} entornos listos para actualizar.`}
               </p>
             </div>
@@ -75,7 +72,7 @@ export function ConnectionsSettings(_: SectionProps) {
                   href={release.release.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-border dark:bg-raised dark:text-muted dark:hover:text-text"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-border dark:bg-surface dark:text-muted dark:hover:text-text"
                 >
                   Ver en GitHub
                   <ArrowSquareOut className="size-3.5" aria-hidden="true" />
@@ -88,7 +85,7 @@ export function ConnectionsSettings(_: SectionProps) {
             </div>
           </div>
           {!!release?.release.notes?.length && (
-            <div className="mt-3.5 border-t border-blue-100/80 pt-3 dark:border-blue-500/15">
+            <div className="mt-3.5 border-t border-slate-200/80 pt-3 dark:border-border">
               <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-slate-400 dark:text-muted">
                 Novedades de esta versión
               </div>
