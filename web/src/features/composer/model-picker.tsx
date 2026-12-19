@@ -382,7 +382,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
               className="min-w-0 flex-1 appearance-none border-0 bg-transparent py-2.5 text-sm outline-none! focus-visible:outline-none!" />
           </div>
           <div className="grid grid-cols-[3rem_minmax(0,1fr)] sm:grid-cols-[3rem_minmax(0,1fr)_7rem]">
-            <ul aria-label="Proveedores" className="row-span-2 max-h-64 overflow-y-auto border-r border-slate-200 p-1 dark:border-border sm:row-span-1">
+            <ul aria-label="Proveedores" className="row-span-2 max-h-64 space-y-px overflow-y-auto border-r border-slate-200 p-1 dark:border-border sm:row-span-1">
               <li>
                 <button type="button" aria-pressed={!query && showingFavorites} aria-label="Favoritos" title="Favoritos"
                   onClick={() => {
@@ -515,7 +515,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
               className="min-w-0 flex-1 appearance-none border-0 bg-transparent py-2.5 text-sm outline-none! focus-visible:outline-none!" />
           </div>
           <div className="grid grid-cols-[3rem_minmax(0,1fr)] sm:grid-cols-[3rem_minmax(0,1fr)_7rem]">
-            <ul aria-label="Proveedores" className="row-span-2 max-h-64 overflow-y-auto border-r border-slate-200 p-1 dark:border-border sm:row-span-1">
+            <ul aria-label="Proveedores" className="row-span-2 max-h-64 space-y-px overflow-y-auto border-r border-slate-200 p-1 dark:border-border sm:row-span-1">
               <li>
                 <button type="button" aria-pressed={!query && showingFavorites} aria-label="Favoritos" title="Favoritos"
                   onClick={() => {
