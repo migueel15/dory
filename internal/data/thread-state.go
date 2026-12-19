@@ -21,6 +21,27 @@ type ThreadState struct {
 	LastActivityAt *string `json:"last_activity_at"`
 }
 
+// ActiveThreadStatuses returns the status of every unarchived thread by ID.
+func (s *Store) ActiveThreadStatuses(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id, COALESCE(state.status, 'idle')
+		FROM threads AS t
+		LEFT JOIN thread_state AS state ON state.thread_id = t.id AND state.node_id = t.node_id
+		WHERE t.archived_at IS NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	statuses := make(map[string]string)
+	for rows.Next() {
+		var id, status string
+		if err := rows.Scan(&id, &status); err != nil {
+			return nil, err
+		}
+		statuses[id] = status
+	}
+	return statuses, rows.Err()
+}
+
 // SetThreadState changes the runtime state of a thread owned by this node.
 func (s *Store) SetThreadState(ctx context.Context, id, status, failure string) error {
 	at := s.now().UTC().Format(time.RFC3339Nano)

@@ -221,3 +221,33 @@ func (r ThreadPullStore) Unlink(ctx context.Context, threadID, repositoryID stri
 func (r ThreadPullStore) ListByThread(ctx context.Context, threadID string) ([]ThreadPull, error) {
 	return r.ListAll(ctx, Filter{Fields: map[string]any{"thread_id": threadID}})
 }
+
+// TaskThreadPull is a pull link of a task's thread with that thread's cycle start.
+type TaskThreadPull struct {
+	RepositoryID   string
+	Number         int64
+	CreatedAt      string
+	CycleStartedAt *string
+}
+
+// ListByTask returns the pull links of every thread of the task, archived
+// threads included, in thread and link order.
+func (r ThreadPullStore) ListByTask(ctx context.Context, taskID string) ([]TaskThreadPull, error) {
+	rows, err := r.s.db.QueryContext(ctx, `SELECT tp.repository_id, tp.number, tp.created_at, th.cycle_started_at
+		FROM threads th JOIN thread_pulls tp ON tp.thread_id = th.id
+		WHERE th.task_id = ? AND tp.archived_at IS NULL
+		ORDER BY th.created_at, th.id, tp.created_at, tp.repository_id, tp.number`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var pulls []TaskThreadPull
+	for rows.Next() {
+		var tp TaskThreadPull
+		if err := rows.Scan(&tp.RepositoryID, &tp.Number, &tp.CreatedAt, &tp.CycleStartedAt); err != nil {
+			return nil, err
+		}
+		pulls = append(pulls, tp)
+	}
+	return pulls, rows.Err()
+}

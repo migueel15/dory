@@ -253,17 +253,9 @@ func (a *Tasks) projectCards(ctx context.Context, unified []UnifiedTask, filter 
 	if err != nil {
 		return nil, err
 	}
-	plans, err := a.Store.Plans().ListAll(ctx, data.Filter{})
+	plans, err := a.Store.BoardPlanAcceptance(ctx)
 	if err != nil {
 		return nil, err
-	}
-	withPlan := map[string]bool{}
-	planAccepted := map[string]bool{}
-	for _, p := range plans {
-		withPlan[p.TaskID] = true
-		if p.AcceptedAt != nil {
-			planAccepted[p.TaskID] = true
-		}
 	}
 	deps, err := a.Store.BoardDependencies(ctx)
 	if err != nil {
@@ -296,6 +288,7 @@ func (a *Tasks) projectCards(ctx context.Context, unified []UnifiedTask, filter 
 		if repo == "" {
 			repo = taskRepo(t, names)
 		}
+		planAccepted, hasPlan := plans[u.ID]
 		c := Card{
 			Task:            t,
 			Adopted:         u.Adopted,
@@ -313,8 +306,8 @@ func (a *Tasks) projectCards(ctx context.Context, unified []UnifiedTask, filter 
 			ArchivedThreads: archived[u.ID],
 			ParentTitle:     parents[u.ID],
 			Pulls:           []CardPull{},
-			HasPlan:         withPlan[u.ID],
-			PlanAccepted:    planAccepted[u.ID],
+			HasPlan:         hasPlan,
+			PlanAccepted:    planAccepted,
 			Blockers:        []string{},
 		}
 		if c.Threads == nil {

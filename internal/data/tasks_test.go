@@ -158,3 +158,32 @@ func TestThreadPullsLinkUnlink(t *testing.T) {
 		t.Fatalf("expected 0 active thread pulls after unlink, got %d", len(list))
 	}
 }
+
+func TestBoardReads(t *testing.T) {
+	store := open(t)
+	ctx := t.Context()
+
+	task, err := store.Tasks().Create(ctx, Task{Title: "plans"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted := "2026-01-01T00:00:00Z"
+	for _, p := range []Plan{{TaskID: task.ID, Version: 1, AcceptedAt: &accepted}, {TaskID: task.ID, Version: 2}} {
+		if _, err := store.Plans().Create(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plans, err := store.BoardPlanAcceptance(ctx)
+	if err != nil || len(plans) != 1 || !plans[task.ID] {
+		t.Fatalf("plans=%v err=%v", plans, err)
+	}
+
+	th, err := store.Threads().Create(ctx, Thread{NodeID: store.log.Node(), TaskID: &task.ID, Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	statuses, err := store.ActiveThreadStatuses(ctx)
+	if err != nil || len(statuses) != 1 || statuses[th.ID] != "idle" {
+		t.Fatalf("statuses=%v err=%v", statuses, err)
+	}
+}

@@ -89,17 +89,13 @@ func New(ctx context.Context, store *data.Store, node, dir string) (*Notifier, e
 			return nil, err
 		}
 	}
-	n := &Notifier{db: store.LocalDB(), store: store, node: node, private: keys.Private, public: keys.Public,
-		last: map[string]string{}, pushed: map[string]bool{}}
 	// Start from the current states, so a restart does not notify old news.
-	threads, err := store.Threads().ListAll(ctx, data.Filter{})
+	last, err := store.ActiveThreadStatuses(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, t := range threads {
-		n.last[t.ID] = t.Status
-	}
-	return n, nil
+	return &Notifier{db: store.LocalDB(), store: store, node: node, private: keys.Private, public: keys.Public,
+		last: last, pushed: map[string]bool{}}, nil
 }
 
 // Run archives the notices read more than 30 days ago, every hour.

@@ -39,13 +39,13 @@ func (a *Tasks) AutoPull(ctx context.Context) {
 	if !th.Settings.ThreadSettings().AutoPull {
 		return
 	}
-	threads, err := a.Store.Threads().ListAll(ctx, data.Filter{})
+	threads, err := a.Store.Threads().ListAll(ctx, data.Filter{Fields: map[string]any{"node_id": a.Node}})
 	if err != nil {
 		return
 	}
 	seen := map[string]bool{}
 	for _, t := range threads {
-		if t.NodeID != a.Node || t.Branch == "" || th.Runtime.Running(t.ID) {
+		if t.Branch == "" || th.Runtime.Running(t.ID) {
 			continue
 		}
 		if dir, err := th.Runtime.Dir(ctx, t.ID); err == nil && dir != "" && !seen[dir] {

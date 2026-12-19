@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/github"
@@ -379,5 +380,36 @@ func TestCheckDoneRefusesThreadPullsAndValidatingDraftFlow(t *testing.T) {
 	cards, err = a.BoardMulti(ctx, TaskFilter{})
 	if err != nil || len(cards) != 1 || cards[0].Column != "ready_to_merge" {
 		t.Fatalf("open PR ready: cards=%+v err=%v", cards, err)
+	}
+}
+
+func TestCheckDoneReadsArchivedThreadsAndSkipsEarlierCycles(t *testing.T) {
+	ctx := context.Background()
+	a, repo := newTasks(t)
+	task, err := a.Store.Tasks().Create(ctx, data.Task{Title: "cycles", RepositoryID: &repo.ID, Stage: "ready"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	th, err := a.Store.Threads().Create(ctx, data.Thread{Title: "impl", Kind: "implement", TaskID: &task.ID, Status: "idle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.ThreadPulls().Link(ctx, th.ID, repo.ID, 10, "feat/10", "mcp"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.Threads().Patch(ctx, th.ID, data.Fields{"archived_at": time.Now().UTC().Format(time.RFC3339Nano)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.CheckDone(ctx, task); err == nil {
+		t.Fatal("CheckDone ignored the open PR of an archived thread")
+	}
+
+	if _, err := a.Store.Threads().Patch(ctx, th.ID, data.Fields{"archived_at": nil, "cycle_started_at": time.Now().UTC().Add(time.Second).Format(time.RFC3339Nano)}); err != nil {
+		t.Fatal(err)
+	}
+	n := int64(10)
+	task.PRNumber = &n
+	if err := a.CheckDone(ctx, task); err != nil {
+		t.Fatalf("CheckDone counted a PR of an earlier cycle: %v", err)
 	}
 }

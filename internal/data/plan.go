@@ -28,3 +28,23 @@ func (s *Store) AcceptPlan(ctx context.Context, p Plan) (Task, Plan, error) {
 	}
 	return task, plan, nil
 }
+
+// BoardPlanAcceptance maps tasks with active plans to whether any version is accepted.
+func (s *Store) BoardPlanAcceptance(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT task_id, accepted_at IS NOT NULL FROM plans WHERE archived_at IS NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	byTask := make(map[string]bool)
+	for rows.Next() {
+		var taskID string
+		var accepted bool
+		if err := rows.Scan(&taskID, &accepted); err != nil {
+			return nil, err
+		}
+		byTask[taskID] = byTask[taskID] || accepted
+	}
+	return byTask, rows.Err()
+}
