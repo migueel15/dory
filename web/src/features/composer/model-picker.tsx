@@ -161,6 +161,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   const gap = 8;
   const modelList = useRef<HTMLUListElement>(null);
   const effortList = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const listId = useId();
   const box = useOutside(open, () => { setOpen(false); onDismissMention?.(); });
   useLayoutEffect(() => {
@@ -299,6 +300,28 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
     setOpen(true);
   };
   useCommand("model", () => { if (!trigger.current?.getClientRects().length) return false; toggle(); }, !onDismissMention);
+  useEffect(() => {
+    if (!open || keepComposerFocus) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      const input = searchInput.current;
+      if (!input || document.activeElement === input) return;
+      if (e.key.length === 1) {
+        e.preventDefault();
+        input.focus();
+        setSearch((prev) => prev + e.key);
+        setNavigationIndex(undefined);
+        if (modelList.current) modelList.current.scrollTop = 0;
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        input.focus();
+        setSearch((prev) => prev.slice(0, -1));
+        setNavigationIndex(undefined);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, keepComposerFocus]);
   const claude = claudeModelName(modelId);
   const modelLabel = claude ||
     (modelId === (current?.modelId ?? selected) ? current?.label : undefined) ||
@@ -353,7 +376,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
           className="w-full">
           <div className="flex items-center gap-2 border-b border-slate-200 px-3 dark:border-border">
             <MagnifyingGlass weight="regular" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
-            <input autoFocus={!touch && !keepComposerFocus} type="search" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
+            <input ref={searchInput} autoFocus={!touch && !keepComposerFocus} type="search" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
               aria-activedescendant={highlightedModel ? `${listId}-${highlightedIndex}` : undefined}
               value={search} placeholder="Buscar modelos…" aria-label="Buscar modelos"
               onChange={(e) => {
@@ -486,7 +509,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
           className={`absolute z-20 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface ${compact ? "right-0 w-[calc(100vw-1.5rem)]" : `${align === "right" ? "right-0" : "left-0"} w-[min(36rem,calc(100vw-4.5rem))]`}`}>
           <div className="flex items-center gap-2 border-b border-slate-200 px-3 dark:border-border">
             <MagnifyingGlass weight="regular" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
-            <input autoFocus={!touch && !keepComposerFocus} type="search" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
+            <input ref={searchInput} autoFocus={!touch && !keepComposerFocus} type="search" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
               aria-activedescendant={highlightedModel ? `${listId}-${highlightedIndex}` : undefined}
               value={search} placeholder="Buscar modelos…" aria-label="Buscar modelos"
               onChange={(e) => {
