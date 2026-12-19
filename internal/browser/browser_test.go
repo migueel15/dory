@@ -3,39 +3,52 @@ package browser
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
-
-	"github.com/migueel15/dory/internal/localdb"
 )
 
-func TestHeadlessTab(t *testing.T) {
+func newHeadlessTestManager(t *testing.T, timeout time.Duration) (*Manager, context.Context) {
+	t.Helper()
 	if _, err := findChromium(); err != nil {
 		t.Skip(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	dir := t.TempDir()
-	db, err := localdb.Open(ctx, filepath.Join(dir, "dory.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := &Manager{DB: db, Profile: filepath.Join(dir, "profile")}
+	m, ctx := newTestManager(t)
+	profile := filepath.Join(t.TempDir(), "profile")
+	m.Profile = profile
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	t.Cleanup(func() {
+		cancel()
 		m.reap()
 		m.mu.Lock()
-		defer m.mu.Unlock()
 		if m.chrome != nil {
 			m.chrome.stop()
 		}
-		// Chromium's child processes outlive the killed one for a moment and
-		// still write the profile, which would fail the TempDir cleanup.
-		for i := 0; i < 50 && os.RemoveAll(m.Profile) != nil; i++ {
+		m.mu.Unlock()
+
+		// Chromium children can still write after stop. Retry only a non-empty
+		// directory, before TempDir removes the parent.
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			err := os.RemoveAll(profile)
+			if err == nil {
+				return
+			}
+			if !errors.Is(err, syscall.ENOTEMPTY) || time.Now().After(deadline) {
+				t.Errorf("remove temporary Chromium profile %q: %v", profile, err)
+				return
+			}
 			time.Sleep(100 * time.Millisecond)
 		}
 	})
+	return m, ctx
+}
+
+func TestHeadlessTab(t *testing.T) {
+	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	page := `data:text/html,<title>Hola</title><button onclick="document.title='ok'">Pulsa</button><a href="about:blank" target="_blank">nueva</a>`
 	if _, err := m.Open(ctx, "th", page, false); err != nil {
 		t.Fatal(err)
