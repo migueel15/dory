@@ -485,7 +485,7 @@ export function MeshUpdateButton() {
                 </div>
 
                 {!!release?.release.notes?.length && (
-                  <div className="border-b border-slate-100 px-3.5 py-3 dark:border-border">
+                  <div className="max-h-56 overflow-y-auto overscroll-contain border-b border-slate-100 px-3.5 py-3 dark:border-border">
                     <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-slate-400 dark:text-muted">
                       Novedades
                     </div>
