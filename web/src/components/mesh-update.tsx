@@ -85,15 +85,17 @@ export function ReleaseNotesList({ notes, max, compact }: { notes?: ReleaseNote[
       {shown.map((note, idx) => {
         const badge = note.kind ? NOTE_BADGE[note.kind] : undefined;
         return (
-          <li key={`${note.kind ?? "other"}-${idx}`} className="flex items-start gap-2 text-xs leading-relaxed">
-            {badge ? (
-              <span className={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none ${badge.cls}`}>
-                {badge.label}
-              </span>
-            ) : (
-              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-slate-400 dark:bg-muted" aria-hidden="true" />
-            )}
-            <span className="min-w-0 flex-1 text-slate-700 dark:text-text">
+          <li key={`${note.kind ?? "other"}-${idx}`} className="grid grid-cols-[4.25rem_1fr] items-start gap-2.5 text-xs leading-relaxed">
+            <span className="mt-0.5 flex justify-start">
+              {badge ? (
+                <span className={`inline-flex w-full justify-center rounded px-1.5 py-0.5 text-[10px] font-medium leading-none ${badge.cls}`}>
+                  {badge.label}
+                </span>
+              ) : (
+                <span className="ml-1 mt-1 size-1.5 rounded-full bg-slate-400 dark:bg-muted" aria-hidden="true" />
+              )}
+            </span>
+            <span className="min-w-0 text-slate-700 dark:text-text">
               {note.scope && <span className="mr-1 font-medium text-slate-500 dark:text-muted">{note.scope}:</span>}
               {note.text}
             </span>
