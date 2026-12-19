@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"os/exec"
-	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -20,9 +19,6 @@ const usageTimeout = 45 * time.Second
 // Dory never reads Antigravity credentials nor calls Google directly: agy
 // exposes a dedicated "usage --json" subcommand that avoids prompt mode.
 func quota(ctx context.Context, bin string) ([]harness.Window, error) {
-	if runtime.GOOS == "windows" {
-		return nil, harness.ErrNoUsage // see Profile: agy flashes a console here
-	}
 	bin, err := exec.LookPath(bin)
 	if err != nil {
 		return nil, harness.ErrNoUsage
