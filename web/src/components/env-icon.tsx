@@ -41,11 +41,22 @@ export function EnvIcon({ icon, os, name, className = "size-3.5" }: { icon?: str
   return <span title={name} aria-label={name} className="inline-grid place-items-center"><I weight="duotone" className={className} /></span>;
 }
 
-const TABS = { env: "Entornos", icons: "Iconos", emojis: "Emojis" };
+const TABS = { icons: "Iconos", emojis: "Emojis" };
 type Tab = keyof typeof TABS;
 const PAGE = 120;
 const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const cell = "grid size-9 place-items-center justify-self-center rounded-md hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised";
+
+// Built-in env icons shown first in the Icons tab for quick access.
+const FEATURED_PHOSPHOR = [
+  "Laptop", "Desktop", "HardDrives", "Cloud", "Terminal", "House", "Briefcase", "Cpu",
+  "Database", "Globe", "Rocket", "Flask", "GameController", "Code", "Lightning", "Planet",
+];
+const ENV_TO_PHOSPHOR: Record<string, string> = {
+  laptop: "Laptop", desktop: "Desktop", server: "HardDrives", cloud: "Cloud", terminal: "Terminal", house: "House",
+  briefcase: "Briefcase", cpu: "Cpu", database: "Database", globe: "Globe", rocket: "Rocket", flask: "Flask",
+  game: "GameController", code: "Code", lightning: "Lightning", planet: "Planet",
+};
 
 // EnvIconPicker changes the icon of a node; calls for a peer reach it through the mesh.
 export function EnvIconPicker({ node, icon, os, name }: { node: string; icon?: string; os?: string; name: string }) {
@@ -62,10 +73,10 @@ export function EnvIconPicker({ node, icon, os, name }: { node: string; icon?: s
     onSuccess: () => { qc.invalidateQueries({ queryKey: qk.node() }); qc.invalidateQueries({ queryKey: qk.mesh() }); },
   });
   const shown = chosen ?? icon;
-  const [tab, setTab] = useState<Tab>("env");
+  const [tab, setTab] = useState<Tab>("icons");
   const toggle = () => {
     if (!open) {
-      setTab(shown?.startsWith("ph:") ? "icons" : shown?.startsWith("emoji:") ? "emojis" : "env");
+      setTab(shown?.startsWith("emoji:") ? "emojis" : "icons");
     }
     setOpen(!open);
   };
@@ -87,15 +98,6 @@ export function EnvIconPicker({ node, icon, os, name }: { node: string; icon?: s
               </button>
             ))}
           </div>
-          {tab === "env" && (
-            <div className="grid grid-cols-6 gap-1">
-              {Object.entries(ENV_ICONS).map(([id, I]) => (
-                <button key={id} type="button" disabled={save.isPending} onClick={() => pick(id)} title={id} aria-pressed={id === shown} className={cell}>
-                  <I weight="duotone" className="size-5" />
-                </button>
-              ))}
-            </div>
-          )}
           {tab === "icons" && <EnvPhosphorTab value={shown ?? ""} onPick={pick} />}
           {tab === "emojis" && <EnvEmojiTab value={shown ?? ""} onPick={pick} />}
           <ErrorText error={save.error} />
@@ -125,15 +127,20 @@ function SearchGrid<T>({ items, matches, render, placeholder }: { items: T[] | u
 
 function EnvPhosphorTab({ value, onPick }: { value: string; onPick: (icon: string) => void }) {
   const icons = usePhosphor(true);
+  const featured = new Set(FEATURED_PHOSPHOR);
+  const ordered = icons
+    ? [...FEATURED_PHOSPHOR.filter((n) => n in icons), ...Object.keys(icons).filter((n) => !featured.has(n))]
+    : undefined;
+  const activeName = value.startsWith("ph:") ? value.slice(3) : ENV_TO_PHOSPHOR[value];
   return (
     <SearchGrid
-      items={icons && Object.keys(icons)}
+      items={ordered}
       placeholder="Buscar icono (en inglés)…"
       matches={(name, q) => name.toLowerCase().includes(q.replace(/[\s-]+/g, ""))}
       render={(name) => {
         const I = icons?.[name];
         return (
-          <button key={name} type="button" onClick={() => onPick(`ph:${name}`)} title={name} aria-label={name} aria-pressed={value === `ph:${name}`} className={cell}>
+          <button key={name} type="button" onClick={() => onPick(`ph:${name}`)} title={name} aria-label={name} aria-pressed={activeName === name} className={cell}>
             {I && <I weight="duotone" className="size-5" aria-hidden="true" />}
           </button>
         );
