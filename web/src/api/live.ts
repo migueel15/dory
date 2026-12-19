@@ -176,6 +176,7 @@ function openThreadLive(threadId: string, qc: QueryClient): () => void {
   const connect = (at: string) => {
     source = new EventSource(at, { withCredentials: true });
     source.addEventListener("open", () => { reconnecting = false; });
+    source.addEventListener("error", () => { later(); });
     // Without a past (first connection) the server says where the record
     // is; a view older than that is fetched again.
     source.addEventListener("snapshot", (e) => {
