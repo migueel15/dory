@@ -337,7 +337,10 @@ func addThreadTools(ts *toolset, s *Deps) {
 		out["archived"], out["interrupted"] = true, active
 		return out, nil
 	})
-	add(ts, "thread_archive", "Archive a thread with its subagents (\"archiva este hilo\") and keep their folders. Stopping a running turn needs the user's confirmation. Archiving this thread runs after this turn ends.", func(ctx context.Context, in threadArchiveInput) (any, error) {
+	add(ts, "thread_archive", "Archive a thread with its subagents (\"archiva este hilo\") and keep their folders. Stopping a running turn needs the user's confirmation. Archiving this thread runs after this turn ends. To archive several threads use one call, without listing them first: thread_ids, or a selection with projects, environments and providers (any value of each list, all the lists given), or all. A batch never stops running turns and returns archived, skipped (already archived or active) and failed with their reasons.", func(ctx context.Context, in threadArchiveInput) (any, error) {
+		if in.batch() {
+			return archiveBatch(ctx, s, in)
+		}
 		id, err := target(ctx, in.ThreadID)
 		if err != nil {
 			return nil, err
@@ -404,8 +407,21 @@ func addThreadTools(ts *toolset, s *Deps) {
 }
 
 type threadArchiveInput struct {
-	ThreadID string `json:"thread_id,omitempty" jsonschema:"Thread to archive; this one by default"`
-	Scope    string `json:"scope,omitempty" jsonschema:"thread (default) archives the thread and its subagents; subagents archives only its subagents"`
+	ThreadID     string   `json:"thread_id,omitempty" jsonschema:"Thread to archive; this one by default"`
+	ThreadIDs    []string `json:"thread_ids,omitempty" jsonschema:"Several threads to archive with their subagents, instead of thread_id and scope"`
+	Projects     []string `json:"projects,omitempty" jsonschema:"Archive the threads of any of these projects (id, slug or name)"`
+	Environments []string `json:"environments,omitempty" jsonschema:"Archive the threads of any of these nodes (id or name)"`
+	Providers    []string `json:"providers,omitempty" jsonschema:"Archive the threads that use any of these harness ids, e.g. claude or codex"`
+	All          bool     `json:"all,omitempty" jsonschema:"Archive every thread; only when the user asks for all of them"`
+	Scope        string   `json:"scope,omitempty" jsonschema:"thread (default) archives the thread and its subagents; subagents archives only its subagents"`
+}
+
+// batch reports whether the call selects several threads. An empty list counts,
+// so it is rejected later instead of archiving the calling thread.
+func (in threadArchiveInput) batch() bool { return in.ThreadIDs != nil || in.filtered() || in.All }
+
+func (in threadArchiveInput) filtered() bool {
+	return in.Projects != nil || in.Environments != nil || in.Providers != nil
 }
 
 const (
@@ -445,6 +461,102 @@ func archiveResult(res app.ArchiveGroupResult) map[string]any {
 		"archived": res.Archived, "skipped": res.Skipped, "pending": res.Pending, "failed": res.Failed,
 		"needs_confirmation": res.NeedsConfirmation, "active_ids": res.ActiveIDs, "active_count": res.ActiveCount,
 	}
+}
+
+// archiveBatch archives the selected threads and reports each one. The calling
+// thread is archived once its turn ends, and only when listed by id.
+func archiveBatch(ctx context.Context, s *Deps, in threadArchiveInput) (any, error) {
+	if strings.TrimSpace(in.ThreadID) != "" || strings.TrimSpace(in.Scope) != "" {
+		return nil, apperr.New(apperr.Invalid, "thread_id and scope cannot be combined with a selection of several threads")
+	}
+	if (in.ThreadIDs != nil && (in.filtered() || in.All)) || (in.All && in.filtered()) {
+		return nil, apperr.New(apperr.Invalid, "use only one of thread_ids, all, or projects/environments/providers")
+	}
+	for name, list := range map[string][]string{"thread_ids": in.ThreadIDs, "projects": in.Projects, "environments": in.Environments, "providers": in.Providers} {
+		if list == nil {
+			continue
+		}
+		if len(list) == 0 || slices.ContainsFunc(list, func(v string) bool { return strings.TrimSpace(v) == "" }) {
+			return nil, apperr.Newf(apperr.Invalid, "%s is empty or contains an empty value", name)
+		}
+	}
+	callerID, includesCaller := caller(ctx), false
+	selected := in.ThreadIDs
+	if selected == nil {
+		var err error
+		if selected, err = selectThreads(ctx, s, in); err != nil {
+			return nil, err
+		}
+	}
+	ids := make([]string, 0, len(selected))
+	for _, id := range selected {
+		id = strings.TrimSpace(id)
+		if id == callerID {
+			includesCaller = in.ThreadIDs != nil
+			continue
+		}
+		ids = append(ids, id)
+	}
+	bg := context.WithoutCancel(ctx)
+	res := s.Threads.ArchiveBatch(bg, ids)
+	out := map[string]any{"archived": res.Archived, "skipped": res.Skipped, "failed": res.Failed, "scheduled": includesCaller}
+	if includesCaller {
+		s.Runtime.DeferAfterTurn(callerID, func() { archiveAfterTurn(bg, s, callerID, app.ArchiveScopeThread, false, nil) })
+		out["next"] = "End your turn now: this thread is archived when this turn ends and its reply is saved."
+	}
+	return out, nil
+}
+
+// selectThreads lists the unarchived threads that match every filter given.
+// Subagents follow their parent, so one is selected on its own only when its
+// parent is already archived.
+func selectThreads(ctx context.Context, s *Deps, in threadArchiveInput) ([]string, error) {
+	projects, nodes, providers := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, name := range in.Projects {
+		p, err := findProjectByName(ctx, s.Store, strings.TrimSpace(name))
+		if err != nil {
+			return nil, err
+		}
+		projects[p.ID] = true
+	}
+	for _, name := range in.Environments {
+		// The threads of a disconnected node are reported one by one as failed.
+		id, _, err := lookupEnvironment(ctx, s, name)
+		if err != nil {
+			return nil, err
+		}
+		nodes[id] = true
+	}
+	if in.Providers != nil {
+		known := s.Runtime.Providers(ctx)
+		for _, name := range in.Providers {
+			name = strings.ToLower(strings.TrimSpace(name))
+			if !slices.ContainsFunc(known, func(st runtime.Status) bool { return st.ID == name }) {
+				return nil, apperr.Newf(apperr.NotFound, "unknown provider %q; use list_models", name)
+			}
+			providers[name] = true
+		}
+	}
+	threads, err := s.Store.Threads().ListAll(ctx, data.Filter{})
+	if err != nil {
+		return nil, err
+	}
+	open := map[string]bool{}
+	for _, t := range threads {
+		open[t.ID] = true
+	}
+	var ids []string
+	for _, t := range threads {
+		switch {
+		case t.ParentID != nil && open[*t.ParentID]:
+		case in.Projects != nil && (t.ProjectID == nil || !projects[*t.ProjectID]):
+		case in.Environments != nil && !nodes[t.NodeID]:
+		case in.Providers != nil && !providers[t.Provider]:
+		default:
+			ids = append(ids, t.ID)
+		}
+	}
+	return ids, nil
 }
 
 // archiveQuestion says what stopping the turn of each active target means.
@@ -504,25 +616,31 @@ type PeerLister interface {
 
 // findEnvironment resolves a node id or name; empty is this node.
 func findEnvironment(ctx context.Context, s *Deps, name string) (string, error) {
+	id, connected, err := lookupEnvironment(ctx, s, name)
+	if err == nil && !connected {
+		return "", apperr.Newf(apperr.NodeOffline, "the environment %s is not connected", strings.TrimSpace(name))
+	}
+	return id, err
+}
+
+// lookupEnvironment resolves a node even when it is not connected.
+func lookupEnvironment(ctx context.Context, s *Deps, name string) (id string, connected bool, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" || name == "local" || name == s.Node.ID || strings.EqualFold(name, s.Node.Name) {
-		return s.Node.ID, nil
+		return s.Node.ID, true, nil
 	}
 	if peers := s.Peers; peers != nil {
 		list, err := peers.Peers(ctx)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		for _, p := range list {
 			if !p.Revoked && (p.ID == name || strings.EqualFold(p.Name, name)) {
-				if !p.Connected {
-					return "", apperr.Newf(apperr.NodeOffline, "the environment %s is not connected", p.Name)
-				}
-				return p.ID, nil
+				return p.ID, p.Connected, nil
 			}
 		}
 	}
-	return "", apperr.Newf(apperr.NotFound, "unknown environment %q; use list_environments", name)
+	return "", false, apperr.Newf(apperr.NotFound, "unknown environment %q; use list_environments", name)
 }
 
 // findProjectByName resolves a project id, slug or name.
