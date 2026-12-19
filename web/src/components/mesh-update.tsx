@@ -392,16 +392,16 @@ export function MeshUpdateButton() {
         onFocus={() => setHover(true)}
         onBlur={() => setHover(false)}
         onClick={togglePopover}
-        className={`relative grid size-8 shrink-0 place-items-center rounded-md transition-colors hover:bg-slate-200 dark:hover:bg-raised ${
-          pinned ? "bg-slate-200 dark:bg-raised" : ""
+        className={`relative grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-500 dark:hover:bg-raised dark:hover:text-text ${
+          pinned ? "bg-slate-100 text-slate-900 dark:bg-raised dark:text-text" : ""
         }`}
       >
         {busy ? (
           <ProgressRing progress={percent} />
         ) : (
           <>
-            <ArrowCircleUp weight="regular" className="size-5" aria-hidden="true" />
-            <span className="absolute right-1 top-1 size-2 rounded-full bg-blue-500 ring-2 ring-slate-100 dark:ring-surface" aria-hidden="true" />
+            <ArrowCircleUp weight="regular" className="size-6" aria-hidden="true" />
+            <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-blue-500 ring-2 ring-slate-100 dark:ring-surface" aria-hidden="true" />
           </>
         )}
       </button>
