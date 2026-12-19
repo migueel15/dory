@@ -152,7 +152,9 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   const [focus, setFocus] = useState(selected);
   const [provider, setProvider] = useState(() => models.find((m) => m.value === selected)?.provider ?? "");
   const [search, setSearch] = useState("");
-  const [navigationIndex, setNavigationIndex] = useState<number>();
+  const [navigationIndex, setNavigationIndex] = useState<number>(0);
+  const [activeColumn, setActiveColumn] = useState<"providers" | "models" | "efforts">("models");
+  const [effortIndex, setEffortIndex] = useState<number>(0);
   const [drag, setDrag] = useState<{ fromIndex: number; overIndex: number; originX: number; originY: number; dx: number; dy: number; width: number; rowHeight: number; dropping: boolean } | null>(null);
   const suppressClick = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -286,8 +288,98 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
     : showingFavorites
       ? favoriteModels
       : models.filter((model) => model.provider === activeProvider?.id);
-  const highlightedIndex = navigationIndex ?? (query ? 0 : undefined);
+  const highlightedIndex = visibleModels.length ? Math.min(navigationIndex, visibleModels.length - 1) : undefined;
   const highlightedModel = highlightedIndex === undefined ? undefined : visibleModels[highlightedIndex];
+  const effectiveFocus = highlightedModel?.value ?? focus;
+  const efforts = effectiveFocus && visibleModels.some((model) => model.value === effectiveFocus) ? effortsOf(effectiveFocus) : undefined;
+  const activeEffortValue = efforts ? (effectiveFocus === selected && effort ? effort : efforts.initial) : undefined;
+  const providerTabs = [FAVORITES_TAB, ...providers.filter((p) => !p.disabled).map((p) => p.id)];
+  const currentTabId = showingFavorites ? FAVORITES_TAB : (activeProvider?.id ?? FAVORITES_TAB);
+
+  const selectTab = (tabId: string) => {
+    setProvider(tabId);
+    setSearch("");
+    setNavigationIndex(0);
+    if (modelList.current) modelList.current.scrollTop = 0;
+  };
+
+  const handlePanelKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      close();
+      return;
+    }
+    const input = searchInput.current;
+    const inSearch = document.activeElement === input;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      if (inSearch && search.length > 0 && input) {
+        const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
+        const atEnd = input.selectionStart === search.length && input.selectionEnd === search.length;
+        if ((e.key === "ArrowLeft" && !atStart) || (e.key === "ArrowRight" && !atEnd)) return;
+      }
+      e.preventDefault();
+      if (e.key === "ArrowLeft") {
+        if (activeColumn === "efforts") setActiveColumn("models");
+        else if (activeColumn === "models") setActiveColumn("providers");
+      } else {
+        if (activeColumn === "providers") setActiveColumn("models");
+        else if (activeColumn === "models" && efforts?.values.length) {
+          const idx = Math.max(0, efforts.values.indexOf(activeEffortValue ?? ""));
+          setEffortIndex(idx);
+          setActiveColumn("efforts");
+        }
+      }
+      return;
+    }
+    const down = e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey);
+    const up = e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey);
+    if (down || up) {
+      e.preventDefault();
+      const step = down ? 1 : -1;
+      if (activeColumn === "providers") {
+        if (!providerTabs.length) return;
+        const idx = Math.max(0, providerTabs.indexOf(currentTabId));
+        const next = Math.max(0, Math.min(providerTabs.length - 1, idx + step));
+        selectTab(providerTabs[next]);
+        return;
+      }
+      if (activeColumn === "efforts" && efforts?.values.length) {
+        const next = Math.max(0, Math.min(efforts.values.length - 1, effortIndex + step));
+        setEffortIndex(next);
+        return;
+      }
+      if (!visibleModels.length) return;
+      const cur = highlightedIndex ?? 0;
+      const next = Math.max(0, Math.min(visibleModels.length - 1, cur + step));
+      setNavigationIndex(next);
+      setFocus(visibleModels[next].value);
+      modelList.current?.children.item(next)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (activeColumn === "providers") {
+        setActiveColumn("models");
+        return;
+      }
+      if (activeColumn === "efforts" && efforts?.values[effortIndex] && effectiveFocus) {
+        onChange(effectiveFocus, efforts.values[effortIndex]);
+        close(true);
+        return;
+      }
+      if (highlightedModel) {
+        if (e.shiftKey && efforts?.values.length) {
+          const idx = Math.max(0, efforts.values.indexOf(activeEffortValue ?? ""));
+          setEffortIndex(idx);
+          setActiveColumn("efforts");
+        } else {
+          pickModel(highlightedModel.value, "close");
+        }
+      }
+    }
+  };
+
   const close = (confirmed = false) => {
     setOpen(false);
     if (onDismissMention) { onDismissMention(); return; }
@@ -302,10 +394,14 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
       close();
       return;
     }
-    setProvider(favoriteModels.length > 0 ? FAVORITES_TAB : (current?.provider ?? activeProvider?.id ?? ""));
-    setFocus(selected);
+    const nextProvider = favoriteModels.length > 0 ? FAVORITES_TAB : (current?.provider ?? activeProvider?.id ?? "");
+    const nextList = nextProvider === FAVORITES_TAB ? favoriteModels : models.filter((m) => m.provider === nextProvider);
+    setProvider(nextProvider);
+    setFocus(nextList[0]?.value ?? selected);
     setSearch("");
-    setNavigationIndex(undefined);
+    setNavigationIndex(0);
+    setActiveColumn("models");
+    setEffortIndex(0);
     setOpen(true);
   };
   useCommand("model", () => { if (!trigger.current?.getClientRects().length) return false; toggle(); }, !onDismissMention);
@@ -319,13 +415,15 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
         e.preventDefault();
         input.focus();
         setSearch((prev) => prev + e.key);
-        setNavigationIndex(undefined);
+        setNavigationIndex(0);
+        setActiveColumn("models");
         if (modelList.current) modelList.current.scrollTop = 0;
       } else if (e.key === "Backspace") {
         e.preventDefault();
         input.focus();
         setSearch((prev) => prev.slice(0, -1));
-        setNavigationIndex(undefined);
+        setNavigationIndex(0);
+        setActiveColumn("models");
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -339,7 +437,6 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   // On touch screens the search waits for a tap, so the keyboard does not cover the list.
   const touch = window.matchMedia("(pointer: coarse)").matches;
   const settingsLabel = effortLabel ? `${modelLabel} · ${effortLabel}` : modelLabel;
-  const efforts = visibleModels.some((model) => model.value === focus) ? effortsOf(focus) : undefined;
   useLayoutEffect(() => {
     if (!mentioning || !focus) return;
     modelList.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
@@ -355,7 +452,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
     setFocus(value);
     if (mentioning && e) {
       setSearch("");
-      setNavigationIndex(undefined);
+      setNavigationIndex(0);
       return;
     }
     onChange(value, value === selected && effort ? effort : e?.initial ?? "");
@@ -381,7 +478,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
       {open && (compact ? (
         <Sheet title="Modelo y razonamiento" onClose={() => close()}>
         <div ref={panel} role="dialog" aria-label="Modelo y razonamiento"
-          onKeyDown={(e) => { if (e.key === "Escape" && !e.nativeEvent.isComposing) { e.stopPropagation(); close(); } }}
+          onKeyDown={handlePanelKeyDown}
           className="w-full">
           <div className="flex items-center gap-2 border-b border-slate-200 px-3 dark:border-border">
             <MagnifyingGlass weight="regular" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
@@ -390,26 +487,9 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
               value={search} placeholder="Buscar modelos…" aria-label="Buscar modelos"
               onChange={(e) => {
                 setSearch(e.currentTarget.value);
-                setNavigationIndex(undefined);
+                setNavigationIndex(0);
+                setActiveColumn("models");
                 if (modelList.current) modelList.current.scrollTop = 0;
-              }}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  if (highlightedModel) pickModel(highlightedModel.value, e.shiftKey ? "focusEfforts" : "close");
-                  return;
-                }
-                if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-                e.preventDefault();
-                if (!visibleModels.length) return;
-                const lastIndex = visibleModels.length - 1;
-                const down = e.key === "ArrowDown";
-                const next = highlightedModel && highlightedIndex !== undefined
-                  ? Math.max(0, Math.min(lastIndex, highlightedIndex + (down ? 1 : -1)))
-                  : down ? 0 : lastIndex;
-                setNavigationIndex(next);
-                modelList.current?.children.item(next)?.scrollIntoView({ block: "nearest" });
               }}
               className="min-w-0 flex-1 appearance-none border-0 bg-transparent py-2.5 text-sm outline-none! focus-visible:outline-none!" />
           </div>
@@ -418,12 +498,10 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
               <li>
                 <button type="button" aria-pressed={!query && showingFavorites} aria-label="Favoritos" title="Favoritos"
                   onClick={() => {
-                    setProvider(FAVORITES_TAB);
-                    setSearch("");
-                    setNavigationIndex(undefined);
-                    if (modelList.current) modelList.current.scrollTop = 0;
+                    selectTab(FAVORITES_TAB);
+                    setActiveColumn("models");
                   }}
-                  className="grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised">
+                  className={`grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised ${activeColumn === "providers" && !query && showingFavorites ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                   <Star weight={!query && showingFavorites ? "fill" : "regular"} className={`size-5 ${!query && showingFavorites ? "text-amber-500 dark:text-amber-400" : "text-slate-600 dark:text-text-secondary"}`} />
                 </button>
               </li>
@@ -433,12 +511,10 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                   <button type="button" disabled={item.disabled} aria-pressed={!query && !showingFavorites && activeProvider?.id === item.id} aria-label={item.name}
                     title={item.disabled ? "Espera a que termine el turno para cambiar de proveedor" : item.name}
                     onClick={() => {
-                      setProvider(item.id);
-                      setSearch("");
-                      setNavigationIndex(undefined);
-                      if (modelList.current) modelList.current.scrollTop = 0;
+                      selectTab(item.id);
+                      setActiveColumn("models");
                     }}
-                    className="grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 disabled:opacity-50 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised">
+                    className={`grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 disabled:opacity-50 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised ${activeColumn === "providers" && !query && !showingFavorites && activeProvider?.id === item.id ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                     <ProviderIcon driver={item.id} />
                   </button>
                 </li>
@@ -463,7 +539,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                   <li key={model.value} role="presentation"
                     onPointerDown={(e) => startReorder(e, index)}
                     style={itemStyle}
-                    className={`group relative flex items-center rounded-lg select-none ${canReorder ? "cursor-grab" : ""} ${isDragging ? "opacity-0" : ""} ${!isDragging && isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : !isDragging && !drag ? "hover:bg-slate-100 dark:hover:bg-raised" : ""} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
+                    className={`group relative flex items-center rounded-lg select-none ${canReorder ? "cursor-grab" : ""} ${isDragging ? "opacity-0" : ""} ${!isDragging && isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : !isDragging && !drag ? "hover:bg-slate-100 dark:hover:bg-raised" : ""} ${activeColumn === "models" && model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                     <button id={`${listId}-${index}`} type="button" role="option" onClick={() => { if (!suppressClick.current) pickModel(model.value); }} title={model.label}
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
@@ -484,21 +560,12 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
             </ul>
             {efforts && (
               <div ref={effortList} aria-label="Razonamiento"
-                onKeyDown={(e) => {
-                  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-                  e.preventDefault();
-                  const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
-                  const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-                  if (index === -1 || !buttons.length) return;
-                  const next = Math.max(0, Math.min(buttons.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)));
-                  buttons[next]?.focus();
-                }}
                 className="flex flex-wrap gap-1 border-t border-slate-200 p-1 dark:border-border sm:block sm:h-56 sm:overflow-y-auto sm:border-l sm:border-t-0">
-                {efforts.values.map((level) => {
-                  const active = level === (focus === selected ? effort : efforts.initial);
+                {efforts.values.map((level, idx) => {
+                  const active = level === activeEffortValue;
                   return (
-                    <button key={level} type="button" aria-pressed={active} onClick={() => { onChange(focus, level); close(true); }}
-                      className={`${row} !w-auto outline-none! focus-visible:outline-none! focus:bg-slate-100 focus:ring-1 focus:ring-inset focus:ring-slate-500 dark:focus:bg-raised dark:focus:ring-accent-text sm:!w-full`}>
+                    <button key={level} type="button" aria-pressed={active} onClick={() => { onChange(effectiveFocus, level); close(true); }}
+                      className={`${row} !w-auto outline-none! focus-visible:outline-none! sm:!w-full ${activeColumn === "efforts" && idx === effortIndex ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                       <span className="min-w-0 flex-1 truncate">{level}</span>{active && <Check weight="thin" className="size-3.5 shrink-0" />}
                     </button>
                   );
@@ -510,7 +577,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
         </Sheet>
       ) : (
         <div ref={panel} role="dialog" aria-label="Modelo y razonamiento"
-          onKeyDown={(e) => { if (e.key === "Escape" && !e.nativeEvent.isComposing) { e.stopPropagation(); close(); } }}
+          onKeyDown={handlePanelKeyDown}
           style={{
             [placement?.above === false ? "top" : "bottom"]: `calc(100% + ${gap}px)`,
             maxHeight: placement?.maxHeight,
@@ -523,26 +590,9 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
               value={search} placeholder="Buscar modelos…" aria-label="Buscar modelos"
               onChange={(e) => {
                 setSearch(e.currentTarget.value);
-                setNavigationIndex(undefined);
+                setNavigationIndex(0);
+                setActiveColumn("models");
                 if (modelList.current) modelList.current.scrollTop = 0;
-              }}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  if (highlightedModel) pickModel(highlightedModel.value, e.shiftKey ? "focusEfforts" : "close");
-                  return;
-                }
-                if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-                e.preventDefault();
-                if (!visibleModels.length) return;
-                const lastIndex = visibleModels.length - 1;
-                const down = e.key === "ArrowDown";
-                const next = highlightedModel && highlightedIndex !== undefined
-                  ? Math.max(0, Math.min(lastIndex, highlightedIndex + (down ? 1 : -1)))
-                  : down ? 0 : lastIndex;
-                setNavigationIndex(next);
-                modelList.current?.children.item(next)?.scrollIntoView({ block: "nearest" });
               }}
               className="min-w-0 flex-1 appearance-none border-0 bg-transparent py-2.5 text-sm outline-none! focus-visible:outline-none!" />
           </div>
@@ -551,12 +601,10 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
               <li>
                 <button type="button" aria-pressed={!query && showingFavorites} aria-label="Favoritos" title="Favoritos"
                   onClick={() => {
-                    setProvider(FAVORITES_TAB);
-                    setSearch("");
-                    setNavigationIndex(undefined);
-                    if (modelList.current) modelList.current.scrollTop = 0;
+                    selectTab(FAVORITES_TAB);
+                    setActiveColumn("models");
                   }}
-                  className="grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised">
+                  className={`grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised ${activeColumn === "providers" && !query && showingFavorites ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                   <Star weight={!query && showingFavorites ? "fill" : "regular"} className={`size-5 ${!query && showingFavorites ? "text-amber-500 dark:text-amber-400" : "text-slate-600 dark:text-text-secondary"}`} />
                 </button>
               </li>
@@ -566,12 +614,10 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                   <button type="button" disabled={item.disabled} aria-pressed={!query && !showingFavorites && activeProvider?.id === item.id} aria-label={item.name}
                     title={item.disabled ? "Espera a que termine el turno para cambiar de proveedor" : item.name}
                     onClick={() => {
-                      setProvider(item.id);
-                      setSearch("");
-                      setNavigationIndex(undefined);
-                      if (modelList.current) modelList.current.scrollTop = 0;
+                      selectTab(item.id);
+                      setActiveColumn("models");
                     }}
-                    className="grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 disabled:opacity-50 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised">
+                    className={`grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 disabled:opacity-50 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised ${activeColumn === "providers" && !query && !showingFavorites && activeProvider?.id === item.id ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                     <ProviderIcon driver={item.id} />
                   </button>
                 </li>
@@ -596,7 +642,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                   <li key={model.value} role="presentation"
                     onPointerDown={(e) => startReorder(e, index)}
                     style={itemStyle}
-                    className={`group relative flex items-center rounded-lg select-none ${canReorder ? "cursor-grab" : ""} ${isDragging ? "opacity-0" : ""} ${!isDragging && isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : !isDragging && !drag ? "hover:bg-slate-100 dark:hover:bg-raised" : ""} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
+                    className={`group relative flex items-center rounded-lg select-none ${canReorder ? "cursor-grab" : ""} ${isDragging ? "opacity-0" : ""} ${!isDragging && isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : !isDragging && !drag ? "hover:bg-slate-100 dark:hover:bg-raised" : ""} ${activeColumn === "models" && model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                     <button id={`${listId}-${index}`} type="button" role="option" onClick={() => { if (!suppressClick.current) pickModel(model.value); }} title={model.label}
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
@@ -617,21 +663,12 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
             </ul>
             {efforts && (
               <div ref={effortList} aria-label="Razonamiento"
-                onKeyDown={(e) => {
-                  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-                  e.preventDefault();
-                  const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
-                  const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-                  if (index === -1 || !buttons.length) return;
-                  const next = Math.max(0, Math.min(buttons.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)));
-                  buttons[next]?.focus();
-                }}
                 className="flex flex-wrap gap-1 border-t border-slate-200 p-1 dark:border-border sm:block sm:h-56 sm:overflow-y-auto sm:border-l sm:border-t-0">
-                {efforts.values.map((level) => {
-                  const active = level === (focus === selected ? effort : efforts.initial);
+                {efforts.values.map((level, idx) => {
+                  const active = level === activeEffortValue;
                   return (
-                    <button key={level} type="button" aria-pressed={active} onClick={() => { onChange(focus, level); close(true); }}
-                      className={`${row} !w-auto outline-none! focus-visible:outline-none! focus:bg-slate-100 focus:ring-1 focus:ring-inset focus:ring-slate-500 dark:focus:bg-raised dark:focus:ring-accent-text sm:!w-full`}>
+                    <button key={level} type="button" aria-pressed={active} onClick={() => { onChange(effectiveFocus, level); close(true); }}
+                      className={`${row} !w-auto outline-none! focus-visible:outline-none! sm:!w-full ${activeColumn === "efforts" && idx === effortIndex ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                       <span className="min-w-0 flex-1 truncate">{level}</span>{active && <Check weight="thin" className="size-3.5 shrink-0" />}
                     </button>
                   );
