@@ -5,15 +5,36 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strings"
+	"unicode"
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/nodestate"
 )
 
-// The icon of a node is one id of a fixed set the interface knows. Each node
-// keeps its own in SQLite and publishes it with its description, so
-// every node of the mesh shows the same icon.
-var iconID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+// The icon of a node is one id of the built-in environment set, a Phosphor icon
+// ("ph:<Name>") or an emoji ("emoji:<glyph>"). Each node keeps its own in
+// SQLite and publishes it with its description, so every node of the mesh shows
+// the same icon.
+var (
+	iconID        = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	phosphorIcon  = regexp.MustCompile(`^ph:[A-Za-z][A-Za-z0-9]{0,63}$`)
+)
+
+func validNodeIcon(s string) bool {
+	if s == "" || iconID.MatchString(s) || phosphorIcon.MatchString(s) {
+		return true
+	}
+	if rest, ok := strings.CutPrefix(s, "emoji:"); ok && rest != "" && len(rest) <= 48 {
+		for _, r := range rest {
+			if unicode.IsControl(r) || unicode.IsSpace(r) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
 
 type nodeIcon struct {
 	Icon string `json:"icon"`
@@ -39,7 +60,7 @@ func (s *Server) setIcon(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	if body.Icon != "" && !iconID.MatchString(body.Icon) {
+	if !validNodeIcon(body.Icon) {
 		writeErr(w, r, apperr.New(apperr.InvalidIcon, "invalid icon"))
 		return
 	}

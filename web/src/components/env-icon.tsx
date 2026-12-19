@@ -1,17 +1,17 @@
 import {
-AppleLogo,Briefcase,Cloud,Code,Cpu,Database,Desktop,Flask,GameController,Globe,HardDrives,
-House,Laptop,
-Lightning,
-LinuxLogo,
-Planet,Rocket,Terminal,WindowsLogo,type Icon,
+  AppleLogo, Briefcase, Cloud, Code, Cpu, Database, Desktop, Flask, GameController, Globe, HardDrives,
+  House, Laptop, Lightning, LinuxLogo, Planet, Rocket, Terminal, WindowsLogo, type Icon,
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect,useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { qk } from "../api/queries/keys";
 import { useSetNodeIcon } from "../api/queries/settings";
-import { ErrorText } from "./ui";
+import { useOutside } from "../features/composer/model-picker";
+import { usePhosphor } from "./project-icon";
+import { ErrorText, Input } from "./ui";
 
-// The icons an environment can take; the id is what the node stores.
+// The built-in icons an environment can take; the id is what the node stores.
+// Nodes can also store general project icons ("ph:<Name>" or "emoji:<glyph>").
 export const ENV_ICONS: Record<string, Icon> = {
   laptop: Laptop, desktop: Desktop, server: HardDrives, cloud: Cloud, terminal: Terminal, house: House,
   briefcase: Briefcase, cpu: Cpu, database: Database, globe: Globe, rocket: Rocket, flask: Flask,
@@ -25,14 +25,33 @@ export const envIcon = (icon?: string, os?: string) => (icon && ENV_ICONS[icon])
 
 // EnvIcon draws an environment with its name as the tooltip.
 export function EnvIcon({ icon, os, name, className = "size-3.5" }: { icon?: string; os?: string; name: string; className?: string }) {
-  const I = envIcon(icon, os);
+  const named = Boolean(icon?.startsWith("ph:"));
+  const ph = usePhosphor(named);
+  const emoji = icon?.startsWith("emoji:") ? icon.slice(6) : "";
+  if (emoji) {
+    return (
+      <span title={name} aria-label={name} className="inline-grid place-items-center">
+        <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+          <text x="12" y="12.5" textAnchor="middle" dominantBaseline="central" fontSize="19">{emoji}</text>
+        </svg>
+      </span>
+    );
+  }
+  const I = (named && icon ? ph?.[icon.slice(3)] : undefined) ?? envIcon(icon, os);
   return <span title={name} aria-label={name} className="inline-grid place-items-center"><I weight="duotone" className={className} /></span>;
 }
+
+const TABS = { env: "Entornos", icons: "Iconos", emojis: "Emojis" };
+type Tab = keyof typeof TABS;
+const PAGE = 120;
+const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const cell = "grid size-9 place-items-center justify-self-center rounded-md hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised";
 
 // EnvIconPicker changes the icon of a node; calls for a peer reach it through the mesh.
 export function EnvIconPicker({ node, icon, os, name }: { node: string; icon?: string; os?: string; name: string }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const box = useOutside(open, () => setOpen(false));
   // A peer's icon reaches this node with the next mesh sync, so the choice
   // shows at once and holds until the node reports it.
   const [chosen, setChosen] = useState<string>();
@@ -40,27 +59,111 @@ export function EnvIconPicker({ node, icon, os, name }: { node: string; icon?: s
   const save = useSetNodeIcon(node, {
     onMutate: (id) => { setChosen(id); setOpen(false); },
     onError: () => { setChosen(undefined); setOpen(true); },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: qk.node() }); qc.invalidateQueries({ queryKey: qk.mesh() }); }
+    onSuccess: () => { qc.invalidateQueries({ queryKey: qk.node() }); qc.invalidateQueries({ queryKey: qk.mesh() }); },
   });
   const shown = chosen ?? icon;
-  const Current = envIcon(shown, os);
+  const [tab, setTab] = useState<Tab>("env");
+  const toggle = () => {
+    if (!open) {
+      setTab(shown?.startsWith("ph:") ? "icons" : shown?.startsWith("emoji:") ? "emojis" : "env");
+    }
+    setOpen(!open);
+  };
+  const pick = (id: string) => { if (!save.isPending) save.mutate(id); };
+
   return (
-    <span className="relative">
-      <button type="button" onClick={() => setOpen(!open)} title={`Cambiar el icono de ${name}`} aria-label={`Cambiar el icono de ${name}`}
-        className="grid size-8 place-items-center rounded-md hover:bg-slate-100 dark:hover:bg-raised"><Current weight="duotone" className="size-5" /></button>
+    <span ref={box} className="relative" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+      <button type="button" onClick={toggle} aria-expanded={open} title={`Cambiar el icono de ${name}`} aria-label={`Cambiar el icono de ${name}`}
+        className="grid size-8 place-items-center rounded-md hover:bg-slate-100 dark:hover:bg-raised">
+        <EnvIcon icon={shown} os={os} name={name} className="size-5" />
+      </button>
       {open && (
-        <div className="absolute left-0 top-9 z-20 w-56 rounded-lg border border-slate-200 bg-white p-2 shadow-lg dark:border-border dark:bg-surface">
-          <div className="grid grid-cols-6 gap-1">
-            {Object.entries(ENV_ICONS).map(([id, I]) => (
-              <button key={id} type="button" disabled={save.isPending} onClick={() => save.mutate(id)} title={id}
-                className={`grid size-8 place-items-center rounded-md hover:bg-slate-100 dark:hover:bg-raised ${id === shown ? "bg-slate-200 dark:bg-raised" : ""}`}>
-                <I weight="duotone" className="size-5" />
+        <div className="notif-in absolute left-0 top-9 z-30 w-80 max-w-[calc(100vw-3rem)] space-y-2 rounded-lg border border-slate-200 bg-white p-2.5 shadow-md dark:border-border dark:bg-surface">
+          <div role="tablist" className="flex gap-1">
+            {(Object.keys(TABS) as Tab[]).map((id) => (
+              <button key={id} type="button" role="tab" aria-selected={id === tab} onClick={() => setTab(id)}
+                className="flex-1 rounded-md px-2 py-1.5 text-xs text-slate-500 hover:bg-slate-100 aria-selected:bg-slate-200 aria-selected:font-medium aria-selected:text-slate-900 dark:text-muted dark:hover:bg-raised dark:aria-selected:bg-raised dark:aria-selected:text-white">
+                {TABS[id]}
               </button>
             ))}
           </div>
+          {tab === "env" && (
+            <div className="grid grid-cols-6 gap-1">
+              {Object.entries(ENV_ICONS).map(([id, I]) => (
+                <button key={id} type="button" disabled={save.isPending} onClick={() => pick(id)} title={id} aria-pressed={id === shown} className={cell}>
+                  <I weight="duotone" className="size-5" />
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === "icons" && <EnvPhosphorTab value={shown ?? ""} onPick={pick} />}
+          {tab === "emojis" && <EnvEmojiTab value={shown ?? ""} onPick={pick} />}
           <ErrorText error={save.error} />
         </div>
       )}
     </span>
+  );
+}
+
+function SearchGrid<T>({ items, matches, render, placeholder }: { items: T[] | undefined; matches: (item: T, query: string) => boolean; render: (item: T) => ReactNode; placeholder: string }) {
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(PAGE);
+  const q = plain(query.trim());
+  const found = (items ?? []).filter((i) => !q || matches(i, q));
+  return (
+    <>
+      <Input autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setLimit(PAGE); }} placeholder={placeholder} aria-label={placeholder} />
+      <div key={q} className="grid h-56 grid-cols-7 content-start gap-1 overflow-y-auto"
+        onScroll={(e) => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 80 && limit < found.length) setLimit(limit + PAGE); }}>
+        {found.slice(0, limit).map(render)}
+        {items && found.length === 0 && <p className="col-span-full p-2 text-sm text-slate-500">Sin resultados.</p>}
+        {!items && <p className="col-span-full p-2 text-sm text-slate-500">Cargando…</p>}
+      </div>
+    </>
+  );
+}
+
+function EnvPhosphorTab({ value, onPick }: { value: string; onPick: (icon: string) => void }) {
+  const icons = usePhosphor(true);
+  return (
+    <SearchGrid
+      items={icons && Object.keys(icons)}
+      placeholder="Buscar icono (en inglés)…"
+      matches={(name, q) => name.toLowerCase().includes(q.replace(/[\s-]+/g, ""))}
+      render={(name) => {
+        const I = icons?.[name];
+        return (
+          <button key={name} type="button" onClick={() => onPick(`ph:${name}`)} title={name} aria-label={name} aria-pressed={value === `ph:${name}`} className={cell}>
+            {I && <I weight="duotone" className="size-5" aria-hidden="true" />}
+          </button>
+        );
+      }}
+    />
+  );
+}
+
+type Emoji = { unicode: string; label: string; tags?: string[]; group?: number; order?: number };
+
+function EnvEmojiTab({ value, onPick }: { value: string; onPick: (icon: string) => void }) {
+  const [emojis, setEmojis] = useState<Emoji[]>();
+  const [error, setError] = useState<Error>();
+  useEffect(() => {
+    import("emojibase-data/es/compact.json").then(
+      (m) => setEmojis((m.default as Emoji[]).filter((e) => e.group !== undefined && e.group !== 2).sort((a, b) => a.order! - b.order!)),
+      setError,
+    );
+  }, []);
+  if (error) return <ErrorText error={error} />;
+  return (
+    <SearchGrid
+      items={emojis}
+      placeholder="Buscar emoji…"
+      matches={(e, q) => e.unicode === q || plain([e.label, ...(e.tags ?? [])].join(" ")).includes(q)}
+      render={(e) => (
+        <button key={e.unicode} type="button" onClick={() => onPick(`emoji:${e.unicode}`)} title={e.label} aria-label={e.label} aria-pressed={value === `emoji:${e.unicode}`} className={`${cell} text-xl`}>
+          {e.unicode}
+        </button>
+      )}
+    />
   );
 }
