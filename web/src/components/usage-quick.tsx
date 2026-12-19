@@ -60,7 +60,10 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
   const list = Object.entries(node.data?.usage ?? {}).filter(([, ws]) => ws.length > 0).sort(([a], [b]) => a.localeCompare(b));
   const [pin, setPin] = useState(readPin);
   const shown = list.find(([id]) => id === pin) ?? list[0];
-  const byLength = [...(shown?.[1] ?? [])].sort((a, b) => windowMinutes(a) - windowMinutes(b) || Number(b.kind === "seven_day") - Number(a.kind === "seven_day"));
+  const priority = (w: UsageWindow) => (shown?.[0] === "antigravity" && w.kind.includes("gemini") ? 1 : 0);
+  const byLength = [...(shown?.[1] ?? [])].sort(
+    (a, b) => windowMinutes(a) - windowMinutes(b) || priority(b) - priority(a) || Number(b.kind === "seven_day") - Number(a.kind === "seven_day"),
+  );
   const inner = byLength[0];
   const outer = byLength.find((w) => w.kind === "seven_day" && w !== inner)
     ?? (inner?.window_minutes ? byLength.find((w) => windowMinutes(w) === 7 * 24 * 60 && w !== inner) : undefined)

@@ -101,7 +101,13 @@ func parseAgyQuota(raw []byte) []harness.Window {
 			})
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Kind < out[j].Kind })
+	sort.Slice(out, func(i, j int) bool {
+		gi, gj := strings.Contains(out[i].Kind, "gemini"), strings.Contains(out[j].Kind, "gemini")
+		if gi != gj {
+			return gi
+		}
+		return out[i].Kind < out[j].Kind
+	})
 	return out
 }
 
