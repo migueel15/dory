@@ -21,6 +21,7 @@ export const qk = {
   keptWorktrees: key<[]>("kept-worktrees"),
   notices: key<[]>("notices"),
   noticeSettings: key<[]>("notice-settings"),
+  favoriteModels: key<[]>("favorite-models"),
   speechModels: key<[]>("speech-models"),
 
   nodeSettings: key<[node: string]>("node-settings"),

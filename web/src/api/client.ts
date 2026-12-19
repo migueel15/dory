@@ -13,6 +13,7 @@ import { nodeApi } from "./node";
 import { plansApi } from "./plans";
 import { projectsApi } from "./projects";
 import { providersApi } from "./providers";
+export type { FavoriteModel } from "./providers";
 import { skillsApi } from "./skills";
 import { tasksApi } from "./tasks";
 import { threadsApi } from "./threads";

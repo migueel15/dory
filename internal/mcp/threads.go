@@ -10,6 +10,7 @@ import (
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/mesh"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
@@ -60,15 +61,35 @@ type threadConfigureInput struct {
 func addThreadTools(ts *toolset, s *Deps) {
 	ts.group("threads", toolindex.ScopeAll)
 	m := s.Runtime
-	add(ts, "list_models", "List providers, models and efforts of this node. Use it to turn \"haiku\", \"opus\" or \"codex\" into provider and model. A model is accepted by slug, display name (\"Sonnet 5.5\") or resolved id (\"claude-sonnet-5-5\").", func(ctx context.Context, in struct {
+	add(ts, "list_models", "List providers, models and efforts of this node. Use it to turn \"haiku\", \"opus\" or \"codex\" into provider and model. A model is accepted by slug, display name (\"Sonnet 5.5\") or resolved id (\"claude-sonnet-5-5\"). Each model includes a favorite flag indicating whether the user starred it.", func(ctx context.Context, in struct {
 		Provider string `json:"provider,omitempty"`
 	}) (any, error) {
+		favs, _ := s.Store.FavoriteModels(ctx)
+		isFavorite := func(providerID string, model harness.Model) bool {
+			for _, fav := range favs {
+				if fav.Provider != providerID {
+					continue
+				}
+				if fav.Model == model.Slug || (model.ResolvedModel != "" && fav.Model == model.ResolvedModel) {
+					return true
+				}
+			}
+			return false
+		}
+		type listedModel struct {
+			harness.Model
+			Favorite bool `json:"favorite"`
+		}
 		out := []map[string]any{}
 		for _, st := range m.Providers(ctx) {
 			if !st.Installed || (in.Provider != "" && st.ID != in.Provider) {
 				continue
 			}
-			out = append(out, map[string]any{"provider": st.ID, "name": st.Name, "enabled": st.Enabled, "logged_in": st.LoggedIn, "models": st.Models})
+			models := make([]listedModel, len(st.Models))
+			for i, model := range st.Models {
+				models[i] = listedModel{Model: model, Favorite: isFavorite(st.ID, model)}
+			}
+			out = append(out, map[string]any{"provider": st.ID, "name": st.Name, "enabled": st.Enabled, "logged_in": st.LoggedIn, "models": models})
 		}
 		return out, nil
 	})

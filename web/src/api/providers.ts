@@ -1,6 +1,8 @@
 import { get, post, put, del } from "./http";
 import type { Job, Provider } from "./types.gen";
 
+export type FavoriteModel = { provider: string; model: string };
+
 export const providersApi = {
   refreshProviders: (node: string) => post<Provider[]>(`/nodes/${node}/providers/refresh`),
   loginInput: (node: string, id: string, data: string) => post<void>(`/nodes/${node}/jobs/${id}/input`, { data }),
@@ -12,4 +14,6 @@ export const providersApi = {
   providerJob: (node: string, provider: string, kind: Job["kind"]) => post<Job>(`/nodes/${node}/providers/${provider}/${kind}`),
   job: (node: string, id: string) => get<Job>(`/nodes/${node}/jobs/${id}`),
   submitLoginCode: (node: string, id: string, code: string) => post<void>(`/nodes/${node}/jobs/${id}/code`, { code }),
+  favoriteModels: () => get<FavoriteModel[]>("/favorite-models"),
+  setFavoriteModels: (favorites: FavoriteModel[]) => put<FavoriteModel[]>("/favorite-models", favorites),
 };

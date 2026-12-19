@@ -75,7 +75,7 @@ function checkVersion() {
 // stable lists the query families that only change by this user's own
 // actions or come with their own event: a gap in the stream does not make
 // them doubtful, so they are not fetched again after it.
-const stable = new Set(["setup", "version", "me", "node-settings", "node-defaults", "node-providers", "title-model", "skills", "github-auth", "notice-settings", "speech-models"]);
+const stable = new Set(["setup", "version", "me", "node-settings", "node-defaults", "node-providers", "title-model", "skills", "github-auth", "notice-settings", "favorite-models", "speech-models"]);
 const afterGap = (qc: QueryClient) => qc.invalidateQueries({ predicate: (q) => !stable.has(String(q.queryKey[0])) });
 
 // useLiveUpdates subscribes to the node event stream and invalidates the

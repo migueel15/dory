@@ -55,3 +55,5 @@ export const usePlan = (taskId: string | null | undefined, o?: Opts<Of<typeof ap
   useQuery({ queryKey: qk.planDoc(taskId), queryFn: () => api.plan(taskId!), ...o });
 export const useThreadView = (id: string | undefined, o?: Opts<Of<typeof api.thread>>) =>
   useQuery({ queryKey: qk.thread(id), queryFn: () => api.thread(id!), enabled: !!id, ...o });
+export const useFavoriteModels = (o?: Opts<Of<typeof api.favoriteModels>>) =>
+  useQuery({ queryKey: qk.favoriteModels(), queryFn: api.favoriteModels, ...o });
