@@ -399,10 +399,10 @@ export function MeshUpdateButton() {
         {busy ? (
           <ProgressRing progress={percent} />
         ) : (
-          <>
+          <span className="relative inline-flex">
             <ArrowCircleUp weight="regular" className="size-6" aria-hidden="true" />
-            <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-blue-500 ring-2 ring-slate-100 dark:ring-surface" aria-hidden="true" />
-          </>
+            <span className="absolute right-0 top-0 size-2 rounded-full bg-blue-500 ring-2 ring-slate-100 dark:ring-surface" aria-hidden="true" />
+          </span>
         )}
       </button>
 
