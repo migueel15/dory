@@ -79,7 +79,7 @@ const OPTIONS: Record<string, string[]> = {
   maintenance: ["Papelera", "Vaciar papelera", "Días en la papelera antes de eliminar", "Base de datos (dory.db)", "Adjuntos de hilos", "Modelos de dictado", "Worktrees", "Disco libre"],
   providers: ["Cuentas", "Añadir cuenta", "Nombre visible", "Carpeta de configuración", "Iniciar sesión", "Claude Code", "Codex", "OpenCode"],
   images: ["Generación de imágenes", "Proveedor por defecto", "Codex CLI", "Google Gemini", "Imagen API", "API key", "generate_image"],
-  threads: ["Modelo por defecto", "Modelo de respaldo", "Workspace por defecto", "Rama actual (checkout)", "Nuevo worktree", "Archivar hilos al mergear su rama"],
+  threads: ["Modelo por defecto", "Modelo de respaldo", "Modelo para chats", "Modelo para títulos automáticos", "Workspace por defecto", "Rama actual (checkout)", "Nuevo worktree", "Archivar hilos al finalizar sus PRs", "Herramientas MCP", "Cargar herramientas bajo demanda"],
   skills: ["Skills del sistema", "Conflictos de skills"],
   instructions: ["Instrucciones", "Generales", "Código", "Instalación por nodo", "Conflictos de instrucciones"],
   connectors: ["Conectores MCP", "Añadir conector", "Conectar", "Credenciales", "Ámbito"],
@@ -103,8 +103,9 @@ function search(q: string): Hit[] {
   const has = (t: string) => { const f = fold(t); return words.every((w) => f.includes(w)); };
   const hits: Hit[] = [];
   for (const g of GROUPS) for (const s of g.sections) {
-    if (has(`${g.title} ${s.label}`)) hits.push({ section: s, group: g.title });
-    for (const o of OPTIONS[s.id] ?? []) if (has(o)) hits.push({ section: s, group: g.title, option: o });
+    const prefix = `${g.title} ${s.label}`;
+    if (has(prefix)) hits.push({ section: s, group: g.title });
+    for (const o of OPTIONS[s.id] ?? []) if (has(`${prefix} ${o}`)) hits.push({ section: s, group: g.title, option: o });
   }
   return hits;
 }
