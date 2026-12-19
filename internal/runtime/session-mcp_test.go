@@ -2,13 +2,16 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"github.com/migueel15/dory/internal/harness/claude"
 	"github.com/migueel15/dory/internal/harness/codex"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/config"
@@ -111,5 +114,165 @@ func TestBuildInstructions(t *testing.T) {
 	}
 	if strings.Contains(buildInstructions("codex", "", nil, false, false, false, ""), "ToolSearch") {
 		t.Fatal("ToolSearch hint is only for Claude Code")
+	}
+}
+
+func withFastCheckMCPTimers(t *testing.T, timeout, delay time.Duration) {
+	t.Helper()
+	prevTimeout, prevDelay := checkMCPAttemptTimeout, checkMCPRetryDelay
+	checkMCPAttemptTimeout, checkMCPRetryDelay = timeout, delay
+	t.Cleanup(func() {
+		checkMCPAttemptTimeout, checkMCPRetryDelay = prevTimeout, prevDelay
+	})
+}
+
+func TestCheckMCPRetriesTransientConnectionError(t *testing.T) {
+	withFastCheckMCPTimers(t, 200*time.Millisecond, 5*time.Millisecond)
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) < 3 {
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					_ = conn.Close()
+					return
+				}
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"get_task"}]}}`))
+	}))
+	defer server.Close()
+
+	tools, err := checkMCP(t.Context(), server.URL, "token")
+	if err != nil {
+		t.Fatalf("expected retry to succeed, got %v", err)
+	}
+	if got := attempts.Load(); got != 3 {
+		t.Fatalf("expected 3 attempts, got %d", got)
+	}
+	if len(tools) != 1 || tools[0] != "get_task" {
+		t.Fatalf("unexpected tools: %v", tools)
+	}
+}
+
+func TestCheckMCPRetriesAttemptTimeout(t *testing.T) {
+	withFastCheckMCPTimers(t, 40*time.Millisecond, 5*time.Millisecond)
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) == 1 {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(300 * time.Millisecond):
+			}
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"search"}]}}`))
+	}))
+	defer server.Close()
+
+	tools, err := checkMCP(t.Context(), server.URL, "token")
+	if err != nil {
+		t.Fatalf("expected retry after timeout to succeed, got %v", err)
+	}
+	if got := attempts.Load(); got != 2 {
+		t.Fatalf("expected 2 attempts, got %d", got)
+	}
+	if len(tools) != 1 || tools[0] != "search" {
+		t.Fatalf("unexpected tools: %v", tools)
+	}
+}
+
+func TestCheckMCPReturnsErrorAfterExhaustingAttempts(t *testing.T) {
+	withFastCheckMCPTimers(t, 50*time.Millisecond, 5*time.Millisecond)
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts.Add(1)
+		if hj, ok := w.(http.Hijacker); ok {
+			if conn, _, err := hj.Hijack(); err == nil {
+				_ = conn.Close()
+				return
+			}
+		}
+	}))
+	defer server.Close()
+
+	_, err := checkMCP(t.Context(), server.URL, "token")
+	if err == nil {
+		t.Fatal("expected error after exhausting retries")
+	}
+	if got := attempts.Load(); got != checkMCPMaxAttempts {
+		t.Fatalf("expected %d attempts, got %d", checkMCPMaxAttempts, got)
+	}
+}
+
+func TestCheckMCPDoesNotRetryPermanentErrors(t *testing.T) {
+	withFastCheckMCPTimers(t, 200*time.Millisecond, 5*time.Millisecond)
+
+	t.Run("http status error", func(t *testing.T) {
+		var attempts atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			attempts.Add(1)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+		}))
+		defer server.Close()
+
+		_, err := checkMCP(t.Context(), server.URL, "token")
+		if err == nil || !strings.Contains(err.Error(), "HTTP 401") {
+			t.Fatalf("expected HTTP 401 error, got %v", err)
+		}
+		if got := attempts.Load(); got != 1 {
+			t.Fatalf("expected 1 attempt for HTTP 401, got %d", got)
+		}
+	})
+
+	t.Run("empty catalog", func(t *testing.T) {
+		var attempts atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			attempts.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}`))
+		}))
+		defer server.Close()
+
+		_, err := checkMCP(t.Context(), server.URL, "token")
+		if err == nil {
+			t.Fatal("expected error for empty catalog")
+		}
+		if got := attempts.Load(); got != 1 {
+			t.Fatalf("expected 1 attempt for empty catalog, got %d", got)
+		}
+	})
+
+	t.Run("unsupported scheme", func(t *testing.T) {
+		_, err := checkMCP(t.Context(), "ftp://127.0.0.1/mcp", "token")
+		if err == nil {
+			t.Fatal("expected error for unsupported scheme")
+		}
+	})
+}
+
+func TestCheckMCPRespectsContextCancellation(t *testing.T) {
+	withFastCheckMCPTimers(t, 200*time.Millisecond, 200*time.Millisecond)
+	ctx, cancel := context.WithCancel(t.Context())
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts.Add(1)
+		cancel()
+		if hj, ok := w.(http.Hijacker); ok {
+			if conn, _, err := hj.Hijack(); err == nil {
+				_ = conn.Close()
+				return
+			}
+		}
+	}))
+	defer server.Close()
+
+	_, err := checkMCP(ctx, server.URL, "token")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+	if got := attempts.Load(); got != 1 {
+		t.Fatalf("expected 1 attempt when cancelled, got %d", got)
 	}
 }
