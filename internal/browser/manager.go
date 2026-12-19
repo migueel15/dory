@@ -43,6 +43,8 @@ var errNoNativeView = errors.New("no hay ninguna vista nativa visible en este hi
 
 // OpenOptions is how OpenWithOptions opens a page.
 type OpenOptions struct {
+	// Reveal asks connected clients to show the shared panel before native navigation.
+	Reveal func()
 	URL    string
 	NewTab bool
 	Hidden bool
@@ -413,10 +415,55 @@ func (m *Manager) openShared(ctx context.Context, threadID string, opts OpenOpti
 	return m.tab(ctx, threadID, t.ID)
 }
 
-// openNative loads url in the native view the panel shows; without one it
-// refuses instead of opening Chromium behind the user's back.
+// The panel needs an active shared tab before it can attach a desktop view.
+// Keep the requested URL out of the tab until the native client is ready.
+func (m *Manager) revealNative(ctx context.Context, threadID string, opts OpenOptions) (*page, error) {
+	tabs, err := m.Tabs(ctx, threadID)
+	if err != nil {
+		return nil, err
+	}
+	var id string
+	for _, t := range tabs {
+		if t.Active {
+			id = t.ID
+			break
+		}
+	}
+	if id == "" || opts.NewTab {
+		t, err := m.Add(ctx, threadID, "")
+		if err != nil {
+			return nil, err
+		}
+		id = t.ID
+	}
+	opts.Reveal()
+	wait, cancel := context.WithTimeout(ctx, timeoutShort)
+	defer cancel()
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if p, err := m.nativePage(threadID, id); err == nil {
+			return p, nil
+		}
+		select {
+		case <-wait.Done():
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, errors.New("ningún escritorio mostró la pestaña nativa en 5 segundos; usa target auto para mostrarla en el móvil")
+		case <-tick.C:
+		}
+	}
+}
+
 func (m *Manager) openNative(ctx context.Context, threadID string, opts OpenOptions) (Tab, error) {
-	p, err := m.nativePage(threadID, "")
+	var p *page
+	var err error
+	if opts.Reveal != nil && !opts.Hidden {
+		p, err = m.revealNative(ctx, threadID, opts)
+	} else {
+		p, err = m.nativePage(threadID, "")
+	}
 	if err != nil {
 		return Tab{}, err
 	}
