@@ -190,11 +190,17 @@ func materialize(ctx context.Context, tx *sql.Tx, entity, id string) error {
 	if len(keys) != len(t.Key) {
 		return fmt.Errorf("oplog: %s id %q needs %d parts", entity, id, len(t.Key))
 	}
-	if keep, err := dropPurgedRefs(ctx, tx, t, keys, values); err != nil || !keep {
-		if err == nil {
-			err = deleteRow(ctx, tx, entity, id)
-		}
+	cleared, keep, err := dropPurgedRefs(ctx, tx, t, keys, values)
+	if err != nil {
 		return err
+	}
+	if !keep {
+		return deleteRow(ctx, tx, entity, id)
+	}
+	if len(cleared) > 0 {
+		if err := clearPurgedRefs(ctx, tx, entity, id, cleared); err != nil {
+			return err
+		}
 	}
 	cols := append([]string{}, t.Key...)
 	args := make([]any, 0, len(t.Key)+len(values))

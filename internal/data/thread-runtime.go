@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/migueel15/dory/internal/oplog"
@@ -62,13 +63,15 @@ func (s *Store) PatchThread(ctx context.Context, id string, fields Fields) (Thre
 }
 
 // PurgeThreads permanently deletes threads across all nodes (bypassing the
-// trash list, since archived threads are not in trashKinds) and removes their
-// local runtime/message rows first so foreign keys to threads(id) are satisfied.
+// trash list, since archived threads are not in trashKinds). Applying the purge
+// removes the local rows of each thread on every node; the threads derived from
+// them are unlinked with replicated writes, which outlive the deletion marks.
 func (s *Store) PurgeThreads(ctx context.Context, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
 	var targets []oplog.Target
+	unlinks := map[string]map[string]any{}
 	for _, id := range ids {
 		for _, q := range []struct{ entity, sql string }{
 			{"thread_pull", `SELECT thread_id || '/' || repository_id || '/' || number FROM thread_pulls WHERE thread_id = ?1`},
@@ -83,12 +86,36 @@ func (s *Store) PurgeThreads(ctx context.Context, ids []string) error {
 			}
 		}
 		targets = append(targets, oplog.Target{Entity: "thread", ID: id})
-	}
-	for _, id := range ids {
-		for _, table := range []string{"thread_messages", "thread_runtime", "thread_events", "thread_delegations", "thread_questions"} {
-			_, _ = s.db.ExecContext(ctx, `DELETE FROM `+table+` WHERE thread_id = ?`, id)
+		for _, link := range []struct{ column, sql string }{
+			{"parent_id", `SELECT id FROM threads WHERE parent_id = ?1`},
+			{"origin_id", `SELECT id FROM threads WHERE origin_id = ?1`},
+		} {
+			children, err := s.ids(ctx, link.sql, id)
+			if err != nil {
+				return err
+			}
+			for _, child := range children {
+				if slices.Contains(ids, child) {
+					continue
+				}
+				if unlinks[child] == nil {
+					unlinks[child] = map[string]any{}
+				}
+				unlinks[child][link.column] = nil
+			}
 		}
-		_, _ = s.db.ExecContext(ctx, `UPDATE threads SET origin_id = NULL WHERE origin_id = ?`, id)
 	}
-	return s.log.Purge(ctx, oplog.PurgeManual, s.now().UTC().Format(time.RFC3339Nano), targets)
+	linked := make([]string, 0, len(unlinks))
+	for id := range unlinks {
+		linked = append(linked, id)
+	}
+	slices.Sort(linked)
+	return s.log.Tx(ctx, func(tx *oplog.Tx) error {
+		for _, id := range linked {
+			if _, err := tx.Write("thread", id, unlinks[id]); err != nil {
+				return err
+			}
+		}
+		return tx.Purge(oplog.PurgeManual, s.now().UTC().Format(time.RFC3339Nano), targets)
+	})
 }

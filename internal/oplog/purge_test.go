@@ -149,3 +149,72 @@ func TestStoredMarksApplyAfterUpgrade(t *testing.T) {
 	}
 	assertGone(t, db)
 }
+
+func TestReceivedPurgeOfAThreadWithLocalRows(t *testing.T) {
+	_, l := node(t)
+	peerDB, peer := node(t)
+	thread := func(id string, extra map[string]any) {
+		fields := map[string]any{"node_id": peer.Node(), "provider": "codex", "created_at": stamp0, "updated_at": stamp0}
+		for k, v := range extra {
+			fields[k] = v
+		}
+		write(t, l, "thread", id, fields)
+	}
+	write(t, l, "project", "p1", map[string]any{"slug": "demo", "name": "Demo", "created_at": stamp0, "updated_at": stamp0})
+	repo := RepositoryID("https://example.com/demo.git")
+	write(t, l, "repository", repo, map[string]any{"project_id": "p1", "remote_url": "https://example.com/demo.git", "created_at": stamp0, "updated_at": stamp0})
+	thread("th1", nil)
+	thread("sub", map[string]any{"parent_id": "th1"})
+	thread("derived", map[string]any{"origin_id": "th1"})
+	pull := "th1/" + repo + "/1"
+	write(t, l, "thread_pull", pull, map[string]any{"branch": "b", "created_at": stamp0, "updated_at": stamp0})
+	sync(t, l, peer)
+	if err := peer.Compact(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, peerDB, `SELECT COUNT(*) FROM row_snapshots WHERE entity = 'thread' AND columns LIKE '%th1%'`); n != 2 {
+		t.Fatalf("snapshots with references before purge = %d", n)
+	}
+	// The node that ran the thread holds rows the purging node never sees.
+	for _, q := range []string{
+		`INSERT INTO thread_runtime(thread_id) VALUES ('th1')`,
+		`INSERT INTO thread_messages(id, thread_id, role, created_at, updated_at) VALUES ('m1', 'th1', 'user', '', '')`,
+		`INSERT INTO thread_delegations(id, parent_thread_id, child_thread_id, child_node_id, created_at, updated_at) VALUES ('d1', 'th1', 'sub', '', '', '')`,
+		`INSERT INTO thread_state(thread_id, node_id, status, updated_at) VALUES ('th1', '` + peer.Node() + `', 'idle', '')`,
+	} {
+		if _, err := peerDB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The unlink can arrive in an earlier batch than the mark.
+	write(t, l, "thread", "derived", map[string]any{"origin_id": nil})
+	sync(t, l, peer)
+	if err := l.Purge(t.Context(), PurgeManual, stamp0, []Target{{"thread_pull", pull}, {"thread", "th1"}}); err != nil {
+		t.Fatal(err)
+	}
+	sync(t, l, peer)
+	for _, q := range []string{
+		`SELECT COUNT(*) FROM threads WHERE id = 'th1' OR parent_id = 'th1' OR origin_id = 'th1'`,
+		`SELECT COUNT(*) FROM thread_pulls`,
+		`SELECT COUNT(*) FROM thread_runtime`, `SELECT COUNT(*) FROM thread_messages`, `SELECT COUNT(*) FROM thread_delegations`,
+		`SELECT COUNT(*) FROM thread_state`,
+		`SELECT COUNT(*) FROM row_snapshots WHERE columns LIKE '%th1%'`,
+	} {
+		if n := count(t, peerDB, q); n != 0 {
+			t.Fatalf("%s = %d", q, n)
+		}
+	}
+	for id, column := range map[string]string{"sub": "parent_id", "derived": "origin_id"} {
+		var exists bool
+		if err := peerDB.QueryRow(`SELECT EXISTS(SELECT 1 FROM threads WHERE id = ?)`, id).Scan(&exists); err != nil || !exists {
+			t.Fatalf("thread %s missing: %v", id, err)
+		}
+		var ref sql.NullString
+		if err := peerDB.QueryRow(`SELECT `+column+` FROM threads WHERE id = ?`, id).Scan(&ref); err != nil || ref.Valid {
+			t.Fatalf("%s.%s = %v, %v", id, column, ref, err)
+		}
+	}
+	if n := count(t, peerDB, `SELECT COUNT(*) FROM threads`); n != 2 {
+		t.Fatalf("surviving threads = %d", n)
+	}
+}

@@ -321,3 +321,48 @@ func TestListAllReadsPastOnePage(t *testing.T) {
 		t.Fatalf("threads with archived = %d, %v", len(all), err)
 	}
 }
+
+func TestPurgeThreadsReplicatesTheUnlinkOfDerivedThreads(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	origin, err := s.Threads().Create(ctx, Thread{NodeID: s.log.Node(), Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	derived, err := s.Threads().Create(ctx, Thread{NodeID: s.log.Node(), OriginID: &origin.ID, Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, err := s.Threads().Create(ctx, Thread{NodeID: s.log.Node(), ParentID: &origin.ID, Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PurgeThreads(ctx, []string{origin.ID}); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []struct {
+		id, column string
+	}{
+		{derived.ID, "origin_id"},
+		{sub.ID, "parent_id"},
+	} {
+		var stale int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM ops WHERE entity = 'thread' AND entity_id = ?
+			AND json_extract(fields, '$.`+link.column+`') = ?`, link.id, origin.ID).Scan(&stale); err != nil || stale != 0 {
+			t.Fatalf("%s stale operations: %d %v", link.column, stale, err)
+		}
+		var unlinked bool
+		if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM ops WHERE entity = 'thread' AND entity_id = ?
+			AND json_type(fields, '$.`+link.column+`') = 'null')`, link.id).Scan(&unlinked); err != nil || !unlinked {
+			t.Fatalf("%s unlink not replicated: %v %v", link.column, unlinked, err)
+		}
+	}
+	got, err := s.Threads().Get(ctx, derived.ID)
+	if err != nil || got.OriginID != nil {
+		t.Fatalf("derived=%+v err=%v", got, err)
+	}
+	got, err = s.Threads().Get(ctx, sub.ID)
+	if err != nil || got.ParentID != nil {
+		t.Fatalf("sub=%+v err=%v", got, err)
+	}
+}
