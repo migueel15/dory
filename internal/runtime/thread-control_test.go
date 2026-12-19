@@ -11,7 +11,7 @@ import (
 
 func TestConfigureRunningThreadAppliesAfterTurn(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	claude := capturedProvider{"claude", make(chan Turn, 1), make(chan chan Event, 1)}
 	codex := capturedProvider{"codex", make(chan Turn, 1), make(chan chan Event, 1)}
 	m.registry.Register(claude)
@@ -23,8 +23,8 @@ func TestConfigureRunningThreadAppliesAfterTurn(t *testing.T) {
 	if err = m.Send(ctx, thread.ID, "diseña"); err != nil {
 		t.Fatal(err)
 	}
-	<-claude.turns
-	events := <-claude.ends
+	receive(t, claude.turns)
+	events := receive(t, claude.ends)
 
 	provider, model := codex.id, "gpt-6.2-sol"
 	_, applied, err := m.ConfigureThread(ctx, thread.ID, ThreadSettings{Provider: &provider, Model: &model})
@@ -40,14 +40,14 @@ func TestConfigureRunningThreadAppliesAfterTurn(t *testing.T) {
 	events <- harness.TurnEnded{Reason: harness.Completed}
 	close(events)
 
-	next := <-codex.turns
+	next := receive(t, codex.turns)
 	if next.Model != model {
 		t.Fatalf("next turn model %q", next.Model)
 	}
 	if m.Pending(thread.ID) != nil {
 		t.Fatal("pending settings kept")
 	}
-	close(<-codex.ends)
+	close(receive(t, codex.ends))
 	if th := wait(t, store, thread.ID, "idle"); th.Provider != codex.id || th.Model != model {
 		t.Fatalf("thread %+v", th)
 	}
@@ -55,7 +55,7 @@ func TestConfigureRunningThreadAppliesAfterTurn(t *testing.T) {
 
 func TestConfigureIdleThreadAndResolveNames(t *testing.T) {
 	ctx := context.Background()
-	m, _ := manager(t, 0)
+	m, _ := manager(t)
 	thread, err := registerTestThread(ctx, m, data.Thread{Provider: "replay", Model: "grabacion"})
 	if err != nil {
 		t.Fatal(err)

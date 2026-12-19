@@ -8,7 +8,7 @@ import (
 )
 
 func TestUsageLedgerStoresCountersAndPreservesTotals(t *testing.T) {
-	m, _ := manager(t, 0)
+	m, _ := manager(t)
 	ctx := context.Background()
 	l := newLedger("hello user", 40, 0)
 	tool := &ToolCall{Kind: "mcp", Server: "dory", Tool: "session_start"}

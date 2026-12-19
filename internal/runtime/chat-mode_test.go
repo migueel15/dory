@@ -77,7 +77,7 @@ func TestChatDir(t *testing.T) {
 
 func TestChatThreadContext(t *testing.T) {
 	ctx := t.Context()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	p, _ := store.Projects().Create(ctx, data.Project{Slug: "dory", Name: "Dory"})
 	issue := int64(7)
 	task, _ := store.Tasks().Create(ctx, data.Task{ProjectID: &p.ID, Title: "Ficha", Stage: "inbox", IssueNumber: &issue})

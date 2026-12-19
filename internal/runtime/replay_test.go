@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"time"
 
 	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/harness/claude"
@@ -13,8 +12,8 @@ import (
 // Replay is a test provider: it plays back a recorded Claude Code stream-json
 // file, so the runtime can be tested without a real agent.
 type Replay struct {
-	File  string
-	Delay time.Duration
+	File string
+	gate <-chan struct{}
 }
 
 func (Replay) Info() harness.Info {
@@ -38,6 +37,14 @@ func (r Replay) Start(ctx context.Context, t Turn) (Session, error) {
 	parse := claude.LineParser(t.RunID)
 	go func() {
 		defer close(events)
+		if r.gate != nil {
+			select {
+			case <-r.gate:
+			case <-ctx.Done():
+				events <- harness.TurnEnded{Reason: harness.Interrupted}
+				return
+			}
+		}
 		done := false
 		emit := func(e harness.Event) {
 			_, end := e.(harness.TurnEnded)
@@ -49,7 +56,7 @@ func (r Replay) Start(ctx context.Context, t Turn) (Session, error) {
 			case <-ctx.Done():
 				events <- harness.TurnEnded{Reason: harness.Interrupted}
 				return
-			case <-time.After(r.Delay):
+			default:
 			}
 			parse(line, emit)
 		}
@@ -57,11 +64,7 @@ func (r Replay) Start(ctx context.Context, t Turn) (Session, error) {
 			events <- harness.TurnEnded{Reason: harness.Completed}
 		}
 	}()
-	return replaySession{events}, nil
+	return adapt(events, rejectResponse), nil
 }
 
-type replaySession struct{ events <-chan harness.Event }
-
-func (s replaySession) Events() <-chan harness.Event   { return s.events }
-func (replaySession) Respond(string, [][]string) error { return ErrNoRequest }
-func rejectResponse(string, [][]string) error          { return ErrNoRequest }
+func rejectResponse(string, [][]string) error { return ErrNoRequest }

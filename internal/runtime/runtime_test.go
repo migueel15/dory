@@ -38,7 +38,12 @@ func adapt(events <-chan Event, respond func(string, [][]string) error) Session 
 	return scripted{events, respond}
 }
 
-func manager(t *testing.T, delay time.Duration) (*Manager, *data.Store) {
+func manager(t *testing.T) (*Manager, *data.Store) {
+	t.Helper()
+	return replayManager(t, nil)
+}
+
+func replayManager(t *testing.T, gate <-chan struct{}) (*Manager, *data.Store) {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -52,8 +57,46 @@ func manager(t *testing.T, delay time.Duration) (*Manager, *data.Store) {
 		t.Fatal(err)
 	}
 	store := data.New(db, log)
-	file, _ := filepath.Abs(filepath.Join("testdata", "claude.jsonl"))
-	return NewManager(db, store, log.Node(), dir, nodestate.New(db), nil, Replay{File: file, Delay: delay}), store
+	replay := Replay{File: filepath.Join("testdata", "claude.jsonl"), gate: gate}
+	return NewManager(db, store, log.Node(), dir, nodestate.New(db), nil, replay), store
+}
+
+func receive[T any](t *testing.T, ch <-chan T) T {
+	t.Helper()
+	select {
+	case v, ok := <-ch:
+		if !ok {
+			t.Fatal("channel closed before expected value")
+		}
+		return v
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for channel")
+		var zero T
+		return zero
+	}
+}
+
+func pendingRequest(t *testing.T, m *Manager, thread string) Request {
+	t.Helper()
+	for range 200 {
+		rs, err := m.Requests(t.Context(), thread)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rs) == 1 && rs[0].ID != "" {
+			return rs[0]
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("no pending request for %s", thread)
+	return Request{}
+}
+
+func assertNoRequests(t *testing.T, m *Manager, thread string) {
+	t.Helper()
+	if rs, err := m.Requests(t.Context(), thread); err != nil || len(rs) != 0 {
+		t.Fatalf("requests left: %+v, err = %v", rs, err)
+	}
 }
 
 func wait(t *testing.T, store *data.Store, id, status string) data.Thread {
@@ -71,7 +114,9 @@ func wait(t *testing.T, store *data.Store, id, status string) data.Thread {
 
 func TestManagerRunsAndQueues(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 2*time.Millisecond)
+	release := make(chan struct{})
+	defer close(release)
+	m, store := replayManager(t, release)
 	updates, stop := m.Subscribe("")
 	defer stop()
 	th, err := registerTestThread(ctx, m, data.Thread{Provider: "replay", Title: "Prueba"})
@@ -91,30 +136,25 @@ func TestManagerRunsAndQueues(t *testing.T) {
 	if q := m.Queue(th.ID); len(q) != 1 || q[0].Text != "otra vez" {
 		t.Fatalf("queue: %+v", q)
 	}
-	for range 300 {
-		if !m.Running(th.ID) {
-			break
+	// Wait for each replay to start, skipping the transient idle state between turns.
+	for i := range 2 {
+		select {
+		case release <- struct{}{}:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("turn %d never started", i+1)
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
-	// The queued turn starts a moment after the first one ends.
+	settled(t, m, th.ID)
+	th = wait(t, store, th.ID, "idle")
+	msgs, err := m.Messages(ctx, th.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	users := 0
-	for range 300 {
-		th = wait(t, store, th.ID, "idle")
-		msgs, err := m.Messages(ctx, th.ID)
-		if err != nil {
-			t.Fatal(err)
+	for _, msg := range msgs {
+		if msg.Role == "user" {
+			users++
 		}
-		users = 0
-		for _, msg := range msgs {
-			if msg.Role == "user" {
-				users++
-			}
-		}
-		if users == 2 && !m.Running(th.ID) {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
 	}
 	// Both turns ran; the replay reuses message ids, so each turn adds its user message.
 	if users != 2 || !th.Unread || th.ReadAt != nil || th.LastActivityAt == nil {
@@ -125,7 +165,9 @@ func TestManagerRunsAndQueues(t *testing.T) {
 		t.Fatalf("turns changed log size from %d to %d: %v", before, after, err)
 	}
 	var session string
-	m.db.QueryRow(`SELECT session_id FROM thread_runtime WHERE thread_id = ?`, th.ID).Scan(&session)
+	if err := m.db.QueryRow("SELECT session_id FROM thread_runtime WHERE thread_id = ?", th.ID).Scan(&session); err != nil {
+		t.Fatal(err)
+	}
 	if session != "s-1" {
 		t.Fatalf("session not kept: %q", session)
 	}
@@ -136,15 +178,22 @@ func TestManagerRunsAndQueues(t *testing.T) {
 
 func TestManagerInterrupt(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 50*time.Millisecond)
+	gate := make(chan struct{})
+	defer close(gate)
+	m, store := replayManager(t, gate)
 	th, _ := registerTestThread(ctx, m, data.Thread{Provider: "replay"})
-	m.Send(ctx, th.ID, "larga")
-	time.Sleep(20 * time.Millisecond)
+	if err := m.Send(ctx, th.ID, "larga"); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, store, th.ID, "working")
 	if err := m.Interrupt(ctx, th.ID); err != nil {
 		t.Fatal(err)
 	}
 	wait(t, store, th.ID, "idle")
-	msgs, _ := m.Messages(ctx, th.ID)
+	msgs, err := m.Messages(ctx, th.ID)
+	if err != nil || len(msgs) == 0 {
+		t.Fatalf("messages: %+v %v", msgs, err)
+	}
 	if last := msgs[len(msgs)-1]; last.Role != "interrupt" || last.Code != "turn.interrupted" {
 		t.Fatalf("last message %+v", last)
 	}
@@ -152,7 +201,7 @@ func TestManagerInterrupt(t *testing.T) {
 
 func TestRecoverMarksDeadTurns(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	th, _ := registerTestThread(ctx, m, data.Thread{Provider: "replay"})
 	if err := store.SetThreadState(ctx, th.ID, "working", ""); err != nil {
 		t.Fatal(err)
@@ -163,7 +212,10 @@ func TestRecoverMarksDeadTurns(t *testing.T) {
 	if got, _ := store.Threads().Get(ctx, th.ID); got.Status != "error" {
 		t.Fatalf("status %s", got.Status)
 	}
-	msgs, _ := m.Messages(ctx, th.ID)
+	msgs, err := m.Messages(ctx, th.ID)
+	if err != nil || len(msgs) == 0 {
+		t.Fatalf("messages: %+v %v", msgs, err)
+	}
 	if last := msgs[len(msgs)-1]; last.Role != "system" || last.Code != "node.restarted" || last.Text != "" {
 		t.Fatalf("message %+v", last)
 	}
@@ -171,12 +223,15 @@ func TestRecoverMarksDeadTurns(t *testing.T) {
 
 func TestClearMessageHasCode(t *testing.T) {
 	ctx := context.Background()
-	m, _ := manager(t, 0)
+	m, _ := manager(t)
 	th, _ := registerTestThread(ctx, m, data.Thread{Provider: "replay"})
 	if err := m.Clear(ctx, th.ID); err != nil {
 		t.Fatal(err)
 	}
-	msgs, _ := m.Messages(ctx, th.ID)
+	msgs, err := m.Messages(ctx, th.ID)
+	if err != nil || len(msgs) == 0 {
+		t.Fatalf("messages: %+v %v", msgs, err)
+	}
 	if last := msgs[len(msgs)-1]; last.Role != "clear" || last.Code != "context.cleared" {
 		t.Fatalf("message %+v", last)
 	}
@@ -184,7 +239,7 @@ func TestClearMessageHasCode(t *testing.T) {
 
 func TestWorktreePerThread(t *testing.T) {
 	ctx := context.Background()
-	m, _ := manager(t, 0)
+	m, _ := manager(t)
 	repo := t.TempDir()
 	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "base"}} {
 		if out, err := workspace.Run(ctx, repo, args...); err != nil {
@@ -200,9 +255,16 @@ func TestWorktreePerThread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, _ = m.Dir(ctx, th.ID)
-	os.WriteFile(filepath.Join(dir, "nuevo.txt"), []byte("hola\n"), 0o644)
-	workspace.Run(ctx, dir, "add", "nuevo.txt")
+	got, err := m.Dir(ctx, th.ID)
+	if err != nil || got != dir {
+		t.Fatalf("worktree = %q, want %q, err = %v", got, dir, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "nuevo.txt"), []byte("hola\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := workspace.Run(ctx, dir, "add", "nuevo.txt"); err != nil {
+		t.Fatalf("git add: %s %v", out, err)
+	}
 	diff, err := m.Diff(ctx, th.ID)
 	if err != nil || !bytes.Contains([]byte(diff), []byte("+hola")) {
 		t.Fatalf("diff %q %v", diff, err)
@@ -213,7 +275,7 @@ func TestWorktreePerThread(t *testing.T) {
 }
 
 func TestAskWaitsForTheAnswer(t *testing.T) {
-	m, _ := manager(t, 0)
+	m, _ := manager(t)
 	ctx := context.Background()
 	th, err := registerTestThread(ctx, m, data.Thread{Provider: "replay", Title: "Pregunta"})
 	if err != nil {
@@ -227,37 +289,20 @@ func TestAskWaitsForTheAnswer(t *testing.T) {
 		}
 		got <- a
 	}()
-	var req Request
-	for range 200 {
-		if rs, _ := m.Requests(ctx, th.ID); len(rs) == 1 {
-			req = rs[0]
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	if req.ID == "" {
-		t.Fatal("ask_user left no pending request")
-	}
+	req := pendingRequest(t, m, th.ID)
 	if err := m.Answer(ctx, th.ID, req.ID, [][]string{{"Sí"}}); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case a := <-got:
-		if len(a) != 1 || a[0][0] != "Sí" {
-			t.Fatalf("answers = %v", a)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("ask_user did not return the answer")
+	if a := receive(t, got); len(a) != 1 || len(a[0]) != 1 || a[0][0] != "Sí" {
+		t.Fatalf("answers = %v", a)
 	}
-	if rs, _ := m.Requests(ctx, th.ID); len(rs) != 0 {
-		t.Fatalf("requests left: %v", rs)
-	}
+	assertNoRequests(t, m, th.ID)
 }
 
 // An ask_user call the agent gave up on (its call failed on the client side)
 // takes its question away instead of leaving it open in the composer.
 func TestWithdrawnAskLeavesNoQuestion(t *testing.T) {
-	m, _ := manager(t, 0)
+	m, _ := manager(t)
 	ctx := context.Background()
 	th, err := registerTestThread(ctx, m, data.Thread{Provider: "replay", Title: "Pregunta"})
 	if err != nil {
@@ -268,24 +313,12 @@ func TestWithdrawnAskLeavesNoQuestion(t *testing.T) {
 		_, err := m.Ask(ctx, th.ID, []Question{{Question: "¿Seguimos?"}})
 		done <- err
 	}()
-	for range 200 {
-		if rs, _ := m.Requests(ctx, th.ID); len(rs) == 1 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	pendingRequest(t, m, th.ID)
 	m.withdrawAsks(th.ID)
-	select {
-	case err := <-done:
-		if !errors.Is(err, errAskWithdrawn) {
-			t.Fatalf("err = %v", err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("ask_user kept waiting")
+	if err := receive(t, done); !errors.Is(err, errAskWithdrawn) {
+		t.Fatalf("err = %v", err)
 	}
-	if rs, _ := m.Requests(ctx, th.ID); len(rs) != 0 {
-		t.Fatalf("requests left: %v", rs)
-	}
+	assertNoRequests(t, m, th.ID)
 }
 
 func TestIsDoryAsk(t *testing.T) {
