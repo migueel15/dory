@@ -337,7 +337,10 @@ func addThreadTools(ts *toolset, s *Deps) {
 		out["archived"], out["interrupted"] = true, active
 		return out, nil
 	})
-	add(ts, "thread_archive", "Archive a thread with its subagents (\"archiva este hilo\") and keep their folders. Stopping a running turn needs the user's confirmation. Archiving this thread runs after this turn ends.", func(ctx context.Context, in threadArchiveInput) (any, error) {
+	add(ts, "thread_archive", "Archive a thread with its subagents (\"archiva este hilo\") and keep their folders. Stopping a running turn needs the user's confirmation. Archiving this thread runs after this turn ends. To archive several threads, pass them all in thread_ids in one call: it never stops running turns and returns archived, skipped (already archived or active) and failed with their reasons.", func(ctx context.Context, in threadArchiveInput) (any, error) {
+		if len(in.ThreadIDs) > 0 {
+			return archiveBatch(ctx, s, in)
+		}
 		id, err := target(ctx, in.ThreadID)
 		if err != nil {
 			return nil, err
@@ -404,8 +407,9 @@ func addThreadTools(ts *toolset, s *Deps) {
 }
 
 type threadArchiveInput struct {
-	ThreadID string `json:"thread_id,omitempty" jsonschema:"Thread to archive; this one by default"`
-	Scope    string `json:"scope,omitempty" jsonschema:"thread (default) archives the thread and its subagents; subagents archives only its subagents"`
+	ThreadID  string   `json:"thread_id,omitempty" jsonschema:"Thread to archive; this one by default"`
+	ThreadIDs []string `json:"thread_ids,omitempty" jsonschema:"Several threads to archive with their subagents, instead of thread_id and scope"`
+	Scope     string   `json:"scope,omitempty" jsonschema:"thread (default) archives the thread and its subagents; subagents archives only its subagents"`
 }
 
 const (
@@ -445,6 +449,35 @@ func archiveResult(res app.ArchiveGroupResult) map[string]any {
 		"archived": res.Archived, "skipped": res.Skipped, "pending": res.Pending, "failed": res.Failed,
 		"needs_confirmation": res.NeedsConfirmation, "active_ids": res.ActiveIDs, "active_count": res.ActiveCount,
 	}
+}
+
+// archiveBatch archives a list of threads and reports each one. The calling
+// thread, when listed, is archived once its turn ends.
+func archiveBatch(ctx context.Context, s *Deps, in threadArchiveInput) (any, error) {
+	if strings.TrimSpace(in.ThreadID) != "" || strings.TrimSpace(in.Scope) != "" {
+		return nil, apperr.New(apperr.Invalid, "thread_ids cannot be combined with thread_id or scope")
+	}
+	callerID, includesCaller := caller(ctx), false
+	ids := make([]string, 0, len(in.ThreadIDs))
+	for _, id := range in.ThreadIDs {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			return nil, apperr.New(apperr.Invalid, "thread_ids contains an empty id")
+		}
+		if id == callerID {
+			includesCaller = true
+			continue
+		}
+		ids = append(ids, id)
+	}
+	bg := context.WithoutCancel(ctx)
+	res := s.Threads.ArchiveBatch(bg, ids)
+	out := map[string]any{"archived": res.Archived, "skipped": res.Skipped, "failed": res.Failed, "scheduled": includesCaller}
+	if includesCaller {
+		s.Runtime.DeferAfterTurn(callerID, func() { archiveAfterTurn(bg, s, callerID, app.ArchiveScopeThread, false, nil) })
+		out["next"] = "End your turn now: this thread is archived when this turn ends and its reply is saved."
+	}
+	return out, nil
 }
 
 // archiveQuestion says what stopping the turn of each active target means.

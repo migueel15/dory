@@ -41,6 +41,10 @@ type ArchiveFailure struct {
 	ThreadID string `json:"thread_id"`
 	Title    string `json:"title"`
 	Error    string `json:"error"`
+
+	// node and err let a batch notice that a whole node is unreachable.
+	node string
+	err  error
 }
 
 // ArchiveGroupResult says what the archival did, or what the caller must
@@ -126,7 +130,7 @@ func (s *Threads) ArchiveGroup(ctx context.Context, req ArchiveGroupRequest) (Ar
 			continue
 		}
 		if err := s.archiveSubagent(ctx, parent.ID, child.ID); err != nil {
-			res.Failed = append(res.Failed, ArchiveFailure{ThreadID: child.ID, Title: child.Title, Error: err.Error()})
+			res.Failed = append(res.Failed, ArchiveFailure{ThreadID: child.ID, Title: child.Title, Error: err.Error(), node: child.NodeID, err: err})
 			continue
 		}
 		res.Archived = append(res.Archived, child.ID)
@@ -139,7 +143,7 @@ func (s *Threads) ArchiveGroup(ctx context.Context, req ArchiveGroupRequest) (Ar
 		return res, nil
 	}
 	if err := s.Archive(ctx, parent.ID, ArchiveOptions{KeepWorktree: req.KeepWorktree, StrictInterrupt: true}); err != nil {
-		res.Failed = append(res.Failed, ArchiveFailure{ThreadID: parent.ID, Title: parent.Title, Error: err.Error()})
+		res.Failed = append(res.Failed, ArchiveFailure{ThreadID: parent.ID, Title: parent.Title, Error: err.Error(), node: parent.NodeID, err: err})
 		return res, nil
 	}
 	res.Archived = append(res.Archived, parent.ID)
