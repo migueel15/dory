@@ -14,11 +14,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/migueel15/dory/internal/cmdexec"
 )
 
 const (
@@ -127,7 +128,7 @@ func directoryShell(ctx context.Context) string {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "/usr/bin/dscl", ".", "-read", "/Users/"+name, "UserShell").Output()
+	out, err := cmdexec.CommandContext(ctx, "/usr/bin/dscl", ".", "-read", "/Users/"+name, "UserShell").Output()
 	if err != nil {
 		return ""
 	}
@@ -154,7 +155,7 @@ func runShell(ctx context.Context, shell string, timeout time.Duration) ([]byte,
 	// printenv reads the environment, where every shell, fish included,
 	// keeps PATH as a list separated by colons.
 	script := "echo " + begin + "; /usr/bin/printenv PATH; echo " + end
-	cmd := exec.CommandContext(ctx, shell, "-ilc", script)
+	cmd := cmdexec.CommandContext(ctx, shell, "-ilc", script)
 	cmd.Env = append(os.Environ(), probeEnv+"=1")
 	var out bytes.Buffer
 	cmd.Stdout = &out
