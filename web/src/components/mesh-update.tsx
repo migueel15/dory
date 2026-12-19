@@ -75,14 +75,30 @@ const NOTE_BADGE: Record<string, { label: string; cls: string }> = {
 };
 
 // ReleaseNotesList renders the highlights of a release in a compact, scannable list.
-export function ReleaseNotesList({ notes, max, compact }: { notes?: ReleaseNote[]; max?: number; compact?: boolean }) {
+export function ReleaseNotesList({ notes, max, compact, lockHeightOnExpand }: { notes?: ReleaseNote[]; max?: number; compact?: boolean; lockHeightOnExpand?: boolean }) {
   const [expanded, setExpanded] = useState(false);
+  const [lockedHeight, setLockedHeight] = useState<number | undefined>(undefined);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   if (!notes?.length) return null;
   const hasMore = Boolean(max && notes.length > max);
   const shown = hasMore && !expanded ? notes.slice(0, max) : notes;
   const hidden = notes.length - shown.length;
+
+  const toggle = () => {
+    if (!expanded && lockHeightOnExpand && wrapRef.current) {
+      setLockedHeight(wrapRef.current.offsetHeight);
+    } else {
+      setLockedHeight(undefined);
+    }
+    setExpanded((e) => !e);
+  };
+
   return (
-    <div className="space-y-2">
+    <div
+      ref={wrapRef}
+      style={expanded && lockedHeight ? { maxHeight: lockedHeight } : undefined}
+      className={expanded && lockedHeight ? "space-y-2 overflow-y-auto overscroll-contain pr-1" : "space-y-2"}
+    >
       <ul className={compact ? "space-y-1.5" : "space-y-2"}>
         {shown.map((note, idx) => {
           const badge = note.kind ? NOTE_BADGE[note.kind] : undefined;
@@ -108,7 +124,7 @@ export function ReleaseNotesList({ notes, max, compact }: { notes?: ReleaseNote[
       {hasMore && (
         <button
           type="button"
-          onClick={() => setExpanded((e) => !e)}
+          onClick={toggle}
           aria-expanded={expanded}
           className="cursor-pointer text-[11px] font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-muted dark:hover:text-text"
         >
@@ -485,11 +501,11 @@ export function MeshUpdateButton() {
                 </div>
 
                 {!!release?.release.notes?.length && (
-                  <div className="max-h-56 overflow-y-auto overscroll-contain border-b border-slate-100 px-3.5 py-3 dark:border-border">
+                  <div className="border-b border-slate-100 px-3.5 py-3 dark:border-border">
                     <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-slate-400 dark:text-muted">
                       Novedades
                     </div>
-                    <ReleaseNotesList notes={release.release.notes} max={5} compact />
+                    <ReleaseNotesList notes={release.release.notes} max={5} compact lockHeightOnExpand />
                   </div>
                 )}
 
