@@ -70,7 +70,7 @@ func addBrowser(ts *toolset, s *Deps) {
 		reveal(id, in.Floating)
 		return ok(nil)
 	})
-	add(ts, "browser_open", "Open a URL and show it live, floating on small screens and docked on wide screens unless hidden. target picks the engine: auto (default) prefers the thread's visible native panel and falls back to isolated headless Chromium, native always uses the desktop panel, internal always uses headless Chromium and never touches the user's panel. The internal engine renders 1920x1080 by default; width and height override it.", func(ctx context.Context, in struct {
+	add(ts, "browser_open", "Open a URL and show it live, floating on small screens and docked on wide screens unless hidden. target picks the engine: auto (default) prefers the thread's visible native panel and falls back to isolated headless Chromium, native opens the desktop panel and waits for a desktop view (use auto on mobile), internal always uses headless Chromium and never touches the user's panel. The internal engine renders 1920x1080 by default; width and height override it.", func(ctx context.Context, in struct {
 		URL      string `json:"url"`
 		Floating *bool  `json:"floating,omitempty" jsonschema:"Override automatic layout: true to float over chat, false to dock"`
 		Hidden   bool   `json:"hidden,omitempty" jsonschema:"Do not reveal the side panel; implies target internal"`
@@ -87,7 +87,9 @@ func addBrowser(ts *toolset, s *Deps) {
 		if in.Hidden && target == "" {
 			target = browser.TargetInternal
 		}
+		revealed := false
 		tab, err := s.Browser.OpenWithOptions(ctx, id, browser.OpenOptions{
+			Reveal: func() { revealed = true; reveal(id, in.Floating) },
 			URL:    in.URL,
 			NewTab: in.NewTab,
 			Hidden: in.Hidden,
@@ -98,7 +100,7 @@ func addBrowser(ts *toolset, s *Deps) {
 		if err != nil {
 			return nil, err
 		}
-		if !in.Hidden && target != browser.TargetInternal {
+		if !revealed && !in.Hidden && target != browser.TargetInternal {
 			reveal(id, in.Floating)
 		}
 		return tab, nil

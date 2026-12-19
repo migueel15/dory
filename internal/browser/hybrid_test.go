@@ -458,3 +458,36 @@ func TestHeadlessInternalScreenshotRealPNG(t *testing.T) {
 		t.Fatal("internal tab must be released after Close")
 	}
 }
+
+func TestRevealNativeCreatesFirstTabBeforeRequestingView(t *testing.T) {
+	m, ctx := newTestManager(t)
+	var shown *page
+	p, err := m.revealNative(ctx, "th", OpenOptions{Reveal: func() {
+		tab, err := m.tab(ctx, "th", "")
+		if err != nil || tab.URL != "about:blank" {
+			t.Fatalf("expected a blank active tab before reveal, got %+v, %v", tab, err)
+		}
+		shown = seedDesktopView(m, tab.ID, "th", &Client{m: m, thread: "th", desktop: true, visible: true, visibleTab: tab.ID})
+	}})
+	if err != nil || p == nil || p != shown {
+		t.Fatalf("expected the revealed desktop page, got %p, %v", p, err)
+	}
+}
+
+func TestNativeOpenCancelledWithoutDesktop(t *testing.T) {
+	m, ctx := newTestManager(t)
+	tab, err := m.Add(ctx, "th", "https://example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait, cancel := context.WithCancel(ctx)
+	defer cancel()
+	_, err = m.OpenWithOptions(wait, "th", OpenOptions{Target: TargetNative, URL: "https://example.net", Reveal: cancel})
+	if err != context.Canceled {
+		t.Fatalf("expected cancellation, got %v", err)
+	}
+	active, err := m.tab(ctx, "th", "")
+	if err != nil || active.ID != tab.ID || active.URL != tab.URL || active.Backend != "" {
+		t.Fatalf("unexpected navigation: %+v, %v", active, err)
+	}
+}
