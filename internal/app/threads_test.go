@@ -160,6 +160,36 @@ func TestRebindFailureCompensatesWorktree(t *testing.T) {
 	}
 }
 
+func TestEmptyThreadPreparesWorktreeBeforeRegistration(t *testing.T) {
+	yes := true
+	in := CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{
+		RepositoryID: "repo", Worktree: &yes, Title: "adjunto", Text: "",
+	}}
+	w := &testWorkspace{createdBranch: true}
+	r := &testRuntime{}
+	s := Threads{Node: "local-id", Store: testStore{}, Workspace: w, Runtime: r,
+		Settings: testSettings{ThreadSettings{BranchMode: BranchModeSimple}}}
+	th, err := s.Create(t.Context(), in)
+	if err != nil || len(r.saved) != 1 || th.Branch == "" || r.saved[0].Branch != th.Branch ||
+		w.added == "" || r.dir != w.added || r.sentTo != "" {
+		t.Fatalf("thread %+v, error %v, runtime %+v, workspace %+v", th, err, r, w)
+	}
+}
+
+func TestEmptyThreadWorktreeFailureLeavesNoThread(t *testing.T) {
+	yes := true
+	gitErr := errors.New("git failed")
+	r := &testRuntime{}
+	s := Threads{Node: "local-id", Store: testStore{}, Workspace: &testWorkspace{addError: gitErr},
+		Runtime: r, Settings: testSettings{}}
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{
+		RepositoryID: "repo", Worktree: &yes, Branch: "fix/upload", Text: "  ",
+	}})
+	if !errors.Is(err, gitErr) || th.ID != "" || len(r.saved) != 0 {
+		t.Fatalf("thread %+v, error %v, saves %+v", th, err, r.saved)
+	}
+}
+
 func TestAsyncWorktreeRegistersBeforeAddWorktree(t *testing.T) {
 	patched := map[string]data.Fields{}
 	w := &testWorkspace{createdBranch: true}
