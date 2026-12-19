@@ -19,7 +19,7 @@ Dory es un binario Go (`cmd/dory`) con una web React embebida (`web/`). Cada nod
 | `internal/api` | HTTP: decodifica, llama a `app` o `runtime` y codifica |
 | `internal/mcp` | Herramientas MCP sobre los servicios de `app` |
 | `internal/apperr`, `internal/i18n` | Errores con código y textos del servidor (ADR-043) |
-| Otros | `auth`, `notify`, `github`, `update`, `browser`, `devices`, `dictation`, `htmlrender`, `skills`, `config`, `hlc`, `compress`, `cmdexec` |
+| Otros | `auth`, `notify`, `github`, `update`, `browser`, `devices`, `dictation`, `htmlrender`, `skills`, `config`, `hlc`, `compress`, `cmdexec`, `shellenv` (completa el PATH del núcleo de la app de macOS con el de la shell de login) |
 
 En la web, `web/src/features/` agrupa el tablero, el chat, el compositor, GitHub, los ajustes y el hilo; `api/` contiene la capa de datos con los tipos generados, `i18n/` los textos y `lib/` utilidades.
 

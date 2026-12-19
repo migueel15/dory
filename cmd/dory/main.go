@@ -51,6 +51,7 @@ import (
 	"github.com/migueel15/dory/internal/oplog"
 	"github.com/migueel15/dory/internal/outbox"
 	"github.com/migueel15/dory/internal/runtime"
+	"github.com/migueel15/dory/internal/shellenv"
 	"github.com/migueel15/dory/internal/skills"
 	"github.com/migueel15/dory/internal/terminal"
 	"github.com/migueel15/dory/internal/update"
@@ -107,6 +108,16 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// The app opened from Finder starts the core with the minimal PATH of
+	// launchd; complete it with the one of the login shell before anything
+	// looks for gh or a harness.
+	if goruntime.GOOS == "darwin" && os.Getenv(update.DesktopEnv) != "" {
+		if added, perr := shellenv.Extend(ctx); perr != nil {
+			log.Printf("dory: PATH of the login shell: %v", perr)
+		} else if len(added) > 0 {
+			log.Printf("dory: PATH completed with %s", strings.Join(added, ":"))
+		}
+	}
 	if err = os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return err
 	}
