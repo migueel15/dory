@@ -1,7 +1,6 @@
 package oplog
 
 import (
-	"database/sql"
 	"errors"
 	"maps"
 	"testing"
@@ -113,23 +112,13 @@ func TestCompactKeepsUnknownOperationAndItsTail(t *testing.T) {
 // seen nothing until its first ack, while a node with no peers compacts.
 func TestCompactWaitsForPeersWithoutVector(t *testing.T) {
 	ctx := t.Context()
-	count := func(t *testing.T, db interface {
-		QueryRow(string, ...any) *sql.Row
-	}) int {
-		var n int
-		if err := db.QueryRow(`SELECT COUNT(*) FROM ops`).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-
 	t.Run("no peers", func(t *testing.T) {
 		db, l := node(t)
 		write(t, l, "memory", "m1", map[string]any{"scope": "global", "content": "uno", "created_at": "", "updated_at": ""})
 		if err := l.Compact(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if n := count(t, db); n != 0 {
+		if n := count(t, db, `SELECT COUNT(*) FROM ops`); n != 0 {
 			t.Fatalf("ops = %d, want 0", n)
 		}
 	})
@@ -145,14 +134,14 @@ func TestCompactWaitsForPeersWithoutVector(t *testing.T) {
 		if err := l.Compact(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if n := count(t, db); n != 2 {
+		if n := count(t, db, `SELECT COUNT(*) FROM ops`); n != 2 {
 			t.Fatalf("ops before the first ack = %d, want 2", n)
 		}
 		// Compacting again keeps waiting: the empty vector is not refreshed.
 		if err := l.Compact(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if n := count(t, db); n != 2 {
+		if n := count(t, db, `SELECT COUNT(*) FROM ops`); n != 2 {
 			t.Fatalf("ops on the second pass = %d, want 2", n)
 		}
 		vector, err := l.Vector(ctx)
@@ -165,7 +154,7 @@ func TestCompactWaitsForPeersWithoutVector(t *testing.T) {
 		if err := l.Compact(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if n := count(t, db); n != 0 {
+		if n := count(t, db, `SELECT COUNT(*) FROM ops`); n != 0 {
 			t.Fatalf("ops after the ack = %d, want 0", n)
 		}
 	})

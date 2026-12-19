@@ -18,14 +18,8 @@ func TestAdoptTaskAndMoveStage(t *testing.T) {
 	store := open(t)
 	ctx := t.Context()
 
-	proj, err := store.Projects().Create(ctx, Project{Slug: "demo", Name: "Demo"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	repo, err := store.Repositories().Create(ctx, Repository{ProjectID: proj.ID, RemoteURL: "https://github.com/org/demo.git"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	proj := createFixture(t, store.Projects(), Project{Slug: "demo", Name: "Demo"})
+	repo := createFixture(t, store.Repositories(), Repository{ProjectID: proj.ID, RemoteURL: "https://github.com/org/demo.git"})
 	ref := ExternalRef{Source: "github", ExternalID: "I_42", ProjectID: &proj.ID, RepositoryID: repo.ID, Number: 42, Title: "Issue 42"}
 
 	task1, err := store.AdoptTask(ctx, ref)
@@ -49,10 +43,7 @@ func TestAdoptTaskAndMoveStage(t *testing.T) {
 	}
 
 	// AcceptPlan does not change stage
-	plan, err := store.Plans().Create(ctx, Plan{TaskID: task1.ID, Version: 1, BodyMD: "# Plan"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := createFixture(t, store.Plans(), Plan{TaskID: task1.ID, Version: 1, BodyMD: "# Plan"})
 	updatedTask, acceptedPlan, err := store.AcceptPlan(ctx, plan)
 	if err != nil {
 		t.Fatal(err)
@@ -84,18 +75,9 @@ func TestAdoptTaskAndMoveStage(t *testing.T) {
 func TestAttachExternalKeepsTaskID(t *testing.T) {
 	store := open(t)
 	ctx := t.Context()
-	proj, err := store.Projects().Create(ctx, Project{Slug: "demo", Name: "Demo"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	repo, err := store.Repositories().Create(ctx, Repository{ProjectID: proj.ID, RemoteURL: "https://github.com/org/demo.git"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	internal, err := store.Tasks().Create(ctx, Task{ProjectID: &proj.ID, Title: "Mine", Stage: "ready"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	proj := createFixture(t, store.Projects(), Project{Slug: "demo", Name: "Demo"})
+	repo := createFixture(t, store.Repositories(), Repository{ProjectID: proj.ID, RemoteURL: "https://github.com/org/demo.git"})
+	internal := createFixture(t, store.Tasks(), Task{ProjectID: &proj.ID, Title: "Mine", Stage: "ready"})
 	ref := ExternalRef{Source: "github", ExternalID: "I_7", RepositoryID: repo.ID, Number: 7}
 	got, err := store.AttachExternal(ctx, internal.ID, ref)
 	if err != nil || got.ID != internal.ID || got.Source != "github" || got.ExternalID != "I_7" || got.Stage != "ready" {
@@ -105,10 +87,7 @@ func TestAttachExternalKeepsTaskID(t *testing.T) {
 	if adopted, err := store.AdoptTask(ctx, ref); err != nil || adopted.ID != internal.ID {
 		t.Fatalf("expected the holder task, got %+v (%v)", adopted, err)
 	}
-	other, err := store.Tasks().Create(ctx, Task{ProjectID: &proj.ID, Title: "Other"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	other := createFixture(t, store.Tasks(), Task{ProjectID: &proj.ID, Title: "Other"})
 	if _, err := store.AttachExternal(ctx, other.ID, ref); !errors.Is(err, ErrConflict) {
 		t.Fatalf("expected a conflict, got %v", err)
 	}
@@ -118,18 +97,9 @@ func TestThreadPullsLinkUnlink(t *testing.T) {
 	store := open(t)
 	ctx := t.Context()
 
-	proj, err := store.Projects().Create(ctx, Project{Slug: "demo", Name: "Demo"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	repo, err := store.Repositories().Create(ctx, Repository{ProjectID: proj.ID, RemoteURL: "https://github.com/org/demo.git"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	th, err := store.Threads().Create(ctx, Thread{NodeID: "n1", ProjectID: &proj.ID, Provider: "claude", Title: "T1"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	proj := createFixture(t, store.Projects(), Project{Slug: "demo", Name: "Demo"})
+	repo := createFixture(t, store.Repositories(), Repository{ProjectID: proj.ID, RemoteURL: "https://github.com/org/demo.git"})
+	th := createFixture(t, store.Threads(), Thread{NodeID: "n1", ProjectID: &proj.ID, Provider: "claude", Title: "T1"})
 
 	tp, err := store.ThreadPulls().Link(ctx, th.ID, repo.ID, 12, "feat/x", "mcp")
 	if err != nil {

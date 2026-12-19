@@ -25,9 +25,21 @@ func open(t *testing.T) *Store {
 	return New(db, log)
 }
 
+func createFixture[T any](t *testing.T, resource Resource[T], value T) T {
+	t.Helper()
+	got, err := resource.Create(t.Context(), value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
 func opCount(t *testing.T, s *Store) int {
+	t.Helper()
 	var n int
-	s.db.QueryRow(`SELECT count(*) FROM ops`).Scan(&n)
+	if err := s.db.QueryRow(`SELECT count(*) FROM ops`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
 	return n
 }
 
@@ -84,7 +96,7 @@ func TestTaskLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if task.ID == "" || task.Stage != "inbox" || task.CreatedAt == "" || *task.IssueNumber != 148 {
+	if task.ID == "" || task.Stage != "inbox" || task.CreatedAt == "" || task.IssueNumber == nil || *task.IssueNumber != 148 {
 		t.Fatalf("defaults not applied: %+v", task)
 	}
 
@@ -100,7 +112,9 @@ func TestTaskLifecycle(t *testing.T) {
 		t.Fatalf("update: %+v %v", task, err)
 	}
 	var fields string
-	s.db.QueryRow(`SELECT fields FROM ops ORDER BY hlc DESC LIMIT 1`).Scan(&fields)
+	if err := s.db.QueryRow(`SELECT fields FROM ops ORDER BY hlc DESC LIMIT 1`).Scan(&fields); err != nil {
+		t.Fatal(err)
+	}
 	if fields != `{"stage":"ready","updated_at":"`+task.UpdatedAt+`"}` {
 		t.Fatalf("op carries more than the change: %s", fields)
 	}
@@ -123,7 +137,7 @@ func TestTaskLifecycle(t *testing.T) {
 func TestRepositoryIDFromRemote(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
-	p, _ := s.Projects().Create(ctx, Project{Slug: "dory", Name: "Dory"})
+	p := createFixture(t, s.Projects(), Project{Slug: "dory", Name: "Dory"})
 	r, err := s.Repositories().Upsert(ctx, Repository{ProjectID: p.ID, RemoteURL: "git@github.com:migueel15/dory.git"})
 	if err != nil {
 		t.Fatal(err)
@@ -136,16 +150,16 @@ func TestRepositoryIDFromRemote(t *testing.T) {
 func TestPlansAndMemoriesKeepJSON(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
-	task, _ := s.Tasks().Create(ctx, Task{Title: "Con plan"})
+	task := createFixture(t, s.Tasks(), Task{Title: "Con plan"})
 	plan, err := s.Plans().Create(ctx, Plan{TaskID: task.ID, Version: 1, Sections: []byte(`{"objetivo":"SQLite"}`), OpenQuestions: []string{"¿FTS?"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(plan.Sections) != `{"objetivo":"SQLite"}` || plan.OpenQuestions[0] != "¿FTS?" || plan.Author != "agent" {
+	if string(plan.Sections) != `{"objetivo":"SQLite"}` || len(plan.OpenQuestions) != 1 || plan.OpenQuestions[0] != "¿FTS?" || plan.Author != "agent" {
 		t.Fatalf("got %+v", plan)
 	}
 	m, err := s.Memories().Create(ctx, Memory{Scope: "global", Title: "Decisión", Content: "La v2 usa SQLite", Labels: []string{"v2"}})
-	if err != nil || m.Kind != "context" || m.Labels[0] != "v2" {
+	if err != nil || m.Kind != "context" || len(m.Labels) != 1 || m.Labels[0] != "v2" {
 		t.Fatalf("memory: %+v %v", m, err)
 	}
 	if _, err = s.Memories().Create(ctx, Memory{Scope: "global", ScopeID: "x", Content: "mal"}); !errors.Is(err, ErrInvalid) {
@@ -164,8 +178,8 @@ func TestPlansAndMemoriesKeepJSON(t *testing.T) {
 func TestBlockers(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
-	t2, _ := s.Tasks().Create(ctx, Task{Title: "Dos"})
-	t3, _ := s.Tasks().Create(ctx, Task{Title: "Tres"})
+	t2 := createFixture(t, s.Tasks(), Task{Title: "Dos"})
+	t3 := createFixture(t, s.Tasks(), Task{Title: "Tres"})
 	if _, err := s.Dependencies().Upsert(ctx, Dependency{TaskID: t3.ID, DependsOnID: t2.ID}); err != nil {
 		t.Fatal(err)
 	}
@@ -174,9 +188,11 @@ func TestBlockers(t *testing.T) {
 		t.Fatalf("blockers: %+v %v", blockers, err)
 	}
 	t2.Stage = "cancelled"
-	s.Tasks().Patch(ctx, t2.ID, Fields{"stage": t2.Stage})
-	if blockers, _ = s.Blockers(ctx, t3.ID); len(blockers) != 0 {
-		t.Fatalf("cancelled task still blocks: %+v", blockers)
+	if _, err := s.Tasks().Patch(ctx, t2.ID, Fields{"stage": t2.Stage}); err != nil {
+		t.Fatal(err)
+	}
+	if blockers, err = s.Blockers(ctx, t3.ID); err != nil || len(blockers) != 0 {
+		t.Fatalf("cancelled task still blocks: %+v, %v", blockers, err)
 	}
 }
 
@@ -199,12 +215,12 @@ func TestRepositoryLocationUpsertGet(t *testing.T) {
 func TestLinkThread(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
-	p, _ := s.Projects().Create(ctx, Project{Slug: "a", Name: "A"})
-	q, _ := s.Projects().Create(ctx, Project{Slug: "b", Name: "B"})
-	t1, _ := s.Tasks().Create(ctx, Task{Title: "Uno", ProjectID: &p.ID})
-	t2, _ := s.Tasks().Create(ctx, Task{Title: "Dos", ProjectID: &p.ID})
-	foreign, _ := s.Tasks().Create(ctx, Task{Title: "Ajena", ProjectID: &q.ID})
-	th, _ := s.Threads().Create(ctx, Thread{NodeID: "otro-nodo", ProjectID: &p.ID, Provider: "codex"})
+	p := createFixture(t, s.Projects(), Project{Slug: "a", Name: "A"})
+	q := createFixture(t, s.Projects(), Project{Slug: "b", Name: "B"})
+	t1 := createFixture(t, s.Tasks(), Task{Title: "Uno", ProjectID: &p.ID})
+	t2 := createFixture(t, s.Tasks(), Task{Title: "Dos", ProjectID: &p.ID})
+	foreign := createFixture(t, s.Tasks(), Task{Title: "Ajena", ProjectID: &q.ID})
+	th := createFixture(t, s.Threads(), Thread{NodeID: "otro-nodo", ProjectID: &p.ID, Provider: "codex"})
 
 	got, err := s.LinkThread(ctx, th.ID, t1.ID, false)
 	if err != nil || got.TaskID == nil || *got.TaskID != t1.ID {
@@ -217,13 +233,15 @@ func TestLinkThread(t *testing.T) {
 	if _, err = s.LinkThread(ctx, th.ID, t2.ID, false); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("move without replace: %v", err)
 	}
-	if got, err = s.LinkThread(ctx, th.ID, t2.ID, true); err != nil || *got.TaskID != t2.ID {
+	if got, err = s.LinkThread(ctx, th.ID, t2.ID, true); err != nil || got.TaskID == nil || *got.TaskID != t2.ID {
 		t.Fatalf("replace: %+v %v", got, err)
 	}
 	if _, err = s.LinkThread(ctx, th.ID, foreign.ID, true); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("foreign project: %v", err)
 	}
-	s.Tasks().Archive(ctx, t1.ID)
+	if err := s.Tasks().Archive(ctx, t1.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = s.LinkThread(ctx, th.ID, t1.ID, true); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("archived task: %v", err)
 	}
@@ -235,9 +253,9 @@ func TestLinkThread(t *testing.T) {
 func TestDependencies(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
-	a, _ := s.Tasks().Create(ctx, Task{Title: "A"})
-	b, _ := s.Tasks().Create(ctx, Task{Title: "B"})
-	c, _ := s.Tasks().Create(ctx, Task{Title: "C"})
+	a := createFixture(t, s.Tasks(), Task{Title: "A"})
+	b := createFixture(t, s.Tasks(), Task{Title: "B"})
+	c := createFixture(t, s.Tasks(), Task{Title: "C"})
 	if _, err := s.AddDependency(ctx, a.ID, a.ID); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("self: %v", err)
 	}
@@ -253,25 +271,26 @@ func TestDependencies(t *testing.T) {
 	if err := s.RemoveDependency(ctx, a.ID, b.ID); err != nil {
 		t.Fatal(err)
 	}
-	if blockers, _ := s.Blockers(ctx, a.ID); len(blockers) != 0 {
-		t.Fatalf("removed dependency still blocks: %+v", blockers)
+	if blockers, err := s.Blockers(ctx, a.ID); err != nil || len(blockers) != 0 {
+		t.Fatalf("removed dependency still blocks: %+v, %v", blockers, err)
 	}
 	if _, err := s.AddDependency(ctx, a.ID, b.ID); err != nil {
 		t.Fatal(err)
 	}
-	if blockers, _ := s.Blockers(ctx, a.ID); len(blockers) != 1 {
-		t.Fatalf("re-added dependency: %+v", blockers)
+	if blockers, err := s.Blockers(ctx, a.ID); err != nil || len(blockers) != 1 {
+		t.Fatalf("re-added dependency: %+v, %v", blockers, err)
 	}
 }
 
 func TestLinksReplicate(t *testing.T) {
 	ctx := context.Background()
 	src, dst := open(t), open(t)
-	p, _ := src.Projects().Create(ctx, Project{Slug: "a", Name: "A"})
-	a, _ := src.Tasks().Create(ctx, Task{Title: "A", ProjectID: &p.ID})
-	b, _ := src.Tasks().Create(ctx, Task{Title: "B", ProjectID: &p.ID})
-	th, _ := src.Threads().Create(ctx, Thread{NodeID: src.log.Node(), ProjectID: &p.ID, Provider: "codex"})
+	p := createFixture(t, src.Projects(), Project{Slug: "a", Name: "A"})
+	a := createFixture(t, src.Tasks(), Task{Title: "A", ProjectID: &p.ID})
+	b := createFixture(t, src.Tasks(), Task{Title: "B", ProjectID: &p.ID})
+	th := createFixture(t, src.Threads(), Thread{NodeID: src.log.Node(), ProjectID: &p.ID, Provider: "codex"})
 	sync := func() {
+		t.Helper()
 		ops, err := src.log.Since(ctx, nil, 10000)
 		if err == nil {
 			err = dst.log.Apply(ctx, ops)
@@ -280,20 +299,31 @@ func TestLinksReplicate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	src.LinkThread(ctx, th.ID, a.ID, false)
-	src.AddDependency(ctx, a.ID, b.ID)
-	sync()
-	if got, _ := dst.Threads().Get(ctx, th.ID); got.TaskID == nil || *got.TaskID != a.ID {
-		t.Fatalf("link not replicated: %+v", got)
+	if _, err := src.LinkThread(ctx, th.ID, a.ID, false); err != nil {
+		t.Fatal(err)
 	}
-	src.UnlinkThread(ctx, th.ID)
-	src.RemoveDependency(ctx, a.ID, b.ID)
-	sync()
-	if got, _ := dst.Threads().Get(ctx, th.ID); got.TaskID != nil {
-		t.Fatalf("unlink not replicated: %+v", got)
+	if _, err := src.AddDependency(ctx, a.ID, b.ID); err != nil {
+		t.Fatal(err)
 	}
-	if deps, _ := dst.Dependencies().List(ctx, Filter{}); len(deps) != 0 {
-		t.Fatalf("removal not replicated: %+v", deps)
+	sync()
+	if deps, err := dst.Dependencies().List(ctx, Filter{}); err != nil || len(deps) != 1 || deps[0].TaskID != a.ID || deps[0].DependsOnID != b.ID {
+		t.Fatalf("dependency not replicated: %+v, %v", deps, err)
+	}
+	if got, err := dst.Threads().Get(ctx, th.ID); err != nil || got.TaskID == nil || *got.TaskID != a.ID {
+		t.Fatalf("link not replicated: %+v, %v", got, err)
+	}
+	if _, err := src.UnlinkThread(ctx, th.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := src.RemoveDependency(ctx, a.ID, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	sync()
+	if got, err := dst.Threads().Get(ctx, th.ID); err != nil || got.TaskID != nil {
+		t.Fatalf("unlink not replicated: %+v, %v", got, err)
+	}
+	if deps, err := dst.Dependencies().List(ctx, Filter{}); err != nil || len(deps) != 0 {
+		t.Fatalf("removal not replicated: %+v, %v", deps, err)
 	}
 }
 

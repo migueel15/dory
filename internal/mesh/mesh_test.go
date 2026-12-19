@@ -3,12 +3,13 @@ package mesh
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,6 +25,7 @@ type node struct {
 }
 
 func freePort(t *testing.T) int {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -52,16 +54,23 @@ func start(t *testing.T, ctx context.Context, name string) node {
 	log.OnChange = func(string, string) { m.Changed() }
 	m.Info = func(context.Context) map[string]any { return map[string]any{"name": name} }
 	m.API = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprintf(w, "%s answered %s", name, r.URL.Path) })
-	go m.Serve(ctx)
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- m.Serve(ctx) }()
 	// Wait until the listener is up.
 	for range 100 {
+		select {
+		case err := <-serveErr:
+			t.Fatalf("mesh %s stopped during startup: %v", name, err)
+		default:
+		}
 		if c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", m.port)); err == nil {
 			c.Close()
-			break
+			return node{m, data.New(db, log)}
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	return node{m, data.New(db, log)}
+	t.Fatalf("mesh %s did not listen on port %d", name, m.port)
+	return node{}
 }
 
 func eventually(t *testing.T, what string, ok func() bool) {
@@ -75,6 +84,13 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+func wrongCode(code string) string {
+	if code == "0000-0000" {
+		return "1111-1111"
+	}
+	return "0000-0000"
+}
+
 func TestPairSyncAndForward(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -84,7 +100,7 @@ func TestPairSyncAndForward(t *testing.T) {
 		t.Fatal("paired without an open code")
 	}
 	code, _ := a.m.PairCode()
-	if _, err := b.m.Pair(ctx, fmt.Sprintf("127.0.0.1:%d", a.m.port), "1111-1111"); err == nil {
+	if _, err := b.m.Pair(ctx, fmt.Sprintf("127.0.0.1:%d", a.m.port), wrongCode(code)); err == nil {
 		t.Fatal("paired with a wrong code")
 	}
 	p, err := b.m.Pair(ctx, fmt.Sprintf("127.0.0.1:%d", a.m.port), code)
@@ -95,9 +111,9 @@ func TestPairSyncAndForward(t *testing.T) {
 		t.Fatalf("paired with %+v", p)
 	}
 	// a learned b's address from the request: it must point at b's mesh port.
-	peersA, _ := a.m.Peers(ctx)
-	if len(peersA) != 1 || peersA[0].Address != fmt.Sprintf("127.0.0.1:%d", b.m.port) {
-		t.Fatalf("a's view of b: %+v", peersA)
+	peersA, err := a.m.Peers(ctx)
+	if err != nil || len(peersA) != 1 || peersA[0].Address != fmt.Sprintf("127.0.0.1:%d", b.m.port) {
+		t.Fatalf("a's view of b: %+v, %v", peersA, err)
 	}
 
 	// A change on either side reaches the other.
@@ -106,7 +122,10 @@ func TestPairSyncAndForward(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "project on b", func() bool { _, err := b.store.Projects().Get(ctx, project.ID); return err == nil })
-	task, _ := b.store.Tasks().Create(ctx, data.Task{ProjectID: &project.ID, Title: "Desde el servidor"})
+	task, err := b.store.Tasks().Create(ctx, data.Task{ProjectID: &project.ID, Title: "Desde el servidor"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	eventually(t, "task on a", func() bool { _, err := a.store.Tasks().Get(ctx, task.ID); return err == nil })
 
 	// Presence: each side sees the other connected.
@@ -134,8 +153,7 @@ func TestPairSyncAndForward(t *testing.T) {
 	if !b.m.Forward(rec, req, a.m.log.Node()) {
 		t.Fatal("forward failed")
 	}
-	body, _ := io.ReadAll(rec.Body)
-	if string(body) != "portatil answered /api/threads/x" {
+	if body := rec.Body.String(); body != "portatil answered /api/threads/x" {
 		t.Fatalf("forwarded answer %q", body)
 	}
 
@@ -143,10 +161,15 @@ func TestPairSyncAndForward(t *testing.T) {
 	if err = a.m.Revoke(ctx, b.m.log.Node()); err != nil {
 		t.Fatal(err)
 	}
-	late, _ := b.store.Tasks().Create(ctx, data.Task{Title: "Tras revocar"})
-	time.Sleep(500 * time.Millisecond)
-	if _, err := a.store.Tasks().Get(ctx, late.ID); err == nil {
-		t.Fatal("revoked node still syncs")
+	late, err := b.store.Tasks().Create(ctx, data.Task{Title: "Tras revocar"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if synced, err := b.m.sync(ctx, a.m.log.Node()); synced || err == nil || !strings.Contains(err.Error(), ": 403 ") {
+		t.Fatalf("sync after revocation = %v, %v, want forbidden", synced, err)
+	}
+	if _, err := a.store.Tasks().Get(ctx, late.ID); !errors.Is(err, data.ErrNotFound) {
+		t.Fatalf("task after revocation: %v, want not found", err)
 	}
 }
 

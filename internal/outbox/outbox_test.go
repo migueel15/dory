@@ -2,6 +2,7 @@ package outbox
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -44,6 +45,22 @@ func setup(t *testing.T) (*Outbox, *fakeSender, *clock) {
 	return o, f, c
 }
 
+func enqueue(t *testing.T, o *Outbox, kind string, payload any) string {
+	t.Helper()
+	id, err := o.Enqueue(t.Context(), "n1", kind, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func flush(t *testing.T, o *Outbox) {
+	t.Helper()
+	if err := o.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func statusOf(t *testing.T, o *Outbox, id string) Delivery {
 	t.Helper()
 	all, err := o.List(context.Background(), "")
@@ -60,54 +77,53 @@ func statusOf(t *testing.T, o *Outbox, id string) Delivery {
 }
 
 func TestDeliversInCreationOrder(t *testing.T) {
-	ctx := context.Background()
 	o, f, c := setup(t)
-	a, _ := o.Enqueue(ctx, "n1", "delegation.complete", map[string]string{"n": "1"})
+	a := enqueue(t, o, "delegation.complete", map[string]string{"n": "1"})
 	c.t = c.t.Add(time.Millisecond)
-	b, _ := o.Enqueue(ctx, "n1", "delegation.complete", map[string]string{"n": "2"})
-	if err := o.Flush(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.sent) != 2 || f.sent[0].id != a || f.sent[1].id != b || f.sent[0].payload != `{"n":"1"}` || f.sent[0].node != "n1" {
+	b := enqueue(t, o, "delegation.complete", map[string]string{"n": "2"})
+	flush(t, o)
+	if len(f.sent) != 2 || f.sent[0] != (sent{"n1", "delegation.complete", a, `{"n":"1"}`}) ||
+		f.sent[1] != (sent{"n1", "delegation.complete", b, `{"n":"2"}`}) {
 		t.Fatalf("sent %+v", f.sent)
 	}
 	if d := statusOf(t, o, a); d.Status != "delivered" || d.Attempts != 1 {
 		t.Fatalf("%+v", d)
 	}
 	f.sent = nil
-	if err := o.Flush(ctx); err != nil || len(f.sent) != 0 {
-		t.Fatalf("delivered twice: %v %+v", err, f.sent)
+	flush(t, o)
+	if len(f.sent) != 0 {
+		t.Fatalf("delivered twice: %+v", f.sent)
 	}
 }
 
 func TestRetriesWithBackoffAndKickBringsItForward(t *testing.T) {
 	ctx := context.Background()
-	o, f, c := setup(t)
+	o, f, _ := setup(t)
 	f.err = errors.New("offline")
-	id, _ := o.Enqueue(ctx, "n1", "k", 1)
-	if err := o.Flush(ctx); err != nil {
-		t.Fatal(err)
-	}
+	id := enqueue(t, o, "k", 1)
+	flush(t, o)
 	d := statusOf(t, o, id)
 	if d.Status != "pending" || d.Attempts != 1 || d.LastError != "offline" {
 		t.Fatalf("%+v", d)
 	}
 	f.err = nil
-	if err := o.Flush(ctx); err != nil || len(f.sent) != 0 {
-		t.Fatalf("retried before its time: %v %+v", err, f.sent)
+	flush(t, o)
+	if len(f.sent) != 0 {
+		t.Fatalf("retried before its time: %+v", f.sent)
 	}
 	o.KickNode(ctx, "other")
-	if o.Flush(ctx); len(f.sent) != 0 {
+	flush(t, o)
+	if len(f.sent) != 0 {
 		t.Fatal("kick of another node brought it forward")
 	}
 	o.KickNode(ctx, "n1")
-	if err := o.Flush(ctx); err != nil || len(f.sent) != 1 {
-		t.Fatalf("kick did not bring it forward: %v %+v", err, f.sent)
+	flush(t, o)
+	if len(f.sent) != 1 {
+		t.Fatalf("kick did not bring it forward: %+v", f.sent)
 	}
 	if d := statusOf(t, o, id); d.Status != "delivered" || d.Attempts != 2 {
 		t.Fatalf("%+v", d)
 	}
-	_ = c
 }
 
 func TestBackoffGrowsUpToTenMinutes(t *testing.T) {
@@ -121,15 +137,15 @@ func TestBackoffGrowsUpToTenMinutes(t *testing.T) {
 }
 
 func TestFailedDelayAdvancesWithTheClock(t *testing.T) {
-	ctx := context.Background()
 	o, f, c := setup(t)
 	f.err = errors.New("offline")
-	id, _ := o.Enqueue(ctx, "n1", "k", 1)
-	o.Flush(ctx)
+	id := enqueue(t, o, "k", 1)
+	flush(t, o)
 	f.err = nil
 	c.t = c.t.Add(time.Minute)
-	if err := o.Flush(ctx); err != nil || len(f.sent) != 1 {
-		t.Fatalf("not retried after the backoff: %v %+v", err, f.sent)
+	flush(t, o)
+	if len(f.sent) != 1 {
+		t.Fatalf("not retried after the backoff: %+v", f.sent)
 	}
 	if statusOf(t, o, id).Status != "delivered" {
 		t.Fatal("not delivered")
@@ -140,22 +156,24 @@ func TestTransientFailureKeepsTheOrderOfTheNode(t *testing.T) {
 	ctx := context.Background()
 	o, f, c := setup(t)
 	f.err = errors.New("offline")
-	o.Enqueue(ctx, "n1", "k", 1)
+	enqueue(t, o, "k", 1)
 	c.t = c.t.Add(time.Millisecond)
-	o.Enqueue(ctx, "n1", "k", 2)
-	o.Flush(ctx)
-	all, _ := o.List(ctx, "pending")
+	enqueue(t, o, "k", 2)
+	flush(t, o)
+	all, err := o.List(ctx, "pending")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(all) != 2 || all[0].Attempts != 1 || all[1].Attempts != 0 {
 		t.Fatalf("second one was tried out of order: %+v", all)
 	}
 }
 
 func TestPermanentErrorFailsAtOnceAndKeepsTheRow(t *testing.T) {
-	ctx := context.Background()
 	o, f, _ := setup(t)
 	f.err = Permanent(errors.New("invalid"))
-	id, _ := o.Enqueue(ctx, "n1", "k", 1)
-	o.Flush(ctx)
+	id := enqueue(t, o, "k", 1)
+	flush(t, o)
 	d := statusOf(t, o, id)
 	if d.Status != "failed" || d.LastError != "invalid" || d.Attempts != 1 {
 		t.Fatalf("%+v", d)
@@ -166,25 +184,27 @@ func TestExpiresAfterSevenDaysAndPrunesDelivered(t *testing.T) {
 	ctx := context.Background()
 	o, f, c := setup(t)
 	f.err = errors.New("offline")
-	stuck, _ := o.Enqueue(ctx, "n1", "k", 1)
-	o.Flush(ctx)
-	f.err = nil
+	stuck := enqueue(t, o, "k", 1)
+	flush(t, o)
 	c.t = c.t.Add(7*24*time.Hour + time.Second)
 	f.err = errors.New("still offline")
-	o.Flush(ctx)
+	flush(t, o)
 	d := statusOf(t, o, stuck)
 	if d.Status != "failed" || d.LastError != "expired after 7 days: offline" {
 		t.Fatalf("%+v", d)
 	}
 	f.err = nil
-	ok, _ := o.Enqueue(ctx, "n1", "k", 2)
-	o.Flush(ctx)
+	ok := enqueue(t, o, "k", 2)
+	flush(t, o)
 	if statusOf(t, o, ok).Status != "delivered" {
 		t.Fatal("not delivered")
 	}
 	c.t = c.t.Add(25 * time.Hour)
-	o.Flush(ctx)
-	all, _ := o.List(ctx, "")
+	flush(t, o)
+	all, err := o.List(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(all) != 1 || all[0].ID != stuck {
 		t.Fatalf("delivered row not pruned or failed one lost: %+v", all)
 	}
@@ -193,16 +213,34 @@ func TestExpiresAfterSevenDaysAndPrunesDelivered(t *testing.T) {
 func TestEnqueueTxCommitsWithTheTransaction(t *testing.T) {
 	ctx := context.Background()
 	o, f, _ := setup(t)
-	tx, err := o.db.BeginTx(ctx, nil)
-	if err != nil {
+	enqueueTx := func() (*sql.Tx, string) {
+		t.Helper()
+		tx, err := o.db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := o.EnqueueTx(ctx, tx, "n1", "k", 1)
+		if err != nil {
+			tx.Rollback()
+			t.Fatal(err)
+		}
+		return tx, id
+	}
+	tx, _ := enqueueTx()
+	if err := tx.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = o.EnqueueTx(ctx, tx, "n1", "k", 1); err != nil {
-		t.Fatal(err)
-	}
-	tx.Rollback()
-	o.Flush(ctx)
+	flush(t, o)
 	if len(f.sent) != 0 {
 		t.Fatalf("rolled back delivery was sent: %+v", f.sent)
+	}
+
+	tx, id := enqueueTx()
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	flush(t, o)
+	if len(f.sent) != 1 || f.sent[0].id != id {
+		t.Fatalf("want committed delivery %s, got %+v", id, f.sent)
 	}
 }

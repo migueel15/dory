@@ -38,14 +38,22 @@ func TestReviewPullBlocksSelfApproval(t *testing.T) {
 	}
 }
 
-func TestCreateAndUpdateIssueAndPull(t *testing.T) {
+func TestCreateIssueAndPull(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/repos/org/demo/issues":
+			var in map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in["title"] != "Bug" || in["body"] != "Desc" {
+				t.Errorf("issues request: %v, %v", in, err)
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"number": 10, "title": "Bug", "body": "Desc", "state": "open", "html_url": "https://github.com/org/demo/issues/10",
 			})
 		case r.Method == http.MethodPost && r.URL.Path == "/repos/org/demo/pulls":
+			var in map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in["title"] != "Fix" || in["head"] != "feat/fix" || in["base"] != "main" || in["draft"] != true {
+				t.Errorf("pulls request: %v, %v", in, err)
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"number": 11, "title": "Fix", "state": "open", "draft": true, "head": map[string]string{"ref": "feat/fix"}, "base": map[string]string{"ref": "main"},
 			})
