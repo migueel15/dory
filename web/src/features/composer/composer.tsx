@@ -9,7 +9,7 @@ export { composerArea,composerFrame };
 import { useNodeProviders } from "../../api/queries/hooks";
 import { useThreadArtifacts } from "../../api/queries/artifacts";
 import { qk } from "../../api/queries/keys";
-import { useAnswerSecret,useInterruptThread,useSendMessage,useSendText,useThreadSettings } from "../../api/queries/threads";
+import { useAnswerSecret,useInterruptThread,useSendMessage,useSendText,useThreadAction,useThreadSettings } from "../../api/queries/threads";
 import { useCommand,useShortcuts } from "../../components/shortcuts";
 import { ErrorText,iconButton,uuid } from "../../components/ui";
 import { modelId as concreteModelId,explicitModels,findModel,modelEffort,rememberModel } from "../../effort";
@@ -298,8 +298,16 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   askingRef.current = answering;
   const message = stack.message();
   draftRef.current = { text: message.text, tokens: message.tokens, files: message.files.flatMap((f) => (f.done ? [f.done] : [])) };
+  const archived = Boolean(t.archived_at);
+  const unarchive = useThreadAction(t.id, {
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: key });
+      qc.invalidateQueries({ queryKey: qk.threads() });
+      qc.invalidateQueries({ queryKey: qk.threads("archived") });
+    },
+  });
   const planQueued = t.queue.some((item) => item.text.includes(`<dory-context kind="plan" thread="${t.id}">`));
-  const canPlan = features.tasks && t.local && !answering && !stack.groups.some(isBlocking) && !dictating && !planning.isPending && !send.isPending && !planQueued;
+  const canPlan = !archived && features.tasks && t.local && !answering && !stack.groups.some(isBlocking) && !dictating && !planning.isPending && !send.isPending && !planQueued;
   useCommand("plan", () => { if (canPlan) planning.mutate(); }, canPlan);
   const settings = useThreadSettings(t.id, {
     scope: { id: `thread-settings:${t.id}` },
@@ -364,10 +372,11 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     if (cur.settings.isPending || choice.provider !== cur.provider || choice.model !== cur.model || effort !== cur.effort) cur.settings.mutate(choice);
     else rememberModel(choice);
   }, [modelOptions]);
-  const readyToSend = !uploading && !send.isPending && !settings.isPending;
+  const readyToSend = !archived && !uploading && !send.isPending && !settings.isPending;
   // While this box is dictating, sending finishes the dictation first and then sends it.
   const canSend = (hasDraft || files.some((file) => file.done) || dictation.active) && readyToSend && (!dictating || dictation.active) && dictation.phase !== "finishing";
   const sendDraft = (draft: string, steer = false) => {
+    if (archived) return;
     if (answering) { stack.submit(draft); return; }
     const message = payload(draft);
     const zoneFileIds = quotes.flatMap((q) => q.zone?.files ?? []);
@@ -384,6 +393,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   // submit is the one way out of the box: dictating, it finishes the dictation
   // first and then sends what it left, queued or steering alike.
   const submit = (steer = false) => {
+    if (archived) return;
     if (dictation.active) { dictation.finishAndSubmit((draft) => latestSendDraft.current(draft, steer)); return; }
     if (answering) { stack.submit(text); return; }
     if (canSend) sendDraft(text, steer);
@@ -399,7 +409,16 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     onSubmit: (e: React.FormEvent) => { e.preventDefault(); submit(); },
     ...attach.formProps,
   };
-  const errors = Boolean(send.error || planning.error || settings.error || stop.error || dictation.error) && <div className="px-4 pb-2"><ErrorText error={send.error ?? planning.error ?? settings.error ?? stop.error ?? dictation.error} /></div>;
+  const errors = Boolean(send.error || planning.error || settings.error || stop.error || dictation.error || unarchive.error) && <div className="px-4 pb-2"><ErrorText error={send.error ?? planning.error ?? settings.error ?? stop.error ?? dictation.error ?? unarchive.error} /></div>;
+  const archivedBanner = archived && (
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+      <span>Este hilo está archivado. Restáuralo para volver a enviar; tu borrador se conservará.</span>
+      <button type="button" onClick={() => unarchive.mutate({ action: "unarchive" })} disabled={unarchive.isPending}
+        className="inline-flex h-7 shrink-0 items-center rounded-lg bg-amber-900 px-3 text-xs font-medium text-white hover:bg-amber-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300">
+        {unarchive.isPending ? "Restaurando…" : "Restaurar hilo"}
+      </button>
+    </div>
+  );
   const quoteTray = quotes.length > 0 && (
     <ul ref={quoteList} aria-label="Citas del mensaje" className="mx-2 mt-2 max-h-44 space-y-1.5 overflow-y-auto overscroll-contain px-1 py-1">
       {quotes.map((quote) => (
@@ -446,6 +465,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   return (
     <div className="relative mx-auto w-full max-w-[55.2rem] px-3 pb-4 pt-2 sm:px-6">
       <PdfUploadBanner threadId={t.id} />
+      {archivedBanner}
       {mobile ? (
         <MobileComposer form={formProps} active={dictation.active || !!text} left={chatMode ? attach.attachButton : undefined} top={<>
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}

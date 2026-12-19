@@ -75,8 +75,12 @@ export function Threads() {
     }
     qc.invalidateQueries({ queryKey: qk.threads() });
     qc.invalidateQueries({ queryKey: qk.threads("archived") });
-    if (threadId && list.some((t) => t.id === threadId) && kind !== "unarchive") {
-      navigate({ to: "/threads" });
+    if (threadId && list.some((t) => t.id === threadId)) {
+      if (kind === "unarchive") {
+        qc.invalidateQueries({ queryKey: qk.thread(threadId) });
+      } else {
+        navigate({ to: "/threads" });
+      }
     }
   };
 

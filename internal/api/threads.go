@@ -138,43 +138,49 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		dir, _ := s.Runtime.Dir(r.Context(), t.ID)
 		writeJSON(w, http.StatusOK, ThreadView{Thread: t, Seq: seq, LastTurnModel: s.Runtime.LastTurnModel(r.Context(), t.ID), ReportedSettings: s.Runtime.ReportedSettings(r.Context(), t), Messages: msgs, Queue: s.Runtime.Queue(t.ID), Requests: requests, Running: s.Runtime.Running(t.ID), Worktree: dir, Local: true})
 	}))
-	mux.HandleFunc("POST /api/threads/{id}/messages", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
-		var body peerapi.SendMessageRequest
-		if !decode(w, r, &body) {
+	mux.HandleFunc("POST /api/threads/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
+		if t, err := s.Store.ThreadIncludingArchived(r.Context(), r.PathValue("id")); err == nil && t.ArchivedAt != nil {
+			writeErr(w, r, apperr.New(apperr.Invalid, "the thread is archived; restore it before sending"))
 			return
 		}
-		if body.Text == "" && len(body.Files) == 0 {
-			writeErr(w, r, apperr.New(apperr.Invalid, "text is required"))
-			return
-		}
-		var files []runtime.Attachment
-		for _, id := range body.Files {
-			a, err := s.Runtime.Attachment(t.ID, id)
-			if err != nil {
+		s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
+			var body peerapi.SendMessageRequest
+			if !decode(w, r, &body) {
+				return
+			}
+			if body.Text == "" && len(body.Files) == 0 {
+				writeErr(w, r, apperr.New(apperr.Invalid, "text is required"))
+				return
+			}
+			var files []runtime.Attachment
+			for _, id := range body.Files {
+				a, err := s.Runtime.Attachment(t.ID, id)
+				if err != nil {
+					writeErr(w, r, err)
+					return
+				}
+				files = append(files, a)
+			}
+			if (body.Kind == "plan" || body.Kind == "implement") && body.Kind != t.Kind {
+				if _, err := s.Store.Threads().Patch(r.Context(), t.ID, data.Fields{"kind": body.Kind}); err != nil {
+					writeErr(w, r, err)
+					return
+				}
+			}
+			if body.SenderThreadID == "" {
+				r = r.WithContext(runtime.WithOrigin(r.Context(), body.CaptureClient))
+			}
+			send := func() error { return s.Runtime.SendFrom(r.Context(), t.ID, body.SenderThreadID, body.Text, files...) }
+			if body.Steer && body.SenderThreadID == "" {
+				send = func() error { return s.Runtime.SendSteer(r.Context(), t.ID, body.Text, files...) }
+			}
+			if err := send(); err != nil {
 				writeErr(w, r, err)
 				return
 			}
-			files = append(files, a)
-		}
-		if (body.Kind == "plan" || body.Kind == "implement") && body.Kind != t.Kind {
-			if _, err := s.Store.Threads().Patch(r.Context(), t.ID, data.Fields{"kind": body.Kind}); err != nil {
-				writeErr(w, r, err)
-				return
-			}
-		}
-		if body.SenderThreadID == "" {
-			r = r.WithContext(runtime.WithOrigin(r.Context(), body.CaptureClient))
-		}
-		send := func() error { return s.Runtime.SendFrom(r.Context(), t.ID, body.SenderThreadID, body.Text, files...) }
-		if body.Steer && body.SenderThreadID == "" {
-			send = func() error { return s.Runtime.SendSteer(r.Context(), t.ID, body.Text, files...) }
-		}
-		if err := send(); err != nil {
-			writeErr(w, r, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}))
+			w.WriteHeader(http.StatusNoContent)
+		})(w, r)
+	})
 	// Pushes a snippet or text into the thread's composer on open clients
 	// without sending it yet (e.g. from Neovim or the side-panel terminal).
 	mux.HandleFunc("POST /api/threads/{id}/composer", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
@@ -537,17 +543,23 @@ func (s *Server) ThreadAction(ctx context.Context, id, action, title, until, tas
 		return t, s.Threads.Delete(ctx, id, archive.KeepWorktree)
 	}
 	if action == "unarchive" {
-		found, err := s.Store.Threads().List(ctx, data.Filter{Fields: map[string]any{"id": id}, IncludeArchived: true, Limit: 1})
+		t, err := s.Store.ThreadIncludingArchived(ctx, id)
 		if err != nil {
 			return data.Thread{}, err
 		}
-		if len(found) == 0 {
-			return data.Thread{}, data.ErrNotFound
+		if t.ArchivedAt == nil {
+			return t, nil
 		}
-		if found[0].ArchivedAt == nil {
-			return found[0], nil
+		if t.NodeID != s.Node.ID {
+			if s.PeerClient == nil {
+				return data.Thread{}, apperr.New(apperr.NodeOffline, "the node that runs this thread is not connected").With("thread", true)
+			}
+			var out data.Thread
+			err := s.PeerClient.Call(ctx, t.NodeID, http.MethodPost, "/api/threads/"+url.PathEscape(id)+"/actions",
+				map[string]string{"action": action}, &out)
+			return out, err
 		}
-		return s.Store.Threads().PatchIf(ctx, id, found[0].UpdatedAt, data.Fields{"archived_at": nil, "cycle_started_at": time.Now().UTC().Format(time.RFC3339Nano)})
+		return s.Threads.Unarchive(ctx, id)
 	}
 	t, err := s.Store.Threads().Get(ctx, id)
 	if err != nil {

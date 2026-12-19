@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
@@ -30,6 +31,24 @@ type Threads struct {
 	// Notices tells the user what a new thread could not do, such as pull its
 	// branch; nil sends nothing.
 	Notices Notices
+
+	lifecycleMu    sync.Mutex
+	lifecycleLocks map[string]*sync.Mutex
+}
+
+func (s *Threads) lockThread(id string) func() {
+	s.lifecycleMu.Lock()
+	if s.lifecycleLocks == nil {
+		s.lifecycleLocks = map[string]*sync.Mutex{}
+	}
+	mu := s.lifecycleLocks[id]
+	if mu == nil {
+		mu = &sync.Mutex{}
+		s.lifecycleLocks[id] = mu
+	}
+	s.lifecycleMu.Unlock()
+	mu.Lock()
+	return mu.Unlock
 }
 
 type Notices interface {
