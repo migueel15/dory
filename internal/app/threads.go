@@ -187,12 +187,15 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 	if err := s.resolveSelection(ctx, &t, in, defaults, mode); err != nil {
 		return data.Thread{}, err
 	}
+	// Only an initial turn can wait on beforeStart. Attachment clients create
+	// an empty thread and send separately, so its directory must exist at registration.
+	hasInitialText := strings.TrimSpace(in.Text) != ""
 	prepared := preparedWorkspace{}
 	if profile.Workspace {
 		if repositoryID == "" && repo != "" {
-			prepared, err = s.prepareFolderMode(ctx, &t, in, repo, defaults, true)
+			prepared, err = s.prepareFolderMode(ctx, &t, in, repo, defaults, hasInitialText)
 		} else {
-			prepared, err = s.prepareWorkspaceMode(ctx, &t, in, repo, defaults, true)
+			prepared, err = s.prepareWorkspaceMode(ctx, &t, in, repo, defaults, hasInitialText)
 		}
 		if err != nil {
 			return data.Thread{}, err
@@ -227,7 +230,7 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 			return nil
 		}
 	}
-	if strings.TrimSpace(in.Text) == "" {
+	if !hasInitialText {
 		if beforeStart != nil {
 			go func() {
 				if err := beforeStart(context.WithoutCancel(ctx)); err != nil {
