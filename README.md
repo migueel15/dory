@@ -1,8 +1,12 @@
-# Dory
+<h1 align="center">Dory</h1>
 
-Dory es una aplicación para trabajar con Claude Code, Codex, OpenCode y Antigravity. Permite abrir varios hilos por proyecto, editar archivos, ejecutar comandos y gestionar tareas vinculadas a GitHub.
+<p align="center">
+  Dory es una aplicación para trabajar con Claude Code, Codex, OpenCode y Antigravity. Permite abrir varios hilos por proyecto, editar archivos, ejecutar comandos y gestionar tareas vinculadas a GitHub.
+</p>
 
-[Instalación](docs/instalacion.md) · [Guía de uso](docs/uso.md) · [Configuración](docs/configuracion.md)
+<p align="center">
+  <a href="docs/instalacion.md">Instalación</a> · <a href="docs/uso.md">Guía de uso</a> · <a href="docs/configuracion.md">Configuración</a>
+</p>
 
 ## Hilos
 
