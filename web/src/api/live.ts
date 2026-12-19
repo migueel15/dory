@@ -4,7 +4,7 @@ import { useQueryClient,type QueryClient } from "@tanstack/react-query";
 import { noteThreadUpdate } from "./activity";
 import type { ThreadView } from "./types.gen";
 import { qk } from "./queries/keys";
-import { deltaGap, needsRefetch, reduceDelta, reduceEvent, type ThreadEvent } from "./thread-reducer";
+import { needsRefetch, reduceDeltaWithGap, reduceEvent, type ThreadEvent } from "./thread-reducer";
 import { events, pendingWhiteboardView, type ComposerInsertEvent, type DeviceEvent, type TerminalEvent } from "../lib/store";
 
 // useVisible tracks whether this tab is on screen. Live streams only stay open
@@ -201,8 +201,9 @@ function openThreadLive(threadId: string, qc: QueryClient): () => void {
       let gap = false;
       qc.setQueryData<ThreadView>(key, (v) => {
         if (!v) return v;
-        gap = deltaGap(v, ev);
-        return reduceDelta(v, ev);
+        const result = reduceDeltaWithGap(v, ev);
+        gap = result.gap;
+        return result.view;
       });
       if (gap) reconnect();
     });

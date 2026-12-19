@@ -157,12 +157,14 @@ export type Worked = {
 export type Changes = { changes: true; id: string; turn: Turn };
 export type Artifacts = { artifacts: true; id: string; items: ArtifactRef[] };
 export type LayoutMessage = Message & { attachedArtifacts?: ArtifactRef[] };
+type LayoutItem = LayoutMessage | Worked | Changes | Artifacts;
+const finishedTurns = new WeakMap<Message, { messages: Message[]; rows: LayoutItem[] }>();
 
 // changeTurns lists the turns that edited files, oldest first.
 export const changeTurns = (ms: Message[]): Turn[] => layout(ms, false).flatMap((x) => ("changes" in x ? [x.turn] : []));
 
-export function layout(ms: Message[], live: boolean): (LayoutMessage | Worked | Changes | Artifacts)[] {
-  const out: (LayoutMessage | Worked | Changes | Artifacts)[] = [];
+export function layout(ms: Message[], live: boolean): LayoutItem[] {
+  const out: LayoutItem[] = [];
   // Questions, rendered HTML pages, images and errors stay outside the finished fold.
   const isWork = (m: Message) =>
     m.role === "reasoning" ||
@@ -170,13 +172,13 @@ export function layout(ms: Message[], live: boolean): (LayoutMessage | Worked | 
     m.role === "assistant";
   const isLiveWork = (m: Message) => isWork(m) || isQuestion(m);
   let start = 0;
-  const flush = (end: number, last: boolean) => {
+  const appendTurn = (messages: Message[], running: boolean) => {
     // The turn's git diff is only read by the box of its changes.
-    const seg = ms.slice(start, end).filter((m) => m.role !== "changes");
-    if (!seg.length && !(last && live)) return;
+    const seg = messages.filter((m) => m.role !== "changes");
+    if (!seg.length && !running) return;
     let head: Message | undefined;
     if (seg[0]?.role === "user") { head = seg[0]; out.push(seg.shift()!); }
-    if (last && live) {
+    if (running) {
       // The text the model is writing last reads as the answer.
       const tail = seg.at(-1)?.role === "assistant" ? seg.at(-1) : undefined;
       const arts = turnArtifacts(seg);
@@ -196,7 +198,7 @@ export function layout(ms: Message[], live: boolean): (LayoutMessage | Worked | 
     // final assistant reply (falling back to a standalone block when there is
     // none), and one that edited files ends with the box of its changes.
     const arts = turnArtifacts(seg);
-    const files = turnFiles(ms.slice(start, end));
+    const files = turnFiles(messages);
     let answer = -1;
     for (let i = seg.length - 1; i >= 0; i--) if (seg[i].role === "assistant") { answer = i; break; }
     const answerMsg = answer >= 0 ? seg[answer] : undefined;
@@ -223,6 +225,22 @@ export function layout(ms: Message[], live: boolean): (LayoutMessage | Worked | 
     });
     out.push(...seg.filter((m, i) => !(isWork(m) && i !== answer)).map(attach));
     tailCards();
+  };
+  const flush = (end: number, last: boolean) => {
+    if (last && live) return appendTurn(ms.slice(start, end), true);
+    if (start === end) return;
+    const first = ms[start];
+    const cached = finishedTurns.get(first);
+    if (cached && cached.messages.length === end - start &&
+        cached.messages.every((m, i) => m === ms[start + i])) {
+      out.push(...cached.rows);
+      return;
+    }
+    // Keep only this turn's input and output, including changes in the identity check.
+    const messages = ms.slice(start, end);
+    const offset = out.length;
+    appendTurn(messages, false);
+    finishedTurns.set(first, { messages, rows: out.slice(offset) });
   };
   let run = "";
   ms.forEach((m, i) => {
@@ -507,7 +525,7 @@ export function WorkedBlock({
   expanded?: boolean;
 }) {
   const [open, setOpen] = useState(expanded);
-  const blocks = workBlocks(items);
+  const blocks = live || open ? workBlocks(items) : [];
   const renderBlock = (b: WorkBlock, index: number) => {
     const isLastLive = live && index === blocks.length - 1;
     switch (b.kind) {
