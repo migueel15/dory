@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"testing"
 	"time"
+
+	"github.com/migueel15/dory/internal/hlc"
 )
 
 const stamp0 = "2026-01-01T00:00:00Z"
@@ -53,14 +55,60 @@ func assertGone(t *testing.T, db *sql.DB) {
 func TestPurgeReachesAnOfflinePeerAndDoesNotResurrect(t *testing.T) {
 	db, l := node(t)
 	peerDB, peer := node(t)
+	l.clock.Observe(hlc.Timestamp{Wall: time.Now().Add(time.Hour).UnixMilli()})
 	newTask(t, l)
 	sync(t, l, peer)
+	// The peer observed both writes. Keep the wall fixed in the future
+	// so its logical counter deterministically beats the origin's mark.
 	write(t, peer, "task", "t1", map[string]any{"description": "secreto sin enviar"})
 	purge(t, l)
 	assertGone(t, db)
 	sync(t, l, peer)
 	assertGone(t, peerDB)
 	sync(t, peer, l)
+	assertGone(t, db)
+}
+
+func TestPurgeReachesAnOfflinePeerAfterRecreation(t *testing.T) {
+	db, l := node(t)
+	peerDB, peer := node(t)
+	newTask(t, l)
+	sync(t, l, peer)
+	peer.clock.Observe(hlc.Timestamp{Wall: time.Now().Add(time.Hour).UnixMilli()})
+	write(t, peer, "task", "t1", map[string]any{"description": "secreto antiguo"})
+	write(t, peer, "task", "t1", map[string]any{"title": "segundo secreto"})
+	purge(t, l)
+	write(t, l, "task", "t1", map[string]any{"title": "nueva", "created_at": stamp0, "updated_at": stamp0})
+	write(t, l, "task", "t1", map[string]any{"description": "vigente"})
+	// Deliver the original, unredacted edit after recreation, then
+	// deliver the mark and recreation together in the other direction.
+	sync(t, peer, l)
+	sync(t, l, peer)
+	for _, replica := range []*sql.DB{db, peerDB} {
+		if title, description := task(t, replica); title != "nueva" || description != "vigente" {
+			t.Fatalf("recreated task = %q, %q", title, description)
+		}
+		if n := count(t, replica, `SELECT COUNT(*) FROM ops WHERE fields LIKE '%secreto%'`); n != 0 {
+			t.Fatalf("operations with old content = %d", n)
+		}
+	}
+}
+
+func TestPurgeReachesAnOfflinePeerWithCompactedEdits(t *testing.T) {
+	_, l := node(t)
+	db, peer := node(t)
+	newTask(t, l)
+	sync(t, l, peer)
+	peer.clock.Observe(hlc.Timestamp{Wall: time.Now().Add(time.Hour).UnixMilli()})
+	write(t, peer, "task", "t1", map[string]any{"description": "secreto compactado"})
+	if err := peer.Compact(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if count(t, db, `SELECT COUNT(*) FROM row_snapshots WHERE columns LIKE '%secreto compactado%'`) != 1 {
+		t.Fatal("offline edit was not compacted")
+	}
+	purge(t, l)
+	sync(t, l, peer)
 	assertGone(t, db)
 }
 
