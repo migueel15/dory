@@ -10,21 +10,8 @@ import (
 	"time"
 )
 
-// pendingSecret waits for the secret request of a thread.
-func pendingSecret(t *testing.T, m *Manager, thread string) Request {
-	t.Helper()
-	for range 200 {
-		if rs, _ := m.Requests(context.Background(), thread); len(rs) == 1 {
-			return rs[0]
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatal("request_secret left no pending request")
-	return Request{}
-}
-
 func TestRequestSecretSavesFilesByField(t *testing.T) {
-	m, _ := manager(t, 0)
+	m, _ := manager(t)
 	ctx := context.Background()
 	th, err := registerTestThread(ctx, m, data.Thread{Provider: "replay", Title: "Secreto"})
 	if err != nil {
@@ -40,7 +27,7 @@ func TestRequestSecretSavesFilesByField(t *testing.T) {
 		}
 		got <- r
 	}()
-	req := pendingSecret(t, m, th.ID)
+	req := pendingRequest(t, m, th.ID)
 	if req.Kind != "secret" || req.Secret == nil || len(req.Secret.Fields) != 3 {
 		t.Fatalf("request %+v", req)
 	}
@@ -54,66 +41,61 @@ func TestRequestSecretSavesFilesByField(t *testing.T) {
 	if err := m.AnswerSecret(ctx, th.ID, req.ID, values, false); err != nil {
 		t.Fatal(err)
 	}
-	r := <-got
+	r := receive(t, got)
 	if r.Status != "saved" || len(r.Files) != 3 {
 		t.Fatalf("result %+v", r)
 	}
-	for name, path := range r.Files {
+	for name, want := range values {
+		path := r.Files[name]
 		info, err := os.Stat(path)
 		if err != nil || info.Mode().Perm() != 0o600 {
 			t.Fatalf("%s: %v %v", name, info, err)
 		}
-		if b, _ := os.ReadFile(path); string(b) != values[name] {
-			t.Fatalf("%s holds %q", name, b)
+		if b, err := os.ReadFile(path); err != nil || string(b) != want {
+			t.Fatalf("incorrect file for %s: %v", name, err)
 		}
 	}
-	if info, _ := os.Stat(filepath.Dir(r.Files["token"])); info.Mode().Perm() != 0o700 {
-		t.Fatalf("dir mode %v", info.Mode())
+	if info, err := os.Stat(filepath.Dir(r.Files["token"])); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatalf("secret directory: %v %v", info, err)
 	}
-	// The values are nowhere in the database.
-	var hits int
-	for _, q := range []string{`SELECT count(*) FROM thread_requests WHERE questions LIKE '%tok-SECRETO%'`, `SELECT count(*) FROM messages WHERE text LIKE '%tok-SECRETO%'`} {
-		var n int
-		if err := m.db.QueryRowContext(ctx, q).Scan(&n); err != nil && !strings.Contains(err.Error(), "no such table") {
-			t.Fatal(err)
+	for _, query := range []string{
+		"SELECT count(*) FROM thread_requests WHERE instr(questions, ?)",
+		"SELECT count(*) FROM thread_messages WHERE instr(text, ?1) OR instr(detail, ?1) OR instr(tool, ?1)",
+		"SELECT count(*) FROM thread_events WHERE instr(payload, ?)",
+	} {
+		var hits int
+		if err := m.db.QueryRowContext(ctx, query, values["token"]).Scan(&hits); err != nil || hits != 0 {
+			t.Fatalf("secret check %q: hits=%d err=%v", query, hits, err)
 		}
-		hits += n
 	}
-	if hits != 0 {
-		t.Fatal("the secret reached the database")
-	}
-	if rs, _ := m.Requests(ctx, th.ID); len(rs) != 0 {
-		t.Fatalf("requests left: %v", rs)
-	}
+	assertNoRequests(t, m, th.ID)
 }
 
 func TestRequestSecretDeclineAndTimeoutWriteNothing(t *testing.T) {
-	m, _ := manager(t, 0)
+	m, _ := manager(t)
 	ctx := context.Background()
 	th, _ := registerTestThread(ctx, m, data.Thread{Provider: "replay", Title: "Secreto"})
 	p := SecretPrompt{Label: "sudo", Reason: "Instalar"}
 	got := make(chan SecretResult, 1)
 	go func() { r, _ := m.RequestSecret(ctx, th.ID, p, time.Minute); got <- r }()
-	req := pendingSecret(t, m, th.ID)
+	req := pendingRequest(t, m, th.ID)
 	if err := m.AnswerSecret(ctx, th.ID, req.ID, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	if r := <-got; r.Status != "declined" {
+	if r := receive(t, got); r.Status != "declined" {
 		t.Fatalf("result %+v", r)
 	}
 	if r, _ := m.RequestSecret(ctx, th.ID, p, 20*time.Millisecond); r.Status != "timed_out" {
 		t.Fatalf("result %+v", r)
 	}
-	if rs, _ := m.Requests(ctx, th.ID); len(rs) != 0 {
-		t.Fatalf("requests left: %v", rs)
-	}
-	if entries, _ := os.ReadDir(m.secretDir()); len(entries) != 0 {
-		t.Fatalf("files written: %v", entries)
+	assertNoRequests(t, m, th.ID)
+	if entries, err := os.ReadDir(m.secretDir()); (err != nil && !os.IsNotExist(err)) || len(entries) != 0 {
+		t.Fatalf("secret files: %v, err = %v", entries, err)
 	}
 }
 
 func TestSweepSecretsRemovesOldFiles(t *testing.T) {
-	m, _ := manager(t, 0)
+	m, _ := manager(t)
 	r, err := m.SaveSecret("pegado")
 	if err != nil || r.Status != "saved" {
 		t.Fatal(r, err)

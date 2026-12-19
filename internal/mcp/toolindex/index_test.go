@@ -2,7 +2,7 @@ package toolindex
 
 import (
 	"encoding/json"
-	"fmt"
+	"slices"
 	"sync"
 	"testing"
 )
@@ -112,15 +112,6 @@ func entryNames(entries []Entry) []string {
 	return names
 }
 
-func contains(names []string, want string) bool {
-	for _, n := range names {
-		if n == want {
-			return true
-		}
-	}
-	return false
-}
-
 func TestScopeAllows(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -156,21 +147,21 @@ func TestVisible(t *testing.T) {
 
 	code := entryNames(ix.Visible(Filter{}))
 	for _, want := range []string{"create_task", "list_tasks", "get_task", "open_browser", "click", "run_terminal", "list_notes"} {
-		if !contains(code, want) {
+		if !slices.Contains(code, want) {
 			t.Errorf("code mode is missing %q: %v", want, code)
 		}
 	}
-	if contains(code, "send_message") {
+	if slices.Contains(code, "send_message") {
 		t.Errorf("code mode should hide chat-only tools: %v", code)
 	}
 
 	chat := entryNames(ix.Visible(Filter{Mode: ModeChat}))
 	for _, want := range []string{"create_task", "open_browser", "send_message", "list_notes"} {
-		if !contains(chat, want) {
+		if !slices.Contains(chat, want) {
 			t.Errorf("chat mode is missing %q: %v", want, chat)
 		}
 	}
-	if contains(chat, "run_terminal") {
+	if slices.Contains(chat, "run_terminal") {
 		t.Errorf("chat mode should hide code-only tools: %v", chat)
 	}
 
@@ -213,11 +204,11 @@ func TestSearchLexical(t *testing.T) {
 		hits := ix.Search("task", Filter{Mode: ModeCode}, 0)
 		names := hitNames(hits)
 		for _, want := range []string{"create_task", "get_task", "list_tasks"} {
-			if !contains(names, want) {
+			if !slices.Contains(names, want) {
 				t.Errorf("search task is missing %q: %v", want, names)
 			}
 		}
-		if contains(names, "open_browser") {
+		if slices.Contains(names, "open_browser") {
 			t.Errorf("search task matched an unrelated tool: %v", names)
 		}
 	})
@@ -297,7 +288,7 @@ func TestSearchSelect(t *testing.T) {
 		hits := ix.Search("select: list_tasks, create_task ", Filter{Mode: ModeCode}, 0)
 		got := hitNames(hits)
 		want := []string{"list_tasks", "create_task"}
-		if fmt.Sprint(got) != fmt.Sprint(want) {
+		if !slices.Equal(got, want) {
 			t.Fatalf("select order = %v, want %v", got, want)
 		}
 		for _, h := range hits {
@@ -309,21 +300,21 @@ func TestSearchSelect(t *testing.T) {
 
 	t.Run("duplicates and empty names", func(t *testing.T) {
 		hits := ix.Search("select: get_task,, get_task ,", Filter{}, 0)
-		if got, want := hitNames(hits), []string{"get_task"}; fmt.Sprint(got) != fmt.Sprint(want) {
+		if got, want := hitNames(hits), []string{"get_task"}; !slices.Equal(got, want) {
 			t.Fatalf("select duplicates = %v, want %v", got, want)
 		}
 	})
 
 	t.Run("unknown names skipped", func(t *testing.T) {
 		hits := ix.Search("select: missing, click", Filter{}, 0)
-		if got, want := hitNames(hits), []string{"click"}; fmt.Sprint(got) != fmt.Sprint(want) {
+		if got, want := hitNames(hits), []string{"click"}; !slices.Equal(got, want) {
 			t.Fatalf("select unknown = %v, want %v", got, want)
 		}
 	})
 
 	t.Run("invisible names skipped", func(t *testing.T) {
 		hits := ix.Search("select: run_terminal, send_message", Filter{Mode: ModeChat}, 0)
-		if got, want := hitNames(hits), []string{"send_message"}; fmt.Sprint(got) != fmt.Sprint(want) {
+		if got, want := hitNames(hits), []string{"send_message"}; !slices.Equal(got, want) {
 			t.Fatalf("select invisible = %v, want %v", got, want)
 		}
 	})
@@ -336,7 +327,7 @@ func TestSearchSelect(t *testing.T) {
 
 	t.Run("limit", func(t *testing.T) {
 		hits := ix.Search("select: get_task, list_tasks, create_task", Filter{}, 2)
-		if got, want := hitNames(hits), []string{"get_task", "list_tasks"}; fmt.Sprint(got) != fmt.Sprint(want) {
+		if got, want := hitNames(hits), []string{"get_task", "list_tasks"}; !slices.Equal(got, want) {
 			t.Fatalf("select limit = %v, want %v", got, want)
 		}
 	})
@@ -352,7 +343,7 @@ func TestGroups(t *testing.T) {
 		{Source: "dory", Group: "tasks", Count: 3},
 		{Source: "dory", Group: "terminal", Count: 1},
 	}
-	if fmt.Sprint(code) != fmt.Sprint(wantCode) {
+	if !slices.Equal(code, wantCode) {
 		t.Fatalf("code groups = %+v, want %+v", code, wantCode)
 	}
 
@@ -363,7 +354,7 @@ func TestGroups(t *testing.T) {
 		{Source: "dory", Group: "messages", Count: 1},
 		{Source: "dory", Group: "tasks", Count: 3},
 	}
-	if fmt.Sprint(chat) != fmt.Sprint(wantChat) {
+	if !slices.Equal(chat, wantChat) {
 		t.Fatalf("chat groups = %+v, want %+v", chat, wantChat)
 	}
 
@@ -392,10 +383,11 @@ func TestNewCopiesInput(t *testing.T) {
 	entries := fixture()
 	ix := New(entries)
 
+	wantSchema := slices.Clone(entries[0].InputSchema)
 	entries[0].Name = "renamed"
 	entries[0].InputSchema[0] = ' '
 
-	if _, ok := ix.Lookup("create_task", Filter{}); !ok {
+	if got, ok := ix.Lookup("create_task", Filter{}); !ok || got.Name != "create_task" || !slices.Equal(got.InputSchema, wantSchema) {
 		t.Fatalf("mutating the source slice should not affect the index")
 	}
 	if hits := ix.Search("priority", Filter{}, 1); len(hits) != 1 || hits[0].Name != "create_task" {

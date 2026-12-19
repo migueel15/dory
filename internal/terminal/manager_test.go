@@ -45,12 +45,16 @@ func manager() *Manager {
 
 func TestOpenNamesAndClose(t *testing.T) {
 	m := manager()
+	defer m.CloseAll()
 	ctx := context.Background()
 	a, err := m.Open(ctx, "t1", "", 80, 24)
 	if err != nil || a.Name != "Terminal 1" {
 		t.Fatalf("first: %+v %v", a, err)
 	}
-	b, _ := m.Open(ctx, "t1", "", 80, 24)
+	b, err := m.Open(ctx, "t1", "", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if b.Name != "Terminal 2" {
 		t.Fatalf("second: %+v", b)
 	}
@@ -83,8 +87,15 @@ func TestOpenNamesAndClose(t *testing.T) {
 
 func TestBufferAndRun(t *testing.T) {
 	m := manager()
-	info, _ := m.Open(context.Background(), "t1", "", 80, 24)
-	s, _ := m.Get("t1", info.ID)
+	defer m.CloseAll()
+	info, err := m.Open(context.Background(), "t1", "", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := m.Get("t1", info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	out, err := s.Run("echo hi", 3*time.Second)
 	if err != nil || strings.TrimSpace(out) != "ECHO HI" {
 		t.Fatalf("run: %q %v", out, err)
@@ -95,7 +106,9 @@ func TestBufferAndRun(t *testing.T) {
 	if !strings.Contains(string(first), "ECHO HI") {
 		t.Fatalf("buffer: %q", first)
 	}
-	_ = s.Write([]byte("more"))
+	if err := s.Write([]byte("more")); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case got := <-c:
 		if string(got) != "MORE" {
@@ -115,7 +128,10 @@ func TestBufferKeepsTheTail(t *testing.T) {
 	s.append(big)
 	s.append([]byte("xyz"))
 	got := s.snapshot()
-	if len(got) != bufferSize || string(got[len(got)-3:]) != "xyz" || got[0] != 'a' {
+	if len(got) != bufferSize {
+		t.Fatalf("snapshot length %d, want %d", len(got), bufferSize)
+	}
+	if string(got[len(got)-3:]) != "xyz" || got[0] != 'a' {
 		t.Fatalf("snapshot %d %q", len(got), got[len(got)-3:])
 	}
 	if string(s.Since(s.total-3)) != "xyz" {

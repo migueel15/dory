@@ -9,9 +9,10 @@ import (
 
 func TestThreadEnvKeepsDefaultEnvironment(t *testing.T) {
 	t.Setenv("PATH", "/usr/bin")
+	t.Setenv("DORY_THREAD_ID", "previous")
 	env := ThreadEnv(nil, "t1")
-	if !slices.Contains(env, "PATH=/usr/bin") || !slices.Contains(env, "DORY_THREAD_ID=t1") {
-		t.Fatalf("env = %v", env)
+	if !slices.Contains(env, "PATH=/usr/bin") || !slices.Contains(env, "DORY_THREAD_ID=t1") || slices.Contains(env, "DORY_THREAD_ID=previous") {
+		t.Fatal("expected inherited PATH and replacement of the previous thread id")
 	}
 }
 

@@ -4,13 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"testing"
 
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/github"
-	"github.com/migueel15/dory/internal/localdb"
-	"github.com/migueel15/dory/internal/oplog"
 )
 
 type fakePulls struct {
@@ -48,16 +45,7 @@ func (f *fakePulls) CachedPullState(repo string, number *int64, branch string) (
 func newTasks(t *testing.T) (*Tasks, data.Repository) {
 	t.Helper()
 	ctx := context.Background()
-	db, err := localdb.Open(ctx, filepath.Join(t.TempDir(), "dory.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	log, err := oplog.Open(ctx, db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	store := data.New(db, log)
+	store, log := openAppStoreWithLog(t)
 	project, err := store.Projects().Create(ctx, data.Project{Name: "p"})
 	if err != nil {
 		t.Fatal(err)
@@ -107,9 +95,9 @@ func TestRefreshPullsCachesFinalStateOnce(t *testing.T) {
 	if err != nil || changed || more || src.calls != 1 {
 		t.Fatalf("second refresh: changed=%v more=%v calls=%d err=%v", changed, more, src.calls, err)
 	}
-	cards, _ := a.BoardMulti(ctx, TaskFilter{})
-	if cards[0].Column != "done" {
-		t.Fatalf("column = %s", cards[0].Column)
+	cards, err := a.BoardMulti(ctx, TaskFilter{})
+	if err != nil || len(cards) != 1 || cards[0].Column != "done" {
+		t.Fatalf("after refresh: cards=%+v err=%v", cards, err)
 	}
 }
 
@@ -136,21 +124,21 @@ func TestRecordPullStateMarksTaskDone(t *testing.T) {
 		t.Fatal(err)
 	}
 	cards, err := a.BoardMulti(ctx, TaskFilter{})
-	if err != nil || cards[0].Column != "ready_to_merge" {
+	if err != nil || len(cards) != 1 || cards[0].Column != "ready_to_merge" {
 		t.Fatalf("before merge: cards=%+v err=%v", cards, err)
 	}
 	if err := a.RecordPullState(ctx, "o/r", 7, "draft"); err != nil {
 		t.Fatal(err)
 	}
 	cards, err = a.BoardMulti(ctx, TaskFilter{})
-	if err != nil || cards[0].Column != "working" || cards[0].PRState != "draft" {
+	if err != nil || len(cards) != 1 || cards[0].Column != "working" || cards[0].PRState != "draft" {
 		t.Fatalf("after draft: cards=%+v err=%v", cards, err)
 	}
 	if err := a.RecordPullState(ctx, "o/r", 7, "merged"); err != nil {
 		t.Fatal(err)
 	}
 	cards, err = a.BoardMulti(ctx, TaskFilter{})
-	if err != nil || cards[0].Column != "done" || cards[0].PRState != "merged" {
+	if err != nil || len(cards) != 1 || cards[0].Column != "done" || cards[0].PRState != "merged" {
 		t.Fatalf("after merge: cards=%+v err=%v", cards, err)
 	}
 }
@@ -159,11 +147,18 @@ func TestFinishIsIdempotentWithoutThreads(t *testing.T) {
 	ctx := context.Background()
 	a, _ := newTasks(t)
 	a.ArchiveOnFinish = func() bool { return true }
-	if _, err := a.Store.Tasks().Create(ctx, data.Task{Title: "t", Stage: "cancelled"}); err != nil {
+	task, err := a.Store.Tasks().Create(ctx, data.Task{Title: "t", Stage: "cancelled"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	a.Finish(ctx)
-	a.Finish(ctx)
+	a.Threads = &Threads{Store: a.Store, Runtime: batchRuntime{}}
+	for i := 1; i <= 2; i++ {
+		a.Finish(ctx)
+		got, err := a.Store.Tasks().Get(ctx, task.ID)
+		if err != nil || got.Stage != task.Stage || got.UpdatedAt != task.UpdatedAt {
+			t.Fatalf("after finish %d: task=%+v err=%v", i, got, err)
+		}
+	}
 }
 
 func TestRefreshPullsSeedsFromCachedPullState(t *testing.T) {

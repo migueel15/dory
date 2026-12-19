@@ -34,7 +34,7 @@ func (p capturedProvider) Start(_ context.Context, turn Turn) (Session, error) {
 
 func TestSwitchProviderKeepsThreadAndHandsOffText(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	claude := capturedProvider{"claude", make(chan Turn, 1), make(chan chan Event, 1)}
 	codex := capturedProvider{"codex", make(chan Turn, 1), make(chan chan Event, 1)}
 	m.registry.Register(claude)
@@ -49,7 +49,7 @@ func TestSwitchProviderKeepsThreadAndHandsOffText(t *testing.T) {
 		if err := m.Send(ctx, thread.ID, text); err != nil {
 			t.Fatal(err)
 		}
-		return <-provider.turns, <-provider.ends
+		return receive(t, provider.turns), receive(t, provider.ends)
 	}
 	finish := func(turn Turn, events chan Event, session, answer string) {
 		t.Helper()

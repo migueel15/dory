@@ -95,7 +95,9 @@ func TestOfflineEditsConverge(t *testing.T) {
 		t.Fatalf("later edit lost: %q", title)
 	}
 	var issue int
-	dbA.QueryRow(`SELECT issue_number FROM tasks WHERE id = 't1'`).Scan(&issue)
+	if err := dbA.QueryRow(`SELECT issue_number FROM tasks WHERE id = 't1'`).Scan(&issue); err != nil {
+		t.Fatal(err)
+	}
 	if issue != 148 {
 		t.Fatalf("untouched field lost: issue %d", issue)
 	}
@@ -125,8 +127,7 @@ func TestCompositeKeyAndRefusals(t *testing.T) {
 		write(t, a, "task", id, map[string]any{"title": id, "created_at": now, "updated_at": now})
 	}
 	write(t, a, "task_dependency", "t2/t1", map[string]any{"created_at": now})
-	var n int
-	dbA.QueryRow(`SELECT count(*) FROM task_dependencies WHERE task_id = 't2' AND depends_on_id = 't1'`).Scan(&n)
+	n := count(t, dbA, `SELECT count(*) FROM task_dependencies WHERE task_id = 't2' AND depends_on_id = 't1'`)
 	if n != 1 {
 		t.Fatalf("dependency not written")
 	}
@@ -152,8 +153,13 @@ func slugs(t *testing.T, db *sql.DB) map[string]string {
 	got := map[string]string{}
 	for rows.Next() {
 		var id, slug string
-		rows.Scan(&id, &slug)
+		if err := rows.Scan(&id, &slug); err != nil {
+			t.Fatal(err)
+		}
 		got[id] = slug
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	return got
 }
@@ -187,8 +193,7 @@ func TestSameRepositoryFromTwoNodesIsOneRow(t *testing.T) {
 		write(t, n.log, "repository", RepositoryID(n.remote), map[string]any{"project_id": "p1", "remote_url": n.remote, "created_at": now, "updated_at": now})
 	}
 	sync(t, b, a)
-	var n int
-	dbA.QueryRow(`SELECT count(*) FROM repositories`).Scan(&n)
+	n := count(t, dbA, `SELECT count(*) FROM repositories`)
 	if n != 1 {
 		t.Fatalf("got %d repositories", n)
 	}

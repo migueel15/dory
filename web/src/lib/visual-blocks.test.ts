@@ -15,13 +15,12 @@ test("visualKind recognizes mermaid and vega-lite aliases", () => {
 });
 
 test("checkVegaSpec accepts valid inline spec", () => {
-  const res = checkVegaSpec(JSON.stringify({
+  const spec = {
     data: { values: [{ a: "A", b: 28 }] },
     mark: "bar",
     encoding: { x: { field: "a", type: "nominal" }, y: { field: "b", type: "quantitative" } },
-  }));
-  assert.equal(res.ok, true);
-  if (res.ok) assert.equal(res.spec.mark, "bar");
+  };
+  assert.deepEqual(checkVegaSpec(JSON.stringify(spec)), { ok: true, spec });
 });
 
 test("checkVegaSpec rejects invalid JSON and non-objects", () => {
@@ -33,30 +32,20 @@ test("checkVegaSpec rejects invalid JSON and non-objects", () => {
 });
 
 test("checkVegaSpec rejects url keys at any nesting level", () => {
-  assert.equal(
-    checkVegaSpec(JSON.stringify({ data: { url: "https://example.com/data.json" }, mark: "bar" })).ok,
-    false,
-  );
-  assert.equal(
-    checkVegaSpec(JSON.stringify({
+  const cases = [
+    { data: { url: "https://example.com/data.json" }, mark: "bar" },
+    {
       data: { values: [] },
       transform: [{ lookup: "id", from: { data: { url: "https://example.com/other.csv" }, key: "id" } }],
       mark: "point",
-    })).ok,
-    false,
-  );
-  assert.equal(
-    checkVegaSpec(JSON.stringify({
-      data: { values: [{ img: "x" }] },
-      mark: "image",
-      encoding: { url: { field: "img" } },
-    })).ok,
-    false,
-  );
-  assert.equal(
-    checkVegaSpec(JSON.stringify({
-      layer: [{ data: { URL: "https://example.com/a.json" }, mark: "line" }],
-    })).ok,
-    false,
-  );
+    },
+    { data: { values: [{ img: "x" }] }, mark: "image", encoding: { url: { field: "img" } } },
+    { layer: [{ data: { URL: "https://example.com/a.json" }, mark: "line" }] },
+  ];
+  for (const spec of cases) {
+    const json = JSON.stringify(spec);
+    const result = checkVegaSpec(json);
+    assert.equal(result.ok, false, json);
+    assert.match(result.error, /URL/i, json);
+  }
 });

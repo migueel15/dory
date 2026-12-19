@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -13,7 +12,7 @@ import (
 func toolsOf(t *testing.T, srv *sdk.Server) map[string]*sdk.Tool {
 	t.Helper()
 	ct, st := sdk.NewInMemoryTransports()
-	ctx := context.Background()
+	ctx := t.Context()
 	if _, err := srv.Connect(ctx, st, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -21,6 +20,7 @@ func toolsOf(t *testing.T, srv *sdk.Server) map[string]*sdk.Tool {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer cs.Close()
 	res, err := cs.ListTools(ctx, nil)
 	if err != nil {
 		t.Fatal(err)

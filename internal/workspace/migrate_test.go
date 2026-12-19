@@ -7,27 +7,14 @@ import (
 	"testing"
 )
 
-func initTestRepo(t *testing.T, dir string) {
+func migrationRepo(t *testing.T) string {
 	t.Helper()
-	ctx := context.Background()
-	for _, args := range [][]string{
-		{"init", "-b", "main"},
-		{"config", "user.email", "test@example.com"},
-		{"config", "user.name", "Test"},
-	} {
-		if out, err := Run(ctx, dir, args...); err != nil {
-			t.Fatalf("git %v: %v (%s)", args, err, out)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(dir, "base.txt"), []byte("hello\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := Run(ctx, dir, "add", "base.txt"); err != nil {
-		t.Fatalf("git add: %v (%s)", err, out)
-	}
-	if out, err := Run(ctx, dir, "commit", "-m", "initial"); err != nil {
-		t.Fatalf("git commit: %v (%s)", err, out)
-	}
+	dir := t.TempDir()
+	git(t, dir, "init", "-b", "main")
+	writeFile(t, filepath.Join(dir, "base.txt"), "hello\n", 0o644)
+	git(t, dir, "add", "base.txt")
+	git(t, dir, "commit", "-m", "initial")
+	return dir
 }
 
 func TestExportImportGitState(t *testing.T) {
@@ -37,21 +24,11 @@ func TestExportImportGitState(t *testing.T) {
 	if err := os.MkdirAll(origin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := Run(ctx, origin, "init", "--bare", "-b", "main"); err != nil {
-		t.Fatalf("init bare: %v (%s)", err, out)
-	}
+	git(t, origin, "init", "--bare", "-b", "main")
 
-	srcRepo := filepath.Join(tmp, "src")
-	if err := os.MkdirAll(srcRepo, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	initTestRepo(t, srcRepo)
-	if out, err := Run(ctx, srcRepo, "remote", "add", "origin", origin); err != nil {
-		t.Fatalf("remote add: %v (%s)", err, out)
-	}
-	if out, err := Run(ctx, srcRepo, "push", "-u", "origin", "main"); err != nil {
-		t.Fatalf("push: %v (%s)", err, out)
-	}
+	srcRepo := migrationRepo(t)
+	git(t, srcRepo, "remote", "add", "origin", origin)
+	git(t, srcRepo, "push", "-u", "origin", "main")
 
 	// Clone into dstRepo before local commits exist.
 	dstRepo := filepath.Join(tmp, "dst")
@@ -64,30 +41,16 @@ func TestExportImportGitState(t *testing.T) {
 	if err := AddWorktree(ctx, srcRepo, srcWT, "feat/migrate-test", "main"); err != nil {
 		t.Fatalf("add worktree: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(srcWT, "committed.txt"), []byte("local commit\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := Run(ctx, srcWT, "add", "committed.txt"); err != nil {
-		t.Fatalf("add: %v (%s)", err, out)
-	}
-	if out, err := Run(ctx, srcWT, "commit", "-m", "local work"); err != nil {
-		t.Fatalf("commit: %v (%s)", err, out)
-	}
+	writeFile(t, filepath.Join(srcWT, "committed.txt"), "local commit\n", 0o644)
+	git(t, srcWT, "add", "committed.txt")
+	git(t, srcWT, "commit", "-m", "local work")
 	// Staged change
-	if err := os.WriteFile(filepath.Join(srcWT, "base.txt"), []byte("hello staged\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := Run(ctx, srcWT, "add", "base.txt"); err != nil {
-		t.Fatalf("stage: %v (%s)", err, out)
-	}
+	writeFile(t, filepath.Join(srcWT, "base.txt"), "hello staged\n", 0o644)
+	git(t, srcWT, "add", "base.txt")
 	// Unstaged change
-	if err := os.WriteFile(filepath.Join(srcWT, "committed.txt"), []byte("local commit\nunstaged edit\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, filepath.Join(srcWT, "committed.txt"), "local commit\nunstaged edit\n", 0o644)
 	// Untracked file
-	if err := os.WriteFile(filepath.Join(srcWT, "newfile.txt"), []byte("untracked\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, filepath.Join(srcWT, "newfile.txt"), "untracked\n", 0o644)
 
 	tr, err := ExportGitState(ctx, srcWT, "main")
 	if err != nil {
@@ -101,9 +64,7 @@ func TestExportImportGitState(t *testing.T) {
 	}
 
 	// Dirty dstRepo main checkout to verify it is untouched.
-	if err := os.WriteFile(filepath.Join(dstRepo, "base.txt"), []byte("dirty dst main\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, filepath.Join(dstRepo, "base.txt"), "dirty dst main\n", 0o644)
 
 	dstWT := filepath.Join(tmp, "dst-wt")
 	res, err := ImportGitState(ctx, dstRepo, dstWT, tr)
@@ -112,6 +73,14 @@ func TestExportImportGitState(t *testing.T) {
 	}
 	if res.WorktreePath != dstWT || !res.CreatedWorktree || res.IsolatedDueToDirty {
 		t.Fatalf("unexpected result: %+v", res)
+	}
+
+	// Matching file contents alone would miss lost commits or a flattened index.
+	if got := gitOutput(t, dstWT, "rev-parse", "HEAD"); got != gitOutput(t, srcWT, "rev-parse", "HEAD") {
+		t.Fatalf("imported HEAD = %s", got)
+	}
+	if got := gitOutput(t, dstWT, "status", "--porcelain"); got != "M  base.txt\n M committed.txt\n?? newfile.txt" {
+		t.Fatalf("imported status = %q", got)
 	}
 
 	// Verify dstWT has exact files.
@@ -137,29 +106,17 @@ func TestExportImportGitState(t *testing.T) {
 func TestImportGitStateIsolatesWhenTargetMainDirty(t *testing.T) {
 	ctx := context.Background()
 	tmp := t.TempDir()
-	srcRepo := filepath.Join(tmp, "src")
-	if err := os.MkdirAll(srcRepo, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	initTestRepo(t, srcRepo)
-	if out, err := Run(ctx, srcRepo, "checkout", "-b", "feat/direct"); err != nil {
-		t.Fatalf("checkout: %v (%s)", err, out)
-	}
-	if err := os.WriteFile(filepath.Join(srcRepo, "direct.txt"), []byte("from src\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	srcRepo := migrationRepo(t)
+	git(t, srcRepo, "checkout", "-b", "feat/direct")
+	writeFile(t, filepath.Join(srcRepo, "direct.txt"), "from src\n", 0o644)
 
 	dstRepo := filepath.Join(tmp, "dst")
 	if err := Clone(ctx, srcRepo, dstRepo); err != nil {
 		t.Fatalf("clone: %v", err)
 	}
-	if out, err := Run(ctx, dstRepo, "checkout", "main"); err != nil {
-		t.Fatalf("checkout main: %v (%s)", err, out)
-	}
+	git(t, dstRepo, "checkout", "main")
 	// Make dstRepo dirty.
-	if err := os.WriteFile(filepath.Join(dstRepo, "base.txt"), []byte("local edit in dst\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, filepath.Join(dstRepo, "base.txt"), "local edit in dst\n", 0o644)
 
 	tr, err := ExportGitState(ctx, srcRepo, "main")
 	if err != nil {

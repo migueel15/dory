@@ -47,29 +47,9 @@ const sourceFiles = [
   "src/lib/folder-path.test.ts",
 ];
 
-const testFiles = [
-  ".test/features/thread/thread-groups.test.js",
-  ".test/stack.test.js",
-  ".test/lib/merge3.test.js",
-  ".test/lib/turn-changes.test.js",
-  ".test/lib/errors.test.js",
-  ".test/lib/error-codes.test.js",
-  ".test/i18n/es.test.js",
-  ".test/api/thread-reducer.test.js",
-  ".test/lib/files/tree.test.js",
-  ".test/lib/files/buffers.test.js",
-  ".test/features/chat/ask.test.js",
-  ".test/features/chat/answer-drafts.test.js",
-  ".test/features/chat/question-stack.test.js",
-  ".test/features/chat/artifact-quote.test.js",
-  ".test/lib/zone-capture.test.js",
-  ".test/features/chat/zone-quote.test.js",
-  ".test/lib/visual-blocks.test.js",
-  ".test/features/instructions/logic.test.js",
-  ".test/features/settings/input-normalize.test.js",
-  ".test/features/composer/speech-selection.test.js",
-  ".test/lib/folder-path.test.js",
-];
+const testFiles = sourceFiles
+  .filter((file) => file.endsWith(".test.ts"))
+  .map((file) => file.replace(/^src\//, ".test/").replace(/\.ts$/, ".js"));
 
 const tscBin = resolve("node_modules/typescript/bin/tsc");
 

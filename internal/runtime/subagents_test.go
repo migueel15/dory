@@ -15,7 +15,7 @@ import (
 
 func TestSpawnRunsChildAndWakesParent(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	claude := capturedProvider{"claude", make(chan Turn, 2), make(chan chan Event, 2)}
 	codex := capturedProvider{"codex", make(chan Turn, 1), make(chan chan Event, 1)}
 	m.registry.Register(claude)
@@ -35,24 +35,24 @@ func TestSpawnRunsChildAndWakesParent(t *testing.T) {
 	if err := m.Send(ctx, child.ID, "Revisa el login\ncon detalle"); err != nil {
 		t.Fatal(err)
 	}
-	turn := <-codex.turns
+	turn := receive(t, codex.turns)
 	if err = m.CanSpawn(ctx, child); !errors.Is(err, data.ErrInvalid) {
 		t.Fatalf("grandchild accepted: %v", err)
 	}
 
-	events := <-codex.ends
+	events := receive(t, codex.ends)
 	events <- harness.TextDone{ItemID: turn.RunID + ":a", Kind: harness.Assistant, Text: "Login correcto \uE200cite\uE202turn0search0\uE201"}
 	events <- harness.TurnEnded{Reason: harness.Completed}
 	close(events)
 
-	wake := <-claude.turns
+	wake := receive(t, claude.turns)
 	if strings.ContainsRune(wake.Text, '\uE200') {
 		t.Fatalf("harness markers reached the parent: %q", wake.Text)
 	}
 	if !strings.Contains(wake.Text, "Revisa el login") || !strings.Contains(wake.Text, "terminó") || !strings.Contains(wake.Text, "Login correcto") {
 		t.Fatalf("parent woke with %q", wake.Text)
 	}
-	close(<-claude.ends)
+	close(receive(t, claude.ends))
 	wait(t, store, parent.ID, "idle")
 	msgs, _ := m.Messages(ctx, parent.ID)
 	if len(msgs) == 0 || msgs[0].Role != "user" || msgs[0].SenderThreadID != child.ID {
@@ -62,7 +62,7 @@ func TestSpawnRunsChildAndWakesParent(t *testing.T) {
 
 func TestSpawnHasNoActiveChildrenLimit(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	parent, _ := registerTestThread(ctx, m, data.Thread{Provider: "replay", Model: "grabacion"})
 	for range 8 {
 		child, err := registerTestThread(ctx, m, data.Thread{Provider: "replay", ParentID: &parent.ID})
@@ -80,7 +80,7 @@ func TestSpawnHasNoActiveChildrenLimit(t *testing.T) {
 
 func TestChildOnAnotherNodeNotifiesItsParentThroughThePeer(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	codex := capturedProvider{"codex", make(chan Turn, 1), make(chan chan Event, 1)}
 	m.registry.Register(codex)
 	parent, err := store.Threads().Create(ctx, data.Thread{NodeID: "other-node", Provider: "claude", Title: "Padre"})
@@ -96,8 +96,8 @@ func TestChildOnAnotherNodeNotifiesItsParentThroughThePeer(t *testing.T) {
 	if err = m.Send(ctx, child.ID, "prueba"); err != nil {
 		t.Fatal(err)
 	}
-	turn := <-codex.turns
-	events := <-codex.ends
+	turn := receive(t, codex.turns)
+	events := receive(t, codex.ends)
 	events <- harness.TextDone{ItemID: turn.RunID + ":a", Kind: harness.Assistant, Text: "Funciona"}
 	events <- harness.TurnEnded{Reason: harness.Completed}
 	close(events)
@@ -145,7 +145,7 @@ func (s *outboxSender) Deliver(_ context.Context, _, _, id string, _ json.RawMes
 
 func TestCompleteIsIdempotentByDeliveryID(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	claude := capturedProvider{"claude", make(chan Turn, 4), make(chan chan Event, 4)}
 	m.registry.Register(claude)
 	parent, err := registerTestThread(ctx, m, data.Thread{Provider: claude.id, Model: "opus"})
@@ -182,16 +182,19 @@ func TestCompleteIsIdempotentByDeliveryID(t *testing.T) {
 		t.Fatal("unknown parent accepted")
 	}
 	var applied int
-	m.db.QueryRow(`SELECT count(*) FROM applied_deliveries WHERE id = 'dlv-2'`).Scan(&applied)
+	if err := m.db.QueryRow("SELECT count(*) FROM applied_deliveries WHERE id = 'dlv-2'").Scan(&applied); err != nil {
+		t.Fatal(err)
+	}
 	if applied != 0 {
 		t.Fatal("failed delivery was recorded as applied")
 	}
-	_ = store
+	end(receive(t, claude.ends))
+	wait(t, store, parent.ID, "idle")
 }
 
 func TestDelegationRecordsOutcomeAndFollowUps(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	claude := capturedProvider{"claude", make(chan Turn, 2), make(chan chan Event, 2)}
 	m.registry.Register(claude)
 	parent, _ := registerTestThread(ctx, m, data.Thread{Provider: claude.id})
@@ -206,11 +209,11 @@ func TestDelegationRecordsOutcomeAndFollowUps(t *testing.T) {
 	if err = m.Complete(ctx, Outcome{ParentThreadID: parent.ID, ChildThreadID: child.ID, ChildNodeID: m.node, Title: "Hijo", Status: "completed", Result: "hecho"}); err != nil {
 		t.Fatal(err)
 	}
-	wake := <-claude.turns
+	wake := receive(t, claude.turns)
 	if !strings.Contains(wake.Text, d.ID) || !strings.Contains(wake.Text, "hecho") {
 		t.Fatalf("wake %q", wake.Text)
 	}
-	close(<-claude.ends)
+	close(receive(t, claude.ends))
 	wait(t, store, parent.ID, "idle")
 	got, _ := m.Delegation(ctx, d.ID, true)
 	if got.Status != "completed" || got.Result != "hecho" || got.Delivered {
@@ -223,8 +226,8 @@ func TestDelegationRecordsOutcomeAndFollowUps(t *testing.T) {
 	if err = m.Complete(ctx, Outcome{ParentThreadID: parent.ID, ChildThreadID: child.ID, Title: "Hijo", Status: "failed"}); err != nil {
 		t.Fatal(err)
 	}
-	<-claude.turns
-	close(<-claude.ends)
+	receive(t, claude.turns)
+	close(receive(t, claude.ends))
 	wait(t, store, parent.ID, "idle")
 	list, _ := m.Delegations(ctx, parent.ID)
 	if len(list) != 2 || list[0].Status != "failed" {

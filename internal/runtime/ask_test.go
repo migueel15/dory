@@ -52,7 +52,7 @@ func (s *askSession) Answer(id string, a [][]string) error {
 
 func TestManagerWaitsForAnswer(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	m.registry.Register(asker{})
 	th, _ := registerTestThread(ctx, m, data.Thread{Provider: "asker"})
 	if err := m.Send(ctx, th.ID, "pregunta"); err != nil {
@@ -60,7 +60,7 @@ func TestManagerWaitsForAnswer(t *testing.T) {
 	}
 	wait(t, store, th.ID, "waiting")
 	reqs, err := m.Requests(ctx, th.ID)
-	if err != nil || len(reqs) != 1 || reqs[0].Questions[0].Question != "¿Color?" {
+	if err != nil || len(reqs) != 1 || len(reqs[0].Questions) != 1 || reqs[0].Questions[0].Question != "¿Color?" {
 		t.Fatalf("requests: %+v %v", reqs, err)
 	}
 	if err = m.Answer(ctx, th.ID, "otra", nil); !errors.Is(err, ErrNoRequest) {
@@ -70,7 +70,10 @@ func TestManagerWaitsForAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait(t, store, th.ID, "idle")
-	msgs, _ := m.Messages(ctx, th.ID)
+	msgs, err := m.Messages(ctx, th.ID)
+	if err != nil || len(msgs) == 0 {
+		t.Fatalf("messages: %+v %v", msgs, err)
+	}
 	users := 0
 	for _, msg := range msgs {
 		if msg.Role == "user" {
@@ -80,14 +83,12 @@ func TestManagerWaitsForAnswer(t *testing.T) {
 	if last := msgs[len(msgs)-1]; last.Text != "Azul" || users != 1 {
 		t.Fatalf("messages: %+v", msgs)
 	}
-	if reqs, _ = m.Requests(ctx, th.ID); len(reqs) != 0 {
-		t.Fatalf("requests left: %+v", reqs)
-	}
+	assertNoRequests(t, m, th.ID)
 }
 
 func TestManagerAllowsEmptyAnswer(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	m.registry.Register(asker{})
 	th, _ := registerTestThread(ctx, m, data.Thread{Provider: "asker"})
 	if err := m.Send(ctx, th.ID, "pregunta"); err != nil {
@@ -98,7 +99,9 @@ func TestManagerAllowsEmptyAnswer(t *testing.T) {
 		t.Fatalf("empty answer failed: %v", err)
 	}
 	wait(t, store, th.ID, "idle")
-	if reqs, _ := m.Requests(ctx, th.ID); len(reqs) != 0 {
-		t.Fatalf("requests left: %+v", reqs)
+	msgs, err := m.Messages(ctx, th.ID)
+	if err != nil || len(msgs) == 0 || msgs[len(msgs)-1].Text != "(sin respuesta)" {
+		t.Fatalf("messages: %+v %v", msgs, err)
 	}
+	assertNoRequests(t, m, th.ID)
 }

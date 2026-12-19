@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 )
 
@@ -26,14 +27,24 @@ func TestFinalState(t *testing.T) {
 }
 
 func TestPollRepoETag(t *testing.T) {
-	body := `[{"number":7,"state":"open","draft":true,"updated_at":"a","head":{"ref":"feat/x"}}]`
+	var polls atomic.Int32
+	t.Cleanup(func() { states.Delete("o/r#7"); states.Delete("o/r#feat/x") })
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("If-None-Match") == `"v1"` {
+		poll := polls.Add(1)
+		if poll == 1 {
+			w.Header().Set("ETag", `"v1"`)
+			w.Write([]byte(`[{"number":7,"state":"open","draft":true,"updated_at":"a","head":{"ref":"feat/x"}}]`))
+			return
+		}
+		if tag := r.Header.Get("If-None-Match"); tag != `"v1"` {
+			t.Errorf("poll %d: If-None-Match = %q", poll, tag)
+		}
+		if poll == 2 {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
-		w.Header().Set("ETag", `"v1"`)
-		w.Write([]byte(body))
+		w.Header().Set("ETag", `"v2"`)
+		w.Write([]byte(`[{"number":7,"state":"open","draft":false,"updated_at":"b","head":{"ref":"feat/x"}}]`))
 	}))
 	defer srv.Close()
 	c := New(nil, NewAuth(t.TempDir()+"/token", func(context.Context) string { return "t" }))
@@ -45,12 +56,10 @@ func TestPollRepoETag(t *testing.T) {
 	if changed, _, err := c.pollRepo(ctx, "o/r"); err != nil || changed {
 		t.Fatalf("304 poll: %v %v", changed, err)
 	}
-	c.watched["o/r"] = watchEntry{print: c.watched["o/r"].print}
-	body = `[{"number":7,"state":"open","draft":false,"updated_at":"b","head":{"ref":"feat/x"}}]`
 	if changed, _, err := c.pollRepo(ctx, "o/r"); err != nil || !changed {
 		t.Fatalf("changed poll: %v %v", changed, err)
 	}
-	if e, _ := states.Load("o/r#feat/x"); e.(stateEntry).ref.State != "open" {
+	if e, ok := states.Load("o/r#feat/x"); !ok || e.(stateEntry).ref.State != "open" {
 		t.Fatalf("branch state: %+v", e)
 	}
 }

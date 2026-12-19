@@ -32,10 +32,10 @@ func TestBinaryFilesAndScriptPermissions(t *testing.T) {
 		Description: "Skill with script and image",
 		BodyMD:      "Run scripts/run.sh",
 		Files: map[string]string{
-			"scripts/run.sh":   "echo hi\n",
-			"bin/tool":         "#!/usr/bin/env bash\necho tool\n",
-			"assets/logo.png":  encoded,
-			"templates/a.txt":  "hello",
+			"scripts/run.sh":  "echo hi\n",
+			"bin/tool":        "#!/usr/bin/env bash\necho tool\n",
+			"assets/logo.png": encoded,
+			"templates/a.txt": "hello",
 		},
 	})
 	if err != nil {
@@ -83,12 +83,12 @@ func TestImportDirAndGranularFileOps(t *testing.T) {
 
 	src := filepath.Join(t.TempDir(), "my-folder-skill")
 	for rel, content := range map[string][]byte{
-		"SKILL.md":               []byte("---\nname: folder-skill\ndescription: \"Imported skill\"\n---\n\nBody text.\n"),
-		"scripts/check.sh":       []byte("#!/bin/sh\necho ok\n"),
-		"assets/icon.bin":        {0x00, 0x01, 0x02, 0xff},
-		".git/config":            []byte("[core]"),
-		"node_modules/pkg/a.js":  []byte("module.exports = 1"),
-		".DS_Store":              []byte{0x00, 0x01},
+		"SKILL.md":              []byte("---\nname: folder-skill\ndescription: \"Imported skill\"\n---\n\nBody text.\n"),
+		"scripts/check.sh":      []byte("#!/bin/sh\necho ok\n"),
+		"assets/icon.bin":       {0x00, 0x01, 0x02, 0xff},
+		".git/config":           []byte("[core]"),
+		"node_modules/pkg/a.js": []byte("module.exports = 1"),
+		".DS_Store":             []byte{0x00, 0x01},
 	} {
 		full := filepath.Join(src, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {

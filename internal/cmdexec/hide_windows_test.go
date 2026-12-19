@@ -15,7 +15,7 @@ func TestHideMergesSysProcAttr(t *testing.T) {
 		Path: `C:\Windows\System32\whoami.exe`,
 		Args: []string{"whoami"},
 		SysProcAttr: &syscall.SysProcAttr{
-			CreationFlags: existingFlag,
+			CreationFlags:    existingFlag,
 			NoInheritHandles: true,
 		},
 	}

@@ -30,11 +30,9 @@ test("formatZoneQuote and readZoneQuote round-trip with browser source and reply
 });
 
 test("formatZoneQuote handles generic sources without detail and clamps coordinates", () => {
-  const formatted = formatZoneQuote({
-    source: "PDF",
-    label: "Memoria anual",
-    rect: { x: 0, y: 0.5, w: 1, h: 0.5 },
-  });
+  const pdf = { source: "PDF", label: "Memoria anual" };
+  const formatted = formatZoneQuote({ ...pdf, rect: { x: 0, y: 0.5, w: 1, h: 0.5 } });
+  assert.equal(formatZoneQuote({ ...pdf, rect: { x: -0.1, y: 0.5, w: 1.1, h: 0.6 } }), formatted);
 
   assert.equal(
     formatted,

@@ -3,10 +3,7 @@ package codex
 import (
 	"bytes"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/migueel15/dory/internal/harness"
@@ -20,21 +17,31 @@ type buffer struct {
 
 func (b *buffer) Close() error { b.closed = true; return nil }
 
+func (b *buffer) frames(t *testing.T) []codexRPC {
+	t.Helper()
+	var frames []codexRPC
+	for _, line := range bytes.Split(bytes.TrimSpace(b.Bytes()), []byte("\n")) {
+		var frame codexRPC
+		if err := json.Unmarshal(line, &frame); err != nil {
+			t.Fatalf("invalid RPC %q: %v", line, err)
+		}
+		frames = append(frames, frame)
+	}
+	return frames
+}
+
 // The recording is a real codex app-server 0.169 turn that asks with
 // request_user_input; the test answers it the moment it arrives.
 func TestSessionAsks(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("testdata", "codex-app.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	in := &buffer{}
 	s := newCodexSession(harness.Turn{RunID: "r1", Dir: "/tmp/x", Text: "hola"}, in)
-	s.call("initialize", nil)
-	var events []harness.Event
+	if err := s.call("initialize", nil); err != nil {
+		t.Fatal(err)
+	}
 	var req *harness.Request
-	for _, line := range bytes.Split(raw, []byte("\n")) {
+	events := goldentest.Lines(t, "codex-app.jsonl", func(line []byte, emit func(harness.Event)) {
 		s.handle(line, func(e harness.Event) {
-			events = append(events, e)
+			emit(e)
 			if r, ok := e.(harness.RequestOpened); ok {
 				req = &r.Request
 				if err := s.Respond(req.ID, [][]string{{"Blue"}}); err != nil {
@@ -42,19 +49,17 @@ func TestSessionAsks(t *testing.T) {
 				}
 			}
 		})
-	}
+	})
 	goldentest.Check(t, "codex-app", events)
 	var calls []string
 	var answer string
-	for _, l := range strings.Split(strings.TrimSpace(in.String()), "\n") {
-		var r struct {
-			Method string          `json:"method"`
-			Result json.RawMessage `json:"result"`
-		}
-		json.Unmarshal([]byte(l), &r)
+	for _, r := range in.frames(t) {
 		if r.Method != "" {
 			calls = append(calls, r.Method)
 		} else {
+			if answer != "" || string(r.ID) != "0" || len(r.Result) == 0 {
+				t.Fatalf("unexpected response: %+v", r)
+			}
 			answer = string(r.Result)
 		}
 	}
@@ -64,66 +69,49 @@ func TestSessionAsks(t *testing.T) {
 	if answer != `{"answers":{"preferred_color":{"answers":["Blue"]}}}` {
 		t.Fatalf("answer: %s", answer)
 	}
-	if req == nil || req.ID != "call_e7a712e8c08e4669868fc50a715562d6" || req.Questions[0].ID != "preferred_color" {
+	if req == nil || req.ID != "call_e7a712e8c08e4669868fc50a715562d6" || len(req.Questions) != 1 || req.Questions[0].ID != "preferred_color" {
 		t.Fatalf("request: %+v", req)
 	}
 	// The process serves the next turn of the thread, so stdin stays open.
+	if len(events) == 0 {
+		t.Fatal("missing turn events")
+	}
 	if end, ok := events[len(events)-1].(harness.TurnEnded); !ok || end.Reason != harness.Completed || in.closed {
 		t.Fatalf("end: %+v closed=%v", events[len(events)-1], in.closed)
-	}
-}
-
-func TestReadOnlySandboxWhenEditingIsOff(t *testing.T) {
-	in := &buffer{}
-	s := newCodexSession(harness.Turn{RunID: "r1", Dir: "/tmp/x", Tools: harness.ToolPolicy{NoEdit: true, NoShell: true}}, in)
-	s.call("initialize", nil)
-	s.handle([]byte(`{"id":1,"result":{}}`), func(harness.Event) {})
-	var start string
-	for _, line := range strings.Split(strings.TrimSpace(in.String()), "\n") {
-		var r struct {
-			Method string          `json:"method"`
-			Params json.RawMessage `json:"params"`
-		}
-		json.Unmarshal([]byte(line), &r)
-		if r.Method == "thread/start" {
-			start = string(r.Params)
-		}
-	}
-	if !strings.Contains(start, `"sandbox":"read-only"`) {
-		t.Fatalf("thread/start without read-only sandbox: %s", start)
 	}
 }
 
 func TestChatConfig(t *testing.T) {
 	in := &buffer{}
 	s := newCodexSession(harness.Turn{RunID: "r1", Dir: "/tmp/x", Tools: harness.ToolPolicy{NoEdit: true, NoShell: true}}, in)
-	s.call("initialize", nil)
+	if err := s.call("initialize", nil); err != nil {
+		t.Fatal(err)
+	}
 	s.handle([]byte(`{"id":1,"result":{}}`), func(harness.Event) {})
 	var params struct {
-		Config struct {
+		Sandbox string `json:"sandbox"`
+		Config  struct {
 			WebSearch string `json:"web_search"`
 			Features  struct {
 				ShellTool *bool `json:"shell_tool"`
 			} `json:"features"`
 		} `json:"config"`
 	}
-	for _, line := range strings.Split(strings.TrimSpace(in.String()), "\n") {
-		var r struct {
-			Method string          `json:"method"`
-			Params json.RawMessage `json:"params"`
-		}
-		json.Unmarshal([]byte(line), &r)
+	for _, r := range in.frames(t) {
 		if r.Method == "thread/start" {
 			if err := json.Unmarshal(r.Params, &params); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
+	if params.Sandbox != "read-only" {
+		t.Errorf("thread/start without read-only sandbox: %s", in.String())
+	}
 	if params.Config.WebSearch != "live" {
-		t.Fatalf("chat needs live web search: %s", in.String())
+		t.Errorf("chat needs live web search: %s", in.String())
 	}
 	if params.Config.Features.ShellTool == nil || *params.Config.Features.ShellTool {
-		t.Fatalf("chat must disable the shell tool: %s", in.String())
+		t.Errorf("chat must disable the shell tool: %s", in.String())
 	}
 }
 

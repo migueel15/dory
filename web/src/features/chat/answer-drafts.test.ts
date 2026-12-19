@@ -7,8 +7,15 @@ const box = (text, files = []) => ({ text, tokens: {}, files });
 
 test("half-written answers survive being stored", () => {
   const file = { id: "f1", name: "a.txt", mime: "text/plain", path: "" };
-  const kept = packAnswers("g1", [["g1", { step: 1, picked: [["Rojo"], []] }]], ["g1:1"], [["g1:1", box("Verde", [file])]]);
-  assert.deepEqual(readAnswers(JSON.parse(JSON.stringify(kept))), kept);
+  const draft = {
+    current: "g1",
+    progress: [["g1", { step: 1, picked: [["Rojo"], []] }]],
+    writing: ["g1:1"],
+    boxes: [["g1:1", box("Verde", [file])]],
+  };
+  const kept = packAnswers(draft.current, draft.progress, draft.writing, draft.boxes);
+  assert.deepEqual(kept, draft);
+  assert.deepEqual(readAnswers(JSON.parse(JSON.stringify(kept))), draft);
 });
 
 test("an untouched question leaves no draft", () => {
@@ -17,5 +24,14 @@ test("an untouched question leaves no draft", () => {
 });
 
 test("malformed drafts are left out", () => {
-  for (const raw of [null, 3, "x", {}, { boxes: [["a"]], progress: [["b", { step: -1, picked: [] }], ["c", { step: 1, picked: [3] }]] }]) assert.equal(readAnswers(raw), null);
+  const malformed = {
+    boxes: [["a"]],
+    progress: [
+      ["b", { step: -1, picked: [["Rojo"]] }],
+      ["c", { step: 1, picked: [3] }],
+    ],
+  };
+  for (const raw of [null, 3, "x", {}, malformed]) {
+    assert.equal(readAnswers(raw), null);
+  }
 });

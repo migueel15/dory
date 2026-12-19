@@ -19,7 +19,9 @@ test("an item is added and then replaced by id", () => {
 
 test("an event at or before the seq is ignored", () => {
   const v = view();
-  assert.equal(reduceEvent(v, ev("item.started", { id: "m1" }, 5)), v);
+  for (const seq of [4, 5]) {
+    assert.equal(reduceEvent(v, ev("item.started", { id: "m1" }, seq)), v);
+  }
 });
 
 test("state.changed sets status and running", () => {
@@ -30,8 +32,8 @@ test("state.changed sets status and running", () => {
 
 test("queue.changed replaces the queue", () => {
   const v = reduceEvent(view(), ev("queue.changed", { queue: [{ run_id: "r" }] }, 6));
-  assert.equal(v.queue.length, 1);
-  assert.equal(reduceEvent(v, ev("queue.changed", {}, 7)).queue.length, 0);
+  assert.deepEqual(v.queue, [{ run_id: "r" }]);
+  assert.deepEqual(reduceEvent(v, ev("queue.changed", {}, 7)).queue, []);
 });
 
 test("the reducer does not mutate its input", () => {

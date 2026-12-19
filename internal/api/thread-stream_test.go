@@ -14,10 +14,9 @@ import (
 )
 
 // readEvents collects the SSE events of a response until n have arrived.
-func readEvents(t *testing.T, resp *http.Response, n int) []string {
+func readEvents(t *testing.T, sc *bufio.Scanner, n int) []string {
 	t.Helper()
 	var out, cur []string
-	sc := bufio.NewScanner(resp.Body)
 	for sc.Scan() {
 		line := sc.Text()
 		if line == "" {
@@ -34,7 +33,7 @@ func readEvents(t *testing.T, resp *http.Response, n int) []string {
 			cur = append(cur, line)
 		}
 	}
-	t.Fatalf("stream ended with %v", out)
+	t.Fatalf("stream ended with %v: %v", out, sc.Err())
 	return nil
 }
 
@@ -56,23 +55,24 @@ func TestThreadStreamResumesAfterLastEventID(t *testing.T) {
 	rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	req, _ := http.NewRequestWithContext(rctx, "GET", srv.URL, nil)
+	req, err := http.NewRequestWithContext(rctx, "GET", srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	req.Header.Set("Last-Event-ID", "1")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	// A live event follows the replay with the next number.
-	go func() {
-		time.Sleep(300 * time.Millisecond)
-		s.Runtime.Save(ctx, runtime.Message{ID: "d", ThreadID: th.ID, Role: "user", Text: "d"})
-	}()
-	got := readEvents(t, resp, 3)
+	sc := bufio.NewScanner(resp.Body)
+	got := readEvents(t, sc, 2)
 	if !strings.HasPrefix(got[0], "id: 2|") || !strings.HasPrefix(got[1], "id: 3|") {
 		t.Fatalf("replay = %v", got)
 	}
-	if !strings.HasPrefix(got[2], "id: 4|") {
+	// Publish only after consuming the replay, keeping any buffered events.
+	s.Runtime.Save(ctx, runtime.Message{ID: "d", ThreadID: th.ID, Role: "user", Text: "d"})
+	if got := readEvents(t, sc, 1); !strings.HasPrefix(got[0], "id: 4|") {
 		t.Fatalf("live = %v", got)
 	}
 }

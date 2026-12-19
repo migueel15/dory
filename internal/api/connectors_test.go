@@ -21,9 +21,6 @@ import (
 // stubAuthorizer drives the OAuth routes without a real authorization server.
 type stubAuthorizer struct {
 	authURL      string
-	connectorID  string
-	beginErr     error
-	completeErr  error
 	begun        []string
 	states       map[string]string
 	disconnected []string
@@ -31,9 +28,6 @@ type stubAuthorizer struct {
 
 func (a *stubAuthorizer) Begin(_ context.Context, connectorID, _ string) (string, error) {
 	a.begun = append(a.begun, connectorID)
-	if a.beginErr != nil {
-		return "", a.beginErr
-	}
 	if a.authURL == "" {
 		return "https://auth.example/authorize", nil
 	}
@@ -41,17 +35,11 @@ func (a *stubAuthorizer) Begin(_ context.Context, connectorID, _ string) (string
 }
 
 func (a *stubAuthorizer) Complete(_ context.Context, state, code string) (string, error) {
-	if a.completeErr != nil {
-		return "", a.completeErr
+	id := a.states[state]
+	if id == "" {
+		return "", connectors.ErrInvalid.Msgf("unknown oauth state")
 	}
-	if a.states != nil {
-		id := a.states[state]
-		if id == "" {
-			return "", connectors.ErrInvalid.Msgf("unknown oauth state")
-		}
-		return id, nil
-	}
-	return a.connectorID, nil
+	return id, nil
 }
 
 func (a *stubAuthorizer) Token(context.Context, string) (*oauth2.Token, error) {
@@ -265,8 +253,15 @@ func TestConnectorOAuthFlowAndTest(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &conn); err != nil {
 		t.Fatal(err)
 	}
-	auth.connectorID = conn.ID
-	auth.states = map[string]string{"abc": conn.ID}
+	auth.states["abc"] = conn.ID
+	checkInvalidation := func() {
+		t.Helper()
+		if len(gateway.invalidated) != 1 || gateway.invalidated[0] != conn.ID {
+			t.Fatalf("invalidated = %v, want [%s]", gateway.invalidated, conn.ID)
+		}
+		gateway.invalidated = nil
+	}
+	checkInvalidation()
 
 	w = connectorCall(t, mux, http.MethodPost, "/api/connectors/"+conn.ID+"/connect", "", http.StatusOK)
 	var connect struct {
@@ -280,6 +275,7 @@ func TestConnectorOAuthFlowAndTest(t *testing.T) {
 	}
 
 	callback := connectorCall(t, mux, http.MethodGet, "/api/connectors/oauth/callback?state=abc&code=code-1", "", http.StatusOK)
+	checkInvalidation()
 	if !strings.Contains(callback.Body.String(), "Conector conectado") || !strings.Contains(callback.Body.String(), "window.close") {
 		t.Fatalf("callback page = %s", callback.Body)
 	}
@@ -287,6 +283,7 @@ func TestConnectorOAuthFlowAndTest(t *testing.T) {
 	connectorCall(t, mux, http.MethodGet, "/api/connectors/oauth/callback?state=unknown&code=x", "", http.StatusBadRequest)
 
 	connectorCall(t, mux, http.MethodPost, "/api/connectors/"+conn.ID+"/disconnect", "", http.StatusNoContent)
+	checkInvalidation()
 	if len(auth.disconnected) != 1 || auth.disconnected[0] != conn.ID {
 		t.Fatalf("disconnected = %v", auth.disconnected)
 	}
@@ -300,18 +297,11 @@ func TestConnectorOAuthFlowAndTest(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &test); err != nil {
 		t.Fatal(err)
 	}
-	if !test.OK || test.Count != 1 || test.Tools[0].Name != "notion__search" {
+	if !test.OK || test.Count != 1 || len(test.Tools) != 1 || test.Tools[0].Name != "notion__search" {
 		t.Fatalf("test = %+v", test)
 	}
-
-	// Every mutation invalidates the gateway cache for the connector.
-	for _, id := range gateway.invalidated {
-		if id != conn.ID {
-			t.Fatalf("invalidated %q", id)
-		}
-	}
-	if len(gateway.invalidated) == 0 {
-		t.Fatal("no invalidation reached the gateway")
+	if len(gateway.invalidated) != 0 {
+		t.Fatalf("unexpected invalidation during test: %v", gateway.invalidated)
 	}
 }
 

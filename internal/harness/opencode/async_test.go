@@ -1,10 +1,11 @@
 package opencode
 
 import (
-	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/migueel15/dory/internal/harness"
@@ -21,27 +22,42 @@ func TestAsyncAnswerIsReconciledByID(t *testing.T) {
 		"withdrawn":                              {false, harness.DeliveryNotAdmitted},
 	} {
 		s := &openCodeSession{session: "s", done: make(chan struct{})}
-		cancelled := false
+		var cancelled atomic.Bool
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch {
-			case r.Method == http.MethodPost:
+			switch r.Method + " " + r.URL.Path {
+			case "POST /api/session/s/prompt":
+				var body struct {
+					ID, Text, Delivery string
+					Resume             *bool
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID != "msg_d" ||
+					body.Text != "a" || body.Delivery != "steer" || body.Resume == nil || *body.Resume {
+					t.Errorf("%s: unexpected prompt %+v (decode error %v)", name, body, err)
+				}
 				close(s.done)
 				_, _ = io.WriteString(w, `{"data":{}}`)
-			case r.Method == http.MethodDelete:
-				cancelled = true
+			case "DELETE /api/session/s/inbox/msg_d":
+				cancelled.Store(true)
 				w.WriteHeader(http.StatusNoContent)
-			case r.URL.Path == "/api/session/s/inbox" && !cancelled:
-				_, _ = io.WriteString(w, `{"data":[{"id":"msg_d"}]}`)
-			case r.URL.Path == "/api/session/s/inbox":
-				_, _ = io.WriteString(w, `{"data":[]}`)
-			case x.consumed && cancelled:
-				_, _ = io.WriteString(w, `{"data":{}}`)
+			case "GET /api/session/s/inbox":
+				if cancelled.Load() {
+					_, _ = io.WriteString(w, `{"data":[]}`)
+				} else {
+					_, _ = io.WriteString(w, `{"data":[{"id":"msg_d"}]}`)
+				}
+			case "GET /api/session/s/message/msg_d":
+				if x.consumed && cancelled.Load() {
+					_, _ = io.WriteString(w, `{"data":{}}`)
+				} else {
+					w.WriteHeader(http.StatusNotFound)
+				}
 			default:
-				w.WriteHeader(http.StatusNotFound)
+				t.Errorf("%s: unexpected request %s %s", name, r.Method, r.URL.Path)
+				w.WriteHeader(http.StatusBadRequest)
 			}
 		}))
 		s.api = &openCodeAPI{base: srv.URL}
-		if got := s.DeliverAsyncAnswer(context.Background(), harness.AsyncAnswer{DeliveryID: "d", Text: "a"}); got != x.want {
+		if got := s.DeliverAsyncAnswer(t.Context(), harness.AsyncAnswer{DeliveryID: "d", Text: "a"}); got != x.want {
 			t.Errorf("%s: %v", name, got)
 		}
 		srv.Close()

@@ -8,7 +8,7 @@ import (
 )
 
 func TestRegisterRollsBackThreadWhenLocalInsertFails(t *testing.T) {
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	ctx := t.Context()
 	if _, err := store.LocalDB().ExecContext(ctx, `CREATE TRIGGER deny_runtime BEFORE INSERT ON thread_runtime
 		BEGIN SELECT RAISE(ABORT, 'runtime insert failed'); END`); err != nil {

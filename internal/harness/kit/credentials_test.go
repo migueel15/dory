@@ -13,16 +13,32 @@ import (
 	"github.com/migueel15/dory/internal/cmdexec"
 )
 
+func renewalPath(t *testing.T) string {
+	t.Helper()
+	path := t.TempDir()
+	t.Cleanup(func() { renewals.Delete(path) })
+	return path
+}
+
 func TestRenewOnceSharesOneRenewal(t *testing.T) {
+	path := renewalPath(t)
 	var expired atomic.Bool
 	var runs atomic.Int32
 	expired.Store(true)
-	var wg sync.WaitGroup
-	for range 8 {
+	const callers = 8
+	var wg, checked sync.WaitGroup
+	checked.Add(callers)
+	for range callers {
 		wg.Go(func() {
-			RenewOnce(t.Context(), t.Name(), expired.Load, func(context.Context) {
+			// Hold the renewal until every caller has seen the expired token.
+			seen := sync.OnceFunc(checked.Done)
+			RenewOnce(t.Context(), path, func() bool {
+				stale := expired.Load()
+				seen()
+				return stale
+			}, func(context.Context) {
 				runs.Add(1)
-				time.Sleep(30 * time.Millisecond)
+				checked.Wait()
 				expired.Store(false)
 			})
 			if expired.Load() {
@@ -37,9 +53,10 @@ func TestRenewOnceSharesOneRenewal(t *testing.T) {
 }
 
 func TestRenewOnceDoesNotRepeatAFailure(t *testing.T) {
+	path := renewalPath(t)
 	runs := 0
 	for range 3 {
-		RenewOnce(t.Context(), t.Name(), func() bool { return true }, func(context.Context) { runs++ })
+		RenewOnce(t.Context(), path, func() bool { return true }, func(context.Context) { runs++ })
 	}
 	if runs != 1 {
 		t.Fatalf("renewals = %d, want 1", runs)
@@ -47,16 +64,17 @@ func TestRenewOnceDoesNotRepeatAFailure(t *testing.T) {
 }
 
 func TestRenewOnceWaiterCanGiveUp(t *testing.T) {
+	path := renewalPath(t)
 	started, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	always := func() bool { return true }
 	go func() {
 		defer close(done)
-		RenewOnce(context.Background(), t.Name(), always, func(context.Context) { close(started); <-release })
+		RenewOnce(context.Background(), path, always, func(context.Context) { close(started); <-release })
 	}()
 	<-started
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	RenewOnce(ctx, t.Name(), always, func(context.Context) { t.Error("second renewal") })
+	RenewOnce(ctx, path, always, func(context.Context) { t.Error("second renewal") })
 	close(release)
 	<-done
 }

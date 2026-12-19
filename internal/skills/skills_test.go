@@ -23,7 +23,10 @@ func setup(t *testing.T) (*Reconciler, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	log, _ := oplog.Open(ctx, db)
+	log, err := oplog.Open(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
 	home := filepath.Join(dir, "home")
 	return &Reconciler{Store: data.New(db, log), Node: log.Node(), Home: home, Locations: func() map[string]harness.SkillLocation {
 		return map[string]harness.SkillLocation{
@@ -37,11 +40,44 @@ func setup(t *testing.T) (*Reconciler, string) {
 }
 
 func read(t *testing.T, path string) string {
+	t.Helper()
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return ""
+		t.Fatal(err)
 	}
 	return string(raw)
+}
+
+func writeText(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func getSkill(t *testing.T, r *Reconciler, id string) data.Skill {
+	t.Helper()
+	s, err := r.Store.Skills().Get(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func saveSkill(t *testing.T, r *Reconciler, s data.Skill) data.Skill {
+	t.Helper()
+	saved, err := Save(t.Context(), r.Store, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return saved
+}
+
+func reconcile(t *testing.T, r *Reconciler) {
+	t.Helper()
+	if err := r.Reconcile(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestReconcileWritesUpdatesAndRemoves(t *testing.T) {
@@ -66,25 +102,30 @@ func TestReconcileWritesUpdatesAndRemoves(t *testing.T) {
 	if s, err = Save(ctx, r.Store, s); err != nil || s.Version != 2 {
 		t.Fatalf("version %d %v", s.Version, err)
 	}
-	r.Reconcile(ctx)
+	reconcile(t, r)
 	if !strings.Contains(read(t, filepath.Join(claude, "SKILL.md")), "Usa fix:") {
 		t.Fatal("update not written")
 	}
-	states, _ := r.Store.SkillStates().List(ctx, data.Filter{Fields: map[string]any{"skill_id": s.ID}})
+	states, err := r.Store.SkillStates().List(ctx, data.Filter{Fields: map[string]any{"skill_id": s.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(states) != 1 || states[0].Status != "synced" || states[0].Version != 2 {
 		t.Fatalf("states %+v", states)
 	}
 
 	// Only claude: the codex copy goes away.
 	s.Targets.Harnesses = []string{"claude"}
-	Save(ctx, r.Store, s)
-	r.Reconcile(ctx)
+	saveSkill(t, r, s)
+	reconcile(t, r)
 	if _, err := os.Stat(filepath.Join(home, ".codex", "skills", "commit-conventions")); !os.IsNotExist(err) {
 		t.Fatal("codex copy not removed")
 	}
 
-	r.Store.Skills().Archive(ctx, s.ID)
-	r.Reconcile(ctx)
+	if err := r.Store.Skills().Archive(ctx, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	reconcile(t, r)
 	if _, err := os.Stat(claude); !os.IsNotExist(err) {
 		t.Fatal("archived skill still installed")
 	}
@@ -94,26 +135,27 @@ func TestReconcileNeverOverwritesForeignFiles(t *testing.T) {
 	ctx := context.Background()
 	r, home := setup(t)
 	mine := filepath.Join(home, ".claude", "skills", "propia", "SKILL.md")
-	os.MkdirAll(filepath.Dir(mine), 0o755)
-	os.WriteFile(mine, []byte("escrita a mano"), 0o644)
-	own, _ := Save(ctx, r.Store, data.Skill{Name: "propia", BodyMD: "de Dory"})
-	r.Reconcile(ctx)
+	if err := os.MkdirAll(filepath.Dir(mine), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeText(t, mine, "escrita a mano")
+	own := saveSkill(t, r, data.Skill{Name: "propia", BodyMD: "de Dory"})
+	reconcile(t, r)
 	if read(t, mine) != "escrita a mano" {
 		t.Fatal("foreign file overwritten")
 	}
-	states, _ := r.Store.SkillStates().List(ctx, data.Filter{Fields: map[string]any{"skill_id": own.ID}})
-	if states[0].Status != "conflict" {
-		t.Fatalf("state %+v", states[0])
+	if got := stateOf(t, r, own.ID); got != "conflict" {
+		t.Fatalf("state %s", got)
 	}
 
 	// A manual edit of a file Dory wrote is drift: kept and reported.
-	s, _ := Save(ctx, r.Store, data.Skill{Name: "otra", BodyMD: "v1"})
-	r.Reconcile(ctx)
+	s := saveSkill(t, r, data.Skill{Name: "otra", BodyMD: "v1"})
+	reconcile(t, r)
 	path := filepath.Join(home, ".codex", "skills", "otra", "SKILL.md")
-	os.WriteFile(path, []byte("editada"), 0o644)
+	writeText(t, path, "editada")
 	s.BodyMD = "v2"
-	Save(ctx, r.Store, s)
-	r.Reconcile(ctx)
+	saveSkill(t, r, s)
+	reconcile(t, r)
 	if read(t, path) != "editada" {
 		t.Fatal("drifted file overwritten")
 	}

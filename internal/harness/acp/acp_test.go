@@ -5,12 +5,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -19,19 +19,20 @@ import (
 
 // fakeAgent is an ACP server in a goroutine, spoken to through io.Pipe.
 type fakeAgent struct {
-	t    *testing.T
-	out  *json.Encoder
-	mu   sync.Mutex
-	got  chan rpcFrame
-	conn *conn
+	out        *json.Encoder
+	prompt     rpcFrame
+	cancelTurn context.CancelFunc
+	permission string
+	cancelled  bool
+	conn       *conn
 }
 
-func newFakeAgent(t *testing.T, ctx context.Context, serve func(a *fakeAgent, f rpcFrame)) *fakeAgent {
+func newFakeAgent(t *testing.T, ctx context.Context, cancelTurn context.CancelFunc) *fakeAgent {
 	t.Helper()
 	toClient, agentOut := io.Pipe()
 	agentIn, toAgent := io.Pipe()
 	ctx, cancel := context.WithCancel(ctx)
-	a := &fakeAgent{t: t, out: json.NewEncoder(agentOut), got: make(chan rpcFrame, 64)}
+	a := &fakeAgent{out: json.NewEncoder(agentOut), cancelTurn: cancelTurn}
 	a.conn = newConn(ctx, cancel, "Fake", toAgent, toClient, func() error { return nil })
 	go func() {
 		defer agentOut.Close()
@@ -42,8 +43,7 @@ func newFakeAgent(t *testing.T, ctx context.Context, serve func(a *fakeAgent, f 
 			if json.Unmarshal(scan.Bytes(), &f) != nil {
 				continue
 			}
-			a.got <- f
-			serve(a, f)
+			a.serve(f)
 		}
 	}()
 	t.Cleanup(func() { cancel(); toAgent.Close(); agentIn.Close() })
@@ -51,8 +51,6 @@ func newFakeAgent(t *testing.T, ctx context.Context, serve func(a *fakeAgent, f 
 }
 
 func (a *fakeAgent) send(v params) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	v["jsonrpc"] = "2.0"
 	_ = a.out.Encode(v)
 }
@@ -63,81 +61,65 @@ func (a *fakeAgent) update(session string, u params) {
 	a.send(params{"method": "session/update", "params": params{"sessionId": session, "update": u}})
 }
 
-func collect(s *session) (func() []harness.Message, func() []event) {
-	var mu sync.Mutex
-	var log transcript
-	var all []event
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for e := range s.events {
-			mu.Lock()
-			all = append(all, e)
-			log.apply(e)
-			mu.Unlock()
+func (a *fakeAgent) serve(f rpcFrame) {
+	switch f.Method {
+	case "initialize":
+		a.result(f, params{"protocolVersion": 1, "agentInfo": params{"name": "fake"}, "agentCapabilities": params{"loadSession": true}})
+	case "session/new":
+		a.result(f, params{"sessionId": "s1", "configOptions": []any{}})
+	case "session/prompt":
+		a.prompt = f
+		a.update("s1", params{"sessionUpdate": "agent_message_chunk", "content": params{"type": "text", "text": "Hel"}})
+		a.update("s1", params{"sessionUpdate": "agent_message_chunk", "content": params{"type": "text", "text": "lo"}})
+		a.update("s1", params{"sessionUpdate": "tool_call", "toolCallId": "t1", "kind": "execute", "title": "ls", "status": "in_progress", "rawInput": params{"command": "ls"}})
+		a.update("s1", params{"sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed", "rawOutput": "a.txt"})
+		a.send(params{"id": 99, "method": "session/request_permission", "params": params{"sessionId": "s1",
+			"toolCall": params{"toolCallId": "t2", "kind": "execute", "title": "rm"},
+			"options":  []params{{"kind": "reject_once", "optionId": "no", "name": "No"}, {"kind": "allow_once", "optionId": "yes", "name": "Yes"}}}})
+	case "":
+		if string(f.ID) != "99" {
+			return
 		}
-	}()
-	wait := func() { <-done }
-	return func() []harness.Message { wait(); return log.messages }, func() []event { wait(); return all }
+		a.permission = string(f.Result)
+		if a.cancelTurn != nil {
+			// The client has processed the prompt and answered the permission request.
+			a.cancelTurn()
+			return
+		}
+		a.result(a.prompt, params{"stopReason": "end_turn"})
+	case "session/cancel":
+		a.cancelled = true
+		a.result(a.prompt, params{"stopReason": "cancelled"})
+	}
 }
 
-func fakeServe(permission *string, cancelled *bool) func(*fakeAgent, rpcFrame) {
-	return func(a *fakeAgent, f rpcFrame) {
-		switch f.Method {
-		case "initialize":
-			a.result(f, params{"protocolVersion": 1, "agentInfo": params{"name": "fake"}, "agentCapabilities": params{"loadSession": true}})
-		case "session/new":
-			a.result(f, params{"sessionId": "s1", "configOptions": []any{}})
-		case "session/prompt":
-			go func() {
-				a.update("s1", params{"sessionUpdate": "agent_message_chunk", "content": params{"type": "text", "text": "Hel"}})
-				a.update("s1", params{"sessionUpdate": "agent_message_chunk", "content": params{"type": "text", "text": "lo"}})
-				a.update("s1", params{"sessionUpdate": "tool_call", "toolCallId": "t1", "kind": "execute", "title": "ls", "status": "in_progress", "rawInput": params{"command": "ls"}})
-				a.update("s1", params{"sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed", "rawOutput": "a.txt"})
-				a.send(params{"id": 99, "method": "session/request_permission", "params": params{"sessionId": "s1",
-					"toolCall": params{"toolCallId": "t2", "kind": "execute", "title": "rm"},
-					"options":  []params{{"kind": "reject_once", "optionId": "no", "name": "No"}, {"kind": "allow_once", "optionId": "yes", "name": "Yes"}}}})
-				if cancelled != nil {
-					// Wait for the client to cancel before ending the prompt.
-					for g := range a.got {
-						if g.Method == "session/cancel" {
-							*cancelled = true
-							break
-						}
-					}
-					a.result(f, params{"stopReason": "cancelled"})
-					return
-				}
-				for g := range a.got {
-					if string(g.ID) == "99" {
-						*permission = string(g.Result)
-						break
-					}
-				}
-				a.result(f, params{"stopReason": "end_turn"})
-			}()
-		}
+func runFakeTurn(s *session) ([]harness.Message, error) {
+	d := &driver{p: Profile{ID: "fake", Name: "Fake"}}
+	done := make(chan error, 1)
+	go func() {
+		done <- d.run(s)
+		close(s.events)
+	}()
+	var log transcript
+	for e := range s.events {
+		log.apply(e)
 	}
+	return log.messages, <-done
 }
 
 func TestFakeServerTurn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	for _, full := range []bool{true, false} {
-		var permission string
-		a := newFakeAgent(t, ctx, fakeServe(&permission, nil))
-		d := &driver{p: Profile{ID: "fake", Name: "Fake"}}
+		a := newFakeAgent(t, ctx, nil)
 		s := newSession(ctx, a.conn, harness.Turn{RunID: "r", Dir: t.TempDir(), Text: "hi", FullAccess: full}, "fake-default")
-		messages, _ := collect(s)
-		err := d.run(s)
-		s.finishChunk()
-		close(s.events)
+		messages, err := runFakeTurn(s)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var text string
 		var tool harness.Message
-		for _, m := range messages() {
+		for _, m := range messages {
 			switch {
 			case m.Role == "assistant" && !m.Streaming:
 				text = m.Text
@@ -155,8 +137,8 @@ func TestFakeServerTurn(t *testing.T) {
 		if full {
 			want = `"optionId":"yes"`
 		}
-		if !strings.Contains(permission, want) {
-			t.Errorf("full=%v: permission answer %s, want %s", full, permission, want)
+		if !strings.Contains(a.permission, want) {
+			t.Errorf("full=%v: permission answer %s, want %s", full, a.permission, want)
 		}
 	}
 }
@@ -165,23 +147,13 @@ func TestFakeServerCancel(t *testing.T) {
 	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
 	defer stop()
 	turn, cancel := context.WithCancel(ctx)
-	var cancelled bool
-	a := newFakeAgent(t, ctx, fakeServe(nil, &cancelled))
-	d := &driver{p: Profile{ID: "fake", Name: "Fake"}}
+	defer cancel()
+	a := newFakeAgent(t, ctx, cancel)
 	s := newSession(turn, a.conn, harness.Turn{RunID: "r", Dir: t.TempDir(), Text: "hi", FullAccess: true}, "fake-default")
-	go func() {
-		// Cancel once the agent is working on the prompt.
-		time.Sleep(300 * time.Millisecond)
-		cancel()
-	}()
-	_, events := collect(s)
-	err := d.run(s)
-	close(s.events)
-	_ = events()
-	if err == nil {
-		t.Fatal("a cancelled prompt must report the cancellation")
+	if _, err := runFakeTurn(s); !errors.Is(err, context.Canceled) {
+		t.Fatalf("prompt error = %v, want context.Canceled", err)
 	}
-	if !cancelled {
+	if !a.cancelled {
 		t.Fatal("the agent did not receive session/cancel")
 	}
 }
@@ -309,6 +281,9 @@ func TestResumeTranscript(t *testing.T) {
 				t.Fatal(err)
 			}
 			outbound = append(outbound, frame)
+		}
+		if err := scan.Err(); err != nil {
+			t.Fatal(err)
 		}
 		wantExecute := "no"
 		if full {

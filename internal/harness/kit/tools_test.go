@@ -28,6 +28,9 @@ func TestToolCallKinds(t *testing.T) {
 		}
 	}
 	e := ToolCallFromInput("Edit", json.RawMessage(`{"file_path":"/a/b.go","old_string":"x\ny","new_string":"z"}`))
+	if len(e.Files) != 1 {
+		t.Fatalf("edit files: %+v", e.Files)
+	}
 	if f := e.Files[0]; f.Added != 1 || f.Removed != 2 || f.Diff != "-x\n-y\n+z" {
 		t.Errorf("edit diff: %+v", f)
 	}
@@ -36,7 +39,7 @@ func TestToolCallKinds(t *testing.T) {
 		t.Errorf("read lines %q", r.Lines)
 	}
 	q := ToolCallFromInput("AskUserQuestion", json.RawMessage(`{"questions":[{"question":"q?","options":[{"label":"a"}],"multiSelect":true}]}`))
-	if len(q.Questions) != 1 || !q.Questions[0].MultiSelect || q.Questions[0].Options[0].Label != "a" {
+	if len(q.Questions) != 1 || !q.Questions[0].MultiSelect || len(q.Questions[0].Options) != 1 || q.Questions[0].Options[0].Label != "a" {
 		t.Errorf("questions: %+v", q.Questions)
 	}
 }

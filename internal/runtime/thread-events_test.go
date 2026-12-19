@@ -2,17 +2,20 @@ package runtime
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
 	"sync"
 	"testing"
 
 	"github.com/migueel15/dory/internal/data"
+	"github.com/pressly/goose/v3"
 )
 
 func eventThread(t *testing.T) (*Manager, string) {
 	t.Helper()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	th, err := store.Threads().Create(context.Background(), data.Thread{NodeID: m.node, Provider: "claude", Title: "x"})
 	if err != nil {
 		t.Fatal(err)
@@ -86,12 +89,25 @@ func TestSlowSubscriberIsClosedAndCanResume(t *testing.T) {
 	for i := range 600 {
 		m.emitJSON(ctx, id, EventQueueChanged, map[string]int{"n": i})
 	}
-	got := 0
-	for range live {
-		got++
+	if !slow() {
+		t.Fatal("subscriber not marked slow")
 	}
-	if !slow() || got != 512 {
-		t.Fatalf("slow = %v, got = %d", slow(), got)
+	got := len(live)
+	if got != 512 {
+		t.Fatalf("buffered events = %d, want 512", got)
+	}
+	for i := range got {
+		if e := <-live; e.Seq != i+1 {
+			t.Fatalf("live seq %d, want %d", e.Seq, i+1)
+		}
+	}
+	select {
+	case _, ok := <-live:
+		if ok {
+			t.Fatal("unexpected extra event")
+		}
+	default:
+		t.Fatal("slow subscription still open")
 	}
 	// Nothing durable is lost: the record holds all of it.
 	rest, _ := m.EventsAfter(ctx, id, got, 1000)
@@ -111,26 +127,47 @@ func TestClearIsRecordedAsMarker(t *testing.T) {
 }
 
 func TestMigrationBackfillsEventsForExistingMessages(t *testing.T) {
-	// Messages written by older versions have no events; the migration made
-	// one per message, so the lookup below works on a fresh database too.
-	ctx := context.Background()
-	m, id := eventThread(t)
-	m.db.ExecContext(ctx, `INSERT INTO thread_messages(id, thread_id, role, text, created_at, updated_at) VALUES ('old', ?, 'user', 'hi', 'x', 'x')`, id)
-	// Same statement as the migration's backfill, run on a message it did not see.
-	if _, err := m.db.ExecContext(ctx, `INSERT INTO thread_events(thread_id, seq, run_id, type, item_id, payload, created_at)
-		SELECT thread_id, ROW_NUMBER() OVER (PARTITION BY thread_id ORDER BY seq), run_id, 'item.completed', id,
-		json_object('id', id, 'role', role, 'text', text), created_at FROM thread_messages WHERE thread_id = ?`, id); err != nil {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if m.EventSeq(ctx, id) != 1 {
-		t.Fatal("no event for the existing message")
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	migrations, err := goose.NewProvider(goose.DialectSQLite3, db, os.DirFS("../localdb/migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.UpTo(ctx, 30); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO threads(id,node_id,provider,created_at,updated_at)
+		VALUES ('t','local','claude','x','x');
+		INSERT INTO thread_messages(id,thread_id,role,text,created_at,updated_at) VALUES
+		('old','t','user','hi','x','x'), ('clear','t','clear','','y','y')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.UpTo(ctx, 31); err != nil {
+		t.Fatal(err)
+	}
+
+	m := &Manager{db: db}
+	events, err := m.EventsAfter(ctx, "t", 0, 10)
+	if err != nil || len(events) != 2 || m.EventSeq(ctx, "t") != 2 ||
+		events[0].Seq != 1 || events[0].Type != EventItemCompleted || events[0].ItemID != "old" ||
+		events[1].Seq != 2 || events[1].Type != EventMarker || events[1].ItemID != "clear" {
+		t.Fatalf("backfilled events = %+v, err = %v", events, err)
+	}
+	var msg Message
+	if err := json.Unmarshal(events[0].Payload, &msg); err != nil || msg.Text != "hi" || msg.Role != "user" {
+		t.Fatalf("legacy message = %+v, err = %v", msg, err)
 	}
 }
 
 // A client that connects while a text is being written gets it whole, and
 // every fragment says where the text ends, counted as JavaScript does.
 func TestWritingGivesTheWholeTextToNewClients(t *testing.T) {
-	m, _ := manager(t, 0)
+	m, _ := manager(t)
 	events, _, stop := m.SubscribeEvents("t1")
 	defer stop()
 	msg := Message{ID: "i1", ThreadID: "t1", Role: "assistant", Text: "Hola 👋"}
@@ -140,7 +177,9 @@ func TestWritingGivesTheWholeTextToNewClients(t *testing.T) {
 		Replace bool   `json:"replace"`
 		End     int    `json:"end"`
 	}
-	json.Unmarshal((<-events).Payload, &p)
+	if err := json.Unmarshal(receive(t, events).Payload, &p); err != nil {
+		t.Fatal(err)
+	}
 	if p.Text != "👋" || p.Replace || p.End != 7 {
 		t.Fatalf("fragment = %+v", p)
 	}
@@ -148,7 +187,10 @@ func TestWritingGivesTheWholeTextToNewClients(t *testing.T) {
 	if len(w) != 1 {
 		t.Fatalf("writing = %+v", w)
 	}
-	json.Unmarshal(w[0].Payload, &p)
+	p.End = 0
+	if err := json.Unmarshal(w[0].Payload, &p); err != nil {
+		t.Fatal(err)
+	}
 	if p.Text != "Hola 👋" || !p.Replace || p.End != 7 {
 		t.Fatalf("whole text = %+v", p)
 	}

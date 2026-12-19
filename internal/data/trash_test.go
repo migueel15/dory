@@ -11,6 +11,8 @@ import (
 func TestTrashRestorePurgeAndRetention(t *testing.T) {
 	ctx := context.Background()
 	s := open(t)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
 	project, err := s.Projects().Create(ctx, Project{Slug: "demo", Name: "Demo"})
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +42,7 @@ func TestTrashRestorePurgeAndRetention(t *testing.T) {
 	if trash, err := s.Trash(ctx); err != nil || len(trash) != 1 || trash[0].Bytes == 0 {
 		t.Fatalf("trash before the deadline = %+v, %v", trash, err)
 	}
-	s.now = func() time.Time { return time.Now().Add(31 * 24 * time.Hour) }
+	now = now.Add(31 * 24 * time.Hour)
 	if err := s.ApplyRetention(ctx); err != nil {
 		t.Fatal(err)
 	}

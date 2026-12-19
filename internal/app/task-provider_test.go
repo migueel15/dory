@@ -3,28 +3,18 @@ package app
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"testing"
 
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/github"
-	"github.com/migueel15/dory/internal/localdb"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
-	"github.com/migueel15/dory/internal/oplog"
 )
 
-func TestInternalAndGitHubProvidersAndBranchDetection(t *testing.T) {
+func TestInternalAndGitHubProviders(t *testing.T) {
 	ctx := t.Context()
 	store := openAppStore(t)
 
-	proj, err := store.Projects().Create(ctx, data.Project{Slug: "demo", Name: "Demo"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	repo, err := store.Repositories().Create(ctx, data.Repository{ProjectID: proj.ID, RemoteURL: "https://github.com/org/demo.git", DefaultBranch: "main"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	proj, repo := demoRepo(t, store)
 
 	// InternalProvider
 	ip := &InternalProvider{Store: store}
@@ -53,15 +43,23 @@ func TestInternalAndGitHubProvidersAndBranchDetection(t *testing.T) {
 	if err != nil || len(ghList) != 1 || ghList[0].Title != "GH Issue" || ghList[0].Adopted || ghList[0].ID != data.AdoptedTaskID("github", "I_42") {
 		t.Fatalf("GitHubProvider.List failed: %+v %v", ghList, err)
 	}
-	if rows, _ := store.Tasks().ListAll(ctx, data.Filter{Fields: map[string]any{"source": "github"}}); len(rows) != 0 {
-		t.Fatalf("a cached issue must not create tasks, got %+v", rows)
+	if rows, err := store.Tasks().ListAll(ctx, data.Filter{Fields: map[string]any{"source": "github"}}); err != nil || len(rows) != 0 {
+		t.Fatalf("a cached issue must not create tasks, got %+v: %v", rows, err)
 	}
 	ghListOther, err := gp.List(ctx, TaskFilter{ProjectID: proj.ID, Scope: "mine", Viewer: "bob"})
 	if err != nil || len(ghListOther) != 0 {
 		t.Fatalf("expected 0 issues for bob, got %d", len(ghListOther))
 	}
+}
 
-	// Branch detection + respecting manual unlink
+func TestBranchDetectionRespectsManualUnlink(t *testing.T) {
+	ctx := t.Context()
+	store := openAppStore(t)
+	proj, repo := demoRepo(t, store)
+	created, err := store.Tasks().Create(ctx, data.Task{Title: "Internal 1", ProjectID: &proj.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
 	th, err := store.Threads().Create(ctx, data.Thread{NodeID: "n1", ProjectID: &proj.ID, TaskID: &created.ID, Provider: "claude", Branch: "feat/auto-pr"})
 	if err != nil {
 		t.Fatal(err)
@@ -95,20 +93,6 @@ func TestInternalAndGitHubProvidersAndBranchDetection(t *testing.T) {
 	}
 }
 
-func openAppStore(t *testing.T) *data.Store {
-	t.Helper()
-	db, err := localdb.Open(t.Context(), filepath.Join(t.TempDir(), "dory.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	log, err := oplog.Open(t.Context(), db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data.New(db, log)
-}
-
 type stubIssueSource struct{ snaps []github.IssueSnapshot }
 
 func (s *stubIssueSource) IssueSnapshots() []github.IssueSnapshot { return s.snaps }
@@ -138,6 +122,9 @@ func cardsByNumber(t *testing.T, a *Tasks, projectID string) map[int64]Card {
 	}
 	out := map[int64]Card{}
 	for _, c := range cards {
+		if c.Number == nil {
+			t.Fatalf("issue without number: %+v", c)
+		}
 		if _, dup := out[*c.Number]; dup {
 			t.Fatalf("issue #%d shows twice", *c.Number)
 		}
@@ -157,11 +144,11 @@ func TestRefreshExternalTasksOnlyCaches(t *testing.T) {
 		t.Fatal(err)
 	}
 	cards := cardsByNumber(t, a, proj.ID)
-	if len(cards) != 2 || cards[10].Adopted || cards[11].Adopted {
+	if len(cards) != 2 || cards[10].ID == "" || cards[11].ID == "" || cards[10].Adopted || cards[11].Adopted {
 		t.Fatalf("expected issues 10 and 11 shown unadopted, got %+v", cards)
 	}
-	if rows, _ := store.Tasks().ListAll(ctx, data.Filter{}); len(rows) != 0 {
-		t.Fatalf("the sync must not create tasks, got %d", len(rows))
+	if rows, err := store.Tasks().ListAll(ctx, data.Filter{}); err != nil || len(rows) != 0 {
+		t.Fatalf("the sync must not create tasks, got %d: %v", len(rows), err)
 	}
 
 	// #11 is no longer open and the list is complete: it leaves the cache.
@@ -169,7 +156,7 @@ func TestRefreshExternalTasksOnlyCaches(t *testing.T) {
 	if _, err := a.RefreshExternalTasks(ctx, src); err != nil {
 		t.Fatal(err)
 	}
-	if cards := cardsByNumber(t, a, proj.ID); len(cards) != 1 {
+	if cards := cardsByNumber(t, a, proj.ID); len(cards) != 1 || cards[10].ID == "" {
 		t.Fatalf("expected only #10, got %+v", cards)
 	}
 	// An incomplete list keeps what it did not see.
@@ -177,7 +164,7 @@ func TestRefreshExternalTasksOnlyCaches(t *testing.T) {
 	if _, err := a.RefreshExternalTasks(ctx, src); err != nil {
 		t.Fatal(err)
 	}
-	if cards := cardsByNumber(t, a, proj.ID); len(cards) != 1 {
+	if cards := cardsByNumber(t, a, proj.ID); len(cards) != 1 || cards[10].ID == "" {
 		t.Fatalf("expected #10 kept, got %+v", cards)
 	}
 }

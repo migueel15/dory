@@ -3,29 +3,17 @@ package app
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
-	"github.com/migueel15/dory/internal/localdb"
-	"github.com/migueel15/dory/internal/oplog"
 )
 
 func newPlanServer(t *testing.T) (*Plans, data.Task) {
 	t.Helper()
 	ctx := context.Background()
-	db, err := localdb.Open(ctx, filepath.Join(t.TempDir(), "dory.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	log, err := oplog.Open(ctx, db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := &Plans{Store: data.New(db, log)}
+	s := &Plans{Store: openAppStore(t)}
 	task, err := s.Store.Tasks().Create(ctx, data.Task{Title: "Tarea"})
 	if err != nil {
 		t.Fatal(err)
@@ -36,22 +24,21 @@ func newPlanServer(t *testing.T) (*Plans, data.Task) {
 func TestPlanPending(t *testing.T) {
 	ctx := context.Background()
 	s, task := newPlanServer(t)
-	var err error
-	if pending, _ := s.Pending(ctx, task.ID); pending {
-		t.Fatal("a task without a plan is pending")
+	checkPending := func(want bool) {
+		t.Helper()
+		if got, err := s.Pending(ctx, task.ID); err != nil || got != want {
+			t.Fatalf("pending = %v, %v; want %v", got, err, want)
+		}
 	}
-	if _, err = s.Write(ctx, task.ID, "## Objetivo\n\nAlgo", -1, "agent"); err != nil {
+	checkPending(false)
+	if _, err := s.Write(ctx, task.ID, "## Objetivo\n\nAlgo", -1, "agent"); err != nil {
 		t.Fatal(err)
 	}
-	if pending, _ := s.Pending(ctx, task.ID); !pending {
-		t.Fatal("a proposed plan is not pending")
-	}
-	if _, _, err = s.Accept(ctx, task.ID); err != nil {
+	checkPending(true)
+	if _, _, err := s.Accept(ctx, task.ID); err != nil {
 		t.Fatal(err)
 	}
-	if pending, _ := s.Pending(ctx, task.ID); pending {
-		t.Fatal("an accepted plan is still pending")
-	}
+	checkPending(false)
 }
 
 func TestPlanDocument(t *testing.T) {
@@ -73,7 +60,7 @@ func TestPlanDocument(t *testing.T) {
 	if _, err = s.Edit(ctx, task.ID, "Tres", "x", -1, "agent"); !errors.Is(err, data.ErrInvalid) {
 		t.Fatalf("missing text err = %v", err)
 	}
-	if _, _, err = s.Accept(ctx, task.ID); err != nil {
+	if _, _, err := s.Accept(ctx, task.ID); err != nil {
 		t.Fatal(err)
 	}
 	if p, err = s.Edit(ctx, task.ID, "Dos", "Tres", -1, "user"); err != nil || p.AcceptedAt != nil || p.Version != 1 {
@@ -149,7 +136,10 @@ func TestPlanEditBatch(t *testing.T) {
 	}, p.Revision, "agent"); !errors.Is(err, data.ErrInvalid) || !strings.Contains(err.Error(), "overlap") {
 		t.Fatalf("overlapping plan edits: got %v, want ErrInvalid with overlap", err)
 	}
-	got, _ := s.Document(ctx, task.ID)
+	got, err := s.Document(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Revision != 2 || got.BodyMD != p.BodyMD {
 		t.Fatalf("plan mutated after overlapping batch: %+v", got)
 	}
@@ -161,7 +151,10 @@ func TestPlanEditBatch(t *testing.T) {
 	}, p.Revision, "agent"); !errors.Is(err, data.ErrInvalid) || !strings.Contains(err.Error(), "edits[1]") {
 		t.Fatalf("missing edit: got %v, want ErrInvalid mentioning edits[1]", err)
 	}
-	got, _ = s.Document(ctx, task.ID)
+	got, err = s.Document(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Revision != 2 || got.BodyMD != p.BodyMD {
 		t.Fatalf("plan mutated after failed batch: %+v", got)
 	}

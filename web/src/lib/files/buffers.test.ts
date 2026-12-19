@@ -4,8 +4,11 @@ import assert from "node:assert/strict";
 import { fileBuffers } from "./buffers.js";
 
 describe("files/buffers", () => {
-  it("tracks open, dirty, save, own-save echo, and disk conflict", () => {
+  it("tracks open, dirty, save, own-save echo, and disk conflict", (t) => {
     const tid = "test-thread-1";
+    let now = 10000;
+    t.mock.method(Date, "now", () => now);
+    t.after(() => fileBuffers.reset(tid));
     fileBuffers.reset(tid);
 
     fileBuffers.open(tid, "a.ts", { preview: true });
@@ -28,8 +31,12 @@ describe("files/buffers", () => {
     // Saving clears dirty and records own-save version.
     fileBuffers.saved(tid, "a.ts", "hello world", "v3");
     assert.equal(fileBuffers.hasDirty(tid), false);
+    assert.equal(fileBuffers.get(tid).files["a.ts"].disk, undefined);
     assert.equal(fileBuffers.isOwnSave(tid, "a.ts", "v3"), true);
     assert.equal(fileBuffers.isOwnSave(tid, "a.ts", "v4"), false);
+
+    now += 5000;
+    assert.equal(fileBuffers.isOwnSave(tid, "a.ts", "v3"), false);
 
     // Renaming moves the tab.
     fileBuffers.renamed(tid, "a.ts", "b.ts");

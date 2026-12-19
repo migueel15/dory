@@ -3,8 +3,6 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,8 +12,6 @@ import (
 
 	"github.com/migueel15/dory/internal/api"
 	"github.com/migueel15/dory/internal/app"
-	"github.com/migueel15/dory/internal/auth"
-	"github.com/migueel15/dory/internal/config"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/localdb"
 	"github.com/migueel15/dory/internal/mesh"
@@ -44,6 +40,8 @@ type fakePeers []mesh.Peer
 func (f fakePeers) Peers(context.Context) ([]mesh.Peer, error) { return f, nil }
 
 func TestCreateProjectTool(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	ctx := t.Context()
 	dir := t.TempDir()
 	db, err := localdb.Open(ctx, filepath.Join(dir, "dory.db"))
@@ -96,30 +94,7 @@ func TestCreateProjectTool(t *testing.T) {
 		Peers:    fakePeers{{ID: "peer-offline", Name: "infra", Connected: false}},
 	}
 
-	const secret = "test-agent-secret"
-	handler := auth.Middleware(nil, config.Config{}, secret)(Handler(deps))
-	call := func(name string, args map[string]any) (string, bool) {
-		body, _ := json.Marshal(map[string]any{
-			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-			"params": map[string]any{"name": name, "arguments": args},
-		})
-		req := httptest.NewRequestWithContext(ctx, "POST", "/mcp?thread=th-1", strings.NewReader(string(body)))
-		req.Header.Set("Accept", "application/json, text/event-stream")
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+auth.AgentMCPToken(secret, "th-1"))
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
-		var reply struct {
-			Result struct {
-				Content []struct{ Text string }
-				IsError bool
-			}
-		}
-		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &reply) != nil || len(reply.Result.Content) != 1 {
-			t.Fatalf("MCP response %d: %s", rec.Code, rec.Body)
-		}
-		return reply.Result.Content[0].Text, reply.Result.IsError
-	}
+	call := agentCaller(t, deps, "th-1")
 
 	text, isErr := call("create_project", map[string]any{"remote_url": bare})
 	if isErr {

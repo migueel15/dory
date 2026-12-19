@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -20,12 +21,18 @@ func TestForwardWebSocket(t *testing.T) {
 	a.m.API = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 		if err != nil {
-			t.Log("accept", err)
+			t.Error("accept", err)
 			return
 		}
 		defer ws.CloseNow()
-		_, m, _ := ws.Read(r.Context())
-		ws.Write(r.Context(), websocket.MessageText, m)
+		kind, m, err := ws.Read(r.Context())
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if err := ws.Write(r.Context(), kind, m); err != nil {
+			t.Error(err)
+		}
 	})
 	code, _ := a.m.PairCode()
 	if _, err := b.m.Pair(ctx, fmt.Sprintf("127.0.0.1:%d", a.m.port), code); err != nil {
@@ -34,17 +41,22 @@ func TestForwardWebSocket(t *testing.T) {
 	eventually(t, "presence", func() bool { pb, _ := b.m.Peers(ctx); return len(pb) == 1 && pb[0].Connected })
 	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !b.m.Forward(w, r, a.m.log.Node()) {
-			t.Log("forward failed")
+			t.Error("forward failed")
 		}
 	}))
 	defer front.Close()
-	ws, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(front.URL, "http")+"/api/x", nil)
+	ioCtx, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	ws, resp, err := websocket.Dial(ioCtx, "ws"+strings.TrimPrefix(front.URL, "http")+"/api/x", nil)
 	if err != nil {
 		t.Fatal(err, resp)
 	}
-	ws.Write(ctx, websocket.MessageText, []byte("hi"))
-	_, m, err := ws.Read(ctx)
-	if err != nil || string(m) != "hi" {
-		t.Fatalf("echo %q, %v", m, err)
+	defer ws.CloseNow()
+	if err := ws.Write(ioCtx, websocket.MessageText, []byte("hi")); err != nil {
+		t.Fatal(err)
+	}
+	kind, m, err := ws.Read(ioCtx)
+	if err != nil || kind != websocket.MessageText || string(m) != "hi" {
+		t.Fatalf("echo type %v, %q, %v", kind, m, err)
 	}
 }

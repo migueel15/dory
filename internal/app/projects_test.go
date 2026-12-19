@@ -8,8 +8,6 @@ import (
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
-	"github.com/migueel15/dory/internal/localdb"
-	"github.com/migueel15/dory/internal/oplog"
 	"github.com/migueel15/dory/internal/workspace"
 )
 
@@ -19,17 +17,9 @@ func (s testProjectSettings) ProjectSettings() ProjectSettings { return ProjectS
 
 func openTestProjects(t *testing.T, root string) (*data.Store, *Projects) {
 	t.Helper()
-	ctx := t.Context()
-	db, err := localdb.Open(ctx, filepath.Join(t.TempDir(), "dory.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	log, err := oplog.Open(ctx, db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	store := data.New(db, log)
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	store, log := openAppStoreWithLog(t)
 	return store, &Projects{Store: store, Settings: testProjectSettings{root: root}, Node: log.Node()}
 }
 
@@ -68,8 +58,14 @@ func initBareRemote(t *testing.T, name string) string {
 func TestSetTaskProject(t *testing.T) {
 	ctx := t.Context()
 	store, projects := openTestProjects(t, t.TempDir())
-	p, _ := store.Projects().Create(ctx, data.Project{Slug: "x", Name: "X"})
-	task, _ := store.Tasks().Create(ctx, data.Task{Title: "Suelta"})
+	p, err := store.Projects().Create(ctx, data.Project{Slug: "x", Name: "X"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := store.Tasks().Create(ctx, data.Task{Title: "Suelta"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	got, err := projects.SetTaskProject(ctx, task.ID, "x")
 	if err != nil || got.ProjectID == nil || *got.ProjectID != p.ID {
 		t.Fatalf("link by slug: %+v, %v", got, err)

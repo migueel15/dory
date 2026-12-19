@@ -21,10 +21,23 @@ func repo(t *testing.T) string {
 
 func git(t *testing.T, dir string, args ...string) {
 	t.Helper()
+	if len(args) > 0 && args[0] == "init" {
+		t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	}
 	args = append([]string{"-c", "user.email=a@b.c", "-c", "user.name=t"}, args...)
 	if out, err := Run(context.Background(), dir, args...); err != nil {
-		t.Fatalf("git %v: %s", args, out)
+		t.Fatalf("git %v: %v (%s)", args, err, out)
 	}
+}
+
+func gitOutput(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	// Preserve the index column of git status --porcelain.
+	out, err := gitCommand(t.Context(), dir, args...).Output()
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+	return strings.TrimRight(string(out), "\r\n")
 }
 
 func TestBranches(t *testing.T) {
@@ -81,7 +94,7 @@ func TestRemoveWorktree(t *testing.T) {
 	if err := AddWorktree(ctx, r, dir, "feat/x", "main"); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(dir, "wip.txt"), []byte("x"), 0o644)
+	writeFile(t, filepath.Join(dir, "wip.txt"), "x", 0o644)
 	if err := RemoveWorktree(ctx, dir, false); !errors.Is(err, ErrDirtyWorktree) {
 		t.Fatalf("dirty: %v", err)
 	}
@@ -101,19 +114,22 @@ func TestRemoveWorktree(t *testing.T) {
 	if err := RemoveWorktree(ctx, dir2, false); err != nil {
 		t.Fatalf("clean: %v", err)
 	}
+	if _, err := os.Stat(dir2); !os.IsNotExist(err) {
+		t.Fatalf("clean worktree still present: %v", err)
+	}
 }
 
 func TestDiff(t *testing.T) {
 	ctx := context.Background()
 	r := repo(t)
-	os.WriteFile(filepath.Join(r, "a.txt"), []byte("1\n"), 0o644)
+	writeFile(t, filepath.Join(r, "a.txt"), "1\n", 0o644)
 	git(t, r, "add", ".")
 	git(t, r, "commit", "-q", "-m", "a")
 	git(t, r, "checkout", "-q", "-b", "feat")
-	os.WriteFile(filepath.Join(r, "b.txt"), []byte("committed\n"), 0o644)
+	writeFile(t, filepath.Join(r, "b.txt"), "committed\n", 0o644)
 	git(t, r, "add", ".")
 	git(t, r, "commit", "-q", "-m", "b")
-	os.WriteFile(filepath.Join(r, "c.txt"), []byte("untracked\n"), 0o644) // never added
+	writeFile(t, filepath.Join(r, "c.txt"), "untracked\n", 0o644) // never added
 
 	d, err := Diff(ctx, r, "", "main")
 	if err != nil || d.Base != "main" || !strings.Contains(d.Diff, "+committed") || !strings.Contains(d.Diff, "+untracked") {
@@ -122,12 +138,12 @@ func TestDiff(t *testing.T) {
 	if !slices.Contains(d.Branches, "main") || !slices.Contains(d.Branches, "feat") {
 		t.Fatalf("branches %v", d.Branches)
 	}
-	d, _ = Diff(ctx, r, "HEAD", "main")
-	if d.Base != "HEAD" || strings.Contains(d.Diff, "+committed") || !strings.Contains(d.Diff, "+untracked") {
-		t.Fatalf("against HEAD: %+v", d)
+	d, err = Diff(ctx, r, "HEAD", "main")
+	if err != nil || d.Base != "HEAD" || strings.Contains(d.Diff, "+committed") || !strings.Contains(d.Diff, "+untracked") {
+		t.Fatalf("against HEAD: %+v %v", d, err)
 	}
-	if d, _ = Diff(ctx, r, "no-such-ref", ""); d.Base != "HEAD" {
-		t.Fatalf("unknown ref: %+v", d)
+	if d, err = Diff(ctx, r, "no-such-ref", ""); err != nil || d.Base != "HEAD" {
+		t.Fatalf("unknown ref: %+v %v", d, err)
 	}
 	if d, err = Diff(ctx, t.TempDir(), "", ""); err != nil || d.Diff != "" || d.Branches == nil {
 		t.Fatalf("not a repository: %+v %v", d, err)
@@ -135,24 +151,23 @@ func TestDiff(t *testing.T) {
 }
 
 func TestPull(t *testing.T) {
-	root := t.TempDir()
-	origin, clone := filepath.Join(root, "origin"), filepath.Join(root, "clone")
-	os.Mkdir(origin, 0o755)
-	git(t, origin, "init", "-b", "main")
-	git(t, origin, "commit", "--allow-empty", "-m", "one")
-	git(t, root, "clone", origin, clone)
+	origin := repo(t)
+	clone := filepath.Join(t.TempDir(), "clone")
+	git(t, filepath.Dir(clone), "clone", origin, clone)
 	git(t, origin, "commit", "--allow-empty", "-m", "two")
 	ctx := context.Background()
 	count := func() int {
-		out, _ := Output(ctx, clone, "log", "--oneline")
+		out := gitOutput(t, clone, "log", "--oneline")
 		return len(strings.Split(out, "\n"))
 	}
 	// Uncommitted changes keep the checkout as it is.
-	os.WriteFile(filepath.Join(clone, "wip"), []byte("x"), 0o644)
+	writeFile(t, filepath.Join(clone, "wip"), "x", 0o644)
 	if err := Pull(ctx, clone, "main"); !errors.Is(err, ErrDirtyWorktree) || count() != 1 {
 		t.Fatalf("pulled with a dirty tree: %v", err)
 	}
-	os.Remove(filepath.Join(clone, "wip"))
+	if err := os.Remove(filepath.Join(clone, "wip")); err != nil {
+		t.Fatal(err)
+	}
 	// Another branch is left alone.
 	if err := Pull(ctx, clone, "other"); err != nil || count() != 1 {
 		t.Fatal(err)
@@ -170,16 +185,13 @@ func TestValidBranchName(t *testing.T) {
 
 func TestRemoteBranches(t *testing.T) {
 	ctx := context.Background()
-	root := t.TempDir()
-	origin, clone := filepath.Join(root, "origin"), filepath.Join(root, "clone")
-	os.Mkdir(origin, 0o755)
-	git(t, origin, "init", "-q", "-b", "main")
-	git(t, origin, "commit", "-q", "--allow-empty", "-m", "base")
+	origin := repo(t)
+	clone := filepath.Join(t.TempDir(), "clone")
 	git(t, origin, "checkout", "-q", "-b", "feat/remote")
 	git(t, origin, "commit", "-q", "--allow-empty", "-m", "remote-commit")
 	git(t, origin, "checkout", "-q", "main")
 
-	git(t, root, "clone", "-q", origin, clone)
+	git(t, filepath.Dir(clone), "clone", "-q", origin, clone)
 
 	// Remote branches appear deduplicated alongside local ones, without HEAD.
 	b := ListBranches(ctx, clone)
@@ -224,7 +236,7 @@ func TestRemoteBranches(t *testing.T) {
 	if up, err := Output(ctx, wt, "rev-parse", "--abbrev-ref", "@{u}"); err != nil || up != "origin/feat/later" {
 		t.Fatalf("wt upstream = %q (%v)", up, err)
 	}
-	if msg, _ := Output(ctx, wt, "log", "-1", "--format=%s"); msg != "later-commit" {
+	if msg := gitOutput(t, wt, "log", "-1", "--format=%s"); msg != "later-commit" {
 		t.Fatalf("wt tip = %q, want later-commit", msg)
 	}
 
@@ -239,20 +251,23 @@ func TestRemoteBranches(t *testing.T) {
 	if err := AddWorktree(ctx, clone, wtBase, "feat/derived", "feat/remote-base"); err != nil {
 		t.Fatalf("AddWorktree remote base: %v", err)
 	}
-	if msg, _ := Output(ctx, wtBase, "log", "-1", "--format=%s"); msg != "remote-base-commit" {
+	if msg := gitOutput(t, wtBase, "log", "-1", "--format=%s"); msg != "remote-base-commit" {
 		t.Fatalf("wtBase tip = %q, want remote-base-commit", msg)
 	}
 }
 
+func staleClone(t *testing.T) string {
+	t.Helper()
+	origin := repo(t)
+	clone := filepath.Join(t.TempDir(), "clone")
+	git(t, filepath.Dir(clone), "clone", "-q", origin, clone)
+	git(t, origin, "commit", "-q", "--allow-empty", "-m", "merged-later")
+	return clone
+}
+
 func TestAddWorktreeStartsFromFreshBase(t *testing.T) {
 	ctx := context.Background()
-	root := t.TempDir()
-	origin, clone := filepath.Join(root, "origin"), filepath.Join(root, "clone")
-	os.Mkdir(origin, 0o755)
-	git(t, origin, "init", "-q", "-b", "main")
-	git(t, origin, "commit", "-q", "--allow-empty", "-m", "base")
-	git(t, root, "clone", "-q", origin, clone)
-	git(t, origin, "commit", "-q", "--allow-empty", "-m", "merged-later")
+	clone := staleClone(t)
 
 	// Without and with an explicit base, a stale local main starts from origin.
 	for i, base := range []string{"", "main"} {
@@ -260,7 +275,7 @@ func TestAddWorktreeStartsFromFreshBase(t *testing.T) {
 		if err := AddWorktree(ctx, clone, wt, "feat/new"+string(rune('a'+i)), base); err != nil {
 			t.Fatalf("AddWorktree(%q): %v", base, err)
 		}
-		if msg, _ := Output(ctx, wt, "log", "-1", "--format=%s"); msg != "merged-later" {
+		if msg := gitOutput(t, wt, "log", "-1", "--format=%s"); msg != "merged-later" {
 			t.Fatalf("base %q: tip = %q, want merged-later", base, msg)
 		}
 	}
@@ -268,19 +283,13 @@ func TestAddWorktreeStartsFromFreshBase(t *testing.T) {
 
 func TestAddWorktreeNoSyncBase(t *testing.T) {
 	ctx := context.Background()
-	root := t.TempDir()
-	origin, clone := filepath.Join(root, "origin"), filepath.Join(root, "clone")
-	os.Mkdir(origin, 0o755)
-	git(t, origin, "init", "-q", "-b", "main")
-	git(t, origin, "commit", "-q", "--allow-empty", "-m", "base")
-	git(t, root, "clone", "-q", origin, clone)
-	git(t, origin, "commit", "-q", "--allow-empty", "-m", "merged-later")
+	clone := staleClone(t)
 
 	wt := filepath.Join(t.TempDir(), "wt")
 	if err := AddWorktree(ctx, clone, wt, "feat/local-only", "main", WorktreeOptions{SyncBase: false}); err != nil {
 		t.Fatalf("AddWorktree(SyncBase=false): %v", err)
 	}
-	if msg, _ := Output(ctx, wt, "log", "-1", "--format=%s"); msg != "base" {
+	if msg := gitOutput(t, wt, "log", "-1", "--format=%s"); msg != "base" {
 		t.Fatalf("SyncBase=false tip = %q, want base", msg)
 	}
 }

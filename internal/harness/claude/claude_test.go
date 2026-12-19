@@ -173,8 +173,8 @@ func TestFailedToolResultClosesTheTool(t *testing.T) {
 	}
 	for _, e := range events {
 		if d, ok := e.(harness.ToolDone); ok {
-			if d.Status != "failed" {
-				t.Fatalf("status = %q", d.Status)
+			if d.ItemID != "t1" || d.Status != "failed" {
+				t.Fatalf("tool completion = %+v", d)
 			}
 			return
 		}

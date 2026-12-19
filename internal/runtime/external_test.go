@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/migueel15/dory/internal/harness/claude"
 	"github.com/migueel15/dory/internal/harness/codex"
 	"os"
@@ -94,17 +95,53 @@ func TestExternalSessions(t *testing.T) {
 	}
 }
 
+func appendSession(t *testing.T, path, text string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString(text)
+	if closeErr := f.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func waitForImportedItem(t *testing.T, ctx context.Context, updates <-chan ThreadEvent) {
+	t.Helper()
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatal("terminal turn never reached Dory")
+		case event, ok := <-updates:
+			if !ok {
+				t.Fatal("subscription closed")
+			}
+			if event.Type == EventItemCompleted {
+				return
+			}
+		}
+	}
+}
+
 func TestFollowPicksUpTerminalTurns(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	m, _ := manager(t, 0)
+	m, _ := manager(t)
 	m.registry.Register(claude.Claude{})
 	home := t.TempDir()
 	dir := filepath.Join(home, ".claude", "projects", "-repo")
-	os.MkdirAll(dir, 0o755)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	file := filepath.Join(dir, "s9.jsonl")
-	os.WriteFile(file, []byte(`{"type":"user","uuid":"u1","sessionId":"s9","cwd":"/repo","timestamp":"2026-11-16T00:00:00Z","message":{"content":"Primera"}}
-`+"\n"), 0o644)
+	if err := os.WriteFile(file, []byte(`{"type":"user","uuid":"u1","sessionId":"s9","cwd":"/repo","timestamp":"2026-11-16T00:00:00Z","message":{"content":"Primera"}}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	e, err := m.FindExternal(ctx, Paths{Home: home}, "claude", "s9")
 	if err != nil {
 		t.Fatal(err)
@@ -115,27 +152,26 @@ func TestFollowPicksUpTerminalTurns(t *testing.T) {
 	}
 	updates, _, stop := m.SubscribeEvents(th.ID)
 	defer stop()
-	go m.Follow(ctx, Paths{Home: home})
-	time.Sleep(2500 * time.Millisecond) // first pass records the file
-	f, _ := os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0)
-	f.WriteString(`{"type":"user","uuid":"u2","sessionId":"s9","timestamp":"2026-11-16T00:01:00Z","message":{"content":"Desde la terminal"}}` + "\n")
-	f.Close()
-	for {
-		select {
-		case <-ctx.Done():
-			t.Fatal("terminal turn never reached Dory")
-		case e := <-updates:
-			if e.Type != EventItemCompleted {
-				continue
-			}
-			msgs, _ := m.Messages(ctx, th.ID)
-			if len(msgs) == 2 && msgs[1].Text == "Desde la terminal" {
-				if got := m.EventSeq(ctx, th.ID); got < 2 {
-					t.Fatalf("seq = %d", got)
-				}
-				return
-			}
+	// The first import proves Follow has recorded the file before the next edit.
+	done := make(chan struct{})
+	go func() { defer close(done); m.Follow(ctx, Paths{Home: home}) }()
+	defer func() { cancel(); <-done }()
+	modified := time.Now().Add(time.Minute)
+	for i, text := range []string{"Segunda", "Desde la terminal"} {
+		line := fmt.Sprintf(`{"type":"user","uuid":"u%d","sessionId":"s9","timestamp":"2026-11-16T00:0%d:00Z","message":{"content":"%s"}}`, i+2, i+1, text)
+		appendSession(t, file, line+"\n")
+		modified = modified.Add(time.Second)
+		if err := os.Chtimes(file, modified, modified); err != nil {
+			t.Fatal(err)
 		}
+		waitForImportedItem(t, ctx, updates)
+		msgs, err := m.Messages(ctx, th.ID)
+		if err != nil || len(msgs) != i+2 || msgs[i+1].Text != text {
+			t.Fatalf("messages: %+v, err = %v", msgs, err)
+		}
+	}
+	if got := m.EventSeq(ctx, th.ID); got < 3 {
+		t.Fatalf("seq = %d", got)
 	}
 }
 
@@ -158,7 +194,7 @@ func TestImportAfterLiveTurnAddsNoDuplicates(t *testing.T) {
 	for provider, content := range files {
 		t.Run(provider, func(t *testing.T) {
 			ctx := context.Background()
-			m, _ := manager(t, 0)
+			m, _ := manager(t)
 			m.registry.Register(claude.Claude{})
 			m.registry.Register(codex.Codex{})
 			path := filepath.Join(t.TempDir(), "s1.jsonl")
@@ -185,9 +221,7 @@ func TestImportAfterLiveTurnAddsNoDuplicates(t *testing.T) {
 				t.Fatalf("messages after the live turn = %d, want %d: %+v", len(msgs), len(before)+2, msgs)
 			}
 			// What the terminal adds after the turn still comes in.
-			f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
-			f.WriteString(later[provider])
-			f.Close()
+			appendSession(t, path, later[provider])
 			if err := m.importExternal(ctx, th.ID, e); err != nil {
 				t.Fatal(err)
 			}

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -17,8 +16,7 @@ import (
 
 func testArtifacts(t *testing.T) *Artifacts {
 	t.Helper()
-	plans, _ := newPlanServer(t)
-	return &Artifacts{Store: plans.Store, DataDir: t.TempDir()}
+	return &Artifacts{Store: openAppStore(t), DataDir: t.TempDir()}
 }
 
 func TestPDFBlobSaveReadFetchAndPurge(t *testing.T) {
@@ -71,7 +69,10 @@ func TestPDFBlobSaveReadFetchAndPurge(t *testing.T) {
 	}
 
 	// Create pdf artifact and test PurgeUnusedPDFBlobs
-	meta, _ := json.Marshal(PDFMetadata{Blob: hash, Size: size, FileName: "slides.pdf", Pages: 2})
+	meta, err := json.Marshal(PDFMetadata{Blob: hash, Size: size, FileName: "slides.pdf", Pages: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
 	art, err := a.Create(ctx, NewArtifact{Kind: "pdf", Title: "Slides", Body: "<!-- page 1 -->\nHello\n\n<!-- page 2 -->\nWorld", Metadata: meta, Author: "user"})
 	if err != nil {
 		t.Fatalf("Create pdf artifact: %v", err)
@@ -89,12 +90,18 @@ func TestPDFBlobSaveReadFetchAndPurge(t *testing.T) {
 	if _, err := a.ReadLocalPDFBlob(orphanHash); err != nil {
 		t.Fatalf("fresh orphan blob should stay within the grace period: %v", err)
 	}
-	orphanPath, _ := a.blobPath(orphanHash)
+	orphanPath, err := a.blobPath(orphanHash)
+	if err != nil {
+		t.Fatal(err)
+	}
 	old := time.Now().Add(-2 * blobGrace)
 	if err := os.Chtimes(orphanPath, old, old); err != nil {
 		t.Fatal(err)
 	}
-	usedPath, _ := a.blobPath(hash)
+	usedPath, err := a.blobPath(hash)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Chtimes(usedPath, old, old); err != nil {
 		t.Fatal(err)
 	}
@@ -121,27 +128,18 @@ func TestPDFBlobSaveReadFetchAndPurge(t *testing.T) {
 }
 
 func TestPagesExtraction(t *testing.T) {
-	body := "<!-- page 1 -->\nFirst page\n\n<!-- page 2 -->\nSecond page\n\n<!-- page 3 -->\nThird page"
-	got, err := Pages(body, "2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(got, "Second page") || strings.Contains(got, "First page") {
-		t.Fatalf("unexpected page 2: %q", got)
-	}
-	got, err = Pages(body, "1,3")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(got, "First page") || !strings.Contains(got, "Third page") || strings.Contains(got, "Second page") {
-		t.Fatalf("unexpected pages 1,3: %q", got)
-	}
-	got, err = Pages(body, "2-3")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(got, "Second page") || !strings.Contains(got, "Third page") {
-		t.Fatalf("unexpected pages 2-3: %q", got)
+	const first = "<!-- page 1 -->\nFirst page"
+	const second = "<!-- page 2 -->\nSecond page"
+	const third = "<!-- page 3 -->\nThird page"
+	const body = first + "\n\n" + second + "\n\n" + third
+	for _, tc := range []struct{ spec, want string }{
+		{"2", second},
+		{"1,3", first + "\n\n" + third},
+		{"2-3", second + "\n\n" + third},
+	} {
+		if got, err := Pages(body, tc.spec); err != nil || got != tc.want {
+			t.Errorf("Pages(%q) = %q, %v; want %q", tc.spec, got, err, tc.want)
+		}
 	}
 	if _, err := Pages(body, "99"); !errors.Is(err, data.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound for page 99, got %v", err)

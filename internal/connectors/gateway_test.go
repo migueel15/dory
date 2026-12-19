@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -53,6 +54,7 @@ func (a *fakeAuthorizer) RefreshToken(context.Context, string) (*oauth2.Token, e
 
 // fakeUpstream is a streamable MCP server that requires a bearer token.
 type fakeUpstream struct {
+	posts atomic.Int64
 	srv   *httptest.Server
 	token string
 }
@@ -73,6 +75,9 @@ func newFakeUpstream(t *testing.T, toolName string, wantToken string) *fakeUpstr
 	mcpHandler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return server },
 		&sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	u.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			u.posts.Add(1)
+		}
 		if u.token != "" && r.Header.Get("Authorization") != "Bearer "+u.token {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -165,16 +170,30 @@ func TestGatewayCallAndToolListCache(t *testing.T) {
 		t.Fatalf("call result = %+v", res)
 	}
 
-	// The namespaced name is accepted too.
-	if _, err := gw.Call(t.Context(), conn.ID, "demo__echo", json.RawMessage(`{"text":"hi"}`)); err != nil {
+	res, err = gw.Call(t.Context(), conn.ID, "demo__echo", json.RawMessage(`{"text":"again"}`))
+	if err != nil {
 		t.Fatal(err)
 	}
+	if len(res.Content) != 1 || res.Content[0].(*sdk.TextContent).Text != "echo:again" {
+		t.Fatalf("namespaced call result = %+v", res)
+	}
 
-	// A cached list is served without another upstream round trip; invalidating
-	// forces a fresh one (the upstream is still reachable here).
+	list := func() {
+		t.Helper()
+		tools, err := gw.Tools(t.Context(), ScopeBoth)
+		if err != nil || len(tools) != 1 || tools[0].Name != "demo__echo" {
+			t.Fatalf("tools = %+v, err = %v", tools, err)
+		}
+	}
+	before := up.posts.Load()
+	list()
+	if up.posts.Load() != before {
+		t.Fatal("cache hit contacted upstream")
+	}
 	gw.Invalidate(conn.ID)
-	if _, err := gw.Tools(t.Context(), ScopeBoth); err != nil {
-		t.Fatal(err)
+	list()
+	if up.posts.Load() == before {
+		t.Fatal("invalidation did not reload tools")
 	}
 }
 

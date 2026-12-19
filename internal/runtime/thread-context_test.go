@@ -9,7 +9,7 @@ import (
 
 func TestThreadContext(t *testing.T) {
 	ctx := t.Context()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	p, _ := store.Projects().Create(ctx, data.Project{Slug: "dory", Name: "Dory"})
 	if _, err := store.Repositories().Upsert(ctx, data.Repository{ProjectID: p.ID, RemoteURL: "https://github.com/x/dory.git", DefaultBranch: "main"}); err != nil {
 		t.Fatal(err)

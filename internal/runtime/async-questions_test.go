@@ -50,7 +50,7 @@ func (s steerable) DeliverAsyncAnswer(_ context.Context, a harness.AsyncAnswer) 
 func startHolder(t *testing.T, h holder) (*Manager, *data.Store, string, string) {
 	t.Helper()
 	ctx := context.Background()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	m.registry.Register(h)
 	th, _ := registerTestThread(ctx, m, data.Thread{Provider: "holder"})
 	if err := m.Send(ctx, th.ID, "empieza"); err != nil {
@@ -77,9 +77,7 @@ func TestAsyncQuestionDoesNotWaitAndQueuesItsAnswer(t *testing.T) {
 	ctx := context.Background()
 	h := holder{release: make(chan struct{})}
 	m, store, thread, id := startHolder(t, h)
-	if reqs, _ := m.Requests(ctx, thread); len(reqs) != 0 {
-		t.Fatalf("requests: %+v", reqs)
-	}
+	assertNoRequests(t, m, thread)
 	wait(t, store, thread, "working")
 
 	if err := m.Answer(ctx, thread, id, [][]string{{""}}); err == nil {
@@ -114,19 +112,20 @@ func TestAsyncQuestionDoesNotWaitAndQueuesItsAnswer(t *testing.T) {
 
 func TestAsyncAnswerGoesIntoTheRunningTurn(t *testing.T) {
 	ctx := context.Background()
-	h := holder{release: make(chan struct{}), deliver: make(chan harness.DeliveryStatus), got: make(chan harness.AsyncAnswer)}
+	h := holder{release: make(chan struct{}), deliver: make(chan harness.DeliveryStatus, 1), got: make(chan harness.AsyncAnswer, 1)}
 	m, store, thread, id := startHolder(t, h)
 	if err := m.Answer(ctx, thread, id, [][]string{{"1440p"}}); err != nil {
 		t.Fatal(err)
 	}
-	a := <-h.got
-	if a.Native || a.Questions[0].Answer[0] != "1440p" {
+	a := receive(t, h.got)
+	if a.Native || len(a.Questions) != 1 || len(a.Questions[0].Answer) != 1 || a.Questions[0].Answer[0] != "1440p" {
 		t.Fatalf("delivery: %+v", a)
 	}
 	updates, stop := m.Subscribe(thread)
 	defer stop()
 	h.deliver <- harness.DeliveryAdmitted
-	for u := range updates {
+	for {
+		u := receive(t, updates)
 		if u.Message != nil && u.Message.Status == questionDelivered {
 			break
 		}
@@ -148,13 +147,13 @@ func TestAsyncAnswerGoesIntoTheRunningTurn(t *testing.T) {
 func TestAsyncQuestionBelongsToItsThread(t *testing.T) {
 	ctx := context.Background()
 	h := holder{release: make(chan struct{})}
-	m, store, _, id := startHolder(t, h)
+	m, store, thread, id := startHolder(t, h)
 	other, _ := registerTestThread(ctx, m, data.Thread{Provider: "holder"})
 	if err := m.Answer(ctx, other.ID, id, [][]string{{"1440p"}}); !errors.Is(err, ErrNoRequest) {
 		t.Fatalf("other thread: %v", err)
 	}
 	close(h.release)
-	_ = store
+	wait(t, store, thread, "idle")
 }
 
 func TestAsyncAnswerAfterTheTurnStartsOne(t *testing.T) {
@@ -197,7 +196,7 @@ func TestStartingATurnIsNotDelivery(t *testing.T) {
 	} {
 		ctx := context.Background()
 		h := holder{release: make(chan struct{}, 1)}
-		m, store := manager(t, 0)
+		m, store := manager(t)
 		m.registry.Register(ending{h, end})
 		th, _ := registerTestThread(ctx, m, data.Thread{Provider: "holder"})
 		if err := m.Send(ctx, th.ID, "empieza"); err != nil {

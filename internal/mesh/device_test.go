@@ -23,32 +23,39 @@ func TestDevicePairing(t *testing.T) {
 	a.m.IssueDevice = func(context.Context, string) (string, error) { return "secret", nil }
 	phone := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
 	url := fmt.Sprintf("https://127.0.0.1:%d/device/v1/pair", a.m.port)
-	post := func(code string) *http.Response {
+	post := func(code string) (int, map[string]string) {
+		t.Helper()
 		resp, err := phone.Post(url, "application/json", strings.NewReader(`{"code":"`+code+`","name":"pixel"}`))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return resp
+		defer resp.Body.Close()
+		var out map[string]string
+		if resp.StatusCode == http.StatusOK {
+			if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return resp.StatusCode, out
 	}
 
 	code, _ := a.m.PairCode()
-	resp := post(code)
-	var out map[string]string
-	json.NewDecoder(resp.Body).Decode(&out)
-	resp.Body.Close()
-	if resp.StatusCode != 200 || out["token"] != "secret" || out["proof"] != proof(code, a.m.id.DevicePin, "device") {
-		t.Fatalf("pair: %d %v", resp.StatusCode, out)
+	status, out := post(code)
+	if status != http.StatusOK || out["token"] != "secret" || out["proof"] != proof(code, a.m.id.DevicePin, "device") {
+		t.Fatalf("pair: %d %v", status, out)
 	}
-	if resp = post(code); resp.StatusCode != 403 {
-		t.Fatalf("a used code must fail, got %d", resp.StatusCode)
+	if status, _ = post(code); status != http.StatusForbidden {
+		t.Fatalf("a used code must fail, got %d", status)
 	}
 
 	code, _ = a.m.PairCode()
 	for range devicePairMaxFails {
-		post("0000-0000").Body.Close()
+		if status, _ := post(wrongCode(code)); status != http.StatusForbidden {
+			t.Fatalf("wrong code: %d", status)
+		}
 	}
-	if resp = post(code); resp.StatusCode != 403 {
-		t.Fatalf("pairing must close after wrong codes, got %d", resp.StatusCode)
+	if status, _ = post(code); status != http.StatusForbidden {
+		t.Fatalf("pairing must close after wrong codes, got %d", status)
 	}
 }
 

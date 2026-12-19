@@ -21,16 +21,21 @@ func end(events chan Event) {
 	close(events)
 }
 
-func TestRunnerQueuesAndDrainsInOrder(t *testing.T) {
-	ctx := context.Background()
-	m, store := manager(t, 0)
-	p := scriptedProvider(m, 3)
-	th, _ := registerTestThread(ctx, m, data.Thread{Provider: p.id, Model: "haiku"})
-	for _, text := range []string{"uno", "dos", "tres"} {
-		if err := m.Send(ctx, th.ID, text); err != nil {
-			t.Fatal(err)
+func sendMessages(t *testing.T, m *Manager, id string, texts ...string) {
+	t.Helper()
+	for _, text := range texts {
+		if err := m.Send(t.Context(), id, text); err != nil {
+			t.Fatalf("send %q: %v", text, err)
 		}
 	}
+}
+
+func TestRunnerQueuesAndDrainsInOrder(t *testing.T) {
+	ctx := context.Background()
+	m, store := manager(t)
+	p := scriptedProvider(m, 3)
+	th, _ := registerTestThread(ctx, m, data.Thread{Provider: p.id, Model: "haiku"})
+	sendMessages(t, m, th.ID, "uno", "dos", "tres")
 	if q := m.Queue(th.ID); len(q) != 2 || q[0].Text != "dos" {
 		t.Fatalf("queue %+v", q)
 	}
@@ -41,11 +46,11 @@ func TestRunnerQueuesAndDrainsInOrder(t *testing.T) {
 		t.Fatalf("clear while running: %v", err)
 	}
 	for _, want := range []string{"uno", "dos", "tres"} {
-		turn := <-p.turns
+		turn := receive(t, p.turns)
 		if turn.Text != want {
 			t.Fatalf("turn %q, want %q", turn.Text, want)
 		}
-		end(<-p.ends)
+		end(receive(t, p.ends))
 	}
 	settled(t, m, th.ID)
 	wait(t, store, th.ID, "idle")
@@ -56,15 +61,17 @@ func TestRunnerQueuesAndDrainsInOrder(t *testing.T) {
 
 func TestRunnerSteerRunsChosenMessageAndInterruptDropsQueue(t *testing.T) {
 	ctx := context.Background()
-	m, _ := manager(t, 0)
+	m, _ := manager(t)
 	p := scriptedProvider(m, 3)
 	th, _ := registerTestThread(ctx, m, data.Thread{Provider: p.id, Model: "haiku"})
-	m.Send(ctx, th.ID, "uno")
-	<-p.turns
-	first := <-p.ends
-	m.Send(ctx, th.ID, "dos")
-	m.Send(ctx, th.ID, "tres")
+	sendMessages(t, m, th.ID, "uno")
+	receive(t, p.turns)
+	first := receive(t, p.ends)
+	sendMessages(t, m, th.ID, "dos", "tres")
 	q := m.Queue(th.ID)
+	if len(q) != 2 {
+		t.Fatalf("queue = %+v", q)
+	}
 	if err := m.SteerQueued(ctx, th.ID, q[1].RunID); err != nil {
 		t.Fatal(err)
 	}
@@ -74,10 +81,10 @@ func TestRunnerSteerRunsChosenMessageAndInterruptDropsQueue(t *testing.T) {
 	// The harness ends the stopped turn.
 	first <- harness.TurnEnded{Reason: harness.Interrupted}
 	close(first)
-	if turn := <-p.turns; turn.Text != "tres" {
+	if turn := receive(t, p.turns); turn.Text != "tres" {
 		t.Fatalf("steered turn %q", turn.Text)
 	}
-	second := <-p.ends
+	second := receive(t, p.ends)
 	if q := m.Queue(th.ID); len(q) != 1 || q[0].Text != "dos" {
 		t.Fatalf("queue %+v", q)
 	}
@@ -97,13 +104,13 @@ func TestRunnerSteerRunsChosenMessageAndInterruptDropsQueue(t *testing.T) {
 
 func TestRunnerKeepsQueueOverRestart(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	p := scriptedProvider(m, 2)
 	th, _ := registerTestThread(ctx, m, data.Thread{Provider: p.id, Model: "haiku"})
-	m.Send(ctx, th.ID, "uno")
-	<-p.turns
-	<-p.ends
-	m.Send(ctx, th.ID, "dos")
+	sendMessages(t, m, th.ID, "uno")
+	receive(t, p.turns)
+	receive(t, p.ends)
+	sendMessages(t, m, th.ID, "dos")
 
 	// A new manager over the same database is a restarted node.
 	m2 := NewManager(m.db, store, m.node, m.dataDir, m.state, nil)
@@ -120,10 +127,10 @@ func TestRunnerKeepsQueueOverRestart(t *testing.T) {
 	if err := m2.SteerQueued(ctx, th.ID, m2.Queue(th.ID)[0].RunID); err != nil {
 		t.Fatal(err)
 	}
-	if turn := <-p2.turns; turn.Text != "dos" {
+	if turn := receive(t, p2.turns); turn.Text != "dos" {
 		t.Fatalf("turn %q", turn.Text)
 	}
-	end(<-p2.ends)
+	end(receive(t, p2.ends))
 	settled(t, m2, th.ID)
 	if q := m2.Queue(th.ID); len(q) != 0 {
 		t.Fatalf("queue %+v", q)
@@ -132,7 +139,7 @@ func TestRunnerKeepsQueueOverRestart(t *testing.T) {
 
 func TestRunnerEndsWhenIdle(t *testing.T) {
 	ctx := context.Background()
-	m, _ := manager(t, 0)
+	m, _ := manager(t)
 	m.runnerIdle = 20 * time.Millisecond
 	th, _ := registerTestThread(ctx, m, data.Thread{Provider: "replay", Model: "grabacion"})
 	if err := m.Interrupt(ctx, th.ID); err != nil {
@@ -153,10 +160,10 @@ func TestRunnerEndsWhenIdle(t *testing.T) {
 
 func TestRunnerWaitsForInputWhileAsking(t *testing.T) {
 	ctx := context.Background()
-	m, store := manager(t, 0)
+	m, store := manager(t)
 	m.registry.Register(asker{})
 	th, _ := registerTestThread(ctx, m, data.Thread{Provider: "asker"})
-	m.Send(ctx, th.ID, "pregunta")
+	sendMessages(t, m, th.ID, "pregunta")
 	wait(t, store, th.ID, "waiting")
 	for range 100 {
 		if m.view(th.ID).State == stateWaitingInput {
@@ -191,10 +198,12 @@ func settled(t *testing.T, m *Manager, id string) {
 // slowProvider holds the start of a turn until gate is closed.
 type slowProvider struct {
 	capturedProvider
-	gate chan struct{}
+	started chan struct{}
+	gate    chan struct{}
 }
 
 func (p slowProvider) Start(ctx context.Context, turn Turn) (Session, error) {
+	close(p.started)
 	<-p.gate
 	return p.capturedProvider.Start(ctx, turn)
 }
@@ -203,14 +212,22 @@ func (p slowProvider) Start(ctx context.Context, turn Turn) (Session, error) {
 // and the turn it stopped ends as soon as the harness is up.
 func TestRunnerInterruptDoesNotWaitForStart(t *testing.T) {
 	ctx := context.Background()
-	m, _ := manager(t, 0)
-	p := slowProvider{capturedProvider{"claude", make(chan Turn, 1), make(chan chan Event, 1)}, make(chan struct{})}
+	m, _ := manager(t)
+	p := slowProvider{
+		capturedProvider: capturedProvider{"claude", make(chan Turn, 1), make(chan chan Event, 1)},
+		started:          make(chan struct{}), gate: make(chan struct{}, 1),
+	}
+	defer close(p.gate)
 	m.registry.Register(p)
 	th, _ := registerTestThread(ctx, m, data.Thread{Provider: p.id, Model: "haiku"})
 	sent := make(chan error, 1)
 	go func() { sent <- m.Send(ctx, th.ID, "uno") }()
-	for !m.Running(th.ID) {
-		time.Sleep(5 * time.Millisecond)
+	select {
+	case <-p.started:
+	case err := <-sent:
+		t.Fatalf("send returned before start: %v", err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("provider never started")
 	}
 	interrupted := make(chan error, 1)
 	go func() { interrupted <- m.Interrupt(ctx, th.ID) }()
@@ -222,12 +239,12 @@ func TestRunnerInterruptDoesNotWaitForStart(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("interrupt waited for the harness to start")
 	}
-	close(p.gate)
-	if err := <-sent; err != nil {
+	p.gate <- struct{}{}
+	if err := receive(t, sent); err != nil {
 		t.Fatalf("send = %v", err)
 	}
-	<-p.turns
-	events := <-p.ends
+	receive(t, p.turns)
+	events := receive(t, p.ends)
 	events <- harness.TurnEnded{Reason: harness.Interrupted}
 	close(events)
 	settled(t, m, th.ID)

@@ -64,16 +64,28 @@ func TestHeadlessTab(t *testing.T) {
 	if err := m.Click(ctx, "th", "", 0, 0, "button", false); err != nil {
 		t.Fatal(err)
 	}
-	if r, _ = m.Read(ctx, "th", ""); r.Title != "ok" {
+	if r, err = m.Read(ctx, "th", ""); err != nil {
+		t.Fatal(err)
+	}
+	if r.Title != "ok" {
 		t.Fatalf("title after click = %q", r.Title)
 	}
 	if err := m.Click(ctx, "th", "", 0, 0, "a", false); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(time.Second)
-	tabs, _ := m.Tabs(ctx, "th")
-	if len(tabs) != 2 {
-		t.Fatalf("target=_blank should open a tab, got %d", len(tabs))
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		tabs, err := m.Tabs(ctx, "th")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(tabs) == 2 {
+			break
+		}
+		if len(tabs) > 2 || time.Now().After(deadline) {
+			t.Fatalf("target=_blank should open a tab, got %d", len(tabs))
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	m.SetUserControl("th", true)
 	if err := m.Key(ctx, "th", "", "Enter"); err != ErrUserControl {

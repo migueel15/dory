@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -30,81 +32,114 @@ func (f *fakeEngine) Transcribe(_ context.Context, wav []byte, prompt string) (s
 	return string(wav), nil
 }
 
-func TestOrderAndFinishInsert(t *testing.T) {
-	eng := &fakeEngine{delay: 5 * time.Millisecond}
-	m := New(eng)
+func startSession(t *testing.T, m *Manager, batches ...string) string {
+	t.Helper()
 	st, err := m.Create("u")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, w := range []string{"hola qué", "qué tal", "estás"} {
+	for i, w := range batches {
 		if _, err := m.Add("u", st.ID, i, []byte(w)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := m.Add("u", st.ID, 5, []byte("x")); !errors.Is(err, ErrOutOfOrder) {
+	return st.ID
+}
+
+func TestOrderAndFinishInsert(t *testing.T) {
+	eng := &fakeEngine{delay: 5 * time.Millisecond}
+	m := New(eng)
+	batches := []string{"hola qué", "qué tal", "estás"}
+	id := startSession(t, m, batches...)
+	if _, err := m.Add("u", id, 5, []byte("x")); !errors.Is(err, ErrOutOfOrder) {
 		t.Fatalf("want out of order, got %v", err)
 	}
-	if _, err := m.Add("u", st.ID, 1, []byte("retry")); err != nil {
+	if _, err := m.Add("u", id, 1, []byte("retry")); err != nil {
 		t.Fatalf("retried batch should be ignored, got %v", err)
 	}
-	if _, err := m.Get("other", st.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := m.Get("other", id); !errors.Is(err, ErrNotFound) {
 		t.Fatal("another user must not see the session")
 	}
-	out, err := m.Finish(context.Background(), "u", st.ID, nil)
+	out, err := m.Finish(context.Background(), "u", id, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.Text != "hola qué tal estás" || out.Pending != 0 || out.Status != "done" {
 		t.Fatalf("unexpected state %+v", out)
 	}
-	if len(eng.order) != 3 || eng.order[2] != "estás" {
+	if !slices.Equal(eng.order, batches) {
 		t.Fatalf("batches out of order: %v", eng.order)
 	}
 	if eng.prompts[0] != "" || eng.prompts[1] != "hola qué" || eng.prompts[2] != "hola qué tal" {
 		t.Fatalf("prompts should be the previous text: %q", eng.prompts)
 	}
-	if _, err := m.Add("u", st.ID, 3, []byte("x")); !errors.Is(err, ErrFinished) {
+	if _, err := m.Add("u", id, 3, []byte("x")); !errors.Is(err, ErrFinished) {
 		t.Fatalf("want finished, got %v", err)
 	}
 }
 
 func TestFinishSendDelivers(t *testing.T) {
-	m := New(&fakeEngine{})
-	st, _ := m.Create("u")
-	m.Add("u", st.ID, 0, []byte("crea una tarea"))
-	got := make(chan string, 1)
-	out, err := m.Finish(context.Background(), "u", st.ID, func(_ context.Context, text string) error { got <- text; return nil })
-	if err != nil || out.Status != "finishing" {
-		t.Fatalf("send should return at once: %+v %v", out, err)
-	}
-	select {
-	case text := <-got:
-		if text != "crea una tarea" {
-			t.Fatalf("delivered %q", text)
+	synctest.Test(t, func(t *testing.T) {
+		// Virtual time only advances once Finish has returned and the test blocks.
+		m := New(&fakeEngine{delay: time.Second})
+		id := startSession(t, m, "crea una tarea")
+		got := make(chan string, 1)
+		out, err := m.Finish(t.Context(), "u", id, func(_ context.Context, text string) error { got <- text; return nil })
+		if err != nil || out.Status != "finishing" {
+			t.Fatalf("send should return at once: %+v %v", out, err)
 		}
-	case <-time.After(time.Second):
-		t.Fatal("not delivered")
-	}
+		select {
+		case text := <-got:
+			if text != "crea una tarea" {
+				t.Fatalf("delivered %q", text)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("not delivered")
+		}
+	})
 }
 
 func TestEngineErrorFailsSession(t *testing.T) {
-	m := New(&fakeEngine{fail: "b"})
-	st, _ := m.Create("u")
-	m.Add("u", st.ID, 0, []byte("a"))
-	m.Add("u", st.ID, 1, []byte("b"))
-	m.Add("u", st.ID, 2, []byte("c"))
-	out, err := m.Finish(context.Background(), "u", st.ID, nil)
-	if err == nil || out.Status != "failed" || out.Text != "a" {
-		t.Fatalf("want failure keeping partial text, got %+v %v", out, err)
-	}
-	delivered := false
-	st, _ = m.Create("u")
-	m.Add("u", st.ID, 0, []byte("b"))
-	m.Finish(context.Background(), "u", st.ID, func(context.Context, string) error { delivered = true; return nil })
-	time.Sleep(50 * time.Millisecond)
-	if delivered {
-		t.Fatal("a failed session must not be delivered")
+	synctest.Test(t, func(t *testing.T) {
+		eng := &fakeEngine{fail: "b", delay: time.Second}
+		m := New(eng)
+		id := startSession(t, m, "a", "b", "c")
+		out, err := m.Finish(t.Context(), "u", id, nil)
+		if err == nil || out.Status != "failed" || out.Text != "a" || out.Pending != 0 {
+			t.Fatalf("want failure keeping partial text, got %+v %v", out, err)
+		}
+		if !slices.Equal(eng.order, []string{"a", "b"}) {
+			t.Fatalf("engine calls: %q", eng.order)
+		}
+	})
+}
+
+func TestFailedSessionIsNotDelivered(t *testing.T) {
+	// Partial text would be deliverable if the failed status were ignored.
+	for _, tc := range []struct {
+		batches []string
+		want    string
+	}{
+		{[]string{"b"}, ""},
+		{[]string{"a", "b"}, "a"},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			m := New(&fakeEngine{fail: "b", delay: time.Second})
+			id := startSession(t, m, tc.batches...)
+			_, err := m.Finish(t.Context(), "u", id, func(context.Context, string) error {
+				t.Errorf("delivered failed batches %q", tc.batches)
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Duration(len(tc.batches)+1) * time.Second)
+			synctest.Wait()
+			out, err := m.Get("u", id)
+			if err != nil || out.Status != "failed" || out.Text != tc.want {
+				t.Fatalf("after %q: %+v %v", tc.batches, out, err)
+			}
+		})
 	}
 }
 
@@ -112,9 +147,9 @@ func TestExpiry(t *testing.T) {
 	m := New(&fakeEngine{})
 	now := time.Now()
 	m.now = func() time.Time { return now }
-	st, _ := m.Create("u")
+	id := startSession(t, m)
 	now = now.Add(TTL + time.Second)
-	if _, err := m.Get("u", st.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := m.Get("u", id); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("want expired, got %v", err)
 	}
 }
@@ -166,18 +201,21 @@ func pcmWAV(n int, amp int16) []byte {
 func TestSilentBatchSkipped(t *testing.T) {
 	eng := &fakeEngine{}
 	m := New(eng)
-	st, _ := m.Create("u")
-	out, err := m.Add("u", st.ID, 0, pcmWAV(16000, 50))
+	id := startSession(t, m)
+	out, err := m.Add("u", id, 0, pcmWAV(16000, 50))
 	if err != nil || out.Pending != 0 {
 		t.Fatalf("silent batch should not queue: %+v %v", out, err)
 	}
-	if _, err := m.Add("u", st.ID, 1, []byte("hola")); err != nil {
+	if _, err := m.Add("u", id, 1, []byte("hola")); err != nil {
 		t.Fatalf("next seq should be accepted: %v", err)
 	}
 	if !silent(pcmWAV(1600, 0)) || silent(pcmWAV(16000, 3000)) {
 		t.Fatal("silence detection wrong")
 	}
-	out, _ = m.Finish(context.Background(), "u", st.ID, nil)
+	out, err = m.Finish(context.Background(), "u", id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if out.Text != "hola" || len(eng.order) != 1 {
 		t.Fatalf("engine must only see the voiced batch: %+v %v", out, eng.order)
 	}
