@@ -162,24 +162,15 @@ func TestArchiveRemovesWorktree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mk := func(name string) (data.Thread, string) {
+	mk := func(t *testing.T, name string) (data.Thread, string) {
 		t.Helper()
 		wt := filepath.Join(dir, "worktrees", name)
 		git(t, repo, "worktree", "add", "-q", "-b", name, wt)
 		return addThread(t, s, task, wt), wt
 	}
-	clean, cleanDir := mk("limpio")
-	dirty, dirtyDir := mk("sucio")
-	if err := os.WriteFile(filepath.Join(dirtyDir, "x.txt"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// Dos hilos comparten un worktree: se conserva mientras el otro no esté archivado.
-	sharedA, sharedDir := mk("compartido")
-	sharedB := addThread(t, s, task, sharedDir)
-
 	done := make(chan removalResult, 1)
 	s.Threads.Runtime = removalObserver{s.Runtime, done}
-	archive := func(id string, want error) {
+	archive := func(t *testing.T, id string, want error) {
 		t.Helper()
 		if err := s.Threads.Archive(ctx, id, app.ArchiveOptions{}); err != nil {
 			t.Fatal(err)
@@ -197,30 +188,47 @@ func TestArchiveRemovesWorktree(t *testing.T) {
 		}
 	}
 
-	archive(clean.ID, nil)
-	if _, err := os.Stat(cleanDir); !os.IsNotExist(err) {
-		t.Error("el worktree limpio debía borrarse")
-	}
-	archive(dirty.ID, runtime.ErrDirtyWorktree)
-	if _, err := os.Stat(dirtyDir); err != nil {
-		t.Error("el worktree con cambios debía conservarse")
-	}
-	if exists, isDirty, _, err := s.Runtime.WorktreeState(ctx, dirty.ID); err != nil || !exists || !isDirty {
-		t.Errorf("estado: %v %v %v", exists, isDirty, err)
-	}
-	archive(sharedA.ID, nil)
-	if _, err := os.Stat(sharedDir); err != nil {
-		t.Error("el worktree compartido debía conservarse")
-	}
-	if archived(t, s, sharedB.ID) {
-		t.Fatal("el segundo hilo debe seguir activo")
-	}
-	if err := s.Runtime.Remove(ctx, dirty.ID, true); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(dirtyDir); !os.IsNotExist(err) {
-		t.Error("la eliminación explícita debía borrar el worktree con cambios")
-	}
+	t.Run("clean", func(t *testing.T) {
+		clean, cleanDir := mk(t, "limpio")
+		archive(t, clean.ID, nil)
+		if _, err := os.Stat(cleanDir); !os.IsNotExist(err) {
+			t.Error("el worktree limpio debía borrarse")
+		}
+	})
+	t.Run("dirty", func(t *testing.T) {
+		dirty, dirtyDir := mk(t, "sucio")
+		if err := os.WriteFile(filepath.Join(dirtyDir, "x.txt"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		archive(t, dirty.ID, runtime.ErrDirtyWorktree)
+		if _, err := os.Stat(dirtyDir); err != nil {
+			t.Error("el worktree con cambios debía conservarse")
+		}
+		if exists, isDirty, _, err := s.Runtime.WorktreeState(ctx, dirty.ID); err != nil || !exists || !isDirty {
+			t.Errorf("estado: %v %v %v", exists, isDirty, err)
+		}
+		if err := s.Runtime.Remove(ctx, dirty.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(dirtyDir); !os.IsNotExist(err) {
+			t.Error("la eliminación explícita debía borrar el worktree con cambios")
+		}
+	})
+	t.Run("shared", func(t *testing.T) {
+		sharedA, sharedDir := mk(t, "compartido")
+		sharedB := addThread(t, s, task, sharedDir)
+		archive(t, sharedA.ID, nil)
+		if _, err := os.Stat(sharedDir); err != nil {
+			t.Error("el worktree compartido debía conservarse")
+		}
+		if archived(t, s, sharedB.ID) {
+			t.Fatal("el segundo hilo debe seguir activo")
+		}
+		archive(t, sharedB.ID, nil)
+		if _, err := os.Stat(sharedDir); !os.IsNotExist(err) {
+			t.Error("el último hilo archivado debía liberar el worktree")
+		}
+	})
 }
 
 func TestCardsUseThreadState(t *testing.T) {

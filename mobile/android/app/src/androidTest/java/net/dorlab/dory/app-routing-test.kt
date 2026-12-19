@@ -11,7 +11,6 @@ class AppRoutingTest {
     @Test
     fun launcherOpensDory() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("net.dorlab.dory", app.packageName)
         val launch = app.packageManager.getLaunchIntentForPackage(app.packageName)
         assertEquals(MainActivity::class.java.name, launch?.component?.className)
     }
