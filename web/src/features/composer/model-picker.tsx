@@ -364,7 +364,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                 const isSelected = model.value === (mentioning ? focus : selected);
                 return (
                   <li key={model.value} role="presentation"
-                    className={`group flex items-center rounded-lg transition-colors ${isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "hover:bg-slate-100 dark:hover:bg-raised"} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
+                    className={`group flex items-center rounded-lg ${isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "hover:bg-slate-100 dark:hover:bg-raised"} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                     <button id={`${listId}-${index}`} type="button" role="option" onClick={() => pickModel(model.value)} title={model.label}
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
@@ -375,7 +375,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                       title={starred ? "Quitar de favoritos" : "Añadir a favoritos"}
                       aria-label={starred ? `Quitar ${model.label} de favoritos` : `Añadir ${model.label} a favoritos`}
                       aria-pressed={starred}
-                      className={`mr-1 grid size-6 shrink-0 place-items-center rounded transition-[opacity,color] ${starred ? "text-amber-500 opacity-100 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-300" : "text-slate-400 opacity-0 hover:text-amber-500 group-hover:opacity-100 focus-visible:opacity-100 dark:text-muted dark:hover:text-amber-400 [@media(pointer:coarse)]:opacity-60"}`}>
+                      className={`mr-1 grid size-6 shrink-0 place-items-center rounded ${starred ? "text-amber-500 opacity-100 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-300" : "text-slate-400 opacity-0 hover:text-amber-500 group-hover:opacity-100 focus-visible:opacity-100 dark:text-muted dark:hover:text-amber-400 [@media(pointer:coarse)]:opacity-60"}`}>
                       <Star weight={starred ? "fill" : "regular"} className="size-3.5" />
                     </button>
                   </li>
@@ -484,7 +484,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                 const isSelected = model.value === (mentioning ? focus : selected);
                 return (
                   <li key={model.value} role="presentation"
-                    className={`group flex items-center rounded-lg transition-colors ${isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "hover:bg-slate-100 dark:hover:bg-raised"} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
+                    className={`group flex items-center rounded-lg ${isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "hover:bg-slate-100 dark:hover:bg-raised"} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
                     <button id={`${listId}-${index}`} type="button" role="option" onClick={() => pickModel(model.value)} title={model.label}
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
@@ -495,7 +495,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                       title={starred ? "Quitar de favoritos" : "Añadir a favoritos"}
                       aria-label={starred ? `Quitar ${model.label} de favoritos` : `Añadir ${model.label} a favoritos`}
                       aria-pressed={starred}
-                      className={`mr-1 grid size-6 shrink-0 place-items-center rounded transition-[opacity,color] ${starred ? "text-amber-500 opacity-100 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-300" : "text-slate-400 opacity-0 hover:text-amber-500 group-hover:opacity-100 focus-visible:opacity-100 dark:text-muted dark:hover:text-amber-400 [@media(pointer:coarse)]:opacity-60"}`}>
+                      className={`mr-1 grid size-6 shrink-0 place-items-center rounded ${starred ? "text-amber-500 opacity-100 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-300" : "text-slate-400 opacity-0 hover:text-amber-500 group-hover:opacity-100 focus-visible:opacity-100 dark:text-muted dark:hover:text-amber-400 [@media(pointer:coarse)]:opacity-60"}`}>
                       <Star weight={starred ? "fill" : "regular"} className="size-3.5" />
                     </button>
                   </li>
