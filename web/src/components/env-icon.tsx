@@ -8,7 +8,7 @@ import { qk } from "../api/queries/keys";
 import { useSetNodeIcon } from "../api/queries/settings";
 import { useOutside } from "../features/composer/model-picker";
 import { usePhosphor } from "./project-icon";
-import { ErrorText, Input } from "./ui";
+import { ErrorText } from "./ui";
 
 // The built-in icons an environment can take; the id is what the node stores.
 // Nodes can also store general project icons ("ph:<Name>" or "emoji:<glyph>").
@@ -114,7 +114,14 @@ function SearchGrid<T>({ items, matches, render, placeholder }: { items: T[] | u
   const found = (items ?? []).filter((i) => !q || matches(i, q));
   return (
     <>
-      <Input autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setLimit(PAGE); }} placeholder={placeholder} aria-label={placeholder} />
+      <input
+        autoFocus
+        value={query}
+        onChange={(e) => { setQuery(e.target.value); setLimit(PAGE); }}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="w-full rounded-md border-0 bg-slate-100 px-2.5 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0 dark:bg-raised dark:text-text dark:placeholder:text-muted"
+      />
       <div key={q} className="grid h-56 grid-cols-7 content-start gap-1 overflow-y-auto"
         onScroll={(e) => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 80 && limit < found.length) setLimit(limit + PAGE); }}>
         {found.slice(0, limit).map(render)}
