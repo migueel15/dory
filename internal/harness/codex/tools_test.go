@@ -24,6 +24,7 @@ text(await tools.apply_patch(patch));`
 		t.Fatalf("got %+v", tc)
 	}
 }
+
 func TestCodexTool(t *testing.T) {
 	patch := `{"input":"*** Begin Patch\n*** Update File: a.go\n@@\n-old\n+new\n+more\n*** Add File: b.go\n+hi\n*** End Patch"}`
 	got := codexTool("apply_patch", patch)
@@ -35,7 +36,7 @@ func TestCodexTool(t *testing.T) {
 		t.Fatalf("shell: %+v", cmd)
 	}
 	plan := codexTool("update_plan", `{"plan":[{"step":"a","status":"in_progress"}]}`)
-	if plan.Kind != "todo" || plan.Todos[0].Status != "in_progress" {
+	if plan.Kind != "todo" || len(plan.Todos) != 1 || plan.Todos[0].Status != "in_progress" {
 		t.Fatalf("plan: %+v", plan)
 	}
 }

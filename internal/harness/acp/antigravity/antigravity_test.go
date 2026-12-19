@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	"path/filepath"
 	"reflect"
-	"strings"
+	"slices"
 	"testing"
 	"time"
 
@@ -22,7 +22,7 @@ func TestAntigravityPaths(t *testing.T) {
 		if got := installDir(tt.os, home, app); got != tt.install {
 			t.Errorf("%s: %q", tt.os, got)
 		}
-		if !strings.Contains(strings.Join(dataRoots(tt.os, home, app, app, app), "\n"), tt.root) {
+		if !slices.Contains(dataRoots(tt.os, home, app, app, app), tt.root) {
 			t.Errorf("missing %s root", tt.os)
 		}
 	}
@@ -131,7 +131,7 @@ func TestProfile(t *testing.T) {
 	if p.ID != "antigravity" || p.Order != 3 || !p.Capabilities.UsageSnapshot || !p.Capabilities.Resume || p.Usage == nil || p.History == nil {
 		t.Fatalf("profile %+v", p)
 	}
-	if len(p.Login) != 2 || p.Login[1] != "--login" || p.Args[0] != "acp" || p.SandboxArgs[0] != "--sandbox" {
+	if len(p.Login) != 2 || p.Login[1] != "--login" || !slices.Equal(p.Args, []string{"acp"}) || !slices.Equal(p.SandboxArgs, []string{"--sandbox"}) {
 		t.Fatalf("commands %+v", p)
 	}
 	if got := Profile("/x/agy").Bins; len(got) != 1 || got[0] != "/x/agy" {

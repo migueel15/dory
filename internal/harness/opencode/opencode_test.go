@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"sync/atomic"
 	"testing"
 
 	"github.com/migueel15/dory/internal/harness"
@@ -85,6 +86,7 @@ func TestServerKeyIncludesTools(t *testing.T) {
 }
 
 func TestRegisterDory(t *testing.T) {
+	var registered, connected atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "PUT /api/experimental/mcp/dory":
@@ -101,8 +103,10 @@ func TestRegisterDory(t *testing.T) {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
+			registered.Store(true)
 			w.WriteHeader(http.StatusNoContent)
 		case "GET /api/mcp":
+			connected.Store(registered.Load())
 			io.WriteString(w, `{"data":[{"name":"dory","status":{"status":"connected"}}]}`)
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
@@ -113,5 +117,8 @@ func TestRegisterDory(t *testing.T) {
 	api := openCodeAPI{base: server.URL}
 	if err := api.registerDory(t.Context(), harness.Turn{MCPURL: "http://localhost/mcp?thread=one", MCPToken: "thread-token"}); err != nil {
 		t.Fatal(err)
+	}
+	if !connected.Load() {
+		t.Fatal("expected MCP status check after registration")
 	}
 }

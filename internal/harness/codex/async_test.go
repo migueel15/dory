@@ -3,6 +3,7 @@ package codex
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,7 +21,9 @@ func TestAsyncAgentMessageBecomesAQuestion(t *testing.T) {
 		t.Fatalf("events: %+v", events)
 	}
 	q, ok := events[0].(harness.AsyncQuestion)
-	if !ok || q.ItemID != "r1:call_60fps" || len(q.Questions[0].Options) != 2 {
+	if !ok || q.ItemID != "r1:call_60fps" || len(q.Questions) != 1 ||
+		q.Questions[0].Question != "¿Qué vía prefieres?" || len(q.Questions[0].Options) != 2 ||
+		q.Questions[0].Options[0].Label != "1080p" || q.Questions[0].Options[1].Label != "1440p" {
 		t.Fatalf("question: %+v", events[0])
 	}
 	events = nil
@@ -28,8 +31,8 @@ func TestAsyncAgentMessageBecomesAQuestion(t *testing.T) {
 	if len(events) != 1 {
 		t.Fatalf("plain: %+v", events)
 	}
-	if _, ok := events[0].(harness.TextDone); !ok {
-		t.Fatalf("plain text changed: %T", events[0])
+	if text, ok := events[0].(harness.TextDone); !ok || text.Text != "Aviso" {
+		t.Fatalf("plain text changed: %+v", events[0])
 	}
 }
 
@@ -67,17 +70,21 @@ func TestHistoryRebuildsAnAnsweredQuestionOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(msgs) != 1 || msgs[0].Role != asyncRole || msgs[0].Params["state"] != "delivered" || msgs[0].Tool.Questions[0].Answer[0] != "A" {
+	if len(msgs) != 1 || msgs[0].Role != asyncRole || msgs[0].Params["state"] != "delivered" || msgs[0].Tool == nil {
 		t.Fatalf("history: %+v", msgs)
+	}
+	if qs := msgs[0].Tool.Questions; len(qs) != 1 || !slices.Equal(qs[0].Answer, []string{"A"}) {
+		t.Fatalf("questions: %+v", qs)
 	}
 }
 
 func TestLateErrorOfAnEarlierTurnIsIgnored(t *testing.T) {
-	first := newCodexSession(harness.Turn{RunID: "r1"}, &buffer{})
-	first.call("turn/start", nil)
+	// The previous turn used id 1. Each turn reserves a million call ids.
 	second := newCodexSession(harness.Turn{RunID: "r2"}, &buffer{})
 	second.next = 1_000_000
-	second.call("turn/start", nil)
+	if err := second.call("turn/start", nil); err != nil {
+		t.Fatal(err)
+	}
 	var events []harness.Event
 	emit := func(e harness.Event) { events = append(events, e) }
 	second.handle([]byte(`{"id":1,"error":{"code":-32600,"message":"no active turn to steer"}}`), emit)
@@ -85,6 +92,9 @@ func TestLateErrorOfAnEarlierTurnIsIgnored(t *testing.T) {
 		t.Fatalf("the new turn ended: %+v", events)
 	}
 	second.handle([]byte(`{"id":1000001,"error":{"code":-32603,"message":"boom"}}`), emit)
+	if len(events) == 0 {
+		t.Fatal("current turn error was ignored")
+	}
 	if end, ok := events[len(events)-1].(harness.TurnEnded); !ok || end.NotSent {
 		t.Fatalf("end: %+v", events)
 	}
