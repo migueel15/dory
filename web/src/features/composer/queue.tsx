@@ -1,11 +1,11 @@
-import { Lightning,PencilSimple,Trash } from "@phosphor-icons/react";
+import { Lightning,Pause,PencilSimple,Trash } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect,useRef,useState } from "react";
 import { type Attachment,type Message,type ThreadView } from "../../api/client";
 import { qk } from "../../api/queries/keys";
 import { useQueueAction } from "../../api/queries/threads";
 import { HoverCard } from "../../components/tooltip";
-import { Button,ErrorText } from "../../components/ui";
+import { ErrorText } from "../../components/ui";
 import { iconBtn } from "../chat/chat";
 import { CodeRefCard } from "../chat/code-ref";
 import { MessageParts } from "../chat/message-parts";
@@ -83,22 +83,51 @@ export function QueuedRow({ text, files, canSteer, paused, held, onSteer, onCanc
     onEdit(draft);
     setDraft(null);
   };
+  if (draft !== null) {
+    return (
+      <div className="msg-in flex flex-col items-end">
+        <form onSubmit={(e) => { e.preventDefault(); save(); }}
+          className="w-full max-w-[85%] overflow-hidden rounded-2xl rounded-br-md border border-slate-200 bg-white shadow-sm dark:border-border dark:bg-surface">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs text-slate-500 dark:border-border dark:bg-raised dark:text-muted">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <Pause className="size-3.5" />
+              Cola en pausa · Editando
+            </span>
+            <span className="text-[11px] opacity-75">Esc para cancelar</span>
+          </div>
+          <div className="px-2 py-1.5">
+            <DictationField autoFocus rows={2} aria-label="Editar mensaje en cola" value={draft} onValue={setDraft}
+              className="resize-none border-0 bg-transparent px-1.5 py-1 text-sm shadow-none focus:border-transparent focus:ring-0 focus:outline-none dark:border-transparent dark:bg-transparent"
+              onKeyDown={(e) => {
+                if (e.key === "Escape") cancelEdit();
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); save(); }
+              }} />
+            {files.length > 0 && <p className="px-1.5 pt-1 text-xs text-slate-500 dark:text-muted">{files.map((f) => f.name).join(", ")}</p>}
+          </div>
+          <div className="flex items-center justify-end gap-1.5 border-t border-slate-200 px-3 py-2 dark:border-border">
+            <button type="button" onClick={cancelEdit}
+              className="inline-flex h-7 items-center rounded-full px-3 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised">
+              Cancelar
+            </button>
+            <button type="submit" disabled={dictating}
+              className="inline-flex h-7 items-center rounded-full bg-slate-900 px-3 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-50 dark:bg-accent dark:hover:bg-accent-hover">
+              Guardar
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
   return (
     <div className="msg-in flex flex-col items-end gap-1">
       <div className="w-fit max-w-[85%] rounded-2xl rounded-br-md border border-dashed border-slate-400 px-4 py-2.5 text-slate-700 dark:border-border-strong dark:text-text-secondary">
-        {(paused || held) && <p className="mb-1 text-xs opacity-70">{paused ? "En pausa (editando)" : "En pausa por edición anterior"}</p>}
-        {draft === null ? <div className="flex flex-col text-sm">{note ? <span className="truncate">{note.state ? `Subagente «${note.title}» ${note.state}` : `Mensaje de «${note.title}»`}</span> : <MessageParts text={text} />}</div> : (
-          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
-            <DictationField autoFocus rows={2} aria-label="Editar mensaje en cola" value={draft} onValue={setDraft} onKeyDown={(e) => {
-              if (e.key === "Escape") cancelEdit();
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); save(); }
-            }} />
-            <div className="flex items-center gap-2">
-              <Button disabled={dictating}>Guardar</Button>
-              <Button type="button" variant="ghost" onClick={cancelEdit}>Cancelar</Button>
-            </div>
-          </form>
+        {(paused || held) && (
+          <p className="mb-1 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-muted">
+            <Pause className="size-3" />
+            {paused ? "En pausa (editando)" : "En espera por edición anterior"}
+          </p>
         )}
+        <div className="flex flex-col text-sm">{note ? <span className="truncate">{note.state ? `Subagente «${note.title}» ${note.state}` : `Mensaje de «${note.title}»`}</span> : <MessageParts text={text} />}</div>
         {files.length > 0 && <p className="mt-1 text-xs opacity-70">{files.map((f) => f.name).join(", ")}</p>}
       </div>
       <div className="flex items-center gap-0.5">
