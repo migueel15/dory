@@ -427,8 +427,8 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                       setDropIndex(null);
                     }}
                     className={`group relative flex items-center rounded-lg ${canReorder ? "cursor-grab active:cursor-grabbing" : ""} ${isDragging ? "opacity-40" : ""} ${isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "hover:bg-slate-100 dark:hover:bg-raised"} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
-                    {showLineBefore && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 -top-px z-10 h-0.5 rounded-full bg-blue-500 dark:bg-accent-text" />}
-                    {showLineAfter && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 -bottom-px z-10 h-0.5 rounded-full bg-blue-500 dark:bg-accent-text" />}
+                    {showLineBefore && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 top-0 z-10 h-0.5 rounded-full bg-blue-500 dark:bg-accent-text" />}
+                    {showLineAfter && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 bottom-0 z-10 h-0.5 rounded-full bg-blue-500 dark:bg-accent-text" />}
                     <button id={`${listId}-${index}`} type="button" role="option" onClick={() => pickModel(model.value)} title={model.label}
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
@@ -583,8 +583,8 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                       setDropIndex(null);
                     }}
                     className={`group relative flex items-center rounded-lg ${canReorder ? "cursor-grab active:cursor-grabbing" : ""} ${isDragging ? "opacity-40" : ""} ${isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "hover:bg-slate-100 dark:hover:bg-raised"} ${model === highlightedModel ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
-                    {showLineBefore && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 -top-px z-10 h-0.5 rounded-full bg-blue-500 dark:bg-accent-text" />}
-                    {showLineAfter && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 -bottom-px z-10 h-0.5 rounded-full bg-blue-500 dark:bg-accent-text" />}
+                    {showLineBefore && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 top-0 z-10 h-0.5 rounded-full bg-blue-500 dark:bg-accent-text" />}
+                    {showLineAfter && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 bottom-0 z-10 h-0.5 rounded-full bg-blue-500 dark:bg-accent-text" />}
                     <button id={`${listId}-${index}`} type="button" role="option" onClick={() => pickModel(model.value)} title={model.label}
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
