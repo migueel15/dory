@@ -202,8 +202,8 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   const enabledProviders = new Set(providers.filter((item) => !item.disabled).map((item) => item.id));
   const providerNames = new Map(providers.map((item) => [item.id, item.name]));
   const optionModelId = (model: ModelOption) => model.modelId ?? model.value;
-  const favoriteKeys = new Set(favorites.map((fav) => JSON.stringify([fav.provider, fav.model])));
-  const isFavorite = (model: ModelOption) => favoriteKeys.has(JSON.stringify([model.provider, optionModelId(model)]));
+  const favoriteOrder = new Map(favorites.map((fav, index) => [JSON.stringify([fav.provider, fav.model]), index]));
+  const isFavorite = (model: ModelOption) => favoriteOrder.has(JSON.stringify([model.provider, optionModelId(model)]));
   const toggleFavorite = (model: ModelOption) => {
     const id = optionModelId(model);
     const exists = favorites.some((fav) => fav.provider === model.provider && fav.model === id);
@@ -270,10 +270,19 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   const query = search.trim().toLowerCase();
   const canReorder = showingFavorites && !query && favoriteModels.length > 1;
   const visibleModels = query
-    ? models.filter((model) =>
-        enabledProviders.has(model.provider) &&
-        [model.label, model.modelId ?? model.value, providerNames.get(model.provider) ?? model.provider].some((name) => name.toLowerCase().includes(query)),
-      )
+    ? models
+        .filter((model) =>
+          enabledProviders.has(model.provider) &&
+          [model.label, model.modelId ?? model.value, providerNames.get(model.provider) ?? model.provider].some((name) => name.toLowerCase().includes(query)),
+        )
+        .sort((a, b) => {
+          const orderA = favoriteOrder.get(JSON.stringify([a.provider, optionModelId(a)]));
+          const orderB = favoriteOrder.get(JSON.stringify([b.provider, optionModelId(b)]));
+          if (orderA !== undefined && orderB !== undefined) return orderA - orderB;
+          if (orderA !== undefined) return -1;
+          if (orderB !== undefined) return 1;
+          return 0;
+        })
     : showingFavorites
       ? favoriteModels
       : models.filter((model) => model.provider === activeProvider?.id);
