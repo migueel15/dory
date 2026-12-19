@@ -227,7 +227,7 @@ function TaskCard({ taskId, open, setOpen, popup }: { taskId: string; open: bool
     <div ref={wrap}>
       <button type="button" onClick={() => setOpen(!open)} title="Ver la tarea" aria-label="Ver la tarea" aria-expanded={open} className={headerButton(open)}><Kanban weight="regular" className="size-4" /></button>
       {open && (
-        <div className="notif-in absolute right-1 top-11 z-30 max-h-[calc(100dvh-7rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xl dark:border-border dark:bg-surface">
+        <div className="notif-in absolute right-1 top-11 z-30 max-h-[calc(100dvh-7rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-md dark:border-border dark:bg-surface">
           <TaskDetail key={taskId} id={taskId} layout="side" onClose={() => setOpen(false)} />
         </div>
       )}

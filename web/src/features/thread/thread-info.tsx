@@ -180,7 +180,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
         <Info weight="regular" className="size-4" />
       </button>
       {shown && (
-        <div ref={panel} role="region" aria-label="Información del hilo" className="notif-in absolute right-1 top-11 z-30 max-h-[calc(100dvh-7rem)] w-80 overflow-y-auto overscroll-contain divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:divide-border dark:border-border dark:bg-surface">
+        <div ref={panel} role="region" aria-label="Información del hilo" className="notif-in absolute right-1 top-11 z-30 max-h-[calc(100dvh-7rem)] w-80 overflow-y-auto overscroll-contain divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white py-1 shadow-md dark:divide-border dark:border-border dark:bg-surface">
           <div>
             <div className="flex items-center">
               {canSwitchEnv ? (
