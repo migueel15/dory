@@ -232,10 +232,7 @@ func beginAndComplete(t *testing.T, a *OAuthAuthorizer, f *fakeOAuthServer, conn
 func TestOAuthDiscoveryDCRAndPKCE(t *testing.T) {
 	f := newFakeOAuthServer(t)
 	cat := newTestCatalog(t)
-	vault, err := NewVault(openTestDB(t), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	vault := newTestVault(t)
 	redirect := "http://127.0.0.1:45871/api/connectors/oauth/callback"
 	a := NewOAuthAuthorizer(cat, vault, WithNodeID("node-1"), WithRedirectURI(redirect))
 
@@ -253,7 +250,7 @@ func TestOAuthDiscoveryDCRAndPKCE(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := u.Query()
-	if q.Get("state") == "" || len(q.Get("state")) < 32 {
+	if len(q.Get("state")) < 32 {
 		t.Fatalf("weak state %q", q.Get("state"))
 	}
 	if q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" {
@@ -283,8 +280,8 @@ func TestOAuthDiscoveryDCRAndPKCE(t *testing.T) {
 		t.Fatalf("registered client not stored: %+v", cred)
 	}
 
-	if _, err := a.Complete(t.Context(), "bogus-state", "code-1"); err == nil {
-		t.Fatal("Complete accepted an unknown state")
+	if _, err := a.Complete(t.Context(), "bogus-state", "code-1"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("Complete error = %v, want ErrInvalid", err)
 	}
 	f.addCode("code-1", q.Get("code_challenge"))
 	connectorID, err := a.Complete(t.Context(), q.Get("state"), "code-1")
@@ -294,8 +291,8 @@ func TestOAuthDiscoveryDCRAndPKCE(t *testing.T) {
 	if connectorID != conn.ID {
 		t.Fatalf("Complete returned %q, want %q", connectorID, conn.ID)
 	}
-	if _, err := a.Complete(t.Context(), q.Get("state"), "code-1"); err == nil {
-		t.Fatal("Complete reused a single-use state")
+	if _, err := a.Complete(t.Context(), q.Get("state"), "code-1"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("Complete error = %v, want ErrInvalid", err)
 	}
 
 	cred, _, err = vault.Get(t.Context(), conn.ID)
@@ -325,25 +322,27 @@ func TestOAuthDiscoveryDCRAndPKCE(t *testing.T) {
 	}
 
 	// The state expires after the TTL even before being consumed.
+	now := time.Now()
+	a.now = func() time.Time { return now }
 	authURL, err = a.Begin(t.Context(), conn.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	expiredState := mustQuery(t, authURL).Get("state")
-	a.now = func() time.Time { return time.Now().Add(stateTTL + time.Minute) }
-	if _, err := a.Complete(t.Context(), expiredState, "code-1"); err == nil {
-		t.Fatal("Complete accepted an expired state")
+	expired := mustQuery(t, authURL)
+	if expired.Get("state") == "" {
+		t.Fatal("missing state")
 	}
-	a.now = time.Now
+	f.addCode("code-2", expired.Get("code_challenge"))
+	now = now.Add(stateTTL + time.Minute)
+	if _, err := a.Complete(t.Context(), expired.Get("state"), "code-2"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("Complete error = %v, want ErrInvalid", err)
+	}
 }
 
 func TestOAuthBYOGoogleFlow(t *testing.T) {
 	f := newFakeOAuthServer(t)
 	cat := newTestCatalog(t)
-	vault, err := NewVault(openTestDB(t), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	vault := newTestVault(t)
 	a := NewOAuthAuthorizer(cat, vault, WithRedirectURI("http://127.0.0.1:45871/api/connectors/oauth/callback"))
 
 	conn, err := cat.Save(t.Context(), oauthTestConnector(f.base+"/mcp", AuthBYOOAuth, OAuthConfig{
@@ -401,10 +400,7 @@ func TestOAuthBYOGoogleFlow(t *testing.T) {
 func TestOAuthTokenRefresh(t *testing.T) {
 	f := newFakeOAuthServer(t)
 	cat := newTestCatalog(t)
-	vault, err := NewVault(openTestDB(t), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	vault := newTestVault(t)
 	a := NewOAuthAuthorizer(cat, vault, WithRedirectURI("http://127.0.0.1:45871/api/connectors/oauth/callback"))
 	conn, err := cat.Save(t.Context(), oauthTestConnector(f.base+"/mcp", AuthOAuth, OAuthConfig{}))
 	if err != nil {
@@ -451,7 +447,10 @@ func TestOAuthTokenRefresh(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := a.Token(t.Context(), conn.ID)
+			token, err := a.Token(t.Context(), conn.ID)
+			if err == nil && (token == nil || token.AccessToken != "access-2") {
+				err = errors.New("missing refreshed access token")
+			}
 			errs <- err
 		}()
 	}
@@ -470,10 +469,7 @@ func TestOAuthTokenRefresh(t *testing.T) {
 func TestOAuthRefreshInvalidGrant(t *testing.T) {
 	f := newFakeOAuthServer(t)
 	cat := newTestCatalog(t)
-	vault, err := NewVault(openTestDB(t), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	vault := newTestVault(t)
 	a := NewOAuthAuthorizer(cat, vault, WithRedirectURI("http://127.0.0.1:45871/api/connectors/oauth/callback"))
 	conn, err := cat.Save(t.Context(), oauthTestConnector(f.base+"/mcp", AuthOAuth, OAuthConfig{}))
 	if err != nil {
@@ -485,7 +481,10 @@ func TestOAuthRefreshInvalidGrant(t *testing.T) {
 	f.failRefresh = true
 	f.mu.Unlock()
 
-	cred, _, _ := vault.Get(t.Context(), conn.ID)
+	cred, ok, err := vault.Get(t.Context(), conn.ID)
+	if err != nil || !ok {
+		t.Fatalf("vault before refresh: found=%v err=%v", ok, err)
+	}
 	cred.AccessToken = "stale"
 	cred.Expiry = time.Now().Add(30 * time.Second)
 	if err := vault.Put(t.Context(), conn.ID, cred); err != nil {
@@ -513,10 +512,7 @@ func TestOAuthRefreshInvalidGrant(t *testing.T) {
 func TestOAuthDisconnectRevokesAndClears(t *testing.T) {
 	f := newFakeOAuthServer(t)
 	cat := newTestCatalog(t)
-	vault, err := NewVault(openTestDB(t), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	vault := newTestVault(t)
 	a := NewOAuthAuthorizer(cat, vault, WithRedirectURI("http://127.0.0.1:45871/api/connectors/oauth/callback"))
 	conn, err := cat.Save(t.Context(), oauthTestConnector(f.base+"/mcp", AuthOAuth, OAuthConfig{}))
 	if err != nil {
@@ -541,10 +537,7 @@ func TestOAuthDisconnectRevokesAndClears(t *testing.T) {
 
 func TestOAuthTokenBearerAndNone(t *testing.T) {
 	cat := newTestCatalog(t)
-	vault, err := NewVault(openTestDB(t), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	vault := newTestVault(t)
 	a := NewOAuthAuthorizer(cat, vault)
 
 	none, err := cat.Save(t.Context(), oauthTestConnector("https://example.com/mcp", AuthNone, OAuthConfig{}))

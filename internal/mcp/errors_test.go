@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -46,5 +47,16 @@ func TestAddReportsDomainErrorsAsToolResults(t *testing.T) {
 	}
 	if text := res.Content[0].(*sdk.TextContent).Text; !res.IsError || !strings.HasPrefix(text, "forbidden: ") {
 		t.Fatalf("result = %v %q", res.IsError, text)
+	}
+
+	res, err = ts.defs[0].call(auth.AsPeer(ctx, "node-1"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsError || len(res.Content) != 1 {
+		t.Fatalf("domain error result = %+v", res)
+	}
+	if text, ok := res.Content[0].(*sdk.TextContent); !ok || text.Text != "not_found: no such thing" {
+		t.Fatalf("domain error content = %+v", res.Content)
 	}
 }

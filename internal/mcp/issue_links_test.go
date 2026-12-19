@@ -6,12 +6,9 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/migueel15/dory/internal/app"
-	"github.com/migueel15/dory/internal/auth"
-	"github.com/migueel15/dory/internal/config"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/github"
 	"github.com/migueel15/dory/internal/localdb"
@@ -81,46 +78,13 @@ func setupIssueLinkEnv(t *testing.T, ghHandler http.HandlerFunc) (*data.Store, *
 
 func callMCPTool(t *testing.T, deps *Deps, threadID, name string, args map[string]any) map[string]any {
 	t.Helper()
-	secret := "test-secret-0123456789abcdef"
-	h := auth.Middleware(nil, config.Config{}, secret)(Handler(deps))
-	body, err := json.Marshal(map[string]any{
-		"jsonrpc": "2.0",
-		"id":      1,
-		"method":  "tools/call",
-		"params": map[string]any{
-			"name":      name,
-			"arguments": args,
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := httptest.NewRequest(http.MethodPost, "/mcp?thread="+threadID, strings.NewReader(string(body)))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json, text/event-stream")
-	req.Header.Set("Authorization", "Bearer "+auth.AgentMCPToken(secret, threadID))
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("tool %s HTTP %d: %s", name, rec.Code, rec.Body.String())
-	}
-	var rpc struct {
-		Result struct {
-			IsError bool `json:"isError"`
-			Content []struct {
-				Text string `json:"text"`
-			} `json:"content"`
-		} `json:"result"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &rpc); err != nil {
-		t.Fatalf("unmarshal rpc: %v (%s)", err, rec.Body.String())
-	}
-	if rpc.Result.IsError {
-		t.Fatalf("tool %s error: %v", name, rpc.Result.Content)
+	text, failed := agentCaller(t, deps, threadID)(name, args)
+	if failed {
+		t.Fatalf("%s: %s", name, text)
 	}
 	var out map[string]any
-	if len(rpc.Result.Content) > 0 {
-		_ = json.Unmarshal([]byte(rpc.Result.Content[0].Text), &out)
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		t.Fatalf("%s: %v: %s", name, err, text)
 	}
 	return out
 }
@@ -148,7 +112,7 @@ func TestCreateIssueAtomicLink(t *testing.T) {
 		"title": "Fix bug",
 		"body":  "Details",
 	})
-	if int(res["number"].(float64)) != 42 {
+	if res["number"] != float64(42) {
 		t.Fatalf("unexpected number: %v", res)
 	}
 	taskID, _ := res["task_id"].(string)
@@ -278,7 +242,7 @@ func TestEnsureThreadTaskWithIssueNumber(t *testing.T) {
 		"issue_number": 55,
 		"pr_number":    88,
 	})
-	if res["source"] != "github" || int(res["number"].(float64)) != 55 || int(res["pr_number"].(float64)) != 88 {
+	if res["source"] != "github" || res["number"] != float64(55) || res["pr_number"] != float64(88) {
 		t.Fatalf("expected adopted cached issue #55 with pr #88, got %v", res)
 	}
 
@@ -292,7 +256,7 @@ func TestEnsureThreadTaskWithIssueNumber(t *testing.T) {
 		"issue_number": 77,
 		"pr_number":    99,
 	})
-	if int(res2["issue_number"].(float64)) != 77 || int(res2["pr_number"].(float64)) != 99 {
+	if res2["issue_number"] != float64(77) || res2["pr_number"] != float64(99) {
 		t.Fatalf("expected task created directly with issue_number=77 & pr_number=99, got %v", res2)
 	}
 }

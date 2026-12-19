@@ -35,6 +35,9 @@ func httpTools(t *testing.T, handler http.Handler, thread string) map[string]boo
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &reply) != nil {
 		t.Fatalf("tools/list response %d: %s", rec.Code, rec.Body)
 	}
+	if len(reply.Result.Tools) == 0 {
+		t.Fatalf("expected tools, got %s", rec.Body)
+	}
 	out := map[string]bool{}
 	for _, tool := range reply.Result.Tools {
 		out[tool.Name] = true

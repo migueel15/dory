@@ -11,8 +11,6 @@ import (
 
 	"github.com/migueel15/dory/internal/api"
 	"github.com/migueel15/dory/internal/app"
-	"github.com/migueel15/dory/internal/auth"
-	"github.com/migueel15/dory/internal/config"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/devices"
 	"github.com/migueel15/dory/internal/harness"
@@ -63,7 +61,10 @@ func TestFindProjectAndEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := data.New(db, log)
-	p, _ := store.Projects().Create(ctx, data.Project{Slug: "dory", Name: "Dory"})
+	p, err := store.Projects().Create(ctx, data.Project{Slug: "dory", Name: "Dory"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{p.ID, "dory", "DORY"} {
 		if got, err := findProjectByName(ctx, store, name); err != nil || got.ID != p.ID {
 			t.Fatalf("project %q: %+v %v", name, got, err)
@@ -121,26 +122,12 @@ func TestAPIAndMCPUseSameThreadSelection(t *testing.T) {
 		t.Fatalf("API response %d: %s", httpResponse.Code, httpResponse.Body)
 	}
 
-	const secret = "test-agent-secret"
-	handler := auth.Middleware(nil, config.Config{}, secret)(Handler(deps))
-	req := httptest.NewRequestWithContext(ctx, "POST", "/mcp?thread="+web.ThreadID, strings.NewReader(
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"thread_create","arguments":`+selection+`}}`))
-	req.Header.Set("Accept", "application/json, text/event-stream")
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+auth.AgentMCPToken(secret, web.ThreadID))
-	mcpResponse := httptest.NewRecorder()
-	handler.ServeHTTP(mcpResponse, req)
-	var reply struct {
-		Result struct {
-			Content []struct{ Text string }
-			IsError bool
-		}
-	}
-	if mcpResponse.Code != http.StatusOK || json.Unmarshal(mcpResponse.Body.Bytes(), &reply) != nil || reply.Result.IsError || len(reply.Result.Content) != 1 {
-		t.Fatalf("MCP response %d: %s", mcpResponse.Code, mcpResponse.Body)
+	text, failed := agentCaller(t, deps, web.ThreadID)("thread_create", json.RawMessage(selection))
+	if failed {
+		t.Fatal(text)
 	}
 	var created peerapi.CreateThreadResponse
-	if err := json.Unmarshal([]byte(reply.Result.Content[0].Text), &created); err != nil {
+	if err := json.Unmarshal([]byte(text), &created); err != nil {
 		t.Fatal(err)
 	}
 	got, err := store.Threads().Get(ctx, created.ThreadID)

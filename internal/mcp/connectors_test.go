@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -247,6 +248,8 @@ func writeJSON(w http.ResponseWriter, v any) {
 }
 
 // mcpRequest calls the dory MCP handler and returns the raw result.
+const testAgentSecret = "e2e-secret"
+
 func mcpRequest(t *testing.T, handler http.Handler, thread, method string, params any) json.RawMessage {
 	t.Helper()
 	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
@@ -260,7 +263,7 @@ func mcpRequest(t *testing.T, handler http.Handler, thread, method string, param
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, target, strings.NewReader(string(body)))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	req.Header.Set("Authorization", "Bearer "+auth.AgentMCPToken("e2e-secret", thread))
+	req.Header.Set("Authorization", "Bearer "+auth.AgentMCPToken(testAgentSecret, thread))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -297,7 +300,7 @@ func listToolNames(t *testing.T, handler http.Handler, thread string) []string {
 	return out
 }
 
-func callTool(t *testing.T, handler http.Handler, thread, name string, args map[string]any) (string, bool) {
+func callTool(t *testing.T, handler http.Handler, thread, name string, args any) (string, bool) {
 	t.Helper()
 	raw := mcpRequest(t, handler, thread, "tools/call", map[string]any{"name": name, "arguments": args})
 	var result struct {
@@ -309,10 +312,19 @@ func callTool(t *testing.T, handler http.Handler, thread, name string, args map[
 	if err := json.Unmarshal(raw, &result); err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Content) == 0 {
-		t.Fatalf("empty result: %s", raw)
+	if len(result.Content) != 1 {
+		t.Fatalf("%s: expected one content block, got %s", name, raw)
 	}
 	return result.Content[0].Text, result.IsError
+}
+
+func agentCaller(t *testing.T, deps *Deps, thread string) func(string, any) (string, bool) {
+	t.Helper()
+	handler := auth.Middleware(nil, config.Config{}, testAgentSecret)(Handler(deps))
+	return func(name string, args any) (string, bool) {
+		t.Helper()
+		return callTool(t, handler, thread, name, args)
+	}
 }
 
 func TestConnectorEndToEnd(t *testing.T) {
@@ -362,16 +374,16 @@ func TestConnectorEndToEnd(t *testing.T) {
 		}
 		return connectors.ScopeBoth
 	}
-	handler := auth.Middleware(nil, config.Config{}, "e2e-secret")(Handler(&Deps{
+	handler := auth.Middleware(nil, config.Config{}, testAgentSecret)(Handler(&Deps{
 		Connectors: gw, ConnectorScopes: resolver,
 	}))
 
 	codeTools := listToolNames(t, handler, "code-thread")
-	if !contains(codeTools, "calendar__echo") {
+	if !slices.Contains(codeTools, "calendar__echo") {
 		t.Fatalf("code tools = %v", codeTools)
 	}
 	chatTools := listToolNames(t, handler, "chat-thread")
-	if contains(chatTools, "calendar__echo") {
+	if slices.Contains(chatTools, "calendar__echo") {
 		t.Fatalf("chat must not see a code connector: %v", chatTools)
 	}
 
@@ -386,16 +398,7 @@ func TestConnectorEndToEnd(t *testing.T) {
 	if isErr || text != "echo:again" {
 		t.Fatalf("call after expiry = %q isError=%v", text, isErr)
 	}
-	if o.refreshCount() == 0 {
-		t.Fatal("the expired token was not refreshed")
+	if got := o.refreshCount(); got != 1 {
+		t.Fatalf("refreshes = %d, want 1", got)
 	}
-}
-
-func contains(items []string, want string) bool {
-	for _, item := range items {
-		if item == want {
-			return true
-		}
-	}
-	return false
 }

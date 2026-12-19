@@ -1,17 +1,11 @@
 package mcp
 
 import (
-	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/migueel15/dory/internal/agentinstructions"
-	"github.com/migueel15/dory/internal/auth"
-	"github.com/migueel15/dory/internal/config"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/localdb"
 	"github.com/migueel15/dory/internal/oplog"
@@ -31,32 +25,7 @@ func TestInstructionTools(t *testing.T) {
 	store := data.New(db, log)
 	instructions := agentinstructions.New(store)
 	deps := &Deps{Store: store, Instructions: instructions, Node: Node{ID: log.Node(), Name: "local"}}
-	const secret = "test-instructions-secret"
-	handler := auth.Middleware(nil, config.Config{}, secret)(Handler(deps))
-
-	call := func(name string, args map[string]any) (string, bool) {
-		t.Helper()
-		body, _ := json.Marshal(map[string]any{
-			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-			"params": map[string]any{"name": name, "arguments": args},
-		})
-		req := httptest.NewRequestWithContext(context.Background(), "POST", "/mcp?thread=th-1", strings.NewReader(string(body)))
-		req.Header.Set("Accept", "application/json, text/event-stream")
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+auth.AgentMCPToken(secret, "th-1"))
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
-		var reply struct {
-			Result struct {
-				Content []struct{ Text string }
-				IsError bool
-			}
-		}
-		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &reply) != nil || len(reply.Result.Content) != 1 {
-			t.Fatalf("MCP %s response %d: %s", name, rec.Code, rec.Body)
-		}
-		return reply.Result.Content[0].Text, reply.Result.IsError
-	}
+	call := agentCaller(t, deps, "th-1")
 
 	if text, isErr := call("instructions_read", map[string]any{}); isErr || !strings.Contains(text, `"general"`) || !strings.Contains(text, `"code"`) {
 		t.Fatalf("instructions_read empty: isErr=%v text=%s", isErr, text)
