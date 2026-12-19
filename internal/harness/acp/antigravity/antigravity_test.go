@@ -95,9 +95,9 @@ func TestQuotaParse(t *testing.T) {
 	}`
 	got := parseAgyQuota([]byte(payload))
 	want := []harness.Window{
-		{Kind: "claude-and-gpt-models-weekly", Label: "Claude and GPT models · Semanal", Minutes: 10080, Utilization: 0},
 		{Kind: "gemini-models-5h", Label: "Gemini Models · 5 horas", Minutes: 300, Utilization: 0.75, ResetsAt: reset},
 		{Kind: "gemini-models-weekly", Label: "Gemini Models · Semanal", Minutes: 10080, Utilization: 0.25, ResetsAt: weekly},
+		{Kind: "claude-and-gpt-models-weekly", Label: "Claude and GPT models · Semanal", Minutes: 10080, Utilization: 0},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("quota windows = %+v, want %+v", got, want)
