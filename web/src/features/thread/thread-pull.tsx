@@ -1,26 +1,35 @@
-import { ArrowCounterClockwise, Check, CheckCircle, Clock, GitMerge, GitPullRequest, Warning, X, XCircle } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, Check, CheckCircle, Clock, GitMerge, GitPullRequest, Warning, XCircle } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useGithubAct, useGithubDetail } from "../../api/queries/github";
 import { qk } from "../../api/queries/keys";
 import type { CardPull } from "../../api/types.gen";
 import { githubRoute } from "../../components/refs";
 
 const actions = {
-  ready: { label: "Marcar para revisión", Icon: CheckCircle },
-  draft: { label: "Pasar a borrador", Icon: GitPullRequest },
-  merge: { label: "Fusionar", Icon: GitMerge },
-  close_pull: { label: "Cerrar sin fusionar", Icon: X },
-  reopen_pull: { label: "Reabrir", Icon: ArrowCounterClockwise },
+  ready: { label: "Marcar lista", short: "Lista", Icon: CheckCircle },
+  draft: { label: "Pasar a borrador", short: "Borrador", Icon: GitPullRequest },
+  merge: { label: "Mergear", short: "Mergear", Icon: GitMerge },
+  reopen_pull: { label: "Reabrir", short: "Reabrir", Icon: ArrowCounterClockwise },
 };
 type Action = keyof typeof actions;
-const plainButton = "grid size-6 shrink-0 place-items-center hover:text-slate-900 disabled:opacity-40 dark:hover:text-white";
-const button = `${plainButton} rounded-md hover:bg-slate-200 dark:hover:bg-white/10`;
+const secondaryButton = "inline-flex h-6 min-w-6 shrink-0 items-center justify-center gap-1 rounded-md px-1 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900 disabled:opacity-40 dark:text-muted dark:hover:bg-white/10 dark:hover:text-white";
+const secondaryArmed = "inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-slate-200 px-2 text-xs font-medium text-slate-900 transition-colors hover:bg-slate-300 disabled:opacity-40 dark:bg-white/15 dark:text-white dark:hover:bg-white/25";
+const primaryBase = "inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors disabled:opacity-40";
+const primaryStyles: Record<"ready" | "merge", string> = {
+  ready: `${primaryBase} bg-emerald-600/15 text-emerald-700 ring-1 ring-inset ring-emerald-600/30 hover:bg-emerald-600/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30 dark:hover:bg-emerald-500/25`,
+  merge: `${primaryBase} bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-500`,
+};
 
 export function ThreadPull({ pr, history }: { pr: CardPull; history: boolean }) {
   const qc = useQueryClient();
-  const [confirm, setConfirm] = useState<Action>();
+  const [armed, setArmed] = useState<Action>();
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(undefined), 3000);
+    return () => clearTimeout(t);
+  }, [armed]);
   const route = githubRoute(`https://github.com/${pr.repo}/pull/${pr.number}`);
   // Terminal PRs can be absent from the open overview. Only load visible rows.
   const detail = useGithubDetail(pr.repo, "pulls", pr.number, {
@@ -42,14 +51,13 @@ export function ThreadPull({ pr, history }: { pr: CardPull; history: boolean }) 
     : failed ? { Icon: XCircle, label: "CI fallido", tone: "text-red-500" }
     : pending ? { Icon: Clock, label: "CI en curso", tone: "text-amber-500" }
     : ci === "SUCCESS" ? { Icon: CheckCircle, label: "CI correcto", tone: "text-emerald-500" } : null;
-  const options: Action[] = [];
+  const primary: "ready" | "merge" | undefined = !history && route
+    ? (draft ? "ready" : state === "open" && !conflict && !changes ? "merge" : undefined)
+    : undefined;
+  const secondary: Action[] = [];
   if (!history && route) {
-    if (closed) options.push("reopen_pull");
-    if (draft || state === "open") {
-      options.push(draft ? "ready" : "draft");
-      if (!draft && !conflict && !changes && !failed && !pending) options.push("merge");
-      options.push("close_pull");
-    }
+    if (closed) secondary.push("reopen_pull");
+    if (state === "open") secondary.push("draft");
   }
   const act = useGithubAct<Action>(pr.repo, "pulls", pr.number, type => ({ type }), {
     onSuccess: async () => {
@@ -57,6 +65,15 @@ export function ThreadPull({ pr, history }: { pr: CardPull; history: boolean }) 
         .map(queryKey => qc.invalidateQueries({ queryKey })));
     },
   });
+  const trigger = (type: Action) => {
+    if (armed === type) {
+      setArmed(undefined);
+      act.mutate(type);
+    } else {
+      act.reset();
+      setArmed(type);
+    }
+  };
   const heading = <><Glyph aria-label={status} className={`mt-0.5 size-4 shrink-0 ${tone}`} />
     <span className="line-clamp-2 min-w-0 break-words text-sm font-medium leading-5">{title}</span></>;
   const link = "flex items-start gap-2.5";
@@ -67,18 +84,25 @@ export function ThreadPull({ pr, history }: { pr: CardPull; history: boolean }) 
       <span className="tabular-nums" title={`${pr.repo} · ${status}`}>#{pr.number}</span>
       {checks && <span title={checks.label}><checks.Icon aria-label={checks.label} className={`size-3.5 ${checks.tone}`} /></span>}
       {history && <span>Historial</span>}
-      <div className="ml-auto flex items-center">
-        {confirm && options.includes(confirm) ? <>
-          <button type="button" className="flex items-center gap-1 rounded px-1 py-1 font-medium hover:bg-slate-200 dark:hover:bg-white/10"
-            onClick={() => { act.mutate(confirm); setConfirm(undefined); }}>
-            <Check className="size-3.5" />¿{actions[confirm].label}?
-          </button>
-          <button type="button" className={plainButton} aria-label="Cancelar" onClick={() => setConfirm(undefined)}><X weight="regular" className="size-3.5" /></button>
-        </> : options.map(type => {
+      <div className="ml-auto flex items-center gap-1">
+        {secondary.map(type => {
           const { Icon, label } = actions[type];
-          return <button key={type} type="button" title={label} aria-label={`${label} #${pr.number}`} disabled={act.isPending}
-            className={type === "close_pull" ? plainButton : button} onClick={() => { act.reset(); setConfirm(type); }}><Icon weight={type === "close_pull" ? "regular" : undefined} className="size-3.5" /></button>;
+          const isArmed = armed === type;
+          return <button key={type} type="button" title={isArmed ? `Pulsa otra vez para ${label.toLowerCase()}` : label}
+            aria-label={isArmed ? `Confirmar ${label.toLowerCase()} #${pr.number}` : `${label} #${pr.number}`} disabled={act.isPending}
+            className={isArmed ? secondaryArmed : secondaryButton} onClick={() => trigger(type)}>
+            {isArmed ? <><Check className="size-3.5" />Confirmar</> : <Icon className="size-3.5" />}
+          </button>;
         })}
+        {primary && (() => {
+          const { Icon, label, short } = actions[primary];
+          const isArmed = armed === primary;
+          return <button type="button" title={isArmed ? `Pulsa otra vez para ${label.toLowerCase()}` : label}
+            aria-label={isArmed ? `Confirmar ${label.toLowerCase()} #${pr.number}` : `${label} #${pr.number}`} disabled={act.isPending}
+            className={primaryStyles[primary]} onClick={() => trigger(primary)}>
+            {isArmed ? <><Check className="size-3.5" />Confirmar</> : <><Icon className="size-3.5" />{short}</>}
+          </button>;
+        })()}
       </div>
     </div>
     {act.error && <p role="alert" className="ml-[1.625rem] break-words text-xs text-red-500">{act.error.message}</p>}
