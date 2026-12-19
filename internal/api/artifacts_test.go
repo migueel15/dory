@@ -14,43 +14,8 @@ import (
 	"github.com/migueel15/dory/internal/oplog"
 )
 
-func TestArtifactRoutes(t *testing.T) {
-	db, err := localdb.Open(t.Context(), filepath.Join(t.TempDir(), "dory.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	log, err := oplog.Open(t.Context(), db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mux := http.NewServeMux()
-	(&Server{Artifacts: &app.Artifacts{Store: data.New(db, log)}}).mountArtifacts(mux)
-	call := func(method, path, body string, status int) string {
-		t.Helper()
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
-		if w.Code != status {
-			t.Fatalf("%s %s = %d %s", method, path, w.Code, w.Body)
-		}
-		return w.Body.String()
-	}
-	var a data.Artifact
-	if err := json.Unmarshal([]byte(call("POST", "/api/artifacts", `{"title":"Notas"}`, 201)), &a); err != nil {
-		t.Fatal(err)
-	}
-	at := "/api/artifacts/" + a.ID
-	call("PUT", at+"/body", `{"body":"hola","revision":1}`, 200)
-	call("PUT", at+"/body", `{"body":"pisado","revision":1}`, 409)
-	call("PATCH", at, `{"title":"Otras"}`, 200)
-	call("DELETE", at, "", 204)
-	if got := call("GET", "/api/artifacts?archived=true&q=hola", "", 200); !strings.Contains(got, "Otras") {
-		t.Fatalf("trash = %s", got)
-	}
-	call("POST", at+"/restore", "", 200)
-}
-
-func TestAppAndHTMLArtifactRoutesAndData(t *testing.T) {
+func artifactAPI(t *testing.T) (*data.Store, func(method, path, body string, status int) *httptest.ResponseRecorder) {
+	t.Helper()
 	db, err := localdb.Open(t.Context(), filepath.Join(t.TempDir(), "dory.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +29,7 @@ func TestAppAndHTMLArtifactRoutesAndData(t *testing.T) {
 	mux := http.NewServeMux()
 	(&Server{Artifacts: &app.Artifacts{Store: store}}).mountArtifacts(mux)
 
-	call := func(method, path, body string, status int) *httptest.ResponseRecorder {
+	return store, func(method, path, body string, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
@@ -73,7 +38,27 @@ func TestAppAndHTMLArtifactRoutesAndData(t *testing.T) {
 		}
 		return w
 	}
+}
 
+func TestArtifactRoutes(t *testing.T) {
+	_, call := artifactAPI(t)
+	var a data.Artifact
+	if err := json.Unmarshal(call("POST", "/api/artifacts", `{"title":"Notas"}`, 201).Body.Bytes(), &a); err != nil {
+		t.Fatal(err)
+	}
+	at := "/api/artifacts/" + a.ID
+	call("PUT", at+"/body", `{"body":"hola","revision":1}`, 200)
+	call("PUT", at+"/body", `{"body":"pisado","revision":1}`, 409)
+	call("PATCH", at, `{"title":"Otras"}`, 200)
+	call("DELETE", at, "", 204)
+	if got := call("GET", "/api/artifacts?archived=true&q=hola", "", 200).Body.String(); !strings.Contains(got, "Otras") {
+		t.Fatalf("trash = %s", got)
+	}
+	call("POST", at+"/restore", "", 200)
+}
+
+func TestAppAndHTMLArtifactRoutesAndData(t *testing.T) {
+	store, call := artifactAPI(t)
 	// Invalid TSX rejected on create with 400.
 	call("POST", "/api/artifacts", `{"kind":"app","title":"Bad","body":"export default function App() { return <div> }"}`, 400)
 

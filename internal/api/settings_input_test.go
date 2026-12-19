@@ -50,14 +50,20 @@ func TestNormalizeSettingsInput(t *testing.T) {
 	}
 }
 
-func TestInputSettingsPersist(t *testing.T) {
+func settingsState(t *testing.T) *nodestate.Store {
+	t.Helper()
 	ctx := context.Background()
 	db, err := localdb.Open(ctx, ":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	store := nodestate.New(db)
+	return nodestate.New(db)
+}
+
+func TestInputSettingsPersist(t *testing.T) {
+	ctx := t.Context()
+	store := settingsState(t)
 	st := NewSettingsStore(store, Settings{})
 	if st.Get().Input != nil {
 		t.Fatal("input must be unset by default")
@@ -88,13 +94,7 @@ func TestInputSettingsPersist(t *testing.T) {
 }
 
 func TestProjectsRootDefault(t *testing.T) {
-	ctx := context.Background()
-	db, err := localdb.Open(ctx, ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	store := nodestate.New(db)
+	store := settingsState(t)
 	st := NewSettingsStore(store, Settings{})
 	if got := st.Get().Projects.Root; got != "~/repos" {
 		t.Fatalf("default projects.root = %q, want ~/repos", got)
@@ -115,13 +115,8 @@ func TestProjectsRootDefault(t *testing.T) {
 }
 
 func TestWorktreeSettingsMigration(t *testing.T) {
-	ctx := context.Background()
-	db, err := localdb.Open(ctx, ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	store := nodestate.New(db)
+	ctx := t.Context()
+	store := settingsState(t)
 
 	// Legacy settings with custom branch_naming and remove_worktree_on_archive=false.
 	if err := store.Put(ctx, nodestate.KeySettings, map[string]any{

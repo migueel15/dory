@@ -1,15 +1,12 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/migueel15/dory/internal/localdb"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
-	"github.com/migueel15/dory/internal/nodestate"
 )
 
 func TestMCPDeferredToolsSetting(t *testing.T) {
@@ -19,13 +16,7 @@ func TestMCPDeferredToolsSetting(t *testing.T) {
 		t.Fatal("mcp_deferred_tools must default to true")
 	}
 
-	ctx := context.Background()
-	db, err := localdb.Open(ctx, ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	store := nodestate.New(db)
+	store := settingsState(t)
 	st := NewSettingsStore(store, Settings{MCPDeferredTools: true})
 
 	if err := st.Set(Settings{MCPDeferredTools: false}); err != nil {
@@ -37,19 +28,14 @@ func TestMCPDeferredToolsSetting(t *testing.T) {
 }
 
 func TestMCPToolsStats(t *testing.T) {
-	ctx := context.Background()
-	db, err := localdb.Open(ctx, ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
+	want := toolindex.ToolStats{Total: 112, Core: 12, FullTokens: 14000, DeferredTokens: 2500}
 	s := &Server{
-		Settings: NewSettingsStore(nodestate.New(db), Settings{MCPDeferredTools: true}),
+		Settings: NewSettingsStore(settingsState(t), Settings{MCPDeferredTools: true}),
 		MCPToolStats: func(mode toolindex.Mode) toolindex.ToolStats {
 			if mode != toolindex.ModeCode {
 				t.Errorf("unexpected mode %q", mode)
 			}
-			return toolindex.ToolStats{Total: 112, Core: 12, FullTokens: 14000, DeferredTokens: 2500}
+			return want
 		},
 	}
 	mux := http.NewServeMux()
@@ -66,11 +52,8 @@ func TestMCPToolsStats(t *testing.T) {
 		if err := json.NewDecoder(rec.Body).Decode(&stats); err != nil {
 			t.Fatalf("%s: %v", path, err)
 		}
-		if stats.Total == 0 || stats.Core == 0 {
-			t.Fatalf("%s: incomplete stats %+v", path, stats)
-		}
-		if stats.DeferredTokens >= stats.FullTokens {
-			t.Fatalf("%s: deferred exposure must save tokens, got %+v", path, stats)
+		if stats != want {
+			t.Fatalf("%s: stats = %+v, want %+v", path, stats, want)
 		}
 	}
 }

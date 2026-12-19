@@ -47,8 +47,8 @@ func TestWriteErrDomainErrorsKeepStatusCodeAndParams(t *testing.T) {
 		if status != c.status || b.Error.Code != c.code || b.Error.Message == "" {
 			t.Errorf("%v: status %d code %q message %q", c.err, status, b.Error.Code, b.Error.Message)
 		}
-		if !errors.Is(c.err, c.err) {
-			t.Errorf("%v does not match itself", c.err)
+		if !errors.Is(c.err, &apperr.Error{Code: c.code}) {
+			t.Errorf("%v does not match code %q", c.err, c.code)
 		}
 	}
 	_, b, _ := errorResponse(t, app.ErrPlanConflict.With("revision", 4))
@@ -80,7 +80,9 @@ func TestDecodeRejectsBadJSONAsInvalid(t *testing.T) {
 		t.Fatal("decode accepted bad JSON")
 	}
 	var b apperr.Body
-	json.Unmarshal(rec.Body.Bytes(), &b)
+	if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil {
+		t.Fatal(err)
+	}
 	if rec.Code != 400 || b.Error.Code != apperr.Invalid {
 		t.Fatalf("status %d body %+v", rec.Code, b)
 	}
