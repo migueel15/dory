@@ -22,22 +22,33 @@ func stateOf(t *testing.T, r *Reconciler, id string) string {
 func TestRestoreForeignFileAndLink(t *testing.T) {
 	ctx := context.Background()
 	r, home := setup(t)
-	s, _ := Save(ctx, r.Store, data.Skill{Name: "propia", Description: "d", BodyMD: "de Dory"})
+	s := saveSkill(t, r, data.Skill{Name: "propia", Description: "d", BodyMD: "de Dory"})
 	claude := filepath.Join(home, ".claude", "skills", "propia")
-	os.MkdirAll(claude, 0o755)
-	os.WriteFile(filepath.Join(claude, "SKILL.md"), []byte("a mano"), 0o644)
+	if err := os.MkdirAll(claude, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeText(t, filepath.Join(claude, "SKILL.md"), "a mano")
 	// Codex links the folder to another repository.
 	elsewhere := filepath.Join(home, "repo", "propia")
-	os.MkdirAll(elsewhere, 0o755)
-	os.WriteFile(filepath.Join(elsewhere, "SKILL.md"), []byte("del repo"), 0o644)
+	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeText(t, filepath.Join(elsewhere, "SKILL.md"), "del repo")
 	codex := filepath.Join(home, ".codex", "skills", "propia")
-	os.MkdirAll(filepath.Dir(codex), 0o755)
-	os.Symlink(elsewhere, codex)
-	r.Reconcile(ctx)
+	if err := os.MkdirAll(filepath.Dir(codex), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, codex); err != nil {
+		t.Fatal(err)
+	}
+	reconcile(t, r)
 	if got := stateOf(t, r, s.ID); got != "conflict" {
 		t.Fatalf("state %s", got)
 	}
-	conflicts, _ := r.Conflicts(ctx, s.ID)
+	conflicts, err := r.Conflicts(ctx, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	kinds := map[string]string{}
 	for _, c := range conflicts {
 		kinds[c.Harness] = c.Kind
@@ -66,16 +77,16 @@ func TestRestoreForeignFileAndLink(t *testing.T) {
 func TestAdoptHandEdit(t *testing.T) {
 	ctx := context.Background()
 	r, home := setup(t)
-	s, _ := Save(ctx, r.Store, data.Skill{Name: "propia", Description: "d", BodyMD: "de Dory"})
-	r.Reconcile(ctx)
+	s := saveSkill(t, r, data.Skill{Name: "propia", Description: "d", BodyMD: "de Dory"})
+	reconcile(t, r)
 	path := filepath.Join(home, ".claude", "skills", "propia", "SKILL.md")
-	os.WriteFile(path, []byte("---\nname: propia\ndescription: nueva\n---\n\nmejorada\n"), 0o644)
-	os.WriteFile(filepath.Join(filepath.Dir(path), "extra.md"), []byte("anexo"), 0o644)
-	r.Reconcile(ctx)
+	writeText(t, path, "---\nname: propia\ndescription: nueva\n---\n\nmejorada\n")
+	writeText(t, filepath.Join(filepath.Dir(path), "extra.md"), "anexo")
+	reconcile(t, r)
 	if _, err := r.Resolve(ctx, s.ID, "adopt", "claude"); err != nil {
 		t.Fatal(err)
 	}
-	s, _ = r.Store.Skills().Get(ctx, s.ID)
+	s = getSkill(t, r, s.ID)
 	if s.BodyMD != "mejorada" || s.Description != "nueva" || s.Files["extra.md"] != "anexo" {
 		t.Fatalf("catalog %+v", s)
 	}
@@ -88,15 +99,20 @@ func TestAdoptSystemSkillMakesFork(t *testing.T) {
 	ctx := context.Background()
 	r, home := setup(t)
 	claude := filepath.Join(home, ".claude", "skills", "dory-workflow")
-	os.MkdirAll(claude, 0o755)
-	os.WriteFile(filepath.Join(claude, "SKILL.md"), []byte("---\nname: dory-workflow\ndescription: \"mi flujo\"\n---\nmío"), 0o644)
-	r.Reconcile(ctx)
+	if err := os.MkdirAll(claude, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeText(t, filepath.Join(claude, "SKILL.md"), "---\nname: dory-workflow\ndescription: \"mi flujo\"\n---\nmío")
+	reconcile(t, r)
 	id := SystemPrefix + "dory-workflow"
 	if _, err := r.Resolve(ctx, id, "adopt", "claude"); err != nil {
 		t.Fatal(err)
 	}
-	sys, _ := r.Store.Skills().Get(ctx, id)
-	forks, _ := r.Store.Skills().List(ctx, data.Filter{Fields: map[string]any{"forked_from": id}})
+	sys := getSkill(t, r, id)
+	forks, err := r.Store.Skills().List(ctx, data.Filter{Fields: map[string]any{"forked_from": id}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if sys.DisabledAt == nil || len(forks) != 1 || forks[0].BodyMD != "mío" {
 		t.Fatalf("system %+v forks %+v", sys, forks)
 	}
@@ -111,19 +127,24 @@ func TestAdoptSystemSkillMakesFork(t *testing.T) {
 func TestEditedCopyOfUnwantedSkillIsAConflict(t *testing.T) {
 	ctx := context.Background()
 	r, home := setup(t)
-	s, _ := Save(ctx, r.Store, data.Skill{Name: "propia", Description: "d", BodyMD: "de Dory"})
-	r.Reconcile(ctx)
+	s := saveSkill(t, r, data.Skill{Name: "propia", Description: "d", BodyMD: "de Dory"})
+	reconcile(t, r)
 	path := filepath.Join(home, ".claude", "skills", "propia", "SKILL.md")
-	os.WriteFile(path, []byte("tocada"), 0o644)
+	writeText(t, path, "tocada")
 	// Disabled while that node ran an older binary: the edit must not vanish
 	// from view.
-	SetEnabled(ctx, r.Store, s.ID, false)
-	r.Reconcile(ctx)
+	if _, err := SetEnabled(ctx, r.Store, s.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	reconcile(t, r)
 	if read(t, path) != "tocada" || stateOf(t, r, s.ID) != "conflict" {
 		t.Fatalf("edited copy: %q, state %s", read(t, path), stateOf(t, r, s.ID))
 	}
-	r.Reconcile(ctx) // Still reported on the next pass.
-	conflicts, _ := r.Conflicts(ctx, s.ID)
+	reconcile(t, r) // Still reported on the next pass.
+	conflicts, err := r.Conflicts(ctx, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(conflicts) != 1 || !conflicts[0].Orphan || conflicts[0].Harness != "claude" {
 		t.Fatalf("conflicts %+v", conflicts)
 	}

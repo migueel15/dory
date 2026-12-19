@@ -3,6 +3,7 @@ package devices
 import (
 	"bytes"
 	"encoding/binary"
+	"io"
 	"testing"
 )
 
@@ -50,20 +51,21 @@ func TestReadMetaAndPackets(t *testing.T) {
 	if err != nil || m.Name != "Pixel 7" || m.Codec != "h264" || m.Width != 1080 || m.Height != 2400 {
 		t.Fatalf("meta %+v %v", m, err)
 	}
-	p, _ := ReadPacket(&b)
-	if !p.Config || p.Key || string(p.Data) != "cfg" {
-		t.Errorf("config %+v", p)
+	for _, want := range []Packet{
+		{Config: true, Data: []byte("cfg")},
+		{Key: true, PTS: 42, Data: []byte("key")},
+		{PTS: 43, Data: []byte("delta")},
+	} {
+		p, err := ReadPacket(&b)
+		if err != nil {
+			t.Fatalf("read %q: %v", want.Data, err)
+		}
+		if p.Config != want.Config || p.Key != want.Key || p.PTS != want.PTS || !bytes.Equal(p.Data, want.Data) {
+			t.Errorf("packet %+v, want %+v", p, want)
+		}
 	}
-	p, _ = ReadPacket(&b)
-	if p.Config || !p.Key || p.PTS != 42 || string(p.Data) != "key" {
-		t.Errorf("key %+v", p)
-	}
-	p, _ = ReadPacket(&b)
-	if p.Config || p.Key || p.PTS != 43 || string(p.Data) != "delta" {
-		t.Errorf("delta %+v", p)
-	}
-	if _, err := ReadPacket(&b); err == nil {
-		t.Error("expected EOF")
+	if _, err := ReadPacket(&b); err != io.EOF {
+		t.Errorf("end of stream: got %v, want EOF", err)
 	}
 }
 

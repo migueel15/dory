@@ -15,7 +15,7 @@ func TestEntryPathStaysInsideDestination(t *testing.T) {
 		"/etc/passwd":              filepath.Join(dest, "etc", "passwd"),
 	} {
 		got, ok := entryPath(dest, name)
-		if want == "" && ok || want != "" && got != want {
+		if ok != (want != "") || ok && got != want {
 			t.Errorf("entryPath(%q) = %q, %v; want %q", name, got, ok, want)
 		}
 	}

@@ -20,7 +20,7 @@ func serve(h http.HandlerFunc, enc string) *httptest.ResponseRecorder {
 }
 
 func TestGzipsLargeJSON(t *testing.T) {
-	body := strings.Repeat(`{"a":"b"},`, 500)
+	body := "[" + strings.Repeat(`{"a":"b"},`, 499) + `{"a":"b"}]`
 	w := serve(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("ETag", `"x"`)
@@ -33,7 +33,11 @@ func TestGzipsLargeJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, _ := io.ReadAll(zr)
+	defer zr.Close()
+	got, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if string(got) != body {
 		t.Fatalf("body mismatch")
 	}
@@ -47,13 +51,14 @@ func TestLeavesSmallStreamsAndUnaccepted(t *testing.T) {
 	if small.Header().Get("Content-Encoding") != "" || small.Body.String() != `{}` {
 		t.Fatalf("small = %v %q", small.Header(), small.Body.String())
 	}
+	events := strings.Repeat("data: x\n\n", 300)
 	stream := serve(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, strings.Repeat("data: x\n\n", 300))
+		_, _ = io.WriteString(w, events)
 		w.(http.Flusher).Flush()
 	}, "gzip")
-	if stream.Header().Get("Content-Encoding") != "" || !stream.Flushed {
+	if stream.Header().Get("Content-Encoding") != "" || !stream.Flushed || stream.Body.String() != events {
 		t.Fatalf("stream = %v", stream.Header())
 	}
 	plain := serve(func(w http.ResponseWriter, _ *http.Request) {

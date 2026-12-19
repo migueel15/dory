@@ -18,8 +18,14 @@ func TestRealShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.CloseAll()
-	s, _ := m.Get("t", info.ID)
-	out, _ := s.Run("pwd", 5*time.Second)
+	s, err := m.Get("t", info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.Run("pwd", 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(out, dir) {
 		t.Fatalf("pwd: %q want %s", out, dir)
 	}

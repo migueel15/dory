@@ -3,8 +3,10 @@ package files
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -43,58 +45,49 @@ func (f *fakeWatcher) Close() error {
 }
 
 func TestHubDebounceNewDirAndRelease(t *testing.T) {
-	dir := t.TempDir()
-	fw := newFakeWatcher()
-	hub := NewHub(func() (Watcher, error) { return fw, nil }, nil)
-	hub.debounce = 20 * time.Millisecond
-
-	ch, unsub, err := hub.Subscribe(dir)
-	if err != nil {
-		t.Fatalf("Subscribe: %v", err)
-	}
-
-	// Rapid burst on same file -> debounced into one changed + one status.
-	f := filepath.Join(dir, "a.go")
-	fw.events <- WatchEvent{Path: f, Op: WatchWrite}
-	fw.events <- WatchEvent{Path: f, Op: WatchWrite}
-
-	gotChanged := false
-	gotStatus := false
-	deadline := time.After(500 * time.Millisecond)
-	for !gotChanged || !gotStatus {
-		select {
-		case ev := <-ch:
-			if ev.Type == "changed" && ev.Path == "a.go" {
-				gotChanged = true
-			}
-			if ev.Type == "status" {
-				gotStatus = true
-			}
-		case <-deadline:
-			t.Fatalf("timed out waiting for events (changed=%v status=%v)", gotChanged, gotStatus)
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		fw := newFakeWatcher()
+		hub := NewHub(func() (Watcher, error) { return fw, nil }, nil)
+		ch, unsub, err := hub.Subscribe(dir)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-
-	// Creating a new subdir adds it to the watcher.
-	sub := filepath.Join(dir, "sub")
-	if err := os.MkdirAll(sub, 0755); err != nil {
-		t.Fatal(err)
-	}
-	fw.events <- WatchEvent{Path: sub, Op: WatchCreate}
-	select {
-	case <-ch:
-	case <-time.After(500 * time.Millisecond):
-		t.Fatal("timed out waiting for subdir create")
-	}
-
-	// Unsubscribing the last client closes the watcher.
-	unsub()
-	fw.mu.Lock()
-	closed := fw.closed
-	fw.mu.Unlock()
-	if !closed {
-		t.Fatalf("expected watcher to be closed when last subscriber leaves")
-	}
+		defer unsub()
+		checkBatch := func(want Event) {
+			t.Helper()
+			// Let the watcher consume the burst, then advance its debounce timer.
+			synctest.Wait()
+			time.Sleep(2 * hub.debounce)
+			synctest.Wait()
+			if len(ch) != 2 {
+				t.Fatalf("expected one file event and one status, got %d events", len(ch))
+			}
+			first, second := <-ch, <-ch
+			if first.Type != want.Type || first.Path != want.Path || second.Type != "status" {
+				t.Fatalf("want %+v and status, got %+v and %+v", want, first, second)
+			}
+		}
+		f := filepath.Join(dir, "a.go")
+		fw.events <- WatchEvent{Path: f, Op: WatchWrite}
+		fw.events <- WatchEvent{Path: f, Op: WatchWrite}
+		checkBatch(Event{Type: "changed", Path: "a.go"})
+		sub := filepath.Join(dir, "sub")
+		if err := os.MkdirAll(sub, 0755); err != nil {
+			t.Fatal(err)
+		}
+		fw.events <- WatchEvent{Path: sub, Op: WatchCreate}
+		checkBatch(Event{Type: "created", Path: "sub"})
+		unsub()
+		fw.mu.Lock()
+		defer fw.mu.Unlock()
+		if !slices.Contains(fw.dirs, sub) {
+			t.Fatalf("new directory missing from watches: %v", fw.dirs)
+		}
+		if !fw.closed {
+			t.Fatal("expected watcher to be closed when last subscriber leaves")
+		}
+	})
 }
 
 func TestHubOverflow(t *testing.T) {
@@ -109,10 +102,10 @@ func TestHubOverflow(t *testing.T) {
 	hub.maxDirs = 2
 
 	ch, unsub, err := hub.Subscribe(dir)
-	defer unsub()
 	if err != nil {
 		t.Fatalf("Subscribe: %v", err)
 	}
+	defer unsub()
 	select {
 	case ev := <-ch:
 		if ev.Type != "overflow" {
