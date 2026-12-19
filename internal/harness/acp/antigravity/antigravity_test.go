@@ -68,13 +68,34 @@ func TestAntigravityUsageStore(t *testing.T) {
 func TestQuotaParse(t *testing.T) {
 	reset := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	weekly := reset.Add(72 * time.Hour)
-	tsv := "Gemini Models\tFive Hour Limit Remaining\t25%\t" + reset.Format(time.RFC3339) + "\n" +
-		"Gemini Models\tWeekly Limit Remaining\t75%\t" + weekly.Format(time.RFC3339) + "\n" +
-		"Gemini Models\tWeekly Limit Remaining\t10%\t" + weekly.Format(time.RFC3339) + "\n" +
-		"Remaining credits\t0\n" +
-		"Claude and GPT models\tLímite semanal\tabc%\t" + weekly.Format(time.RFC3339) + "\n"
-	got := parseAgyQuota([]byte(tsv))
+	payload := `{
+		"status": "SUCCESS",
+		"command": {
+			"name": "usage",
+			"data": {
+				"groups": [
+					{
+						"name": "Gemini Models",
+						"buckets": [
+							{"id": "gemini-5h", "name": "Five Hour Limit Remaining", "window": "5h", "remaining_fraction": 0.25, "reset_time": "` + reset.Format(time.RFC3339) + `"},
+							{"id": "gemini-weekly", "name": "Weekly Limit Remaining", "window": "weekly", "remaining_fraction": 0.75, "reset_time": "` + weekly.Format(time.RFC3339) + `"},
+							{"id": "gemini-weekly-dup", "name": "Weekly Limit Remaining", "window": "weekly", "remaining_fraction": 0.1, "reset_time": "` + weekly.Format(time.RFC3339) + `"}
+						]
+					},
+					{
+						"name": "Claude and GPT models",
+						"buckets": [
+							{"id": "3p-weekly", "name": "Weekly Limit Remaining", "window": "weekly", "remaining_fraction": 1},
+							{"id": "3p-invalid", "name": "Five Hour Limit Remaining", "window": "5h", "remaining_fraction": 1.5}
+						]
+					}
+				]
+			}
+		}
+	}`
+	got := parseAgyQuota([]byte(payload))
 	want := []harness.Window{
+		{Kind: "claude-and-gpt-models-weekly", Label: "Claude and GPT models · Semanal", Minutes: 10080, Utilization: 0},
 		{Kind: "gemini-models-5h", Label: "Gemini Models · 5 horas", Minutes: 300, Utilization: 0.75, ResetsAt: reset},
 		{Kind: "gemini-models-weekly", Label: "Gemini Models · Semanal", Minutes: 10080, Utilization: 0.25, ResetsAt: weekly},
 	}
@@ -85,11 +106,20 @@ func TestQuotaParse(t *testing.T) {
 
 func TestAntigravityQuotaFormats(t *testing.T) {
 	weekly := time.Now().Add(72 * time.Hour).UTC().Truncate(time.Second)
-	translated := parseAgyQuota([]byte("Gemini\tLímite semanal restante\t40%\t" + weekly.Format(time.RFC3339) + "\n"))
-	if len(translated) != 1 || translated[0].Minutes != 10080 || translated[0].Kind != "gemini-weekly" {
-		t.Errorf("translated label = %+v", translated)
+	fallback := parseAgyQuota([]byte(`{"status":"SUCCESS","command":{"data":{"groups":[{"name":"Gemini","buckets":[{"name":"Límite semanal restante","remaining_fraction":0.4,"reset_time":"` + weekly.Format(time.RFC3339) + `"}]}]}}}`))
+	if len(fallback) != 1 || fallback[0].Minutes != 10080 || fallback[0].Kind != "gemini-weekly" {
+		t.Errorf("fallback window = %+v", fallback)
 	}
-	for _, raw := range []string{"", "unknown format\n", "{\"buckets\":[]}"} {
+	epoch := parseAgyQuota([]byte(`{"status":"SUCCESS","command":{"data":{"groups":[{"name":"Gemini","buckets":[{"window":"5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]}]}}}`))
+	if len(epoch) != 1 || !epoch[0].ResetsAt.IsZero() {
+		t.Errorf("epoch reset_time = %+v", epoch)
+	}
+	for _, raw := range []string{
+		"",
+		"unknown format\n",
+		`{"buckets":[]}`,
+		`{"status":"ERROR","command":{"data":{"groups":[{"name":"Gemini","buckets":[{"window":"5h","remaining_fraction":0.5}]}]}}}`,
+	} {
 		if got := parseAgyQuota([]byte(raw)); len(got) != 0 {
 			t.Errorf("parseAgyQuota(%q) = %+v", raw, got)
 		}
