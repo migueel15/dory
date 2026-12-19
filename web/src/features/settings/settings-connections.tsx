@@ -1,4 +1,4 @@
-import { ArrowCircleUp,ArrowsClockwise,DeviceMobile,DotsThree,Plus,WifiHigh } from "@phosphor-icons/react";
+import { ArrowCircleUp,ArrowSquareOut,ArrowsClockwise,CheckCircle,DeviceMobile,DotsThree,Plus,Sparkle,WifiHigh } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef,useState } from "react";
 import { type NodeUpdate,type Provider } from "../../api/client";
@@ -7,7 +7,7 @@ import { qk } from "../../api/queries/keys";
 import { useCheckMeshUpdates,usePair,usePairCode,useRevokeDevice,useRevokePeer,useSetPeerEnabled,useUpdateMesh,useUpdateNode } from "../../api/queries/settings";
 import { askConfirm } from "../../components/confirm";
 import { EnvIconPicker } from "../../components/env-icon";
-import { useMeshUpdates } from "../../components/mesh-update";
+import { pickRelease,ReleaseNotesList,useMeshUpdates } from "../../components/mesh-update";
 import { Button,ErrorText,Input } from "../../components/ui";
 import { ProviderIcon } from "../composer/launch-picker";
 import type { SectionProps } from "./settings-node";
@@ -29,22 +29,75 @@ export function ConnectionsSettings(_: SectionProps) {
   for (const p of mesh.data?.peers ?? []) if (!p.revoked) rows.push({ id: p.id, name: p.name, icon: p.info.node?.icon, os: p.info.node?.os, version: p.info.node?.version, local: false, state: p.disabled ? "disabled" : p.connected ? "on" : "off", seen: p.last_seen, incompatible: p.incompatible });
   const byNode = new Map((updates.data ?? []).map((u) => [u.node, u]));
   const pending = (updates.data ?? []).filter((u) => u.status?.available || u.status?.providers.some((p) => p.available)).length;
+  const release = pickRelease(updates.data ?? []);
+  const onUpdateAll = async () => {
+    const ok = await askConfirm(
+      `¿Actualizar ${pending === 1 ? "1 entorno" : `${pending} entornos`} y sus proveedores? Cada uno se reinicia al terminar.`,
+      "Actualizar",
+    );
+    if (ok) all.mutate();
+  };
   return (
     <section aria-labelledby="connections-title" className="space-y-6">
       <div className="flex items-center gap-2">
         <h2 id="connections-title" className="text-lg font-semibold">Conexiones</h2>
         <button type="button" title="Buscar actualizaciones" aria-label="Buscar actualizaciones" disabled={recheck.isPending} onClick={() => recheck.mutate()}
-          className="ml-auto grid size-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised">
-          <ArrowsClockwise weight="regular" className={`size-4 ${recheck.isPending ? "animate-spin" : ""}`} aria-hidden="true" />
+          className="ml-auto inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
+          <ArrowsClockwise weight="regular" className={`size-3.5 ${recheck.isPending ? "animate-spin" : ""}`} aria-hidden="true" />
+          Buscar actualizaciones
         </button>
-        {pending > 0 && (
-          <Button disabled={all.isPending} onClick={async () => (await askConfirm(`¿Actualizar ${pending === 1 ? "1 entorno" : `${pending} entornos`} y sus proveedores? Cada uno se reinicia al terminar.`, "Actualizar")) && all.mutate()}>
-            <ArrowCircleUp className="mr-1.5 size-4" aria-hidden="true" />Actualizar todo ({pending})
-          </Button>
-        )}
       </div>
       <ErrorText error={node.error ?? mesh.error ?? all.error ?? recheck.error} />
-      <div className="space-y-2">
+      {pending > 0 && (
+        <div className="overflow-hidden rounded-xl border border-blue-200/80 bg-gradient-to-br from-blue-50/70 via-white to-white p-4 shadow-xs dark:border-blue-500/25 dark:from-blue-500/10 dark:via-surface dark:to-surface">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex size-6 items-center justify-center rounded-lg bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300">
+                  <Sparkle weight="fill" className="size-3.5" aria-hidden="true" />
+                </span>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-text">
+                  {release?.release.title || "Actualización disponible"}
+                </h3>
+                {release?.current && release?.latest && (
+                  <span className="rounded-full bg-blue-100/80 px-2 py-0.5 font-mono text-[11px] font-medium text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
+                    Dory {release.current} → {release.latest}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-600 dark:text-muted">
+                {pending === 1 ? "1 entorno listo para actualizar." : `${pending} entornos listos para actualizar.`}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {release?.release.url && (
+                <a
+                  href={release.release.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-border dark:bg-raised dark:text-muted dark:hover:text-text"
+                >
+                  Ver en GitHub
+                  <ArrowSquareOut className="size-3.5" aria-hidden="true" />
+                </a>
+              )}
+              <Button disabled={all.isPending} onClick={onUpdateAll}>
+                <ArrowCircleUp className="mr-1.5 size-4" aria-hidden="true" />
+                {pending === 1 ? "Actualizar" : `Actualizar todo (${pending})`}
+              </Button>
+            </div>
+          </div>
+          {!!release?.release.notes?.length && (
+            <div className="mt-3.5 border-t border-blue-100/80 pt-3 dark:border-blue-500/15">
+              <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-slate-400 dark:text-muted">
+                Novedades de esta versión
+              </div>
+              <ReleaseNotesList notes={release.release.notes} />
+            </div>
+          )}
+        </div>
+      )}
+      <div className="space-y-2.5">
         {rows.map((r) => <NodeCard key={r.id} row={r} update={byNode.get(r.id)} />)}
       </div>
       <AddConnection discovered={mesh.data?.discovered ?? []} />
@@ -91,12 +144,22 @@ function NodeCard({ row: r, update }: { row: Row; update?: NodeUpdate }) {
             {r.version && <span>· Dory {r.version}</span>}
           </div>
         </div>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-1.5">
           {updating ? (
-            <span className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-muted"><ArrowsClockwise weight="regular" className="size-4 animate-spin" aria-hidden="true" />Actualizando…</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+              <ArrowsClockwise weight="regular" className="size-3.5 animate-spin" aria-hidden="true" />
+              {st?.progress?.percent ? `Actualizando… ${Math.round(st.progress.percent)}%` : "Actualizando…"}
+            </span>
           ) : (core || provUpdates.length > 0) ? (
-            <Button onClick={() => run.mutate(false)}><ArrowCircleUp className="mr-1.5 size-4" aria-hidden="true" />Actualizar</Button>
-          ) : st && st.channel !== "dev" ? <span className="text-xs text-emerald-600 dark:text-emerald-400">Al día</span> : null}
+            <Button variant="ghost" onClick={() => run.mutate(false)}>
+              <ArrowCircleUp className="mr-1.5 size-4" aria-hidden="true" />Actualizar
+            </Button>
+          ) : st && st.channel !== "dev" ? (
+            <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
+              <CheckCircle weight="fill" className="size-3.5" aria-hidden="true" />
+              Al día
+            </span>
+          ) : null}
           {!r.local && (
             <div className="relative">
               <button type="button" aria-label="Más acciones" onClick={() => setMenu(!menu)} onBlur={() => setTimeout(() => setMenu(false), 150)}

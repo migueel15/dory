@@ -1,10 +1,10 @@
-import { ArrowCircleUp, CaretUp, Check, CircleNotch } from "@phosphor-icons/react";
+import { ArrowCircleUp, ArrowSquareOut, CaretUp, Check, CircleNotch, Sparkle } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { type NodeUpdate } from "../api/client";
+import { type NodeUpdate, type ReleaseInfo, type ReleaseNote } from "../api/client";
 import { qk } from "../api/queries/keys";
 import { useMeshUpdates as useMeshUpdatesQuery, useUpdateMesh } from "../api/queries/settings";
+import { createPortal } from "react-dom";
 import { askConfirm } from "./confirm";
 
 interface DesktopUpdateEvent {
@@ -45,6 +45,70 @@ function pendingOf(n: NodeUpdate) {
   };
 }
 
+// pickRelease returns the richest ReleaseInfo among nodes with an available core update.
+export function pickRelease(nodes: NodeUpdate[]): { release: ReleaseInfo; current?: string; latest?: string; channel?: string } | null {
+  let best: { release: ReleaseInfo; current?: string; latest?: string; channel?: string } | null = null;
+  for (const n of nodes) {
+    const st = n.status;
+    if (!st?.available || !st.release) continue;
+    const count = st.release.notes?.length ?? 0;
+    const bestCount = best?.release.notes?.length ?? -1;
+    if (!best || count > bestCount) {
+      best = { release: st.release, current: st.current, latest: st.latest, channel: st.channel };
+    }
+  }
+  return best;
+}
+
+const NOTE_BADGE: Record<string, { label: string; cls: string }> = {
+  feat: {
+    label: "Nuevo",
+    cls: "bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/15 dark:bg-blue-500/15 dark:text-blue-300 dark:ring-blue-400/20",
+  },
+  fix: {
+    label: "Corrección",
+    cls: "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/15 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/20",
+  },
+  perf: {
+    label: "Mejora",
+    cls: "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/20",
+  },
+};
+
+// ReleaseNotesList renders the highlights of a release in a compact, scannable list.
+export function ReleaseNotesList({ notes, max, compact }: { notes?: ReleaseNote[]; max?: number; compact?: boolean }) {
+  if (!notes?.length) return null;
+  const shown = max ? notes.slice(0, max) : notes;
+  const hidden = notes.length - shown.length;
+  return (
+    <ul className={compact ? "space-y-1.5" : "space-y-2"}>
+      {shown.map((note, idx) => {
+        const badge = note.kind ? NOTE_BADGE[note.kind] : undefined;
+        return (
+          <li key={`${note.kind ?? "other"}-${idx}`} className="flex items-start gap-2 text-xs leading-relaxed">
+            {badge ? (
+              <span className={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none ${badge.cls}`}>
+                {badge.label}
+              </span>
+            ) : (
+              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-slate-400 dark:bg-muted" aria-hidden="true" />
+            )}
+            <span className="min-w-0 flex-1 text-slate-700 dark:text-text">
+              {note.scope && <span className="mr-1 font-medium text-slate-500 dark:text-muted">{note.scope}:</span>}
+              {note.text}
+            </span>
+          </li>
+        );
+      })}
+      {hidden > 0 && (
+        <li className="text-[11px] text-slate-500 dark:text-muted">
+          +{hidden} {hidden === 1 ? "cambio más" : "cambios más"}
+        </li>
+      )}
+    </ul>
+  );
+}
+
 // useMeshUpdates reads the update state of every connected node; it polls
 // faster while one of them is updating.
 export function useMeshUpdates(enabled = true) {
@@ -56,7 +120,7 @@ export function useMeshUpdates(enabled = true) {
 
 // Card anchored to the right of the button and growing upward so its bottom
 // edge never drops below the button itself.
-function UpdateCard({ anchor, children }: { anchor: HTMLElement | null; children: React.ReactNode }) {
+function UpdateCard({ anchor, variant = "popover", children }: { anchor: HTMLElement | null; variant?: "tooltip" | "popover"; children: React.ReactNode }) {
   const [pos, setPos] = useState<{ left: number; bottom: number; maxHeight: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -66,7 +130,7 @@ function UpdateCard({ anchor, children }: { anchor: HTMLElement | null; children
       const gap = 8;
       const margin = 8;
       const bottom = Math.max(margin, window.innerHeight - a.bottom);
-      const maxHeight = Math.max(120, window.innerHeight - bottom - margin);
+      const maxHeight = Math.max(140, window.innerHeight - bottom - margin);
       setPos({ left: a.right + gap, bottom, maxHeight });
     };
     update();
@@ -75,11 +139,17 @@ function UpdateCard({ anchor, children }: { anchor: HTMLElement | null; children
   }, [anchor]);
 
   if (!anchor || !pos) return null;
+  const cls =
+    variant === "tooltip"
+      ? "tip-in pointer-events-none fixed z-[100] max-w-xs rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-lg dark:bg-raised dark:text-text dark:ring-1 dark:ring-border"
+      : "tip-in fixed z-[100] w-80 max-w-[calc(100vw-4rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white text-xs text-slate-900 shadow-xl dark:border-border dark:bg-surface dark:text-text";
+
   return createPortal(
     <div
-      role="status"
+      role={variant === "tooltip" ? "tooltip" : "dialog"}
+      aria-label={variant === "popover" ? "Actualizaciones de Dory" : undefined}
       style={{ left: pos.left, bottom: pos.bottom, maxHeight: pos.maxHeight }}
-      className="tip-in fixed z-[100] max-w-xs overflow-y-auto rounded-lg bg-slate-900 text-xs text-white shadow-xl dark:bg-raised dark:text-text"
+      className={cls}
     >
       {children}
     </div>,
@@ -223,6 +293,7 @@ export function MeshUpdateButton() {
   const updatingNode = nodes.find((n) => n.status?.state === "updating");
   const working = Boolean(updatingNode) || desktopProgress !== null;
   const providers = rows.some((r) => r.p.providers.length > 0);
+  const release = pickRelease(nodes);
   const run = useUpdateMesh({ providers, force: false }, {
     onSuccess: (data) => qc.setQueryData(qk.meshUpdate(), data),
   });
@@ -230,7 +301,6 @@ export function MeshUpdateButton() {
   if (!rows.length && !working) return null;
 
   const busy = working || run.isPending;
-  const showCard = hasManual ? ((busy || pinned) ? pinned : hover) : (busy ? pinned : hover);
 
   const nodeErrors = nodes.flatMap((n) => {
     const manual = manualOf(n);
@@ -245,11 +315,7 @@ export function MeshUpdateButton() {
   const activeStep = steps.find((s) => s.status === "active");
 
   const startAuto = async () => {
-    if (busy) {
-      setPinned((p) => !p);
-      return;
-    }
-    setHover(false);
+    if (busy) return;
     const targets = hasManual ? autoRows : rows;
     const turns = hasManual
       ? targets.reduce((a, r) => a + (r.n.status?.active_turns ?? 0), 0)
@@ -262,34 +328,37 @@ export function MeshUpdateButton() {
         : `¿Actualizar los proveedores? Los cambios se aplican al terminar.${note}`
       : `¿Actualizar ${count}? Cada nodo se reinicia al terminar.${note}`;
     if (await askConfirm(message, "Actualizar")) {
-      setPinned(false);
       setExpanded(false);
       run.mutate();
     }
   };
 
-  const start = async () => {
-    if (hasManual) {
-      setHover(false);
-      setPinned((p) => !p);
-      return;
-    }
-    await startAuto();
+  const togglePopover = () => {
+    setHover(false);
+    setPinned((p) => !p);
   };
+
+  const tooltipText = busy
+    ? `${activeStep ? activeStep.label : "Actualizando"} · ${Math.round(percent)}%`
+    : release?.latest
+      ? `Nueva versión disponible · ${release.latest}`
+      : "Actualización disponible";
 
   return (
     <>
       <button
         ref={setAnchor}
         type="button"
-        aria-label={busy ? "Actualizando Dory" : "Actualizar la malla"}
-        aria-expanded={hasManual ? pinned : undefined}
+        aria-label={busy ? "Actualizando Dory" : "Ver novedades y actualizar"}
+        aria-expanded={pinned}
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         onFocus={() => setHover(true)}
         onBlur={() => setHover(false)}
-        onClick={start}
-        className="relative grid size-8 shrink-0 place-items-center rounded-md hover:bg-slate-200 dark:hover:bg-raised"
+        onClick={togglePopover}
+        className={`relative grid size-8 shrink-0 place-items-center rounded-md transition-colors hover:bg-slate-200 dark:hover:bg-raised ${
+          pinned ? "bg-slate-200 dark:bg-raised" : ""
+        }`}
       >
         {busy ? (
           <ProgressRing progress={percent} />
@@ -301,11 +370,17 @@ export function MeshUpdateButton() {
         )}
       </button>
 
-      {showCard && (
-        <UpdateCard anchor={anchor}>
+      {!pinned && hover && (
+        <UpdateCard anchor={anchor} variant="tooltip">
+          <span>{tooltipText}</span>
+        </UpdateCard>
+      )}
+
+      {pinned && (
+        <UpdateCard anchor={anchor} variant="popover">
           <div ref={cardRef}>
             {busy ? (
-              <div className="w-60 overflow-hidden rounded-lg">
+              <div className="overflow-hidden">
                 {steps.length > 0 && (
                   <div
                     className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
@@ -313,24 +388,24 @@ export function MeshUpdateButton() {
                     }`}
                   >
                     <div className="overflow-hidden">
-                      <ul className="space-y-1.5 border-b border-white/10 px-3 py-2.5">
+                      <ul className="space-y-2 border-b border-slate-100 px-3.5 py-3 dark:border-border">
                         {steps.map((step) => (
                           <li key={step.id} className="flex items-start gap-2">
                             <span className="mt-0.5 grid size-3.5 shrink-0 place-items-center">
                               {step.status === "done" ? (
-                                <Check weight="bold" className="size-3 text-emerald-400" aria-hidden="true" />
+                                <Check weight="bold" className="size-3 text-emerald-500" aria-hidden="true" />
                               ) : step.status === "active" ? (
-                                <CircleNotch weight="bold" className="size-3 animate-spin text-blue-400" aria-hidden="true" />
+                                <CircleNotch weight="bold" className="size-3 animate-spin text-blue-500" aria-hidden="true" />
                               ) : (
-                                <span className="size-1.5 rounded-full bg-current opacity-30" />
+                                <span className="size-1.5 rounded-full bg-slate-300 dark:bg-muted/40" />
                               )}
                             </span>
                             <div className="min-w-0 flex-1">
-                              <div className={step.status === "pending" ? "opacity-45" : step.status === "done" ? "opacity-70" : "font-medium"}>
+                              <div className={step.status === "pending" ? "text-slate-400 dark:text-muted/60" : step.status === "done" ? "text-slate-500 dark:text-muted" : "font-medium"}>
                                 {step.label}
                               </div>
                               {step.detail && step.status !== "pending" && (
-                                <div className="truncate text-[11px] opacity-60 tabular-nums">{step.detail}</div>
+                                <div className="truncate text-[11px] text-slate-500 tabular-nums dark:text-muted">{step.detail}</div>
                               )}
                             </div>
                           </li>
@@ -344,13 +419,13 @@ export function MeshUpdateButton() {
                   type="button"
                   onClick={() => steps.length > 0 && setExpanded((e) => !e)}
                   aria-expanded={expanded}
-                  className="flex w-full cursor-pointer flex-col gap-2 px-3 py-2.5 text-left transition-colors hover:bg-white/10"
+                  className="flex w-full cursor-pointer flex-col gap-2 px-3.5 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-raised"
                 >
                   <div className="flex w-full items-center justify-between gap-2">
                     <span className="truncate font-medium">
                       {activeStep ? activeStep.label : "Actualizando…"}
                     </span>
-                    <span className="flex shrink-0 items-center gap-1 tabular-nums opacity-70">
+                    <span className="flex shrink-0 items-center gap-1 text-slate-500 tabular-nums dark:text-muted">
                       <span>{Math.round(percent)}%</span>
                       {steps.length > 0 && (
                         <CaretUp
@@ -361,7 +436,7 @@ export function MeshUpdateButton() {
                     </span>
                   </div>
 
-                  <div className="h-1 w-full overflow-hidden rounded-full bg-white/15">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-raised">
                     <div
                       className="h-full rounded-full bg-blue-500 transition-[width] duration-150 ease-out"
                       style={{ width: `${Math.round(percent)}%` }}
@@ -370,52 +445,105 @@ export function MeshUpdateButton() {
                 </button>
               </div>
             ) : (
-              <div className="w-72 max-w-full space-y-1 px-3 py-2">
-                <div className="font-medium">{hasManual ? "Actualizaciones disponibles" : "Actualizar la malla"}</div>
-                {manualRows.map(({ n, p }) => (
-                  <div key={`manual-${n.node}`} className="space-y-0.5">
-                    <div className="font-medium opacity-90">{n.name}</div>
-                    {(n.status?.available || p.core) && <div className="opacity-70">Dory {n.status?.current} → {n.status?.latest}</div>}
-                    {p.manual && <div className="opacity-70">{p.manual.label}</div>}
-                    {p.manual?.detail?.startsWith(MANUAL_URL_PREFIX) && (
-                      <a
-                        href={p.manual.detail}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-block font-medium text-blue-400 underline underline-offset-2 hover:text-blue-300"
-                      >
-                        Descargar para Mac
-                      </a>
+              <div>
+                <div className="flex items-start justify-between gap-2 border-b border-slate-100 px-3.5 py-3 dark:border-border">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-text">
+                      <Sparkle weight="fill" className="size-3.5 shrink-0 text-blue-500" aria-hidden="true" />
+                      <span className="truncate">{release?.release.title || "Nueva versión disponible"}</span>
+                    </div>
+                    {release?.current && release?.latest && (
+                      <div className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-muted">
+                        Dory {release.current} → {release.latest}
+                      </div>
                     )}
                   </div>
-                ))}
-                {autoRows.length > 0 && (
-                  <div className={hasManual ? "space-y-1 border-t border-white/10 pt-1.5" : "space-y-1"}>
-                    {hasManual && <div className="font-medium opacity-90">Actualización automática</div>}
-                    {autoRows.map(({ n, p }) => (
-                      <div key={`auto-${n.node}`}>
-                        <div className="font-medium opacity-90">{n.name}</div>
-                        {p.core && <div className="opacity-70">Dory {n.status?.current} → {n.status?.latest}</div>}
-                        {p.providers.map((t) => <div key={t} className="opacity-70">{t}</div>)}
+                  {release?.release.url && (
+                    <a
+                      href={release.release.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Ver release en GitHub"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text"
+                    >
+                      Notas
+                      <ArrowSquareOut className="size-3" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+
+                {!!release?.release.notes?.length && (
+                  <div className="border-b border-slate-100 px-3.5 py-3 dark:border-border">
+                    <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-slate-400 dark:text-muted">
+                      Novedades
+                    </div>
+                    <ReleaseNotesList notes={release.release.notes} max={5} compact />
+                  </div>
+                )}
+
+                <div className="space-y-2.5 px-3.5 py-3">
+                  {manualRows.map(({ n, p }) => (
+                    <div key={`manual-${n.node}`} className="space-y-1 rounded-lg bg-slate-50 p-2.5 dark:bg-raised">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium">{n.name}</span>
+                        {(n.status?.available || p.core) && (
+                          <span className="font-mono text-[11px] text-slate-500 dark:text-muted">
+                            {n.status?.current} → {n.status?.latest}
+                          </span>
+                        )}
                       </div>
-                    ))}
-                    {hasManual && (
+                      {p.manual && <p className="text-[11px] leading-relaxed text-slate-600 dark:text-muted">{p.manual.label}</p>}
+                      {p.manual?.detail?.startsWith(MANUAL_URL_PREFIX) && (
+                        <a
+                          href={p.manual.detail}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-medium text-blue-600 underline underline-offset-2 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300"
+                        >
+                          Descargar para Mac
+                          <ArrowSquareOut className="size-3" aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
+                  ))}
+
+                  {autoRows.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="space-y-1">
+                        {autoRows.map(({ n, p }) => (
+                          <div key={`auto-${n.node}`} className="flex items-baseline justify-between gap-2 text-[11px]">
+                            <span className="truncate font-medium text-slate-700 dark:text-text">{n.name}</span>
+                            <span className="shrink-0 truncate text-slate-500 dark:text-muted">
+                              {p.core
+                                ? `Dory ${n.status?.current} → ${n.status?.latest}`
+                                : p.providers.join(", ")}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                       <button
                         type="button"
                         onClick={startAuto}
                         disabled={busy}
-                        className="mt-1 w-full cursor-pointer rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-default disabled:opacity-50"
+                        className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-default disabled:opacity-50"
                       >
-                        {autoHasCore ? "Actualizar nodos automáticos" : "Actualizar proveedores"}
+                        <ArrowCircleUp weight="bold" className="size-4" aria-hidden="true" />
+                        {hasManual
+                          ? autoHasCore
+                            ? "Actualizar nodos automáticos"
+                            : "Actualizar proveedores"
+                          : autoRows.length === 1
+                            ? "Actualizar ahora"
+                            : `Actualizar ${autoRows.length} nodos`}
                       </button>
-                    )}
-                  </div>
-                )}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
-            {run.error && <div className="px-3 pb-2 text-red-500">{(run.error as Error).message}</div>}
+            {run.error && <div className="px-3.5 pb-3 text-red-600 dark:text-red-400">{(run.error as Error).message}</div>}
             {nodeErrors.map((e) => (
-              <div key={e.key} className="px-3 pb-2 text-red-500">
+              <div key={e.key} className="px-3.5 pb-3 text-red-600 dark:text-red-400">
                 <span className="font-medium">{e.name}:</span> {e.message}
               </div>
             ))}
