@@ -3,8 +3,12 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
@@ -106,6 +110,13 @@ func (s *Threads) afterArchive(ctx context.Context, id string, opts ArchiveOptio
 	forceRemove := opts.ForceRemoveWorktree
 	bg := context.WithoutCancel(ctx)
 	go func() {
+		unlock := s.lockThread(id)
+		defer unlock()
+		// Re-check archived state in case the thread was restored while this
+		// cleanup was queued.
+		if t, err := s.Store.ThreadIncludingArchived(bg, id); err != nil || t.ArchivedAt == nil {
+			return
+		}
 		s.Runtime.CloseThread(id)
 		s.Runtime.DropSnapshots(bg, id)
 		if removeWorktree {
@@ -114,6 +125,171 @@ func (s *Threads) afterArchive(ctx context.Context, id string, opts ArchiveOptio
 			}
 		}
 	}()
+}
+
+// Unarchive restores an archived thread on its owner node, recovering its
+// working directory or worktree when needed so the next turn can run.
+func (s *Threads) Unarchive(ctx context.Context, id string) (data.Thread, error) {
+	unlock := s.lockThread(id)
+	defer unlock()
+
+	t, err := s.Store.ThreadIncludingArchived(ctx, id)
+	if err != nil {
+		return data.Thread{}, err
+	}
+	if t.ArchivedAt == nil {
+		return t, nil
+	}
+	if t.NodeID != s.Node {
+		return data.Thread{}, apperr.New(apperr.NodeOffline, "the thread must be restored on its owner node").With("thread", true)
+	}
+	prepared, err := s.recoverWorkspaceOnUnarchive(ctx, t)
+	if err != nil {
+		return data.Thread{}, err
+	}
+	updated, err := s.Store.PatchThread(ctx, t.ID, data.Fields{
+		"archived_at":      nil,
+		"cycle_started_at": time.Now().UTC().Format(time.RFC3339Nano),
+	})
+	if err != nil {
+		return data.Thread{}, errors.Join(err, s.undoWorkspace(ctx, prepared))
+	}
+	return updated, nil
+}
+
+func (s *Threads) recoverWorkspaceOnUnarchive(ctx context.Context, t data.Thread) (preparedWorkspace, error) {
+	if !threadmode.ProfileFor(threadmode.Of(t.Mode)).Workspace {
+		return preparedWorkspace{}, nil
+	}
+	dir, dirErr := s.Runtime.Dir(ctx, t.ID)
+	if dirErr == nil && dir != "" {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			return preparedWorkspace{}, nil
+		}
+		if isScratchDir(s.DataDir, dir) {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return preparedWorkspace{}, err
+			}
+			return preparedWorkspace{}, nil
+		}
+	}
+	_, repo, err := RepositoryCheckout(ctx, s.Store, t.ProjectID, "")
+	if err != nil {
+		return preparedWorkspace{}, err
+	}
+	if repo == "" {
+		if t.ProjectID == nil && t.Branch == "" {
+			if dir != "" {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					return preparedWorkspace{}, err
+				}
+			}
+			return preparedWorkspace{}, nil
+		}
+		return preparedWorkspace{}, apperr.New(apperr.NotFound, "cannot restore thread: its working directory no longer exists and the project has no repository or folder configured")
+	}
+	root := workspace.RepoRoot(ctx, repo)
+	if root == "" {
+		if info, statErr := os.Stat(repo); statErr == nil && info.IsDir() {
+			if err := s.Runtime.RebindWorkspace(ctx, t.ID, t.Provider, repo, ""); err != nil {
+				return preparedWorkspace{}, err
+			}
+			return preparedWorkspace{}, nil
+		}
+		return preparedWorkspace{}, apperr.New(apperr.NotFound, "cannot restore thread: the project folder no longer exists")
+	}
+	if t.Branch == "" {
+		return preparedWorkspace{}, apperr.New(apperr.Invalid, "cannot restore thread: its working directory no longer exists and it has no branch to recover from; start a new thread instead")
+	}
+	for _, wt := range s.Workspace.Worktrees(ctx, root) {
+		if wt.Branch == t.Branch {
+			return preparedWorkspace{}, apperr.New(apperr.Conflict,
+				fmt.Sprintf("cannot restore thread: branch %q is already checked out at %s; switch branches there or start a new thread", t.Branch, wt.Path))
+		}
+	}
+	localExists := s.Workspace.BranchExists(ctx, root, t.Branch)
+	syncBase := false
+	if !localExists {
+		_ = workspace.FetchOrigin(ctx, root)
+		if !workspace.RemoteBranchExists(ctx, root, t.Branch) {
+			return preparedWorkspace{}, apperr.New(apperr.NotFound,
+				fmt.Sprintf("cannot restore thread: branch %q no longer exists locally or on origin; recreate the branch or start a new thread", t.Branch))
+		}
+		syncBase = true
+	}
+	defaults := s.Settings.ThreadSettings()
+	targetDir := dir
+	if targetDir == "" || !isManagedWorktreePath(s.DataDir, targetDir, t.ID) {
+		targetDir, err = s.defaultWorktreeDir(ctx, t, defaults)
+		if err != nil {
+			return preparedWorkspace{}, err
+		}
+	}
+	createdBranch, err := s.Workspace.AddWorktree(ctx, root, targetDir, t.Branch, "", syncBase)
+	if err != nil {
+		return preparedWorkspace{}, apperr.Wrap(apperr.Invalid, err, fmt.Sprintf("could not recover worktree for branch %q", t.Branch))
+	}
+	prepared := preparedWorkspace{
+		dir:           targetDir,
+		root:          targetDir,
+		repo:          root,
+		branch:        t.Branch,
+		added:         true,
+		createdBranch: createdBranch,
+	}
+	if defaults.IncludeIgnored {
+		if _, copyErr := s.Workspace.CopyIncluded(ctx, root, targetDir); copyErr != nil {
+			log.Printf("threads: copy included files to worktree %s: %v", targetDir, copyErr)
+		}
+	}
+	base := s.worktreeBase(ctx, root, targetDir)
+	if err := s.Runtime.RebindWorkspace(ctx, t.ID, t.Provider, targetDir, base); err != nil {
+		return preparedWorkspace{}, errors.Join(err, s.undoWorkspace(ctx, prepared))
+	}
+	return prepared, nil
+}
+
+func (s *Threads) defaultWorktreeDir(ctx context.Context, t data.Thread, defaults ThreadSettings) (string, error) {
+	root := strings.TrimSpace(defaults.WorktreeRoot)
+	if root == "" {
+		root = filepath.Join(s.DataDir, "worktrees")
+	} else {
+		var err error
+		root, err = expandHome(root)
+		if err != nil {
+			return "", err
+		}
+	}
+	var slug string
+	if t.ProjectID != nil && *t.ProjectID != "" {
+		if ps, err := s.Store.ProjectSlug(ctx, *t.ProjectID); err == nil {
+			slug = strings.TrimSpace(ps)
+		}
+	}
+	if slug != "" {
+		return filepath.Join(root, slug, t.ID), nil
+	}
+	return filepath.Join(root, t.ID), nil
+}
+
+func isScratchDir(dataDir, dir string) bool {
+	if dataDir == "" || dir == "" {
+		return false
+	}
+	rel, err := filepath.Rel(filepath.Join(dataDir, "scratch"), dir)
+	return err == nil && rel != "." && filepath.IsLocal(rel)
+}
+
+func isManagedWorktreePath(dataDir, dir, id string) bool {
+	if dir == "" {
+		return false
+	}
+	if dataDir != "" {
+		if rel, err := filepath.Rel(filepath.Join(dataDir, "worktrees"), dir); err == nil && rel != "." && filepath.IsLocal(rel) {
+			return true
+		}
+	}
+	return filepath.Base(dir) == id
 }
 
 // Delete permanently removes a thread (and its subagents) from the database

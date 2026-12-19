@@ -619,11 +619,21 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 	}
 	prompt := withAttachments(text, files)
 	userPrompt := prompt
-	if !threadmode.ProfileFor(threadmode.Of(t.Mode)).Workspace && dir == "" {
+	if !threadmode.ProfileFor(threadmode.Of(t.Mode)).Workspace {
 		// A chat thread has no repository: it works in a private, empty folder
 		// of its own instead of inheriting Dory's process directory.
-		if dir, err = chatDir(m.dataDir, t.ID); err != nil {
-			return startedTurn{}, err
+		if dir == "" {
+			if dir, err = chatDir(m.dataDir, t.ID); err != nil {
+				return startedTurn{}, err
+			}
+		} else if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return startedTurn{}, err
+			}
+		}
+	} else if dir != "" {
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+			return startedTurn{}, apperr.New(apperr.NotFound, "the thread's working directory no longer exists")
 		}
 	}
 	var transferred bool
