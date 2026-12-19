@@ -92,10 +92,10 @@ export function Tasks() {
             className="rounded-md px-3 py-1 font-medium text-slate-500 hover:bg-slate-100 aria-pressed:bg-slate-900 aria-pressed:text-white dark:text-muted dark:hover:bg-raised dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900"
             onClick={() => { setThreads(!!i); setExpanded(undefined); setQuick(undefined); setPanel(undefined); setDrag(undefined); }}>{label}</button>)}
         </div>
-        <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-xs dark:border-border dark:bg-surface">
+        <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white max-sm:order-last max-sm:w-full p-0.5 text-xs dark:border-border dark:bg-surface">
           {(["all", "internal", "github"] as const).map((src) => (
             <button key={src} type="button" onClick={() => setSourceFilter(src)}
-              className={`rounded-md px-2 py-1 font-medium ${sourceFilter === src ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-600 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"}`}>
+              className={`max-sm:flex-1 max-sm:min-h-11 rounded-md px-2 py-1 font-medium ${sourceFilter === src ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-600 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"}`}>
               {src === "all" ? (threads ? "Todos" : "Todas") : src === "internal" ? (threads ? "Internos" : "Internas") : "GitHub"}
             </button>
           ))}
@@ -104,7 +104,7 @@ export function Tasks() {
       </div>
       <ErrorText error={board.error ?? move.error ?? quickError} />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-border-strong/60 dark:bg-canvas">
-        <div className="grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-6 sm:overflow-x-auto sm:[&>section]:min-w-44">
+        <div className="grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-[repeat(6,minmax(11rem,1fr))] sm:overflow-x-auto">
           {MAIN.map((col, i) => {
             const list = groups[col];
             const all = expanded === col;

@@ -74,13 +74,13 @@ export function Artifacts() {
         <Button onClick={() => setCreating(true)}><Plus weight="regular" className="size-4" />Nuevo artefacto</Button>
       </PageHeader>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 sm:max-w-72">
+        <div className="relative min-w-48 flex-1 sm:max-w-72">
           <MagnifyingGlass aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-muted" />
           <Input className="pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar artefactos…" aria-label="Buscar artefactos" />
         </div>
         <Select className="w-48" value={where} onChange={setWhere} options={[{ value: "", label: "Todos los proyectos" }, { value: "general", label: "Generales" }, ...projectOptions]} />
         {KINDS.length > 1 && (
-          <div className="flex items-center gap-1" role="group" aria-label="Filtrar por tipo">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filtrar por tipo">
             <button type="button" onClick={() => setKind("")} className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${kind === "" ? "bg-slate-900 text-white dark:bg-accent" : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-raised dark:text-text-secondary dark:hover:text-white"}`}>Todos</button>
             {KINDS.map((k) => (
               <button key={k.value} type="button" onClick={() => setKind(k.value)} className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${kind === k.value ? "bg-slate-900 text-white dark:bg-accent" : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-raised dark:text-text-secondary dark:hover:text-white"}`}>{k.label}</button>
