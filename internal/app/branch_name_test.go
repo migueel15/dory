@@ -63,15 +63,15 @@ func TestResolveBranchNameModes(t *testing.T) {
 	got = ResolveBranchName(ctx, ModelBranchNamer{Runtime: m}, BranchModeCustom, "<tipo>/<id>-<slug>", BranchContext{
 		Title: "Mi cambio", IssueNumber: 42, Description: "Detalles",
 	}, nil)
-	if got != "feat/42-mi-cambio" || !strings.Contains(m.prompt, "Issue: #42") {
-		t.Fatalf("custom mode = %q, prompt missing issue", got)
+	if got != "feat/42-mi-cambio" || !strings.Contains(m.prompt, "Issue: #42") || !strings.Contains(m.prompt, "<tipo>/<id>-<slug>") {
+		t.Fatalf("custom mode = %q, prompt = %q", got, m.prompt)
 	}
 
 	// Model failure falls back to simple.
 	m = &fakeBranchModel{model: runtime.TitleModel{Provider: "p", Model: "m"}, err: errors.New("boom")}
 	got = ResolveBranchName(ctx, ModelBranchNamer{Runtime: m}, BranchModeConventional, "", BranchContext{Title: "Mi tarea"}, nil)
-	if got != "dory/mi-tarea" {
-		t.Fatalf("fallback on error = %q, want dory/mi-tarea", got)
+	if got != "dory/mi-tarea" || m.calls != 1 {
+		t.Fatalf("fallback on error = %q (calls=%d), want dory/mi-tarea after one call", got, m.calls)
 	}
 
 	// Collisions append -2, -3.

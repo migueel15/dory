@@ -25,8 +25,8 @@ func TestPullReviewsMarksAndAsk(t *testing.T) {
 	if err := p.Unmark(ctx, "o/r", 7, "a.go"); err != nil {
 		t.Fatal(err)
 	}
-	if marks, _ := p.Marks(ctx, "o/r", 7); len(marks) != 0 {
-		t.Fatalf("marks after unmark = %+v", marks)
+	if marks, err := p.Marks(ctx, "o/r", 7); err != nil || len(marks) != 0 {
+		t.Fatalf("marks after unmark = %+v: %v", marks, err)
 	}
 	// Without a review thread, the first question must say how to launch it.
 	if _, err := p.Ask(ctx, "o/r", 7, PullQuestion{Question: "¿Qué hace?"}); apperr.CodeOf(err) != apperr.NoThread {
@@ -40,5 +40,8 @@ func TestPullReviewsMarksAndAsk(t *testing.T) {
 	got, err := p.Ask(ctx, "o/r", 7, PullQuestion{Question: "¿Y esto?"})
 	if err != nil || got.ID != th.ID {
 		t.Fatalf("ask = %+v, %v", got, err)
+	}
+	if r.sentTo != th.ID || r.sentText != "¿Y esto?" {
+		t.Fatalf("sent %q to %q, want plain follow-up to %q", r.sentText, r.sentTo, th.ID)
 	}
 }

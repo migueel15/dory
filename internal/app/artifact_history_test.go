@@ -2,31 +2,21 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/migueel15/dory/internal/data"
-	"github.com/migueel15/dory/internal/localdb"
 	"github.com/migueel15/dory/internal/oplog"
 )
 
 func historyArtifacts(t *testing.T) (*Artifacts, *oplog.Log) {
 	t.Helper()
-	ctx := context.Background()
-	db, err := localdb.Open(ctx, filepath.Join(t.TempDir(), "dory.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	log, err := oplog.Open(ctx, db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &Artifacts{Store: data.New(db, log), DataDir: t.TempDir()}, log
+	store, log := openAppStoreWithLog(t)
+	return &Artifacts{Store: store, DataDir: t.TempDir()}, log
 }
 
 func revisions(t *testing.T, s *Artifacts, id string) []int64 {
@@ -215,11 +205,11 @@ func TestArtifactPurgeDropsLocalData(t *testing.T) {
 	if n, err := s.Store.Purge(ctx, oplog.PurgeManual, []oplog.Target{{Entity: "artifact", ID: board.ID}}); err != nil || n != 1 {
 		t.Fatalf("purge = %d, %v", n, err)
 	}
-	if _, err := s.Get(ctx, board.ID); err == nil {
-		t.Fatal("the purged artifact is still there")
+	if _, err := s.Get(ctx, board.ID); !errors.Is(err, data.ErrNotFound) {
+		t.Fatalf("get after purge: %v, want not found", err)
 	}
-	if links, _ := s.Store.ArtifactLinks().ListAll(ctx, data.Filter{IncludeArchived: true}); len(links) != 0 {
-		t.Fatalf("links of the purged artifact = %+v", links)
+	if links, err := s.Store.ArtifactLinks().ListAll(ctx, data.Filter{IncludeArchived: true}); err != nil || len(links) != 0 {
+		t.Fatalf("links of the purged artifact = %+v: %v", links, err)
 	}
 	if got := revisions(t, s, board.ID); len(got) != 0 {
 		t.Fatalf("history of the purged artifact = %v", got)

@@ -1,27 +1,13 @@
 package app
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/migueel15/dory/internal/data"
-	"github.com/migueel15/dory/internal/localdb"
-	"github.com/migueel15/dory/internal/oplog"
 )
 
 func TestArtifactVersionsAndDiff(t *testing.T) {
 	ctx := t.Context()
-	db, err := localdb.Open(ctx, filepath.Join(t.TempDir(), "dory.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	log, err := oplog.Open(ctx, db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc := &Artifacts{Store: data.New(db, log)}
+	svc := &Artifacts{Store: openAppStore(t)}
 
 	a, err := svc.Create(ctx, NewArtifact{Title: "Spec", Body: "line 1\nline 2", Author: "user"})
 	if err != nil {

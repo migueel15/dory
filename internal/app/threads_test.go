@@ -30,13 +30,14 @@ func (s testSettings) ThreadSettings() ThreadSettings { return s.settings }
 
 type testRuntime struct {
 	ThreadRuntime
-	resolutions []string
-	resolve     func(string) error
-	saved       []data.Thread
-	dir         string
-	registerErr error
-	sendErr     error
-	delegated   bool
+	resolutions      []string
+	resolve          func(string) error
+	saved            []data.Thread
+	dir              string
+	registerErr      error
+	sendErr          error
+	sentTo, sentText string
+	delegated        bool
 }
 
 func (r *testRuntime) ResolveSettings(_ context.Context, _ data.Thread, s *runtime.ThreadSettings) error {
@@ -52,7 +53,8 @@ func (r *testRuntime) Register(_ context.Context, th data.Thread, dir, _ string)
 	return th, r.registerErr
 }
 
-func (r *testRuntime) Send(_ context.Context, _, _ string, _ ...runtime.Attachment) error {
+func (r *testRuntime) Send(_ context.Context, id, text string, _ ...runtime.Attachment) error {
+	r.sentTo, r.sentText = id, text
 	return r.sendErr
 }
 
@@ -221,7 +223,7 @@ func TestSpawnInheritsParentSelectionAndWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if child.ParentID == nil || *child.ParentID != parent.ID || child.TaskID != &task || child.Provider != parent.Provider || child.Model != parent.Model ||
+	if child.ParentID == nil || *child.ParentID != parent.ID || child.TaskID == nil || *child.TaskID != task || child.Provider != parent.Provider || child.Model != parent.Model ||
 		child.Effort != parent.Effort || child.RuntimeMode != parent.RuntimeMode || child.Branch != parent.Branch || r.dir != "/parent" ||
 		delegation.ChildThreadID != child.ID || child.Title != "Primera línea" || !r.delegated {
 		t.Fatalf("child %+v, dir %q, delegation %+v", child, r.dir, delegation)
