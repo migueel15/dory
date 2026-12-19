@@ -53,7 +53,7 @@ func TestFetchReleaseInfoNightlyUsesCompare(t *testing.T) {
 	t.Cleanup(func() { api = prevAPI })
 
 	info := fetchReleaseInfo(context.Background(), "nightly", "nightly-1225", "aaaaaaa", "bbbbbbb")
-	if info == nil || info.Tag != "nightly-1225" || !strings.HasSuffix(info.URL, "/releases/tag/nightly-1225") {
+	if info == nil || info.Tag != "nightly-1225" || info.Title != "Nightly 1225" || !strings.HasSuffix(info.URL, "/compare/aaaaaaa...bbbbbbb") {
 		t.Fatalf("info = %+v", info)
 	}
 	if len(info.Notes) != 2 {

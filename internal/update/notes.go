@@ -33,12 +33,32 @@ var (
 	trailingPRRe = regexp.MustCompile(`\s*\(#\d+\)\s*$`)
 )
 
+func compareURL(currentRev, latestSHA string) string {
+	return "https://github.com/" + Repo + "/compare/" + url.PathEscape(currentRev) + "..." + url.PathEscape(latestSHA)
+}
+
+func formatReleaseTitle(channel, tag string) string {
+	if tag == "" {
+		return ""
+	}
+	if channel == "nightly" {
+		if rest, ok := strings.CutPrefix(tag, "nightly-"); ok && rest != "" {
+			return "Nightly " + rest
+		}
+	}
+	return tag
+}
+
 // fetchReleaseInfo gathers the highlights of tag for channel. Any failure
 // returns partial metadata (tag and URL) so updates are never blocked by notes.
 func fetchReleaseInfo(ctx context.Context, channel, tag, currentRev, latestSHA string) *ReleaseInfo {
 	info := &ReleaseInfo{
-		Tag: tag,
-		URL: releaseURL(tag),
+		Tag:   tag,
+		Title: formatReleaseTitle(channel, tag),
+		URL:   releaseURL(tag),
+	}
+	if channel == "nightly" && currentRev != "" && latestSHA != "" && currentRev != latestSHA {
+		info.URL = compareURL(currentRev, latestSHA)
 	}
 
 	if channel == "stable" && tag != "" {
@@ -47,7 +67,9 @@ func fetchReleaseInfo(ctx context.Context, channel, tag, currentRev, latestSHA s
 			Body string `json:"body"`
 		}
 		if err := getJSON(ctx, api+"/releases/tags/"+url.PathEscape(tag), &rel); err == nil {
-			info.Title = strings.TrimSpace(rel.Name)
+			if name := strings.TrimSpace(rel.Name); name != "" {
+				info.Title = name
+			}
 			info.Notes = parseReleaseBody(rel.Body)
 		}
 	}

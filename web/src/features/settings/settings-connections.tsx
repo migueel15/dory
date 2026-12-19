@@ -52,16 +52,9 @@ export function ConnectionsSettings(_: SectionProps) {
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-border dark:bg-raised/40">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-text">
-                  {release?.release.title || "Actualización disponible"}
-                </h3>
-                {release?.current && release?.latest && (
-                  <span className="rounded-md bg-slate-200/70 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-700 dark:bg-raised dark:text-muted">
-                    Dory {release.current} → {release.latest}
-                  </span>
-                )}
-              </div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-text">
+                {release?.release.title || release?.release.tag || "Actualización disponible"}
+              </h3>
               <p className="text-xs text-slate-500 dark:text-muted">
                 {pending === 1 ? "1 entorno listo para actualizar." : `${pending} entornos listos para actualizar.`}
               </p>
