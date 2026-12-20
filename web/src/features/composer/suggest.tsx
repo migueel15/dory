@@ -9,7 +9,7 @@ import { HoverCard } from "../../components/tooltip";
 import { GithubGlyph, refCls } from "../../components/refs";
 import { refStateLabel, refTone } from "../../lib/github-refs";
 import { useRefSearch, type ProjectRefs } from "../github/project-refs";
-import { envText, tokenDetail, useTokenOpener } from "./composer-tokens";
+import { envText, TOKEN_ICON, tokenDetail, useTokenOpener } from "./composer-tokens";
 import { useEnvironments } from "./environments";
 import { EnvIcon } from "../../components/env-icon";
 import { tokenRanges, type Token, type Tokens } from "./token-text";
@@ -17,9 +17,8 @@ import { tokenRanges, type Token, type Tokens } from "./token-text";
 export type Suggestion = { key: string; label: string; hint?: string; insert: string; icon: React.ReactNode; token: Token };
 export const titles = { "/": "Comandos", $: "Skills", "@": "Referencias", "#": "Issues y pull requests" } as const;
 
-// The icons of the menu keep the proportion to their text of the ones painted in
-// the composer. Blocks, not grids: a tall icon would grow past its box.
-const MENU_ICON = "block size-[0.95em] shrink-0 [&_*:not(svg_*)]:!block [&_*:not(svg_*)]:!size-full [&_img]:object-contain";
+// Blocks, not grids: a tall icon would grow past its box.
+const MENU_ICON = "block shrink-0 [&_*:not(svg_*)]:!block [&_*:not(svg_*)]:!size-full [&_img]:object-contain";
 
 // useSuggest autocompletes the composer as in v1: /command (only at the
 // start), $skill and @file of the thread's folder. A pick replaces the typed
@@ -258,7 +257,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
           <li key={s.key}>
             <button type="button" role="option" aria-selected={i === index} onMouseDown={(e) => { e.preventDefault(); pick(s); }} onMouseEnter={() => setIndex(i)}
               className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[0.8125rem] leading-5 ${i === index ? "bg-slate-100 dark:bg-raised" : ""}`}>
-              <span aria-hidden="true" className={MENU_ICON}>{s.icon}</span>
+              <span aria-hidden="true" className={`${TOKEN_ICON} ${MENU_ICON}`}>{s.icon}</span>
               <span className="shrink-0 font-medium">{s.label}</span>
               {s.hint && <span className="min-w-0 truncate text-[0.6875rem] text-slate-500 dark:text-muted">{s.hint}</span>}
             </button>
