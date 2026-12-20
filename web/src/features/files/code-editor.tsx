@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, StateEffect, StateField } from "@codemirror/state";
 import {
+  Decoration,
   EditorView,
+  type DecorationSet,
   drawSelection,
   highlightActiveLine,
   highlightActiveLineGutter,
@@ -23,6 +25,7 @@ import { tags as t } from "@lezer/highlight";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Vim, getCM, vim } from "@replit/codemirror-vim";
 import { loadLanguageForPath } from "../../lib/files/language";
+import type { FileCursor } from "../../lib/files/buffers";
 import { useTheme } from "../../theme";
 import { emitCodeSelection, registerCodeSelectionSource, type CodeRef } from "../chat/quote-selection";
 
@@ -31,12 +34,34 @@ export type CodeEditorProps = {
   value: string;
   readOnly?: boolean;
   vimEnabled: boolean;
-  cursor?: { line: number; col: number; seq: number };
+  cursor?: FileCursor;
+  onCursorReached?: (cursor: FileCursor) => void;
   onChange: (next: string) => void;
   onSave: () => void;
   onClose?: () => void;
   onVimModeChange?: (mode: string) => void;
 };
+
+// The lines a reference points to stay marked until the user moves or types.
+// They are not selected: a key would replace them.
+const markLines = StateEffect.define<{ from: number; to: number }>();
+const markedLine = Decoration.line({ class: "cm-markedLine" });
+const markedLines = [
+  StateField.define<DecorationSet>({
+    create: () => Decoration.none,
+    update(marks, tr) {
+      for (const effect of tr.effects) {
+        if (!effect.is(markLines)) continue;
+        const lines = [];
+        for (let n = effect.value.from; n <= effect.value.to; n++) lines.push(markedLine.range(tr.state.doc.line(n).from));
+        return Decoration.set(lines);
+      }
+      return tr.docChanged || tr.selection ? Decoration.none : marks;
+    },
+    provide: (field) => EditorView.decorations.from(field),
+  }),
+  EditorView.baseTheme({ ".cm-line.cm-markedLine": { backgroundColor: "rgba(234, 179, 8, 0.18)" } }),
+];
 
 const doryLightTheme = EditorView.theme(
   {
@@ -447,6 +472,7 @@ export default function CodeEditor({
   readOnly = false,
   vimEnabled,
   cursor,
+  onCursorReached,
   onChange,
   onSave,
   onClose,
@@ -463,6 +489,7 @@ export default function CodeEditor({
   const onSaveRef = useRef(onSave);
   const onCloseRef = useRef(onClose);
   const onVimModeRef = useRef(onVimModeChange);
+  const onCursorReachedRef = useRef(onCursorReached);
   const lastEmittedRef = useRef(value);
   const viewStateRef = useRef(
     new Map<string, { anchor: number; head: number; scrollTop: number }>(),
@@ -473,6 +500,7 @@ export default function CodeEditor({
   onSaveRef.current = onSave;
   onCloseRef.current = onClose;
   onVimModeRef.current = onVimModeChange;
+  onCursorReachedRef.current = onCursorReached;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -490,7 +518,8 @@ export default function CodeEditor({
       },
     ]);
 
-    const savedViewState = viewStateRef.current.get(path);
+    // A line to go to wins over the place where the file was left.
+    const savedViewState = cursor ? undefined : viewStateRef.current.get(path);
     const restoredSelection = savedViewState
       ? EditorSelection.single(
           Math.min(savedViewState.anchor, value.length),
@@ -508,6 +537,7 @@ export default function CodeEditor({
         doryLineNumbers(path),
         highlightActiveLineGutter(),
         highlightActiveLine(),
+        markedLines,
         history(),
         foldGutter(),
         drawSelection(),
@@ -632,7 +662,9 @@ export default function CodeEditor({
     view.dispatch({ changes: change });
   }, [value]);
 
-  // Jump to line/col when requested (e.g. from global search).
+  // Go to a line when requested, from a reference or the search. The request ends
+  // on the next frame, if this editor is still there: in development React
+  // mounts it twice, and the second one has to go too.
   useEffect(() => {
     const view = viewRef.current;
     if (!view || !cursor) return;
@@ -642,9 +674,16 @@ export default function CodeEditor({
     const pos = Math.min(line.from + Math.max(0, cursor.col - 1), line.to);
     view.dispatch({
       selection: { anchor: pos },
-      effects: EditorView.scrollIntoView(pos, { y: "center" }),
+      effects: [
+        EditorView.scrollIntoView(pos, { y: "center" }),
+        markLines.of({ from: targetLine, to: Math.max(targetLine, Math.min(cursor.end ?? targetLine, lineCount)) }),
+      ],
     });
     view.focus();
+    const frame = requestAnimationFrame(() => {
+      if (viewRef.current === view) onCursorReachedRef.current?.(cursor);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [cursor]);
 
   return (

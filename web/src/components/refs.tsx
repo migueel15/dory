@@ -1,8 +1,14 @@
-import { createContext, useContext, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes } from "react";
-import { ArrowSquareOut } from "@phosphor-icons/react";
+import { Children, createContext, useContext, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes, type ReactNode } from "react";
+import { ArrowSquareOut, CheckCircle, GitMerge, GitPullRequest, Globe, RadioButton, XCircle } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
+import { useGithubRef } from "../features/github/ref-state";
+import { parseGithubRef, refStateLabel, refTone, type GithubRefItem, type GithubRefState, type RefTone } from "../lib/github-refs";
 import { events } from "../lib/store";
 import { storage, storageKeys } from "../lib/storage";
+import { fileLabel, looksLikeFile } from "../lib/file-icons";
+import { FileIcon } from "./file-icon";
+import { parseModelId } from "./model-label";
+import { ModelLogo } from "./model-logo";
 import { VisualLightbox } from "./visual-lightbox";
 
 // GitHub pull requests and issues open inside Dory, which shows them.
@@ -12,16 +18,21 @@ export const githubRoute = (href = "") => {
   return m ? { owner: m[1], repo: m[2], kind: m[3] === "pull" ? "pulls" : "issues", number: m[4] } : undefined;
 };
 
-// A file reference: path, path:12, path:12-20, path#L12 or path#L12-L20, or a
-// GitHub blob link to a file. The path needs a folder or an extension.
+// A file reference: path, path:12, path:12-20, path#L12 or path#L12-L20, a
+// file:// URL, or a GitHub blob link to a file. The path needs a folder or an extension.
 export type FileRef = { path: string; line?: number; end?: number };
 const BLOB = /^https?:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[^/]+\/(.+)$/;
-const REF = /^(?:\.\/)?((?:[A-Za-z]:\/)?[\w@.-]+(?:\/[\w@.-]+)*\.[A-Za-z]\w*|(?:[A-Za-z]:\/)?[\w@.-]+(?:\/[\w@.-]+)+)(?:(?::|#L)(\d+)(?:-L?(\d+))?)?$/;
+const REF = /^(?:\.\/)?((?:(?:[A-Za-z]:)?\/)?[\w@.-]+(?:\/[\w@.-]+)*\.[A-Za-z]\w*|(?:(?:[A-Za-z]:)?\/)?[\w@.-]+(?:\/[\w@.-]+)+)(?:(?::|#L)(\d+)(?:-L?(\d+))?)?$/;
 const normalizeFileUrl = (url: string) =>
   url.replace(/\\/g, "/").replace(/^file:\/\/([A-Za-z]:\/)/, "file:///$1");
 export const parseFileRef = (raw: string): FileRef | undefined => {
-  const text = raw.trim().replace(BLOB, "$1").replace(/\\/g, "/");
-  if (/^[a-z]+:\/\//i.test(text)) return undefined;
+  let text = raw.trim().replace(BLOB, "$1").replace(/\\/g, "/");
+  if (/^file:\/\//i.test(text)) {
+    text = text.replace(/^file:\/\/\/([A-Za-z]:\/)/i, "$1").replace(/^file:\/\//i, "");
+    try { text = decodeURIComponent(text); } catch { /* keep raw */ }
+  } else if (/^[a-z]+:\/\//i.test(text)) {
+    return undefined;
+  }
   const m = REF.exec(text);
   if (!m) return undefined;
   const line = m[2] ? Number(m[2]) : undefined;
@@ -29,40 +40,169 @@ export const parseFileRef = (raw: string): FileRef | undefined => {
 };
 
 // FileRefContext, when a view provides it, makes file references clickable:
-// the pull request page opens its diff on that line.
+// the thread chat opens the files side panel, and the PR page opens its diff.
 export const FileRefContext = createContext<((ref: FileRef) => void) | null>(null);
+
+// ArtifactRefContext opens an artifact of Dory by its id.
+export const ArtifactRefContext = createContext<((id: string) => void) | null>(null);
 
 // ThreadBrowserContext opens external links in the thread's integrated browser
 // when the user preference is set to "integrated" (default).
 export const ThreadBrowserContext = createContext<((url: string) => void) | null>(null);
 
-const refCls = "cursor-pointer text-blue-700 underline decoration-current/30 underline-offset-2 hover:decoration-current dark:text-accent-text";
+// GithubRefsContext tells a conversation which repository `#N` belongs to and
+// the issues and pull requests that are open, with their titles.
+export type GithubRefs = { repo?: string; open: Map<string, GithubRefItem> };
+export const GithubRefsContext = createContext<GithubRefs | undefined>(undefined);
 
-// RefLink renders Markdown links: GitHub PRs and issues go to Dory's page,
-// file references to the host view, the rest open in the integrated or system
-// browser according to the user's preference.
-export function RefLink({ href, children, node: _n, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) {
+export type RefKind = RefTone | "file" | "web" | "pdf" | "model" | "command" | "skill" | "env" | "quote";
+
+// References read as text with the real icon of what they name (file type,
+// model logo, GitHub, web) and a soft tint, without a box.
+const REF_INK: Record<RefKind, string> = {
+  // Issues and pull requests take the color of their state.
+  open: "!text-green-700 dark:!text-green-400",
+  muted: "!text-slate-500 dark:!text-slate-400",
+  alert: "!text-red-600 dark:!text-red-400",
+  done: "!text-purple-700 dark:!text-purple-400",
+  github: "!text-slate-900 dark:!text-text",
+  file: "!text-sky-700 dark:!text-sky-300",
+  web: "!text-blue-700 dark:!text-blue-300",
+  pdf: "!text-slate-900 dark:!text-text",
+  model: "!text-slate-900 dark:!text-text",
+  command: "!text-amber-700 dark:!text-amber-300",
+  skill: "!text-fuchsia-700 dark:!text-fuchsia-300",
+  env: "!text-teal-700 dark:!text-teal-300",
+  quote: "!text-slate-600 dark:!text-text-secondary",
+};
+const REF_HOVER = "cursor-pointer decoration-1 underline-offset-[0.2em] hover:!underline";
+
+export const refCls = (kind: RefKind, clickable = true, extra = "") =>
+  `ml-[0.15em] font-medium !no-underline ${REF_INK[kind]} ${clickable ? REF_HOVER : ""} ${extra}`;
+
+// REF_ICON_SIZE is the one size of these icons: messages, composer and menus.
+export const REF_ICON_SIZE = "size-[0.77rem]";
+
+// REF_ICON fits an icon or logo in its box, leaning on the word it names: a
+// narrow one leaves its spare room on the left, away from that word.
+export const REF_ICON = "[&>*]:!block [&>*]:!size-full [&_svg]:!size-full [&_img]:object-contain [&_img]:object-right";
+
+// RefIcon centers any icon or logo on the capitals of the text it precedes, closer to it than
+// the space before, so it reads as part of that word.
+// tone lets a colored bubble, where the text is white, keep the color of a state.
+export const RefIcon = ({ children, tone }: { children: ReactNode; tone?: RefTone }) => (
+  <span aria-hidden="true" data-tone={tone} className={`mr-[0.22em] inline-block align-[calc(0.364em-0.385rem)] ${REF_ICON_SIZE} ${REF_ICON}`}>{children}</span>
+);
+
+// GitHub's round mark, from Octicons (MIT): it reads at text size.
+export const GithubMark = () => (
+  <svg viewBox="0 0 16 16" fill="currentColor" className="text-slate-900 dark:text-white">
+    <path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z" />
+  </svg>
+);
+
+// RefBody keeps the icon on the line of the first word, and lets long labels
+// wrap. mark is a second icon: whether a GitHub link is an issue or a PR.
+function RefBody({ icon, mark, tone, children }: { icon: ReactNode; mark?: ReactNode; tone?: RefTone; children?: ReactNode }) {
+  const [first, ...rest] = Children.toArray(children);
+  const lead = typeof first === "string" ? first.slice(0, 16).split(/\s/)[0] : undefined;
+  return <>
+    <span className="whitespace-nowrap"><RefIcon>{icon}</RefIcon>{mark && <RefIcon tone={tone}>{mark}</RefIcon>}{lead ?? first}</span>
+    {lead !== undefined && (first as string).slice(lead.length)}{rest}
+  </>;
+}
+
+// GithubGlyph tells an issue from a pull request, and how it ended.
+export function GithubGlyph({ pull, state }: { pull: boolean; state?: GithubRefState }) {
+  const Glyph = pull ? (state === "merged" ? GitMerge : GitPullRequest) : state === "closed" ? CheckCircle : state === "not_planned" ? XCircle : RadioButton;
+  return <Glyph weight="bold" />;
+}
+
+type GithubTarget = { owner: string; repo: string; number: string };
+
+// GithubRefLink opens an issue or pull request inside Dory.
+function GithubRefLink({ kind, className, children, ...to }: GithubTarget & { kind: "pulls" | "issues"; className?: string; children?: ReactNode }) {
+  const refs = useContext(GithubRefsContext);
+  const full = `${to.owner}/${to.repo}`;
+  const isPull = kind === "pulls";
+  const info = useGithubRef(full, Number(to.number));
+  const tone = refTone(isPull, info?.state);
+  const label = refStateLabel(info?.state);
+  return (
+    <Link to="/github/$owner/$repo/$kind/$number" params={{ ...to, kind }} data-ref=""
+      title={`${isPull ? "Pull request" : "Issue"} #${to.number}${label ? ` · ${label}` : ""} · ${full}${info?.title ? `\n${info.title}` : ""}`}
+      className={refCls(tone, true, className)}>
+      <RefBody icon={<GithubMark />} mark={<GithubGlyph pull={isPull} state={info?.state} />} tone={tone}>
+        {children ?? `${refs?.repo?.toLowerCase() === full.toLowerCase() ? "" : to.repo}#${to.number}`}
+      </RefBody>
+    </Link>
+  );
+}
+
+// GithubTextRef is a `#N` written in the text, which does not tell whether it is
+// an issue or a pull request. Until Dory knows, it links to GitHub.
+function GithubTextRef({ children, ...to }: GithubTarget & { children?: ReactNode }) {
+  const full = `${to.owner}/${to.repo}`;
+  const info = useGithubRef(full, Number(to.number));
+  if (info) return <GithubRefLink {...to} kind={info.pull ? "pulls" : "issues"}>{children}</GithubRefLink>;
+  return (
+    <a href={`https://github.com/${full}/issues/${to.number}`} target="_blank" rel="noreferrer" data-ref="" title={`#${to.number} · ${full}`} className={refCls("github", true, "whitespace-nowrap")}>
+      <RefIcon><GithubMark /></RefIcon>{children}
+    </a>
+  );
+}
+
+// A bare URL shows what it points to; a label written by the author stays.
+const isBare = (children: ReactNode, href: string) => typeof children === "string" && (children === href || `http://${children}` === href || `https://${children}` === href);
+const shortUrl = (href: string) => {
+  const short = href.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+  return short.length > 48 ? `${short.slice(0, 47)}…` : short;
+};
+
+// FileRefButton is a file reference: its type's icon, its name and its lines.
+// The full path is in the tooltip.
+export function FileRefButton({ file, children, onOpen }: { file: FileRef; children?: ReactNode; onOpen: (ref: FileRef) => void }) {
+  const lines = file.line ? `:${file.line}${file.end && file.end !== file.line ? `-${file.end}` : ""}` : "";
+  return (
+    <button type="button" data-ref="" onClick={() => onOpen(file)} title={`Abrir ${file.path}${lines}`}
+      className={refCls("file", true, "inline max-w-full overflow-x-clip text-ellipsis whitespace-nowrap text-left")}>
+      <RefIcon><FileIcon path={file.path} /></RefIcon>{children ?? <>{fileLabel(file.path)}<span className="opacity-65">{lines}</span></>}
+    </button>
+  );
+}
+
+// RefLink renders Markdown links as references: GitHub PRs and issues go to
+// Dory's page, file references open in the host view (files panel or diff), PDF
+// pages jump the viewer, and web links open in the integrated or system browser
+// according to the user's preference.
+export function RefLink({ href, children, node: _n, onClick, className = "", ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) {
   const openRef = useContext(FileRefContext);
   const openInBrowser = useContext(ThreadBrowserContext);
   const gh = githubRoute(href);
-  if (gh) return <Link to="/github/$owner/$repo/$kind/$number" params={gh} className={rest.className}>{children}</Link>;
+  if (gh && href) {
+    const { kind, ...to } = gh;
+    return <GithubRefLink {...to} kind={kind as "pulls" | "issues"} className={className}>{isBare(children, href) ? undefined : children}</GithubRefLink>;
+  }
+  const textRef = parseGithubRef(href);
+  if (textRef) return <GithubTextRef {...textRef}>{children}</GithubTextRef>;
   if (href?.startsWith("#pdf-page-")) {
     const page = Number(href.slice("#pdf-page-".length));
     if (Number.isInteger(page) && page >= 1) {
       return (
-        <button
-          type="button"
-          className={refCls}
-          onClick={() => events.pdfGoto.emit({ page })}
-          title={`Ir a la página ${page} del PDF`}
-        >
-          {children}
+        <button type="button" data-ref="" className={refCls("pdf", true, `inline whitespace-nowrap ${className}`)}
+          onClick={() => events.pdfGoto.emit({ page })} title={`Ir a la página ${page} del PDF`}>
+          <RefIcon><FileIcon path="a.pdf" /></RefIcon>{children}
         </button>
       );
     }
   }
   const file = openRef && href ? parseFileRef(href) : undefined;
-  if (file && openRef) return <button type="button" className={refCls} onClick={() => openRef(file)} title={`Abrir ${file.path}${file.line ? `:${file.line}` : ""} en el diff`}>{children}</button>;
+  if (file && openRef) {
+    // A label that only repeats the path is shortened like inline code.
+    const label = typeof children === "string" ? parseFileRef(children) : undefined;
+    const repeats = !!label && (file.path === label.path || file.path.endsWith(`/${label.path}`));
+    return <FileRefButton file={repeats ? { ...file, line: file.line ?? label.line, end: file.end ?? label.end } : file} onOpen={openRef}>{repeats ? undefined : children}</FileRefButton>;
+  }
   const normalizedHref = href?.startsWith("file://") ? normalizeFileUrl(href) : href;
   const isExternal = !!normalizedHref && /^https?:\/\//i.test(normalizedHref);
   const handleClick: AnchorHTMLAttributes<HTMLAnchorElement>["onClick"] = (e) => {
@@ -77,16 +217,29 @@ export function RefLink({ href, children, node: _n, onClick, ...rest }: AnchorHT
       openInBrowser(normalizedHref);
     }
   };
-  return <a href={normalizedHref} target={isExternal ? "_blank" : rest.target} rel={isExternal ? "noreferrer" : rest.rel} onClick={handleClick} {...rest}>{children}</a>;
+  if (isExternal) {
+    const github = /^https?:\/\/(?:www\.|gist\.)?github\.com(?:[/?#]|$)/i.test(normalizedHref);
+    return (
+      <a href={normalizedHref} target="_blank" rel="noreferrer" onClick={handleClick} data-ref="" title={normalizedHref}
+        className={refCls(github ? "github" : "web", true, `[overflow-wrap:anywhere] ${className}`)} {...rest}>
+        <RefBody icon={github ? <GithubMark /> : <Globe />}>{isBare(children, normalizedHref) || children === href ? shortUrl(normalizedHref) : children}</RefBody>
+      </a>
+    );
+  }
+  return <a href={normalizedHref} target={rest.target} rel={rest.rel} onClick={handleClick} className={className} {...rest}>{children}</a>;
 }
 
-// RefCode makes inline code that names a file (`a/b.go:12`) clickable when the
-// view handles file references.
+// RefCode turns inline code that names a model (`claude-opus-5-5`) or, when the
+// view handles them, a file (`a/b.go:12`) into a reference.
 export function RefCode({ children, className, node: _n, ...rest }: HTMLAttributes<HTMLElement> & { node?: unknown }) {
   const openRef = useContext(FileRefContext);
-  const text = typeof children === "string" ? children : "";
-  const file = openRef && !className && text && !text.includes("\n") ? parseFileRef(text) : undefined;
-  if (file && openRef) return <button type="button" onClick={() => openRef(file)} title="Abrir en el diff" className={`${refCls} font-mono text-[0.9em]`}><code {...rest}>{children}</code></button>;
+  const text = !className && typeof children === "string" && !children.includes("\n") ? children : "";
+  const model = text ? parseModelId(text) : undefined;
+  if (model) {
+    return <span data-ref="" title={text} className={refCls("model", false, "whitespace-nowrap")}><RefIcon><ModelLogo driver={model.provider} model={model.id} compact /></RefIcon>{text}</span>;
+  }
+  const file = openRef && text ? parseFileRef(text) : undefined;
+  if (file && openRef && looksLikeFile(file.path)) return <FileRefButton file={file} onOpen={openRef} />;
   return <code className={className} {...rest}>{children}</code>;
 }
 

@@ -88,10 +88,12 @@ export const qk = {
   githubAuth: key<[]>("github-auth"),
   githubDevice: key<[]>("github-device"),
   githubDetail: key<[repo: string, kind: string, number: number]>("github-detail"),
+  githubRefState: key<[repo: string, number: number]>("github-ref-state"),
   githubClosed: key<[tab: string, project: string]>("github-closed"),
   githubDiff: key<[repo: string, number: number]>("github-diff"),
   pullReviews: key<[repo: string, number: number]>("pull-reviews"),
   pullAgent: key<[repo: string, number: number]>("pull-agent"),
   paletteTasks: key<[text: string]>("palette-tasks"),
+  githubClosedSearch: key<[project: string, text: string]>("github-closed-search"),
   paletteGithub: key<[text: string]>("palette-github"),
 };

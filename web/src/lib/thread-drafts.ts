@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { Attachment } from "../api/client";
 import type { DraftQuote } from "../features/chat/quote-selection";
 import { readAnswers, type AnswerDrafts } from "../features/chat/answer-drafts";
-import type { Tokens } from "../features/composer/composer-tokens";
+import type { Tokens } from "../features/composer/token-text";
 import { storage, storageKeys } from "./storage";
 
 export const DRAFT_VERSION = 1;
@@ -23,12 +23,14 @@ type DraftFields = Pick<ThreadDraft, "text" | "tokens" | "quotes" | "files" | "a
 
 const isEmpty = (d: DraftFields) => !d.text.trim() && d.quotes.length === 0 && d.files.length === 0 && !d.answers;
 
+const readTokens = (raw: unknown): Tokens => (raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Tokens) : {});
+
 function parseDraft(raw: unknown): ThreadDraft | null {
   if (!raw || typeof raw !== "object") return null;
   const d = raw as Partial<ThreadDraft>;
   if (d.v !== DRAFT_VERSION) return null;
   const text = typeof d.text === "string" ? d.text : "";
-  const tokens = d.tokens && typeof d.tokens === "object" && !Array.isArray(d.tokens) ? (d.tokens as Tokens) : {};
+  const tokens = readTokens(d.tokens);
   const quotes = Array.isArray(d.quotes) ? (d.quotes as DraftQuote[]) : [];
   const files = Array.isArray(d.files) ? (d.files as Attachment[]) : [];
   const updated_at = typeof d.updated_at === "number" && Number.isFinite(d.updated_at) ? d.updated_at : 0;
@@ -160,6 +162,7 @@ type SerializedDraftFile = { name: string; mime: string; dataUrl: string };
 export type NewThreadDraft = {
   v: typeof DRAFT_VERSION;
   text: string;
+  tokens: Tokens;
   files: File[];
   project: string;
   node: string;
@@ -224,6 +227,7 @@ function parseNewThreadDraft(raw: unknown): NewThreadDraft | null {
   const draft: NewThreadDraft = {
     v: DRAFT_VERSION,
     text,
+    tokens: readTokens(d.tokens),
     files,
     project: typeof d.project === "string" ? d.project : "",
     node: typeof d.node === "string" ? d.node : "local",
@@ -261,6 +265,7 @@ function persistNewThreadDraft(draft: NewThreadDraft) {
   const basePayload = {
     v: draft.v,
     text: draft.text,
+    tokens: draft.tokens,
     project: draft.project,
     node: draft.node,
     provider: draft.provider,
@@ -315,6 +320,7 @@ export function saveNewThreadDraft(patch: Partial<NewThreadDraftFields>) {
   const next: NewThreadDraft = {
     v: DRAFT_VERSION,
     text: patch.text ?? current?.text ?? "",
+    tokens: patch.tokens ?? current?.tokens ?? {},
     files: patch.files ?? current?.files ?? [],
     project: patch.project ?? current?.project ?? "",
     node: patch.node ?? current?.node ?? "local",

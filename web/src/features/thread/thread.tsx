@@ -10,7 +10,6 @@ import { useNodeProviders,usePlan,useProjects,useThreadView } from "../../api/qu
 import { qk } from "../../api/queries/keys";
 import { useAdoptSession,useExternalSession,useThreadAction,useThreadDiff } from "../../api/queries/threads";
 import { ContextMenu } from "../../components/context-menu";
-import { ThreadBrowserContext } from "../../components/refs";
 import { useCommand } from "../../components/shortcuts";
 import { Badge,Button,ErrorText,uuid } from "../../components/ui";
 import { setDiffBase,useDiffBase } from "../../lib/diff-base";
@@ -36,13 +35,14 @@ import { Chip } from "../composer/model-picker";
 import { Queue } from "../composer/queue";
 import { type Suggestion } from "../github/diff-parts";
 import { Diff } from "../github/github-diff";
-import { BrowserPanel,openInThreadBrowser } from "./browser-panel";
+import { BrowserPanel } from "./browser-panel";
+import { RefOpeners } from "./ref-openers";
 import { FilesPanel } from "../files/files-panel";
 import { useOpenArtifactOnAgentEdit } from "../artifacts/use-open-artifact";
 import { terminalApi } from "../../lib/terminal/client";
 import { FloatingBrowser } from "./floating-browser";
 import { DevicePanel,FloatingWindow } from "./device-panel";
-import { SidePanel,SidePanelToggle,kindOf,useSidePanel,type SidePanelState } from "./side-panel";
+import { SidePanel,SidePanelToggle,kindOf,showPanelTab,useSidePanel,type SidePanelState } from "./side-panel";
 import { ThreadInfo,headerButton } from "./thread-info";
 import { useThreadMenu } from "./thread-menu";
 
@@ -357,9 +357,9 @@ function ThreadConversation({ threadId }: { threadId: string }) {
         <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-3 sm:px-6">
           {t && t.messages.length === 0 && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
-            <ThreadBrowserContext.Provider value={(url) => { void openInThreadBrowser(t.id, url); }}>
+            <RefOpeners thread={t}>
               <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} hideChanges={!features.git} />
-            </ThreadBrowserContext.Provider>
+            </RefOpeners>
           )}
           {t && <Queue t={t} />}
           {t && !t.local && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">Este hilo corre en otro nodo.</p>}
@@ -369,7 +369,7 @@ function ThreadConversation({ threadId }: { threadId: string }) {
       {/* The scroller always reserves its 10px scrollbar, so the box leaves the same 10px to line up with the messages. */}
       <div className="pr-2.5">
         {pending && <div className="mx-auto w-full max-w-[55.2rem] px-3 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
-        {t && <Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} />}
+        {t && <RefOpeners thread={t}><Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} /></RefOpeners>}
       </div>
     </section>
   );

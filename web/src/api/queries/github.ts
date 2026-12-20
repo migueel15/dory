@@ -1,5 +1,5 @@
 // Hooks of GitHub: sign-in, the overview, details, diffs and pull request reviews.
-import { useInfiniteQuery,useQuery } from "@tanstack/react-query";
+import { keepPreviousData,useInfiniteQuery,useQuery } from "@tanstack/react-query";
 import { api } from "../client";
 import { useCall,type MOpts,type Of,type Opts } from "./hooks";
 import { qk } from "./keys";
@@ -8,10 +8,12 @@ export const useGithubAuth = (o?: Opts<Of<typeof api.githubAuth>>) =>
   useQuery({ queryKey: qk.githubAuth(), queryFn: api.githubAuth, ...o });
 export const useGithubDevice = (o?: Opts<Of<typeof api.githubDeviceState>>) =>
   useQuery({ queryKey: qk.githubDevice(), queryFn: api.githubDeviceState, ...o });
-export const useGithubOverview = (o?: Opts<Of<typeof api.github>>) =>
+export const useGithubOverview = <S = Of<typeof api.github>>(o?: Opts<Of<typeof api.github>, S>) =>
   useQuery({ queryKey: qk.github(), queryFn: () => api.github(), ...o });
 export const useGithubDetail = (repo: string, kind: string, number: number, o?: Opts<Of<typeof api.githubDetail>>) =>
   useQuery({ queryKey: qk.githubDetail(repo, kind, number), queryFn: () => api.githubDetail(repo, kind, number), ...o });
+export const useGithubRefState = (repo: string, number: number, o?: Opts<Of<typeof api.githubRefState>>) =>
+  useQuery({ queryKey: qk.githubRefState(repo, number), queryFn: () => api.githubRefState(repo, number), ...o });
 export const useGithubDiff = (repo: string, number: number, o?: Opts<Of<typeof api.githubDiff>>) =>
   useQuery({ queryKey: qk.githubDiff(repo, number), queryFn: () => api.githubDiff(repo, number), ...o });
 export const usePullReviews = (repo: string, number: number, o?: Opts<Of<typeof api.pullReviews>>) =>
@@ -30,6 +32,10 @@ export const useSearchTasks = (text: string, o?: Opts<Of<typeof api.searchTasks>
   useQuery({ queryKey: qk.paletteTasks(text), queryFn: ({ signal }) => api.searchTasks(text, signal), ...o });
 export const useSearchGithub = (text: string, o?: Opts<Of<typeof api.searchGithub>>) =>
   useQuery({ queryKey: qk.paletteGithub(text), queryFn: ({ signal }) => api.searchGithub(text, signal), ...o });
+// useSearchClosedGithub finds old issues and pull requests of a project; the
+// previous results stay while the next ones arrive.
+export const useSearchClosedGithub = (text: string, project: string, o?: Opts<Of<typeof api.searchClosedGithub>>) =>
+  useQuery({ queryKey: qk.githubClosedSearch(project, text), queryFn: ({ signal }) => api.searchClosedGithub(text, project, signal), placeholderData: keepPreviousData, ...o });
 
 export const useGithubLogout = (o?: MOpts<Of<typeof api.githubLogout>, void>) => useCall(() => api.githubLogout(), o);
 export const useGithubDeviceStart = (o?: MOpts<Of<typeof api.githubDeviceStart>, void>) => useCall(() => api.githubDeviceStart(), o);

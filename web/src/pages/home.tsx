@@ -16,7 +16,10 @@ import { formatChord } from "../features/composer/dictation-shortcut";
 import { DictationMic,DictationPreview } from "../features/composer/dictation-ui";
 import { ProviderIcon,useLaunchForm } from "../features/composer/launch-picker";
 import { useLocalDictation } from "../features/composer/local-dictation";
-import { paintTokens, tokenRanges, type Tokens } from "../features/composer/composer-tokens";
+import { paintTokens } from "../features/composer/composer-tokens";
+import { outgoing, tokenKey, tokenRanges, type Tokens } from "../features/composer/token-text";
+import { useProjectRefs } from "../features/github/project-refs";
+import { useTokenCaret } from "../features/composer/use-token-caret";
 import { Chip,ModelPicker } from "../features/composer/model-picker";
 import { useSuggest } from "../features/composer/suggest";
 import { planMessage } from "../lib/auto-message";
@@ -89,9 +92,11 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   // workspace is where the first message starts the thread: the checkout,
   // switched to branch, or a new worktree with its own branch made from it.
   const workspace = !project || !branchList.data?.branches.length ? {} : mode === "existing" ? (chosen ? { worktree_path: chosen.path } : {}) : !branch ? {} : worktree ? { worktree: true, base_branch: branch } : { branch, worktree: false };
+  const [tokens, setTokens] = useState<Tokens>(() => initialDraft?.tokens ?? {});
   const draftText = dictation.value;
   const draftRef = useRef({
     text: draftText,
+    tokens,
     files: rawFiles,
     project,
     node: form.value.node,
@@ -105,6 +110,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   });
   draftRef.current = {
     text: draftText,
+    tokens,
     files: rawFiles,
     project,
     node: form.value.node,
@@ -146,7 +152,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       dirtyRef.current = false;
       saveNewThreadDraft(draftRef.current);
     }, 300);
-  }, [draftText, rawFiles, project, form.value.node, form.value.provider, form.value.model, form.value.effort, pickedMode, base, existing, plan]);
+  }, [draftText, tokens, rawFiles, project, form.value.node, form.value.provider, form.value.model, form.value.effort, pickedMode, base, existing, plan]);
   useEffect(() => {
     if (!keepsDraft) return;
     const onHide = () => flushDraft();
@@ -211,7 +217,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     },
   });
   const sendDraft = (draft: string) => {
-    if ((draft.trim() || files.length) && form.ready && !start.isPending) start.mutate(draft);
+    if ((draft.trim() || files.length) && form.ready && !start.isPending) start.mutate(outgoing(draft, tokens));
   };
   const latestSendDraft = useRef(sendDraft);
   useLayoutEffect(() => { latestSendDraft.current = sendDraft; });
@@ -237,9 +243,9 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     const efforts = option?.model.efforts;
     return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
   };
-  const [tokens, setTokens] = useState<Tokens>({});
   const paint = useRef<HTMLDivElement>(null);
   const ranges = tokenRanges(text, tokens);
+  const { snapSelection, deleteToken } = useTokenCaret(box, text, ranges, setText);
   const areaStyle = mobile ? "!px-1 !py-1.5 !text-base" : chat ? "min-h-9 !px-1.5 !py-1.5" : "min-h-14 !px-2 !py-1.5";
   const areaClass = showingDictation ? "sr-only" : `${composerArea} ${areaStyle} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`;
   const layer = !showingDictation && ranges.length > 0 && (
@@ -247,9 +253,10 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       {paintTokens(text, tokens, ranges)}{"\u200b"}
     </div>
   );
-  const suggest = useSuggest({ models, providers: form.providers, effortsOf, tokens }, { key: ["new", form.value.node, provider, project], commands: () => api.nodeCommands(form.value.node, provider, chat ? undefined : project || undefined) }, text, box, setText, (insert, token) => {
-    if (token.kind === "model") setTokens((prev) => ({ ...prev, [insert]: token }));
-    return insert;
+  const suggest = useSuggest({ models, providers: form.providers, effortsOf, tokens, refs: useProjectRefs(chat ? null : project) }, { key: ["new", form.value.node, provider, project], commands: () => api.nodeCommands(form.value.node, provider, chat ? undefined : project || undefined) }, text, box, setText, (insert, token) => {
+    const key = tokenKey(tokens, insert, token);
+    setTokens((prev) => ({ ...prev, [key]: token }));
+    return key;
   });
   // A project registered on a peer may arrive after the dialog closes.
   const pendingProject = createdProject && !projects.data?.some((p) => p.id === createdProject.id) ? createdProject : undefined;
@@ -314,7 +321,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     </button>
   );
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!dictation.active && suggest.onKeyDown(e)) return;
+    if (!dictation.active && (suggest.onKeyDown(e) || deleteToken(e))) return;
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
     if (dictation.active || window.matchMedia("(min-width: 640px)").matches) {
       e.preventDefault();
@@ -373,7 +380,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           field={<>
             {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} />}
             {layer}
-            <textarea ref={box} onClick={suggest.editModel} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
+            <textarea ref={box} {...suggest.hover} onClick={suggest.openToken} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
               placeholder={dictation.active ? "" : plan ? "Describe la tarea…" : chat ? "Escribe un mensaje…" : "¿En qué trabajamos?"} onKeyDown={onKeyDown}
               className={areaClass} />
           </>}
@@ -421,7 +428,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           >
             {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={chat ? "!px-1.5 !py-1.5" : "!px-2 !py-1.5 min-h-14"} />}
             {layer}
-            <textarea ref={box} onClick={suggest.editModel} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} autoFocus value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) suggest.track(); }} aria-label="Mensaje"
+            <textarea ref={box} {...suggest.hover} onClick={suggest.openToken} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} autoFocus value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
               placeholder={dictation.active ? "" : plan ? "Describe la tarea que quieres definir…" : chat ? "Escribe un mensaje…" : "¿En qué trabajamos?"}
               onKeyDown={onKeyDown}
               className={areaClass} />

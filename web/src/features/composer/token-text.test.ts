@@ -1,0 +1,41 @@
+// @ts-nocheck -- runs with node:test; the project has no @types/node
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { GAP, outgoing, tokenKey, tokenRanges } from "./token-text.js";
+
+const model = (effort) => ({ kind: "model", value: "x", label: "Opus 5.5", effort, send: `@claude/claude-opus-5-5 (${effort})` });
+
+test("el modelo se ve con su nombre y se envía completo", () => {
+  const key = tokenKey({}, "@claude/claude-opus-5-5 (low)", model("low"));
+  assert.equal(key, `${GAP}Opus\u00a05.5`);
+  assert.equal(outgoing(`Usa ${key}, por favor`, { [key]: model("low") }), "Usa @claude/claude-opus-5-5 (low), por favor");
+});
+
+test("el mismo modelo con otro razonamiento no se confunde", () => {
+  const low = tokenKey({}, "@m", model("low"));
+  const tokens = { [low]: model("low") };
+  const high = tokenKey(tokens, "@m", model("high"));
+  assert.notEqual(low, high);
+  assert.equal(tokenKey(tokens, "@m", model("low")), low);
+  assert.equal(outgoing(`${low} y ${high}`, { ...tokens, [high]: model("high") }), "@claude/claude-opus-5-5 (low) y @claude/claude-opus-5-5 (high)");
+});
+
+test("dos archivos con el mismo nombre envían su ruta", () => {
+  const a = { kind: "path", value: "a/x.ts" }, b = { kind: "path", value: "b/x.ts" };
+  const ka = tokenKey({}, "@x.ts", a);
+  const kb = tokenKey({ [ka]: a }, "@x.ts", b);
+  assert.equal(kb, `${GAP}b/x.ts`);
+  assert.equal(outgoing(`${ka} ${kb}`, { [ka]: a, [kb]: b }), "@a/x.ts @b/x.ts");
+});
+
+test("un comando al inicio conserva su barra", () => {
+  const t = { kind: "command", value: "review", send: "/review" };
+  const key = tokenKey({}, "/review", t);
+  assert.equal(outgoing(`${key} la PR`, { [key]: t }), "/review la PR");
+});
+
+test("los borradores anteriores siguen funcionando", () => {
+  const tokens = { "@x.ts": { kind: "path", value: "a/x.ts" } };
+  assert.equal(tokenRanges("@x.ts y @x.tsx", tokens).length, 1);
+  assert.equal(outgoing("mira @x.ts", tokens), "mira @a/x.ts");
+});

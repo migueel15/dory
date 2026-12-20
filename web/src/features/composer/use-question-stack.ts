@@ -8,7 +8,7 @@ import { packAnswers, type AnswerProgress as Progress } from "../chat/answer-dra
 import { askAnswerText, draftFromAnswer } from "../chat/ask";
 import { currentGroup, opensFolded, pendingGroups, questionsKey, stepAnswer, type QuestionGroup } from "../chat/question-stack";
 import { revokePreview, type DraftFile } from "./composer-files";
-import type { Tokens } from "./composer-tokens";
+import { outgoing, type Tokens } from "./token-text";
 
 // The stack of pending questions on top of the composer. The text box
 // always writes the message to the agent, whatever the kind of question, until
@@ -164,7 +164,7 @@ export function useQuestionStack(t: ThreadView, { box, load, locked, hidden, onA
     if (step < group.questions.length - 1) { save(group, { step: step + 1, picked: all }); return; }
     const boxes = group.questions.map((_, i) => (i === step ? nextBox : boxAt(group, i)));
     const files = boxes.map((b) => b.files.flatMap((f) => (f.done ? [f.done.id] : [])));
-    const answers = group.questions.map((x, i) => stepAnswer(x, all[i], boxes[i].text, files[i].length > 0));
+    const answers = group.questions.map((x, i) => stepAnswer(x, all[i], outgoing(boxes[i].text, boxes[i].tokens), files[i].length > 0));
     const missing = group.kind === "async" ? answers.findIndex((a) => !a.length) : -1;
     save(group, { step: missing < 0 ? step : missing, picked: all });
     if (missing < 0) send(group, answers, files);
@@ -191,7 +191,7 @@ export function useQuestionStack(t: ThreadView, { box, load, locked, hidden, onA
       else if (group) s.writing.delete(boxKey(group.id, step));
       redraw();
     },
-    written: current?.text.trim() ?? "",
+    written: current ? outgoing(current.text, current.tokens).trim() : "",
     choose: (label: string) => {
       if (!group || !q || !current) return;
       if (!q.multi_select) {

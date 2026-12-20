@@ -10,6 +10,8 @@ export type LaunchChoice = { node: string; provider: string; model: string; effo
 
 export const githubApi = {
   searchGithub: (text: string, signal?: AbortSignal) => get<{ items: { repo: string; number: number; title: string; kind: "pulls" | "issues"; state: string }[]; incomplete: boolean }>(`/github/search?q=${encodeURIComponent(text)}`, signal),
+  searchClosedGithub: (text: string, project: string, signal?: AbortSignal) => get<{ items: { repo: string; number: number; title: string; kind: "pulls" | "issues"; state: string }[]; incomplete: boolean }>(`/github/search?${new URLSearchParams({ q: text, project, state: "closed" })}`, signal),
+  githubRefState: (repo: string, number: number) => get<{ repo: string; number: number; title: string; kind: "pulls" | "issues"; state: string }>(`/github/repos/${repo}/refs/${number}`),
   issueTask: (repo: string, number: number, body: { title: string; description: string }) => post<Task>(`/github/repos/${repo}/issues/${number}/tasks`, body),
   githubPullRefs: (repo: string, q: string) => get<{ pulls: { number: number; title: string; state: "open" | "draft" | "merged" | "closed" }[] }>(`/github/repos/${repo}/pull-refs?q=${encodeURIComponent(q)}`),
   branches: (repo: string) => get<string[]>(`/github/repos/${repo}/branches`),

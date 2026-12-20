@@ -1,4 +1,4 @@
-import { ArrowUp,Check,ClipboardText,Code,FileText,ListBullets,Quotes,Stop,X } from "@phosphor-icons/react";
+import { ArrowUp,Check,ClipboardText,FileText,ListBullets,Quotes,Stop,X } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api,usable,type ThreadView } from "../../api/client";
@@ -11,6 +11,7 @@ import { useThreadArtifacts } from "../../api/queries/artifacts";
 import { qk } from "../../api/queries/keys";
 import { useAnswerSecret,useInterruptThread,useSendMessage,useSendText,useThreadAction,useThreadSettings } from "../../api/queries/threads";
 import { useCommand,useShortcuts } from "../../components/shortcuts";
+import { FileIcon } from "../../components/file-icon";
 import { ErrorText,iconButton,uuid } from "../../components/ui";
 import { modelId as concreteModelId,explicitModels,findModel,modelEffort,rememberModel } from "../../effort";
 import { autoMessage } from "../../lib/auto-message";
@@ -22,11 +23,12 @@ import { QuestionPanel } from "../chat/question-card";
 import { isBlocking,sameAsyncQuestions } from "../chat/question-stack";
 import type { DraftQuote } from "../chat/quote-selection";
 import { SecretPanel } from "../chat/secret-card";
+import { useProjectRefs } from "../github/project-refs";
 import { revokePreview,useComposerFiles } from "./composer-files";
 import { useQuestionStack,type Box,type QuestionStack } from "./use-question-stack";
 import { PdfComposerActions, PdfUploadBanner, WhiteboardComposerActions, useActiveBoard, useActivePdfContext } from "../artifacts/pdf-page-chip";
 import { formatPdfPageContext, uploadPdfArtifact } from "../artifacts/pdf-utils";
-import { formatDraftQuote,paintTokens,quoteLabel,tokenRanges,type Token,type Tokens } from "./composer-tokens";
+import { formatDraftQuote,paintTokens,quoteLabel } from "./composer-tokens";
 import { formatChord } from "./dictation-shortcut";
 import { DictationMic,DictationPreview } from "./dictation-ui";
 import { ProviderIcon } from "./launch-picker";
@@ -34,6 +36,8 @@ import { useDictationInProgress,useLocalDictation } from "./local-dictation";
 import { ModelPicker,ModelProvider } from "./model-picker";
 import { useCodeTip } from "./queue";
 import { threadSource,useSuggest } from "./suggest";
+import { outgoing,tokenKey,tokenRanges,type Token,type Tokens } from "./token-text";
+import { useTokenCaret } from "./use-token-caret";
 
 // The composer of a thread, kept from Dory v1: attachments, @ mentions of
 // files, model, effort and permissions, and send, queue or stop.
@@ -167,19 +171,14 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     };
   }, [t.id]);
   const addToken = (insert: string, tk: Token) => {
-    // Two files with the same name: the second one is written with its path.
-    const k = tk.kind === "path" && tokens[insert] && tokens[insert].value !== tk.value ? `@${tk.value}` : insert;
+    const k = tokenKey(tokens, insert, tk);
     setTokens((ts) => ({ ...ts, [k]: tk }));
     return k;
   };
   const ranges = useMemo(() => (Object.keys(tokens).length ? tokenRanges(text, tokens) : []), [text, tokens]);
   // The harness receives full file paths and each quote with its own reply.
   const payload = (draft: string) => {
-    const draftRanges = draft === text ? ranges : tokenRanges(draft, tokens);
-    const outgoingText = draftRanges.reduceRight((value, range) => {
-      const token = tokens[range.text];
-      return token.kind === "path" ? `${value.slice(0, range.start)}@${token.value}${value.slice(range.end)}` : value;
-    }, draft).trim();
+    const outgoingText = outgoing(draft, tokens).trim();
     const hasPdfQuote = activePdf && quotes.some((q) => q.artifact?.id === activePdf.id || q.zone?.source === `pdf:${activePdf.id}`);
     return [
       !!header && activePdf && !hasPdfQuote ? formatPdfPageContext(activePdf) : "",
@@ -191,46 +190,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   // message and is only computed when actually sending.
   const hasDraft = text.trim().length > 0 || quotes.length > 0 || (!!header && !!activePdf);
   const paint = useRef<HTMLDivElement>(null);
-  // A selection never splits a token: an edge inside one grows to cover it,
-  // and a caret inside one jumps past it in the direction it was moving.
-  const lastCaret = useRef(0);
-  const snapSelection = () => {
-    const el = area.current;
-    if (!el) return;
-    const { selectionStart: s0, selectionEnd: e0, selectionDirection: dir } = el;
-    let a = s0, b = e0;
-    for (const r of ranges) {
-      if (s0 === e0) {
-        if (s0 > r.start && s0 < r.end) {
-          const prev = lastCaret.current;
-          a = b = prev <= r.start ? r.end : prev >= r.end ? r.start : s0 - r.start < r.end - s0 ? r.start : r.end;
-        }
-      } else {
-        if (a > r.start && a < r.end) a = r.start;
-        if (b > r.start && b < r.end) b = r.end;
-      }
-    }
-    if (a !== s0 || b !== e0) el.setSelectionRange(a, b, dir ?? undefined);
-    lastCaret.current = a === b ? a : dir === "backward" ? a : b;
-  };
-  // A token deletes as a whole: Backspace at its end or inside, Delete at its start or inside.
-  const deleteToken = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    const el = e.currentTarget;
-    if ((e.key !== "Backspace" && e.key !== "Delete") || el.selectionStart !== el.selectionEnd) return false;
-    const at = el.selectionStart;
-    const word = e.ctrlKey || e.altKey || e.metaKey;
-    const reach = (r: { start: number; end: number }) => e.key === "Backspace"
-      ? (at > r.start && at <= r.end) || (word && at > r.end && !text.slice(r.end, at).trim())
-      : (at >= r.start && at < r.end) || (word && at < r.start && !text.slice(at, r.start).trim());
-    const hit = ranges.find(reach);
-    if (!hit) return false;
-    e.preventDefault();
-    const from = e.key === "Backspace" ? hit.start : Math.min(at, hit.start);
-    const to = e.key === "Backspace" ? Math.max(at, hit.end) : hit.end;
-    setText(text.slice(0, from) + text.slice(to));
-    requestAnimationFrame(() => el.setSelectionRange(from, from));
-    return true;
-  };
+  const { snapSelection, deleteToken } = useTokenCaret(area, text, ranges, setText);
   const availableProviders = useMemo(() => (providers.data ?? []).filter(usable), [providers.data]);
   const currentProvider = availableProviders.find((p) => p.id === t.provider);
   const currentModel = findModel(currentProvider?.models ?? [], t.model);
@@ -328,7 +288,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
   }, [modelOptions]);
   const suggest = useSuggest({
-    models: modelOptions, providers: availableProviders, effortsOf: modelEffortsOf, tokens,
+    models: modelOptions, providers: availableProviders, effortsOf: modelEffortsOf, tokens, refs: useProjectRefs(t.project_id),
   }, suggestSource, text, area, setText, addToken, threadArtifacts);
   const focusArea = useCallback(() => { area.current?.focus(); }, [area]);
   useEffect(() => {
@@ -429,7 +389,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
             onPointerLeave={quote.code ? codeTip.hide : undefined}
             className="flex min-w-0 flex-1 items-center gap-2">
             {quote.code ? <>
-              <Code weight="thin" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+              <FileIcon path={quote.code.path} />
               <span className="min-w-0 flex-1 truncate font-mono text-xs">{quote.code.path.split("/").pop()}<span className="text-slate-500 dark:text-muted">:{quote.code.start === quote.code.end ? quote.code.start : `${quote.code.start}-${quote.code.end}`}</span>{quote.reply && <span className="ml-2 font-sans text-sm">{quote.reply}</span>}</span>
             </> : quote.zone ? <>
               {quote.zone.files[0] && (
@@ -482,7 +442,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${mobile ? "px-1 py-1.5" : "px-4 pb-1 pt-3.5"}`}>
             {paintTokens(text, tokens, ranges)}{"\u200b"}
           </div>}
-          <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} onClick={(e) => { if (!dictation.active && !suggest.editModel(e)) suggest.track(); }} aria-label="Mensaje"
+          <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label="Mensaje"
             onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }}
             placeholder={dictation.active ? "" : answering ? "Tu respuesta…" : "Escribe al hilo…"}
             onKeyDown={(e) => {
@@ -549,7 +509,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
             {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1.5 py-1.5 text-[0.9375rem] leading-6">
               {paintTokens(text, tokens, ranges)}{"\u200b"}
             </div>}
-            <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} onClick={(e) => { if (!dictation.active && !suggest.editModel(e)) suggest.track(); }} aria-label="Mensaje"
+            <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label="Mensaje"
               onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }}
               placeholder={dictation.active ? "" : answering ? "Tu respuesta…" : "Escribe un mensaje…"}
               onKeyDown={(e) => {
@@ -610,7 +570,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${mobile ? "px-1 py-1.5" : "px-4 pb-1 pt-3.5"}`}>
             {paintTokens(text, tokens, ranges)}{"\u200b"}
           </div>}
-          <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} onClick={(e) => { if (!dictation.active && !suggest.editModel(e)) suggest.track(); }} aria-label="Mensaje"
+          <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label="Mensaje"
             onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }}
             placeholder={dictation.active ? "" : answering ? "Tu respuesta…" : "Escribe al hilo…"}
             onKeyDown={(e) => {

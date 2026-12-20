@@ -39,6 +39,12 @@ Las que bloquean se pueden cancelar u omitir. En las demás hay que contestar to
 
 Selecciona texto con un hilo abierto y elige **Citar** para añadirlo al mensaje, o **Responder** para escribir una respuesta a ese fragmento. Las citas se apilan encima del cuadro de mensaje. Puedes quitar una cita con su ×. Al enviar, se incluye cada fragmento con su respuesta y el texto que hayas escrito en el cuadro principal.
 
+## Referencias
+
+En el cuadro de mensaje, `@` busca modelos, entornos, artefactos y archivos; `$`, skills; `/`, al inicio, comandos; y `#`, las issues y pull requests del proyecto, por número o por palabras del título. Al abrirse muestra las abiertas; al escribir busca también en GitHub entre las cerradas, por número exacto o por palabras completas. Las issues y pull requests llevan el color de su estado: verde si están abiertas, gris si son borradores o issues no planificadas, rojo si tienen conflictos o se cerraron sin fusionar y morado si la pull request está fusionada o la issue, cerrada. `#` requiere que el proyecto tenga un repositorio de GitHub. Cada referencia se ve con su icono y un nombre corto, y al pasar el ratón muestra el detalle. El agente recibe la ruta, el enlace, el modelo completo o el identificador del entorno.
+
+Un clic en una referencia la abre, tanto en los mensajes como en el cuadro de mensaje: los archivos y artefactos, en el panel lateral; las webs, en el navegador; las issues y pull requests, en su vista de Dory; los entornos, en **Entornos**; y las skills del catálogo de Dory, en **Skills**. Las que se pueden abrir se subrayan al pasar el ratón. En el cuadro de mensaje, un clic en un modelo abre el selector para cambiarlo. También se reconocen `propietario/repo#613` y, si el proyecto tiene un solo repositorio, `#613`. Un número de una sola cifra solo se enlaza si es una issue o pull request abierta.
+
 ## Adjuntar imágenes
 
 Pega una imagen o añádela con el botón **Adjuntar**. La miniatura queda junto a tu mensaje en el historial. Pulsa la imagen para ampliarla y pulsa Escape para cerrar la vista.

@@ -152,7 +152,12 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   const [focus, setFocus] = useState(selected);
   const [provider, setProvider] = useState(() => models.find((m) => m.value === selected)?.provider ?? "");
   const [search, setSearch] = useState("");
-  const [navigationIndex, setNavigationIndex] = useState<number>(0);
+  // A mention opens on its model; the list starts at its place among the provider's.
+  const placeOf = (value: string) => {
+    const owner = models.find((m) => m.value === value)?.provider;
+    return Math.max(0, models.filter((m) => m.provider === owner).findIndex((m) => m.value === value));
+  };
+  const [navigationIndex, setNavigationIndex] = useState<number>(() => (mentioning ? placeOf(selected) : 0));
   const [activeColumn, setActiveColumn] = useState<"providers" | "models" | "efforts">("models");
   const [effortIndex, setEffortIndex] = useState<number>(0);
   const [drag, setDrag] = useState<{ fromIndex: number; overIndex: number; originX: number; originY: number; dx: number; dy: number; width: number; rowHeight: number; dropping: boolean } | null>(null);
@@ -447,6 +452,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
     (active ?? effortList.current?.querySelector("button") ?? modelList.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]'))?.focus();
   }, [focus, mentioning, keepComposerFocus, selected]);
 
+  // pickModel applies the model at once; its reasoning levels stay at hand.
   const pickModel = (value: string, mode: "stay" | "close" | "focusEfforts" = "stay") => {
     const picked = models.find((m) => m.value === value);
     if (picked && !showingFavorites) setProvider(picked.provider);
@@ -463,7 +469,11 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
     setActiveColumn("models");
     if (mentioning && e) {
       setSearch("");
-      return;
+      // A model found by searching from the favorites may not be one of them.
+      if (picked && nextIndex < 0) {
+        setProvider(picked.provider);
+        setNavigationIndex(placeOf(value));
+      }
     }
     onChange(value, value === selected && effort ? effort : e?.initial ?? "");
     if (!e || mode === "close") {

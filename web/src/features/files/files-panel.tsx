@@ -48,6 +48,10 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
 
   const activeFile = state.active ? state.files[state.active] : undefined;
 
+  // On phones, a file opened from a reference shows instead of the tree.
+  const cursor = activeFile?.cursor;
+  useEffect(() => { if (cursor) setMobileShowEditor(true); }, [cursor]);
+
   const statusQuery = useQuery({
     queryKey: qk.fsStatus(threadId),
     queryFn: ({ signal }) => filesApi.status(threadId, signal),
@@ -533,6 +537,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                       readOnly={activeFile.readOnly}
                       vimEnabled={vimEnabled}
                       cursor={activeFile.cursor}
+                      onCursorReached={(reached) => fileBuffers.reached(threadId, activeFile.path, reached)}
                       onChange={(next) => fileBuffers.edit(threadId, activeFile.path, next)}
                       onSave={() => void handleSave()}
                       onClose={() => handleCloseTab(activeFile.path)}
