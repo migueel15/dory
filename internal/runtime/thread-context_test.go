@@ -16,20 +16,35 @@ func TestThreadContext(t *testing.T) {
 	}
 	issue := int64(7)
 	task, _ := store.Tasks().Create(ctx, data.Task{ProjectID: &p.ID, Title: "Ficha", Stage: "inbox", IssueNumber: &issue})
-	got := m.threadContext(ctx, data.Thread{ID: "th", ProjectID: &p.ID, TaskID: &task.ID, Branch: "feat/7-ficha"}, "/w")
-	for _, want := range []string{"Project dory", "x/dory.git", "branch feat/7-ficha", "Task " + task.ID, "issue #7"} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("missing %q in %q", want, got)
+	thread := data.Thread{ID: "th", ProjectID: &p.ID, TaskID: &task.ID, Branch: "feat/7-ficha"}
+
+	static := m.staticThreadContext(ctx, thread, "/w")
+	for _, want := range []string{"Thread th", "Folder /w", "Project dory", "x/dory.git", "default branch main"} {
+		if !strings.Contains(static, want) {
+			t.Fatalf("missing %q in static %q", want, static)
 		}
 	}
+	for _, unwanted := range []string{"Branch", "Task ", "feat/7-ficha", "issue #7"} {
+		if strings.Contains(static, unwanted) {
+			t.Fatalf("static context must not include %q: %q", unwanted, static)
+		}
+	}
+
+	dynamic := m.dynamicThreadContext(ctx, thread, "/w")
+	for _, want := range []string{"Branch feat/7-ficha", "Task " + task.ID, "issue #7"} {
+		if !strings.Contains(dynamic, want) {
+			t.Fatalf("missing %q in dynamic %q", want, dynamic)
+		}
+	}
+
 	doc, _ := store.Artifacts().Create(ctx, data.Artifact{Title: "Notas"})
 	if _, err := store.ArtifactLinks().Upsert(ctx, data.ArtifactLink{ArtifactID: doc.ID, ThreadID: "th"}); err != nil {
 		t.Fatal(err)
 	}
-	if got = m.threadContext(ctx, data.Thread{ID: "th"}, ""); !strings.Contains(got, "Artifact "+doc.ID+" (document): Notas") {
+	if got := m.dynamicThreadContext(ctx, data.Thread{ID: "th"}, ""); !strings.Contains(got, "Artifact "+doc.ID+" (document): Notas") {
 		t.Fatalf("missing artifact in %q", got)
 	}
-	if got = m.threadContext(ctx, data.Thread{ID: "th", ProjectID: &p.ID}, ""); !strings.Contains(got, "No task linked") {
+	if got := m.dynamicThreadContext(ctx, data.Thread{ID: "th", ProjectID: &p.ID}, ""); !strings.Contains(got, "No task linked") {
 		t.Fatalf("thread without task: %q", got)
 	}
 }

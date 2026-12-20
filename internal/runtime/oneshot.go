@@ -53,7 +53,7 @@ func (m *Manager) OneShot(ctx context.Context, provider, model, prompt string) (
 	defer os.RemoveAll(dir)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	turn := Turn{RunID: newRunID(), Dir: dir, Text: prompt, Model: model}
+	turn := Turn{RunID: newRunID(), Dir: dir, Text: prompt, Model: model, Lightweight: true}
 	session, err := p.Start(ctx, turn)
 	if err != nil {
 		return "", err

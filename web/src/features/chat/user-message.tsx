@@ -10,7 +10,7 @@ import { Md } from "../../components/markdown";
 import { VisualLightbox } from "../../components/visual-lightbox";
 import { splitMessageQuotes } from "./message-quotes";
 import { Link } from "@tanstack/react-router";
-import { parseAutoMessage, type AutoMessage } from "../../lib/auto-message";
+import { parseAutoMessage, stripThreadState, type AutoMessage } from "../../lib/auto-message";
 import { RefLink } from "../../components/refs";
 import { t } from "../../i18n/es";
 import { ArtifactCard, type ArtifactRef } from "./artifact-card";
@@ -85,15 +85,16 @@ function parseAttachments(detail?: string): Attachment[] {
 }
 
 export function UserMessageBody({ text, threadId = "", detail }: { text: string; threadId?: string; detail?: string }) {
-  const auto = parseAutoMessage(text);
+  const visible = stripThreadState(text);
+  const auto = parseAutoMessage(visible);
   if (auto) return <AutoStart msg={auto} threadId={threadId} />;
-  const parts = splitMessageQuotes(text);
+  const parts = splitMessageQuotes(visible);
   const hasQuotes = parts.some((part) => part.kind !== "text");
   const attachments = parseAttachments(detail);
   if (!hasQuotes) {
     return (
       <div className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-white shadow-sm dark:bg-accent [&_*]:!text-inherit [&_[data-tone]]:rounded-[0.2em] [&_[data-tone]]:bg-white [&_[data-tone]]:shadow-[0_0_0_1px_white] [&_[data-tone=open]]:!text-green-700 [&_[data-tone=muted]]:!text-slate-500 [&_[data-tone=alert]]:!text-red-600 [&_[data-tone=done]]:!text-purple-700 [&_[data-tone=github]]:!text-slate-900 [&_[data-ref]_img]:rounded-[0.2em] [&_[data-ref]_img]:bg-white [&_[data-ref]_img]:shadow-[0_0_0_1px_white] [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
-        <MessageParts text={text} threadId={threadId} attachments={attachments} />
+        <MessageParts text={visible} threadId={threadId} attachments={attachments} />
       </div>
     );
   }

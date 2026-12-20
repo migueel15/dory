@@ -343,9 +343,9 @@ func (ix *Index) visible(e Entry, f Filter) bool {
 	return true
 }
 
-// EstimateTokens approximates the context cost of entries as the JSON size of
-// their name, description and schema divided by four.
-func EstimateTokens(entries []Entry) int {
+// EstimateBytes approximates the context size of entries as the JSON bytes of
+// their name, description and schema.
+func EstimateBytes(entries []Entry) int {
 	type minimal struct {
 		Name        string          `json:"name"`
 		Description string          `json:"description,omitempty"`
@@ -363,7 +363,13 @@ func EstimateTokens(entries []Entry) int {
 	if err != nil {
 		return 0
 	}
-	return len(data) / 4
+	return len(data)
+}
+
+// EstimateTokens approximates the context cost of entries as the JSON size of
+// their name, description and schema divided by four.
+func EstimateTokens(entries []Entry) int {
+	return EstimateBytes(entries) / 4
 }
 
 func cloneRaw(raw json.RawMessage) json.RawMessage {
@@ -436,10 +442,22 @@ func schemaPropertyTokens(raw json.RawMessage) map[string]struct{} {
 	return props
 }
 
-// ToolStats is the token cost of the full and deferred exposures.
-type ToolStats struct {
+// ToolSourceStats is the size of the tools of one source in each exposure.
+type ToolSourceStats struct {
 	Total          int `json:"total"`
-	Core           int `json:"core"`
+	FullBytes      int `json:"full_bytes"`
 	FullTokens     int `json:"full_tokens"`
+	DeferredBytes  int `json:"deferred_bytes"`
 	DeferredTokens int `json:"deferred_tokens"`
+}
+
+// ToolStats is the token cost of the full and deferred exposures, broken down
+// between Dory's native tools and connector tools.
+type ToolStats struct {
+	Total          int             `json:"total"`
+	Core           int             `json:"core"`
+	FullTokens     int             `json:"full_tokens"`
+	DeferredTokens int             `json:"deferred_tokens"`
+	Native         ToolSourceStats `json:"native"`
+	Connectors     ToolSourceStats `json:"connectors"`
 }

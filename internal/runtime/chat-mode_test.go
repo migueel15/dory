@@ -85,14 +85,17 @@ func TestChatThreadContext(t *testing.T) {
 	if _, err := store.ArtifactLinks().Upsert(ctx, data.ArtifactLink{ArtifactID: doc.ID, ThreadID: "chat"}); err != nil {
 		t.Fatal(err)
 	}
-	got := m.threadContext(ctx, data.Thread{ID: "chat", Mode: string(threadmode.Chat), ProjectID: &p.ID, TaskID: &task.ID, Branch: "feat/7-ficha"}, "/w")
+	thread := data.Thread{ID: "chat", Mode: string(threadmode.Chat), ProjectID: &p.ID, TaskID: &task.ID, Branch: "feat/7-ficha"}
+	static := m.staticThreadContext(ctx, thread, "/w")
+	dynamic := m.dynamicThreadContext(ctx, thread, "/w")
+	got := static + "\n" + dynamic
 	if !strings.Contains(got, "Chat mode: general conversation.") {
 		t.Fatalf("missing chat line: %q", got)
 	}
 	if !strings.Contains(got, "Artifact "+doc.ID+" (document): Notas") {
 		t.Fatalf("missing linked artifact: %q", got)
 	}
-	for _, unwanted := range []string{"Folder", "branch", "Project", "Repository", "Task "} {
+	for _, unwanted := range []string{"Folder", "branch", "Branch", "Project", "Repository", "Task "} {
 		if strings.Contains(got, unwanted) {
 			t.Fatalf("chat context must not include %q: %q", unwanted, got)
 		}

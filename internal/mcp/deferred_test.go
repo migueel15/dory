@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -11,7 +12,10 @@ import (
 
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/config"
+	"github.com/migueel15/dory/internal/connectors"
+	"github.com/migueel15/dory/internal/devices"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 var deferredCore = []string{
@@ -93,6 +97,41 @@ func TestToolSearchReturnsSchemasAndSelect(t *testing.T) {
 	}
 }
 
+func TestToolSearchReturnsGroupGuidance(t *testing.T) {
+	h := newTestHandler(t, &Deps{Devices: devices.NewManager(), AgentsUseDevices: func() bool { return true }})
+	cases := []struct {
+		query string
+		wants []string
+	}{
+		{"select:browser_open", []string{"target: auto", "hidden=true", "1920x1080", "Desktop and node profiles are separate", "browser_show refuses internal pages"}},
+		{"select:artifact_read", []string{"For PDF artifacts", `p. N`, "artifact_edit", "Sin título"}},
+		{"select:html_preview,render_html", []string{"html_preview", "render_html", "--chart-1..6", "no page background"}},
+		{"select:show_image", []string{"show_image(path, title)", "file://", "generate_image"}},
+		{"select:device_list", []string{"adb input", "device_ui", "falling back to adb"}},
+		{"select:dory_screenshot", []string{"Never capture other windows", "private material"}},
+		{"select:start_service", []string{"instead of backgrounding", "stop_service"}},
+		{"select:subagent_spawn,thread_create", []string{"native subagent tool", "subagent_status", "thread_send"}},
+	}
+	for _, tc := range cases {
+		text, isErr := callMCP(t, h, "/mcp?tools=deferred", "tool_search", map[string]any{"query": tc.query})
+		if isErr {
+			t.Fatalf("tool_search %q failed: %s", tc.query, text)
+		}
+		var res toolSearchResult
+		if err := json.Unmarshal([]byte(text), &res); err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Tools) == 0 || res.Guidance == "" {
+			t.Fatalf("tool_search %q returned no tools or guidance: %s", tc.query, text)
+		}
+		for _, want := range tc.wants {
+			if !strings.Contains(res.Guidance, want) {
+				t.Errorf("tool_search %q guidance lacks %q:\n%s", tc.query, want, res.Guidance)
+			}
+		}
+	}
+}
+
 func TestToolCallRunsNonCoreAndEnforcesScope(t *testing.T) {
 	h := newTestHandler(t, &Deps{})
 	text, isErr := callMCP(t, h, "/mcp?tools=deferred", "tool_call", map[string]any{"name": "list_environments", "arguments": map[string]any{}})
@@ -127,6 +166,84 @@ func TestDeferredTokenReduction(t *testing.T) {
 	}
 	if stats.FullTokens == 0 || stats.DeferredTokens == 0 || stats.DeferredTokens >= stats.FullTokens {
 		t.Fatalf("stats tokens = %+v", stats)
+	}
+}
+
+// fakeConnectorGateway exposes a fixed tool list for one connector scope.
+type fakeConnectorGateway struct {
+	scope  connectors.Scope
+	tools  []connectors.Tool
+	callFn func(context.Context, string, string, json.RawMessage) (*sdk.CallToolResult, error)
+}
+
+func (f *fakeConnectorGateway) Tools(_ context.Context, scope connectors.Scope) ([]connectors.Tool, error) {
+	if f.scope != "" && scope != f.scope {
+		return nil, nil
+	}
+	return f.tools, nil
+}
+
+func (f *fakeConnectorGateway) Call(ctx context.Context, connectorID, name string, args json.RawMessage) (*sdk.CallToolResult, error) {
+	if f.callFn != nil {
+		return f.callFn(ctx, connectorID, name, args)
+	}
+	return nil, nil
+}
+
+func (f *fakeConnectorGateway) Test(context.Context, string) ([]connectors.Tool, error) {
+	return f.tools, nil
+}
+
+func (f *fakeConnectorGateway) Status(context.Context) []connectors.ConnectorStatus { return nil }
+func (f *fakeConnectorGateway) Invalidate(string)                                   {}
+func (f *fakeConnectorGateway) InvalidateAll()                                      {}
+func (f *fakeConnectorGateway) CatalogVersion() uint64                              { return 1 }
+
+func fakeConnectorTools(n int) []connectors.Tool {
+	tools := make([]connectors.Tool, 0, n)
+	for i := range n {
+		tools = append(tools, connectors.Tool{
+			Connector:   "fake",
+			Name:        "fake__tool_" + string(rune('a'+i)),
+			Description: "fake connector tool for token accounting",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"text":{"type":"string"}}}`),
+		})
+	}
+	return tools
+}
+
+func TestStatsCountConnectorTokens(t *testing.T) {
+	const count = 5
+	base := Stats(&Deps{}, toolindex.ModeCode)
+	gw := &fakeConnectorGateway{scope: connectors.ScopeCode, tools: fakeConnectorTools(count)}
+	stats := Stats(&Deps{Connectors: gw}, toolindex.ModeCode)
+
+	if stats.Total != base.Total+count {
+		t.Fatalf("total = %d, want %d", stats.Total, base.Total+count)
+	}
+	if stats.Native.Total != base.Total || stats.Native.FullTokens != base.FullTokens {
+		t.Fatalf("native breakdown changed: %+v, base=%+v", stats.Native, base)
+	}
+	if stats.Connectors.Total != count || stats.Connectors.FullTokens == 0 {
+		t.Fatalf("connectors breakdown = %+v", stats.Connectors)
+	}
+	if stats.Connectors.DeferredTokens != 0 || stats.Connectors.DeferredBytes != 0 {
+		t.Fatalf("deferred exposure must not count connector tools as listed: %+v", stats.Connectors)
+	}
+	if stats.FullTokens <= base.FullTokens {
+		t.Fatalf("connector tokens missing from full exposure: %+v, base=%+v", stats, base)
+	}
+	if stats.DeferredTokens != base.DeferredTokens {
+		t.Fatalf("deferred tokens changed by connectors: %d, want %d", stats.DeferredTokens, base.DeferredTokens)
+	}
+	if stats.DeferredTokens >= stats.FullTokens {
+		t.Fatalf("deferred exposure not smaller than full: %+v", stats)
+	}
+
+	// A chat thread does not see code-only connector tools.
+	chat := Stats(&Deps{Connectors: gw}, toolindex.ModeChat)
+	if chat.Connectors.Total != 0 || chat.Connectors.FullTokens != 0 {
+		t.Fatalf("code connector leaked into chat stats: %+v", chat.Connectors)
 	}
 }
 
@@ -173,4 +290,136 @@ func callMCP(t *testing.T, h http.Handler, target, tool string, args any) (strin
 		t.Fatalf("MCP response %d: %s", rec.Code, rec.Body)
 	}
 	return reply.Result.Content[0].Text, reply.Result.IsError
+}
+
+func TestDeferredConnectorSourcesSearchAndCall(t *testing.T) {
+	tools := []connectors.Tool{
+		{
+			Connector:   "conn-linear",
+			Name:        "linear__search_issues",
+			Description: "Search issues in the Linear tracker",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"}}}`),
+		},
+		{
+			Connector:   "conn-linear",
+			Name:        "linear__create_issue",
+			Description: "Create a new issue in Linear",
+			InputSchema: json.RawMessage(`{"type":"object"}`),
+		},
+	}
+	var gotConnector, gotName string
+	var gotArgs json.RawMessage
+	gw := &fakeConnectorGateway{
+		scope: connectors.ScopeCode,
+		tools: tools,
+		callFn: func(_ context.Context, connectorID, name string, args json.RawMessage) (*sdk.CallToolResult, error) {
+			gotConnector, gotName, gotArgs = connectorID, name, args
+			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "connector-ok"}}}, nil
+		},
+	}
+	resolver := func(_ context.Context, thread string) connectors.Scope {
+		if thread == "chat-thread" {
+			return connectors.ScopeChat
+		}
+		return connectors.ScopeCode
+	}
+	handler := auth.Middleware(nil, config.Config{}, testAgentSecret)(Handler(&Deps{
+		Connectors: gw, ConnectorScopes: resolver,
+	}))
+
+	// tools/list exposes only core tools and the meta tools, never connectors.
+	raw := mcpRequestQuery(t, handler, "code-thread", "tools=deferred", "tools/list", map[string]any{})
+	var listed struct {
+		Tools []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(raw, &listed); err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(listed.Tools))
+	searchDescription := ""
+	for _, tool := range listed.Tools {
+		names = append(names, tool.Name)
+		if tool.Name == "tool_search" {
+			searchDescription = tool.Description
+		}
+	}
+	want := append(append([]string{}, deferredCore...), "tool_call", "tool_search")
+	slices.Sort(want)
+	slices.Sort(names)
+	if !slices.Equal(names, want) {
+		t.Fatalf("deferred tools:\n got %v\nwant %v", names, want)
+	}
+	if !strings.Contains(searchDescription, "linear (2 tools)") {
+		t.Fatalf("tool_search description does not list connector group: %s", searchDescription)
+	}
+
+	// A chat thread does not index the code-only connector tools.
+	chatText, isErr := callToolQuery(t, handler, "chat-thread", "tools=deferred", "tool_call", map[string]any{
+		"name": "linear__search_issues", "arguments": map[string]any{"query": "bug"},
+	})
+	if !isErr || !strings.Contains(chatText, "not available in this thread") {
+		t.Fatalf("chat connector tool_call = %q isError=%v", chatText, isErr)
+	}
+
+	// tool_search finds connector tools by words, description and select.
+	text, isErr := callToolQuery(t, handler, "code-thread", "tools=deferred", "tool_search", map[string]any{"query": "linear issues"})
+	if isErr {
+		t.Fatalf("tool_search failed: %s", text)
+	}
+	var search toolSearchResult
+	if err := json.Unmarshal([]byte(text), &search); err != nil {
+		t.Fatal(err)
+	}
+	if len(search.Tools) == 0 || search.Tools[0].Name != "linear__search_issues" || search.Tools[0].Group != "linear" {
+		t.Fatalf("lexical search result = %+v", search.Tools)
+	}
+	if len(search.Tools[0].InputSchema) == 0 || !json.Valid(search.Tools[0].InputSchema) {
+		t.Fatalf("connector schema = %s", search.Tools[0].InputSchema)
+	}
+
+	text, isErr = callToolQuery(t, handler, "code-thread", "tools=deferred", "tool_search", map[string]any{"query": "select:linear__create_issue"})
+	if isErr {
+		t.Fatalf("tool_search select failed: %s", text)
+	}
+	search = toolSearchResult{}
+	if err := json.Unmarshal([]byte(text), &search); err != nil {
+		t.Fatal(err)
+	}
+	if len(search.Tools) != 1 || search.Tools[0].Name != "linear__create_issue" {
+		t.Fatalf("select result = %+v", search.Tools)
+	}
+
+	// tool_call dispatches to the gateway and forwards the arguments.
+	text, isErr = callToolQuery(t, handler, "code-thread", "tools=deferred", "tool_call", map[string]any{
+		"name": "linear__search_issues", "arguments": map[string]any{"query": "bug"},
+	})
+	if isErr || text != "connector-ok" {
+		t.Fatalf("connector tool_call = %q isError=%v", text, isErr)
+	}
+	if gotConnector != "conn-linear" || gotName != "linear__search_issues" || !strings.Contains(string(gotArgs), `"bug"`) {
+		t.Fatalf("gateway call = connector %q name %q args %s", gotConnector, gotName, gotArgs)
+	}
+
+	// Gateway errors propagate as tool errors.
+	gw.callFn = func(context.Context, string, string, json.RawMessage) (*sdk.CallToolResult, error) {
+		return nil, errors.New("upstream is down")
+	}
+	text, isErr = callToolQuery(t, handler, "code-thread", "tools=deferred", "tool_call", map[string]any{
+		"name": "linear__search_issues", "arguments": map[string]any{"query": "bug"},
+	})
+	if !isErr || !strings.Contains(text, "upstream is down") {
+		t.Fatalf("connector error = %q isError=%v", text, isErr)
+	}
+
+	// A read-only credential can search but not run the connector tool.
+	readOnly := newTestHandler(t, &Deps{Connectors: gw, ConnectorScopes: resolver})
+	text, isErr = callMCP(t, readOnly, "/mcp?tools=deferred", "tool_call", map[string]any{
+		"name": "linear__search_issues", "arguments": map[string]any{"query": "bug"},
+	})
+	if !isErr || text != "forbidden: the write scope is required" {
+		t.Fatalf("read-only connector call = %q isError=%v", text, isErr)
+	}
 }

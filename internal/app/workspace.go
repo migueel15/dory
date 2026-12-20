@@ -45,6 +45,7 @@ type preparedWorkspace struct {
 	dir, base, root      string
 	repo, branch         string
 	added, createdBranch bool
+	combinedTitle        bool
 	prepare              func(context.Context) (dir, branch string, err error)
 }
 
@@ -135,15 +136,38 @@ func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in C
 		threadID, provider, title, initialBranch := t.ID, t.Provider, t.Title, t.Branch
 		worktreeDir, base := out.dir, out.base
 		out.branch = initialBranch
+		combined := out.branch == "" && canCombineTitleBranch(s.Namer, defaults) &&
+			strings.TrimSpace(in.Title) == "" && strings.TrimSpace(in.Text) != ""
+		out.combinedTitle = combined
 		out.prepare = func(pctx context.Context) (string, string, error) {
 			branch := initialBranch
+			generatedTitle := ""
 			if branch == "" {
-				branch = ResolveBranchName(pctx, s.Namer, defaults.BranchMode, defaults.BranchNaming, BranchContext{
-					Title: title,
-					Text:  in.Text,
-				}, func(ctx context.Context, name string) bool {
-					return s.Workspace.BranchExists(ctx, repo, name)
-				})
+				combinedDone := false
+				if combined {
+					if namer, ok := s.Namer.(ModelBranchNamer); ok {
+						if newTitle, newBranch, ok := namer.Combined(pctx, defaults.BranchMode, defaults.BranchNaming, BranchContext{
+							Title: title,
+							Text:  in.Text,
+						}); ok {
+							branch = uniqueBranch(pctx, func(ctx context.Context, name string) bool {
+								return s.Workspace.BranchExists(ctx, repo, name)
+							}, newBranch)
+							generatedTitle, combinedDone = newTitle, true
+						}
+					}
+				}
+				if !combinedDone {
+					if combined {
+						go s.generateTitle(context.WithoutCancel(pctx), data.Thread{ID: threadID, Title: title}, in.Text, defaults.TitleModel)
+					}
+					branch = ResolveBranchName(pctx, s.Namer, defaults.BranchMode, defaults.BranchNaming, BranchContext{
+						Title: title,
+						Text:  in.Text,
+					}, func(ctx context.Context, name string) bool {
+						return s.Workspace.BranchExists(ctx, repo, name)
+					})
+				}
 			}
 			createdBranch, err := s.Workspace.AddWorktree(pctx, repo, worktreeDir, branch, base, defaults.SyncBase)
 			if err != nil {
@@ -158,9 +182,18 @@ func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in C
 			if err := s.Runtime.RebindWorkspace(pctx, threadID, provider, worktreeDir, base); err != nil {
 				return "", "", errors.Join(err, s.undoWorkspace(pctx, undo))
 			}
+			fields := data.Fields{}
 			if branch != initialBranch {
-				if _, err := s.Store.PatchThread(pctx, threadID, data.Fields{"branch": branch}); err != nil {
-					log.Printf("threads: patch deferred branch %s: %v", threadID, err)
+				fields["branch"] = branch
+			}
+			if generatedTitle != "" {
+				if current, err := s.Store.Thread(pctx, threadID); err == nil && current.Title == title {
+					fields["title"] = generatedTitle
+				}
+			}
+			if len(fields) > 0 {
+				if _, err := s.Store.PatchThread(pctx, threadID, fields); err != nil {
+					log.Printf("threads: patch deferred workspace %s: %v", threadID, err)
 				}
 			}
 			return worktreeDir, branch, nil

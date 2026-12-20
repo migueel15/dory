@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
@@ -73,7 +74,7 @@ func addTerminalTools(ts *toolset, s *Deps) {
 		}
 		return s.Terminals.Rename(id, in.Terminal, in.Name)
 	})
-	add(ts, "terminal_read", "Read the last lines of a terminal's output as plain text, without escape codes.", func(ctx context.Context, in struct {
+	add(ts, "terminal_read", "Read the last lines of a terminal's output as plain text, without escape codes. Returns truncated and more when older lines were left out.", func(ctx context.Context, in struct {
 		terminalRef
 		Lines int `json:"lines,omitempty" jsonschema:"How many lines; default 50"`
 	}) (any, error) {
@@ -85,9 +86,23 @@ func addTerminalTools(ts *toolset, s *Deps) {
 		if n <= 0 {
 			n = 50
 		}
+		all := sess.Text(0)
+		total := 0
+		if all != "" {
+			total = len(strings.Split(all, "\n"))
+		}
+		output := all
+		if total > n {
+			lines := strings.Split(all, "\n")
+			output = strings.Join(lines[len(lines)-n:], "\n")
+		}
 		out := who(sess)
 		out["running"] = sess.Running()
-		out["output"] = sess.Text(n)
+		out["output"] = output
+		if total > n {
+			out["truncated"] = true
+			out["more"] = total - n
+		}
 		return out, nil
 	})
 	add(ts, "terminal_write", "Type text into a terminal as the keyboard would, without waiting for output. Keys are control characters: \\u0003 is Ctrl+C, \\u0004 Ctrl+D, \\u001a Ctrl+Z. Use terminal_run for a command whose output you want.", func(ctx context.Context, in struct {

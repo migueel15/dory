@@ -115,6 +115,40 @@ func TestChatConfig(t *testing.T) {
 	}
 }
 
+func TestLightweightConfig(t *testing.T) {
+	in := &buffer{}
+	s := newCodexSession(harness.Turn{RunID: "r1", Dir: "/tmp/x", Lightweight: true}, in)
+	if err := s.call("initialize", nil); err != nil {
+		t.Fatal(err)
+	}
+	s.handle([]byte(`{"id":1,"result":{}}`), func(harness.Event) {})
+	var params struct {
+		Sandbox string `json:"sandbox"`
+		Config  struct {
+			WebSearch string `json:"web_search"`
+			Features  struct {
+				ShellTool *bool `json:"shell_tool"`
+			} `json:"features"`
+		} `json:"config"`
+	}
+	for _, r := range in.frames(t) {
+		if r.Method == "thread/start" {
+			if err := json.Unmarshal(r.Params, &params); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if params.Sandbox != "read-only" {
+		t.Errorf("lightweight turn without read-only sandbox: %s", in.String())
+	}
+	if params.Config.WebSearch != "disabled" {
+		t.Errorf("lightweight turn must disable web search: %s", in.String())
+	}
+	if params.Config.Features.ShellTool == nil || *params.Config.Features.ShellTool {
+		t.Errorf("lightweight turn must disable the shell tool: %s", in.String())
+	}
+}
+
 func TestHidesMemoryCitations(t *testing.T) {
 	s := newCodexSession(harness.Turn{RunID: "run"}, nil)
 	var visible string

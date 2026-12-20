@@ -55,7 +55,7 @@ func TestEventsOtherSession(t *testing.T) {
 
 func TestConfigDeniesTools(t *testing.T) {
 	t.Setenv("OPENCODE_CONFIG_CONTENT", `{"permission":{"webfetch":"allow"},"theme":"x"}`)
-	raw := openCodeConfig(harness.ToolPolicy{NoShell: true, NoEdit: true})
+	raw := openCodeConfig(harness.ToolPolicy{NoShell: true, NoEdit: true}, false)
 	var cfg struct {
 		Permission map[string]string `json:"permission"`
 		Theme      string            `json:"theme"`
@@ -72,16 +72,33 @@ func TestConfigDeniesTools(t *testing.T) {
 	if cfg.Permission["websearch"] != "allow" {
 		t.Fatalf("chat must allow web search: %s", raw)
 	}
-	if got := openCodeConfig(harness.ToolPolicy{}); got != "" {
+	if got := openCodeConfig(harness.ToolPolicy{}, false); got != "" {
 		t.Fatalf("a permissive turn needs no config: %s", got)
+	}
+}
+
+func TestConfigLightweightDeniesEveryTool(t *testing.T) {
+	raw := openCodeConfig(harness.ToolPolicy{}, true)
+	var cfg struct {
+		Permission map[string]string `json:"permission"`
+	}
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"*", "edit", "bash", "webfetch", "websearch"} {
+		if cfg.Permission[name] != "deny" {
+			t.Fatalf("percent %q not denied in %s", name, raw)
+		}
 	}
 }
 
 func TestServerKeyIncludesTools(t *testing.T) {
 	base := harness.Turn{Dir: "/w"}
 	restricted := harness.Turn{Dir: "/w", Tools: harness.ToolPolicy{NoEdit: true}}
-	if openCodeServerKey(base) == openCodeServerKey(restricted) {
-		t.Fatal("a different tool policy needs its own server")
+	light := harness.Turn{Dir: "/w", Lightweight: true}
+	if openCodeServerKey(base) == openCodeServerKey(restricted) ||
+		openCodeServerKey(base) == openCodeServerKey(light) {
+		t.Fatal("a different tool policy or lightweight mode needs its own server")
 	}
 }
 

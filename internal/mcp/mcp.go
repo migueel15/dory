@@ -67,6 +67,52 @@ func receipt(raw []byte) []byte {
 	return out
 }
 
+// compactJSON removes null and empty-string fields from a read tool's JSON
+// result. Lists and zero numbers or booleans are kept: an empty list or a
+// false flag can be part of the answer. Fields listed in receiptDrops stay
+// only in write receipts.
+func compactJSON(raw []byte) []byte {
+	var value any
+	if json.Unmarshal(raw, &value) != nil {
+		return raw
+	}
+	var trim func(any) any
+	trim = func(v any) any {
+		switch v := v.(type) {
+		case map[string]any:
+			for k, field := range v {
+				if field == nil || field == "" {
+					delete(v, k)
+					continue
+				}
+				v[k] = trim(field)
+			}
+		case []any:
+			for i := range v {
+				v[i] = trim(v[i])
+			}
+		}
+		return v
+	}
+	out, err := json.Marshal(trim(value))
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+// listResult wraps a paginated list with truncated/more indicators only when
+// the list exceeded limit.
+func listResult[T any](key string, items []T, limit int) map[string]any {
+	out := map[string]any{key: items}
+	if limit > 0 && len(items) > limit {
+		out[key] = items[:limit]
+		out["truncated"] = true
+		out["more"] = len(items) - limit
+	}
+	return out
+}
+
 // toolError is the result of a failed tool: the agent reads "<code>: <message>"
 // and any parameters, whatever the layer the error comes from.
 func toolError(err error) *sdk.CallToolResult {
@@ -202,9 +248,15 @@ func Handler(s *Deps) http.Handler {
 		if srv, ok := cache.Load(key); ok {
 			return srv.(*sdk.Server)
 		}
-		srv := catalogOf(exp.devices, exp.browser).server(exp.mode, exp.deferred)
-		if s.Connectors != nil {
-			addConnectorTools(srv, s, key.scope)
+		cat := catalogOf(exp.devices, exp.browser)
+		var srv *sdk.Server
+		if exp.deferred && s.Connectors != nil {
+			srv = cat.withConnectorTools(s, key.scope).deferredServer(exp.mode)
+		} else {
+			srv = cat.server(exp.mode, exp.deferred)
+			if s.Connectors != nil {
+				addConnectorTools(srv, s, key.scope)
+			}
 		}
 		actual, _ := cache.LoadOrStore(key, srv)
 		return actual.(*sdk.Server)

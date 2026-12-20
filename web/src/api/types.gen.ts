@@ -1088,11 +1088,21 @@ export type ToolCall = {
 
 export type ToolKind = "edit" | "command" | "todo" | "plan" | "read" | "search" | "web" | "agent" | "mcp" | "question" | "other";
 
+export type ToolSourceStats = {
+  "total": number;
+  "full_bytes": number;
+  "full_tokens": number;
+  "deferred_bytes": number;
+  "deferred_tokens": number;
+};
+
 export type ToolStats = {
   "total": number;
   "core": number;
   "full_tokens": number;
   "deferred_tokens": number;
+  "native": ToolSourceStats;
+  "connectors": ToolSourceStats;
 };
 
 export type Trash = {

@@ -21,14 +21,14 @@ import (
 // prepareMCP uses the same connection and guidance for new and resumed turns.
 // The guidance, built from the tools the catalog offers, travels in Turn.Instructions; each provider delivers it once per
 // session through its system channel, so user messages stay clean.
-func (m *Manager) prepareMCP(ctx context.Context, thread data.Thread, turn *Turn) error {
+func (m *Manager) prepareMCP(ctx context.Context, thread data.Thread, turn *Turn) (func(), error) {
 	provider := thread.Provider
 	if m.MCPURL == "" {
-		return nil
+		return func() {}, nil
 	}
 	endpoint, err := url.Parse(m.MCPURL)
 	if err != nil {
-		return fmt.Errorf(i18n.Text("runtime.url_mcp_dory_no"), provider)
+		return nil, fmt.Errorf(i18n.Text("runtime.url_mcp_dory_no"), provider)
 	}
 	query := endpoint.Query()
 	query.Set("thread", turn.ThreadID)
@@ -39,7 +39,7 @@ func (m *Manager) prepareMCP(ctx context.Context, thread data.Thread, turn *Turn
 	// harness can discover, even when it starts with the deferred exposure.
 	tools, err := checkMCP(ctx, turn.MCPURL, turn.MCPToken)
 	if err != nil {
-		return fmt.Errorf("%s: MCP de Dory: %w", provider, err)
+		return nil, fmt.Errorf("%s: MCP de Dory: %w", provider, err)
 	}
 	caps := m.registry.Capabilities(provider)
 	deferred := !caps.DeferredTools && m.MCPDeferredTools != nil && m.MCPDeferredTools()
@@ -55,10 +55,7 @@ func (m *Manager) prepareMCP(ctx context.Context, thread data.Thread, turn *Turn
 		general = m.userGeneral(ctx)
 	}
 	turn.Instructions = buildInstructions(provider, turn.Model, tools, caps.DeferredTools, deferred, chat, general)
-	if card := m.threadContext(ctx, thread, turn.Dir); card != "" {
-		turn.Instructions += "\n\n" + card
-	}
-	return nil
+	return m.applyThreadState(ctx, thread, turn), nil
 }
 
 const checkMCPMaxAttempts = 3

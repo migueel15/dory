@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/migueel15/dory/internal/data"
 	"strings"
 	"testing"
@@ -166,9 +167,99 @@ func TestPortablePromptKeepsOriginalAndRecentText(t *testing.T) {
 	}
 	prompt, ok := portablePrompt(history, "next request")
 	if !ok || !strings.Contains(prompt, "original request") || !strings.Contains(prompt, "recent answer") ||
-		!strings.Contains(prompt, "omitidos por espacio: 1") || !strings.HasSuffix(prompt, "next request") ||
-		strings.Contains(prompt, "internal") || strings.Contains(prompt, strings.Repeat("x", 100)) {
+		!strings.Contains(prompt, "[... omitidos 15200 caracteres ...]") ||
+		!strings.HasSuffix(prompt, "next request") ||
+		strings.Contains(prompt, "internal") || strings.Contains(prompt, strings.Repeat("x", 500)) ||
+		len(prompt) >= handoffHistoryBytes {
 		t.Fatalf("unexpected handoff: %q", prompt)
+	}
+}
+
+func TestPortablePromptCompactsLongIntermediateMessages(t *testing.T) {
+	original := "Petición original: " + strings.Repeat("o", 2500)
+	latest := "Estado reciente: sigue con la fase 7"
+	recentAnswer := "Respuesta reciente: " + strings.Repeat("r", 2500)
+	code := "INICIO_CODIGO\n" + strings.Repeat("x", 6000) + "\nFIN_CODIGO"
+	history := []Message{
+		{Role: "user", Text: original},
+		{Role: "assistant", Text: code},
+		{Role: "user", Text: "avance intermedio"},
+		{Role: "assistant", Text: "avance recibido"},
+		{Role: "user", Text: latest},
+		{Role: "assistant", Text: recentAnswer},
+	}
+	prompt, ok := portablePrompt(history, "nueva solicitud")
+	if !ok {
+		t.Fatal("expected portable prompt")
+	}
+	if !strings.Contains(prompt, original) || !strings.Contains(prompt, latest) || !strings.Contains(prompt, recentAnswer) {
+		t.Fatalf("essential context lost: %q", prompt)
+	}
+	omitted := len([]rune(code)) - handoffCompactChars
+	marker := fmt.Sprintf("[... omitidos %d caracteres ...]", omitted)
+	if !strings.Contains(prompt, marker) {
+		t.Fatalf("missing compact marker %q: %q", marker, prompt)
+	}
+	if !strings.Contains(prompt, "INICIO_CODIGO") || !strings.Contains(prompt, "FIN_CODIGO") {
+		t.Fatalf("compacted text lost head or tail: %q", prompt)
+	}
+	if strings.Contains(prompt, strings.Repeat("x", 500)) {
+		t.Fatalf("long intermediate block was not compacted: %q", prompt)
+	}
+	if !strings.HasSuffix(prompt, "nueva solicitud") {
+		t.Fatalf("new request missing: %q", prompt)
+	}
+}
+
+func TestPortablePromptProtectedMessageRespectsHistoryBudget(t *testing.T) {
+	huge := strings.Repeat("x", handoffHistoryBytes*2)
+	history := []Message{
+		{Role: "user", Text: "¿Qué decidimos?"},
+		{Role: "assistant", Text: huge},
+	}
+	prompt, ok := portablePrompt(history, "continúa")
+	if !ok {
+		t.Fatal("expected portable prompt")
+	}
+	start := strings.Index(prompt, "<historial>\n")
+	end := strings.Index(prompt, "</historial>\n")
+	if start < 0 || end < start {
+		t.Fatalf("missing history block: %q", prompt)
+	}
+	block := prompt[start+len("<historial>\n") : end]
+	if len(block) > handoffHistoryBytes {
+		t.Fatalf("history block = %d bytes, want <= %d", len(block), handoffHistoryBytes)
+	}
+	if !strings.Contains(prompt, fmt.Sprintf("[... omitidos %d caracteres ...]", len([]rune(huge))-handoffCompactChars)) {
+		t.Fatalf("protected message was not compacted: %q", prompt)
+	}
+	if !strings.HasSuffix(prompt, "continúa") {
+		t.Fatalf("new request missing: %q", prompt)
+	}
+}
+
+func TestPortablePromptRecentAnswerDoesNotEvictUserInstructions(t *testing.T) {
+	huge := strings.Repeat("x", handoffHistoryBytes*2)
+	history := []Message{
+		{Role: "user", Text: "petición original"},
+		{Role: "user", Text: "última instrucción"},
+		{Role: "assistant", Text: huge},
+	}
+	prompt, ok := portablePrompt(history, "sigue")
+	if !ok {
+		t.Fatal("expected portable prompt")
+	}
+	if !strings.Contains(prompt, "petición original") || !strings.Contains(prompt, "última instrucción") {
+		t.Fatalf("user instructions lost: %q", prompt)
+	}
+	start := strings.Index(prompt, "<historial>\n")
+	end := strings.Index(prompt, "</historial>\n")
+	if start < 0 || end < start {
+		t.Fatalf("missing history block: %q", prompt)
+	}
+	block := prompt[start+len("<historial>\n") : end]
+	if len(block) > handoffHistoryBytes {
+		t.Fatalf("history block = %d bytes, want <= %d", len(block), handoffHistoryBytes)
 	}
 }
 

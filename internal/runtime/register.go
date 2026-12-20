@@ -49,6 +49,7 @@ func (m *Manager) RebindWorkspace(ctx context.Context, id, provider, dir, baseBr
 		dir, baseBranch, root, id); err != nil {
 		return err
 	}
+	m.resetThreadState(id)
 	m.pool.CloseProcess(id, provider)
 	return nil
 }

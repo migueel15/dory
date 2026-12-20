@@ -76,7 +76,7 @@ func addDeviceTools(ts *toolset, s *Deps) {
 		})
 	}
 
-	add(ts, "device_list", "List Android devices and emulators (AVD) this node can use."+deviceFlow, func(ctx context.Context, _ struct{}) (any, error) {
+	add(ts, "device_list", "List Android devices and emulators (AVD) this node can use."+deviceFlow+" Drive the device only with the device_* tools so the user can watch it, never adb input, adb shell or scripts that wrap them; adb is only for builds, installs and logs. If a device tool fails, quote its error and stop instead of falling back to adb.", func(ctx context.Context, _ struct{}) (any, error) {
 		if m.Tools.ADB == "" {
 			return nil, devices.ErrNoADB
 		}

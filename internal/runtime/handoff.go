@@ -62,12 +62,87 @@ func (m *Manager) applySettings(ctx context.Context, id string, settings ThreadS
 	return m.store.Threads().Patch(ctx, id, fields)
 }
 
-const handoffHistoryBytes = 16_000
+const (
+	handoffHistoryBytes = 16_000
+	// handoffEntryBytes is the maximum serialized size of an intermediate
+	// message before it is compacted. Original and recent messages stay intact.
+	handoffEntryBytes = 2_000
+	// handoffCompactChars is the number of characters kept (head and tail) from
+	// a compacted intermediate message.
+	handoffCompactChars = 800
+)
 
-// portablePrompt transfers intact visible text, prioritizing the original
-// request and the latest messages. The new request is outside the budget.
+func handoffEntry(role, text string) string {
+	entry, _ := json.Marshal(struct {
+		Role string `json:"role"`
+		Text string `json:"text"`
+	}{Role: role, Text: text})
+	return string(entry)
+}
+
+// compactHandoffText keeps the beginning and end of a long intermediate text
+// and marks the omitted characters in the middle.
+func compactHandoffText(role, text string) string {
+	runes := []rune(text)
+	if len(runes) <= handoffCompactChars {
+		return handoffEntry(role, text)
+	}
+	head := handoffCompactChars / 2
+	tail := handoffCompactChars - head
+	omitted := len(runes) - head - tail
+	compacted := string(runes[:head]) +
+		fmt.Sprintf("\n[... omitidos %d caracteres ...]\n", omitted) +
+		string(runes[len(runes)-tail:])
+	return handoffEntry(role, compacted)
+}
+
+// fitHandoffEntry returns a serialized entry that fits within budget bytes.
+// It keeps the message intact when possible, compacts it with compactHandoffText,
+// and finally truncates the text keeping head and tail with an omission marker.
+func fitHandoffEntry(role, text string, budget int) (string, bool) {
+	if budget <= 0 {
+		return "", false
+	}
+	entry := handoffEntry(role, text)
+	if len(entry) <= budget {
+		return entry, true
+	}
+	compacted := compactHandoffText(role, text)
+	if len(compacted) <= budget {
+		return compacted, true
+	}
+	runes := []rune(text)
+	if len(runes) == 0 {
+		return "", false
+	}
+	// Find the largest head+tail rune count whose serialized entry fits.
+	best, bestEntry := -1, ""
+	lo, hi := 0, len(runes)-1
+	for lo <= hi {
+		keep := (lo + hi) / 2
+		head := keep / 2
+		tail := keep - head
+		candidate := fmt.Sprintf("%s\n[... omitidos %d caracteres ...]\n%s",
+			string(runes[:head]), len(runes)-keep, string(runes[len(runes)-tail:]))
+		encoded := handoffEntry(role, candidate)
+		if len(encoded) <= budget {
+			best, bestEntry = keep, encoded
+			lo = keep + 1
+		} else {
+			hi = keep - 1
+		}
+	}
+	if best >= 0 {
+		return bestEntry, true
+	}
+	return "", false
+}
+
+// portablePrompt transfers visible text, preserving the original request and
+// the latest messages intact while compacting long intermediate messages. The
+// new request is outside the budget.
 func portablePrompt(history []Message, request string) (string, bool) {
-	var entries []string
+	var roles, texts []string
 	original, latest := -1, -1
 	for _, msg := range history {
 		answer := msg.Role == asyncQuestionRole && msg.Status == questionDelivered
@@ -75,28 +150,47 @@ func portablePrompt(history []Message, request string) (string, bool) {
 			continue
 		}
 		if msg.Role == "user" {
-			latest = len(entries)
+			latest = len(texts)
 			if original == -1 {
 				original = latest
 			}
 		}
-		entry, _ := json.Marshal(struct {
-			Role string `json:"role"`
-			Text string `json:"text"`
-		}{Role: msg.Role, Text: msg.Text})
-		entries = append(entries, string(entry))
+		roles = append(roles, msg.Role)
+		texts = append(texts, msg.Text)
 	}
-	if len(entries) == 0 {
+	if len(texts) == 0 {
 		return request, false
+	}
+
+	recent := len(texts) - 1
+	protected := make([]bool, len(texts))
+	for _, i := range []int{original, latest, recent} {
+		if i >= 0 {
+			protected[i] = true
+		}
+	}
+	entries := make([]string, len(texts))
+	for i := range texts {
+		entry := handoffEntry(roles[i], texts[i])
+		if !protected[i] && len(entry) > handoffEntryBytes {
+			entry = compactHandoffText(roles[i], texts[i])
+		}
+		entries[i] = entry
 	}
 
 	included := make([]bool, len(entries))
 	remaining := handoffHistoryBytes
-	for _, i := range []int{latest, original} {
-		if i >= 0 && !included[i] && len(entries[i])+1 <= remaining {
-			included[i] = true
-			remaining -= len(entries[i]) + 1
+	for _, i := range []int{original, latest, recent} {
+		if i < 0 || included[i] {
+			continue
 		}
+		entry, ok := fitHandoffEntry(roles[i], texts[i], remaining-1)
+		if !ok {
+			continue
+		}
+		entries[i] = entry
+		included[i] = true
+		remaining -= len(entry) + 1
 	}
 	for i := len(entries) - 1; i >= 0; i-- {
 		if !included[i] && len(entries[i])+1 <= remaining {

@@ -16,6 +16,7 @@ type artifactListInput struct {
 	Kind      string `json:"kind,omitempty"`
 	Query     string `json:"query,omitempty" jsonschema:"Text of the title or body"`
 	Archived  bool   `json:"archived,omitempty" jsonschema:"List the trash instead"`
+	Limit     int    `json:"limit,omitempty" jsonschema:"Max artifacts to return; default 50"`
 }
 
 type artifactReadInput struct {
@@ -80,7 +81,7 @@ type artifactPDFGotoInput struct {
 
 func addArtifactTools(ts *toolset, s *Deps) {
 	ts.group("artifacts", toolindex.ScopeAll)
-	add(ts, "artifact_list", "List Dory artifacts (documents of Dory's own, not repository files) without their body.", func(ctx context.Context, in artifactListInput) (any, error) {
+	add(ts, "artifact_list", "List Dory artifacts (documents of Dory's own, not repository files) without their body. Returns artifacts plus truncated and more when the limit cuts results.", func(ctx context.Context, in artifactListInput) (any, error) {
 		f := app.ArtifactFilter{ProjectID: in.ProjectID, Scope: in.Scope, Kind: in.Kind, Query: in.Query, Archived: in.Archived}
 		if in.Scope == "thread" {
 			id, err := threadID(ctx, "")
@@ -89,7 +90,15 @@ func addArtifactTools(ts *toolset, s *Deps) {
 			}
 			f.Scope, f.ThreadID = "", id
 		}
-		return s.Artifacts.List(ctx, f)
+		list, err := s.Artifacts.List(ctx, f)
+		if err != nil {
+			return nil, err
+		}
+		limit := in.Limit
+		if limit <= 0 {
+			limit = 50
+		}
+		return listResult("artifacts", list, limit), nil
 	})
 	add(ts, "artifact_read", "Read an artifact and its revision. For whiteboards it lists the elements; when it reports freehand strokes, open its image.path to see them. For long documents use mode outline, then section, to save tokens. For pdf artifacts pass pages (e.g. '12' or '12-14') to read specific pages.", func(ctx context.Context, in artifactReadInput) (any, error) {
 		a, err := s.Artifacts.Get(ctx, in.ID)
@@ -258,7 +267,7 @@ func addArtifactTools(ts *toolset, s *Deps) {
 		}
 		return map[string]any{"id": in.ID, "thread_id": thread}, s.Artifacts.Unlink(ctx, in.ID, thread)
 	})
-	add(ts, "artifact_pdf_goto", "Move the user's PDF viewer to a specific 1-based page of a PDF artifact.", func(ctx context.Context, in artifactPDFGotoInput) (any, error) {
+	add(ts, "artifact_pdf_goto", "Move the user's PDF viewer to a specific 1-based page of a PDF artifact. When referencing pages of a PDF in your reply, write \"p. N\" (e.g. \"p. 12\") so the user can click it to jump the viewer to that page.", func(ctx context.Context, in artifactPDFGotoInput) (any, error) {
 		if in.Page < 1 {
 			return nil, data.ErrInvalid.Msgf("page must be >= 1")
 		}

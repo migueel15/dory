@@ -252,13 +252,33 @@ const testAgentSecret = "e2e-secret"
 
 func mcpRequest(t *testing.T, handler http.Handler, thread, method string, params any) json.RawMessage {
 	t.Helper()
+	return mcpRequestQuery(t, handler, thread, "", method, params)
+}
+
+func mcpRequestQuery(t *testing.T, handler http.Handler, thread, query, method string, params any) json.RawMessage {
+	t.Helper()
 	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 	if err != nil {
 		t.Fatal(err)
 	}
 	target := "/mcp"
+	values := url.Values{}
 	if thread != "" {
-		target += "?thread=" + url.QueryEscape(thread)
+		values.Set("thread", thread)
+	}
+	if query != "" {
+		q, err := url.ParseQuery(query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for k, vs := range q {
+			for _, v := range vs {
+				values.Add(k, v)
+			}
+		}
+	}
+	if encoded := values.Encode(); encoded != "" {
+		target += "?" + encoded
 	}
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, target, strings.NewReader(string(body)))
 	req.Header.Set("Content-Type", "application/json")
@@ -284,7 +304,12 @@ func mcpRequest(t *testing.T, handler http.Handler, thread, method string, param
 
 func listToolNames(t *testing.T, handler http.Handler, thread string) []string {
 	t.Helper()
-	raw := mcpRequest(t, handler, thread, "tools/list", map[string]any{})
+	return listToolNamesQuery(t, handler, thread, "")
+}
+
+func listToolNamesQuery(t *testing.T, handler http.Handler, thread, query string) []string {
+	t.Helper()
+	raw := mcpRequestQuery(t, handler, thread, query, "tools/list", map[string]any{})
 	var result struct {
 		Tools []struct {
 			Name string `json:"name"`
@@ -302,7 +327,12 @@ func listToolNames(t *testing.T, handler http.Handler, thread string) []string {
 
 func callTool(t *testing.T, handler http.Handler, thread, name string, args any) (string, bool) {
 	t.Helper()
-	raw := mcpRequest(t, handler, thread, "tools/call", map[string]any{"name": name, "arguments": args})
+	return callToolQuery(t, handler, thread, "", name, args)
+}
+
+func callToolQuery(t *testing.T, handler http.Handler, thread, query, name string, args any) (string, bool) {
+	t.Helper()
+	raw := mcpRequestQuery(t, handler, thread, query, "tools/call", map[string]any{"name": name, "arguments": args})
 	var result struct {
 		Content []struct {
 			Text string `json:"text"`
@@ -400,5 +430,71 @@ func TestConnectorEndToEnd(t *testing.T) {
 	}
 	if got := o.refreshCount(); got != 1 {
 		t.Fatalf("refreshes = %d, want 1", got)
+	}
+
+	// In deferred exposure the connector tools are not listed directly: they
+	// are reachable through tool_search and tool_call, still scoped per thread.
+	deferred := auth.Middleware(nil, config.Config{}, testAgentSecret)(Handler(&Deps{
+		Connectors: gw, ConnectorScopes: resolver,
+	}))
+	deferredTools := listToolNamesQuery(t, deferred, "code-thread", "tools=deferred")
+	want := append(append([]string{}, deferredCore...), "tool_call", "tool_search")
+	slices.Sort(want)
+	slices.Sort(deferredTools)
+	if !slices.Equal(deferredTools, want) {
+		t.Fatalf("deferred tools:\n got %v\nwant %v", deferredTools, want)
+	}
+	if slices.Contains(deferredTools, "calendar__echo") {
+		t.Fatalf("deferred exposure lists a connector tool directly: %v", deferredTools)
+	}
+	chatDeferred := listToolNamesQuery(t, deferred, "chat-thread", "tools=deferred")
+	if slices.Contains(chatDeferred, "calendar__echo") {
+		t.Fatalf("deferred chat must not list a code connector: %v", chatDeferred)
+	}
+
+	searchText, isErr := callToolQuery(t, deferred, "code-thread", "tools=deferred", "tool_search", map[string]any{"query": "echo"})
+	if isErr {
+		t.Fatalf("tool_search failed: %s", searchText)
+	}
+	var search toolSearchResult
+	if err := json.Unmarshal([]byte(searchText), &search); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, tool := range search.Tools {
+		if tool.Name == "calendar__echo" {
+			found = true
+			if tool.Group != "calendar" || len(tool.InputSchema) == 0 {
+				t.Fatalf("connector search hit = %+v", tool)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("tool_search echo did not return calendar__echo: %+v", search.Tools)
+	}
+
+	selectText, isErr := callToolQuery(t, deferred, "code-thread", "tools=deferred", "tool_search", map[string]any{"query": "select:calendar__echo"})
+	if isErr {
+		t.Fatalf("tool_search select failed: %s", selectText)
+	}
+	search = toolSearchResult{}
+	if err := json.Unmarshal([]byte(selectText), &search); err != nil {
+		t.Fatal(err)
+	}
+	if len(search.Tools) != 1 || search.Tools[0].Name != "calendar__echo" {
+		t.Fatalf("select result = %+v", search.Tools)
+	}
+
+	text, isErr = callToolQuery(t, deferred, "code-thread", "tools=deferred", "tool_call", map[string]any{
+		"name": "calendar__echo", "arguments": map[string]any{"text": "via deferred"},
+	})
+	if isErr || text != "echo:via deferred" {
+		t.Fatalf("deferred tool_call = %q isError=%v", text, isErr)
+	}
+	text, isErr = callToolQuery(t, deferred, "chat-thread", "tools=deferred", "tool_call", map[string]any{
+		"name": "calendar__echo", "arguments": map[string]any{"text": "nope"},
+	})
+	if !isErr || !strings.Contains(text, "not available in this thread") {
+		t.Fatalf("deferred chat call = %q isError=%v", text, isErr)
 	}
 }

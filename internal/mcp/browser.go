@@ -43,7 +43,7 @@ func addBrowser(ts *toolset, s *Deps) {
 			s.Notify("browser", id, map[string]any{"action": "open", "floating": floating})
 		}
 	}
-	add(ts, "browser_show", "Show an existing tab live without reloading. Each connected client defaults to floating on small screens and the side panel on wide screens. Internal headless pages are isolated from the native panel: open the URL without hidden or with target native to show it.", func(ctx context.Context, in struct {
+	add(ts, "browser_show", "Show an existing tab live without reloading. Use it when the user asks to show a page live; browser_show refuses internal pages because they are isolated from the native panel. Each connected client defaults to floating on small screens and the side panel on wide screens: leave floating unset for automatic layout, or set floating=true for picture-in-picture or false for the side panel. Internal headless pages cannot be shown here: open the URL without hidden or with target native to show it. Do not use the browser unasked to verify your own edits; close tabs you opened before replying unless the user asked.", func(ctx context.Context, in struct {
 		browserTab
 		Floating *bool `json:"floating,omitempty" jsonschema:"Override automatic layout: true to float over chat, false to dock"`
 	}) (any, error) {
@@ -70,7 +70,7 @@ func addBrowser(ts *toolset, s *Deps) {
 		reveal(id, in.Floating)
 		return ok(nil)
 	})
-	add(ts, "browser_open", "Open a URL and show it live, floating on small screens and docked on wide screens unless hidden. target picks the engine: auto (default) prefers the thread's visible native panel and falls back to isolated headless Chromium, native opens the desktop panel and waits for a desktop view (use auto on mobile), internal always uses headless Chromium and never touches the user's panel. The internal engine renders 1920x1080 by default; width and height override it.", func(ctx context.Context, in struct {
+	add(ts, "browser_open", "Open a URL and show it live, floating on small screens and docked on wide screens unless hidden. target picks the engine: auto (default) prefers the thread's visible native panel and falls back to isolated headless Chromium, native opens the desktop panel and waits for a desktop view (use auto on mobile), internal always uses headless Chromium and never touches the user's panel. For screenshots or background navigation without opening or altering the user's panel, use hidden=true (or target internal) and browser_screenshot with show=true. The internal engine renders 1920x1080 by default; width and height override it. Desktop and node profiles are separate: if authentication is missing in one engine, say so instead of assuming it; never promise form or session continuity between native and internal. When asked to show a page live, use target auto without hidden for a new URL; use target native only when a desktop view is required, and if no desktop responds retry with auto instead of asking the user to open the panel.", func(ctx context.Context, in struct {
 		URL      string `json:"url"`
 		Floating *bool  `json:"floating,omitempty" jsonschema:"Override automatic layout: true to float over chat, false to dock"`
 		Hidden   bool   `json:"hidden,omitempty" jsonschema:"Do not reveal the side panel; implies target internal"`
@@ -165,19 +165,82 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return map[string]any{"status": "shown", "image_render": map[string]any{"attachment_id": a.ID, "name": a.Name, "title": "Captura del navegador"}}, nil
 	})
-	add(ts, "browser_read", "Read a tab as text: URL, title, visible text and clickable elements with their x, y. Prefer it to a screenshot. target picks the engine (auto, native, internal).", func(ctx context.Context, in browserTab) (any, error) {
+	// browser_read keeps the visible text and elements small enough to stay
+	// inline; callers can raise the caps when they need more.
+	add(ts, "browser_read", "Read a tab as text: URL, title, visible text and clickable elements with their x, y. Prefer it to a screenshot. target picks the engine (auto, native, internal). Text and elements are capped by default with truncated and more when cut.", func(ctx context.Context, in struct {
+		browserTab
+		MaxChars    int `json:"max_chars,omitempty" jsonschema:"Max text characters; default 12000"`
+		MaxElements int `json:"max_elements,omitempty" jsonschema:"Max clickable elements; default 80"`
+	}) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return s.Browser.ReadWithTarget(ctx, id, in.TabID, in.Target)
+		page, err := s.Browser.ReadWithTarget(ctx, id, in.TabID, in.Target)
+		if err != nil {
+			return nil, err
+		}
+		maxChars, maxElements := in.MaxChars, in.MaxElements
+		if maxChars <= 0 {
+			maxChars = 12000
+		}
+		if maxElements <= 0 {
+			maxElements = 80
+		}
+		out := map[string]any{
+			"url": page.URL, "title": page.Title, "viewport": page.Viewport,
+		}
+		text := page.Text
+		moreChars := 0
+		if runes := []rune(text); len(runes) > maxChars {
+			moreChars = len(runes) - maxChars
+			text = string(runes[:maxChars])
+		}
+		out["text"] = text
+		elements := page.Elements
+		moreElements := 0
+		if len(elements) > maxElements {
+			moreElements = len(elements) - maxElements
+			elements = elements[:maxElements]
+		}
+		out["elements"] = elements
+		if moreChars+moreElements > 0 {
+			out["truncated"] = true
+			out["more"] = moreChars + moreElements
+			if moreChars > 0 {
+				out["more_chars"] = moreChars
+			}
+			if moreElements > 0 {
+				out["more_elements"] = moreElements
+			}
+		}
+		return out, nil
 	})
-	add(ts, "browser_console", "Read a tab's last console messages and exceptions. target picks the engine (auto, native, internal).", func(ctx context.Context, in browserTab) (any, error) {
+	add(ts, "browser_console", "Read a tab's last console messages and exceptions. target picks the engine (auto, native, internal). Returns truncated and more when older messages are left out.", func(ctx context.Context, in struct {
+		browserTab
+		Limit int `json:"limit,omitempty" jsonschema:"Last messages to return; default 50"`
+	}) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return s.Browser.ConsoleWithTarget(ctx, id, in.TabID, in.Target)
+		lines, err := s.Browser.ConsoleWithTarget(ctx, id, in.TabID, in.Target)
+		if err != nil {
+			return nil, err
+		}
+		limit := in.Limit
+		if limit <= 0 {
+			limit = 50
+		}
+		out := map[string]any{}
+		if len(lines) > limit {
+			out["messages"] = lines[len(lines)-limit:]
+			out["truncated"] = true
+			out["more"] = len(lines) - limit
+		} else {
+			out["messages"] = lines
+		}
+		return out, nil
 	})
 	add(ts, "browser_click", "Click at x, y or on the element a CSS selector matches. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab

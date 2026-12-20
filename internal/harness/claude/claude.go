@@ -113,7 +113,12 @@ func turnArgs(t harness.Turn) []string {
 	if disallowed := disallowedTools(t.Tools); disallowed != "" {
 		args = append(args, "--disallowedTools", disallowed)
 	}
-	if t.Tools.NoShell && t.Tools.NoEdit {
+	if t.Lightweight {
+		// One-shot turns avoid the built-in tools, CLAUDE.md, user settings
+		// and Claude Code's full system prompt.
+		args = append(args, "--setting-sources", "", "--tools", "",
+			"--system-prompt", "Responde solo con el resultado solicitado, sin explicaciones.")
+	} else if t.Tools.NoShell && t.Tools.NoEdit {
 		// Chat: leave out the user's ~/.claude/CLAUDE.md and user settings,
 		// keep MCP, and offer only the built-in web tools, pre-approved so
 		// they run without a prompt that no one is there to answer.
@@ -129,7 +134,7 @@ func turnArgs(t harness.Turn) []string {
 // (see live.go), so what the agent left running in the background survives.
 func (c Claude) Start(ctx context.Context, t harness.Turn) (harness.Session, error) {
 	args := turnArgs(t)
-	key := strings.Join([]string{t.Model, t.Effort, fmt.Sprint(t.FullAccess), fmt.Sprint(t.Tools), t.Dir, c.Home, t.MCPURL, t.Instructions}, "\x00")
+	key := strings.Join([]string{t.Model, t.Effort, fmt.Sprint(t.FullAccess), fmt.Sprint(t.Tools), fmt.Sprint(t.Lightweight), t.Dir, c.Home, t.MCPURL, t.Instructions}, "\x00")
 	p := kit.ReuseStdio(c.pool, t.ThreadID, c.ID(), key)
 	if p == nil {
 		c.renew(ctx)

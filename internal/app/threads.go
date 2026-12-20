@@ -206,7 +206,7 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 	if err != nil {
 		return data.Thread{}, errors.Join(err, s.undoWorkspace(ctx, prepared))
 	}
-	if autoTitle && defaults.TitleModel.Provider != "" {
+	if autoTitle && defaults.TitleModel.Provider != "" && !prepared.combinedTitle {
 		go s.generateTitle(context.WithoutCancel(ctx), t, in.Text, defaults.TitleModel)
 	}
 	var beforeStart func(context.Context) error

@@ -7,6 +7,16 @@ import (
 	"time"
 )
 
+func TestUsageLedgerChargesSystemInstructions(t *testing.T) {
+	turn := Turn{Instructions: "# Dory\nUse the Dory tools for this thread."}
+	l := newLedger("hello user", len(turn.Instructions), 0)
+	l.step(StepUsage{Model: "gpt-6.2-sol", Input: 100, Output: 10})
+	part := l.parts[[2]string{catSystem, ""}]
+	if part == nil || part.Input <= 0 {
+		t.Fatalf("system instructions not charged: %+v", part)
+	}
+}
+
 func TestUsageLedgerStoresCountersAndPreservesTotals(t *testing.T) {
 	m, _ := manager(t)
 	ctx := context.Background()

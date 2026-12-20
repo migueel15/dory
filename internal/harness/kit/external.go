@@ -122,5 +122,6 @@ func FirstMatch(pattern string) string {
 	return files[0]
 }
 func DoryMessage(text string) bool {
-	return strings.HasPrefix(text, "<dory-context ") || strings.HasPrefix(text, "<dory-plan ")
+	return strings.HasPrefix(text, "<dory-context ") || strings.HasPrefix(text, "<dory-plan ") ||
+		strings.HasPrefix(text, "<thread_state>") || strings.HasPrefix(text, "<thread_state_update>")
 }

@@ -58,42 +58,98 @@ type threadConfigureInput struct {
 	ContinueWith string  `json:"continue_with,omitempty" jsonschema:"Message that starts the next turn with the new selection"`
 }
 
+type listModelsInput struct {
+	Provider      string `json:"provider,omitempty" jsonschema:"Only this harness id, e.g. claude or codex"`
+	Query         string `json:"query,omitempty" jsonschema:"Case-insensitive filter by model name, slug or provider"`
+	FavoritesOnly bool   `json:"favorites_only,omitempty" jsonschema:"Only the user's favorite models"`
+	Limit         int    `json:"limit,omitempty" jsonschema:"Max models per provider; default 50"`
+}
+
+// favoriteChecker answers whether a provider model is starred by the user.
+func favoriteChecker(favs []data.FavoriteModel) func(providerID string, model harness.Model) bool {
+	return func(providerID string, model harness.Model) bool {
+		for _, fav := range favs {
+			if fav.Provider != providerID {
+				continue
+			}
+			if fav.Model == model.Slug || fav.Model == model.Name || (model.ResolvedModel != "" && fav.Model == model.ResolvedModel) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
 func addThreadTools(ts *toolset, s *Deps) {
 	ts.group("threads", toolindex.ScopeAll)
 	m := s.Runtime
-	add(ts, "list_models", "List providers, models and efforts of this node. Use it to turn \"haiku\", \"opus\" or \"codex\" into provider and model. A model is accepted by slug, display name (\"Sonnet 5.5\") or resolved id (\"claude-sonnet-5-5\"). Each model includes a favorite flag indicating whether the user starred it.", func(ctx context.Context, in struct {
-		Provider string `json:"provider,omitempty"`
-	}) (any, error) {
+	add(ts, "list_models", "List installed providers and their models compactly. Filter with query (name, slug or provider), favorites_only or limit. Use it only when you need to discover a provider or model: subagent_spawn and thread_create accept a fuzzy model name without provider.", func(ctx context.Context, in listModelsInput) (any, error) {
 		favs, _ := s.Store.FavoriteModels(ctx)
-		isFavorite := func(providerID string, model harness.Model) bool {
-			for _, fav := range favs {
-				if fav.Provider != providerID {
-					continue
-				}
-				if fav.Model == model.Slug || (model.ResolvedModel != "" && fav.Model == model.ResolvedModel) {
-					return true
-				}
-			}
-			return false
-		}
+		isFavorite := favoriteChecker(favs)
 		type listedModel struct {
-			harness.Model
-			Favorite bool `json:"favorite"`
+			Slug          string   `json:"slug"`
+			Name          string   `json:"name,omitempty"`
+			Efforts       []string `json:"efforts,omitempty"`
+			ResolvedModel string   `json:"resolved_model,omitempty"`
+			Favorite      bool     `json:"favorite,omitempty"`
 		}
-		out := []map[string]any{}
+		type listedProvider struct {
+			Provider  string        `json:"provider"`
+			Name      string        `json:"name,omitempty"`
+			Enabled   bool          `json:"enabled"`
+			LoggedIn  bool          `json:"logged_in,omitempty"`
+			Models    []listedModel `json:"models"`
+			Truncated bool          `json:"truncated,omitempty"`
+			More      int           `json:"more,omitempty"`
+		}
+		query := strings.ToLower(strings.TrimSpace(in.Query))
+		providerFilter := strings.ToLower(strings.TrimSpace(in.Provider))
+		limit := in.Limit
+		if limit <= 0 {
+			limit = 50
+		}
+		all := []listedProvider{}
 		for _, st := range m.Providers(ctx) {
-			if !st.Installed || (in.Provider != "" && st.ID != in.Provider) {
+			if !st.Installed || (providerFilter != "" && strings.ToLower(st.ID) != providerFilter) {
 				continue
 			}
-			models := make([]listedModel, len(st.Models))
-			for i, model := range st.Models {
-				models[i] = listedModel{Model: model, Favorite: isFavorite(st.ID, model)}
+			providerMatch := query != "" && (strings.Contains(strings.ToLower(st.ID), query) || strings.Contains(strings.ToLower(st.Name), query))
+			models := []listedModel{}
+			for _, model := range st.Models {
+				fav := isFavorite(st.ID, model)
+				if in.FavoritesOnly && !fav {
+					continue
+				}
+				if query != "" && !providerMatch && matchModelScore(model, in.Query) < 0 {
+					continue
+				}
+				listed := listedModel{Slug: model.Slug, Name: model.Name, Efforts: model.Efforts, ResolvedModel: model.ResolvedModel, Favorite: fav}
+				if listed.Name == listed.Slug {
+					listed.Name = ""
+				}
+				models = append(models, listed)
 			}
-			out = append(out, map[string]any{"provider": st.ID, "name": st.Name, "enabled": st.Enabled, "logged_in": st.LoggedIn, "models": models})
+			if len(models) == 0 {
+				continue
+			}
+			item := listedProvider{Provider: st.ID, Name: st.Name, Enabled: st.Enabled, LoggedIn: st.LoggedIn, Models: models}
+			if item.Name == item.Provider {
+				item.Name = ""
+			}
+			all = append(all, item)
+		}
+		out := []listedProvider{}
+		for _, item := range all {
+			if len(item.Models) > limit {
+				item.More = len(item.Models) - limit
+				item.Models = item.Models[:limit]
+				item.Truncated = true
+			}
+			out = append(out, item)
 		}
 		return out, nil
 	})
-	add(ts, "list_threads", "Find threads by project, task, parent, status or title words. Use it when the user names another thread.", func(ctx context.Context, in threadListInput) (any, error) {
+	add(ts, "list_threads", "Find threads by project, task, parent, status or title words. Use it when the user names another thread. Returns threads plus truncated and more when the default limit cuts results.", func(ctx context.Context, in threadListInput) (any, error) {
 		fields := map[string]any{}
 		for k, v := range map[string]string{"project_id": in.ProjectID, "task_id": in.TaskID, "parent_id": in.ParentID, "status": in.Status} {
 			if v != "" {
@@ -123,7 +179,12 @@ func addThreadTools(ts *toolset, s *Deps) {
 		for _, t := range threads[:min(limit, len(threads))] {
 			out = append(out, threadSummary(ctx, m, t))
 		}
-		return out, nil
+		res := map[string]any{"threads": out}
+		if len(threads) > limit {
+			res["truncated"] = true
+			res["more"] = len(threads) - limit
+		}
+		return res, nil
 	})
 	add(ts, "get_thread", "Read a thread (this one by default): model, status, queue, children and last messages.", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id,omitempty"`
@@ -249,14 +310,14 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return map[string]any{"thread_id": in.ThreadID, "sent": true, "queued": len(m.Queue(in.ThreadID)) > 0}, nil
 	})
-	add(ts, "thread_create", "Create a new chat in the user's thread list (\"créame un hilo nuevo\"), here or in another project or environment. To switch projects, provide project, mode code and a summary in prompt. Not for subagents: use subagent_spawn.", func(ctx context.Context, in newThreadInput) (any, error) {
+	add(ts, "thread_create", "Create a new chat in the user's thread list (\"créame un hilo nuevo\"), only when the user asks for a new thread, chat or continuing in another project, here or in another project or environment. Model accepts a fuzzy name without provider (e.g. \"Astra 6.3\"); provider is inferred. To switch projects, provide project, mode code and a summary in prompt; leave the original thread, task and working tree intact. Not for subagents: use subagent_spawn.", func(ctx context.Context, in newThreadInput) (any, error) {
 		var base data.Thread
 		var origin *string
 		if id := caller(ctx); id != "" {
 			base, _ = s.Store.Threads().Get(ctx, id)
 			origin = &id
 		}
-		req, err := threadInput(ctx, s, in, base.NodeID, base.ProjectID)
+		req, err := threadInput(ctx, s, in, base.NodeID, base.ProjectID, base.Provider)
 		if err != nil {
 			return nil, err
 		}
@@ -283,7 +344,7 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return out, nil
 	})
-	add(ts, "subagent_spawn", "Launch a subagent (\"lanza un subagente…\", \"delega…\"): a hidden child thread whose result comes back here. Same folder, project, environment and model by default. Not for a new chat: use thread_create.", func(ctx context.Context, in newThreadInput) (any, error) {
+	add(ts, "subagent_spawn", "Launch a subagent (\"lanza un subagente…\", \"delega…\"): a hidden child thread whose result comes back here. Use it instead of your native subagent tool (Agent, Task, spawn_agent) so the user can follow the child in Dory. Same folder, project, environment and model by default. Model accepts a fuzzy name or display name without provider (e.g. \"Astra 6.3\", \"Haiku\"); favorites and the current thread's provider break ties. Not for a new chat: use thread_create. As a subagent, do the work yourself and start no subagents unless your task says to.", func(ctx context.Context, in newThreadInput) (any, error) {
 		id := caller(ctx)
 		if id == "" {
 			return nil, apperr.New(apperr.Invalid, "subagent_spawn only works inside a Dory thread")
@@ -295,7 +356,7 @@ func addThreadTools(ts *toolset, s *Deps) {
 		if err != nil {
 			return nil, err
 		}
-		req, err := threadInput(ctx, s, in, parent.NodeID, parent.ProjectID)
+		req, err := threadInput(ctx, s, in, parent.NodeID, parent.ProjectID, parent.Provider)
 		if err != nil {
 			return nil, err
 		}
@@ -306,7 +367,7 @@ func addThreadTools(ts *toolset, s *Deps) {
 		return map[string]any{"task_id": task.ID, "thread_id": child.ID, "title": child.Title, "provider": child.Provider, "model": child.Model, "effort": child.Effort,
 			"environment": child.NodeID, "status": task.Status, "next": "Its result will arrive here as a message when it finishes. Do not poll it; continue with other work or end your turn."}, nil
 	})
-	add(ts, "subagent_status", "Read a delegated task by task_id (status and result), or list this thread's tasks. Not to wait: the end wakes you.", func(ctx context.Context, in struct {
+	add(ts, "subagent_status", "Read a delegated task by task_id (status and result), or list this thread's tasks. Do not poll subagent_status, sleep or loop: the child's end wakes you.", func(ctx context.Context, in struct {
 		TaskID string `json:"task_id,omitempty"`
 	}) (any, error) {
 		id := caller(ctx)
@@ -326,7 +387,7 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return out, nil
 	})
-	add(ts, "subagent_cancel", "Cancel a delegated task by task_id and archive its child. If the child is still working, ask the user before stopping it; without confirmation the turn keeps running.", func(ctx context.Context, in struct {
+	add(ts, "subagent_cancel", "Cancel a delegated task by task_id and archive its child; use it to cancel a child you no longer need. If the child is still working, ask the user before stopping it; without confirmation the turn keeps running.", func(ctx context.Context, in struct {
 		TaskID string `json:"task_id"`
 	}) (any, error) {
 		if strings.TrimSpace(in.TaskID) == "" {
@@ -699,8 +760,8 @@ func findProjectByName(ctx context.Context, store *data.Store, name string) (dat
 type newThreadInput struct {
 	Prompt      string `json:"prompt,omitempty" jsonschema:"First message; a subagent needs it and gets nothing else from this conversation"`
 	Title       string `json:"title,omitempty"`
-	Provider    string `json:"provider,omitempty" jsonschema:"Harness id from list_models; another one than this thread's needs model"`
-	Model       string `json:"model,omitempty"`
+	Provider    string `json:"provider,omitempty" jsonschema:"Harness id from list_models; optional when model can be resolved from the node catalog"`
+	Model       string `json:"model,omitempty" jsonschema:"Model slug, display name or fuzzy name (e.g. Astra 6.3); provider is inferred when omitted"`
 	Effort      string `json:"effort,omitempty"`
 	Project     string `json:"project,omitempty" jsonschema:"Project id, slug or name; this thread's by default"`
 	Environment string `json:"environment,omitempty" jsonschema:"Node id or name to run on (list_environments); this thread's by default"`
@@ -708,8 +769,158 @@ type newThreadInput struct {
 	Mode        string `json:"mode,omitempty" jsonschema:"code or chat; inherits this thread's mode by default"`
 }
 
+// modelMatchKey folds a model name or id so display names and slugs compare
+// alike: "Astra 6.3" and "astra-6-3" both become "astra-6-3".
+func modelMatchKey(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.TrimPrefix(s, "claude-")
+	s = strings.NewReplacer(" ", "-", ".", "-", "_", "-").Replace(s)
+	return strings.Trim(s, "-")
+}
+
+// matchModelScore ranks how a catalog model matches a fuzzy query: 0 exact
+// slug/name/resolved id, 1 normalized equal, 2 partial contained, -1 none.
+func matchModelScore(model harness.Model, query string) int {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return -1
+	}
+	fields := []string{model.Slug, model.Name, model.ResolvedModel}
+	for _, field := range fields {
+		if field != "" && strings.EqualFold(field, query) {
+			return 0
+		}
+	}
+	want := modelMatchKey(query)
+	if want != "" {
+		for _, field := range fields {
+			if field != "" && modelMatchKey(field) == want {
+				return 1
+			}
+		}
+	}
+	lower := strings.ToLower(query)
+	for _, field := range fields {
+		if field == "" {
+			continue
+		}
+		if strings.Contains(strings.ToLower(field), lower) || (want != "" && strings.Contains(modelMatchKey(field), want)) {
+			return 2
+		}
+	}
+	return -1
+}
+
+type modelCandidate struct {
+	provider string
+	model    harness.Model
+	favorite bool
+	score    int
+}
+
+// pickModelCandidate chooses one match: best match tier first, then favorite,
+// then the current thread's provider; remaining ties are a clear ambiguity.
+func pickModelCandidate(candidates []modelCandidate, currentProvider, query string) (modelCandidate, error) {
+	best := candidates[0].score
+	var top []modelCandidate
+	for _, c := range candidates {
+		switch {
+		case c.score < best:
+			best, top = c.score, []modelCandidate{c}
+		case c.score == best:
+			top = append(top, c)
+		}
+	}
+	if len(top) > 1 {
+		if favs := slices.DeleteFunc(slices.Clone(top), func(c modelCandidate) bool { return !c.favorite }); len(favs) > 0 {
+			top = favs
+		}
+	}
+	if len(top) > 1 && currentProvider != "" {
+		if current := slices.DeleteFunc(slices.Clone(top), func(c modelCandidate) bool { return c.provider != currentProvider }); len(current) > 0 {
+			top = current
+		}
+	}
+	if len(top) == 1 {
+		return top[0], nil
+	}
+	slices.SortFunc(top, func(a, b modelCandidate) int {
+		if n := strings.Compare(a.provider, b.provider); n != 0 {
+			return n
+		}
+		return strings.Compare(a.model.Slug, b.model.Slug)
+	})
+	options := make([]string, 0, min(len(top), 3))
+	for _, c := range top[:min(len(top), 3)] {
+		label := c.provider + "/" + c.model.Slug
+		if c.model.Name != "" && !strings.EqualFold(c.model.Name, c.model.Slug) {
+			label += " (" + c.model.Name + ")"
+		}
+		options = append(options, label)
+	}
+	if len(top) > 3 {
+		options = append(options, fmt.Sprintf("and %d more", len(top)-3))
+	}
+	return modelCandidate{}, apperr.Newf(apperr.Invalid, "model %q is ambiguous; pass provider: %s", query, strings.Join(options, ", "))
+}
+
+// resolveModelChoice resolves a fuzzy model name to a provider and canonical
+// slug. With provider present it only normalizes within that provider and
+// leaves unknown names for the runtime fallback; without provider it searches
+// the installed catalog and breaks ties by favorite and current provider.
+func resolveModelChoice(ctx context.Context, s *Deps, provider, model, currentProvider string) (string, string, error) {
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	model = strings.TrimSpace(model)
+	if model == "" || s.Runtime == nil {
+		return provider, model, nil
+	}
+	statuses := s.Runtime.Providers(ctx)
+	favs, _ := s.Store.FavoriteModels(ctx)
+	isFavorite := favoriteChecker(favs)
+	if provider != "" {
+		var candidates []modelCandidate
+		for _, st := range statuses {
+			if st.ID != provider || !st.Installed || !st.Enabled {
+				continue
+			}
+			for _, md := range st.Models {
+				if score := matchModelScore(md, model); score >= 0 {
+					candidates = append(candidates, modelCandidate{provider: st.ID, model: md, favorite: isFavorite(st.ID, md), score: score})
+				}
+			}
+		}
+		if len(candidates) == 0 {
+			return provider, model, nil
+		}
+		chosen, err := pickModelCandidate(candidates, provider, model)
+		if err != nil {
+			return "", "", err
+		}
+		return chosen.provider, chosen.model.Slug, nil
+	}
+	var candidates []modelCandidate
+	for _, st := range statuses {
+		if !st.Installed || !st.Enabled {
+			continue
+		}
+		for _, md := range st.Models {
+			if score := matchModelScore(md, model); score >= 0 {
+				candidates = append(candidates, modelCandidate{provider: st.ID, model: md, favorite: isFavorite(st.ID, md), score: score})
+			}
+		}
+	}
+	if len(candidates) == 0 {
+		return "", "", apperr.Newf(apperr.Invalid, "model %q is not offered by an installed provider; use list_models", model)
+	}
+	chosen, err := pickModelCandidate(candidates, currentProvider, model)
+	if err != nil {
+		return "", "", err
+	}
+	return chosen.provider, chosen.model.Slug, nil
+}
+
 // threadInput resolves the names accepted by MCP before calling the application.
-func threadInput(ctx context.Context, s *Deps, in newThreadInput, node string, project *string) (app.CreateThread, error) {
+func threadInput(ctx context.Context, s *Deps, in newThreadInput, node string, project *string, currentProvider string) (app.CreateThread, error) {
 	if in.Environment != "" {
 		node = in.Environment
 	}
@@ -724,8 +935,19 @@ func threadInput(ctx context.Context, s *Deps, in newThreadInput, node string, p
 		}
 		project = &p.ID
 	}
+	var provider, model string
+	if node != "" && s.Node.ID != "" && node != s.Node.ID {
+		// A remote node can have its own providers and models, so the local
+		// catalog cannot validate the choice.
+		provider, model = in.Provider, in.Model
+	} else {
+		provider, model, err = resolveModelChoice(ctx, s, in.Provider, in.Model, currentProvider)
+		if err != nil {
+			return app.CreateThread{}, err
+		}
+	}
 	req := app.CreateThread{Node: node, CreateThreadRequest: peerapi.CreateThreadRequest{
-		ProjectID: project, Provider: in.Provider, Model: in.Model, Effort: in.Effort, Title: in.Title, Text: in.Prompt,
+		ProjectID: project, Provider: provider, Model: model, Effort: in.Effort, Title: in.Title, Text: in.Prompt,
 		Mode: in.Mode,
 	}}
 	if in.TaskID != "" {

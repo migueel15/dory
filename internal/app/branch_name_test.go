@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"github.com/migueel15/dory/internal/runtime"
 )
 
@@ -81,5 +83,100 @@ func TestResolveBranchNameModes(t *testing.T) {
 	})
 	if got != "dory/mi-tarea-3" {
 		t.Fatalf("collision = %q, want dory/mi-tarea-3", got)
+	}
+}
+
+func TestCombinedTitleAndBranch(t *testing.T) {
+	ctx := context.Background()
+	m := &fakeBranchModel{model: runtime.TitleModel{Provider: "p", Model: "m"}, answer: "{\"title\":\"Añadir caché\",\"branch\":\"feat/anadir-cache\"}"}
+	title, branch, ok := ModelBranchNamer{Runtime: m}.Combined(ctx, BranchModeConventional, "", BranchContext{Title: "Añadir caché", Text: "Añadir caché al servidor"})
+	if !ok || title != "Añadir caché" || branch != "feat/anadir-cache" || m.calls != 1 {
+		t.Fatalf("combined = %q %q %v (calls=%d), prompt=%q", title, branch, ok, m.calls, m.prompt)
+	}
+	if !strings.Contains(m.prompt, `"title"`) || !strings.Contains(m.prompt, "feat, fix") {
+		t.Fatalf("prompt misses title/branch rules: %q", m.prompt)
+	}
+
+	// A malformed answer asks the caller to fall back to separate calls.
+	m = &fakeBranchModel{model: runtime.TitleModel{Provider: "p", Model: "m"}, answer: "feat/solo-rama"}
+	if _, _, ok := (ModelBranchNamer{Runtime: m}).Combined(ctx, BranchModeConventional, "", BranchContext{Text: "x"}); ok {
+		t.Fatal("malformed answer must not be accepted")
+	}
+}
+
+func TestCreateCombinesTitleAndBranchOnce(t *testing.T) {
+	patched := map[string]data.Fields{}
+	model := &fakeBranchModel{model: runtime.TitleModel{Provider: "p", Model: "m"}, answer: "{\"title\":\"Añadir caché\",\"branch\":\"feat/anadir-cache\"}"}
+	w := &testWorkspace{createdBranch: true}
+	r := &testRuntime{}
+	s := Threads{
+		Node: "local-id", Store: testStore{parent: data.Thread{Title: "añadir caché"}, patched: patched},
+		Workspace: w, Runtime: r, Namer: ModelBranchNamer{Runtime: model},
+		Settings: testSettings{ThreadSettings{
+			DefaultModel: ModelChoice{Provider: "p", Model: "m"},
+			TitleModel:   ModelChoice{Provider: "p", Model: "m"},
+			BranchMode:   BranchModeConventional,
+		}},
+	}
+	yes := true
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{
+		RepositoryID: "repo", Worktree: &yes, Text: "añadir caché",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if model.calls != 1 {
+		t.Fatalf("OneShot calls = %d, want 1 combined call", model.calls)
+	}
+	fields := patched[th.ID]
+	if fields["title"] != "Añadir caché" || fields["branch"] != "feat/anadir-cache" {
+		t.Fatalf("patched fields = %+v", fields)
+	}
+}
+
+type existingBranchWorkspace struct {
+	*testWorkspace
+	existing map[string]bool
+	branch   string
+}
+
+func (w *existingBranchWorkspace) BranchExists(_ context.Context, _, name string) bool {
+	return w.existing[name]
+}
+
+func (w *existingBranchWorkspace) AddWorktree(_ context.Context, _, dir, branch, _ string, _ bool) (bool, error) {
+	w.added, w.branch = dir, branch
+	return w.createdBranch, w.addError
+}
+
+func TestCreateCombinedBranchCollisionGetsUniqueName(t *testing.T) {
+	patched := map[string]data.Fields{}
+	model := &fakeBranchModel{model: runtime.TitleModel{Provider: "p", Model: "m"}, answer: "{\"title\":\"Añadir caché\",\"branch\":\"feat/anadir-cache\"}"}
+	w := &existingBranchWorkspace{
+		testWorkspace: &testWorkspace{createdBranch: true},
+		existing:      map[string]bool{"feat/anadir-cache": true},
+	}
+	r := &testRuntime{}
+	s := Threads{
+		Node: "local-id", Store: testStore{parent: data.Thread{Title: "añadir caché"}, patched: patched},
+		Workspace: w, Runtime: r, Namer: ModelBranchNamer{Runtime: model},
+		Settings: testSettings{ThreadSettings{
+			DefaultModel: ModelChoice{Provider: "p", Model: "m"},
+			TitleModel:   ModelChoice{Provider: "p", Model: "m"},
+			BranchMode:   BranchModeConventional,
+		}},
+	}
+	yes := true
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{
+		RepositoryID: "repo", Worktree: &yes, Text: "añadir caché",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.branch != "feat/anadir-cache-2" {
+		t.Fatalf("AddWorktree branch = %q, want feat/anadir-cache-2", w.branch)
+	}
+	if fields := patched[th.ID]; fields["branch"] != "feat/anadir-cache-2" {
+		t.Fatalf("patched fields = %+v", fields)
 	}
 }

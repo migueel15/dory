@@ -29,7 +29,7 @@ func addServiceTools(ts *toolset, s *Deps) {
 		}
 		return s.Runtime.ThreadServices(id), nil
 	})
-	add(ts, "stop_service", "Stop one of this thread's listening processes by pid. Outside Linux it returns not_found.", func(ctx context.Context, in struct {
+	add(ts, "stop_service", "Stop one of this thread's listening processes by pid (use it to stop a process started with start_service). Outside Linux it returns not_found.", func(ctx context.Context, in struct {
 		PID int `json:"pid"`
 	}) (any, error) {
 		id, _ := ctx.Value(threadKey{}).(string)
