@@ -3,8 +3,9 @@
 package app
 
 import (
-	"os/exec"
 	"runtime"
+
+	"github.com/migueel15/dory/internal/cmdexec"
 )
 
 func listDrives() []string { return nil }
@@ -16,7 +17,7 @@ func openFolderInOS(dir string) error {
 	if runtime.GOOS == "darwin" {
 		bin = "open"
 	}
-	cmd := exec.Command(bin, dir)
+	cmd := cmdexec.Command(bin, dir)
 	if err := cmd.Start(); err != nil {
 		return err
 	}

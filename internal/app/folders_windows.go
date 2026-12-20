@@ -3,8 +3,7 @@
 package app
 
 import (
-	"os/exec"
-
+	"github.com/migueel15/dory/internal/cmdexec"
 	"golang.org/x/sys/windows"
 )
 
@@ -33,7 +32,7 @@ func normalizeFolderDir(dir string) string {
 }
 
 func openFolderInOS(dir string) error {
-	cmd := exec.Command("explorer.exe", dir)
+	cmd := cmdexec.Command("explorer.exe", dir)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
