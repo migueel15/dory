@@ -22,7 +22,12 @@ func (s *Server) mountFolders(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, result)
 	}))
-	mux.HandleFunc("POST /api/nodes/{node}/folders/open", here(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/nodes/{node}/folders/open", func(w http.ResponseWriter, r *http.Request) {
+		node := r.PathValue("node")
+		if node != "local" && node != s.Node.ID {
+			writeErr(w, r, apperr.New(apperr.Invalid, "folders can only be opened on the local node"))
+			return
+		}
 		var body struct {
 			Path string `json:"path"`
 		}
@@ -34,7 +39,7 @@ func (s *Server) mountFolders(mux *http.ServeMux) {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
-	}))
+	})
 	mux.HandleFunc("GET /api/nodes/{node}/checkout", here(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, workspace.Inspect(r.Context(), filepath.Clean(r.URL.Query().Get("path"))))
 	}))
