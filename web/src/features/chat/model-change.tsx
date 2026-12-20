@@ -1,8 +1,8 @@
 import { ArrowRight } from "@phosphor-icons/react";
 import { type TurnModel } from "../../api/client";
-import { claudeModelName } from "../../components/model-label";
+import { modelName } from "../../components/model-label";
 import { ModelLogo } from "../../components/model-logo";
-import { refChipCls } from "../../components/refs";
+import { refCls, RefIcon } from "../../components/refs";
 import { t } from "../../i18n/es";
 
 export type ModelChange = { from: TurnModel; to: TurnModel; handoff: boolean };
@@ -20,7 +20,7 @@ export function readModelChange(detail?: string): ModelChange | undefined {
 export function transitionLabel(model: TurnModel, fallback: string) {
   const provider = providerLabels[model.provider] ?? model.provider;
   const id = model.reported_model || model.model;
-  const name = id && id !== "default" ? claudeModelName(id) ?? id.replace(/^gpt-/, "GPT-") : fallback;
+  const name = id && id !== "default" ? modelName(id) : fallback;
   return { provider, name };
 }
 
@@ -39,13 +39,13 @@ export function ModelChangeDivider({ change, pending = false }: { change?: Model
       <span className={`min-w-3 flex-1 ${rule}`} />
       <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-          <span title={from.provider} data-ref-chip="" className={refChipCls("model", "cursor-default")}>
-            <ModelLogo driver={change.from.provider} model={change.from.reported_model || change.from.model || undefined} compact />
+          <span title={from.provider} data-ref="" className={refCls("model", false)}>
+            <RefIcon><ModelLogo driver={change.from.provider} model={change.from.reported_model || change.from.model || undefined} compact /></RefIcon>
             {from.name}
           </span>
           <ArrowRight weight="thin" aria-hidden="true" className="size-3.5 shrink-0" />
-          <span title={to.provider} data-ref-chip="" className={refChipCls("model", "cursor-default")}>
-            <ModelLogo driver={change.to.provider} model={change.to.reported_model || change.to.model || undefined} compact />
+          <span title={to.provider} data-ref="" className={refCls("model", false)}>
+            <RefIcon><ModelLogo driver={change.to.provider} model={change.to.reported_model || change.to.model || undefined} compact /></RefIcon>
             {to.name}
           </span>
         </div>

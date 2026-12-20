@@ -1,4 +1,4 @@
-import { ArrowUp,Check,ClipboardText,Code,FileText,ListBullets,Quotes,Stop,X } from "@phosphor-icons/react";
+import { ArrowUp,Check,ClipboardText,FileText,ListBullets,Quotes,Stop,X } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api,usable,type ThreadView } from "../../api/client";
@@ -11,6 +11,7 @@ import { useThreadArtifacts } from "../../api/queries/artifacts";
 import { qk } from "../../api/queries/keys";
 import { useAnswerSecret,useInterruptThread,useSendMessage,useSendText,useThreadAction,useThreadSettings } from "../../api/queries/threads";
 import { useCommand,useShortcuts } from "../../components/shortcuts";
+import { FileIcon } from "../../components/file-icon";
 import { ErrorText,iconButton,uuid } from "../../components/ui";
 import { modelId as concreteModelId,explicitModels,findModel,modelEffort,rememberModel } from "../../effort";
 import { autoMessage } from "../../lib/auto-message";
@@ -429,7 +430,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
             onPointerLeave={quote.code ? codeTip.hide : undefined}
             className="flex min-w-0 flex-1 items-center gap-2">
             {quote.code ? <>
-              <Code weight="thin" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+              <FileIcon path={quote.code.path} />
               <span className="min-w-0 flex-1 truncate font-mono text-xs">{quote.code.path.split("/").pop()}<span className="text-slate-500 dark:text-muted">:{quote.code.start === quote.code.end ? quote.code.start : `${quote.code.start}-${quote.code.end}`}</span>{quote.reply && <span className="ml-2 font-sans text-sm">{quote.reply}</span>}</span>
             </> : quote.zone ? <>
               {quote.zone.files[0] && (

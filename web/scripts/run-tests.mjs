@@ -43,6 +43,8 @@ const sourceFiles = [
   "src/features/settings/input-normalize.test.ts",
   "src/features/composer/speech-selection.ts",
   "src/features/composer/speech-selection.test.ts",
+  "src/lib/file-icons.ts",
+  "src/lib/file-icons.test.ts",
   "src/lib/folder-path.ts",
   "src/lib/folder-path.test.ts",
 ];

@@ -1,7 +1,8 @@
-import { Cpu, File as FileIcon,FilePdf,FileText,Lightning,TerminalWindow } from "@phosphor-icons/react";
+import { Cpu, Lightning,TerminalWindow } from "@phosphor-icons/react";
 import { useEffect,useLayoutEffect,useRef,useState } from "react";
 import { api,type ArtifactSummary } from "../../api/client";
 import { useCommandCatalog,useFileSuggestions,type SuggestSource } from "../../api/queries/suggest";
+import { FileIcon } from "../../components/file-icon";
 import { ModelPicker, type ModelOption, type ModelProvider } from "./model-picker";
 import { useMobile } from "../../lib/use-mobile";
 import { type Tokens, type Token } from "./composer-tokens";
@@ -61,7 +62,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
       label: a.title,
       hint: a.kind === "pdf" ? "Artefacto PDF" : "Artefacto",
       insert: `@${a.title.replace(/\s+/g, "_")}`,
-      icon: a.kind === "pdf" ? <FilePdf className="size-4 shrink-0 text-red-500" /> : <FileText className="size-4 shrink-0 text-slate-400" />,
+      icon: <FileIcon path={a.kind === "pdf" ? "a.pdf" : "a.txt"} />,
       token: { kind: "path", value: `artefacto «${a.title}» (id: ${a.id}${a.kind === "pdf" ? ", pdf" : ""})` },
     }));
   const modelItems: Suggestion[] = word?.sigil !== "@" ? [] : !q ? [{
@@ -78,7 +79,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     : word.sigil === "@" ? [
         ...modelItems,
         ...artifactItems,
-        ...(files.data ?? []).map((f) => ({ key: f, label: f.split("/").pop()!, hint: f, insert: `@${f.split("/").pop()}`, icon: <FileIcon className="size-4 shrink-0 text-slate-400" />, token: { kind: "path" as const, value: f } })),
+        ...(files.data ?? []).map((f) => ({ key: f, label: f.split("/").pop()!, hint: f, insert: `@${f.split("/").pop()}`, icon: <FileIcon path={f} />, token: { kind: "path" as const, value: f } })),
       ]
     : word.sigil === "/" ? [...(catalog.data?.commands ?? []).filter((e) => hit(e) && (source.files || e.insert !== "/clear")).map((e) => entry(e, <TerminalWindow className="size-4 shrink-0 text-slate-400" />, "command")),
       ...(catalog.data?.skills ?? []).filter(hit).map((e) => entry(e, <Lightning className="size-4 shrink-0 text-slate-400" />, "skill"))]

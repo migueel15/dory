@@ -55,7 +55,7 @@ export function AutoStart({ msg, threadId = "" }: { msg: AutoMessage; threadId?:
         <span className="min-w-0 truncate text-slate-500 dark:text-muted">{title ? `· ${title}` : where ? `· ${where}` : meta.hint ? `· ${meta.hint}` : ""}</span>
         <span className="ml-auto shrink-0 text-xs text-slate-500 dark:text-muted">
           {task && <Link to="/tasks" search={{ task } as never} className="hover:underline">Ver tarea</Link>}
-          {repo && ref && <RefLink href={`https://github.com/${repo}/${pr ? "pull" : "issues"}/${pr ?? issue}`} className="hover:underline">{repo}{ref}</RefLink>}
+          {repo && ref && <RefLink href={`https://github.com/${repo}/${pr ? "pull" : "issues"}/${pr ?? issue}`}>{repo}{ref}</RefLink>}
         </span>
       </div>
       {artifact && threadId && (
@@ -92,7 +92,7 @@ export function UserMessageBody({ text, threadId = "", detail }: { text: string;
   const attachments = parseAttachments(detail);
   if (!hasQuotes) {
     return (
-      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-white shadow-sm dark:bg-accent [&_*]:!text-inherit [&_[data-ref-chip]]:!border-white/25 [&_[data-ref-chip]]:!bg-white/15 [&_[data-ref-chip]]:!text-white [&_[data-ref-chip]:hover]:!bg-white/25 [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
+      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-white shadow-sm dark:bg-accent [&_*]:!text-inherit [&_[data-ref]_img]:rounded-[0.2em] [&_[data-ref]_img]:bg-white [&_[data-ref]_img]:p-px [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
         <MessageParts text={text} threadId={threadId} attachments={attachments} />
       </div>
     );
