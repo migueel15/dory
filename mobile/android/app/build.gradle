@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.transform.*
+
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
@@ -41,11 +43,43 @@ android {
             matchingFallbacks = ['debug']
         }
     }
-    packaging {
-        jniLibs {
-            pickFirsts += ['**/libonnxruntime.so']
+}
+
+// Moonshine bundles a reduced ONNX build without the NNAPI symbol required
+// by Microsoft's JNI. Filter only its AAR, preserving transitive dependencies.
+abstract class StripMoonshineOnnx implements TransformAction<TransformParameters.None> {
+    @InputArtifact
+    abstract Provider<FileSystemLocation> getInputArtifact()
+
+    void transform(TransformOutputs outputs) {
+        def source = inputArtifact.get().asFile
+        if (!source.name.startsWith('moonshine-voice-')) {
+            outputs.file(source)
+            return
+        }
+        def target = outputs.file(source.name)
+        new java.util.zip.ZipFile(source).withCloseable { archive ->
+            new java.util.zip.ZipOutputStream(target.newOutputStream()).withCloseable { out ->
+                archive.entries().each { entry ->
+                    if (!(entry.name ==~ /jni\/[^\/]+\/libonnxruntime[.]so/)) {
+                        out.putNextEntry(new java.util.zip.ZipEntry(entry.name))
+                        archive.getInputStream(entry).withCloseable { it.transferTo(out) }
+                        out.closeEntry()
+                    }
+                }
+            }
         }
     }
+}
+
+def bundledOnnx = Attribute.of('dory.bundled-onnx', String)
+dependencies.artifactTypes.maybeCreate('aar').attributes.attribute(bundledOnnx, 'reduced')
+dependencies.registerTransform(StripMoonshineOnnx) {
+    from.attribute(bundledOnnx, 'reduced')
+    to.attribute(bundledOnnx, 'removed')
+}
+configurations.configureEach {
+    attributes.attribute(bundledOnnx, 'removed')
 }
 
 repositories {
