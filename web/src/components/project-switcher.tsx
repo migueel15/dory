@@ -1,19 +1,48 @@
-import { CaretUpDown,Check,FolderSimplePlus,MagnifyingGlass,SquaresFour } from "@phosphor-icons/react";
-import { useEffect,useLayoutEffect,useRef,useState,type CSSProperties } from "react";
+import { CaretUpDown,Check,FolderOpen,FolderSimplePlus,GithubLogo,Info,MagnifyingGlass,SquaresFour } from "@phosphor-icons/react";
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { useProjects } from "../api/queries/hooks";
+import { repoName,type Repository,type RepositoryLocation } from "../api/client";
+import type { ProjectLocation } from "../api/types.gen";
+import { useNode,useProjectLocations,useProjects,useRepositories,useRepositoryLocations } from "../api/queries/hooks";
+import { useOpenFolder,useRepositoryPaths } from "../api/queries/projects";
 import { formatChord } from "../features/composer/dictation-shortcut";
 import { setProject,useProject } from "../project";
 import { NewProject } from "../pages/projects";
+import { ContextMenu,type ContextAction } from "./context-menu";
 import { ProjectIcon } from "./project-icon";
 import { useCommand,useShortcuts } from "./shortcuts";
 import { Input } from "./ui";
+
+function projectQuickInfo(
+  projectId: string,
+  nodeId: string | undefined,
+  repos: Repository[] | undefined,
+  repoPaths: Record<string, string> | undefined,
+  repoLocations: RepositoryLocation[] | undefined,
+  projectLocations: ProjectLocation[] | undefined,
+) {
+  const projectRepos = (repos ?? []).filter((r) => r.project_id === projectId);
+  const ghRepo = projectRepos.find((r) => r.remote_url.includes("github.com"));
+  const githubUrl = ghRepo ? `https://github.com/${repoName(ghRepo.remote_url)}` : undefined;
+  let folderPath: string | undefined;
+  for (const r of projectRepos) {
+    folderPath = repoPaths?.[r.id]
+      || (nodeId ? repoLocations?.find((l) => l.repository_id === r.id && l.node_id === nodeId && !l.archived_at)?.path : undefined);
+    if (folderPath) break;
+  }
+  if (!folderPath && nodeId) {
+    folderPath = projectLocations?.find((l) => l.project_id === projectId && l.node_id === nodeId)?.path;
+  }
+  return { githubUrl, folderPath };
+}
 
 // ProjectSwitcher picks the global project. It looks like a sidebar link and opens a
 // searchable menu; "compact" fits the phone top bar.
 // folded: the sidebar is folded to icons. As it narrows the name truncates away,
 // then the caret is clipped, and the icon stays in the icon column.
 export function ProjectSwitcher({ compact = false, folded = false }: { compact?: boolean; folded?: boolean }) {
+  const navigate = useNavigate();
   const project = useProject();
   const getShortcut = useShortcuts();
   const projects = useProjects();
@@ -22,12 +51,20 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
   const gone = !!project && !!projects.data && !current;
   useEffect(() => { if (gone) setProject(""); }, [gone]);
   const [open, setOpen] = useState(false);
+  const [ctxMenu, setCtxMenu] = useState<{ project: { id: string; name: string }; x: number; y: number } | null>(null);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const [pos, setPos] = useState<CSSProperties>({});
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const needsMeta = open || !!ctxMenu;
+  const node = useNode({ enabled: needsMeta });
+  const repos = useRepositories({ enabled: needsMeta });
+  const repoPaths = useRepositoryPaths({ enabled: needsMeta });
+  const repoLocations = useRepositoryLocations({ enabled: needsMeta });
+  const projectLocations = useProjectLocations({ enabled: needsMeta });
+  const openFolder = useOpenFolder();
   useCommand("project", () => { if (!trigger.current?.getClientRects().length) return false; setHighlight(0); setOpen(true); });
   const name = current?.name ?? "Todos los proyectos";
   // Folded, the name is hidden: an instant tooltip to the right says which project is on.
@@ -44,19 +81,58 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
   }, [open]);
   useEffect(() => {
     if (!open) { setQuery(""); return; }
+    if (ctxMenu) return;
     const away = (e: MouseEvent) => !trigger.current?.contains(e.target as Node) && !panel.current?.contains(e.target as Node) && setOpen(false);
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); trigger.current?.focus(); } };
     document.addEventListener("mousedown", away);
     window.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); window.removeEventListener("keydown", esc); };
-  }, [open]);
+  }, [open, ctxMenu]);
 
   const q = query.trim().toLowerCase();
   const options = [{ id: "", name: "Todos los proyectos", icon: "", color: "" }, ...(projects.data ?? [])].filter((p) => !q || p.name.toLowerCase().includes(q));
   const pick = (id: string) => { setProject(id); setOpen(false); trigger.current?.focus(); };
+  const openContextMenu = (e: ReactMouseEvent, p: { id: string; name: string }) => {
+    e.preventDefault();
+    setCtxMenu({ project: p, x: e.clientX, y: e.clientY });
+  };
+  const ctxActions = ctxMenu ? (() => {
+    const { githubUrl, folderPath } = projectQuickInfo(
+      ctxMenu.project.id,
+      node.data?.node.id,
+      repos.data,
+      repoPaths.data,
+      repoLocations.data,
+      projectLocations.data,
+    );
+    const actions: ContextAction[] = [
+      {
+        label: "Detalles",
+        icon: <Info weight="regular" className="size-4" />,
+        run: () => { setOpen(false); navigate({ to: "/projects/$id", params: { id: ctxMenu.project.id } }); },
+      },
+    ];
+    if (githubUrl) {
+      actions.push({
+        label: "Abrir en GitHub",
+        icon: <GithubLogo weight="regular" className="size-4" />,
+        run: () => { setOpen(false); window.open(githubUrl, "_blank", "noreferrer"); },
+      });
+    }
+    if (folderPath) {
+      actions.push({
+        label: "Abrir carpeta",
+        icon: <FolderOpen weight="regular" className="size-4" />,
+        run: () => { setOpen(false); openFolder.mutate({ node: "local", path: folderPath }); },
+      });
+    }
+    return actions;
+  })() : null;
 
   const button = (
-    <button ref={trigger} type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => { setTip(null); setOpen(!open); }} title={folded ? undefined : `Cambiar de proyecto (${formatChord(getShortcut("project"))})`}
+    <button ref={trigger} type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => { setTip(null); setOpen(!open); }}
+      onContextMenu={current ? (e) => openContextMenu(e, current) : undefined}
+      title={folded ? undefined : `Cambiar de proyecto (${formatChord(getShortcut("project"))})`}
       onMouseEnter={showTip} onMouseLeave={() => setTip(null)} onFocus={showTip} onBlur={() => setTip(null)}
       className={`flex items-center overflow-hidden rounded-lg text-left text-sm font-medium transition-colors ${folded ? "size-10 justify-center text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-zinc-500 dark:hover:bg-raised dark:hover:text-text" : `w-full text-slate-800 hover:bg-slate-200 dark:text-text dark:hover:bg-raised ${compact ? "min-h-11 px-2" : "h-8 px-[0.4375rem]"}`} ${open ? "bg-slate-200 dark:bg-hover dark:text-white" : ""}`}>
       {current ? <ProjectIcon project={current} className={folded ? "size-6" : "mr-2.5 size-[1.125rem]"} /> : <SquaresFour weight="duotone" aria-hidden="true" className={folded ? "size-6 shrink-0" : "mr-2.5 size-[1.125rem] shrink-0 opacity-80"} />}
@@ -92,6 +168,7 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
           <div role="listbox" className="max-h-72 overflow-auto p-1">
             {options.map((p, i) => (
               <button key={p.id || "all"} type="button" role="option" aria-selected={p.id === project} onClick={() => pick(p.id)}
+                onContextMenu={p.id ? (e) => openContextMenu(e, p) : undefined}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 sm:min-h-0 dark:hover:bg-raised ${i === highlight ? "bg-slate-100 dark:bg-raised" : ""}`}>
                 {p.id ? <ProjectIcon project={p} /> : <SquaresFour weight="duotone" aria-hidden="true" className="size-4 shrink-0 text-slate-400" />}
                 <span className={`min-w-0 flex-1 truncate ${p.id === project ? "font-medium text-blue-700 dark:text-accent-text" : ""}`}>{p.name}</span>
@@ -102,6 +179,15 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
           </div>
         </div>,
         document.body,
+      )}
+      {ctxMenu && ctxActions && (
+        <ContextMenu
+          x={ctxMenu.x}
+          y={ctxMenu.y}
+          label={`Acciones de ${ctxMenu.project.name}`}
+          actions={ctxActions}
+          onClose={() => setCtxMenu(null)}
+        />
       )}
       {adding && <NewProject onClose={() => setAdding(false)} />}
     </>
