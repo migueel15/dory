@@ -467,6 +467,16 @@ object CohereNanoEngine {
         return out
     }
 
+    internal fun crossAttentionBias(mask: Any): FloatArray {
+        // The encoder accepts BOOL but exports INT32 after subsampling.
+        // Each chunk has one row, with zero marking padded frames.
+        return when (val row = (mask as? Array<*>)?.singleOrNull()) {
+            is IntArray -> FloatArray(row.size) { if (row[it] != 0) 0f else -1e4f }
+            is BooleanArray -> FloatArray(row.size) { if (row[it]) 0f else -1e4f }
+            else -> error("Se esperaba una máscara de atención INT32 o BOOL de forma [1, frames].")
+        }
+    }
+
     private fun decodeMerged(
         env: OrtEnvironment,
         decoder: OrtSession,
@@ -480,9 +490,7 @@ object CohereNanoEngine {
         for ((k, v) in cache) {
             if (v is OnnxTensor) values[k] = v
         }
-        @Suppress("UNCHECKED_CAST")
-        val maskBool = (encMask.value as Array<BooleanArray>)[0]
-        val bias = FloatArray(maskBool.size) { i -> if (maskBool[i]) 0f else -1e4f }
+        val bias = crossAttentionBias(encMask.value)
         val crossBias = OnnxTensor.createTensor(
             env,
             FloatBuffer.wrap(bias),
