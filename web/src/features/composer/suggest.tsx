@@ -7,12 +7,19 @@ import { ModelPicker, type ModelOption, type ModelProvider } from "./model-picke
 import { useMobile } from "../../lib/use-mobile";
 import { HoverCard } from "../../components/tooltip";
 import { GithubGlyph, refCls } from "../../components/refs";
+import { refStateLabel, refTone } from "../../lib/github-refs";
 import { useRefSearch, type ProjectRefs } from "../github/project-refs";
-import { tokenDetail } from "./composer-tokens";
+import { envText, tokenDetail, useTokenOpener } from "./composer-tokens";
+import { useEnvironments } from "./environments";
+import { EnvIcon } from "../../components/env-icon";
 import { tokenRanges, type Token, type Tokens } from "./token-text";
 
 export type Suggestion = { key: string; label: string; hint?: string; insert: string; icon: React.ReactNode; token: Token };
 export const titles = { "/": "Comandos", $: "Skills", "@": "Referencias", "#": "Issues y pull requests" } as const;
+
+// The icons of the menu are as big as the ones painted in the composer: 0.95em
+// of its 15px text.
+const MENU_ICON = "grid size-[0.890625rem] shrink-0 [&>*]:!grid [&>*]:!size-full [&_svg]:!size-full [&_img]:!size-full [&_img]:object-contain";
 
 // useSuggest autocompletes the composer as in v1: /command (only at the
 // start), $skill and @file of the thread's folder. A pick replaces the typed
@@ -84,12 +91,20 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     key: model.value, label: model.label, hint: model.provider, icon: model.icon,
     insert: "", token: { kind: "model", value: model.value },
   }));
+  const environments = useEnvironments();
+  const envItems: Suggestion[] = word?.sigil !== "@" ? [] : environments
+    .filter((e) => !q || e.name.toLowerCase().includes(q) || (q.length > 2 && "entornos".startsWith(q)))
+    .map((e) => ({
+      key: `env:${e.id}`, label: e.name, hint: `Entorno · ${e.state}`, insert: `@${e.name}`,
+      icon: <span className={refCls("env", false, "!ml-0")}><EnvIcon icon={e.icon} os={e.os} name={e.name} /></span>,
+      token: { kind: "env", value: e.id, label: e.name, send: `@${envText(e.name, e.id)}` },
+    }));
   const refSearch = useRefSearch(catalogue.refs, word?.sigil === "#" ? word.q : undefined);
   const refItems: Suggestion[] = refSearch.items.map((r) => {
     const name = `${catalogue.refs?.several ? r.repo.split("/")[1] : ""}#${r.number}`;
     return {
-      key: r.url, label: name, hint: `${r.state ? `${r.state === "merged" ? "Fusionada" : "Cerrada"} · ` : ""}${r.title}`, insert: name,
-      icon: <span className={`${refCls(r.state === "closed" ? "quote" : r.pull ? "pull" : "issue", false)} [&>svg]:size-4`}><GithubGlyph pull={r.pull} /></span>,
+      key: r.url, label: name, hint: `${r.state && r.state !== "open" ? `${refStateLabel(r.state)} · ` : ""}${r.title}`, insert: name,
+      icon: <span className={refCls(refTone(r.pull, r.state), false, "!ml-0")}><GithubGlyph pull={r.pull} state={r.state} /></span>,
       token: { kind: "ref", value: r.url, title: r.title, label: name, send: r.url },
     };
   });
@@ -97,6 +112,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     : word.sigil === "#" ? refItems
     : word.sigil === "@" ? [
         ...modelItems,
+        ...envItems,
         ...artifactItems,
         ...(files.data ?? []).map((f) => ({ key: f, label: f.split("/").pop()!, hint: f, insert: `@${f.split("/").pop()}`, icon: <FileIcon path={f} />, token: { kind: "path" as const, value: f } })),
       ]
@@ -168,21 +184,37 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     }
   };
   const [tip, setTip] = useState<{ el: HTMLElement; detail: string }>();
-  useEffect(() => setTip(undefined), [text]);
+  const opener = useTokenOpener(Object.values(catalogue.tokens).some((t) => t.kind === "skill" || t.kind === "command"));
+  // The token under the pointer is underlined when a click opens it.
+  const marked = useRef<HTMLElement | undefined>(undefined);
+  const mark = (el?: HTMLElement) => {
+    if (marked.current === el) return;
+    marked.current?.removeAttribute("data-hover");
+    el?.setAttribute("data-hover", "");
+    marked.current = el;
+  };
+  useEffect(() => { setTip(undefined); mark(); }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
   const hover = {
     onMouseMove: (event: React.MouseEvent<HTMLTextAreaElement>) => {
       const hit = event.buttons ? undefined : tokenAt(event);
-      event.currentTarget.style.cursor = hit?.token.kind === "model" ? "pointer" : "";
+      const opens = !!hit && (hit.token.kind === "model" || !!opener(hit.token));
+      event.currentTarget.style.cursor = opens ? "pointer" : "";
+      mark(opens ? hit.el : undefined);
       if (hit?.el !== tip?.el) setTip(hit && { el: hit.el, detail: tokenDetail(hit.token) });
     },
-    onMouseLeave: () => setTip(undefined),
+    onMouseLeave: () => { setTip(undefined); mark(); },
   };
-  const editModel = (event: React.MouseEvent<HTMLTextAreaElement>) => {
+  // A click on a token opens what it names; on a model, the picker to change it.
+  const openToken = (event: React.MouseEvent<HTMLTextAreaElement>) => {
     if (event.currentTarget.selectionStart !== event.currentTarget.selectionEnd) return;
     const hit = tokenAt(event);
-    if (hit?.token.kind !== "model") return;
+    if (!hit) return;
+    const open = opener(hit.token);
+    if (!open && hit.token.kind !== "model") return;
     setWord(null);
     setTip(undefined);
+    mark();
+    if (open) { open(); return true; }
     setMention({ start: hit.start, end: hit.end, value: hit.token.value, effort: hit.token.effort });
     return true;
   };
@@ -226,7 +258,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
           <li key={s.key}>
             <button type="button" role="option" aria-selected={i === index} onMouseDown={(e) => { e.preventDefault(); pick(s); }} onMouseEnter={() => setIndex(i)}
               className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${i === index ? "bg-slate-100 dark:bg-raised" : ""}`}>
-              {s.icon}
+              <span aria-hidden="true" className={MENU_ICON}>{s.icon}</span>
               <span className="shrink-0 font-medium">{s.label}</span>
               {s.hint && <span className="min-w-0 truncate text-xs text-slate-500 dark:text-muted">{s.hint}</span>}
             </button>
@@ -237,6 +269,6 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     </div>
   );
   const card = tip && !mention && <HoverCard key={tip.detail} anchor={tip.el}><p className="max-w-80 whitespace-pre-line break-words font-medium leading-snug">{tip.detail}</p></HoverCard>;
-  return { menu: <>{menu}{card}</>, track, onKeyDown, editModel, hover };
+  return { menu: <>{menu}{card}</>, track, onKeyDown, openToken, hover };
 }
 

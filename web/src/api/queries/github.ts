@@ -8,10 +8,12 @@ export const useGithubAuth = (o?: Opts<Of<typeof api.githubAuth>>) =>
   useQuery({ queryKey: qk.githubAuth(), queryFn: api.githubAuth, ...o });
 export const useGithubDevice = (o?: Opts<Of<typeof api.githubDeviceState>>) =>
   useQuery({ queryKey: qk.githubDevice(), queryFn: api.githubDeviceState, ...o });
-export const useGithubOverview = (o?: Opts<Of<typeof api.github>>) =>
+export const useGithubOverview = <S = Of<typeof api.github>>(o?: Opts<Of<typeof api.github>, S>) =>
   useQuery({ queryKey: qk.github(), queryFn: () => api.github(), ...o });
 export const useGithubDetail = (repo: string, kind: string, number: number, o?: Opts<Of<typeof api.githubDetail>>) =>
   useQuery({ queryKey: qk.githubDetail(repo, kind, number), queryFn: () => api.githubDetail(repo, kind, number), ...o });
+export const useGithubRefState = (repo: string, number: number, o?: Opts<Of<typeof api.githubRefState>>) =>
+  useQuery({ queryKey: qk.githubRefState(repo, number), queryFn: () => api.githubRefState(repo, number), ...o });
 export const useGithubDiff = (repo: string, number: number, o?: Opts<Of<typeof api.githubDiff>>) =>
   useQuery({ queryKey: qk.githubDiff(repo, number), queryFn: () => api.githubDiff(repo, number), ...o });
 export const usePullReviews = (repo: string, number: number, o?: Opts<Of<typeof api.pullReviews>>) =>

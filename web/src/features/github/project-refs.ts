@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { repoName } from "../../api/client";
 import { useGithubOverview, useSearchClosedGithub } from "../../api/queries/github";
 import { useRepositories } from "../../api/queries/hooks";
-import { closedQuery, githubRefKey, searchGithubRefs, type GithubRefItem } from "../../lib/github-refs";
+import { closedQuery, githubRefKey, isRefState, pullState, searchGithubRefs, type GithubRefItem } from "../../lib/github-refs";
 
 // ProjectRefs are the GitHub references at hand in a conversation: the
 // repository of `#N`, when the project has a single one, and the open issues
@@ -28,10 +28,10 @@ export function useProjectRefs(project?: string | null): ProjectRefs | undefined
       .map((r) => repoName(r.remote_url)).filter((name) => /^[\w.-]+\/[\w.-]+$/.test(name));
     if (!project || !repos.length) return undefined;
     const all = [
-      ...(pulls ?? []).map((p) => ({ ...p, pull: true })),
-      ...(issues ?? []).map((i) => ({ ...i, pull: false })),
+      ...(pulls ?? []).map((p) => ({ ...p, pull: true, state: pullState(p) })),
+      ...(issues ?? []).map((i) => ({ ...i, pull: false, state: "open" as const })),
     ].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-      .map(({ repo, number, title, pull, url }): GithubRefItem => ({ repo, number, title, pull, url }));
+      .map(({ repo, number, title, pull, url, state }): GithubRefItem => ({ repo, number, title, pull, url, state }));
     const own = new Set(repos.map((r) => r.toLowerCase()));
     return {
       project,
@@ -59,7 +59,7 @@ export function useRefSearch(refs: ProjectRefs | undefined, query: string | unde
     const old = !wanted ? [] : (closed.data?.items ?? []).filter((i) => !refs.open.has(githubRefKey(i.repo, i.number))).map((i): GithubRefItem => ({
       repo: i.repo, number: i.number, title: i.title, pull: i.kind === "pulls",
       url: `https://github.com/${i.repo}/${i.kind === "pulls" ? "pull" : "issues"}/${i.number}`,
-      state: i.state === "merged" || i.state === "closed" ? i.state : undefined,
+      state: isRefState(i.state) ? i.state : undefined,
     }));
     return searchGithubRefs([...refs.items, ...old], query);
   }, [refs, query, wanted, closed.data]);

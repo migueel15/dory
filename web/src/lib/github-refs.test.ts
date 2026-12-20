@@ -1,7 +1,7 @@
 // @ts-nocheck -- runs with node:test; the project has no @types/node
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closedQuery, linkifyGithubRefs, parseGithubRef, searchGithubRefs } from "./github-refs.js";
+import { closedQuery, linkifyGithubRefs, parseGithubRef, searchGithubRefs, pullState, refTone } from "./github-refs.js";
 
 const repo = "migueel15/dory";
 
@@ -33,4 +33,16 @@ test("pide las cerradas por número exacto o por palabras", () => {
   assert.equal(closedQuery("610"), "#610");
   assert.equal(closedQuery("selector de modelos"), "selector de modelos");
   for (const q of ["", "se", "una frase que ya no busca nada"]) assert.equal(closedQuery(q), "");
+});
+
+test("el color de una referencia sale de su estado", () => {
+  assert.equal(refTone(true, pullState({ draft: false, mergeable: "MERGEABLE" })), "open");
+  assert.equal(refTone(true, pullState({ draft: true, mergeable: "MERGEABLE" })), "muted");
+  assert.equal(refTone(true, pullState({ draft: true, mergeable: "CONFLICTING" })), "alert");
+  assert.equal(refTone(true, "merged"), "done");
+  assert.equal(refTone(true, "closed"), "alert");
+  assert.equal(refTone(false, "open"), "open");
+  assert.equal(refTone(false, "closed"), "done");
+  assert.equal(refTone(false, "not_planned"), "muted");
+  assert.equal(refTone(false), "github");
 });

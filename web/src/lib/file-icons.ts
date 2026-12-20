@@ -1,5 +1,5 @@
 // Which icon names a file: exact names first, then the extension. The icons are
-// in assets/file-icons, from Material Icon Theme (MIT).
+// in assets/file-icons, from Material Icon Theme (MIT), cropped to their drawing.
 const byName: Record<string, string> = {
   "go.mod": "go-mod", "go.sum": "go-mod", "package.json": "nodejs", "package-lock.json": "nodejs",
   dockerfile: "docker", "docker-compose.yml": "docker", "compose.yml": "docker", "compose.yaml": "docker",

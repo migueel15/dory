@@ -422,7 +422,7 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: "/", beforeLoad: () => { throw redirect({ to: "/threads" }); } }),
   createRoute({ getParentRoute: () => root, path: "/inbox", beforeLoad: () => { throw redirect({ to: "/tasks" }); } }),
   createRoute({ getParentRoute: () => root, path: "/usage", component: Usage }),
-  createRoute({ getParentRoute: () => root, path: "/skills", component: Skills }),
+  createRoute({ getParentRoute: () => root, path: "/skills", component: Skills, validateSearch: (s: Record<string, unknown>): { skill?: string } => ({ skill: typeof s.skill === "string" ? s.skill : undefined }) }),
   createRoute({ getParentRoute: () => root, path: "/instructions", component: Instructions }),
   createRoute({ getParentRoute: () => root, path: "/connectors", component: Connectors }),
   createRoute({ getParentRoute: () => root, path: "/artifacts", component: Artifacts }),

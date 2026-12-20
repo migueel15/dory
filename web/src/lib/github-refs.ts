@@ -21,7 +21,30 @@ export function parseGithubRef(href = ""): { owner: string; repo: string; number
   return owner && repo && number ? { owner, repo, number } : undefined;
 }
 
-export type GithubRefItem = { repo: string; number: number; title: string; pull: boolean; url: string; state?: "closed" | "merged" };
+export type GithubRefState = "open" | "draft" | "conflict" | "merged" | "closed" | "not_planned";
+export type GithubRefItem = { repo: string; number: number; title: string; pull: boolean; url: string; state?: GithubRefState };
+
+// pullState is the state of an open pull request: a conflict shows first, as it
+// blocks even a draft.
+export const pullState = (p: { draft: boolean; mergeable: string }): GithubRefState =>
+  p.mergeable === "CONFLICTING" ? "conflict" : p.draft ? "draft" : "open";
+
+const STATE_LABEL: Record<GithubRefState, string> = {
+  open: "Abierta", draft: "Borrador", conflict: "Con conflictos", merged: "Fusionada", closed: "Cerrada", not_planned: "No planificada",
+};
+export const isRefState = (s = ""): s is GithubRefState => Object.hasOwn(STATE_LABEL, s);
+export const refStateLabel = (s?: GithubRefState) => (s ? STATE_LABEL[s] : "");
+
+// refTone is the color of a state, the same as in the list of threads. A closed
+// issue is done, and a closed pull request was discarded.
+export type RefTone = "open" | "muted" | "alert" | "done" | "github";
+export function refTone(pull: boolean, state?: GithubRefState): RefTone {
+  if (!state) return "github";
+  if (state === "open") return "open";
+  if (state === "draft" || state === "not_planned") return "muted";
+  if (state === "merged" || (state === "closed" && !pull)) return "done";
+  return "alert";
+}
 
 export const githubRefKey = (repo: string, number: number | string) => `${repo.toLowerCase()}#${number}`;
 

@@ -92,11 +92,11 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   // workspace is where the first message starts the thread: the checkout,
   // switched to branch, or a new worktree with its own branch made from it.
   const workspace = !project || !branchList.data?.branches.length ? {} : mode === "existing" ? (chosen ? { worktree_path: chosen.path } : {}) : !branch ? {} : worktree ? { worktree: true, base_branch: branch } : { branch, worktree: false };
-  const [tokens, setTokens] = useState<Tokens>({});
-  // The draft keeps no tokens: it is saved as the agent would receive it.
-  const draftText = outgoing(dictation.value, tokens);
+  const [tokens, setTokens] = useState<Tokens>(() => initialDraft?.tokens ?? {});
+  const draftText = dictation.value;
   const draftRef = useRef({
     text: draftText,
+    tokens,
     files: rawFiles,
     project,
     node: form.value.node,
@@ -110,6 +110,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   });
   draftRef.current = {
     text: draftText,
+    tokens,
     files: rawFiles,
     project,
     node: form.value.node,
@@ -151,7 +152,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       dirtyRef.current = false;
       saveNewThreadDraft(draftRef.current);
     }, 300);
-  }, [draftText, rawFiles, project, form.value.node, form.value.provider, form.value.model, form.value.effort, pickedMode, base, existing, plan]);
+  }, [draftText, tokens, rawFiles, project, form.value.node, form.value.provider, form.value.model, form.value.effort, pickedMode, base, existing, plan]);
   useEffect(() => {
     if (!keepsDraft) return;
     const onHide = () => flushDraft();
@@ -379,7 +380,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           field={<>
             {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} />}
             {layer}
-            <textarea ref={box} {...suggest.hover} onClick={suggest.editModel} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
+            <textarea ref={box} {...suggest.hover} onClick={suggest.openToken} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
               placeholder={dictation.active ? "" : plan ? "Describe la tarea…" : chat ? "Escribe un mensaje…" : "¿En qué trabajamos?"} onKeyDown={onKeyDown}
               className={areaClass} />
           </>}
@@ -427,7 +428,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           >
             {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={chat ? "!px-1.5 !py-1.5" : "!px-2 !py-1.5 min-h-14"} />}
             {layer}
-            <textarea ref={box} {...suggest.hover} onClick={suggest.editModel} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} autoFocus value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
+            <textarea ref={box} {...suggest.hover} onClick={suggest.openToken} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} autoFocus value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
               placeholder={dictation.active ? "" : plan ? "Describe la tarea que quieres definir…" : chat ? "Escribe un mensaje…" : "¿En qué trabajamos?"}
               onKeyDown={onKeyDown}
               className={areaClass} />

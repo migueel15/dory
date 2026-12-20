@@ -88,6 +88,7 @@ export const qk = {
   githubAuth: key<[]>("github-auth"),
   githubDevice: key<[]>("github-device"),
   githubDetail: key<[repo: string, kind: string, number: number]>("github-detail"),
+  githubRefState: key<[repo: string, number: number]>("github-ref-state"),
   githubClosed: key<[tab: string, project: string]>("github-closed"),
   githubDiff: key<[repo: string, number: number]>("github-diff"),
   pullReviews: key<[repo: string, number: number]>("pull-reviews"),

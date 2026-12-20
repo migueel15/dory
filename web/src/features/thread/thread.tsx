@@ -10,12 +10,10 @@ import { useNodeProviders,usePlan,useProjects,useThreadView } from "../../api/qu
 import { qk } from "../../api/queries/keys";
 import { useAdoptSession,useExternalSession,useThreadAction,useThreadDiff } from "../../api/queries/threads";
 import { ContextMenu } from "../../components/context-menu";
-import { FileRefContext, GithubRefsContext, ThreadBrowserContext, type FileRef, type GithubRefs } from "../../components/refs";
 import { useCommand } from "../../components/shortcuts";
 import { Badge,Button,ErrorText,uuid } from "../../components/ui";
 import { setDiffBase,useDiffBase } from "../../lib/diff-base";
 import { addDraftQuote,removeDraftQuotes,useDraftQuotes } from "../../lib/draft-quotes";
-import { fileBuffers } from "../../lib/files/buffers";
 import { storage,storageKeys } from "../../lib/storage";
 import { useSwipeDrawer } from "../../lib/swipe";
 import { events } from "../../lib/store";
@@ -37,8 +35,8 @@ import { Chip } from "../composer/model-picker";
 import { Queue } from "../composer/queue";
 import { type Suggestion } from "../github/diff-parts";
 import { Diff } from "../github/github-diff";
-import { useProjectRefs } from "../github/project-refs";
-import { BrowserPanel,openInThreadBrowser } from "./browser-panel";
+import { BrowserPanel } from "./browser-panel";
+import { RefOpeners } from "./ref-openers";
 import { FilesPanel } from "../files/files-panel";
 import { useOpenArtifactOnAgentEdit } from "../artifacts/use-open-artifact";
 import { terminalApi } from "../../lib/terminal/client";
@@ -307,8 +305,6 @@ export function ThreadChat({ threadId }: { threadId?: string }) {
   return threadId ? <ThreadConversation key={threadId} threadId={threadId} /> : null;
 }
 
-const noRefs: GithubRefs = { open: new Map() };
-
 function ThreadConversation({ threadId }: { threadId: string }) {
   const view = useThread(threadId);
   const t = view.data;
@@ -351,7 +347,6 @@ function ThreadConversation({ threadId }: { threadId: string }) {
     void window.doryDesktop?.browser?.focusUI?.();
     box.focus({ preventScroll: true });
   };
-  const refs = useProjectRefs(t?.project_id);
   if (view.error) return <div className="p-4"><ErrorText error={view.error} /></div>;
   return (
     <section className="relative flex min-h-0 flex-1 flex-col" onMouseEnter={takeFocus}>
@@ -362,21 +357,9 @@ function ThreadConversation({ threadId }: { threadId: string }) {
         <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-3 sm:px-6">
           {t && t.messages.length === 0 && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
-            <FileRefContext.Provider value={(ref: FileRef) => {
-              const folder = (t.worktree ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
-              let p = ref.path.replace(/\\/g, "/");
-              if (folder && p.startsWith(`${folder}/`)) p = p.slice(folder.length + 1);
-              p = p.replace(/^\.\//, "").replace(/^\/+/, "");
-              if (!p) return;
-              fileBuffers.open(t.id, p, { line: ref.line });
-              showPanelTab(t.id, "files");
-            }}>
-              <GithubRefsContext.Provider value={refs ?? noRefs}>
-              <ThreadBrowserContext.Provider value={(url) => { void openInThreadBrowser(t.id, url); }}>
-                <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} hideChanges={!features.git} />
-              </ThreadBrowserContext.Provider>
-              </GithubRefsContext.Provider>
-            </FileRefContext.Provider>
+            <RefOpeners thread={t}>
+              <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} hideChanges={!features.git} />
+            </RefOpeners>
           )}
           {t && <Queue t={t} />}
           {t && !t.local && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">Este hilo corre en otro nodo.</p>}
@@ -386,7 +369,7 @@ function ThreadConversation({ threadId }: { threadId: string }) {
       {/* The scroller always reserves its 10px scrollbar, so the box leaves the same 10px to line up with the messages. */}
       <div className="pr-2.5">
         {pending && <div className="mx-auto w-full max-w-[55.2rem] px-3 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
-        {t && <Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} />}
+        {t && <RefOpeners thread={t}><Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} /></RefOpeners>}
       </div>
     </section>
   );

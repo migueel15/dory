@@ -1,10 +1,10 @@
-// Composer tokens: a /command, $skill, @file, @model or #pull request picked
+// Composer tokens: a /command, $skill, @file, @model, @environment or #pull request picked
 // from the menu. The draft holds a short label after a blank gap where its icon
 // is painted; what the agent receives travels apart, in the token.
-export type TokenKind = "command" | "skill" | "path" | "ref" | "quote" | "model";
+export type TokenKind = "command" | "skill" | "path" | "ref" | "quote" | "model" | "env";
 export type Token = {
   kind: TokenKind;
-  value: string; // the name, the file's path or the URL of a GitHub reference
+  value: string; // the name, the file's path, the URL of a GitHub reference or the id of an environment
   title?: string;
   effort?: string;
   // label is what the composer shows, when it is not the inserted text.

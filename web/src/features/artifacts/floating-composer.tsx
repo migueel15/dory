@@ -7,6 +7,7 @@ import { ErrorText,uuid } from "../../components/ui";
 import { addDraftQuote,removeDraftQuotes,useDraftQuotes } from "../../lib/draft-quotes";
 import { QuoteSelection,type ArtifactQuoteRef,type CodeRef } from "../chat/quote-selection";
 import { Composer } from "../composer/composer";
+import { RefOpeners } from "../thread/ref-openers";
 
 // FloatingComposer is the box of a thread floating over a full screen
 // artifact, with what the agent is doing and its last answer above it.
@@ -57,7 +58,7 @@ export function FloatingComposer({ threadId, onSent, above, disableQuoteSelectio
       {t?.local && !disableQuoteSelection && <QuoteSelection onQuote={quote} />}
       {above}
       <ErrorText error={view.error} />
-      {t && (t.local ? <Composer key={t.id} t={t} header={statusHeader} onSent={onSent ?? (() => {})} area={area} quotes={quotes} onRemoveQuotes={(ids) => removeDraftQuotes(threadId, ids)} />
+      {t && (t.local ? <RefOpeners thread={t} onOpen={onSent}><Composer key={t.id} t={t} header={statusHeader} onSent={onSent ?? (() => {})} area={area} quotes={quotes} onRemoveQuotes={(ids) => removeDraftQuotes(threadId, ids)} /></RefOpeners>
         : <p className="mx-3 my-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">Este hilo corre en otro nodo.</p>)}
     </FloatingBox>
   );

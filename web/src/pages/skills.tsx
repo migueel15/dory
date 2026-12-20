@@ -2,6 +2,7 @@ import { Check, ClipboardText, Copy, File, FileCode, FileImage, FilePlus, Folder
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useSearch } from "@tanstack/react-router";
 import { type Skill, type SkillConflict, type SkillState } from "../api/client";
 import { useMesh, useNode } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
@@ -224,6 +225,14 @@ export function Skills() {
     .map((p) => [p.id, p.driver_name || p.name] as const);
   const [editing, setEditing] = useState<Skill | Partial<Skill> | "new">();
   const [conflict, setConflict] = useState<{ skill: Skill; node: string }>();
+  // A reference to a skill, as in the chat, opens it here.
+  const { skill: wanted } = useSearch({ strict: false }) as { skill?: string };
+  const opened = useRef<string>(undefined);
+  useEffect(() => {
+    if (!wanted || opened.current === wanted || !skills.data) return;
+    opened.current = wanted;
+    setEditing(skills.data.find((s) => s.name === wanted));
+  }, [wanted, skills.data]);
   const importDirRef = useRef<HTMLInputElement>(null);
   const nodes = [...(node.data ? [{ id: node.data.node.id, name: node.data.node.name, connected: true }] : []), ...(mesh.data?.peers ?? []).filter((p) => !p.revoked).map((p) => ({ id: p.id, name: p.name, connected: p.connected }))];
   const online = (id: string) => nodes.find((n) => n.id === id)?.connected ?? false;

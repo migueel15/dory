@@ -139,6 +139,19 @@ func (s *Server) mountGitHub(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, out)
 	})
+	// What a reference such as owner/repo#12 is and its state, without its detail.
+	mux.HandleFunc("GET /api/github/repos/{owner}/{repo}/refs/{number}", func(w http.ResponseWriter, r *http.Request) {
+		n, ok := number(w, r)
+		if !ok {
+			return
+		}
+		ref, err := gh.Ref(r.Context(), repo(r), n)
+		if err != nil {
+			writeErr(w, r, githubFailure(err))
+			return
+		}
+		writeJSON(w, http.StatusOK, ref)
+	})
 	mux.HandleFunc("GET /api/github/repos/{owner}/{repo}/{kind}/{number}", func(w http.ResponseWriter, r *http.Request) {
 		n, ok := number(w, r)
 		if !ok {
