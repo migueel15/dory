@@ -396,10 +396,12 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
     }
     const nextProvider = favoriteModels.length > 0 ? FAVORITES_TAB : (current?.provider ?? activeProvider?.id ?? "");
     const nextList = nextProvider === FAVORITES_TAB ? favoriteModels : models.filter((m) => m.provider === nextProvider);
+    const selectedIndex = nextList.findIndex((m) => m.value === selected);
+    const initialIndex = selectedIndex >= 0 ? selectedIndex : 0;
     setProvider(nextProvider);
-    setFocus(nextList[0]?.value ?? selected);
+    setFocus(nextList[initialIndex]?.value ?? selected);
     setSearch("");
-    setNavigationIndex(0);
+    setNavigationIndex(initialIndex);
     setActiveColumn("models");
     setEffortIndex(0);
     setOpen(true);
@@ -450,9 +452,17 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
     if (picked && !showingFavorites) setProvider(picked.provider);
     const e = effortsOf(value);
     setFocus(value);
+    const targetList =
+      mentioning && e
+        ? showingFavorites
+          ? favoriteModels
+          : models.filter((m) => m.provider === (picked?.provider ?? activeProvider?.id))
+        : visibleModels;
+    const nextIndex = targetList.findIndex((m) => m.value === value);
+    setNavigationIndex(nextIndex >= 0 ? nextIndex : 0);
+    setActiveColumn("models");
     if (mentioning && e) {
       setSearch("");
-      setNavigationIndex(0);
       return;
     }
     onChange(value, value === selected && effort ? effort : e?.initial ?? "");
