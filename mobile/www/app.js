@@ -216,8 +216,9 @@ function renderVoiceModels() {
     const text = el("div", "grow");
     text.append(el("div", "name", choice.name), el("div", "model-description", choice.description));
     row.append(text);
-    const button = el("button", "model-action", choice.id === voiceModels.selected ? "Activo" : choice.installed ? "Activar" : "Descargar");
-    button.disabled = voiceModelBusy || choice.id === voiceModels.selected;
+    const active = choice.installed && choice.id === voiceModels.selected;
+    const button = el("button", "model-action", active ? "Activo" : choice.installed ? "Activar" : "Descargar");
+    button.disabled = voiceModelBusy || active;
     button.onclick = async () => {
       voiceModelBusy = true;
       renderVoiceModels();
