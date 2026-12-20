@@ -3,6 +3,10 @@ import { storage, storageKeys } from "../storage.js";
 
 export type FileViewMode = "editor" | "diff";
 
+// FileCursor is a place to go to: a line, or the lines up to end. It stays until
+// the editor, which may still be loading, has gone there.
+export type FileCursor = { line: number; end?: number; col: number; seq: number };
+
 export type OpenFile = {
   path: string;
   version: string;
@@ -18,7 +22,7 @@ export type OpenFile = {
   error?: string;
   disk?: { version?: string; removed?: boolean };
   view: FileViewMode;
-  cursor?: { line: number; col: number; seq: number };
+  cursor?: FileCursor;
 };
 
 export type ThreadBuffersState = {
@@ -105,7 +109,7 @@ export const fileBuffers = {
     return false;
   },
 
-  open(threadId: string, path: string, opts?: { preview?: boolean; view?: FileViewMode; line?: number; col?: number }) {
+  open(threadId: string, path: string, opts?: { preview?: boolean; view?: FileViewMode; line?: number; end?: number; col?: number }) {
     update(
       threadId,
       (prev) => {
@@ -116,7 +120,7 @@ export const fileBuffers = {
             preview: opts?.preview === false ? false : existing.preview,
             view: opts?.view ?? existing.view,
             cursor: opts?.line
-              ? { line: opts.line, col: opts.col ?? 1, seq: (existing.cursor?.seq ?? 0) + 1 }
+              ? { line: opts.line, end: opts.end, col: opts.col ?? 1, seq: (existing.cursor?.seq ?? 0) + 1 }
               : existing.cursor,
           };
           return {
@@ -151,12 +155,22 @@ export const fileBuffers = {
           preview: opts?.preview ?? false,
           loading: true,
           view: opts?.view ?? "editor",
-          cursor: opts?.line ? { line: opts.line, col: opts.col ?? 1, seq: 1 } : undefined,
+          cursor: opts?.line ? { line: opts.line, end: opts.end, col: opts.col ?? 1, seq: 1 } : undefined,
         };
         return { tabs, active: path, files };
       },
       true,
     );
+  },
+
+  // reached forgets a cursor once the editor is there, so coming back to the tab
+  // keeps the place where the user left it.
+  reached(threadId: string, path: string, cursor: FileCursor) {
+    update(threadId, (prev) => {
+      const f = prev.files[path];
+      if (!f || f.cursor !== cursor) return prev;
+      return { ...prev, files: { ...prev.files, [path]: { ...f, cursor: undefined } } };
+    });
   },
 
   pin(threadId: string, path: string) {

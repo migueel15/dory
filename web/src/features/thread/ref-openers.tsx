@@ -22,7 +22,8 @@ export function RefOpeners({ thread: t, onOpen, children }: { thread: ThreadView
     if (folder && p.startsWith(`${folder}/`)) p = p.slice(folder.length + 1);
     p = p.replace(/^\.\//, "").replace(/^\/+/, "");
     if (!p) return;
-    fileBuffers.open(t.id, p, { line: ref.line });
+    // A line is shown in the editor, also when the file was open as a diff.
+    fileBuffers.open(t.id, p, ref.line ? { line: ref.line, end: ref.end, view: "editor" } : undefined);
     showPanelTab(t.id, "files");
     latest.current?.();
   }, [t.id, t.worktree]);
