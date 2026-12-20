@@ -93,3 +93,19 @@ func TestListFoldersDriveRootWindows(t *testing.T) {
 		t.Fatalf("parent = %v, want empty at drive root", res["parent"])
 	}
 }
+
+func TestOpenFolderValidation(t *testing.T) {
+	if err := OpenFolder(""); err == nil {
+		t.Fatal("OpenFolder(\"\") = nil, want error")
+	}
+	if err := OpenFolder(filepath.Join(t.TempDir(), "missing")); err == nil {
+		t.Fatal("OpenFolder(missing) = nil, want error")
+	}
+	file := filepath.Join(t.TempDir(), "note.txt")
+	if err := os.WriteFile(file, []byte("hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := OpenFolder(file); err == nil {
+		t.Fatal("OpenFolder(file) = nil, want error")
+	}
+}

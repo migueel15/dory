@@ -1,7 +1,7 @@
 // @ts-nocheck -- runs with node:test; the project has no @types/node
 import assert from "node:assert/strict";
 import test from "node:test";
-import { prettyFolderPath, splitDrivePath } from "./folder-path.js";
+import { isLocalNodeHost, prettyFolderPath, splitDrivePath } from "./folder-path.js";
 
 test("splitDrivePath returns null when no drives are reported", () => {
   assert.equal(splitDrivePath("/home/user/repos", []), null);
@@ -29,4 +29,15 @@ test("prettyFolderPath shortens home paths on Unix and Windows", () => {
   assert.equal(prettyFolderPath("/home/user/repos", "/home/user"), "~/repos");
   assert.equal(prettyFolderPath("/var/log", "/home/user"), "/var/log");
   assert.equal(prettyFolderPath("C:\\Users\\user\\Desktop", "C:\\Users\\user"), "~\\Desktop");
+});
+
+test("isLocalNodeHost matches loopback hosts only", () => {
+  assert.equal(isLocalNodeHost("localhost"), true);
+  assert.equal(isLocalNodeHost("LOCALHOST"), true);
+  assert.equal(isLocalNodeHost("127.0.0.1"), true);
+  assert.equal(isLocalNodeHost("127.0.1.1"), true);
+  assert.equal(isLocalNodeHost("::1"), true);
+  assert.equal(isLocalNodeHost("[::1]"), true);
+  assert.equal(isLocalNodeHost("192.168.1.10"), false);
+  assert.equal(isLocalNodeHost("dory.example.com"), false);
 });

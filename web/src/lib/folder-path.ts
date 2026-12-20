@@ -22,3 +22,17 @@ export function prettyFolderPath(current: string, home?: string): string {
   }
   return current;
 }
+
+// isLocalNodeHost reports whether hostname refers to this machine.
+export function isLocalNodeHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return h === "localhost" || h === "::1" || h === "[::1]" || h.startsWith("127.");
+}
+
+// canOpenLocalFolder reports whether this client is a desktop browser or the
+// desktop app connected to the node on this same machine (never on phones or
+// remote hosts).
+export function canOpenLocalFolder(mobile: boolean): boolean {
+  if (mobile || "DoryAndroid" in window) return false;
+  return "doryDesktop" in window || isLocalNodeHost(window.location.hostname);
+}
