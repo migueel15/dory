@@ -1,23 +1,50 @@
-import { Cpu, GitPullRequest, Lightning, LinkSimple, Quotes, Terminal, type Icon } from "@phosphor-icons/react";
+import { useContext } from "react";
+import { Cpu, FileCode, GitPullRequest, Lightning, Quotes, Terminal, type Icon } from "@phosphor-icons/react";
+import { ModelLogo } from "../../components/model-logo";
+import { FileRefContext, parseFileRef, refChipCls, type RefChipKind } from "../../components/refs";
 import { formatArtifactQuote } from "../chat/artifact-quote";
 import { codeRefText } from "../chat/code-ref";
 import { formatZoneQuote } from "../chat/zone-quote";
 import type { DraftQuote } from "../chat/quote-selection";
 
-// Composer tokens: a /command, $skill, @file or #pull request picked from the
-// menu. In the draft they are plain characters (what the harness receives); the UI always
-// shows them as one object, and they delete as a whole.
+// Composer tokens: a /command, $skill, @file, @model or #pull request picked
+// from the menu. In the draft they are plain characters (what the harness
+// receives); the UI always shows them as one object, and they delete as a whole.
 export type TokenKind = "command" | "skill" | "path" | "ref" | "quote" | "model";
 export type Token = { kind: TokenKind; value: string; title?: string; effort?: string };
 export type Tokens = Record<string, Token>; // keyed by the exact text in the composer
 
-const looks: Record<TokenKind, { icon: Icon; color: string }> = {
-  model: { icon: Cpu, color: "rounded bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300" },
-  command: { icon: Terminal, color: "text-amber-600 dark:text-amber-400" },
-  skill: { icon: Lightning, color: "text-violet-600 dark:text-violet-400" },
-  path: { icon: LinkSimple, color: "text-sky-600 dark:text-sky-400" },
-  ref: { icon: GitPullRequest, color: "text-emerald-600 dark:text-emerald-400" },
-  quote: { icon: Quotes, color: "text-indigo-600 dark:text-indigo-400" },
+const looks: Record<TokenKind, { icon: Icon; color: string; chipKind: RefChipKind }> = {
+  model: {
+    icon: Cpu,
+    color: "rounded bg-cyan-500/15 text-cyan-800 ring-1 ring-inset ring-cyan-500/30 dark:bg-cyan-400/15 dark:text-cyan-200 dark:ring-cyan-400/30",
+    chipKind: "model",
+  },
+  command: {
+    icon: Terminal,
+    color: "rounded bg-amber-500/15 text-amber-700 ring-1 ring-inset ring-amber-500/30 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-amber-400/30",
+    chipKind: "command",
+  },
+  skill: {
+    icon: Lightning,
+    color: "rounded bg-purple-500/15 text-purple-700 ring-1 ring-inset ring-purple-500/30 dark:bg-purple-400/15 dark:text-purple-300 dark:ring-purple-400/30",
+    chipKind: "skill",
+  },
+  path: {
+    icon: FileCode,
+    color: "rounded bg-sky-500/15 text-sky-700 ring-1 ring-inset ring-sky-500/30 dark:bg-sky-400/15 dark:text-sky-300 dark:ring-sky-400/30",
+    chipKind: "file",
+  },
+  ref: {
+    icon: GitPullRequest,
+    color: "rounded bg-violet-500/15 text-violet-700 ring-1 ring-inset ring-violet-500/30 dark:bg-violet-400/15 dark:text-violet-300 dark:ring-violet-400/30",
+    chipKind: "pull",
+  },
+  quote: {
+    icon: Quotes,
+    color: "rounded bg-slate-500/15 text-slate-700 ring-1 ring-inset ring-slate-500/25 dark:bg-slate-400/15 dark:text-slate-300 dark:ring-slate-400/25",
+    chipKind: "quote",
+  },
 };
 
 // A quote goes to the agent as a Markdown block quote headed by its label, so
@@ -92,8 +119,18 @@ export function paintTokens(text: string, tokens: Tokens, ranges: { start: numbe
     const { icon: Glyph, color } = looks[t.kind];
     out.push(text.slice(last, r.start));
     out.push(
-      <span key={r.start} data-model-start={t.kind === "model" ? r.start : undefined} className={`underline decoration-current/30 underline-offset-2 ${color}`}>
-        <span className="relative"><span className="text-transparent">{r.text[0]}</span><Glyph weight="bold" className="absolute right-[0.25em] top-1/2 size-[0.8em] -translate-y-1/2" /></span>{r.text.slice(1)}
+      <span key={r.start} data-model-start={t.kind === "model" ? r.start : undefined} className={color}>
+        <span className="relative">
+          <span className="text-transparent">{r.text[0]}</span>
+          {t.kind === "model" ? (
+            <span className="pointer-events-none absolute right-[0.15em] top-1/2 -translate-y-1/2 [&>span]:!size-[0.85em] [&>span>svg]:!size-[0.85em]">
+              <ModelLogo driver={t.value} model={r.text} compact />
+            </span>
+          ) : (
+            <Glyph weight="bold" className="absolute right-[0.2em] top-1/2 size-[0.8em] -translate-y-1/2" />
+          )}
+        </span>
+        {r.text.slice(1)}
       </span>,
     );
     last = r.end;
@@ -103,22 +140,45 @@ export function paintTokens(text: string, tokens: Tokens, ranges: { start: numbe
 }
 
 // TokenChip shows a token in a sent message: icon and label, with its full
-// reference on hover.
+// reference on hover. File chips open the files side panel when clickable.
 export function TokenChip({ kind, label, title }: { kind: TokenKind; label: string; title?: string }) {
-  const { icon: Glyph, color } = looks[kind];
+  const openRef = useContext(FileRefContext);
+  const { icon: Glyph, chipKind } = looks[kind];
+  const file = kind === "path" && openRef ? parseFileRef(title || label) : undefined;
+  const glyph = kind === "model"
+    ? <ModelLogo driver={title || label} model={label} compact />
+    : <Glyph weight="bold" aria-hidden="true" className="size-3.5 shrink-0" />;
+  if (file && openRef) {
+    return (
+      <button
+        type="button"
+        data-ref-chip=""
+        onClick={() => openRef(file)}
+        title={`Abrir ${file.path}${file.line ? `:${file.line}` : ""}`}
+        className={refChipCls(chipKind, "font-mono")}
+      >
+        {glyph}
+        <span className="truncate">{label}</span>
+      </button>
+    );
+  }
   return (
-    <span title={title} className={`inline-flex items-baseline gap-1.5 font-medium ${color}`}>
-      <Glyph weight="bold" aria-hidden="true" className="size-3.5 shrink-0 translate-y-0.5" />
-      <span className="underline decoration-current/30 underline-offset-2">{label}</span>
+    <span data-ref-chip="" title={title} className={refChipCls(chipKind, kind === "path" ? "font-mono" : "cursor-default")}>
+      {glyph}
+      <span className="truncate">{label}</span>
     </span>
   );
 }
 
+const MODEL_PROVIDERS = "claude|codex|opencode|antigravity|openai|anthropic|gemini|deepseek|mistral|grok|qwen|meta|kimi|zhipu|minimax|copilot|cursor|ollama";
+const MODEL_MENTION_RE = new RegExp(`(^|\\s)@((?:${MODEL_PROVIDERS})\\/[\\w.:-]+(?:\\s*\\([^)\\n]+\\))?)(?=\\s|$|[.,;:])`, "gi");
+
 // tokenize marks the objects of a sent message so Md shows them as chips:
-// @files, $skills and /commands.
+// @models, @files, $skills and /commands.
 export function tokenize(text: string): string {
   const link = (kind: TokenKind, value: string) => `[${kind}](tok:${kind}:${encodeURIComponent(value)})`;
-  let t = text.replace(/(^|\s)@([^\s`]+[^\s`.,;:])(?=\s|$|[.,;:])/g, (_, pre: string, p: string) => pre + link("path", p));
+  let t = text.replace(MODEL_MENTION_RE, (_, pre: string, m: string) => pre + link("model", m));
+  t = t.replace(/(^|\s)@([^\s`]+[^\s`.,;:])(?=\s|$|[.,;:])/g, (_, pre: string, p: string) => pre + link("path", p));
   t = t.replace(/(^|\s)\$([\w:.-]+)(?=\s|$|[.,;:])/g, (_, pre: string, k: string) => pre + link("skill", k));
   t = t.replace(/^\/([\w:.-]+)(?=\s|$)/, (_, c: string) => link("command", c));
   // Claude Code runs a skill as /name anywhere in the message.

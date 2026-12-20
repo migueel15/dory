@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes } from "react";
-import { ArrowSquareOut } from "@phosphor-icons/react";
+import { ArrowSquareOut, FileCode, FilePdf, GitPullRequest, Globe, RadioButton } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { events } from "../lib/store";
 import { storage, storageKeys } from "../lib/storage";
@@ -12,16 +12,21 @@ export const githubRoute = (href = "") => {
   return m ? { owner: m[1], repo: m[2], kind: m[3] === "pull" ? "pulls" : "issues", number: m[4] } : undefined;
 };
 
-// A file reference: path, path:12, path:12-20, path#L12 or path#L12-L20, or a
-// GitHub blob link to a file. The path needs a folder or an extension.
+// A file reference: path, path:12, path:12-20, path#L12 or path#L12-L20, a
+// file:// URL, or a GitHub blob link to a file. The path needs a folder or an extension.
 export type FileRef = { path: string; line?: number; end?: number };
 const BLOB = /^https?:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[^/]+\/(.+)$/;
-const REF = /^(?:\.\/)?((?:[A-Za-z]:\/)?[\w@.-]+(?:\/[\w@.-]+)*\.[A-Za-z]\w*|(?:[A-Za-z]:\/)?[\w@.-]+(?:\/[\w@.-]+)+)(?:(?::|#L)(\d+)(?:-L?(\d+))?)?$/;
+const REF = /^(?:\.\/)?((?:(?:[A-Za-z]:)?\/)?[\w@.-]+(?:\/[\w@.-]+)*\.[A-Za-z]\w*|(?:(?:[A-Za-z]:)?\/)?[\w@.-]+(?:\/[\w@.-]+)+)(?:(?::|#L)(\d+)(?:-L?(\d+))?)?$/;
 const normalizeFileUrl = (url: string) =>
   url.replace(/\\/g, "/").replace(/^file:\/\/([A-Za-z]:\/)/, "file:///$1");
 export const parseFileRef = (raw: string): FileRef | undefined => {
-  const text = raw.trim().replace(BLOB, "$1").replace(/\\/g, "/");
-  if (/^[a-z]+:\/\//i.test(text)) return undefined;
+  let text = raw.trim().replace(BLOB, "$1").replace(/\\/g, "/");
+  if (/^file:\/\//i.test(text)) {
+    text = text.replace(/^file:\/\/\/([A-Za-z]:\/)/i, "$1").replace(/^file:\/\//i, "");
+    try { text = decodeURIComponent(text); } catch { /* keep raw */ }
+  } else if (/^[a-z]+:\/\//i.test(text)) {
+    return undefined;
+  }
   const m = REF.exec(text);
   if (!m) return undefined;
   const line = m[2] ? Number(m[2]) : undefined;
@@ -29,40 +34,89 @@ export const parseFileRef = (raw: string): FileRef | undefined => {
 };
 
 // FileRefContext, when a view provides it, makes file references clickable:
-// the pull request page opens its diff on that line.
+// the thread chat opens the files side panel, and the PR page opens its diff.
 export const FileRefContext = createContext<((ref: FileRef) => void) | null>(null);
 
 // ThreadBrowserContext opens external links in the thread's integrated browser
 // when the user preference is set to "integrated" (default).
 export const ThreadBrowserContext = createContext<((url: string) => void) | null>(null);
 
-const refCls = "cursor-pointer text-blue-700 underline decoration-current/30 underline-offset-2 hover:decoration-current dark:text-accent-text";
+export type RefChipKind = "issue" | "pull" | "file" | "web" | "pdf" | "model" | "command" | "skill" | "quote";
 
-// RefLink renders Markdown links: GitHub PRs and issues go to Dory's page,
-// file references to the host view, the rest open in the integrated or system
-// browser according to the user's preference.
-export function RefLink({ href, children, node: _n, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) {
+export const refChipBase =
+  "inline-flex max-w-full items-center gap-1 rounded-md border px-1.5 py-[0.0625rem] align-baseline text-[0.8125em] font-medium leading-[1.3] !no-underline transition-colors cursor-pointer";
+
+export const REF_TONES: Record<RefChipKind, string> = {
+  issue: "border-emerald-200/80 bg-emerald-50/90 !text-emerald-700 hover:bg-emerald-100/90 dark:border-emerald-800/60 dark:bg-emerald-950/50 dark:!text-emerald-300 dark:hover:bg-emerald-900/60",
+  pull: "border-violet-200/80 bg-violet-50/90 !text-violet-700 hover:bg-violet-100/90 dark:border-violet-800/60 dark:bg-violet-950/50 dark:!text-violet-300 dark:hover:bg-violet-900/60",
+  file: "border-sky-200/80 bg-sky-50/90 !text-sky-700 hover:bg-sky-100/90 dark:border-sky-800/60 dark:bg-sky-950/50 dark:!text-sky-300 dark:hover:bg-sky-900/60",
+  web: "border-indigo-200/80 bg-indigo-50/90 !text-indigo-700 hover:bg-indigo-100/90 dark:border-indigo-800/60 dark:bg-indigo-950/50 dark:!text-indigo-300 dark:hover:bg-indigo-900/60",
+  pdf: "border-rose-200/80 bg-rose-50/90 !text-rose-700 hover:bg-rose-100/90 dark:border-rose-800/60 dark:bg-rose-950/50 dark:!text-rose-300 dark:hover:bg-rose-900/60",
+  model: "border-cyan-200/80 bg-cyan-50/90 !text-cyan-800 hover:bg-cyan-100/90 dark:border-cyan-800/60 dark:bg-cyan-950/50 dark:!text-cyan-300 dark:hover:bg-cyan-900/60",
+  command: "border-amber-200/80 bg-amber-50/90 !text-amber-700 hover:bg-amber-100/90 dark:border-amber-800/60 dark:bg-amber-950/50 dark:!text-amber-300 dark:hover:bg-amber-900/60",
+  skill: "border-purple-200/80 bg-purple-50/90 !text-purple-700 hover:bg-purple-100/90 dark:border-purple-800/60 dark:bg-purple-950/50 dark:!text-purple-300 dark:hover:bg-purple-900/60",
+  quote: "border-slate-200/80 bg-slate-100/90 !text-slate-700 hover:bg-slate-200/70 dark:border-border dark:bg-raised dark:!text-text-secondary dark:hover:bg-raised/80",
+};
+
+export const refChipCls = (kind: RefChipKind, extra?: string) =>
+  `${refChipBase} ${REF_TONES[kind]}${extra ? ` ${extra}` : ""}`;
+
+// RefLink renders Markdown links as distinctive inline chips: GitHub PRs and
+// issues go to Dory's page, file references open in the host view (files panel
+// or diff), PDF pages jump the viewer, and web links open in the integrated or
+// system browser according to the user's preference.
+export function RefLink({ href, children, node: _n, onClick, className, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) {
   const openRef = useContext(FileRefContext);
   const openInBrowser = useContext(ThreadBrowserContext);
   const gh = githubRoute(href);
-  if (gh) return <Link to="/github/$owner/$repo/$kind/$number" params={gh} className={rest.className}>{children}</Link>;
+  if (gh) {
+    const isPull = gh.kind === "pulls";
+    const Glyph = isPull ? GitPullRequest : RadioButton;
+    return (
+      <Link
+        to="/github/$owner/$repo/$kind/$number"
+        params={gh}
+        data-ref-chip=""
+        title={`${isPull ? "Pull Request" : "Issue"} #${gh.number} · ${gh.owner}/${gh.repo}`}
+        className={refChipCls(isPull ? "pull" : "issue", className)}
+      >
+        <Glyph weight="bold" aria-hidden="true" className="size-3.5 shrink-0" />
+        <span className="truncate">{children}</span>
+      </Link>
+    );
+  }
   if (href?.startsWith("#pdf-page-")) {
     const page = Number(href.slice("#pdf-page-".length));
     if (Number.isInteger(page) && page >= 1) {
       return (
         <button
           type="button"
-          className={refCls}
+          data-ref-chip=""
+          className={refChipCls("pdf", className)}
           onClick={() => events.pdfGoto.emit({ page })}
           title={`Ir a la página ${page} del PDF`}
         >
-          {children}
+          <FilePdf weight="bold" aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="truncate">{children}</span>
         </button>
       );
     }
   }
   const file = openRef && href ? parseFileRef(href) : undefined;
-  if (file && openRef) return <button type="button" className={refCls} onClick={() => openRef(file)} title={`Abrir ${file.path}${file.line ? `:${file.line}` : ""} en el diff`}>{children}</button>;
+  if (file && openRef) {
+    return (
+      <button
+        type="button"
+        data-ref-chip=""
+        className={refChipCls("file", `font-mono ${className ?? ""}`)}
+        onClick={() => openRef(file)}
+        title={`Abrir ${file.path}${file.line ? `:${file.line}` : ""}`}
+      >
+        <FileCode weight="bold" aria-hidden="true" className="size-3.5 shrink-0" />
+        <span className="truncate">{children}</span>
+      </button>
+    );
+  }
   const normalizedHref = href?.startsWith("file://") ? normalizeFileUrl(href) : href;
   const isExternal = !!normalizedHref && /^https?:\/\//i.test(normalizedHref);
   const handleClick: AnchorHTMLAttributes<HTMLAnchorElement>["onClick"] = (e) => {
@@ -77,16 +131,46 @@ export function RefLink({ href, children, node: _n, onClick, ...rest }: AnchorHT
       openInBrowser(normalizedHref);
     }
   };
-  return <a href={normalizedHref} target={isExternal ? "_blank" : rest.target} rel={isExternal ? "noreferrer" : rest.rel} onClick={handleClick} {...rest}>{children}</a>;
+  if (isExternal) {
+    return (
+      <a
+        href={normalizedHref}
+        target="_blank"
+        rel="noreferrer"
+        onClick={handleClick}
+        data-ref-chip=""
+        title={normalizedHref}
+        className={refChipCls("web", className)}
+        {...rest}
+      >
+        <Globe weight="bold" aria-hidden="true" className="size-3.5 shrink-0" />
+        <span className="truncate">{children}</span>
+      </a>
+    );
+  }
+  return <a href={normalizedHref} target={rest.target} rel={rest.rel} onClick={handleClick} className={className} {...rest}>{children}</a>;
 }
 
-// RefCode makes inline code that names a file (`a/b.go:12`) clickable when the
-// view handles file references.
+// RefCode makes inline code that names a file (`a/b.go:12`) clickable as a file
+// chip when the view handles file references.
 export function RefCode({ children, className, node: _n, ...rest }: HTMLAttributes<HTMLElement> & { node?: unknown }) {
   const openRef = useContext(FileRefContext);
   const text = typeof children === "string" ? children : "";
   const file = openRef && !className && text && !text.includes("\n") ? parseFileRef(text) : undefined;
-  if (file && openRef) return <button type="button" onClick={() => openRef(file)} title="Abrir en el diff" className={`${refCls} font-mono text-[0.9em]`}><code {...rest}>{children}</code></button>;
+  if (file && openRef) {
+    return (
+      <button
+        type="button"
+        data-ref-chip=""
+        onClick={() => openRef(file)}
+        title={`Abrir ${file.path}${file.line ? `:${file.line}` : ""}`}
+        className={refChipCls("file", "font-mono")}
+      >
+        <FileCode weight="bold" aria-hidden="true" className="size-3.5 shrink-0" />
+        <code className="!bg-transparent !p-0 !text-inherit" {...rest}>{children}</code>
+      </button>
+    );
+  }
   return <code className={className} {...rest}>{children}</code>;
 }
 

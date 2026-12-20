@@ -10,11 +10,12 @@ import { useNodeProviders,usePlan,useProjects,useThreadView } from "../../api/qu
 import { qk } from "../../api/queries/keys";
 import { useAdoptSession,useExternalSession,useThreadAction,useThreadDiff } from "../../api/queries/threads";
 import { ContextMenu } from "../../components/context-menu";
-import { ThreadBrowserContext } from "../../components/refs";
+import { FileRefContext, ThreadBrowserContext, type FileRef } from "../../components/refs";
 import { useCommand } from "../../components/shortcuts";
 import { Badge,Button,ErrorText,uuid } from "../../components/ui";
 import { setDiffBase,useDiffBase } from "../../lib/diff-base";
 import { addDraftQuote,removeDraftQuotes,useDraftQuotes } from "../../lib/draft-quotes";
+import { fileBuffers } from "../../lib/files/buffers";
 import { storage,storageKeys } from "../../lib/storage";
 import { useSwipeDrawer } from "../../lib/swipe";
 import { events } from "../../lib/store";
@@ -42,7 +43,7 @@ import { useOpenArtifactOnAgentEdit } from "../artifacts/use-open-artifact";
 import { terminalApi } from "../../lib/terminal/client";
 import { FloatingBrowser } from "./floating-browser";
 import { DevicePanel,FloatingWindow } from "./device-panel";
-import { SidePanel,SidePanelToggle,kindOf,useSidePanel,type SidePanelState } from "./side-panel";
+import { SidePanel,SidePanelToggle,kindOf,showPanelTab,useSidePanel,type SidePanelState } from "./side-panel";
 import { ThreadInfo,headerButton } from "./thread-info";
 import { useThreadMenu } from "./thread-menu";
 
@@ -357,9 +358,19 @@ function ThreadConversation({ threadId }: { threadId: string }) {
         <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-3 sm:px-6">
           {t && t.messages.length === 0 && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
-            <ThreadBrowserContext.Provider value={(url) => { void openInThreadBrowser(t.id, url); }}>
-              <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} hideChanges={!features.git} />
-            </ThreadBrowserContext.Provider>
+            <FileRefContext.Provider value={(ref: FileRef) => {
+              const folder = (t.worktree ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+              let p = ref.path.replace(/\\/g, "/");
+              if (folder && p.startsWith(`${folder}/`)) p = p.slice(folder.length + 1);
+              p = p.replace(/^\.\//, "").replace(/^\/+/, "");
+              if (!p) return;
+              fileBuffers.open(t.id, p, { line: ref.line });
+              showPanelTab(t.id, "files");
+            }}>
+              <ThreadBrowserContext.Provider value={(url) => { void openInThreadBrowser(t.id, url); }}>
+                <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} hideChanges={!features.git} />
+              </ThreadBrowserContext.Provider>
+            </FileRefContext.Provider>
           )}
           {t && <Queue t={t} />}
           {t && !t.local && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">Este hilo corre en otro nodo.</p>}

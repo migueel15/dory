@@ -92,7 +92,7 @@ export function UserMessageBody({ text, threadId = "", detail }: { text: string;
   const attachments = parseAttachments(detail);
   if (!hasQuotes) {
     return (
-      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-white shadow-sm dark:bg-accent [&_*]:!text-inherit [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
+      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-white shadow-sm dark:bg-accent [&_*]:!text-inherit [&_[data-ref-chip]]:!border-white/25 [&_[data-ref-chip]]:!bg-white/15 [&_[data-ref-chip]]:!text-white [&_[data-ref-chip]:hover]:!bg-white/25 [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
         <MessageParts text={text} threadId={threadId} attachments={attachments} />
       </div>
     );

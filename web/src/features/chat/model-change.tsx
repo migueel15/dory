@@ -2,6 +2,7 @@ import { ArrowRight } from "@phosphor-icons/react";
 import { type TurnModel } from "../../api/client";
 import { claudeModelName } from "../../components/model-label";
 import { ModelLogo } from "../../components/model-logo";
+import { refChipCls } from "../../components/refs";
 import { t } from "../../i18n/es";
 
 export type ModelChange = { from: TurnModel; to: TurnModel; handoff: boolean };
@@ -38,13 +39,13 @@ export function ModelChangeDivider({ change, pending = false }: { change?: Model
       <span className={`min-w-3 flex-1 ${rule}`} />
       <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-          <span title={from.provider} className="inline-flex items-center gap-1">
-            <ModelLogo driver={change.from.provider} />
+          <span title={from.provider} data-ref-chip="" className={refChipCls("model", "cursor-default")}>
+            <ModelLogo driver={change.from.provider} model={change.from.reported_model || change.from.model || undefined} compact />
             {from.name}
           </span>
           <ArrowRight weight="thin" aria-hidden="true" className="size-3.5 shrink-0" />
-          <span title={to.provider} className="inline-flex items-center gap-1 font-medium text-slate-800 dark:text-text">
-            <ModelLogo driver={change.to.provider} />
+          <span title={to.provider} data-ref-chip="" className={refChipCls("model", "cursor-default")}>
+            <ModelLogo driver={change.to.provider} model={change.to.reported_model || change.to.model || undefined} compact />
             {to.name}
           </span>
         </div>

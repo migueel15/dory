@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppWindow, Browser, ChatCircle, FilePdf, FileText, PencilSimple, X } from "@phosphor-icons/react";
 import { api, type Attachment } from "../../api/client";
 import { defaultUrlTransform, Md } from "../../components/markdown";
+import { RefLink } from "../../components/refs";
 import { events } from "../../lib/store";
 import { TokenChip, tokenize, type TokenKind } from "../composer/composer-tokens";
 import type { ArtifactQuoteData } from "./artifact-quote";
@@ -14,7 +15,7 @@ import { ZONE_CROP_FILENAME, type ZoneQuoteData } from "./zone-quote";
 export const keepToken = (url: string) => (url.startsWith("tok:") || url.startsWith("file://") ? url : defaultUrlTransform(url));
 export const tokenLinks = {
   a: ({ href, children, node: _n, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) => {
-    if (!href?.startsWith("tok:")) return <a href={href} target="_blank" rel="noreferrer" {...rest}>{children}</a>;
+    if (!href?.startsWith("tok:")) return <RefLink href={href} {...rest}>{children}</RefLink>;
     const [, kind, raw] = href.split(":");
     const value = decodeURIComponent(raw ?? "");
     if (kind === "quote") {
