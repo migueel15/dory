@@ -38,7 +38,7 @@ final class AssistantModels {
 
     static String selected(Context context) {
         String id = context.getSharedPreferences("assistant-model", Context.MODE_PRIVATE).getString("selected", ANDROID);
-        return valid(id) && (ANDROID.equals(id) || android.os.Build.VERSION.SDK_INT >= 26) ? id : ANDROID;
+        return valid(id) && (ANDROID.equals(id) || android.os.Build.VERSION.SDK_INT >= 26) && installed(context, id) ? id : ANDROID;
     }
 
     static void select(Context context, String id) {
