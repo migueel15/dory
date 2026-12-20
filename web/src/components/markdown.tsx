@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { highlight, languageByName, loadLanguage } from "../highlight";
 import { visualKind } from "../lib/visual-blocks";
 import { githubRefKey, linkifyGithubRefs } from "../lib/github-refs";
+import { normalizeHtmlImages } from "../lib/markdown-images";
 import { GithubRefsContext, RefCode, RefImg, RefLink, type GithubRefs } from "./refs";
 import { copyText, prose } from "./ui";
 import { MermaidBlock, VegaBlock } from "./visual-block";
@@ -119,7 +120,7 @@ export const Md = memo(function Md({ children, components, urlTransform, onToggl
   return (
     <div className={serif ? `${prose} ${reading}` : prose}>
       <Markdown remarkPlugins={withMath ? [remarkGfm, math!.remark] : [remarkGfm]} rehypePlugins={withMath ? [math!.rehype, ...(rehypePlugins ?? [])] : rehypePlugins ?? []}
-        components={{ a: RefLink, code: RefCode, pre: CodeBlock, img: RefImg, ...tasks, ...components }} urlTransform={urlTransform ?? keepLocal}>{linkifyCitations(withMath ? dollars(children) : children, github)}</Markdown>
+        components={{ a: RefLink, code: RefCode, pre: CodeBlock, img: RefImg, ...tasks, ...components }} urlTransform={urlTransform ?? keepLocal}>{linkifyCitations(normalizeHtmlImages(withMath ? dollars(children) : children), github)}</Markdown>
     </div>
   );
 });
