@@ -2,7 +2,11 @@
 
 package app
 
-import "golang.org/x/sys/windows"
+import (
+	"os/exec"
+
+	"golang.org/x/sys/windows"
+)
 
 // listDrives returns the available logical drive roots (e.g. "C:\", "D:\").
 func listDrives() []string {
@@ -26,4 +30,13 @@ func normalizeFolderDir(dir string) string {
 		return dir + `\`
 	}
 	return dir
+}
+
+func openFolderInOS(dir string) error {
+	cmd := exec.Command("explorer.exe", dir)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
 }

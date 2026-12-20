@@ -62,6 +62,26 @@ func ListFolders(dir string, showHidden bool) (map[string]any, error) {
 	return res, nil
 }
 
+// OpenFolder opens an existing directory in the operating system's file manager.
+func OpenFolder(dir string) error {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return apperr.New(apperr.Invalid, "the folder path is required")
+	}
+	dir = filepath.Clean(normalizeFolderDir(dir))
+	info, err := os.Stat(dir)
+	if err != nil {
+		return apperr.Wrap(apperr.Invalid, err, "the folder does not exist")
+	}
+	if !info.IsDir() {
+		return apperr.New(apperr.Invalid, "the path is not a folder")
+	}
+	if err := openFolderInOS(dir); err != nil {
+		return apperr.Wrap(apperr.Unavailable, err, "cannot open folder")
+	}
+	return nil
+}
+
 // ListGitHubRepos lists the repositories the gh CLI of this node can see, so
 // the project picker can clone one of them.
 func ListGitHubRepos(ctx context.Context) ([]GitHubRepo, error) {

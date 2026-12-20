@@ -22,6 +22,19 @@ func (s *Server) mountFolders(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, result)
 	}))
+	mux.HandleFunc("POST /api/nodes/{node}/folders/open", here(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Path string `json:"path"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		if err := app.OpenFolder(body.Path); err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	mux.HandleFunc("GET /api/nodes/{node}/checkout", here(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, workspace.Inspect(r.Context(), filepath.Clean(r.URL.Query().Get("path"))))
 	}))
