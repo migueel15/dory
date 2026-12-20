@@ -45,6 +45,8 @@ const sourceFiles = [
   "src/features/composer/speech-selection.test.ts",
   "src/features/composer/token-text.ts",
   "src/features/composer/token-text.test.ts",
+  "src/lib/github-refs.ts",
+  "src/lib/github-refs.test.ts",
   "src/lib/file-icons.ts",
   "src/lib/file-icons.test.ts",
   "src/lib/folder-path.ts",

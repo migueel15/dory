@@ -3,12 +3,12 @@ import { Cpu, FileText, GitPullRequest, Lightning, Quotes, Terminal, type Icon }
 import { ModelLogo } from "../../components/model-logo";
 import { FileIcon } from "../../components/file-icon";
 import { modelName, providerLabels } from "../../components/model-label";
-import { FileRefButton, FileRefContext, parseFileRef, refCls, RefIcon, type RefKind } from "../../components/refs";
+import { FileRefButton, FileRefContext, GithubGlyph, GithubMark, githubRoute, parseFileRef, refCls, RefIcon, type RefKind } from "../../components/refs";
 import { formatArtifactQuote } from "../chat/artifact-quote";
 import { codeRefText } from "../chat/code-ref";
 import { formatZoneQuote } from "../chat/zone-quote";
 import type { DraftQuote } from "../chat/quote-selection";
-import { GAP, tokenRanges, type Token, type TokenKind, type TokenRange, type Tokens } from "./token-text";
+import { GAP, gapOf, tokenRanges, type Token, type TokenKind, type TokenRange, type Tokens } from "./token-text";
 
 
 // MODEL_TEXT reads provider/model (effort), as a mention is sent.
@@ -72,17 +72,19 @@ export function paintTokens(text: string, tokens: Tokens, ranges: TokenRange[] =
   let last = 0;
   for (const r of ranges) {
     const t = tokens[r.text];
-    const gap = r.text.startsWith(GAP);
+    const gap = r.text.startsWith(GAP) ? gapOf(t) : "";
+    const pull = t.kind === "ref" && githubRoute(t.value)?.kind === "pulls";
+    const icons = !gap ? [] : t.kind === "ref" ? [<GithubMark />, <GithubGlyph pull={pull} />] : [<TokenIcon kind={t.kind} value={t.value} />];
     out.push(text.slice(last, r.start));
     out.push(
-      <span key={r.start} data-token-start={r.start} className={refCls(looks[t.kind].kind, false, "!font-normal")}>
-        {gap && <span className="relative">
-          {GAP}
-          <span className="absolute left-0 top-1/2 size-[1em] -translate-y-1/2 [&>*]:!block [&>*]:!size-full [&_svg]:!size-full">
-            <TokenIcon kind={t.kind} value={t.value} />
+      <span key={r.start} data-token-start={r.start} className={refCls(t.kind === "ref" && !pull ? "issue" : looks[t.kind].kind, false, "!font-normal")}>
+        {icons.map((icon, i) => (
+          <span key={i} className="relative">
+            {GAP}
+            <span className="absolute left-0 top-1/2 size-[1em] -translate-y-1/2 [&>*]:!block [&>*]:!size-full [&_svg]:!size-full">{icon}</span>
           </span>
-        </span>}
-        {gap ? r.text.slice(GAP.length) : r.text}
+        ))}
+        {r.text.slice(gap.length)}
       </span>,
     );
     last = r.end;
@@ -101,6 +103,8 @@ export function tokenDetail(t: Token): string {
     const m = MODEL_TEXT.exec((t.send ?? "").replace(/^@/, ""));
     return m ? modelDetail(m[1], m[2], m[3]) : t.value;
   }
+  const gh = t.kind === "ref" ? githubRoute(t.value) : undefined;
+  if (gh) return `${gh.kind === "pulls" ? "Pull request" : "Issue"} #${gh.number} · ${gh.owner}/${gh.repo}\n${t.title ?? ""}`.trim();
   return [t.send ?? t.value, t.title].filter(Boolean).join("\n");
 }
 

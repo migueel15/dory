@@ -23,6 +23,7 @@ import { QuestionPanel } from "../chat/question-card";
 import { isBlocking,sameAsyncQuestions } from "../chat/question-stack";
 import type { DraftQuote } from "../chat/quote-selection";
 import { SecretPanel } from "../chat/secret-card";
+import { useProjectRefs } from "../github/project-refs";
 import { revokePreview,useComposerFiles } from "./composer-files";
 import { useQuestionStack,type Box,type QuestionStack } from "./use-question-stack";
 import { PdfComposerActions, PdfUploadBanner, WhiteboardComposerActions, useActiveBoard, useActivePdfContext } from "../artifacts/pdf-page-chip";
@@ -287,7 +288,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
   }, [modelOptions]);
   const suggest = useSuggest({
-    models: modelOptions, providers: availableProviders, effortsOf: modelEffortsOf, tokens,
+    models: modelOptions, providers: availableProviders, effortsOf: modelEffortsOf, tokens, refs: useProjectRefs(t.project_id),
   }, suggestSource, text, area, setText, addToken, threadArtifacts);
   const focusArea = useCallback(() => { area.current?.focus(); }, [area]);
   useEffect(() => {

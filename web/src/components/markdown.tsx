@@ -5,7 +5,8 @@ import Markdown, { defaultUrlTransform, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { highlight, languageByName, loadLanguage } from "../highlight";
 import { visualKind } from "../lib/visual-blocks";
-import { RefCode, RefImg, RefLink } from "./refs";
+import { githubRefKey, linkifyGithubRefs } from "../lib/github-refs";
+import { GithubRefsContext, RefCode, RefImg, RefLink, type GithubRefs } from "./refs";
 import { copyText, prose } from "./ui";
 import { MermaidBlock, VegaBlock } from "./visual-block";
 
@@ -73,13 +74,15 @@ const dollars = (t: string) => t.replace(/\\\[([\s\S]+?)\\\]/g, (_, x) => `$$${x
 // linkifyPdfPages turns standalone "p. 12" / "pág. 12" references and Codex
 // :codex-file-citation{path="..."} directives outside code spans and links
 // into clean clickable links.
-const linkifyCitations = (md: string) => {
-  if (!/\b(?:p\.|pág\.)\s*\d+|:codex-file-citation\{/i.test(md)) return md;
+// GitHub references (#613) become links too when the view says their repository.
+const linkifyCitations = (md: string, github?: GithubRefs) => {
+  if (!/\b(?:p\.|pág\.)\s*\d+|:codex-file-citation\{/i.test(md) && !(github && /#\d/.test(md))) return md;
   const parts = md.split(/(```[\s\S]*?```|`[^`\n]+`|\[[^\]]+\]\([^)]+\))/g);
   return parts
     .map((part, idx) => {
       if (idx % 2 === 1) return part;
-      return part
+      const prose = github ? linkifyGithubRefs(part, github.repo, (repo, n) => github.open.has(githubRefKey(repo, n))) : part;
+      return prose
         .replace(/:codex-file-citation\{([^}]+)\}/g, (full, attrs: string) => {
           const pm = /path="([^"]+)"/.exec(attrs);
           if (!pm) return full;
@@ -102,6 +105,7 @@ const linkifyCitations = (md: string) => {
 // re-parsed on each token of a streaming reply.
 export const Md = memo(function Md({ children, components, urlTransform, onToggle, serif = false, rehypePlugins = [] }: { children: string; onToggle?: (line: number) => void; serif?: boolean } & Pick<Options, "components" | "urlTransform" | "rehypePlugins">) {
   const wantsMath = hasMath(children);
+  const github = useContext(GithubRefsContext);
   const [, setLoaded] = useState(!!math);
   useEffect(() => { if (wantsMath && !math) loadMath().then(() => setLoaded(true), () => {}); }, [wantsMath]);
   const tasks: Options["components"] = onToggle && {
@@ -115,7 +119,7 @@ export const Md = memo(function Md({ children, components, urlTransform, onToggl
   return (
     <div className={serif ? `${prose} ${reading}` : prose}>
       <Markdown remarkPlugins={withMath ? [remarkGfm, math!.remark] : [remarkGfm]} rehypePlugins={withMath ? [math!.rehype, ...(rehypePlugins ?? [])] : rehypePlugins ?? []}
-        components={{ a: RefLink, code: RefCode, pre: CodeBlock, img: RefImg, ...tasks, ...components }} urlTransform={urlTransform ?? keepLocal}>{linkifyCitations(withMath ? dollars(children) : children)}</Markdown>
+        components={{ a: RefLink, code: RefCode, pre: CodeBlock, img: RefImg, ...tasks, ...components }} urlTransform={urlTransform ?? keepLocal}>{linkifyCitations(withMath ? dollars(children) : children, github)}</Markdown>
     </div>
   );
 });

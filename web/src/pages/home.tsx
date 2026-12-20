@@ -18,6 +18,7 @@ import { ProviderIcon,useLaunchForm } from "../features/composer/launch-picker";
 import { useLocalDictation } from "../features/composer/local-dictation";
 import { paintTokens } from "../features/composer/composer-tokens";
 import { outgoing, tokenKey, tokenRanges, type Tokens } from "../features/composer/token-text";
+import { useProjectRefs } from "../features/github/project-refs";
 import { useTokenCaret } from "../features/composer/use-token-caret";
 import { Chip,ModelPicker } from "../features/composer/model-picker";
 import { useSuggest } from "../features/composer/suggest";
@@ -251,7 +252,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       {paintTokens(text, tokens, ranges)}{"\u200b"}
     </div>
   );
-  const suggest = useSuggest({ models, providers: form.providers, effortsOf, tokens }, { key: ["new", form.value.node, provider, project], commands: () => api.nodeCommands(form.value.node, provider, chat ? undefined : project || undefined) }, text, box, setText, (insert, token) => {
+  const suggest = useSuggest({ models, providers: form.providers, effortsOf, tokens, refs: useProjectRefs(chat ? null : project) }, { key: ["new", form.value.node, provider, project], commands: () => api.nodeCommands(form.value.node, provider, chat ? undefined : project || undefined) }, text, box, setText, (insert, token) => {
     const key = tokenKey(tokens, insert, token);
     setTokens((prev) => ({ ...prev, [key]: token }));
     return key;

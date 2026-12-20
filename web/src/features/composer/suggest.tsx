@@ -6,11 +6,14 @@ import { FileIcon } from "../../components/file-icon";
 import { ModelPicker, type ModelOption, type ModelProvider } from "./model-picker";
 import { useMobile } from "../../lib/use-mobile";
 import { HoverCard } from "../../components/tooltip";
+import { GithubGlyph, refCls } from "../../components/refs";
+import { searchGithubRefs } from "../../lib/github-refs";
+import type { ProjectRefs } from "../github/project-refs";
 import { tokenDetail } from "./composer-tokens";
 import { tokenRanges, type Token, type Tokens } from "./token-text";
 
 export type Suggestion = { key: string; label: string; hint?: string; insert: string; icon: React.ReactNode; token: Token };
-export const titles = { "/": "Comandos", $: "Skills", "@": "Referencias" } as const;
+export const titles = { "/": "Comandos", $: "Skills", "@": "Referencias", "#": "Issues y pull requests" } as const;
 
 // useSuggest autocompletes the composer as in v1: /command (only at the
 // start), $skill and @file of the thread's folder. A pick replaces the typed
@@ -20,6 +23,7 @@ export const titles = { "/": "Comandos", $: "Skills", "@": "Referencias" } as co
 export type { CatalogEntry,SuggestSource } from "../../api/queries/suggest";
 export const threadSource = (threadId: string, provider: string): SuggestSource => ({ key: [threadId, provider], commands: () => api.threadCommands(threadId), files: (q) => api.threadFiles(threadId, q) });
 
+type Sigil = keyof typeof titles;
 type Mention = { start: number; end: number; value: string; effort?: string; insertedText?: string };
 
 type MentionCatalog = {
@@ -27,10 +31,12 @@ type MentionCatalog = {
   providers: ModelProvider[];
   effortsOf: (value: string) => { values: string[]; initial: string } | undefined;
   tokens: Tokens;
+  // refs are the issues and pull requests of "#"; without them it stays text.
+  refs?: ProjectRefs;
 };
 
 export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, text: string, area: React.RefObject<HTMLTextAreaElement | null>, setText: (t: string) => void, onToken: (insert: string, t: Token) => string = (insert) => insert, artifacts?: ArtifactSummary[]) {
-  const [word, setWord] = useState<{ start: number; sigil: "/" | "$" | "@"; q: string } | null>(null);
+  const [word, setWord] = useState<{ start: number; sigil: Sigil; q: string } | null>(null);
   const mobile = useMobile();
   const [mention, setMention] = useState<Mention>();
   const pendingCaret = useRef<number | null>(null);
@@ -79,7 +85,16 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     key: model.value, label: model.label, hint: model.provider, icon: model.icon,
     insert: "", token: { kind: "model", value: model.value },
   }));
+  const refItems: Suggestion[] = word?.sigil !== "#" ? [] : searchGithubRefs(catalogue.refs?.items ?? [], word.q).map((r) => {
+    const name = `${catalogue.refs?.several ? r.repo.split("/")[1] : ""}#${r.number}`;
+    return {
+      key: r.url, label: name, hint: r.title, insert: name,
+      icon: <span className={`${refCls(r.pull ? "pull" : "issue", false)} [&>svg]:size-4`}><GithubGlyph pull={r.pull} /></span>,
+      token: { kind: "ref", value: r.url, title: r.title, label: name, send: r.url },
+    };
+  });
   const list: Suggestion[] = !word ? []
+    : word.sigil === "#" ? refItems
     : word.sigil === "@" ? [
         ...modelItems,
         ...artifactItems,
@@ -94,14 +109,16 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     if (!el) return;
     const before = text.slice(0, el.selectionStart);
     const inToken = tokenRanges(text, catalogue.tokens).some((r) => before.length > r.start && before.length <= r.end);
-    const m = inToken ? null : /(^|\s)([/$@])([^\s/$@]*)$/.exec(before);
+    // "#" also takes the words of a title; "# " is a heading and "#59 …" is done.
+    const m = inToken ? null : /(^|\s)([/$@])([^\s/$@]*)$/.exec(before)
+      ?? (catalogue.refs ? /(^|[\s(])(#)((?!\s|\d+\s)[^\n#]{0,40})$/.exec(before) : null);
     const start = m ? before.length - m[3].length - 1 : -1;
     // A command only makes sense at the start of the message.
     // Only touch state when the word changes: a no-op setState still re-runs
     // the whole composer, and this runs on every keystroke (effect and select).
     if (!m || (m[2] === "/" && start !== 0)) { if (word) setWord(null); return; }
     if (word && word.start === start && word.q === m[3]) return;
-    setWord({ start, sigil: m[2] as "/" | "$" | "@", q: m[3] });
+    setWord({ start, sigil: m[2] as Sigil, q: m[3] });
     setIndex(0);
   };
   useEffect(track, [text]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -137,7 +154,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     if (e.key === "Escape") { e.preventDefault(); setWord(null); return true; }
     return false;
   };
-  const loading = word && (word.sigil === "@" ? !!source.files && files.isPending : catalog.isPending);
+  const loading = word && (word.sigil === "#" ? !!catalogue.refs?.loading : word.sigil === "@" ? !!source.files && files.isPending : catalog.isPending);
   // The textarea covers the painted tokens, so the pointer finds them by position.
   const tokenAt = (event: React.MouseEvent<HTMLTextAreaElement>) => {
     const layer = event.currentTarget.previousElementSibling;
@@ -201,7 +218,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
           setMention(undefined);
         }} />
     </div>
-  ) : word && (
+  ) : word && !(word.sigil === "#" && !shown.length && /\s/.test(word.q)) && (
     <div className="absolute bottom-full left-3 z-30 mb-2 w-[min(32rem,calc(100%-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface">
       <p className="px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400">{titles[word.sigil]}</p>
       <ul role="listbox" aria-label={titles[word.sigil]} className="max-h-64 overflow-y-auto p-1">
@@ -215,7 +232,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
             </button>
           </li>
         ))}
-        {!shown.length && <li className="px-2 py-1.5 text-xs text-slate-400">{loading ? "Cargando…" : word.sigil === "/" ? "Este harness no tiene comandos." : word.sigil === "@" ? "Sin coincidencias." : "No hay skills que coincidan."}</li>}
+        {!shown.length && <li className="px-2 py-1.5 text-xs text-slate-400">{loading ? "Cargando…" : word.sigil === "/" ? "Este harness no tiene comandos." : word.sigil === "@" ? "Sin coincidencias." : word.sigil === "#" ? "No hay issues ni pull requests abiertas que coincidan." : "No hay skills que coincidan."}</li>}
       </ul>
     </div>
   );

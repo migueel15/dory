@@ -1,6 +1,10 @@
 import { Children, createContext, useContext, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes, type ReactNode } from "react";
 import { ArrowSquareOut, GitPullRequest, Globe, RadioButton } from "@phosphor-icons/react";
-import { Link } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { api } from "../api/client";
+import { qk } from "../api/queries/keys";
+import { githubRefKey, parseGithubRef, type GithubRefItem } from "../lib/github-refs";
 import { events } from "../lib/store";
 import { storage, storageKeys } from "../lib/storage";
 import { fileLabel, looksLikeFile } from "../lib/file-icons";
@@ -45,6 +49,11 @@ export const FileRefContext = createContext<((ref: FileRef) => void) | null>(nul
 // when the user preference is set to "integrated" (default).
 export const ThreadBrowserContext = createContext<((url: string) => void) | null>(null);
 
+// GithubRefsContext tells a conversation which repository `#N` belongs to and
+// the issues and pull requests that are open, with their titles.
+export type GithubRefs = { repo?: string; open: Map<string, GithubRefItem> };
+export const GithubRefsContext = createContext<GithubRefs | undefined>(undefined);
+
 export type RefKind = "issue" | "pull" | "github" | "file" | "web" | "pdf" | "model" | "command" | "skill" | "quote";
 
 // References read as text with the real icon of what they name (file type,
@@ -72,7 +81,7 @@ export const RefIcon = ({ children }: { children: ReactNode }) => (
 );
 
 // GitHub's round mark, from Octicons (MIT): it reads at text size.
-const GithubMark = () => (
+export const GithubMark = () => (
   <svg viewBox="0 0 16 16" fill="currentColor" className="text-slate-900 dark:text-white">
     <path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z" />
   </svg>
@@ -87,6 +96,52 @@ function RefBody({ icon, mark, children }: { icon: ReactNode; mark?: ReactNode; 
     <span className="whitespace-nowrap"><RefIcon>{icon}</RefIcon>{mark && <RefIcon>{mark}</RefIcon>}{lead ?? first}</span>
     {lead !== undefined && (first as string).slice(lead.length)}{rest}
   </>;
+}
+
+export const GithubGlyph = ({ pull }: { pull: boolean }) => (pull ? <GitPullRequest weight="bold" /> : <RadioButton weight="bold" />);
+
+type GithubTarget = { owner: string; repo: string; number: string };
+
+// GithubRefLink opens an issue or pull request inside Dory.
+function GithubRefLink({ kind, className, children, ...to }: GithubTarget & { kind: "pulls" | "issues"; className?: string; children?: ReactNode }) {
+  const refs = useContext(GithubRefsContext);
+  const full = `${to.owner}/${to.repo}`;
+  const isPull = kind === "pulls";
+  const title = refs?.open.get(githubRefKey(full, to.number))?.title;
+  return (
+    <Link to="/github/$owner/$repo/$kind/$number" params={{ ...to, kind }} data-ref=""
+      title={`${isPull ? "Pull request" : "Issue"} #${to.number} · ${full}${title ? `\n${title}` : ""}`}
+      className={refCls(isPull ? "pull" : "issue", true, className)}>
+      <RefBody icon={<GithubMark />} mark={<GithubGlyph pull={isPull} />}>
+        {children ?? `${refs?.repo?.toLowerCase() === full.toLowerCase() ? "" : to.repo}#${to.number}`}
+      </RefBody>
+    </Link>
+  );
+}
+
+// GithubTextRef is a `#N` written in the text. Only the open ones are known to
+// be an issue or a pull request; for the rest, the click finds out.
+function GithubTextRef({ children, ...to }: GithubTarget & { children?: ReactNode }) {
+  const refs = useContext(GithubRefsContext);
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const full = `${to.owner}/${to.repo}`;
+  const known = refs?.open.get(githubRefKey(full, to.number));
+  if (known) return <GithubRefLink {...to} kind={known.pull ? "pulls" : "issues"}>{children}</GithubRefLink>;
+  const open = async () => {
+    for (const kind of ["pulls", "issues"]) {
+      const found = await qc.fetchQuery({
+        queryKey: qk.githubDetail(full, kind, Number(to.number)), queryFn: () => api.githubDetail(full, kind, Number(to.number)), staleTime: 60_000, retry: false,
+      }).then((d) => !!(d.pull ?? d.issue), () => false);
+      if (found) { void navigate({ to: "/github/$owner/$repo/$kind/$number", params: { ...to, kind } }); return; }
+    }
+    window.open(`https://github.com/${full}/issues/${to.number}`, "_blank", "noreferrer");
+  };
+  return (
+    <button type="button" data-ref="" onClick={() => void open()} title={`#${to.number} · ${full}`} className={refCls("github", true, "inline whitespace-nowrap")}>
+      <RefIcon><GithubMark /></RefIcon>{children}
+    </button>
+  );
 }
 
 // A bare URL shows what it points to; a label written by the author stays.
@@ -117,20 +172,11 @@ export function RefLink({ href, children, node: _n, onClick, className = "", ...
   const openInBrowser = useContext(ThreadBrowserContext);
   const gh = githubRoute(href);
   if (gh && href) {
-    const isPull = gh.kind === "pulls";
-    const Glyph = isPull ? GitPullRequest : RadioButton;
-    return (
-      <Link
-        to="/github/$owner/$repo/$kind/$number"
-        params={gh}
-        data-ref=""
-        title={`${isPull ? "Pull request" : "Issue"} #${gh.number} · ${gh.owner}/${gh.repo}`}
-        className={refCls(isPull ? "pull" : "issue", true, className)}
-      >
-        <RefBody icon={<GithubMark />} mark={<Glyph weight="bold" />}>{isBare(children, href) ? `${gh.repo}#${gh.number}` : children}</RefBody>
-      </Link>
-    );
+    const { kind, ...to } = gh;
+    return <GithubRefLink {...to} kind={kind as "pulls" | "issues"} className={className}>{isBare(children, href) ? undefined : children}</GithubRefLink>;
   }
+  const textRef = parseGithubRef(href);
+  if (textRef) return <GithubTextRef {...textRef}>{children}</GithubTextRef>;
   if (href?.startsWith("#pdf-page-")) {
     const page = Number(href.slice("#pdf-page-".length));
     if (Number.isInteger(page) && page >= 1) {

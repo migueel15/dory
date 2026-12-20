@@ -10,7 +10,7 @@ import { useNodeProviders,usePlan,useProjects,useThreadView } from "../../api/qu
 import { qk } from "../../api/queries/keys";
 import { useAdoptSession,useExternalSession,useThreadAction,useThreadDiff } from "../../api/queries/threads";
 import { ContextMenu } from "../../components/context-menu";
-import { FileRefContext, ThreadBrowserContext, type FileRef } from "../../components/refs";
+import { FileRefContext, GithubRefsContext, ThreadBrowserContext, type FileRef, type GithubRefs } from "../../components/refs";
 import { useCommand } from "../../components/shortcuts";
 import { Badge,Button,ErrorText,uuid } from "../../components/ui";
 import { setDiffBase,useDiffBase } from "../../lib/diff-base";
@@ -37,6 +37,7 @@ import { Chip } from "../composer/model-picker";
 import { Queue } from "../composer/queue";
 import { type Suggestion } from "../github/diff-parts";
 import { Diff } from "../github/github-diff";
+import { useProjectRefs } from "../github/project-refs";
 import { BrowserPanel,openInThreadBrowser } from "./browser-panel";
 import { FilesPanel } from "../files/files-panel";
 import { useOpenArtifactOnAgentEdit } from "../artifacts/use-open-artifact";
@@ -306,6 +307,8 @@ export function ThreadChat({ threadId }: { threadId?: string }) {
   return threadId ? <ThreadConversation key={threadId} threadId={threadId} /> : null;
 }
 
+const noRefs: GithubRefs = { open: new Map() };
+
 function ThreadConversation({ threadId }: { threadId: string }) {
   const view = useThread(threadId);
   const t = view.data;
@@ -348,6 +351,7 @@ function ThreadConversation({ threadId }: { threadId: string }) {
     void window.doryDesktop?.browser?.focusUI?.();
     box.focus({ preventScroll: true });
   };
+  const refs = useProjectRefs(t?.project_id);
   if (view.error) return <div className="p-4"><ErrorText error={view.error} /></div>;
   return (
     <section className="relative flex min-h-0 flex-1 flex-col" onMouseEnter={takeFocus}>
@@ -367,9 +371,11 @@ function ThreadConversation({ threadId }: { threadId: string }) {
               fileBuffers.open(t.id, p, { line: ref.line });
               showPanelTab(t.id, "files");
             }}>
+              <GithubRefsContext.Provider value={refs ?? noRefs}>
               <ThreadBrowserContext.Provider value={(url) => { void openInThreadBrowser(t.id, url); }}>
                 <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} hideChanges={!features.git} />
               </ThreadBrowserContext.Provider>
+              </GithubRefsContext.Provider>
             </FileRefContext.Provider>
           )}
           {t && <Queue t={t} />}

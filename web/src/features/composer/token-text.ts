@@ -4,7 +4,7 @@
 export type TokenKind = "command" | "skill" | "path" | "ref" | "quote" | "model";
 export type Token = {
   kind: TokenKind;
-  value: string;
+  value: string; // the name, the file's path or the URL of a GitHub reference
   title?: string;
   effort?: string;
   // label is what the composer shows, when it is not the inserted text.
@@ -18,6 +18,8 @@ export type TokenRange = { start: number; end: number; text: string };
 // GAP is the room of the icon and its space: two figure spaces, as wide as two
 // digits, that never break from the label.
 export const GAP = "\u2007\u2007";
+// A GitHub reference has two icons: the logo, and issue or pull request.
+export const gapOf = (t: Token) => (t.kind === "ref" ? GAP + GAP : GAP);
 const JOINER = "\u2060"; // invisible: tells apart two tokens with the same label
 
 const sends = (t: Token) => (t.kind === "path" ? `@${t.value}` : t.send);
@@ -26,7 +28,7 @@ const sends = (t: Token) => (t.kind === "path" ? `@${t.value}` : t.send);
 // things never share it: a repeated file name is written with its path.
 export function tokenKey(tokens: Tokens, insert: string, token: Token): string {
   const label = token.label || insert.slice(1);
-  const key = (text: string) => GAP + text.replace(/\s+/g, "\u00a0");
+  const key = (text: string) => gapOf(token) + text.replace(/\s+/g, "\u00a0");
   const free = (k: string) => !Object.hasOwn(tokens, k) || sends(tokens[k]) === sends(token);
   let k = key(label);
   if (!free(k) && token.kind === "path") k = key(token.value);
