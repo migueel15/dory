@@ -7,6 +7,8 @@ import type { ProjectLocation } from "../api/types.gen";
 import { useNode,useProjectLocations,useProjects,useRepositories,useRepositoryLocations } from "../api/queries/hooks";
 import { useOpenFolder,useRepositoryPaths } from "../api/queries/projects";
 import { formatChord } from "../features/composer/dictation-shortcut";
+import { canOpenLocalFolder } from "../lib/folder-path";
+import { useMobile } from "../lib/use-mobile";
 import { setProject,useProject } from "../project";
 import { NewProject } from "../pages/projects";
 import { ContextMenu,type ContextAction } from "./context-menu";
@@ -43,6 +45,9 @@ function projectQuickInfo(
 // then the caret is clipped, and the icon stays in the icon column.
 export function ProjectSwitcher({ compact = false, folded = false }: { compact?: boolean; folded?: boolean }) {
   const navigate = useNavigate();
+  const mobile = useMobile();
+  const isPhone = compact || mobile || "DoryAndroid" in window;
+  const canOpenLocal = !isPhone && canOpenLocalFolder(mobile);
   const project = useProject();
   const getShortcut = useShortcuts();
   const projects = useProjects();
@@ -93,6 +98,7 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
   const options = [{ id: "", name: "Todos los proyectos", icon: "", color: "" }, ...(projects.data ?? [])].filter((p) => !q || p.name.toLowerCase().includes(q));
   const pick = (id: string) => { setProject(id); setOpen(false); trigger.current?.focus(); };
   const openContextMenu = (e: ReactMouseEvent, p: { id: string; name: string }) => {
+    if (isPhone) return;
     e.preventDefault();
     setCtxMenu({ project: p, x: e.clientX, y: e.clientY });
   };
@@ -119,7 +125,7 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
         run: () => { setOpen(false); window.open(githubUrl, "_blank", "noreferrer"); },
       });
     }
-    if (folderPath) {
+    if (canOpenLocal && folderPath) {
       actions.push({
         label: "Abrir carpeta",
         icon: <FolderOpen weight="regular" className="size-4" />,
@@ -131,7 +137,7 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
 
   const button = (
     <button ref={trigger} type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => { setTip(null); setOpen(!open); }}
-      onContextMenu={current ? (e) => openContextMenu(e, current) : undefined}
+      onContextMenu={!isPhone && current ? (e) => openContextMenu(e, current) : undefined}
       title={folded ? undefined : `Cambiar de proyecto (${formatChord(getShortcut("project"))})`}
       onMouseEnter={showTip} onMouseLeave={() => setTip(null)} onFocus={showTip} onBlur={() => setTip(null)}
       className={`flex items-center overflow-hidden rounded-lg text-left text-sm font-medium transition-colors ${folded ? "size-10 justify-center text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-zinc-500 dark:hover:bg-raised dark:hover:text-text" : `w-full text-slate-800 hover:bg-slate-200 dark:text-text dark:hover:bg-raised ${compact ? "min-h-11 px-2" : "h-8 px-[0.4375rem]"}`} ${open ? "bg-slate-200 dark:bg-hover dark:text-white" : ""}`}>
@@ -168,7 +174,7 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
           <div role="listbox" className="max-h-72 overflow-auto p-1">
             {options.map((p, i) => (
               <button key={p.id || "all"} type="button" role="option" aria-selected={p.id === project} onClick={() => pick(p.id)}
-                onContextMenu={p.id ? (e) => openContextMenu(e, p) : undefined}
+                onContextMenu={!isPhone && p.id ? (e) => openContextMenu(e, p) : undefined}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 sm:min-h-0 dark:hover:bg-raised ${i === highlight ? "bg-slate-100 dark:bg-raised" : ""}`}>
                 {p.id ? <ProjectIcon project={p} /> : <SquaresFour weight="duotone" aria-hidden="true" className="size-4 shrink-0 text-slate-400" />}
                 <span className={`min-w-0 flex-1 truncate ${p.id === project ? "font-medium text-blue-700 dark:text-accent-text" : ""}`}>{p.name}</span>

@@ -10,6 +10,8 @@ import { askConfirm } from "../components/confirm";
 import { ProjectIconPicker } from "../components/project-icon-picker";
 import { Arrow,Button,Card,ErrorText,Input,Modal,pill } from "../components/ui";
 import { useOutside } from "../features/composer/model-picker";
+import { canOpenLocalFolder } from "../lib/folder-path";
+import { useMobile } from "../lib/use-mobile";
 import { setProject } from "../project";
 import { FolderPicker,ProjectForm,useAllEnvironments } from "./projects";
 
@@ -102,6 +104,8 @@ function RepoRow({ repo }: { repo: Repository }) {
 // Environments lists where a repository is kept; each machine has its own path.
 function Environments({ project, repo, named }: { project: string; repo?: Repository; named: boolean }) {
   const qc = useQueryClient();
+  const mobile = useMobile();
+  const canOpenLocal = canOpenLocalFolder(mobile);
   const envs = useAllEnvironments();
   const locations = useRepositoryLocations();
   const folders = useProjectLocations();
@@ -132,7 +136,7 @@ function Environments({ project, repo, named }: { project: string; repo?: Reposi
             <p className="text-sm">{e.name}<span className="text-xs text-slate-500 dark:text-muted">{e.id === "local" ? " · este entorno" : e.online ? " · conectado" : " · desconectado"}</span></p>
             <p className="truncate font-mono text-xs text-slate-500 dark:text-muted" title={pathOf(e)}>{pathOf(e)}</p>
           </div>
-          {e.id === "local" && <Button variant="ghost" disabled={openFolder.isPending} onClick={() => openFolder.mutate({ node: e.id, path: pathOf(e) })}><FolderOpen weight="regular" className="size-4" />Abrir carpeta</Button>}
+          {canOpenLocal && e.id === "local" && <Button variant="ghost" disabled={openFolder.isPending} onClick={() => openFolder.mutate({ node: e.id, path: pathOf(e) })}><FolderOpen weight="regular" className="size-4" />Abrir carpeta</Button>}
           {e.online && <Button variant="ghost" onClick={() => setChoosing({ env: e.id })}>Cambiar ruta</Button>}
         </div>
       ))}
