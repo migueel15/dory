@@ -12,6 +12,8 @@ export const useRepositoryPaths = (o?: Opts<Of<typeof api.repositoryPaths>>) =>
   useQuery({ queryKey: qk.repositoryPaths(), queryFn: api.repositoryPaths, ...o });
 export const useFolders = (node: string | undefined, dir: string, hidden: boolean, o?: Opts<Of<typeof api.folders>>) =>
   useQuery({ queryKey: qk.folders(node, dir, hidden), queryFn: () => api.folders(node!, dir, hidden), ...o });
+export const useOpenFolder = (o?: MOpts<void, { node: string; path: string }>) =>
+  useCall(({ node, path }: { node: string; path: string }) => api.openFolder(node, path), o);
 export const useCheckout = (node: string | undefined, path: string | undefined, o?: Opts<Of<typeof api.checkout>>) =>
   useQuery({ queryKey: qk.checkout(node, path), queryFn: () => api.checkout(node!, path!), ...o });
 
