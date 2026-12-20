@@ -809,6 +809,19 @@ export type Queued = {
   "paused"?: boolean;
 };
 
+export type ReleaseInfo = {
+  "tag"?: string;
+  "title"?: string;
+  "url"?: string;
+  "notes"?: ReleaseNote[];
+};
+
+export type ReleaseNote = {
+  "kind"?: string;
+  "scope"?: string;
+  "text": string;
+};
+
 export type ReportedSettings = {
   "model"?: string;
   "effort"?: string;
@@ -1116,6 +1129,7 @@ export type UpdateStatus = {
   "state": "idle" | "updating" | "failed";
   "error"?: string;
   "progress"?: Progress | null;
+  "release"?: ReleaseInfo | null;
   "providers": ProviderVersion[];
 };
 

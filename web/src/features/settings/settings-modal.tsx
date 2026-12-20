@@ -41,7 +41,7 @@ const GROUPS: { title: string; sections: Section[] }[] = [
     { id: "dictation", label: "Dictado", icon: Microphone, component: DictationSettings },
     { id: "notices", label: "Avisos", icon: Bell, component: NoticesSettings },
     { id: "browser", label: "Navegador", icon: Browser, component: BrowserSettings },
-    { id: "connections", label: "Conexiones", icon: HardDrives, component: ConnectionsSettings },
+    { id: "connections", label: "Conexiones", icon: HardDrives, component: ConnectionsSettings, perNode: false },
     { id: "maintenance", label: "Mantenimiento", icon: Broom, component: MaintenanceSettings },
   ] },
   { title: "Agentes", sections: [
@@ -295,7 +295,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             </div>
             {section.perNode !== false && (
               <div className="border-t border-slate-200 px-4 py-2 dark:border-border md:ml-auto md:border-t-0 md:p-0">
-                <Select className="w-full md:w-52" value={node} onChange={setNode} options={[{ value: ALL_NODES, label: "Todos los nodos" }, ...nodes]} />
+                <Select plain className="w-full md:w-auto" value={node} onChange={setNode} options={[{ value: ALL_NODES, label: "Todos los nodos" }, ...nodes]} />
               </div>
             )}
           </header>

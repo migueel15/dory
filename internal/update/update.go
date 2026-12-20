@@ -89,6 +89,8 @@ type Status struct {
 	// Progress reports the current step and percentage while State is updating,
 	// or the manual step on macOS while the desktop app updates by hand.
 	Progress *Progress `json:"progress,omitempty"`
+	// Release describes what the newer version brings when Available is true.
+	Release *ReleaseInfo `json:"release,omitempty"`
 	// Providers are the harnesses of this node and the release npm offers.
 	Providers []ProviderVersion `json:"providers"`
 }
@@ -127,14 +129,16 @@ type Updater struct {
 	// Restart starts the new binary once it is in place.
 	Restart func()
 
-	mu       sync.Mutex
-	state    string
-	err      string
-	latest   string
-	tag      string
-	checked  time.Time
-	progress *Progress
-	manual   bool
+	mu         sync.Mutex
+	state      string
+	err        string
+	latest     string
+	tag        string
+	checked    time.Time
+	release    *ReleaseInfo
+	releaseFor string
+	progress   *Progress
+	manual     bool
 }
 
 func (u *Updater) setProgress(percent int, steps []Step) {
@@ -211,9 +215,19 @@ func (u *Updater) Status(ctx context.Context) Status {
 		u.mu.Unlock()
 	}
 	u.mu.Lock()
+	var needNotes bool
+	var notesTag, notesLatest string
 	if u.latest != "" {
 		st.Latest = short(u.latest)
 		st.Available = u.latest != info.Revision
+		if st.Available {
+			if u.releaseFor == u.latest && u.release != nil {
+				st.Release = u.release
+			} else {
+				needNotes = true
+				notesTag, notesLatest = u.tag, u.latest
+			}
+		}
 		if st.Available && inMacApp() && st.State != StateUpdating {
 			st.Progress = &Progress{Percent: 0, Steps: []Step{{
 				ID:     manualStep,
@@ -224,6 +238,16 @@ func (u *Updater) Status(ctx context.Context) Status {
 		}
 	}
 	u.mu.Unlock()
+	if needNotes {
+		rel := fetchReleaseInfo(ctx, info.Channel, notesTag, info.Revision, notesLatest)
+		u.mu.Lock()
+		if u.latest == notesLatest {
+			u.release = rel
+			u.releaseFor = notesLatest
+		}
+		st.Release = rel
+		u.mu.Unlock()
+	}
 	return st
 }
 
@@ -232,6 +256,8 @@ func (u *Updater) Status(ctx context.Context) Status {
 func (u *Updater) Forget() {
 	u.mu.Lock()
 	u.checked = time.Time{}
+	u.release = nil
+	u.releaseFor = ""
 	u.mu.Unlock()
 	npmCache.Lock()
 	npmCache.at = map[string]time.Time{}

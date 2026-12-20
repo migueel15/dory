@@ -25,7 +25,7 @@ export type {
   GithubMilestone, GithubOverview, GithubPull, GithubRef, GithubSubIssue, GithubThread,
   GithubThreadComment, GithubUser, Hit, InputChord, InputSettings, Job, KeptWorktree, Memory,
   Message, Model, ModelChoice, NodeDefaults, NodeSettings, NodeUpdate, PendingRequest, Plan,
-  Project, Provider, ProviderVersion, Pull, Question, Queued, Repository, RepositoryLocation,
+  Project, Provider, ProviderVersion, Pull, Question, Queued, ReleaseInfo, ReleaseNote, Repository, RepositoryLocation,
   Role, SecretField, SecretPrompt, Skill, SkillConflict, SkillState, Stage, Task, Thread,
   ThreadDefaults, ThreadKind, ThreadService, ThreadStatus, ThreadView, TitleModel, Todo, ToolCall, ToolKind, ToolStats,
   TurnModel, UpdateStatus, UsageBreakdownRow, UsageCost, UsageReport, UsageRow, UsageTokens,
