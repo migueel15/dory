@@ -6,10 +6,10 @@ import { FileIcon } from "../../components/file-icon";
 import { ModelPicker, type ModelOption, type ModelProvider } from "./model-picker";
 import { useMobile } from "../../lib/use-mobile";
 import { HoverCard } from "../../components/tooltip";
-import { GithubGlyph, refCls } from "../../components/refs";
+import { GithubGlyph, REF_ICON_SIZE, refCls } from "../../components/refs";
 import { refStateLabel, refTone } from "../../lib/github-refs";
 import { useRefSearch, type ProjectRefs } from "../github/project-refs";
-import { envText, TOKEN_ICON, tokenDetail, useTokenOpener } from "./composer-tokens";
+import { envText, tokenDetail, useTokenOpener } from "./composer-tokens";
 import { useEnvironments } from "./environments";
 import { EnvIcon } from "../../components/env-icon";
 import { tokenRanges, type Token, type Tokens } from "./token-text";
@@ -257,7 +257,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
           <li key={s.key}>
             <button type="button" role="option" aria-selected={i === index} onMouseDown={(e) => { e.preventDefault(); pick(s); }} onMouseEnter={() => setIndex(i)}
               className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[0.8125rem] leading-5 ${i === index ? "bg-slate-100 dark:bg-raised" : ""}`}>
-              <span aria-hidden="true" className={`${TOKEN_ICON} ${MENU_ICON}`}>{s.icon}</span>
+              <span aria-hidden="true" className={`${REF_ICON_SIZE} ${MENU_ICON}`}>{s.icon}</span>
               <span className="shrink-0 font-medium">{s.label}</span>
               {s.hint && <span className="min-w-0 truncate text-[0.6875rem] text-slate-500 dark:text-muted">{s.hint}</span>}
             </button>

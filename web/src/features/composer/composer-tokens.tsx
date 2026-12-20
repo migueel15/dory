@@ -6,7 +6,7 @@ import { Cpu, Desktop, FileText, GitPullRequest, Lightning, Quotes, Terminal, ty
 import { ModelLogo } from "../../components/model-logo";
 import { FileIcon } from "../../components/file-icon";
 import { modelName, providerLabels } from "../../components/model-label";
-import { ArtifactRefContext, FileRefButton, FileRefContext, GithubGlyph, GithubMark, githubRoute, parseFileRef, REF_ICON, refCls, RefIcon, type RefKind } from "../../components/refs";
+import { ArtifactRefContext, FileRefButton, FileRefContext, GithubGlyph, GithubMark, githubRoute, parseFileRef, REF_ICON, REF_ICON_SIZE, refCls, RefIcon, type RefKind } from "../../components/refs";
 import { formatArtifactQuote } from "../chat/artifact-quote";
 import { codeRefText } from "../chat/code-ref";
 import { formatZoneQuote } from "../chat/zone-quote";
@@ -88,9 +88,6 @@ export function formatDraftQuote(quote: DraftQuote): string {
 // pointer with data-hover when a click opens it.
 const TOKEN_LABEL = "decoration-1 underline-offset-[0.2em] group-data-hover/token:underline";
 
-// TOKEN_ICON is the size of an icon in the composer, the same in its menus.
-export const TOKEN_ICON = "size-[0.77rem]";
-
 // PaintedToken is a token of the composer: its icon over the gap, its label, and
 // for an issue or pull request, the color of its state.
 function PaintedToken({ start, label, gap, token: t }: { start: number; label: string; gap: string; token: Token }) {
@@ -104,7 +101,7 @@ function PaintedToken({ start, label, gap, token: t }: { start: number; label: s
         <span className="relative">
           {gap}
           <span className="absolute right-[0.2em] top-1/2 flex -translate-y-1/2 gap-[0.14em]">
-            {icons.map((icon, i) => <span key={i} className={`${TOKEN_ICON} ${REF_ICON}`}>{icon}</span>)}
+            {icons.map((icon, i) => <span key={i} className={`${REF_ICON_SIZE} ${REF_ICON}`}>{icon}</span>)}
           </span>
         </span>
       )}

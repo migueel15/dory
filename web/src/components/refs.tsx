@@ -80,15 +80,18 @@ const REF_HOVER = "cursor-pointer decoration-1 underline-offset-[0.2em] hover:!u
 export const refCls = (kind: RefKind, clickable = true, extra = "") =>
   `ml-[0.15em] font-medium !no-underline ${REF_INK[kind]} ${clickable ? REF_HOVER : ""} ${extra}`;
 
+// REF_ICON_SIZE is the one size of these icons: messages, composer and menus.
+export const REF_ICON_SIZE = "size-[0.77rem]";
+
 // REF_ICON fits an icon or logo in its box, leaning on the word it names: a
 // narrow one leaves its spare room on the left, away from that word.
 export const REF_ICON = "[&>*]:!block [&>*]:!size-full [&_svg]:!size-full [&_img]:object-contain [&_img]:object-right";
 
-// RefIcon aligns any icon or logo with the text it precedes, closer to it than
+// RefIcon centers any icon or logo on the capitals of the text it precedes, closer to it than
 // the space before, so it reads as part of that word.
 // tone lets a colored bubble, where the text is white, keep the color of a state.
 export const RefIcon = ({ children, tone }: { children: ReactNode; tone?: RefTone }) => (
-  <span aria-hidden="true" data-tone={tone} className={`mr-[0.22em] inline-block size-[0.95em] align-[-0.125em] ${REF_ICON}`}>{children}</span>
+  <span aria-hidden="true" data-tone={tone} className={`mr-[0.22em] inline-block align-[calc(0.364em-0.385rem)] ${REF_ICON_SIZE} ${REF_ICON}`}>{children}</span>
 );
 
 // GitHub's round mark, from Octicons (MIT): it reads at text size.
