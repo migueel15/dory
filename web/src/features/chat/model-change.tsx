@@ -1,12 +1,11 @@
 import { ArrowRight } from "@phosphor-icons/react";
 import { type TurnModel } from "../../api/client";
-import { modelName } from "../../components/model-label";
+import { modelName, providerLabels } from "../../components/model-label";
 import { ModelLogo } from "../../components/model-logo";
 import { refCls, RefIcon } from "../../components/refs";
 import { t } from "../../i18n/es";
 
 export type ModelChange = { from: TurnModel; to: TurnModel; handoff: boolean };
-export const providerLabels: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity" };
 
 export function readModelChange(detail?: string): ModelChange | undefined {
   try {

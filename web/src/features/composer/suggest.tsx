@@ -5,7 +5,9 @@ import { useCommandCatalog,useFileSuggestions,type SuggestSource } from "../../a
 import { FileIcon } from "../../components/file-icon";
 import { ModelPicker, type ModelOption, type ModelProvider } from "./model-picker";
 import { useMobile } from "../../lib/use-mobile";
-import { type Tokens, type Token } from "./composer-tokens";
+import { HoverCard } from "../../components/tooltip";
+import { tokenDetail } from "./composer-tokens";
+import { tokenRanges, type Token, type Tokens } from "./token-text";
 
 export type Suggestion = { key: string; label: string; hint?: string; insert: string; icon: React.ReactNode; token: Token };
 export const titles = { "/": "Comandos", $: "Skills", "@": "Referencias" } as const;
@@ -32,6 +34,8 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
   const mobile = useMobile();
   const [mention, setMention] = useState<Mention>();
   const pendingCaret = useRef<number | null>(null);
+  // Editing a mention, the focus stays in the picker until it closes.
+  const editedCaret = useRef<number | null>(null);
   useLayoutEffect(() => {
     const at = pendingCaret.current;
     if (at === null) return;
@@ -54,7 +58,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
   const files = useFileSuggestions(source, debouncedFileQ, { enabled: word?.sigil === "@" && !!source.files && debouncedFileQ !== undefined, staleTime: 30_000 });
   const q = word?.q.toLowerCase() ?? "";
   const hit = (e: { name: string; description: string }) => !q || e.name.toLowerCase().includes(q) || e.description.toLowerCase().includes(q);
-  const entry = (e: { name: string; description: string; insert: string }, icon: React.ReactNode, kind: "command" | "skill"): Suggestion => ({ key: e.insert, label: e.insert, hint: e.description, insert: e.insert, icon, token: { kind, value: e.name, title: e.description } });
+  const entry = (e: { name: string; description: string; insert: string }, icon: React.ReactNode, kind: "command" | "skill"): Suggestion => ({ key: e.insert, label: e.insert, hint: e.description, insert: e.insert, icon, token: { kind, value: e.name, title: e.description, send: e.insert } });
   const artifactItems: Suggestion[] = (artifacts ?? [])
     .filter((a) => !q || a.title.toLowerCase().includes(q))
     .map((a) => ({
@@ -63,7 +67,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
       hint: a.kind === "pdf" ? "Artefacto PDF" : "Artefacto",
       insert: `@${a.title.replace(/\s+/g, "_")}`,
       icon: <FileIcon path={a.kind === "pdf" ? "a.pdf" : "a.txt"} />,
-      token: { kind: "path", value: `artefacto «${a.title}» (id: ${a.id}${a.kind === "pdf" ? ", pdf" : ""})` },
+      token: { kind: "path", label: a.title, value: `artefacto «${a.title}» (id: ${a.id}${a.kind === "pdf" ? ", pdf" : ""})` },
     }));
   const modelItems: Suggestion[] = word?.sigil !== "@" ? [] : !q ? [{
     key: "models", label: "Modelos", hint: "Modelo y razonamiento", icon: <Cpu className="size-4" />,
@@ -89,7 +93,8 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     const el = area.current;
     if (!el) return;
     const before = text.slice(0, el.selectionStart);
-    const m = /(^|\s)([/$@])([^\s/$@]*)$/.exec(before);
+    const inToken = tokenRanges(text, catalogue.tokens).some((r) => before.length > r.start && before.length <= r.end);
+    const m = inToken ? null : /(^|\s)([/$@])([^\s/$@]*)$/.exec(before);
     const start = m ? before.length - m[3].length - 1 : -1;
     // A command only makes sense at the start of the message.
     // Only touch state when the word changes: a no-op setState still re-runs
@@ -133,21 +138,36 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     return false;
   };
   const loading = word && (word.sigil === "@" ? !!source.files && files.isPending : catalog.isPending);
-  const editModel = (event: React.MouseEvent<HTMLTextAreaElement>) => {
+  // The textarea covers the painted tokens, so the pointer finds them by position.
+  const tokenAt = (event: React.MouseEvent<HTMLTextAreaElement>) => {
     const layer = event.currentTarget.previousElementSibling;
-    if (!layer || event.currentTarget.readOnly || event.currentTarget.selectionStart !== event.currentTarget.selectionEnd) return;
-    for (const chip of layer.querySelectorAll<HTMLElement>("[data-model-start]")) {
-      if (!Array.from(chip.getClientRects()).some((r) =>
+    if (!layer || event.currentTarget.readOnly) return;
+    for (const el of layer.querySelectorAll<HTMLElement>("[data-token-start]")) {
+      if (!Array.from(el.getClientRects()).some((r) =>
         event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom
       )) continue;
-      const start = Number(chip.dataset.modelStart);
-      const key = chip.textContent ?? "";
-      const token = catalogue.tokens[key];
-      if (token?.kind !== "model") continue;
-      setWord(null);
-      setMention({ start, end: start + key.length, value: token.value, effort: token.effort });
-      return true;
+      const range = tokenRanges(text, catalogue.tokens).find((r) => r.start === Number(el.dataset.tokenStart));
+      if (range) return { el, ...range, token: catalogue.tokens[range.text] };
     }
+  };
+  const [tip, setTip] = useState<{ el: HTMLElement; detail: string }>();
+  useEffect(() => setTip(undefined), [text]);
+  const hover = {
+    onMouseMove: (event: React.MouseEvent<HTMLTextAreaElement>) => {
+      const hit = event.buttons ? undefined : tokenAt(event);
+      event.currentTarget.style.cursor = hit?.token.kind === "model" ? "pointer" : "";
+      if (hit?.el !== tip?.el) setTip(hit && { el: hit.el, detail: tokenDetail(hit.token) });
+    },
+    onMouseLeave: () => setTip(undefined),
+  };
+  const editModel = (event: React.MouseEvent<HTMLTextAreaElement>) => {
+    if (event.currentTarget.selectionStart !== event.currentTarget.selectionEnd) return;
+    const hit = tokenAt(event);
+    if (hit?.token.kind !== "model") return;
+    setWord(null);
+    setTip(undefined);
+    setMention({ start: hit.start, end: hit.end, value: hit.token.value, effort: hit.token.effort });
+    return true;
   };
   const insertModel = (target: Mention, value: string, effort: string) => {
     const model = catalogue.models.find((m) => m.value === value);
@@ -155,13 +175,13 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     setWord(null);
     const { start, end } = target;
     const label = `@${model.provider}/${model.modelId}${effort ? " (" + effort + ")" : ""}`;
-    const written = onToken(label, { kind: "model", value, effort });
+    const written = onToken(label, { kind: "model", value, effort, label: model.label, send: label });
     const suffix = text.slice(end);
     const inserting = target.effort === undefined || target.insertedText !== undefined;
     const space = inserting && !suffix.startsWith(" ") ? " " : "";
     const insertedText = text.slice(0, start) + written + space + suffix;
     const nextEnd = start + written.length;
-    pendingCaret.current = nextEnd + (inserting ? 1 : 0);
+    (inserting ? pendingCaret : editedCaret).current = nextEnd + (inserting ? 1 : 0);
     setText(insertedText);
     return { start, end: nextEnd, value, effort, insertedText };
   };
@@ -171,7 +191,15 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     <div className="absolute bottom-full left-3 z-30">
       <ModelPicker compact={mobile && !quickPick} keepComposerFocus={quickPick} models={catalogue.models} providers={catalogue.providers}
         selected={mention.value} effort={mention.effort ?? catalogue.effortsOf(mention.value)?.initial ?? ""}
-        effortsOf={catalogue.effortsOf} onChange={(value, effort) => insertModel(mention, value, effort)} onDismissMention={() => setMention(undefined)} />
+        effortsOf={catalogue.effortsOf} onChange={(value, effort) => {
+          const next = insertModel(mention, value, effort);
+          if (next) setMention(quickPick || mention.effort === undefined ? next : { ...next, insertedText: undefined });
+        }}
+        onDismissMention={() => {
+          if (editedCaret.current !== null) pendingCaret.current = editedCaret.current;
+          editedCaret.current = null;
+          setMention(undefined);
+        }} />
     </div>
   ) : word && (
     <div className="absolute bottom-full left-3 z-30 mb-2 w-[min(32rem,calc(100%-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface">
@@ -191,6 +219,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
       </ul>
     </div>
   );
-  return { menu, track, onKeyDown, editModel };
+  const card = tip && !mention && <HoverCard key={tip.detail} anchor={tip.el}><p className="max-w-80 whitespace-pre-line break-words font-medium leading-snug">{tip.detail}</p></HoverCard>;
+  return { menu: <>{menu}{card}</>, track, onKeyDown, editModel, hover };
 }
 

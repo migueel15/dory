@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { Attachment } from "../api/client";
 import type { DraftQuote } from "../features/chat/quote-selection";
 import { readAnswers, type AnswerDrafts } from "../features/chat/answer-drafts";
-import type { Tokens } from "../features/composer/composer-tokens";
+import type { Tokens } from "../features/composer/token-text";
 import { storage, storageKeys } from "./storage";
 
 export const DRAFT_VERSION = 1;

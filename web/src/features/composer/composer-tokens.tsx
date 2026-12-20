@@ -2,19 +2,17 @@ import { useContext } from "react";
 import { Cpu, FileText, GitPullRequest, Lightning, Quotes, Terminal, type Icon } from "@phosphor-icons/react";
 import { ModelLogo } from "../../components/model-logo";
 import { FileIcon } from "../../components/file-icon";
-import { modelName } from "../../components/model-label";
+import { modelName, providerLabels } from "../../components/model-label";
 import { FileRefButton, FileRefContext, parseFileRef, refCls, RefIcon, type RefKind } from "../../components/refs";
 import { formatArtifactQuote } from "../chat/artifact-quote";
 import { codeRefText } from "../chat/code-ref";
 import { formatZoneQuote } from "../chat/zone-quote";
 import type { DraftQuote } from "../chat/quote-selection";
+import { GAP, tokenRanges, type Token, type TokenKind, type TokenRange, type Tokens } from "./token-text";
 
-// Composer tokens: a /command, $skill, @file, @model or #pull request picked
-// from the menu. In the draft they are plain characters (what the harness
-// receives); the UI always shows them as one object, and they delete as a whole.
-export type TokenKind = "command" | "skill" | "path" | "ref" | "quote" | "model";
-export type Token = { kind: TokenKind; value: string; title?: string; effort?: string };
-export type Tokens = Record<string, Token>; // keyed by the exact text in the composer
+
+// MODEL_TEXT reads provider/model (effort), as a mention is sent.
+const MODEL_TEXT = /^([^/]+)\/(\S+)(?:\s*\((.+)\))?$/;
 
 const looks: Record<TokenKind, { icon: Icon; kind: RefKind }> = {
   model: { icon: Cpu, kind: "model" },
@@ -66,58 +64,44 @@ export function formatDraftQuote(quote: DraftQuote): string {
   return quote.reply ? `${block}\n\n**Respuesta a la cita**\n\n${quote.reply}` : block;
 }
 
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-// The token set is replaced (never mutated) on each change, so its identity
-// caches the compiled matcher. The RegExp is reused across calls because
-// matchAll clones it, leaving this lastIndex untouched.
-const matchers = new WeakMap<Tokens, RegExp | null>();
-function tokenMatcher(tokens: Tokens): RegExp | null {
-  const cached = matchers.get(tokens);
-  if (cached !== undefined) return cached;
-  const keys = Object.keys(tokens).sort((a, b) => b.length - a.length);
-  const re = keys.length ? new RegExp(`(^|\\s)(${keys.map(escape).join("|")})(?=\\s|$)`, "g") : null;
-  matchers.set(tokens, re);
-  return re;
-}
-
-// tokenRanges finds where the known tokens sit in text: each must stand alone
-// (start of text or after a space, and followed by a space or the end).
-export function tokenRanges(text: string, tokens: Tokens): { start: number; end: number; text: string }[] {
-  const re = tokenMatcher(tokens);
-  if (!re) return [];
-  const out: { start: number; end: number; text: string }[] = [];
-  for (const m of text.matchAll(re)) {
-    const start = (m.index ?? 0) + m[1].length;
-    out.push({ start, end: start + m[2].length, text: m[2] });
-  }
-  return out;
-}
-
 // paintTokens renders composer text with each token as a reference. It keeps
-// the exact characters at the same weight (the icon covers the sigil), so the
-// painted layer lines up glyph for glyph with the textarea above it.
-export function paintTokens(text: string, tokens: Tokens, ranges: { start: number; end: number; text: string }[] = tokenRanges(text, tokens)) {
+// the exact characters at the same weight, with the icon over the token's gap,
+// so the painted layer lines up glyph for glyph with the textarea above it.
+export function paintTokens(text: string, tokens: Tokens, ranges: TokenRange[] = tokenRanges(text, tokens)) {
   const out: React.ReactNode[] = [];
   let last = 0;
   for (const r of ranges) {
     const t = tokens[r.text];
+    const gap = r.text.startsWith(GAP);
     out.push(text.slice(last, r.start));
     out.push(
-      <span key={r.start} data-model-start={t.kind === "model" ? r.start : undefined} className={refCls(looks[t.kind].kind, false, "!font-normal")}>
-        <span className="relative">
-          <span className="text-transparent">{r.text[0]}</span>
-          <span className="pointer-events-none absolute right-[0.16em] top-1/2 size-[0.88em] -translate-y-1/2 [&>*]:!block [&>*]:!size-full [&_svg]:!size-full">
+      <span key={r.start} data-token-start={r.start} className={refCls(looks[t.kind].kind, false, "!font-normal")}>
+        {gap && <span className="relative">
+          {GAP}
+          <span className="absolute left-0 top-1/2 size-[1em] -translate-y-1/2 [&>*]:!block [&>*]:!size-full [&_svg]:!size-full">
             <TokenIcon kind={t.kind} value={t.value} />
           </span>
-        </span>
-        {r.text.slice(1)}
+        </span>}
+        {gap ? r.text.slice(GAP.length) : r.text}
       </span>,
     );
     last = r.end;
   }
   out.push(text.slice(last));
   return out;
+}
+
+const modelDetail = (provider: string, id: string, effort?: string) =>
+  `${providerLabels[provider] ?? provider} · ${id}${effort ? `\nRazonamiento: ${effort}` : ""}`;
+
+// tokenDetail is everything a token stands for, shown when hovering it.
+export function tokenDetail(t: Token): string {
+  if (t.kind === "path") return t.value;
+  if (t.kind === "model") {
+    const m = MODEL_TEXT.exec((t.send ?? "").replace(/^@/, ""));
+    return m ? modelDetail(m[1], m[2], m[3]) : t.value;
+  }
+  return [t.send ?? t.value, t.title].filter(Boolean).join("\n");
 }
 
 // TokenChip shows a token in a sent message: icon and label, with its full
@@ -127,12 +111,12 @@ export function TokenChip({ kind, label, title }: { kind: TokenKind; label: stri
   const value = title || label;
   const file = kind === "path" && openRef ? parseFileRef(value) : undefined;
   if (file && openRef) return <FileRefButton file={file} onOpen={openRef} />;
-  const model = kind === "model" ? /^([^/]+)\/(\S+)(?:\s*\((.+)\))?$/.exec(value) : null;
+  const model = kind === "model" ? MODEL_TEXT.exec(value) : null;
   return (
-    <span data-ref="" title={title} className={refCls(looks[kind].kind, false, "[overflow-wrap:anywhere]")}>
+    <span data-ref="" title={model ? modelDetail(model[1], model[2], model[3]) : title} className={refCls(looks[kind].kind, false, "[overflow-wrap:anywhere]")}>
       <span className="whitespace-nowrap">
         <RefIcon><TokenIcon kind={kind} value={value} /></RefIcon>
-        {model ? <>{modelName(model[2])}{model[3] && <span className="opacity-65"> {model[3]}</span>}</> : label.slice(0, 1)}
+        {model ? modelName(model[2]) : label.slice(0, 1)}
       </span>
       {!model && label.slice(1)}
     </span>
