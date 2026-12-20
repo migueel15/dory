@@ -51,8 +51,8 @@ type Queued struct {
 	userSaved   bool
 	startedAt   string
 	RunID       string       `json:"run_id"`
-	Text   string       `json:"text"`
-	Files  []Attachment `json:"files,omitempty"`
+	Text        string       `json:"text"`
+	Files       []Attachment `json:"files,omitempty"`
 	// Sender is the thread whose agent sent the message; empty for the user.
 	Sender string `json:"sender_thread_id,omitempty"`
 	// Question is the asynchronous question this message answers; such an
@@ -97,6 +97,10 @@ type Manager struct {
 	// else about a thread's turn lives in the Manager.
 	runnersMu sync.Mutex
 	runners   map[string]*threadRunner
+	// threadStateMu guards threadStates, the immutable static card and the
+	// last dynamic snapshot sent in each thread's current session.
+	threadStateMu sync.Mutex
+	threadStates  map[string]*threadSessionState
 	// runnerIdle is how long an actor with nothing to do stays alive.
 	runnerIdle time.Duration
 	// deferredMu guards deferred, the callbacks a thread keeps for the end of
@@ -455,6 +459,7 @@ func (m *Manager) clearSession(ctx context.Context, id string) error {
 	if _, err := m.db.ExecContext(ctx, `UPDATE thread_runtime SET session_id = '', portable_history = 0 WHERE thread_id = ?`, id); err != nil {
 		return err
 	}
+	m.resetThreadState(id)
 	m.pool.CloseProcess(id, t.Provider)
 	m.save(ctx, Message{ID: newRunID(), ThreadID: id, Role: "clear", Code: "context.cleared", CreatedAt: now()})
 	return nil
@@ -670,7 +675,11 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 	turn := Turn{ReportAdmission: q.Question != "", ThreadID: t.ID, RunID: run, Dir: dir, Text: prompt, Model: t.Model, Effort: t.Effort, Session: session, Attachments: files,
 		FullAccess: t.RuntimeMode != "approval-required", Tools: turnTools(t.Mode)}
 	historyChars := len(turn.Text) - len(userPrompt)
-	if err := m.prepareMCP(ctx, t, &turn); err != nil {
+	if sessionProvider != t.Provider {
+		m.resetThreadState(t.ID)
+	}
+	commit, err := m.prepareMCP(ctx, t, &turn)
+	if err != nil {
 		return startedTurn{}, err
 	}
 	if sessionProvider != t.Provider {
@@ -686,6 +695,7 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 	if err != nil {
 		return startedTurn{}, err
 	}
+	commit()
 	var previous TurnModel
 	_ = json.Unmarshal([]byte(lastModel), &previous)
 	current := TurnModel{Provider: t.Provider, Model: &t.Model}
@@ -711,7 +721,7 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 	}
 	m.clearTaskValidating(ctx, t)
 	return startedTurn{thread: t, session: sessionRun, marker: marker, change: change,
-		usage: newLedger(userPrompt, len(turn.Text)-len(prompt), historyChars), run: run, root: root, base: base, question: q.Question}, nil
+		usage: newLedger(userPrompt, len(turn.Instructions), historyChars), run: run, root: root, base: base, question: q.Question}, nil
 }
 
 type turnSettings struct {

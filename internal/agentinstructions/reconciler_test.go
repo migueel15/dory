@@ -100,6 +100,53 @@ func TestReconcileInstallsGeneralAndCode(t *testing.T) {
 	}
 }
 
+func TestReconcileDeduplicatesSharedInstructionLines(t *testing.T) {
+	ctx := context.Background()
+	r, store, home := setup(t)
+	if _, err := store.Save(ctx, General, "## Reglas\n\n- Usa tests.\n- Sé breve.", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Save(ctx, Code, "## Reglas\n\n- Usa tests.\n- Revisa el diff.", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := read(t, filepath.Join(home, ".claude", "CLAUDE.md"))
+	if strings.Count(got, "- Usa tests.") != 1 {
+		t.Fatalf("shared lines were installed more than once:\n%s", got)
+	}
+	if strings.Count(got, "## Reglas") != 2 {
+		t.Fatalf("repeated headings must be kept in both documents:\n%s", got)
+	}
+	if !strings.Contains(got, "- Sé breve.") || !strings.Contains(got, "- Revisa el diff.") {
+		t.Fatalf("unique lines were lost:\n%s", got)
+	}
+}
+
+func TestRenderPreservesRepeatedMarkdownWithinDocument(t *testing.T) {
+	docs := Docs{
+		General: Doc{BodyMD: "## Notas\n\n- Repite.\n- Misma viñeta.\n- Misma viñeta.\n\n| A | B |\n|---|---|\n\n---"},
+		Code:    Doc{BodyMD: "## Notas\n\n- Repite.\n- Otra.\n\n| C | D |\n|---|---|\n\n---"},
+	}
+	got := render(docs)
+	if strings.Count(got, "## Notas") != 2 {
+		t.Fatalf("repeated headings between documents must be preserved:\n%s", got)
+	}
+	if strings.Count(got, "|---|---|") != 2 {
+		t.Fatalf("repeated table separators must be preserved:\n%s", got)
+	}
+	if strings.Count(got, "\n---\n") != 2 {
+		t.Fatalf("repeated horizontal rules must be preserved:\n%s", got)
+	}
+	if strings.Count(got, "- Misma viñeta.") != 2 {
+		t.Fatalf("repeated bullets inside one document must be preserved:\n%s", got)
+	}
+	if strings.Count(got, "- Repite.") != 1 || strings.Count(got, "- Otra.") != 1 {
+		t.Fatalf("code lines shared with general must be deduplicated once, others kept:\n%s", got)
+	}
+}
+
 func TestForeignFileAndLinkNeedRestore(t *testing.T) {
 	ctx := context.Background()
 	r, store, home := setup(t)

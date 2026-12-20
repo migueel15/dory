@@ -396,18 +396,72 @@ func moveAside(path, backup string) error {
 	return err
 }
 
+// render joins the documents into the managed file. Exact non-empty lines
+// that the code document repeats from the general one are left out (code
+// fences and structural Markdown stay intact), so a rule shared by both
+// documents is installed once. Each document keeps its own repeated lines.
 func render(docs Docs) string {
 	var b strings.Builder
 	b.WriteString(Header)
 	b.WriteString("\n")
-	for _, body := range []string{docs.General.BodyMD, docs.Code.BodyMD} {
-		if body = strings.TrimSpace(body); body != "" {
+	seen := map[string]bool{}
+	if body := strings.TrimSpace(docs.General.BodyMD); body != "" {
+		if kept := uniqueLines(body, seen, true); kept != "" {
 			b.WriteString("\n")
-			b.WriteString(body)
+			b.WriteString(kept)
+			b.WriteString("\n")
+		}
+	}
+	if body := strings.TrimSpace(docs.Code.BodyMD); body != "" {
+		if kept := uniqueLines(body, seen, false); kept != "" {
+			b.WriteString("\n")
+			b.WriteString(kept)
 			b.WriteString("\n")
 		}
 	}
 	return b.String()
+}
+
+// uniqueLines removes lines of body that already appeared in the other
+// document when collect is false, and records body's own lines in seen when
+// collect is true. Repeated lines inside one document are never removed, and
+// structural Markdown (headings, table separators, rules and fences) is always
+// kept.
+func uniqueLines(body string, seen map[string]bool, collect bool) string {
+	var out []string
+	inFence := false
+	for _, line := range strings.Split(body, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			inFence = !inFence
+			out = append(out, line)
+			continue
+		}
+		if !inFence && trimmed != "" && !structuralLine(trimmed) {
+			if collect {
+				seen[trimmed] = true
+			} else if seen[trimmed] {
+				continue
+			}
+		}
+		out = append(out, line)
+	}
+	return strings.TrimSpace(strings.Join(out, "\n"))
+}
+
+// structuralLine reports Markdown lines that give a document its structure and
+// must never be collapsed, even when both documents repeat them.
+func structuralLine(trimmed string) bool {
+	if strings.HasPrefix(trimmed, "#") {
+		return true
+	}
+	if strings.HasPrefix(trimmed, "|") && strings.Trim(trimmed, "|-: ") == "" {
+		return true
+	}
+	if len(trimmed) >= 3 && strings.Trim(trimmed, "-*_ ") == "" {
+		return true
+	}
+	return false
 }
 
 // stripHeader removes the managed header so adopting does not copy it into

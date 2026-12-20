@@ -11,27 +11,113 @@ import (
 	"github.com/migueel15/dory/internal/github"
 )
 
-// threadContext is the short card of a thread that travels with the session
-// guidance: the agent knows its project, repository and task without asking
-// Dory for them. It is rebuilt every turn, so a task linked or unlinked
-// during the conversation shows up on the next turn.
-func (m *Manager) threadContext(ctx context.Context, t data.Thread, dir string) string {
+// threadSessionState is the thread card of one session. static is captured on
+// the first turn and never changes, so the system prompt cache stays warm;
+// dynamic is the last snapshot injected into the user message.
+type threadSessionState struct {
+	session string
+	static  string
+	dynamic string
+}
+
+func (m *Manager) resetThreadState(id string) {
+	m.threadStateMu.Lock()
+	delete(m.threadStates, id)
+	m.threadStateMu.Unlock()
+}
+
+// applyThreadState keeps Turn.Instructions static for the whole session and
+// delivers the mutable thread state as a user-message delta only when it
+// changed. The first turn gets <thread_state>; later changes get
+// <thread_state_update>, and unchanged turns get nothing. It returns a commit
+// function that records the snapshot once the harness has actually started;
+// if starting fails, the state stays as it was so the retry sends it again.
+func (m *Manager) applyThreadState(ctx context.Context, t data.Thread, turn *Turn) func() {
+	if m.store == nil {
+		return func() {}
+	}
+	m.threadStateMu.Lock()
+	var st *threadSessionState
+	var current threadSessionState
+	if m.threadStates != nil {
+		st = m.threadStates[t.ID]
+	}
+	if st != nil {
+		current = *st
+	}
+	m.threadStateMu.Unlock()
+	existed := st != nil
+	newSession := !existed ||
+		turn.Session == "" ||
+		(current.session != "" && current.session != turn.Session)
+	next := current
+	if newSession {
+		next = threadSessionState{session: turn.Session, static: m.staticThreadContext(ctx, t, turn.Dir)}
+	}
+	if turn.Session != "" && next.session == "" {
+		next.session = turn.Session
+	}
+	if next.static != "" {
+		turn.Instructions += "\n\n" + next.static
+	}
+	if strings.HasPrefix(strings.TrimSpace(turn.Text), "/") {
+		return func() {}
+	}
+	dynamic := m.dynamicThreadContextForStatic(ctx, t, turn.Dir, next.static)
+	if newSession {
+		if dynamic != "" {
+			turn.Text = threadStateBlock("thread_state", dynamic) + turn.Text
+		}
+		next.dynamic = dynamic
+	} else if dynamic != current.dynamic {
+		body := dynamic
+		if body == "" {
+			body = "- No active artifacts or linked task."
+		}
+		turn.Text = threadStateBlock("thread_state_update", body) + turn.Text
+		next.dynamic = dynamic
+	}
+	return func() {
+		m.threadStateMu.Lock()
+		defer m.threadStateMu.Unlock()
+		if existed {
+			if m.threadStates == nil || m.threadStates[t.ID] != st {
+				return
+			}
+			*st = next
+			return
+		}
+		if m.threadStates == nil {
+			m.threadStates = map[string]*threadSessionState{}
+		}
+		if m.threadStates[t.ID] != nil {
+			return
+		}
+		saved := next
+		m.threadStates[t.ID] = &saved
+	}
+}
+
+func threadStateBlock(tag, body string) string {
+	return "<" + tag + ">\n" + body + "\n</" + tag + ">\n\n"
+}
+
+// staticThreadContext is the immutable part of the thread card: the data that
+// identifies the thread, its mode, folder, project and repository for its
+// whole session. It travels in Turn.Instructions so every harness caches it.
+func (m *Manager) staticThreadContext(ctx context.Context, t data.Thread, dir string) string {
 	if m.store == nil {
 		return ""
 	}
 	lines := []string{"## This thread", fmt.Sprintf("- Thread %s, node %s.", t.ID, m.node)}
 	if !threadmode.ProfileFor(threadmode.Of(t.Mode)).Workspace {
 		// A chat thread has no folder, branch, project or task: only its
-		// artifacts can be part of its context.
+		// artifacts are part of its mutable context.
 		lines = append(lines, "- Chat mode: general conversation.")
-		return strings.Join(append(lines, m.threadArtifacts(ctx, t.ID)...), "\n")
+		return strings.Join(lines, "\n")
 	}
 	if dir != "" {
-		line := "- Folder " + dir
-		if t.Branch != "" {
-			line += ", branch " + t.Branch
-		}
-		lines = append(lines, line+".")
+		lines = append(lines, "- Folder "+dir+".")
 	}
 	var task *data.Task
 	if t.TaskID != nil {
@@ -54,6 +140,53 @@ func (m *Manager) threadContext(ctx context.Context, t data.Thread, dir string) 
 		}
 	} else {
 		lines = append(lines, "- No project: call session_start if the work needs one.")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// dynamicThreadContext is the mutable part of the thread card: branch, linked
+// artifacts, PRs of the current cycle and the linked task with its stage. It
+// never goes into the system prompt; it is injected into the user message as
+// a delta when it changes.
+func (m *Manager) dynamicThreadContext(ctx context.Context, t data.Thread, dir string) string {
+	return m.dynamicThreadContextForStatic(ctx, t, dir, "")
+}
+
+// dynamicThreadContextForStatic also adds the project and repository when the
+// session began without one (its static card says "No project") and the
+// thread has gained a project since, so the cached static card stays intact.
+func (m *Manager) dynamicThreadContextForStatic(ctx context.Context, t data.Thread, dir, static string) string {
+	if m.store == nil {
+		return ""
+	}
+	if !threadmode.ProfileFor(threadmode.Of(t.Mode)).Workspace {
+		// A chat thread has no folder, branch, project or task: only its
+		// artifacts are part of its mutable context.
+		return strings.Join(m.threadArtifacts(ctx, t.ID), "\n")
+	}
+	var task *data.Task
+	if t.TaskID != nil {
+		if got, err := m.store.Tasks().Get(ctx, *t.TaskID); err == nil {
+			task = &got
+		}
+	}
+	projectID := ""
+	if t.ProjectID != nil {
+		projectID = *t.ProjectID
+	} else if task != nil && task.ProjectID != nil {
+		projectID = *task.ProjectID
+	}
+	var lines []string
+	if t.Branch != "" {
+		lines = append(lines, "- Branch "+t.Branch+".")
+	}
+	if projectID != "" && strings.Contains(static, "No project") {
+		if p, err := m.store.Projects().Get(ctx, projectID); err == nil {
+			lines = append(lines, fmt.Sprintf("- Project %s (id %s).", p.Slug, p.ID))
+		}
+		if r, ok := m.threadRepository(ctx, projectID, task); ok {
+			lines = append(lines, fmt.Sprintf("- Repository %s, default branch %s.", r.RemoteURL, r.DefaultBranch))
+		}
 	}
 	lines = append(lines, m.threadArtifacts(ctx, t.ID)...)
 	if pulls, err := m.store.ThreadPulls().ListByThread(ctx, t.ID); err == nil && len(pulls) > 0 {
@@ -89,7 +222,8 @@ func (m *Manager) threadContext(ctx context.Context, t data.Thread, dir string) 
 	} else if task.IssueNumber != nil {
 		line += fmt.Sprintf(", issue #%d", *task.IssueNumber)
 	}
-	return strings.Join(append(lines, line+". Read its description and plan with get_task when you need them."), "\n")
+	lines = append(lines, line+". Read its description and plan with get_task when you need them.")
+	return strings.Join(lines, "\n")
 }
 
 // threadArtifacts names the artifacts linked to a thread, so the agent knows

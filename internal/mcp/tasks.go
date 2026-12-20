@@ -34,6 +34,7 @@ type taskListInput struct {
 	Scope       string `json:"scope,omitempty" jsonschema:"all, mine or mine_or_unassigned"`
 	IssueNumber int64  `json:"issue_number,omitempty" jsonschema:"Only the tasks of this issue"`
 	Open        bool   `json:"open,omitempty" jsonschema:"Leave out done and cancelled tasks"`
+	Limit       int    `json:"limit,omitempty" jsonschema:"Max tasks to return; default 50"`
 }
 
 type idInput struct {
@@ -118,13 +119,17 @@ func addTaskTools(ts *toolset, s *Deps) {
 		}
 		return res, nil
 	})
-	add(ts, "list_tasks", "Index of tasks (internal and GitHub issues): id, source, title, column, reason, PR summary and blockers. Filter by project_id, source, scope or open.", func(ctx context.Context, in taskListInput) (any, error) {
+	add(ts, "list_tasks", "Index of tasks (internal and GitHub issues): id, source, title, column, reason, PR summary and blockers. Filter by project_id, source, scope or open. Returns tasks plus truncated and more when the limit cuts results.", func(ctx context.Context, in taskListInput) (any, error) {
+		limit := in.Limit
+		if limit <= 0 {
+			limit = 50
+		}
 		if in.IssueNumber != 0 {
 			cards, err := s.Tasks.ListCards(ctx, app.ListInput{ProjectID: in.ProjectID, IssueNumber: in.IssueNumber, Open: in.Open})
 			if err != nil {
 				return nil, err
 			}
-			return app.TaskIndex(cards), nil
+			return listResult("tasks", app.TaskIndex(cards), limit), nil
 		}
 		viewer := ""
 		if s.GitHub != nil {
@@ -140,7 +145,7 @@ func addTaskTools(ts *toolset, s *Deps) {
 		if err != nil {
 			return nil, err
 		}
-		return app.TaskIndex(cards), nil
+		return listResult("tasks", app.TaskIndex(cards), limit), nil
 	})
 	add(ts, "get_task", "Read one task by id or repo+number: description, column, PRs, threads, current plan and dependencies.", func(ctx context.Context, in idInput) (any, error) {
 		tid, err := resolveTaskID(ctx, s.Tasks, in.ID, in.Repo, in.Number)

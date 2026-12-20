@@ -11,7 +11,7 @@ import (
 
 func addDiagnostics(ts *toolset, s *Deps) {
 	ts.group("diagnostics", toolindex.ScopeAll)
-	add(ts, "dory_screenshot", "Capture the real Dory window that sent this turn, only when the user requests it. Visible content may be sensitive. Web clients require tab selection.", func(ctx context.Context, _ struct{}) (any, error) {
+	add(ts, "dory_screenshot", "Capture the real Dory window that sent this turn, only when the user explicitly requests it. Visible content may be sensitive: never capture other windows or substitute a browser tab for a missing client. Web clients require tab selection.", func(ctx context.Context, _ struct{}) (any, error) {
 		id, err := threadID(ctx, "")
 		if err != nil {
 			return nil, err

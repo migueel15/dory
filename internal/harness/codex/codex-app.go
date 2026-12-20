@@ -20,7 +20,7 @@ import (
 // stays open for the next turn of the thread (see live.go), which only
 // starts a turn, so what the agent left running survives.
 func (c Codex) Start(ctx context.Context, t harness.Turn) (harness.Session, error) {
-	key := strings.Join([]string{t.Model, fmt.Sprint(t.FullAccess), fmt.Sprint(t.Tools), t.Dir, c.Home, t.MCPURL, c.signedAccount()}, "\x00")
+	key := strings.Join([]string{t.Model, fmt.Sprint(t.FullAccess), fmt.Sprint(t.Tools), fmt.Sprint(t.Lightweight), t.Dir, c.Home, t.MCPURL, c.signedAccount()}, "\x00")
 	p := kit.ReuseStdio(c.pool, t.ThreadID, c.ID(), key)
 	if p == nil {
 		c.renew(ctx)
@@ -189,7 +189,7 @@ func (s *codexSession) response(r codexRPC, emit func(harness.Event)) {
 		s.write(map[string]any{"jsonrpc": "2.0", "method": "initialized"})
 		params := map[string]any{"cwd": t.Dir, "approvalPolicy": "never", "sandbox": "workspace-write"}
 		switch {
-		case t.Tools.NoEdit || t.Tools.NoShell:
+		case t.Lightweight || t.Tools.NoEdit || t.Tools.NoShell:
 			// No files may change and, with NoShell, no command may run.
 			params["sandbox"] = "read-only"
 		case t.FullAccess:
@@ -201,7 +201,17 @@ func (s *codexSession) response(r codexRPC, emit func(harness.Event)) {
 		if t.Instructions != "" {
 			params["developerInstructions"] = t.Instructions
 		}
-		if t.Tools.NoShell && t.Tools.NoEdit {
+		switch {
+		case t.Lightweight:
+			// Minimal turn: no shell tool and no web search. Codex has no
+			// config key to skip the global $CODEX_HOME/AGENTS.md, and its
+			// configured MCP servers still load, so the prompt keeps the
+			// no-tools request.
+			params["config"] = map[string]any{
+				"web_search": "disabled",
+				"features":   map[string]any{"shell_tool": false},
+			}
+		case t.Tools.NoShell && t.Tools.NoEdit:
 			// Chat: live web search and no shell tool. Codex has no config key
 			// to skip the global $CODEX_HOME/AGENTS.md, so it still arrives.
 			params["config"] = map[string]any{

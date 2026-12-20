@@ -15,8 +15,11 @@ func TestBuildInstructionsDorySearch(t *testing.T) {
 	if strings.Contains(got, "ToolSearch") {
 		t.Fatalf("Dory search guidance is not the native ToolSearch hint:\n%s", got)
 	}
-	if !strings.Contains(got, "## Subagents") {
-		t.Fatalf("existing sections must stay:\n%s", got)
+	if !strings.Contains(got, "- Subagents:") {
+		t.Fatalf("offered deferred group must have a compact index line:\n%s", got)
+	}
+	if strings.Contains(got, "## Subagents") || strings.Contains(got, "Do not poll subagent_status") {
+		t.Fatalf("deferred groups must not keep their detailed rules in the system prompt:\n%s", got)
 	}
 	if plain := buildInstructions("codex", "gpt-5", tools, false, false, false, ""); strings.Contains(plain, "tool_search") {
 		t.Fatalf("search guidance is only for the deferred exposure:\n%s", plain)
@@ -38,7 +41,7 @@ func TestBuildInstructionsVisualsAndHTML(t *testing.T) {
 	})
 
 	t.Run("scopes HTML section when html tools are available", func(t *testing.T) {
-		got := buildInstructions("claude", "claude-sonnet", []string{"html_preview", "render_html"}, true, false, false, "")
+		got := buildInstructions("claude", "claude-sonnet", []string{"html_preview", "render_html"}, false, false, false, "")
 		if !strings.Contains(got, "## Visuals in replies") {
 			t.Fatalf("expected visuals section in instructions, got:\n%s", got)
 		}
@@ -49,4 +52,91 @@ func TestBuildInstructionsVisualsAndHTML(t *testing.T) {
 			t.Fatalf("expected scoped HTML guidance, got:\n%s", got)
 		}
 	})
+
+	t.Run("compacts HTML guidance in deferred mode", func(t *testing.T) {
+		got := buildInstructions("claude", "claude-sonnet", []string{"html_preview", "render_html"}, true, false, false, "")
+		if !strings.Contains(got, "## Visuals in replies") {
+			t.Fatalf("visuals are essential and stay complete, got:\n%s", got)
+		}
+		if !strings.Contains(got, "- HTML:") {
+			t.Fatalf("expected compact HTML index line, got:\n%s", got)
+		}
+		if strings.Contains(got, "## HTML in the chat") || strings.Contains(got, "For mockups or interactive pages") {
+			t.Fatalf("deferred HTML group must not keep its detailed rules in the system prompt:\n%s", got)
+		}
+	})
+}
+
+func TestBuildInstructionsDeferredCompaction(t *testing.T) {
+	allTools := []string{
+		"dory_screenshot", "dory_diagnostics",
+		"search", "ensure_thread_task", "save_task", "plan_write",
+		"artifact_read", "artifact_edit", "artifact_create",
+		"remember", "recall",
+		"subagent_spawn", "subagent_status", "subagent_cancel",
+		"thread_create", "list_threads", "thread_send",
+		"ask_user", "ask_user_async", "request_secret",
+		"html_preview", "render_html",
+		"show_image",
+		"start_service", "list_services", "stop_service",
+		"browser_open", "browser_tabs", "browser_close",
+		"device_list", "device_open", "device_screenshot",
+	}
+	full := buildInstructions("codex", "gpt-5", allTools, false, false, false, "")
+	doryDeferred := buildInstructions("codex", "gpt-5", allTools, false, true, false, "")
+	nativeDeferred := buildInstructions("claude", "opus", allTools, true, false, false, "")
+
+	reduction := 100 * (1 - float64(len(doryDeferred))/float64(len(full)))
+	if reduction < 50 {
+		t.Fatalf("deferred instructions reduce only %.1f%% (full %d, deferred %d)", reduction, len(full), len(doryDeferred))
+	}
+	if len(nativeDeferred) >= len(full) {
+		t.Fatalf("ToolSearch deferred instructions must be smaller: full %d, deferred %d", len(full), len(nativeDeferred))
+	}
+
+	for _, essential := range []string{"## Tasks and plans", "## Memories", "## Questions", "## Secrets", "## Visuals in replies"} {
+		if !strings.Contains(doryDeferred, essential) {
+			t.Errorf("deferred instructions lost essential section %q:\n%s", essential, doryDeferred)
+		}
+		if !strings.Contains(nativeDeferred, essential) {
+			t.Errorf("ToolSearch deferred instructions lost essential section %q:\n%s", essential, nativeDeferred)
+		}
+	}
+	for _, summary := range []string{
+		"- Diagnostics:", "- Artifacts:", "- Subagents:", "- Threads:",
+		"- HTML:", "- Images:", "- Services:", "- Browser:", "- Devices:",
+	} {
+		if !strings.Contains(doryDeferred, summary) {
+			t.Errorf("deferred instructions missing compact summary %q:\n%s", summary, doryDeferred)
+		}
+	}
+	for _, detailed := range []string{
+		"## Dory diagnostics", "## Artifacts", "## Subagents", "## Threads",
+		"## HTML in the chat", "## Images in the chat", "## Long-running processes",
+		"## Browser", "## Devices",
+		"For PDF artifacts", "hidden=true", "The thread's browser is hybrid",
+	} {
+		if strings.Contains(doryDeferred, detailed) {
+			t.Errorf("deferred instructions still contain detailed rule %q:\n%s", detailed, doryDeferred)
+		}
+	}
+	if !strings.Contains(doryDeferred, "tool_search") || strings.Contains(doryDeferred, "ToolSearch") {
+		t.Errorf("Dory deferred hint is wrong:\n%s", doryDeferred)
+	}
+	if !strings.Contains(nativeDeferred, "ToolSearch") {
+		t.Errorf("ToolSearch deferred hint is missing:\n%s", nativeDeferred)
+	}
+	for _, rule := range []string{
+		"use subagent_spawn instead of native Agent/Task/spawn_agent",
+		"don't poll subagent_status",
+		"use device_* instead of adb input/adb shell",
+		"use start_service",
+		"instead of shell background processes",
+		"use dory_screenshot only if the user explicitly asks",
+	} {
+		if !strings.Contains(nativeDeferred, rule) {
+			t.Errorf("ToolSearch deferred summary missing preventive rule %q:\n%s", rule, nativeDeferred)
+		}
+	}
+	t.Logf("instructions bytes: full=%d doryDeferred=%d nativeDeferred=%d reduction=%.1f%%", len(full), len(doryDeferred), len(nativeDeferred), reduction)
 }

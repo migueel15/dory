@@ -107,6 +107,14 @@ func runFakeTurn(s *session) ([]harness.Message, error) {
 	return log.messages, <-done
 }
 
+func TestLightweightDropsInstructions(t *testing.T) {
+	d := &driver{p: Profile{ID: "fake", Name: "Fake"}}
+	turn := harness.Turn{Lightweight: true, Text: "hola", Instructions: "instrucciones largas"}
+	if got := d.promptText(Initialize{}, turn); got != "hola" {
+		t.Fatalf("lightweight prompt = %q, want bare text", got)
+	}
+}
+
 func TestFakeServerTurn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()

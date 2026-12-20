@@ -148,6 +148,9 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 			opened(e.Request)
 		case harness.TurnEnded:
 			flush()
+			if e.NotSent {
+				m.resetThreadState(t.ID)
+			}
 			m.emitJSON(bg, t.ID, EventTurnEnded, map[string]any{"run_id": run, "reason": e.Reason})
 			switch {
 			case e.Reason == harness.Interrupted || (e.Reason != harness.Completed && ctx.Err() != nil):

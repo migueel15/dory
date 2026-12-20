@@ -67,25 +67,33 @@ func (o OpenCode) Start(ctx context.Context, t harness.Turn) (harness.Session, e
 }
 
 func openCodeServerKey(t harness.Turn) string {
-	return t.Dir + "\x00" + t.MCPURL + "\x00" + fmt.Sprint(t.Tools)
+	return t.Dir + "\x00" + t.MCPURL + "\x00" + fmt.Sprint(t.Tools) + "\x00" + fmt.Sprint(t.Lightweight)
 }
 
 // openCodeConfig builds the OPENCODE_CONFIG_CONTENT that denies the tools a
 // turn may not use. It merges with the configuration already in the
 // environment, if any. It returns "" when the turn allows both tools.
 // A chat turn also allows web access. OpenCode reads its global AGENTS.md on
-// its own and offers no setting to skip it, so that file still applies.
-func openCodeConfig(p harness.ToolPolicy) string {
+// its own and offers no setting to skip it, so that file still applies; the
+// same is true of its configured MCP servers in a lightweight turn.
+func openCodeConfig(p harness.ToolPolicy, lightweight bool) string {
 	permission := map[string]string{}
-	if p.NoEdit {
-		permission["edit"] = "deny"
-	}
-	if p.NoShell {
-		permission["bash"] = "deny"
-	}
-	if p.NoShell && p.NoEdit {
-		permission["webfetch"] = "allow"
-		permission["websearch"] = "allow"
+	if lightweight {
+		// One-shot turns deny every tool, including web access.
+		for _, name := range []string{"*", "edit", "bash", "webfetch", "websearch"} {
+			permission[name] = "deny"
+		}
+	} else {
+		if p.NoEdit {
+			permission["edit"] = "deny"
+		}
+		if p.NoShell {
+			permission["bash"] = "deny"
+		}
+		if p.NoShell && p.NoEdit {
+			permission["webfetch"] = "allow"
+			permission["websearch"] = "allow"
+		}
 	}
 	if len(permission) == 0 {
 		return ""
@@ -124,7 +132,7 @@ func (o OpenCode) serve(ctx context.Context, t harness.Turn) (*openCodeServer, e
 	cmd := kit.ProviderCommand(context.Background(), t.ThreadID, o.bin(), "serve", "--hostname", "127.0.0.1", "--port", "0")
 	cmd.Dir = t.Dir
 	cmd.Env = append(os.Environ(), "OPENCODE_SERVER_PASSWORD="+password)
-	if cfg := openCodeConfig(t.Tools); cfg != "" {
+	if cfg := openCodeConfig(t.Tools, t.Lightweight); cfg != "" {
 		cmd.Env = setEnv(cmd.Env, "OPENCODE_CONFIG_CONTENT", cfg)
 	}
 	cmd.Env = kit.ThreadEnv(cmd.Env, t.ThreadID)

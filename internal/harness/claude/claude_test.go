@@ -75,6 +75,31 @@ func TestChatArgs(t *testing.T) {
 	}
 }
 
+func TestLightweightArgs(t *testing.T) {
+	args := turnArgs(harness.Turn{Lightweight: true, Tools: harness.ToolPolicy{NoShell: true, NoEdit: true}})
+	want := map[string]string{
+		"--setting-sources": "",
+		"--tools":           "",
+		"--system-prompt":   "Responde solo con el resultado solicitado, sin explicaciones.",
+	}
+	for flag, value := range want {
+		found := false
+		for i, arg := range args {
+			if arg == flag && i+1 < len(args) && args[i+1] == value {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("missing %s %q in %v", flag, value, args)
+		}
+	}
+	for _, arg := range args {
+		if arg == "--allowedTools" || arg == "project,local" || arg == "WebSearch,WebFetch" {
+			t.Fatalf("lightweight turn kept chat tools: %v", args)
+		}
+	}
+}
+
 func TestGolden(t *testing.T) {
 	for _, name := range []string{"claude", "claude-split"} {
 		t.Run(name, func(t *testing.T) {

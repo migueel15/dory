@@ -153,7 +153,7 @@ func addUITools(ts *toolset, s *Deps) {
 		return s.Runtime.RequestSecret(ctx, id, p, timeout)
 	})
 
-	add(ts, "html_preview", "Check an HTML page before render_html, or preview an app artifact by artifact_id: returns a PNG at the given width, content_height and console output. "+htmlrender.Guide, func(ctx context.Context, in htmlPreviewInput) (any, error) {
+	add(ts, "html_preview", "Check an HTML page before render_html, or preview an app artifact by artifact_id: returns a PNG at the given width, content_height and console output. Use it with render_html for mockups or interactive pages that mermaid or vega-lite blocks cannot express. "+htmlrender.Guide, func(ctx context.Context, in htmlPreviewInput) (any, error) {
 		if s.Browser == nil {
 			return nil, apperr.New(apperr.Unavailable, "this node has no browser to preview with")
 		}
@@ -264,7 +264,7 @@ func addUITools(ts *toolset, s *Deps) {
 		}, nil
 	})
 
-	add(ts, "generate_image", "Generate an image from a prompt using the configured image provider (codex or gemini) and show it inline in this thread.", func(ctx context.Context, in generateImageInput) (any, error) {
+	add(ts, "generate_image", "Generate an image from a prompt (or edit one with reference_image) using the configured image provider (codex or gemini); it shows the result inline automatically.", func(ctx context.Context, in generateImageInput) (any, error) {
 		id, _ := ctx.Value(threadKey{}).(string)
 		if id == "" {
 			return nil, apperr.New(apperr.Invalid, "generate_image only works inside a Dory thread")

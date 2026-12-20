@@ -62,6 +62,7 @@ func (m *Manager) Revert(ctx context.Context, id, messageID string) (Reverted, e
 	if _, err := m.db.ExecContext(ctx, `UPDATE thread_runtime SET session_id = '', session_provider = '' WHERE thread_id = ?`, id); err != nil {
 		return Reverted{}, err
 	}
+	m.resetThreadState(id)
 	m.CloseLive(id)
 	if err := m.do(id, &command{kind: cmdDropRewound, ctx: ctx}).err; err != nil {
 		return Reverted{}, err

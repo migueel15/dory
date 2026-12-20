@@ -20,6 +20,15 @@ const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&#34;").re
 const BLOCK = /^<dory-context((?:\s+[\w-]+="[^"]*")*)>\n([\s\S]*?)\n<\/dory-context>\n*/;
 // Plan messages written before <dory-context> existed.
 const LEGACY = /^<dory-plan task="([^"]+)">\n([\s\S]*?)\n<\/dory-plan>\n*/;
+// Thread state blocks Dory prepends to user turns; imported external sessions
+// can contain them at the start of a user message.
+const THREAD_STATE = /^(?:<thread_state>[\s\S]*?<\/thread_state>|<thread_state_update>[\s\S]*?<\/thread_state_update>)\n*/;
+
+export function stripThreadState(text: string): string {
+  let rest = text;
+  while (THREAD_STATE.test(rest)) rest = rest.replace(THREAD_STATE, "");
+  return rest;
+}
 
 export function autoMessage(kind: AutoKind, attrs: Record<string, string | number | undefined>, context: string, user = ""): string {
   const list = Object.entries(attrs).filter(([, v]) => v !== undefined && v !== "").sort(([a], [b]) => a.localeCompare(b));
@@ -29,15 +38,16 @@ export function autoMessage(kind: AutoKind, attrs: Record<string, string | numbe
 }
 
 export function parseAutoMessage(text: string): AutoMessage | undefined {
-  const m = BLOCK.exec(text);
+  const clean = stripThreadState(text);
+  const m = BLOCK.exec(clean);
   if (m) {
     const attrs: Record<string, string> = {};
     for (const [, k, v] of m[1].matchAll(/([\w-]+)="([^"]*)"/g)) attrs[k] = unescape(v);
     const { kind = "", ...rest } = attrs;
-    return { kind, attrs: rest, context: m[2], body: text.slice(m[0].length) };
+    return { kind, attrs: rest, context: m[2], body: clean.slice(m[0].length) };
   }
-  const old = LEGACY.exec(text);
-  return old ? { kind: "plan", attrs: { task: old[1] }, context: old[2], body: text.slice(old[0].length) } : undefined;
+  const old = LEGACY.exec(clean);
+  return old ? { kind: "plan", attrs: { task: old[1] }, context: old[2], body: clean.slice(old[0].length) } : undefined;
 }
 
 // planMessage starts a thread that defines a task (requirement 13.3). The

@@ -8,6 +8,7 @@ import (
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/auth"
+	"github.com/migueel15/dory/internal/connectors"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -50,6 +51,45 @@ var groupPurpose = map[string]string{
 	"browser":     "thread browser tabs and pages",
 	"diagnostics": "Dory client screenshot and node diagnostics",
 	"devices":     "Android devices and emulators",
+}
+
+// groupGuidance holds the operational rules of the groups loaded on demand.
+// Deferred exposure leaves them out of the system prompt and tool_search
+// returns the guidance of any group involved in the search results.
+var groupGuidance = map[string]string{
+	"browser": `## Browser
+- The thread's browser is hybrid: a visible native panel shared with the user, and an isolated headless Chromium on the node. Tools that drive a tab accept target: auto (default), native or internal.
+- target "auto" prefers the thread's visible native tab for shared work and falls back to the internal headless Chromium when there is no visible view.
+- For screenshots or background navigation without opening or altering the user's panel, use browser_open with hidden=true (or target "internal") and browser_screenshot with show=true. The internal engine renders 1920x1080 by default; pass width and height (for example 2560x1440) when you need another size.
+- To capture exactly what the user sees in their native panel, use target "native".
+- Desktop and node profiles are separate: if authentication is missing in one engine, say so instead of assuming it; never promise form or session continuity between native and internal.
+- When asked to show a page live, use browser_show for an existing native tab or browser_open with target "auto" and without hidden for a new URL, including on mobile. Use target "native" only when a desktop view is required. It opens the panel and waits for the desktop. If no desktop responds and the user only needs to see the page, retry with "auto" instead of asking them to open the panel. browser_show refuses internal pages because they are isolated from the native panel. Leave floating unset for automatic layout per client; set floating=true for picture-in-picture or false for the side panel. Keep the requested tab open and check it with browser_tabs.
+- Do not use it unasked to verify your own edits. Close tabs you opened before you reply, unless the user asked for them.`,
+	"devices": `## Devices
+- To drive an Android emulator or device (launch apps, tap, type, swipe, read the screen, screenshots), use the device_* tools so the user can watch it, never adb input, adb shell or scripts that wrap them.
+- Flow: device_ui to read the screen, act (device_tap, device_type, device_key...), then device_ui or device_screenshot to check the result.
+- adb stays fine for builds, installs and logs. If a device tool fails, quote its error and stop instead of falling back to adb.`,
+	"artifacts": `## Artifacts
+- Artifacts are documents of Dory's own, not repository files; the thread card lists the linked ones. Read them with artifact_read, change them with artifact_edit (send multiple {old, new} replacements in one call to apply them atomically) or artifact_write, rename them with artifact_rename, inspect their history or latest changes with artifact_history and artifact_diff, and create one with artifact_create when the user asks for a document in Dory.
+- If an artifact has a default title ("Sin título" or "Documento sin título"), give it a descriptive title matching its content or context when you start writing or editing it (using artifact_rename or the optional title parameter of artifact_write/artifact_edit). If it already has its own title, do not change it unless the user explicitly asks.
+- For PDF artifacts, use artifact_read with pages (e.g. "12" or "12-14") to read specific pages, artifact_pdf_goto(id, page) to move the user's viewer, and artifact_pdf_path(id) if you need the local file path. When referencing pages of a PDF in your reply, write "p. N" (e.g. "p. 12") so the user can click it to jump the viewer to that page.`,
+	"ui": `## HTML in the chat
+- For mockups or interactive pages that mermaid or vega-lite blocks cannot express, write a self-contained page, check it with html_preview (PNG, content_height, console) and show it with render_html, passing that height. It appears in the thread above your reply; do not restate it.
+- Use the theme variables (--foreground, --muted, --border, --accent, --card, --chart-1..6), no page background, and let the content set the height.
+## Images in the chat
+- Whenever you generate, edit or want to show a local image file (PNG, JPG, WebP, GIF, AVIF, SVG) to the user, call show_image(path, title) so Dory displays it inline with preview, open and download actions. Never share local image files only as file:// links.
+- To generate a new image or edit an existing one from a prompt, call generate_image(prompt, title, aspect_ratio, size, reference_image, provider, model); it uses the node's configured provider and shows the result inline automatically.`,
+	"services": `## Long-running processes
+- Start dev servers, databases and watchers with start_service instead of backgrounding them in your shell (&, nohup, setsid, run_in_background). The user sees their ports. Stop them with stop_service.`,
+	"threads": `## Threads
+- Create a thread with thread_create only when the user asks for a new thread, a new chat or to continue in another project. To switch projects, pass the target project, mode "code" and a brief handoff in prompt. Leave the original thread, task and working tree intact. "Subagent", "delegate" and "in parallel" mean subagent_spawn.
+- When the user names another thread, find it with list_threads. Write to it with thread_send.
+## Subagents
+- Use subagent_spawn instead of your native subagent tool (Agent, Task, spawn_agent), so the user can follow the child in Dory.
+- Do not poll subagent_status, sleep or loop: the child's end wakes you. Cancel a child you no longer need with subagent_cancel.
+- As a subagent, do the work yourself and start no subagents unless your task says to.`,
+	"diagnostics": `## Dory diagnostics
+- Use dory_diagnostics to investigate Dory itself. Only use dory_screenshot when the user explicitly asks to capture their real Dory window. It can include private material. Never capture other windows or substitute a browser tab for a missing client.`,
 }
 
 // toolDef is a tool before it is registered on a sdk.Server. register keeps
@@ -131,6 +171,8 @@ func runTool[I any](ctx context.Context, name string, in I, fn func(context.Cont
 	}
 	if scope == "write" && !strings.HasPrefix(name, "browser_") && !strings.HasPrefix(name, "device_") {
 		raw = receipt(raw)
+	} else if scope == "read" {
+		raw = compactJSON(raw)
 	}
 	return textResult(raw), nil
 }
@@ -151,9 +193,10 @@ func textResult(raw []byte) *sdk.CallToolResult {
 
 // catalog is the complete toolset of a node and its schema index.
 type catalog struct {
-	ts     *toolset
-	index  *toolindex.Index
-	byName map[string]*toolDef
+	ts      *toolset
+	index   *toolindex.Index
+	entries []toolindex.Entry
+	byName  map[string]*toolDef
 }
 
 func buildCatalog(s *Deps, devices, browser bool) *catalog {
@@ -180,7 +223,8 @@ func buildCatalog(s *Deps, devices, browser bool) *catalog {
 	for _, def := range ts.defs {
 		cat.byName[def.name] = def
 	}
-	cat.index = ts.index()
+	cat.entries = ts.entries()
+	cat.index = toolindex.New(cat.entries)
 	return cat
 }
 
@@ -218,9 +262,9 @@ func (c *catalog) deferredServer(mode toolindex.Mode) *sdk.Server {
 	return srv
 }
 
-// index lists the full server once and builds the immutable index from the
-// schemas the SDK infers, so deferred results match tools/list exactly.
-func (ts *toolset) index() *toolindex.Index {
+// entries lists the full server once and builds the immutable index entries
+// from the schemas the SDK infers, so deferred results match tools/list exactly.
+func (ts *toolset) entries() []toolindex.Entry {
 	srv := newServer()
 	for _, def := range ts.defs {
 		def.register(srv)
@@ -245,7 +289,71 @@ func (ts *toolset) index() *toolindex.Index {
 		}
 		entries = append(entries, entry)
 	}
-	return toolindex.New(entries)
+	return entries
+}
+
+// index builds the immutable index of the native toolset.
+func (ts *toolset) index() *toolindex.Index {
+	return toolindex.New(ts.entries())
+}
+
+// withConnectorTools returns a catalog that also indexes the connector tools
+// available in the given scope as extra sources, with their calls dispatched
+// through the gateway by tool_call.
+func (c *catalog) withConnectorTools(s *Deps, scope connectors.Scope) *catalog {
+	if s == nil || s.Connectors == nil {
+		return c
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), connectorBuildTimeout)
+	defer cancel()
+	tools, err := s.Connectors.Tools(ctx, scope)
+	if err != nil || len(tools) == 0 {
+		return c
+	}
+	entries := append([]toolindex.Entry{}, c.entries...)
+	byName := make(map[string]*toolDef, len(c.byName)+len(tools))
+	for name, def := range c.byName {
+		byName[name] = def
+	}
+	for _, tool := range tools {
+		connectorID, name := tool.Connector, tool.Name
+		group := connectorGroup(tool)
+		raw, _ := json.Marshal(connectorSchema(tool.InputSchema))
+		entries = append(entries, toolindex.Entry{
+			Name:        name,
+			Source:      connectorID,
+			Group:       group,
+			Description: tool.Description,
+			InputSchema: raw,
+			Scopes:      toolindex.ScopeAll,
+		})
+		byName[name] = &toolDef{
+			name:        name,
+			group:       group,
+			scopes:      toolindex.ScopeAll,
+			description: tool.Description,
+			call: func(ctx context.Context, args json.RawMessage) (*sdk.CallToolResult, error) {
+				if !auth.Allowed(ctx, "write") {
+					return toolError(apperr.Newf(apperr.Forbidden, "the write scope is required")), nil
+				}
+				res, err := s.Connectors.Call(ctx, connectorID, name, args)
+				if err != nil {
+					return toolError(err), nil
+				}
+				return res, nil
+			},
+		}
+	}
+	return &catalog{ts: c.ts, index: toolindex.New(entries), entries: entries, byName: byName}
+}
+
+// connectorGroup returns the short connector name shown as a group: the slug
+// prefix of the namespaced tool.
+func connectorGroup(tool connectors.Tool) string {
+	if slug, _, ok := strings.Cut(tool.Name, "__"); ok && slug != "" {
+		return slug
+	}
+	return tool.Connector
 }
 
 // listTools connects to the server in memory and lists its tools, exactly as
@@ -283,8 +391,9 @@ type toolSearchTool struct {
 }
 
 type toolSearchResult struct {
-	Tools []toolSearchTool `json:"tools"`
-	More  int              `json:"more"`
+	Tools    []toolSearchTool `json:"tools"`
+	More     int              `json:"more"`
+	Guidance string           `json:"guidance,omitempty"`
 }
 
 type toolCallInput struct {
@@ -323,6 +432,10 @@ func (c *catalog) searchDescription(filter toolindex.Filter) string {
 		if i > 0 {
 			b.WriteString("; ")
 		}
+		if group.Source != toolSource {
+			fmt.Fprintf(&b, "%s (%d tools)", group.Group, group.Count)
+			continue
+		}
 		purpose := groupPurpose[group.Group]
 		if purpose == "" {
 			purpose = group.Group
@@ -348,6 +461,8 @@ func (c *catalog) search(in toolSearchInput, mode toolindex.Mode) toolSearchResu
 		hits = hits[:limit]
 	}
 	tools := make([]toolSearchTool, 0, len(hits))
+	var guidance []string
+	seenGroups := make(map[string]bool)
 	for _, hit := range hits {
 		tools = append(tools, toolSearchTool{
 			Name:        hit.Name,
@@ -355,8 +470,12 @@ func (c *catalog) search(in toolSearchInput, mode toolindex.Mode) toolSearchResu
 			Description: hit.Description,
 			InputSchema: hit.InputSchema,
 		})
+		if g := groupGuidance[hit.Group]; g != "" && !seenGroups[hit.Group] {
+			seenGroups[hit.Group] = true
+			guidance = append(guidance, g)
+		}
 	}
-	return toolSearchResult{Tools: tools, More: more}
+	return toolSearchResult{Tools: tools, More: more, Guidance: strings.Join(guidance, "\n\n")}
 }
 
 func (c *catalog) call(ctx context.Context, in toolCallInput, mode toolindex.Mode) (*sdk.CallToolResult, error) {
@@ -391,22 +510,70 @@ func Stats(s *Deps, mode toolindex.Mode) ToolStats {
 	}
 	devices := s.Devices != nil && s.AgentsUseDevices != nil && s.AgentsUseDevices()
 	browser := s.AgentsUseBrowser == nil || s.AgentsUseBrowser()
-	return buildCatalog(s, devices, browser).stats(mode)
+	return buildCatalog(s, devices, browser).stats(s, mode)
 }
 
-func (c *catalog) stats(mode toolindex.Mode) ToolStats {
+func (c *catalog) stats(s *Deps, mode toolindex.Mode) ToolStats {
 	core := 0
 	for _, def := range c.ts.defs {
 		if def.core {
 			core++
 		}
 	}
+	nativeFull := entriesOf(c.fullServer(mode))
+	nativeDeferred := entriesOf(c.deferredServer(mode))
+	// Connector tools are exposed directly only in the full variant; deferred
+	// exposure indexes them behind tool_search and tool_call.
+	connectors := connectorEntries(s, mode)
+	full := append(append([]toolindex.Entry{}, nativeFull...), connectors...)
+	deferred := nativeDeferred
+	native := toolSourceStats(nativeFull, nativeDeferred)
+	conn := toolSourceStats(connectors, nil)
 	return ToolStats{
-		Total:          len(c.ts.defs),
+		Total:          len(c.ts.defs) + len(connectors),
 		Core:           core,
-		FullTokens:     toolindex.EstimateTokens(entriesOf(c.fullServer(mode))),
-		DeferredTokens: toolindex.EstimateTokens(entriesOf(c.deferredServer(mode))),
+		FullTokens:     toolindex.EstimateTokens(full),
+		DeferredTokens: toolindex.EstimateTokens(deferred),
+		Native:         native,
+		Connectors:     conn,
 	}
+}
+
+func toolSourceStats(full, deferred []toolindex.Entry) toolindex.ToolSourceStats {
+	stats := toolindex.ToolSourceStats{Total: len(full)}
+	if len(full) > 0 {
+		stats.FullBytes = toolindex.EstimateBytes(full)
+		stats.FullTokens = toolindex.EstimateTokens(full)
+	}
+	if len(deferred) > 0 {
+		stats.DeferredBytes = toolindex.EstimateBytes(deferred)
+		stats.DeferredTokens = toolindex.EstimateTokens(deferred)
+	}
+	return stats
+}
+
+// connectorEntries lists the active connector tools for the mode's scope, as
+// they are added to the full exposure variant.
+func connectorEntries(s *Deps, mode toolindex.Mode) []toolindex.Entry {
+	if s == nil || s.Connectors == nil {
+		return nil
+	}
+	scope := connectors.ScopeCode
+	if mode == toolindex.ModeChat {
+		scope = connectors.ScopeChat
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), connectorBuildTimeout)
+	defer cancel()
+	tools, err := s.Connectors.Tools(ctx, scope)
+	if err != nil {
+		return nil
+	}
+	entries := make([]toolindex.Entry, 0, len(tools))
+	for _, tool := range tools {
+		raw, _ := json.Marshal(connectorSchema(tool.InputSchema))
+		entries = append(entries, toolindex.Entry{Name: tool.Name, Description: tool.Description, InputSchema: raw})
+	}
+	return entries
 }
 
 // entriesOf lists a server and keeps what EstimateTokens measures.

@@ -68,6 +68,10 @@ type Turn struct {
 	// never part of Text; see promptWithInstructions for harnesses without a
 	// system channel.
 	Instructions string
+	// Lightweight asks for a minimal one-shot turn: no native tools, no
+	// project or user instructions and a short system prompt, for auxiliary
+	// tasks such as naming a title or a branch.
+	Lightweight bool
 }
 
 // ToolPolicy is what a harness must not do in a turn. Its zero value allows

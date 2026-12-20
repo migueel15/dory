@@ -194,7 +194,7 @@ func (d *driver) Detect(ctx context.Context) harness.Status {
 // agent left running survives the turn.
 func (d *driver) Start(ctx context.Context, t harness.Turn) (harness.Session, error) {
 	pooled := d.pool != nil && t.ThreadID != ""
-	key := strings.Join([]string{t.Dir, fmt.Sprint(t.FullAccess), fmt.Sprint(t.Tools), t.MCPURL}, "\x00")
+	key := strings.Join([]string{t.Dir, fmt.Sprint(t.FullAccess), fmt.Sprint(t.Tools), fmt.Sprint(t.Lightweight), t.MCPURL}, "\x00")
 	var lv *liveProc
 	if pooled {
 		lv, _ = d.pool.Get(t.ThreadID, d.p.ID).(*liveProc)
@@ -290,8 +290,14 @@ func (d *driver) run(s *session) error {
 		if err != nil {
 			return err
 		}
+		if s.turn.Lightweight {
+			// ACP has no standard flag to disable its tools or project
+			// instructions, so a lightweight turn only drops MCP and session
+			// instructions and relies on the prompt asking for a bare answer.
+			servers = []map[string]any{}
+		}
 		sp := map[string]any{"cwd": s.turn.Dir, "mcpServers": servers}
-		if s.turn.Instructions != "" && d.p.SystemPrompt != nil {
+		if !s.turn.Lightweight && s.turn.Instructions != "" && d.p.SystemPrompt != nil {
 			if m, ok := d.p.SystemPrompt(info.AgentCapabilities.Meta, s.turn.Instructions); ok {
 				sp["_meta"] = m
 			}
@@ -365,7 +371,7 @@ func (d *driver) run(s *session) error {
 // promptText is the user text, with the session instructions in front when the
 // agent has no channel for them and the session is new.
 func (d *driver) promptText(info Initialize, t harness.Turn) string {
-	if t.Instructions == "" || t.Session != "" {
+	if t.Lightweight || t.Instructions == "" || t.Session != "" {
 		return t.Text
 	}
 	if d.p.SystemPrompt != nil {
