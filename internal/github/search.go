@@ -26,9 +26,16 @@ type SearchResult struct {
 var exactNumber = regexp.MustCompile(`^#[1-9][0-9]*$`)
 var searchWord = regexp.MustCompile(`[\pL\pN]+`)
 
+// SearchScope narrows a search. Closed leaves the open ones out of a text search,
+// for a caller that already has them, and matches titles only.
+type SearchScope struct {
+	Project string
+	Closed  bool
+}
+
 // Search searches only followed repositories, keeping open and closed limits separate.
 // Individual upstream failures leave the other results usable and mark the response incomplete.
-func (c *Client) Search(ctx context.Context, query string) (SearchResult, error) {
+func (c *Client) Search(ctx context.Context, query string, scope SearchScope) (SearchResult, error) {
 	out := SearchResult{Items: []SearchHit{}}
 	if !c.Configured(ctx) {
 		return out, ErrUnconfigured
@@ -39,7 +46,10 @@ func (c *Client) Search(ctx context.Context, query string) (SearchResult, error)
 	}
 	names := make([]string, 0, len(repos))
 	known := map[string]string{}
-	for name := range repos {
+	for name, project := range repos {
+		if scope.Project != "" && project != scope.Project {
+			continue
+		}
 		key := strings.ToLower(name)
 		if _, ok := known[key]; !ok {
 			names = append(names, name)
@@ -122,7 +132,14 @@ func (c *Client) Search(ctx context.Context, query string) (SearchResult, error)
 		for i, word := range words {
 			terms[i] = `"` + word + `"`
 		}
+		fields := "title,body"
+		if scope.Closed {
+			fields = "title"
+		}
 		for group, state := range []string{"open", "closed"} {
+			if scope.Closed && state == "open" {
+				continue
+			}
 			for start := 0; start < len(names); start += 5 {
 				if ctx.Err() != nil {
 					out.Incomplete = true
@@ -133,7 +150,7 @@ func (c *Client) Search(ctx context.Context, query string) (SearchResult, error)
 				for _, name := range names[start:end] {
 					scopes = append(scopes, "repo:"+name)
 				}
-				q := strings.Join(scopes, " ") + " is:" + state + " in:title,body " + strings.Join(terms, " ")
+				q := strings.Join(scopes, " ") + " is:" + state + " in:" + fields + " " + strings.Join(terms, " ")
 				raw, e := c.get(ctx, "/search/issues?"+url.Values{"q": {q}, "per_page": {"30"}}.Encode(), "application/vnd.github+json")
 				if e != nil {
 					out.Incomplete = true
@@ -163,6 +180,6 @@ func (c *Client) Search(ctx context.Context, query string) (SearchResult, error)
 		}
 	}
 
-	out.Items = append(groups[0], groups[1]...)
+	out.Items = append(append(out.Items, groups[0]...), groups[1]...)
 	return out, nil
 }

@@ -21,7 +21,7 @@ export function parseGithubRef(href = ""): { owner: string; repo: string; number
   return owner && repo && number ? { owner, repo, number } : undefined;
 }
 
-export type GithubRefItem = { repo: string; number: number; title: string; pull: boolean; url: string };
+export type GithubRefItem = { repo: string; number: number; title: string; pull: boolean; url: string; state?: "closed" | "merged" };
 
 export const githubRefKey = (repo: string, number: number | string) => `${repo.toLowerCase()}#${number}`;
 
@@ -35,4 +35,12 @@ export function searchGithubRefs(items: GithubRefItem[], query: string): GithubR
   if (/^\d+$/.test(q)) return items.filter((i) => String(i.number).startsWith(q));
   const words = q.split(/\s+/);
   return items.filter((i) => { const title = fold(i.title); return words.every((w) => title.includes(w)); });
+}
+
+// closedQuery is what to ask GitHub for while the user types after "#": an
+// exact number, or up to four words of a title. Empty means nothing to ask yet.
+export function closedQuery(query: string): string {
+  const q = query.trim();
+  if (/^\d+$/.test(q)) return `#${Number(q)}`;
+  return q.length >= 3 && q.split(/\s+/).length <= 4 ? q : "";
 }

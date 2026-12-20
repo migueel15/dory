@@ -7,8 +7,7 @@ import { ModelPicker, type ModelOption, type ModelProvider } from "./model-picke
 import { useMobile } from "../../lib/use-mobile";
 import { HoverCard } from "../../components/tooltip";
 import { GithubGlyph, refCls } from "../../components/refs";
-import { searchGithubRefs } from "../../lib/github-refs";
-import type { ProjectRefs } from "../github/project-refs";
+import { useRefSearch, type ProjectRefs } from "../github/project-refs";
 import { tokenDetail } from "./composer-tokens";
 import { tokenRanges, type Token, type Tokens } from "./token-text";
 
@@ -85,11 +84,12 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     key: model.value, label: model.label, hint: model.provider, icon: model.icon,
     insert: "", token: { kind: "model", value: model.value },
   }));
-  const refItems: Suggestion[] = word?.sigil !== "#" ? [] : searchGithubRefs(catalogue.refs?.items ?? [], word.q).map((r) => {
+  const refSearch = useRefSearch(catalogue.refs, word?.sigil === "#" ? word.q : undefined);
+  const refItems: Suggestion[] = refSearch.items.map((r) => {
     const name = `${catalogue.refs?.several ? r.repo.split("/")[1] : ""}#${r.number}`;
     return {
-      key: r.url, label: name, hint: r.title, insert: name,
-      icon: <span className={`${refCls(r.pull ? "pull" : "issue", false)} [&>svg]:size-4`}><GithubGlyph pull={r.pull} /></span>,
+      key: r.url, label: name, hint: `${r.state ? `${r.state === "merged" ? "Fusionada" : "Cerrada"} · ` : ""}${r.title}`, insert: name,
+      icon: <span className={`${refCls(r.state === "closed" ? "quote" : r.pull ? "pull" : "issue", false)} [&>svg]:size-4`}><GithubGlyph pull={r.pull} /></span>,
       token: { kind: "ref", value: r.url, title: r.title, label: name, send: r.url },
     };
   });
@@ -154,7 +154,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     if (e.key === "Escape") { e.preventDefault(); setWord(null); return true; }
     return false;
   };
-  const loading = word && (word.sigil === "#" ? !!catalogue.refs?.loading : word.sigil === "@" ? !!source.files && files.isPending : catalog.isPending);
+  const loading = word && (word.sigil === "#" ? !!catalogue.refs?.loading || refSearch.searching : word.sigil === "@" ? !!source.files && files.isPending : catalog.isPending);
   // The textarea covers the painted tokens, so the pointer finds them by position.
   const tokenAt = (event: React.MouseEvent<HTMLTextAreaElement>) => {
     const layer = event.currentTarget.previousElementSibling;
@@ -220,7 +220,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     </div>
   ) : word && !(word.sigil === "#" && !shown.length && /\s/.test(word.q)) && (
     <div className="absolute bottom-full left-3 z-30 mb-2 w-[min(32rem,calc(100%-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface">
-      <p className="px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400">{titles[word.sigil]}</p>
+      <p className="px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400">{titles[word.sigil]}{word.sigil === "#" && refSearch.searching && shown.length > 0 && <span className="font-normal normal-case tracking-normal"> · buscando en las cerradas…</span>}</p>
       <ul role="listbox" aria-label={titles[word.sigil]} className="max-h-64 overflow-y-auto p-1">
         {shown.map((s, i) => (
           <li key={s.key}>
@@ -232,7 +232,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
             </button>
           </li>
         ))}
-        {!shown.length && <li className="px-2 py-1.5 text-xs text-slate-400">{loading ? "Cargando…" : word.sigil === "/" ? "Este harness no tiene comandos." : word.sigil === "@" ? "Sin coincidencias." : word.sigil === "#" ? "No hay issues ni pull requests abiertas que coincidan." : "No hay skills que coincidan."}</li>}
+        {!shown.length && <li className="px-2 py-1.5 text-xs text-slate-400">{loading ? "Cargando…" : word.sigil === "/" ? "Este harness no tiene comandos." : word.sigil === "@" ? "Sin coincidencias." : word.sigil === "#" ? refSearch.failed ? "No se pudo buscar en GitHub entre las cerradas." : "No hay issues ni pull requests que coincidan." : "No hay skills que coincidan."}</li>}
       </ul>
     </div>
   );

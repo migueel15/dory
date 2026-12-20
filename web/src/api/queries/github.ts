@@ -1,5 +1,5 @@
 // Hooks of GitHub: sign-in, the overview, details, diffs and pull request reviews.
-import { useInfiniteQuery,useQuery } from "@tanstack/react-query";
+import { keepPreviousData,useInfiniteQuery,useQuery } from "@tanstack/react-query";
 import { api } from "../client";
 import { useCall,type MOpts,type Of,type Opts } from "./hooks";
 import { qk } from "./keys";
@@ -30,6 +30,10 @@ export const useSearchTasks = (text: string, o?: Opts<Of<typeof api.searchTasks>
   useQuery({ queryKey: qk.paletteTasks(text), queryFn: ({ signal }) => api.searchTasks(text, signal), ...o });
 export const useSearchGithub = (text: string, o?: Opts<Of<typeof api.searchGithub>>) =>
   useQuery({ queryKey: qk.paletteGithub(text), queryFn: ({ signal }) => api.searchGithub(text, signal), ...o });
+// useSearchClosedGithub finds old issues and pull requests of a project; the
+// previous results stay while the next ones arrive.
+export const useSearchClosedGithub = (text: string, project: string, o?: Opts<Of<typeof api.searchClosedGithub>>) =>
+  useQuery({ queryKey: qk.githubClosedSearch(project, text), queryFn: ({ signal }) => api.searchClosedGithub(text, project, signal), placeholderData: keepPreviousData, ...o });
 
 export const useGithubLogout = (o?: MOpts<Of<typeof api.githubLogout>, void>) => useCall(() => api.githubLogout(), o);
 export const useGithubDeviceStart = (o?: MOpts<Of<typeof api.githubDeviceStart>, void>) => useCall(() => api.githubDeviceStart(), o);

@@ -28,7 +28,7 @@ func TestSearchScopesStatesAndPartialErrors(t *testing.T) {
 	}, NewAuth(t.TempDir()+"/token", func(context.Context) string { return "t" }))
 	c.Base = server.URL
 	c.HTTP = server.Client()
-	got, err := c.Search(context.Background(), `hola repo:evil`)
+	got, err := c.Search(context.Background(), `hola repo:evil`, SearchScope{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,11 +55,35 @@ func TestSearchNumberAndFailure(t *testing.T) {
 	}, NewAuth(t.TempDir()+"/token", func(context.Context) string { return "t" }))
 	c.Base = server.URL
 	c.HTTP = server.Client()
-	got, err := c.Search(context.Background(), "#12")
+	got, err := c.Search(context.Background(), "#12", SearchScope{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got.Items) != 1 || got.Items[0].Kind != "issues" || !got.Incomplete {
 		t.Fatalf("unexpected result: %+v", got)
+	}
+}
+
+func TestSearchClosedOfProject(t *testing.T) {
+	var queries []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query().Get("q"))
+		fmt.Fprint(w, `{"items":[]}`)
+	}))
+	defer server.Close()
+	c := New(func(context.Context) (map[string]string, error) {
+		return map[string]string{"https://github.com/a/one": "p1", "https://github.com/b/two": "p2"}, nil
+	}, NewAuth(t.TempDir()+"/token", func(context.Context) string { return "t" }))
+	c.Base = server.URL
+	c.HTTP = server.Client()
+	got, err := c.Search(context.Background(), "selector", SearchScope{Project: "p2", Closed: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `repo:b/two is:closed in:title "selector"`; len(queries) != 1 || queries[0] != want {
+		t.Fatalf("queries = %q, want only %q", queries, want)
+	}
+	if got.Items == nil {
+		t.Fatal("no matches must be an empty list, not null")
 	}
 }

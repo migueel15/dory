@@ -41,7 +41,7 @@ Selecciona texto con un hilo abierto y elige **Citar** para añadirlo al mensaje
 
 ## Referencias
 
-En el cuadro de mensaje, `@` busca modelos, artefactos y archivos; `$`, skills; `/`, al inicio, comandos; y `#`, las issues y pull requests abiertas del proyecto, por número o por palabras del título. `#` requiere que el proyecto tenga un repositorio de GitHub. Cada referencia se ve con su icono y un nombre corto, y al pasar el ratón muestra el detalle. El agente recibe la ruta, el enlace o el modelo completo. Un clic en un modelo abre el selector para cambiarlo.
+En el cuadro de mensaje, `@` busca modelos, artefactos y archivos; `$`, skills; `/`, al inicio, comandos; y `#`, las issues y pull requests del proyecto, por número o por palabras del título. Al abrirse muestra las abiertas; al escribir busca también en GitHub entre las cerradas, por número exacto o por palabras completas. `#` requiere que el proyecto tenga un repositorio de GitHub. Cada referencia se ve con su icono y un nombre corto, y al pasar el ratón muestra el detalle. El agente recibe la ruta, el enlace o el modelo completo. Un clic en un modelo abre el selector para cambiarlo.
 
 En los mensajes, los archivos se abren en el panel lateral, las webs en el navegador y las issues y pull requests en su vista de Dory. También se reconocen `propietario/repo#613` y, si el proyecto tiene un solo repositorio, `#613`. Un número de una sola cifra solo se enlaza si es una issue o pull request abierta.
 

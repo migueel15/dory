@@ -1,7 +1,7 @@
 // @ts-nocheck -- runs with node:test; the project has no @types/node
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { linkifyGithubRefs, parseGithubRef, searchGithubRefs } from "./github-refs.js";
+import { closedQuery, linkifyGithubRefs, parseGithubRef, searchGithubRefs } from "./github-refs.js";
 
 const repo = "migueel15/dory";
 
@@ -27,4 +27,10 @@ test("busca por número o por las palabras del título", () => {
   assert.deepEqual(searchGithubRefs(items, "61").map((i) => i.number), [613]);
   assert.deepEqual(searchGithubRefs(items, "ajustes sesion").map((i) => i.number), [592]);
   assert.deepEqual(searchGithubRefs(items, "ajustes icono"), []);
+});
+
+test("pide las cerradas por número exacto o por palabras", () => {
+  assert.equal(closedQuery("610"), "#610");
+  assert.equal(closedQuery("selector de modelos"), "selector de modelos");
+  for (const q of ["", "se", "una frase que ya no busca nada"]) assert.equal(closedQuery(q), "");
 });

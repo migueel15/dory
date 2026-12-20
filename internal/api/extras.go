@@ -106,7 +106,8 @@ func (s *Server) mountGitHub(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/github/search", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 		defer cancel()
-		out, err := gh.Search(ctx, r.URL.Query().Get("q"))
+		q := r.URL.Query()
+		out, err := gh.Search(ctx, q.Get("q"), github.SearchScope{Project: q.Get("project"), Closed: q.Get("state") == "closed"})
 		if err != nil {
 			writeErr(w, r, githubFailure(err))
 			return

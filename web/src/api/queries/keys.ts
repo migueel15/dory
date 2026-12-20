@@ -93,5 +93,6 @@ export const qk = {
   pullReviews: key<[repo: string, number: number]>("pull-reviews"),
   pullAgent: key<[repo: string, number: number]>("pull-agent"),
   paletteTasks: key<[text: string]>("palette-tasks"),
+  githubClosedSearch: key<[project: string, text: string]>("github-closed-search"),
   paletteGithub: key<[text: string]>("palette-github"),
 };
