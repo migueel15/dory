@@ -46,13 +46,17 @@ var references = []reference{
 	{"task", "repository_id", "repository", false},
 	{"thread", "project_id", "project", false},
 	{"thread", "task_id", "task", false},
+	{"thread", "parent_id", "thread", false},
+	{"thread", "origin_id", "thread", false},
 	{"repository", "project_id", "project", true},
 	{"project_location", "project_id", "project", true},
 	{"repository_location", "repository_id", "repository", true},
 	{"plan", "task_id", "task", true},
 	{"task_dependency", "task_id", "task", true},
 	{"task_dependency", "depends_on_id", "task", true},
+	{"thread_pull", "thread_id", "thread", true},
 	{"thread_pull", "repository_id", "repository", true},
+	{"artifact_link", "thread_id", "thread", true},
 	{"skill_state", "skill_id", "skill", true},
 }
 
@@ -238,6 +242,33 @@ func deleteRow(ctx context.Context, tx *sql.Tx, entity, id string) error {
 	}
 	if entity == "repository" {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM repository_paths WHERE repository_id = ?`, id); err != nil {
+			return err
+		}
+	}
+	if entity == "thread" {
+		for _, table := range []string{
+			"thread_messages",
+			"thread_runtime",
+			"thread_events",
+			"thread_questions",
+			"thread_state",
+			"thread_browser_tabs",
+			"thread_queue",
+			"thread_requests",
+			"thread_pulls",
+			"artifact_links",
+		} {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE thread_id = ?`, id); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM thread_delegations WHERE parent_thread_id = ? OR child_thread_id = ?`, id, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE threads SET parent_id = NULL WHERE parent_id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE threads SET origin_id = NULL WHERE origin_id = ?`, id); err != nil {
 			return err
 		}
 	}
