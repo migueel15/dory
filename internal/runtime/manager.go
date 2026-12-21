@@ -69,6 +69,7 @@ type Manager struct {
 	captures sync.Map
 	adoptMu  sync.Mutex
 	db       *sql.DB
+	reader   *sql.DB
 	state    *nodestate.Store
 	store    *data.Store
 	node     string
@@ -868,9 +869,20 @@ func toolJSON(t *ToolCall) string {
 	return string(b)
 }
 
+// SetReader sets a read-only pool for Messages, EventsAfter and EventSeq.
+// Without one, they use the main connection.
+func (m *Manager) SetReader(db *sql.DB) { m.reader = db }
+
+func (m *Manager) readDB() *sql.DB {
+	if m.reader != nil {
+		return m.reader
+	}
+	return m.db
+}
+
 // Messages returns the conversation of a thread of this node, oldest first.
 func (m *Manager) Messages(ctx context.Context, id string) ([]Message, error) {
-	rows, err := m.db.QueryContext(ctx, `SELECT id, thread_id, run_id, role, text, title, detail, status, streaming, created_at, tool, sender_thread_id, code, params
+	rows, err := m.readDB().QueryContext(ctx, `SELECT id, thread_id, run_id, role, text, title, detail, status, streaming, created_at, tool, sender_thread_id, code, params
 		FROM thread_messages WHERE thread_id = ? ORDER BY seq`, id)
 	if err != nil {
 		return nil, err
