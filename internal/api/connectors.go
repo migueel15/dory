@@ -115,6 +115,9 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 			writeErr(w, r, connectors.ErrInvalid.Msgf("a new connector must not carry an id"))
 			return
 		}
+		if connectors.IsLoopback(in.URL) {
+			in.OwnerNode = s.Node.ID
+		}
 		out, err := s.ConnectorCatalog.Save(r.Context(), in)
 		if err != nil {
 			writeErr(w, r, err)
@@ -134,6 +137,17 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 			return
 		}
 		in.ID = r.PathValue("id")
+		if connectors.IsLoopback(in.URL) {
+			previous, err := s.ConnectorCatalog.Get(r.Context(), in.ID)
+			if err != nil {
+				writeErr(w, r, err)
+				return
+			}
+			in.OwnerNode = s.Node.ID
+			if connectors.IsLoopback(previous.URL) && previous.OwnerNode != "" {
+				in.OwnerNode = previous.OwnerNode
+			}
+		}
 		out, err := s.ConnectorCatalog.Save(r.Context(), in)
 		if err != nil {
 			writeErr(w, r, err)
@@ -242,6 +256,10 @@ func (s *Server) connectorCredentials(w http.ResponseWriter, r *http.Request) {
 	conn, err := s.ConnectorCatalog.Get(r.Context(), id)
 	if err != nil {
 		writeErr(w, r, err)
+		return
+	}
+	if connectors.IsLoopback(conn.URL) && conn.OwnerNode != "" && conn.OwnerNode != s.Node.ID {
+		writeErr(w, r, connectors.ErrInvalid.Msgf("configure local credentials on the owner node"))
 		return
 	}
 	var in connectorCredentialsRequest

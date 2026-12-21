@@ -8,6 +8,7 @@ import (
 	"hash/fnv"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"sort"
 	"strings"
@@ -273,7 +274,9 @@ func (g *gateway) Status(ctx context.Context) []ConnectorStatus {
 			continue
 		}
 		if !g.isRemote(ctx, conn) {
-			_, _ = g.toolsFor(ctx, conn)
+			if _, err := g.toolsFor(ctx, conn); err != nil {
+				g.recordError(conn.ID, err)
+			}
 		} else if g.forwarder == nil {
 			g.setStatus(conn.ID, StatusError, "no mesh forwarder for the owner node")
 		} else if tools, err := g.forwarder.Tools(ctx, conn.OwnerNode, conn.ID); err != nil {
@@ -345,7 +348,11 @@ func (g *gateway) toolsFor(ctx context.Context, conn Connector) ([]Tool, error) 
 	if !st.updated.IsZero() && !st.updated.Equal(conn.UpdatedAt) {
 		g.closeLocked(st)
 	}
-	if st.tools != nil && g.now().Sub(st.cachedAt) < toolsCacheTTL {
+	ttl := toolsCacheTTL
+	if IsLoopback(conn.URL) {
+		ttl = 15 * time.Second
+	}
+	if st.tools != nil && g.now().Sub(st.cachedAt) < ttl {
 		return st.tools, nil
 	}
 	if st.session == nil {
@@ -535,6 +542,9 @@ func (g *gateway) isRemote(ctx context.Context, conn Connector) bool {
 	if conn.OwnerNode == "" || conn.OwnerNode == g.nodeID {
 		return false
 	}
+	if IsLoopback(conn.URL) {
+		return true
+	}
 	if g.hasLocalCredentials(ctx, conn) {
 		return false
 	}
@@ -680,4 +690,15 @@ func (f MeshForwarder) Call(ctx context.Context, node, connectorID, tool string,
 		return nil, err
 	}
 	return &out, nil
+}
+
+// IsLoopback identifies HTTP endpoints bound to a specific machine.
+func IsLoopback(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	addr, _ := netip.ParseAddr(host)
+	return host == "localhost" || strings.HasSuffix(host, ".localhost") || addr.Unmap().IsLoopback()
 }

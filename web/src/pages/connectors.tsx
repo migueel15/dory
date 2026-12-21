@@ -1,4 +1,5 @@
-import { ConnectorDemo } from "./connector-demo";
+import { api } from "../api/client";
+import { useMesh, useNode } from "../api/queries/hooks";
 import {
   ArrowsClockwise, CaretLeft, Check, CheckCircle, CopySimple, DotsThree, Eye, EyeSlash, Plug, Plus, SpinnerGap,
   WarningCircle,
@@ -82,8 +83,8 @@ function presetOf(c: ConnectorView, presets: Preset[] | undefined): Preset {
 // Connectors is the catalog of remote MCP servers: one login in Dory serves
 // every agent, with a scope (Chat, Código or both) and a per-node state.
 export function Connectors() {
-  const list = useConnectors();
-  const [demo, setDemo] = useState(false);
+  const list = useConnectors({ refetchInterval: 30000 });
+  const [importing, setImporting] = useState(false);
   const presets = useConnectorPresets();
   const [filter, setFilter] = useState<"all" | "chat" | "code">("all");
   const [addOpen, setAddOpen] = useState(false);
@@ -116,7 +117,7 @@ export function Connectors() {
     setWaiting((cur) => {
       let changed = false;
       const next = { ...cur };
-      for (const c of list.data) if ((c.connected || c.status === "error") && next[c.id]) { delete next[c.id]; changed = true; }
+      for (const c of list.data) if ((c.local_auth || c.status === "error" && !c.owner_node) && next[c.id]) { delete next[c.id]; changed = true; }
       return changed ? next : cur;
     });
   }, [list.data]);
@@ -156,20 +157,22 @@ export function Connectors() {
     else setBearer(c);
   };
 
+  const canAuthorize = (c: ConnectorView) => !isLocal(c.url) || !c.owner_node || c.owner_node === mesh?.node_id;
   const actionsFor = (c: ConnectorView) => [
     { label: "Probar conexión", run: () => runTest(c) },
-    ...(c.auth === "byo_oauth" || c.auth === "bearer" ? [{ label: "Configurar credenciales", run: () => openCredentials(c) }] : []),
-    ...(c.auth === "oauth" || c.auth === "byo_oauth" ? [{ label: "Desconectar", run: () => disconnect.mutate(c.id), disabled: !c.connected }] : []),
+    ...(canAuthorize(c) && (c.auth === "byo_oauth" || c.auth === "bearer") ? [{ label: "Configurar credenciales", run: () => openCredentials(c) }] : []),
+    ...(c.auth === "oauth" || c.auth === "byo_oauth" ? [{ label: "Desconectar", run: () => disconnect.mutate(c.id), disabled: !c.local_auth }] : []),
     { label: "Editar", run: () => setCustom({ connector: c }) },
     { label: "Eliminar", run: () => { void askConfirm(`¿Eliminar el conector ${c.name}?`, "Eliminar").then((ok) => ok && remove.mutate(c.id)); }, danger: true, separated: true },
   ];
 
-  if (demo) return <ConnectorDemo onExit={() => setDemo(false)} />;
+  const { data: mesh } = useMesh({ refetchInterval: 10000 });
+  const { data: self } = useNode();
 
   return (
     <div className="space-y-3">
-      <PageHeader title="Conectores MCP" subtitle="Conecta servicios externos una vez y úsalos desde cualquier agente.">
-        <Button onClick={() => setDemo(true)}>Simular varios nodos</Button>
+      <PageHeader title="Conectores MCP" subtitle="Gestiona servicios en la nube y aplicaciones locales desde un mismo catálogo.">
+        <Button variant="ghost" onClick={() => setImporting(true)}>Importar JSON</Button>
         <Button onClick={() => { setAddError(undefined); setAddOpen(true); }}>
           <Plus weight="regular" className="size-4" />Añadir conector
         </Button>
@@ -195,6 +198,7 @@ export function Connectors() {
         </span>
       </div>
 
+      {importing && <ImportSheet existing={all} node={self?.node.name ?? "este nodo"} onClose={() => setImporting(false)} />}
       <ErrorText error={list.error ?? presets.error} />
 
       {shown.length > 0 && (
@@ -203,6 +207,7 @@ export function Connectors() {
             <ConnectorCard
               key={c.id}
               connector={c}
+              mesh={mesh} self={self?.node.name}
               waiting={!!waiting[c.id]}
               result={results[c.id]}
               disabled={enable.isPending || update.isPending}
@@ -262,7 +267,8 @@ export function Connectors() {
   );
 }
 
-function ConnectorCard({ connector: c, waiting, result, disabled, onConnect, onCredentials, onToggle, onScope, onMenu }: {
+function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, onConnect, onCredentials, onToggle, onScope, onMenu }: {
+  mesh?: import("../api/mesh").Mesh; self?: string;
   connector: ConnectorView;
   waiting: boolean;
   result?: { ok: boolean; text: string };
@@ -273,8 +279,14 @@ function ConnectorCard({ connector: c, waiting, result, disabled, onConnect, onC
   onScope: (scope: string) => void;
   onMenu: (x: number, y: number) => void;
 }) {
-  const status = statusOf(c);
-  const needsConnect = (c.auth === "oauth" || c.auth === "byo_oauth") && !c.connected;
+  const local = isLocal(c.url);
+  const remote = c.owner_node && mesh && mesh.node_id !== c.owner_node && (local || !c.local_auth);
+  const peer = mesh?.peers?.find(p => p.id === c.owner_node);
+  const offline = remote && peer && (!peer.connected || peer.disabled || peer.revoked || peer.incompatible);
+  const status = c.enabled && offline ? { label: "Nodo desconectado", tone: "amber" as const, title: peer.name } : statusOf(c);
+  const route = remote ? peer?.name || c.owner_node.slice(0, 8) : self || "Este nodo";
+  const canAuthorize = !(local && remote);
+  const needsConnect = canAuthorize && (c.auth === "oauth" || c.auth === "byo_oauth") && (!c.connected || !c.local_auth);
   return (
     <Card className={c.enabled ? undefined : "opacity-60"}>
       <div className="flex items-start gap-3">
@@ -297,17 +309,16 @@ function ConnectorCard({ connector: c, waiting, result, disabled, onConnect, onC
           </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-muted">
-            <span>{c.preset && c.preset !== "custom" ? "Plantilla · " + c.preset : "Personalizado"}</span>
-            {c.owner_node && <span title={c.owner_node}>Propietario · {c.owner_node.slice(0, 8)}</span>}
+            <span>{c.preset === "import-json" ? "Archivo JSON" : c.preset && c.preset !== "custom" ? "Plantilla" : "Manual"}</span>
             <span>{AUTH_LABELS[c.auth] ?? c.auth}</span>
-            {c.connected && <span>{c.tool_count} {c.tool_count === 1 ? "herramienta" : "herramientas"}</span>}
-            {c.auth !== "none" && (c.local_auth
-              ? <span title="Este nodo tiene sus propias credenciales locales">sesión local</span>
-              : c.owner_node && <span className="truncate" title={`Reenvía por malla al nodo ${c.owner_node}`}>vía nodo {c.owner_node.slice(0, 8)}</span>
-            )}
+            {c.connected && !offline && <span>{c.tool_count} herramientas</span>}
+          </div>
+          <div className="flex flex-wrap justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs dark:bg-raised">
+            <span>{local ? "HTTP local" : "HTTP remoto"}</span>
+            <strong>{remote ? "Vía malla · " : "Directo · "}{route}</strong>
           </div>
 
-          {c.status === "error" && c.last_error && (
+          {!offline && c.status === "error" && c.last_error && (
             <p className="truncate text-xs text-red-600 dark:text-red-400" title={c.last_error}>{c.last_error}</p>
           )}
 
@@ -340,17 +351,17 @@ function ConnectorCard({ connector: c, waiting, result, disabled, onConnect, onC
               className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 ${c.enabled ? "bg-emerald-500" : "bg-slate-300 dark:bg-border-strong"}`}
               title={c.enabled ? "Desactivar conector" : "Activar conector"}
             >
-              <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-transform ${c.enabled ? "translate-x-[1.1rem]" : "translate-x-0.5"}`} />
+              <span className={`absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow transition-transform ${c.enabled ? "translate-x-4" : "translate-x-0.5"}`} />
             </button>
             <span className="text-xs text-slate-500 dark:text-muted">{c.enabled ? "Activo" : "Desactivado"}</span>
 
             <div className="ml-auto flex items-center gap-1">
               {waiting ? (
                 <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"><SpinnerGap className="size-3.5 animate-spin" />Esperando autorización…</span>
-              ) : c.auth === "bearer" && !c.connected ? (
+              ) : canAuthorize && c.auth === "bearer" && !c.local_auth ? (
                 <Button variant="ghost" className="px-2 py-1 text-xs" onClick={onCredentials}>Credenciales</Button>
               ) : needsConnect ? (
-                <Button className="px-2.5 py-1 text-xs" onClick={onConnect}>Conectar</Button>
+                <Button className="px-2.5 py-1 text-xs" onClick={onConnect}>{remote ? "Autorizar aquí" : "Conectar"}</Button>
               ) : null}
               <button
                 type="button"
@@ -689,4 +700,117 @@ function openAuth(win: Window | null, url: string) {
   if (nativeAuth() && window.DoryAndroid?.connectorAuth?.(url)) return;
   if (win) win.location.href = url;
   else window.location.href = url;
+}
+
+function isLocal(raw: string) {
+  try {
+    const host = new URL(raw).hostname.replace(/\.$/, "");
+    return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(host);
+  } catch { return false; }
+}
+
+type Candidate = { name: string; url?: string; token?: string; reason?: string };
+
+function parseCandidate([name, value]: [string, unknown]): Candidate {
+  const entry = value as Record<string, unknown> | null;
+  if (entry?.command) return { name, reason: "stdio · requiere ejecución local" };
+  if (!entry || !slugify(name)) return { name, reason: "Entrada incompleta" };
+  const raw = entry.serverUrl ?? entry.url;
+  if (typeof raw !== "string" || raw.includes("$")) return { name, reason: "Falta una URL fija" };
+  let url: URL;
+  try { url = new URL(raw); } catch { return { name, reason: "URL no válida" }; }
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) {
+    return { name, reason: "Se necesita una URL HTTP sin credenciales ni parámetros" };
+  }
+  if (entry.type === "sse" || entry.env || entry.oauth || entry.auth || entry.http_headers || entry.bearerToken) {
+    return { name, reason: "Requiere configuración manual" };
+  }
+  const headers = Object.entries(entry.headers ?? {});
+  if (!headers.length) return { name, url: url.href };
+  const [key, auth] = headers[0];
+  const token = typeof auth === "string" && /^Bearer [a-z0-9._~+/-]+=*$/i.test(auth) ? auth.slice(7) : "";
+  if (headers.length !== 1 || key.toLowerCase() !== "authorization" || !token) {
+    return { name, reason: "Cabeceras no compatibles" };
+  }
+  if (url.protocol !== "https:" && !isLocal(url.href)) return { name, reason: "El token requiere HTTPS" };
+  return { name, url: url.href, token };
+}
+
+function ImportSheet({ existing, node, onClose }: { existing: ConnectorView[]; node: string; onClose: () => void }) {
+  const [rows, setRows] = useState<Candidate[]>([]);
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState<string[]>([]);
+  const { refetch } = useConnectors();
+
+  async function load(file: File) {
+    setRows([]);
+    setError(undefined);
+    setBusy(true);
+    try {
+      if (file.size > 1024 * 1024) throw Error();
+      const servers = JSON.parse(await file.text())?.mcpServers;
+      if (!servers || typeof servers !== "object" || Array.isArray(servers) || !Object.keys(servers).length) throw Error();
+      setRows(Object.entries(servers).map(parseCandidate));
+    } catch {
+      setError(new Error("Selecciona un JSON de hasta 1 MB con un objeto mcpServers no vacío."));
+    } finally { setBusy(false); }
+  }
+
+  async function save({ name, url, token }: Candidate, oauth = false) {
+    if (!url) return;
+    setBusy(true);
+    setError(undefined);
+    const slug = slugify(name);
+    let created = false;
+    try {
+      const conn = await api.createConnector({
+        name, slug, url, auth: token ? "bearer" : oauth ? "oauth" : "none", scope: "both",
+        enabled: false, preset: "import-json", icon: "plug", oauth: {},
+      });
+      created = true;
+      setAdded(previous => [...previous, slug]);
+      if (token) await api.saveConnectorCredentials(conn.id, { bearer_token: token });
+    } catch (e) {
+      setError(created ? new Error("Conector desactivado. Guarda el token desde Credenciales antes de activarlo.") : e);
+    } finally {
+      await refetch();
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet title="Importar servidores MCP" onClose={() => { if (!busy) onClose(); }}>
+      <div className="space-y-4 px-3 py-1 text-sm">
+        <p>Selecciona la configuración JSON de Antigravity u otro arnés con <code>mcpServers</code>.</p>
+        <input aria-label="Configuración JSON" type="file" accept=".json" disabled={busy}
+          className="w-full rounded-lg border border-dashed border-slate-300 p-4 text-xs dark:border-border"
+          onChange={e => { const file = e.target.files?.[0]; if (file) void load(file); }} />
+        <p className="text-xs text-slate-500 dark:text-muted">
+          Revisa cada URL antes de importarla. El nombre y la URL se replican entre nodos.
+          Los tokens Bearer se cifran solo en {node}. OAuth requiere autorizar en Dory. Los conectores se crean desactivados.
+        </p>
+        <ErrorText error={error} />
+        {rows.map(row => {
+          const slug = slugify(row.name);
+          const reason = added.includes(slug) ? "Importado" : existing.some(c => c.slug === slug) ? "Ya existe" : row.reason;
+          return (
+            <Card key={row.name}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="break-all">{row.name}</strong>
+                {reason ? <StatusPill tone="slate">{reason}</StatusPill> :
+                  <div className="flex flex-wrap gap-2">
+                    {!row.token && <Button variant="ghost" disabled={busy} onClick={() => void save(row, true)}>Importar con OAuth</Button>}
+                    <Button disabled={busy} onClick={() => void save(row)}>Importar</Button>
+                  </div>}
+              </div>
+              {row.url && <div className="mt-2 break-all text-xs text-slate-500 dark:text-muted">
+                {row.url}<br />{isLocal(row.url) ? "Local · " + node : "HTTP remoto"} · {row.token ? "Bearer" : "Sin autenticación"}
+              </div>}
+            </Card>
+          );
+        })}
+      </div>
+    </Sheet>
+  );
 }

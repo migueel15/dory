@@ -151,6 +151,9 @@ func (a *OAuthAuthorizer) Begin(ctx context.Context, connectorID, returnURL stri
 	if err != nil {
 		return "", err
 	}
+	if IsLoopback(conn.URL) && conn.OwnerNode != "" && conn.OwnerNode != a.nodeID {
+		return "", ErrInvalid.Msgf("authorize local connectors on the owner node")
+	}
 	if conn.Auth != AuthOAuth && conn.Auth != AuthBYOOAuth {
 		return "", ErrInvalid.Msgf("connector %s does not use OAuth", connectorID)
 	}
