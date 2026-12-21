@@ -869,7 +869,7 @@ func toolJSON(t *ToolCall) string {
 	return string(b)
 }
 
-// SetReader sets a read-only pool for Messages, EventsAfter and EventSeq.
+// SetReader sets a read-only pool for Messages, MessagesByID, EventsAfter and EventSeq.
 // Without one, they use the main connection.
 func (m *Manager) SetReader(db *sql.DB) { m.reader = db }
 
@@ -905,7 +905,7 @@ func (m *Manager) MessagesByID(ctx context.Context, id string, ids []string) ([]
 	for _, msgID := range ids {
 		args = append(args, msgID)
 	}
-	rows, err := m.db.QueryContext(ctx, `SELECT id, thread_id, run_id, role, text, title, detail, status, streaming, created_at, tool, sender_thread_id, code, params
+	rows, err := m.readDB().QueryContext(ctx, `SELECT id, thread_id, run_id, role, text, title, detail, status, streaming, created_at, tool, sender_thread_id, code, params
 		FROM thread_messages WHERE thread_id = ? AND id IN (`+placeholders+`) ORDER BY seq`, args...)
 	if err != nil {
 		return nil, err
