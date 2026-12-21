@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/migueel15/dory/internal/app"
@@ -127,5 +129,68 @@ func TestBoardLightAndCardFull(t *testing.T) {
 	}
 	if len(full.ArchivedThreads) != 1 || full.ArchivedThreads[0].ID != archived.ID {
 		t.Fatalf("card archived_threads = %+v, want [%s]", full.ArchivedThreads, archived.ID)
+	}
+}
+
+// jsonFields lists the JSON names a struct writes, with its embedded structs.
+func jsonFields(t reflect.Type) map[string]bool {
+	out := map[string]bool{}
+	for i := range t.NumField() {
+		f := t.Field(i)
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if f.Anonymous && name == "" {
+			for k := range jsonFields(f.Type) {
+				out[k] = true
+			}
+			continue
+		}
+		if name != "-" {
+			out[name] = true
+		}
+	}
+	return out
+}
+
+// A field added to Card must be added to BoardCard, or left out on purpose here.
+func TestBoardCardKeepsCardFields(t *testing.T) {
+	omitted := map[string]bool{"description": true, "archived_threads": true}
+	light := jsonFields(reflect.TypeFor[BoardCard]())
+	for name := range jsonFields(reflect.TypeFor[Card]()) {
+		if !light[name] && !omitted[name] {
+			t.Errorf("BoardCard misses the card field %q", name)
+		}
+	}
+	// Every field must also be copied: a full card leaves none empty.
+	var card Card
+	fill(reflect.ValueOf(&card).Elem())
+	v := reflect.ValueOf(lightCards([]Card{card})[0])
+	for i := range v.NumField() {
+		if v.Field(i).IsZero() {
+			t.Errorf("lightCards does not copy %s", v.Type().Field(i).Name)
+		}
+	}
+}
+
+// fill gives every field of a struct a value that is not its zero value.
+func fill(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if v.Field(i).CanSet() {
+				fill(v.Field(i))
+			}
+		}
+	case reflect.String:
+		v.SetString("x")
+	case reflect.Bool:
+		v.SetBool(true)
+	case reflect.Int, reflect.Int64:
+		v.SetInt(1)
+	case reflect.Pointer:
+		v.Set(reflect.New(v.Type().Elem()))
+	case reflect.Slice:
+		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
+	case reflect.Map:
+		v.Set(reflect.MakeMap(v.Type()))
 	}
 }
