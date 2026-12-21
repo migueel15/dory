@@ -1,5 +1,5 @@
 import { ArrowCounterClockwise,CaretDown,Check,Copy,ListChecks,Stop,WarningCircle } from "@phosphor-icons/react";
-import { memo,startTransition,useEffect,useMemo,useRef,useState } from "react";
+import { memo,startTransition,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api,type Message } from "../../api/client";
 import { Md, MdStreaming } from "../../components/markdown";
 import { copyText } from "../../components/ui";
@@ -11,7 +11,7 @@ import { ImageCard, imageRef } from "./image-card";
 import { MemoryCitations,extractMemoryCitations } from "./memory-citation";
 import { ModelChangeDivider,readModelChange } from "./model-change";
 import { NativeQuestionCard,QuestionCard } from "./question-card";
-import { clampStart,computeAnchors,initialStart,nextStart } from "./progressive";
+import { computeAnchors,initialStart,mountedStart,nextStart } from "./progressive";
 import { AsyncQuestionCard } from "./async-question-card";
 import { isAsyncAskCall, openAsk } from "./ask";
 import { Artifacts,Changes,LayoutMessage,QuestionStep,Reasoning,StepLine,Worked,WorkedBlock,layout } from "./steps";
@@ -59,8 +59,22 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
   // Anchors are numbered across the full list so partial mounts keep the same
   // "turn:position" ids as a full mount.
   const anchors = useMemo(() => computeAnchors(laid), [laid]);
-  const [start, setStart] = useState(() => initialStart(laid));
-  const effectiveStart = start > 0 ? clampStart(start, laid.length) : 0;
+  // A conversation read outside a thread opens at its top, so it mounts whole.
+  const [start, setStart] = useState(() => (threadId ? initialStart(laid) : 0));
+  const effectiveStart = mountedStart(laid, start);
+  // An earlier batch grows the content above the view: move the scroll by the
+  // same height in this commit. Waiting for the follower's ResizeObserver is
+  // too late when the user scrolls in that frame: it would anchor to what
+  // slid under the top.
+  const first = useRef<HTMLDivElement>(null);
+  const edge = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const from = edge.current, to = first.current;
+    edge.current = to;
+    if (!from?.isConnected || !to || from === to) return;
+    const el = to.closest<HTMLElement>("[data-scroller]");
+    if (el) el.scrollTop += from.offsetTop - to.offsetTop;
+  }, [effectiveStart]);
   // Track the lowest index whose two-frame measuring phase has finished so
   // newly prepended batches measure without re-measuring settled items.
   const [settledFrom, setSettledFrom] = useState(Infinity);
@@ -99,7 +113,7 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
   return <>{laid.slice(effectiveStart).map((m, idx) => {
     const i = effectiveStart + idx;
     const itemStyle = i >= settledFrom ? offscreen : measuring;
-    return <div key={m.id} data-anchor={anchors[i]} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "artifacts" in m ? <ArtifactCards threadId={threadId} items={m.items} /> : "worked" in m ? <WorkedBlock Entry={Entry} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
+    return <div key={m.id} ref={idx === 0 ? first : undefined} data-anchor={anchors[i]} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "artifacts" in m ? <ArtifactCards threadId={threadId} items={m.items} /> : "worked" in m ? <WorkedBlock Entry={Entry} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
       : <Entry m={m} threadId={threadId} fresh={!initial.current?.has(m.id)} openQuestion={m.id === openQuestion} artifacts={m.attachedArtifacts} />}</div>;
   })}</>;
 });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  clampStart,
   computeAnchors,
   initialStart,
+  mountedStart,
   nextStart,
   type TurnItem,
 } from "./progressive";
@@ -64,11 +64,13 @@ describe("progressive mount", () => {
     expect(nextStart(items, 0)).toBe(0);
   });
 
-  it("clamps safely when items are removed", () => {
-    expect(clampStart(80, 40)).toBe(40);
-    expect(clampStart(10, 40)).toBe(10);
-    expect(clampStart(-5, 40)).toBe(0);
-    expect(clampStart(0, 0)).toBe(0);
+  it("never leaves the chat empty when items are removed", () => {
+    const long = makeTurns(Array.from({ length: 10 }, () => 10));
+    expect(mountedStart(long, 40)).toBe(40);
+    expect(mountedStart(long, 0)).toBe(0);
+    expect(mountedStart(long, 150)).toBe(70);
+    expect(mountedStart(makeTurns([10, 10]), 80)).toBe(0);
+    expect(mountedStart([], 80)).toBe(0);
   });
 
   it("keeps the exact same anchors for partial and full mounts", () => {

@@ -44,11 +44,11 @@ function stepBackStart(
   return 0;
 }
 
-// clampStart keeps a start index within [0, length].
-export function clampStart(start: number, length: number): number {
+// mountedStart is where the mounted items begin. When a revert removed every
+// item mounted so far, it starts again from the new end instead of showing none.
+export function mountedStart(items: readonly TurnItem[], start: number): number {
   if (start <= 0) return 0;
-  if (start >= length) return length;
-  return start;
+  return start < items.length ? start : initialStart(items);
 }
 
 // computeAnchors assigns "turn:position" anchors across the full item list so
