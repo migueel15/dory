@@ -1,3 +1,4 @@
+import { EnvIcon } from "../components/env-icon";
 import { useQueries } from "@tanstack/react-query";
 import { get, post } from "../api/http";
 import { api } from "../api/client";
@@ -50,6 +51,17 @@ function ConnectorLogo({ provider, icon }: { provider: string; icon?: string }) 
       ? "bg-white ring-1 ring-inset ring-slate-200"
       : "bg-slate-100 text-slate-500 dark:bg-raised dark:text-text-secondary"}`}>
       {src ? <img alt="" referrerPolicy="no-referrer" onError={() => setFailed(prev => [...prev, src])} src={src} className="size-6 object-contain" /> : <Plug className="size-5" />}
+    </span>
+  );
+}
+
+type ConnectorNode = { name: string; icon?: string; os?: string };
+
+function NodeBadge({ node }: { node: ConnectorNode }) {
+  return (
+    <span role="img" aria-label={node.name} title={node.name} tabIndex={0}
+      className="inline-grid size-6 shrink-0 place-items-center rounded-md text-slate-600 hover:bg-slate-200 focus-visible:outline dark:text-text-secondary dark:hover:bg-hover">
+      <EnvIcon {...node} className="pointer-events-none size-4" />
     </span>
   );
 }
@@ -188,8 +200,9 @@ export function Connectors() {
   const { data: mesh } = useMesh({ refetchInterval: 10000 });
   const { data: self } = useNode();
   const nodes = [
-    { id: "local", name: self?.node.name || "Este nodo" },
-    ...(mesh?.peers ?? []).filter(p => p.connected && !p.disabled && !p.revoked && !p.incompatible),
+    { ...self?.node, id: "local", name: self?.node.name || "Este nodo" },
+    ...(mesh?.peers ?? []).filter(p => p.connected && !p.disabled && !p.revoked && !p.incompatible)
+      .map(p => ({ ...p.info?.node, id: p.id, name: p.name || p.info?.node?.name || p.id })),
   ];
   const discovery = useQueries({ queries: nodes.map(n => ({
     queryKey: ["connector-discovery", n.id], queryFn: () => get<Discovery>(discoveryPath(n.id)),
@@ -235,7 +248,7 @@ export function Connectors() {
             <ConnectorCard
               key={c.id}
               connector={c}
-              mesh={mesh} self={self?.node.name}
+              mesh={mesh} self={self?.node}
               waiting={!!waiting[c.id]}
               result={results[c.id]}
               disabled={enable.isPending || update.isPending}
@@ -306,7 +319,7 @@ export function Connectors() {
 }
 
 function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, onConnect, onCredentials, onToggle, onScope, onMenu }: {
-  mesh?: import("../api/mesh").Mesh; self?: string;
+  mesh?: import("../api/mesh").Mesh; self?: ConnectorNode;
   connector: ConnectorView;
   waiting: boolean;
   result?: { ok: boolean; text: string };
@@ -322,7 +335,9 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
   const peer = mesh?.peers?.find(p => p.id === c.owner_node);
   const offline = remote && peer && (!peer.connected || peer.disabled || peer.revoked || peer.incompatible);
   const status = c.enabled && offline ? { label: "Nodo desconectado", tone: "amber" as const, title: peer.name } : statusOf(c);
-  const route = remote ? peer?.name || c.owner_node.slice(0, 8) : self || "Este nodo";
+  const route = remote
+    ? { ...peer?.info?.node, name: peer?.name || peer?.info?.node?.name || c.owner_node.slice(0, 8) }
+    : self ?? { name: "Este nodo" };
   const canAuthorize = !(local && remote);
   const needsConnect = canAuthorize && (c.auth === "oauth" || c.auth === "byo_oauth") && (!c.connected || !c.local_auth);
   return (
@@ -348,9 +363,9 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
             <span>{AUTH_LABELS[c.auth] ?? c.auth}</span>
             {c.connected && !offline && <span>{c.tool_count} herramientas</span>}
           </div>
-          <div className="flex flex-wrap justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs dark:bg-raised">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-1 text-xs dark:bg-raised">
             <span>{local ? "HTTP local" : "HTTP remoto"}</span>
-            <strong>{remote ? "Vía malla · " : "Directo · "}{route}</strong>
+            <span className="inline-flex items-center gap-1 font-medium">{remote ? "Vía malla" : "Directo"}<NodeBadge node={route} /></span>
           </div>
 
           {!offline && c.status === "error" && c.last_error && (
@@ -790,7 +805,7 @@ type Discovery = { items: Found[]; warnings: string[] };
 const discoveryPath = (node: string) => `/nodes/${encodeURIComponent(node)}/connector-discovery`;
 
 function DiscoverySection({ rows, existing, local, warnings, loading, refresh }: {
-  rows: (Found & { node: { id: string; name: string } })[];
+  rows: (Found & { node: ConnectorNode & { id: string } })[];
   existing: ConnectorView[];
   local?: string;
   warnings: string[];
@@ -849,9 +864,9 @@ function DiscoverySection({ rows, existing, local, warnings, loading, refresh }:
                   <strong className="block truncate text-sm">{row.name}</strong>
                   {row.url && <div className="truncate text-xs text-slate-500 dark:text-muted" title={row.url}>{shortUrl(row.url)}</div>}
                 </div>
-                <div className="w-32 text-xs text-slate-500 dark:text-muted">
+                <div className="flex w-36 items-center gap-1.5 text-xs">
                   <span className="block font-medium text-slate-700 dark:text-text-secondary">{row.source}</span>
-                  {row.node.name}
+                  <NodeBadge node={row.node} />
                 </div>
                 <div className="flex sm:w-36 sm:justify-end">
                   {status ? <StatusPill tone="slate">{status === "stdio" ? "stdio sin soporte" : status}</StatusPill> :
