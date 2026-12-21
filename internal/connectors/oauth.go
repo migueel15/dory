@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -145,15 +146,19 @@ func NewOAuthAuthorizer(catalog Catalog, vault Vault, opts ...Option) *OAuthAuth
 // supports it and returns the authorization URL with a one-time state and a
 // PKCE S256 challenge.
 func (a *OAuthAuthorizer) Begin(ctx context.Context, connectorID, returnURL string) (string, error) {
-	return a.begin(ctx, connectorID, returnURL, false)
+	return a.begin(ctx, connectorID, returnURL, false, a.redirect())
 }
 
 // BeginAndEnable activates a newly imported connector only after consent.
-func (a *OAuthAuthorizer) BeginAndEnable(ctx context.Context, id string) (string, error) {
-	return a.begin(ctx, id, "", true)
+func (a *OAuthAuthorizer) BeginAndEnable(ctx context.Context, id string, port uint16) (string, error) {
+	redirect := a.redirect()
+	if port != 0 {
+		redirect = fmt.Sprintf("http://127.0.0.1:%d/api/connectors/oauth/callback", port)
+	}
+	return a.begin(ctx, id, "", true, redirect)
 }
 
-func (a *OAuthAuthorizer) begin(ctx context.Context, connectorID, returnURL string, enable bool) (string, error) {
+func (a *OAuthAuthorizer) begin(ctx context.Context, connectorID, returnURL string, enable bool, redirectURI string) (string, error) {
 	if connectorID == "" {
 		return "", ErrInvalid.Msgf("the connector id is required")
 	}
@@ -173,12 +178,21 @@ func (a *OAuthAuthorizer) begin(ctx context.Context, connectorID, returnURL stri
 	}
 
 	clientID := firstNonEmpty(cred.ClientID, conn.OAuth.ClientID)
+	// Registrations may be restricted to the callback port of the node
+	// that started the previous flow.
+	if conn.Auth == AuthOAuth && len(cred.RegisteredClient) > 0 {
+		var reg struct {
+			Redirects []string `json:"redirect_uris"`
+		}
+		if json.Unmarshal(cred.RegisteredClient, &reg) == nil && len(reg.Redirects) > 0 && !slices.Contains(reg.Redirects, redirectURI) {
+			clientID = ""
+		}
+	}
 	needRegistration := conn.Auth == AuthOAuth && clientID == ""
 	ep, err := a.resolve(ctx, conn, needRegistration)
 	if err != nil {
 		return "", err
 	}
-	redirectURI := a.redirect()
 
 	clientSecret := cred.ClientSecret
 	if conn.Auth == AuthOAuth && clientID == "" {

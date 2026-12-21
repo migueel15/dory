@@ -180,17 +180,27 @@ func (g *gateway) Tools(ctx context.Context, scope Scope) ([]Tool, error) {
 	return out, nil
 }
 
+type peerRequestKey struct{}
+
+// FromPeer limits a forwarded operation to one hop even during replication.
+func FromPeer(ctx context.Context) context.Context {
+	return context.WithValue(ctx, peerRequestKey{}, true)
+}
+
 // Call runs a tool on its upstream, locally or through the owner node.
 func (g *gateway) Call(ctx context.Context, connectorID, tool string, args json.RawMessage) (*sdk.CallToolResult, error) {
 	conn, err := g.catalog.Get(ctx, connectorID)
 	if err != nil {
 		return nil, err
 	}
-	if conn.ArchivedAt != nil {
+	if conn.ArchivedAt != nil || !conn.Enabled {
 		return nil, ErrNotFound
 	}
 	name := upstreamToolName(tool)
 	if g.isRemote(ctx, conn) {
+		if ctx.Value(peerRequestKey{}) == true {
+			return nil, apperr.New(apperr.Unreachable, "connector owner changed")
+		}
 		if g.forwarder == nil {
 			return nil, apperr.New(apperr.Unreachable, "no mesh forwarder for the owner node")
 		}
@@ -237,6 +247,9 @@ func (g *gateway) Test(ctx context.Context, connectorID string) ([]Tool, error) 
 		return nil, ErrNotFound
 	}
 	if g.isRemote(ctx, conn) {
+		if ctx.Value(peerRequestKey{}) == true {
+			return nil, apperr.New(apperr.Unreachable, "connector owner changed")
+		}
 		if g.forwarder == nil {
 			err := apperr.New(apperr.Unreachable, "no mesh forwarder for the owner node")
 			g.recordError(conn.ID, err)
@@ -541,9 +554,10 @@ func (t *authTransport) refresh(ctx context.Context) (*oauth2.Token, error) {
 }
 
 func (g *gateway) isRemote(ctx context.Context, conn Connector) bool {
-	if conn.OwnerNode == "" || conn.OwnerNode == g.nodeID {
+	if g.nodeID == "" || conn.OwnerNode == "" || conn.OwnerNode == g.nodeID {
 		return false
 	}
+	// A local credential cannot move a loopback listener to this machine.
 	if IsLoopback(conn.URL) {
 		return true
 	}

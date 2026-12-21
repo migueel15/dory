@@ -1,6 +1,8 @@
+import { authFinished, isLocal, routeViaOwner } from "../lib/connector-routing";
 import { EnvIcon } from "../components/env-icon";
 import { useQueries } from "@tanstack/react-query";
-import { get, post } from "../api/http";
+import type { ConnectorCredentialsResult } from "../api/connectors";
+import { get, post, put } from "../api/http";
 import { api } from "../api/client";
 import { useMesh, useNode } from "../api/queries/hooks";
 import {
@@ -118,7 +120,7 @@ export function Connectors() {
   const [byo, setByo] = useState<{ preset: Preset; connector?: ConnectorView }>();
   const [bearer, setBearer] = useState<ConnectorView>();
   const [menu, setMenu] = useState<{ x: number; y: number; connector: ConnectorView }>();
-  const [waiting, setWaiting] = useState<Record<string, boolean>>({});
+  const [waiting, setWaiting] = useState<Record<string, { win: Window | null; until: number }>>({});
   const [results, setResults] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [addError, setAddError] = useState<unknown>();
 
@@ -136,43 +138,52 @@ export function Connectors() {
     [all, filter],
   );
 
-  // A successful callback reaches us as a `connector` event and refreshes the
-  // list; when the entry says connected, the card stops waiting.
-  useEffect(() => {
-    if (!list.data) return;
-    setWaiting((cur) => {
-      let changed = false;
-      const next = { ...cur };
-      for (const c of list.data) if ((c.local_auth || c.status === "error" && !c.owner_node) && next[c.id]) { delete next[c.id]; changed = true; }
-      return changed ? next : cur;
-    });
-  }, [list.data]);
+  const clearResult = (id: string) => setResults(prev => {
+    if (!prev[id]) return prev;
+    const next = { ...prev };
+    delete next[id];
+    return next;
+  });
 
   useEffect(() => {
-    if (!Object.values(waiting).some(Boolean)) return;
-    const t = window.setTimeout(() => setWaiting({}), 3 * 60_000);
-    return () => window.clearTimeout(t);
-  }, [waiting]);
+    if (!Object.keys(waiting).length) return;
+    const timer = window.setInterval(() => {
+      const finished = Object.entries(waiting).filter(([id, flow]) => {
+        const c = list.data?.find(item => item.id === id);
+        return authFinished(flow, c, Date.now());
+      });
+      if (!finished.length) return;
+      setWaiting(current => {
+        const next = { ...current };
+        for (const [id, flow] of finished) if (next[id] === flow) delete next[id];
+        return next;
+      });
+      void list.refetch();
+    }, 750);
+    return () => window.clearInterval(timer);
+  }, [waiting, list.data, list.refetch]);
 
   const startConnect = async (c: ConnectorView) => {
+    clearResult(c.id);
     if (c.auth === "byo_oauth" && !c.has_client_secret) {
       setByo({ preset: presetOf(c, presets.data?.presets), connector: c });
       return;
     }
-    if (!c.enabled && (c.preset === "import-json" || c.preset?.startsWith("discovery:")) && !c.local_auth && (!c.owner_node || c.owner_node === mesh?.node_id)) {
-      try { await activate("local", c.id); await list.refetch(); }
-      catch (e) { setResults(r => ({ ...r, [c.id]: { ok: false, text: errMsg(e) } })); }
-      return;
-    }
-    const win = nativeAuth() ? null : window.open("", "_blank");
-    setWaiting((w) => ({ ...w, [c.id]: true }));
+    const win = reserveAuthWindow();
+    setWaiting(w => ({ ...w, [c.id]: { win, until: Date.now() + 180000 } }));
     try {
-      const { auth_url } = await connect.mutateAsync(c.id);
-      openAuth(win, auth_url);
+      const remote = isLocal(c.url) && c.owner_node && c.owner_node !== self?.node.id;
+      if (remote || (!c.enabled && (c.preset === "import-json" || c.preset?.startsWith("discovery:")) && !c.local_auth && (!c.owner_node || c.owner_node === self?.node.id))) {
+        await activate(remote ? c.owner_node : "local", c.id, win);
+        await list.refetch();
+      } else {
+        const { auth_url } = await connect.mutateAsync(c.id);
+        openAuth(win, auth_url);
+      }
     } catch (e) {
       win?.close();
-      setWaiting((w) => { const n = { ...w }; delete n[c.id]; return n; });
-      setResults((r) => ({ ...r, [c.id]: { ok: false, text: errMsg(e) } }));
+      setWaiting(w => { const next = { ...w }; delete next[c.id]; return next; });
+      setResults(r => ({ ...r, [c.id]: { ok: false, text: errMsg(e) } }));
     }
   };
 
@@ -184,11 +195,12 @@ export function Connectors() {
   };
 
   const openCredentials = (c: ConnectorView) => {
+    clearResult(c.id);
     if (c.auth === "byo_oauth") setByo({ preset: presetOf(c, presets.data?.presets), connector: c });
     else setBearer(c);
   };
 
-  const canAuthorize = (c: ConnectorView) => !isLocal(c.url) || !c.owner_node || c.owner_node === mesh?.node_id;
+  const canAuthorize = (c: ConnectorView) => c.auth === "bearer" || !isLocal(c.url) || !c.owner_node || c.owner_node === mesh?.node_id;
   const actionsFor = (c: ConnectorView) => [
     { label: "Probar conexión", run: () => runTest(c) },
     ...(canAuthorize(c) && (c.auth === "byo_oauth" || c.auth === "bearer") ? [{ label: "Configurar credenciales", run: () => openCredentials(c) }] : []),
@@ -254,7 +266,7 @@ export function Connectors() {
               disabled={enable.isPending || update.isPending}
               onConnect={() => void startConnect(c)}
               onCredentials={() => openCredentials(c)}
-              onToggle={() => enable.mutate({ id: c.id, enabled: !c.enabled })}
+              onToggle={() => { clearResult(c.id); enable.mutate({ id: c.id, enabled: !c.enabled }); }}
               onScope={(scope) => update.mutate({ id: c.id, body: { ...c, scope } })}
               onMenu={(x, y) => setMenu({ x, y, connector: c })}
             />
@@ -301,7 +313,7 @@ export function Connectors() {
       </section>
 
       {custom && (
-        <ConnectorForm connector={custom.connector} preset={custom.preset} onClose={() => setCustom(undefined)} />
+        <ConnectorForm nodes={nodes} connector={custom.connector} preset={custom.preset} onClose={() => setCustom(undefined)} />
       )}
 
       {byo && (
@@ -319,7 +331,7 @@ export function Connectors() {
 }
 
 function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, onConnect, onCredentials, onToggle, onScope, onMenu }: {
-  mesh?: import("../api/mesh").Mesh; self?: ConnectorNode;
+  mesh?: import("../api/mesh").Mesh; self?: ConnectorNode & { id: string };
   connector: ConnectorView;
   waiting: boolean;
   result?: { ok: boolean; text: string };
@@ -331,15 +343,15 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
   onMenu: (x: number, y: number) => void;
 }) {
   const local = isLocal(c.url);
-  const remote = c.owner_node && mesh && mesh.node_id !== c.owner_node && (local || !c.local_auth);
+  const remote = routeViaOwner(c, mesh?.node_id ?? self?.id);
   const peer = mesh?.peers?.find(p => p.id === c.owner_node);
   const offline = remote && peer && (!peer.connected || peer.disabled || peer.revoked || peer.incompatible);
   const status = c.enabled && offline ? { label: "Nodo desconectado", tone: "amber" as const, title: peer.name } : statusOf(c);
   const route = remote
     ? { ...peer?.info?.node, name: peer?.name || peer?.info?.node?.name || c.owner_node.slice(0, 8) }
     : self ?? { name: "Este nodo" };
-  const canAuthorize = !(local && remote);
-  const needsConnect = canAuthorize && (c.auth === "oauth" || c.auth === "byo_oauth") && (!c.connected || !c.local_auth);
+  const canAuthorize = !(local && remote && (offline || c.auth === "byo_oauth"));
+  const needsConnect = canAuthorize && (c.auth === "oauth" || c.auth === "byo_oauth") && (!c.connected || (!local && !c.local_auth));
   return (
     <Card className={c.enabled ? undefined : "opacity-60"}>
       <div className="flex items-start gap-3">
@@ -408,10 +420,10 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
             <div className="ml-auto flex items-center gap-1">
               {waiting ? (
                 <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"><SpinnerGap className="size-3.5 animate-spin" />Esperando autorización…</span>
-              ) : canAuthorize && c.auth === "bearer" && !c.local_auth ? (
+              ) : canAuthorize && c.auth === "bearer" && !c.local_auth && !c.connected ? (
                 <Button variant="ghost" className="px-2 py-1 text-xs" onClick={onCredentials}>Credenciales</Button>
               ) : needsConnect ? (
-                <Button className="px-2.5 py-1 text-xs" onClick={onConnect}>{remote ? "Autorizar aquí" : "Conectar"}</Button>
+                <Button className="px-2.5 py-1 text-xs" onClick={onConnect}>{remote && !local ? "Autorizar aquí" : "Conectar"}</Button>
               ) : null}
               <button
                 type="button"
@@ -439,8 +451,11 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
   );
 }
 
-function ConnectorForm({ connector, preset, onClose }: { connector?: ConnectorView; preset?: Preset; onClose: () => void }) {
+function ConnectorForm({ nodes, connector, preset, onClose }: { nodes: (ConnectorNode & { id: string })[]; connector?: ConnectorView; preset?: Preset; onClose: () => void }) {
   const editing = !!connector;
+  const [target, setTarget] = useState("local");
+  const [remoteError, setRemoteError] = useState<unknown>();
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState(connector?.name ?? "");
   const [slug, setSlug] = useState(connector?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(editing);
@@ -451,7 +466,7 @@ function ConnectorForm({ connector, preset, onClose }: { connector?: ConnectorVi
   const [scopes, setScopes] = useState((connector?.oauth.scopes ?? []).join(", "));
   const create = useCreateConnector({ onSuccess: onClose });
   const update = useUpdateConnector({ onSuccess: onClose });
-  const pending = create.isPending || update.isPending;
+  const pending = creating || create.isPending || update.isPending;
   const finalSlug = editing ? connector.slug : (slugTouched ? slug : slugify(name));
 
   const submit = (e: React.FormEvent) => {
@@ -463,7 +478,21 @@ function ConnectorForm({ connector, preset, onClose }: { connector?: ConnectorVi
     const oauth = auth === "byo_oauth"
       ? { auth_server: authServer.trim(), scopes: csv(scopes) }
       : auth === "oauth" ? {} : {};
-    create.mutate({ slug: finalSlug, name, icon: preset?.icon ?? "plug", url, scope, enabled: true, auth, preset: preset?.slug && preset.slug !== "custom" ? preset.slug : "", oauth });
+    const body = { slug: finalSlug, name, icon: preset?.icon ?? "plug", url, scope, enabled: true, auth, preset: preset?.slug && preset.slug !== "custom" ? preset.slug : "", oauth };
+    if (isLocal(url) && target !== "local") {
+      if (!nodes.some(n => n.id === target)) {
+        setRemoteError(new Error("El nodo seleccionado ya no está conectado."));
+        return;
+      }
+      if (auth === "byo_oauth") {
+        setRemoteError(new Error("Configura las credenciales propias en el nodo del servidor."));
+        return;
+      }
+      setCreating(true);
+      setRemoteError(undefined);
+      void post(`/nodes/${encodeURIComponent(target)}/connectors`, body)
+        .then(onClose).catch(setRemoteError).finally(() => setCreating(false));
+    } else create.mutate(body);
   };
 
   return (
@@ -476,6 +505,11 @@ function ConnectorForm({ connector, preset, onClose }: { connector?: ConnectorVi
           </Label>
         )}
         <Label text="URL del servidor MCP"><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://mcp.ejemplo.com/mcp" className="font-mono text-xs" /></Label>
+        {!editing && isLocal(url) && (
+          <Label text="Nodo donde se ejecuta el servidor">
+            <Select value={target} onChange={setTarget} options={nodes.map(n => ({ value: n.id, label: n.name, icon: <EnvIcon {...n} /> }))} />
+          </Label>
+        )}
         {!editing && (
           <Label text="Autenticación">
             <Select
@@ -511,7 +545,7 @@ function ConnectorForm({ connector, preset, onClose }: { connector?: ConnectorVi
             ))}
           </div>
         </div>
-        <ErrorText error={create.error ?? update.error} />
+        <ErrorText error={remoteError ?? create.error ?? update.error} />
         <div className="flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-border">
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
           <Button disabled={pending || !name.trim() || !url.trim() || (!editing && !finalSlug)}>{editing ? "Guardar" : "Añadir"}</Button>
@@ -545,7 +579,7 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
 
   const finish = async () => {
     setError(undefined);
-    const win = nativeAuth() ? null : window.open("", "_blank");
+    const win = reserveAuthWindow();
     try {
       let id = connector?.id;
       if (!id) {
@@ -649,7 +683,10 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
 function BearerDialog({ connector, onClose }: { connector: ConnectorView; onClose: () => void }) {
   const [token, setToken] = useState("");
   const [show, setShow] = useState(false);
-  const save = useSaveConnectorCredentials({ onSuccess: onClose });
+  const { data: self } = useNode();
+  const remote = isLocal(connector.url) && connector.owner_node && connector.owner_node !== self?.node.id;
+  const save = useSaveConnectorCredentials({ onSuccess: onClose, mutationFn: ({id,body}) =>
+    remote ? put<ConnectorCredentialsResult>(`/nodes/${encodeURIComponent(connector.owner_node)}/connectors/${id}/credentials`,body) : api.saveConnectorCredentials(id,body) });
   return (
     <Modal title={`Credenciales de ${connector.name}`} onClose={onClose}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ id: connector.id, body: { bearer_token: token.trim() } }); }}>
@@ -661,7 +698,7 @@ function BearerDialog({ connector, onClose }: { connector: ConnectorView; onClos
             </button>
           </div>
         </Label>
-        <p className="text-xs text-slate-500 dark:text-muted">El token se guarda cifrado en este nodo y nunca se muestra de vuelta.</p>
+        <p className="text-xs text-slate-500 dark:text-muted">El token se guarda cifrado en el nodo que ejecuta la conexión.</p>
         <ErrorText error={save.error} />
         <div className="flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-border">
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
@@ -677,17 +714,21 @@ function BearerDialog({ connector, onClose }: { connector: ConnectorView; onClos
 // callback to this node. Elsewhere it runs in a new tab.
 const nativeAuth = () => typeof window.DoryAndroid?.connectorAuth === "function";
 
-function openAuth(win: Window | null, url: string) {
-  if (nativeAuth() && window.DoryAndroid?.connectorAuth?.(url)) return;
-  if (win) win.location.href = url;
-  else window.location.href = url;
+function reserveAuthWindow() {
+  if (nativeAuth()) return null;
+  const win = window.open("", "_blank");
+  if (win) {
+    win.opener = null;
+    win.document.title = "Dory";
+    win.document.body.textContent = "Conectando…";
+  }
+  return win;
 }
 
-function isLocal(raw: string) {
-  try {
-    const host = new URL(raw).hostname.replace(/\.$/, "");
-    return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(host);
-  } catch { return false; }
+function openAuth(win: Window | null, url: string) {
+  if (nativeAuth() && window.DoryAndroid?.connectorAuth?.(url)) return;
+  if (!win) throw new Error("Permite las ventanas emergentes para autorizar el conector.");
+  if (!win.closed) win.location.replace(url);
 }
 
 type Candidate = { icon?: string; name: string; url?: string; token?: string; reason?: string };
@@ -748,6 +789,7 @@ function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; n
     setBusy(true);
     setError(undefined);
     const slug = slugify(name);
+    const win = token ? null : reserveAuthWindow();
     let savingToken = false;
     try {
       const conn = await api.createConnector({
@@ -757,9 +799,10 @@ function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; n
       savingToken = !!token;
       if (token) await api.saveConnectorCredentials(conn.id, { bearer_token: token });
       savingToken = false;
-      await activate("local", conn.id);
+      await activate("local", conn.id, win);
       setAdded(previous => [...previous, slug]);
     } catch (e) {
+      win?.close();
       setError(savingToken ? new Error("Conector desactivado. Guarda el token desde Credenciales antes de activarlo.") : e);
     } finally {
       await refetch();
@@ -823,6 +866,7 @@ function DiscoverySection({ rows, existing, local, warnings, loading, refresh }:
   async function add(row: typeof rows[number]) {
     setBusy(true);
     setError(undefined);
+    const win = row.bearer ? null : reserveAuthWindow();
     try {
       const { source, name, url, bearer } = row;
       // OAuth redirects to loopback. Keep uncredentialed cloud sessions on
@@ -832,9 +876,9 @@ function DiscoverySection({ rows, existing, local, warnings, loading, refresh }:
         ? await api.createConnector({ name, slug: row.slug, url, auth: "none", scope: "both",
             enabled: false, preset: "discovery:" + source, icon: row.icon ?? "plug", oauth: {} })
         : await post<ConnectorView>(discoveryPath(row.node.id), { source, name, url, bearer });
-      try { await activate(here ? "local" : row.node.id, result.id); }
+      try { await activate(here ? "local" : row.node.id, result.id, win); }
       finally { setAdded(prev => [...prev, result]); }
-    } catch (e) { setError(e); }
+    } catch (e) { win?.close(); setError(e); }
     finally { await refetch(); setBusy(false); }
   }
   const catalog = [...existing, ...added.filter(item => !existing.some(c => c.id === item.id))];
@@ -881,13 +925,12 @@ function DiscoverySection({ rows, existing, local, warnings, loading, refresh }:
   );
 }
 
-async function activate(node: string, id: string) {
+async function activate(node: string, id: string, win: Window | null) {
   const { auth_url } = await post<{ auth_url?: string }>(
     `/nodes/${encodeURIComponent(node)}/connectors/${encodeURIComponent(id)}/activate`,
   );
-  if (!auth_url) return;
-  if (node !== "local") throw new Error("Abre Dory en el equipo de la aplicación para autorizar el acceso.");
-  openAuth(nativeAuth() ? null : window.open("", "_blank"), auth_url);
+  if (!auth_url) { win?.close(); return; }
+  openAuth(win, auth_url);
 }
 
 function ConnectAction({ busy, onConnect }: { busy: boolean; onConnect: () => Promise<void> }) {

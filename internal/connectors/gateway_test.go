@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -359,6 +360,24 @@ func newTestVault(t *testing.T) Vault {
 	return v
 }
 
+// Keep a cloud hostname for the routing decision. Only the test transport
+// maps it to the local HTTP server, including its matching Host header.
+type cloudTransport struct{ server *httptest.Server }
+
+func (tr cloudTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Host != "cloud.example" {
+		return nil, ErrInvalid
+	}
+	target, err := url.Parse(tr.server.URL)
+	if err != nil {
+		return nil, err
+	}
+	local := req.Clone(req.Context())
+	local.URL.Host = target.Host
+	local.Host = target.Host
+	return tr.server.Client().Transport.RoundTrip(local)
+}
+
 func TestGatewayPrefersLocalCredentialsOverOwnerNode(t *testing.T) {
 	up := newFakeUpstream(t, "echo", "local-token")
 	cat := newTestCatalog(t)
@@ -367,8 +386,8 @@ func TestGatewayPrefersLocalCredentialsOverOwnerNode(t *testing.T) {
 		tools:  []Tool{{Connector: "remote", Name: "remote__peer_only"}},
 		result: &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "peer result"}}},
 	}
-	gw := NewGateway(cat, &fakeAuthorizer{access: "local-token"}, "local", WithVault(vault), WithPeerForwarder(fwd))
-	conn := saveConnector(t, cat, "remote", ScopeBoth, up.srv.URL)
+	gw := NewGateway(cat, &fakeAuthorizer{access: "local-token"}, "local", WithVault(vault), WithPeerForwarder(fwd), WithGatewayClient(&http.Client{Transport: cloudTransport{up.srv}}))
+	conn := saveConnector(t, cat, "remote", ScopeBoth, "http://cloud.example/mcp")
 	conn.OwnerNode = "peer-1"
 	if _, err := cat.Save(t.Context(), conn); err != nil {
 		t.Fatal(err)
@@ -399,8 +418,8 @@ func TestGatewayLocalFailureDoesNotFallbackToPeer(t *testing.T) {
 	}
 	// Local vault has a token, but the authorizer fails with ErrNeedsAuth:
 	// must NOT silently fall back to peer-1.
-	gw := NewGateway(cat, &fakeAuthorizer{err: ErrNeedsAuth}, "local", WithVault(vault), WithPeerForwarder(fwd))
-	conn := saveConnector(t, cat, "remote", ScopeBoth, up.srv.URL)
+	gw := NewGateway(cat, &fakeAuthorizer{err: ErrNeedsAuth}, "local", WithVault(vault), WithPeerForwarder(fwd), WithGatewayClient(&http.Client{Transport: cloudTransport{up.srv}}))
+	conn := saveConnector(t, cat, "remote", ScopeBoth, "http://cloud.example/mcp")
 	conn.OwnerNode = "peer-1"
 	if _, err := cat.Save(t.Context(), conn); err != nil {
 		t.Fatal(err)

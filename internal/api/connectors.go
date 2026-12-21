@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
@@ -50,7 +53,45 @@ type connectorCredentialsResponse struct {
 // mountConnectors serves the connector catalog, its authorization flows and
 // the gateway test. Secrets never leave the vault.
 func (s *Server) mountConnectors(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/nodes/{node}/connectors/{id}/activate", s.onNode(s.activateConnector))
+	// Only callbacks for a flow initiated here can be relayed.
+	var pending sync.Map
+	mux.HandleFunc("POST /api/nodes/{node}/connectors/{id}/activate", func(w http.ResponseWriter, r *http.Request) {
+		node := r.PathValue("node")
+		if node == "local" || node == s.Node.ID {
+			s.activateConnector(w, r, 0)
+			return
+		}
+		u, err := url.Parse(s.ConnectorRedirectURI)
+		if err != nil || s.PeerClient == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		port, err := strconv.ParseUint(u.Port(), 10, 16)
+		if err != nil || port == 0 {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		var out struct {
+			AuthURL   string `json:"auth_url,omitempty"`
+			Connected bool   `json:"connected,omitempty"`
+		}
+		path := "/peer/v2/connectors/" + url.PathEscape(r.PathValue("id")) + "/activate"
+		if err := s.PeerClient.Call(r.Context(), node, http.MethodPost, path, map[string]uint16{"port": uint16(port)}, &out); err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		if out.AuthURL != "" {
+			authURL, err := url.Parse(out.AuthURL)
+			if err != nil || authURL.Query().Get("state") == "" {
+				writeErr(w, r, connectors.ErrInvalid.Msgf("missing authorization state"))
+				return
+			}
+			state := authURL.Query().Get("state")
+			pending.Store(state, node)
+			time.AfterFunc(10*time.Minute, func() { pending.Delete(state) })
+		}
+		writeJSON(w, http.StatusOK, out)
+	})
 	mux.HandleFunc("GET /api/nodes/{node}/connector-discovery", s.onNode(s.discovery))
 	mux.HandleFunc("POST /api/nodes/{node}/connector-discovery", s.onNode(s.discovery))
 	mux.HandleFunc("GET /api/connectors", func(w http.ResponseWriter, r *http.Request) {
@@ -109,7 +150,7 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/connectors/presets", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, ConnectorPresets{Presets: connectors.Presets(), RedirectURI: s.ConnectorRedirectURI})
 	})
-	mux.HandleFunc("POST /api/connectors", func(w http.ResponseWriter, r *http.Request) {
+	createConnector := func(w http.ResponseWriter, r *http.Request) {
 		if s.ConnectorCatalog == nil {
 			s.connectorsUnavailable(w, r)
 			return
@@ -133,7 +174,9 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 		s.connectorInvalidate(out.ID)
 		s.connectorChanged(out.ID)
 		writeJSON(w, http.StatusCreated, s.connectorView(r, out))
-	})
+	}
+	mux.HandleFunc("POST /api/connectors", createConnector)
+	mux.HandleFunc("POST /api/nodes/{node}/connectors", s.onNode(createConnector))
 	mux.HandleFunc("PUT /api/connectors/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if s.ConnectorCatalog == nil {
 			s.connectorsUnavailable(w, r)
@@ -210,6 +253,7 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, s.connectorView(r, conn))
 	})
 	mux.HandleFunc("PUT /api/connectors/{id}/credentials", s.connectorCredentials)
+	mux.HandleFunc("PUT /api/nodes/{node}/connectors/{id}/credentials", s.onNode(s.connectorCredentials))
 	mux.HandleFunc("POST /api/connectors/{id}/connect", func(w http.ResponseWriter, r *http.Request) {
 		if s.ConnectorAuth == nil {
 			s.connectorsUnavailable(w, r)
@@ -222,7 +266,24 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"auth_url": authURL})
 	})
-	mux.HandleFunc("GET /api/connectors/oauth/callback", s.connectorCallback)
+	mux.HandleFunc("GET /api/connectors/oauth/callback", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		state := q.Get("state")
+		owner, relay := pending.LoadAndDelete(state)
+		if !relay || q.Get("error") != "" {
+			s.connectorCallback(w, r)
+			return
+		}
+		var out struct{ ID string }
+		err := s.PeerClient.Call(r.Context(), owner.(string), http.MethodPost, "/peer/v2/connectors/oauth/complete", map[string]string{"state": state, "code": q.Get("code")}, &out)
+		if err != nil {
+			connectorPage(w, http.StatusBadGateway, "No se pudo completar la autorización", apperr.Format(err))
+			return
+		}
+		s.connectorInvalidate(out.ID)
+		s.connectorChanged(out.ID)
+		connectorPage(w, http.StatusOK, "Conector conectado", "Ya puedes usar sus herramientas desde Dory.")
+	})
 	mux.HandleFunc("POST /api/connectors/{id}/disconnect", func(w http.ResponseWriter, r *http.Request) {
 		if s.ConnectorAuth == nil {
 			s.connectorsUnavailable(w, r)
@@ -355,8 +416,33 @@ func (s *Server) ConnectorPeerHandler() http.Handler {
 		return nil
 	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /peer/v2/connectors/{id}/activate", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Port uint16 }
+		if !decode(w, r, &in) {
+			return
+		}
+		s.activateConnector(w, r, in.Port)
+	})
+	mux.HandleFunc("POST /peer/v2/connectors/oauth/complete", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ State, Code string }
+		if !decode(w, r, &in) {
+			return
+		}
+		if s.ConnectorAuth == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		id, err := s.ConnectorAuth.Complete(r.Context(), in.State, in.Code)
+		if err != nil {
+			writeErr(w, r, connectorAuthFailure(err))
+			return
+		}
+		s.connectorInvalidate(id)
+		s.connectorChanged(id)
+		writeJSON(w, http.StatusOK, map[string]string{"id": id})
+	})
 	mux.HandleFunc("GET /peer/v2/connectors/{id}/tools", func(w http.ResponseWriter, r *http.Request) {
-		tools, err := s.ConnectorGateway.Test(r.Context(), r.PathValue("id"))
+		tools, err := s.ConnectorGateway.Test(connectors.FromPeer(r.Context()), r.PathValue("id"))
 		if err != nil {
 			writeErr(w, r, connectorFailure(err))
 			return
@@ -371,7 +457,7 @@ func (s *Server) ConnectorPeerHandler() http.Handler {
 		if !decode(w, r, &in) {
 			return
 		}
-		res, err := s.ConnectorGateway.Call(r.Context(), r.PathValue("id"), in.Tool, in.Arguments)
+		res, err := s.ConnectorGateway.Call(connectors.FromPeer(r.Context()), r.PathValue("id"), in.Tool, in.Arguments)
 		if err != nil {
 			writeErr(w, r, connectorFailure(err))
 			return
@@ -480,7 +566,7 @@ func (s *Server) serverIcon(id string) string {
 
 // activateConnector probes on the importing node so loopback URLs and vault
 // credentials are resolved there, even before the catalog has replicated.
-func (s *Server) activateConnector(w http.ResponseWriter, r *http.Request) {
+func (s *Server) activateConnector(w http.ResponseWriter, r *http.Request, callbackPort uint16) {
 	if s.ConnectorCatalog == nil || s.ConnectorGateway == nil {
 		s.connectorsUnavailable(w, r)
 		return
@@ -523,13 +609,13 @@ func (s *Server) activateConnector(w http.ResponseWriter, r *http.Request) {
 		s.connectorChanged(c.ID)
 	}
 	auth, ok := s.ConnectorAuth.(interface {
-		BeginAndEnable(context.Context, string) (string, error)
+		BeginAndEnable(context.Context, string, uint16) (string, error)
 	})
 	if !ok {
 		s.connectorsUnavailable(w, r)
 		return
 	}
-	authURL, err := auth.BeginAndEnable(ctx, c.ID)
+	authURL, err := auth.BeginAndEnable(ctx, c.ID, callbackPort)
 	if err != nil {
 		writeErr(w, r, connectorAuthFailure(err))
 		return
