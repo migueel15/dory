@@ -1,5 +1,5 @@
 import { ArrowCounterClockwise,CaretDown,Check,Copy,ListChecks,Stop,WarningCircle } from "@phosphor-icons/react";
-import { memo,useEffect,useMemo,useRef,useState } from "react";
+import { memo,startTransition,useEffect,useMemo,useRef,useState } from "react";
 import { api,type Message } from "../../api/client";
 import { Md, MdStreaming } from "../../components/markdown";
 import { copyText } from "../../components/ui";
@@ -11,6 +11,7 @@ import { ImageCard, imageRef } from "./image-card";
 import { MemoryCitations,extractMemoryCitations } from "./memory-citation";
 import { ModelChangeDivider,readModelChange } from "./model-change";
 import { NativeQuestionCard,QuestionCard } from "./question-card";
+import { clampStart,computeAnchors,initialStart,nextStart } from "./progressive";
 import { AsyncQuestionCard } from "./async-question-card";
 import { isAsyncAskCall, openAsk } from "./ask";
 import { Artifacts,Changes,LayoutMessage,QuestionStep,Reasoning,StepLine,Worked,WorkedBlock,layout } from "./steps";
@@ -44,12 +45,6 @@ const offscreen = { contentVisibility: "auto", containIntrinsicSize: "auto 160px
 export const Messages = memo(function Messages({ threadId, messages: all, running, hideChanges = false }: { threadId: string; messages: Message[]; running: boolean; hideChanges?: boolean }) {
   const initial = useRef<Set<string> | null>(null);
   if (!initial.current) initial.current = new Set(all.map((m) => m.id));
-  const [settled, setSettled] = useState(false);
-  useEffect(() => {
-    let f2 = 0;
-    const f1 = requestAnimationFrame(() => { f2 = requestAnimationFrame(() => setSettled(true)); });
-    return () => { cancelAnimationFrame(f1); cancelAnimationFrame(f2); };
-  }, []);
   // The ask_user call holds the question and survives the resync from the
   // harness's session file; the question message Dory saved does not, so
   // when the call is there it is the one shown.
@@ -59,16 +54,54 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
   }, [all, hideChanges]);
   // A question is open while it is still waiting and nothing the user sent came after it.
   const openQuestion = openAsk(all)?.id;
-  const itemStyle = settled ? offscreen : measuring;
-  // The anchor names a place by turn and position, not by id: after each turn
-  // Dory reloads the conversation from the harness's file with new ids, and
-  // the reader must stay on the same message.
-  let turn = 0, at = 0;
-  const place = (m: LayoutMessage | Worked | Changes | Artifacts) => { if ("role" in m && m.role === "user") { turn++; at = 0; } return `${turn}:${at++}`; };
   // Recomputing the layout on every token would re-render every historical message.
   const laid = useMemo(() => layout(messages, running), [messages, running]);
-  return <>{laid.map((m) => <div key={m.id} data-anchor={place(m)} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "artifacts" in m ? <ArtifactCards threadId={threadId} items={m.items} /> : "worked" in m ? <WorkedBlock Entry={Entry} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
-    : <Entry m={m} threadId={threadId} fresh={!initial.current?.has(m.id)} openQuestion={m.id === openQuestion} artifacts={m.attachedArtifacts} />}</div>)}</>;
+  // Anchors are numbered across the full list so partial mounts keep the same
+  // "turn:position" ids as a full mount.
+  const anchors = useMemo(() => computeAnchors(laid), [laid]);
+  const [start, setStart] = useState(() => initialStart(laid));
+  const effectiveStart = start > 0 ? clampStart(start, laid.length) : 0;
+  // Track the lowest index whose two-frame measuring phase has finished so
+  // newly prepended batches measure without re-measuring settled items.
+  const [settledFrom, setSettledFrom] = useState(Infinity);
+  useEffect(() => {
+    if (settledFrom <= effectiveStart) return;
+    let f2 = 0;
+    const f1 = requestAnimationFrame(() => {
+      f2 = requestAnimationFrame(() => setSettledFrom((prev) => Math.min(prev, effectiveStart)));
+    });
+    return () => { cancelAnimationFrame(f1); cancelAnimationFrame(f2); };
+  }, [effectiveStart, settledFrom]);
+  const laidRef = useRef(laid);
+  laidRef.current = laid;
+  useEffect(() => {
+    if (start <= 0) return;
+    let cancelled = false;
+    let idleId = 0;
+    let timerId = 0;
+    const run = () => {
+      if (cancelled) return;
+      startTransition(() => {
+        setStart((prev) => (prev <= 0 ? 0 : nextStart(laidRef.current, prev)));
+      });
+    };
+    if (typeof requestIdleCallback === "function") {
+      idleId = requestIdleCallback(run, { timeout: 150 });
+    } else {
+      timerId = window.setTimeout(run, 16);
+    }
+    return () => {
+      cancelled = true;
+      if (idleId && typeof cancelIdleCallback === "function") cancelIdleCallback(idleId);
+      if (timerId) window.clearTimeout(timerId);
+    };
+  }, [start]);
+  return <>{laid.slice(effectiveStart).map((m, idx) => {
+    const i = effectiveStart + idx;
+    const itemStyle = i >= settledFrom ? offscreen : measuring;
+    return <div key={m.id} data-anchor={anchors[i]} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "artifacts" in m ? <ArtifactCards threadId={threadId} items={m.items} /> : "worked" in m ? <WorkedBlock Entry={Entry} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
+      : <Entry m={m} threadId={threadId} fresh={!initial.current?.has(m.id)} openQuestion={m.id === openQuestion} artifacts={m.attachedArtifacts} />}</div>;
+  })}</>;
 });
 
 // latestTodos keeps, of a turn's task lists, only the last: each update of the
