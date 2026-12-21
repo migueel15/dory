@@ -3,7 +3,6 @@ package api
 import (
 	"net/http"
 
-	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
 )
 
@@ -41,10 +40,7 @@ func (s *Server) ownedArchived(h func(http.ResponseWriter, *http.Request, data.T
 		}
 		t := found[0]
 		if t.NodeID != s.Node.ID {
-			if s.Remote != nil && s.Remote.Forward(w, r, t.NodeID) {
-				return
-			}
-			writeErr(w, r, apperr.New(apperr.NodeOffline, "the node that runs this thread is not connected").With("thread", true))
+			s.forwardThread(w, r, t.NodeID)
 			return
 		}
 		h(w, r, t)

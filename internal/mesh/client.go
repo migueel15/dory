@@ -27,6 +27,21 @@ type Client struct{ mesh *Mesh }
 
 func (m *Mesh) Client() *Client { return &Client{mesh: m} }
 
+// Sync waits for both directions of replication before a thread changes hands.
+func (c *Client) Sync(ctx context.Context, node string) error {
+	if c == nil || c.mesh == nil {
+		return ErrUnreachable
+	}
+	ok, err := c.mesh.sync(ctx, node)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrUnreachable
+	}
+	return nil
+}
+
 // Call exchanges JSON with the peer's API over its authenticated transport.
 func (c *Client) Call(ctx context.Context, node, method, path string, in, out any) error {
 	if c == nil || c.mesh == nil {

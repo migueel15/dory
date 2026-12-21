@@ -486,6 +486,19 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 	})
 }
 
+// A peer asking us for a thread it still owns has a different view of
+// ownership. Sending the request straight back would loop until timeout.
+func (s *Server) forwardThread(w http.ResponseWriter, r *http.Request, node string) {
+	if auth.Actor(r.Context()) == "peer:"+node {
+		writeErr(w, r, apperr.New(apperr.Conflict, "los nodos aún no coinciden en la ubicación del hilo"))
+		return
+	}
+	if s.Remote != nil && s.Remote.Forward(w, r, node) {
+		return
+	}
+	writeErr(w, r, apperr.New(apperr.NodeOffline, "the node that runs this thread is not connected").With("thread", true))
+}
+
 // owned runs h on the node that owns the thread: here, or forwarded to its
 // node through the mesh.
 func (s *Server) owned(h func(http.ResponseWriter, *http.Request, data.Thread)) http.HandlerFunc {
@@ -496,10 +509,7 @@ func (s *Server) owned(h func(http.ResponseWriter, *http.Request, data.Thread)) 
 			return
 		}
 		if t.NodeID != s.Node.ID {
-			if s.Remote != nil && s.Remote.Forward(w, r, t.NodeID) {
-				return
-			}
-			writeErr(w, r, apperr.New(apperr.NodeOffline, "the node that runs this thread is not connected").With("thread", true))
+			s.forwardThread(w, r, t.NodeID)
 			return
 		}
 		h(w, r, t)

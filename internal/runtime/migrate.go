@@ -128,6 +128,9 @@ func (m *Manager) ExportThread(ctx context.Context, id string) (*ThreadMigration
 		pkg.Messages = append(pkg.Messages, msg)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	// Events
 	evRows, err := m.db.QueryContext(ctx, `
@@ -145,6 +148,9 @@ func (m *Manager) ExportThread(ctx context.Context, id string) (*ThreadMigration
 		pkg.Events = append(pkg.Events, ev)
 	}
 	evRows.Close()
+	if err := evRows.Err(); err != nil {
+		return nil, err
+	}
 
 	// Queue
 	qRows, err := m.db.QueryContext(ctx, `
@@ -162,6 +168,9 @@ func (m *Manager) ExportThread(ctx context.Context, id string) (*ThreadMigration
 		pkg.Queue = append(pkg.Queue, q)
 	}
 	qRows.Close()
+	if err := qRows.Err(); err != nil {
+		return nil, err
+	}
 
 	if pkg.Questions, err = m.exportQuestions(ctx, id); err != nil {
 		return nil, err
