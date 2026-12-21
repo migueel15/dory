@@ -66,7 +66,8 @@ export const threadsApi = {
     }
     return [...byId.values()];
   },
-  thread: (id: string) => get<ThreadView>(`/threads/${id}`),
+  thread: (id: string) => get<ThreadView>(`/threads/${id}?view=light`),
+  threadMessages: (id: string, ids: string[]) => get<Message[]>(`/threads/${id}/messages?${ids.map((x) => `id=${encodeURIComponent(x)}`).join("&")}`),
   projectWorktrees: (node: string, project: string) => get<{ path: string; branch: string; threads: number; working: number }[]>(`/nodes/${node || "local"}/projects/${project}/worktrees`),
   projectBranches: (node: string, project: string) => get<{ current: string; default?: string; branches: string[] }>(`/nodes/${node || "local"}/projects/${project}/branches`),
   createThread: ({ node, ...body }: NewThread) => post<CreateThreadResponse>(`/nodes/${node || "local"}/threads`, { ...body, capture_client: clientSnapshot() }),

@@ -132,6 +132,9 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 			writeErr(w, r, err)
 			return
 		}
+		if r.URL.Query().Get("view") == "light" {
+			msgs = lightMessages(msgs)
+		}
 		requests, err := s.Runtime.Requests(r.Context(), t.ID)
 		if err != nil {
 			writeErr(w, r, err)
@@ -139,6 +142,23 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		}
 		dir, _ := s.Runtime.Dir(r.Context(), t.ID)
 		writeJSON(w, http.StatusOK, ThreadView{Thread: t, Seq: seq, LastTurnModel: s.Runtime.LastTurnModel(r.Context(), t.ID), ReportedSettings: s.Runtime.ReportedSettings(r.Context(), t), PendingSettings: s.Runtime.Pending(t.ID), BlockedReason: s.Runtime.BlockedReason(t.ID), Messages: msgs, Queue: s.Runtime.Queue(t.ID), Requests: requests, Running: s.Runtime.Running(t.ID), Worktree: dir, Local: true})
+	}))
+	mux.HandleFunc("GET /api/threads/{id}/messages", s.ownedArchived(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
+		ids := r.URL.Query()["id"]
+		if len(ids) == 0 {
+			writeErr(w, r, apperr.New(apperr.Invalid, "at least one id is required"))
+			return
+		}
+		if len(ids) > 200 {
+			writeErr(w, r, apperr.New(apperr.Invalid, "at most 200 ids are allowed"))
+			return
+		}
+		msgs, err := s.Runtime.MessagesByID(r.Context(), t.ID, ids)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, msgs)
 	}))
 	mux.HandleFunc("POST /api/threads/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
 		if t, err := s.Store.ThreadIncludingArchived(r.Context(), r.PathValue("id")); err == nil && t.ArchivedAt != nil {

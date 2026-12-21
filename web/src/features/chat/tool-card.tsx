@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { CaretDown, CaretRight, CheckCircle, Circle, CircleNotch, FileText, Globe, MagnifyingGlass, PencilSimple, Robot, TerminalWindow, Wrench, XCircle } from "@phosphor-icons/react";
 import type { Message, ToolCall } from "../../api/client";
 import { askQuestions, isAsk } from "./ask";
+import { MessageDetail } from "./message-detail";
 export { askQuestions, isAsk };
 
 // The cards of the tool calls in the chat, one per Dory tool kind. Every
@@ -21,19 +22,24 @@ function State({ m }: { m: Message }) {
 }
 
 // Row is the one-line head every card shares; a click unfolds its body.
-function Row({ icon, children, body: given, m, open: initial = false }: { icon: ReactNode; children: ReactNode; body?: ReactNode; m: Message; open?: boolean }) {
+function Row({ icon, children, body: given, lazyBody, hasBody, m, open: initial = false }: { icon: ReactNode; children: ReactNode; body?: ReactNode; lazyBody?: (full: Message) => ReactNode; hasBody?: boolean; m: Message; open?: boolean }) {
   const [open, setOpen] = useState(initial);
   // A failed call always unfolds to its error, whatever its card shows.
   const error = isFailed(m) && m.text.trim() ? <pre className={`${mono} max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-red-50 p-2.5 text-red-700 dark:bg-red-950/40 dark:text-red-300`}>{m.text}</pre> : null;
-  const body = error && !given ? error : given;
+  const canOpen = lazyBody ? (hasBody ?? true) || !!m.trimmed || !!error : !!(given || error);
+  const body = open && canOpen
+    ? lazyBody
+      ? <MessageDetail messages={[m]} enabled={open}>{([full]) => lazyBody(full)}</MessageDetail>
+      : (error && !given ? error : given)
+    : null;
   return (
     <div className="text-[0.8125rem] leading-relaxed text-slate-500 dark:text-muted">
-      <button type="button" disabled={!body} onClick={() => setOpen(!open)} aria-expanded={body ? open : undefined}
+      <button type="button" disabled={!canOpen} onClick={() => setOpen(!open)} aria-expanded={canOpen ? open : undefined}
         className="flex w-full min-w-0 items-center gap-2 text-left enabled:hover:text-slate-900 dark:enabled:hover:text-white">
         <span className="shrink-0">{icon}</span>
         <span className={`flex min-w-0 flex-1 items-center gap-1.5 ${isFailed(m) ? "text-red-600 dark:text-red-400" : ""}`}>{children}</span>
         <State m={m} />
-        {body && (open ? <CaretDown className="size-3 shrink-0" /> : <CaretRight className="size-3 shrink-0" />)}
+        {canOpen && (open ? <CaretDown className="size-3 shrink-0" /> : <CaretRight className="size-3 shrink-0" />)}
       </button>
       {open && body && <div className="mb-1 ml-6 mt-1">{body}</div>}
     </div>
@@ -43,6 +49,9 @@ function Row({ icon, children, body: given, m, open: initial = false }: { icon: 
 const Output = ({ text }: { text: string }) => text.trim()
   ? <pre className={`${mono} max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-100 p-2.5 text-slate-700 dark:bg-raised dark:text-text-secondary`}>{text}</pre>
   : null;
+
+// Result is the output of a call whose row opens only to show it.
+const Result = ({ text }: { text: string }) => text.trim() ? <Output text={text} /> : <p className="text-xs">Sin resultado.</p>;
 
 const Count = ({ added, removed }: { added: number; removed: number }) => (added || removed)
   ? <span className={`${mono} shrink-0 tabular-nums`}><span className="text-emerald-600 dark:text-emerald-400">+{added}</span> <span className="text-red-600 dark:text-red-400">-{removed}</span></span>
@@ -71,8 +80,12 @@ function EditCard({ m, t }: { m: Message; t: ToolCall }) {
 function CommandCard({ m, t }: { m: Message; t: ToolCall }) {
   const code = t.exit_code;
   return (
-    <Row m={m} icon={<TerminalWindow className="size-4" />}
-      body={<div className="space-y-1.5"><Output text={`$ ${t.command ?? ""}`} />{m.text && <Output text={m.text} />}{code != null && code !== 0 && <p className="text-xs text-red-600 dark:text-red-400">Código de salida {code}</p>}</div>}>
+    <Row m={m} icon={<TerminalWindow className="size-4" />} hasBody={true}
+      lazyBody={(full) => {
+        const ft = full.tool ?? t;
+        const fc = ft.exit_code;
+        return <div className="space-y-1.5"><Output text={`$ ${ft.command ?? ""}`} />{full.text && <Output text={full.text} />}{fc != null && fc !== 0 && <p className="text-xs text-red-600 dark:text-red-400">Código de salida {fc}</p>}</div>;
+      }}>
       {/* What the agent says the command is for reads first; the command follows. */}
       {t.summary && <span className="min-w-0 shrink truncate text-slate-700 dark:text-text-secondary">{t.summary}</span>}
       <span className={`${mono} min-w-0 truncate ${t.summary ? "flex-1 opacity-70" : "text-slate-700 dark:text-text-secondary"}`}>{t.command || m.detail || "comando"}</span>
@@ -127,8 +140,8 @@ function WebCard({ m, t }: { m: Message; t: ToolCall }) {
   let host = "";
   try { host = t.url ? new URL(t.url).hostname : ""; } catch { /* not a URL */ }
   return (
-    <Row m={m} icon={<Globe className="size-4" />}
-      body={m.text ? <Output text={m.text} /> : undefined}>
+    <Row m={m} icon={<Globe className="size-4" />} hasBody={!!m.text}
+      lazyBody={(full) => <Result text={full.text} />}>
       {t.url ? <><span className="shrink-0">Leyó</span><a href={t.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="truncate underline decoration-dotted underline-offset-2">{host || t.url}</a></>
         : <><span className="shrink-0">Buscó en la web</span><span className="truncate text-slate-700 dark:text-text-secondary">«{t.query}»</span></>}
     </Row>
@@ -138,7 +151,8 @@ function WebCard({ m, t }: { m: Message; t: ToolCall }) {
 function AgentCard({ m, t }: { m: Message; t: ToolCall }) {
   return (
     <div className="rounded-xl border border-slate-200 px-3 py-2 dark:border-border">
-      <Row m={m} icon={<Robot className="size-4" />} body={m.text ? <Output text={m.text} /> : undefined}>
+      <Row m={m} icon={<Robot className="size-4" />} hasBody={!!m.text}
+        lazyBody={(full) => <Result text={full.text} />}>
         <span className="shrink-0 font-medium text-slate-700 dark:text-text-secondary">{t.agent || "Subagente"}</span><span className="min-w-0 flex-1 truncate">{t.summary}</span>
         {!!t.steps && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-70">{t.steps} {t.steps === 1 ? "herramienta" : "herramientas"}</span>}
       </Row>
@@ -149,8 +163,11 @@ function AgentCard({ m, t }: { m: Message; t: ToolCall }) {
 function McpCard({ m, t }: { m: Message; t: ToolCall }) {
   const chip = "rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[0.6875rem] text-slate-600 dark:bg-raised dark:text-text-secondary";
   return (
-    <Row m={m} icon={<Wrench className="size-4" />}
-      body={<div className="space-y-1.5">{t.input && <Output text={pretty(t.input)} />}{m.text && <Output text={m.text} />}</div>}>
+    <Row m={m} icon={<Wrench className="size-4" />} hasBody={!!(t.input || m.text)}
+      lazyBody={(full) => {
+        const ft = full.tool ?? t;
+        return <div className="space-y-1.5">{ft.input && <Output text={pretty(ft.input)} />}{full.text && <Output text={full.text} />}</div>;
+      }}>
       {t.kind === "mcp" ? <><span className={chip}>{t.server}</span><span className={`${chip} truncate`}>{t.tool}</span></> : <span className="truncate">{t.name}</span>}
     </Row>
   );

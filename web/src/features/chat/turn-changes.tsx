@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { CaretRight, Folder, FolderOpen, GitDiff } from "@phosphor-icons/react";
 import type { Message } from "../../api/client";
-import { mergeTurnFiles, type TurnFile } from "../../lib/turn-changes";
+import { turnDiffMessages, turnFiles, type TurnFile } from "../../lib/turn-changes";
 import { tree, type Dir } from "../github/diff-parse";
 import { showPanelTab } from "../thread/side-panel";
 import { events } from "../../lib/store";
@@ -9,15 +9,9 @@ import { events } from "../../lib/store";
 // A turn's changes: the box at the end of each agent turn, and the filter the
 // side panel's "Cambios" tab reads to show one turn instead of the thread.
 
-export type Turn = { id: string; files: TurnFile[] };
+export type Turn = { id: string; files: TurnFile[]; messageIds: string[]; trimmed: boolean };
 
-// turnFiles reads a turn's changes: the git diff the runtime saves when the
-// turn ends, or, for turns from before it, the files its edit calls reported.
-export const turnFiles = (ms: Message[]) => {
-  const diff = ms.find((m) => m.role === "changes");
-  if (diff) return mergeTurnFiles(diff.tool?.files ?? []);
-  return mergeTurnFiles(ms.flatMap((m) => (m.tool?.kind === "edit" ? m.tool.files ?? [] : [])));
-};
+export { turnDiffMessages, turnFiles };
 
 // The filter is per thread and per viewer; the panel listens for its changes.
 export type TurnFilter = { turn: string | null; path?: string; seq: number };

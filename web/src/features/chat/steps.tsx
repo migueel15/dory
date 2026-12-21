@@ -6,9 +6,10 @@ import { t } from "../../i18n/es";
 import { turnArtifacts,type ArtifactRef } from "./artifact-card";
 import { htmlRef } from "./html-card";
 import { imageRef } from "./image-card";
+import { MessageDetail } from "./message-detail";
 import { NativeQuestionCard,QuestionCard } from "./question-card";
 import { GroupCard,TodoCard,ToolCard,askQuestions,isAsk } from "./tool-card";
-import { turnFiles,type Turn } from "./turn-changes";
+import { turnDiffMessages,turnFiles,type Turn } from "./turn-changes";
 
 const shortTime = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit" });
 
@@ -132,7 +133,11 @@ export function LegacyStep({ run }: { run: Message[] }) {
         <span className={`min-w-0 flex-1 truncate ${live ? "shimmer-text" : ""} ${bad ? "text-red-600 dark:text-red-400" : ""}`}>{line}</span>
         {run.length > 1 && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-60">{run.length}</span>}
       </button>
-      {open && <div className="mb-1 ml-6 mt-1 space-y-1.5">{run.map(full)}</div>}
+      {open && (
+        <div className="mb-1 ml-6 mt-1 space-y-1.5">
+          <MessageDetail messages={run} enabled={open}>{(resolved) => resolved.map(full)}</MessageDetail>
+        </div>
+      )}
     </div>
   );
 }
@@ -195,15 +200,19 @@ export function layout(ms: Message[], live: boolean): (LayoutMessage | Worked | 
     // A finished turn that touched artifacts attaches clickable cards to its
     // final assistant reply (falling back to a standalone block when there is
     // none), and one that edited files ends with the box of its changes.
+    const rawSeg = ms.slice(start, end);
     const arts = turnArtifacts(seg);
-    const files = turnFiles(ms.slice(start, end));
+    const files = turnFiles(rawSeg);
+    const diffMsgs = turnDiffMessages(rawSeg);
+    const messageIds = diffMsgs.map((m) => m.id);
+    const trimmed = diffMsgs.some((m) => m.trimmed);
     let answer = -1;
     for (let i = seg.length - 1; i >= 0; i--) if (seg[i].role === "assistant") { answer = i; break; }
     const answerMsg = answer >= 0 ? seg[answer] : undefined;
     const attach = (m: Message): LayoutMessage => (m === answerMsg && arts.length ? { ...m, attachedArtifacts: arts } : m);
     const tailCards = () => {
       if (arts.length && !answerMsg) { const id = head?.id ?? seg[0].id; out.push({ artifacts: true, id: `artifacts:${id}`, items: arts }); }
-      if (files.length) { const id = head?.id ?? seg[0].id; out.push({ changes: true, id: `changes:${id}`, turn: { id, files } }); }
+      if (files.length) { const id = head?.id ?? seg[0].id; out.push({ changes: true, id: `changes:${id}`, turn: { id, files, messageIds, trimmed } }); }
     };
     const work = seg.filter((m, i) => isWork(m) && i !== answer);
     if (!work.length) { out.push(...seg.map(attach)); tailCards(); return; }

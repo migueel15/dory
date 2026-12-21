@@ -24,6 +24,8 @@ type Message struct {
 	SenderThreadID string `json:"sender_thread_id,omitempty"`
 	// Tool is set on tool, plan and question messages: the call in Dory's terms.
 	Tool *ToolCall `json:"tool,omitempty"`
+	// Trimmed is set only by the light view of a thread; it is never stored.
+	Trimmed bool `json:"trimmed,omitempty"`
 	// ResultChars is the size of a tool's whole result, before Text clips it.
 	// Only the usage ledger reads it.
 	InputChars  int `json:"-"`
