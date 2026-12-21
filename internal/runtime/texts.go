@@ -1,9 +1,38 @@
 package runtime
 
 import (
+	"strings"
+
 	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/i18n"
 )
+
+// isUsageLimitError reports whether a turn error indicates the provider's
+// usage quota or rate limit was hit.
+func isUsageLimitError(text string) bool {
+	s := strings.ToLower(strings.TrimSpace(text))
+	if s == "" {
+		return false
+	}
+	for _, needle := range []string{
+		"usage limit",
+		"hit your usage limit",
+		"rate limit",
+		"rate_limit",
+		"quota exceeded",
+		"out of extra usage",
+		"too many requests",
+		"status 429",
+		"http 429",
+		"error 429",
+		"429 too many",
+	} {
+		if strings.Contains(s, needle) {
+			return true
+		}
+	}
+	return false
+}
 
 // turnError is the error a thread keeps in its state when a turn ends badly.
 func turnError(end harness.TurnEnded) string {
@@ -28,6 +57,8 @@ func turnFailureCode(end harness.TurnEnded) string {
 	switch {
 	case end.Reason == harness.NoResponse:
 		return "turn.no_response"
+	case end.Reason == harness.Failed && isUsageLimitError(end.Error):
+		return "turn.usage_limit"
 	case end.Reason == harness.Failed && end.Error == "":
 		return "turn.failed"
 	}
@@ -35,7 +66,7 @@ func turnFailureCode(end harness.TurnEnded) string {
 }
 
 func turnFailureText(end harness.TurnEnded) string {
-	if turnFailureCode(end) != "" {
+	if code := turnFailureCode(end); code != "" && code != "turn.usage_limit" {
 		return ""
 	}
 	return turnError(end)

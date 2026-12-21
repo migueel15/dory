@@ -206,8 +206,16 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     model,
   }))), [availableProviders]);
   const pickerProviders: ModelProvider[] = useMemo(() => availableProviders.map((p) => ({
-    id: p.id, name: p.name, disabled: t.running && p.id !== t.provider,
-  })), [availableProviders, t.running, t.provider]);
+    id: p.id, name: p.name, disabled: false,
+  })), [availableProviders]);
+  const pendingModelLabel = useMemo(() => {
+    const ps = t.pending_settings;
+    if (!t.running || !ps?.provider) return null;
+    const prov = availableProviders.find((p) => p.id === ps.provider);
+    const mod = ps.model ? findModel(prov?.models ?? [], ps.model) : undefined;
+    const name = mod?.name ?? ps.model ?? prov?.name ?? ps.provider;
+    return ps.effort ? `${name} (${ps.effort})` : name;
+  }, [t.running, t.pending_settings, availableProviders]);
   // The box is cleared as soon as the message is sent, keeping a snapshot to
   // give the draft back if sending fails. Text typed meanwhile is preserved.
   const sentDraft = useRef<{ text: string; tokens: Tokens } | null>(null);
@@ -481,6 +489,11 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
               effortsOf={modelEffortsOf}
               onSelectClose={focusArea}
               onChange={handleModelChange} />
+            {pendingModelLabel && (
+              <span title={`Al terminar el turno cambiará a ${pendingModelLabel}`} className="inline-flex max-w-[14rem] items-center truncate rounded-full bg-amber-100/80 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                → {pendingModelLabel}
+              </span>
+            )}
           {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
           {!mobile && features.tasks && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
@@ -623,6 +636,11 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
               effortsOf={modelEffortsOf}
               onSelectClose={focusArea}
               onChange={handleModelChange} />
+            {pendingModelLabel && (
+              <span title={`Al terminar el turno cambiará a ${pendingModelLabel}`} className="inline-flex max-w-[14rem] items-center truncate rounded-full bg-amber-100/80 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                → {pendingModelLabel}
+              </span>
+            )}
           </div>
           {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
@@ -668,6 +686,8 @@ const sameThreadView = (a: ThreadView, b: ThreadView) =>
     a.model === b.model &&
     a.effort === b.effort &&
     a.reported_settings === b.reported_settings &&
+    a.pending_settings === b.pending_settings &&
+    a.blocked_reason === b.blocked_reason &&
     sameAsyncQuestions(a.messages, b.messages));
 
 export const Composer = memo(ComposerBase, (prev, next) =>

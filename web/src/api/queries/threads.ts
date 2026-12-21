@@ -70,6 +70,8 @@ export const useAnswerSecret = (thread: string, request: string | undefined, o?:
   useCall((body: Parameters<typeof api.answerSecret>[2]) => api.answerSecret(thread, request!, body), o);
 export const useThreadSettings = (thread: string, o?: MOpts<Of<typeof api.threadSettings>, Parameters<typeof api.threadSettings>[1]>) =>
   useCall((body: Parameters<typeof api.threadSettings>[1]) => api.threadSettings(thread, body), o);
+export const useResumeThread = (thread: string, o?: MOpts<Of<typeof api.resumeThread>, Parameters<typeof api.resumeThread>[1]>) =>
+  useCall((body?: Parameters<typeof api.resumeThread>[1]) => api.resumeThread(thread, body), o);
 export const useCreateThread = <V = void>(body: (v: V) => Parameters<typeof api.createThread>[0], o?: MOpts<Of<typeof api.createThread>, V>) =>
   useCall((v: V) => api.createThread(body(v)), o);
 export const useInterruptThread = (thread: string, o?: MOpts<Of<typeof api.interrupt>, void>) => useCall(() => api.interrupt(thread), o);
