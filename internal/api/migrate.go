@@ -49,11 +49,17 @@ func (s *Server) postMigrateThread(w http.ResponseWriter, r *http.Request, t dat
 		return
 	}
 
+	// The destination needs the replicated thread before inserting runtime rows.
+	if err := s.PeerClient.Sync(r.Context(), body.TargetNodeID); err != nil {
+		writeErr(w, r, apperr.Wrap(apperr.Unavailable, err, "no se pudo sincronizar el destino. El hilo sigue en el origen"))
+		return
+	}
 	pkg, err := s.Runtime.ExportThread(r.Context(), t.ID)
 	if err != nil {
 		writeErr(w, r, err)
 		return
 	}
+	t = pkg.Thread
 	pkg.CloneIfMissing = body.CloneIfMissing
 	pkg.BranchConflict = body.BranchConflict
 
@@ -81,13 +87,30 @@ func (s *Server) postMigrateThread(w http.ResponseWriter, r *http.Request, t dat
 	if res.Branch != "" {
 		patch["branch"] = res.Branch
 	}
-	updated, err := s.Store.Threads().Patch(r.Context(), t.ID, patch)
+	_, err = s.Store.Threads().Patch(r.Context(), t.ID, patch)
 	if err != nil {
 		writeErr(w, r, err)
 		return
 	}
 
-	s.Runtime.CleanupMigratedSource(r.Context(), t.ID, pkg.SourceWorktree, pkg.Git != nil && pkg.Git.IsWorktree)
+	// Once ownership is published, a disconnected caller must not interrupt
+	// replication. Keep the source copy if the peer cannot acknowledge it.
+	commitCtx, stop := context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
+	defer stop()
+	if err := s.PeerClient.Sync(commitCtx, body.TargetNodeID); err != nil {
+		writeErr(w, r, apperr.Wrap(apperr.Unavailable, err, "hilo importado, pendiente de sincronizar su ubicación. Se conserva la copia de origen"))
+		return
+	}
+	updated, err := s.Store.Threads().Get(commitCtx, t.ID)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	if updated.NodeID != body.TargetNodeID {
+		writeErr(w, r, apperr.New(apperr.Conflict, "la ubicación del hilo cambió durante la migración"))
+		return
+	}
+	s.Runtime.CleanupMigratedSource(commitCtx, t.ID, pkg.SourceWorktree, pkg.Git != nil && pkg.Git.IsWorktree)
 
 	writeJSON(w, http.StatusOK, migrateThreadResponse{
 		Thread:             updated,
@@ -108,6 +131,16 @@ func (s *Server) postImportThread(w http.ResponseWriter, r *http.Request) {
 	}
 	if pkg.Thread.ID == "" {
 		pkg.Thread.ID = r.PathValue("id")
+	}
+
+	current, err := s.Store.Threads().Get(r.Context(), pkg.Thread.ID)
+	if errors.Is(err, data.ErrNotFound) || (err == nil && current.NodeID != pkg.Thread.NodeID) {
+		writeErr(w, r, apperr.New(apperr.Conflict, "el hilo aún no está sincronizado con el destino"))
+		return
+	}
+	if err != nil {
+		writeErr(w, r, err)
+		return
 	}
 
 	var repoDir string
