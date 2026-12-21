@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -124,18 +123,10 @@ func TestLightUpdateStripsPayloadAndClipsRunes(t *testing.T) {
 }
 
 func TestEventsDedupAndStatusReset(t *testing.T) {
-	last := make(map[string][]byte)
+	last := threadActivity{}
 	process := func(u runtime.Update) bool {
-		raw, _ := json.Marshal(lightUpdate(u))
-		if u.Status != "" {
-			delete(last, u.ThreadID)
-			return true
-		}
-		if bytes.Equal(last[u.ThreadID], raw) {
-			return false
-		}
-		last[u.ThreadID] = raw
-		return true
+		_, ok := last.next(u)
+		return ok
 	}
 
 	frag := runtime.Update{ThreadID: "t1", Message: &harness.Message{Role: "assistant", Text: "a"}}

@@ -15,6 +15,8 @@ import (
 
 const maxEventFieldRunes = 200
 
+// threadEvent is what /api/events tells of a runtime.Update: enough to label
+// what the agent is doing, without texts, outputs or diffs.
 type threadEvent struct {
 	ThreadID string          `json:"thread_id"`
 	Message  *threadEventMsg `json:"message,omitempty"`
@@ -77,6 +79,25 @@ func lightUpdate(u runtime.Update) threadEvent {
 		ev.Message = msg
 	}
 	return ev
+}
+
+// threadActivity remembers the last event a connection got of each thread, so
+// the fragments of one text send a single event.
+type threadActivity map[string][]byte
+
+// next encodes an update, or returns false when it repeats the last one. A
+// status always goes out and forgets the thread: a new turn starts over.
+func (a threadActivity) next(u runtime.Update) ([]byte, bool) {
+	raw, _ := json.Marshal(lightUpdate(u))
+	if u.Status != "" {
+		delete(a, u.ThreadID)
+		return raw, true
+	}
+	if bytes.Equal(a[u.ThreadID], raw) {
+		return nil, false
+	}
+	a[u.ThreadID] = raw
+	return raw, true
 }
 
 // Change tells clients that an entity changed, so they refetch it.
@@ -178,7 +199,7 @@ func (e *Events) serve(w http.ResponseWriter, r *http.Request) {
 		raw, _ := json.Marshal(v)
 		sendRaw(kind, raw)
 	}
-	lastThread := make(map[string][]byte)
+	activity := threadActivity{}
 	for {
 		select {
 		case <-r.Context().Done():
@@ -192,16 +213,9 @@ func (e *Events) serve(w http.ResponseWriter, r *http.Request) {
 			}
 			send("change", c)
 		case u := <-updates:
-			raw, _ := json.Marshal(lightUpdate(u))
-			if u.Status != "" {
-				// Any status event resets dedup so a new turn announces its activity again.
-				delete(lastThread, u.ThreadID)
-			} else if bytes.Equal(lastThread[u.ThreadID], raw) {
-				continue
-			} else {
-				lastThread[u.ThreadID] = raw
+			if raw, ok := activity.next(u); ok {
+				sendRaw("thread", raw)
 			}
-			sendRaw("thread", raw)
 		case <-ping.C:
 			fmt.Fprint(w, ": ping\n\n")
 			flusher.Flush()
