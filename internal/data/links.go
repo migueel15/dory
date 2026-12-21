@@ -94,7 +94,7 @@ func (s *Store) RemoveDependency(ctx context.Context, taskID, dependsOnID string
 // BoardDependencies returns every active dependency with the fields needed
 // to resolve its blocker, including blockers outside the board's filter.
 func (s *Store) BoardDependencies(ctx context.Context) (map[string][]Task, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT d.task_id, t.id, t.stage, t.repository_id, t.branch, t.pr_number
+	rows, err := s.readDB().QueryContext(ctx, `SELECT d.task_id, t.id, t.stage, t.repository_id, t.branch, t.pr_number
 		FROM task_dependencies d JOIN tasks t ON t.id = d.depends_on_id
 		WHERE d.archived_at IS NULL AND t.archived_at IS NULL
 		ORDER BY d.created_at, d.task_id, d.depends_on_id`)

@@ -9,40 +9,84 @@ const FADE_MS = 500;
 // the renders of the whole conversation while a reply streams.
 const FRAME_MS = 33;
 
+export interface SmoothTextScheduler {
+  now: () => number;
+  requestFrame: (cb: (now: number) => void) => number;
+  cancelFrame: (id: number) => void;
+}
+
+const defaultScheduler: SmoothTextScheduler = {
+  now: () => performance.now(),
+  requestFrame: (cb) => requestAnimationFrame(cb),
+  cancelFrame: (id) => cancelAnimationFrame(id),
+};
+
+// Pure loop controller so the timing behavior can be tested without a DOM.
+export function createSmoothTextController(
+  initialLength: number,
+  onShown: (shown: number) => void,
+  scheduler: SmoothTextScheduler = defaultScheduler,
+) {
+  let shown = initialLength;
+  let targetLength = initialLength;
+  let frame = 0;
+
+  const cancel = () => {
+    if (frame) {
+      scheduler.cancelFrame(frame);
+      frame = 0;
+    }
+  };
+
+  const update = (nextLength: number, streaming: boolean) => {
+    targetLength = nextLength;
+    if (!streaming) {
+      cancel();
+      shown = nextLength;
+      onShown(nextLength);
+      return;
+    }
+    // A new chunk of text arrived while the loop runs: it reads targetLength.
+    if (frame) return;
+    let last = scheduler.now();
+    const tick = (now: number) => {
+      frame = 0;
+      const backlog = targetLength - shown;
+      if (backlog <= 0) return;
+      if (now - last < FRAME_MS) {
+        frame = scheduler.requestFrame(tick);
+        return;
+      }
+      // Faster when far behind, never slower than ~60 characters a second.
+      const next = Math.min(
+        targetLength,
+        shown + Math.max(1, Math.round(((now - last) / 1000) * Math.max(60, backlog * 3))),
+      );
+      last = now;
+      shown = next;
+      onShown(next);
+      if (next < targetLength) frame = scheduler.requestFrame(tick);
+    };
+    frame = scheduler.requestFrame(tick);
+  };
+
+  return { update, cancel, isRunning: () => frame !== 0 };
+}
+
 // useSmoothText reveals text that grows while streaming at a pace that keeps
 // up with what arrived; once the stream ends the rest shows at once. The loop
 // stops as soon as it caught up and restarts only when more text arrives.
 export function useSmoothText(text: string, streaming: boolean): string {
   const [shown, setShown] = useState(streaming ? 0 : text.length);
-  const shownRef = useRef(shown);
-  const target = useRef(text);
-  target.current = text;
-  const frame = useRef(0);
+  const controllerRef = useRef<ReturnType<typeof createSmoothTextController> | null>(null);
+  if (!controllerRef.current) {
+    controllerRef.current = createSmoothTextController(streaming ? 0 : text.length, setShown);
+  }
   useEffect(() => {
-    if (!streaming) {
-      if (frame.current) { cancelAnimationFrame(frame.current); frame.current = 0; }
-      shownRef.current = text.length;
-      setShown(text.length);
-      return;
-    }
-    // A new chunk of text arrived while the loop runs: it reads target.current.
-    if (frame.current) return;
-    let last = performance.now();
-    const tick = (now: number) => {
-      frame.current = 0;
-      const backlog = target.current.length - shownRef.current;
-      if (backlog <= 0) return;
-      if (now - last < FRAME_MS) { frame.current = requestAnimationFrame(tick); return; }
-      // Faster when far behind, never slower than ~60 characters a second.
-      const next = Math.min(target.current.length, shownRef.current + Math.max(1, Math.round(((now - last) / 1000) * Math.max(60, backlog * 3))));
-      last = now;
-      shownRef.current = next;
-      setShown(next);
-      if (next < target.current.length) frame.current = requestAnimationFrame(tick);
-    };
-    frame.current = requestAnimationFrame(tick);
-    return () => { if (frame.current) { cancelAnimationFrame(frame.current); frame.current = 0; } };
+    controllerRef.current!.update(text.length, streaming);
   }, [text, streaming]);
+  // Cancel only on unmount; resetting frame lets StrictMode remounts restart.
+  useEffect(() => () => { controllerRef.current?.cancel(); }, []);
   return streaming ? text.slice(0, shown) : text;
 }
 

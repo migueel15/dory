@@ -146,7 +146,7 @@ func (m *Manager) SubscribeEvents(thread string) (events <-chan ThreadEvent, slo
 
 // EventsAfter returns the recorded events of a thread after seq, oldest first.
 func (m *Manager) EventsAfter(ctx context.Context, thread string, after, limit int) ([]ThreadEvent, error) {
-	rows, err := m.db.QueryContext(ctx, `SELECT seq, run_id, type, item_id, payload, created_at FROM thread_events
+	rows, err := m.readDB().QueryContext(ctx, `SELECT seq, run_id, type, item_id, payload, created_at FROM thread_events
 		WHERE thread_id = ? AND seq > ? ORDER BY seq LIMIT ?`, thread, after, limit)
 	if err != nil {
 		return nil, err
@@ -168,7 +168,7 @@ func (m *Manager) EventsAfter(ctx context.Context, thread string, after, limit i
 // EventSeq is the number of the last event of a thread; 0 when it has none.
 func (m *Manager) EventSeq(ctx context.Context, thread string) int {
 	var seq int
-	m.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) FROM thread_events WHERE thread_id = ?`, thread).Scan(&seq)
+	m.readDB().QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) FROM thread_events WHERE thread_id = ?`, thread).Scan(&seq)
 	return seq
 }
 

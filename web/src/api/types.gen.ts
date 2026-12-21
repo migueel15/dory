@@ -61,6 +61,47 @@ export type Attachment = {
   "path": string;
 };
 
+export type BoardCard = {
+  "archived_threads_count"?: number;
+  "history"?: CardPull[];
+  "parent_title"?: string;
+  "id": string;
+  "source": string;
+  "external_id": string;
+  "project_id": string | null;
+  "repository_id": string | null;
+  "number": number | null;
+  "title": string;
+  "stage": Stage;
+  "branch": string;
+  "issue_number": number | null;
+  "pr_number": number | null;
+  "position": string;
+  "created_at": string;
+  "updated_at": string;
+  "archived_at": string | null;
+  "adopted": boolean;
+  "column": Column;
+  "reason"?: string;
+  "repo"?: string;
+  "url"?: string;
+  "external_state"?: string;
+  "state_reason"?: string;
+  "author"?: string;
+  "assignees"?: string[];
+  "labels"?: string[];
+  "label_colors"?: Record<string, string>;
+  "milestone"?: string;
+  "comments"?: number;
+  "threads": Thread[];
+  "pull"?: GithubPull | null;
+  "pulls": CardPull[];
+  "pr_state"?: string;
+  "blockers": string[];
+  "has_plan": boolean;
+  "plan_accepted": boolean;
+};
+
 export type Card = {
   "archived_threads"?: Thread[];
   "history"?: CardPull[];
