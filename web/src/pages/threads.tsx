@@ -18,6 +18,7 @@ import { ErrorText } from "../components/ui";
 import { ProviderIcon } from "../features/composer/launch-picker";
 import { KeptWorktrees } from "../features/settings/kept-worktrees";
 import { useThreadMenu } from "../features/thread/thread-menu";
+import { createThreadPrefetcher, type ThreadPrefetcher } from "../features/thread/thread-prefetch";
 import { ThreadRefs,useThreadRefs,type GhRef } from "../features/thread/thread-refs";
 import { storage,storageKeys } from "../lib/storage";
 import { useSwipeDrawer } from "../lib/swipe";
@@ -49,6 +50,11 @@ export function Threads() {
   const [sectionMenu, setSectionMenu] = useState<{ x: number; y: number; actions: ContextAction[]; label: string } | null>(null);
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const prefetcher = useMemo(() => createThreadPrefetcher({
+    prefetch: (id) => qc.prefetchQuery({ queryKey: qk.thread(id), queryFn: () => api.thread(id), staleTime: 30_000 }),
+  }), [qc]);
+  useEffect(() => { prefetcher.setActive(threadId); }, [prefetcher, threadId]);
+  useEffect(() => () => prefetcher.dispose(), [prefetcher]);
 
   const runBulk = async (items: ThreadRollup[], kind: "archive" | "unarchive" | "delete", sectionTitle: string) => {
     const list = items.map((i) => i.thread);
@@ -264,7 +270,7 @@ export function Threads() {
       <li key={t.id} ref={measure} data-index={index}>
         <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} project={projectOf(t.project_id)}
           refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
-          hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} />
+          hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />
       </li>
     );
   };
@@ -466,7 +472,7 @@ function NewThreadDraftRow({ draft, project, env }: { draft: NewThreadDraft; pro
 }
 
 // ThreadRow is one thread of the side list; right click opens its actions.
-function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChildren }: { t: Thread; state: RollupState; project?: Project; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean; hasDraft: boolean; hasChildren?: boolean }) {
+function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChildren, prefetcher }: { t: Thread; state: RollupState; project?: Project; refs: GhRef[]; env: { name: string; icon?: string; os?: string }; listVisible: boolean; hasDraft: boolean; hasChildren?: boolean; prefetcher: ThreadPrefetcher }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(t.title);
   const menu = useThreadMenu(t, { hasChildren, onRename: () => { setTitle(t.title); setEditing(true); } });
@@ -549,6 +555,9 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
       {offline ? <div aria-disabled title={`${env.name} no está conectado: este hilo no se puede abrir ahora`} onContextMenu={menu.open}
         className={`flex min-w-0 cursor-not-allowed flex-col gap-0.5 rounded-lg px-3 ${archived ? "py-1.5" : "py-2.5"} opacity-50 ${hasDraft ? "bg-amber-100/90 dark:bg-amber-500/20" : ""}`}>{body}</div>
       : <Link to="/threads/$threadId" params={{ threadId: t.id }} onContextMenu={menu.open}
+        onPointerEnter={(e) => prefetcher.enter(t.id, e.pointerType)}
+        onPointerLeave={() => prefetcher.leave(t.id)}
+        onFocus={() => prefetcher.focus(t.id)}
         className={`group flex min-w-0 flex-col gap-0.5 rounded-lg px-3 ${archived ? "py-1.5" : "py-2.5"} ${cardTone}`}>{body}</Link>}
       {hasDraft && (
         <button type="button" onClick={() => clearThreadDraft(t.id)} title="Descartar borrador" aria-label="Descartar borrador"
