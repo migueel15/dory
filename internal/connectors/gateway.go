@@ -616,18 +616,19 @@ func (g *gateway) recordTools(connectorID string, count int) {
 
 func (g *gateway) recordError(connectorID string, err error) {
 	status := StatusError
-	if errors.Is(err, ErrNeedsAuth) || apperr.CodeOf(err) == apperr.ConnectorNeedsAuth || apperr.CodeOf(err) == apperr.Unauthorized || isUnauthorized(err) {
+	if errors.Is(err, ErrNeedsAuth) || apperr.CodeOf(err) == apperr.ConnectorNeedsAuth || apperr.CodeOf(err) == apperr.Unauthorized || IsUnauthorized(err) {
 		status = StatusNeedsAuth
 	}
 	g.setStatus(connectorID, status, err.Error())
 }
 
-func isUnauthorized(err error) bool {
+// IsUnauthorized recognizes authentication failures reported by the MCP SDK.
+func IsUnauthorized(err error) bool {
 	if err == nil {
 		return false
 	}
 	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "401") || strings.Contains(msg, "unauthorized")
+	return strings.HasSuffix(msg, ": unauthorized") || msg == "unauthorized" || strings.Contains(msg, "401 unauthorized")
 }
 
 func tokenValue(token *oauth2.Token) string {

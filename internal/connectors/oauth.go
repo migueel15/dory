@@ -102,14 +102,15 @@ var _ Authorizer = (*OAuthAuthorizer)(nil)
 // pendingAuth is a single authorization in progress. It is consumed by the
 // first Complete call, whether it succeeds or not.
 type pendingAuth struct {
-	connectorID string
-	verifier    string
-	returnURL   string
-	redirectURI string
-	tokenURL    string
-	clientID    string
-	resource    string
-	expiresAt   time.Time
+	enableAfterAuth bool
+	connectorID     string
+	verifier        string
+	returnURL       string
+	redirectURI     string
+	tokenURL        string
+	clientID        string
+	resource        string
+	expiresAt       time.Time
 }
 
 // oauthEndpoints are the authorization server URLs resolved for a connector.
@@ -144,6 +145,15 @@ func NewOAuthAuthorizer(catalog Catalog, vault Vault, opts ...Option) *OAuthAuth
 // supports it and returns the authorization URL with a one-time state and a
 // PKCE S256 challenge.
 func (a *OAuthAuthorizer) Begin(ctx context.Context, connectorID, returnURL string) (string, error) {
+	return a.begin(ctx, connectorID, returnURL, false)
+}
+
+// BeginAndEnable activates a newly imported connector only after consent.
+func (a *OAuthAuthorizer) BeginAndEnable(ctx context.Context, id string) (string, error) {
+	return a.begin(ctx, id, "", true)
+}
+
+func (a *OAuthAuthorizer) begin(ctx context.Context, connectorID, returnURL string, enable bool) (string, error) {
 	if connectorID == "" {
 		return "", ErrInvalid.Msgf("the connector id is required")
 	}
@@ -229,14 +239,15 @@ func (a *OAuthAuthorizer) Begin(ctx context.Context, connectorID, returnURL stri
 	a.mu.Lock()
 	a.dropExpiredLocked()
 	a.pending[state] = pendingAuth{
-		connectorID: connectorID,
-		verifier:    verifier,
-		returnURL:   returnURL,
-		redirectURI: redirectURI,
-		tokenURL:    ep.tokenURL,
-		clientID:    clientID,
-		resource:    ep.resource,
-		expiresAt:   a.now().Add(stateTTL),
+		connectorID:     connectorID,
+		enableAfterAuth: enable,
+		verifier:        verifier,
+		returnURL:       returnURL,
+		redirectURI:     redirectURI,
+		tokenURL:        ep.tokenURL,
+		clientID:        clientID,
+		resource:        ep.resource,
+		expiresAt:       a.now().Add(stateTTL),
 	}
 	a.mu.Unlock()
 
@@ -286,6 +297,11 @@ func (a *OAuthAuthorizer) Complete(ctx context.Context, state, code string) (str
 	if a.nodeID != "" && conn.OwnerNode == "" {
 		conn.OwnerNode = a.nodeID
 		if _, err := a.catalog.Save(ctx, conn); err != nil {
+			return "", err
+		}
+	}
+	if p.enableAfterAuth && !conn.Enabled {
+		if err := a.catalog.SetEnabled(ctx, conn.ID, true); err != nil {
 			return "", err
 		}
 	}

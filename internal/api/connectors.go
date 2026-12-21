@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -49,6 +50,7 @@ type connectorCredentialsResponse struct {
 // mountConnectors serves the connector catalog, its authorization flows and
 // the gateway test. Secrets never leave the vault.
 func (s *Server) mountConnectors(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/nodes/{node}/connectors/{id}/activate", s.onNode(s.activateConnector))
 	mux.HandleFunc("GET /api/nodes/{node}/connector-discovery", s.onNode(s.discovery))
 	mux.HandleFunc("POST /api/nodes/{node}/connector-discovery", s.onNode(s.discovery))
 	mux.HandleFunc("GET /api/connectors", func(w http.ResponseWriter, r *http.Request) {
@@ -474,4 +476,63 @@ func (s *Server) serverIcon(id string) string {
 		return g.ServerIcon(id)
 	}
 	return ""
+}
+
+// activateConnector probes on the importing node so loopback URLs and vault
+// credentials are resolved there, even before the catalog has replicated.
+func (s *Server) activateConnector(w http.ResponseWriter, r *http.Request) {
+	if s.ConnectorCatalog == nil || s.ConnectorGateway == nil {
+		s.connectorsUnavailable(w, r)
+		return
+	}
+	ctx := r.Context()
+	c, err := s.ConnectorCatalog.Get(ctx, r.PathValue("id"))
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	if c.ArchivedAt != nil || c.OwnerNode != "" && c.OwnerNode != s.Node.ID {
+		writeErr(w, r, connectors.ErrInvalid.Msgf("activate on the importing node"))
+		return
+	}
+	_, err = s.ConnectorGateway.Test(ctx, c.ID)
+	if err == nil {
+		if err = s.ConnectorCatalog.SetEnabled(ctx, c.ID, true); err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		s.connectorChanged(c.ID)
+		writeJSON(w, http.StatusOK, map[string]bool{"connected": true})
+		return
+	}
+	if c.Auth == connectors.AuthBearer || !connectors.IsUnauthorized(err) && apperr.CodeOf(err) != apperr.ConnectorNeedsAuth && apperr.CodeOf(err) != apperr.Unauthorized {
+		writeErr(w, r, connectorFailure(err))
+		return
+	}
+	if s.ConnectorAuth == nil {
+		s.connectorsUnavailable(w, r)
+		return
+	}
+	if c.Auth == connectors.AuthNone {
+		c.Auth = connectors.AuthOAuth
+		if _, err = s.ConnectorCatalog.Save(ctx, c); err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		s.connectorInvalidate(c.ID)
+		s.connectorChanged(c.ID)
+	}
+	auth, ok := s.ConnectorAuth.(interface {
+		BeginAndEnable(context.Context, string) (string, error)
+	})
+	if !ok {
+		s.connectorsUnavailable(w, r)
+		return
+	}
+	authURL, err := auth.BeginAndEnable(ctx, c.ID)
+	if err != nil {
+		writeErr(w, r, connectorAuthFailure(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"auth_url": authURL})
 }

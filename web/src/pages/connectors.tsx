@@ -147,6 +147,11 @@ export function Connectors() {
       setByo({ preset: presetOf(c, presets.data?.presets), connector: c });
       return;
     }
+    if (!c.enabled && (c.preset === "import-json" || c.preset?.startsWith("discovery:")) && !c.local_auth && (!c.owner_node || c.owner_node === mesh?.node_id)) {
+      try { await activate("local", c.id); await list.refetch(); }
+      catch (e) { setResults(r => ({ ...r, [c.id]: { ok: false, text: errMsg(e) } })); }
+      return;
+    }
     const win = nativeAuth() ? null : window.open("", "_blank");
     setWaiting((w) => ({ ...w, [c.id]: true }));
     try {
@@ -723,22 +728,24 @@ function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; n
     } finally { setBusy(false); }
   }
 
-  async function save({ name, url, token, icon }: Candidate, oauth = false) {
+  async function save({ name, url, token, icon }: Candidate) {
     if (!url) return;
     setBusy(true);
     setError(undefined);
     const slug = slugify(name);
-    let created = false;
+    let savingToken = false;
     try {
       const conn = await api.createConnector({
-        name, slug, url, auth: token ? "bearer" : oauth ? "oauth" : "none", scope: "both",
+        name, slug, url, auth: token ? "bearer" : "none", scope: "both",
         enabled: false, preset: "import-json", icon: icon ?? "plug", oauth: {},
       });
-      created = true;
-      setAdded(previous => [...previous, slug]);
+      savingToken = !!token;
       if (token) await api.saveConnectorCredentials(conn.id, { bearer_token: token });
+      savingToken = false;
+      await activate("local", conn.id);
+      setAdded(previous => [...previous, slug]);
     } catch (e) {
-      setError(created ? new Error("Conector desactivado. Guarda el token desde Credenciales antes de activarlo.") : e);
+      setError(savingToken ? new Error("Conector desactivado. Guarda el token desde Credenciales antes de activarlo.") : e);
     } finally {
       await refetch();
       setBusy(false);
@@ -754,18 +761,18 @@ function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; n
           onChange={e => { const file = e.target.files?.[0]; if (file) void load(file); }} />
         <p className="text-xs text-slate-500 dark:text-muted">
           El nombre y la URL se replican entre nodos.
-          Los tokens se cifran en {node}. Los conectores se importan desactivados.
+          Los tokens se cifran en {node}.
         </p>
         <ErrorText error={error} />
         {rows.map(row => {
           const slug = slugify(row.name);
-          const reason = added.includes(slug) ? "Importado" : existing.some(c => c.slug === slug) ? "Ya existe" : row.reason;
+          const reason = added.includes(slug) ? "En el catálogo" : existing.some(c => c.slug === slug) ? "Ya existe" : row.reason;
           return (
             <Card key={row.name}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2"><ConnectorLogo provider={slug} icon={row.icon} /><strong className="break-all">{row.name}</strong></span>
                 {reason ? <StatusPill tone="slate">{reason}</StatusPill> :
-                  <AddAction name={row.name} token={!!row.token} busy={busy} onAdd={oauth => void save(row, oauth)} />}
+                  <ConnectAction busy={busy} onConnect={() => save(row)} />}
               </div>
               {row.url && <div className="mt-2 break-all text-xs text-slate-500 dark:text-muted">
                 {row.url}<br />{isLocal(row.url) ? "Local · " + node : "HTTP remoto"}
@@ -798,16 +805,22 @@ function DiscoverySection({ rows, existing, local, warnings, loading, refresh }:
   }, [existing]);
   const [error, setError] = useState<unknown>();
   const { refetch } = useConnectors();
-  async function add(row: typeof rows[number], oauth: boolean) {
+  async function add(row: typeof rows[number]) {
     setBusy(true);
     setError(undefined);
     try {
       const { source, name, url, bearer } = row;
-      const result = await post<ConnectorView>(discoveryPath(row.node.id), { source, name, url, bearer, oauth });
-      setAdded(prev => [...prev, result]);
-      await refetch();
+      // OAuth redirects to loopback. Keep uncredentialed cloud sessions on
+      // this node, even when another node discovered the public endpoint.
+      const here = row.node.id !== "local" && url && !isLocal(url) && !bearer;
+      const result = here
+        ? await api.createConnector({ name, slug: row.slug, url, auth: "none", scope: "both",
+            enabled: false, preset: "discovery:" + source, icon: row.icon ?? "plug", oauth: {} })
+        : await post<ConnectorView>(discoveryPath(row.node.id), { source, name, url, bearer });
+      try { await activate(here ? "local" : row.node.id, result.id); }
+      finally { setAdded(prev => [...prev, result]); }
     } catch (e) { setError(e); }
-    finally { setBusy(false); }
+    finally { await refetch(); setBusy(false); }
   }
   const catalog = [...existing, ...added.filter(item => !existing.some(c => c.id === item.id))];
   const available = rows.filter(row => {
@@ -840,35 +853,37 @@ function DiscoverySection({ rows, existing, local, warnings, loading, refresh }:
                   <span className="block font-medium text-slate-700 dark:text-text-secondary">{row.source}</span>
                   {row.node.name}
                 </div>
-                <div className="flex w-full sm:w-80 sm:justify-end">
+                <div className="flex sm:w-36 sm:justify-end">
                   {status ? <StatusPill tone="slate">{status === "stdio" ? "stdio sin soporte" : status}</StatusPill> :
-                    <AddAction name={row.name} token={row.bearer} busy={busy} onAdd={oauth => void add(row, oauth)} />}
+                    <ConnectAction busy={busy} onConnect={() => add(row)} />}
                 </div>
               </div>
             );
           })}
         </div>
       )}
-      {available.some(row => !row.reason) && <p className="text-xs text-slate-500 dark:text-muted">Se añaden desactivados. Puedes activarlos en Mis conectores.</p>}
     </section>
   );
 }
 
-function AddAction({ name, token, busy, onAdd }: {
-  name: string; token: boolean; busy: boolean; onAdd: (oauth: boolean) => void;
-}) {
-  const [auth, setAuth] = useState("none");
+async function activate(node: string, id: string) {
+  const { auth_url } = await post<{ auth_url?: string }>(
+    `/nodes/${encodeURIComponent(node)}/connectors/${encodeURIComponent(id)}/activate`,
+  );
+  if (!auth_url) return;
+  if (node !== "local") throw new Error("Abre Dory en el equipo de la aplicación para autorizar el acceso.");
+  openAuth(nativeAuth() ? null : window.open("", "_blank"), auth_url);
+}
+
+function ConnectAction({ busy, onConnect }: { busy: boolean; onConnect: () => Promise<void> }) {
+  const [pending, setPending] = useState(false);
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {token ? <span className="w-48 text-xs text-slate-500 dark:text-muted">Token incluido</span> :
-        <Select ariaLabel={`Acceso a ${name}`} value={auth} onChange={setAuth} disabled={busy}
-          className="w-48 text-xs" options={[
-            { value: "none", label: "Sin iniciar sesión" },
-            { value: "oauth", label: "Autorizar con el proveedor" },
-          ]} />}
-      <Button type="button" disabled={busy} onClick={() => onAdd(!token && auth === "oauth")}>
-        <Plus className="size-4" />Añadir
-      </Button>
-    </div>
+    <Button type="button" disabled={busy || pending} onClick={async () => {
+      setPending(true);
+      try { await onConnect(); } finally { setPending(false); }
+    }}>
+      {pending && <SpinnerGap className="size-4 animate-spin" />}
+      {pending ? "Conectando…" : "Conectar"}
+    </Button>
   );
 }
