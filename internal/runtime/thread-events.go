@@ -35,8 +35,9 @@ const (
 	EventSessionBound    = "session.bound"
 	EventTurnEnded       = "turn.ended"
 	EventMarker          = "marker"
-	// EventDelta is live only.
-	EventDelta = "delta"
+	// EventDelta and EventPromptSuggestion are live only.
+	EventDelta            = "delta"
+	EventPromptSuggestion = "prompt.suggestion"
 )
 
 // markerRoles are the messages that mark a point of the conversation.
@@ -228,6 +229,50 @@ func (m *Manager) Writing(thread string) []ThreadEvent {
 		out = append(out, ThreadEvent{ThreadID: thread, RunID: msg.RunID, Type: EventDelta, ItemID: msg.ID, Payload: deltaPayload(msg, msg.Text, true)})
 	}
 	return out
+}
+
+// PromptSuggestion is the ephemeral predicted next user prompt for a thread.
+type PromptSuggestion struct {
+	RunID string `json:"run_id"`
+	Text  string `json:"text"`
+}
+
+func (m *Manager) setPromptSuggestion(thread, run, text string) {
+	m.evMu.Lock()
+	defer m.evMu.Unlock()
+	if m.suggestions == nil {
+		m.suggestions = map[string]PromptSuggestion{}
+	}
+	if text == "" {
+		delete(m.suggestions, thread)
+	} else {
+		m.suggestions[thread] = PromptSuggestion{RunID: run, Text: text}
+	}
+	raw, _ := json.Marshal(PromptSuggestion{RunID: run, Text: text})
+	m.sendEvent(ThreadEvent{ThreadID: thread, RunID: run, Type: EventPromptSuggestion, Payload: raw})
+}
+
+func (m *Manager) clearPromptSuggestion(thread string) {
+	m.evMu.Lock()
+	_, had := m.suggestions[thread]
+	delete(m.suggestions, thread)
+	if had {
+		raw, _ := json.Marshal(PromptSuggestion{})
+		m.sendEvent(ThreadEvent{ThreadID: thread, Type: EventPromptSuggestion, Payload: raw})
+	}
+	m.evMu.Unlock()
+}
+
+// PromptSuggestion returns the current ephemeral prompt suggestion for a thread, if any.
+func (m *Manager) PromptSuggestion(thread string) (ThreadEvent, bool) {
+	m.evMu.Lock()
+	defer m.evMu.Unlock()
+	sug, ok := m.suggestions[thread]
+	if !ok || sug.Text == "" {
+		return ThreadEvent{}, false
+	}
+	raw, _ := json.Marshal(sug)
+	return ThreadEvent{ThreadID: thread, RunID: sug.RunID, Type: EventPromptSuggestion, Payload: raw}, true
 }
 
 // Save stores a message and records its event; for tools outside the runtime.

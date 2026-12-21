@@ -146,6 +146,8 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 		case harness.RequestOpened:
 			m.request(bg, t.ID, e.Request)
 			opened(e.Request)
+		case harness.PromptSuggestionUpdated:
+			m.setPromptSuggestion(t.ID, run, e.Text)
 		case harness.TurnEnded:
 			flush()
 			if e.NotSent {

@@ -89,6 +89,12 @@ type TurnEnded struct {
 	NotSent bool `json:",omitempty"`
 }
 
+// PromptSuggestionUpdated carries a predicted next user prompt for the turn.
+// An empty Text withdraws any previous suggestion for the turn.
+type PromptSuggestionUpdated struct {
+	Text string
+}
+
 func (TextDelta) isEvent()        {}
 func (TextDone) isEvent()         {}
 func (ToolStarted) isEvent()      {}
@@ -101,8 +107,9 @@ func (SettingsReported) isEvent() {}
 func (UsageReported) isEvent()    {}
 func (StepUsage) isEvent()        {}
 func (StepsUsage) isEvent()       {}
-func (MessageReported) isEvent()  {}
-func (TurnEnded) isEvent()        {}
+func (MessageReported) isEvent()         {}
+func (TurnEnded) isEvent()               {}
+func (PromptSuggestionUpdated) isEvent() {}
 
 // ErrNoRequest indicates that a response no longer has a pending request.
 var ErrNoRequest = apperr.New(apperr.NoRequest, "the request is no longer pending")

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient,type QueryClient } from "@tanstack/react-query";
 import { noteThreadUpdate } from "./activity";
 import type { ThreadView } from "./types.gen";
+import { setPromptSuggestion } from "../features/composer/prompt-suggestion";
 import { qk } from "./queries/keys";
 import { deltaGap, needsRefetch, reduceDelta, reduceEvent, type ThreadEvent } from "./thread-reducer";
 import { events, pendingWhiteboardView, type ComposerInsertEvent, type DeviceEvent, type TerminalEvent } from "../lib/store";
@@ -186,6 +187,14 @@ function openThreadLive(threadId: string, qc: QueryClient): () => void {
     });
     source.addEventListener("thread", (e) => {
       const ev = JSON.parse((e as MessageEvent).data) as ThreadEvent;
+      if (ev.type === "prompt.suggestion") {
+        const p = (ev.payload ?? {}) as { run_id?: string; text?: string };
+        setPromptSuggestion(threadId, p.run_id ?? ev.run_id ?? "", p.text ?? "");
+        return;
+      }
+      if (ev.type === "turn.started") {
+        setPromptSuggestion(threadId, "", "");
+      }
       let again = false;
       qc.setQueryData<ThreadView>(key, (v) => {
         if (!v) { again = true; return v; }

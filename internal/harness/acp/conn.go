@@ -263,7 +263,10 @@ func (c *conn) initialize(ctx context.Context, p *Profile) (Initialize, error) {
 	err := c.call(ctx, "initialize", params{
 		"protocolVersion":    1,
 		"clientInfo":         params{"name": "dory", "title": "Dory", "version": "1"},
-		"clientCapabilities": params{"elicitation": params{"form": params{}}},
+		"clientCapabilities": params{
+			"elicitation": params{"form": params{}},
+			"session":     params{"promptSuggestions": params{}},
+		},
 	}, &info, nil)
 	if err != nil {
 		return info, err

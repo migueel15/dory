@@ -625,6 +625,7 @@ export type NodeSettings = {
   "agents_use_devices": boolean;
   "agents_use_browser": boolean;
   "mcp_deferred_tools": boolean;
+  "prompt_suggestions": boolean;
   "browser_search_engine": string;
   "browser_tunnel_disabled": boolean;
   "input"?: InputSettings | null;

@@ -105,6 +105,12 @@ type updateParams struct {
 		CurrentModelID string
 		ConfigOptions  []configOption
 		Entries        []struct{ Content, Status string }
+		Suggestions    []struct {
+			Prompt []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"prompt"`
+		} `json:"suggestions"`
 	}
 }
 
@@ -114,6 +120,28 @@ func (s *session) update(raw json.RawMessage) {
 		return
 	}
 	u := e.Update
+	if u.SessionUpdate == "prompt_suggestions_update" {
+		if s.live && s.turn.PromptSuggestions {
+			var text string
+			for _, sug := range u.Suggestions {
+				allText := len(sug.Prompt) > 0
+				var b strings.Builder
+				for _, blk := range sug.Prompt {
+					if blk.Type != "text" {
+						allText = false
+						break
+					}
+					b.WriteString(blk.Text)
+				}
+				if allText {
+					text = harness.OfferablePromptSuggestion(s.turn.Text, len(s.turn.Attachments) > 0, b.String())
+					break
+				}
+			}
+			s.emit(harness.PromptSuggestionUpdated{Text: text})
+		}
+		return
+	}
 	role := map[string]string{"agent_message_chunk": "assistant", "agent_thought_chunk": "reasoning", "user_message_chunk": "user"}[u.SessionUpdate]
 	if role != "" {
 		if role == "user" && s.live {

@@ -76,6 +76,9 @@ func (s *Server) streamThread(w http.ResponseWriter, r *http.Request, t data.Thr
 	for _, e := range s.Runtime.Writing(t.ID) {
 		send(e)
 	}
+	if sug, ok := s.Runtime.PromptSuggestion(t.ID); ok {
+		send(sug)
+	}
 	flusher.Flush()
 	ping := time.NewTicker(25 * time.Second)
 	defer ping.Stop()

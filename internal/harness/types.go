@@ -72,6 +72,9 @@ type Turn struct {
 	// project or user instructions and a short system prompt, for auxiliary
 	// tasks such as naming a title or a branch.
 	Lightweight bool
+	// PromptSuggestions asks the harness to emit a predicted next user prompt
+	// after this turn completes, when the provider supports it.
+	PromptSuggestions bool
 }
 
 // ToolPolicy is what a harness must not do in a turn. Its zero value allows
