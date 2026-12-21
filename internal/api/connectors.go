@@ -97,6 +97,9 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 					}
 				}
 			}
+			if icon := s.serverIcon(conn.ID); icon != "" {
+				view.Icon = icon
+			}
 			out = append(out, view)
 		}
 		writeJSON(w, http.StatusOK, out)
@@ -356,7 +359,7 @@ func (s *Server) ConnectorPeerHandler() http.Handler {
 			writeErr(w, r, connectorFailure(err))
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"tools": tools})
+		writeJSON(w, http.StatusOK, map[string]any{"tools": tools, "icon": s.serverIcon(r.PathValue("id"))})
 	})
 	mux.HandleFunc("POST /peer/v2/connectors/{id}/call", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -464,4 +467,11 @@ p{margin:0;color:#5c5c61;line-height:1.5;white-space:pre-wrap}
 </body>
 </html>
 `, html.EscapeString(title), html.EscapeString(title), html.EscapeString(detail))
+}
+
+func (s *Server) serverIcon(id string) string {
+	if g, ok := s.ConnectorGateway.(interface{ ServerIcon(string) string }); ok {
+		return g.ServerIcon(id)
+	}
+	return ""
 }

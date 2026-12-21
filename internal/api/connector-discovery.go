@@ -26,7 +26,6 @@ type discoveredMCP struct {
 	token  string
 }
 
-var iconData = regexp.MustCompile("^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$")
 var slugChars = regexp.MustCompile("[^a-z0-9]+")
 
 func discoverMCP(home string) ([]discoveredMCP, []string) {
@@ -89,8 +88,15 @@ func discoverMCP(home string) ([]discoveredMCP, []string) {
 func inspectMCP(source, name string, obj map[string]any) discoveredMCP {
 	d := discoveredMCP{Source: source, Name: name, Slug: strings.Trim(slugChars.ReplaceAllString(strings.ToLower(name), "-"), "-")}
 	icon, _ := obj["icon"].(string)
-	if len(icon) < 32768 && iconData.MatchString(icon) {
-		d.Icon = icon
+	d.Icon = connectors.IconSource(icon)
+	icons, _ := obj["icons"].([]any)
+	for _, v := range icons {
+		if d.Icon != "" {
+			break
+		}
+		entry, _ := v.(map[string]any)
+		src, _ := entry["src"].(string)
+		d.Icon = connectors.IconSource(src)
 	}
 	if obj["command"] != nil || obj["type"] == "local" {
 		d.Reason = "stdio"

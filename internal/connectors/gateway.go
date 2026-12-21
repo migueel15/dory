@@ -102,6 +102,7 @@ type connectorState struct {
 	cachedAt time.Time
 	status   string
 	lastErr  string
+	peerIcon string
 }
 
 var _ Gateway = (*gateway)(nil)
@@ -279,7 +280,7 @@ func (g *gateway) Status(ctx context.Context) []ConnectorStatus {
 			}
 		} else if g.forwarder == nil {
 			g.setStatus(conn.ID, StatusError, "no mesh forwarder for the owner node")
-		} else if tools, err := g.forwarder.Tools(ctx, conn.OwnerNode, conn.ID); err != nil {
+		} else if tools, err := g.remoteStatus(ctx, conn); err != nil {
 			g.recordError(conn.ID, err)
 		} else {
 			g.recordTools(conn.ID, len(tools))
@@ -454,6 +455,7 @@ func (g *gateway) closeLocked(st *connectorState) {
 		_ = st.session.Close()
 	}
 	st.session = nil
+	st.peerIcon = ""
 	st.updated = time.Time{}
 	st.tools = nil
 	st.count = 0
@@ -668,14 +670,20 @@ var _ PeerForwarder = MeshForwarder{}
 
 // Tools asks the owner node for the tools of one connector.
 func (f MeshForwarder) Tools(ctx context.Context, node, connectorID string) ([]Tool, error) {
+	tools, _, err := f.toolsWithIcon(ctx, node, connectorID)
+	return tools, err
+}
+
+func (f MeshForwarder) toolsWithIcon(ctx context.Context, node, connectorID string) ([]Tool, string, error) {
 	var out struct {
+		Icon  string `json:"icon"`
 		Tools []Tool `json:"tools"`
 	}
 	path := "/peer/v2/connectors/" + url.PathEscape(connectorID) + "/tools"
 	if err := f.Client.Call(ctx, node, http.MethodGet, path, nil, &out); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return out.Tools, nil
+	return out.Tools, out.Icon, nil
 }
 
 // Call asks the owner node to run a tool of one connector.
@@ -701,4 +709,36 @@ func IsLoopback(raw string) bool {
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	addr, _ := netip.ParseAddr(host)
 	return host == "localhost" || strings.HasSuffix(host, ".localhost") || addr.Unmap().IsLoopback()
+}
+
+// ServerIcon reads initialization metadata without opening a new session.
+func (g *gateway) ServerIcon(id string) string {
+	st := g.stateFor(id)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.peerIcon != "" || st.session == nil {
+		return st.peerIcon
+	}
+	init := st.session.InitializeResult()
+	if init != nil && init.ServerInfo != nil {
+		for _, icon := range init.ServerInfo.Icons {
+			if src := IconSource(icon.Source); src != "" {
+				return src
+			}
+		}
+	}
+	return ""
+}
+
+func (g *gateway) remoteStatus(ctx context.Context, c Connector) ([]Tool, error) {
+	f, ok := g.forwarder.(MeshForwarder)
+	if !ok {
+		return g.forwarder.Tools(ctx, c.OwnerNode, c.ID)
+	}
+	tools, icon, err := f.toolsWithIcon(ctx, c.OwnerNode, c.ID)
+	st := g.stateFor(c.ID)
+	st.mu.Lock()
+	st.peerIcon = IconSource(icon)
+	st.mu.Unlock()
+	return tools, err
 }

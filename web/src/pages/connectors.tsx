@@ -27,18 +27,29 @@ const SCOPE_LABELS: Record<string, string> = { chat: "Chat", code: "Código", bo
 
 // Local SVG assets from https://github.com/gilbarbara/logos
 const logos = new Map([
-  ["adobe", "adobe"], ["notion", "notion"], ["linear", "linear-icon"], ["figma", "figma"], ["sentry", "sentry-icon"],
+  ["notion", "notion"], ["linear", "linear-icon"], ["figma", "figma"], ["sentry", "sentry-icon"],
   ["google-calendar", "google-calendar"], ["gmail", "google-gmail"], ["google-drive", "google-drive"],
 ]);
 
+function imageSource(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 128 * 1024) return;
+  if (/^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+=*$/.test(value)) return value;
+  if (!value.startsWith("https://")) return;
+  try {
+    const url = new URL(value);
+    if (!url.username && !url.password && !url.search && !url.hash && !isLocal(value)) return value;
+  } catch { return; }
+}
+
 function ConnectorLogo({ provider, icon }: { provider: string; icon?: string }) {
-  const logo = logos.get(provider) ?? logos.get(provider.split("-")[0]);
-  const src = logo ? `/connectors/${logo}.svg` : icon && /^data:image\/(png|jpeg|webp);base64,/.test(icon) ? icon : undefined;
+  const logo = logos.get(provider);
+  const [failed, setFailed] = useState<string[]>([]);
+  const src = [imageSource(icon), logo && `/connectors/${logo}.svg`].find(url => url && !failed.includes(url));
   return (
     <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-xl ${src
       ? "bg-white ring-1 ring-inset ring-slate-200"
       : "bg-slate-100 text-slate-500 dark:bg-raised dark:text-text-secondary"}`}>
-      {src ? <img alt="" src={src} className="size-6 object-contain" /> : <Plug className="size-5" />}
+      {src ? <img alt="" referrerPolicy="no-referrer" onError={() => setFailed(prev => [...prev, src])} src={src} className="size-6 object-contain" /> : <Plug className="size-5" />}
     </span>
   );
 }
@@ -709,7 +720,7 @@ function isLocal(raw: string) {
   } catch { return false; }
 }
 
-type Candidate = { name: string; url?: string; token?: string; reason?: string };
+type Candidate = { icon?: string; name: string; url?: string; token?: string; reason?: string };
 
 function parseCandidate([name, value]: [string, unknown]): Candidate {
   const entry = value as Record<string, unknown> | null;
@@ -751,13 +762,18 @@ function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; n
       if (file.size > 1024 * 1024) throw Error();
       const servers = JSON.parse(await file.text())?.mcpServers;
       if (!servers || typeof servers !== "object" || Array.isArray(servers) || !Object.keys(servers).length) throw Error();
-      setRows(Object.entries(servers).map(parseCandidate));
+      setRows(Object.entries(servers).map(([name, value]) => {
+        const entry = value as { icon?: string; icons?: { src?: string }[] };
+        const icon = imageSource(entry?.icon) ?? (Array.isArray(entry?.icons)
+          ? entry.icons.map(i => imageSource(i?.src)).find(Boolean) : undefined);
+        return { ...parseCandidate([name, value]), icon };
+      }));
     } catch {
       setError(new Error("Selecciona un JSON de hasta 1 MB con un objeto mcpServers no vacío."));
     } finally { setBusy(false); }
   }
 
-  async function save({ name, url, token }: Candidate, oauth = false) {
+  async function save({ name, url, token, icon }: Candidate, oauth = false) {
     if (!url) return;
     setBusy(true);
     setError(undefined);
@@ -766,7 +782,7 @@ function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; n
     try {
       const conn = await api.createConnector({
         name, slug, url, auth: token ? "bearer" : oauth ? "oauth" : "none", scope: "both",
-        enabled: false, preset: "import-json", icon: "plug", oauth: {},
+        enabled: false, preset: "import-json", icon: icon ?? "plug", oauth: {},
       });
       created = true;
       setAdded(previous => [...previous, slug]);
@@ -797,7 +813,7 @@ function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; n
           return (
             <Card key={row.name}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-2"><ConnectorLogo provider={slug} /><strong className="break-all">{row.name}</strong></span>
+                <span className="flex min-w-0 items-center gap-2"><ConnectorLogo provider={slug} icon={row.icon} /><strong className="break-all">{row.name}</strong></span>
                 {reason ? <StatusPill tone="slate">{reason}</StatusPill> :
                   <div className="flex flex-wrap gap-2">
                     {!row.token && <Button variant="ghost" disabled={busy} onClick={() => void save(row, true)}>Importar con OAuth</Button>}
@@ -862,7 +878,7 @@ function DiscoveryModal({ rows, existing, local, warnings, loading, refresh, onC
           const status = row.reason || (match ? "En el catálogo" : conflict ? "Nombre en uso" : "");
           return (
             <div key={JSON.stringify([row.node.id, row.source, row.name])} className="flex flex-wrap items-center gap-3 py-3">
-              <ConnectorLogo provider={row.slug} icon={row.icon} />
+              <ConnectorLogo provider={row.slug} icon={match?.icon || row.icon} />
               <div className="min-w-0 flex-1 basis-44 text-xs text-slate-500 dark:text-muted">
                 <strong className="block break-all text-sm text-slate-900 dark:text-text">{row.name}</strong>
                 {row.source} · {row.node.name}{row.bearer && " · Bearer"}
