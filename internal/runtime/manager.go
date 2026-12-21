@@ -81,7 +81,7 @@ type Manager struct {
 	// tools to harnesses without native tool search; nil means off.
 	MCPDeferredTools func() bool
 	// PromptSuggestionsEnabled reads the node setting that enables next-prompt
-	// suggestions after human turns; nil means enabled.
+	// suggestions after human turns. Nil means disabled.
 	PromptSuggestionsEnabled func() bool
 	// generalInstructions returns the user's general instructions for chat
 	// threads; nil means none. Set with SetGeneralInstructions.
@@ -679,7 +679,7 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 		startedAt = now()
 	}
 	m.clearPromptSuggestion(t.ID)
-	suggest := (m.PromptSuggestionsEnabled == nil || m.PromptSuggestionsEnabled()) && t.ParentID == nil && q.Sender == ""
+	suggest := m.PromptSuggestionsEnabled != nil && m.PromptSuggestionsEnabled() && t.ParentID == nil && q.Sender == ""
 	turn := Turn{ReportAdmission: q.Question != "", ThreadID: t.ID, RunID: run, Dir: dir, Text: prompt, Model: t.Model, Effort: t.Effort, Session: session, Attachments: files,
 		FullAccess: t.RuntimeMode != "approval-required", Tools: turnTools(t.Mode), PromptSuggestions: suggest}
 	historyChars := len(turn.Text) - len(userPrompt)

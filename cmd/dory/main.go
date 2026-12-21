@@ -283,7 +283,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		AgentsUseDevices:       true,
 		AgentsUseBrowser:       true,
 		MCPDeferredTools:       cfg.Threads.MCPDeferredTools,
-		PromptSuggestions:      true,
+		PromptSuggestions:      false,
 		Projects:               api.ProjectSettings{Root: app.DefaultProjectsRoot},
 		SourceControl:          api.SourceControlSettings{AutoPull: true},
 		Worktrees: api.WorktreeSettings{

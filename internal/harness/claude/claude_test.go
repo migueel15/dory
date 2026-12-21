@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/migueel15/dory/internal/harness"
@@ -17,6 +18,15 @@ type buffer struct {
 }
 
 func (b *buffer) Close() error { b.closed = true; return nil }
+
+func TestPromptSuggestionsArgs(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		args := turnArgs(harness.Turn{PromptSuggestions: enabled})
+		if slices.Contains(args, "--prompt-suggestions") != enabled {
+			t.Errorf("PromptSuggestions=%v, got args %v", enabled, args)
+		}
+	}
+}
 
 func TestDisallowedToolsArgs(t *testing.T) {
 	for _, tt := range []struct {
