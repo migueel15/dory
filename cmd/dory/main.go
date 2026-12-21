@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -121,7 +122,8 @@ func run() error {
 	if err = os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return err
 	}
-	db, err := localdb.Open(ctx, filepath.Join(cfg.DataDir, "dory.db"))
+	dbPath := filepath.Join(cfg.DataDir, "dory.db")
+	db, err := localdb.Open(ctx, dbPath)
 	if err != nil {
 		return err
 	}
@@ -138,10 +140,17 @@ func run() error {
 		}
 		return err
 	}
-	return serve(ctx, cfg, store, log_)
+	reader, err := localdb.OpenReader(ctx, dbPath)
+	if err != nil {
+		return err
+	}
+	// Deferred after db.Close so the reader pool closes first.
+	defer reader.Close()
+	store.SetReader(reader)
+	return serve(ctx, cfg, store, log_, reader)
 }
 
-func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplog.Log) error {
+func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplog.Log, reader *sql.DB) error {
 	// shutdown stops the core like a signal does (see shutdownControl).
 	ctx, shutdown := context.WithCancel(ctx)
 	defer shutdown()
@@ -159,6 +168,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	var rt *runtime.Manager
 	pool := procpool.New(func(thread string) bool { return len(rt.ThreadServices(thread)) != 0 })
 	rt = runtime.NewManager(store.LocalDB(), store, log_.Node(), cfg.DataDir, state, pool, providers...)
+	rt.SetReader(reader)
 	go pool.Reap(ctx)
 	agentToken := auth.Secret()
 	rt.MCPURL = "http://" + loopbackAddr(cfg.Listen) + "/mcp"

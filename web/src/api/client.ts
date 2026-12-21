@@ -20,7 +20,7 @@ import { threadsApi } from "./threads";
 import { usageApi } from "./usage";
 
 export type {
-  Artifact, ArtifactSummary, Attachment, Card, Column, Dependency, Entry, External, ExternalView, FileEdit, GithubClosed,
+  Artifact, ArtifactSummary, Attachment, BoardCard, Card, Column, Dependency, Entry, External, ExternalView, FileEdit, GithubClosed,
   GithubDetail, GithubDeviceCode, GithubDeviceState, GithubEvent, GithubIssue, GithubLink,
   GithubMilestone, GithubOverview, GithubPull, GithubRef, GithubSubIssue, GithubThread,
   GithubThreadComment, GithubUser, Hit, InputChord, InputSettings, Job, KeptWorktree, Memory,

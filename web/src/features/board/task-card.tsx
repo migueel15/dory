@@ -3,19 +3,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { memo,useId,useLayoutEffect,useRef,useState } from "react";
 import { useThreadActivity } from "../../api/activity";
-import { type Card,type Pull,type Thread } from "../../api/client";
+import { type BoardCard,type Pull,type Thread } from "../../api/client";
 import { useGithubAct } from "../../api/queries/github";
 import { useMesh,useNode,useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { EnvIcon } from "../../components/env-icon";
 import { ProjectIcon } from "../../components/project-icon";
 import { Tip,useArm } from "../github/github-ui";
-import { GAP,MORE_H,PAD,ago,lastActivity,status } from "./card-layout";
+import { GAP,MORE_H,PAD,ago,archivedThreadsCount,lastActivity,status } from "./card-layout";
 import { slot } from "./card-status";
 
 const MOBILE_PAGE = 5;
 
-function PullSummary({ c }: { c: Card }) {
+function PullSummary({ c }: { c: BoardCard }) {
   const count = (state: string) => c.pulls.filter(p => p.state === state).length;
   const merged = count("merged");
   const label = [
@@ -32,7 +32,7 @@ function PullSummary({ c }: { c: Card }) {
 
 // ColumnCards shows the cards that fit in the visible height on desktop, and pages by 5 cards on mobile.
 // On desktop it measures the real height of each card in a hidden copy, so cards with less content leave room for more.
-export function ColumnCards({ list, all, onExpand, card }: { list: Card[]; all: boolean; onExpand: () => void; card: (c: Card) => React.ReactNode }) {
+export function ColumnCards({ list, all, onExpand, card }: { list: BoardCard[]; all: boolean; onExpand: () => void; card: (c: BoardCard) => React.ReactNode }) {
   const zone = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLDivElement>(null);
   const [isDesktop, setIsDesktop] = useState(() => window.matchMedia("(min-width: 640px)").matches);
@@ -40,7 +40,7 @@ export function ColumnCards({ list, all, onExpand, card }: { list: Card[]; all: 
   const [mobileLimit, setMobileLimit] = useState(MOBILE_PAGE);
   // A column cannot show more than a screenful, so measuring the first cards is enough.
   const probed = list.slice(0, 40);
-  const key = probed.map((c) => `${c.id}:${c.title}:${c.column}:${c.threads.length}:${c.pr_number}:${c.pulls?.length}:${c.has_plan}:${c.labels?.length}:${c.description}:${c.reason ?? ""}:${c.blockers.length}:${c.pull?.ci ?? ""}`).join("|");
+  const key = probed.map((c) => `${c.id}:${c.title}:${c.column}:${c.threads.length}:${c.pr_number}:${c.pulls?.length}:${c.has_plan}:${c.labels?.length}:${c.reason ?? ""}:${c.blockers.length}:${c.pull?.ci ?? ""}`).join("|");
   useLayoutEffect(() => {
     const z = zone.current, p = probe.current;
     const desktop = window.matchMedia("(min-width: 640px)");
@@ -90,7 +90,7 @@ export function ColumnCards({ list, all, onExpand, card }: { list: Card[]; all: 
 }
 
 // MergeButton merges the card's pull request using the repository's allowed merge method, asking for a second click first.
-export function MergeButton({ pull }: { c?: Card; pull: Pick<Pull,"repo" | "number"> }) {
+export function MergeButton({ pull }: { c?: BoardCard; pull: Pick<Pull,"repo" | "number"> }) {
   const qc = useQueryClient();
   const merge = useGithubAct<void>(pull.repo, "pulls", pull.number, () => ({ type: "merge" }), {
     onSettled: () => qc.invalidateQueries({ queryKey: qk.board() }),
@@ -277,7 +277,7 @@ function PlanPill({ accepted }: { accepted: boolean }) {
 }
 
 // TaskPills are the issue, pull requests and plan of a task, as the card and its detail show them.
-export function TaskPills({ c }: { c: Card }) {
+export function TaskPills({ c }: { c: BoardCard }) {
   const repo = c.pull?.repo ?? c.repo;
   const issueNum = c.number ?? c.issue_number;
   const pulls = c.pulls ?? [];
@@ -300,7 +300,7 @@ export function TaskPills({ c }: { c: Card }) {
 }
 
 // TaskCard has the height its content needs. Every row is separated by the same gap, and the footer divider uses the card's border color.
-export const TaskCard = memo(function TaskCard({ c, byThread, onOpen, onDrag, onMenu }: { c: Card; byThread?: boolean; onOpen: (c: Card) => void; onDrag: (c: Card) => void; onMenu: (c: Card, x: number, y: number) => void }) {
+export const TaskCard = memo(function TaskCard({ c, byThread, onOpen, onDrag, onMenu }: { c: BoardCard; byThread?: boolean; onOpen: (c: BoardCard) => void; onDrag: (c: BoardCard) => void; onMenu: (c: BoardCard, x: number, y: number) => void }) {
   const s = slot(c);
   const st = status(c);
   const project = useProjects({ staleTime: 60_000 }).data?.find((p) => p.id === c.project_id);
@@ -342,9 +342,9 @@ export const TaskCard = memo(function TaskCard({ c, byThread, onOpen, onDrag, on
           </div>
         )}
         {byThread ? <span className="truncate text-xs text-slate-500 dark:text-muted">{c.parent_title || "Sin tarea"} · {c.threads[0]?.provider}</span>
-          : c.threads.length > 0 ? <ThreadRow threads={c.threads} archived={c.archived_threads?.length} />
-          : !!c.archived_threads?.length && <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-muted" title="Hilos archivados">
-              <Archive aria-hidden className="size-3.5" />{c.archived_threads.length}
+          : c.threads.length > 0 ? <ThreadRow threads={c.threads} archived={archivedThreadsCount(c)} />
+          : archivedThreadsCount(c) > 0 && <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-muted" title="Hilos archivados">
+              <Archive aria-hidden className="size-3.5" />{archivedThreadsCount(c)}
             </span>}
       </div>
       <div className={`flex shrink-0 items-center gap-2 border-t border-slate-300 px-2.5 text-xs dark:border-white/10 ${merge || markReady ? "py-2.5" : "py-2"}`}>

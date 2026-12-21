@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type Card } from "../../api/client";
+import { type BoardCard } from "../../api/client";
 import { qk } from "../../api/queries/keys";
 import { useArchiveTask,useTaskStage } from "../../api/queries/tasks";
 import { askConfirm } from "../../components/confirm";
@@ -10,7 +10,7 @@ export type QuickLaunch = "define" | "implement";
 
 // TaskQuickMenu is the right-click menu of a kanban card: the useful actions
 // for the card's column, without opening the detail.
-export function TaskQuickMenu({ c, x, y, onClose, onOpen, onError }: { c: Card; x: number; y: number; onClose: () => void; onOpen: (launch?: QuickLaunch) => void; onError: (e: unknown) => void }) {
+export function TaskQuickMenu({ c, x, y, onClose, onOpen, onError }: { c: BoardCard; x: number; y: number; onClose: () => void; onOpen: (launch?: QuickLaunch) => void; onError: (e: unknown) => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const refresh = () => { qc.invalidateQueries({ queryKey: qk.board() }); qc.invalidateQueries({ queryKey: qk.card(c.id) }); };
