@@ -24,11 +24,12 @@ import { turnDiff } from "../../lib/turn-changes";
 import { TaskDetail } from "../board/task-detail";
 import { Messages } from "../chat/chat";
 import { ToEnd,useFollow } from "../chat/follow";
+import { useMessageDetail } from "../chat/message-detail";
 import { ModelChangeDivider } from "../chat/model-change";
 import { QuoteSelection, type ArtifactQuoteRef, type CodeRef } from "../chat/quote-selection";
 import { changeTurns } from "../chat/steps";
 import { ParentLink } from "../chat/subagents";
-import { setTurnFilter,useTurnFilter } from "../chat/turn-changes";
+import { setTurnFilter,turnFiles,useTurnFilter } from "../chat/turn-changes";
 import { Composer } from "../composer/composer";
 import { ProviderIcon } from "../composer/launch-picker";
 import { Chip } from "../composer/model-picker";
@@ -365,7 +366,17 @@ function Changes({ threadId, messages, active }: { threadId: string; messages?: 
   const turns = useMemo(() => changeTurns(messages ?? []), [messages]);
   const turnIndex = turns.findIndex((x) => x.id === filter.turn);
   const turn = turnIndex >= 0 ? turns[turnIndex] : undefined;
-  const turnText = useMemo(() => (turn ? turnDiff(turn.files) : ""), [turn]);
+  const turnSourceMsgs = useMemo(() => {
+    if (!turn || !messages) return [];
+    const wanted = new Set(turn.messageIds);
+    return messages.filter((m) => wanted.has(m.id));
+  }, [turn, messages]);
+  const turnDetail = useMessageDetail(turnSourceMsgs, active && !!turn?.trimmed);
+  const turnText = useMemo(() => {
+    if (!turn) return "";
+    if (!turn.trimmed) return turnDiff(turn.files);
+    return turnDiff(turnFiles(turnDetail.messages));
+  }, [turn, turnDetail.messages]);
   const focus = useMemo(() => (filter.path ? { path: filter.path, seq: filter.seq } : undefined), [filter]);
   // The diff's buttons (files, view, full screen) go in this header, beside the choice of base.
   const [tools, setTools] = useState<HTMLElement | null>(null);
@@ -387,7 +398,20 @@ function Changes({ threadId, messages, active }: { threadId: string; messages?: 
         <span className="ml-auto min-w-0 truncate font-mono">{diff.data.branch}</span>
       </div>}
       <ErrorText error={diff.error} />
-      {turn ? <Diff key={turn.id} text={turnText} focus={focus} fill toolsHost={tools} onSuggest={comment} steerable={false} />
+      {turn ? (
+        turnDetail.loading ? (
+          <p className="p-4 text-sm text-slate-500 dark:text-muted">Cargando…</p>
+        ) : turnDetail.error ? (
+          <div className="flex items-center gap-2 p-4 text-sm text-red-600 dark:text-red-400">
+            <span>{turnDetail.error instanceof Error ? turnDetail.error.message : "No se pudo cargar el detalle."}</span>
+            <button type="button" onClick={() => void turnDetail.refetch()} className="rounded border border-red-300 px-2 py-0.5 text-xs font-medium hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-950/40">
+              Reintentar
+            </button>
+          </div>
+        ) : (
+          <Diff key={turn.id} text={turnText} focus={focus} fill toolsHost={tools} onSuggest={comment} steerable={false} />
+        )
+      )
         : diff.data && (diff.data.diff ? <Diff text={diff.data.diff} fill toolsHost={tools} onSuggest={comment} steerable={false} /> : <p className="p-4 text-sm text-slate-500 dark:text-muted">Sin cambios todavía.</p>)}
     </>
   );

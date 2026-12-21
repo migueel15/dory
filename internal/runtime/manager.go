@@ -876,12 +876,43 @@ func (m *Manager) Messages(ctx context.Context, id string) ([]Message, error) {
 		return nil, err
 	}
 	defer rows.Close()
+	return m.scanMessages(id, rows)
+}
+
+// MessagesByID returns the whole messages with the given IDs belonging to
+// thread id, in conversation order. Missing IDs and IDs from other threads are
+// omitted.
+func (m *Manager) MessagesByID(ctx context.Context, id string, ids []string) ([]Message, error) {
+	if len(ids) == 0 {
+		return []Message{}, nil
+	}
+	placeholders := strings.Repeat("?,", len(ids))
+	placeholders = placeholders[:len(placeholders)-1]
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, id)
+	for _, msgID := range ids {
+		args = append(args, msgID)
+	}
+	rows, err := m.db.QueryContext(ctx, `SELECT id, thread_id, run_id, role, text, title, detail, status, streaming, created_at, tool, sender_thread_id, code, params
+		FROM thread_messages WHERE thread_id = ? AND id IN (`+placeholders+`) ORDER BY seq`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return m.scanMessages(id, rows)
+}
+
+func (m *Manager) scanMessages(threadID string, rows interface {
+	Next() bool
+	Scan(dest ...any) error
+	Err() error
+}) ([]Message, error) {
 	out := []Message{}
 	for rows.Next() {
 		var msg Message
 		var streaming int
 		var tool, params string
-		if err = rows.Scan(&msg.ID, &msg.ThreadID, &msg.RunID, &msg.Role, &msg.Text, &msg.Title, &msg.Detail, &msg.Status, &streaming, &msg.CreatedAt, &tool, &msg.SenderThreadID, &msg.Code, &params); err != nil {
+		if err := rows.Scan(&msg.ID, &msg.ThreadID, &msg.RunID, &msg.Role, &msg.Text, &msg.Title, &msg.Detail, &msg.Status, &streaming, &msg.CreatedAt, &tool, &msg.SenderThreadID, &msg.Code, &params); err != nil {
 			return nil, err
 		}
 		if params != "" {
@@ -894,7 +925,7 @@ func (m *Manager) Messages(ctx context.Context, id string) ([]Message, error) {
 			}
 		}
 		msg.Streaming = streaming == 1
-		m.restoreAttachments(id, &msg)
+		m.restoreAttachments(threadID, &msg)
 		out = append(out, msg)
 	}
 	return out, rows.Err()

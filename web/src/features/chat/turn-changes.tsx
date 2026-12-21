@@ -9,7 +9,14 @@ import { events } from "../../lib/store";
 // A turn's changes: the box at the end of each agent turn, and the filter the
 // side panel's "Cambios" tab reads to show one turn instead of the thread.
 
-export type Turn = { id: string; files: TurnFile[] };
+export type Turn = { id: string; files: TurnFile[]; messageIds: string[]; trimmed: boolean };
+
+// turnDiffMessages returns the messages whose diffs build a turn's changes.
+export const turnDiffMessages = (ms: Message[]): Message[] => {
+  const diff = ms.find((m) => m.role === "changes");
+  if (diff) return [diff];
+  return ms.filter((m) => m.tool?.kind === "edit");
+};
 
 // turnFiles reads a turn's changes: the git diff the runtime saves when the
 // turn ends, or, for turns from before it, the files its edit calls reported.

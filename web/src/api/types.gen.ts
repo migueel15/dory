@@ -596,6 +596,7 @@ export type Message = {
   "created_at": string;
   "sender_thread_id"?: string;
   "tool"?: ToolCall | null;
+  "trimmed"?: boolean;
 };
 
 export type Model = {
