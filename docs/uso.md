@@ -131,6 +131,8 @@ Dory nunca pisa una carpeta o un fichero que no escribió (por ejemplo, enlaces 
 
 ## Mantenimiento
 
+En **Nuevo proyecto → Clonar de GitHub**, los repositorios de proyectos en la papelera aparecen como **Archivado**. Al clonar uno o abrir su carpeta local, elige **Restaurar y abrir** para recuperar el proyecto con su historial. Si falta la carpeta, usa la opción de clonar. **Cancelar** deja el proyecto en la papelera.
+
 En **Ajustes → Mantenimiento** está la papelera, común a toda la malla: lo archivado se puede restaurar o eliminar. A los 30 días (configurable) se elimina solo de todos los nodos; los hilos se conservan.
 
 Cuando un nodo vuelve a conectarse y recibe la marca de borrado, descarta también las ediciones pendientes del elemento eliminado, aunque su reloj vaya adelantado. Solo una nueva creación posterior a la marca permite reutilizar el mismo identificador.

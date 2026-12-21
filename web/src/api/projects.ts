@@ -2,7 +2,7 @@ import { get, post, put, req, resource } from "./http";
 import type { Project, ProjectLocation, Repository, RepositoryLocation } from "./types.gen";
 
 export type GithubRepo = { name_with_owner: string; url: string; is_private: boolean; default_branch: string };
-export type RegisterProjectInput = { remote_url?: string; path?: string; name?: string };
+export type RegisterProjectInput = { restore_project_id?: string; remote_url?: string; path?: string; name?: string };
 export type RegisterProjectResult = {
   project: { id: string; slug: string; name: string };
   created: boolean;

@@ -2,7 +2,8 @@ import { ArrowLeft,ArrowUp,BookBookmark,Check,Desktop,DownloadSimple,FolderOpen,
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect,useRef,useState,type ReactNode } from "react";
-import { repoName,type Project } from "../api/client";
+import { useTrash } from "../api/queries/maintenance";
+import { ApiError,repoName,type Project } from "../api/client";
 import type { RegisterProjectInput,RegisterProjectResult } from "../api/projects";
 import { useMesh,useNode,useNodeSettings,useProjects,useRepositories,useRepositoryLocations,useProjectLocations } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
@@ -42,6 +43,7 @@ function directRemote(value: string): RepoChoice | undefined {
 type RepoChoice = { owner: string; remote: string; name: string };
 type RegisterBody = RegisterProjectInput;
 type Phase =
+  | { kind: "restore"; name: string; body: RegisterBody; source: "clone" | "local" }
   | { kind: "cloning"; name: string; body: RegisterBody }
   | { kind: "clone-error"; name: string; body: RegisterBody }
   | { kind: "local-busy"; name: string; body: RegisterBody }
@@ -148,13 +150,18 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
 
   const root = destRoot ?? ((settings.data?.projects.root ?? "").trim() || "~/repos");
   const dest = choice ? joinPath(root, choice.name) : root;
-  const known = new Set((allRepos.data ?? []).map((r) => repoName(r.remote_url).toLowerCase()));
+  const trash = useTrash();
+  const archived = new Set(trash.data?.items?.filter((item) => item.entity === "project").map((item) => item.id));
+  const known = new Map((allRepos.data ?? []).map((r) => [
+    repoName(r.remote_url).toLowerCase(), archived.has(r.project_id) ? "Archivado" : "Ya en Dory",
+  ] as const));
   const text = query.trim().toLowerCase();
   const listed = text ? (github.data?.repos ?? []).filter((r) => r.name_with_owner.toLowerCase().includes(text)) : github.data?.repos ?? [];
   const direct = directRemote(query);
   const showDirect = !!direct && !(github.data?.repos ?? []).some((r) => r.name_with_owner.toLowerCase() === direct.owner.toLowerCase());
 
   const finish = (res: RegisterProjectResult) => {
+    qc.invalidateQueries({ queryKey: ["trash"] });
     qc.invalidateQueries({ queryKey: qk.projects() });
     qc.invalidateQueries({ queryKey: qk.repositories() });
     qc.invalidateQueries({ queryKey: qk.repositoryLocations() });
@@ -170,8 +177,16 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
     setPhase(kind === "clone" ? { kind: "cloning", name, body } : { kind: "local-busy", name, body });
     register.mutate({ body, signal: controller?.signal }, {
       onSuccess: finish,
-      onError: () => {
+      onError: (error) => {
         if (controller?.signal.aborted) { setPhase(null); return; }
+        if (error instanceof ApiError && error.params.reason === "project_archived" && typeof error.params.project_id === "string") {
+          setPhase({
+            kind: "restore", source: kind,
+            name: typeof error.params.project_name === "string" ? error.params.project_name : name,
+            body: { ...body, restore_project_id: error.params.project_id },
+          });
+          return;
+        }
         setPhase(kind === "clone" ? { kind: "clone-error", name, body } : { kind: "local-error", name, body });
       },
     });
@@ -245,7 +260,7 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
                             <span className="font-medium">{name}</span>
                           </span>
                           {r.is_private && <LockSimple aria-label="Privado" weight="regular" className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />}
-                          {known.has(r.name_with_owner.toLowerCase()) && <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-white/10 dark:text-muted">Ya en Dory</span>}
+                          {trash.data && known.has(r.name_with_owner.toLowerCase()) && <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-white/10 dark:text-muted">{known.get(r.name_with_owner.toLowerCase())}</span>}
                           {selected && <Check weight="bold" className="size-4 shrink-0" />}
                         </button>
                       );
@@ -298,6 +313,18 @@ function PhaseView({ phase, onBack, onCancel, onRetry }: {
   phase: Phase; onBack: () => void; onCancel: () => void;
   onRetry: (body: RegisterBody, name: string, kind: "clone" | "local") => void;
 }) {
+  if (phase.kind === "restore") {
+    return (
+      <>
+        <CenterView tone="accent" icon={<FolderOpen className="size-5" />} title="Proyecto archivado"
+          text={`«${phase.name}» está en la papelera. Puedes restaurarlo con su historial${phase.source === "clone" ? " y clonar el repositorio si falta" : ""}.`} />
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onBack}>Cancelar</Button>
+          <Button onClick={() => onRetry(phase.body, phase.name, phase.source)}>Restaurar y abrir</Button>
+        </div>
+      </>
+    );
+  }
   if (phase.kind === "cloning") {
     return (
       <>
