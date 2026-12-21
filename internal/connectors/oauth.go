@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -102,14 +103,15 @@ var _ Authorizer = (*OAuthAuthorizer)(nil)
 // pendingAuth is a single authorization in progress. It is consumed by the
 // first Complete call, whether it succeeds or not.
 type pendingAuth struct {
-	connectorID string
-	verifier    string
-	returnURL   string
-	redirectURI string
-	tokenURL    string
-	clientID    string
-	resource    string
-	expiresAt   time.Time
+	enableAfterAuth bool
+	connectorID     string
+	verifier        string
+	returnURL       string
+	redirectURI     string
+	tokenURL        string
+	clientID        string
+	resource        string
+	expiresAt       time.Time
 }
 
 // oauthEndpoints are the authorization server URLs resolved for a connector.
@@ -144,12 +146,28 @@ func NewOAuthAuthorizer(catalog Catalog, vault Vault, opts ...Option) *OAuthAuth
 // supports it and returns the authorization URL with a one-time state and a
 // PKCE S256 challenge.
 func (a *OAuthAuthorizer) Begin(ctx context.Context, connectorID, returnURL string) (string, error) {
+	return a.begin(ctx, connectorID, returnURL, false, a.redirect())
+}
+
+// BeginAndEnable activates a newly imported connector only after consent.
+func (a *OAuthAuthorizer) BeginAndEnable(ctx context.Context, id string, port uint16) (string, error) {
+	redirect := a.redirect()
+	if port != 0 {
+		redirect = fmt.Sprintf("http://127.0.0.1:%d/api/connectors/oauth/callback", port)
+	}
+	return a.begin(ctx, id, "", true, redirect)
+}
+
+func (a *OAuthAuthorizer) begin(ctx context.Context, connectorID, returnURL string, enable bool, redirectURI string) (string, error) {
 	if connectorID == "" {
 		return "", ErrInvalid.Msgf("the connector id is required")
 	}
 	conn, err := a.catalog.Get(ctx, connectorID)
 	if err != nil {
 		return "", err
+	}
+	if IsLoopback(conn.URL) && conn.OwnerNode != "" && conn.OwnerNode != a.nodeID {
+		return "", ErrInvalid.Msgf("authorize local connectors on the owner node")
 	}
 	if conn.Auth != AuthOAuth && conn.Auth != AuthBYOOAuth {
 		return "", ErrInvalid.Msgf("connector %s does not use OAuth", connectorID)
@@ -160,12 +178,21 @@ func (a *OAuthAuthorizer) Begin(ctx context.Context, connectorID, returnURL stri
 	}
 
 	clientID := firstNonEmpty(cred.ClientID, conn.OAuth.ClientID)
+	// Registrations may be restricted to the callback port of the node
+	// that started the previous flow.
+	if conn.Auth == AuthOAuth && len(cred.RegisteredClient) > 0 {
+		var reg struct {
+			Redirects []string `json:"redirect_uris"`
+		}
+		if json.Unmarshal(cred.RegisteredClient, &reg) == nil && len(reg.Redirects) > 0 && !slices.Contains(reg.Redirects, redirectURI) {
+			clientID = ""
+		}
+	}
 	needRegistration := conn.Auth == AuthOAuth && clientID == ""
 	ep, err := a.resolve(ctx, conn, needRegistration)
 	if err != nil {
 		return "", err
 	}
-	redirectURI := a.redirect()
 
 	clientSecret := cred.ClientSecret
 	if conn.Auth == AuthOAuth && clientID == "" {
@@ -226,14 +253,15 @@ func (a *OAuthAuthorizer) Begin(ctx context.Context, connectorID, returnURL stri
 	a.mu.Lock()
 	a.dropExpiredLocked()
 	a.pending[state] = pendingAuth{
-		connectorID: connectorID,
-		verifier:    verifier,
-		returnURL:   returnURL,
-		redirectURI: redirectURI,
-		tokenURL:    ep.tokenURL,
-		clientID:    clientID,
-		resource:    ep.resource,
-		expiresAt:   a.now().Add(stateTTL),
+		connectorID:     connectorID,
+		enableAfterAuth: enable,
+		verifier:        verifier,
+		returnURL:       returnURL,
+		redirectURI:     redirectURI,
+		tokenURL:        ep.tokenURL,
+		clientID:        clientID,
+		resource:        ep.resource,
+		expiresAt:       a.now().Add(stateTTL),
 	}
 	a.mu.Unlock()
 
@@ -283,6 +311,11 @@ func (a *OAuthAuthorizer) Complete(ctx context.Context, state, code string) (str
 	if a.nodeID != "" && conn.OwnerNode == "" {
 		conn.OwnerNode = a.nodeID
 		if _, err := a.catalog.Save(ctx, conn); err != nil {
+			return "", err
+		}
+	}
+	if p.enableAfterAuth && !conn.Enabled {
+		if err := a.catalog.SetEnabled(ctx, conn.ID, true); err != nil {
 			return "", err
 		}
 	}

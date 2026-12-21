@@ -13,7 +13,10 @@ export const connectorsApi = {
   updateConnector: (id: string, body: Partial<Connector>) => put<ConnectorView>(`/connectors/${id}`, body),
   deleteConnector: (id: string) => del(`/connectors/${id}`),
   setConnectorEnabled: (id: string, enabled: boolean) => put<ConnectorView>(`/connectors/${id}/enabled`, { enabled }),
-  saveConnectorCredentials: (id: string, body: ConnectorCredentials) => put<ConnectorCredentialsResult>(`/connectors/${id}/credentials`, body),
+  saveConnectorCredentials: (id: string, body: ConnectorCredentials, node?: string) => {
+    const prefix = node ? `/nodes/${encodeURIComponent(node)}` : "";
+    return put<ConnectorCredentialsResult>(`${prefix}/connectors/${encodeURIComponent(id)}/credentials`, body);
+  },
   connectConnector: (id: string) => post<{ auth_url: string }>(`/connectors/${id}/connect`),
   disconnectConnector: (id: string) => post<void>(`/connectors/${id}/disconnect`),
   testConnector: (id: string) => post<ConnectorTest>(`/connectors/${id}/test`),
