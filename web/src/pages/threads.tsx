@@ -487,7 +487,7 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
     <span className="flex h-6 min-w-0 items-center gap-2">
       {chat ? <ChatCircle className="size-4 shrink-0 text-slate-500 dark:text-muted" /> : <ProjectIcon project={project} className="size-4 shrink-0" />}
       <span className="min-w-0 flex-1 truncate text-sm leading-none text-slate-600 dark:text-text-secondary"><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
-      <span className="shrink-0 text-[0.6875rem] leading-none tabular-nums text-slate-400 transition-opacity duration-100 group-hover/row:opacity-0 group-focus-within/row:opacity-0">
+      <span className="shrink-0 text-[0.6875rem] leading-none tabular-nums text-slate-400 transition-opacity duration-100 group-hover/row:opacity-0 group-has-[>button:focus-visible]/row:opacity-0">
         {ago(t.last_activity_at ?? t.created_at)}
       </span>
     </span>
@@ -510,7 +510,7 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
         )}
       </span>
       {hasDraft && <span className="shrink-0 font-medium text-amber-800 dark:text-amber-300">Borrador</span>}
-      <span className={hasDraft ? "shrink-0" : "shrink-0 transition-opacity duration-100 group-hover/row:opacity-0 group-focus-within/row:opacity-0"}>
+      <span className={hasDraft ? "shrink-0" : "shrink-0 transition-opacity duration-100 group-hover/row:opacity-0 group-has-[>button:focus-visible]/row:opacity-0"}>
         <RowState t={t} state={state} unread={unread} offline={offline} />
       </span>
     </span>
