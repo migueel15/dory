@@ -102,7 +102,6 @@ export function Connectors() {
   const [importing, setImporting] = useState(false);
   const presets = useConnectorPresets();
   const [filter, setFilter] = useState<"all" | "chat" | "code">("all");
-  const [addOpen, setAddOpen] = useState(false);
   const [custom, setCustom] = useState<{ connector?: ConnectorView; preset?: Preset }>();
   const [byo, setByo] = useState<{ preset: Preset; connector?: ConnectorView }>();
   const [bearer, setBearer] = useState<ConnectorView>();
@@ -111,7 +110,7 @@ export function Connectors() {
   const [results, setResults] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [addError, setAddError] = useState<unknown>();
 
-  const create = useCreateConnector({ onSuccess: () => setAddOpen(false), onError: setAddError });
+  const create = useCreateConnector({ onError: setAddError });
   const update = useUpdateConnector();
   const enable = useSetConnectorEnabled();
   const remove = useDeleteConnector();
@@ -191,7 +190,6 @@ export function Connectors() {
     queryKey: ["connector-discovery", n.id], queryFn: () => get<Discovery>(discoveryPath(n.id)),
     refetchInterval: 60000, retry: false, gcTime: 0,
   })) });
-  const [discovering, setDiscovering] = useState(false);
   const detected = discovery.flatMap((q, i) => (q.data?.items ?? []).map(item => ({ ...item, node: nodes[i] })));
   const warnings = discovery.flatMap((q, i) => q.isError ? [nodes[i].name] :
     (q.data?.warnings ?? []).map(source => nodes[i].name + " · " + source));
@@ -199,14 +197,14 @@ export function Connectors() {
   return (
     <div className="space-y-3">
       <PageHeader title="Conectores MCP">
-        <Button variant="ghost" onClick={() => setDiscovering(true)}>Detectados ({detected.length})</Button>
         <Button variant="ghost" onClick={() => setImporting(true)}>Importar JSON</Button>
-        <Button onClick={() => { setAddError(undefined); setAddOpen(true); }}>
-          <Plus weight="regular" className="size-4" />Añadir conector
+        <Button onClick={() => { setCustom({ preset: presets.data?.presets.find(p => p.slug === "custom") }); }}>
+          <Plus weight="regular" className="size-4" />Añadir por URL
         </Button>
       </PageHeader>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 pt-3">
+        <h2 className="mr-auto text-base font-semibold">Mis conectores</h2>
         {(["all", "chat", "code"] as const).map((f) => (
           <button
             key={f}
@@ -221,15 +219,8 @@ export function Connectors() {
             {f === "all" ? "Todos" : SCOPE_LABELS[f]}
           </button>
         ))}
-        <span className="ml-auto text-xs text-slate-500 dark:text-muted">
-          {all.length} {all.length === 1 ? "conector" : "conectores"}
-        </span>
       </div>
 
-      {discovering && <DiscoveryModal rows={detected} existing={all} local={mesh?.node_id ?? self?.node.id}
-        warnings={warnings} loading={discovery.some(q => q.isFetching)}
-        refresh={() => discovery.forEach(q => void q.refetch())}
-        onClose={() => setDiscovering(false)} />}
       {importing && <ImportModal existing={all} node={self?.node.name ?? "este nodo"} onClose={() => setImporting(false)} />}
       <ErrorText error={list.error ?? presets.error} />
 
@@ -262,21 +253,34 @@ export function Connectors() {
         <ContextMenu x={menu.x} y={menu.y} actions={actionsFor(menu.connector)} onClose={() => setMenu(undefined)} label="Acciones del conector" />
       )}
 
-      {addOpen && (
-        <AddConnectorModal
-          presets={presets.data?.presets}
-          existing={new Set(all.map((c) => c.preset || c.slug))}
-          loading={presets.isPending}
-          error={addError ?? presets.error ?? create.error}
-          onPickStandard={(p) => {
-            setAddError(undefined);
-            create.mutate({ slug: p.slug, name: p.name, icon: p.icon ?? "", url: p.url, scope: p.scope, enabled: true, auth: p.auth, preset: p.slug, oauth: p.oauth ?? {} });
-          }}
-          onPickGoogle={(p) => { setAddOpen(false); setByo({ preset: p }); }}
-          onPickCustom={(p) => { setAddOpen(false); setCustom({ preset: p }); }}
-          onClose={() => setAddOpen(false)}
-        />
-      )}
+      <DiscoverySection rows={detected} existing={all} local={mesh?.node_id ?? self?.node.id}
+        warnings={warnings} loading={discovery.some(q => q.isFetching)}
+        refresh={() => discovery.forEach(q => void q.refetch())} />
+
+      <section className="space-y-3 pt-4">
+        <h2 className="text-base font-semibold">Servicios disponibles</h2>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {presets.data?.presets.filter(p => p.slug !== "custom").map(p => {
+            const added = all.some(c => c.slug === p.slug || c.preset === p.slug);
+            return (
+              <button key={p.slug} type="button" disabled={added || create.isPending}
+                className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors enabled:hover:bg-slate-50 disabled:opacity-60 dark:border-border dark:bg-surface dark:enabled:hover:bg-raised"
+                onClick={() => {
+                  setAddError(undefined);
+                  if (p.auth === "byo_oauth") setByo({ preset: p });
+                  else create.mutate({ slug: p.slug, name: p.name, icon: p.icon ?? "", url: p.url, scope: p.scope, enabled: true, auth: p.auth, preset: p.slug, oauth: p.oauth ?? {} });
+                }}>
+                <ConnectorLogo provider={p.slug} />
+                <span className="flex-1 text-sm font-medium">{p.name}
+                  {p.auth === "byo_oauth" && <span className="block text-xs font-normal text-slate-500 dark:text-muted">Credenciales propias</span>}
+                </span>
+                {added ? <Check className="size-4" aria-label="Añadido" /> : <Plus className="size-4 text-slate-400" />}
+              </button>
+            );
+          })}
+        </div>
+        <ErrorText error={addError ?? create.error} />
+      </section>
 
       {custom && (
         <ConnectorForm connector={custom.connector} preset={custom.preset} onClose={() => setCustom(undefined)} />
@@ -412,60 +416,6 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
         </div>
       </div>
     </Card>
-  );
-}
-
-function AddConnectorModal({ presets, existing, loading, error, onPickStandard, onPickGoogle, onPickCustom, onClose }: {
-  presets: Preset[] | undefined;
-  existing: Set<string>;
-  loading: boolean;
-  error: unknown;
-  onPickStandard: (p: Preset) => void;
-  onPickGoogle: (p: Preset) => void;
-  onPickCustom: (p: Preset) => void;
-  onClose: () => void;
-}) {
-  const standard = (presets ?? []).filter((p) => p.auth === "oauth");
-  const google = (presets ?? []).filter((p) => p.auth === "byo_oauth");
-  const custom = presets?.find((p) => p.slug === "custom");
-  const button = (p: Preset, onClick: () => void) => {
-    const added = existing.has(p.slug);
-    return (
-      <button
-        key={p.slug}
-        type="button"
-        disabled={added}
-        onClick={onClick}
-        className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left transition-colors transition-colors enabled:hover:border-slate-300 enabled:hover:bg-slate-50 disabled:opacity-50 dark:border-border dark:enabled:hover:border-border-strong dark:enabled:hover:bg-raised"
-      >
-        <ConnectorLogo provider={p.slug} />
-        <span className="flex-1 text-sm font-medium">{p.slug === "custom" ? "Servidor personalizado" : p.name}</span>
-        {added ? <Check className="size-4" aria-label="Añadido" /> : <Plus className="size-4 text-slate-400" />}
-      </button>
-    );
-  };
-  return (
-    <Modal title="Añadir conector" onClose={onClose}>
-      <div className="space-y-4">
-        <section className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">OAuth</h3>
-          {loading && <p className="text-sm text-slate-500 dark:text-muted">Cargando…</p>}
-          <div className="grid gap-2 sm:grid-cols-2">{standard.map((p) => button(p, () => onPickStandard(p)))}</div>
-        </section>
-        {google.length > 0 && (
-          <section className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">Google · credenciales propias</h3>
-            <div className="grid gap-2 sm:grid-cols-2">{google.map((p) => button(p, () => onPickGoogle(p)))}</div>
-          </section>
-        )}
-        <section className="space-y-2">
-          {custom ? button(custom, () => onPickCustom(custom)) : (
-            <Button variant="ghost" disabled><Plug className="size-4" />Personalizado (URL)</Button>
-          )}
-        </section>
-        <ErrorText error={error} />
-      </div>
-    </Modal>
   );
 }
 
@@ -815,13 +765,10 @@ function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; n
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2"><ConnectorLogo provider={slug} icon={row.icon} /><strong className="break-all">{row.name}</strong></span>
                 {reason ? <StatusPill tone="slate">{reason}</StatusPill> :
-                  <div className="flex flex-wrap gap-2">
-                    {!row.token && <Button variant="ghost" disabled={busy} onClick={() => void save(row, true)}>Importar con OAuth</Button>}
-                    <Button disabled={busy} onClick={() => void save(row)}>Importar</Button>
-                  </div>}
+                  <AddAction name={row.name} token={!!row.token} busy={busy} onAdd={oauth => void save(row, oauth)} />}
               </div>
               {row.url && <div className="mt-2 break-all text-xs text-slate-500 dark:text-muted">
-                {row.url}<br />{isLocal(row.url) ? "Local · " + node : "HTTP remoto"} · {row.token ? "Bearer" : "Sin autenticación"}
+                {row.url}<br />{isLocal(row.url) ? "Local · " + node : "HTTP remoto"}
               </div>}
             </Card>
           );
@@ -835,17 +782,20 @@ type Found = { name: string; slug: string; source: string; icon?: string; url?: 
 type Discovery = { items: Found[]; warnings: string[] };
 const discoveryPath = (node: string) => `/nodes/${encodeURIComponent(node)}/connector-discovery`;
 
-function DiscoveryModal({ rows, existing, local, warnings, loading, refresh, onClose }: {
+function DiscoverySection({ rows, existing, local, warnings, loading, refresh }: {
   rows: (Found & { node: { id: string; name: string } })[];
   existing: ConnectorView[];
   local?: string;
   warnings: string[];
   loading: boolean;
   refresh: () => void;
-  onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState<ConnectorView[]>([]);
+  useEffect(() => {
+    setAdded(prev => prev.some(a => existing.some(c => c.id === a.id))
+      ? prev.filter(a => !existing.some(c => c.id === a.id)) : prev);
+  }, [existing]);
   const [error, setError] = useState<unknown>();
   const { refetch } = useConnectors();
   async function add(row: typeof rows[number], oauth: boolean) {
@@ -859,40 +809,66 @@ function DiscoveryModal({ rows, existing, local, warnings, loading, refresh, onC
     } catch (e) { setError(e); }
     finally { setBusy(false); }
   }
+  const catalog = [...existing, ...added.filter(item => !existing.some(c => c.id === item.id))];
+  const available = rows.filter(row => {
+    const owner = row.node.id === "local" ? local : row.node.id;
+    return !catalog.some(c => row.url && c.url === row.url && (!isLocal(row.url) || owner === c.owner_node));
+  });
   return (
-    <Modal wide title="MCPs detectados" onClose={() => { if (!busy) onClose(); }}>
-      <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-muted">
-        <span>Se añaden desactivados. La configuración original se conserva.</span>
-        <Button variant="ghost" disabled={loading || busy} onClick={refresh}>
-          <ArrowsClockwise className={loading ? "size-4 animate-spin" : "size-4"} />Actualizar
-        </Button>
+    <section className="space-y-3 pt-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">Detectados en tus arneses</h2>
+        <button type="button" aria-label="Actualizar detección" title="Actualizar detección" className={iconButton} disabled={loading || busy} onClick={refresh}>
+          <ArrowsClockwise className={loading ? "size-4 animate-spin" : "size-4"} />
+        </button>
       </div>
       {warnings.length > 0 && <Notice>No se pudo leer la configuración de {warnings.join(", ")}.</Notice>}
       <ErrorText error={error} />
-      {!loading && !rows.length && <Notice>No se encontraron servidores en los nodos conectados.</Notice>}
-      <div className="divide-y divide-slate-100 dark:divide-border">
-        {rows.map(row => {
-          const owner = row.node.id === "local" ? local : row.node.id;
-          const match = [...existing, ...added].find(c => row.url && c.url === row.url && (!isLocal(row.url) || owner === c.owner_node));
-          const conflict = [...existing, ...added].some(c => c.slug === row.slug);
-          const status = row.reason || (match ? "En el catálogo" : conflict ? "Nombre en uso" : "");
-          return (
-            <div key={JSON.stringify([row.node.id, row.source, row.name])} className="flex flex-wrap items-center gap-3 py-3">
-              <ConnectorLogo provider={row.slug} icon={match?.icon || row.icon} />
-              <div className="min-w-0 flex-1 basis-44 text-xs text-slate-500 dark:text-muted">
-                <strong className="block break-all text-sm text-slate-900 dark:text-text">{row.name}</strong>
-                {row.source} · {row.node.name}{row.bearer && " · Bearer"}
-                {row.url && <div className="break-all">{row.url}</div>}
+      {!loading && !available.length && !warnings.length && <Notice>No hay conectores nuevos.</Notice>}
+      {available.length > 0 && (
+        <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-4 dark:divide-border dark:border-border dark:bg-surface">
+          {available.map(row => {
+            const status = row.reason || (catalog.some(c => c.slug === row.slug) ? "Nombre en uso" : "");
+            return (
+              <div key={JSON.stringify([row.node.id, row.source, row.name, row.url])} className="flex flex-wrap items-center gap-3 py-3">
+                <ConnectorLogo provider={row.slug} icon={row.icon} />
+                <div className="min-w-0 flex-1 basis-36">
+                  <strong className="block truncate text-sm">{row.name}</strong>
+                  {row.url && <div className="truncate text-xs text-slate-500 dark:text-muted" title={row.url}>{shortUrl(row.url)}</div>}
+                </div>
+                <div className="w-32 text-xs text-slate-500 dark:text-muted">
+                  <span className="block font-medium text-slate-700 dark:text-text-secondary">{row.source}</span>
+                  {row.node.name}
+                </div>
+                <div className="flex w-full sm:w-80 sm:justify-end">
+                  {status ? <StatusPill tone="slate">{status === "stdio" ? "stdio sin soporte" : status}</StatusPill> :
+                    <AddAction name={row.name} token={row.bearer} busy={busy} onAdd={oauth => void add(row, oauth)} />}
+                </div>
               </div>
-              {status ? <StatusPill tone={match ? "green" : "slate"}>{status === "stdio" ? "stdio sin soporte" : status}</StatusPill> :
-                <div className="flex gap-2">
-                  {!row.bearer && <Button variant="ghost" disabled={busy} onClick={() => void add(row, true)}>Con OAuth</Button>}
-                  <Button disabled={busy} onClick={() => void add(row, false)}>Incorporar</Button>
-                </div>}
-            </div>
-          );
-        })}
-      </div>
-    </Modal>
+            );
+          })}
+        </div>
+      )}
+      {available.some(row => !row.reason) && <p className="text-xs text-slate-500 dark:text-muted">Se añaden desactivados. Puedes activarlos en Mis conectores.</p>}
+    </section>
+  );
+}
+
+function AddAction({ name, token, busy, onAdd }: {
+  name: string; token: boolean; busy: boolean; onAdd: (oauth: boolean) => void;
+}) {
+  const [auth, setAuth] = useState("none");
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {token ? <span className="w-48 text-xs text-slate-500 dark:text-muted">Token incluido</span> :
+        <Select ariaLabel={`Acceso a ${name}`} value={auth} onChange={setAuth} disabled={busy}
+          className="w-48 text-xs" options={[
+            { value: "none", label: "Sin iniciar sesión" },
+            { value: "oauth", label: "Autorizar con el proveedor" },
+          ]} />}
+      <Button type="button" disabled={busy} onClick={() => onAdd(!token && auth === "oauth")}>
+        <Plus className="size-4" />Añadir
+      </Button>
+    </div>
   );
 }
