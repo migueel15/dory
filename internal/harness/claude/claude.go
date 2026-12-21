@@ -84,6 +84,9 @@ func disallowedTools(p harness.ToolPolicy) string {
 func turnArgs(t harness.Turn) []string {
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--include-partial-messages", "--permission-prompt-tool", "stdio"}
+	if t.PromptSuggestions {
+		args = append(args, "--prompt-suggestions")
+	}
 	if t.Model != "" {
 		args = append(args, "--model", t.Model)
 	}
@@ -134,7 +137,7 @@ func turnArgs(t harness.Turn) []string {
 // (see live.go), so what the agent left running in the background survives.
 func (c Claude) Start(ctx context.Context, t harness.Turn) (harness.Session, error) {
 	args := turnArgs(t)
-	key := strings.Join([]string{t.Model, t.Effort, fmt.Sprint(t.FullAccess), fmt.Sprint(t.Tools), fmt.Sprint(t.Lightweight), t.Dir, c.Home, t.MCPURL, t.Instructions}, "\x00")
+	key := strings.Join([]string{t.Model, t.Effort, fmt.Sprint(t.FullAccess), fmt.Sprint(t.Tools), fmt.Sprint(t.Lightweight), fmt.Sprint(t.PromptSuggestions), t.Dir, c.Home, t.MCPURL, t.Instructions}, "\x00")
 	p := kit.ReuseStdio(c.pool, t.ThreadID, c.ID(), key)
 	if p == nil {
 		c.renew(ctx)
