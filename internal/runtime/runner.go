@@ -718,7 +718,12 @@ func (r *threadRunner) begin(ctx context.Context, q Queued, wait bool) result {
 	}
 	go func() {
 		if q.beforeStart != nil {
-			if err := q.beforeStart(turnCtx); err != nil {
+			// Finish preparing the thread's workspace even if this turn is
+			// interrupted or steered, so the next turn finds the directory ready.
+			prepCtx, prepCancel := context.WithTimeout(context.WithoutCancel(turnCtx), 2*time.Minute)
+			err := q.beforeStart(prepCtx)
+			prepCancel()
+			if err != nil {
 				r.m.do(r.id, &command{kind: cmdStarted, ctx: turnCtx, thread: t, startErr: err})
 				return
 			}

@@ -499,12 +499,46 @@ func (s *Server) forwardThread(w http.ResponseWriter, r *http.Request, node stri
 	writeErr(w, r, apperr.New(apperr.NodeOffline, "the node that runs this thread is not connected").With("thread", true))
 }
 
+type remoteThreadEntry struct {
+	node      string
+	createdAt time.Time
+}
+
+const remoteThreadCacheTTL = 5 * time.Minute
+
+func (s *Server) rememberRemoteThread(id, node string) {
+	if id == "" || node == "" || node == s.Node.ID {
+		return
+	}
+	s.remoteThreads.Store(id, remoteThreadEntry{node: node, createdAt: time.Now()})
+}
+
+func (s *Server) remoteThreadNode(id string) (string, bool) {
+	raw, ok := s.remoteThreads.Load(id)
+	if !ok {
+		return "", false
+	}
+	entry := raw.(remoteThreadEntry)
+	if time.Since(entry.createdAt) > remoteThreadCacheTTL {
+		s.remoteThreads.Delete(id)
+		return "", false
+	}
+	return entry.node, true
+}
+
 // owned runs h on the node that owns the thread: here, or forwarded to its
 // node through the mesh.
 func (s *Server) owned(h func(http.ResponseWriter, *http.Request, data.Thread)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		t, err := s.Store.Threads().Get(r.Context(), r.PathValue("id"))
+		id := r.PathValue("id")
+		t, err := s.Store.Threads().Get(r.Context(), id)
 		if err != nil {
+			if errors.Is(err, data.ErrNotFound) {
+				if node, ok := s.remoteThreadNode(id); ok {
+					s.forwardThread(w, r, node)
+					return
+				}
+			}
 			writeErr(w, r, err)
 			return
 		}
@@ -522,6 +556,9 @@ func (s *Server) postThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := s.Threads.Create(runtime.WithOrigin(r.Context(), body.CaptureClient), app.CreateThread{Node: r.PathValue("node"), CreateThreadRequest: body})
+	if t.ID != "" && t.NodeID != "" && t.NodeID != s.Node.ID {
+		s.rememberRemoteThread(t.ID, t.NodeID)
+	}
 	if err != nil {
 		writeErr(w, r, err)
 		return
