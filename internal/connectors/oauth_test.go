@@ -572,3 +572,32 @@ func mustQuery(t *testing.T, raw string) url.Values {
 	}
 	return u.Query()
 }
+
+func TestOAuthEnableOnOriginatingPort(t *testing.T) {
+	f := newFakeOAuthServer(t)
+	cat := newTestCatalog(t)
+	a := NewOAuthAuthorizer(cat, newTestVault(t), WithNodeID("owner"))
+	c := oauthTestConnector(f.base+"/mcp", AuthOAuth, OAuthConfig{})
+	c.Enabled = false
+	c.OwnerNode = "owner"
+	c, err := cat.Save(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := a.BeginAndEnable(t.Context(), c.ID, 8456)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := mustQuery(t, link)
+	if got := q.Get("redirect_uri"); got != "http://127.0.0.1:8456/api/connectors/oauth/callback" {
+		t.Fatal(got)
+	}
+	f.addCode("ok", q.Get("code_challenge"))
+	if _, err := a.Complete(t.Context(), q.Get("state"), "ok"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := cat.Get(t.Context(), c.ID)
+	if err != nil || !got.Enabled || got.OwnerNode != "owner" {
+		t.Fatal(got, err)
+	}
+}

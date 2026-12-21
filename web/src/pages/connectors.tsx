@@ -1,3 +1,9 @@
+import { authFinished, isLocal, routeViaOwner } from "../lib/connector-routing";
+import { EnvIcon } from "../components/env-icon";
+import { useQueries } from "@tanstack/react-query";
+import { get, post } from "../api/http";
+import { api } from "../api/client";
+import { useMesh, useNode } from "../api/queries/hooks";
 import {
   ArrowsClockwise, CaretLeft, Check, CheckCircle, CopySimple, DotsThree, Eye, EyeSlash, Plug, Plus, SpinnerGap,
   WarningCircle,
@@ -10,7 +16,6 @@ import {
 } from "../api/queries/connectors";
 import { askConfirm } from "../components/confirm";
 import { ContextMenu } from "../components/context-menu";
-import { Sheet } from "../components/sheet";
 import { Button, Card, ErrorText, Input, Label, Modal, Notice, PageHeader, Select, StatusPill, copyText, csv, errMsg, iconButton, type Tone } from "../components/ui";
 
 const AUTH_LABELS: Record<string, string> = {
@@ -22,19 +27,44 @@ const AUTH_LABELS: Record<string, string> = {
 
 const SCOPE_LABELS: Record<string, string> = { chat: "Chat", code: "Código", both: "Ambos" };
 
-const GLYPHS = [
-  "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300",
-  "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300",
-  "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
-  "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
-  "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
-  "bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300",
-];
+// Local SVG assets from https://github.com/gilbarbara/logos
+const logos = new Map([
+  ["notion", "notion"], ["linear", "linear-icon"], ["figma", "figma"], ["sentry", "sentry-icon"],
+  ["google-calendar", "google-calendar"], ["gmail", "google-gmail"], ["google-drive", "google-drive"],
+]);
 
-function glyphClass(key: string): string {
-  let h = 0;
-  for (let i = 0; i < key.length; i += 1) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-  return GLYPHS[h % GLYPHS.length];
+function imageSource(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 128 * 1024) return;
+  if (/^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+=*$/.test(value)) return value;
+  if (!value.startsWith("https://")) return;
+  try {
+    const url = new URL(value);
+    if (!url.username && !url.password && !url.search && !url.hash && !isLocal(value)) return value;
+  } catch { return; }
+}
+
+function ConnectorLogo({ provider, icon }: { provider: string; icon?: string }) {
+  const logo = logos.get(provider);
+  const [failed, setFailed] = useState<string[]>([]);
+  const src = [imageSource(icon), logo && `/connectors/${logo}.svg`].find(url => url && !failed.includes(url));
+  return (
+    <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-xl ${src
+      ? "bg-white ring-1 ring-inset ring-slate-200"
+      : "bg-slate-100 text-slate-500 dark:bg-raised dark:text-text-secondary"}`}>
+      {src ? <img alt="" referrerPolicy="no-referrer" onError={() => setFailed(prev => [...prev, src])} src={src} className="size-6 object-contain" /> : <Plug className="size-5" />}
+    </span>
+  );
+}
+
+type ConnectorNode = { name: string; icon?: string; os?: string };
+
+function NodeBadge({ node }: { node: ConnectorNode }) {
+  return (
+    <span role="img" aria-label={node.name} title={node.name} tabIndex={0}
+      className="inline-grid size-6 shrink-0 place-items-center rounded-md text-slate-600 hover:bg-slate-200 focus-visible:outline dark:text-text-secondary dark:hover:bg-hover">
+      <EnvIcon {...node} className="pointer-events-none size-4" />
+    </span>
+  );
 }
 
 function shortUrl(raw: string): string {
@@ -81,19 +111,19 @@ function presetOf(c: ConnectorView, presets: Preset[] | undefined): Preset {
 // Connectors is the catalog of remote MCP servers: one login in Dory serves
 // every agent, with a scope (Chat, Código or both) and a per-node state.
 export function Connectors() {
-  const list = useConnectors();
+  const list = useConnectors({ refetchInterval: 30000 });
+  const [importing, setImporting] = useState(false);
   const presets = useConnectorPresets();
   const [filter, setFilter] = useState<"all" | "chat" | "code">("all");
-  const [addOpen, setAddOpen] = useState(false);
   const [custom, setCustom] = useState<{ connector?: ConnectorView; preset?: Preset }>();
   const [byo, setByo] = useState<{ preset: Preset; connector?: ConnectorView }>();
   const [bearer, setBearer] = useState<ConnectorView>();
   const [menu, setMenu] = useState<{ x: number; y: number; connector: ConnectorView }>();
-  const [waiting, setWaiting] = useState<Record<string, boolean>>({});
+  const [waiting, setWaiting] = useState<Record<string, { win: Window | null; until: number }>>({});
   const [results, setResults] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [addError, setAddError] = useState<unknown>();
 
-  const create = useCreateConnector({ onSuccess: () => setAddOpen(false), onError: setAddError });
+  const create = useCreateConnector({ onError: setAddError });
   const update = useUpdateConnector();
   const enable = useSetConnectorEnabled();
   const remove = useDeleteConnector();
@@ -107,38 +137,52 @@ export function Connectors() {
     [all, filter],
   );
 
-  // A successful callback reaches us as a `connector` event and refreshes the
-  // list; when the entry says connected, the card stops waiting.
-  useEffect(() => {
-    if (!list.data) return;
-    setWaiting((cur) => {
-      let changed = false;
-      const next = { ...cur };
-      for (const c of list.data) if ((c.connected || c.status === "error") && next[c.id]) { delete next[c.id]; changed = true; }
-      return changed ? next : cur;
-    });
-  }, [list.data]);
+  const clearResult = (id: string) => setResults(prev => {
+    if (!prev[id]) return prev;
+    const next = { ...prev };
+    delete next[id];
+    return next;
+  });
 
   useEffect(() => {
-    if (!Object.values(waiting).some(Boolean)) return;
-    const t = window.setTimeout(() => setWaiting({}), 3 * 60_000);
-    return () => window.clearTimeout(t);
-  }, [waiting]);
+    if (!Object.keys(waiting).length) return;
+    const timer = window.setInterval(() => {
+      const finished = Object.entries(waiting).filter(([id, flow]) => {
+        const c = list.data?.find(item => item.id === id);
+        return authFinished(flow, c, Date.now());
+      });
+      if (!finished.length) return;
+      setWaiting(current => {
+        const next = { ...current };
+        for (const [id, flow] of finished) if (next[id] === flow) delete next[id];
+        return next;
+      });
+      void list.refetch();
+    }, 750);
+    return () => window.clearInterval(timer);
+  }, [waiting, list.data, list.refetch]);
 
   const startConnect = async (c: ConnectorView) => {
+    clearResult(c.id);
     if (c.auth === "byo_oauth" && !c.has_client_secret) {
       setByo({ preset: presetOf(c, presets.data?.presets), connector: c });
       return;
     }
-    const win = nativeAuth() ? null : window.open("", "_blank");
-    setWaiting((w) => ({ ...w, [c.id]: true }));
+    const win = reserveAuthWindow();
+    setWaiting(w => ({ ...w, [c.id]: { win, until: Date.now() + 180000 } }));
     try {
-      const { auth_url } = await connect.mutateAsync(c.id);
-      openAuth(win, auth_url);
+      const remote = isLocal(c.url) && c.owner_node && c.owner_node !== self?.node.id;
+      if (remote || (!c.enabled && (c.preset === "import-json" || c.preset?.startsWith("discovery:")) && !c.local_auth && (!c.owner_node || c.owner_node === self?.node.id))) {
+        await activate(remote ? c.owner_node : "local", c.id, win);
+        await list.refetch();
+      } else {
+        const { auth_url } = await connect.mutateAsync(c.id);
+        openAuth(win, auth_url);
+      }
     } catch (e) {
       win?.close();
-      setWaiting((w) => { const n = { ...w }; delete n[c.id]; return n; });
-      setResults((r) => ({ ...r, [c.id]: { ok: false, text: errMsg(e) } }));
+      setWaiting(w => { const next = { ...w }; delete next[c.id]; return next; });
+      setResults(r => ({ ...r, [c.id]: { ok: false, text: errMsg(e) } }));
     }
   };
 
@@ -150,27 +194,46 @@ export function Connectors() {
   };
 
   const openCredentials = (c: ConnectorView) => {
+    clearResult(c.id);
     if (c.auth === "byo_oauth") setByo({ preset: presetOf(c, presets.data?.presets), connector: c });
     else setBearer(c);
   };
 
+  const canAuthorize = (c: ConnectorView) => c.auth === "bearer" || !isLocal(c.url) || !c.owner_node || c.owner_node === mesh?.node_id;
   const actionsFor = (c: ConnectorView) => [
     { label: "Probar conexión", run: () => runTest(c) },
-    ...(c.auth === "byo_oauth" || c.auth === "bearer" ? [{ label: "Configurar credenciales", run: () => openCredentials(c) }] : []),
-    ...(c.auth === "oauth" || c.auth === "byo_oauth" ? [{ label: "Desconectar", run: () => disconnect.mutate(c.id), disabled: !c.connected }] : []),
+    ...(canAuthorize(c) && (c.auth === "byo_oauth" || c.auth === "bearer") ? [{ label: "Configurar credenciales", run: () => openCredentials(c) }] : []),
+    ...(c.auth === "oauth" || c.auth === "byo_oauth" ? [{ label: "Desconectar", run: () => disconnect.mutate(c.id), disabled: !c.local_auth }] : []),
     { label: "Editar", run: () => setCustom({ connector: c }) },
     { label: "Eliminar", run: () => { void askConfirm(`¿Eliminar el conector ${c.name}?`, "Eliminar").then((ok) => ok && remove.mutate(c.id)); }, danger: true, separated: true },
   ];
 
+  const { data: mesh } = useMesh({ refetchInterval: 10000 });
+  const { data: self } = useNode();
+  const nodes = [
+    { ...self?.node, id: "local", name: self?.node.name || "Este nodo" },
+    ...(mesh?.peers ?? []).filter(p => p.connected && !p.disabled && !p.revoked && !p.incompatible)
+      .map(p => ({ ...p.info?.node, id: p.id, name: p.name || p.info?.node?.name || p.id })),
+  ];
+  const discovery = useQueries({ queries: nodes.map(n => ({
+    queryKey: ["connector-discovery", n.id], queryFn: () => get<Discovery>(discoveryPath(n.id)),
+    refetchInterval: 60000, retry: false, gcTime: 0,
+  })) });
+  const detected = discovery.flatMap((q, i) => (q.data?.items ?? []).map(item => ({ ...item, node: nodes[i] })));
+  const warnings = discovery.flatMap((q, i) => q.isError ? [nodes[i].name] :
+    (q.data?.warnings ?? []).map(source => nodes[i].name + " · " + source));
+
   return (
     <div className="space-y-3">
-      <PageHeader title="Conectores MCP" subtitle="Conecta servicios externos una vez y úsalos desde cualquier agente.">
-        <Button onClick={() => { setAddError(undefined); setAddOpen(true); }}>
-          <Plus weight="regular" className="size-4" />Añadir conector
+      <PageHeader title="Conectores MCP">
+        <Button variant="ghost" onClick={() => setImporting(true)}>Importar JSON</Button>
+        <Button onClick={() => { setCustom({ preset: presets.data?.presets.find(p => p.slug === "custom") }); }}>
+          <Plus weight="regular" className="size-4" />Añadir por URL
         </Button>
       </PageHeader>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 pt-3">
+        <h2 className="mr-auto text-base font-semibold">Mis conectores</h2>
         {(["all", "chat", "code"] as const).map((f) => (
           <button
             key={f}
@@ -185,11 +248,9 @@ export function Connectors() {
             {f === "all" ? "Todos" : SCOPE_LABELS[f]}
           </button>
         ))}
-        <span className="ml-auto text-xs text-slate-500 dark:text-muted">
-          {all.length} {all.length === 1 ? "conector" : "conectores"}
-        </span>
       </div>
 
+      {importing && <ImportModal existing={all} node={self?.node.name ?? "este nodo"} onClose={() => setImporting(false)} />}
       <ErrorText error={list.error ?? presets.error} />
 
       {shown.length > 0 && (
@@ -198,12 +259,13 @@ export function Connectors() {
             <ConnectorCard
               key={c.id}
               connector={c}
+              mesh={mesh} self={self?.node}
               waiting={!!waiting[c.id]}
               result={results[c.id]}
               disabled={enable.isPending || update.isPending}
               onConnect={() => void startConnect(c)}
               onCredentials={() => openCredentials(c)}
-              onToggle={() => enable.mutate({ id: c.id, enabled: !c.enabled })}
+              onToggle={() => { clearResult(c.id); enable.mutate({ id: c.id, enabled: !c.enabled }); }}
               onScope={(scope) => update.mutate({ id: c.id, body: { ...c, scope } })}
               onMenu={(x, y) => setMenu({ x, y, connector: c })}
             />
@@ -212,10 +274,7 @@ export function Connectors() {
       )}
 
       {list.isSuccess && all.length === 0 && (
-        <Notice>
-          Aún no hay conectores. Añade Notion, Linear o Google y Dory se encarga del login.
-          <div className="mt-3 flex justify-center"><Button onClick={() => setAddOpen(true)}><Plus weight="regular" className="size-4" />Añadir conector</Button></div>
-        </Notice>
+        <Notice>Sin conectores configurados.</Notice>
       )}
       {list.isSuccess && all.length > 0 && shown.length === 0 && <Notice>No hay conectores en este ámbito.</Notice>}
 
@@ -223,24 +282,37 @@ export function Connectors() {
         <ContextMenu x={menu.x} y={menu.y} actions={actionsFor(menu.connector)} onClose={() => setMenu(undefined)} label="Acciones del conector" />
       )}
 
-      {addOpen && (
-        <AddConnectorSheet
-          presets={presets.data?.presets}
-          existing={new Set(all.map((c) => c.preset || c.slug))}
-          loading={presets.isPending}
-          error={addError ?? presets.error ?? create.error}
-          onPickStandard={(p) => {
-            setAddError(undefined);
-            create.mutate({ slug: p.slug, name: p.name, icon: p.icon ?? "", url: p.url, scope: p.scope, enabled: true, auth: p.auth, preset: p.slug, oauth: p.oauth ?? {} });
-          }}
-          onPickGoogle={(p) => { setAddOpen(false); setByo({ preset: p }); }}
-          onPickCustom={(p) => { setAddOpen(false); setCustom({ preset: p }); }}
-          onClose={() => setAddOpen(false)}
-        />
-      )}
+      <DiscoverySection rows={detected} existing={all} local={mesh?.node_id ?? self?.node.id}
+        warnings={warnings} loading={discovery.some(q => q.isFetching)}
+        refresh={() => discovery.forEach(q => void q.refetch())} />
+
+      <section className="space-y-3 pt-4">
+        <h2 className="text-base font-semibold">Servicios disponibles</h2>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {presets.data?.presets.filter(p => p.slug !== "custom").map(p => {
+            const added = all.some(c => c.slug === p.slug || c.preset === p.slug);
+            return (
+              <button key={p.slug} type="button" disabled={added || create.isPending}
+                className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors enabled:hover:bg-slate-50 disabled:opacity-60 dark:border-border dark:bg-surface dark:enabled:hover:bg-raised"
+                onClick={() => {
+                  setAddError(undefined);
+                  if (p.auth === "byo_oauth") setByo({ preset: p });
+                  else create.mutate({ slug: p.slug, name: p.name, icon: p.icon ?? "", url: p.url, scope: p.scope, enabled: true, auth: p.auth, preset: p.slug, oauth: p.oauth ?? {} });
+                }}>
+                <ConnectorLogo provider={p.slug} />
+                <span className="flex-1 text-sm font-medium">{p.name}
+                  {p.auth === "byo_oauth" && <span className="block text-xs font-normal text-slate-500 dark:text-muted">Credenciales propias</span>}
+                </span>
+                {added ? <Check className="size-4" aria-label="Añadido" /> : <Plus className="size-4 text-slate-400" />}
+              </button>
+            );
+          })}
+        </div>
+        <ErrorText error={addError ?? create.error} />
+      </section>
 
       {custom && (
-        <ConnectorForm connector={custom.connector} preset={custom.preset} onClose={() => setCustom(undefined)} />
+        <ConnectorForm nodes={nodes} connector={custom.connector} preset={custom.preset} onClose={() => setCustom(undefined)} />
       )}
 
       {byo && (
@@ -257,7 +329,8 @@ export function Connectors() {
   );
 }
 
-function ConnectorCard({ connector: c, waiting, result, disabled, onConnect, onCredentials, onToggle, onScope, onMenu }: {
+function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, onConnect, onCredentials, onToggle, onScope, onMenu }: {
+  mesh?: import("../api/mesh").Mesh; self?: ConnectorNode & { id: string };
   connector: ConnectorView;
   waiting: boolean;
   result?: { ok: boolean; text: string };
@@ -268,15 +341,20 @@ function ConnectorCard({ connector: c, waiting, result, disabled, onConnect, onC
   onScope: (scope: string) => void;
   onMenu: (x: number, y: number) => void;
 }) {
-  const status = statusOf(c);
-  const needsConnect = (c.auth === "oauth" || c.auth === "byo_oauth") && !c.connected;
+  const local = isLocal(c.url);
+  const remote = routeViaOwner(c, mesh?.node_id ?? self?.id);
+  const peer = mesh?.peers?.find(p => p.id === c.owner_node);
+  const offline = remote && peer && (!peer.connected || peer.disabled || peer.revoked || peer.incompatible);
+  const status = c.enabled && offline ? { label: "Nodo desconectado", tone: "amber" as const, title: peer.name } : statusOf(c);
+  const route = remote
+    ? { ...peer?.info?.node, name: peer?.name || peer?.info?.node?.name || c.owner_node.slice(0, 8) }
+    : self ?? { name: "Este nodo" };
+  const canAuthorize = !(local && remote && (offline || c.auth === "byo_oauth"));
+  const needsConnect = canAuthorize && (c.auth === "oauth" || c.auth === "byo_oauth") && (!c.connected || (!local && !c.local_auth));
   return (
     <Card className={c.enabled ? undefined : "opacity-60"}>
       <div className="flex items-start gap-3">
-        <span className={`grid size-10 shrink-0 place-items-center rounded-lg text-base font-semibold ${glyphClass(c.slug || c.name)}`} aria-hidden="true">
-          {c.name.slice(0, 1).toUpperCase()}
-        </span>
-
+        <ConnectorLogo icon={c.icon} provider={logos.has(c.preset) ? c.preset : c.slug} />
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
@@ -292,15 +370,16 @@ function ConnectorCard({ connector: c, waiting, result, disabled, onConnect, onC
           </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-muted">
+            <span>{c.preset?.startsWith("discovery:") ? c.preset.slice(10) : c.preset === "import-json" ? "Archivo JSON" : c.preset && c.preset !== "custom" ? "Plantilla" : "Manual"}</span>
             <span>{AUTH_LABELS[c.auth] ?? c.auth}</span>
-            {c.connected && <span>{c.tool_count} {c.tool_count === 1 ? "herramienta" : "herramientas"}</span>}
-            {c.auth !== "none" && (c.local_auth
-              ? <span title="Este nodo tiene sus propias credenciales locales">sesión local</span>
-              : c.owner_node && <span className="truncate" title={`Reenvía por malla al nodo ${c.owner_node}`}>vía nodo {c.owner_node.slice(0, 8)}</span>
-            )}
+            {c.connected && !offline && <span>{c.tool_count} herramientas</span>}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-1 text-xs dark:bg-raised">
+            <span>{local ? "HTTP local" : "HTTP remoto"}</span>
+            <span className="inline-flex items-center gap-1 font-medium">{remote ? "Vía malla" : "Directo"}<NodeBadge node={route} /></span>
           </div>
 
-          {c.status === "error" && c.last_error && (
+          {!offline && c.status === "error" && c.last_error && (
             <p className="truncate text-xs text-red-600 dark:text-red-400" title={c.last_error}>{c.last_error}</p>
           )}
 
@@ -333,17 +412,17 @@ function ConnectorCard({ connector: c, waiting, result, disabled, onConnect, onC
               className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 ${c.enabled ? "bg-emerald-500" : "bg-slate-300 dark:bg-border-strong"}`}
               title={c.enabled ? "Desactivar conector" : "Activar conector"}
             >
-              <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-transform ${c.enabled ? "translate-x-[1.1rem]" : "translate-x-0.5"}`} />
+              <span className={`absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow transition-transform ${c.enabled ? "translate-x-4" : "translate-x-0.5"}`} />
             </button>
             <span className="text-xs text-slate-500 dark:text-muted">{c.enabled ? "Activo" : "Desactivado"}</span>
 
             <div className="ml-auto flex items-center gap-1">
               {waiting ? (
                 <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"><SpinnerGap className="size-3.5 animate-spin" />Esperando autorización…</span>
-              ) : c.auth === "bearer" && !c.connected ? (
+              ) : canAuthorize && c.auth === "bearer" && !c.local_auth && !c.connected ? (
                 <Button variant="ghost" className="px-2 py-1 text-xs" onClick={onCredentials}>Credenciales</Button>
               ) : needsConnect ? (
-                <Button className="px-2.5 py-1 text-xs" onClick={onConnect}>Conectar</Button>
+                <Button className="px-2.5 py-1 text-xs" onClick={onConnect}>{remote && !local ? "Autorizar aquí" : "Conectar"}</Button>
               ) : null}
               <button
                 type="button"
@@ -371,65 +450,11 @@ function ConnectorCard({ connector: c, waiting, result, disabled, onConnect, onC
   );
 }
 
-function AddConnectorSheet({ presets, existing, loading, error, onPickStandard, onPickGoogle, onPickCustom, onClose }: {
-  presets: Preset[] | undefined;
-  existing: Set<string>;
-  loading: boolean;
-  error: unknown;
-  onPickStandard: (p: Preset) => void;
-  onPickGoogle: (p: Preset) => void;
-  onPickCustom: (p: Preset) => void;
-  onClose: () => void;
-}) {
-  const standard = (presets ?? []).filter((p) => p.auth === "oauth");
-  const google = (presets ?? []).filter((p) => p.auth === "byo_oauth");
-  const custom = presets?.find((p) => p.slug === "custom");
-  const button = (p: Preset, onClick: () => void) => {
-    const added = existing.has(p.slug);
-    return (
-      <button
-        key={p.slug}
-        type="button"
-        disabled={added}
-        onClick={onClick}
-        className="flex items-start gap-3 rounded-lg border border-slate-200 p-2.5 text-left transition-colors enabled:hover:border-slate-300 enabled:hover:bg-slate-50 disabled:opacity-50 dark:border-border dark:enabled:hover:border-border-strong dark:enabled:hover:bg-raised"
-      >
-        <span className={`grid size-9 shrink-0 place-items-center rounded-lg text-sm font-semibold ${glyphClass(p.slug)}`} aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2 text-sm font-medium">{p.name}{added && <span className="text-[0.6875rem] font-normal text-slate-400">Añadido</span>}</span>
-          {p.description && <span className="mt-0.5 block text-xs text-slate-500 dark:text-muted">{p.description}</span>}
-        </span>
-      </button>
-    );
-  };
-  return (
-    <Sheet title="Añadir conector" onClose={onClose}>
-      <div className="space-y-4 px-3 py-1">
-        <section className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">OAuth estándar · un clic</h3>
-          {loading && <p className="text-sm text-slate-500 dark:text-muted">Cargando…</p>}
-          <div className="grid gap-2 sm:grid-cols-2">{standard.map((p) => button(p, () => onPickStandard(p)))}</div>
-        </section>
-        {google.length > 0 && (
-          <section className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">Google · credenciales propias</h3>
-            <div className="grid gap-2 sm:grid-cols-2">{google.map((p) => button(p, () => onPickGoogle(p)))}</div>
-          </section>
-        )}
-        <section className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">Otro servidor</h3>
-          {custom ? button(custom, () => onPickCustom(custom)) : (
-            <Button variant="ghost" disabled><Plug className="size-4" />Personalizado (URL)</Button>
-          )}
-        </section>
-        <ErrorText error={error} />
-      </div>
-    </Sheet>
-  );
-}
-
-function ConnectorForm({ connector, preset, onClose }: { connector?: ConnectorView; preset?: Preset; onClose: () => void }) {
+function ConnectorForm({ nodes, connector, preset, onClose }: { nodes: (ConnectorNode & { id: string })[]; connector?: ConnectorView; preset?: Preset; onClose: () => void }) {
   const editing = !!connector;
+  const [target, setTarget] = useState("local");
+  const [remoteError, setRemoteError] = useState<unknown>();
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState(connector?.name ?? "");
   const [slug, setSlug] = useState(connector?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(editing);
@@ -440,7 +465,7 @@ function ConnectorForm({ connector, preset, onClose }: { connector?: ConnectorVi
   const [scopes, setScopes] = useState((connector?.oauth.scopes ?? []).join(", "));
   const create = useCreateConnector({ onSuccess: onClose });
   const update = useUpdateConnector({ onSuccess: onClose });
-  const pending = create.isPending || update.isPending;
+  const pending = creating || create.isPending || update.isPending;
   const finalSlug = editing ? connector.slug : (slugTouched ? slug : slugify(name));
 
   const submit = (e: React.FormEvent) => {
@@ -452,7 +477,21 @@ function ConnectorForm({ connector, preset, onClose }: { connector?: ConnectorVi
     const oauth = auth === "byo_oauth"
       ? { auth_server: authServer.trim(), scopes: csv(scopes) }
       : auth === "oauth" ? {} : {};
-    create.mutate({ slug: finalSlug, name, icon: preset?.icon ?? "plug", url, scope, enabled: true, auth, preset: preset?.slug && preset.slug !== "custom" ? preset.slug : "", oauth });
+    const body = { slug: finalSlug, name, icon: preset?.icon ?? "plug", url, scope, enabled: true, auth, preset: preset?.slug && preset.slug !== "custom" ? preset.slug : "", oauth };
+    if (isLocal(url) && target !== "local") {
+      if (!nodes.some(n => n.id === target)) {
+        setRemoteError(new Error("El nodo seleccionado ya no está conectado."));
+        return;
+      }
+      if (auth === "byo_oauth") {
+        setRemoteError(new Error("Configura las credenciales propias en el nodo del servidor."));
+        return;
+      }
+      setCreating(true);
+      setRemoteError(undefined);
+      void post(`/nodes/${encodeURIComponent(target)}/connectors`, body)
+        .then(onClose).catch(setRemoteError).finally(() => setCreating(false));
+    } else create.mutate(body);
   };
 
   return (
@@ -465,6 +504,11 @@ function ConnectorForm({ connector, preset, onClose }: { connector?: ConnectorVi
           </Label>
         )}
         <Label text="URL del servidor MCP"><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://mcp.ejemplo.com/mcp" className="font-mono text-xs" /></Label>
+        {!editing && isLocal(url) && (
+          <Label text="Nodo donde se ejecuta el servidor">
+            <Select value={target} onChange={setTarget} options={nodes.map(n => ({ value: n.id, label: n.name, icon: <EnvIcon {...n} /> }))} />
+          </Label>
+        )}
         {!editing && (
           <Label text="Autenticación">
             <Select
@@ -500,7 +544,7 @@ function ConnectorForm({ connector, preset, onClose }: { connector?: ConnectorVi
             ))}
           </div>
         </div>
-        <ErrorText error={create.error ?? update.error} />
+        <ErrorText error={remoteError ?? create.error ?? update.error} />
         <div className="flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-border">
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
           <Button disabled={pending || !name.trim() || !url.trim() || (!editing && !finalSlug)}>{editing ? "Guardar" : "Añadir"}</Button>
@@ -511,7 +555,7 @@ function ConnectorForm({ connector, preset, onClose }: { connector?: ConnectorVi
 }
 
 function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset; connector?: ConnectorView; redirectUri: string; onClose: () => void }) {
-  const [step, setStep] = useState(connector ? 3 : 1);
+  const [step, setStep] = useState(connector ? 2 : 1);
   const [clientId, setClientId] = useState(connector?.oauth.client_id ?? "");
   const [clientSecret, setClientSecret] = useState("");
   const [showSecret, setShowSecret] = useState(false);
@@ -534,7 +578,7 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
 
   const finish = async () => {
     setError(undefined);
-    const win = nativeAuth() ? null : window.open("", "_blank");
+    const win = reserveAuthWindow();
     try {
       let id = connector?.id;
       if (!id) {
@@ -554,10 +598,10 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
     }
   };
 
-  const steps = ["Por qué", "Google Cloud", "Credenciales", "Conectar"];
+  const steps = ["Google Cloud", "Credenciales", "Conectar"];
   return (
-    <Sheet title={`${name} · credenciales propias`} onClose={onClose}>
-      <div className="space-y-4 px-3 pb-3">
+    <Modal title={`${name} · credenciales propias`} onClose={onClose}>
+      <div className="space-y-4">
         <ol className="flex items-center gap-1 text-[0.6875rem] font-medium">
           {steps.map((label, i) => (
             <li key={label} className="flex flex-1 items-center gap-1">
@@ -569,17 +613,6 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
         </ol>
 
         {step === 1 && (
-          <div className="space-y-3 text-sm text-slate-600 dark:text-text-secondary">
-            <p>Dory es auto-hospedado: no hay un servidor central que guarde tus credenciales. Para conectar {name} usas tu propia aplicación de Google Cloud, y tus tokens quedan cifrados solo en este nodo.</p>
-            <ul className="ml-5 list-disc space-y-1 text-xs">
-              <li>El <span className="font-mono">Client Secret</span> nunca sale de tu máquina ni entra en la malla.</li>
-              <li>Puedes revocar el acceso desde tu cuenta de Google cuando quieras.</li>
-              <li>El flujo OAuth se completa en tu navegador con una redirección local.</li>
-            </ul>
-          </div>
-        )}
-
-        {step === 2 && (
           <div className="space-y-3 text-sm text-slate-600 dark:text-text-secondary">
             <ol className="ml-5 list-decimal space-y-1.5 text-xs">
               <li>Abre <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" className="text-accent underline underline-offset-2 dark:text-accent-text">Google Cloud Console · Credenciales</a>.</li>
@@ -593,11 +626,10 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
                 {copied ? <><Check className="size-3.5" />Copiado</> : <><CopySimple className="size-3.5" />Copiar</>}
               </Button>
             </div>
-            <p className="text-xs">Después copia el Client ID y el Client Secret en el siguiente paso.</p>
           </div>
         )}
 
-        {step === 3 && (
+        {step === 2 && (
           <div className="space-y-3">
             <Label text="Client ID"><Input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="1234567890-abc.apps.googleusercontent.com" className="font-mono text-xs" autoFocus /></Label>
             <div className="space-y-1">
@@ -614,7 +646,7 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
           </div>
         )}
 
-        {step === 4 && (
+        {step === 3 && (
           <div className="space-y-3 text-sm text-slate-600 dark:text-text-secondary">
             <p>Guardaremos las credenciales cifradas en este nodo y abriremos Google para autorizar {name}.</p>
             <dl className="space-y-1.5 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs dark:border-border-strong dark:bg-canvas">
@@ -627,13 +659,13 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
 
         <ErrorText error={error} />
         <div className="flex items-center gap-2 border-t border-slate-200 pt-3 dark:border-border">
-          {step > 1 && step > (connector ? 3 : 1) && (
+          {step > (connector ? 2 : 1) && (
             <Button type="button" variant="ghost" onClick={() => setStep((s) => s - 1)}><CaretLeft className="size-4" />Atrás</Button>
           )}
           <div className="ml-auto flex items-center gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
-            {step < 4 ? (
-              <Button type="button" disabled={step === 3 && !clientId.trim()} onClick={() => setStep((s) => s + 1)}>Continuar</Button>
+            {step < 3 ? (
+              <Button type="button" disabled={step === 2 && !clientId.trim()} onClick={() => setStep((s) => s + 1)}>Continuar</Button>
             ) : (
               <Button type="button" disabled={pending || !clientId.trim() || (!connector?.has_client_secret && !clientSecret)} onClick={() => void finish()}>
                 {pending ? <SpinnerGap className="size-4 animate-spin" /> : <Plug className="size-4" />}
@@ -643,17 +675,19 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
           </div>
         </div>
       </div>
-    </Sheet>
+    </Modal>
   );
 }
 
 function BearerDialog({ connector, onClose }: { connector: ConnectorView; onClose: () => void }) {
   const [token, setToken] = useState("");
   const [show, setShow] = useState(false);
+  const { data: self } = useNode();
+  const remote = isLocal(connector.url) && connector.owner_node && connector.owner_node !== self?.node.id;
   const save = useSaveConnectorCredentials({ onSuccess: onClose });
   return (
     <Modal title={`Credenciales de ${connector.name}`} onClose={onClose}>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ id: connector.id, body: { bearer_token: token.trim() } }); }}>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ id: connector.id, node: remote ? connector.owner_node : undefined, body: { bearer_token: token.trim() } }); }}>
         <Label text="Bearer token">
           <div className="relative">
             <Input type={show ? "text" : "password"} value={token} onChange={(e) => setToken(e.target.value)} placeholder="token" className="pr-10 font-mono text-xs" autoFocus autoComplete="new-password" />
@@ -662,7 +696,7 @@ function BearerDialog({ connector, onClose }: { connector: ConnectorView; onClos
             </button>
           </div>
         </Label>
-        <p className="text-xs text-slate-500 dark:text-muted">El token se guarda cifrado en este nodo y nunca se muestra de vuelta.</p>
+        <p className="text-xs text-slate-500 dark:text-muted">El token se guarda cifrado en el nodo que ejecuta la conexión.</p>
         <ErrorText error={save.error} />
         <div className="flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-border">
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
@@ -678,8 +712,234 @@ function BearerDialog({ connector, onClose }: { connector: ConnectorView; onClos
 // callback to this node. Elsewhere it runs in a new tab.
 const nativeAuth = () => typeof window.DoryAndroid?.connectorAuth === "function";
 
+function reserveAuthWindow() {
+  if (nativeAuth()) return null;
+  const win = window.open("", "_blank");
+  if (win) {
+    win.opener = null;
+    win.document.title = "Dory";
+    win.document.body.textContent = "Conectando…";
+  }
+  return win;
+}
+
 function openAuth(win: Window | null, url: string) {
   if (nativeAuth() && window.DoryAndroid?.connectorAuth?.(url)) return;
-  if (win) win.location.href = url;
-  else window.location.href = url;
+  if (!win) throw new Error("Permite las ventanas emergentes para autorizar el conector.");
+  if (!win.closed) win.location.replace(url);
+}
+
+type Candidate = { icon?: string; name: string; url?: string; token?: string; reason?: string };
+
+function parseCandidate([name, value]: [string, unknown]): Candidate {
+  const entry = value as Record<string, unknown> | null;
+  if (entry?.command) return { name, reason: "stdio · requiere ejecución local" };
+  if (!entry || !slugify(name)) return { name, reason: "Entrada incompleta" };
+  const raw = entry.serverUrl ?? entry.url;
+  if (typeof raw !== "string" || raw.includes("$")) return { name, reason: "Falta una URL fija" };
+  let url: URL;
+  try { url = new URL(raw); } catch { return { name, reason: "URL no válida" }; }
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) {
+    return { name, reason: "Se necesita una URL HTTP sin credenciales ni parámetros" };
+  }
+  if (entry.type === "sse" || entry.env || entry.oauth || entry.auth || entry.http_headers || entry.bearerToken) {
+    return { name, reason: "Requiere configuración manual" };
+  }
+  const headers = Object.entries(entry.headers ?? {});
+  if (!headers.length) return { name, url: url.href };
+  const [key, auth] = headers[0];
+  const token = typeof auth === "string" && /^Bearer [a-z0-9._~+/-]+=*$/i.test(auth) ? auth.slice(7) : "";
+  if (headers.length !== 1 || key.toLowerCase() !== "authorization" || !token) {
+    return { name, reason: "Cabeceras no compatibles" };
+  }
+  if (url.protocol !== "https:" && !isLocal(url.href)) return { name, reason: "El token requiere HTTPS" };
+  return { name, url: url.href, token };
+}
+
+function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; node: string; onClose: () => void }) {
+  const [rows, setRows] = useState<Candidate[]>([]);
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState<string[]>([]);
+  const { refetch } = useConnectors();
+
+  async function load(file: File) {
+    setRows([]);
+    setError(undefined);
+    setBusy(true);
+    try {
+      if (file.size > 1024 * 1024) throw Error();
+      const servers = JSON.parse(await file.text())?.mcpServers;
+      if (!servers || typeof servers !== "object" || Array.isArray(servers) || !Object.keys(servers).length) throw Error();
+      setRows(Object.entries(servers).map(([name, value]) => {
+        const entry = value as { icon?: string; icons?: { src?: string }[] };
+        const icon = imageSource(entry?.icon) ?? (Array.isArray(entry?.icons)
+          ? entry.icons.map(i => imageSource(i?.src)).find(Boolean) : undefined);
+        return { ...parseCandidate([name, value]), icon };
+      }));
+    } catch {
+      setError(new Error("Selecciona un JSON de hasta 1 MB con un objeto mcpServers no vacío."));
+    } finally { setBusy(false); }
+  }
+
+  async function save({ name, url, token, icon }: Candidate) {
+    if (!url) return;
+    setBusy(true);
+    setError(undefined);
+    const slug = slugify(name);
+    const win = token ? null : reserveAuthWindow();
+    let savingToken = false;
+    try {
+      const conn = await api.createConnector({
+        name, slug, url, auth: token ? "bearer" : "none", scope: "both",
+        enabled: false, preset: "import-json", icon: icon ?? "plug", oauth: {},
+      });
+      savingToken = !!token;
+      if (token) await api.saveConnectorCredentials(conn.id, { bearer_token: token });
+      savingToken = false;
+      await activate("local", conn.id, win);
+      setAdded(previous => [...previous, slug]);
+    } catch (e) {
+      win?.close();
+      setError(savingToken ? new Error("Conector desactivado. Guarda el token desde Credenciales antes de activarlo.") : e);
+    } finally {
+      await refetch();
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Importar servidores MCP" onClose={() => { if (!busy) onClose(); }}>
+      <div className="space-y-4 text-sm">
+        <p>Archivo JSON con <code>mcpServers</code>.</p>
+        <input aria-label="Configuración JSON" type="file" accept=".json" disabled={busy}
+          className="w-full rounded-lg border border-dashed border-slate-300 p-4 text-xs dark:border-border"
+          onChange={e => { const file = e.target.files?.[0]; if (file) void load(file); }} />
+        <p className="text-xs text-slate-500 dark:text-muted">
+          El nombre y la URL se replican entre nodos.
+          Los tokens se cifran en {node}.
+        </p>
+        <ErrorText error={error} />
+        {rows.map(row => {
+          const slug = slugify(row.name);
+          const reason = added.includes(slug) ? "En el catálogo" : existing.some(c => c.slug === slug) ? "Ya existe" : row.reason;
+          return (
+            <Card key={row.name}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2"><ConnectorLogo provider={slug} icon={row.icon} /><strong className="break-all">{row.name}</strong></span>
+                {reason ? <StatusPill tone="slate">{reason}</StatusPill> :
+                  <ConnectAction busy={busy} onConnect={() => save(row)} />}
+              </div>
+              {row.url && <div className="mt-2 break-all text-xs text-slate-500 dark:text-muted">
+                {row.url}<br />{isLocal(row.url) ? "Local · " + node : "HTTP remoto"}
+              </div>}
+            </Card>
+          );
+        })}
+      </div>
+    </Modal>
+  );
+}
+
+type Found = { name: string; slug: string; source: string; icon?: string; url?: string; reason?: string; bearer: boolean };
+type Discovery = { items: Found[]; warnings: string[] };
+const discoveryPath = (node: string) => `/nodes/${encodeURIComponent(node)}/connector-discovery`;
+
+function DiscoverySection({ rows, existing, local, warnings, loading, refresh }: {
+  rows: (Found & { node: ConnectorNode & { id: string } })[];
+  existing: ConnectorView[];
+  local?: string;
+  warnings: string[];
+  loading: boolean;
+  refresh: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState<ConnectorView[]>([]);
+  useEffect(() => {
+    setAdded(prev => prev.some(a => existing.some(c => c.id === a.id))
+      ? prev.filter(a => !existing.some(c => c.id === a.id)) : prev);
+  }, [existing]);
+  const [error, setError] = useState<unknown>();
+  const { refetch } = useConnectors();
+  async function add(row: typeof rows[number]) {
+    setBusy(true);
+    setError(undefined);
+    const win = row.bearer ? null : reserveAuthWindow();
+    try {
+      const { source, name, url, bearer } = row;
+      // OAuth redirects to loopback. Keep uncredentialed cloud sessions on
+      // this node, even when another node discovered the public endpoint.
+      const here = row.node.id !== "local" && url && !isLocal(url) && !bearer;
+      const result = here
+        ? await api.createConnector({ name, slug: row.slug, url, auth: "none", scope: "both",
+            enabled: false, preset: "discovery:" + source, icon: row.icon ?? "plug", oauth: {} })
+        : await post<ConnectorView>(discoveryPath(row.node.id), { source, name, url, bearer });
+      try { await activate(here ? "local" : row.node.id, result.id, win); }
+      finally { setAdded(prev => [...prev, result]); }
+    } catch (e) { win?.close(); setError(e); }
+    finally { await refetch(); setBusy(false); }
+  }
+  const catalog = [...existing, ...added.filter(item => !existing.some(c => c.id === item.id))];
+  const available = rows.filter(row => {
+    const owner = row.node.id === "local" ? local : row.node.id;
+    return !catalog.some(c => row.url && c.url === row.url && (!isLocal(row.url) || owner === c.owner_node));
+  });
+  return (
+    <section className="space-y-3 pt-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">Detectados en tus arneses</h2>
+        <button type="button" aria-label="Actualizar detección" title="Actualizar detección" className={iconButton} disabled={loading || busy} onClick={refresh}>
+          <ArrowsClockwise className={loading ? "size-4 animate-spin" : "size-4"} />
+        </button>
+      </div>
+      {warnings.length > 0 && <Notice>No se pudo leer la configuración de {warnings.join(", ")}.</Notice>}
+      <ErrorText error={error} />
+      {!loading && !available.length && !warnings.length && <Notice>No hay conectores nuevos.</Notice>}
+      {available.length > 0 && (
+        <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-4 dark:divide-border dark:border-border dark:bg-surface">
+          {available.map(row => {
+            const status = row.reason || (catalog.some(c => c.slug === row.slug) ? "Nombre en uso" : "");
+            return (
+              <div key={JSON.stringify([row.node.id, row.source, row.name, row.url])} className="flex flex-wrap items-center gap-3 py-3">
+                <ConnectorLogo provider={row.slug} icon={row.icon} />
+                <div className="min-w-0 flex-1 basis-36">
+                  <strong className="block truncate text-sm">{row.name}</strong>
+                  {row.url && <div className="truncate text-xs text-slate-500 dark:text-muted" title={row.url}>{shortUrl(row.url)}</div>}
+                </div>
+                <div className="flex w-36 items-center gap-1.5 text-xs">
+                  <span className="block font-medium text-slate-700 dark:text-text-secondary">{row.source}</span>
+                  <NodeBadge node={row.node} />
+                </div>
+                <div className="flex sm:w-36 sm:justify-end">
+                  {status ? <StatusPill tone="slate">{status === "stdio" ? "stdio sin soporte" : status}</StatusPill> :
+                    <ConnectAction busy={busy} onConnect={() => add(row)} />}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+async function activate(node: string, id: string, win: Window | null) {
+  const { auth_url } = await post<{ auth_url?: string }>(
+    `/nodes/${encodeURIComponent(node)}/connectors/${encodeURIComponent(id)}/activate`,
+  );
+  if (!auth_url) { win?.close(); return; }
+  openAuth(win, auth_url);
+}
+
+function ConnectAction({ busy, onConnect }: { busy: boolean; onConnect: () => Promise<void> }) {
+  const [pending, setPending] = useState(false);
+  return (
+    <Button type="button" disabled={busy || pending} onClick={async () => {
+      setPending(true);
+      try { await onConnect(); } finally { setPending(false); }
+    }}>
+      {pending && <SpinnerGap className="size-4 animate-spin" />}
+      {pending ? "Conectando…" : "Conectar"}
+    </Button>
+  );
 }

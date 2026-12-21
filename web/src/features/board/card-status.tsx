@@ -1,5 +1,5 @@
 import { CircleNotch, GitMerge, GitPullRequest } from "@phosphor-icons/react";
-import { type Card } from "../../api/client";
+import { type BoardCard } from "../../api/client";
 
 // Fixed meaning of each state color (requirement RF-48).
 export const TONE = {
@@ -17,13 +17,13 @@ function GithubMark() {
 }
 
 // origin is the small round icon of the provider a task comes from; Dory's own tasks keep a grey dot.
-function origin(c: Card): { icon: React.ReactNode; label: string } {
+function origin(c: BoardCard): { icon: React.ReactNode; label: string } {
   if (c.source === "github") return { icon: <GithubMark />, label: "Tarea de GitHub" };
   return { icon: <span className="size-2.5 rounded-full bg-slate-300 dark:bg-slate-600" />, label: "Inactivo" };
 }
 
 // slot is the single icon of a card (requirement RF-47), with its meaning for the tooltip: its state, or its origin when there is none to show.
-export function slot(c: Card): { icon: React.ReactNode; label: string } {
+export function slot(c: BoardCard): { icon: React.ReactNode; label: string } {
   if (c.threads.some((t) => t.status === "working")) {
     const planning = c.reason === "planning" || c.threads.filter((t) => t.status === "working").every((t) => t.kind === "plan");
     return planning

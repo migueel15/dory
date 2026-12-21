@@ -1,16 +1,104 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/migueel15/dory/internal/apperr"
 	"net/http"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/runtime"
 )
+
+const maxEventFieldRunes = 200
+
+// threadEvent is what /api/events tells of a runtime.Update: enough to label
+// what the agent is doing, without texts, outputs or diffs.
+type threadEvent struct {
+	ThreadID string          `json:"thread_id"`
+	Message  *threadEventMsg `json:"message,omitempty"`
+	Status   string          `json:"status,omitempty"`
+	Error    string          `json:"error,omitempty"`
+}
+
+type threadEventMsg struct {
+	Role string           `json:"role"`
+	Tool *threadEventTool `json:"tool,omitempty"`
+}
+
+type threadEventTool struct {
+	Kind    string            `json:"kind"`
+	Tool    string            `json:"tool,omitempty"`
+	Path    string            `json:"path,omitempty"`
+	Files   []threadEventFile `json:"files,omitempty"`
+	Command string            `json:"command,omitempty"`
+	Pattern string            `json:"pattern,omitempty"`
+	Query   string            `json:"query,omitempty"`
+}
+
+type threadEventFile struct {
+	Path string `json:"path"`
+}
+
+func clipRunes(s string, max int) string {
+	n := 0
+	for i := range s {
+		if n == max {
+			return s[:i]
+		}
+		n++
+	}
+	return s
+}
+
+func lightUpdate(u runtime.Update) threadEvent {
+	ev := threadEvent{
+		ThreadID: u.ThreadID,
+		Status:   u.Status,
+		Error:    u.Error,
+	}
+	if u.Message != nil {
+		msg := &threadEventMsg{Role: u.Message.Role}
+		if t := u.Message.Tool; t != nil {
+			lt := &threadEventTool{
+				Kind:    t.Kind,
+				Tool:    t.Tool,
+				Path:    t.Path,
+				Command: clipRunes(t.Command, maxEventFieldRunes),
+				Pattern: clipRunes(t.Pattern, maxEventFieldRunes),
+				Query:   clipRunes(t.Query, maxEventFieldRunes),
+			}
+			if len(t.Files) > 0 {
+				lt.Files = []threadEventFile{{Path: t.Files[0].Path}}
+			}
+			msg.Tool = lt
+		}
+		ev.Message = msg
+	}
+	return ev
+}
+
+// threadActivity remembers the last event a connection got of each thread, so
+// the fragments of one text send a single event.
+type threadActivity map[string][]byte
+
+// next encodes an update, or returns false when it repeats the last one. A
+// status always goes out and forgets the thread: a new turn starts over.
+func (a threadActivity) next(u runtime.Update) ([]byte, bool) {
+	raw, _ := json.Marshal(lightUpdate(u))
+	if u.Status != "" {
+		delete(a, u.ThreadID)
+		return raw, true
+	}
+	if bytes.Equal(a[u.ThreadID], raw) {
+		return nil, false
+	}
+	a[u.ThreadID] = raw
+	return raw, true
+}
 
 // Change tells clients that an entity changed, so they refetch it.
 type Change struct {
@@ -38,24 +126,24 @@ func NewEvents(rt *runtime.Manager) *Events {
 
 // Changed is called after every committed write, local or replicated.
 func (e *Events) Changed(entity, id string) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	for ch := range e.subs {
-		select {
-		case ch <- Change{Entity: entity, ID: id}:
-		default:
-		}
-	}
+	e.broadcast(Change{Entity: entity, ID: id})
 }
 
 // Notify tells the open clients about something that is not a stored change.
 func (e *Events) Notify(c Change) {
+	e.broadcast(c)
+}
+
+func (e *Events) broadcast(c Change) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for ch := range e.subs {
 		select {
 		case ch <- c:
 		default:
+			// Drop slow subscribers so they reconnect and refetch instead of missing updates.
+			delete(e.subs, ch)
+			close(ch)
 		}
 	}
 }
@@ -75,7 +163,10 @@ func (e *Events) serve(w http.ResponseWriter, r *http.Request) {
 	e.mu.Unlock()
 	defer func() {
 		e.mu.Lock()
-		delete(e.subs, changes)
+		if _, ok := e.subs[changes]; ok {
+			delete(e.subs, changes)
+			close(changes)
+		}
 		e.mu.Unlock()
 	}()
 	// scope=notices serves the phone's background service: only notice changes,
@@ -100,22 +191,31 @@ func (e *Events) serve(w http.ResponseWriter, r *http.Request) {
 	flusher.Flush()
 	ping := time.NewTicker(every)
 	defer ping.Stop()
-	send := func(kind string, v any) {
-		raw, _ := json.Marshal(v)
+	sendRaw := func(kind string, raw []byte) {
 		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", kind, raw)
 		flusher.Flush()
 	}
+	send := func(kind string, v any) {
+		raw, _ := json.Marshal(v)
+		sendRaw(kind, raw)
+	}
+	activity := threadActivity{}
 	for {
 		select {
 		case <-r.Context().Done():
 			return
-		case c := <-changes:
+		case c, ok := <-changes:
+			if !ok {
+				return
+			}
 			if notices && c.Entity != "notice" {
 				continue
 			}
 			send("change", c)
 		case u := <-updates:
-			send("thread", u)
+			if raw, ok := activity.next(u); ok {
+				sendRaw("thread", raw)
+			}
 		case <-ping.C:
 			fmt.Fprint(w, ": ping\n\n")
 			flusher.Flush()
