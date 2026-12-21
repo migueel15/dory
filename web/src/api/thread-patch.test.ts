@@ -115,6 +115,12 @@ describe("mergeSummaryIntoView", () => {
     expect(mergeSummaryIntoView(view, makeThread({ status: "waiting" })).refetch).toBe(true);
   });
 
+  it("requests refetch while the view shows a block or pending settings", () => {
+    const working = makeThread({ status: "working" });
+    expect(mergeSummaryIntoView(makeView({ blocked_reason: "usage_limit" }), working).refetch).toBe(true);
+    expect(mergeSummaryIntoView(makeView({ pending_settings: { model: "opus" } as ThreadView["pending_settings"] }), working).refetch).toBe(true);
+  });
+
   it("requests refetch when archived_at or other shared field changes", () => {
     const view = makeView();
     expect(mergeSummaryIntoView(view, makeThread({ archived_at: "2026-01-02T00:00:00Z" })).refetch).toBe(true);

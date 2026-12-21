@@ -84,7 +84,8 @@ export function mergeSummaryIntoView(
   view: ThreadView,
   summary: Thread,
 ): { view: ThreadView; refetch: boolean } {
-  if (summary.status === "error" || summary.status === "waiting") {
+  // A block or a pending change of settings ends without the summary saying so.
+  if (summary.status === "error" || summary.status === "waiting" || view.blocked_reason || view.pending_settings) {
     return { view, refetch: true };
   }
   for (const k of VIEW_REFETCH_KEYS) {

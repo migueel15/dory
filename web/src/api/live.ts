@@ -24,7 +24,8 @@ export function useVisible() {
 
 // queriesFor maps an entity change to the exact query keys it affects.
 // Plans and dependencies carry their own ids, not the task's, so they refresh
-// the family. A key is refreshed once per burst (see useLiveUpdates).
+// the family. A key is refreshed once per burst (see useLiveUpdates). Threads
+// are not here: createThreadStateBatcher patches the one that changed.
 export function queriesFor(entity: string, id: string): unknown[][] {
   switch (entity) {
     case "project": return [qk.projects(), qk.board()];
@@ -36,8 +37,6 @@ export function queriesFor(entity: string, id: string): unknown[][] {
     case "artifact": return [qk.artifacts(), qk.artifact(id)];
     case "artifact_link": return [qk.artifacts()];
     case "thread_pull": return [qk.board(), qk.card()];
-    case "thread":
-    case "thread_state": return [qk.thread(id), qk.threads(), qk.board(), qk.card()];
     case "terminal": return [qk.threadTerminals(id)];
     case "notice": return [qk.notices()];
     case "github": return [qk.board(), qk.card(), qk.github(), qk.githubDetail()];
