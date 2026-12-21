@@ -2,7 +2,7 @@
 // the cached view. No React, no cache: the same input gives the same view.
 import type { Message, Queued, ThreadView, TurnModel } from "./types.gen.js";
 
-export type ThreadEvent = { thread_id: string; seq?: number; type: string; item_id?: string; payload?: Record<string, unknown> };
+export type ThreadEvent = { thread_id: string; run_id?: string; seq?: number; type: string; item_id?: string; payload?: Record<string, unknown> };
 
 // needsRefetch says whether an event changes more than the view carries
 // (requests, settings, rewinds): the view is fetched again after folding it.
