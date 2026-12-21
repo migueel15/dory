@@ -8,6 +8,8 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"net/url"
+	"strings"
 
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite"
@@ -16,10 +18,17 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
+func sqliteDSN(path, query string) string {
+	if strings.HasPrefix(path, "/") {
+		return (&url.URL{Scheme: "file", Path: path, RawQuery: query}).String()
+	}
+	return "file:" + strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(path) + "?" + query
+}
+
 // Open opens or creates the database at path, applies pending migrations and
 // gives the node an identity on first use.
 func Open(ctx context.Context, path string) (*sql.DB, error) {
-	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate"
+	dsn := sqliteDSN(path, "_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate")
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -31,6 +40,23 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 		return nil, err
 	}
 	if _, err = db.ExecContext(ctx, `INSERT INTO node_state(id, node_id) VALUES (1, ?) ON CONFLICT(id) DO NOTHING`, rand.Text()); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// OpenReader opens a read-only connection pool to an existing database at path.
+// It never migrates and should be opened after Open and closed before it.
+func OpenReader(ctx context.Context, path string) (*sql.DB, error) {
+	dsn := sqliteDSN(path, "_pragma=foreign_keys(1)&_pragma=query_only(1)&_pragma=busy_timeout(5000)")
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(4)
+	db.SetMaxIdleConns(4)
+	if err = db.PingContext(ctx); err != nil {
 		db.Close()
 		return nil, err
 	}

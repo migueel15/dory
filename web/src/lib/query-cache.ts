@@ -4,6 +4,7 @@
 // IndexedDB, and logging out deletes them.
 import type { Query, QueryClient } from "@tanstack/react-query";
 import type { PersistedClient, Persister, PersistQueryClientOptions } from "@tanstack/react-query-persist-client";
+import { createCacheWriter } from "./query-cache-writer";
 
 // kept lists the families saved across restarts: what the shell, the sidebar
 // and the model picker need to paint.
@@ -42,32 +43,45 @@ function run<T>(mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRequest<
     const tx = d.transaction(store, mode);
     const r = op(tx.objectStore(store));
     tx.oncomplete = () => resolve(r.result);
-    tx.onerror = () => reject(tx.error);
+    tx.onerror = tx.onabort = () => reject(tx.error);
   }));
 }
 
-// Writes come in bursts (every query change): only the last one of each
-// second is stored.
-let pending: PersistedClient | undefined;
-let timer: ReturnType<typeof setTimeout> | undefined;
-const write = () => {
-  timer = undefined;
-  const c = pending;
-  pending = undefined;
-  if (c) run("readwrite", (s) => s.put(JSON.stringify(c), slot)).catch(() => {});
-};
+// Writes are throttled to at most once every 10 s and skipped when kept data
+// has not changed.
+const writer = createCacheWriter({
+  storage: {
+    put: (value, isCurrent) =>
+      open().then((d) => {
+        if (!isCurrent()) return false;
+        return new Promise<boolean>((resolve, reject) => {
+          const tx = d.transaction(store, "readwrite");
+          tx.objectStore(store).put(value, slot);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = tx.onabort = () => reject(tx.error);
+        });
+      }),
+    delete: () => run("readwrite", (s) => s.delete(slot)).then(() => {}),
+  },
+});
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void writer.flush();
+  });
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    void writer.flush();
+  });
+}
 
 export const persister: Persister = {
-  persistClient: (c) => { pending = c; timer ??= setTimeout(write, 1_000); },
+  persistClient: writer.persistClient,
   restoreClient: () => run<string | undefined>("readonly", (s) => s.get(slot))
     .then((raw) => (raw ? (JSON.parse(raw) as PersistedClient) : undefined))
     .catch(() => undefined),
-  removeClient: () => {
-    clearTimeout(timer);
-    timer = undefined;
-    pending = undefined;
-    return run("readwrite", (s) => s.delete(slot)).then(() => {}, () => {});
-  },
+  removeClient: writer.removeClient,
 };
 
 // The cache of another build may not match its types: each build keeps its own.

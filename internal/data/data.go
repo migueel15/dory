@@ -28,13 +28,25 @@ var (
 
 // Store gives typed access to the replicated tables.
 type Store struct {
-	db  *sql.DB
-	log *oplog.Log
-	now func() time.Time
+	db     *sql.DB
+	reader *sql.DB
+	log    *oplog.Log
+	now    func() time.Time
 }
 
 func New(db *sql.DB, log *oplog.Log) *Store {
 	return &Store{db: db, log: log, now: time.Now}
+}
+
+// SetReader sets a read-only pool for heavy queries outside write transactions.
+// Without one, all reads use the main connection.
+func (s *Store) SetReader(db *sql.DB) { s.reader = db }
+
+func (s *Store) readDB() *sql.DB {
+	if s.reader != nil {
+		return s.reader
+	}
+	return s.db
 }
 
 func (s *Store) Projects() Resource[Project]        { return Resource[Project]{s, "project"} }
@@ -119,7 +131,7 @@ func (r Resource[T]) row(ctx context.Context, q querier, id string, archived boo
 }
 
 func (r Resource[T]) List(ctx context.Context, f Filter) ([]T, error) {
-	return r.list(ctx, r.s.db, f, false)
+	return r.list(ctx, r.s.readDB(), f, false)
 }
 
 func (r Resource[T]) list(ctx context.Context, q querier, f Filter, lookahead bool) ([]T, error) {
@@ -309,7 +321,7 @@ func (s *Store) LocalDB() *sql.DB { return s.db }
 // ListAll reads every matching row from the requested offset in bounded pages.
 // The read transaction keeps the ordering stable across pages.
 func (r Resource[T]) ListAll(ctx context.Context, f Filter) ([]T, error) {
-	tx, err := r.s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := r.s.readDB().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, err
 	}
@@ -334,7 +346,7 @@ func (r Resource[T]) ListPage(ctx context.Context, f Filter) ([]T, int, error) {
 	if f.Limit == 0 {
 		f.Limit = 100
 	}
-	rows, err := r.list(ctx, r.s.db, f, true)
+	rows, err := r.list(ctx, r.s.readDB(), f, true)
 	if err != nil || len(rows) <= f.Limit {
 		return rows, 0, err
 	}

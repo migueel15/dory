@@ -2,7 +2,7 @@ import { Plus } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate,useSearch } from "@tanstack/react-router";
 import { useCallback,useEffect,useMemo,useRef,useState } from "react";
-import { COLUMN_LABELS,type Card,type Column,type Stage } from "../../api/client";
+import { COLUMN_LABELS,type BoardCard,type Column,type Stage } from "../../api/client";
 import { useGithubWatch } from "../../api/live";
 import { useBoard } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
@@ -40,7 +40,7 @@ export function Tasks() {
   const [adding, setAdding] = useState(false);
   const [sourceFilter, setSourceFilter] = useState<"all" | "internal" | "github">("all");
   const [drag, setDrag] = useState<string>();
-  const [quick, setQuick] = useState<{ c: Card; x: number; y: number }>();
+  const [quick, setQuick] = useState<{ c: BoardCard; x: number; y: number }>();
   const [quickError, setQuickError] = useState<unknown>();
   // expanded is the column showing all its cards with its own scroll.
   const [expanded, setExpanded] = useState<Column>();
@@ -55,15 +55,15 @@ export function Tasks() {
     .sort((x, y) => lastActivity(y).localeCompare(lastActivity(x))), [board.data?.cards, sourceFilter]);
   // Cards grouped once per render of the list, so every column and the footer share the same arrays.
   const groups = useMemo(() => {
-    const by = Object.fromEntries(COLUMNS.map((col) => [col, [] as Card[]])) as Record<Column, Card[]>;
+    const by = Object.fromEntries(COLUMNS.map((col) => [col, [] as BoardCard[]])) as Record<Column, BoardCard[]>;
     for (const c of cards) by[c.column].push(c);
     return by;
   }, [cards]);
   const open = useCallback((id?: string, launch?: QuickLaunch) => { setPanel(undefined); navigate({ to: "/tasks", search: (id ? { task: id, ...(launch && { launch }) } : {}) as never }); }, [navigate]);
-  const openCard = useCallback((c: Card) => threads ? navigate({ to: "/threads/$threadId", params: { threadId: c.id } }) : open(c.id), [threads, navigate, open]);
-  const dragCard = useCallback((c: Card) => { setQuick(undefined); setDrag(c.id); }, []);
-  const menuCard = useCallback((c: Card, x: number, y: number) => { setQuickError(undefined); setQuick({ c, x, y }); }, []);
-  const cardEl = useCallback((c: Card) => <TaskCard byThread={threads} key={c.id} c={c} onOpen={openCard} onDrag={dragCard} onMenu={menuCard} />, [threads, openCard, dragCard, menuCard]);
+  const openCard = useCallback((c: BoardCard) => threads ? navigate({ to: "/threads/$threadId", params: { threadId: c.id } }) : open(c.id), [threads, navigate, open]);
+  const dragCard = useCallback((c: BoardCard) => { setQuick(undefined); setDrag(c.id); }, []);
+  const menuCard = useCallback((c: BoardCard, x: number, y: number) => { setQuickError(undefined); setQuick({ c, x, y }); }, []);
+  const cardEl = useCallback((c: BoardCard) => <TaskCard byThread={threads} key={c.id} c={c} onOpen={openCard} onDrag={dragCard} onMenu={menuCard} />, [threads, openCard, dragCard, menuCard]);
   useEffect(() => {
     if (!panel) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !search.task) setPanel(undefined); };

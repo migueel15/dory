@@ -225,6 +225,7 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
   const [title, setTitle] = useState("");
   const act = useThreadAction(threadId, {
     onSuccess: (_, body) => {
+      if (body.action === "read") return;
       qc.invalidateQueries({ queryKey: qk.thread(threadId) });
       qc.invalidateQueries({ queryKey: qk.threads() });
     }
