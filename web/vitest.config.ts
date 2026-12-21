@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     include: [
       "src/thread-mode.test.ts",
+      "src/api/thread-patch.test.ts",
       "src/lib/query-cache-writer.test.ts",
       "src/features/chat/stream.test.ts",
     ],
