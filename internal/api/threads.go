@@ -172,6 +172,12 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 			if body.SenderThreadID == "" {
 				r = r.WithContext(runtime.WithOrigin(r.Context(), body.CaptureClient))
 			}
+			if s.Threads != nil {
+				if err := s.Threads.AwaitPreparation(r.Context(), t.ID); err != nil {
+					writeErr(w, r, err)
+					return
+				}
+			}
 			send := func() error { return s.Runtime.SendFrom(r.Context(), t.ID, body.SenderThreadID, body.Text, files...) }
 			if body.Steer && body.SenderThreadID == "" {
 				send = func() error { return s.Runtime.SendSteer(r.Context(), t.ID, body.Text, files...) }

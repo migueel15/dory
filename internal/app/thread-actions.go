@@ -100,6 +100,7 @@ func (s *Threads) Archive(ctx context.Context, id string, opts ArchiveOptions) e
 	if err := s.Store.ArchiveThread(ctx, id); err != nil {
 		return err
 	}
+	s.clearPendingPrep(id)
 	s.afterArchive(ctx, id, opts)
 	return nil
 }

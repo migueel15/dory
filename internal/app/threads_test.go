@@ -419,3 +419,42 @@ func TestCreateDelegatesUnchangedInputToPeer(t *testing.T) {
 		t.Fatalf("remote thread %+v, error %v, node %q, input %+v", got, err, p.node, p.in)
 	}
 }
+
+func TestCreateDeferStartPreparesWorkspaceWithoutSending(t *testing.T) {
+	r := &testRuntime{}
+	ws := &testWorkspace{}
+	st := testStore{patched: map[string]data.Fields{}}
+	s := Threads{
+		Node:      "node",
+		Store:     st,
+		Runtime:   r,
+		Workspace: ws,
+		DataDir:   t.TempDir(),
+		Settings: testSettings{ThreadSettings{
+			DefaultModel:     ModelChoice{Provider: "codex"},
+			DefaultWorkspace: "worktree",
+			BranchMode:       "title",
+		}},
+	}
+	th, err := s.Create(t.Context(), CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{
+		RepositoryID: "repo",
+		Text:         "Fix attachment title generation",
+		DeferStart:   true,
+	}})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if r.sentTo != "" || r.lastBeforeStart != nil {
+		t.Fatalf("expected no initial send when DeferStart is true, got sentTo=%q beforeStart=%v", r.sentTo, r.lastBeforeStart != nil)
+	}
+	if err := s.AwaitPreparation(t.Context(), th.ID); err != nil {
+		t.Fatalf("AwaitPreparation: %v", err)
+	}
+	if ws.added == "" {
+		t.Fatalf("expected worktree to be created by deferred preparation")
+	}
+	branch, _ := st.patched[th.ID]["branch"].(string)
+	if branch == "" || branch == "nuevo-hilo" {
+		t.Fatalf("expected branch derived from initial text, got %q", branch)
+	}
+}
