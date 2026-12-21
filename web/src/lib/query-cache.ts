@@ -4,6 +4,7 @@
 // IndexedDB, and logging out deletes them.
 import type { Query, QueryClient } from "@tanstack/react-query";
 import type { PersistedClient, Persister, PersistQueryClientOptions } from "@tanstack/react-query-persist-client";
+import { createCacheWriter } from "./query-cache-writer";
 
 // kept lists the families saved across restarts: what the shell, the sidebar
 // and the model picker need to paint.
@@ -42,11 +43,9 @@ function run<T>(mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRequest<
     const tx = d.transaction(store, mode);
     const r = op(tx.objectStore(store));
     tx.oncomplete = () => resolve(r.result);
-    tx.onerror = () => reject(tx.error);
+    tx.onerror = tx.onabort = () => reject(tx.error);
   }));
 }
-
-import { createCacheWriter } from "./query-cache-writer";
 
 // Writes are throttled to at most once every 10 s and skipped when kept data
 // has not changed.
@@ -59,7 +58,7 @@ const writer = createCacheWriter({
           const tx = d.transaction(store, "readwrite");
           tx.objectStore(store).put(value, slot);
           tx.oncomplete = () => resolve(true);
-          tx.onerror = () => reject(tx.error);
+          tx.onerror = tx.onabort = () => reject(tx.error);
         });
       }),
     delete: () => run("readwrite", (s) => s.delete(slot)).then(() => {}),
