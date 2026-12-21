@@ -8,6 +8,7 @@ export const messages: Record<string, Text> = {
   "turn.interrupted": "Turno interrumpido",
   "turn.no_response": "el agente terminó sin respuesta",
   "turn.failed": "El turno falló",
+  "turn.usage_limit": "Límite de uso alcanzado",
   "node.restarted": "El nodo se reinició mientras el agente trabajaba; el turno se interrumpió.",
   "node.restarted_waiting": "El nodo se reinició mientras el agente esperaba una respuesta; el turno se interrumpió.",
   "context.cleared": "Contexto limpiado",

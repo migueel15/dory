@@ -33,6 +33,7 @@ import { Composer } from "../composer/composer";
 import { ProviderIcon } from "../composer/launch-picker";
 import { Chip } from "../composer/model-picker";
 import { Queue } from "../composer/queue";
+import { UsageLimitRecovery } from "./usage-limit-recovery";
 import { type Suggestion } from "../github/diff-parts";
 import { Diff } from "../github/github-diff";
 import { BrowserPanel } from "./browser-panel";
@@ -340,6 +341,7 @@ function ThreadConversation({ threadId }: { threadId: string }) {
           {t && (
             <RefOpeners thread={t}>
               <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} hideChanges={!features.git} />
+              <UsageLimitRecovery t={t} />
             </RefOpeners>
           )}
           {t && <Queue t={t} />}

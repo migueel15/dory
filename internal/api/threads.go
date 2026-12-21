@@ -31,6 +31,8 @@ type ThreadView struct {
 	Seq              int                      `json:"seq"`
 	LastTurnModel    *runtime.TurnModel       `json:"last_turn_model,omitempty"`
 	ReportedSettings runtime.ReportedSettings `json:"reported_settings"`
+	PendingSettings  *runtime.ThreadSettings  `json:"pending_settings,omitempty"`
+	BlockedReason    string                   `json:"blocked_reason,omitempty"`
 	Messages         []runtime.Message        `json:"messages"`
 	Queue            []runtime.Queued         `json:"queue"`
 	// Requests are what the agent waits for in the middle of its turn.
@@ -136,7 +138,7 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 			return
 		}
 		dir, _ := s.Runtime.Dir(r.Context(), t.ID)
-		writeJSON(w, http.StatusOK, ThreadView{Thread: t, Seq: seq, LastTurnModel: s.Runtime.LastTurnModel(r.Context(), t.ID), ReportedSettings: s.Runtime.ReportedSettings(r.Context(), t), Messages: msgs, Queue: s.Runtime.Queue(t.ID), Requests: requests, Running: s.Runtime.Running(t.ID), Worktree: dir, Local: true})
+		writeJSON(w, http.StatusOK, ThreadView{Thread: t, Seq: seq, LastTurnModel: s.Runtime.LastTurnModel(r.Context(), t.ID), ReportedSettings: s.Runtime.ReportedSettings(r.Context(), t), PendingSettings: s.Runtime.Pending(t.ID), BlockedReason: s.Runtime.BlockedReason(t.ID), Messages: msgs, Queue: s.Runtime.Queue(t.ID), Requests: requests, Running: s.Runtime.Running(t.ID), Worktree: dir, Local: true})
 	}))
 	mux.HandleFunc("POST /api/threads/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
 		if t, err := s.Store.ThreadIncludingArchived(r.Context(), r.PathValue("id")); err == nil && t.ArchivedAt != nil {
@@ -397,6 +399,21 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 			return
 		}
 		out, err := s.Runtime.Configure(r.Context(), t.ID, body)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, out)
+	}))
+	// Unfreeze a thread blocked by a usage limit, optionally switching model first.
+	mux.HandleFunc("POST /api/threads/{id}/resume", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
+		var body runtime.ThreadSettings
+		if r.Body != nil && r.ContentLength != 0 {
+			if !decode(w, r, &body) {
+				return
+			}
+		}
+		out, err := s.Runtime.Resume(r.Context(), t.ID, &body)
 		if err != nil {
 			writeErr(w, r, err)
 			return

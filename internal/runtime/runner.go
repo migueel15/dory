@@ -42,7 +42,13 @@ type threadRunner struct {
 	queue   []Queued
 	// steering marks a turn stopped to run the head of the queue now.
 	steering bool
-	pending  *ThreadSettings
+	// blockedReason freezes the thread (e.g. "usage_limit"): queued messages
+	// do not drain and new messages queue without starting until resumed.
+	blockedReason string
+	// current is the message of the open turn, so a usage-limit failure before
+	// any output can return it to the head of the queue.
+	current *Queued
+	pending *ThreadSettings
 	// waiters hold the ask_user calls waiting for the user, by request id.
 	waiters map[string]chan [][]string
 	// secrets hold the request_secret calls waiting for the user.
@@ -84,10 +90,11 @@ func (s runnerState) busy() bool { return s != stateIdle }
 
 // runnerView is what other goroutines may read about a runner.
 type runnerView struct {
-	origin  *peerapi.ClientSnapshot
-	State   runnerState
-	Queue   []Queued
-	Pending *ThreadSettings
+	origin        *peerapi.ClientSnapshot
+	State         runnerState
+	Queue         []Queued
+	Pending       *ThreadSettings
+	BlockedReason string
 }
 
 type cmdKind int
@@ -102,6 +109,7 @@ const (
 	cmdAnswer
 	cmdAnswerSecret
 	cmdConfigure
+	cmdResume
 	cmdClear
 	cmdAsk
 	cmdForgetAsk
@@ -217,6 +225,7 @@ func init() {
 	on(cmdAnswerSecret, (*threadRunner).answerSecret, anyState...)
 	on(cmdConfigure, (*threadRunner).configureNow, stateIdle)
 	on(cmdConfigure, (*threadRunner).configureBusy, busyStates...)
+	on(cmdResume, (*threadRunner).resume, stateIdle)
 	on(cmdClear, (*threadRunner).clear, stateIdle)
 	on(cmdAsk, (*threadRunner).ask, anyState...)
 	on(cmdForgetAsk, (*threadRunner).forgetAsk, anyState...)
@@ -303,7 +312,7 @@ func (m *Manager) do(id string, c *command) result {
 }
 
 func (r *threadRunner) publishView() {
-	v := &runnerView{origin: r.origin, State: r.state, Queue: slices.Clone(r.queue)}
+	v := &runnerView{origin: r.origin, State: r.state, Queue: slices.Clone(r.queue), BlockedReason: r.blockedReason}
 	if r.pending != nil {
 		p := *r.pending
 		v.Pending = &p
@@ -659,6 +668,8 @@ func (r *threadRunner) stop() {
 func (r *threadRunner) interrupt(c *command) result {
 	r.interrupts++
 	r.steering = false
+	r.blockedReason = ""
+	r.current = nil
 	var answers []Queued
 	var ids []string
 	for _, q := range r.queue {
@@ -686,8 +697,11 @@ func (r *threadRunner) interrupt(c *command) result {
 // ---- turns
 
 func (r *threadRunner) startNow(c *command) result {
-	if len(r.queue) > 0 && r.queue[0].Paused && !c.steer {
+	if (r.blockedReason != "" || (len(r.queue) > 0 && r.queue[0].Paused)) && !c.steer {
 		return r.enqueue(c)
+	}
+	if c.steer {
+		r.blockedReason = ""
 	}
 	return r.begin(c.ctx, c.queued, !c.async)
 }
@@ -701,6 +715,8 @@ func (r *threadRunner) begin(ctx context.Context, q Queued, wait bool) result {
 		r.m.questionOutcome(r.id, q.Question, questionFailed, "start_failed")
 		return result{err: err}
 	}
+	cur := q
+	r.current = &cur
 	r.origin, r.runID, r.answering = q.origin, q.RunID, q.Question
 	r.m.questionOutcome(r.id, q.Question, questionDispatching, "")
 	r.setState(stateStarting)
@@ -711,10 +727,12 @@ func (r *threadRunner) begin(ctx context.Context, q Queued, wait bool) result {
 		r.starter = make(chan error, 1)
 		res.starting = r.starter
 	} else {
-		q.startedAt = now()
-		q.userSaved = true
+		if !q.userSaved {
+			q.startedAt = now()
+			q.userSaved = true
+			r.m.saveUserMessage(turnCtx, t.ID, q, q.startedAt)
+		}
 		r.m.setStatus(turnCtx, t.ID, "working", "")
-		r.m.saveUserMessage(turnCtx, t.ID, q, q.startedAt)
 	}
 	go func() {
 		if q.beforeStart != nil {
@@ -805,12 +823,23 @@ func (r *threadRunner) turnEnded(c *command) result {
 	m, t, out := r.m, c.thread, c.outcome
 	bg := context.Background()
 	r.session, r.cancel = nil, nil
+	current := r.current
+	r.current = nil
 	// The process is gone: nothing can answer its requests any more.
 	clear(r.native)
 	steered := r.steering
 	r.steering = false
+	frozen := out.usageLimit && !out.interrupted
+	if frozen {
+		r.blockedReason = "usage_limit"
+		if current != nil && (out.notSent || !out.hadOutput) {
+			current.userSaved = true
+			r.queue = append([]Queued{*current}, r.queue...)
+			r.persist()
+		}
+	}
 	var next *Queued
-	for next == nil && len(r.queue) > 0 && (!out.interrupted || steered) {
+	for next == nil && !frozen && len(r.queue) > 0 && (!out.interrupted || steered) {
 		if r.queue[0].Paused && !steered {
 			break
 		}
@@ -822,6 +851,7 @@ func (r *threadRunner) turnEnded(c *command) result {
 		}
 	}
 	var configured error
+	hadPending := r.pending != nil
 	if r.pending != nil {
 		settings := *r.pending
 		r.pending = nil
@@ -829,6 +859,9 @@ func (r *threadRunner) turnEnded(c *command) result {
 	}
 	r.setState(stateIdle)
 	m.setStatus(bg, r.id, out.status, out.failure)
+	if hadPending || frozen {
+		m.emitJSON(bg, r.id, EventSettings, map[string]any{"pending": false, "blocked_reason": r.blockedReason})
+	}
 	if configured != nil {
 		m.save(bg, Message{ID: newRunID(), ThreadID: r.id, Role: "system", Code: "model.change_failed", Params: map[string]any{"error": configured.Error()}, Status: "failed", CreatedAt: now()})
 	}
@@ -951,8 +984,46 @@ func (r *threadRunner) configureBusy(c *command) result {
 		t, _ := r.m.local(c.ctx, r.id)
 		return result{thread: t, applied: AppliedAfterTurn}
 	}
+	if t, isSwitch, err := r.m.validateProviderSwitch(c.ctx, r.id, c.settings); err != nil {
+		return result{err: err, thread: t}
+	} else if isSwitch {
+		merged := mergeSettings(derefSettings(r.pending), c.settings)
+		r.pending = &merged
+		r.publishView()
+		r.m.emitJSON(c.ctx, r.id, EventSettings, map[string]bool{"pending": true})
+		return result{thread: t, applied: AppliedAfterTurn}
+	}
 	t, err := r.m.applySettings(c.ctx, r.id, c.settings, true)
 	return result{err: err, thread: t, applied: AppliedNow}
+}
+
+func (r *threadRunner) resume(c *command) result {
+	t, err := r.m.local(c.ctx, r.id)
+	if err != nil {
+		return result{err: err}
+	}
+	if c.settings.Provider != nil || c.settings.Model != nil || c.settings.Effort != nil || c.settings.RuntimeMode != nil {
+		t, err = r.m.applySettings(c.ctx, r.id, c.settings, false)
+		if err != nil {
+			return result{err: err, thread: t}
+		}
+	}
+	r.blockedReason = ""
+	r.publishView()
+	r.m.emitJSON(c.ctx, r.id, EventSettings, map[string]any{"blocked_reason": ""})
+	if len(r.queue) > 0 {
+		if r.queue[0].Paused {
+			r.queue[0].Paused = false
+			r.persist()
+		}
+		r.startHead()
+		return result{thread: t}
+	}
+	if res := r.begin(context.Background(), Queued{RunID: newRunID(), Text: "Continúa"}, false); res.err != nil {
+		r.m.setStatus(context.Background(), r.id, "error", res.err.Error())
+		return result{err: res.err, thread: t}
+	}
+	return result{thread: t}
 }
 
 func derefSettings(s *ThreadSettings) ThreadSettings {

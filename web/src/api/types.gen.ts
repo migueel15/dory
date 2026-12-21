@@ -1040,6 +1040,8 @@ export type ThreadView = {
   "seq": number;
   "last_turn_model"?: TurnModel | null;
   "reported_settings": ReportedSettings;
+  "pending_settings"?: { provider?: string | null; model?: string | null; effort?: string | null; runtime_mode?: string | null } | null;
+  "blocked_reason"?: string;
   "messages": Message[];
   "queue": Queued[];
   "requests": PendingRequest[] | null;

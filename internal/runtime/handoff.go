@@ -16,14 +16,52 @@ type ThreadSettings struct {
 	RuntimeMode *string `json:"runtime_mode"`
 }
 
-// Configure changes the selection for the next turn. A provider switch must
-// wait for the running turn and its queue, which belong to the old harness.
+// Configure changes the selection for the next turn. A provider switch while
+// a turn is running is deferred and applied automatically when the turn ends.
 func (m *Manager) Configure(ctx context.Context, id string, settings ThreadSettings) (data.Thread, error) {
 	if _, err := m.local(ctx, id); err != nil {
 		return data.Thread{}, err
 	}
 	r := m.do(id, &command{kind: cmdConfigure, ctx: ctx, settings: settings})
 	return r.thread, r.err
+}
+
+// Resume unfreezes a thread blocked by a usage limit, optionally applying new
+// settings first, and continues with the queued work or a continuation turn.
+func (m *Manager) Resume(ctx context.Context, id string, settings *ThreadSettings) (data.Thread, error) {
+	if _, err := m.local(ctx, id); err != nil {
+		return data.Thread{}, err
+	}
+	var s ThreadSettings
+	if settings != nil {
+		s = *settings
+	}
+	r := m.do(id, &command{kind: cmdResume, ctx: ctx, settings: s})
+	return r.thread, r.err
+}
+
+// BlockedReason returns why the thread is frozen (for example "usage_limit"),
+// or "" when the thread is not frozen.
+func (m *Manager) BlockedReason(id string) string { return m.view(id).BlockedReason }
+
+// validateProviderSwitch checks whether settings requests a provider switch
+// and validates the target provider and model before deferring it.
+func (m *Manager) validateProviderSwitch(ctx context.Context, id string, settings ThreadSettings) (data.Thread, bool, error) {
+	t, err := m.local(ctx, id)
+	if err != nil {
+		return t, false, err
+	}
+	if settings.Provider == nil || *settings.Provider == t.Provider {
+		return t, false, nil
+	}
+	target := *settings.Provider
+	if _, ok := m.provider(target); !ok {
+		return t, true, ErrProvider.Msgf("%s", target)
+	}
+	if settings.Model == nil || strings.TrimSpace(*settings.Model) == "" {
+		return t, true, data.ErrInvalid.Msgf("choose a model for the target provider").With("reason", "model_required")
+	}
+	return t, true, nil
 }
 
 // applySettings stores the settings of a thread. busy refuses a provider

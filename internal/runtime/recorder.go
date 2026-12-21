@@ -18,6 +18,12 @@ type turnOutcome struct {
 	status, failure string
 	// interrupted says the turn's context was cancelled.
 	interrupted bool
+	// usageLimit says the turn failed because the provider's usage limit was hit.
+	usageLimit bool
+	// notSent says the harness did not deliver the prompt.
+	notSent bool
+	// hadOutput says the model produced visible output or tool calls before ending.
+	hadOutput bool
 }
 
 // record stores what a turn emits until it ends: messages, usage, the diff of
@@ -28,6 +34,7 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 	events := turn.session.Events()
 	bg := context.WithoutCancel(ctx)
 	status, failure := "idle", ""
+	var usageLimit, notSent, hadOutput bool
 	settings := turnSettings{Provider: t.Provider, Configured: ReportedSettings{Model: t.Model, Effort: t.Effort}}
 	messages := turnMessages{run: run, items: map[string]Message{}}
 	checkpoints := make(map[string]textCheckpoint)
@@ -77,6 +84,7 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 			continue
 		}
 		if msg, ok := messages.apply(event); ok {
+			hadOutput = true
 			msg.ThreadID = t.ID
 			usage.message(msg)
 			switch e := event.(type) {
@@ -151,6 +159,7 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 		case harness.TurnEnded:
 			flush()
 			if e.NotSent {
+				notSent = true
 				m.resetThreadState(t.ID)
 			}
 			m.emitJSON(bg, t.ID, EventTurnEnded, map[string]any{"run_id": run, "reason": e.Reason})
@@ -160,6 +169,7 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 				m.save(bg, Message{ID: newRunID(), ThreadID: t.ID, Role: "interrupt", Code: "turn.interrupted", CreatedAt: now()})
 			case e.Reason == harness.Failed || e.Reason == harness.NoResponse:
 				status, failure = "error", turnError(e)
+				usageLimit = isUsageLimitError(failure)
 				m.save(bg, Message{ID: newRunID(), ThreadID: t.ID, Role: "system", Code: turnFailureCode(e), Text: turnFailureText(e), Status: "failed", CreatedAt: now()})
 			}
 		}
@@ -180,7 +190,7 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 		m.save(bg, Message{ID: run + ":changes", ThreadID: t.ID, RunID: run, Role: "changes", Tool: &ToolCall{Kind: "changes", Name: "changes", Files: files}, CreatedAt: now()})
 	}
 	m.syncBranch(bg, t.ID)
-	return turnOutcome{status: status, failure: failure}
+	return turnOutcome{status: status, failure: failure, usageLimit: usageLimit, notSent: notSent, hadOutput: hadOutput}
 }
 
 // isDoryAsk is a call to Dory's own ask_user through its MCP server.

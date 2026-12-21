@@ -3,7 +3,6 @@ package runtime
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/migueel15/dory/internal/data"
 	"strings"
@@ -63,15 +62,21 @@ func TestSwitchProviderKeepsThreadAndHandsOffText(t *testing.T) {
 	first, events := run(claude, "Acuerda usar azul")
 	target, model, effort := codex.id, "gpt-6.2-sol", "high"
 	selection := ThreadSettings{Provider: &target, Model: &model, Effort: &effort}
-	if _, err := m.Configure(ctx, thread.ID, selection); !errors.Is(err, ErrBusy) {
-		t.Fatalf("switch during a turn: %v", err)
+	if _, err := m.Configure(ctx, thread.ID, selection); err != nil {
+		t.Fatalf("deferred switch during a turn: %v", err)
+	}
+	if p := m.Pending(thread.ID); p == nil || p.Provider == nil || *p.Provider != target {
+		t.Fatalf("pending switch during turn: %+v", p)
 	}
 	events <- harness.SettingsReported{Model: "claude-haiku-5-5"}
 	finish(first, events, "claude-session", "Usaremos azul")
 
-	updated, err := m.Configure(ctx, thread.ID, selection)
+	updated, err := store.Threads().Get(ctx, thread.ID)
 	if err != nil || updated.ID != thread.ID || updated.Provider != target {
-		t.Fatalf("switch: %+v, %v", updated, err)
+		t.Fatalf("switch applied after turn: %+v, %v", updated, err)
+	}
+	if m.Pending(thread.ID) != nil {
+		t.Fatalf("pending should clear after turn: %+v", m.Pending(thread.ID))
 	}
 	if last := m.LastTurnModel(ctx, thread.ID); last == nil || last.Provider != claude.id || last.ReportedModel != "claude-haiku-5-5" {
 		t.Fatalf("selecting a provider changed the last applied model: %+v", last)
