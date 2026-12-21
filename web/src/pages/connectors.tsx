@@ -1,8 +1,7 @@
 import { authFinished, isLocal, routeViaOwner } from "../lib/connector-routing";
 import { EnvIcon } from "../components/env-icon";
 import { useQueries } from "@tanstack/react-query";
-import type { ConnectorCredentialsResult } from "../api/connectors";
-import { get, post, put } from "../api/http";
+import { get, post } from "../api/http";
 import { api } from "../api/client";
 import { useMesh, useNode } from "../api/queries/hooks";
 import {
@@ -685,11 +684,10 @@ function BearerDialog({ connector, onClose }: { connector: ConnectorView; onClos
   const [show, setShow] = useState(false);
   const { data: self } = useNode();
   const remote = isLocal(connector.url) && connector.owner_node && connector.owner_node !== self?.node.id;
-  const save = useSaveConnectorCredentials({ onSuccess: onClose, mutationFn: ({id,body}) =>
-    remote ? put<ConnectorCredentialsResult>(`/nodes/${encodeURIComponent(connector.owner_node)}/connectors/${id}/credentials`,body) : api.saveConnectorCredentials(id,body) });
+  const save = useSaveConnectorCredentials({ onSuccess: onClose });
   return (
     <Modal title={`Credenciales de ${connector.name}`} onClose={onClose}>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ id: connector.id, body: { bearer_token: token.trim() } }); }}>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ id: connector.id, node: remote ? connector.owner_node : undefined, body: { bearer_token: token.trim() } }); }}>
         <Label text="Bearer token">
           <div className="relative">
             <Input type={show ? "text" : "password"} value={token} onChange={(e) => setToken(e.target.value)} placeholder="token" className="pr-10 font-mono text-xs" autoFocus autoComplete="new-password" />

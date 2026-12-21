@@ -18,8 +18,9 @@ export const useUpdateConnector = (o?: MOpts<ConnectorView, { id: string; body: 
 export const useDeleteConnector = (o?: MOpts<void, string>) => useCall((id: string) => api.deleteConnector(id), o);
 export const useSetConnectorEnabled = (o?: MOpts<ConnectorView, { id: string; enabled: boolean }>) =>
   useCall(({ id, enabled }: { id: string; enabled: boolean }) => api.setConnectorEnabled(id, enabled), o);
-export const useSaveConnectorCredentials = (o?: MOpts<ConnectorCredentialsResult, { id: string; body: ConnectorCredentials }>) =>
-  useCall(({ id, body }: { id: string; body: ConnectorCredentials }) => api.saveConnectorCredentials(id, body), o);
+type CredentialInput = { id: string; body: ConnectorCredentials; node?: string };
+export const useSaveConnectorCredentials = (o?: MOpts<ConnectorCredentialsResult, CredentialInput>) =>
+  useCall(({ id, body, node }: CredentialInput) => api.saveConnectorCredentials(id, body, node), o);
 export const useConnectConnector = (o?: MOpts<{ auth_url: string }, string>) => useCall((id: string) => api.connectConnector(id), o);
 export const useDisconnectConnector = (o?: MOpts<void, string>) => useCall((id: string) => api.disconnectConnector(id), o);
 export const useTestConnector = (o?: MOpts<ConnectorTest, string>) => useCall((id: string) => api.testConnector(id), o);
