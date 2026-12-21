@@ -330,3 +330,52 @@ func TestFolderProjectsAndWorktrees(t *testing.T) {
 		t.Fatal("worktree was not removed")
 	}
 }
+
+func TestRegisterArchivedRepositoryRequiresConfirmation(t *testing.T) {
+	for _, mode := range []string{"local", "clone"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			store, projects := openTestProjects(t, filepath.Join(t.TempDir(), "repos"))
+			remote := initBareRemote(t, "archived")
+			first, err := projects.Register(ctx, RegisterInput{RemoteURL: remote})
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := first.Project.ID
+			if err := store.Projects().Archive(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+			in := RegisterInput{Path: first.Path}
+			if mode == "clone" {
+				if err := os.RemoveAll(first.Path); err != nil {
+					t.Fatal(err)
+				}
+				in.RemoteURL = remote
+			}
+			_, err = projects.Register(ctx, in)
+			conflict, ok := err.(*apperr.Error)
+			if !ok || apperr.CodeOf(err) != apperr.Conflict || conflict.Params["reason"] != "project_archived" || conflict.Params["project_id"] != id {
+				t.Fatalf("expected restore prompt for %s, got %v", id, err)
+			}
+			if _, err := store.Projects().Get(ctx, id); err == nil {
+				t.Fatal("restored without confirmation")
+			}
+			if mode == "clone" {
+				if _, err := os.Stat(first.Path); !os.IsNotExist(err) {
+					t.Fatal("cloned before confirmation")
+				}
+			}
+			in.RestoreProjectID = id
+			res, err := projects.Register(ctx, in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Project.ID != id || res.Created || res.Cloned != (mode == "clone") {
+				t.Fatalf("unexpected restoration: %+v", res)
+			}
+			if _, err := store.Projects().Get(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

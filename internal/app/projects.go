@@ -199,12 +199,13 @@ func (a *Projects) fromRepository(ctx context.Context, name, slug, description, 
 
 // RegisterInput describes a checkout to clone or register on this node.
 type RegisterInput struct {
-	RemoteURL     string `json:"remote_url,omitempty"`
-	Path          string `json:"path,omitempty"`
-	Name          string `json:"name,omitempty"`
-	Slug          string `json:"slug,omitempty"`
-	Description   string `json:"description,omitempty"`
-	DefaultBranch string `json:"default_branch,omitempty"`
+	RestoreProjectID string `json:"restore_project_id,omitempty"`
+	RemoteURL        string `json:"remote_url,omitempty"`
+	Path             string `json:"path,omitempty"`
+	Name             string `json:"name,omitempty"`
+	Slug             string `json:"slug,omitempty"`
+	Description      string `json:"description,omitempty"`
+	DefaultBranch    string `json:"default_branch,omitempty"`
 }
 
 // RegisteredProject identifies the project created or reused by Register.
@@ -229,6 +230,22 @@ type RegisterResult struct {
 	Repository  RegisteredRepository `json:"repository,omitzero"`
 	Environment string               `json:"environment"`
 	Path        string               `json:"path"`
+}
+
+// Check before cloning so cancellation leaves the destination untouched.
+func (a *Projects) registrationProject(ctx context.Context, id, confirmed string) (data.Project, error) {
+	rows, err := a.Store.Projects().List(ctx, data.Filter{Fields: data.Fields{"id": id}, IncludeArchived: true})
+	if err != nil {
+		return data.Project{}, err
+	}
+	if len(rows) == 0 {
+		return data.Project{}, data.ErrNotFound
+	}
+	p := rows[0]
+	if p.ArchivedAt != nil && confirmed != p.ID {
+		return data.Project{}, apperr.New(apperr.Conflict, "project is archived").With("reason", "project_archived").With("project_id", p.ID).With("project_name", p.Name)
+	}
+	return p, nil
 }
 
 // Register preserves the selected directory even when Git is rooted above it.
@@ -274,23 +291,58 @@ func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResu
 		return RegisterResult{}, err
 	}
 	for _, loc := range rows {
-		p, err := a.Store.Projects().Get(ctx, loc.ProjectID)
-		if err != nil {
-			return RegisterResult{}, err
-		}
 		if remote != "" {
 			return RegisterResult{}, apperr.New(apperr.Conflict, "folder already belongs to a project")
+		}
+		p, err := a.registrationProject(ctx, loc.ProjectID, in.RestoreProjectID)
+		if err != nil {
+			return RegisterResult{}, err
 		}
 		if _, err := a.Store.ProjectPath(ctx, p.ID); err != nil {
 			return RegisterResult{}, err
 		}
+		if p.ArchivedAt != nil {
+			if err := a.Store.Restore(ctx, "project", p.ID); err != nil {
+				return RegisterResult{}, err
+			}
+		}
 		return folderResult(p, dir, a.Node, false), nil
+	}
+
+	var archived data.Project
+	var existing data.Repository
+	checkRemote := func(url string) error {
+		repo, err := a.Store.Repositories().Get(ctx, oplog.RepositoryID(url))
+		if errors.Is(err, data.ErrNotFound) {
+			if in.RestoreProjectID != "" {
+				return apperr.New(apperr.Conflict, "repository changed during restoration")
+			}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if in.RestoreProjectID != "" && repo.ProjectID != in.RestoreProjectID {
+			return apperr.New(apperr.Conflict, "project changed during restoration")
+		}
+		p, err := a.registrationProject(ctx, repo.ProjectID, in.RestoreProjectID)
+		if err != nil {
+			return err
+		}
+		if p.ArchivedAt != nil {
+			archived, existing = p, repo
+		}
+		return nil
+	}
+	if remote != "" {
+		if err := checkRemote(remote); err != nil {
+			return RegisterResult{}, err
+		}
 	}
 
 	var cloned bool
 	var chk workspace.Checkout
-	info, err := os.Stat(dir)
-	switch {
+	switch info, err := os.Stat(dir); {
 	case errors.Is(err, os.ErrNotExist):
 		if remote == "" {
 			return RegisterResult{}, apperr.New(apperr.Invalid, "remote_url is required when path does not exist")
@@ -336,6 +388,9 @@ func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResu
 	}
 
 	if effectiveRemote == "" || filepath.Clean(checkoutPath) != dir {
+		if in.RestoreProjectID != "" {
+			return RegisterResult{}, apperr.New(apperr.Conflict, "checkout changed during restoration")
+		}
 		name := strings.TrimSpace(in.Name)
 		if name == "" {
 			name = filepath.Base(dir)
@@ -375,12 +430,27 @@ func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResu
 		branch = "main"
 	}
 
-	p, repo, created, err := a.fromRepository(ctx, name, slug, in.Description, effectiveRemote, branch)
-	if err != nil {
-		return RegisterResult{}, err
+	if remote == "" {
+		if err := checkRemote(effectiveRemote); err != nil {
+			return RegisterResult{}, err
+		}
+	}
+	p, repo, created := archived, existing, false
+	if p.ID == "" {
+		p, repo, created, err = a.fromRepository(ctx, name, slug, in.Description, effectiveRemote, branch)
+		if err != nil {
+			return RegisterResult{}, err
+		}
+	} else if oplog.RepositoryID(effectiveRemote) != repo.ID {
+		return RegisterResult{}, apperr.New(apperr.Conflict, "checkout changed during restoration")
 	}
 	if err := a.Store.SetRepositoryPath(ctx, repo.ID, checkoutPath); err != nil {
 		return RegisterResult{}, err
+	}
+	if p.ArchivedAt != nil {
+		if err := a.Store.Restore(ctx, "project", p.ID); err != nil {
+			return RegisterResult{}, err
+		}
 	}
 	return RegisterResult{
 		Project:     RegisteredProject{ID: p.ID, Slug: p.Slug, Name: p.Name},
