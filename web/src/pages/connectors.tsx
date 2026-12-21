@@ -1,3 +1,4 @@
+import { ConnectorDemo } from "./connector-demo";
 import {
   ArrowsClockwise, CaretLeft, Check, CheckCircle, CopySimple, DotsThree, Eye, EyeSlash, Plug, Plus, SpinnerGap,
   WarningCircle,
@@ -82,6 +83,7 @@ function presetOf(c: ConnectorView, presets: Preset[] | undefined): Preset {
 // every agent, with a scope (Chat, Código or both) and a per-node state.
 export function Connectors() {
   const list = useConnectors();
+  const [demo, setDemo] = useState(false);
   const presets = useConnectorPresets();
   const [filter, setFilter] = useState<"all" | "chat" | "code">("all");
   const [addOpen, setAddOpen] = useState(false);
@@ -162,9 +164,12 @@ export function Connectors() {
     { label: "Eliminar", run: () => { void askConfirm(`¿Eliminar el conector ${c.name}?`, "Eliminar").then((ok) => ok && remove.mutate(c.id)); }, danger: true, separated: true },
   ];
 
+  if (demo) return <ConnectorDemo onExit={() => setDemo(false)} />;
+
   return (
     <div className="space-y-3">
       <PageHeader title="Conectores MCP" subtitle="Conecta servicios externos una vez y úsalos desde cualquier agente.">
+        <Button onClick={() => setDemo(true)}>Simular varios nodos</Button>
         <Button onClick={() => { setAddError(undefined); setAddOpen(true); }}>
           <Plus weight="regular" className="size-4" />Añadir conector
         </Button>
@@ -292,6 +297,8 @@ function ConnectorCard({ connector: c, waiting, result, disabled, onConnect, onC
           </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-muted">
+            <span>{c.preset && c.preset !== "custom" ? "Plantilla · " + c.preset : "Personalizado"}</span>
+            {c.owner_node && <span title={c.owner_node}>Propietario · {c.owner_node.slice(0, 8)}</span>}
             <span>{AUTH_LABELS[c.auth] ?? c.auth}</span>
             {c.connected && <span>{c.tool_count} {c.tool_count === 1 ? "herramienta" : "herramientas"}</span>}
             {c.auth !== "none" && (c.local_auth
