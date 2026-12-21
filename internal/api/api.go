@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/migueel15/dory/internal/agentinstructions"
 	"github.com/migueel15/dory/internal/app"
@@ -67,6 +68,9 @@ type Server struct {
 	Peers func() any
 	// Remote forwards thread calls to the node that owns the thread.
 	Remote Remote
+	// remoteThreads remembers the owning node of threads created on another
+	// node until the mesh replicates them into the local store.
+	remoteThreads sync.Map
 	// PeerClient calls another node from Go.
 	PeerClient *mesh.Client
 	// Updater moves this node to the latest release; nil disables the routes.

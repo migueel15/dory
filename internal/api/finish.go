@@ -29,12 +29,17 @@ func (s *Server) mountWorktreeState(mux *http.ServeMux) {
 // ownedArchived is owned for threads that may be archived.
 func (s *Server) ownedArchived(h func(http.ResponseWriter, *http.Request, data.Thread)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		found, err := s.Store.Threads().List(r.Context(), data.Filter{Fields: map[string]any{"id": r.PathValue("id")}, IncludeArchived: true, Limit: 1})
+		id := r.PathValue("id")
+		found, err := s.Store.Threads().List(r.Context(), data.Filter{Fields: map[string]any{"id": id}, IncludeArchived: true, Limit: 1})
 		if err != nil {
 			writeErr(w, r, err)
 			return
 		}
 		if len(found) == 0 {
+			if node, ok := s.remoteThreadNode(id); ok {
+				s.forwardThread(w, r, node)
+				return
+			}
 			writeErr(w, r, data.ErrNotFound)
 			return
 		}
