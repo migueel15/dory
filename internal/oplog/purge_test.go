@@ -197,3 +197,43 @@ func TestStoredMarksApplyAfterUpgrade(t *testing.T) {
 	}
 	assertGone(t, db)
 }
+
+func TestPurgeThreadReplicatesWithDependencies(t *testing.T) {
+	ctx := t.Context()
+	_, origin := node(t)
+	peerDB, peer := node(t)
+
+	repoID := RepositoryID("https://example.com/repo.git")
+	write(t, origin, "project", "p1", map[string]any{"name": "proj", "slug": "proj", "created_at": stamp0, "updated_at": stamp0})
+	write(t, origin, "repository", repoID, map[string]any{"project_id": "p1", "remote_url": "https://example.com/repo.git", "created_at": stamp0, "updated_at": stamp0})
+	write(t, origin, "thread", "th1", map[string]any{"node_id": origin.Node(), "provider": "codex", "title": "purged", "created_at": stamp0, "updated_at": stamp0})
+	write(t, origin, "thread", "th2", map[string]any{"node_id": origin.Node(), "provider": "codex", "parent_id": "th1", "title": "child", "created_at": stamp0, "updated_at": stamp0})
+	write(t, origin, "thread_pull", "th1/"+repoID+"/42", map[string]any{"created_at": stamp0, "updated_at": stamp0})
+	sync(t, origin, peer)
+
+	// Simulate local runtime/message rows on the peer referencing the thread.
+	if _, err := peerDB.Exec(`INSERT INTO thread_runtime(thread_id) VALUES ('th1')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := peerDB.Exec(`INSERT INTO thread_messages(id, thread_id, role, created_at, updated_at) VALUES ('m1', 'th1', 'user', ?, ?)`, stamp0, stamp0); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := origin.Purge(ctx, PurgeManual, stamp0, []Target{{"thread", "th1"}}); err != nil {
+		t.Fatal(err)
+	}
+	// A subsequent edit on another thread must replicate after the purge.
+	write(t, origin, "thread", "th2", map[string]any{"archived_at": stamp0, "updated_at": stamp0})
+
+	sync(t, origin, peer)
+
+	if n := count(t, peerDB, `SELECT COUNT(*) FROM threads WHERE id = 'th1'`); n != 0 {
+		t.Fatalf("purged thread still present = %d", n)
+	}
+	if n := count(t, peerDB, `SELECT COUNT(*) FROM thread_pulls WHERE thread_id = 'th1'`); n != 0 {
+		t.Fatalf("thread_pulls still present = %d", n)
+	}
+	if n := count(t, peerDB, `SELECT COUNT(*) FROM threads WHERE id = 'th2' AND archived_at IS NOT NULL AND parent_id IS NULL`); n != 1 {
+		t.Fatalf("child thread not updated after parent purge = %d", n)
+	}
+}
