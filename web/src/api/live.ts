@@ -5,6 +5,8 @@ import { noteThreadUpdate } from "./activity";
 import type { ThreadView } from "./types.gen";
 import { setPromptSuggestion } from "../features/composer/prompt-suggestion";
 import { qk } from "./queries/keys";
+import { api } from "./client";
+import { createThreadStateBatcher } from "./thread-patch";
 import { deltaGap, needsRefetch, reduceDelta, reduceEvent, type ThreadEvent } from "./thread-reducer";
 import { events, pendingWhiteboardView, type ComposerInsertEvent, type DeviceEvent, type TerminalEvent } from "../lib/store";
 
@@ -88,6 +90,11 @@ export function useLiveUpdates(enabled: boolean) {
     if (!enabled || !visible) return;
     const pending = new Map<string, unknown[]>();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const threadBatcher = createThreadStateBatcher({
+      qc,
+      fetchSummary: (id) => api.threads({ id }, true),
+      hasOpenStream: (id) => threadStreams.has(id),
+    });
     const source = new EventSource("/api/events", { withCredentials: true });
     let opened = false;
     // The epoch changes with each start of the node: another one means
@@ -127,6 +134,10 @@ export function useLiveUpdates(enabled: boolean) {
           events.whiteboardView.emit({ artifact: d.artifact, ids: d.ids ?? [] });
         }
       }
+      if (entity === "thread" || entity === "thread_state") {
+        threadBatcher.add(id);
+        return;
+      }
       for (const k of queriesFor(entity, id)) pending.set(JSON.stringify(k), k);
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -136,7 +147,7 @@ export function useLiveUpdates(enabled: boolean) {
     });
     // What each working thread is doing, shown on the board cards.
     source.addEventListener("thread", (e) => noteThreadUpdate(JSON.parse((e as MessageEvent).data)));
-    return () => { clearTimeout(timer); source.close(); };
+    return () => { clearTimeout(timer); threadBatcher.dispose(); source.close(); };
   }, [enabled, visible, qc]);
   // Back on screen: the stream was closed meanwhile, refetch what may have
   // moved. Only the queries on screen go out; the rest wait to be used.
