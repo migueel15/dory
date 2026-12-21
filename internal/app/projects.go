@@ -342,8 +342,7 @@ func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResu
 
 	var cloned bool
 	var chk workspace.Checkout
-	info, err := os.Stat(dir)
-	switch {
+	switch info, err := os.Stat(dir); {
 	case errors.Is(err, os.ErrNotExist):
 		if remote == "" {
 			return RegisterResult{}, apperr.New(apperr.Invalid, "remote_url is required when path does not exist")
@@ -439,11 +438,11 @@ func (a *Projects) Register(ctx context.Context, in RegisterInput) (RegisterResu
 	p, repo, created := archived, existing, false
 	if p.ID == "" {
 		p, repo, created, err = a.fromRepository(ctx, name, slug, in.Description, effectiveRemote, branch)
+		if err != nil {
+			return RegisterResult{}, err
+		}
 	} else if oplog.RepositoryID(effectiveRemote) != repo.ID {
 		return RegisterResult{}, apperr.New(apperr.Conflict, "checkout changed during restoration")
-	}
-	if err != nil {
-		return RegisterResult{}, err
 	}
 	if err := a.Store.SetRepositoryPath(ctx, repo.ID, checkoutPath); err != nil {
 		return RegisterResult{}, err
