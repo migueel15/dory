@@ -6,7 +6,7 @@ import { useNavigate,useParams } from "@tanstack/react-router";
 import { Suspense,lazy,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type MouseEvent as ReactMouseEvent,type RefObject } from "react";
 import { ApiError, type Message } from "../../api/client";
 import { useThreadLive } from "../../api/live";
-import { useNodeProviders,usePlan,useProjects,useThreadView } from "../../api/queries/hooks";
+import { useNodeProviders,useProjects,useThreadView } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { useAdoptSession,useExternalSession,useThreadAction,useThreadDiff } from "../../api/queries/threads";
 import { ContextMenu } from "../../components/context-menu";
@@ -38,11 +38,10 @@ import { Diff } from "../github/github-diff";
 import { BrowserPanel } from "./browser-panel";
 import { RefOpeners } from "./ref-openers";
 import { FilesPanel } from "../files/files-panel";
-import { useOpenArtifactOnAgentEdit } from "../artifacts/use-open-artifact";
 import { terminalApi } from "../../lib/terminal/client";
 import { FloatingBrowser } from "./floating-browser";
 import { DevicePanel,FloatingWindow } from "./device-panel";
-import { SidePanel,SidePanelToggle,kindOf,showPanelTab,useSidePanel,type SidePanelState } from "./side-panel";
+import { SidePanel,SidePanelToggle,kindOf,useSidePanel,type SidePanelState } from "./side-panel";
 import { ThreadInfo,headerButton } from "./thread-info";
 import { useThreadMenu } from "./thread-menu";
 
@@ -56,6 +55,11 @@ const TerminalPanel = lazy(() => import("./terminal-panel").then((m) => ({ defau
 // and the plan of its task.
 export function ThreadView() {
   const { threadId } = useParams({ strict: false }) as { threadId: string };
+  // Read the destination panel before rendering any tabs or running their effects.
+  return <ThreadContent key={threadId} threadId={threadId} />;
+}
+
+function ThreadContent({ threadId }: { threadId: string }) {
   const panel = useSidePanel(threadId);
   useCommand("thread-panel", panel.toggle);
   // On phones the panel covers the thread: swiping left opens it and right closes it.
@@ -73,9 +77,6 @@ export function ThreadView() {
       if ((kind === "diff" && !f.git) || (kind === "files" && !f.files) || (kind === "terminal" && !f.terminal) || (kind === "plan" && !f.tasks)) panel.close(tab);
     }
   }, [thread?.mode, threadId]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Until the thread loads its task is unknown, not missing.
-  useOpenPlanOnAgentEdit(thread ? taskId : undefined, panel);
-  useOpenArtifactOnAgentEdit(threadId, panel);
   const artifacts = panel.meta.artifacts;
   const fullArtifact = artifacts?.full && panel.tabs.includes("artifacts") ? artifacts.artifact : undefined;
   // The agent opens or closes a device tab; the user watches what it does.
@@ -184,26 +185,6 @@ export function ThreadView() {
       {panel.tabs.filter((k) => kindOf(k) === "device" && panel.meta[k]?.floating).map((k) => <FloatingWindow key={k} id={`${threadId}:${k}`}>{deviceView(k, true)}</FloatingWindow>)}
     </div>
   );
-}
-
-// useOpenPlanOnAgentEdit brings the plan tab to the front when the agent
-// changes the plan of the thread's task, so the user watches it being written.
-// taskId is undefined while the thread loads, so opening a thread is not taken
-// for linking a task to it: the panel then stays as the user left it.
-function useOpenPlanOnAgentEdit(taskId: string | null | undefined, panel: SidePanelState) {
-  const plan = usePlan(taskId, { enabled: !!taskId });
-  const seen = useRef<number | undefined>(undefined);
-  const previousTask = useRef(taskId);
-  const newlyLinked = useRef(false);
-  const revision = plan.data?.revision;
-  useEffect(() => { newlyLinked.current = previousTask.current === null && !!taskId; previousTask.current = taskId; seen.current = undefined; }, [taskId]);
-  useEffect(() => {
-    if (revision === undefined) return;
-    const before = seen.current;
-    seen.current = revision;
-    if (((before !== undefined && revision > before) || (before === undefined && newlyLinked.current && revision > 0)) && plan.data?.author === "agent" && !(panel.open && panel.active === "plan")) panel.show("plan");
-    if (revision > 0) newlyLinked.current = false;
-  }, [revision]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 function useThread(threadId?: string) {
