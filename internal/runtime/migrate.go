@@ -167,13 +167,15 @@ func (m *Manager) ExportThread(ctx context.Context, id string) (*ThreadMigration
 		return nil, err
 	}
 
-	// Git state (for code threads with a workspace)
-	if t.Mode != "chat" && worktreePath != "" {
-		gitState, err := workspace.ExportGitState(ctx, workspace.RepoRoot(ctx, worktreePath), baseBranch)
-		if err != nil {
-			return nil, err
+	// Git state (for code threads belonging to a project with a git workspace)
+	if t.Mode != "chat" && t.ProjectID != nil && *t.ProjectID != "" && worktreePath != "" {
+		if repoRoot := workspace.RepoRoot(ctx, worktreePath); repoRoot != "" {
+			gitState, err := workspace.ExportGitState(ctx, repoRoot, baseBranch)
+			if err != nil {
+				return nil, err
+			}
+			pkg.Git = gitState
 		}
-		pkg.Git = gitState
 	}
 
 	// Native agent session (optional; falls back to portable history if unsupported)
@@ -234,6 +236,16 @@ func (m *Manager) ImportThread(ctx context.Context, pkg *ThreadMigrationPackage,
 		res.Branch = gitRes.Branch
 		res.IsolatedDueToDirty = gitRes.IsolatedDueToDirty
 		res.DerivedBranch = gitRes.DerivedBranch
+	} else if repoDir != "" {
+		dstWorktree = repoDir
+		workspaceRoot = workspace.RepoRoot(ctx, repoDir)
+		res.WorktreePath = dstWorktree
+	} else {
+		dstWorktree = filepath.Join(m.dataDir, "scratch", pkg.Thread.ID)
+		if err := os.MkdirAll(dstWorktree, 0o755); err != nil {
+			return nil, err
+		}
+		res.WorktreePath = dstWorktree
 	}
 
 	rollbackGit := func() {
