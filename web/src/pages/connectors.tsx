@@ -12,7 +12,6 @@ import {
 } from "../api/queries/connectors";
 import { askConfirm } from "../components/confirm";
 import { ContextMenu } from "../components/context-menu";
-import { Sheet } from "../components/sheet";
 import { Button, Card, ErrorText, Input, Label, Modal, Notice, PageHeader, Select, StatusPill, copyText, csv, errMsg, iconButton, type Tone } from "../components/ui";
 
 const AUTH_LABELS: Record<string, string> = {
@@ -24,19 +23,21 @@ const AUTH_LABELS: Record<string, string> = {
 
 const SCOPE_LABELS: Record<string, string> = { chat: "Chat", code: "Código", both: "Ambos" };
 
-const GLYPHS = [
-  "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300",
-  "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300",
-  "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
-  "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
-  "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
-  "bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300",
-];
+// Local SVG assets from https://github.com/gilbarbara/logos
+const logos = new Map([
+  ["notion", "notion"], ["linear", "linear-icon"], ["figma", "figma"], ["sentry", "sentry-icon"],
+  ["google-calendar", "google-calendar"], ["gmail", "google-gmail"], ["google-drive", "google-drive"],
+]);
 
-function glyphClass(key: string): string {
-  let h = 0;
-  for (let i = 0; i < key.length; i += 1) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-  return GLYPHS[h % GLYPHS.length];
+function ConnectorLogo({ provider }: { provider: string }) {
+  const logo = logos.get(provider);
+  return (
+    <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-xl ${logo
+      ? "bg-white ring-1 ring-inset ring-slate-200"
+      : "bg-slate-100 text-slate-500 dark:bg-raised dark:text-text-secondary"}`}>
+      {logo ? <img alt="" src={`/connectors/${logo}.svg`} className="size-6 object-contain" /> : <Plug className="size-5" />}
+    </span>
+  );
 }
 
 function shortUrl(raw: string): string {
@@ -171,7 +172,7 @@ export function Connectors() {
 
   return (
     <div className="space-y-3">
-      <PageHeader title="Conectores MCP" subtitle="Gestiona servicios en la nube y aplicaciones locales desde un mismo catálogo.">
+      <PageHeader title="Conectores MCP">
         <Button variant="ghost" onClick={() => setImporting(true)}>Importar JSON</Button>
         <Button onClick={() => { setAddError(undefined); setAddOpen(true); }}>
           <Plus weight="regular" className="size-4" />Añadir conector
@@ -198,7 +199,7 @@ export function Connectors() {
         </span>
       </div>
 
-      {importing && <ImportSheet existing={all} node={self?.node.name ?? "este nodo"} onClose={() => setImporting(false)} />}
+      {importing && <ImportModal existing={all} node={self?.node.name ?? "este nodo"} onClose={() => setImporting(false)} />}
       <ErrorText error={list.error ?? presets.error} />
 
       {shown.length > 0 && (
@@ -222,10 +223,7 @@ export function Connectors() {
       )}
 
       {list.isSuccess && all.length === 0 && (
-        <Notice>
-          Aún no hay conectores. Añade Notion, Linear o Google y Dory se encarga del login.
-          <div className="mt-3 flex justify-center"><Button onClick={() => setAddOpen(true)}><Plus weight="regular" className="size-4" />Añadir conector</Button></div>
-        </Notice>
+        <Notice>Sin conectores configurados.</Notice>
       )}
       {list.isSuccess && all.length > 0 && shown.length === 0 && <Notice>No hay conectores en este ámbito.</Notice>}
 
@@ -234,7 +232,7 @@ export function Connectors() {
       )}
 
       {addOpen && (
-        <AddConnectorSheet
+        <AddConnectorModal
           presets={presets.data?.presets}
           existing={new Set(all.map((c) => c.preset || c.slug))}
           loading={presets.isPending}
@@ -290,10 +288,7 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
   return (
     <Card className={c.enabled ? undefined : "opacity-60"}>
       <div className="flex items-start gap-3">
-        <span className={`grid size-10 shrink-0 place-items-center rounded-lg text-base font-semibold ${glyphClass(c.slug || c.name)}`} aria-hidden="true">
-          {c.name.slice(0, 1).toUpperCase()}
-        </span>
-
+        <ConnectorLogo provider={logos.has(c.preset) ? c.preset : c.slug} />
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
@@ -389,7 +384,7 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
   );
 }
 
-function AddConnectorSheet({ presets, existing, loading, error, onPickStandard, onPickGoogle, onPickCustom, onClose }: {
+function AddConnectorModal({ presets, existing, loading, error, onPickStandard, onPickGoogle, onPickCustom, onClose }: {
   presets: Preset[] | undefined;
   existing: Set<string>;
   loading: boolean;
@@ -410,21 +405,19 @@ function AddConnectorSheet({ presets, existing, loading, error, onPickStandard, 
         type="button"
         disabled={added}
         onClick={onClick}
-        className="flex items-start gap-3 rounded-lg border border-slate-200 p-2.5 text-left transition-colors enabled:hover:border-slate-300 enabled:hover:bg-slate-50 disabled:opacity-50 dark:border-border dark:enabled:hover:border-border-strong dark:enabled:hover:bg-raised"
+        className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left transition-colors transition-colors enabled:hover:border-slate-300 enabled:hover:bg-slate-50 disabled:opacity-50 dark:border-border dark:enabled:hover:border-border-strong dark:enabled:hover:bg-raised"
       >
-        <span className={`grid size-9 shrink-0 place-items-center rounded-lg text-sm font-semibold ${glyphClass(p.slug)}`} aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2 text-sm font-medium">{p.name}{added && <span className="text-[0.6875rem] font-normal text-slate-400">Añadido</span>}</span>
-          {p.description && <span className="mt-0.5 block text-xs text-slate-500 dark:text-muted">{p.description}</span>}
-        </span>
+        <ConnectorLogo provider={p.slug} />
+        <span className="flex-1 text-sm font-medium">{p.slug === "custom" ? "Servidor personalizado" : p.name}</span>
+        {added ? <Check className="size-4" aria-label="Añadido" /> : <Plus className="size-4 text-slate-400" />}
       </button>
     );
   };
   return (
-    <Sheet title="Añadir conector" onClose={onClose}>
-      <div className="space-y-4 px-3 py-1">
+    <Modal title="Añadir conector" onClose={onClose}>
+      <div className="space-y-4">
         <section className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">OAuth estándar · un clic</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">OAuth</h3>
           {loading && <p className="text-sm text-slate-500 dark:text-muted">Cargando…</p>}
           <div className="grid gap-2 sm:grid-cols-2">{standard.map((p) => button(p, () => onPickStandard(p)))}</div>
         </section>
@@ -435,14 +428,13 @@ function AddConnectorSheet({ presets, existing, loading, error, onPickStandard, 
           </section>
         )}
         <section className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">Otro servidor</h3>
           {custom ? button(custom, () => onPickCustom(custom)) : (
             <Button variant="ghost" disabled><Plug className="size-4" />Personalizado (URL)</Button>
           )}
         </section>
         <ErrorText error={error} />
       </div>
-    </Sheet>
+    </Modal>
   );
 }
 
@@ -529,7 +521,7 @@ function ConnectorForm({ connector, preset, onClose }: { connector?: ConnectorVi
 }
 
 function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset; connector?: ConnectorView; redirectUri: string; onClose: () => void }) {
-  const [step, setStep] = useState(connector ? 3 : 1);
+  const [step, setStep] = useState(connector ? 2 : 1);
   const [clientId, setClientId] = useState(connector?.oauth.client_id ?? "");
   const [clientSecret, setClientSecret] = useState("");
   const [showSecret, setShowSecret] = useState(false);
@@ -572,10 +564,10 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
     }
   };
 
-  const steps = ["Por qué", "Google Cloud", "Credenciales", "Conectar"];
+  const steps = ["Google Cloud", "Credenciales", "Conectar"];
   return (
-    <Sheet title={`${name} · credenciales propias`} onClose={onClose}>
-      <div className="space-y-4 px-3 pb-3">
+    <Modal title={`${name} · credenciales propias`} onClose={onClose}>
+      <div className="space-y-4">
         <ol className="flex items-center gap-1 text-[0.6875rem] font-medium">
           {steps.map((label, i) => (
             <li key={label} className="flex flex-1 items-center gap-1">
@@ -587,17 +579,6 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
         </ol>
 
         {step === 1 && (
-          <div className="space-y-3 text-sm text-slate-600 dark:text-text-secondary">
-            <p>Dory es auto-hospedado: no hay un servidor central que guarde tus credenciales. Para conectar {name} usas tu propia aplicación de Google Cloud, y tus tokens quedan cifrados solo en este nodo.</p>
-            <ul className="ml-5 list-disc space-y-1 text-xs">
-              <li>El <span className="font-mono">Client Secret</span> nunca sale de tu máquina ni entra en la malla.</li>
-              <li>Puedes revocar el acceso desde tu cuenta de Google cuando quieras.</li>
-              <li>El flujo OAuth se completa en tu navegador con una redirección local.</li>
-            </ul>
-          </div>
-        )}
-
-        {step === 2 && (
           <div className="space-y-3 text-sm text-slate-600 dark:text-text-secondary">
             <ol className="ml-5 list-decimal space-y-1.5 text-xs">
               <li>Abre <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" className="text-accent underline underline-offset-2 dark:text-accent-text">Google Cloud Console · Credenciales</a>.</li>
@@ -611,11 +592,10 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
                 {copied ? <><Check className="size-3.5" />Copiado</> : <><CopySimple className="size-3.5" />Copiar</>}
               </Button>
             </div>
-            <p className="text-xs">Después copia el Client ID y el Client Secret en el siguiente paso.</p>
           </div>
         )}
 
-        {step === 3 && (
+        {step === 2 && (
           <div className="space-y-3">
             <Label text="Client ID"><Input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="1234567890-abc.apps.googleusercontent.com" className="font-mono text-xs" autoFocus /></Label>
             <div className="space-y-1">
@@ -632,7 +612,7 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
           </div>
         )}
 
-        {step === 4 && (
+        {step === 3 && (
           <div className="space-y-3 text-sm text-slate-600 dark:text-text-secondary">
             <p>Guardaremos las credenciales cifradas en este nodo y abriremos Google para autorizar {name}.</p>
             <dl className="space-y-1.5 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs dark:border-border-strong dark:bg-canvas">
@@ -645,13 +625,13 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
 
         <ErrorText error={error} />
         <div className="flex items-center gap-2 border-t border-slate-200 pt-3 dark:border-border">
-          {step > 1 && step > (connector ? 3 : 1) && (
+          {step > (connector ? 2 : 1) && (
             <Button type="button" variant="ghost" onClick={() => setStep((s) => s - 1)}><CaretLeft className="size-4" />Atrás</Button>
           )}
           <div className="ml-auto flex items-center gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
-            {step < 4 ? (
-              <Button type="button" disabled={step === 3 && !clientId.trim()} onClick={() => setStep((s) => s + 1)}>Continuar</Button>
+            {step < 3 ? (
+              <Button type="button" disabled={step === 2 && !clientId.trim()} onClick={() => setStep((s) => s + 1)}>Continuar</Button>
             ) : (
               <Button type="button" disabled={pending || !clientId.trim() || (!connector?.has_client_secret && !clientSecret)} onClick={() => void finish()}>
                 {pending ? <SpinnerGap className="size-4 animate-spin" /> : <Plug className="size-4" />}
@@ -661,7 +641,7 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
           </div>
         </div>
       </div>
-    </Sheet>
+    </Modal>
   );
 }
 
@@ -736,7 +716,7 @@ function parseCandidate([name, value]: [string, unknown]): Candidate {
   return { name, url: url.href, token };
 }
 
-function ImportSheet({ existing, node, onClose }: { existing: ConnectorView[]; node: string; onClose: () => void }) {
+function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; node: string; onClose: () => void }) {
   const [rows, setRows] = useState<Candidate[]>([]);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -780,15 +760,15 @@ function ImportSheet({ existing, node, onClose }: { existing: ConnectorView[]; n
   }
 
   return (
-    <Sheet title="Importar servidores MCP" onClose={() => { if (!busy) onClose(); }}>
-      <div className="space-y-4 px-3 py-1 text-sm">
-        <p>Selecciona la configuración JSON de Antigravity u otro arnés con <code>mcpServers</code>.</p>
+    <Modal title="Importar servidores MCP" onClose={() => { if (!busy) onClose(); }}>
+      <div className="space-y-4 text-sm">
+        <p>Archivo JSON con <code>mcpServers</code>.</p>
         <input aria-label="Configuración JSON" type="file" accept=".json" disabled={busy}
           className="w-full rounded-lg border border-dashed border-slate-300 p-4 text-xs dark:border-border"
           onChange={e => { const file = e.target.files?.[0]; if (file) void load(file); }} />
         <p className="text-xs text-slate-500 dark:text-muted">
-          Revisa cada URL antes de importarla. El nombre y la URL se replican entre nodos.
-          Los tokens Bearer se cifran solo en {node}. OAuth requiere autorizar en Dory. Los conectores se crean desactivados.
+          El nombre y la URL se replican entre nodos.
+          Los tokens se cifran en {node}. Los conectores se importan desactivados.
         </p>
         <ErrorText error={error} />
         {rows.map(row => {
@@ -797,7 +777,7 @@ function ImportSheet({ existing, node, onClose }: { existing: ConnectorView[]; n
           return (
             <Card key={row.name}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <strong className="break-all">{row.name}</strong>
+                <span className="flex min-w-0 items-center gap-2"><ConnectorLogo provider={slug} /><strong className="break-all">{row.name}</strong></span>
                 {reason ? <StatusPill tone="slate">{reason}</StatusPill> :
                   <div className="flex flex-wrap gap-2">
                     {!row.token && <Button variant="ghost" disabled={busy} onClick={() => void save(row, true)}>Importar con OAuth</Button>}
@@ -811,6 +791,6 @@ function ImportSheet({ existing, node, onClose }: { existing: ConnectorView[]; n
           );
         })}
       </div>
-    </Sheet>
+    </Modal>
   );
 }
