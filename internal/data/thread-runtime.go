@@ -62,8 +62,9 @@ func (s *Store) PatchThread(ctx context.Context, id string, fields Fields) (Thre
 }
 
 // PurgeThreads permanently deletes threads across all nodes (bypassing the
-// trash list, since archived threads are not in trashKinds) and removes their
-// local runtime/message rows first so foreign keys to threads(id) are satisfied.
+// trash list, since archived threads are not in trashKinds). Local runtime,
+// message, and dependent rows are cleaned up inside the oplog purge transaction
+// on every node that applies the mark.
 func (s *Store) PurgeThreads(ctx context.Context, ids []string) error {
 	if len(ids) == 0 {
 		return nil
@@ -83,12 +84,6 @@ func (s *Store) PurgeThreads(ctx context.Context, ids []string) error {
 			}
 		}
 		targets = append(targets, oplog.Target{Entity: "thread", ID: id})
-	}
-	for _, id := range ids {
-		for _, table := range []string{"thread_messages", "thread_runtime", "thread_events", "thread_delegations", "thread_questions"} {
-			_, _ = s.db.ExecContext(ctx, `DELETE FROM `+table+` WHERE thread_id = ?`, id)
-		}
-		_, _ = s.db.ExecContext(ctx, `UPDATE threads SET origin_id = NULL WHERE origin_id = ?`, id)
 	}
 	return s.log.Purge(ctx, oplog.PurgeManual, s.now().UTC().Format(time.RFC3339Nano), targets)
 }
