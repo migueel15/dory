@@ -120,7 +120,7 @@ func containsRenderRef(m harness.Message) bool {
 	return m.Tool != nil && check(m.Tool.Command)
 }
 
-func clipRunes(s string, max int) (string, bool) {
+func clipLight(s string, max int) (string, bool) {
 	if utf8.RuneCountInString(s) <= max {
 		return s, false
 	}
@@ -165,11 +165,11 @@ func trimTool(m harness.Message) harness.Message {
 				toolChanged = true
 			}
 		}
-		if clipped, ok := clipRunes(tc.Command, lightClipRunes); ok {
+		if clipped, ok := clipLight(tc.Command, lightClipRunes); ok {
 			tc.Command = clipped
 			toolChanged = true
 		}
-		if clipped, ok := clipRunes(tc.Name, lightClipRunes); ok {
+		if clipped, ok := clipLight(tc.Name, lightClipRunes); ok {
 			tc.Name = clipped
 			toolChanged = true
 		}
@@ -181,7 +181,7 @@ func trimTool(m harness.Message) harness.Message {
 
 	keepDetail := m.Tool == nil || (m.Tool.Kind == "command" && m.Tool.Command == "")
 	if keepDetail {
-		if clipped, ok := clipRunes(m.Detail, lightClipRunes); ok {
+		if clipped, ok := clipLight(m.Detail, lightClipRunes); ok {
 			m.Detail = clipped
 			trimmed = true
 		}
