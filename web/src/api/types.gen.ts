@@ -1007,6 +1007,13 @@ export type ThreadService = {
   "kind": string;
 };
 
+export type ThreadSettings = {
+  "provider": string | null;
+  "model": string | null;
+  "effort": string | null;
+  "runtime_mode": string | null;
+};
+
 export type ThreadStatus = "idle" | "working" | "waiting" | "error";
 
 export type ThreadView = {
@@ -1040,7 +1047,7 @@ export type ThreadView = {
   "seq": number;
   "last_turn_model"?: TurnModel | null;
   "reported_settings": ReportedSettings;
-  "pending_settings"?: { provider?: string | null; model?: string | null; effort?: string | null; runtime_mode?: string | null } | null;
+  "pending_settings"?: ThreadSettings | null;
   "blocked_reason"?: string;
   "messages": Message[];
   "queue": Queued[];
