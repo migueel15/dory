@@ -189,10 +189,11 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
         const task = await api.tasks.create({ project_id: project || null, title: body.split("\n")[0].slice(0, 80) || title || "Nueva tarea", description: body });
         thread = { ...thread, task_id: task.id, kind: "plan", title: `Definir: ${task.title}`, text: planMessage({ id: task.id, title: task.title }, body) };
       }
-      if (artifact) thread = { ...thread, title: thread.title ?? body.split("\n")[0].slice(0, 80), text: artifact.message(thread.text ?? "") };
+      if (artifact) thread = { ...thread, text: artifact.message(thread.text ?? "") };
       if (!files.length && !artifact) return api.createThread(thread);
-      // With files or an artifact the thread starts empty, takes them and then the message.
-      const r = await api.createThread({ ...thread, text: "", title: thread.title ?? body.split("\n")[0].slice(0, 80) });
+      // With files or an artifact, defer the first turn until uploads and links finish
+      // while keeping the same title, branch naming and worktree flow.
+      const r = await api.createThread({ ...thread, defer_start: true });
       await artifact?.link(r.thread_id);
       const pdfFiles = files.flatMap((f) =>
         f.file && (f.file.type === "application/pdf" || f.file.name.toLowerCase().endsWith(".pdf")) ? [f.file] : [],

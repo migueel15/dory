@@ -34,6 +34,59 @@ type Threads struct {
 
 	lifecycleMu    sync.Mutex
 	lifecycleLocks map[string]*sync.Mutex
+
+	prepMu      sync.Mutex
+	pendingPrep map[string]*pendingPreparation
+}
+
+type pendingPreparation struct {
+	done chan struct{}
+	err  error
+}
+
+func (s *Threads) startPendingPrep(ctx context.Context, id string, fn func(context.Context) error) {
+	p := &pendingPreparation{done: make(chan struct{})}
+	s.prepMu.Lock()
+	if s.pendingPrep == nil {
+		s.pendingPrep = map[string]*pendingPreparation{}
+	}
+	s.pendingPrep[id] = p
+	s.prepMu.Unlock()
+	go func() {
+		defer close(p.done)
+		p.err = fn(context.WithoutCancel(ctx))
+		if p.err != nil {
+			log.Printf("threads: prepare workspace %s: %v", id, p.err)
+		}
+	}()
+}
+
+// AwaitPreparation waits for any deferred workspace preparation started during
+// Create(defer_start=true) to finish before the first message starts a turn.
+func (s *Threads) AwaitPreparation(ctx context.Context, id string) error {
+	s.prepMu.Lock()
+	p := s.pendingPrep[id]
+	s.prepMu.Unlock()
+	if p == nil {
+		return nil
+	}
+	select {
+	case <-p.done:
+		s.prepMu.Lock()
+		if s.pendingPrep[id] == p {
+			delete(s.pendingPrep, id)
+		}
+		s.prepMu.Unlock()
+		return p.err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *Threads) clearPendingPrep(id string) {
+	s.prepMu.Lock()
+	delete(s.pendingPrep, id)
+	s.prepMu.Unlock()
 }
 
 func (s *Threads) lockThread(id string) func() {
@@ -241,6 +294,12 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 					log.Printf("threads: prepare workspace %s: %v", t.ID, err)
 				}
 			}()
+		}
+		return t, nil
+	}
+	if in.DeferStart {
+		if beforeStart != nil {
+			s.startPendingPrep(ctx, t.ID, beforeStart)
 		}
 		return t, nil
 	}
