@@ -71,10 +71,11 @@ func (c Codex) Start(ctx context.Context, t harness.Turn) (harness.Session, erro
 type codexSession struct {
 	turn harness.Turn
 
-	events    <-chan harness.Event
-	proc      *kit.StdioProc
-	turnID    string
-	lastUsage *codexTokenUsage
+	events     <-chan harness.Event
+	proc       *kit.StdioProc
+	turnID     string
+	lastUsage  *codexTokenUsage
+	pendingEnd *harness.TurnEnded
 
 	mu     sync.Mutex
 	in     io.WriteCloser
@@ -177,6 +178,26 @@ func (s *codexSession) response(r codexRPC, emit func(harness.Event)) {
 	}
 	if method == "" {
 		// A late answer to a call of an earlier turn on this process.
+		return
+	}
+	if method == "thread/sample" {
+		s.mu.Lock()
+		end := s.pendingEnd
+		s.pendingEnd = nil
+		s.mu.Unlock()
+		if r.Error == nil {
+			var res struct {
+				Text string `json:"text"`
+			}
+			if json.Unmarshal(r.Result, &res) == nil {
+				if text := harness.OfferablePromptSuggestion(s.turn.Text, len(s.turn.Attachments) > 0, res.Text); text != "" {
+					emit(harness.PromptSuggestionUpdated{Text: text})
+				}
+			}
+		}
+		if end != nil {
+			s.finish(emit, *end)
+		}
 		return
 	}
 	if r.Error != nil {
@@ -456,6 +477,29 @@ func (s *codexSession) notification(r codexRPC, emit func(harness.Event)) {
 			}
 			if end.Error == "" {
 				end.Error = p.Turn.Status
+			}
+		}
+		if end.Reason == harness.Completed && s.turn.PromptSuggestions {
+			s.mu.Lock()
+			turnID := s.turnID
+			s.mu.Unlock()
+			threadID := s.proc.Get("thread")
+			if turnID != "" && threadID != "" {
+				s.mu.Lock()
+				s.pendingEnd = &end
+				s.mu.Unlock()
+				if err := s.call("thread/sample", map[string]any{
+					"threadId":       threadID,
+					"expectedTurnId": turnID,
+					"turnTrigger":    "automation",
+					"prompt":         harness.PromptSuggestionInstruction,
+					"effort":         "low",
+				}); err == nil {
+					return
+				}
+				s.mu.Lock()
+				s.pendingEnd = nil
+				s.mu.Unlock()
 			}
 		}
 		s.finish(emit, end)

@@ -150,7 +150,7 @@ func (c Claude) Start(ctx context.Context, t harness.Turn) (harness.Session, err
 			return nil, err
 		}
 	}
-	s := newClaudeSession(t.RunID, p.Input, t.FullAccess)
+	s := newClaudeSession(t, p.Input)
 	turn := p.Begin(t.ThreadID, s.handle)
 	s.events = turn.Events
 	// A turn cancellation is a protocol request, not a signal to what the
@@ -184,9 +184,9 @@ type claudeAsk struct {
 	questions []harness.Question
 }
 
-func newClaudeSession(run string, in io.WriteCloser, fullAccess bool) *claudeSession {
-	return &claudeSession{parser: &claudeParser{run: run, texts: map[string]*kit.Text{}, tools: map[string]*harness.Message{}},
-		in: in, fullAccess: fullAccess, pending: map[string]claudeAsk{}}
+func newClaudeSession(t harness.Turn, in io.WriteCloser) *claudeSession {
+	return &claudeSession{parser: &claudeParser{run: t.RunID, turn: t, texts: map[string]*kit.Text{}, tools: map[string]*harness.Message{}},
+		in: in, fullAccess: t.FullAccess, pending: map[string]claudeAsk{}}
 }
 
 func (s *claudeSession) Events() <-chan harness.Event { return s.events }
@@ -283,6 +283,7 @@ func (s *claudeSession) write(v any) error {
 // block index, which the final assistant event repeats.
 type claudeParser struct {
 	run     string
+	turn    harness.Turn
 	current string
 	texts   map[string]*kit.Text
 	tools   map[string]*harness.Message
@@ -321,9 +322,10 @@ type claudeLine struct {
 	SessionID string `json:"session_id"`
 	Model     string `json:"model"`
 	Effort    string `json:"effort"`
-	IsError   bool   `json:"is_error"`
-	Result    string `json:"result"`
-	RequestID string `json:"request_id"`
+	IsError    bool   `json:"is_error"`
+	Result     string `json:"result"`
+	Suggestion string `json:"suggestion"`
+	RequestID  string `json:"request_id"`
 	Request   struct {
 		Subtype   string          `json:"subtype"`
 		ToolName  string          `json:"tool_name"`
@@ -458,6 +460,12 @@ func (p *claudeParser) parse(line []byte, emit func(harness.Event)) {
 		sort.Slice(windows, func(i, j int) bool { return windows[i].Kind < windows[j].Kind })
 		if len(windows) > 0 {
 			emit(harness.UsageReported{Windows: windows})
+		}
+	case "prompt_suggestion":
+		if p.turn.PromptSuggestions {
+			if text := harness.OfferablePromptSuggestion(p.turn.Text, len(p.turn.Attachments) > 0, l.Suggestion); text != "" {
+				emit(harness.PromptSuggestionUpdated{Text: text})
+			}
 		}
 	case "result":
 		p.flushUsage(emit)

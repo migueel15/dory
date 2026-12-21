@@ -35,6 +35,9 @@ type Settings struct {
 	// native tool search, which load the rest with tool_search on demand;
 	// on by default.
 	MCPDeferredTools bool `json:"mcp_deferred_tools"`
+	// PromptSuggestions enables predicted next-prompt suggestions in the
+	// composer after human turns; on by default.
+	PromptSuggestions bool `json:"prompt_suggestions"`
 	// BrowserSearchEngine is the id of the engine the address bar of the
 	// thread browser searches with (browser.SearchEngines); empty is Google.
 	BrowserSearchEngine string `json:"browser_search_engine"`

@@ -64,6 +64,8 @@ export function ThreadsSettings({ node }: SectionProps) {
       </div>
       <SettingRow settings={settings} field="archive_threads_on_finish" title="Archivar hilos al finalizar sus PRs"
         help="Archiva cada hilo al quedar sin PRs pendientes y con al menos una fusionada. Espera al agente y respeta los mensajes posteriores. Al restaurar el hilo comienza un nuevo ciclo." />
+      <SettingRow settings={settings} field="prompt_suggestions" title="Sugerir siguiente prompt"
+        help="Muestra una sugerencia del siguiente mensaje en el composer al terminar un turno (Claude Code, ACP y Codex)." />
       <div className="space-y-2 border-t border-slate-100 pt-4 dark:border-border">
         <h3 className="text-sm font-semibold">Herramientas MCP</h3>
         <SettingRow settings={settings} field="mcp_deferred_tools" title="Cargar herramientas bajo demanda"

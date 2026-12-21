@@ -80,6 +80,9 @@ type Manager struct {
 	// MCPDeferredTools reads the node setting that exposes only the core MCP
 	// tools to harnesses without native tool search; nil means off.
 	MCPDeferredTools func() bool
+	// PromptSuggestionsEnabled reads the node setting that enables next-prompt
+	// suggestions after human turns; nil means enabled.
+	PromptSuggestionsEnabled func() bool
 	// generalInstructions returns the user's general instructions for chat
 	// threads; nil means none. Set with SetGeneralInstructions.
 	generalInstructions func(context.Context) string
@@ -93,6 +96,9 @@ type Manager struct {
 	// writing holds, by thread and item, the texts being written: a client
 	// that connects gets them whole. Guarded by evMu.
 	writing map[string]map[string]Message
+	// suggestions holds the latest ephemeral next-prompt suggestion per thread.
+	// Guarded by evMu.
+	suggestions map[string]PromptSuggestion
 	// runners holds the actor of each thread with work or a queue; nothing
 	// else about a thread's turn lives in the Manager.
 	runnersMu sync.Mutex
@@ -672,8 +678,10 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 	if startedAt == "" {
 		startedAt = now()
 	}
+	m.clearPromptSuggestion(t.ID)
+	suggest := (m.PromptSuggestionsEnabled == nil || m.PromptSuggestionsEnabled()) && t.ParentID == nil && q.Sender == ""
 	turn := Turn{ReportAdmission: q.Question != "", ThreadID: t.ID, RunID: run, Dir: dir, Text: prompt, Model: t.Model, Effort: t.Effort, Session: session, Attachments: files,
-		FullAccess: t.RuntimeMode != "approval-required", Tools: turnTools(t.Mode)}
+		FullAccess: t.RuntimeMode != "approval-required", Tools: turnTools(t.Mode), PromptSuggestions: suggest}
 	historyChars := len(turn.Text) - len(userPrompt)
 	if sessionProvider != t.Provider {
 		m.resetThreadState(t.ID)

@@ -113,7 +113,7 @@ func TestGolden(t *testing.T) {
 // over --permission-prompt-tool stdio.
 func TestSessionAsks(t *testing.T) {
 	in := &buffer{}
-	s := newClaudeSession("r1", in, true)
+	s := newClaudeSession(harness.Turn{RunID: "r1", FullAccess: true}, in)
 	events := goldentest.Lines(t, "claude-question.jsonl", s.handle)
 	goldentest.Check(t, "claude-question", events)
 	var req *harness.Request
@@ -156,7 +156,7 @@ func TestSessionAsks(t *testing.T) {
 
 func TestSessionDeniesWithoutAccess(t *testing.T) {
 	in := &buffer{}
-	s := newClaudeSession("r1", in, false)
+	s := newClaudeSession(harness.Turn{RunID: "r1"}, in)
 	s.handle([]byte(`{"type":"control_request","request_id":"q1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"}}}`), func(harness.Event) {})
 	if !bytes.Contains(in.Bytes(), []byte(`"behavior":"deny"`)) {
 		t.Fatalf("response: %s", in.String())

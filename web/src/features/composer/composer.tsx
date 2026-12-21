@@ -35,6 +35,7 @@ import { ProviderIcon } from "./launch-picker";
 import { useDictationInProgress,useLocalDictation } from "./local-dictation";
 import { ModelPicker,ModelProvider } from "./model-picker";
 import { useCodeTip } from "./queue";
+import { usePromptSuggestion } from "./prompt-suggestion";
 import { threadSource,useSuggest } from "./suggest";
 import { outgoing,tokenKey,tokenRanges,type Token,type Tokens } from "./token-text";
 import { useTokenCaret } from "./use-token-caret";
@@ -363,6 +364,8 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   if (!t.local) return null;
   // A turn waiting for the user is still a turn: what is sent meanwhile queues.
   const busy = t.running || t.status === "waiting";
+  const promptSuggestion = usePromptSuggestion(t.id, busy);
+  const activeSuggestion = !answering && !dictation.active && !text ? promptSuggestion.suggestion : null;
   const formProps = {
     "data-quote-ui": true, "data-dictation-panel": true,
     "data-unsaved-draft": !!text.trim() || files.length > 0 || quotes.length > 0 || dictation.active,
@@ -444,7 +447,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           </div>}
           <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label="Mensaje"
             onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }}
-            placeholder={dictation.active ? "" : answering ? "Tu respuesta…" : "Escribe al hilo…"}
+            placeholder={dictation.active ? "" : answering ? "Tu respuesta…" : activeSuggestion ? `${activeSuggestion} (Tab)` : "Escribe al hilo…"}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
               if (dictation.active) {
@@ -452,6 +455,17 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
                   e.preventDefault();
                   if (!e.repeat) submit(e.ctrlKey || e.metaKey);
                 }
+                return;
+              }
+              if (activeSuggestion && e.key === "Tab" && !e.shiftKey) {
+                e.preventDefault();
+                setText(activeSuggestion);
+                promptSuggestion.dismiss();
+                return;
+              }
+              if (activeSuggestion && e.key === "Escape") {
+                e.preventDefault();
+                promptSuggestion.dismiss();
                 return;
               }
               if (suggest.onKeyDown(e) || deleteToken(e)) return;
@@ -572,7 +586,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           </div>}
           <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label="Mensaje"
             onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }}
-            placeholder={dictation.active ? "" : answering ? "Tu respuesta…" : "Escribe al hilo…"}
+            placeholder={dictation.active ? "" : answering ? "Tu respuesta…" : activeSuggestion ? `${activeSuggestion} (Tab)` : "Escribe al hilo…"}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
               if (dictation.active) {
@@ -580,6 +594,17 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
                   e.preventDefault();
                   if (!e.repeat) submit(e.ctrlKey || e.metaKey);
                 }
+                return;
+              }
+              if (activeSuggestion && e.key === "Tab" && !e.shiftKey) {
+                e.preventDefault();
+                setText(activeSuggestion);
+                promptSuggestion.dismiss();
+                return;
+              }
+              if (activeSuggestion && e.key === "Escape") {
+                e.preventDefault();
+                promptSuggestion.dismiss();
                 return;
               }
               if (suggest.onKeyDown(e) || deleteToken(e)) return;
