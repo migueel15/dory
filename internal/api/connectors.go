@@ -49,6 +49,8 @@ type connectorCredentialsResponse struct {
 // mountConnectors serves the connector catalog, its authorization flows and
 // the gateway test. Secrets never leave the vault.
 func (s *Server) mountConnectors(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/nodes/{node}/connector-discovery", s.onNode(s.discovery))
+	mux.HandleFunc("POST /api/nodes/{node}/connector-discovery", s.onNode(s.discovery))
 	mux.HandleFunc("GET /api/connectors", func(w http.ResponseWriter, r *http.Request) {
 		if s.ConnectorCatalog == nil {
 			s.connectorsUnavailable(w, r)

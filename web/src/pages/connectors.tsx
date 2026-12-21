@@ -1,3 +1,5 @@
+import { useQueries } from "@tanstack/react-query";
+import { get, post } from "../api/http";
 import { api } from "../api/client";
 import { useMesh, useNode } from "../api/queries/hooks";
 import {
@@ -25,17 +27,18 @@ const SCOPE_LABELS: Record<string, string> = { chat: "Chat", code: "Código", bo
 
 // Local SVG assets from https://github.com/gilbarbara/logos
 const logos = new Map([
-  ["notion", "notion"], ["linear", "linear-icon"], ["figma", "figma"], ["sentry", "sentry-icon"],
+  ["adobe", "adobe"], ["notion", "notion"], ["linear", "linear-icon"], ["figma", "figma"], ["sentry", "sentry-icon"],
   ["google-calendar", "google-calendar"], ["gmail", "google-gmail"], ["google-drive", "google-drive"],
 ]);
 
-function ConnectorLogo({ provider }: { provider: string }) {
-  const logo = logos.get(provider);
+function ConnectorLogo({ provider, icon }: { provider: string; icon?: string }) {
+  const logo = logos.get(provider) ?? logos.get(provider.split("-")[0]);
+  const src = logo ? `/connectors/${logo}.svg` : icon && /^data:image\/(png|jpeg|webp);base64,/.test(icon) ? icon : undefined;
   return (
-    <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-xl ${logo
+    <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-xl ${src
       ? "bg-white ring-1 ring-inset ring-slate-200"
       : "bg-slate-100 text-slate-500 dark:bg-raised dark:text-text-secondary"}`}>
-      {logo ? <img alt="" src={`/connectors/${logo}.svg`} className="size-6 object-contain" /> : <Plug className="size-5" />}
+      {src ? <img alt="" src={src} className="size-6 object-contain" /> : <Plug className="size-5" />}
     </span>
   );
 }
@@ -169,10 +172,23 @@ export function Connectors() {
 
   const { data: mesh } = useMesh({ refetchInterval: 10000 });
   const { data: self } = useNode();
+  const nodes = [
+    { id: "local", name: self?.node.name || "Este nodo" },
+    ...(mesh?.peers ?? []).filter(p => p.connected && !p.disabled && !p.revoked && !p.incompatible),
+  ];
+  const discovery = useQueries({ queries: nodes.map(n => ({
+    queryKey: ["connector-discovery", n.id], queryFn: () => get<Discovery>(discoveryPath(n.id)),
+    refetchInterval: 60000, retry: false, gcTime: 0,
+  })) });
+  const [discovering, setDiscovering] = useState(false);
+  const detected = discovery.flatMap((q, i) => (q.data?.items ?? []).map(item => ({ ...item, node: nodes[i] })));
+  const warnings = discovery.flatMap((q, i) => q.isError ? [nodes[i].name] :
+    (q.data?.warnings ?? []).map(source => nodes[i].name + " · " + source));
 
   return (
     <div className="space-y-3">
       <PageHeader title="Conectores MCP">
+        <Button variant="ghost" onClick={() => setDiscovering(true)}>Detectados ({detected.length})</Button>
         <Button variant="ghost" onClick={() => setImporting(true)}>Importar JSON</Button>
         <Button onClick={() => { setAddError(undefined); setAddOpen(true); }}>
           <Plus weight="regular" className="size-4" />Añadir conector
@@ -199,6 +215,10 @@ export function Connectors() {
         </span>
       </div>
 
+      {discovering && <DiscoveryModal rows={detected} existing={all} local={mesh?.node_id ?? self?.node.id}
+        warnings={warnings} loading={discovery.some(q => q.isFetching)}
+        refresh={() => discovery.forEach(q => void q.refetch())}
+        onClose={() => setDiscovering(false)} />}
       {importing && <ImportModal existing={all} node={self?.node.name ?? "este nodo"} onClose={() => setImporting(false)} />}
       <ErrorText error={list.error ?? presets.error} />
 
@@ -288,7 +308,7 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
   return (
     <Card className={c.enabled ? undefined : "opacity-60"}>
       <div className="flex items-start gap-3">
-        <ConnectorLogo provider={logos.has(c.preset) ? c.preset : c.slug} />
+        <ConnectorLogo icon={c.icon} provider={logos.has(c.preset) ? c.preset : c.slug} />
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
@@ -304,7 +324,7 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
           </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-muted">
-            <span>{c.preset === "import-json" ? "Archivo JSON" : c.preset && c.preset !== "custom" ? "Plantilla" : "Manual"}</span>
+            <span>{c.preset?.startsWith("discovery:") ? c.preset.slice(10) : c.preset === "import-json" ? "Archivo JSON" : c.preset && c.preset !== "custom" ? "Plantilla" : "Manual"}</span>
             <span>{AUTH_LABELS[c.auth] ?? c.auth}</span>
             {c.connected && !offline && <span>{c.tool_count} herramientas</span>}
           </div>
@@ -788,6 +808,72 @@ function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; n
                 {row.url}<br />{isLocal(row.url) ? "Local · " + node : "HTTP remoto"} · {row.token ? "Bearer" : "Sin autenticación"}
               </div>}
             </Card>
+          );
+        })}
+      </div>
+    </Modal>
+  );
+}
+
+type Found = { name: string; slug: string; source: string; icon?: string; url?: string; reason?: string; bearer: boolean };
+type Discovery = { items: Found[]; warnings: string[] };
+const discoveryPath = (node: string) => `/nodes/${encodeURIComponent(node)}/connector-discovery`;
+
+function DiscoveryModal({ rows, existing, local, warnings, loading, refresh, onClose }: {
+  rows: (Found & { node: { id: string; name: string } })[];
+  existing: ConnectorView[];
+  local?: string;
+  warnings: string[];
+  loading: boolean;
+  refresh: () => void;
+  onClose: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState<ConnectorView[]>([]);
+  const [error, setError] = useState<unknown>();
+  const { refetch } = useConnectors();
+  async function add(row: typeof rows[number], oauth: boolean) {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const { source, name, url, bearer } = row;
+      const result = await post<ConnectorView>(discoveryPath(row.node.id), { source, name, url, bearer, oauth });
+      setAdded(prev => [...prev, result]);
+      await refetch();
+    } catch (e) { setError(e); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Modal wide title="MCPs detectados" onClose={() => { if (!busy) onClose(); }}>
+      <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-muted">
+        <span>Se añaden desactivados. La configuración original se conserva.</span>
+        <Button variant="ghost" disabled={loading || busy} onClick={refresh}>
+          <ArrowsClockwise className={loading ? "size-4 animate-spin" : "size-4"} />Actualizar
+        </Button>
+      </div>
+      {warnings.length > 0 && <Notice>No se pudo leer la configuración de {warnings.join(", ")}.</Notice>}
+      <ErrorText error={error} />
+      {!loading && !rows.length && <Notice>No se encontraron servidores en los nodos conectados.</Notice>}
+      <div className="divide-y divide-slate-100 dark:divide-border">
+        {rows.map(row => {
+          const owner = row.node.id === "local" ? local : row.node.id;
+          const match = [...existing, ...added].find(c => row.url && c.url === row.url && (!isLocal(row.url) || owner === c.owner_node));
+          const conflict = [...existing, ...added].some(c => c.slug === row.slug);
+          const status = row.reason || (match ? "En el catálogo" : conflict ? "Nombre en uso" : "");
+          return (
+            <div key={JSON.stringify([row.node.id, row.source, row.name])} className="flex flex-wrap items-center gap-3 py-3">
+              <ConnectorLogo provider={row.slug} icon={row.icon} />
+              <div className="min-w-0 flex-1 basis-44 text-xs text-slate-500 dark:text-muted">
+                <strong className="block break-all text-sm text-slate-900 dark:text-text">{row.name}</strong>
+                {row.source} · {row.node.name}{row.bearer && " · Bearer"}
+                {row.url && <div className="break-all">{row.url}</div>}
+              </div>
+              {status ? <StatusPill tone={match ? "green" : "slate"}>{status === "stdio" ? "stdio sin soporte" : status}</StatusPill> :
+                <div className="flex gap-2">
+                  {!row.bearer && <Button variant="ghost" disabled={busy} onClick={() => void add(row, true)}>Con OAuth</Button>}
+                  <Button disabled={busy} onClick={() => void add(row, false)}>Incorporar</Button>
+                </div>}
+            </div>
           );
         })}
       </div>
