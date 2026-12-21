@@ -6,7 +6,9 @@ import {
   MissingMessageError,
   applyDetailMessages,
   chunkIds,
+  covers,
   detailThreadId,
+  rememberWhole,
   trimmedIds,
   validateFetchedMessages,
 } from "./message-detail-logic";
@@ -22,14 +24,14 @@ export function useMessageDetail(messages: Message[], enabled: boolean) {
   const needFetch = enabled && ids.length > 0 && !!threadId;
 
   // Record any whole messages seen so they can act as placeholders later.
-  for (const m of messages) {
-    if (!m.trimmed && m.id) wholeCache.set(m.id, m);
-  }
+  for (const m of messages) rememberWhole(wholeCache, m);
 
   const query = useQuery({
     queryKey: ["thread-messages", threadId, ...ids],
     enabled: needFetch,
     staleTime: Infinity,
+    // Ids that are gone stay gone: only a failed request is worth repeating.
+    retry: (n, e) => !(e instanceof MissingMessageError) && n < 2,
     queryFn: async () => {
       const chunks = chunkIds(ids);
       const all: Message[] = [];
@@ -38,7 +40,7 @@ export function useMessageDetail(messages: Message[], enabled: boolean) {
         all.push(...part);
       }
       const byId = validateFetchedMessages(ids, all);
-      for (const [id, msg] of byId) wholeCache.set(id, msg);
+      for (const msg of byId.values()) rememberWhole(wholeCache, msg);
       return byId;
     },
   });
@@ -57,8 +59,7 @@ export function useMessageDetail(messages: Message[], enabled: boolean) {
     [messages, query.data],
   );
 
-  const hasPlaceholder = ids.some((id) => wholeCache.has(id));
-  const loading = needFetch && query.isLoading && !hasPlaceholder;
+  const loading = needFetch && query.isLoading && !covers(wholeCache, ids);
   const error = needFetch ? query.error : null;
 
   return { messages: resolved, loading, error, refetch: query.refetch };

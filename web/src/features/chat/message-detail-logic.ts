@@ -49,6 +49,21 @@ export function validateFetchedMessages(requestedIds: string[], fetched: Message
   return byId;
 }
 
+export const WHOLE_CACHE_SIZE = 200;
+
+// rememberWhole keeps the last whole copy of a message, dropping the ones used
+// longest ago, so a long session does not hold every detail ever opened.
+export function rememberWhole(cache: Map<string, Message>, m: Message, max = WHOLE_CACHE_SIZE): void {
+  if (m.trimmed || !m.id) return;
+  cache.delete(m.id);
+  cache.set(m.id, m);
+  while (cache.size > max) cache.delete(cache.keys().next().value!);
+}
+
+// covers says whether every trimmed message has a whole copy: showing only
+// some would pass a partial diff off as the turn's changes.
+export const covers = (cache: Map<string, Message>, ids: string[]) => ids.every((id) => cache.has(id));
+
 export function applyDetailMessages(
   messages: Message[],
   fetchedById: Map<string, Message> | undefined,

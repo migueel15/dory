@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "../../api/client";
-import { mergeTurnFiles, turnDiff } from "../../lib/turn-changes";
+import { mergeTurnFiles, turnDiff, turnDiffMessages, turnFiles } from "../../lib/turn-changes";
 import {
   MissingMessageError,
   applyDetailMessages,
   chunkIds,
+  covers,
   detailThreadId,
+  rememberWhole,
   trimmedIds,
   validateFetchedMessages,
 } from "./message-detail-logic";
@@ -65,5 +67,36 @@ describe("message-detail pure logic", () => {
     expect(diff).toContain("diff --git a/a.go b/a.go");
     expect(diff).toContain("-old");
     expect(diff).toContain("+new");
+  });
+
+  it("keeps the last whole copies within a limit and never a trimmed one", () => {
+    const cache = new Map<string, Message>();
+    rememberWhole(cache, msg("a"), 2);
+    rememberWhole(cache, msg("b"), 2);
+    rememberWhole(cache, msg("a", { text: "new" }), 2);
+    rememberWhole(cache, msg("a", { trimmed: true }), 2);
+    rememberWhole(cache, msg("c"), 2);
+    expect([...cache.keys()]).toEqual(["a", "c"]);
+    expect(cache.get("a")?.text).toBe("new");
+  });
+
+  it("waits for every message before showing a turn's diff", () => {
+    const cache = new Map([["a", msg("a")]]);
+    expect(covers(cache, ["a", "b"])).toBe(false);
+    expect(covers(cache.set("b", msg("b")), ["a", "b"])).toBe(true);
+  });
+
+  it("rebuilds the diff of a turn without a changes message from its edits", () => {
+    const edit = (id: string, diff?: string) => msg(id, {
+      trimmed: !diff,
+      tool: { kind: "edit", name: "Edit", files: [{ path: "a.go", change: "update", added: 1, removed: 0, diff }] },
+    } as Partial<Message>);
+    const light = [msg("u", { role: "user" }), edit("a"), msg("x"), edit("b")];
+    const source = turnDiffMessages(light);
+    expect(source.map((m) => m.id)).toEqual(["a", "b"]);
+    const whole = applyDetailMessages(source, new Map([["a", edit("a", "@@ -1 +1 @@\n+one")], ["b", edit("b", "@@ -9 +9 @@\n+two")]]));
+    expect(turnFiles(whole)[0]).toMatchObject({ path: "a.go", added: 2 });
+    expect(turnDiff(turnFiles(whole))).toContain("+one\n@@ -9 +9 @@\n+two");
+    expect(turnFiles(light)[0].added).toBe(2);
   });
 });

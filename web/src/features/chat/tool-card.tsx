@@ -50,6 +50,9 @@ const Output = ({ text }: { text: string }) => text.trim()
   ? <pre className={`${mono} max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-100 p-2.5 text-slate-700 dark:bg-raised dark:text-text-secondary`}>{text}</pre>
   : null;
 
+// Result is the output of a call whose row opens only to show it.
+const Result = ({ text }: { text: string }) => text.trim() ? <Output text={text} /> : <p className="text-xs">Sin resultado.</p>;
+
 const Count = ({ added, removed }: { added: number; removed: number }) => (added || removed)
   ? <span className={`${mono} shrink-0 tabular-nums`}><span className="text-emerald-600 dark:text-emerald-400">+{added}</span> <span className="text-red-600 dark:text-red-400">-{removed}</span></span>
   : null;
@@ -138,7 +141,7 @@ function WebCard({ m, t }: { m: Message; t: ToolCall }) {
   try { host = t.url ? new URL(t.url).hostname : ""; } catch { /* not a URL */ }
   return (
     <Row m={m} icon={<Globe className="size-4" />} hasBody={!!m.text}
-      lazyBody={(full) => (full.text ? <Output text={full.text} /> : null)}>
+      lazyBody={(full) => <Result text={full.text} />}>
       {t.url ? <><span className="shrink-0">Leyó</span><a href={t.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="truncate underline decoration-dotted underline-offset-2">{host || t.url}</a></>
         : <><span className="shrink-0">Buscó en la web</span><span className="truncate text-slate-700 dark:text-text-secondary">«{t.query}»</span></>}
     </Row>
@@ -149,7 +152,7 @@ function AgentCard({ m, t }: { m: Message; t: ToolCall }) {
   return (
     <div className="rounded-xl border border-slate-200 px-3 py-2 dark:border-border">
       <Row m={m} icon={<Robot className="size-4" />} hasBody={!!m.text}
-        lazyBody={(full) => (full.text ? <Output text={full.text} /> : null)}>
+        lazyBody={(full) => <Result text={full.text} />}>
         <span className="shrink-0 font-medium text-slate-700 dark:text-text-secondary">{t.agent || "Subagente"}</span><span className="min-w-0 flex-1 truncate">{t.summary}</span>
         {!!t.steps && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-70">{t.steps} {t.steps === 1 ? "herramienta" : "herramientas"}</span>}
       </Row>

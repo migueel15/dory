@@ -1,5 +1,7 @@
 // The changes of one agent turn, built from the files its edit calls reported.
 
+import type { Message } from "../api/types.gen.js";
+
 export type TurnFile = { path: string; change?: string; added: number; removed: number; diff?: string };
 type Edit = { path: string; change?: string; added: number; removed: number; diff?: string };
 
@@ -18,6 +20,21 @@ export function mergeTurnFiles(edits: Edit[]): TurnFile[] {
   }
   return [...by.values()];
 }
+
+// turnDiffMessages returns the messages whose diffs build a turn's changes.
+export const turnDiffMessages = (ms: Message[]): Message[] => {
+  const diff = ms.find((m) => m.role === "changes");
+  if (diff) return [diff];
+  return ms.filter((m) => m.tool?.kind === "edit");
+};
+
+// turnFiles reads a turn's changes: the git diff the runtime saves when the
+// turn ends, or, for turns from before it, the files its edit calls reported.
+export const turnFiles = (ms: Message[]) => {
+  const diff = ms.find((m) => m.role === "changes");
+  if (diff) return mergeTurnFiles(diff.tool?.files ?? []);
+  return mergeTurnFiles(ms.flatMap((m) => (m.tool?.kind === "edit" ? m.tool.files ?? [] : [])));
+};
 
 // turnDiff writes the turn's files as one unified diff the diff viewer reads.
 // Harnesses send partial hunks, some without numbered headers; those get one.
