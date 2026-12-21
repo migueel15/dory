@@ -1,4 +1,4 @@
-import { COLUMN_LABELS, type Card } from "../../api/client";
+import { COLUMN_LABELS, type BoardCard } from "../../api/client";
 import { slot } from "./card-status";
 
 // Cards take the height their content needs; the column measures them to know how many fit.
@@ -18,10 +18,14 @@ export function ago(iso?: string | null): string {
   return `${Math.floor(h / 24)} d`;
 }
 
-export const lastActivity = (c: Card) => c.threads.reduce((a, t) => { const x = t.last_activity_at ?? t.updated_at; return x > a ? x : a; }, c.updated_at);
+// archivedThreadsCount reads the count from light board cards, falling back to full arrays from older nodes or cache.
+export const archivedThreadsCount = (c: { archived_threads_count?: number; archived_threads?: unknown[] }) =>
+  c.archived_threads_count ?? c.archived_threads?.length ?? 0;
+
+export const lastActivity = (c: BoardCard) => c.threads.reduce((a, t) => { const x = t.last_activity_at ?? t.updated_at; return x > a ? x : a; }, c.updated_at);
 
 // status is the colored text at the foot of a card. busy marks work in progress on GitHub (checks running).
-export function status(c: Card): { text: string; cls: string; busy?: boolean } {
+export function status(c: BoardCard): { text: string; cls: string; busy?: boolean } {
   if (c.blockers.length > 0) return { text: "Bloqueada", cls: "text-red-600 dark:text-red-400" };
   if (c.threads.some((t) => t.status === "working")) {
     const planning = c.reason === "planning" || c.threads.filter((t) => t.status === "working").every((t) => t.kind === "plan");
