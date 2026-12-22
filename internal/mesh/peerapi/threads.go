@@ -18,25 +18,28 @@ type ClientSnapshot struct {
 
 type CreateThreadRequest struct {
 	CaptureClient *ClientSnapshot `json:"capture_client,omitempty"`
-	ProjectID     *string         `json:"project_id"`
-	TaskID        *string         `json:"task_id"`
-	ParentID      *string         `json:"parent_id"`
-	OriginID      *string         `json:"origin_id"`
-	RepositoryID  string          `json:"repository_id"`
-	Provider      string          `json:"provider"`
-	Model         string          `json:"model"`
-	Effort        string          `json:"effort"`
-	RuntimeMode   string          `json:"runtime_mode"`
-	Mode          string          `json:"mode,omitempty"`
-	Title         string          `json:"title"`
-	Kind          string          `json:"kind,omitempty"`
-	Text          string          `json:"text"`
-	DeferStart    bool            `json:"defer_start,omitempty"`
-	Worktree      *bool           `json:"worktree,omitempty"`
-	Branch        string          `json:"branch"`
-	BaseBranch    string          `json:"base_branch"`
-	WorktreePath  string          `json:"worktree_path"`
-	Inherit       *data.Thread    `json:"inherit,omitempty"`
+	// ThreadID is an UUID the client reserves: repeating the request returns
+	// the thread already created.
+	ThreadID     string       `json:"thread_id,omitempty"`
+	ProjectID    *string      `json:"project_id"`
+	TaskID       *string      `json:"task_id"`
+	ParentID     *string      `json:"parent_id"`
+	OriginID     *string      `json:"origin_id"`
+	RepositoryID string       `json:"repository_id"`
+	Provider     string       `json:"provider"`
+	Model        string       `json:"model"`
+	Effort       string       `json:"effort"`
+	RuntimeMode  string       `json:"runtime_mode"`
+	Mode         string       `json:"mode,omitempty"`
+	Title        string       `json:"title"`
+	Kind         string       `json:"kind,omitempty"`
+	Text         string       `json:"text"`
+	DeferStart   bool         `json:"defer_start,omitempty"`
+	Worktree     *bool        `json:"worktree,omitempty"`
+	Branch       string       `json:"branch"`
+	BaseBranch   string       `json:"base_branch"`
+	WorktreePath string       `json:"worktree_path"`
+	Inherit      *data.Thread `json:"inherit,omitempty"`
 }
 
 type CreateThreadResponse struct {
@@ -54,4 +57,6 @@ type SendMessageRequest struct {
 	SenderThreadID string `json:"sender_thread_id"`
 	// Steer stops a running turn for this message instead of queueing it.
 	Steer bool `json:"steer,omitempty"`
+	// MessageID names the message so a retry of the same request is not sent twice.
+	MessageID string `json:"message_id,omitempty"`
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
+	"regexp"
 	"time"
 )
 
@@ -18,6 +19,28 @@ func WithOrigin(ctx context.Context, client *peerapi.ClientSnapshot) context.Con
 		client.Failures = client.Failures[:10]
 	}
 	return context.WithValue(ctx, originKey{}, client)
+}
+
+type messageIDKey struct{}
+
+// messageIDs is what a client may use to name a message.
+var messageIDs = regexp.MustCompile(`^[A-Za-z0-9-]{16,64}$`)
+
+// WithMessageID names the message a client sends, so repeating the request
+// after a lost answer does not send it twice. An invalid id is ignored.
+func WithMessageID(ctx context.Context, id string) context.Context {
+	if !messageIDs.MatchString(id) {
+		return ctx
+	}
+	return context.WithValue(ctx, messageIDKey{}, id)
+}
+
+// messageRunID is the run of the message a client named, or a new one.
+func messageRunID(ctx context.Context) (run string, named bool) {
+	if id, ok := ctx.Value(messageIDKey{}).(string); ok {
+		return "run-" + id, true
+	}
+	return newRunID(), false
 }
 
 func (m *Manager) ClientFailures(thread string) []peerapi.ClientFailure {

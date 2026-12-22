@@ -204,6 +204,7 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 			if body.SenderThreadID == "" {
 				r = r.WithContext(runtime.WithOrigin(r.Context(), body.CaptureClient))
 			}
+			r = r.WithContext(runtime.WithMessageID(r.Context(), body.MessageID))
 			if s.Threads != nil {
 				if err := s.Threads.AwaitPreparation(r.Context(), t.ID); err != nil {
 					writeErr(w, r, err)

@@ -199,6 +199,22 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 	if in.Node != s.Node {
 		return s.createRemote(ctx, in)
 	}
+	id := data.NewThreadID()
+	if in.ThreadID != "" {
+		if !data.ValidThreadID(in.ThreadID) {
+			return data.Thread{}, apperr.New(apperr.Invalid, "thread_id must be a UUID")
+		}
+		// The first message takes the same id, so a repeated request sends it
+		// only when the previous one did not get that far.
+		ctx = runtime.WithMessageID(ctx, in.ThreadID)
+		if t, err := s.Store.ThreadIncludingArchived(ctx, in.ThreadID); err == nil {
+			if t.ArchivedAt != nil || in.DeferStart || strings.TrimSpace(in.Text) == "" {
+				return t, nil
+			}
+			return t, s.sendInitial(ctx, t, in.Text, nil)
+		}
+		id = in.ThreadID
+	}
 	mode, err := resolveMode(in)
 	if err != nil {
 		return data.Thread{}, err
@@ -226,7 +242,7 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 		kind = "plan"
 	}
 	t := data.Thread{
-		ID: data.NewThreadID(), NodeID: s.Node, ProjectID: in.ProjectID, TaskID: in.TaskID,
+		ID: id, NodeID: s.Node, ProjectID: in.ProjectID, TaskID: in.TaskID,
 		ParentID: in.ParentID, OriginID: in.OriginID, Title: in.Title, Kind: kind, Branch: in.Branch,
 		Mode: string(mode),
 	}

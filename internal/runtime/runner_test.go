@@ -320,3 +320,36 @@ func TestRunnerPauseQueuedWhileEditing(t *testing.T) {
 		t.Fatalf("queue after draining = %+v", q)
 	}
 }
+
+func TestNamedMessageIsSentOnce(t *testing.T) {
+	m, store := manager(t)
+	p := scriptedProvider(m, 3)
+	th, _ := registerTestThread(t.Context(), m, data.Thread{Provider: p.id, Model: "haiku"})
+	first := WithMessageID(t.Context(), "11111111-aaaa-bbbb")
+	second := WithMessageID(t.Context(), "22222222-aaaa-bbbb")
+	send := func(ctx context.Context, text string) {
+		t.Helper()
+		if err := m.Send(ctx, th.ID, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send(first, "uno")
+	send(first, "uno") // running
+	send(second, "dos")
+	send(second, "dos") // queued
+	if q := m.Queue(th.ID); len(q) != 1 || q[0].Text != "dos" {
+		t.Fatalf("queue %+v", q)
+	}
+	for _, want := range []string{"uno", "dos"} {
+		if turn := receive(t, p.turns); turn.Text != want {
+			t.Fatalf("turn %q, want %q", turn.Text, want)
+		}
+		end(receive(t, p.ends))
+	}
+	settled(t, m, th.ID)
+	wait(t, store, th.ID, "idle")
+	send(first, "uno") // in the history
+	if m.Running(th.ID) || len(m.Queue(th.ID)) != 0 {
+		t.Fatal("a delivered message ran again")
+	}
+}

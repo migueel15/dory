@@ -132,12 +132,14 @@ const (
 type command struct {
 	kind cmdKind
 	ctx  context.Context
+	// once drops a send whose message already arrived.
+	once bool
 
 	queued Queued
 	// steer sends queued ahead of the open turn, which stops for it.
 	steer bool
 	// async returns as soon as the turn is accepted without waiting for the harness to start.
-	async bool
+	async    bool
 	run      string
 	text     string
 	files    []Attachment
@@ -372,11 +374,27 @@ func (r *threadRunner) loop() {
 }
 
 func (r *threadRunner) handle(c *command) result {
+	if c.once && r.received(c.queued.RunID) {
+		return result{}
+	}
 	h, ok := transitions[transition{r.state, c.kind}]
 	if !ok {
 		return result{err: refused(c.kind)}
 	}
 	return h(r, c)
+}
+
+// received reports whether a message its client named already arrived: it is
+// running, waits in the queue or is in the history.
+func (r *threadRunner) received(run string) bool {
+	if r.runID == run || r.index(run) >= 0 {
+		return true
+	}
+	var found bool
+	if err := r.m.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM thread_messages WHERE id = ? AND thread_id = ?)`, run+":user", r.id).Scan(&found); err != nil {
+		log.Printf("runtime: look up message %s of %s: %v", run, r.id, err)
+	}
+	return found
 }
 
 // ---- queue

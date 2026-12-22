@@ -441,7 +441,8 @@ func (m *Manager) send(ctx context.Context, id, sender, text string, steer, asyn
 		return err
 	}
 	origin, _ := ctx.Value(originKey{}).(*peerapi.ClientSnapshot)
-	return m.do(id, &command{kind: cmdSend, ctx: ctx, steer: steer, async: async, queued: Queued{origin: origin, beforeStart: beforeStart, RunID: newRunID(), Text: text, Files: files, Sender: sender}}).err
+	run, named := messageRunID(ctx)
+	return m.do(id, &command{kind: cmdSend, ctx: ctx, steer: steer, async: async, once: named, queued: Queued{origin: origin, beforeStart: beforeStart, RunID: run, Text: text, Files: files, Sender: sender}}).err
 }
 
 // ClearCommand is Dory's own /clear, the same for every harness.
