@@ -105,9 +105,9 @@ export function useNamedGroups() {
         defaultValue={g.name} onFocus={e => e.currentTarget.select()}
         className="h-7 min-w-0 flex-1 border-b border-teal-600 bg-transparent font-medium text-teal-700 !outline-none selection:bg-teal-200 dark:border-teal-400 dark:text-teal-300 dark:selection:bg-teal-800" />
       <button type="submit" disabled={mutation.isPending} title="Guardar (Intro)" aria-label="Guardar nombre"
-        className="grid size-7 shrink-0 place-items-center rounded text-teal-700 hover:bg-slate-100 dark:text-teal-300 dark:hover:bg-raised"><Check className="size-4" /></button>
+        className="grid size-7 shrink-0 place-items-center rounded text-teal-700 hover:bg-slate-100 dark:text-teal-300 dark:hover:bg-raised"><Check weight="regular" className="size-4" /></button>
       <button type="button" disabled={mutation.isPending} onClick={() => edit(null)} title="Cancelar (Esc)" aria-label="Cancelar cambio de nombre"
-        className="grid size-7 shrink-0 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"><X className="size-4" /></button>
+        className="grid size-7 shrink-0 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"><X weight="regular" className="size-4" /></button>
     </form>
   );
   const create = <button title="Nuevo grupo de hilos" aria-label="Nuevo grupo de hilos" onClick={() => edit("new")}

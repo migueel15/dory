@@ -344,7 +344,7 @@ export function Threads() {
               return <div key={g.id} data-thread-group={g.id} data-sorting={named.origin === g.id || named.over === g.id || undefined} className={`relative ${named.over === g.id ? "rounded-lg outline-2 -outline-offset-2 outline-blue-500" : ""}`}>
                 <details open className="group/header">
                   <summary className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium text-teal-700 dark:text-teal-300">
-                    <CaretRight className="size-3 shrink-0 text-slate-500 transition-transform group-open/header:rotate-90" />
+                    <CaretRight weight="regular" className="size-3 shrink-0 text-slate-500 transition-transform group-open/header:rotate-90" />
                     <ListDashes className="size-4 shrink-0" />
                     <span className={named.renaming === g.id ? "sr-only" : "min-w-0 flex-1 truncate"}>{g.name}</span>
                     {named.renaming !== g.id && <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-muted">{preview.count}</span>}
