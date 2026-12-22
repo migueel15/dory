@@ -427,6 +427,9 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
       block-size: 0;
       transition: block-size 200ms ease-in-out, content-visibility 200ms allow-discrete;
     }
+    [data-thread-group] > details[data-reset-collapse]::details-content {
+      transition: none;
+    }
     [data-thread-group] > details[open]::details-content {
       block-size: auto;
     }

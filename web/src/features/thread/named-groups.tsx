@@ -64,13 +64,22 @@ export function useNamedGroups() {
     if (next) setDropOrder({ previous, next });
   }, [qc]);
   const groups = useMemo(() => (displayed ?? []).filter(g => !g.archived), [displayed]);
-  const [moving, setMoving] = useState<{ id: string; to: number; height: number; shift: number } | null>(null);
+  const [moving, setMoving] = useState<{ id: string; to: number; height: number } | null>(null);
   const expanded = useRef<HTMLDetailsElement | null>(null);
   function finishGroupDrag() {
-    if (expanded.current) expanded.current.open = true;
-    expanded.current = null;
     setMoving(null);
   }
+  useLayoutEffect(() => {
+    const details = expanded.current;
+    if (moving || !details) return;
+    expanded.current = null;
+    // Establish the collapsed layout after React moves the keyed row.
+    // A quick drop may still have a closing transition in progress.
+    details.setAttribute("data-reset-collapse", "");
+    void details.offsetHeight;
+    details.removeAttribute("data-reset-collapse");
+    details.open = true;
+  }, [moving]);
   function groupHandle(id: string, index: number) {
     return {
       draggable: !mutation.isPending && !editing,
@@ -78,10 +87,22 @@ export function useNamedGroups() {
         event.stopPropagation();
         event.dataTransfer.effectAllowed = "move";
         event.dataTransfer.setData("application/x-dory-group", id);
-        const details = event.currentTarget.closest("details")!;
+        const header = event.currentTarget;
+        const rect = header.getBoundingClientRect();
+        // Keep the label on the pointer even when the source becomes transparent.
+        const ghost = header.cloneNode(true) as HTMLElement;
+        ghost.setAttribute("aria-hidden", "true");
+        Object.assign(ghost.style, {
+          position: "fixed", pointerEvents: "none", width: `${rect.width}px`,
+          left: `${rect.left}px`, top: `${rect.top}px`,
+        });
+        document.body.appendChild(ghost);
+        event.dataTransfer.setDragImage(ghost, event.clientX - rect.left, event.clientY - rect.top);
+        requestAnimationFrame(() => ghost.remove());
+        const details = header.closest("details")!;
         expanded.current = details.open ? details : null;
         details.open = false;
-        setMoving({ id, to: index, height: event.currentTarget.offsetHeight, shift: 0 });
+        setMoving({ id, to: index, height: header.offsetHeight });
       },
       onDragEnd: finishGroupDrag,
     };
@@ -89,11 +110,11 @@ export function useNamedGroups() {
   const from = groups.findIndex(g => g.id === moving?.id);
   function groupStyle(index: number) {
     if (!moving || from < 0) return;
+    if (index === from) return { opacity: 0, pointerEvents: "none" as const };
     let shift = 0;
-    if (index === from) shift = moving.shift;
-    else if (index > from && index <= moving.to) shift = -moving.height;
+    if (index > from && index <= moving.to) shift = -moving.height;
     else if (index < from && index >= moving.to) shift = moving.height;
-    return { transform: `translateY(${shift}px)`, opacity: index === from ? 0.45 : 1 };
+    return { transform: `translateY(${shift}px)` };
   }
   const groupList = useRef<HTMLDivElement>(null);
   const groupDrag = {
@@ -104,19 +125,17 @@ export function useNamedGroups() {
       event.dataTransfer.dropEffect = "move";
       // Measure layout positions, unaffected by the animated transforms.
       const y = event.clientY - list.getBoundingClientRect().top;
-      let to = from, shift = 0;
+      let to = from;
       for (const row of list.querySelectorAll<HTMLElement>(":scope > [data-thread-group]")) {
         const index = Number(row.dataset.groupIndex);
         const middle = row.offsetTop + row.offsetHeight / 2;
         if (index < from && y < middle) {
           to = Math.min(to, index);
-          shift -= row.offsetHeight;
         } else if (index > from && y > middle) {
           to = index;
-          shift += row.offsetHeight;
         }
       }
-      if (moving.to !== to || moving.shift !== shift) setMoving({ ...moving, to, shift });
+      if (moving.to !== to) setMoving({ ...moving, to });
     },
     onDrop(event: ReactDragEvent) {
       if (!moving) return;
