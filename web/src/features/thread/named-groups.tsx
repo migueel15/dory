@@ -89,7 +89,7 @@ export function useNamedGroups() {
   </>;
   const renaming = editing && editing !== "new" ? editing.id : null;
   const rename = (g: Group) => (
-    <form className="absolute inset-y-0 left-14 right-1 flex items-center gap-1 text-sm"
+    <form className="absolute top-0 left-14 right-1 flex h-9 items-center gap-1 text-sm"
       onKeyDown={e => {
         e.stopPropagation();
         if (e.key === "Escape" && !mutation.isPending) edit(null);
