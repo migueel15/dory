@@ -359,19 +359,21 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 .thread-group-target { height: 0; }
 .thread-group-target > * { opacity: 0; transform: translateY(6px); }
 .thread-group-outline { opacity: 0; }
-.thread-group-target[data-active="true"] { height: 1.5rem; }
+.thread-group-target[data-active="true"] { height: 2.25rem; }
 .thread-group-target[data-active="true"] > * { opacity: 1; transform: translateY(0); }
 .thread-group-target[data-active="true"] + .thread-group-outline { opacity: 1; }
+.thread-group-target[data-active="true"] ~ [data-pair-body] { padding-left: 30px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .thread-group-target, .thread-group-target > *, .thread-group-outline {
-    transition-property: height, opacity, transform;
+  .thread-group-target, .thread-group-target > *, .thread-group-outline, [data-pair-body] {
+    transition-property: height, opacity, transform, padding-left;
     transition-duration: 220ms;
     transition-timing-function: ease-in;
   }
   .thread-group-target[data-active="true"],
   .thread-group-target[data-active="true"] > *,
-  .thread-group-target[data-active="true"] + .thread-group-outline {
+  .thread-group-target[data-active="true"] + .thread-group-outline,
+  .thread-group-target[data-active="true"] ~ [data-pair-body] {
     transition-timing-function: ease-out;
   }
 }

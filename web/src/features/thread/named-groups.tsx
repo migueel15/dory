@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ProjectIcon } from "../../components/project-icon";
 import { IconChoices } from "../../components/project-icon-picker";
 import { Button, Input, Modal } from "../../components/ui";
-import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, FolderMinus, PushPin, PushPinSlash, SlidersHorizontal, TextT, Trash, ListDashes, Check, DotsThree, Folders, Plus } from "@phosphor-icons/react";
+import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, CaretRight, FolderMinus, Folders, PushPin, PushPinSlash, SlidersHorizontal, TextT, Trash, ListDashes, Check, DotsThree, Plus } from "@phosphor-icons/react";
 import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
@@ -676,14 +676,22 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   };
   const indicator = (id: string) => {
     const active = over === id;
+    const tone = groupColor("#3b82f6");
 
     return (
       <>
-        <span aria-hidden={!active} data-active={active} className="thread-group-target pointer-events-none flex items-center gap-1.5 overflow-hidden rounded-t-lg bg-blue-50 px-2.5 text-xs font-medium text-blue-700 dark:bg-slate-900 dark:text-blue-300">
-          <Folders className="size-4 shrink-0" />
-          <span className="truncate">Nuevo grupo</span>
+        <span aria-hidden={!active} data-active={active} style={{ color: tone }}
+          className="thread-group-target pointer-events-none flex items-center gap-2 overflow-hidden pl-3 pr-2 text-sm font-medium">
+          <CaretRight weight="regular" className="size-3 shrink-0 rotate-90 text-slate-500" />
+          <ListDashes className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">Nuevo grupo</span>
+          <span className="shrink-0 text-xs font-normal tabular-nums text-slate-500 dark:text-muted">2</span>
         </span>
-        <span aria-hidden className="thread-group-outline pointer-events-none absolute inset-0 z-20 rounded-lg border-2 border-blue-500 bg-blue-500/10" />
+        <span aria-hidden style={{ color: tone }} className="thread-group-outline pointer-events-none absolute left-[18px] top-9 z-10 w-3.5">
+          <svg width="14" height="24" fill="none" stroke="currentColor">
+            <path d="M.5 0 V14.5 Q.5 22.5 8.5 22.5 H14" />
+          </svg>
+        </span>
       </>
     );
   };

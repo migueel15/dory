@@ -292,7 +292,7 @@ export function Threads() {
             </span>}
             <div draggable className="group-member" style={row.style}>{body}</div>
           </>
-        ) : <>{named.indicator(t.id)}<div draggable={!t.archived_at}>{body}</div></>}
+        ) : <>{named.indicator(t.id)}<div draggable={!t.archived_at} data-pair-body>{body}</div></>}
       </li>
     );
   };
