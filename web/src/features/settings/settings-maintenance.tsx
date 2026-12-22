@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Warning } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useMaintenance, useMaintenanceAction, useTrash, useTrashAction, type MaintenanceAction } from "../../api/queries/maintenance";
 import type { MaintenanceReport, TrashItem } from "../../api/types.gen";
 import { askConfirm } from "../../components/confirm";
@@ -28,7 +29,7 @@ const Row = ({ label, value, children }: { label: ReactNode; value?: string; chi
 );
 const Alert = ({ children }: { children: ReactNode }) => (
   <p role="status" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-    <Warning className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+    <Icon icon={Warning} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
     <span>{children}</span>
   </p>
 );

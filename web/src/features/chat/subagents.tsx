@@ -1,4 +1,5 @@
 import { Archive,ArrowBendLeftUp,CaretRight,Robot } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -40,7 +41,7 @@ function SubagentRow({ t, g, onStop, stopping }: { t: Thread; g: Group; onStop: 
       {g === "working" && <button type="button" aria-label={`Parar ${t.title}`} title="Parar" onClick={onStop} disabled={stopping}
         className={action}><span className="size-2.5 rounded-[2px] bg-red-500" /></button>}
       {!t.archived_at && <button type="button" aria-label={`Archivar ${t.title}`} title="Archivar subagente" onClick={flow.archiveChild} disabled={flow.pending}
-        className={action}><Archive weight="regular" className="size-3.5 text-slate-500" /></button>}
+        className={action}><Icon icon={Archive} className="size-3.5 text-slate-500" /></button>}
     </div>
   );
 }
@@ -70,7 +71,7 @@ export function Subagents({ threadId, shown }: { threadId: string; shown: boolea
       {done.length > 0 && <div>
         <button type="button" onClick={() => setOpenDone(!openDone)} aria-expanded={openDone}
           className="flex w-full items-center gap-1 px-1.5 pt-1 text-left text-[0.6875rem] font-medium uppercase tracking-wide text-slate-400 hover:text-slate-600">
-          <CaretRight className={`size-3 transition-transform ${openDone ? "rotate-90" : ""}`} />{LABELS.done} · {done.length}
+          <Icon icon={CaretRight} className={`size-3 transition-transform ${openDone ? "rotate-90" : ""}`} />{LABELS.done} · {done.length}
         </button>
         {openDone && done.map((t) => entry(t, "done"))}
       </div>}
@@ -106,7 +107,7 @@ export function ParentLink({ parentId, origin = false }: { parentId: string; ori
   return (
     <Link to="/threads/$threadId" params={{ threadId: parentId }} title={origin ? "Hilo desde el que se creó" : "Hilo que lanzó este subagente"}
       className="flex min-w-0 max-w-[40%] shrink items-center gap-1 truncate rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised">
-      <ArrowBendLeftUp className="size-3.5 shrink-0" /><span className="truncate">{origin && "Creado desde "}{parent.data?.title || "Hilo padre"}</span>
+      <Icon icon={ArrowBendLeftUp} className="size-3.5 shrink-0" /><span className="truncate">{origin && "Creado desde "}{parent.data?.title || "Hilo padre"}</span>
     </Link>
   );
 }
@@ -147,9 +148,9 @@ export function AgentMessage({ note }: { note: AgentNote }) {
   return (
     <div data-message className="w-full max-w-full">
       <div className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm dark:border-border dark:bg-raised/40">
-        <Robot className="size-4 shrink-0 text-slate-500" />
+        <Icon icon={Robot} className="size-4 shrink-0 text-slate-500" />
         <button type="button" onClick={() => note.body && setOpen(!open)} aria-expanded={open} disabled={!note.body} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-          {note.body && <CaretRight className={`size-3 shrink-0 text-slate-400 transition-transform ${open ? "rotate-90" : ""}`} />}
+          {note.body && <Icon icon={CaretRight} className={`size-3 shrink-0 text-slate-400 transition-transform ${open ? "rotate-90" : ""}`} />}
           <span className="shrink-0 text-slate-500 dark:text-muted">{note.state ? "Subagente" : "Mensaje de"}</span>
           <span className="min-w-0 truncate font-medium">{title}</span>
           {note.state && <span className={`shrink-0 ${TONE[note.state] ?? "text-slate-500"}`}>{note.state}</span>}

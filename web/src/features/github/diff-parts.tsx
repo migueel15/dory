@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { Quotes, ListPlus, PencilSimple, Robot, ArrowUp, Lightning, X, CaretDown, CaretRight, ChatCircle, File as FileIcon, Folder, FolderOpen } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useLocalDictation } from "../composer/local-dictation";
 import { autosizeTextarea } from "../composer/composer-styles";
 import { DictationMic, DictationPreview, useEnterFinishesDictation } from "../composer/dictation-ui";
@@ -14,9 +15,9 @@ export function Tree({ dir, jump, active, review, depth = 0 }: { dir: Dir; jump:
         <li key={d.name}>
           <details open className="group">
             <summary title={d.name} className="flex cursor-pointer list-none items-center gap-1 rounded px-1 py-0.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-raised [&::-webkit-details-marker]:hidden">
-              <CaretRight weight="regular" aria-hidden="true" className="size-3 shrink-0 text-slate-400 transition-transform group-open:rotate-90" />
-              <Folder aria-hidden="true" className="size-4 shrink-0 text-slate-400 group-open:hidden" />
-              <FolderOpen aria-hidden="true" className="hidden size-4 shrink-0 text-slate-400 group-open:block" />
+              <Icon icon={CaretRight} aria-hidden="true" className="size-3 shrink-0 text-slate-400 transition-transform group-open:rotate-90" />
+              <Icon icon={Folder} aria-hidden="true" className="size-4 shrink-0 text-slate-400 group-open:hidden" />
+              <Icon icon={FolderOpen} aria-hidden="true" className="hidden size-4 shrink-0 text-slate-400 group-open:block" />
               <span className="truncate">{d.name}</span>
             </summary>
             <Tree dir={d} jump={jump} active={active} review={review} depth={depth + 1} />
@@ -27,7 +28,7 @@ export function Tree({ dir, jump, active, review, depth = 0 }: { dir: Dir; jump:
         <li key={f.path} className="flex items-center gap-1">
           {review.toggle && <input type="checkbox" aria-label={`Revisado: ${f.path}`} title="Revisado" checked={review.reviewed.has(f.path)} onChange={() => review.toggle!(f.path)} className="ml-1 shrink-0" />}
           <button type="button" title={f.path} onClick={() => jump(f.path)} className={`flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-raised ${review.reviewed.has(f.path) ? "text-slate-400" : ""} ${active === f.path ? "bg-blue-50 font-medium text-blue-700 dark:bg-raised dark:text-accent-text" : ""}`}>
-            <FileIcon aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
+            <Icon icon={FileIcon} aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
             <span className="min-w-0 flex-1 truncate">{f.path.split("/").pop()}</span>
             <span className="shrink-0 font-mono text-[0.6875rem] text-green-700 dark:text-green-400">+{f.added}</span>
             <span className="shrink-0 font-mono text-[0.6875rem] text-red-700 dark:text-red-400">−{f.removed}</span>
@@ -128,7 +129,7 @@ export const FileHead = memo(function FileHead({ f, folded, hits, gh, reviewed, 
     <div className="flex items-center justify-between gap-2 rounded-t-lg border border-slate-200 bg-slate-50 px-3 py-1.5 dark:border-border dark:bg-raised">
       <span className="flex min-w-0 items-center gap-1.5">
         <button type="button" onClick={() => onFold(f.path)} aria-label={folded ? "Desplegar fichero" : "Plegar fichero"} aria-expanded={!folded} className="shrink-0 rounded text-slate-400 hover:text-blue-600">
-          {folded ? <CaretRight weight="regular" aria-hidden="true" className="size-3.5" /> : <CaretDown weight="regular" aria-hidden="true" className="size-3.5" />}
+          {folded ? <Icon icon={CaretRight} aria-hidden="true" className="size-3.5" /> : <Icon icon={CaretDown} aria-hidden="true" className="size-3.5" />}
         </button>
         <span className="min-w-0 truncate font-mono text-xs font-semibold" title={f.path}>{f.path}</span>
       </span>
@@ -140,7 +141,7 @@ export const FileHead = memo(function FileHead({ f, folded, hits, gh, reviewed, 
           <input type="checkbox" checked={reviewed} onChange={() => onReview(f.path)} />Revisado
         </label>}
         {gh && <button type="button" title="Comentar el fichero" aria-label="Comentar el fichero" onClick={() => onComment(f.path)} className="ml-1 rounded border border-slate-200 bg-white p-0.5 text-slate-600 hover:bg-blue-50 hover:text-blue-600 dark:border-border dark:bg-surface dark:text-text-secondary dark:hover:text-accent-text">
-          <ChatCircle aria-hidden="true" className="size-4" />
+          <Icon icon={ChatCircle} aria-hidden="true" className="size-4" />
         </button>}
       </span>
     </div>
@@ -192,29 +193,29 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) main(); }
           }}
           className={showingDictation ? "sr-only" : "max-h-[7rem] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm leading-5 outline-none! focus-visible:outline-none!"} />
-        <button type="button" disabled={pending} onClick={onCancel} aria-label="Cancelar" title="Cancelar (Esc)" className="-mr-1 grid size-8 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"><X weight="regular" className="size-4" /></button>
+        <button type="button" disabled={pending} onClick={onCancel} aria-label="Cancelar" title="Cancelar (Esc)" className="-mr-1 grid size-8 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"><Icon icon={X} className="size-4" /></button>
       </div>
       <div className={`mt-1 flex flex-wrap items-center gap-2 ${suggest ? "border-t border-slate-100 pt-2 dark:border-border" : ""}`}>
-        {suggest && steerable && <button type="button" disabled={dictation.active || pending || empty || rangeless} onClick={() => onSuggest(body, true)} className={formAction} title="Inyecta el comentario en el turno en curso"><Lightning weight="light" className="size-4" />Steer</button>}
+        {suggest && steerable && <button type="button" disabled={dictation.active || pending || empty || rangeless} onClick={() => onSuggest(body, true)} className={formAction} title="Inyecta el comentario en el turno en curso"><Icon icon={Lightning} className="size-4" />Steer</button>}
         {!suggest && <button type="button" disabled={mainDisabled} onClick={main}
           title={agentAvailable ? "Preguntar al agente en privado (Enter)" : "Crear el hilo de revisión y enviar la pregunta (Enter)"}
           className={`${formAction} enabled:text-blue-700 dark:enabled:text-accent-text`}>
-          <Robot className="size-4" />Preguntar al agente
+          <Icon icon={Robot} className="size-4" />Preguntar al agente
         </button>}
-        {onAddToReview && <button type="button" disabled={busy || empty} onClick={() => onAddToReview(body)} className={formAction} title="Guardar como comentario pendiente de la revisión"><ListPlus className="size-4" />Añadir a revisión</button>}
-        {onSuggestChange && <button type="button" disabled={busy} onClick={() => onSuggestChange(body)} className={formAction} title="Proponer código para estas líneas en la revisión"><PencilSimple className="size-4" />Sugerir cambio</button>}
+        {onAddToReview && <button type="button" disabled={busy || empty} onClick={() => onAddToReview(body)} className={formAction} title="Guardar como comentario pendiente de la revisión"><Icon icon={ListPlus} className="size-4" />Añadir a revisión</button>}
+        {onSuggestChange && <button type="button" disabled={busy} onClick={() => onSuggestChange(body)} className={formAction} title="Proponer código para estas líneas en la revisión"><Icon icon={PencilSimple} className="size-4" />Sugerir cambio</button>}
         {!suggest && <PublishButton disabled={dictation.active || pending || empty} onPublish={() => onPublish(body)} />}
         <span className="flex-1" />
         {onAttach && <button type="button" disabled={!canQuote}
           className={`${formAction} ${empty ? "enabled:text-blue-700 dark:enabled:text-accent-text" : ""}`}
           title={empty ? "Citar en el borrador del agente (Enter)" : "Citar con comentario en el borrador del agente"}
           onClick={() => onAttach(empty ? "" : body)}>
-          <Quotes className="size-4" />Citar
+          <Icon icon={Quotes} className="size-4" />Citar
         </button>}
         <DictationMic dictation={dictation} />
         {suggest && <button type="button" disabled={mainDisabled} onClick={main} aria-label={steerable ? "Enviar" : "Añadir al mensaje"} className={`${formAction} w-8 justify-center px-0`}
           title={steerable ? "Enviar al hilo (Enter)" : "Añadir al borrador del hilo (Enter)"}>
-          <ArrowUp weight="light" className="size-4" />
+          <Icon icon={ArrowUp} className="size-4" />
         </button>}
       </div>
       <ErrorText error={error} />

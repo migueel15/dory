@@ -1,5 +1,6 @@
 import { Link as RouterLink } from "@tanstack/react-router";
 import { ArrowBendUpLeft, ArrowCounterClockwise, CaretDown, ChatCircle, Check, CheckCircle, Clock, Code, Eye, File, Flag, GitBranch, GitMerge, GitPullRequest, GithubLogo, PencilSimple, Plus, RadioButton, User, X, type Icon as PhosphorIcon, type IconWeight } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useLocalDictation } from "../composer/local-dictation";
 import { DictationMic, DictationPreview, useEnterFinishesDictation } from "../composer/dictation-ui";
 import { defaultUrlTransform, Md } from "../../components/markdown";
@@ -31,16 +32,12 @@ export const icons = {
   pull: GitPullRequest,
 };
 
-// Line-only glyphs have no inner area, so the app-wide duotone tint would
-// only paint a square behind them: they stay regular.
-const lineGlyphs = new Set<PhosphorIcon>([Check, X, Plus, CaretDown, Code, GitMerge, GitBranch, ArrowBendUpLeft, ArrowCounterClockwise]);
-
-export function Icon({ i: Glyph, className = "size-4", weight }: { i: PhosphorIcon; className?: string; weight?: IconWeight }) {
-  return <Glyph className={className} weight={weight ?? (lineGlyphs.has(Glyph) ? "regular" : undefined)} aria-hidden="true" />;
+export function GhIcon({ i: Glyph, className = "size-4", weight }: { i: PhosphorIcon; className?: string; weight?: IconWeight }) {
+  return <Icon icon={Glyph} className={className} weight={weight} aria-hidden="true" />;
 }
 
 export function GithubMark({ className = "size-5" }: { className?: string }) {
-  return <GithubLogo className={className} weight="fill" aria-hidden="true" />;
+  return <Icon icon={GithubLogo} className={className} weight="fill" aria-hidden="true" />;
 }
 
 // Tip gives its child a tooltip; the text is drawn by the app's TooltipHost.
@@ -74,7 +71,7 @@ export function IconButton({ icon, label, tip, onClick, disabled, tone = "plain"
   return (
     <Tip text={ask ? "Pulsa otra vez para confirmar" : tip}>
       <button type="button" aria-label={ask ? `Confirmar: ${tip}` : tip} disabled={disabled} onClick={confirm ? click : onClick} className={`flex h-9 min-w-9 items-center justify-center rounded-lg border text-sm font-medium shadow-sm transition-all duration-200 ease-out motion-reduce:transition-none disabled:opacity-40 ${ask || label ? "px-2.5" : "px-0"} ${tones[tone]}`}>
-        <Icon i={icon} />
+        <GhIcon i={icon} />
         {label && !ask && <span className="ml-1.5">{label}</span>}
         {confirm && <span aria-hidden={!ask} className={`overflow-hidden whitespace-nowrap transition-all duration-200 ease-out motion-reduce:transition-none ${ask ? "ml-1.5 max-w-28 opacity-100" : "ml-0 max-w-0 opacity-0"}`}>¿Confirmar?</span>}
       </button>
@@ -133,7 +130,7 @@ export function UserPicker({ tip, title, users, note, onPick, disabled, extra }:
       trigger={(open, toggle) => (
         <Tip text={tip}>
           <button type="button" aria-label={tip} disabled={disabled} onClick={toggle} className={`grid size-6 place-items-center rounded-full border border-dashed transition-colors disabled:opacity-40 ${open ? "border-blue-500 dark:border-accent text-blue-600 dark:text-accent-text" : "border-slate-400 text-slate-500 hover:border-blue-500 dark:hover:border-accent hover:text-blue-600 dark:hover:text-accent-text"}`}>
-            <Icon i={icons.plus} className="size-3.5" />
+            <GhIcon i={icons.plus} className="size-3.5" />
           </button>
         </Tip>
       )}
@@ -238,7 +235,7 @@ function options(mark: string, query: string, people: string[], links: Link[]): 
   return rank(query, links).slice(0, 8).map((l) => ({
     key: String(l.number), insert: `#${l.number}`,
     node: <>
-      <span className={linkColor[l.state] ?? "text-slate-500"}><Icon i={l.pull ? icons.merge : icons.issue} className="size-4" /></span>
+      <span className={linkColor[l.state] ?? "text-slate-500"}><GhIcon i={l.pull ? icons.merge : icons.issue} className="size-4" /></span>
       <span className="font-mono text-xs text-slate-400">#{l.number}</span>
       <span className="min-w-0 flex-1 truncate">{l.title}</span>
     </>,

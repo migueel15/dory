@@ -1,4 +1,5 @@
 import { ArrowLeft,Circle,CircleNotch,Cpu,DeviceMobile,HandPointing,PictureInPicture,Plugs,Power,SidebarSimple,Sliders,SpeakerHigh,SpeakerLow,Square,WifiHigh,X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useMutation,useQueryClient } from "@tanstack/react-query";
 import { useEffect,useRef,useState } from "react";
 import { devicesApi,type Device,type DeviceList } from "../../api/client";
@@ -28,7 +29,7 @@ export function DevicePanel({ node, serial, onSerial, floating = false, onFloat 
 function Notice({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="grid h-full place-items-center p-6"><div className="max-w-sm space-y-2 text-center text-sm">
-      <DeviceMobile className="mx-auto size-8 text-slate-400" weight="regular" />
+      <Icon icon={DeviceMobile} className="mx-auto size-8 text-slate-400" />
       <p className="font-medium">{title}</p><div className="text-slate-500 dark:text-muted">{children}</div>
     </div></div>
   );
@@ -43,7 +44,7 @@ function Setup({ list }: { list: DeviceList }) {
   );
 }
 
-const transportIcon = (d: Device) => d.transport === "wifi" ? <WifiHigh className="size-4" /> : d.transport === "emulator" ? <Cpu className="size-4" /> : <Plugs className="size-4" />;
+const transportIcon = (d: Device) => d.transport === "wifi" ? <Icon icon={WifiHigh} className="size-4" /> : d.transport === "emulator" ? <Icon icon={Cpu} className="size-4" /> : <Icon icon={Plugs} className="size-4" />;
 
 const label = (d: Device) => d.avd || d.model || d.serial;
 
@@ -80,9 +81,9 @@ function Picker({ node, list, lost, onPick }: { node: string; list: DeviceList; 
             const busy = st?.status === "starting" || st?.status === "booting";
             return (
               <div key={a} className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 dark:border-border">
-                <Cpu className="size-4" /><span className="min-w-0 flex-1 truncate font-medium">{a}</span>
+                <Icon icon={Cpu} className="size-4" /><span className="min-w-0 flex-1 truncate font-medium">{a}</span>
                 {st?.status === "failed" && <span className="max-w-40 truncate text-xs text-red-500" title={st.error}>{t(st.code) ?? st.error}</span>}
-                {busy ? <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-muted"><CircleNotch className="size-3.5 animate-spin" />{st.status === "starting" ? "Arrancando…" : "Iniciando Android…"}</span>
+                {busy ? <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-muted"><Icon icon={CircleNotch} className="size-3.5 animate-spin" />{st.status === "starting" ? "Arrancando…" : "Iniciando Android…"}</span>
                   : <Button variant="ghost" onClick={() => run.mutate(() => devicesApi.startAvd(a, node))}>Iniciar</Button>}
               </div>
             );
@@ -165,7 +166,7 @@ function Live({ node, device, onBack, floating, onFloat }: { node: string; devic
         <span className="min-w-0 flex-1 truncate font-medium">{device.avd || device.model || device.serial}</span>
         <span className={status === "live" ? "text-emerald-500" : "text-slate-500 dark:text-muted"}>{statusText[status]}</span>
         <Select className="w-24" value={quality} onChange={(v) => pickQuality(v as Quality)} options={(Object.keys(QUALITY) as Quality[]).map((q) => ({ value: q, label: QUALITY[q].label }))} />
-        {onFloat && <button type="button" onClick={() => onFloat(!floating)} title={floating ? "Abrir en el panel lateral" : "Flotar sobre el chat"} aria-label={floating ? "Abrir en el panel lateral" : "Flotar sobre el chat"} className="text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">{floating ? <SidebarSimple className="size-4 -scale-x-100" /> : <PictureInPicture className="size-4" />}</button>}
+        {onFloat && <button type="button" onClick={() => onFloat(!floating)} title={floating ? "Abrir en el panel lateral" : "Flotar sobre el chat"} aria-label={floating ? "Abrir en el panel lateral" : "Flotar sobre el chat"} className="text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">{floating ? <Icon icon={SidebarSimple} className="size-4 -scale-x-100" /> : <Icon icon={PictureInPicture} className="size-4" />}</button>}
       </div>
       {message && <div className="p-2"><ErrorText error={new Error(message)} /></div>}
       {/* The canvas fills the free space and object-contain fits the picture inside it, so the
@@ -175,15 +176,15 @@ function Live({ node, device, onBack, floating, onFloat }: { node: string; devic
       </div>
       {tools && <Tools node={node} device={device} onClose={() => setTools(false)} />}
       <div className="flex shrink-0 items-center justify-center gap-1 border-t border-slate-200 p-1 dark:border-border">
-        {bar("Atrás", <ArrowLeft className="size-4" />, (s) => s.back())}
-        {bar("Inicio", <Circle className="size-4" />, (s) => s.keycode(Key.home))}
-        {bar("Recientes", <Square className="size-4" />, (s) => s.keycode(Key.appSwitch))}
-        {bar("Bloquear o encender", <Power className="size-4" />, (s) => s.keycode(Key.power))}
-        {bar("Bajar volumen", <SpeakerLow className="size-4" />, (s) => s.keycode(Key.volDown))}
-        {bar("Subir volumen", <SpeakerHigh className="size-4" />, (s) => s.keycode(Key.volUp))}
+        {bar("Atrás", <Icon icon={ArrowLeft} className="size-4" />, (s) => s.back())}
+        {bar("Inicio", <Icon icon={Circle} className="size-4" />, (s) => s.keycode(Key.home))}
+        {bar("Recientes", <Icon icon={Square} className="size-4" />, (s) => s.keycode(Key.appSwitch))}
+        {bar("Bloquear o encender", <Icon icon={Power} className="size-4" />, (s) => s.keycode(Key.power))}
+        {bar("Bajar volumen", <Icon icon={SpeakerLow} className="size-4" />, (s) => s.keycode(Key.volDown))}
+        {bar("Subir volumen", <Icon icon={SpeakerHigh} className="size-4" />, (s) => s.keycode(Key.volUp))}
         <TouchStatus node={node} device={device} />
         <button type="button" title="Herramientas" aria-label="Herramientas" aria-pressed={tools} onClick={() => setTools(!tools)}
-          className={`grid size-8 place-items-center rounded-md text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised ${tools ? "bg-slate-100 dark:bg-raised" : ""}`}><Sliders className="size-4" /></button>
+          className={`grid size-8 place-items-center rounded-md text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised ${tools ? "bg-slate-100 dark:bg-raised" : ""}`}><Icon icon={Sliders} className="size-4" /></button>
       </div>
     </div>
   );
@@ -260,7 +261,7 @@ function Tools({ node, device, onClose }: { node: string; device: Device; onClos
     <section aria-label="Herramientas del dispositivo" className="max-h-72 shrink-0 space-y-2 overflow-auto border-t border-slate-200 bg-white p-3 text-sm dark:border-border dark:bg-surface">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">Herramientas</h2>
-        <button type="button" onClick={onClose} aria-label="Cerrar herramientas" className={iconButton}><X weight="regular" className="size-4" /></button>
+        <button type="button" onClick={onClose} aria-label="Cerrar herramientas" className={iconButton}><Icon icon={X} className="size-4" /></button>
       </div>
       {st.foreground && <p className="truncate text-xs text-slate-500 dark:text-muted" title={st.foreground}>En primer plano: {st.foreground}</p>}
       {heading("Pantalla")}
@@ -325,7 +326,7 @@ function TouchStatus({ node, device }: { node: string; device: Device }) {
   return (
     <span title={title} aria-label={on ? "Control táctil activado" : "Control táctil desactivado"} role="img"
       className={`grid size-8 place-items-center rounded-md ${on ? "text-emerald-500" : "cursor-help text-slate-400 opacity-50 dark:text-muted"}`}>
-      <HandPointing className="size-4" weight={on ? "fill" : "regular"} />
+      <Icon icon={HandPointing} className="size-4" weight={on ? "fill" : "regular"} />
     </span>
   );
 }

@@ -2,7 +2,8 @@ import { useCallback, useContext } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useSkills } from "../../api/queries/skills";
 import { EnvIcon } from "../../components/env-icon";
-import { Cpu, Desktop, FileText, GitPullRequest, Lightning, Quotes, Terminal, type Icon } from "@phosphor-icons/react";
+import { Cpu, Desktop, FileText, GitPullRequest, Lightning, Quotes, Terminal, type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { ModelLogo } from "../../components/model-logo";
 import { FileIcon } from "../../components/file-icon";
 import { modelName, providerLabels } from "../../components/model-label";
@@ -26,7 +27,7 @@ const ARTIFACT_TEXT = /^artefacto «(.+)» \(id: ([\w-]+)(?:, \w+)?\)$/;
 const ENV_TEXT = /^entorno «(.+)» \(id: ([\w-]+)\)$/;
 export const envText = (name: string, id: string) => `entorno «${name.replace(/[»\s]+/g, " ").trim()}» (id: ${id})`;
 
-const looks: Record<TokenKind, { icon: Icon; kind: RefKind }> = {
+const looks: Record<TokenKind, { icon: PhosphorIcon; kind: RefKind }> = {
   model: { icon: Cpu, kind: "model" },
   command: { icon: Terminal, kind: "command" },
   skill: { icon: Lightning, kind: "skill" },
@@ -39,7 +40,7 @@ const looks: Record<TokenKind, { icon: Icon; kind: RefKind }> = {
 // EnvTokenIcon is the icon the environment has in the rest of Dory.
 function EnvTokenIcon({ id }: { id: string }) {
   const env = useEnvironments().find((e) => e.id === id);
-  return env ? <EnvIcon icon={env.icon} os={env.os} name={env.name} /> : <Desktop weight="duotone" />;
+  return env ? <EnvIcon icon={env.icon} os={env.os} name={env.name} /> : <Icon icon={Desktop} />;
 }
 
 // TokenIcon is the icon of what a token names: the model's logo, the file's type…
@@ -48,7 +49,7 @@ function TokenIcon({ kind, value }: { kind: TokenKind; value: string }) {
   if (kind === "path") return <FileIcon path={value} />;
   if (kind === "env") return <EnvTokenIcon id={value} />;
   const Glyph = looks[kind].icon;
-  return <Glyph weight={kind === "skill" ? "fill" : "bold"} />;
+  return <Icon icon={Glyph} weight={kind === "skill" ? "fill" : undefined} />;
 }
 
 // A quote goes to the agent as a Markdown block quote headed by its label, so

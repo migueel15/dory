@@ -1,4 +1,5 @@
 import { CircleNotch, GitMerge, GitPullRequest } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { type BoardCard } from "../../api/client";
 
 // Fixed meaning of each state color (requirement RF-48).
@@ -27,19 +28,19 @@ export function slot(c: BoardCard): { icon: React.ReactNode; label: string } {
   if (c.threads.some((t) => t.status === "working")) {
     const planning = c.reason === "planning" || c.threads.filter((t) => t.status === "working").every((t) => t.kind === "plan");
     return planning
-      ? { icon: <CircleNotch weight="regular" className={`size-4 animate-spin ${TONE.planning}`} />, label: "Planificando" }
-      : { icon: <CircleNotch weight="regular" className={`size-4 animate-spin ${TONE.working}`} />, label: "Un agente está trabajando" };
+      ? { icon: <Icon icon={CircleNotch} className={`size-4 animate-spin ${TONE.planning}`} />, label: "Planificando" }
+      : { icon: <Icon icon={CircleNotch} className={`size-4 animate-spin ${TONE.working}`} />, label: "Un agente está trabajando" };
   }
   const pull = c.pull;
-  if (c.pr_state === "merged") return { icon: <GitMerge className={`size-4 ${TONE.merged}`} weight="fill" />, label: "PR fusionada" };
-  if (c.pr_state === "closed") return { icon: <GitPullRequest className={`size-4 ${TONE.idle}`} />, label: "PR cerrada sin fusionar" };
+  if (c.pr_state === "merged") return { icon: <Icon icon={GitMerge} className={`size-4 ${TONE.merged}`} weight="fill" />, label: "PR fusionada" };
+  if (c.pr_state === "closed") return { icon: <Icon icon={GitPullRequest} className={`size-4 ${TONE.idle}`} />, label: "PR cerrada sin fusionar" };
   if (pull) {
-    if (pull.ci === "FAILURE" || pull.ci === "ERROR") return { icon: <GitPullRequest className={`size-4 ${TONE.failed}`} weight="fill" />, label: "CI fallido" };
-    if (pull.ci === "PENDING" || pull.ci === "EXPECTED") return { icon: <GitPullRequest className={`size-4 ${TONE.ci}`} weight="fill" />, label: "CI en ejecución" };
-    if (pull.mergeable === "CONFLICTING") return { icon: <GitPullRequest className={`size-4 ${TONE.failed}`} weight="fill" />, label: "Conflictos de merge" };
-    if (pull.review_decision === "CHANGES_REQUESTED" || pull.review_requests.length > 0) return { icon: <GitPullRequest className={`size-4 ${TONE.review}`} weight="fill" />, label: pull.review_decision === "CHANGES_REQUESTED" ? "Cambios pedidos" : "Review pendiente" };
-    if (pull.draft) return { icon: <GitPullRequest className="size-4 text-slate-500 dark:text-muted" />, label: "PR en draft" };
-    return { icon: <GitPullRequest className={`size-4 ${TONE.ready}`} weight="fill" />, label: "Lista para mergear" };
+    if (pull.ci === "FAILURE" || pull.ci === "ERROR") return { icon: <Icon icon={GitPullRequest} className={`size-4 ${TONE.failed}`} weight="fill" />, label: "CI fallido" };
+    if (pull.ci === "PENDING" || pull.ci === "EXPECTED") return { icon: <Icon icon={GitPullRequest} className={`size-4 ${TONE.ci}`} weight="fill" />, label: "CI en ejecución" };
+    if (pull.mergeable === "CONFLICTING") return { icon: <Icon icon={GitPullRequest} className={`size-4 ${TONE.failed}`} weight="fill" />, label: "Conflictos de merge" };
+    if (pull.review_decision === "CHANGES_REQUESTED" || pull.review_requests.length > 0) return { icon: <Icon icon={GitPullRequest} className={`size-4 ${TONE.review}`} weight="fill" />, label: pull.review_decision === "CHANGES_REQUESTED" ? "Cambios pedidos" : "Review pendiente" };
+    if (pull.draft) return { icon: <Icon icon={GitPullRequest} className="size-4 text-slate-500 dark:text-muted" />, label: "PR en draft" };
+    return { icon: <Icon icon={GitPullRequest} className={`size-4 ${TONE.ready}`} weight="fill" />, label: "Lista para mergear" };
   }
   if (c.threads.some((t) => t.status === "waiting")) return { icon: <span className="size-2.5 rounded-full bg-orange-500" />, label: "Necesita tu respuesta" };
   if (c.threads.some((t) => t.status === "error")) return { icon: <span className="size-2.5 rounded-full bg-red-500" />, label: "El hilo falló" };

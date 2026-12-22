@@ -6,9 +6,10 @@ import { type GithubDetail, type GithubThread } from "../../api/client";
 import { DictationField } from "../composer/dictation-field";
 import { useDictationInProgress } from "../composer/local-dictation";
 import { ArrowSquareOut, CaretDown, DotsThree, LinkSimple, MarkdownLogo, PencilSimple, Quotes, TextIndent, Trash } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { Badge, Button, Modal, toggleTask } from "../../components/ui";
 import { Avatar } from "./pull-row";
-import { Icon, RefMd, Tip, icons, MentionArea } from "./github-ui";
+import { GhIcon, RefMd, Tip, icons, MentionArea } from "./github-ui";
 
 export type ThreadAct = (a: { type: string; thread_id?: string; body?: string; comment_id?: string }) => Promise<unknown>;
 
@@ -31,13 +32,13 @@ export function Message({ author, verb, at, url, body, canEdit, canDelete, editT
   const editable = canEdit && real;
   const i = "size-4";
   const actions: ContextAction[] = [
-    ...(url ? [{ label: "Copiar enlace", icon: <LinkSimple className={i} />, run: () => void navigator.clipboard.writeText(url) }] : []),
-    ...(body ? [{ label: "Copiar Markdown", icon: <MarkdownLogo className={i} />, run: () => void navigator.clipboard.writeText(body) },
-      { label: "Responder citando", icon: <TextIndent className={i} />, run: () => onReply(quote(author, body)) }] : []),
-    ...(body && attach ? [{ label: "Citar al agente", icon: <Quotes className={i} />, run: () => attach({ text: `@${author}${location ? " · " + location : ""}\n${body}`, reply: "" }) }] : []),
-    ...(url ? [{ label: "Abrir en GitHub", icon: <ArrowSquareOut className={i} />, run: () => window.open(url, "_blank", "noreferrer"), separated: true }] : []),
-    ...(editable ? [{ label: "Editar", icon: <PencilSimple className={i} />, run: () => setDraft(body), separated: true }] : []),
-    ...(canDelete && deleteType && real ? [{ label: "Eliminar", icon: <Trash className={i} />, run: () => setConfirming(true), danger: true, separated: !editable }] : []),
+    ...(url ? [{ label: "Copiar enlace", icon: <Icon icon={LinkSimple} className={i} />, run: () => void navigator.clipboard.writeText(url) }] : []),
+    ...(body ? [{ label: "Copiar Markdown", icon: <Icon icon={MarkdownLogo} className={i} />, run: () => void navigator.clipboard.writeText(body) },
+      { label: "Responder citando", icon: <Icon icon={TextIndent} className={i} />, run: () => onReply(quote(author, body)) }] : []),
+    ...(body && attach ? [{ label: "Citar al agente", icon: <Icon icon={Quotes} className={i} />, run: () => attach({ text: `@${author}${location ? " · " + location : ""}\n${body}`, reply: "" }) }] : []),
+    ...(url ? [{ label: "Abrir en GitHub", icon: <Icon icon={ArrowSquareOut} className={i} />, run: () => window.open(url, "_blank", "noreferrer"), separated: true }] : []),
+    ...(editable ? [{ label: "Editar", icon: <Icon icon={PencilSimple} className={i} />, run: () => setDraft(body), separated: true }] : []),
+    ...(canDelete && deleteType && real ? [{ label: "Eliminar", icon: <Icon icon={Trash} className={i} />, run: () => setConfirming(true), danger: true, separated: !editable }] : []),
   ];
   const open = (x: number, y: number) => actions.length && setMenu({ x, y });
   return (
@@ -48,7 +49,7 @@ export function Message({ author, verb, at, url, body, canEdit, canDelete, editT
         {actions.length > 0 && <button type="button" aria-label="Acciones del comentario" aria-haspopup="menu" title="Acciones"
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); open(r.right - 200, r.bottom + 4); }}
           className="ml-auto grid size-7 place-items-center rounded-md text-slate-400 opacity-60 transition hover:bg-slate-100 hover:text-slate-700 group-hover/msg:opacity-100 dark:hover:bg-raised dark:hover:text-text">
-          <DotsThree weight="bold" className="size-4" />
+          <Icon icon={DotsThree} className="size-4" />
         </button>}
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} actions={actions} label="Acciones del comentario" onClose={() => setMenu(undefined)} />}
@@ -147,13 +148,13 @@ export function ThreadCard({ t, me, people, links, act, busy }: { t: GithubThrea
     <div className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-border dark:bg-surface">
       <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 dark:border-border dark:bg-raised/60">
         <button type="button" onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-          <CaretDown className={`size-3.5 shrink-0 text-slate-500 transition-transform ${open ? "" : "-rotate-90"}`} />
+          <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-500 transition-transform ${open ? "" : "-rotate-90"}`} />
           <span className="truncate font-mono text-xs">{t.path}</span>
           {t.line > 0 && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{t.start_line ? `Líneas ${t.start_line}–${t.line}` : `Línea ${t.line}`}</span>}
         </button>
         {t.outdated && <Badge>desactualizado</Badge>}
         {t.resolved && <Badge>resuelto{t.resolved_by && ` por ${t.resolved_by}`}</Badge>}
-        {openCode && !t.outdated && <Tip text="Ver en el código"><button type="button" className={iconButton} aria-label="Ver en el código" onClick={() => openCode({ path: t.path, line: t.line || undefined })}><Icon i={icons.code} /></button></Tip>}
+        {openCode && !t.outdated && <Tip text="Ver en el código"><button type="button" className={iconButton} aria-label="Ver en el código" onClick={() => openCode({ path: t.path, line: t.line || undefined })}><GhIcon i={icons.code} /></button></Tip>}
       </div>
       {open && <>
         {code.length > 0 && <div className="border-b border-slate-200 dark:border-border"><HunkRows lines={code} /></div>}

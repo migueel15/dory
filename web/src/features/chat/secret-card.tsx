@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ArrowSquareOut, Eye, EyeSlash, LockKey } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { type PendingRequest } from "../../api/client";
 import { ErrorText } from "../../components/ui";
 
@@ -26,13 +27,13 @@ export function SecretPanel({ request, busy, error, onSend, onDecline }: Props) 
   return (
     <div className="max-h-[45vh] overflow-y-auto border-b border-slate-200 px-4 pb-3 pt-3 dark:border-border">
       <div className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-muted">
-        <LockKey className="size-4" /><span>El agente pide un dato privado</span>
+        <Icon icon={LockKey} className="size-4" /><span>El agente pide un dato privado</span>
       </div>
       <p className="text-[0.9375rem] font-medium text-slate-900 dark:text-white">{s.label}</p>
       <p className="mb-2 text-sm text-slate-600 dark:text-text-secondary">{s.reason}</p>
       {s.url && (
         <a href={s.url} target="_blank" rel="noreferrer noopener" className={`${ghost} mb-2 gap-1.5 border border-slate-200 dark:border-border`}>
-          <ArrowSquareOut className="size-4" />Abrir
+          <Icon icon={ArrowSquareOut} className="size-4" />Abrir
         </a>
       )}
       <div className="space-y-2">
@@ -57,7 +58,7 @@ export function SecretPanel({ request, busy, error, onSend, onDecline }: Props) 
                   <button type="button" className="grid size-7 place-items-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
                     aria-label={hidden ? "Mostrar" : "Ocultar"} title={hidden ? "Mostrar" : "Ocultar"}
                     onClick={() => setShown((v) => ({ ...v, [f.name]: !v[f.name] }))}>
-                    {hidden ? <Eye className="size-4" /> : <EyeSlash className="size-4" />}
+                    {hidden ? <Icon icon={Eye} className="size-4" /> : <Icon icon={EyeSlash} className="size-4" />}
                   </button>
                 )}
               </span>

@@ -2,6 +2,7 @@ import { codeRefText } from "../chat/code-ref";
 import { useSendMessage } from "../../api/queries/threads";
 import { ReviewContext } from "./review-reference";
 import { ArrowsIn,ArrowsOut,Columns,Rows,TreeView } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useMutation,useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { createContext,memo,useCallback,useContext,useDeferredValue,useEffect,useMemo,useRef,useState } from "react";
@@ -359,13 +360,13 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
   const tools = (
     <>
       <button type="button" onClick={() => setPanelOpen((v) => !v)} title={panelOpen ? "Ocultar explorador de archivos" : "Mostrar explorador de archivos"} aria-label={panelOpen ? "Ocultar explorador de archivos" : "Mostrar explorador de archivos"} aria-expanded={panelOpen} className={toolBtn}>
-        <TreeView aria-hidden="true" weight={panelOpen ? "fill" : "regular"} className="size-4" />
+        <Icon icon={TreeView} aria-hidden="true" weight={panelOpen ? "fill" : "regular"} className="size-4" />
       </button>
       <button type="button" onClick={() => setSplit((v) => !v)} title={split ? "Vista unificada" : "Vista dividida"} aria-label={split ? "Vista unificada" : "Vista dividida"} aria-pressed={split} className={toolBtn}>
-        {split ? <Rows aria-hidden="true" className="size-4" /> : <Columns aria-hidden="true" className="size-4" />}
+        {split ? <Icon icon={Rows} aria-hidden="true" className="size-4" /> : <Icon icon={Columns} aria-hidden="true" className="size-4" />}
       </button>
       <button type="button" onClick={() => setFull((v) => !v)} title={full ? "Salir de pantalla completa (Esc)" : "Pantalla completa"} aria-label={full ? "Salir de pantalla completa" : "Pantalla completa"} className={toolBtn}>
-        {full ? <ArrowsIn weight="regular" aria-hidden="true" className="size-4" /> : <ArrowsOut weight="regular" aria-hidden="true" className="size-4" />}
+        {full ? <Icon icon={ArrowsIn} aria-hidden="true" className="size-4" /> : <Icon icon={ArrowsOut} aria-hidden="true" className="size-4" />}
       </button>
     </>
   );

@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test": "node scripts/run-tests.mjs",
-    "build": "tsc --noEmit && vite build && node -e \"require('node:fs').writeFileSync('dist/.gitkeep', '')\"",
+    "lint": "eslint --quiet src",
+    "lint:icons": "eslint --quiet src",
+    "test": "node scripts/run-tests.mjs && npm run lint",
+    "build": "npm run lint && tsc --noEmit && vite build && node -e \"require('node:fs').writeFileSync('dist/.gitkeep', '')\"",
     "gen:types": "cd .. && go run ./cmd/gen-ts",
     "preview": "vite preview"
   },
@@ -53,7 +55,9 @@
     "@tailwindcss/vite": "^4.3.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@typescript-eslint/parser": "^8.77.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "eslint": "^10.17.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
     "vite": "^8.3.5",

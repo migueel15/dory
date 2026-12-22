@@ -1,4 +1,5 @@
 import { ArrowRight } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { type TurnModel } from "../../api/client";
 import { modelName, providerLabels } from "../../components/model-label";
 import { ModelLogo } from "../../components/model-logo";
@@ -42,7 +43,7 @@ export function ModelChangeDivider({ change, pending = false }: { change?: Model
             <RefIcon><ModelLogo driver={change.from.provider} model={change.from.reported_model || change.from.model || undefined} compact /></RefIcon>
             {from.name}
           </span>
-          <ArrowRight weight="thin" aria-hidden="true" className="size-3.5 shrink-0" />
+          <Icon icon={ArrowRight} aria-hidden="true" className="size-3.5 shrink-0" />
           <span title={to.provider} data-ref="" className={refCls("model", false)}>
             <RefIcon><ModelLogo driver={change.to.provider} model={change.to.reported_model || change.to.model || undefined} compact /></RefIcon>
             {to.name}

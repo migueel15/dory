@@ -1,4 +1,5 @@
 import { ArrowsClockwise,Desktop,Plus } from "@phosphor-icons/react";
+import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate,useSearch } from "@tanstack/react-router";
 import { useEffect,useRef,useState } from "react";
@@ -38,7 +39,7 @@ export function Memories() {
   const set = (patch: Record<string, string | undefined>) => navigate({ to: "/memories", search: { ...search, ...patch } as never, replace: true });
   return (
     <div className="space-y-3">
-      <PageHeader title="Memorias" subtitle="Lo que los agentes recuerdan entre sesiones. Se replica entre nodos."><Button onClick={() => setEditing("new")}><Plus weight="regular" className="size-4" />Nueva</Button></PageHeader>
+      <PageHeader title="Memorias" subtitle="Lo que los agentes recuerdan entre sesiones. Se replica entre nodos."><Button onClick={() => setEditing("new")}><Icon icon={Plus} className="size-4" />Nueva</Button></PageHeader>
       <div className="flex flex-wrap gap-2">
         <Input className="max-w-xs" value={search.q ?? ""} onChange={(e) => set({ q: e.target.value || undefined })} placeholder="Buscar por texto o label" />
         <Select value={search.kind ?? ""} onChange={(v) => set({ kind: v || undefined })} options={[{ value: "", label: "Todos los tipos" }, ...Object.entries(KINDS).map(([value, label]) => ({ value, label }))]} />
@@ -189,7 +190,7 @@ export function Environments() {
             <p className="mb-1 text-sm font-medium">Nodos encontrados en la red (mDNS)</p>
             {mesh.data.discovered.map((d) => (
               <button key={d.id} type="button" onClick={() => { setAddress(d.address); codeInput.current?.focus(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised">
-                <Desktop className="size-4" /><span>{d.name}</span><span className="ml-auto font-mono text-xs text-slate-500">{d.address}</span><span className="text-xs text-blue-600">Emparejar</span>
+                <Icon icon={Desktop} className="size-4" /><span>{d.name}</span><span className="ml-auto font-mono text-xs text-slate-500">{d.address}</span><span className="text-xs text-blue-600">Emparejar</span>
               </button>
             ))}
           </div>
@@ -245,7 +246,7 @@ function MeshUpdate() {
         <span className="text-xs text-slate-500">Cada nodo conectado instala la última versión de su canal y, si tiene la app de escritorio, la reinstala.</span>
         <button type="button" aria-label="Buscar actualizaciones" title="Buscar actualizaciones" disabled={recheck.isPending} onClick={() => recheck.mutate()}
           className="ml-auto grid size-8 shrink-0 place-items-center rounded-md hover:bg-slate-200 disabled:opacity-70 dark:hover:bg-raised">
-          <ArrowsClockwise weight="regular" className={`size-5 ${recheck.isPending ? "animate-spin" : ""}`} aria-hidden="true" />
+          <Icon icon={ArrowsClockwise} className={`size-5 ${recheck.isPending ? "animate-spin" : ""}`} aria-hidden="true" />
         </button>
       </div>
       <ErrorText error={list.error ?? recheck.error ?? run.error} />

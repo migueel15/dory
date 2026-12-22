@@ -4,6 +4,7 @@ import { formatChord } from "../composer/dictation-shortcut";
 import { ContextMenu } from "../../components/context-menu";
 import { ResizeHandle } from "../../components/resize-handle";
 import { Browser, ClipboardText, DeviceMobile, FileText, FolderOpen, GitDiff, Plus, SidebarSimple, TerminalWindow, X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useHasUnseen } from "../../lib/terminal/activity";
 import { useHasDirtyFiles } from "../../lib/files/buffers";
 import { events } from "../../lib/store";
@@ -14,13 +15,13 @@ import { hasWindowClose } from "../../lib/window-close";
 // changes and the plan of its task; new kinds join TAB_KINDS.
 export type TabKind = "diff" | "plan" | "artifacts" | "files" | "device" | "browser" | "terminal";
 export const TAB_KINDS: Record<TabKind, { label: string; icon: ReactNode }> = {
-  diff: { label: "Cambios", icon: <GitDiff className="size-4" /> },
-  plan: { label: "Plan", icon: <ClipboardText className="size-4" /> },
-  artifacts: { label: "Artefactos", icon: <FileText className="size-4" /> },
-  files: { label: "Archivos", icon: <FolderOpen className="size-4" /> },
-  device: { label: "Dispositivo", icon: <DeviceMobile className="size-4" /> },
-  browser: { label: "Navegador", icon: <Browser className="size-4" /> },
-  terminal: { label: "Terminal", icon: <TerminalWindow className="size-4" /> },
+  diff: { label: "Cambios", icon: <Icon icon={GitDiff} className="size-4" /> },
+  plan: { label: "Plan", icon: <Icon icon={ClipboardText} className="size-4" /> },
+  artifacts: { label: "Artefactos", icon: <Icon icon={FileText} className="size-4" /> },
+  files: { label: "Archivos", icon: <Icon icon={FolderOpen} className="size-4" /> },
+  device: { label: "Dispositivo", icon: <Icon icon={DeviceMobile} className="size-4" /> },
+  browser: { label: "Navegador", icon: <Icon icon={Browser} className="size-4" /> },
+  terminal: { label: "Terminal", icon: <Icon icon={TerminalWindow} className="size-4" /> },
 };
 
 // A tab is a kind ("diff", "plan") or, for the kinds that allow several,
@@ -85,7 +86,7 @@ export function SidePanelToggle({ panel }: { panel: SidePanelState }) {
   return (
     <button type="button" onClick={panel.toggle} title={`${panel.open ? "Cerrar el panel lateral" : "Abrir el panel lateral"} (${formatChord(getShortcut("thread-panel"))})`} aria-label="Panel lateral" aria-pressed={panel.open}
       className={`grid size-8 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised ${panel.open ? "bg-slate-100 dark:bg-raised" : ""}`}>
-      <SidebarSimple weight="regular" className="size-4 -scale-x-100" />
+      <Icon icon={SidebarSimple} className="size-4 -scale-x-100" />
     </button>
   );
 }
@@ -183,14 +184,14 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
             ) : (
               <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => MULTIPLE.includes(kindOf(k)) && setRenaming(k)} className="flex min-w-0 items-center gap-1.5 py-1 pl-2.5 pr-1">{TAB_KINDS[kindOf(k)].icon}<span className="max-w-[12rem] truncate">{panel.label(k)}</span>{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
             )}
-            <button type="button" onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${panel.label(k)}`} className="mr-1 grid size-5 place-items-center opacity-60 hover:opacity-100"><X weight="regular" className="size-3" /></button>
+            <button type="button" onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${panel.label(k)}`} className="mr-1 grid size-5 place-items-center opacity-60 hover:opacity-100"><Icon icon={X} className="size-3" /></button>
           </div>
         ))}
         </div>
         <button type="button" aria-label="Abrir una pestaña" title="Abrir una pestaña" aria-haspopup="menu" aria-expanded={!!menu}
           onPointerDown={(e) => { if (menu) e.stopPropagation(); }}
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu(menu ? null : { x: r.left, y: r.bottom + 4 }); }}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><Plus weight="regular" className="size-4" /></button>
+          className="grid size-7 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><Icon icon={Plus} className="size-4" /></button>
       </div>
       <div ref={content} tabIndex={-1} onPointerEnter={focusView} className="min-h-0 flex-1 overflow-auto outline-none">
         {!opened ? null : panel.tabs.filter((k) => KEEP_MOUNTED.includes(kindOf(k))).map((k) => (

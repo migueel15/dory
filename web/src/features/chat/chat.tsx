@@ -1,4 +1,5 @@
 import { ArrowCounterClockwise,CaretDown,Check,Copy,ListChecks,Stop,WarningCircle } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { memo,startTransition,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api,type Message } from "../../api/client";
 import { Md, MdStreaming } from "../../components/markdown";
@@ -173,14 +174,14 @@ export const Entry = memo(function Entry({ m, threadId = "", fresh = false, open
     case "clear":
       return (
         <div role="separator" className="flex items-center gap-3 text-[0.6875rem] font-medium uppercase tracking-wide text-slate-400">
-          <span className="h-px flex-1 bg-slate-200 dark:bg-border" />{m.role === "interrupt" && <Stop weight="fill" className="size-3" />}{messageText(m)}<span className="h-px flex-1 bg-slate-200 dark:bg-border" />
+          <span className="h-px flex-1 bg-slate-200 dark:bg-border" />{m.role === "interrupt" && <Icon icon={Stop} weight="fill" className="size-3" />}{messageText(m)}<span className="h-px flex-1 bg-slate-200 dark:bg-border" />
         </div>
       );
     default:
       // A failed turn reads as an alert, not as fine print.
       if (m.status === "failed") return (
         <div data-message role="alert" className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
-          <WarningCircle weight="fill" className="mt-0.5 size-4 shrink-0" />
+          <Icon icon={WarningCircle} weight="fill" className="mt-0.5 size-4 shrink-0" />
           <div className="min-w-0 flex-1 [&_*]:!text-inherit"><p className="font-medium">{m.title || t("turn.failed")}</p><Md>{messageText(m)}</Md></div>
         </div>
       );
@@ -252,11 +253,11 @@ export function MessageMeta({ m, threadId = "" }: { m: Message; threadId?: strin
     <div className="mt-1 flex items-center gap-1 text-[0.6875rem] text-slate-400 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
       {valid && <time dateTime={m.created_at} title={fullDate.format(at)} className="cursor-default tabular-nums">{shortTime.format(at)}</time>}
       <button type="button" onClick={copy} title={copied ? "Copiado" : "Copiar mensaje"} aria-label="Copiar mensaje" className={msgBtn}>
-        {copied ? <Check weight="regular" className="size-3.5" /> : <Copy className="size-3.5" />}
+        {copied ? <Icon icon={Check} className="size-3.5" /> : <Icon icon={Copy} className="size-3.5" />}
       </button>
       {threadId && m.role === "user" && (
         <button type="button" onClick={revert} disabled={reverting} title="Volver a antes de este mensaje" aria-label="Volver a antes de este mensaje" className={msgBtn}>
-          <ArrowCounterClockwise weight="regular" className="size-3.5" />
+          <Icon icon={ArrowCounterClockwise} className="size-3.5" />
         </button>
       )}
     </div>
@@ -274,11 +275,11 @@ export function PlanCard({ m }: { m: Message }) {
   return (
     <article className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-border dark:bg-surface">
       <header className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5 dark:border-border dark:bg-raised">
-        <ListChecks className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+        <Icon icon={ListChecks} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
         <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-muted">Plan propuesto</span>
         {m.streaming && <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent text-slate-400" />}
         <button type="button" onClick={copy} title={copied ? "Copiado" : "Copiar plan en markdown"} aria-label="Copiar plan" className={`ml-auto ${iconBtn}`}>
-          {copied ? <Check weight="regular" className="size-3.5" /> : <Copy className="size-3.5" />}
+          {copied ? <Icon icon={Check} className="size-3.5" /> : <Icon icon={Copy} className="size-3.5" />}
         </button>
       </header>
       <div className={`relative px-5 py-4 ${long && !open ? "max-h-96 overflow-hidden" : ""}`}>
@@ -287,7 +288,7 @@ export function PlanCard({ m }: { m: Message }) {
       </div>
       {long && (
         <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-center gap-1 border-t border-slate-200 py-2 text-xs font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-900 dark:border-border dark:text-muted dark:hover:bg-raised dark:hover:text-white">
-          {open ? <>Contraer <CaretDown weight="regular" className="size-3 rotate-180" /></> : <>Ver plan completo{title ? ` · ${title}` : ""} <CaretDown weight="regular" className="size-3" /></>}
+          {open ? <>Contraer <Icon icon={CaretDown} className="size-3 rotate-180" /></> : <>Ver plan completo{title ? ` · ${title}` : ""} <Icon icon={CaretDown} className="size-3" /></>}
         </button>
       )}
     </article>

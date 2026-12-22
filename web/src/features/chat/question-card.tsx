@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { CaretDown, CaretLeft, CaretRight, CaretUp, Check, Clock, Pause, PencilSimple, Question as QuestionIcon, X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { type Message, type Question } from "../../api/client";
 import { ErrorText } from "../../components/ui";
 import { askQuestions, isAsk } from "./ask";
@@ -24,14 +25,14 @@ export const cleanQuestionText = (text: string) => text.replace(freeFormPrefix, 
 
 function Mark({ multi, on }: { multi: boolean; on: boolean }) {
   const b = "grid size-4 shrink-0 place-items-center border transition-colors";
-  if (multi) return <span className={`${b} rounded ${on ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900" : "border-slate-300 dark:border-border-strong"}`}>{on && <Check weight="bold" className="size-3" />}</span>;
+  if (multi) return <span className={`${b} rounded ${on ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900" : "border-slate-300 dark:border-border-strong"}`}>{on && <Icon icon={Check} className="size-3" />}</span>;
   return <span className={`${b} rounded-full ${on ? "border-slate-900 dark:border-white" : "border-slate-300 dark:border-border-strong"}`}>{on && <span className="size-2 rounded-full bg-slate-900 dark:bg-white" />}</span>;
 }
 
 function Header({ text, q, step, total }: { text: string; q?: Question; step?: number; total?: number }) {
   return (
     <div className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-muted">
-      <QuestionIcon className="size-4" />{text}
+      <Icon icon={QuestionIcon} className="size-4" />{text}
       {q?.header && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[0.6875rem] dark:bg-raised">{q.header}</span>}
       {total !== undefined && total > 1 && <span className="ml-auto tabular-nums">{(step ?? 0) + 1}/{total}</span>}
     </div>
@@ -73,7 +74,7 @@ function KindIcon({ blocking }: { blocking: boolean }) {
   const label = blocking ? "Bloquea" : "No bloquea";
   return (
     <span role="img" aria-label={label} title={label} className="grid size-4 shrink-0 place-items-center">
-      {blocking ? <Pause weight="fill" className="size-3.5 text-amber-500" /> : <Clock className="size-3.5" />}
+      {blocking ? <Icon icon={Pause} weight="fill" className="size-3.5 text-amber-500" /> : <Icon icon={Clock} className="size-3.5" />}
     </span>
   );
 }
@@ -96,7 +97,7 @@ export function QuestionPanel({ stack, onWrite }: { stack: QuestionStack; onWrit
     <button type="button" aria-expanded={false} aria-label="Mostrar preguntas" onClick={() => stack.fold(false)}
       className="flex w-full items-center gap-2 rounded-t-3xl border-b border-slate-200 px-4 py-2.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100 dark:border-border dark:text-muted dark:hover:bg-raised">
       <KindIcon blocking={groups.some(isBlocking)} />{groups.length === 1 ? "1 pregunta" : `${groups.length} preguntas`}
-      <CaretUp className="ml-auto size-4" />
+      <Icon icon={CaretUp} className="ml-auto size-4" />
     </button>
   );
   const nav = "grid size-7 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 disabled:opacity-30 dark:text-muted dark:hover:bg-raised";
@@ -121,7 +122,7 @@ export function QuestionPanel({ stack, onWrite }: { stack: QuestionStack; onWrit
             <KindIcon blocking={!later} /><span className="truncate">{q.header || group.questions[0].header || "Pregunta"}</span>
           </div>
         )}
-        <button type="button" className={`${nav} shrink-0`} aria-label="Plegar" title="Plegar" disabled={locked} onClick={() => stack.fold(true)}><CaretDown className="size-4" /></button>
+        <button type="button" className={`${nav} shrink-0`} aria-label="Plegar" title="Plegar" disabled={locked} onClick={() => stack.fold(true)}><Icon icon={CaretDown} className="size-4" /></button>
       </div>
       <div className="max-h-[45vh] overflow-y-auto px-4 pb-2 pt-2"
         onKeyDown={(e) => {
@@ -136,9 +137,9 @@ export function QuestionPanel({ stack, onWrite }: { stack: QuestionStack; onWrit
           <p className="min-w-0 flex-1 py-0.5 text-[0.9375rem] font-medium text-slate-900 dark:text-white">{cleanQuestionText(q.question)}</p>
           {total > 1 && (
             <span className="-mr-1 flex shrink-0 items-center gap-0.5 text-xs font-medium text-slate-500 dark:text-muted">
-              <button type="button" className={nav} aria-label="Pregunta anterior" title="Anterior" disabled={step === 0 || busy} onClick={stack.back}><CaretLeft className="size-4" /></button>
+              <button type="button" className={nav} aria-label="Pregunta anterior" title="Anterior" disabled={step === 0 || busy} onClick={stack.back}><Icon icon={CaretLeft} className="size-4" /></button>
               <span className="tabular-nums">{step + 1}/{total}</span>
-              <button type="button" className={nav} aria-label="Pregunta siguiente" title="Siguiente" disabled={last || busy} onClick={stack.forward}><CaretRight className="size-4" /></button>
+              <button type="button" className={nav} aria-label="Pregunta siguiente" title="Siguiente" disabled={last || busy} onClick={stack.forward}><Icon icon={CaretRight} className="size-4" /></button>
             </span>
           )}
         </div>
@@ -165,7 +166,7 @@ export function QuestionPanel({ stack, onWrite }: { stack: QuestionStack; onWrit
         <div className="-mx-2 mt-0.5 flex items-center gap-1">
           <button type="button" aria-pressed={answering} disabled={locked} onClick={() => { stack.write(!answering); onWrite(); }}
             className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm transition-colors hover:bg-slate-100 dark:hover:bg-raised ${answering ? "bg-slate-100 text-slate-900 dark:bg-raised dark:text-white" : "text-slate-600 dark:text-text-secondary"}`}>
-            <span className="grid size-5 shrink-0 place-items-center">{answering ? <X className="size-4" /> : <PencilSimple className="size-4" />}</span>
+            <span className="grid size-5 shrink-0 place-items-center">{answering ? <Icon icon={X} className="size-4" /> : <Icon icon={PencilSimple} className="size-4" />}</span>
             <span className="min-w-0 flex-1 truncate">{(!answering && stack.written) || (q.options?.length ? "Otra respuesta" : "Escribir respuesta")}</span>
           </button>
           {!later && <button type="button" className={`${ghost} shrink-0`} disabled={busy} onClick={stack.cancel}>Cancelar</button>}

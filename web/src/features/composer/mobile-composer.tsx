@@ -1,4 +1,5 @@
 import { Plus } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useLayoutEffect,useRef,useState,type FormHTMLAttributes,type ReactNode } from "react";
 import { composerFrame } from "./composer-styles";
 import { useOutside } from "./model-picker";
@@ -82,7 +83,7 @@ export function MobileComposer({ form, extras, left, top, field, actions, below,
             <div ref={leftRef} className="pointer-events-auto flex shrink-0 items-end">
               {left ?? (
                 <button type="button" aria-label="Más opciones" aria-expanded={open} onClick={() => setOpen(!open)} className={plusButton}>
-                  <Plus weight="regular" className={`size-5 transition-transform duration-200 ${open ? "rotate-45" : ""}`} />
+                  <Icon icon={Plus} className={`size-5 transition-transform duration-200 ${open ? "rotate-45" : ""}`} />
                 </button>
               )}
             </div>

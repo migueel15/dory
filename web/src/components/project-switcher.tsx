@@ -1,4 +1,5 @@
 import { CaretUpDown,Check,FolderOpen,FolderSimplePlus,GithubLogo,Info,MagnifyingGlass,SquaresFour } from "@phosphor-icons/react";
+import { Icon } from "./icon";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
@@ -114,21 +115,21 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
     const actions: ContextAction[] = [
       {
         label: "Detalles",
-        icon: <Info weight="regular" className="size-4" />,
+        icon: <Icon icon={Info} className="size-4" />,
         run: () => { setOpen(false); navigate({ to: "/projects/$id", params: { id: ctxMenu.project.id } }); },
       },
     ];
     if (githubUrl) {
       actions.push({
         label: "Abrir en GitHub",
-        icon: <GithubLogo weight="regular" className="size-4" />,
+        icon: <Icon icon={GithubLogo} className="size-4" />,
         run: () => { setOpen(false); window.open(githubUrl, "_blank", "noreferrer"); },
       });
     }
     if (canOpenLocal && folderPath) {
       actions.push({
         label: "Abrir carpeta",
-        icon: <FolderOpen weight="regular" className="size-4" />,
+        icon: <Icon icon={FolderOpen} className="size-4" />,
         run: () => { setOpen(false); openFolder.mutate({ node: "local", path: folderPath }); },
       });
     }
@@ -141,10 +142,10 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
       title={folded ? undefined : `Cambiar de proyecto (${formatChord(getShortcut("project"))})`}
       onMouseEnter={showTip} onMouseLeave={() => setTip(null)} onFocus={showTip} onBlur={() => setTip(null)}
       className={`flex items-center overflow-hidden rounded-lg text-left text-sm font-medium transition-colors ${folded ? "size-10 justify-center text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-zinc-500 dark:hover:bg-raised dark:hover:text-text" : `w-full text-slate-800 hover:bg-slate-200 dark:text-text dark:hover:bg-raised ${compact ? "min-h-11 px-2" : "h-8 px-[0.4375rem]"}`} ${open ? "bg-slate-200 dark:bg-hover dark:text-white" : ""}`}>
-      {current ? <ProjectIcon project={current} className={folded ? "size-6" : "mr-2.5 size-[1.125rem]"} /> : <SquaresFour weight="duotone" aria-hidden="true" className={folded ? "size-6 shrink-0" : "mr-2.5 size-[1.125rem] shrink-0 opacity-80"} />}
+      {current ? <ProjectIcon project={current} className={folded ? "size-6" : "mr-2.5 size-[1.125rem]"} /> : <Icon icon={SquaresFour} aria-hidden="true" className={folded ? "size-6 shrink-0" : "mr-2.5 size-[1.125rem] shrink-0 opacity-80"} />}
       {!folded && <>
         <span className="min-w-0 flex-1 truncate">{name}</span>
-        <CaretUpDown weight="regular" aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
+        <Icon icon={CaretUpDown} aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
       </>}
     </button>
   );
@@ -163,12 +164,12 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
         <div ref={panel} style={pos} className="notif-in fixed z-[100] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl dark:border-border dark:bg-surface">
           <div className="flex items-center gap-1 border-b border-slate-200 p-1.5 dark:border-border">
             <div className="relative min-w-0 flex-1">
-              <MagnifyingGlass weight="regular" aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <Input bare autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setHighlight(0); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((i) => Math.min(i + 1, options.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((i) => Math.max(i - 1, 0)); } else if (e.key === "Enter" && options[highlight]) { e.preventDefault(); pick(options[highlight].id); } }} placeholder="Buscar proyecto…" aria-label="Buscar proyecto" className="py-1.5 pl-8 pr-2" />
             </div>
             <button type="button" onClick={() => { setOpen(false); setAdding(true); }} title="Nuevo proyecto" aria-label="Nuevo proyecto"
               className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised">
-              <FolderSimplePlus weight="regular" className="size-4" />
+              <Icon icon={FolderSimplePlus} className="size-4" />
             </button>
           </div>
           <div role="listbox" className="max-h-72 overflow-auto p-1">
@@ -176,9 +177,9 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
               <button key={p.id || "all"} type="button" role="option" aria-selected={p.id === project} onClick={() => pick(p.id)}
                 onContextMenu={!isPhone && p.id ? (e) => openContextMenu(e, p) : undefined}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 sm:min-h-0 dark:hover:bg-raised ${i === highlight ? "bg-slate-100 dark:bg-raised" : ""}`}>
-                {p.id ? <ProjectIcon project={p} /> : <SquaresFour weight="duotone" aria-hidden="true" className="size-4 shrink-0 text-slate-400" />}
+                {p.id ? <ProjectIcon project={p} /> : <Icon icon={SquaresFour} aria-hidden="true" className="size-4 shrink-0 text-slate-400" />}
                 <span className={`min-w-0 flex-1 truncate ${p.id === project ? "font-medium text-blue-700 dark:text-accent-text" : ""}`}>{p.name}</span>
-                {p.id === project && <Check weight="bold" aria-hidden="true" className="size-4 shrink-0 text-blue-700 dark:text-accent-text" />}
+                {p.id === project && <Icon icon={Check} aria-hidden="true" className="size-4 shrink-0 text-blue-700 dark:text-accent-text" />}
               </button>
             ))}
             {options.length === 0 && <p className="px-2 py-2 text-sm text-slate-400">Ningún proyecto coincide.</p>}

@@ -1,4 +1,5 @@
 import { ArrowSquareOut,CaretDown,Chats,Check,ClipboardText,DotsThree,GitBranch,GitPullRequest,GithubLogo,LinkSimple,PencilSimple,Rocket,X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate } from "@tanstack/react-router";
 import { Suspense,lazy,useEffect,useId,useRef,useState } from "react";
@@ -217,12 +218,12 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
     idle: "border-slate-200 bg-slate-50 dark:border-border dark:bg-raised/40",
   };
   const threadLink = (t: { id: string }, label: string) => (
-    <Link to="/threads/$threadId" params={{ threadId: t.id }} className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700 dark:bg-accent dark:hover:bg-accent-hover"><Chats className="size-4" />{label}</Link>
+    <Link to="/threads/$threadId" params={{ threadId: t.id }} className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700 dark:bg-accent dark:hover:bg-accent-hover"><Icon icon={Chats} className="size-4" />{label}</Link>
   );
   const launchButton = (label: string, next: "define" | "implement", disabled = false, variant: "default" | "ghost" = "default") => (
-    <Button data-launch={next} variant={variant} onClick={(e) => openLaunch(e.currentTarget, next)} disabled={disabled || !planDoc.data || launchPending}>{next === "define" ? <ClipboardText className="size-4" /> : <Rocket className="size-4" />}{label}</Button>
+    <Button data-launch={next} variant={variant} onClick={(e) => openLaunch(e.currentTarget, next)} disabled={disabled || !planDoc.data || launchPending}>{next === "define" ? <Icon icon={ClipboardText} className="size-4" /> : <Icon icon={Rocket} className="size-4" />}{label}</Button>
   );
-  const prLink = pullRoute && <Link to="/github/$owner/$repo/$kind/$number" params={pullRoute} className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700 dark:bg-accent dark:hover:bg-accent-hover"><GitPullRequest className="size-4" />Abrir PR</Link>;
+  const prLink = pullRoute && <Link to="/github/$owner/$repo/$kind/$number" params={pullRoute} className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700 dark:bg-accent dark:hover:bg-accent-hover"><Icon icon={GitPullRequest} className="size-4" />Abrir PR</Link>;
   const hasActivePull = (c.pulls ?? []).some((p) => p.state !== "merged" && p.state !== "closed") || (!!pullNumber && c.pr_state !== "merged" && c.pr_state !== "closed");
   // The pull request decides the column; stage only counts without one.
   const doneByHand = c.column === "done" && c.stage === "done" && !pullNumber && !c.pulls.length;
@@ -241,7 +242,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
     : c.column === "needs_you" && c.reason === "pr_closed_unmerged" ? { tone: tones.warn, title: "Pull request cerrada sin fusionar", detail: "Decide si abrir otra PR, volver a inbox o cancelar la tarea.", action: prLink }
     : !c.pull && c.pulls.length ? {tone:tones.info,title:COLUMN_LABELS[c.column],detail:`PR #${pullNumber}`,action:prLink}
     : c.pull ? { tone: c.pull.ci === "FAILURE" || c.pull.ci === "ERROR" || c.pull.mergeable === "CONFLICTING" ? tones.bad : c.pull.draft ? tones.info : tones.ok, title: `PR #${pullNumber}: ${slot(c).label}`, detail: c.pull.draft ? "La PR sigue en borrador hasta que la marques como lista." : undefined, action: prLink }
-    : reviewPlan ? { tone: tones.warn, title: `Revisa y acepta el plan${planDoc.data?.revision ? ` V${planDoc.data.revision}` : ""}`, detail: "Hasta aceptarlo no se puede implementar.", action: <Button onClick={openPlan}><ClipboardText className="size-4" />Revisar plan</Button> }
+    : reviewPlan ? { tone: tones.warn, title: `Revisa y acepta el plan${planDoc.data?.revision ? ` V${planDoc.data.revision}` : ""}`, detail: "Hasta aceptarlo no se puede implementar.", action: <Button onClick={openPlan}><Icon icon={ClipboardText} className="size-4" />Revisar plan</Button> }
     : !planAccepted ? { tone: tones.idle, title: "Define el plan o implementa directamente", detail: c.blockers.length ? `El plan es opcional. Para implementar, termina antes: ${blockerTitles.join(", ")}.` : c.description.trim() ? "Se recomienda un plan para tareas complejas; si es sencilla, mándala a implementar." : "Añade una descripción para que el agente sepa qué hacer.", action: <div className="flex flex-wrap gap-2">{launchButton("Implementar directamente", "implement", c.blockers.length > 0, "ghost")}{launchButton("Definir plan", "define")}</div> }
     : c.blockers.length ? { tone: tones.warn, title: `Bloqueada por ${c.blockers.length === 1 ? "una dependencia" : `${c.blockers.length} dependencias`}`, detail: `Termina antes: ${blockerTitles.join(", ")}.`, action: launchButton("Implementar", "implement", true) }
     : { tone: tones.ok, title: "Lista para implementar", detail: "El plan está aceptado y no hay bloqueos.", action: launchButton("Implementar", "implement") };
@@ -265,13 +266,13 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
             options={[{ value: "", label: "Sin proyecto", icon: <ProjectIcon className="size-5 text-slate-500 dark:text-muted" /> }, ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} className="size-5" /> }))]} />
           <span className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${COLUMN_TONE[c.column]}`}>{COLUMN_LABELS[c.column]}</span>
           <TaskPills c={c} />
-          {c.repo && (githubRepo ? <a className={`${PILL} max-w-full !shrink hover:bg-slate-100 dark:hover:bg-white/5`} href={githubRepo} target="_blank" rel="noreferrer" title="Abrir en GitHub"><GithubLogo className="size-3.5 shrink-0" /><span className="truncate">{c.repo}</span><ArrowSquareOut className="size-3 shrink-0 opacity-60" /></a> : <span className={PILL}>{c.repo}</span>)}
-          {c.branch && <span className={`${PILL} max-w-full !shrink font-mono`} title={c.branch}><GitBranch className="size-3.5 shrink-0" /><span className="truncate">{c.branch}</span></span>}
+          {c.repo && (githubRepo ? <a className={`${PILL} max-w-full !shrink hover:bg-slate-100 dark:hover:bg-white/5`} href={githubRepo} target="_blank" rel="noreferrer" title="Abrir en GitHub"><Icon icon={GithubLogo} className="size-3.5 shrink-0" /><span className="truncate">{c.repo}</span><Icon icon={ArrowSquareOut} className="size-3 shrink-0 opacity-60" /></a> : <span className={PILL}>{c.repo}</span>)}
+          {c.branch && <span className={`${PILL} max-w-full !shrink font-mono`} title={c.branch}><Icon icon={GitBranch} className="size-3.5 shrink-0" /><span className="truncate">{c.branch}</span></span>}
         </div>
-        <button ref={menuTrigger} type="button" popoverTarget={menuId} onClick={openMenu} aria-label="Más acciones" className={`${iconButton} ml-auto`}><DotsThree weight="bold" className="size-5" /></button>
+        <button ref={menuTrigger} type="button" popoverTarget={menuId} onClick={openMenu} aria-label="Más acciones" className={`${iconButton} ml-auto`}><Icon icon={DotsThree} className="size-5" /></button>
         <div ref={menu} id={menuId} popover="auto" role="menu" className="fixed m-0 w-56 rounded-xl border border-slate-200 bg-white p-1 text-slate-900 shadow-xl dark:border-border dark:bg-surface dark:text-white">
-          <button type="button" role="menuitem" className={menuItem} onClick={() => { setEditing(true); menu.current?.hidePopover(); }}><PencilSimple className="size-4" />Editar tarea</button>
-          <button type="button" role="menuitem" className={menuItem} disabled={!planDoc.data || launchPending} onClick={() => openLaunch(menuTrigger.current, planAccepted || !hasPlanContent ? "implement" : "define")}><Rocket className="size-4" />Abrir otro hilo</button>
+          <button type="button" role="menuitem" className={menuItem} onClick={() => { setEditing(true); menu.current?.hidePopover(); }}><Icon icon={PencilSimple} className="size-4" />Editar tarea</button>
+          <button type="button" role="menuitem" className={menuItem} disabled={!planDoc.data || launchPending} onClick={() => openLaunch(menuTrigger.current, planAccepted || !hasPlanContent ? "implement" : "define")}><Icon icon={Rocket} className="size-4" />Abrir otro hilo</button>
           {c.stage !== "ready" && c.column === "inbox" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("ready")}>Marcar como lista</button>}
           {c.stage === "ready" && c.column === "ready" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("inbox")}>Volver a inbox</button>}
           {!hasActivePull && c.column !== "done" && c.column !== "cancelled" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("done")}>Marcar como hecha</button>}
@@ -302,7 +303,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
             {i > 0 && <span aria-hidden="true" className="h-px w-4 bg-slate-300 dark:bg-border-strong sm:w-8" />}
             <span aria-current={s.state === "now" ? "step" : undefined} className={`inline-flex items-center gap-1.5 font-medium ${s.state === "done" ? "text-emerald-700 dark:text-emerald-400" : s.state === "now" ? "text-slate-900 dark:text-white" : "text-slate-400 dark:text-muted"}`}>
               <span className={`grid size-5 place-items-center rounded-full border text-[10px] ${s.state === "done" ? "border-emerald-600 bg-emerald-600 text-white" : s.state === "now" ? "border-slate-900 dark:border-white" : "border-slate-300 dark:border-border-strong"}`}>
-                {s.state === "done" ? <Check weight="bold" className="size-3" /> : i + 1}
+                {s.state === "done" ? <Icon icon={Check} className="size-3" /> : i + 1}
               </span>
               {s.label}
             </span>
@@ -332,7 +333,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
         <div className="mb-3 flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">{launchLabel}</h3>
           <button type="button" className="grid size-8 shrink-0 place-items-center bg-transparent text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white" popoverTarget={launchPopoverId} popoverTargetAction="hide" aria-label="Cerrar configuración">
-            <X weight="regular" aria-hidden="true" className="size-4" />
+            <Icon icon={X} aria-hidden="true" className="size-4" />
           </button>
         </div>
         {form.nodes.length <= 1 && <p className="mb-3 text-xs text-slate-600 dark:text-muted">Entorno <span className="ml-1 font-medium">{environment}</span></p>}
@@ -360,7 +361,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
           <section hidden={tab!=="Descripción"}>
             <div className="flex items-center">
               <h3 className={heading}>{editing ? "Editar tarea" : "Descripción"}</h3>
-              {!editing && <button type="button" onClick={() => setEditing(true)} className="mb-2 ml-auto inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"><PencilSimple className="size-3.5" />Editar</button>}
+              {!editing && <button type="button" onClick={() => setEditing(true)} className="mb-2 ml-auto inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"><Icon icon={PencilSimple} className="size-3.5" />Editar</button>}
             </div>
             {editing ? (
               <div className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-border">
@@ -385,16 +386,16 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
           <details ref={planSection} open={tab==="Plan"} hidden={tab!=="Plan"} className="group overflow-hidden rounded-xl border border-slate-200 dark:border-border">
             <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-4 py-3 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-raised">
               <span className="inline-flex items-center gap-2">
-                <ClipboardText className="size-4" />Plan
+                <Icon icon={ClipboardText} className="size-4" />Plan
                 {!!planDoc.data?.revision && <span className="text-xs font-medium tabular-nums text-slate-600 dark:text-muted">V{planDoc.data.revision}</span>}
               </span>
               <span className="ml-auto flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600 dark:text-muted">
                 {planAccepted ? (
-                  <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><Check weight="thin" aria-hidden="true" className="size-3.5 shrink-0" />Aceptado</span>
+                  <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><Icon icon={Check} aria-hidden="true" className="size-3.5 shrink-0" />Aceptado</span>
                 ) : hasPlanContent ? (
                   <span className="text-amber-700 dark:text-amber-400">Pendiente de aceptar</span>
                 ) : planDoc.data ? "Sin plan" : planDoc.isError ? "Estado no disponible" : "Cargando…"}
-                <CaretDown className="size-4 transition-transform group-open:rotate-180" />
+                <Icon icon={CaretDown} className="size-4 transition-transform group-open:rotate-180" />
               </span>
             </summary>
             <Suspense fallback={null}><PlanDoc taskId={id} showStatus={false} reader onAccepted={() => { if (planSection.current) planSection.current.open = false; }} /></Suspense>
@@ -403,7 +404,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
 
         <aside className={`min-w-0 space-y-6 ${side ? "" : "md:border-l md:border-slate-200 md:pl-6 md:dark:border-border"}`}>
           <section>
-            <h3 className={heading}><LinkSimple className="size-4" />Dependencias</h3>
+            <h3 className={heading}><Icon icon={LinkSimple} className="size-4" />Dependencias</h3>
             {!deps.data?.length && <p className="px-2 text-sm text-slate-500 dark:text-muted">No depende de otras tareas.</p>}
             {(deps.data ?? []).map((d) => {
               const o = others.find((x) => x.id === d.depends_on_id);
@@ -415,7 +416,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
                     className={`min-w-0 flex-1 wrap-break-word hover:underline ${open ? "" : "text-slate-500 line-through dark:text-muted"}`}>
                     {o?.title ?? d.depends_on_id}
                   </Link>
-                  <button type="button" className={iconButton} aria-label="Quitar dependencia" onClick={() => dep.mutate({ other: d.depends_on_id, add: false })}><X weight="regular" className="size-4" /></button>
+                  <button type="button" className={iconButton} aria-label="Quitar dependencia" onClick={() => dep.mutate({ other: d.depends_on_id, add: false })}><Icon icon={X} className="size-4" /></button>
                 </div>
               );
             })}

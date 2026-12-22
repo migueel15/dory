@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { MagnifyingGlass, X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import type { FsSearchResult } from "../../api/types.gen";
 import { filesApi } from "../../lib/files/client";
 
@@ -61,7 +62,7 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
     <div className="flex h-full flex-col overflow-hidden text-xs">
       <div className="space-y-1.5 border-b border-slate-200 p-2 dark:border-border">
         <div className="relative">
-          <MagnifyingGlass className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-slate-400 dark:text-muted" />
+          <Icon icon={MagnifyingGlass} className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-slate-400 dark:text-muted" />
           <input
             type="text"
             value={query}
@@ -76,7 +77,7 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
               onClick={() => setQuery("")}
               className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-muted dark:hover:text-text"
             >
-              <X className="size-3" />
+              <Icon icon={X} className="size-3" />
             </button>
           )}
         </div>

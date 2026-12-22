@@ -1,4 +1,5 @@
 import { ArrowCircleUp, ArrowSquareOut, CaretUp, Check, CircleNotch } from "@phosphor-icons/react";
+import { Icon } from "./icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type NodeUpdate, type ReleaseInfo, type ReleaseNote } from "../api/client";
@@ -205,7 +206,7 @@ function ProgressRing({ progress, done }: { progress: number; done?: boolean }) 
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="block">
           <circle cx={half} cy={half} r={r} fill="none" strokeWidth={stroke} className="stroke-emerald-500" />
         </svg>
-        <Check weight="bold" className="absolute size-3 text-emerald-500" aria-hidden="true" />
+        <Icon icon={Check} className="absolute size-3 text-emerald-500" aria-hidden="true" />
       </span>
     );
   }
@@ -400,7 +401,7 @@ export function MeshUpdateButton() {
           <ProgressRing progress={percent} />
         ) : (
           <span className="relative inline-flex">
-            <ArrowCircleUp weight="regular" className="size-6" aria-hidden="true" />
+            <Icon icon={ArrowCircleUp} className="size-6" aria-hidden="true" />
             <span className="absolute right-0 top-0 size-2 rounded-full bg-blue-500 ring-2 ring-slate-100 dark:ring-surface" aria-hidden="true" />
           </span>
         )}
@@ -429,9 +430,9 @@ export function MeshUpdateButton() {
                           <li key={step.id} className="flex items-start gap-2">
                             <span className="mt-0.5 grid size-3.5 shrink-0 place-items-center">
                               {step.status === "done" ? (
-                                <Check weight="bold" className="size-3 text-emerald-500" aria-hidden="true" />
+                                <Icon icon={Check} className="size-3 text-emerald-500" aria-hidden="true" />
                               ) : step.status === "active" ? (
-                                <CircleNotch weight="bold" className="size-3 animate-spin text-blue-500" aria-hidden="true" />
+                                <Icon icon={CircleNotch} className="size-3 animate-spin text-blue-500" aria-hidden="true" />
                               ) : (
                                 <span className="size-1.5 rounded-full bg-slate-300 dark:bg-muted/40" />
                               )}
@@ -464,7 +465,7 @@ export function MeshUpdateButton() {
                     <span className="flex shrink-0 items-center gap-1 text-slate-500 tabular-nums dark:text-muted">
                       <span>{Math.round(percent)}%</span>
                       {steps.length > 0 && (
-                        <CaretUp
+                        <Icon icon={CaretUp}
                           className={`size-3 transition-transform duration-200 ease-out ${expanded ? "rotate-180" : ""}`}
                           aria-hidden="true"
                         />
@@ -495,7 +496,7 @@ export function MeshUpdateButton() {
                       className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text"
                     >
                       Notas
-                      <ArrowSquareOut className="size-3" aria-hidden="true" />
+                      <Icon icon={ArrowSquareOut} className="size-3" aria-hidden="true" />
                     </a>
                   )}
                 </div>
@@ -529,7 +530,7 @@ export function MeshUpdateButton() {
                           className="inline-flex items-center gap-1 font-medium text-blue-600 underline underline-offset-2 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300"
                         >
                           Descargar para Mac
-                          <ArrowSquareOut className="size-3" aria-hidden="true" />
+                          <Icon icon={ArrowSquareOut} className="size-3" aria-hidden="true" />
                         </a>
                       )}
                     </div>
@@ -580,7 +581,7 @@ export function MeshUpdateButton() {
                           disabled={busy}
                           className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-default disabled:opacity-50"
                         >
-                          <ArrowCircleUp weight="bold" className="size-4" aria-hidden="true" />
+                          <Icon icon={ArrowCircleUp} className="size-4" aria-hidden="true" />
                           {hasManual
                             ? autoHasCore
                               ? "Actualizar nodos automáticos"

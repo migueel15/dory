@@ -8,6 +8,7 @@ import {
   ArrowsClockwise, CaretLeft, Check, CheckCircle, CopySimple, DotsThree, Eye, EyeSlash, Plug, Plus, SpinnerGap,
   WarningCircle,
 } from "@phosphor-icons/react";
+import { Icon } from "../components/icon";
 import { useEffect, useMemo, useState } from "react";
 import type { ConnectorView, Preset } from "../api/client";
 import {
@@ -51,7 +52,7 @@ function ConnectorLogo({ provider, icon }: { provider: string; icon?: string }) 
     <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-xl ${src
       ? "bg-white ring-1 ring-inset ring-slate-200"
       : "bg-slate-100 text-slate-500 dark:bg-raised dark:text-text-secondary"}`}>
-      {src ? <img alt="" referrerPolicy="no-referrer" onError={() => setFailed(prev => [...prev, src])} src={src} className="size-6 object-contain" /> : <Plug className="size-5" />}
+      {src ? <img alt="" referrerPolicy="no-referrer" onError={() => setFailed(prev => [...prev, src])} src={src} className="size-6 object-contain" /> : <Icon icon={Plug} className="size-5" />}
     </span>
   );
 }
@@ -228,7 +229,7 @@ export function Connectors() {
       <PageHeader title="Conectores MCP">
         <Button variant="ghost" onClick={() => setImporting(true)}>Importar JSON</Button>
         <Button onClick={() => { setCustom({ preset: presets.data?.presets.find(p => p.slug === "custom") }); }}>
-          <Plus weight="regular" className="size-4" />Añadir por URL
+          <Icon icon={Plus} className="size-4" />Añadir por URL
         </Button>
       </PageHeader>
 
@@ -303,7 +304,7 @@ export function Connectors() {
                 <span className="flex-1 text-sm font-medium">{p.name}
                   {p.auth === "byo_oauth" && <span className="block text-xs font-normal text-slate-500 dark:text-muted">Credenciales propias</span>}
                 </span>
-                {added ? <Check className="size-4" aria-label="Añadido" /> : <Plus className="size-4 text-slate-400" />}
+                {added ? <Icon icon={Check} className="size-4" aria-label="Añadido" /> : <Icon icon={Plus} className="size-4 text-slate-400" />}
               </button>
             );
           })}
@@ -363,7 +364,7 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
             </div>
             <span title={status.title}>
               <StatusPill tone={status.tone}>
-                {status.tone === "green" && <Check aria-hidden="true" weight="bold" className="mr-1 inline size-3" />}
+                {status.tone === "green" && <Icon icon={Check} aria-hidden="true" className="mr-1 inline size-3" />}
                 {status.label}
               </StatusPill>
             </span>
@@ -418,7 +419,7 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
 
             <div className="ml-auto flex items-center gap-1">
               {waiting ? (
-                <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"><SpinnerGap className="size-3.5 animate-spin" />Esperando autorización…</span>
+                <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"><Icon icon={SpinnerGap} className="size-3.5 animate-spin" />Esperando autorización…</span>
               ) : canAuthorize && c.auth === "bearer" && !c.local_auth && !c.connected ? (
                 <Button variant="ghost" className="px-2 py-1 text-xs" onClick={onCredentials}>Credenciales</Button>
               ) : needsConnect ? (
@@ -433,14 +434,14 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
                 }}
                 className={iconButton}
               >
-                <DotsThree weight="bold" className="size-5" />
+                <Icon icon={DotsThree} className="size-5" />
               </button>
             </div>
           </div>
 
           {result && (
             <p className={`flex items-start gap-1 text-xs ${result.ok ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
-              {result.ok ? <CheckCircle className="mt-0.5 size-3.5 shrink-0" /> : <WarningCircle className="mt-0.5 size-3.5 shrink-0" />}
+              {result.ok ? <Icon icon={CheckCircle} className="mt-0.5 size-3.5 shrink-0" /> : <Icon icon={WarningCircle} className="mt-0.5 size-3.5 shrink-0" />}
               <span className="min-w-0 break-words">{result.text}</span>
             </p>
           )}
@@ -623,7 +624,7 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
             <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 p-2 dark:border-border-strong dark:bg-canvas">
               <code className="min-w-0 flex-1 break-all font-mono text-xs">{redirectUri || "—"}</code>
               <Button type="button" variant="ghost" className="shrink-0 px-2 py-1 text-xs" onClick={() => void copy()}>
-                {copied ? <><Check className="size-3.5" />Copiado</> : <><CopySimple className="size-3.5" />Copiar</>}
+                {copied ? <><Icon icon={Check} className="size-3.5" />Copiado</> : <><Icon icon={CopySimple} className="size-3.5" />Copiar</>}
               </Button>
             </div>
           </div>
@@ -637,7 +638,7 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
                 <div className="relative">
                   <Input type={showSecret ? "text" : "password"} value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} placeholder={connector?.has_client_secret ? "Dejar vacío para conservar el actual" : "GOCSPX-…"} className="pr-10 font-mono text-xs" autoComplete="new-password" />
                   <button type="button" aria-label={showSecret ? "Ocultar secreto" : "Mostrar secreto"} onClick={() => setShowSecret((v) => !v)} className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
-                    {showSecret ? <EyeSlash className="size-4" /> : <Eye className="size-4" />}
+                    {showSecret ? <Icon icon={EyeSlash} className="size-4" /> : <Icon icon={Eye} className="size-4" />}
                   </button>
                 </div>
               </Label>
@@ -660,7 +661,7 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
         <ErrorText error={error} />
         <div className="flex items-center gap-2 border-t border-slate-200 pt-3 dark:border-border">
           {step > (connector ? 2 : 1) && (
-            <Button type="button" variant="ghost" onClick={() => setStep((s) => s - 1)}><CaretLeft className="size-4" />Atrás</Button>
+            <Button type="button" variant="ghost" onClick={() => setStep((s) => s - 1)}><Icon icon={CaretLeft} className="size-4" />Atrás</Button>
           )}
           <div className="ml-auto flex items-center gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
@@ -668,7 +669,7 @@ function ByoWizard({ preset, connector, redirectUri, onClose }: { preset: Preset
               <Button type="button" disabled={step === 2 && !clientId.trim()} onClick={() => setStep((s) => s + 1)}>Continuar</Button>
             ) : (
               <Button type="button" disabled={pending || !clientId.trim() || (!connector?.has_client_secret && !clientSecret)} onClick={() => void finish()}>
-                {pending ? <SpinnerGap className="size-4 animate-spin" /> : <Plug className="size-4" />}
+                {pending ? <Icon icon={SpinnerGap} className="size-4 animate-spin" /> : <Icon icon={Plug} className="size-4" />}
                 Conectar con Google
               </Button>
             )}
@@ -692,7 +693,7 @@ function BearerDialog({ connector, onClose }: { connector: ConnectorView; onClos
           <div className="relative">
             <Input type={show ? "text" : "password"} value={token} onChange={(e) => setToken(e.target.value)} placeholder="token" className="pr-10 font-mono text-xs" autoFocus autoComplete="new-password" />
             <button type="button" aria-label={show ? "Ocultar token" : "Mostrar token"} onClick={() => setShow((v) => !v)} className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
-              {show ? <EyeSlash className="size-4" /> : <Eye className="size-4" />}
+              {show ? <Icon icon={EyeSlash} className="size-4" /> : <Icon icon={Eye} className="size-4" />}
             </button>
           </div>
         </Label>
@@ -700,7 +701,7 @@ function BearerDialog({ connector, onClose }: { connector: ConnectorView; onClos
         <ErrorText error={save.error} />
         <div className="flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-border">
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
-          <Button disabled={save.isPending || !token.trim()}><ArrowsClockwise className="size-4" />Guardar</Button>
+          <Button disabled={save.isPending || !token.trim()}><Icon icon={ArrowsClockwise} className="size-4" />Guardar</Button>
         </div>
       </form>
     </Modal>
@@ -889,7 +890,7 @@ function DiscoverySection({ rows, existing, local, warnings, loading, refresh }:
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-semibold">Detectados en tus arneses</h2>
         <button type="button" aria-label="Actualizar detección" title="Actualizar detección" className={iconButton} disabled={loading || busy} onClick={refresh}>
-          <ArrowsClockwise className={loading ? "size-4 animate-spin" : "size-4"} />
+          <Icon icon={ArrowsClockwise} className={loading ? "size-4 animate-spin" : "size-4"} />
         </button>
       </div>
       {warnings.length > 0 && <Notice>No se pudo leer la configuración de {warnings.join(", ")}.</Notice>}
@@ -938,7 +939,7 @@ function ConnectAction({ busy, onConnect }: { busy: boolean; onConnect: () => Pr
       setPending(true);
       try { await onConnect(); } finally { setPending(false); }
     }}>
-      {pending && <SpinnerGap className="size-4 animate-spin" />}
+      {pending && <Icon icon={SpinnerGap} className="size-4 animate-spin" />}
       {pending ? "Conectando…" : "Conectar"}
     </Button>
   );

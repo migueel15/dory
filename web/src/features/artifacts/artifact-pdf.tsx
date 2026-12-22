@@ -17,6 +17,7 @@ import {
   TextAa,
   X,
 } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -451,7 +452,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
       {/* Row 1: Title & panel actions */}
       <div className={`flex items-center gap-1.5 border-b border-slate-200/70 bg-white px-2 py-1.5 dark:border-border/70 dark:bg-surface ${top && hasWindowClose ? "pr-12" : ""}`}>
         {lead}
-        <FilePdf className="size-4 shrink-0 text-red-500" />
+        <Icon icon={FilePdf} className="size-4 shrink-0 text-red-500" />
         {renaming ? (
           <form
             className="min-w-0 flex-1"
@@ -497,7 +498,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             aria-pressed={showThumbs}
             onClick={() => setShowThumbs((v) => !v)}
           >
-            <SidebarSimple className="size-4" />
+            <Icon icon={SidebarSimple} className="size-4" />
           </button>
           <div className="flex items-center rounded-md bg-white/80 px-0.5 ring-1 ring-slate-200/80 dark:bg-canvas/60 dark:ring-border">
             <button
@@ -508,7 +509,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
               disabled={page <= 1}
               onClick={() => goToPage(page - 1)}
             >
-              <CaretLeft className="size-3.5" />
+              <Icon icon={CaretLeft} className="size-3.5" />
             </button>
             <span className="px-1.5 text-xs tabular-nums text-slate-700 dark:text-text-secondary">
               {totalPages > 0 ? `${page} / ${totalPages}` : "—"}
@@ -521,7 +522,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
               disabled={totalPages === 0 || page >= totalPages}
               onClick={() => goToPage(page + 1)}
             >
-              <CaretRight className="size-3.5" />
+              <Icon icon={CaretRight} className="size-3.5" />
             </button>
           </div>
         </div>
@@ -535,7 +536,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             aria-label="Alejar"
             onClick={() => stepZoom(-1)}
           >
-            <MagnifyingGlassMinus className="size-3.5" />
+            <Icon icon={MagnifyingGlassMinus} className="size-3.5" />
           </button>
           <button
             type="button"
@@ -563,7 +564,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             aria-label="Acercar"
             onClick={() => stepZoom(1)}
           >
-            <MagnifyingGlassPlus className="size-3.5" />
+            <Icon icon={MagnifyingGlassPlus} className="size-3.5" />
           </button>
           <button
             type="button"
@@ -577,7 +578,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             aria-pressed={zoomMode === "fit-width"}
             onClick={() => setZoomMode("fit-width")}
           >
-            <ArrowsHorizontal className="size-3.5" />
+            <Icon icon={ArrowsHorizontal} className="size-3.5" />
           </button>
         </div>
 
@@ -591,7 +592,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             aria-pressed={showSearch}
             onClick={() => setShowSearch((v) => !v)}
           >
-            <MagnifyingGlass className="size-4" />
+            <Icon icon={MagnifyingGlass} className="size-4" />
           </button>
 
           <button
@@ -602,7 +603,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             aria-pressed={showText}
             onClick={() => setShowText((v) => !v)}
           >
-            <TextAa className="size-4" />
+            <Icon icon={TextAa} className="size-4" />
           </button>
         </div>
       </div>
@@ -610,7 +611,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
       {/* Search bar */}
       {showSearch && (
         <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-border dark:bg-surface">
-          <MagnifyingGlass className="size-3.5 shrink-0 text-slate-400" />
+          <Icon icon={MagnifyingGlass} className="size-3.5 shrink-0 text-slate-400" />
           <input
             autoFocus
             value={searchQuery}
@@ -628,13 +629,13 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             </span>
           )}
           <button type="button" className={iconButton} onClick={() => stepMatch(-1)} disabled={searchMatches.length === 0} aria-label="Anterior">
-            <CaretUp className="size-3.5" />
+            <Icon icon={CaretUp} className="size-3.5" />
           </button>
           <button type="button" className={iconButton} onClick={() => stepMatch(1)} disabled={searchMatches.length === 0} aria-label="Siguiente">
-            <CaretDown className="size-3.5" />
+            <Icon icon={CaretDown} className="size-3.5" />
           </button>
           <button type="button" className={iconButton} onClick={() => { setShowSearch(false); setSearchQuery(""); }} aria-label="Cerrar búsqueda">
-            <X className="size-3.5" />
+            <Icon icon={X} className="size-3.5" />
           </button>
         </div>
       )}
@@ -665,7 +666,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
         <div ref={scrollRef} className={`min-w-0 flex-1 overflow-y-auto ${zoomMode === "fit-width" ? "overflow-x-hidden py-3" : "p-4"} ${bottom ?? (!top && threadId ? "pb-16" : "")}`}>
           {loadingPdf && (
             <div className="flex h-40 items-center justify-center gap-2 text-sm text-slate-500 dark:text-muted">
-              <CircleNotch className="size-4 animate-spin" />
+              <Icon icon={CircleNotch} className="size-4 animate-spin" />
               Cargando PDF…
             </div>
           )}
@@ -772,7 +773,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
                     : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
                 }`}
               >
-                <PencilSimple className="size-3.5" />
+                <Icon icon={PencilSimple} className="size-3.5" />
                 <span>Mensaje</span>
               </button>
               <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
@@ -788,7 +789,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
                     : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
                 }`}
               >
-                <ChatCircle weight={zoneMode ? "fill" : "regular"} className="size-4" />
+                <Icon icon={ChatCircle} weight={zoneMode ? "fill" : "regular"} className="size-4" />
               </button>
               <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
               <button
@@ -797,7 +798,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
                 onClick={() => { setQuickMenu((v) => !v); setMsgOpen(false); }}
                 className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-blue-600 transition hover:bg-blue-50 disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-500/15"
               >
-                {actionBusy && actionBusy !== "message" ? <CircleNotch className="size-3.5 animate-spin" /> : <Sparkle className="size-3.5" />}
+                {actionBusy && actionBusy !== "message" ? <Icon icon={CircleNotch} className="size-3.5 animate-spin" /> : <Icon icon={Sparkle} className="size-3.5" />}
                 <span>Preguntar</span>
               </button>
               {quickMenu && (
@@ -894,7 +895,7 @@ export function PdfQuickMessageBox({
         aria-label={placeholder ? "Enviar mensaje" : "Enviar mensaje sobre esta página"}
         className={iconButton}
       >
-        {busy ? <CircleNotch className="size-4 animate-spin" /> : <ArrowUp weight="regular" className="size-4" />}
+        {busy ? <Icon icon={CircleNotch} className="size-4 animate-spin" /> : <Icon icon={ArrowUp} className="size-4" />}
       </button>
     </form>
   );

@@ -1,4 +1,5 @@
 import { ArrowClockwise,PushPin } from "@phosphor-icons/react";
+import { Icon } from "./icon";
 import { Link } from "@tanstack/react-router";
 import { Fragment,useEffect,useLayoutEffect,useRef,useState,type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -111,7 +112,7 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
             <div key={id} className="space-y-1">
               <div className="flex items-center gap-1.5 text-sm font-medium"><ProviderIcon driver={id} />{names.get(id) ?? id}
                 {list.length > 1 && <button type="button" onClick={() => pinProvider(id)} aria-pressed={id === shown?.[0]} title={id === shown?.[0] ? "Se muestra en el icono" : "Mostrar en el icono"}
-                  className={`ml-auto grid size-6 place-items-center rounded hover:bg-slate-100 dark:hover:bg-raised ${id === shown?.[0] ? "text-slate-900 dark:text-white" : "text-slate-300 dark:text-muted"}`}><PushPin weight={id === shown?.[0] ? "fill" : "regular"} className="size-3.5" /></button>}
+                  className={`ml-auto grid size-6 place-items-center rounded hover:bg-slate-100 dark:hover:bg-raised ${id === shown?.[0] ? "text-slate-900 dark:text-white" : "text-slate-300 dark:text-muted"}`}><Icon icon={PushPin} weight={id === shown?.[0] ? "fill" : "regular"} className="size-3.5" /></button>}
               </div>
               {windows.map((w) => {
                 const used = usedOf(w);
@@ -132,7 +133,7 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
             <Link to="/usage" onClick={() => setOpen(false)} className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-text">Ver uso completo <Arrow /></Link>
             <button type="button" onClick={() => node.refetch()} disabled={node.isFetching} title="Actualizar" aria-label="Actualizar"
               className="ml-auto grid size-6 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-900 disabled:hover:bg-transparent dark:hover:bg-raised dark:hover:text-white">
-              <ArrowClockwise weight="regular" className={`size-3.5 ${node.isFetching ? "animate-spin" : ""}`} />
+              <Icon icon={ArrowClockwise} className={`size-3.5 ${node.isFetching ? "animate-spin" : ""}`} />
             </button>
           </div>
         </div>,

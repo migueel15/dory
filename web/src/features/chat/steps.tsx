@@ -1,4 +1,5 @@
 import { Brain,CaretDown,CaretRight,ChatText,FileText,Globe,MagnifyingGlass,PencilSimple,Question as QuestionIcon,Robot,TerminalWindow,Wrench,XCircle } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { memo, useEffect, useRef, useState } from "react";
 import { type Message } from "../../api/client";
 import { Md } from "../../components/markdown";
@@ -89,13 +90,13 @@ export function QuestionStep({ m }: { m: Message }) {
     <div className="text-[0.8125rem] leading-relaxed text-slate-500 dark:text-muted">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
         className="flex min-h-6 w-full min-w-0 items-center gap-2 text-left hover:text-slate-900 dark:hover:text-white">
-        <QuestionIcon weight="regular" className="size-4 shrink-0" />
+        <Icon icon={QuestionIcon} className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate">
           {oneLine(first) || t("question.title")}
           {qs.length > 1 ? ` (+${qs.length - 1})` : ""}
           {answered && <span className="text-slate-700 dark:text-text-secondary"> → {oneLine(answers[0])}</span>}
         </span>
-        {open ? <CaretDown weight="regular" className="size-3 shrink-0 opacity-70" /> : <CaretRight weight="regular" className="size-3 shrink-0 opacity-70" />}
+        {open ? <Icon icon={CaretDown} className="size-3 shrink-0 opacity-70" /> : <Icon icon={CaretRight} className="size-3 shrink-0 opacity-70" />}
       </button>
       {open && <div className="mb-1 ml-6 mt-1.5">{isAsk(m) || m.role === "question" ? <QuestionCard m={m} /> : <NativeQuestionCard m={m} />}</div>}
     </div>
@@ -116,8 +117,8 @@ export function LegacyStep({ run }: { run: Message[] }) {
   const m = run[run.length - 1];
   const kind = stepKind(m);
   const live = running(m), bad = failed(m);
-  const icon = kind === "think" ? <Brain weight="regular" className="size-4 shrink-0" /> : kind === "cmd" ? <TerminalWindow weight="regular" className="size-4 shrink-0" />
-    : kind === "note" ? <ChatText weight="regular" className="size-4 shrink-0" /> : <Wrench weight="regular" className="size-4 shrink-0" />;
+  const icon = kind === "think" ? <Icon icon={Brain} className="size-4 shrink-0" /> : kind === "cmd" ? <Icon icon={TerminalWindow} className="size-4 shrink-0" />
+    : kind === "note" ? <Icon icon={ChatText} className="size-4 shrink-0" /> : <Icon icon={Wrench} className="size-4 shrink-0" />;
   const line = kind === "think" ? (thoughtPreview(m.text) || (live ? "Pensando" : "Pensó"))
     : kind === "note" ? oneLine(m.text)
     : kind === "cmd" ? `${live ? "Ejecutando" : bad ? "Falló" : "Ejecutó"} ${commandName(m.detail) || "comando"}`
@@ -129,7 +130,7 @@ export function LegacyStep({ run }: { run: Message[] }) {
     <div className={`text-[0.8125rem] leading-relaxed ${kind === "note" ? "text-slate-700 dark:text-text-secondary" : "text-slate-500 dark:text-muted"}`}>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
         className="flex min-h-6 w-full min-w-0 items-center gap-2 text-left hover:text-slate-900 dark:hover:text-white">
-        {bad ? <XCircle weight="regular" className="size-4 shrink-0 text-red-500" /> : icon}
+        {bad ? <Icon icon={XCircle} className="size-4 shrink-0 text-red-500" /> : icon}
         <span className={`min-w-0 flex-1 truncate ${live ? "shimmer-text" : ""} ${bad ? "text-red-600 dark:text-red-400" : ""}`}>{line}</span>
         {run.length > 1 && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-60">{run.length}</span>}
       </button>
@@ -254,13 +255,13 @@ const baseName = (p = "") => p.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || p;
 
 function actionIcon(m: Message) {
   const kind = m.tool?.kind;
-  if (kind === "read") return <FileText className="size-4 shrink-0" />;
-  if (kind === "search") return <MagnifyingGlass weight="regular" className="size-4 shrink-0" />;
-  if (kind === "edit") return <PencilSimple className="size-4 shrink-0" />;
-  if (kind === "command" || shells.has(m.title ?? "")) return <TerminalWindow weight="regular" className="size-4 shrink-0" />;
-  if (kind === "web") return <Globe className="size-4 shrink-0" />;
-  if (kind === "agent") return <Robot className="size-4 shrink-0" />;
-  return <Wrench weight="regular" className="size-4 shrink-0" />;
+  if (kind === "read") return <Icon icon={FileText} className="size-4 shrink-0" />;
+  if (kind === "search") return <Icon icon={MagnifyingGlass} className="size-4 shrink-0" />;
+  if (kind === "edit") return <Icon icon={PencilSimple} className="size-4 shrink-0" />;
+  if (kind === "command" || shells.has(m.title ?? "")) return <Icon icon={TerminalWindow} className="size-4 shrink-0" />;
+  if (kind === "web") return <Icon icon={Globe} className="size-4 shrink-0" />;
+  if (kind === "agent") return <Icon icon={Robot} className="size-4 shrink-0" />;
+  return <Icon icon={Wrench} className="size-4 shrink-0" />;
 }
 
 function actionLabel(m: Message): string {
@@ -412,10 +413,10 @@ function ReasoningGroup({ items, isLive }: { items: Message[]; isLive: boolean }
     <div className="text-[0.8125rem] leading-relaxed text-slate-500 dark:text-muted">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
         className="flex min-h-6 w-full min-w-0 items-center gap-2 text-left hover:text-slate-900 dark:hover:text-white">
-        <Brain weight="regular" className="size-4 shrink-0" />
+        <Icon icon={Brain} className="size-4 shrink-0" />
         <span className={`min-w-0 flex-1 truncate ${isLive ? "shimmer-text" : ""}`}>{label}</span>
         {!isLive && time && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-60">{time}</span>}
-        {open ? <CaretDown weight="regular" className="size-3 shrink-0 opacity-70" /> : <CaretRight weight="regular" className="size-3 shrink-0 opacity-70" />}
+        {open ? <Icon icon={CaretDown} className="size-3 shrink-0 opacity-70" /> : <Icon icon={CaretRight} className="size-3 shrink-0 opacity-70" />}
       </button>
       {open && <ReasoningScroll items={items} />}
     </div>
@@ -439,12 +440,12 @@ function ActionGroup({ items, isLive }: { items: Message[]; isLive: boolean }) {
       : groupSummary(items);
   const sameCategory = items.every((m) => actionCategory(m) === actionCategory(items[0]));
   const icon = active
-    ? (failed(lastTool) ? <XCircle weight="regular" className="size-4 shrink-0 text-red-500" /> : actionIcon(lastTool))
+    ? (failed(lastTool) ? <Icon icon={XCircle} className="size-4 shrink-0 text-red-500" /> : actionIcon(lastTool))
     : hasError
-      ? <XCircle weight="regular" className="size-4 shrink-0 text-red-500" />
+      ? <Icon icon={XCircle} className="size-4 shrink-0 text-red-500" />
       : items.length === 1 || sameCategory
         ? actionIcon(items[0])
-        : <Wrench weight="regular" className="size-4 shrink-0" />;
+        : <Icon icon={Wrench} className="size-4 shrink-0" />;
 
   return (
     <div className="text-[0.8125rem] leading-relaxed text-slate-500 dark:text-muted">
@@ -456,7 +457,7 @@ function ActionGroup({ items, isLive }: { items: Message[]; isLive: boolean }) {
           <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-60">{items.length}</span>
         )}
         {!active && time && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-60">{time}</span>}
-        {open ? <CaretDown weight="regular" className="size-3 shrink-0 opacity-70" /> : <CaretRight weight="regular" className="size-3 shrink-0 opacity-70" />}
+        {open ? <Icon icon={CaretDown} className="size-3 shrink-0 opacity-70" /> : <Icon icon={CaretRight} className="size-3 shrink-0 opacity-70" />}
       </button>
       {open && (
         <div className="mb-1 ml-6 mt-1 space-y-1 border-l border-slate-200 pl-3 dark:border-border">
@@ -550,7 +551,7 @@ export function WorkedBlock({
         {/* Kept mounted so tools coming and going do not blink it or move the height. */}
         <div aria-hidden={!showIdleThinking}
           className={`flex min-h-6 items-center gap-2 text-[0.8125rem] leading-relaxed text-slate-500 transition-opacity duration-200 dark:text-muted ${showIdleThinking ? "opacity-100" : "pointer-events-none opacity-0"}`}>
-          <Brain weight="regular" className="size-4 shrink-0" />
+          <Icon icon={Brain} className="size-4 shrink-0" />
           <span className="shimmer-text">Pensando</span>
         </div>
       </div>
@@ -565,7 +566,7 @@ export function WorkedBlock({
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex w-full items-center gap-1.5 py-0.5 text-xs text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
         <span className="shrink-0 font-medium tabular-nums">{summary}</span>
-        {open ? <CaretDown weight="regular" className="size-3 shrink-0 opacity-70" /> : <CaretRight weight="regular" className="size-3 shrink-0 opacity-70" />}
+        {open ? <Icon icon={CaretDown} className="size-3 shrink-0 opacity-70" /> : <Icon icon={CaretRight} className="size-3 shrink-0 opacity-70" />}
         <span className="flex-1" />
         {time && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-60">{time}</span>}
       </button>
@@ -584,9 +585,9 @@ export function Reasoning({ m }: { m: Message }) {
     <div className="text-[0.8125rem] leading-relaxed text-slate-500 dark:text-muted">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex min-h-6 w-full min-w-0 items-center gap-2 text-left hover:text-slate-900 dark:hover:text-white">
-        <Brain weight="regular" className="size-4 shrink-0" />
+        <Icon icon={Brain} className="size-4 shrink-0" />
         <span className={`min-w-0 flex-1 truncate ${m.streaming ? "shimmer-text" : ""}`}>{preview}</span>
-        {open ? <CaretDown weight="regular" className="size-3 shrink-0 opacity-70" /> : <CaretRight weight="regular" className="size-3 shrink-0 opacity-70" />}
+        {open ? <Icon icon={CaretDown} className="size-3 shrink-0 opacity-70" /> : <Icon icon={CaretRight} className="size-3 shrink-0 opacity-70" />}
       </button>
       {open && <ReasoningScroll items={[m]} />}
     </div>

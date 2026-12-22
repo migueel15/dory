@@ -1,4 +1,5 @@
 import { Check, ClipboardText, Copy, File, FileCode, FileImage, FilePlus, Folder, FolderOpen, FolderPlus, PencilSimple, Plus, Scissors, Trash, UploadSimple, X } from "@phosphor-icons/react";
+import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -272,10 +273,10 @@ export function Skills() {
         />
         <div className="flex flex-wrap gap-2">
           <Button variant="ghost" onClick={() => importDirRef.current?.click()}>
-            <FolderPlus weight="regular" className="size-4" />Importar carpeta
+            <Icon icon={FolderPlus} className="size-4" />Importar carpeta
           </Button>
           <Button onClick={() => setEditing("new")}>
-            <Plus weight="regular" className="size-4" />Nueva skill
+            <Icon icon={Plus} className="size-4" />Nueva skill
           </Button>
         </div>
       </PageHeader>
@@ -374,7 +375,7 @@ function FileTreeView({
                 className="flex cursor-default items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-slate-400 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
                 style={{ paddingLeft: `${depth * 12 + 8}px` }}
               >
-                <FolderOpen className="size-3.5 shrink-0" />
+                <Icon icon={FolderOpen} className="size-3.5 shrink-0" />
                 <span className="truncate">{n.name}</span>
               </div>
               <FileTreeView
@@ -413,8 +414,8 @@ function FileTreeView({
                 }}
                 className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs text-slate-900 outline-none dark:border-accent-border dark:bg-canvas dark:text-text"
               />
-              <button type="button" title="Guardar nombre" onClick={onRenameCommit} className="rounded p-0.5 text-green-600 hover:bg-green-100 dark:text-green-400 dark:hover:bg-green-950/60"><Check className="size-3.5" /></button>
-              <button type="button" title="Cancelar" onClick={onRenameCancel} className="rounded p-0.5 text-slate-500 hover:bg-slate-200 dark:text-muted dark:hover:bg-hover"><X className="size-3.5" /></button>
+              <button type="button" title="Guardar nombre" onClick={onRenameCommit} className="rounded p-0.5 text-green-600 hover:bg-green-100 dark:text-green-400 dark:hover:bg-green-950/60"><Icon icon={Check} className="size-3.5" /></button>
+              <button type="button" title="Cancelar" onClick={onRenameCancel} className="rounded p-0.5 text-slate-500 hover:bg-slate-200 dark:text-muted dark:hover:bg-hover"><Icon icon={X} className="size-3.5" /></button>
             </div>
           );
         }
@@ -431,16 +432,16 @@ function FileTreeView({
             style={{ paddingLeft: `${depth * 12 + 8}px` }}
           >
             <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => onSelect(n.path)}>
-              {isImg ? <FileImage className="size-3.5 shrink-0 text-slate-500 dark:text-muted" /> : isScript ? <FileCode className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> : <File className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />}
+              {isImg ? <Icon icon={FileImage} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" /> : isScript ? <Icon icon={FileCode} className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> : <Icon icon={File} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />}
               <span className="truncate font-mono">{n.name}</span>
             </button>
             {!readOnly && onStartRename && onDelete && (
               <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
                 <button type="button" title="Renombrar" className="rounded p-0.5 hover:bg-slate-300/60 dark:hover:bg-border-strong" onClick={() => onStartRename(n.path)}>
-                  <PencilSimple className="size-3" />
+                  <Icon icon={PencilSimple} className="size-3" />
                 </button>
                 <button type="button" title="Eliminar" className="rounded p-0.5 text-red-600 hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-950/60" onClick={() => onDelete(n.path)}>
-                  <Trash className="size-3" />
+                  <Icon icon={Trash} className="size-3" />
                 </button>
               </span>
             )}
@@ -711,19 +712,19 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
           >
             <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2 dark:border-border">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-text-secondary">
-                <Folder className="size-3.5" />
+                <Icon icon={Folder} className="size-3.5" />
                 Carpeta
                 <span className="rounded-full bg-slate-200/80 px-1.5 py-0.2 text-[10px] font-medium text-slate-600 dark:bg-raised dark:text-muted">{extraCount + 1}</span>
               </span>
               <div className="flex items-center gap-0.5">
                 <button type="button" title="Nuevo archivo" onClick={() => setAddingFile((v) => !v)} className="rounded p-1 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
-                  <FilePlus className="size-4" />
+                  <Icon icon={FilePlus} className="size-4" />
                 </button>
                 <button type="button" title="Subir archivos" onClick={() => uploadFilesRef.current?.click()} className="rounded p-1 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
-                  <UploadSimple className="size-4" />
+                  <Icon icon={UploadSimple} className="size-4" />
                 </button>
                 <button type="button" title="Importar carpeta" onClick={() => uploadFolderRef.current?.click()} className="rounded p-1 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
-                  <FolderPlus className="size-4" />
+                  <Icon icon={FolderPlus} className="size-4" />
                 </button>
               </div>
               <input ref={uploadFilesRef} type="file" multiple className="hidden" onChange={handleUploadFiles} />
@@ -749,7 +750,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                 className={`flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left font-mono text-xs transition-colors ${selected === "SKILL.md" ? "bg-slate-200/90 font-medium text-slate-900 dark:bg-hover dark:text-text" : "text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"}`}
                 onClick={() => setSelected("SKILL.md")}
               >
-                <File className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
+                <Icon icon={File} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
                 <span className="truncate">SKILL.md</span>
               </button>
               <FileTreeView
@@ -769,7 +770,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
               />
               {addingFile && (
                 <div className="flex items-center gap-1.5 rounded-md px-2 py-1">
-                  <File className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
+                  <Icon icon={File} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
                   <input
                     autoFocus
                     value={newPath}
@@ -920,7 +921,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-hover"
                 onClick={() => { openInlineCreate(ctxMenu.path ? `${ctxMenu.path}/` : ""); setCtxMenu(undefined); }}
               >
-                <FilePlus className="size-3.5" /> Nuevo archivo
+                <Icon icon={FilePlus} className="size-3.5" /> Nuevo archivo
               </button>
               <button
                 type="button"
@@ -928,7 +929,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-text dark:hover:bg-hover"
                 onClick={() => { pasteIntoDir(ctxMenu.path ?? ""); setCtxMenu(undefined); }}
               >
-                <ClipboardText className="size-3.5" /> Pegar
+                <Icon icon={ClipboardText} className="size-3.5" /> Pegar
               </button>
               {ctxMenu.path && (
                 <>
@@ -938,7 +939,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                     className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
                     onClick={() => { deleteDir(ctxMenu.path!); setCtxMenu(undefined); }}
                   >
-                    <Trash className="size-3.5" /> Eliminar carpeta
+                    <Icon icon={Trash} className="size-3.5" /> Eliminar carpeta
                   </button>
                 </>
               )}
@@ -950,14 +951,14 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-hover"
                 onClick={() => { copyOrCutFile("copy", ctxMenu.path!); setCtxMenu(undefined); }}
               >
-                <Copy className="size-3.5" /> Copiar
+                <Icon icon={Copy} className="size-3.5" /> Copiar
               </button>
               <button
                 type="button"
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-hover"
                 onClick={() => { copyOrCutFile("cut", ctxMenu.path!); setCtxMenu(undefined); }}
               >
-                <Scissors className="size-3.5" /> Cortar
+                <Icon icon={Scissors} className="size-3.5" /> Cortar
               </button>
               <button
                 type="button"
@@ -969,7 +970,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                   setCtxMenu(undefined);
                 }}
               >
-                <ClipboardText className="size-3.5" /> Pegar
+                <Icon icon={ClipboardText} className="size-3.5" /> Pegar
               </button>
               <div className="my-1 border-t border-slate-200 dark:border-border-strong" />
               <button
@@ -977,14 +978,14 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-hover"
                 onClick={() => { startRename(ctxMenu.path!); setCtxMenu(undefined); }}
               >
-                <PencilSimple className="size-3.5" /> Renombrar
+                <Icon icon={PencilSimple} className="size-3.5" /> Renombrar
               </button>
               <button
                 type="button"
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
                 onClick={() => { deleteFile(ctxMenu.path!); setCtxMenu(undefined); }}
               >
-                <Trash className="size-3.5" /> Eliminar
+                <Icon icon={Trash} className="size-3.5" /> Eliminar
               </button>
             </>
           ) : null}
@@ -1022,7 +1023,7 @@ function SystemSkill({ skill, onClose }: { skill: Skill; onClose: () => void }) 
                 className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left font-mono text-xs ${selected === "SKILL.md" ? "bg-slate-200 font-medium text-slate-900 dark:bg-hover dark:text-text" : "text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"}`}
                 onClick={() => setSelected("SKILL.md")}
               >
-                <File className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
+                <Icon icon={File} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
                 SKILL.md
               </button>
               <FileTreeView nodes={tree} selected={selected} onSelect={setSelected} readOnly />

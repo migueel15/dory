@@ -1,4 +1,5 @@
 import { Cpu, Lightning,TerminalWindow } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useEffect,useLayoutEffect,useRef,useState } from "react";
 import { api,type ArtifactSummary } from "../../api/client";
 import { useCommandCatalog,useFileSuggestions,type SuggestSource } from "../../api/queries/suggest";
@@ -81,7 +82,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
       token: { kind: "path", label: a.title, value: `artefacto «${a.title}» (id: ${a.id}${a.kind === "pdf" ? ", pdf" : ""})` },
     }));
   const modelItems: Suggestion[] = word?.sigil !== "@" ? [] : !q ? [{
-    key: "models", label: "Modelos", hint: "Modelo y razonamiento", icon: <Cpu className="size-4" />,
+    key: "models", label: "Modelos", hint: "Modelo y razonamiento", icon: <Icon icon={Cpu} className="size-4" />,
     insert: "", token: { kind: "model", value: "" },
   }] : catalogue.models.filter((model) =>
     [model.label, model.modelId].some((name) => name?.toLowerCase().includes(q)) &&
@@ -115,9 +116,9 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
         ...artifactItems,
         ...(files.data ?? []).map((f) => ({ key: f, label: f.split("/").pop()!, hint: f, insert: `@${f.split("/").pop()}`, icon: <FileIcon path={f} />, token: { kind: "path" as const, value: f } })),
       ]
-    : word.sigil === "/" ? [...(catalog.data?.commands ?? []).filter((e) => hit(e) && (source.files || e.insert !== "/clear")).map((e) => entry(e, <TerminalWindow className="size-4 shrink-0 text-slate-400" />, "command")),
-      ...(catalog.data?.skills ?? []).filter(hit).map((e) => entry(e, <Lightning className="size-4 shrink-0 text-slate-400" />, "skill"))]
-    : (catalog.data?.skills ?? []).filter(hit).map((e) => entry(e, <Lightning className="size-4 shrink-0 text-slate-400" />, "skill"));
+    : word.sigil === "/" ? [...(catalog.data?.commands ?? []).filter((e) => hit(e) && (source.files || e.insert !== "/clear")).map((e) => entry(e, <Icon icon={TerminalWindow} className="size-4 shrink-0 text-slate-400" />, "command")),
+      ...(catalog.data?.skills ?? []).filter(hit).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400" />, "skill"))]
+    : (catalog.data?.skills ?? []).filter(hit).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400" />, "skill"));
   const shown = list.slice(0, 50);
   const track = () => {
     const el = area.current;

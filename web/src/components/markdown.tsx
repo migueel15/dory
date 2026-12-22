@@ -1,6 +1,7 @@
 import { createContext, isValidElement, memo, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Check, Copy } from "@phosphor-icons/react";
+import { Icon } from "./icon";
 import Markdown, { defaultUrlTransform, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { highlight, languageByName, loadLanguage } from "../highlight";
@@ -50,7 +51,7 @@ const CodeBlock = memo(function CodeBlock({ children }: { children?: ReactNode }
     <div className="group relative">
       <pre>{html !== undefined ? <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} /> : <code>{code}</code>}</pre>
       <button type="button" onClick={copy} aria-label={copied ? "Copiado" : "Copiar"} title={copied ? "Copiado" : "Copiar"} className="absolute right-2 top-2 grid size-7 place-items-center rounded-md border border-slate-200 bg-white/80 text-slate-500 opacity-100 hover:text-slate-900 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 dark:border-border dark:bg-surface/80 dark:text-muted dark:hover:text-white">
-        {copied ? <Check weight="regular" aria-hidden="true" className="size-4" /> : <Copy weight="regular" aria-hidden="true" className="size-4" />}
+        {copied ? <Icon icon={Check} aria-hidden="true" className="size-4" /> : <Icon icon={Copy} aria-hidden="true" className="size-4" />}
       </button>
     </div>
   );

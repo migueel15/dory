@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowsOutSimple } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import type { Message } from "../../api/client";
 import { useTheme } from "../../theme";
 import { VisualLightbox } from "../../components/visual-lightbox";
@@ -78,7 +79,7 @@ export function HtmlCard({ m, threadId }: { m: Message; threadId: string }) {
           title="Ampliar"
           className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"
         >
-          <ArrowsOutSimple className="size-3.5" />
+          <Icon icon={ArrowsOutSimple} className="size-3.5" />
           <span>Ampliar</span>
         </button>
       </div>

@@ -1,4 +1,5 @@
 import { Check } from "@phosphor-icons/react";
+import { Icon } from "./icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { EditorContent } from "@tiptap/react";
 import { api,type Plan } from "../api/client";
@@ -42,7 +43,7 @@ export function PlanDoc({ taskId, showStatus = true, reader = false, onAccepted 
       {!reader && <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-slate-200 bg-slate-50/90 px-4 py-2 text-xs text-slate-500 backdrop-blur dark:border-border dark:bg-canvas/90 dark:text-muted">
         {showStatus && <span>{p.revision > 0 ? `Revisión ${p.revision} · ${p.author === "agent" ? "agente" : "tú"}` : "Sin plan"}</span>}
         <FollowButton following={following} onChange={setFollow} />
-        {showStatus && p.accepted_at && <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400"><Check weight="thin" aria-hidden="true" className="size-3.5 shrink-0" />Aceptado</span>}
+        {showStatus && p.accepted_at && <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400"><Icon icon={Check} aria-hidden="true" className="size-3.5 shrink-0" />Aceptado</span>}
         <span className="flex-1" />
         <span aria-live="polite">{syncLabel(doc.state)}</span>
         {!doc.empty && !p.accepted_at && <Button className="text-xs" onClick={() => accept.mutate()} disabled={accept.isPending || doc.state !== "saved"}>Aceptar plan</Button>}
@@ -60,7 +61,7 @@ export function PlanDoc({ taskId, showStatus = true, reader = false, onAccepted 
       {reader && (
         <div className="flex items-center gap-3 border-t border-slate-200 px-5 py-3 text-xs text-slate-500 dark:border-border dark:text-muted">
           <span aria-live="polite">{syncLabel(doc.state)}</span>
-          {!doc.empty && !p.accepted_at && <Button className="ml-auto" onClick={() => accept.mutate()} disabled={accept.isPending || doc.state !== "saved"}><Check className="size-4" />Aceptar plan</Button>}
+          {!doc.empty && !p.accepted_at && <Button className="ml-auto" onClick={() => accept.mutate()} disabled={accept.isPending || doc.state !== "saved"}><Icon icon={Check} className="size-4" />Aceptar plan</Button>}
         </div>
       )}
       <div className="px-5 pb-3"><ErrorText error={doc.error ?? accept.error} /></div>

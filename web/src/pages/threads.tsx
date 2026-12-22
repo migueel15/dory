@@ -5,6 +5,7 @@ import { ContextMenu, type ContextAction } from "../components/context-menu";
 import { askConfirm, askConfirmWithOption } from "../components/confirm";
 import { ProjectIcon } from "../components/project-icon";
 import { Archive,Trash,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
+import { Icon } from "../components/icon";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -97,12 +98,12 @@ export function Threads() {
     e.preventDefault();
     const actions: ContextAction[] = archived
       ? [
-          { icon: <ArrowBendUpLeft />, label: `Desarchivar todos (${items.length})`, run: () => void runBulk(items, "unarchive", title) },
-          { icon: <Trash />, label: `Eliminar todos (${items.length})`, run: () => void runBulk(items, "delete", title), danger: true, separated: true },
+          { icon: <Icon icon={ArrowBendUpLeft} />, label: `Desarchivar todos (${items.length})`, run: () => void runBulk(items, "unarchive", title) },
+          { icon: <Icon icon={Trash} />, label: `Eliminar todos (${items.length})`, run: () => void runBulk(items, "delete", title), danger: true, separated: true },
         ]
       : [
-          { icon: <Archive />, label: `Archivar todos (${items.length})`, run: () => void runBulk(items, "archive", title) },
-          { icon: <Trash />, label: `Eliminar todos (${items.length})`, run: () => void runBulk(items, "delete", title), danger: true, separated: true },
+          { icon: <Icon icon={Archive} />, label: `Archivar todos (${items.length})`, run: () => void runBulk(items, "archive", title) },
+          { icon: <Icon icon={Trash} />, label: `Eliminar todos (${items.length})`, run: () => void runBulk(items, "delete", title), danger: true, separated: true },
         ];
     setSectionMenu({ x: e.clientX, y: e.clientY, actions, label: `Acciones de ${title}` });
   };
@@ -325,7 +326,7 @@ export function Threads() {
         <button type="button" onClick={toggleList}
           aria-label={listShown ? "Ocultar lista de hilos" : "Mostrar lista de hilos"} title={listShown ? "Ocultar lista de hilos" : "Mostrar lista de hilos"}
           className="grid size-8 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised">
-          <SidebarSimple weight="regular" className="size-4" aria-hidden="true" />
+          <Icon icon={SidebarSimple} className="size-4" aria-hidden="true" />
         </button>
       </div>
       <aside inert={!listShown ? true : undefined} data-drawer-open={drawerOpen ? "" : undefined}
@@ -337,14 +338,14 @@ export function Threads() {
         <div className="flex min-h-0 w-full flex-1 flex-col sm:w-[var(--list-w)] sm:shrink-0 lg:group-data-[side-panel-open]/threads:w-[var(--list-w-panel)]">
         <div className="flex items-center gap-1.5 px-2 pb-2 pl-10 sm:pl-11">
           <div className="flex min-w-0 flex-1 items-center gap-2 px-1">
-            <MagnifyingGlass weight="regular" className="size-4 shrink-0 text-slate-400" />
+            <Icon icon={MagnifyingGlass} className="size-4 shrink-0" />
             <input ref={searchInput} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar hilo…" aria-label="Buscar hilos"
               className="min-h-9 w-full bg-transparent text-sm !outline-none placeholder:text-slate-400" />
           </div>
           <button type="button" onClick={() => setAddingProject(true)} title="Nuevo proyecto" aria-label="Nuevo proyecto"
-            className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"><FolderSimplePlus weight="regular" className="size-4" /></button>
+            className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FolderSimplePlus} className="size-4" /></button>
           <Link to="/threads" title="Nuevo hilo" aria-label="Nuevo hilo" activeOptions={{ exact: true }}
-            className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"><Plus weight="regular" className="size-4" /></Link>
+            className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"><Icon icon={Plus} className="size-4" /></Link>
         </div>
         <ErrorText error={named.error} />
         <KeptWorktrees />
@@ -369,9 +370,9 @@ export function Threads() {
                   <summary aria-expanded={expanded} {...named.groupHandle(g.id, index)} onClick={e => named.toggleGroup(e, g)}
                     onContextMenu={e => named.openGroupMenu(g.id, e)}
                     className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-2 text-sm font-medium" style={{ color: groupColor(g.color) }}>
-                    <CaretRight weight="regular" className={`size-3 shrink-0 text-slate-500 transition-transform ${expanded && named.moving?.id !== g.id ? "rotate-90" : ""}`} />
+                    <Icon icon={CaretRight} className={`size-3 shrink-0 text-slate-500 transition-transform ${expanded && named.moving?.id !== g.id ? "rotate-90" : ""}`} />
                     <GroupIcon group={g} />
-                    {g.pinned && named.renaming !== g.id && <PushPin aria-label="Grupo fijado" className="size-3.5 shrink-0" />}
+                    {g.pinned && named.renaming !== g.id && <Icon icon={PushPin} aria-label="Grupo fijado" className="size-3.5 shrink-0" />}
                     <span className={named.renaming === g.id ? "sr-only" : "min-w-0 flex-1 truncate"}><AnimatedTitle id={g.id} text={g.name} /></span>
                     {named.renaming !== g.id && <GroupSummary members={members} collapsed={!expanded} count={preview.count} refsOf={refsOf} />}
                   </summary>
@@ -410,7 +411,7 @@ export function Threads() {
                   <details open={expanded} className="group/header">
                     <summary onClick={e => named.toggleGroup(e, g)} style={{ color: groupColor(g.color) }}
                       className="flex cursor-pointer items-center gap-2 py-2 pl-3 pr-2 text-xs font-medium">
-                      <CaretRight className="size-3 shrink-0 text-slate-500 group-open/header:rotate-90" />
+                      <Icon icon={CaretRight} className="size-3 shrink-0 text-slate-500 group-open/header:rotate-90" />
                       <GroupIcon group={g} />
                       <span className="min-w-0 flex-1 truncate"><AnimatedTitle id={g.id} text={g.name} /></span>
                       <GroupSummary members={members} collapsed={false} count={members.length} refsOf={refsOf} />
@@ -457,7 +458,7 @@ function GroupSummary({ members, collapsed, count, refsOf }: {
   }
   return <span className="group-summary flex shrink-0 items-center gap-2 text-xs font-normal tabular-nums text-slate-500 dark:text-muted">
     {pulls.size > 0 && <span className="inline-flex items-center gap-0.5" title={[...pulls].join("\n")} aria-label={`${pulls.size} PR asociadas`}>
-      <GitPullRequest className="size-3.5" />{pulls.size}
+      <Icon icon={GitPullRequest} className="size-3.5" />{pulls.size}
     </span>}
     <span className="group-count grid min-w-5 place-items-center">
       {status ? <RowState t={status.thread} state={status.state} unread={status.thread.unread} compact />
@@ -509,7 +510,7 @@ function ThreadSection({ title, open, onOpenChange, list = true, onContextMenu, 
       <button type="button" onClick={() => onOpenChange(!open)} onContextMenu={onContextMenu} aria-expanded={open}
         className="flex w-full cursor-pointer items-center gap-1 px-2 py-1.5 text-left text-xs font-medium text-slate-500 transition-colors hover:text-slate-700 dark:text-muted dark:hover:text-zinc-200">
         <span>{title}</span>
-        <CaretRight weight="bold" className={`size-3 shrink-0 transition-transform duration-150 ${open ? "rotate-90" : ""}`} />
+        <Icon icon={CaretRight} className={`size-3 shrink-0 transition-transform duration-150 ${open ? "rotate-90" : ""}`} />
       </button>
       {open && (list ? <ul className="space-y-0.5">{children}</ul> : children)}
     </section>
@@ -657,7 +658,7 @@ function NewThreadDraftRow({ draft, project, env }: { draft: NewThreadDraft; pro
       </Link>
       <button type="button" onClick={() => clearNewThreadDraft()} title="Descartar borrador" aria-label="Descartar borrador"
         className="absolute right-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-md text-amber-800/80 transition-colors hover:bg-amber-300/60 hover:text-amber-950 dark:text-amber-200/80 dark:hover:bg-amber-400/25 dark:hover:text-amber-100">
-        <X weight="regular" className="size-3.5" />
+        <Icon icon={X} className="size-3.5" />
       </button>
     </li>
   );
@@ -683,7 +684,7 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
   const archived = !!t.archived_at;
   const body = archived ? (
     <span className="flex h-6 min-w-0 items-center gap-2">
-      {chat ? <ChatCircle className="size-4 shrink-0 text-slate-500 dark:text-muted" /> : <ProjectIcon project={project} className="size-4 shrink-0" />}
+      {chat ? <Icon icon={ChatCircle} className="size-4 shrink-0 text-slate-500 dark:text-muted" /> : <ProjectIcon project={project} className="size-4 shrink-0" />}
       <span className="min-w-0 flex-1 truncate text-sm leading-none text-slate-600 dark:text-text-secondary"><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
       <span className="shrink-0 text-[0.6875rem] leading-none tabular-nums text-slate-400 transition-opacity duration-100 group-hover/row:opacity-0 group-has-[>button:focus-visible]/row:opacity-0">
         {ago(t.last_activity_at ?? t.created_at)}
@@ -692,7 +693,7 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
   ) : <>
     {/* Project, then the state: a pending action replaces the time. */}
     <span className={`flex h-5 min-w-0 items-center gap-2 text-[0.6875rem] ${hasDraft ? "pr-6 text-amber-900/75 dark:text-amber-200/80" : "text-slate-500 dark:text-muted"}`}>
-      {chat ? <ChatCircle className="-mr-1 size-[1.125rem] shrink-0" /> : <ProjectIcon project={project} className="-mr-1 size-[1.125rem]" />}
+      {chat ? <Icon icon={ChatCircle} className="-mr-1 size-[1.125rem] shrink-0" /> : <ProjectIcon project={project} className="-mr-1 size-[1.125rem]" />}
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <span className="truncate text-[0.8125rem] font-medium">{chat ? "Chat" : project?.name ?? "Sin proyecto"}</span>
         {t.pinned_at && (
@@ -703,7 +704,7 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
             aria-label="Desfijar"
             className={`grid size-4 shrink-0 cursor-pointer place-items-center rounded transition-colors ${hasDraft ? "text-amber-700/70 hover:text-amber-950 dark:text-amber-300/70 dark:hover:text-amber-100" : "text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200"}`}
           >
-            <PushPin weight="fill" className="size-3" />
+            <Icon icon={PushPin} weight="fill" className="size-3" />
           </button>
         )}
       </span>
@@ -754,19 +755,19 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
       {hasDraft && (
         <button type="button" onClick={() => clearThreadDraft(t.id)} title="Descartar borrador" aria-label="Descartar borrador"
           className="absolute right-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-md text-amber-800/80 transition-colors hover:bg-amber-300/60 hover:text-amber-950 dark:text-amber-200/80 dark:hover:bg-amber-400/25 dark:hover:text-amber-100">
-          <X weight="regular" className="size-3.5" />
+          <Icon icon={X} className="size-3.5" />
         </button>
       )}
       {!hasDraft && (
         t.archived_at ? (
           <button type="button" onClick={menu.unarchive} title="Desarchivar" aria-label="Desarchivar"
             className="absolute right-2 top-1/2 z-10 grid size-6 -translate-y-1/2 place-items-center rounded-md text-slate-500 opacity-0 transition-opacity duration-100 hover:bg-slate-200/80 hover:text-slate-900 focus-visible:opacity-100 group-hover/row:opacity-100 dark:text-muted dark:hover:bg-surface dark:hover:text-white">
-            <ArrowBendUpLeft weight="regular" className="size-3.5" />
+            <Icon icon={ArrowBendUpLeft} className="size-3.5" />
           </button>
         ) : (
           <button type="button" onClick={menu.archive} title={menu.deletesWorktree ? "Archivar (borra su worktree)" : "Archivar"} aria-label="Archivar"
             className="absolute right-2 top-2 z-10 grid size-6 place-items-center rounded-md text-slate-500 opacity-0 transition-opacity duration-100 hover:bg-slate-200/80 hover:text-slate-900 focus-visible:opacity-100 group-hover/row:opacity-100 dark:text-muted dark:hover:bg-surface dark:hover:text-white">
-            <Archive weight="regular" className="size-3.5" />
+            <Icon icon={Archive} className="size-3.5" />
           </button>
         )
       )}

@@ -1,4 +1,5 @@
 import { ArrowSquareOut,DotsThree,FolderOpen,GithubLogo,Plus } from "@phosphor-icons/react";
+import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useParams } from "@tanstack/react-router";
 import { useState } from "react";
@@ -56,7 +57,7 @@ export function ProjectDetail() {
           </div>
           <Button variant="ghost" onClick={() => setEditing(true)}>Editar</Button>
           <div ref={menuBox} className="relative">
-            <Button variant="ghost" aria-label="Más acciones" aria-expanded={menu} onClick={() => setMenu(!menu)}><DotsThree weight="bold" className="size-4" /></Button>
+            <Button variant="ghost" aria-label="Más acciones" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon icon={DotsThree} className="size-4" /></Button>
             {menu && <div className="notif-in absolute right-0 top-full z-30 mt-1 w-48 rounded-lg border border-slate-200 bg-white p-1 shadow-xl dark:border-border dark:bg-surface">
               <button type="button" className={item} onClick={() => { setProject(p.id); setMenu(false); }}>Seleccionar proyecto</button>
               <button type="button" className={`${item} text-red-600 dark:text-red-400`} onClick={() => { setMenu(false); askConfirm("¿Archivar el proyecto?", "Archivar").then((ok) => ok && archive.mutate()); }}>Archivar</button>
@@ -91,12 +92,12 @@ function RepoRow({ repo }: { repo: Repository }) {
   const name = repoName(repo.remote_url);
   return (
     <div className="flex items-center gap-3 border-t border-slate-200 py-2 first-of-type:border-t-0 dark:border-border">
-      <GithubLogo className="size-5 shrink-0" />
+      <Icon icon={GithubLogo} className="size-5 shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="truncate font-mono text-sm" title={repo.remote_url}>{name}</p>
         <p className="text-xs text-slate-500 dark:text-muted">Rama principal: {repo.default_branch}</p>
       </div>
-      {repo.remote_url.includes("github.com") && <a href={`https://github.com/${name}`} target="_blank" rel="noreferrer" className={pill}>Abrir en GitHub <ArrowSquareOut className="size-3.5" /></a>}
+      {repo.remote_url.includes("github.com") && <a href={`https://github.com/${name}`} target="_blank" rel="noreferrer" className={pill}>Abrir en GitHub <Icon icon={ArrowSquareOut} className="size-3.5" /></a>}
     </div>
   );
 }
@@ -126,7 +127,7 @@ function Environments({ project, repo, named }: { project: string; repo?: Reposi
     <Card>
       <div className="mb-2 flex items-center gap-2">
         <h2 className="min-w-0 flex-1 truncate font-semibold">Entornos · {linked.length}{named && repo && <span className="font-normal text-slate-500 dark:text-muted"> · {repoName(repo.remote_url)}</span>}</h2>
-        {free.length > 0 && <Button variant="ghost" onClick={() => setChoosing({})}><Plus weight="regular" className="size-4" />Añadir entorno</Button>}
+        {free.length > 0 && <Button variant="ghost" onClick={() => setChoosing({})}><Icon icon={Plus} className="size-4" />Añadir entorno</Button>}
       </div>
       <ErrorText error={folders.error ?? locations.error ?? paths.error ?? openFolder.error} />
       {linked.map((e) => (
@@ -136,7 +137,7 @@ function Environments({ project, repo, named }: { project: string; repo?: Reposi
             <p className="text-sm">{e.name}<span className="text-xs text-slate-500 dark:text-muted">{e.id === "local" ? " · este entorno" : e.online ? " · conectado" : " · desconectado"}</span></p>
             <p className="truncate font-mono text-xs text-slate-500 dark:text-muted" title={pathOf(e)}>{pathOf(e)}</p>
           </div>
-          {canOpenLocal && e.id === "local" && <Button variant="ghost" disabled={openFolder.isPending} onClick={() => openFolder.mutate({ node: e.id, path: pathOf(e) })}><FolderOpen weight="regular" className="size-4" />Abrir carpeta</Button>}
+          {canOpenLocal && e.id === "local" && <Button variant="ghost" disabled={openFolder.isPending} onClick={() => openFolder.mutate({ node: e.id, path: pathOf(e) })}><Icon icon={FolderOpen} className="size-4" />Abrir carpeta</Button>}
           {e.online && <Button variant="ghost" onClick={() => setChoosing({ env: e.id })}>Cambiar ruta</Button>}
         </div>
       ))}

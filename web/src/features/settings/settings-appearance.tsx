@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Desktop, Moon, Sun } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { MAX_SCALE, MIN_SCALE, setScale, useScale } from "../../scale";
 import { Select } from "../../components/ui";
 import { DEFAULT_TERMINAL_FONT, DEFAULT_UI_FONT, chosenFont, chooseFont, defaultFontName, chooseSize, fontSize, DEFAULT_SIZE, SIZE_RANGE, useInstalledFonts } from "../../lib/fonts";
@@ -30,10 +31,10 @@ export function AppearanceSettings() {
       <div className="space-y-2">
         <span className="block text-sm font-medium">Tema</span>
         <div role="radiogroup" aria-label="Tema" className="inline-flex rounded-lg border border-slate-200 p-0.5 dark:border-border">
-          {THEMES.map(({ value, label, icon: Icon }) => (
+          {THEMES.map(({ value, label, icon: ThemeIcon }) => (
             <button key={value} type="button" role="radio" aria-checked={theme === value} onClick={() => setTheme(value)}
               className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors ${theme === value ? "bg-slate-900 text-white dark:bg-accent dark:text-white" : "text-slate-600 hover:bg-slate-100 dark:text-muted dark:hover:bg-hover dark:hover:text-white"}`}>
-              <Icon className="size-4" aria-hidden="true" />{label}
+              <Icon icon={ThemeIcon} className="size-4" aria-hidden="true" />{label}
             </button>
           ))}
         </div>

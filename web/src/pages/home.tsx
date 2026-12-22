@@ -1,4 +1,5 @@
 import { ArrowUp,CaretDown,ChatCircle,ClipboardText,Code,Desktop,FolderOpen,FolderPlus,GitBranch,GitFork } from "@phosphor-icons/react";
+import { Icon } from "../components/icon";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
@@ -263,7 +264,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   const pendingProject = createdProject && !projects.data?.some((p) => p.id === createdProject.id) ? createdProject : undefined;
   const projectOptions = [
     { value: "", label: "Sin proyecto", icon: <ProjectIcon /> },
-    { value: createProjectOption, label: "Nuevo proyecto", icon: <FolderPlus weight="regular" aria-hidden="true" className="size-4 shrink-0" /> },
+    { value: createProjectOption, label: "Nuevo proyecto", icon: <Icon icon={FolderPlus} aria-hidden="true" className="size-4 shrink-0" /> },
     ...(pendingProject ? [{ value: pendingProject.id, label: pendingProject.name, icon: <ProjectIcon project={{ ...pendingProject, icon: "", color: "" }} /> }] : []),
     ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} /> })),
   ];
@@ -296,7 +297,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   const planToggle = !chat && (
     <button type="button" title={`Modo plan (${formatChord(getShortcut("plan"))})`} aria-pressed={plan} onClick={() => setPlan(!plan)}
       className={mobile ? "inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 aria-pressed:bg-slate-200 dark:border-border dark:text-text-secondary dark:hover:bg-raised dark:aria-pressed:bg-raised" : "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised"}>
-      <ClipboardText className="size-4" />Modo plan
+      <Icon icon={ClipboardText} className="size-4" />Modo plan
     </button>
   );
   const modeToggle = artifact ? null : (
@@ -306,8 +307,8 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
         className={`pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-slate-100 shadow-xs transition-transform duration-200 ease-out dark:bg-raised ${threadModeChoice === "chat" ? "translate-x-full" : "translate-x-0"}`}
       />
       {([
-        { value: "code" as const, label: "Código", icon: <Code className="size-4" /> },
-        { value: "chat" as const, label: "Chat", icon: <ChatCircle className="size-4" /> },
+        { value: "code" as const, label: "Código", icon: <Icon icon={Code} className="size-4" /> },
+        { value: "chat" as const, label: "Chat", icon: <Icon icon={ChatCircle} className="size-4" /> },
       ]).map((option) => (
         <button key={option.value} type="button" role="tab" aria-selected={threadModeChoice === option.value} onClick={() => chooseMode(option.value)}
           className={`relative z-10 inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-4 font-medium transition-colors duration-200 ${threadModeChoice === option.value ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"}`}>
@@ -318,7 +319,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   );
   const sendButton = (
     <button type="submit" className={mobile || chat ? mobileSendButton : iconButton} title="Enviar" aria-label="Enviar" disabled={(!dictation.active && !dictation.value.trim() && !files.length) || dictation.phase === "finishing" || !form.ready || start.isPending}>
-      {start.isPending ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <ArrowUp className="size-4" weight={mobile || chat ? "bold" : "regular"} />}
+      {start.isPending ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon icon={ArrowUp} className="size-4" weight={mobile || chat ? "bold" : "regular"} />}
     </button>
   );
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -332,21 +333,21 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   };
   const workspaceChips = (
     <>
-      {(!mobile || artifact) && <Chip below title="Entorno" icon={<Desktop className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
+      {(!mobile || artifact) && <Chip below title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
       {!mobile && !chat && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
       {!mobile && !artifact && !chat && <Chip below title="Proyecto" icon={<ProjectIcon />} value={project} onChange={chooseProject} options={projectOptions} />}
       {!chat && project && !!branchList.data?.branches.length && (
         <>
-          <Chip variant={mobile ? "pill" : "chip"} below={!mobile} title="Espacio de trabajo" icon={mode !== "checkout" ? <GitFork className="size-4 shrink-0" /> : <FolderOpen className="size-4 shrink-0" />}
+          <Chip variant={mobile ? "pill" : "chip"} below={!mobile} title="Espacio de trabajo" icon={mode !== "checkout" ? <Icon icon={GitFork} className="size-4 shrink-0" /> : <Icon icon={FolderOpen} className="size-4 shrink-0" />}
             value={mode} onChange={(v) => { setMode(v as typeof mode); setBase(""); }}
             options={[{ value: "checkout", label: "Checkout actual" }, { value: "worktree", label: "Nuevo worktree" }, { value: "existing", label: "Worktree existente" }]} />
           {!mobile && <span className="ml-auto" />}
           {mode === "existing" && (worktreeList.data?.length ? (
-            <Chip variant={mobile ? "pill" : "chip"} below={!mobile} align={mobile ? "left" : "right"} title="Worktree" icon={<GitBranch className="size-4 shrink-0" />} value={chosen?.path ?? ""} onChange={setExisting}
+            <Chip variant={mobile ? "pill" : "chip"} below={!mobile} align={mobile ? "left" : "right"} title="Worktree" icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={chosen?.path ?? ""} onChange={setExisting}
               options={worktreeList.data.map((w) => ({ value: w.path, label: `${w.branch || "(sin rama)"} · ${w.path.split(/[/\\]/).pop()}${w.working ? " · en marcha" : w.threads ? ` · ${w.threads} hilo${w.threads > 1 ? "s" : ""}` : ""}` }))} />
           ) : worktreeList.isSuccess && <span>No hay worktrees</span>)}
           {mode !== "existing" && !!branchList.data?.branches.length && (
-            <Chip variant={mobile ? "pill" : "chip"} below={!mobile} align={mobile ? "left" : "right"} shortcutBranch prefix={worktree ? "Desde" : undefined} title={worktree ? "Rama de la que sale el worktree" : "Rama del checkout"} icon={<GitBranch className="size-4 shrink-0" />} value={branch} onChange={setBase}
+            <Chip variant={mobile ? "pill" : "chip"} below={!mobile} align={mobile ? "left" : "right"} shortcutBranch prefix={worktree ? "Desde" : undefined} title={worktree ? "Rama de la que sale el worktree" : "Rama del checkout"} icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={branch} onChange={setBase}
               options={branchList.data.branches.map((b) => ({ value: b, label: b }))} />
           )}
         </>
@@ -368,7 +369,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           </h1>
           <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
             {!chat && !projectName && projectSelect("pill")}
-            <Chip below variant="pill" title="Entorno" icon={<Desktop className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />
+            <Chip below variant="pill" title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />
           </div>
           {!chat && projectName && <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>}
         </div>

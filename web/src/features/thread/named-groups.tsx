@@ -4,6 +4,7 @@ import { ProjectIcon } from "../../components/project-icon";
 import { IconChoices } from "../../components/project-icon-picker";
 import { Button, Input, Modal } from "../../components/ui";
 import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, CaretRight, FolderMinus, Folders, PushPin, PushPinSlash, SlidersHorizontal, TextT, Trash, ListDashes, Check, DotsThree, Plus } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
@@ -51,7 +52,7 @@ function groupLook({ icon, name }: Group) {
 }
 
 export function GroupIcon({ group, className = "size-4" }: { group: Group; className?: string }) {
-  if (!group.icon || group.icon === "list") return <ListDashes className={className + " shrink-0"} />;
+  if (!group.icon || group.icon === "list") return <Icon icon={ListDashes} className={className + " shrink-0"} />;
   return <ProjectIcon project={groupLook(group)} className={className} />;
 }
 
@@ -61,13 +62,13 @@ function GroupColors({ color, choose }: { color: string; choose: (value: string)
       <button key={value} type="button" title={name} aria-label={name} aria-pressed={color === value}
         className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-slate-100 dark:hover:bg-raised" onClick={() => choose(value)}>
         <span className="grid size-5 place-items-center rounded-full text-white dark:text-canvas" style={{ backgroundColor: groupColor(value) }}>
-          {color === value && <Check weight="bold" className="size-3.5" />}
+          {color === value && <Icon icon={Check} className="size-3.5" />}
         </span>
       </button>
     ))}
     <label title="Color personalizado" className="relative grid size-7 place-items-center text-slate-600 dark:text-text-secondary has-[:focus-visible]:outline"
       onClick={e => e.stopPropagation()}>
-      <Plus weight="regular" className="size-4" />
+      <Icon icon={Plus} className="size-4" />
       <input type="color" value={color} onChange={e => choose(e.target.value)} aria-label="Color personalizado"
         className="absolute inset-0 size-full cursor-pointer opacity-0" />
     </label>
@@ -309,12 +310,12 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   }, [membership, returning]);
   const menu = (thread_id: string): ContextAction[] => {
     const current = membership.get(thread_id);
-    return groups.length ? [{ label: "Grupo", icon: <Folders />, separated: true, children: [
+    return groups.length ? [{ label: "Grupo", icon: <Icon icon={Folders} />, separated: true, children: [
       ...groups.map(g => ({
-        label: g.name, icon: current === g.id ? <Check /> : <GroupIcon group={g} />, disabled: current === g.id,
+        label: g.name, icon: current === g.id ? <Icon icon={Check} /> : <GroupIcon group={g} />, disabled: current === g.id,
         run: () => mutation.mutate({ action: "assign", group_id: g.id, thread_id }),
       })),
-      ...(current ? [{ label: "Quitar del grupo", icon: <FolderMinus />, separated: true,
+      ...(current ? [{ label: "Quitar del grupo", icon: <Icon icon={FolderMinus} />, separated: true,
         run: () => mutation.mutate({ action: "remove", group_id: current, thread_id }) }] : []),
     ] }] : [];
   };
@@ -439,21 +440,21 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     const run = (action: string) => mutation.mutate({ action, group_id: g.id });
     return <>
       <button title="Acciones del grupo" aria-label={`Acciones de ${g.name}`} className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"
-        onClick={e => openGroupMenu(g.id, e)} onContextMenu={e => openGroupMenu(g.id, e)}><DotsThree weight="bold" className="size-5" /></button>
+        onClick={e => openGroupMenu(g.id, e)} onContextMenu={e => openGroupMenu(g.id, e)}><Icon icon={DotsThree} className="size-5" /></button>
       {popup?.id === g.id && <ContextMenu x={popup.x} y={popup.y} label="Acciones del grupo" onClose={() => setPopup(null)} actions={[
-        { label: "Renombrar grupo", icon: <TextT />, run: () => edit(g.id) },
-        { label: g.pinned ? "Desfijar grupo" : "Fijar grupo", icon: g.pinned ? <PushPinSlash /> : <PushPin />,
+        { label: "Renombrar grupo", icon: <Icon icon={TextT} />, run: () => edit(g.id) },
+        { label: g.pinned ? "Desfijar grupo" : "Fijar grupo", icon: g.pinned ? <Icon icon={PushPinSlash} /> : <Icon icon={PushPin} />,
           disabled: mutation.isPending, run: () => run(g.pinned ? "unpin" : "pin") },
-        { label: "Editar grupo", icon: <SlidersHorizontal />, run: () => setDraft(g) },
-        { label: "Mover grupo", icon: <ArrowsDownUp />, disabled: mutation.isPending, children: [
-          { label: "Subir grupo", icon: <ArrowUp />, disabled: !index || !!groups[index-1].pinned !== !!g.pinned, run: () => run("up") },
-          { label: "Bajar grupo", icon: <ArrowDown />, disabled: index === groups.length - 1 || !!groups[index+1].pinned !== !!g.pinned, run: () => run("down") },
+        { label: "Editar grupo", icon: <Icon icon={SlidersHorizontal} />, run: () => setDraft(g) },
+        { label: "Mover grupo", icon: <Icon icon={ArrowsDownUp} />, disabled: mutation.isPending, children: [
+          { label: "Subir grupo", icon: <Icon icon={ArrowUp} />, disabled: !index || !!groups[index-1].pinned !== !!g.pinned, run: () => run("up") },
+          { label: "Bajar grupo", icon: <Icon icon={ArrowDown} />, disabled: index === groups.length - 1 || !!groups[index+1].pinned !== !!g.pinned, run: () => run("down") },
         ] },
-        { label: "Desagrupar", icon: <FolderMinus />, separated: true, disabled: mutation.isPending, run: async () => {
+        { label: "Desagrupar", icon: <Icon icon={FolderMinus} />, separated: true, disabled: mutation.isPending, run: async () => {
           if (await askConfirm(`¿Deshacer «${g.name}»? Se eliminará el grupo y se conservarán todos sus hilos sin agrupar.`, "Deshacer grupo")) run("delete");
         } },
-        { label: "Archivar todo", icon: <Archive />, disabled: !g.thread_ids.length || mutation.isPending, run: () => void bulk(g, "archive_all") },
-        { label: "Eliminar todo", icon: <Trash />, danger: true, disabled: mutation.isPending, run: () => void bulk(g, "delete_all") },
+        { label: "Archivar todo", icon: <Icon icon={Archive} />, disabled: !g.thread_ids.length || mutation.isPending, run: () => void bulk(g, "archive_all") },
+        { label: "Eliminar todo", icon: <Icon icon={Trash} />, danger: true, disabled: mutation.isPending, run: () => void bulk(g, "delete_all") },
       ]} />}
     </>;
   };
@@ -696,8 +697,8 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       <>
         <span aria-hidden={!active} data-active={active} style={{ color: tone }}
           className="thread-group-target pointer-events-none flex items-center gap-2 overflow-hidden pl-3 pr-2 text-sm font-medium">
-          <CaretRight weight="regular" className="size-3 shrink-0 rotate-90 text-slate-500" />
-          <ListDashes className="size-4 shrink-0" />
+          <Icon icon={CaretRight} className="size-3 shrink-0 rotate-90 text-slate-500" />
+          <Icon icon={ListDashes} className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">Nuevo grupo</span>
           <span className="shrink-0 text-xs font-normal tabular-nums text-slate-500 dark:text-muted">2</span>
         </span>

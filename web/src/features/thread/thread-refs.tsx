@@ -1,4 +1,5 @@
-import { CheckCircle,CircleDashed,GitMerge,GitPullRequest,RadioButton,XCircle,type Icon } from "@phosphor-icons/react";
+import { CheckCircle,CircleDashed,GitMerge,GitPullRequest,RadioButton,XCircle,type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useEffect,useRef,useState } from "react";
 import type { CardPull } from "../../api/types.gen";
 import { useGithubDetail,useGithubOverview } from "../../api/queries/github";
@@ -8,7 +9,7 @@ import { HoverCard } from "../../components/tooltip";
 // A pull request or issue tied to a thread through its task, with its state.
 export type GhRef = { kind: "pull" | "issue"; number: number; title: string; state: string; repo?: string };
 
-const LOOK: Record<string, { icon: Icon; tone: string; label: string }> = {
+const LOOK: Record<string, { icon: PhosphorIcon; tone: string; label: string }> = {
   "pull:failed": { icon: GitPullRequest, tone: "text-red-600 dark:text-red-400", label: "CI fallido" },
   "pull:conflict": { icon: GitPullRequest, tone: "text-red-600 dark:text-red-400", label: "Conflictos" },
   "pull:changes": { icon: GitPullRequest, tone: "text-orange-600 dark:text-orange-400", label: "Cambios solicitados" },
@@ -102,21 +103,21 @@ export function RefChip({ r, listVisible, pulls = [] }: { r: GhRef; listVisible:
   return (
     <span ref={chip} onPointerEnter={(e) => setAnchor(e.currentTarget)} onPointerLeave={() => setAnchor(null)} aria-label={`${labelKind} ${id} · ${label}${pulls.length > 1 ? ` · ${pulls.length} PRs en total` : ""}`}
       className={`${refLine} text-[0.6875rem] ${tone}`}>
-      <Glyph className="size-3.5" /><span className={numerals}>{pulls.length > 1 ? `+${pulls.length - 1}` : id}</span>
+      <Icon icon={Glyph} className="size-3.5" /><span className={numerals}>{pulls.length > 1 ? `+${pulls.length - 1}` : id}</span>
       {anchor && (
         <HoverCard key={title ?? ""} anchor={anchor}>
           {/* One line inside the tooltip bubble: state icon, number and title. */}
           <div className="flex max-w-80 items-center justify-center gap-2 leading-[0.875rem]">
-            <Glyph className={`size-3.5 shrink-0 ${tone}`} />
+            <Icon icon={Glyph} className={`size-3.5 shrink-0 ${tone}`} />
             <span className={`shrink-0 font-semibold tabular-nums ${numerals}`}>{id}</span>
             {title && <span className="min-w-0 truncate">{title}</span>}
           </div>
           {pulls.length > 1 && (
             <div className="mt-1.5 flex max-w-80 flex-wrap items-center justify-center gap-x-2 gap-y-1">
               {pulls.slice(0, -1).reverse().map(p => {
-                const { icon: Icon, tone } = look(p);
+                const { icon: PullGlyph, tone } = look(p);
                 return <span key={`${p.repo}-${p.number}`} className={`${refLine} ${tone}`}>
-                  <Icon className="size-3.5" /><span className={numerals}>{p.number}</span>
+                  <Icon icon={PullGlyph} className="size-3.5" /><span className={numerals}>{p.number}</span>
                 </span>;
               })}
             </div>

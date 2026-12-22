@@ -1,5 +1,6 @@
 import { Children, createContext, useContext, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes, type ReactNode } from "react";
 import { ArrowSquareOut, CheckCircle, GitMerge, GitPullRequest, Globe, RadioButton, XCircle } from "@phosphor-icons/react";
+import { Icon } from "./icon";
 import { Link } from "@tanstack/react-router";
 import { useGithubRef } from "../features/github/ref-state";
 import { parseGithubRef, refStateLabel, refTone, type GithubRefItem, type GithubRefState, type RefTone } from "../lib/github-refs";
@@ -115,7 +116,7 @@ function RefBody({ icon, mark, tone, children }: { icon: ReactNode; mark?: React
 // GithubGlyph tells an issue from a pull request, and how it ended.
 export function GithubGlyph({ pull, state }: { pull: boolean; state?: GithubRefState }) {
   const Glyph = pull ? (state === "merged" ? GitMerge : GitPullRequest) : state === "closed" ? CheckCircle : state === "not_planned" ? XCircle : RadioButton;
-  return <Glyph weight="bold" />;
+  return <Icon icon={Glyph} />;
 }
 
 type GithubTarget = { owner: string; repo: string; number: string };
@@ -222,7 +223,7 @@ export function RefLink({ href, children, node: _n, onClick, className = "", ...
     return (
       <a href={normalizedHref} target="_blank" rel="noreferrer" onClick={handleClick} data-ref="" title={normalizedHref}
         className={refCls(github ? "github" : "web", true, `[overflow-wrap:anywhere] ${className}`)} {...rest}>
-        <RefBody icon={github ? <GithubMark /> : <Globe />}>{isBare(children, normalizedHref) || children === href ? shortUrl(normalizedHref) : children}</RefBody>
+        <RefBody icon={github ? <GithubMark /> : <Icon icon={Globe} />}>{isBare(children, normalizedHref) || children === href ? shortUrl(normalizedHref) : children}</RefBody>
       </a>
     );
   }
@@ -273,7 +274,7 @@ export function RefImg({ src, alt, node: _n, ...rest }: ImgHTMLAttributes<HTMLIm
               title="Abrir en nueva pestaña"
               className="grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
             >
-              <ArrowSquareOut className="size-4" />
+              <Icon icon={ArrowSquareOut} className="size-4" />
             </a>
           ) : undefined
         }

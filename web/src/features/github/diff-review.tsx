@@ -1,4 +1,5 @@
 import { GithubLogo } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { Button, ErrorText } from "../../components/ui";
 import { Modal } from "../../components/ui";
 import { useLaunchForm } from "../composer/launch-picker";
@@ -26,7 +27,7 @@ export function PublishButton({ disabled, onPublish }: { disabled: boolean; onPu
   const [armed, click] = useArm(onPublish);
   return (
     <button type="button" disabled={disabled} onClick={click} title="Publica el comentario en GitHub; pide confirmación"
-      className={`${formAction} ${armed ? "!text-amber-700 dark:!text-amber-400" : ""}`}><GithubLogo weight="light" className="size-4" />{armed ? "Confirmar publicación" : "Comentar en GitHub"}</button>
+      className={`${formAction} ${armed ? "!text-amber-700 dark:!text-amber-400" : ""}`}><Icon icon={GithubLogo} className="size-4" />{armed ? "Confirmar publicación" : "Comentar en GitHub"}</button>
   );
 }
 

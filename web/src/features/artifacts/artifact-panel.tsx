@@ -1,4 +1,5 @@
 import { AppWindow,ArrowLeft,ArrowsIn,ArrowsOut,ChatCircleDots,FilePdf,FileText,LinkBreak,Plus,Scribble,UploadSimple } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef,useState } from "react";
@@ -22,7 +23,7 @@ function NewThreadWithArtifact({ id }: { id: string }) {
   const navigate = useNavigate();
   return (
     <button type="button" className={iconButton} title="Nuevo hilo con este artefacto" aria-label="Nuevo hilo con este artefacto"
-      onClick={() => navigate({ to: "/artifacts/$id", params: { id }, search: { new: true } })}><ChatCircleDots className="size-4" /></button>
+      onClick={() => navigate({ to: "/artifacts/$id", params: { id }, search: { new: true } })}><Icon icon={ChatCircleDots} className="size-4" /></button>
   );
 }
 
@@ -57,11 +58,11 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
 
   if (selected) {
     const knownKind = selectedArtifact.data?.kind ?? linked.data?.find((a) => a.id === selected)?.kind;
-    const lead = <button type="button" className={iconButton} title="Artefactos del hilo" aria-label="Artefactos del hilo" onClick={() => open()}><ArrowLeft weight="regular" className="size-4" /></button>;
+    const lead = <button type="button" className={iconButton} title="Artefactos del hilo" aria-label="Artefactos del hilo" onClick={() => open()}><Icon icon={ArrowLeft} className="size-4" /></button>;
     const actions = <>
-      <button type="button" className={iconButton} title="Pantalla completa" aria-label="Pantalla completa" onClick={() => panel.setMeta(TAB, { full: true })}><ArrowsOut className="size-4" /></button>
+      <button type="button" className={iconButton} title="Pantalla completa" aria-label="Pantalla completa" onClick={() => panel.setMeta(TAB, { full: true })}><Icon icon={ArrowsOut} className="size-4" /></button>
       <NewThreadWithArtifact id={selected} />
-      {linked.data?.some((a) => a.id === selected) && <button type="button" className={iconButton} title="Desvincular del hilo" aria-label="Desvincular del hilo" onClick={() => unlink.mutate(selected)}><LinkBreak className="size-4" /></button>}
+      {linked.data?.some((a) => a.id === selected) && <button type="button" className={iconButton} title="Desvincular del hilo" aria-label="Desvincular del hilo" onClick={() => unlink.mutate(selected)}><Icon icon={LinkBreak} className="size-4" /></button>}
       <ErrorText error={unlink.error} />
     </>;
     if (knownKind === "pdf") {
@@ -96,12 +97,12 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
                 onChange={(e) => void onPdfPick(e.target.files?.[0])}
               />
               <Button variant="ghost" className="text-xs" disabled={uploading} onClick={() => fileInput.current?.click()}>
-                <UploadSimple weight="regular" className="size-3.5" />
+                <Icon icon={UploadSimple} className="size-3.5" />
                 {uploading ? "Subiendo…" : "Subir PDF"}
               </Button>
             </>
           )}
-          <Button variant="ghost" className="text-xs" onClick={() => setAdding(!adding)}>{adding ? "Cancelar" : <><Plus weight="regular" className="size-3.5" />Añadir</>}</Button>
+          <Button variant="ghost" className="text-xs" onClick={() => setAdding(!adding)}>{adding ? "Cancelar" : <><Icon icon={Plus} className="size-3.5" />Añadir</>}</Button>
         </div>
       </div>
       {adding ? <AddArtifact threadId={threadId} projectId={projectId} linked={linked.data ?? []} onAdded={(id) => { setAdding(false); open(id); void refresh(); }} />
@@ -118,7 +119,7 @@ function Row({ a, onClick, disabled }: { a: ArtifactSummary; onClick: () => void
   const pages = a.kind === "pdf" ? (a as { metadata?: { pages?: number } }).metadata?.pages : undefined;
   return (
     <button type="button" onClick={onClick} disabled={disabled} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-raised">
-      {a.kind === "pdf" ? <FilePdf className="size-4 shrink-0 text-red-500" /> : a.kind === "whiteboard" ? <Scribble className="size-4 shrink-0" /> : a.kind === "app" ? <AppWindow className="size-4 shrink-0 text-indigo-500" /> : <FileText className="size-4 shrink-0" />}
+      {a.kind === "pdf" ? <Icon icon={FilePdf} className="size-4 shrink-0 text-red-500" /> : a.kind === "whiteboard" ? <Icon icon={Scribble} className="size-4 shrink-0" /> : a.kind === "app" ? <Icon icon={AppWindow} className="size-4 shrink-0 text-indigo-500" /> : <Icon icon={FileText} className="size-4 shrink-0" />}
       <span className="min-w-0 flex-1 truncate">{a.title}</span>
       {pages ? <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{pages} p.</span> : null}
       <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{a.project_id ? "Proyecto" : "General"}</span>
@@ -145,9 +146,9 @@ function AddArtifact({ threadId, projectId, linked, onAdded }: { threadId: strin
     <div className="space-y-2">
       <Input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Buscar o titular uno nuevo…" aria-label="Buscar artefactos" />
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => create.mutate("document")} disabled={busy}><Plus weight="regular" className="size-4" />Crear documento{text.trim() && ` «${text.trim()}»`}</Button>
-        <Button variant="ghost" onClick={() => create.mutate("whiteboard")} disabled={busy}><Scribble weight="regular" className="size-4" />Crear pizarra</Button>
-        <Button variant="ghost" onClick={() => create.mutate("app")} disabled={busy}><AppWindow weight="regular" className="size-4" />Crear app</Button>
+        <Button onClick={() => create.mutate("document")} disabled={busy}><Icon icon={Plus} className="size-4" />Crear documento{text.trim() && ` «${text.trim()}»`}</Button>
+        <Button variant="ghost" onClick={() => create.mutate("whiteboard")} disabled={busy}><Icon icon={Scribble} className="size-4" />Crear pizarra</Button>
+        <Button variant="ghost" onClick={() => create.mutate("app")} disabled={busy}><Icon icon={AppWindow} className="size-4" />Crear app</Button>
       </div>
       <ErrorText error={found.error ?? link.error ?? create.error} />
       <ul className="space-y-1">{options.map((a) => <li key={a.id}><Row a={a} onClick={() => link.mutate(a.id)} disabled={busy} /></li>)}</ul>
@@ -161,7 +162,7 @@ export function ArtifactFullscreen({ threadId, id, onExit }: { threadId: string;
   const a = useArtifact(id).data;
   const actions = <>
     <NewThreadWithArtifact id={id} />
-    <button type="button" className={iconButton} title="Volver a la vista normal" aria-label="Volver a la vista normal" onClick={onExit}><ArrowsIn className="size-4" /></button>
+    <button type="button" className={iconButton} title="Volver a la vista normal" aria-label="Volver a la vista normal" onClick={onExit}><Icon icon={ArrowsIn} className="size-4" /></button>
   </>;
   return (
     <div className="fixed inset-0 z-[35] flex flex-col bg-slate-50 sm:left-14 dark:bg-canvas">

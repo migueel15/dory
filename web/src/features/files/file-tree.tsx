@@ -20,6 +20,7 @@ import {
   MagnifyingGlass,
   X,
 } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { ContextMenu } from "../../components/context-menu";
 import type { FsEntry, FsStatusEntry } from "../../api/types.gen";
 import { qk } from "../../api/queries/keys";
@@ -50,28 +51,28 @@ type ContextState = { x: number; y: number; path: string; kind: "file" | "dir" |
 
 function iconForEntry(name: string, kind: string, open: boolean) {
   if (kind === "dir") {
-    return open ? <FolderOpen className="size-4 shrink-0 text-amber-500/80" /> : <Folder className="size-4 shrink-0 text-amber-500/80" />;
+    return open ? <Icon icon={FolderOpen} className="size-4 shrink-0 text-amber-500/80" /> : <Icon icon={Folder} className="size-4 shrink-0 text-amber-500/80" />;
   }
   const ext = name.includes(".") ? name.split(".").pop()?.toLowerCase() ?? "" : "";
   switch (ext) {
     case "ts":
     case "tsx":
-      return <FileTs className="size-4 shrink-0 text-sky-500" />;
+      return <Icon icon={FileTs} className="size-4 shrink-0 text-sky-500" />;
     case "js":
     case "jsx":
     case "mjs":
     case "cjs":
-      return <FileJs className="size-4 shrink-0 text-amber-500" />;
+      return <Icon icon={FileJs} className="size-4 shrink-0 text-amber-500" />;
     case "py":
-      return <FilePy className="size-4 shrink-0 text-emerald-500" />;
+      return <Icon icon={FilePy} className="size-4 shrink-0 text-emerald-500" />;
     case "css":
     case "scss":
-      return <FileCss className="size-4 shrink-0 text-indigo-400" />;
+      return <Icon icon={FileCss} className="size-4 shrink-0 text-indigo-400" />;
     case "html":
-      return <FileHtml className="size-4 shrink-0 text-orange-500" />;
+      return <Icon icon={FileHtml} className="size-4 shrink-0 text-orange-500" />;
     case "md":
     case "mdx":
-      return <FileMd className="size-4 shrink-0 text-slate-500" />;
+      return <Icon icon={FileMd} className="size-4 shrink-0 text-slate-500" />;
     case "go":
     case "rs":
     case "java":
@@ -83,12 +84,12 @@ function iconForEntry(name: string, kind: string, open: boolean) {
     case "yml":
     case "toml":
     case "sh":
-      return <FileCode className="size-4 shrink-0 text-cyan-500" />;
+      return <Icon icon={FileCode} className="size-4 shrink-0 text-cyan-500" />;
     case "txt":
     case "log":
-      return <FileText className="size-4 shrink-0 text-slate-400" />;
+      return <Icon icon={FileText} className="size-4 shrink-0 text-slate-400" />;
     default:
-      return <FileIcon className="size-4 shrink-0 text-slate-400" />;
+      return <Icon icon={FileIcon} className="size-4 shrink-0 text-slate-400" />;
   }
 }
 
@@ -205,7 +206,7 @@ export const FileTree = memo(function FileTree({
       {/* Toolbar */}
       <div className="flex items-center gap-1 border-b border-slate-200 px-2 py-1.5 dark:border-border">
         <div className="relative flex-1">
-          <MagnifyingGlass className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-slate-400 dark:text-muted" />
+          <Icon icon={MagnifyingGlass} className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-slate-400 dark:text-muted" />
           <input
             type="text"
             value={filter}
@@ -219,7 +220,7 @@ export const FileTree = memo(function FileTree({
               onClick={() => setFilter("")}
               className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-muted dark:hover:text-text"
             >
-              <X className="size-3" />
+              <Icon icon={X} className="size-3" />
             </button>
           )}
         </div>
@@ -234,7 +235,7 @@ export const FileTree = memo(function FileTree({
               : "text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
           }`}
         >
-          <GitDiff className="size-3.5" />
+          <Icon icon={GitDiff} className="size-3.5" />
         </button>
         <button
           type="button"
@@ -242,7 +243,7 @@ export const FileTree = memo(function FileTree({
           title="Nuevo archivo"
           className="grid size-6 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
         >
-          <FilePlus className="size-3.5" />
+          <Icon icon={FilePlus} className="size-3.5" />
         </button>
         <button
           type="button"
@@ -250,14 +251,14 @@ export const FileTree = memo(function FileTree({
           title="Nueva carpeta"
           className="grid size-6 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
         >
-          <FolderPlus className="size-3.5" />
+          <Icon icon={FolderPlus} className="size-3.5" />
         </button>
       </div>
 
       {actionError && (
         <div className="flex items-center justify-between gap-2 bg-rose-500/10 px-2 py-1 text-[11px] text-rose-600 dark:text-rose-400">
           <span className="truncate">{actionError}</span>
-          <button type="button" onClick={() => setActionError(null)}><X className="size-3" /></button>
+          <button type="button" onClick={() => setActionError(null)}><Icon icon={X} className="size-3" /></button>
         </div>
       )}
 
@@ -452,7 +453,7 @@ function ModifiedTreeBranch({
               } text-slate-700 dark:text-text-secondary`}
             >
               <span className="grid size-3.5 shrink-0 place-items-center text-slate-400">
-                {isDir ? (isOpen ? <CaretDown className="size-3" /> : <CaretRight className="size-3" />) : null}
+                {isDir ? (isOpen ? <Icon icon={CaretDown} className="size-3" /> : <Icon icon={CaretRight} className="size-3" />) : null}
               </span>
               {iconForEntry(node.name, node.kind, isOpen)}
               <span className={`min-w-0 flex-1 truncate ${!isDir && node.code === "D" ? "line-through opacity-70" : ""}`}>
@@ -597,7 +598,7 @@ function TreeBranch({
               } ${muted ? "text-slate-400 dark:text-muted/60" : "text-slate-700 dark:text-text-secondary"}`}
             >
               <span className="grid size-3.5 shrink-0 place-items-center text-slate-400">
-                {isDir ? (isOpen ? <CaretDown className="size-3" /> : <CaretRight className="size-3" />) : null}
+                {isDir ? (isOpen ? <Icon icon={CaretDown} className="size-3" /> : <Icon icon={CaretRight} className="size-3" />) : null}
               </span>
               {iconForEntry(entry.name, entry.kind, isOpen)}
               <span className="min-w-0 flex-1 truncate">{entry.name}</span>
