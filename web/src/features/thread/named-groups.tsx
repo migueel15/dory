@@ -149,15 +149,15 @@ export function useNamedGroups() {
     };
   }, [source, origin, mutate]);
   const indicator = (id: string) => {
-    if (over !== id) return null;
+    const active = over === id;
     const destination = groups.find(g => g.id === (membership.get(id) ?? id));
     return (
       <>
-        <span className="thread-group-target pointer-events-none flex h-6 items-center gap-1.5 overflow-hidden rounded-t-lg bg-blue-50 px-2.5 text-xs font-medium text-blue-700 dark:bg-slate-900 dark:text-blue-300">
+        <span aria-hidden={!active} data-active={active} className="thread-group-target pointer-events-none flex items-center gap-1.5 overflow-hidden rounded-t-lg bg-blue-50 px-2.5 text-xs font-medium text-blue-700 dark:bg-slate-900 dark:text-blue-300">
           <Folders className="size-4 shrink-0" />
           <span className="truncate">{destination?.name ?? "Nuevo grupo"}</span>
         </span>
-        <span aria-hidden className="pointer-events-none absolute inset-0 z-20 rounded-lg border-2 border-blue-500 bg-blue-500/10" />
+        <span aria-hidden className="thread-group-outline pointer-events-none absolute inset-0 z-20 rounded-lg border-2 border-blue-500 bg-blue-500/10" />
       </>
     );
   };

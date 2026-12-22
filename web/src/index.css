@@ -356,17 +356,22 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 .dory-wb .excalidraw .App-bottom-bar > .Island { background: transparent; box-shadow: none; }
 .dory-wb .excalidraw .App-bottom-bar .App-toolbar-content { justify-content: flex-start; gap: 0.25rem; padding: 0.5rem; }
 
+.thread-group-target { height: 0; }
+.thread-group-target > * { opacity: 0; transform: translateY(6px); }
+.thread-group-outline { opacity: 0; }
+.thread-group-target[data-active="true"] { height: 1.5rem; }
+.thread-group-target[data-active="true"] > * { opacity: 1; transform: translateY(0); }
+.thread-group-target[data-active="true"] + .thread-group-outline { opacity: 1; }
+
 @media (prefers-reduced-motion: no-preference) {
-  .thread-group-target {
-    animation: thread-group-enter 220ms ease-out;
+  .thread-group-target, .thread-group-target > *, .thread-group-outline {
+    transition-property: height, opacity, transform;
+    transition-duration: 220ms;
+    transition-timing-function: ease-in;
   }
-  .thread-group-target > * {
-    animation: thread-group-label 220ms ease-out;
-  }
-  @keyframes thread-group-enter {
-    from { height: 0; }
-  }
-  @keyframes thread-group-label {
-    from { opacity: 0; transform: translateY(6px); }
+  .thread-group-target[data-active="true"],
+  .thread-group-target[data-active="true"] > *,
+  .thread-group-target[data-active="true"] + .thread-group-outline {
+    transition-timing-function: ease-out;
   }
 }
