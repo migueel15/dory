@@ -1,6 +1,7 @@
-import { createContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, DotsThree, Folders, Plus, X } from "@phosphor-icons/react";
+import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
 import { askConfirm } from "../../components/confirm";
@@ -83,6 +84,12 @@ export function useNamedGroups() {
     details.removeAttribute("data-reset-collapse");
     details.open = true;
   }, [moving]);
+  function startGroup(header: HTMLElement, id: string, index: number) {
+    const details = header.closest("details")!;
+    expanded.current = details.open ? details : null;
+    details.open = false;
+    setMoving({ id, to: index, height: header.offsetHeight });
+  }
   function groupHandle(id: string, index: number) {
     return {
       draggable: !mutation.isPending && !editing,
@@ -102,10 +109,7 @@ export function useNamedGroups() {
         document.body.appendChild(ghost);
         event.dataTransfer.setDragImage(ghost, event.clientX - rect.left, event.clientY - rect.top);
         requestAnimationFrame(() => ghost.remove());
-        const details = header.closest("details")!;
-        expanded.current = details.open ? details : null;
-        details.open = false;
-        setMoving({ id, to: index, height: header.offsetHeight });
+        startGroup(header, id, index);
       },
       onDragEnd: finishGroupDrag,
     };
@@ -120,37 +124,50 @@ export function useNamedGroups() {
     return { transform: `translateY(${shift}px)` };
   }
   const groupList = useRef<HTMLDivElement>(null);
+  function groupDestination(clientY: number) {
+    const list = groupList.current;
+    if (!list || from < 0) return from;
+    // Measure layout positions, unaffected by the animated transforms.
+    const y = clientY - list.getBoundingClientRect().top;
+    let to = from;
+    for (const row of list.querySelectorAll<HTMLElement>(":scope > [data-thread-group]")) {
+      const index = Number(row.dataset.groupIndex);
+      const middle = row.offsetTop + row.offsetHeight / 2;
+      if (index < from && y < middle) {
+        to = Math.min(to, index);
+      } else if (index > from && y > middle) {
+        to = index;
+      }
+    }
+    return to;
+  }
+  function hoverGroup(clientY: number) {
+    const to = groupDestination(clientY);
+    if (moving && to >= 0 && moving.to !== to) setMoving({ ...moving, to });
+  }
+  function dropGroup(clientY: number) {
+    if (!moving) return;
+    const to = groupDestination(clientY);
+    finishGroupDrag();
+    const target = groups[to];
+    if (!target || from < 0 || from === to) return;
+    // Keep the drop position through the expansion, even if a stale list arrives.
+    const active = [...groups];
+    active.splice(to, 0, ...active.splice(from, 1));
+    setPendingOrder(active);
+    mutation.mutate({ action: "move", group_id: moving.id, target_id: target.id });
+  }
   const groupDrag = {
     onDragOver(event: ReactDragEvent<HTMLDivElement>) {
-      const list = groupList.current;
-      if (!list || !moving || from < 0) return;
+      if (!moving) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
-      // Measure layout positions, unaffected by the animated transforms.
-      const y = event.clientY - list.getBoundingClientRect().top;
-      let to = from;
-      for (const row of list.querySelectorAll<HTMLElement>(":scope > [data-thread-group]")) {
-        const index = Number(row.dataset.groupIndex);
-        const middle = row.offsetTop + row.offsetHeight / 2;
-        if (index < from && y < middle) {
-          to = Math.min(to, index);
-        } else if (index > from && y > middle) {
-          to = index;
-        }
-      }
-      if (moving.to !== to) setMoving({ ...moving, to });
+      hoverGroup(event.clientY);
     },
     onDrop(event: ReactDragEvent) {
       if (!moving) return;
       event.preventDefault();
-      finishGroupDrag();
-      const target = groups[moving.to];
-      if (!target || from < 0 || from === moving.to) return;
-      // Keep the drop position through the expansion, even if a stale list arrives.
-      const active = [...groups];
-      active.splice(moving.to, 0, ...active.splice(from, 1));
-      setPendingOrder(active);
-      mutation.mutate({ action: "move", group_id: moving.id, target_id: target.id });
+      dropGroup(event.clientY);
     },
   };
   const membership = useMemo(() => new Map(groups.flatMap(g => g.thread_ids.map(id => [id, g.id] as const))), [groups]);
@@ -266,14 +283,55 @@ export function useNamedGroups() {
   const [over, setOver] = useState("");
   const origin = membership.get(source);
   const { mutate } = mutation;
+  function startThread(row: HTMLElement, id: string) {
+    setReturning(null);
+    closeAnimation.current = null;
+    const measured = row.getBoundingClientRect().height;
+    setHeight(measured);
+    if (row.hasAttribute("data-loose-thread") && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      closeAnimation.current = row.animate([
+        { height: `${measured}px`, paddingBottom: getComputedStyle(row).paddingBottom },
+        { height: "0px", paddingBottom: "0px" },
+      ], { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+    }
+    setOutside(false);
+    setSource(id);
+  }
+  const mouseThread = useRef<{
+    hover: (e: ListTarget) => void; drop: (e: ListTarget) => void; finish: () => void;
+  } | null>(null);
+  const onPointerDown = useListMouseDrag({
+    start(handle, point) {
+      if (handle.matches("summary")) {
+        const group = handle.closest<HTMLElement>("[data-thread-group]")!;
+        startGroup(handle, group.dataset.threadGroup!, Number(group.dataset.groupIndex));
+        return;
+      }
+      const row = handle.closest<HTMLElement>("[data-group-thread]")!;
+      const rect = (handle.querySelector("[data-thread-card]") ?? handle).getBoundingClientRect();
+      grip.current = { x: point.clientX - rect.left, y: point.clientY - rect.top };
+      startThread(row, row.dataset.groupThread!);
+    },
+    hover(point) {
+      if (moving) hoverGroup(point.clientY);
+      else mouseThread.current?.hover(point);
+    },
+    drop(point) {
+      if (moving) dropGroup(point.clientY);
+      else mouseThread.current?.drop(point);
+    },
+    cancel() {
+      if (moving) finishGroupDrag();
+      else mouseThread.current?.finish();
+    },
+  });
   const drag = {
+    onPointerDown,
     ...groupDrag,
     onDragStart(e: ReactDragEvent) {
       const row = (e.target as Element).closest<HTMLElement>("[data-group-thread]");
       const id = row?.dataset.groupThread;
       if (!id) return;
-      setReturning(null);
-      closeAnimation.current = null;
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("application/x-dory-thread", id);
       // Chromium captures the drag image after React has hidden the source.
@@ -293,19 +351,10 @@ export function useNamedGroups() {
         e.dataTransfer.setDragImage(ghost, x, y);
         requestAnimationFrame(() => ghost.remove());
       }
-      const measured = row.getBoundingClientRect().height;
-      setHeight(measured);
-      if (row.hasAttribute("data-loose-thread") && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        closeAnimation.current = row.animate([
-          { height: `${measured}px`, paddingBottom: getComputedStyle(row).paddingBottom },
-          { height: "0px", paddingBottom: "0px" },
-        ], { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" });
-      }
-      setOutside(false);
-      setSource(id);
+      startThread(row, id);
     },
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!source) return;
     let dropped = false;
     let pending = "";
@@ -329,7 +378,7 @@ export function useNamedGroups() {
       const id = group ?? (thread === source ? "" : thread ?? "");
       return { id, thread, group };
     }
-    function insertion(e: DragEvent) {
+    function insertion(e: DragEvent | ListTarget) {
       const row = (e.target as Element).closest<HTMLElement>("[data-group-thread]");
       if (!row) return "";
       const rect = row.getBoundingClientRect();
@@ -337,9 +386,11 @@ export function useNamedGroups() {
         ? row.dataset.groupThread ?? ""
         : row.nextElementSibling?.getAttribute("data-group-thread") ?? "";
     }
-    function hover(e: DragEvent) {
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    function hover(e: DragEvent | ListTarget) {
+      if ("dataTransfer" in e) {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+      }
       const { id, group, thread } = target(e.target);
       setOutside(!!origin && group !== origin);
       if (group) {
@@ -362,10 +413,12 @@ export function useNamedGroups() {
       if (target(e.relatedTarget).id !== pending) reset();
       if (origin && !e.relatedTarget) setOutside(true);
     }
-    function drop(e: DragEvent) {
+    function drop(e: DragEvent | ListTarget) {
       dropped = true;
-      e.preventDefault();
-      e.stopPropagation();
+      if ("dataTransfer" in e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       const { id, thread, group } = target(e.target);
       if (group) {
         if (group !== origin) {
@@ -394,6 +447,7 @@ export function useNamedGroups() {
       }
       finish();
     }
+    mouseThread.current = { hover, drop, finish };
     // Capture outside the list too. A cancelled drag ends without a drop.
     window.addEventListener("dragover", hover, true);
     window.addEventListener("dragleave", leave, true);
@@ -401,6 +455,7 @@ export function useNamedGroups() {
     window.addEventListener("dragend", finish, true);
     return () => {
       window.clearTimeout(timer);
+      mouseThread.current = null;
       window.removeEventListener("dragover", hover, true);
       window.removeEventListener("dragleave", leave, true);
       window.removeEventListener("drop", drop, true);
