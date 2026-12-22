@@ -61,6 +61,9 @@ export function useNamedGroups() {
   }, [qc]);
   const groups = useMemo(() => (displayed ?? []).filter(g => !g.archived), [displayed]);
   const membership = useMemo(() => new Map(groups.flatMap(g => g.thread_ids.map(id => [id, g.id] as const))), [groups]);
+  const grip = useRef({ x: 0, y: 0 });
+  const [returning, setReturning] = useState<{ id: string; left: number; top: number } | null>(null);
+  const closeAnimation = useRef<Animation | null>(null);
   // Only animate actual returns from a group, not rows mounted while scrolling.
   const previousMembers = useRef(membership);
   useLayoutEffect(() => {
@@ -68,7 +71,7 @@ export function useNamedGroups() {
     previousMembers.current = membership;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     for (const id of previous.keys()) {
-      if (membership.has(id)) continue;
+      if (membership.has(id) || returning?.id === id) continue;
       const row = document.querySelector<HTMLElement>(`[data-loose-thread][data-group-thread="${CSS.escape(id)}"]`);
       if (!row) continue;
       row.animate([
@@ -76,7 +79,7 @@ export function useNamedGroups() {
         { height: `${row.offsetHeight}px`, paddingBottom: getComputedStyle(row).paddingBottom, overflow: "hidden" },
       ], { duration: 180, easing: "cubic-bezier(0.2, 0, 0, 1)" });
     }
-  }, [membership]);
+  }, [membership, returning]);
   const menu = (thread_id: string): ContextAction[] => {
     const current = membership.get(thread_id);
     return groups.length ? [{ label: "Grupo", children: [
@@ -171,6 +174,8 @@ export function useNamedGroups() {
       const row = (e.target as Element).closest<HTMLElement>("[data-group-thread]");
       const id = row?.dataset.groupThread;
       if (!id) return;
+      setReturning(null);
+      closeAnimation.current = null;
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("application/x-dory-thread", id);
       // Chromium captures the drag image after React has hidden the source.
@@ -186,16 +191,25 @@ export function useNamedGroups() {
         });
         document.body.appendChild(ghost);
         const x = e.clientX - rect.left, y = e.clientY - rect.top;
+        grip.current = { x, y };
         e.dataTransfer.setDragImage(ghost, x, y);
         requestAnimationFrame(() => ghost.remove());
       }
-      setHeight(row.getBoundingClientRect().height);
+      const measured = row.getBoundingClientRect().height;
+      setHeight(measured);
+      if (row.hasAttribute("data-loose-thread") && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        closeAnimation.current = row.animate([
+          { height: `${measured}px`, paddingBottom: getComputedStyle(row).paddingBottom },
+          { height: "0px", paddingBottom: "0px" },
+        ], { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+      }
       setOutside(false);
       setSource(id);
     },
   };
   useEffect(() => {
     if (!source) return;
+    let dropped = false;
     let pending = "";
     let ready = "";
     let timer: number | undefined;
@@ -206,6 +220,7 @@ export function useNamedGroups() {
       setOver("");
     }
     function finish() {
+      if (!dropped) closeAnimation.current?.reverse();
       reset();
       setSource("");
     }
@@ -250,6 +265,7 @@ export function useNamedGroups() {
       if (origin && !e.relatedTarget) setOutside(true);
     }
     function drop(e: DragEvent) {
+      dropped = true;
       e.preventDefault();
       e.stopPropagation();
       const { id, thread, group } = target(e.target);
@@ -273,8 +289,10 @@ export function useNamedGroups() {
         }
       } else if (thread && ready && ready === id) {
         mutate({ action: "pair", thread_id: source, target_id: thread });
-      } else if (origin) {
-        mutate({ action: "remove", group_id: origin, thread_id: source });
+      } else {
+        closeAnimation.current?.cancel();
+        setReturning({ id: source, left: e.clientX - grip.current.x, top: e.clientY - grip.current.y });
+        if (origin) mutate({ action: "remove", group_id: origin, thread_id: source });
       }
       finish();
     }
@@ -330,5 +348,5 @@ export function useNamedGroups() {
   };
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { drag, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls, renaming, rename };
+  return { drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls, renaming, rename };
 }

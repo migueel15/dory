@@ -432,11 +432,3 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
     }
   }
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  li[data-loose-thread] {
-    interpolate-size: allow-keywords;
-    overflow: clip;
-    transition: height 180ms cubic-bezier(0.2, 0, 0, 1), padding-bottom 180ms cubic-bezier(0.2, 0, 0, 1);
-  }
-}

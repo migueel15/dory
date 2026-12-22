@@ -275,7 +275,7 @@ export function Threads() {
           hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
     return (
       <li key={t.id} ref={measure} data-index={index} data-loose-thread={index !== undefined || undefined}
-        style={collapseSource ? { height: 0, paddingBottom: 0, overflow: "hidden", pointerEvents: "none" }
+        style={collapseSource ? { height: 0, paddingBottom: 0, opacity: 0, overflow: "hidden", pointerEvents: "none" }
           : row?.hidden ? { height: row.collapsed ? 0 : named.height, overflow: "hidden" } : undefined}
         data-group-thread={t.archived_at ? undefined : t.id} className="relative">
         {row ? (
@@ -363,7 +363,7 @@ export function Threads() {
             })}
           </div>
           {ungrouped.length > 0 && listScroller && (
-            <VirtualThreads items={ungrouped} scroller={listScroller} row={(item, measure, index) => renderItem(item, measure, index)} />
+            <VirtualThreads returning={named.returning} setReturning={named.setReturning} items={ungrouped} scroller={listScroller} row={(item, measure, index) => renderItem(item, measure, index)} />
           )}
           </GroupMenu.Provider>
           {threads.isSuccess && !hasAnyActive && <p className="p-3 text-sm text-slate-500 dark:text-muted">No hay hilos activos.</p>}
@@ -453,7 +453,7 @@ function ThreadSection({ title, open, onOpenChange, list = true, onContextMenu, 
 // VirtualThreads mounts only the rows near the visible part of the thread
 // list: with hundreds of threads, keeping every row in the DOM made each style
 // or layout pass of the page proportionally slower.
-function VirtualThreads({ items, scroller, row }: {
+function VirtualThreads({ items, scroller, row, returning, setReturning }: Pick<ReturnType<typeof useNamedGroups>, "returning" | "setReturning"> & {
   items: ThreadRollup[];
   scroller: HTMLDivElement;
   row: (item: ThreadRollup, measure: (el: HTMLElement | null) => void, index: number) => ReactNode;
@@ -482,6 +482,36 @@ function VirtualThreads({ items, scroller, row }: {
     initialRect, scrollMargin: margin, getItemKey: (i) => items[i]?.thread.id ?? i,
   });
   const rows = virt.getVirtualItems();
+  // A drop on the base list restores the row at its sorted position, which
+  // may be outside the virtual window. Mount it before measuring the flight.
+  useLayoutEffect(() => {
+    if (!returning) return;
+    const index = items.findIndex(item => item.thread.id === returning.id);
+    if (index < 0) return;
+    const li = box.current?.querySelector<HTMLElement>(`[data-index="${index}"]`);
+    if (!li) {
+      virt.scrollToIndex(index, { align: "center" });
+      return;
+    }
+    setReturning(null);
+    const card = li.querySelector<HTMLElement>("[data-thread-card]");
+    if (!card || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    li.scrollIntoView({ block: "nearest", behavior: "instant" });
+    const target = card.getBoundingClientRect();
+    const ghost = card.cloneNode(true) as HTMLElement;
+    ghost.inert = true;
+    ghost.className = "fixed pointer-events-none z-50 rounded-lg bg-white dark:bg-raised";
+    Object.assign(ghost.style, { left: `${target.left}px`, top: `${target.top}px`, width: `${target.width}px` });
+    document.body.appendChild(ghost);
+    const timing = { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" };
+    li.animate([
+      { height: "0px", paddingBottom: "0px", visibility: "hidden" },
+      { height: `${li.offsetHeight}px`, paddingBottom: getComputedStyle(li).paddingBottom, visibility: "hidden" },
+    ], timing);
+    const dx = returning.left - target.left, dy = returning.top - target.top;
+    const flight = ghost.animate([{ transform: `translate3d(${dx}px, ${dy}px, 0)` }, { transform: "none" }], timing);
+    flight.onfinish = flight.oncancel = () => ghost.remove();
+  }, [returning, items, rows, virt, setReturning]);
   // After starting from zero height (or a hidden list), the virtualizer can
   // stay empty until it is measured again; retry once per visible stretch.
   const recovered = useRef(false);
