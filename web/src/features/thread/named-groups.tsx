@@ -1,6 +1,6 @@
-import { createContext, useState } from "react";
+import { createContext, useState, type DragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArrowDown, ArrowUp, PencilSimple, Plus } from "@phosphor-icons/react";
+import { Archive, ArrowDown, ArrowUp, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
 import { askConfirm } from "../../components/confirm";
@@ -8,7 +8,7 @@ import type { ContextAction } from "../../components/context-menu";
 import { ErrorText } from "../../components/ui";
 
 type Group = { id: string; name: string; thread_ids: string[]; archived: boolean };
-type Action = { action: string; group_id?: string; thread_id?: string; name?: string };
+type Action = { target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
 const key = ["thread-groups"];
 const send = (body: Action) => post<Group[]>("/thread-groups", body);
 export const GroupMenu = createContext<(id: string) => ContextAction[]>(() => []);
@@ -64,12 +64,55 @@ export function useNamedGroups() {
       <button title="Subir grupo" disabled={!index} onClick={() => run("up")}><ArrowUp /></button>
       <button title="Bajar grupo" disabled={index === groups.length - 1} onClick={() => run("down")}><ArrowDown /></button>
       <button title="Renombrar grupo" onClick={() => edit(g)}><PencilSimple /></button>
+      <button title="Eliminar grupo" disabled={mutation.isPending} onClick={async () => {
+        if (await askConfirm(`¿Eliminar «${g.name}»? Sus hilos se conservarán sin agrupar.`, "Eliminar grupo")) run("delete");
+      }}><Trash /></button>
       <button title="Archivar grupo" disabled={mutation.isPending} onClick={async () => {
         if (await askConfirm(`¿Archivar «${g.name}» con todos sus hilos y subagentes, incluidos los ocultos por filtros? Los turnos en marcha quedarán pendientes.`, "Archivar grupo")) run("archive");
       }}><Archive /></button>
     </div>;
   };
+  const [source, setSource] = useState("");
+  const [over, setOver] = useState("");
+  const finish = () => { setSource(""); setOver(""); };
+  const origin = membership.get(source);
+  const target = (e: DragEvent) => {
+    const el = e.target as HTMLElement;
+    const thread = el.closest<HTMLElement>("[data-group-thread]")?.dataset.groupThread;
+    const group = el.closest<HTMLElement>("[data-thread-group]")?.dataset.threadGroup;
+    return { thread, group };
+  };
+  const drag = {
+    onDragStart(e: DragEvent) {
+      const { thread } = target(e);
+      if (!thread) return;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("application/x-dory-thread", thread);
+      setSource(thread);
+    },
+    onDragOver(e: DragEvent) {
+      if (!source) return;
+      e.preventDefault();
+      const { thread, group } = target(e);
+      setOver(thread === source || (group && group === origin) ? "" : thread || group || "outside");
+    },
+    onDragLeave(e: DragEvent) {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver("");
+    },
+    onDragEnd: finish,
+    onDrop(e: DragEvent) {
+      if (!source) return;
+      e.preventDefault();
+      const { thread, group } = target(e);
+      finish();
+      if (thread === source || (group && group === origin)) return;
+      if (group) mutation.mutate({ action: "assign", group_id: group, thread_id: source });
+      else if (thread) mutation.mutate({ action: "pair", thread_id: source, target_id: thread });
+      else if (origin) mutation.mutate({ action: "remove", group_id: origin, thread_id: source });
+    },
+  };
+  const highlight = (id: string) => over === id ? "rounded-lg outline-2 -outline-offset-2 outline-blue-500" : "";
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { archived, archivedIDs, groups, membership, menu, editor, create, controls };
+  return { drag, origin, highlight, archived, archivedIDs, groups, membership, menu, editor, create, controls };
 }

@@ -265,17 +265,18 @@ export function Threads() {
   }, [threads.data, archivedThreads.data, projects.data, repos.data, query, project, drafts, threadId]);
   const listShown = mobile ? mobileOpen : !listFolded;
   const drawerOpen = mobile && (mobileOpen || swipeProgress !== null);
+  const named = useNamedGroups();
   const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number) => {
     const t = item.thread;
     return (
-      <li key={t.id} ref={measure} data-index={index}>
+      <li key={t.id} ref={measure} data-index={index} draggable={!t.archived_at}
+        data-group-thread={t.archived_at ? undefined : t.id} className={named.highlight(t.id)}>
         <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} project={projectOf(t.project_id)}
           refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
           hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />
       </li>
     );
   };
-  const named = useNamedGroups();
   const ungrouped = sections.active.filter(item => !named.membership.has(item.thread.id));
   const hasAnyActive = showNewThreadDraft || sections.active.length > 0;
   const mobileTranslate = swipeProgress !== null ? `${(swipeProgress - 1) * 100}%` : mobileOpen ? "0%" : "-100%";
@@ -313,7 +314,7 @@ export function Threads() {
         </div>
         {named.editor}
         <KeptWorktrees />
-        <div ref={setListScroller} className="min-h-0 flex-1 no-scrollbar overflow-y-auto overscroll-contain p-1 [overflow-anchor:none]">
+        <div {...named.drag} ref={setListScroller} className="min-h-0 flex-1 no-scrollbar overflow-y-auto overscroll-contain p-1 [overflow-anchor:none]">
           <ErrorText error={threads.error} />
           {threads.isPending && !threads.data && <p role="status" className="p-3 text-sm text-slate-500 dark:text-muted">Cargando hilos…</p>}
           {showNewThreadDraft && newThreadDraft && (
@@ -322,12 +323,13 @@ export function Threads() {
             </ul>
           )}
           <GroupMenu.Provider value={named.menu}>
+          {named.origin && <div className={`sticky top-0 z-20 rounded-lg border border-dashed border-blue-400 bg-slate-50 p-2 text-center text-xs dark:bg-canvas ${named.highlight("outside")}`}>Soltar para quitar del grupo</div>}
           <div>
             {named.groups.map((g, index) => {
               const members = sections.active.filter(item => named.membership.get(item.thread.id) === g.id);
               if (!members.length && query.trim()) return null;
-              return <details key={g.id} open className="relative">
-                <summary className="cursor-pointer truncate py-2 pl-3 pr-28 text-xs font-medium">{g.name} · {members.length}</summary>
+              return <details key={g.id} data-thread-group={g.id} open className={`relative ${named.highlight(g.id)}`}>
+                <summary className="cursor-pointer truncate py-2 pl-3 pr-32 text-xs font-medium">{g.name} · {members.length}</summary>
                 <div className="absolute right-2 top-1">{named.controls(g, index)}</div>
                 <ul className="ml-2 border-l border-slate-200 pl-1 dark:border-border">{members.map(item => renderItem(item))}</ul>
                 {!members.length && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
@@ -581,7 +583,7 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
       {/* A thread whose node is offline stays listed but cannot be opened. */}
       {offline ? <div aria-disabled title={`${env.name} no está conectado: este hilo no se puede abrir ahora`} onContextMenu={menu.open}
         className={`flex min-w-0 cursor-not-allowed flex-col gap-0.5 rounded-lg px-3 ${archived ? "py-1.5" : "py-2.5"} opacity-50 ${hasDraft ? "bg-amber-100/90 dark:bg-amber-500/20" : ""}`}>{body}</div>
-      : <Link to="/threads/$threadId" params={{ threadId: t.id }} onContextMenu={menu.open}
+      : <Link draggable={false} to="/threads/$threadId" params={{ threadId: t.id }} onContextMenu={menu.open}
         onPointerEnter={(e) => prefetcher.enter(t.id, e.pointerType)}
         onPointerLeave={() => prefetcher.leave(t.id)}
         onFocus={() => prefetcher.focus(t.id)}

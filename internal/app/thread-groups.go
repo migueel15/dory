@@ -19,10 +19,11 @@ type ThreadGroup struct {
 }
 
 type ThreadGroupAction struct {
-	Action   string `json:"action" jsonschema:"list, create, rename, assign, remove, up, down or archive"`
-	GroupID  string `json:"group_id,omitempty" jsonschema:"Required except for list and create"`
+	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target thread for pair"`
+	Action   string `json:"action" jsonschema:"list, create, rename, assign, remove, up, down, pair, delete or archive"`
+	GroupID  string `json:"group_id,omitempty" jsonschema:"Required except for list, create and pair"`
 	Name     string `json:"name,omitempty" jsonschema:"Required for create and rename"`
-	ThreadID string `json:"thread_id,omitempty" jsonschema:"Root thread for assign or remove"`
+	ThreadID string `json:"thread_id,omitempty" jsonschema:"Root thread for assign, remove or pair"`
 }
 
 const groupsKey = "threads.groups"
@@ -51,7 +52,7 @@ func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in Thread
 		return nil, data.ErrInvalid.Msgf("Falta el nombre del grupo")
 	}
 	i := slices.IndexFunc(groups, func(g ThreadGroup) bool { return g.ID == in.GroupID && !g.Archived })
-	if in.Action != "create" && i < 0 {
+	if in.Action != "create" && in.Action != "pair" && i < 0 {
 		return nil, data.ErrNotFound
 	}
 	switch in.Action {
@@ -59,13 +60,38 @@ func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in Thread
 		groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Name: name, Threads: []string{}})
 	case "rename":
 		groups[i].Name = name
-	case "assign":
+	case "delete":
+		groups = slices.Delete(groups, i, i+1)
+	case "assign", "pair":
 		t, err := store.Thread(ctx, in.ThreadID)
 		if err != nil {
 			return nil, err
 		}
 		if t.ParentID != nil || t.ArchivedAt != nil {
 			return nil, data.ErrInvalid.Msgf("Selecciona un hilo principal activo")
+		}
+		if in.Action == "pair" {
+			if in.TargetID == "" || in.TargetID == t.ID {
+				return nil, data.ErrInvalid
+			}
+			target, err := store.Thread(ctx, in.TargetID)
+			if err != nil {
+				return nil, err
+			}
+			if target.ParentID != nil || target.ArchivedAt != nil {
+				return nil, data.ErrInvalid
+			}
+			for j, g := range groups {
+				if !slices.Contains(g.Threads, target.ID) {
+					continue
+				}
+				if !g.Archived {
+					return nil, data.ErrInvalid.Msgf("El hilo de destino ya pertenece a un grupo")
+				}
+				groups[j].Threads = slices.DeleteFunc(g.Threads, func(id string) bool { return id == target.ID })
+			}
+			i = len(groups)
+			groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Name: "Nuevo grupo", Threads: []string{target.ID}})
 		}
 		for j, g := range groups {
 			groups[j].Threads = slices.DeleteFunc(g.Threads, func(id string) bool { return id == t.ID })
