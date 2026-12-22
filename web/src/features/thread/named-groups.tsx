@@ -88,9 +88,8 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       });
     },
   });
-  function isOpen(group: Group) {
-    return !(pending[group.id]?.collapsed ?? group.collapsed ?? group.archived);
-  }
+  const isOpen = useCallback((group: Group) =>
+    !(pending[group.id]?.collapsed ?? group.collapsed ?? group.archived), [pending]);
   function toggleGroup(event: ReactMouseEvent, group: Group) {
     // Only explicit clicks (including keyboard activation) change shared state.
     event.preventDefault();

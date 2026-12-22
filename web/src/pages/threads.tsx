@@ -270,7 +270,7 @@ export function Threads() {
     const current = [...(threads.data ?? []), ...(archivedThreads.data ?? [])].find(t => t.id === threadId);
     if (ids.includes(current?.parent_id || threadId)) void navigate({ to: "/threads" });
   });
-  const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, row?: ReturnType<typeof named.previewGroup>["rows"][number], foldedAway = false) => {
+  const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, row?: ReturnType<typeof named.previewGroup>["rows"][number], foldedRow?: string) => {
     const t = item.thread;
     // Keep the native drag source mounted as its measured height closes.
     const collapseSource = index !== undefined && named.source === t.id;
@@ -278,7 +278,7 @@ export function Threads() {
           refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
           hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
     return (
-      <li key={t.id} inert={foldedAway || undefined} data-current-row={row && t.id === selectedRoot ? true : undefined} ref={measure} data-index={index} data-loose-thread={index !== undefined || undefined}
+      <li key={t.id} inert={foldedRow && t.id !== foldedRow ? true : undefined} data-current-row={row && t.id === (foldedRow ?? selectedRoot) ? true : undefined} ref={measure} data-index={index} data-loose-thread={index !== undefined || undefined}
         style={collapseSource ? { height: 0, paddingBottom: 0, opacity: 0, overflow: "hidden", pointerEvents: "none" }
           : row?.hidden ? { height: row.collapsed ? 0 : named.height, overflow: "hidden" } : undefined}
         data-group-thread={t.archived_at ? undefined : t.id} className="relative">
@@ -297,6 +297,20 @@ export function Threads() {
     );
   };
   const selectedRoot = threads.data?.find(t => t.id === threadId)?.parent_id || threadId;
+  // Keep the single-row layout while native details closes after navigation.
+  // Expanding the group restores its full layout, even if selection changed.
+  const [foldedRows, setFoldedRows] = useState<Record<string, string>>({});
+  useLayoutEffect(() => {
+    const next: Record<string, string> = {};
+    for (const group of named.groups) {
+      if (named.isOpen(group)) continue;
+      const id = selectedRoot && named.membership.get(selectedRoot) === group.id ? selectedRoot : foldedRows[group.id];
+      if (id && group.thread_ids.includes(id)) next[group.id] = id;
+    }
+    if (Object.keys(next).length !== Object.keys(foldedRows).length || Object.keys(next).some(id => next[id] !== foldedRows[id])) {
+      setFoldedRows(next);
+    }
+  }, [named.groups, named.isOpen, named.membership, selectedRoot, foldedRows]);
   const activeByID = new Map(sections.active.map(item => [item.thread.id, item]));
   const ungrouped = sections.active.filter(item => !named.membership.has(item.thread.id));
   const hasAnyActive = showNewThreadDraft || sections.active.length > 0;
@@ -347,10 +361,11 @@ export function Threads() {
               if (!members.length && query.trim()) return null;
               const expanded = named.isOpen(g);
               const keepSelected = !expanded && members.some(item => item.thread.id === selectedRoot);
+              const foldedRow = expanded ? undefined : keepSelected ? selectedRoot : foldedRows[g.id];
               return <div key={g.id} data-menu-open={named.menuGroup === g.id || undefined} data-thread-group={g.id} data-group-index={index} style={{ ...named.groupStyle(index), "--group-color": groupColor(g.color) } as CSSProperties}
                 data-sorting={named.origin === g.id || named.over === g.id || undefined}
                 className={named.moving ? "relative motion-safe:transition-transform motion-safe:duration-200" : "relative"}>
-                <details open={named.moving?.id !== g.id && (expanded || keepSelected)} data-folded={keepSelected || undefined} className="group/header">
+                <details open={named.moving?.id !== g.id && (expanded || keepSelected)} data-folded={foldedRow} className="group/header">
                   <summary aria-expanded={expanded} {...named.groupHandle(g.id, index)} onClick={e => named.toggleGroup(e, g)}
                     onContextMenu={e => named.openGroupMenu(g.id, e)}
                     className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-2 text-sm font-medium" style={{ color: groupColor(g.color) }}>
@@ -361,7 +376,7 @@ export function Threads() {
                   </summary>
                   <GroupRows last={preview.rows.findIndex(row => row.last)} padding={named.over === g.id ? named.height : 0}
                     shift={preview.rows.find(row => row.last)?.shift ?? 0}>
-                    {members.map((item, i) => renderItem(item, undefined, undefined, preview.rows[i], keepSelected && item.thread.id !== selectedRoot))}
+                    {members.map((item, i) => renderItem(item, undefined, undefined, preview.rows[i], foldedRow))}
                   </GroupRows>
                   {!members.length && named.over !== g.id && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
                 </details>
