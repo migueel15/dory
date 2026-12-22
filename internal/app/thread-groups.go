@@ -34,11 +34,11 @@ func (g *ThreadGroup) detach(id string) {
 }
 
 type ThreadGroupAction struct {
-	Color    string `json:"color,omitempty" jsonschema:"Group color in #RRGGBB format for color, optional for create and pair"`
+	Color    string `json:"color,omitempty" jsonschema:"Hex #RRGGBB for color, edit, create or pair"`
 	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target for pair, group whose position to take for move, member whose position to take for reorder, or optional member to insert before for assign"`
-	Action   string `json:"action" jsonschema:"list, create, rename, color, collapse, expand, assign, remove, up, down, move, pair, reorder, delete or archive"`
-	GroupID  string `json:"group_id,omitempty" jsonschema:"Required except for list, create and pair"`
-	Name     string `json:"name,omitempty" jsonschema:"Required for create and rename"`
+	Action   string `json:"action" jsonschema:"list, batch, create, edit, rename, color, collapse, expand, assign, remove, up, down, move, pair, reorder, ungroup (alias delete), archive, archive_all or delete_all"`
+	GroupID  string `json:"group_id,omitempty" jsonschema:"Group to act on unless using group_ids, list, batch, create or pair"`
+	Name     string `json:"name,omitempty" jsonschema:"Required for create and rename, optional for edit"`
 	ThreadID string `json:"thread_id,omitempty" jsonschema:"Root thread for assign, remove, reorder or pair"`
 }
 
@@ -48,7 +48,7 @@ const groupsKey = "threads.groups"
 
 var groupsMu sync.Mutex
 
-// Only the UI submits confirmed bulk actions. MCP delete still ungroups.
+// ConfirmedIDs is filled by the UI or by the MCP confirmation handler.
 type GroupMenuAction struct {
 	ThreadGroupAction
 	ConfirmedIDs    []string `json:"confirmed_ids"`
@@ -61,6 +61,67 @@ func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in Thread
 	return s.ApplyGroupMenu(ctx, store, GroupMenuAction{ThreadGroupAction: in})
 }
 
+// GroupEdit can populate a new group or change several memberships at once.
+type GroupEdit struct {
+	ThreadGroupAction
+	ThreadIDs []string `json:"thread_ids,omitempty" jsonschema:"Ordered root thread IDs for create, assign or remove instead of thread_id"`
+}
+
+// EditGroups stages metadata edits in memory and publishes one setting only
+// after every edit succeeds. Thread lifecycle actions have separate effects.
+func (s *Threads) EditGroups(ctx context.Context, store *data.Store, edits []GroupEdit) ([]ThreadGroup, error) {
+	groupsMu.Lock()
+	defer groupsMu.Unlock()
+	groups, err := loadThreadGroups(ctx, store)
+	if err != nil {
+		return nil, err
+	}
+	for i, edit := range edits {
+		switch edit.Action {
+		case "archive", "archive_all", "delete_all", "list", "batch":
+			return nil, data.ErrInvalid.Msgf("La acción %s requiere una petición separada", edit.Action)
+		}
+		groups, err = s.applyEdit(ctx, store, groups, edit)
+		if err != nil {
+			return nil, data.ErrInvalid.Msgf("Operación %d (%s): %v", i+1, edit.Action, err)
+		}
+	}
+	return saveThreadGroups(ctx, store, groups)
+}
+
+func (s *Threads) applyEdit(ctx context.Context, store *data.Store, groups []ThreadGroup, edit GroupEdit) ([]ThreadGroup, error) {
+	in := GroupMenuAction{ThreadGroupAction: edit.ThreadGroupAction}
+	if edit.ThreadIDs == nil {
+		return s.changeGroup(ctx, store, groups, in)
+	}
+	if in.ThreadID != "" || (in.Action != "create" && in.Action != "assign" && in.Action != "remove") {
+		return nil, data.ErrInvalid.Msgf("Usa thread_ids solo para create, assign o remove, sin thread_id")
+	}
+	var err error
+	if in.Action == "create" {
+		groups, err = s.changeGroup(ctx, store, groups, in)
+		if err != nil {
+			return nil, err
+		}
+		in.Action, in.GroupID = "assign", groups[len(groups)-1].ID
+	} else if len(edit.ThreadIDs) == 0 {
+		return nil, data.ErrInvalid.Msgf("Faltan los hilos")
+	}
+	seen := map[string]bool{}
+	for _, id := range edit.ThreadIDs {
+		if id == "" || seen[id] || id == in.TargetID {
+			return nil, data.ErrInvalid.Msgf("Hilo vacío, repetido o usado como destino: %s", id)
+		}
+		seen[id] = true
+		in.ThreadID = id
+		groups, err = s.changeGroup(ctx, store, groups, in)
+		if err != nil {
+			return nil, data.ErrInvalid.Msgf("Hilo %s: %v", id, err)
+		}
+	}
+	return groups, nil
+}
+
 func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in GroupMenuAction) ([]ThreadGroup, error) {
 	groupsMu.Lock()
 	defer groupsMu.Unlock()
@@ -71,8 +132,16 @@ func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in Grou
 	if in.Action == "list" {
 		return groups, nil
 	}
+	groups, err = s.changeGroup(ctx, store, groups, in)
+	if err != nil {
+		return nil, err
+	}
+	return saveThreadGroups(ctx, store, groups)
+}
+
+func (s *Threads) changeGroup(ctx context.Context, store *data.Store, groups []ThreadGroup, in GroupMenuAction) ([]ThreadGroup, error) {
 	color := defaultGroupColor
-	if in.Action == "color" || ((in.Action == "create" || in.Action == "pair") && in.Color != "") {
+	if in.Action == "color" || ((in.Action == "create" || in.Action == "pair" || in.Action == "edit") && in.Color != "") {
 		if len(in.Color) != 7 || in.Color[0] != '#' {
 			return nil, data.ErrInvalid.Msgf("El color debe tener formato #RRGGBB")
 		}
@@ -90,6 +159,9 @@ func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in Grou
 	if in.Action != "create" && in.Action != "pair" && i < 0 {
 		return nil, data.ErrNotFound
 	}
+	if in.Action == "archive" && in.ConfirmedIDs != nil && !slices.Equal(in.ConfirmedIDs, groups[i].Threads) {
+		return nil, data.ErrInvalid.Msgf("El grupo ha cambiado. Revisa sus hilos antes de archivar")
+	}
 	if (in.Action == "archive" || in.Action == "archive_all") && len(groups[i].Threads) == 0 {
 		return nil, data.ErrInvalid.Msgf("No se puede archivar un grupo vacío")
 	}
@@ -104,9 +176,19 @@ func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in Grou
 			return groups, nil
 		}
 		groups[i].Collapsed = &collapsed
-	case "rename":
-		groups[i].Name = name
-	case "delete":
+	case "rename", "edit":
+		if in.Action == "edit" {
+			if name == "" && (in.Color == "" || in.Name != "") {
+				return nil, data.ErrInvalid.Msgf("Indica un nombre o color válido")
+			}
+			if in.Color != "" {
+				groups[i].Color = color
+			}
+		}
+		if name != "" {
+			groups[i].Name = name
+		}
+	case "delete", "ungroup":
 		groups = slices.Delete(groups, i, i+1)
 	case "assign", "pair":
 		t, err := store.Thread(ctx, in.ThreadID)
@@ -254,7 +336,7 @@ func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in Grou
 	default:
 		return nil, data.ErrInvalid
 	}
-	return saveThreadGroups(ctx, store, groups)
+	return groups, nil
 }
 
 // Called with groupsMu held. Repair old empty archives and reconcile purges
