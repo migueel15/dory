@@ -273,7 +273,7 @@ export function Threads() {
   });
   const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, row?: ReturnType<typeof named.previewGroup>["rows"][number], foldedRow?: string) => {
     const t = item.thread;
-    // Keep the native drag source mounted as its measured height closes.
+    // Keep the drag source mounted as its measured height closes.
     const collapseSource = index !== undefined && named.source === t.id;
     const body = <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} project={projectOf(t.project_id)}
           refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
@@ -291,9 +291,9 @@ export function Threads() {
                 <path ref={drawGroupBranch} pathLength="1" d="M.5 14.5 Q.5 22.5 8.5 22.5 H14" />
               </svg>
             </span>}
-            <div draggable className="group-member" style={row.style}>{body}</div>
+            <div data-drag-handle className="group-member select-none" style={row.style}>{body}</div>
           </>
-        ) : <>{named.indicator(t.id)}<div draggable={!t.archived_at} data-pair-body>{body}</div></>}
+        ) : <>{named.indicator(t.id)}<div data-drag-handle={!t.archived_at || undefined} className="select-none" data-pair-body>{body}</div></>}
       </li>
     );
   };
@@ -349,7 +349,7 @@ export function Threads() {
         </div>
         <ErrorText error={named.error} />
         <KeptWorktrees />
-        <div {...named.drag} ref={setListScroller} className="min-h-0 flex-1 no-scrollbar overflow-y-auto overscroll-contain p-1 [overflow-anchor:none]">
+        <div onPointerDown={named.onPointerDown} ref={setListScroller} className="min-h-0 flex-1 no-scrollbar overflow-y-auto overscroll-contain p-1 [overflow-anchor:none]">
           <ErrorText error={threads.error} />
           {threads.isPending && !threads.data && <p role="status" className="p-3 text-sm text-slate-500 dark:text-muted">Cargando hilos…</p>}
           <GroupMenu.Provider value={named.menu}>
@@ -367,9 +367,9 @@ export function Threads() {
                 data-sorting={named.origin === g.id || named.over === g.id || undefined}
                 className={named.moving ? "relative motion-safe:transition-transform motion-safe:duration-200" : "relative"}>
                 <details open={named.moving?.id !== g.id && (expanded || keepSelected)} data-folded={foldedRow} className="group/header">
-                  <summary aria-expanded={expanded} {...named.groupHandle(g.id, index)} onClick={e => named.toggleGroup(e, g)}
+                  <summary aria-expanded={expanded} {...named.groupHandle} onClick={e => named.toggleGroup(e, g)}
                     onContextMenu={e => named.openGroupMenu(g.id, e)}
-                    className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-2 text-sm font-medium" style={{ color: groupColor(g.color) }}>
+                    className="flex h-9 cursor-pointer select-none list-none items-center gap-2 py-2 pl-3 pr-2 text-sm font-medium" style={{ color: groupColor(g.color) }}>
                     <Icon icon={CaretRight} className={`size-3 shrink-0 text-slate-500 transition-transform ${expanded && named.moving?.id !== g.id ? "rotate-90" : ""}`} />
                     <GroupIcon group={g} />
                     {g.pinned && named.renaming !== g.id && <Icon icon={PushPin} aria-label="Grupo fijado" className="size-3.5 shrink-0" />}

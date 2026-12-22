@@ -1,4 +1,4 @@
-import { createContext, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { createContext, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ProjectIcon } from "../../components/project-icon";
 import { IconChoices } from "../../components/project-icon-picker";
@@ -206,30 +206,9 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     draggedDetails.current = header.closest("details");
     setMoving({ id, to: index, height: header.offsetHeight });
   }
-  function groupHandle(id: string, index: number) {
-    return {
-      draggable: !mutation.isPending && !renaming,
-      onDragStart(event: ReactDragEvent<HTMLElement>) {
-        event.stopPropagation();
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("application/x-dory-group", id);
-        const header = event.currentTarget;
-        const rect = header.getBoundingClientRect();
-        // Keep the label on the pointer even when the source becomes transparent.
-        const ghost = header.cloneNode(true) as HTMLElement;
-        ghost.setAttribute("aria-hidden", "true");
-        Object.assign(ghost.style, {
-          position: "fixed", pointerEvents: "none", width: `${rect.width}px`,
-          left: `${rect.left}px`, top: `${rect.top}px`,
-        });
-        document.body.appendChild(ghost);
-        event.dataTransfer.setDragImage(ghost, event.clientX - rect.left, event.clientY - rect.top);
-        requestAnimationFrame(() => ghost.remove());
-        startGroup(header, id, index);
-      },
-      onDragEnd: finishGroupDrag,
-    };
-  }
+  // Only the mouse drags. A native draggable would take over the long press that
+  // opens the context menu on touch screens.
+  const groupHandle = { "data-drag-handle": (!mutation.isPending && !renaming) || undefined };
   const from = groups.findIndex(g => g.id === moving?.id);
   function groupStyle(index: number) {
     if (!moving || from < 0) return;
@@ -274,19 +253,6 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     setPendingOrder(active);
     mutation.mutate({ action: "move", group_id: moving.id, target_id: target.id });
   }
-  const groupDrag = {
-    onDragOver(event: ReactDragEvent<HTMLDivElement>) {
-      if (!moving) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "move";
-      hoverGroup(event.clientY);
-    },
-    onDrop(event: ReactDragEvent) {
-      if (!moving) return;
-      event.preventDefault();
-      dropGroup(event.clientY);
-    },
-  };
   const membership = useMemo(() => new Map(groups.flatMap(g => g.thread_ids.map(id => [id, g.id] as const))), [groups]);
   const grip = useRef({ x: 0, y: 0 });
   const dragCard = useRef<HTMLElement | null>(null);
@@ -522,35 +488,6 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       else mouseThread.current?.finish();
     },
   });
-  const drag = {
-    onPointerDown,
-    ...groupDrag,
-    onDragStart(e: ReactDragEvent) {
-      const row = (e.target as Element).closest<HTMLElement>("[data-group-thread]");
-      const id = row?.dataset.groupThread;
-      if (!id) return;
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("application/x-dory-thread", id);
-      // Chromium captures the drag image after React has hidden the source.
-      // Keep a separate, visible card until that capture finishes.
-      const card = row.querySelector<HTMLElement>("[data-thread-card]");
-      if (card) {
-        const rect = card.getBoundingClientRect();
-        const ghost = card.cloneNode(true) as HTMLElement;
-        ghost.setAttribute("aria-hidden", "true");
-        ghost.className = "fixed pointer-events-none z-50 rounded-lg bg-white dark:bg-raised";
-        Object.assign(ghost.style, {
-          left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`,
-        });
-        document.body.appendChild(ghost);
-        const x = e.clientX - rect.left, y = e.clientY - rect.top;
-        grip.current = { x, y };
-        e.dataTransfer.setDragImage(ghost, x, y);
-        requestAnimationFrame(() => ghost.remove());
-      }
-      startThread(row, id);
-    },
-  };
   useLayoutEffect(() => {
     if (!source) return;
     let dropped = false;
@@ -576,7 +513,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       const id = group ?? (thread === source ? "" : thread ?? "");
       return { id, thread, group };
     }
-    function insertion(e: DragEvent | ListTarget) {
+    function insertion(e: ListTarget) {
       const row = (e.target as Element).closest<HTMLElement>("[data-group-thread]");
       if (!row) return "";
       const rect = row.getBoundingClientRect();
@@ -584,11 +521,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
         ? row.dataset.groupThread ?? ""
         : row.nextElementSibling?.getAttribute("data-group-thread") ?? "";
     }
-    function hover(e: DragEvent | ListTarget) {
-      if ("dataTransfer" in e) {
-        e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-      }
+    function hover(e: ListTarget) {
       const { id, group, thread } = target(e.target);
       setOutside(!!origin && group !== origin);
       if (group) {
@@ -607,16 +540,8 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
         setOver(id);
       }, 650);
     }
-    function leave(e: DragEvent) {
-      if (target(e.relatedTarget).id !== pending) reset();
-      if (origin && !e.relatedTarget) setOutside(true);
-    }
-    function drop(e: DragEvent | ListTarget) {
+    function drop(e: ListTarget) {
       dropped = true;
-      if ("dataTransfer" in e) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
       const { id, thread, group } = target(e.target);
       if (group) {
         if (group !== origin) {
@@ -651,18 +576,9 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       finish();
     }
     mouseThread.current = { hover, drop, finish };
-    // Capture outside the list too. A cancelled drag ends without a drop.
-    window.addEventListener("dragover", hover, true);
-    window.addEventListener("dragleave", leave, true);
-    window.addEventListener("drop", drop, true);
-    window.addEventListener("dragend", finish, true);
     return () => {
       window.clearTimeout(timer);
       mouseThread.current = null;
-      window.removeEventListener("dragover", hover, true);
-      window.removeEventListener("dragleave", leave, true);
-      window.removeEventListener("drop", drop, true);
-      window.removeEventListener("dragend", finish, true);
     };
   }, [source, origin, mutate, reorder]);
   // Keep the drop targets stationary while the rows slide into the preview order.
@@ -712,5 +628,5 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   };
   const archived = (query.data ?? []).filter(g => g.archived && g.thread_ids.length);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { editor, moving, menuGroup: popup?.id, isOpen, toggleGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename };
+  return { editor, moving, menuGroup: popup?.id, isOpen, toggleGroup, groupHandle, groupList, groupStyle, onPointerDown, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename };
 }

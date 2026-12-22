@@ -21,7 +21,7 @@ export function useListMouseDrag(handlers: Handlers) {
     if (event.pointerType !== "mouse" || event.button !== 0 || !event.isPrimary) return;
     const target = event.target as Element;
     if (target.closest("button,input,textarea,[contenteditable=true]")) return;
-    const candidate = target.closest<HTMLElement>('summary[draggable=true], [data-group-thread] > [draggable=true]');
+    const candidate = target.closest<HTMLElement>("[data-drag-handle]");
     const list = event.currentTarget;
     if (!candidate || !list.contains(candidate)) return;
     const handle = candidate;
