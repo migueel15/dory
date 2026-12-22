@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { GroupMenu } from "./named-groups";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useState,type MouseEvent } from "react";
@@ -114,6 +116,7 @@ export function useThreadMenu(
   t: (Thread & { worktree?: string }) | undefined,
   o: { hasChildren?: boolean; child?: boolean; onRename?: () => void } = {},
 ) {
+  const groupMenu = useContext(GroupMenu);
   const flow = useArchiveFlow(t);
   const qc = useQueryClient();
   const projects = useProjects();
@@ -224,6 +227,7 @@ export function useThreadMenu(
             ...(o.onRename ? [{ label: "Renombrar", run: rename }] : []),
             { label: t.pinned_at ? "Desfijar" : "Fijar", run: () => act.mutate({ action: t.pinned_at ? "unpin" : "pin" }) },
             { label: "Archivar", run: archive, disabled: offline, title: offlineReason },
+            ...groupMenu(t.id),
             ...(projectAction ? [projectAction] : []),
             { label: "Eliminar", run: () => void remove(), danger: true, separated: true, disabled: offline, title: offlineReason },
           ]

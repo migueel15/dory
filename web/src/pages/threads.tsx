@@ -1,3 +1,4 @@
+import { GroupMenu, useNamedGroups } from "../features/thread/named-groups";
 import { isActiveState,rollupPriority,rollupThreads,type RollupState,type ThreadRollup } from "../features/thread/thread-groups";
 import { AnimatedTitle } from "../components/animated-title";
 import { ContextMenu, type ContextAction } from "../components/context-menu";
@@ -274,6 +275,8 @@ export function Threads() {
       </li>
     );
   };
+  const named = useNamedGroups();
+  const ungrouped = sections.active.filter(item => !named.membership.has(item.thread.id));
   const hasAnyActive = showNewThreadDraft || sections.active.length > 0;
   const mobileTranslate = swipeProgress !== null ? `${(swipeProgress - 1) * 100}%` : mobileOpen ? "0%" : "-100%";
   return (
@@ -302,11 +305,13 @@ export function Threads() {
             <input ref={searchInput} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar hilo…" aria-label="Buscar hilos"
               className="min-h-9 w-full bg-transparent text-sm !outline-none placeholder:text-slate-400" />
           </div>
+          {named.create}
           <button type="button" onClick={() => setAddingProject(true)} title="Nuevo proyecto" aria-label="Nuevo proyecto"
             className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"><FolderSimplePlus weight="regular" className="size-4" /></button>
           <Link to="/threads" title="Nuevo hilo" aria-label="Nuevo hilo" activeOptions={{ exact: true }}
             className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"><Plus weight="regular" className="size-4" /></Link>
         </div>
+        {named.editor}
         <KeptWorktrees />
         <div ref={setListScroller} className="min-h-0 flex-1 no-scrollbar overflow-y-auto overscroll-contain p-1 [overflow-anchor:none]">
           <ErrorText error={threads.error} />
@@ -316,9 +321,23 @@ export function Threads() {
               <NewThreadDraftRow draft={newThreadDraft} project={projectOf(newThreadDraft.project || null)} env={envOf(newThreadDraft.node === "local" ? (local ?? "") : newThreadDraft.node)} />
             </ul>
           )}
-          {sections.active.length > 0 && listScroller && (
-            <VirtualThreads items={sections.active} scroller={listScroller} row={(item, measure, index) => renderItem(item, measure, index)} />
+          <GroupMenu.Provider value={named.menu}>
+          <div>
+            {named.groups.map((g, index) => {
+              const members = sections.active.filter(item => named.membership.get(item.thread.id) === g.id);
+              if (!members.length && query.trim()) return null;
+              return <details key={g.id} open className="relative">
+                <summary className="cursor-pointer truncate py-2 pl-3 pr-28 text-xs font-medium">{g.name} · {members.length}</summary>
+                <div className="absolute right-2 top-1">{named.controls(g, index)}</div>
+                <ul className="ml-2 border-l border-slate-200 pl-1 dark:border-border">{members.map(item => renderItem(item))}</ul>
+                {!members.length && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
+              </details>;
+            })}
+          </div>
+          {ungrouped.length > 0 && listScroller && (
+            <VirtualThreads items={ungrouped} scroller={listScroller} row={(item, measure, index) => renderItem(item, measure, index)} />
           )}
+          </GroupMenu.Provider>
           {threads.isSuccess && !hasAnyActive && <p className="p-3 text-sm text-slate-500 dark:text-muted">No hay hilos activos.</p>}
           <ThreadSection title="Archivados" open={archivedOpen} onOpenChange={setArchivedOpen}
             list={false}
@@ -326,8 +345,16 @@ export function Threads() {
             <div className="mt-0.5">
               <ErrorText error={archivedThreads.error} />
               {archivedThreads.isPending && !archivedThreads.data && <p role="status" className="px-2 py-2 text-xs text-slate-500 dark:text-muted">Cargando archivados…</p>}
+              {named.archived.map(g => {
+                const members = sections.archived.filter(item => g.thread_ids.includes(item.thread.id));
+                if (!members.length && (query.trim() || project)) return null;
+                return <details key={g.id}>
+                  <summary className="cursor-pointer truncate px-3 py-2 text-xs font-medium">{g.name} · {members.length}</summary>
+                  <ul className="ml-2">{members.map(item => renderItem(item))}</ul>
+                </details>;
+              })}
               {sections.archived.length > 0 && (
-                <ul className="space-y-0.5">{sections.archived.map((item) => renderItem(item))}</ul>
+                <ul className="space-y-0.5">{sections.archived.filter(item => !named.archivedIDs.has(item.thread.id)).map((item) => renderItem(item))}</ul>
               )}
               {archivedThreads.isSuccess && sections.archived.length === 0 && <p className="px-2 py-2 text-xs text-slate-500 dark:text-muted">No hay hilos archivados.</p>}
             </div>
