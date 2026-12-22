@@ -42,10 +42,42 @@ export function currentGroup(groups: QuestionGroup[], id: string, folded: readon
 
 export const opensFolded = (groups: QuestionGroup[], folded: readonly string[]) => groups.find((g) => isBlocking(g) && !folded.includes(g.id));
 
+// arrivedGroup is the latest question that came after the user chose the chat
+// by hand: it ends that choice and takes the panel.
+export const arrivedGroup = (groups: QuestionGroup[], chat: readonly string[] | null) =>
+  (chat ? groups.filter((g) => !chat.includes(g.id)).at(-1) : undefined);
+
+// boxAnswers tells whether the box writes the answer of the question on screen
+// or a message. A draft keeps the target it was started with, so a question
+// that arrives halfway never takes a message, nor a message an answer.
+export function boxAnswers({ chat, started, held }: {
+  // chat: the user chose to write to the chat.
+  chat: boolean;
+  // started: the user chose to answer, or the answer already has something.
+  started: boolean;
+  // held: a message is being written or sent.
+  held: boolean;
+}): boolean {
+  return !chat && (started || !held);
+}
+
+type Draft<T, F> = { text: string; tokens: T; files: F[] };
+
+// joinDrafts adds up drafts that end in the same box, so moving one never
+// overwrites another.
+export function joinDrafts<T extends object, F>(...drafts: Draft<T, F>[]): Draft<T, F> {
+  return {
+    text: drafts.map((d) => d.text).filter((x) => x.trim()).join("\n\n"),
+    tokens: Object.assign({}, ...drafts.map((d) => d.tokens)) as T,
+    files: drafts.flatMap((d) => d.files),
+  };
+}
+
 // stepAnswer joins what the user chose, wrote and attached for one question.
+// A question of a single choice takes one answer: the choice, then the text.
 export function stepAnswer(q: Question, picked: string[], text: string, hasFiles: boolean): string[] {
   const written = text.trim();
-  if (written) return q.multi_select ? [...picked, written] : [written];
+  if (written) return q.multi_select ? [...picked, written] : [[...picked.slice(0, 1), written].join("\n")];
   if (picked.length) return q.multi_select ? picked : picked.slice(0, 1);
   return hasFiles ? ["(ver adjuntos)"] : [];
 }

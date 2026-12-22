@@ -150,6 +150,49 @@ func TestDiff(t *testing.T) {
 	}
 }
 
+func TestDiffUsesClosestBase(t *testing.T) {
+	ctx := context.Background()
+	commit := func(dir, name string) {
+		writeFile(t, filepath.Join(dir, name), name+"\n", 0o644)
+		git(t, dir, "add", ".")
+		git(t, dir, "commit", "-q", "-m", name)
+	}
+	// The clone's main stays behind; feat starts from the updated origin/main.
+	origin := repo(t)
+	clone := filepath.Join(t.TempDir(), "clone")
+	git(t, filepath.Dir(clone), "clone", "-q", origin, clone)
+	commit(origin, "merged-by-others")
+	git(t, clone, "fetch", "-q", "origin")
+	git(t, clone, "checkout", "-q", "--no-track", "-b", "feat", "origin/main")
+	commit(clone, "own-work")
+
+	check := func(state string) {
+		t.Helper()
+		d, err := Diff(ctx, clone, "", "main")
+		if err != nil || d.Base != "main" || !strings.Contains(d.Diff, "+own-work") || strings.Contains(d.Diff, "merged-by-others") {
+			t.Fatalf("%s: %+v %v", state, d, err)
+		}
+	}
+	check("stale main")
+
+	git(t, clone, "checkout", "-q", "main")
+	commit(clone, "unpushed")
+	git(t, clone, "checkout", "-q", "feat")
+	check("diverged main")
+
+	// Work that starts from unpushed local commits keeps the local branch.
+	git(t, clone, "checkout", "-q", "-b", "from-local", "main")
+	commit(clone, "own-work")
+	d, err := Diff(ctx, clone, "", "main")
+	if err != nil || !strings.Contains(d.Diff, "+own-work") || strings.Contains(d.Diff, "unpushed") {
+		t.Fatalf("unpushed main: %+v %v", d, err)
+	}
+
+	git(t, clone, "checkout", "-q", "feat")
+	git(t, clone, "branch", "-q", "-D", "main")
+	check("no local main")
+}
+
 func TestPull(t *testing.T) {
 	origin := repo(t)
 	clone := filepath.Join(t.TempDir(), "clone")

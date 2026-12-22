@@ -67,6 +67,8 @@ export type DictationOptions = {
   // place is where the dictation starts: undefined when this time the text
   // does not belong to the target, such as the answer to a question.
   place?: () => { title: string; quotes?: string[] } | undefined;
+  // aside is the draft of the target while the box is showing another one.
+  aside?: () => { text: string; setText: (text: string) => void } | undefined;
   // outbound is the request that sends this draft, when whoever records can
   // make it without the page.
   outbound?: (id: string, render: DictationDetails["draft"] & object, steer: boolean) => DictationOutbound | undefined;
@@ -110,6 +112,11 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
     submitting.current = null;
     if (finished.state === "sent") { setError(null); options?.onSent?.(finished); return; }
     setError(finished.error ? new Error(finished.error) : null);
+    const aside = finished.target ? options?.aside?.() : undefined;
+    if (aside) {
+      if (finished.text?.trim()) aside.setText(placeDictation(aside.text, finished).text);
+      return;
+    }
     const placed = finished.text?.trim() ? placeDictation(text, finished) : undefined;
     if (placed) {
       caret.current = placed.cursor;
@@ -265,7 +272,8 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
   // recover brings the text of one to the box instead of waiting to send it.
   const recover = (unsettledRecord: DictationRecord) => {
     dictations.recorder(unsettledRecord.id)?.remove(unsettledRecord.id);
-    setText(placeDictation(text, unsettledRecord).text);
+    const box = options?.aside?.() ?? { text, setText };
+    box.setText(placeDictation(box.text, unsettledRecord).text);
   };
 
   const base = record?.draft ?? { source: text, start: text.length, end: text.length };

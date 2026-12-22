@@ -27,11 +27,16 @@ Cuando termine el turno, abre el selector de modelos del hilo y elige un modelo 
 
 ## Responder a las preguntas del agente
 
-Las preguntas pendientes se reúnen en un panel encima del cuadro de mensajes, con una pestaña por cada una si hay varias. El icono de pausa marca las que bloquean al agente y el reloj las que no. Todas se contestan igual: elige una opción o pulsa **Otra respuesta** para escribirla en el cuadro.
+Las preguntas pendientes se reúnen en un panel encima del cuadro de mensajes, con una pestaña por cada una si hay varias. El icono de pausa marca las que bloquean al agente y el reloj las que no. Todas se contestan igual: elige una opción o escribe tu respuesta en el cuadro y pulsa Enter. Si ya has escrito algo, la opción queda marcada y se envía junto con el texto.
 
-Mientras no pulses **Otra respuesta**, el cuadro escribe mensajes al agente, haya o no preguntas pendientes. Su botón indica si el mensaje se envía, se pone en cola o, al escribir una respuesta, si la confirma. Un mensaje no responde a ninguna pregunta.
+El selector **Responder | Chat** indica a dónde va lo que escribes. Por defecto es la respuesta, con una excepción: si la pregunta llega con un mensaje empezado, sea texto, archivos, citas o un dictado en curso, el cuadro sigue en **Chat** y vuelve a **Responder** al enviarlo.
 
-Responder a una pregunta no afecta a las demás, y cada una conserva su texto, sus archivos y las opciones marcadas aunque cambies de pestaña o de hilo o recargues la página. Forman parte del borrador del hilo: la lista lo marca como **Borrador** y al descartarlo se borran. Una pregunta nueva no sustituye a la que estás viendo. La flecha pliega el panel, que se abre solo si llega otra pregunta que bloquea.
+- Al pasar a **Chat**, lo que hayas escrito se va contigo. El cuadro se queda en **Chat** hasta que vuelvas a **Responder** o llegue otra pregunta.
+- Al pasar a **Responder**, el mensaje a medias se guarda. **Usar mi borrador** lo convierte en la respuesta.
+
+Un mensaje al chat no responde a ninguna pregunta. Si el agente está ocupado o esperando, se pone en cola.
+
+Responder a una pregunta no afecta a las demás, y cada una conserva su texto, sus archivos y las opciones marcadas aunque cambies de pestaña o de hilo o recargues la página. Forman parte del borrador del hilo: la lista lo marca como **Borrador** y al descartarlo se borran. Si la pregunta se cancela o caduca mientras la contestas, lo escrito pasa al mensaje del chat. La flecha pliega el panel y deja el cuadro para el chat; se abre solo si llega otra pregunta que bloquea.
 
 Las que bloquean se pueden cancelar u omitir. En las demás hay que contestar todas las preguntas de la pestaña. Su tarjeta del historial indica si la respuesta está enviándose, en cola, entregada o sin confirmar. Si el proveedor no admite entrada durante el turno, la respuesta espera en la cola y se puede retirar. Detener el hilo cancela las respuestas en cola.
 
@@ -107,7 +112,7 @@ La bandeja reúne los hilos de todos los nodos, con filtros (activos, te necesit
 - **Cola tras reiniciar:** la cola de mensajes se guarda en disco. Tras reiniciar el nodo se carga y se muestra, pero no se ejecuta sola: envíala con reconducir o envía otro mensaje.
 - **Hilos de otras máquinas:** se abren a través de su nodo; si ese nodo está apagado, el hilo no está disponible.
 - **Acciones:** renombrar, fijar y archivar. Archivar borra el worktree.
-- **Cambios:** ver el diff del worktree contra la rama base.
+- **Cambios:** ver el diff del worktree contra la rama base. Si tu copia local de esa rama está atrasada, se compara con la de `origin`.
 - **Archivos:** explorador, editor en tiempo real, buscador global y vista de diferencias del directorio de trabajo del hilo (tanto local como en cores remotos). Muestra todos los archivos —incluidos los ocultos e ignorados por `.gitignore`, atenuados—, indicadores de `git status`, filtro rápido **Solo modificados** y gestión desde el árbol (crear, renombrar y borrar con confirmación). Permite abrir varias pestañas (con indicador de cambios sin guardar), editar con CodeMirror 6 y modo Vim opcional (`Ctrl/Cmd+S` o `:w` para guardar), buscar texto en el proyecto (`Ctrl+Shift+F`) y alternar entre **Editor** y **Diff**. Cuando el agente modifica un archivo abierto sin cambios locales, se actualiza solo; si tienes ediciones sin guardar, avisa para *Recargar*, *Ver diff*, *Combinar* o *Mantener lo mío*.
 - **Terminal:** shell real del nodo que ejecuta el hilo, varias por hilo y renombrables (doble clic en la pestaña). Arranca en el worktree del hilo; si no lo tiene, en la ruta del proyecto en ese nodo; si no, en tu carpeta personal. La shell sigue viva al salir del hilo, cerrar el panel o recargar: al volver se reconecta y se ve la salida reciente (hasta 256 KB). Muere al cerrar la pestaña o al parar Dory. Con el foco en la terminal, todas las teclas van a la shell (los atajos de Dory no se disparan); copiar y pegar con Ctrl+Shift+C y Ctrl+Shift+V. En Windows necesita 10 1809 o posterior. En el panel lateral, el ratón enfoca la vista bajo el puntero, y al volver al chat el foco regresa al compositor.
 - **Servicios:** en Linux, la información del hilo muestra los puertos TCP de procesos marcados con el identificador del hilo y permite detenerlos cuando no comparten grupo con el agente ni con una shell. Los procesos que no conservan la marca no aparecen. Los enlaces HTTP se abren en el navegador externo cuando el hilo pertenece al nodo consultado. Los puertos de otros entornos se muestran sin enlace local.
