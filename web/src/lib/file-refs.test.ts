@@ -1,7 +1,7 @@
 // @ts-nocheck -- runs with node:test; the project has no @types/node
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { linkifyLocalPaths, localUrl, parseFileRef, workspacePath } from "./file-refs.js";
+import { isOutsidePath, linkifyLocalPaths, localUrl, parseFileRef, workspacePath } from "./file-refs.js";
 
 const target = (md: string) => /\]\(([^)]*)\)/.exec(linkifyLocalPaths(md))?.[1] ?? "";
 
@@ -38,6 +38,12 @@ test("inline code with a command is not a file", () => {
 test("inline code names files of any drive", () => {
   assert.equal(parseFileRef("D:\\informe.txt")?.path, "D:/informe.txt");
   assert.equal(parseFileRef("z:\\Datos y más\\a.pdf")?.path, "z:/Datos y más/a.pdf");
+});
+
+test("a reference can leave the folder of the thread", () => {
+  assert.equal(parseFileRef("../otro/notas.md:4", true)?.path, "../otro/notas.md");
+  for (const p of ["../otro/a.md", "~/a.md", "/etc/hosts", "D:/a.md"]) assert.equal(isOutsidePath(p), true);
+  assert.equal(isOutsidePath("src/a.ts"), false);
 });
 
 test("workspacePath is relative only inside the folder", () => {

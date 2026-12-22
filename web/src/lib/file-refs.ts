@@ -55,7 +55,8 @@ export function linkifyLocalPaths(md: string): string {
   })).join("");
 }
 
-export const isAbsolutePath = (path: string) => /^(?:[A-Za-z]:)?\//.test(path) || path.startsWith("~/");
+// isOutsidePath tells the paths that leave the folder of the thread.
+export const isOutsidePath = (path: string) => /^(?:[A-Za-z]:)?\//.test(path) || /^(?:~|\.\.)\//.test(path);
 
 // workspacePath is the path that the files panel opens: relative inside the
 // folder of the thread, and absolute for any other file of the computer.

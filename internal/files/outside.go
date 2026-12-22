@@ -59,7 +59,14 @@ func (s *Service) locate(ctx context.Context, threadID, path string) (location, 
 		if rootErr != nil {
 			return location{}, rootErr
 		}
-		return inside(strings.TrimLeft(path, "/"))
+		rel := strings.TrimLeft(filepath.ToSlash(path), "/")
+		loc, err := inside(rel)
+		if apperr.CodeOf(err) != apperr.Forbidden {
+			return loc, err
+		}
+		// "../other/a.md", or a link that leads outside, starts from the
+		// folder where the agent works.
+		abs = filepath.Join(r.Dir(), filepath.FromSlash(rel))
 	}
 	if rootErr == nil {
 		if rel, ok := r.relative(abs); ok {

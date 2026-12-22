@@ -38,6 +38,9 @@ var instructionSections = []instructionSection{
 	{needs: []string{"request_secret"}, text: `## Secrets
 - Ask for passwords, sudo passwords, tokens, API keys, PINs and 2FA codes with request_secret, never in the chat. Several values go in one call as fields.
 - You get file paths, not values. Read a file only inside the command that uses it (sudo -S -p '' cmd < "$file", tool --token "$(cat "$file")") and never print it.`},
+	{nil, `## Files in replies
+- When you mention a file the user may want to open, link it as [name](path) or [name](path:12). Dory opens it in the side panel, and a PDF in its viewer.
+- Your working folder does not limit what you can link: use the absolute path for any other file of this computer, on any drive.`, ""},
 	{nil, `## Visuals in replies
 - When a diagram or chart explains something better than prose, put it in your reply where it belongs, as a fenced block; Dory draws it while you write. Keep text before and after it, and skip visuals in short or trivial answers. Never draw ASCII art or box-drawing diagrams; use mermaid, vega-lite, or render_html instead.
 - ` + "```mermaid" + ` for diagrams: flowchart, sequence, state, ER, gantt, timeline, mindmap.

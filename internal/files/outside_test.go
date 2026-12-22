@@ -39,8 +39,20 @@ func TestReadOutsideWorkspace(t *testing.T) {
 	if _, err := s.Write(ctx, "t", outside, "x", ""); err == nil {
 		t.Fatal("a file outside the workspace was written")
 	}
-	if _, err := s.Read(ctx, "t", "../"+filepath.Base(other)+"/mi archivo.txt"); err == nil {
-		t.Fatal("a relative path left the workspace")
+	up, err := filepath.Rel(ws, outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, err := s.Read(ctx, "t", filepath.ToSlash(up)); err != nil || f.Content != "hola" || !f.ReadOnly || !filepath.IsAbs(f.Path) {
+		t.Fatalf("relative to the folder of the agent: got %+v, %v", f, err)
+	}
+	if _, err := s.Write(ctx, "t", filepath.ToSlash(up), "x", ""); err == nil {
+		t.Fatal("a relative path wrote outside the workspace")
+	}
+	if err := os.Symlink(outside, filepath.Join(ws, "link.txt")); err == nil {
+		if f, err := s.Read(ctx, "t", "link.txt"); err != nil || f.Content != "hola" || !f.ReadOnly {
+			t.Fatalf("link to the outside: got %+v, %v", f, err)
+		}
 	}
 }
 
