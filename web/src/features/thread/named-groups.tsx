@@ -344,7 +344,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   }
   const [draft, setDraft] = useState<Group | null>(null);
   const closeEditor = () => setDraft(null);
-  const editor = draft && <Modal title="Editar grupo" onClose={closeEditor} className="border border-slate-300 dark:border-border-strong">
+  const editor = draft && <Modal title="Editar grupo" onClose={closeEditor} className="border border-slate-200 dark:border-border">
     <form className="space-y-4 text-sm" onSubmit={e => {
       e.preventDefault();
       const name = draft.name.trim();
