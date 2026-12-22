@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/migueel15/dory/internal/i18n"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -198,7 +199,7 @@ func (d *driver) Start(ctx context.Context, t harness.Turn) (harness.Session, er
 	var lv *liveProc
 	if pooled {
 		lv, _ = d.pool.Get(t.ThreadID, d.p.ID).(*liveProc)
-		if lv != nil && (lv.key != key || lv.Busy() || lv.conn.exited()) {
+		if lv != nil && (lv.key != key || lv.Busy() || lv.conn.unusable()) {
 			d.pool.Drop(t.ThreadID, d.p.ID, lv)
 			go lv.Close()
 			lv = nil
@@ -222,10 +223,16 @@ func (d *driver) Start(ctx context.Context, t harness.Turn) (harness.Session, er
 	go func() {
 		defer close(s.events)
 		err := d.run(s)
+		// During setup there is no prompt to cancel and drain. A late
+		// initialize/load response must not leak into a later turn.
+		if !s.live && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			lv.conn.broken.Store(true)
+			log.Printf("acp: provider=%s run=%s stopped during setup before prompt", d.p.ID, t.RunID)
+		}
 		lv.mu.Lock()
 		lv.busy, lv.idle = false, time.Now()
 		lv.mu.Unlock()
-		if !pooled || lv.conn.exited() {
+		if !pooled || lv.conn.unusable() {
 			if pooled {
 				d.pool.Drop(t.ThreadID, d.p.ID, lv)
 			}
@@ -352,12 +359,14 @@ func (d *driver) run(s *session) error {
 	started := time.Now()
 	prompt := s.conn.next + 1
 	err := s.conn.call(s.ctx, "session/prompt", params{"sessionId": s.id, "prompt": blocks}, nil, s.handle)
-	if s.ctx.Err() != nil {
-		_ = s.conn.send(params{"method": "session/cancel", "params": params{"sessionId": s.id}})
-		// The next turn must not read what is left of this prompt.
-		if !s.conn.drain(prompt, 10*time.Second) {
-			s.lv.conn.stop()
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		written := s.conn.next == prompt
+		if written && !s.conn.cancelPrompt(s.id, prompt) {
+			s.conn.broken.Store(true)
 		}
+		// Completing the pipe write does not prove that the agent read it.
+		log.Printf("acp: provider=%s run=%s stopped prompt_written=%t activity=%t discard=%t",
+			d.p.ID, s.turn.RunID, written, s.activity, s.conn.unusable())
 	}
 	s.finishChunk()
 	if d.p.TurnUsage != nil {

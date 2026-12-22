@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/migueel15/dory/internal/harness"
@@ -164,6 +165,55 @@ func TestFakeServerCancel(t *testing.T) {
 	if !a.cancelled {
 		t.Fatal("the agent did not receive session/cancel")
 	}
+	if a.conn.unusable() {
+		t.Fatal("the agent acknowledged cancellation, the session should be reusable")
+	}
+}
+
+func TestCancelWhileAgentIsNotReading(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reader, writer := io.Pipe()
+		defer reader.Close()
+		c := &conn{in: writer, frames: make(chan rpcFrame)}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- c.call(ctx, "session/prompt", params{}, nil, nil) }()
+		synctest.Wait() // the prompt write is blocked
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) || !c.unusable() {
+			t.Fatalf("blocked prompt: err = %v, unusable = %v", err, c.unusable())
+		}
+	})
+}
+
+func TestCancelDeadlineIncludesWritingNotification(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reader, writer := io.Pipe()
+		defer reader.Close()
+		c := &conn{in: writer, frames: make(chan rpcFrame)}
+		start := time.Now()
+		if c.cancelPrompt("s1", 1) || !c.unusable() {
+			t.Fatal("blocked cancellation left the connection reusable")
+		}
+		if elapsed := time.Since(start); elapsed != 10*time.Second {
+			t.Fatalf("cancellation took %v", elapsed)
+		}
+	})
+}
+
+func TestClosedOutputDoesNotWaitForeverForProcess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		c := newConn(ctx, cancel, "Fake", &fixtureInput{}, strings.NewReader(""), func() error {
+			<-ctx.Done()
+			return ctx.Err()
+		})
+		<-c.done
+		if !c.unusable() || !errors.Is(c.err, context.Canceled) {
+			t.Fatalf("closed output: %v", c.err)
+		}
+	})
 }
 
 func TestPermissionHonorsToolPolicy(t *testing.T) {
