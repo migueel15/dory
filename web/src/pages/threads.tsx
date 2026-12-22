@@ -277,11 +277,10 @@ export function Threads() {
         data-group-thread={t.archived_at ? undefined : t.id} className="relative">
         {row ? (
           <>
-            {!row.hidden && <span aria-hidden data-last={row.last || undefined}
-              style={{ ...row.style, "--gap-height": `${row.gap}px` } as CSSProperties & { "--gap-height": string }}
+            {!row.hidden && <span aria-hidden style={row.style}
               className="group-connector pointer-events-none absolute inset-y-0 -left-3 w-3.5 text-teal-600 dark:text-teal-400">
               <svg width="14" height="24" fill="none" stroke="currentColor">
-                <path ref={drawGroupBranch} pathLength="1" d="M.5 0 V14.5 Q.5 22.5 8.5 22.5 H14" />
+                <path ref={drawGroupBranch} pathLength="1" d="M.5 14.5 Q.5 22.5 8.5 22.5 H14" />
               </svg>
             </span>}
             <div draggable className="group-member" style={row.style}>{body}</div>
@@ -350,9 +349,10 @@ export function Threads() {
                     <span className="min-w-0 flex-1 truncate">{g.name}</span>
                     <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-muted">{preview.count}</span>
                   </summary>
-                  <ul className="ml-[18px] pl-3" style={named.over === g.id ? { paddingBottom: named.height } : undefined}>
+                  <GroupRows last={preview.rows.findIndex(row => row.last)} padding={named.over === g.id ? named.height : 0}
+                    shift={preview.rows.find(row => row.last)?.shift ?? 0}>
                     {members.map((item, i) => renderItem(item, undefined, undefined, preview.rows[i]))}
-                  </ul>
+                  </GroupRows>
                   {!members.length && named.over !== g.id && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
                 </details>
                 <div className="absolute right-1 top-1">{named.controls(g, index)}</div>
@@ -394,6 +394,28 @@ export function Threads() {
       {sectionMenu && <ContextMenu x={sectionMenu.x} y={sectionMenu.y} label={sectionMenu.label} actions={sectionMenu.actions} onClose={() => setSectionMenu(null)} />}
     </div>
   );
+}
+
+// A single line belongs to the list. Only the curved branches move with rows.
+function GroupRows({ last, shift, padding, children }: {
+  last: number; shift: number; padding: number; children: ReactNode;
+}) {
+  const ref = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    const list = ref.current!;
+    const update = () => {
+      const row = list.children.item(last) as HTMLElement | null;
+      const end = row ? row.offsetTop + shift + 15 : 0;
+      list.style.setProperty("--line-height", `${Math.max(0, end)}px`);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(list);
+    for (const row of list.children) observer.observe(row);
+    return () => observer.disconnect();
+  }, [last, shift, children]);
+  return <ul ref={ref} className="thread-group-rows relative ml-[18px] pl-3 before:text-teal-600 dark:before:text-teal-400"
+    style={{ paddingBottom: padding }}>{children}</ul>;
 }
 
 // A stable ref runs for newly mounted branches, not for keyed rows moved by React.

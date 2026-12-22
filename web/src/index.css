@@ -379,22 +379,22 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 .group-member {
   position: relative;
 }
-.group-connector::before {
+.thread-group-rows::before {
+  pointer-events: none;
   content: "";
   position: absolute;
-  top: calc(-1 * var(--gap-height));
+  top: 0;
   left: 0;
-  bottom: 0;
+  height: var(--line-height, 0px);
   width: 1px;
   background: currentColor;
 }
-.group-connector[data-last]::before { bottom: 100%; }
 @media (prefers-reduced-motion: no-preference) {
   [data-thread-group][data-sorting] .group-connector {
     transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
   }
-  [data-thread-group][data-sorting] .group-connector::before {
-    transition: top 160ms cubic-bezier(0.2, 0, 0, 1);
+  [data-thread-group][data-sorting] .thread-group-rows::before {
+    transition: height 160ms cubic-bezier(0.2, 0, 0, 1);
   }
   [data-thread-group][data-sorting] li[data-group-thread] {
     transition: height 160ms cubic-bezier(0.2, 0, 0, 1);

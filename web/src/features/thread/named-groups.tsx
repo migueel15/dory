@@ -258,7 +258,6 @@ export function useNamedGroups() {
     const remaining = internal ? ids.filter(id => id !== source) : ids;
     const from = internal ? ids.indexOf(source) : -1;
     const to = internal && !outside ? ids.indexOf(slot || source) : incoming ? ids.indexOf(slot) : -1;
-    const gap = remaining[to];
     return {
       count: internal && outside ? remaining.length : ids.length,
       rows: ids.map((id, index) => {
@@ -270,7 +269,7 @@ export function useNamedGroups() {
           hidden,
           collapsed: hidden && outside,
           last: remaining.at(-1) === id,
-          gap: id === gap ? height : 0,
+          shift,
           style: hidden ? { opacity: 0 } : !shift ? {} : { transform: `translate3d(0, ${shift}px, 0)` },
         };
       }),
