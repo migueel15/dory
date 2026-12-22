@@ -1,4 +1,4 @@
-import { createContext, useEffect, useState, type DragEvent as ReactDragEvent } from "react";
+import { createContext, useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DotsThree, Folders, Plus } from "@phosphor-icons/react";
 import { post } from "../../api/http";
@@ -20,6 +20,18 @@ export function useNamedGroups() {
   const mutation = useMutation({
     mutationFn: send,
     onMutate: input => {
+      if (input.action === "assign" && input.thread_id) {
+        const id = input.thread_id;
+        qc.setQueryData<Group[]>(key, old => old?.map(g => {
+          const ids = g.thread_ids.filter(member => member !== id);
+          if (g.id === input.group_id) {
+            const at = input.target_id ? ids.indexOf(input.target_id) : -1;
+            ids.splice(at < 0 ? ids.length : at, 0, id);
+          }
+          return { ...g, thread_ids: ids, archived: g.archived || (!!g.thread_ids.length && !ids.length) };
+        }));
+        return;
+      }
       if (input.action !== "reorder") return;
       qc.setQueryData<Group[]>(key, old => old?.map(g => {
         if (g.id !== input.group_id) return g;
@@ -88,6 +100,19 @@ export function useNamedGroups() {
       ]} />}
     </>;
   };
+  const [height, setHeight] = useState(0);
+  const landing = useRef<{ id: string; group: string; y: number } | null>(null);
+  useLayoutEffect(() => {
+    const point = landing.current;
+    if (!point) return;
+    landing.current = null;
+    const row = document.querySelector<HTMLElement>(`[data-thread-group="${CSS.escape(point.group)}"] [data-group-thread="${CSS.escape(point.id)}"] .group-member`);
+    if (!row || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const rect = row.getBoundingClientRect();
+    const dy = point.y - rect.top - rect.height / 2;
+    row.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
+      { duration: 180, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" });
+  }, [query.data]);
   const [slot, setSlot] = useState("");
   const [source, setSource] = useState("");
   const [over, setOver] = useState("");
@@ -100,12 +125,12 @@ export function useNamedGroups() {
       if (!id) return;
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("application/x-dory-thread", id);
+      setHeight(row.getBoundingClientRect().height);
       setSource(id);
     },
   };
   useEffect(() => {
     if (!source) return;
-    const dragged = document.querySelector<HTMLElement>(`[data-group-thread="${CSS.escape(source)}"] .group-member`);
     let pending = "";
     let ready = "";
     let timer: number | undefined;
@@ -126,24 +151,29 @@ export function useNamedGroups() {
       const id = group ?? (thread === source ? "" : thread ?? "");
       return { id, thread, group };
     }
+    function insertion(e: DragEvent) {
+      const row = (e.target as Element).closest<HTMLElement>("[data-group-thread]");
+      if (!row) return "";
+      const rect = row.getBoundingClientRect();
+      return e.clientY < rect.top + rect.height / 2
+        ? row.dataset.groupThread ?? ""
+        : row.nextElementSibling?.getAttribute("data-group-thread") ?? "";
+    }
     function hover(e: DragEvent) {
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
       const { id, group, thread } = target(e.target);
-      if (group && group === origin) {
+      if (group) {
         if (pending !== group) reset();
         pending = group;
-        setSlot(thread ?? "");
+        if (group !== origin) setOver(group);
+        setSlot(group === origin ? thread ?? "" : insertion(e));
         return;
       }
       if (pending === id) return;
       reset();
       if (!id) return;
       pending = id;
-      if (group) {
-        if (group !== origin) setOver(group);
-        return;
-      }
       timer = window.setTimeout(() => {
         ready = id;
         setOver(id);
@@ -157,15 +187,11 @@ export function useNamedGroups() {
       e.stopPropagation();
       const { id, thread, group } = target(e.target);
       if (group) {
-        if (group !== origin) mutate({ action: "assign", group_id: group, thread_id: source });
-        else if (thread && thread !== source) {
-          const row = (e.target as Element).closest("[data-group-thread]");
-          if (dragged && row && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-            const rect = row.getBoundingClientRect();
-            const dy = e.clientY - rect.top - rect.height / 2;
-            dragged.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
-              { duration: 180, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" });
-          }
+        if (group !== origin) {
+          landing.current = { id: source, group, y: e.clientY };
+          mutate({ action: "assign", group_id: group, thread_id: source, target_id: insertion(e) || undefined });
+        } else if (thread && thread !== source) {
+          landing.current = { id: source, group, y: e.clientY };
           mutate({ action: "reorder", group_id: group, thread_id: source, target_id: thread });
         }
       } else if (thread && ready && ready === id) {
@@ -191,6 +217,9 @@ export function useNamedGroups() {
   // Keep the drop targets stationary while the rows slide into the preview order.
   const rowStyle = (ids: string[], id: string) => {
     const from = ids.indexOf(source), to = ids.indexOf(slot), index = ids.indexOf(id);
+    if (from < 0 && over && membership.get(id) === over && to >= 0) {
+      return { transform: `translate3d(0, ${index >= to ? height : 0}px, 0)` };
+    }
     if (from < 0 || to < 0) return;
     if (index === from) return { opacity: 0 };
     const shift = from < index && index <= to ? -1 : to <= index && index < from ? 1 : 0;
@@ -211,5 +240,5 @@ export function useNamedGroups() {
   };
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { drag, sorting: slot ? origin : undefined, rowStyle, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls };
+  return { drag, height, sorting: over || (slot ? origin : undefined), rowStyle, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls };
 }

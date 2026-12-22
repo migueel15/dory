@@ -28,7 +28,7 @@ func (g *ThreadGroup) detach(id string) {
 }
 
 type ThreadGroupAction struct {
-	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target for pair or member whose position to take for reorder"`
+	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target for pair, member whose position to take for reorder, or optional member to insert before for assign"`
 	Action   string `json:"action" jsonschema:"list, create, rename, assign, remove, up, down, pair, reorder, delete or archive"`
 	GroupID  string `json:"group_id,omitempty" jsonschema:"Required except for list, create and pair"`
 	Name     string `json:"name,omitempty" jsonschema:"Required for create and rename"`
@@ -108,7 +108,15 @@ func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in Thread
 			}
 		}
 		if !slices.Contains(groups[i].Threads, t.ID) {
-			groups[i].Threads = append(groups[i].Threads, t.ID)
+			ids := groups[i].Threads
+			at := len(ids)
+			if in.Action == "assign" && in.TargetID != "" {
+				at = slices.Index(ids, in.TargetID)
+				if at < 0 {
+					return nil, data.ErrNotFound
+				}
+			}
+			groups[i].Threads = slices.Insert(ids, at, t.ID)
 		}
 	case "reorder":
 		ids := groups[i].Threads

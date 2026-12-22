@@ -347,10 +347,10 @@ export function Threads() {
                     <span className="min-w-0 flex-1 truncate">{g.name}</span>
                     <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-muted">{members.length}</span>
                   </summary>
-                  <ul className="ml-[18px] pl-3">
+                  <ul className="ml-[18px] pl-3" style={named.over === g.id ? { paddingBottom: named.height } : undefined}>
                     {members.map(item => renderItem(item, undefined, undefined, ids))}
                   </ul>
-                  {!members.length && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
+                  {!members.length && named.over !== g.id && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
                 </details>
                 <div className="absolute right-1 top-1">{named.controls(g, index)}</div>
               </div>;
