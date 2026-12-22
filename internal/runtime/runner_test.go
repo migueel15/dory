@@ -102,6 +102,56 @@ func TestRunnerSteerRunsChosenMessageAndInterruptDropsQueue(t *testing.T) {
 	}
 }
 
+func TestRunnerDrainsOnlyMessagesSentAfterLastInterrupt(t *testing.T) {
+	for _, editing := range []bool{false, true} {
+		t.Run(map[bool]string{false: "send", true: "edit"}[editing], func(t *testing.T) {
+			ctx := t.Context()
+			m, _ := manager(t)
+			p := scriptedProvider(m, 3)
+			th, _ := registerTestThread(ctx, m, data.Thread{Provider: p.id, Model: "haiku"})
+			sendMessages(t, m, th.ID, "activo", "anterior")
+			receive(t, p.turns)
+			first := receive(t, p.ends)
+			// Hold the provider open until the new messages have arrived.
+			if err := m.Interrupt(ctx, th.ID); err != nil {
+				t.Fatal(err)
+			}
+			sendMessages(t, m, th.ID, "descartado")
+			if err := m.Interrupt(ctx, th.ID); err != nil {
+				t.Fatal(err)
+			}
+			sendMessages(t, m, th.ID, "uno", "dos")
+			queue := m.Queue(th.ID)
+			if len(queue) != 2 || queue[0].Text != "uno" || queue[1].Text != "dos" {
+				t.Fatalf("queue during stop = %+v", queue)
+			}
+			if editing {
+				if err := m.PauseQueued(ctx, th.ID, queue[0].RunID, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			first <- harness.TurnEnded{Reason: harness.Interrupted}
+			close(first)
+			if editing {
+				settled(t, m, th.ID)
+				if err := m.PauseQueued(ctx, th.ID, queue[0].RunID, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, q := range queue {
+				if turn := receive(t, p.turns); turn.RunID != q.RunID {
+					t.Fatalf("got %q, want %q", turn.Text, q.Text)
+				}
+				end(receive(t, p.ends))
+			}
+			settled(t, m, th.ID)
+			if q := m.Queue(th.ID); len(q) != 0 {
+				t.Fatalf("queue after stop = %+v", q)
+			}
+		})
+	}
+}
+
 func TestRunnerKeepsQueueOverRestart(t *testing.T) {
 	ctx := context.Background()
 	m, store := manager(t)

@@ -40,8 +40,9 @@ type threadRunner struct {
 	runID   string
 	session Session
 	queue   []Queued
-	// steering marks a turn stopped to run the head of the queue now.
-	steering bool
+	// drainAfterStop allows the next message after steering or a successful
+	// interrupt. Answers whose cancellation failed must stay queued.
+	drainAfterStop bool
 	// blockedReason freezes the thread (e.g. "usage_limit"): queued messages
 	// do not drain and new messages queue without starting until resumed.
 	blockedReason string
@@ -572,7 +573,7 @@ func (r *threadRunner) steer(c *command) result {
 	if err := r.toHead(c.run); err != nil {
 		return result{err: err}
 	}
-	r.steering = true
+	r.drainAfterStop = true
 	r.stop()
 	return result{}
 }
@@ -585,7 +586,7 @@ func (r *threadRunner) steerStopping(c *command) result {
 	if err := r.toHead(c.run); err != nil {
 		return result{err: err}
 	}
-	r.steering = true
+	r.drainAfterStop = true
 	return result{}
 }
 
@@ -685,7 +686,6 @@ func (r *threadRunner) stop() {
 
 func (r *threadRunner) interrupt(c *command) result {
 	r.interrupts++
-	r.steering = false
 	r.blockedReason = ""
 	r.current = nil
 	var answers []Queued
@@ -707,6 +707,9 @@ func (r *threadRunner) interrupt(c *command) result {
 	}
 	r.persist()
 	if r.state.busy() {
+		// Once the old queue is cleared, anything sent while the provider
+		// winds down belongs to the next turn.
+		r.drainAfterStop = err == nil
 		r.stop()
 	}
 	return result{err: err}
@@ -845,8 +848,8 @@ func (r *threadRunner) turnEnded(c *command) result {
 	r.current = nil
 	// The process is gone: nothing can answer its requests any more.
 	clear(r.native)
-	steered := r.steering
-	r.steering = false
+	drain := !out.interrupted || r.drainAfterStop
+	r.drainAfterStop = false
 	frozen := out.usageLimit && !out.interrupted
 	if frozen {
 		r.blockedReason = "usage_limit"
@@ -857,8 +860,8 @@ func (r *threadRunner) turnEnded(c *command) result {
 		}
 	}
 	var next *Queued
-	for next == nil && !frozen && len(r.queue) > 0 && (!out.interrupted || steered) {
-		if r.queue[0].Paused && !steered {
+	for next == nil && !frozen && drain && len(r.queue) > 0 {
+		if r.queue[0].Paused {
 			break
 		}
 		waiting := len(r.queue)
