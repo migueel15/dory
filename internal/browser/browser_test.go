@@ -22,12 +22,27 @@ func newHeadlessTestManager(t *testing.T, timeout time.Duration) (*Manager, cont
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	t.Cleanup(func() {
 		cancel()
-		m.reap()
 		m.mu.Lock()
-		if m.chrome != nil {
-			m.chrome.stop()
-		}
+		ch := m.chrome
+		m.chrome = nil
 		m.mu.Unlock()
+		if ch != nil {
+			// Let Chromium flush the profile before TempDir removes it.
+			// The test context is already cancelled; shutdown needs its own deadline.
+			shutdown, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			_, _ = ch.conn.call(shutdown, "", "Browser.close", nil)
+			select {
+			case <-ch.done:
+			case <-shutdown.Done():
+				ch.stop()
+				select {
+				case <-ch.done:
+				case <-time.After(5 * time.Second):
+					t.Error("Chromium did not exit after forced shutdown")
+				}
+			}
+		}
 
 		// Chromium children can still write after stop. Retry only a non-empty
 		// directory, before TempDir removes the parent.
