@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -155,9 +156,24 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 			s.connectorsUnavailable(w, r)
 			return
 		}
-		var in connectors.Connector
-		if !decode(w, r, &in) {
+		var request struct {
+			connectors.Connector
+			Stdio      *connectors.StdioConfig `json:"stdio"`
+			Authorized bool                    `json:"authorize_stdio"`
+		}
+		if !decode(w, r, &request) {
 			return
+		}
+		in := request.Connector
+		if request.Stdio != nil || strings.TrimSpace(in.URL) == connectors.StdioURL {
+			media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if media != "application/json" || r.Header.Get("Sec-Fetch-Site") == "cross-site" || r.PathValue("node") != "" ||
+				!request.Authorized || !request.Stdio.Valid() || in.Auth != connectors.AuthNone ||
+				in.URL != connectors.StdioURL || s.ConnectorVault == nil {
+				writeErr(w, r, connectors.ErrInvalid.Msgf("stdio requires explicit local authorization"))
+				return
+			}
+			in.Enabled = false
 		}
 		if in.ID != "" {
 			writeErr(w, r, connectors.ErrInvalid.Msgf("a new connector must not carry an id"))
@@ -170,6 +186,13 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 		if err != nil {
 			writeErr(w, r, err)
 			return
+		}
+		if request.Stdio != nil {
+			if err := s.ConnectorVault.Put(r.Context(), out.ID, connectors.Credential{Stdio: request.Stdio}); err != nil {
+				_ = s.ConnectorCatalog.Archive(context.WithoutCancel(r.Context()), out.ID)
+				writeErr(w, r, err)
+				return
+			}
 		}
 		s.connectorInvalidate(out.ID)
 		s.connectorChanged(out.ID)
@@ -591,7 +614,7 @@ func (s *Server) activateConnector(w http.ResponseWriter, r *http.Request, callb
 		writeJSON(w, http.StatusOK, map[string]bool{"connected": true})
 		return
 	}
-	if c.Auth == connectors.AuthBearer || !connectors.IsUnauthorized(err) && apperr.CodeOf(err) != apperr.ConnectorNeedsAuth && apperr.CodeOf(err) != apperr.Unauthorized {
+	if c.URL == connectors.StdioURL || c.Auth == connectors.AuthBearer || !connectors.IsUnauthorized(err) && apperr.CodeOf(err) != apperr.ConnectorNeedsAuth && apperr.CodeOf(err) != apperr.Unauthorized {
 		writeErr(w, r, connectorFailure(err))
 		return
 	}

@@ -141,6 +141,8 @@ La resolución es provisional y vive en un `ScopeResolver` desacoplado (ADR-055)
 
 ### Autenticación
 
+Si el nodo dispone de un documento público de identidad de cliente (CIMD), configura su URL HTTPS en `DORY_MCP_CLIENT_METADATA_URL`. Dory usa esa identidad cuando el proveedor anuncia compatibilidad y todavía no hay un cliente configurado o registrado. Si no se cumplen esas condiciones, conserva el cliente existente o intenta el registro dinámico. Un rechazo de registro puede exigir la aprobación del proveedor.
+
 - **OAuth 2.1 estándar** (`oauth`): descubrimiento de los metadatos del servidor de recursos (RFC 9728) y del servidor de autorización (RFC 8414), registro dinámico del cliente (DCR, RFC 7591) y PKCE S256 con `state` de un solo uso. Al pulsar **Conectar**, Dory devuelve la URL de autorización y el servidor de autorización vuelve a `http://127.0.0.1:<puerto>/api/connectors/oauth/callback`, un callback loopback en el nodo. La página de vuelta cierra la ventana y avisa a la web.
 - **BYO Credentials** (`byo_oauth`): para Google y otros servicios self-hosted, el usuario aporta su propio `Client ID` y `Client Secret` de Google Cloud. Dory no depende de una aplicación OAuth central. El servidor de autorización es `accounts.google.com` y la URL MCP remota del preset se puede editar.
 - **Bearer** (`bearer`): un token estático introducido por el usuario.

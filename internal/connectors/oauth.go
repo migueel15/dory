@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -81,10 +82,11 @@ func WithRedirectURIBuilder(build func() string) Option {
 // client registration, PKCE and refresh, plus the BYO variant where the user
 // supplies their own application credentials.
 type OAuthAuthorizer struct {
-	catalog Catalog
-	vault   Vault
-	nodeID  string
-	client  *http.Client
+	challenges sync.Map // connector id -> resourceChallenge, captured on HTTP 401
+	catalog    Catalog
+	vault      Vault
+	nodeID     string
+	client     *http.Client
 
 	redirectURI     string
 	redirectBuilder func() string
@@ -116,6 +118,7 @@ type pendingAuth struct {
 
 // oauthEndpoints are the authorization server URLs resolved for a connector.
 type oauthEndpoints struct {
+	cimd             bool
 	authURL          string
 	tokenURL         string
 	registrationURL  string
@@ -195,9 +198,16 @@ func (a *OAuthAuthorizer) begin(ctx context.Context, connectorID, returnURL stri
 	}
 
 	clientSecret := cred.ClientSecret
+	// Use only an explicitly deployed public identity. Never invent a metadata URL.
+	if needRegistration && ep.cimd {
+		if id := os.Getenv("DORY_MCP_CLIENT_METADATA_URL"); validMetadataID(id) {
+			clientID = id
+			clientSecret = ""
+		}
+	}
 	if conn.Auth == AuthOAuth && clientID == "" {
 		if ep.registrationURL == "" {
-			return "", ErrInvalid.Msgf("connector %s has no client id and the authorization server does not support dynamic registration", connectorID)
+			return "", errors.New("El proveedor no ofrece registro automático. Configura un cliente OAuth admitido por el proveedor.")
 		}
 		scopes := connectorScopes(conn, ep)
 		reg, err := oauthex.RegisterClient(ctx, ep.registrationURL, &oauthex.ClientRegistrationMetadata{
@@ -209,7 +219,10 @@ func (a *OAuthAuthorizer) begin(ctx context.Context, connectorID, returnURL stri
 			Scope:                   strings.Join(scopes, " "),
 		}, a.client)
 		if err != nil {
-			return "", fmt.Errorf("connector %s: register client: %w", connectorID, err)
+			if strings.HasPrefix(err.Error(), "registration failed with status 403 ") {
+				return "", errors.New("El servidor rechazó el registro de Dory (403). Comprueba si exige un cliente previamente aprobado.")
+			}
+			return "", errors.New("Falló el registro OAuth. Revisa los requisitos del proveedor y la URL de retorno.")
 		}
 		clientID = reg.ClientID
 		clientSecret = reg.ClientSecret
@@ -285,7 +298,14 @@ func (a *OAuthAuthorizer) Complete(ctx context.Context, state, code string) (str
 	if err != nil {
 		return "", err
 	}
-	clientID := firstNonEmpty(cred.ClientID, p.clientID, conn.OAuth.ClientID)
+	clientID := p.clientID
+	if clientID != cred.ClientID && validMetadataID(clientID) {
+		cred.ClientID = clientID
+		cred.ClientSecret = ""
+		cred.RegisteredClient = nil
+	} else if cred.ClientID != "" && cred.ClientID != clientID {
+		return "", errors.New("La identidad OAuth cambió. Vuelve a conectar.")
+	}
 	cfg := &oauth2.Config{
 		ClientID:     clientID,
 		ClientSecret: cred.ClientSecret,
@@ -293,15 +313,17 @@ func (a *OAuthAuthorizer) Complete(ctx context.Context, state, code string) (str
 		RedirectURL:  p.redirectURI,
 		Scopes:       conn.OAuth.Scopes,
 	}
-	token, err := cfg.Exchange(ctx, code, oauth2.VerifierOption(p.verifier))
+	opts := []oauth2.AuthCodeOption{oauth2.VerifierOption(p.verifier)}
+	if p.resource != "" {
+		opts = append(opts, oauth2.SetAuthURLParam("resource", p.resource))
+	}
+	token, err := cfg.Exchange(ctx, code, opts...)
 	if err != nil {
-		return "", fmt.Errorf("connector %s: exchange authorization code: %w", p.connectorID, err)
+		return "", errors.New("El servidor no aceptó el intercambio del código OAuth. Comprueba la URL de retorno y vuelve a conectar.")
 	}
 
 	cred.AccessToken = token.AccessToken
-	if token.RefreshToken != "" {
-		cred.RefreshToken = token.RefreshToken
-	}
+	cred.RefreshToken = token.RefreshToken
 	cred.Expiry = token.Expiry
 	cred.TokenType = token.Type()
 	if err := a.vault.Put(ctx, p.connectorID, cred); err != nil {
@@ -404,7 +426,7 @@ func (a *OAuthAuthorizer) token(ctx context.Context, connectorID string, force b
 			return nil, apperr.Wrap(apperr.ConnectorNeedsAuth, err, ErrNeedsAuth.Message).
 				With("connector_id", connectorID)
 		}
-		return nil, fmt.Errorf("connector %s: refresh token: %w", connectorID, err)
+		return nil, errors.New("No se pudo renovar la sesión OAuth. Comprueba la conexión y vuelve a intentarlo.")
 	}
 
 	cred.AccessToken = fresh.AccessToken
@@ -510,6 +532,7 @@ func (a *OAuthAuthorizer) resolve(ctx context.Context, conn Connector, needRegis
 		}
 		return oauthEndpoints{}, err
 	}
+	ep.cimd = discovered.cimd
 	if ep.authURL == "" {
 		ep.authURL = discovered.authURL
 	}
@@ -544,10 +567,11 @@ func (a *OAuthAuthorizer) discover(ctx context.Context, conn Connector) (oauthEn
 	if resource == "" {
 		resource = conn.URL
 	}
+	challenge := a.challengeFor(conn.ID, resource)
 	authServer := conn.OAuth.AuthServer
 	var prm *oauthex.ProtectedResourceMetadata
 	if authServer == "" {
-		meta, err := a.resourceMetadata(ctx, resource)
+		meta, err := a.resourceMetadata(ctx, resource, challenge.metadata)
 		if err != nil {
 			// Some servers publish only the authorization server metadata at
 			// the resource origin; try that as a last resort.
@@ -564,7 +588,7 @@ func (a *OAuthAuthorizer) discover(ctx context.Context, conn Connector) (oauthEn
 	}
 	meta, err := a.authServerMetadata(ctx, authServer)
 	if err != nil {
-		return oauthEndpoints{}, fmt.Errorf("connector %s: discover authorization server: %w", conn.ID, err)
+		return oauthEndpoints{}, errors.New("No se pudo verificar el servidor OAuth. Revisa la URL del conector y los metadatos del proveedor.")
 	}
 	ep := oauthEndpoints{
 		authURL:          meta.AuthorizationEndpoint,
@@ -572,23 +596,28 @@ func (a *OAuthAuthorizer) discover(ctx context.Context, conn Connector) (oauthEn
 		registrationURL:  meta.RegistrationEndpoint,
 		revocationURL:    meta.RevocationEndpoint,
 		resource:         resource,
-		scopes:           meta.ScopesSupported,
+		cimd:             meta.ClientIDMetadataDocumentSupported,
+		scopes:           challenge.scopes,
 		tokenAuthMethods: meta.TokenEndpointAuthMethodsSupported,
 	}
 	if prm != nil {
 		if ep.resource == "" {
 			ep.resource = prm.Resource
 		}
-		if len(prm.ScopesSupported) > 0 {
+		if len(ep.scopes) == 0 && len(prm.ScopesSupported) == 1 {
 			ep.scopes = prm.ScopesSupported
 		}
 	}
 	return ep, nil
 }
 
-func (a *OAuthAuthorizer) resourceMetadata(ctx context.Context, resource string) (*oauthex.ProtectedResourceMetadata, error) {
+func (a *OAuthAuthorizer) resourceMetadata(ctx context.Context, resource, hint string) (*oauthex.ProtectedResourceMetadata, error) {
 	var lastErr error
-	for _, candidate := range protectedResourceURLs(resource) {
+	candidates := protectedResourceURLs(resource)
+	if hint != "" {
+		candidates = append([]string{hint}, candidates...)
+	}
+	for _, candidate := range dedupeStrings(candidates) {
 		meta, err := oauthex.GetProtectedResourceMetadata(ctx, candidate, resource, a.client)
 		if err == nil {
 			return meta, nil
@@ -779,4 +808,47 @@ func isAuthError(err error) bool {
 		return true
 	}
 	return false
+}
+
+type resourceChallenge struct {
+	resource, metadata string
+	scopes             []string
+	expires            time.Time
+}
+
+func validMetadataID(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Fragment == "" && len(u.Path) > 1
+}
+
+// A challenge is a short-lived hint for the same resource. Never follow a
+// challenge to an unrelated host or forward the request's bearer token.
+func (a *OAuthAuthorizer) recordChallenge(id, resource string, headers []string) {
+	challenges, err := oauthex.ParseWWWAuthenticate(headers)
+	if err != nil {
+		return
+	}
+	for _, ch := range challenges {
+		if ch.Scheme != "bearer" {
+			continue
+		}
+		hint := ch.Params["resource_metadata"]
+		u, err := url.Parse(hint)
+		if err != nil || u.User != nil || u.Fragment != "" || origin(hint) != origin(resource) || (u.Scheme != "https" && !IsLoopback(hint)) {
+			hint = ""
+		}
+		a.challenges.Store(id, resourceChallenge{resource, hint, strings.Fields(ch.Params["scope"]), a.now().Add(stateTTL)})
+		return
+	}
+}
+
+func (a *OAuthAuthorizer) challengeFor(id, resource string) resourceChallenge {
+	if v, ok := a.challenges.Load(id); ok {
+		c := v.(resourceChallenge)
+		if c.resource == resource && a.now().Before(c.expires) {
+			return c
+		}
+		a.challenges.Delete(id)
+	}
+	return resourceChallenge{}
 }
