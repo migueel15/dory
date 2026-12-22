@@ -483,7 +483,7 @@ function GroupRows({ last, shift, padding, children }: {
     for (const row of list.children) observer.observe(row);
     return () => observer.disconnect();
   }, [last, shift, children]);
-  return <ul ref={ref} className="thread-group-rows relative ml-[18px] pl-3 before:text-[color:var(--group-color)]"
+  return <ul ref={ref} className="thread-group-rows relative ml-[18px] pl-3 before:text-[color:var(--group-color)] [&>li]:pb-0.5"
     style={{ paddingBottom: padding }}>{children}</ul>;
 }
 

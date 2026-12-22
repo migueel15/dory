@@ -419,6 +419,7 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 }
 .thread-group-rows > li[inert] {
   height: 0;
+  padding-bottom: 0;
   visibility: hidden;
 }
 details[data-folded] > .thread-group-rows::before {
@@ -429,7 +430,7 @@ details[data-folded] > .thread-group-rows::before {
     [data-thread-group]:not([data-sorting]) .thread-group-rows:has(> [data-current-row]) > li:not([data-current-row]) {
       overflow-y: clip;
       interpolate-size: allow-keywords;
-      transition: height 200ms ease-in-out, visibility 200ms;
+      transition: height 200ms ease-in-out, padding-bottom 200ms ease-in-out, visibility 200ms;
     }
     details[data-folded] > .thread-group-rows::before {
       transition: height 200ms ease-in-out;
