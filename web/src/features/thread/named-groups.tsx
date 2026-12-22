@@ -1,4 +1,4 @@
-import { createContext, useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from "react";
+import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DotsThree, Folders, Plus } from "@phosphor-icons/react";
 import { post } from "../../api/http";
@@ -32,15 +32,6 @@ export function useNamedGroups() {
         }));
         return;
       }
-      if (input.action !== "reorder") return;
-      qc.setQueryData<Group[]>(key, old => old?.map(g => {
-        if (g.id !== input.group_id) return g;
-        const ids = [...g.thread_ids];
-        const from = ids.indexOf(input.thread_id ?? ""), to = ids.indexOf(input.target_id ?? "");
-        if (from < 0 || to < 0) return g;
-        ids.splice(to, 0, ...ids.splice(from, 1));
-        return { ...g, thread_ids: ids };
-      }));
     },
     onSuccess: (groups, input) => {
       qc.setQueryData(key, groups);
@@ -51,7 +42,24 @@ export function useNamedGroups() {
       if (input.action === "archive") void qc.invalidateQueries({ queryKey: qk.threads() });
     },
   });
-  const groups = (query.data ?? []).filter(g => !g.archived);
+  // Commit the preview order in the same render that removes the transforms.
+  // Query observers can receive the cache update a frame after the drop.
+  const [dropOrder, setDropOrder] = useState<{ previous: Group[]; next: Group[] } | null>(null);
+  const displayed = dropOrder && query.data === dropOrder.previous ? dropOrder.next : query.data;
+  const reorder = useCallback((group: string, fromID: string, toID: string) => {
+    const previous = qc.getQueryData<Group[]>(key);
+    if (!previous) return;
+    const next = qc.setQueryData<Group[]>(key, previous.map(g => {
+      if (g.id !== group) return g;
+      const ids = [...g.thread_ids];
+      const from = ids.indexOf(fromID), to = ids.indexOf(toID);
+      if (from < 0 || to < 0) return g;
+      ids.splice(to, 0, ...ids.splice(from, 1));
+      return { ...g, thread_ids: ids };
+    }));
+    if (next) setDropOrder({ previous, next });
+  }, [qc]);
+  const groups = (displayed ?? []).filter(g => !g.archived);
   const membership = new Map(groups.flatMap(g => g.thread_ids.map(id => [id, g.id] as const)));
   const menu = (thread_id: string): ContextAction[] => {
     const current = membership.get(thread_id);
@@ -112,7 +120,7 @@ export function useNamedGroups() {
     const dy = point.y - rect.top - rect.height / 2;
     row.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
       { duration: 180, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" });
-  }, [query.data]);
+  }, [displayed]);
   const [outside, setOutside] = useState(false);
   const [slot, setSlot] = useState("");
   const [source, setSource] = useState("");
@@ -211,6 +219,7 @@ export function useNamedGroups() {
           mutate({ action: "assign", group_id: group, thread_id: source, target_id: insertion(e) || undefined });
         } else if (thread && thread !== source) {
           landing.current = { id: source, group, y: e.clientY };
+          reorder(group, source, thread);
           mutate({ action: "reorder", group_id: group, thread_id: source, target_id: thread });
         }
       } else if (thread && ready && ready === id) {
@@ -232,7 +241,7 @@ export function useNamedGroups() {
       window.removeEventListener("drop", drop, true);
       window.removeEventListener("dragend", finish, true);
     };
-  }, [source, origin, mutate]);
+  }, [source, origin, mutate, reorder]);
   // Keep the drop targets stationary while the rows slide into the preview order.
   const previewGroup = (group: string, ids: string[]) => {
     const internal = origin === group;
