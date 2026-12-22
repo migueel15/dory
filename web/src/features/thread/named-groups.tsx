@@ -1,12 +1,11 @@
 import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, DotsThree, Folders, Plus, X } from "@phosphor-icons/react";
+import { Check, DotsThree, Folders, X } from "@phosphor-icons/react";
 import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
 import { askConfirm } from "../../components/confirm";
 import { ContextMenu, type ContextAction } from "../../components/context-menu";
-import { ErrorText } from "../../components/ui";
 
 type Group = { id: string; name: string; thread_ids: string[]; archived: boolean };
 type Action = { target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
@@ -16,7 +15,7 @@ export const GroupMenu = createContext<(id: string) => ContextAction[]>(() => []
 
 export function useNamedGroups() {
   const qc = useQueryClient();
-  const [editing, edit] = useState<Group | "new" | null>(null);
+  const [renaming, edit] = useState<string | null>(null);
   const query = useQuery({ queryKey: key, queryFn: () => send({ action: "list" }) });
   // Commit the preview order in the same render that removes the transforms.
   // Query observers can receive the cache update a frame after the drop.
@@ -92,7 +91,7 @@ export function useNamedGroups() {
   }
   function groupHandle(id: string, index: number) {
     return {
-      draggable: !mutation.isPending && !editing,
+      draggable: !mutation.isPending && !renaming,
       onDragStart(event: ReactDragEvent<HTMLElement>) {
         event.stopPropagation();
         event.dataTransfer.effectAllowed = "move";
@@ -201,22 +200,6 @@ export function useNamedGroups() {
         run: () => mutation.mutate({ action: "remove", group_id: current, thread_id }) }] : []),
     ] }] : [];
   };
-  const editor = <>
-    <ErrorText error={query.error ?? mutation.error} />
-    {editing === "new" && <form className="flex gap-2 p-2 text-sm"
-      onSubmit={e => {
-        e.preventDefault();
-        const name = String(new FormData(e.currentTarget).get("name")).trim();
-        if (name) mutation.mutate({ action: "create", name });
-      }}>
-      <input autoFocus required name="name" aria-label="Nombre del grupo" placeholder="Nombre del grupo"
-        onKeyDown={e => { if (e.key === "Escape") edit(null); }}
-        className="min-w-0 flex-1 rounded border border-slate-400 bg-transparent px-2" />
-      <button disabled={mutation.isPending}>Guardar</button>
-      <button type="button" onClick={() => edit(null)}>Cancelar</button>
-    </form>}
-  </>;
-  const renaming = editing && editing !== "new" ? editing.id : null;
   const rename = (g: Group) => (
     <form className="absolute top-0 left-14 right-1 flex h-9 items-center gap-1 text-sm"
       onKeyDown={e => {
@@ -239,8 +222,6 @@ export function useNamedGroups() {
         className="grid size-7 shrink-0 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"><X weight="regular" className="size-4" /></button>
     </form>
   );
-  const create = <button title="Nuevo grupo de hilos" aria-label="Nuevo grupo de hilos" onClick={() => edit("new")}
-    className="flex items-center rounded-lg px-1 py-2 text-xs hover:bg-slate-100 dark:hover:bg-raised"><Plus /> Grupo</button>;
   const [popup, setPopup] = useState<{ id: string; x: number; y: number } | null>(null);
   const openGroupMenu = (id: string, event: ReactMouseEvent) => {
     event.preventDefault();
@@ -252,7 +233,7 @@ export function useNamedGroups() {
       <button title="Acciones del grupo" aria-label={`Acciones de ${g.name}`} className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"
         onClick={e => openGroupMenu(g.id, e)} onContextMenu={e => openGroupMenu(g.id, e)}><DotsThree weight="bold" className="size-5" /></button>
       {popup?.id === g.id && <ContextMenu x={popup.x} y={popup.y} label="Acciones del grupo" onClose={() => setPopup(null)} actions={[
-        { label: "Renombrar grupo", run: () => edit(g) },
+        { label: "Renombrar grupo", run: () => edit(g.id) },
         { label: "Subir grupo", disabled: !index, run: () => run("up") },
         { label: "Bajar grupo", disabled: index === groups.length - 1, run: () => run("down") },
         { label: "Archivar grupo", separated: true, disabled: mutation.isPending, run: async () => {
@@ -501,5 +482,5 @@ export function useNamedGroups() {
   };
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { moving, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls, openGroupMenu, renaming, rename };
+  return { moving, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error, controls, openGroupMenu, renaming, rename };
 }
