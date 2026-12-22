@@ -148,11 +148,18 @@ export function useNamedGroups() {
       window.removeEventListener("dragend", finish, true);
     };
   }, [source, origin, mutate]);
-  const indicator = (id: string) => over === id && (
-    <span className="thread-group-target pointer-events-none absolute inset-0 z-20 flex items-center justify-end rounded-lg border-2 border-blue-500 bg-blue-500/10 pr-3 text-blue-600 dark:text-blue-400">
-      <Folders className="size-6" aria-label="Agrupar" />
-    </span>
-  );
+  const indicator = (id: string) => {
+    if (over !== id) return null;
+    const destination = groups.find(g => g.id === (membership.get(id) ?? id));
+    return (
+      <span className="thread-group-target absolute inset-x-0 bottom-0 -top-6 z-20 overflow-hidden rounded-lg border-2 border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300">
+        <span className="pointer-events-none flex h-6 items-center gap-1.5 bg-blue-50 px-2.5 text-xs font-medium dark:bg-slate-900">
+          <Folders className="size-4 shrink-0" />
+          <span className="truncate">{destination?.name ?? "Nuevo grupo"}</span>
+        </span>
+      </span>
+    );
+  };
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
   return { drag, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls };

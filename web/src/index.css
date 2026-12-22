@@ -360,17 +360,13 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
   .thread-group-target {
     animation: thread-group-enter 220ms ease-out;
   }
-  .thread-group-target svg {
-    animation: thread-group-icon 320ms ease-out;
+  .thread-group-target > span {
+    animation: thread-group-label 220ms ease-out;
   }
   @keyframes thread-group-enter {
-    from { opacity: 0; transform: scale(.96); }
-    65% { opacity: 1; transform: scale(1.01); }
-    to { transform: scale(1); }
+    from { top: 0; }
   }
-  @keyframes thread-group-icon {
-    from { opacity: 0; transform: translateX(6px) scale(.6); }
-    70% { transform: scale(1.15); }
-    to { opacity: 1; transform: scale(1); }
+  @keyframes thread-group-label {
+    from { opacity: 0; transform: translateY(6px); }
   }
 }
