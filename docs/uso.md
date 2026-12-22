@@ -27,11 +27,16 @@ Cuando termine el turno, abre el selector de modelos del hilo y elige un modelo 
 
 ## Responder a las preguntas del agente
 
-Las preguntas pendientes se reúnen en un panel encima del cuadro de mensajes, con una pestaña por cada una si hay varias. El icono de pausa marca las que bloquean al agente y el reloj las que no. Todas se contestan igual: elige una opción o pulsa **Otra respuesta** para escribirla en el cuadro.
+Las preguntas pendientes se reúnen en un panel encima del cuadro de mensajes, con una pestaña por cada una si hay varias. El icono de pausa marca las que bloquean al agente y el reloj las que no. Todas se contestan igual: elige una opción o escribe tu respuesta en el cuadro y pulsa Enter. Si ya has escrito algo, la opción queda marcada y se envía junto con el texto.
 
-Mientras no pulses **Otra respuesta**, el cuadro escribe mensajes al agente, haya o no preguntas pendientes. Su botón indica si el mensaje se envía, se pone en cola o, al escribir una respuesta, si la confirma. Un mensaje no responde a ninguna pregunta.
+El selector **Responder | Chat** indica a dónde va lo que escribes. Por defecto es la respuesta, con una excepción: si la pregunta llega con un mensaje empezado, sea texto, archivos, citas o un dictado en curso, el cuadro sigue en **Chat** y vuelve a **Responder** al enviarlo.
 
-Responder a una pregunta no afecta a las demás, y cada una conserva su texto, sus archivos y las opciones marcadas aunque cambies de pestaña o de hilo o recargues la página. Forman parte del borrador del hilo: la lista lo marca como **Borrador** y al descartarlo se borran. Una pregunta nueva no sustituye a la que estás viendo. La flecha pliega el panel, que se abre solo si llega otra pregunta que bloquea.
+- Al pasar a **Chat**, lo que hayas escrito se va contigo. El cuadro se queda en **Chat** hasta que vuelvas a **Responder** o llegue otra pregunta.
+- Al pasar a **Responder**, el mensaje a medias se guarda. **Usar mi borrador** lo convierte en la respuesta.
+
+Un mensaje al chat no responde a ninguna pregunta. Si el agente está ocupado o esperando, se pone en cola.
+
+Responder a una pregunta no afecta a las demás, y cada una conserva su texto, sus archivos y las opciones marcadas aunque cambies de pestaña o de hilo o recargues la página. Forman parte del borrador del hilo: la lista lo marca como **Borrador** y al descartarlo se borran. Si la pregunta se cancela o caduca mientras la contestas, lo escrito pasa al mensaje del chat. La flecha pliega el panel y deja el cuadro para el chat; se abre solo si llega otra pregunta que bloquea.
 
 Las que bloquean se pueden cancelar u omitir. En las demás hay que contestar todas las preguntas de la pestaña. Su tarjeta del historial indica si la respuesta está enviándose, en cola, entregada o sin confirmar. Si el proveedor no admite entrada durante el turno, la respuesta espera en la cola y se puede retirar. Detener el hilo cancela las respuestas en cola.
 
