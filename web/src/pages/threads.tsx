@@ -346,7 +346,8 @@ export function Threads() {
               if (!members.length && query.trim()) return null;
               return <div key={g.id} data-thread-group={g.id} data-sorting={named.origin === g.id || named.over === g.id || undefined} className="relative">
                 <details open className="group/header">
-                  <summary className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium text-teal-700 dark:text-teal-300">
+                  <summary onContextMenu={e => named.openGroupMenu(g.id, e)}
+                    className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium text-teal-700 dark:text-teal-300">
                     <CaretRight weight="regular" className="size-3 shrink-0 text-slate-500 transition-transform group-open/header:rotate-90" />
                     <ListDashes className="size-4 shrink-0" />
                     <span className={named.renaming === g.id ? "sr-only" : "min-w-0 flex-1 truncate"}><AnimatedTitle id={g.id} text={g.name} /></span>

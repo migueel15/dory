@@ -1,4 +1,4 @@
-import { createContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from "react";
+import { createContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, DotsThree, Folders, Plus, X } from "@phosphor-icons/react";
 import { post } from "../../api/http";
@@ -132,11 +132,15 @@ export function useNamedGroups() {
   const create = <button title="Nuevo grupo de hilos" aria-label="Nuevo grupo de hilos" onClick={() => edit("new")}
     className="flex items-center rounded-lg px-1 py-2 text-xs hover:bg-slate-100 dark:hover:bg-raised"><Plus /> Grupo</button>;
   const [popup, setPopup] = useState<{ id: string; x: number; y: number } | null>(null);
+  const openGroupMenu = (id: string, event: ReactMouseEvent) => {
+    event.preventDefault();
+    setPopup({ id, x: event.clientX, y: event.clientY });
+  };
   const controls = (g: Group, index: number) => {
     const run = (action: string) => mutation.mutate({ action, group_id: g.id });
     return <>
       <button title="Acciones del grupo" aria-label={`Acciones de ${g.name}`} className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"
-        onClick={e => setPopup({ id: g.id, x: e.clientX, y: e.clientY })}><DotsThree weight="bold" className="size-5" /></button>
+        onClick={e => openGroupMenu(g.id, e)} onContextMenu={e => openGroupMenu(g.id, e)}><DotsThree weight="bold" className="size-5" /></button>
       {popup?.id === g.id && <ContextMenu x={popup.x} y={popup.y} label="Acciones del grupo" onClose={() => setPopup(null)} actions={[
         { label: "Renombrar grupo", run: () => edit(g) },
         { label: "Subir grupo", disabled: !index, run: () => run("up") },
@@ -348,5 +352,5 @@ export function useNamedGroups() {
   };
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls, renaming, rename };
+  return { drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls, openGroupMenu, renaming, rename };
 }
