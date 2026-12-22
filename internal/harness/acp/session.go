@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/harness"
@@ -25,15 +26,18 @@ type session struct {
 	lv   *liveProc
 	turn harness.Turn
 	// defaultModel is the slug that asks for the agent's own default model.
-	defaultModel string
-	id           string
-	live         bool
-	events       chan event
-	chunk        *kit.Text
-	seq          int
-	tools        map[string]harness.Message
-	mu           sync.Mutex
-	questions    map[string]chan [][]string
+	defaultModel  string
+	id            string
+	live          bool
+	activity      bool
+	firstActivity *time.Timer
+	promptWritten bool
+	events        chan event
+	chunk         *kit.Text
+	seq           int
+	tools         map[string]harness.Message
+	mu            sync.Mutex
+	questions     map[string]chan [][]string
 }
 
 func newSession(ctx context.Context, c *conn, t harness.Turn, defaultModel string) *session {
@@ -54,6 +58,15 @@ func (s *session) Respond(id string, answers [][]string) error {
 }
 
 func (s *session) emit(e event) {
+	switch e.(type) {
+	case harness.TextDelta, harness.TextDone, harness.ToolStarted, harness.ToolUpdated, harness.ToolDone, harness.PlanUpdated, harness.RequestOpened:
+		if s.live {
+			if !s.activity && s.firstActivity != nil {
+				s.firstActivity.Stop()
+			}
+			s.activity = true
+		}
+	}
 	select {
 	case s.events <- e:
 	case <-s.ctx.Done():
@@ -72,7 +85,7 @@ func (s *session) handle(frame rpcFrame) error {
 		return s.elicit(frame)
 	default:
 		if len(frame.ID) != 0 {
-			return s.conn.unsupported(frame)
+			return s.conn.unsupported(s.ctx, frame)
 		}
 	}
 	return nil
@@ -321,11 +334,11 @@ func (s *session) permission(frame rpcFrame) error {
 	for _, kind := range kinds {
 		for _, option := range p.Options {
 			if option.Kind == kind && option.OptionID != "" {
-				return s.conn.reply(frame.ID, params{"outcome": params{"outcome": "selected", "optionId": option.OptionID}})
+				return s.conn.reply(s.ctx, frame.ID, params{"outcome": params{"outcome": "selected", "optionId": option.OptionID}})
 			}
 		}
 	}
-	return s.conn.reply(frame.ID, params{"outcome": outcome})
+	return s.conn.reply(s.ctx, frame.ID, params{"outcome": outcome})
 }
 
 // toolDenied says whether the turn's tool policy refuses a tool kind.
@@ -428,7 +441,7 @@ func (s *session) elicit(frame rpcFrame) error {
 		if frame.Method == "session/elicitation" {
 			value = params{"action": value}
 		}
-		return s.conn.reply(frame.ID, value)
+		return s.conn.reply(s.ctx, frame.ID, value)
 	}
 	var p struct {
 		SessionID, Mode, Message string
@@ -566,7 +579,7 @@ func (s *session) permissionQuestion(frame rpcFrame, tool toolCall, options []pe
 			label = o.OptionID
 		}
 		if _, exists := ids[label]; exists || label == "" || o.OptionID == "" {
-			return s.conn.reply(frame.ID, params{"outcome": params{"outcome": "cancelled"}})
+			return s.conn.reply(s.ctx, frame.ID, params{"outcome": params{"outcome": "cancelled"}})
 		}
 		ids[label] = o.OptionID
 		q.Options = append(q.Options, harness.Option{Label: label})
@@ -581,7 +594,7 @@ func (s *session) permissionQuestion(frame rpcFrame, tool toolCall, options []pe
 			outcome = params{"outcome": "selected", "optionId": ids[answers[0][0]]}
 		}
 	}
-	return s.conn.reply(frame.ID, params{"outcome": outcome})
+	return s.conn.reply(s.ctx, frame.ID, params{"outcome": outcome})
 }
 
 func (s *session) ask(frame rpcFrame, title string, questions []harness.Question) ([][]string, error) {

@@ -3,13 +3,13 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/migueel15/dory/internal/cmdexec"
 	"github.com/migueel15/dory/internal/harness"
 )
 
@@ -34,9 +34,44 @@ const maxTurnFiles = 300
 // so git keeps it and the thread can go back to it.
 func snapshotRef(thread, run string) string { return "refs/dory/turns/" + thread + "/" + run }
 
+// copyIndex seeds dst from the repository's current index so git reuses its
+// stat cache and avoids re-hashing unchanged files (including Git LFS objects).
+func copyIndex(ctx context.Context, root, dst string) bool {
+	out, err := Run(ctx, root, "rev-parse", "--git-path", "index")
+	if err != nil {
+		return false
+	}
+	src := strings.TrimSpace(string(out))
+	if src == "" {
+		return false
+	}
+	if !filepath.IsAbs(src) {
+		src = filepath.Join(root, src)
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return false
+	}
+	defer in.Close()
+	f, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return false
+	}
+	if _, err := io.Copy(f, in); err != nil {
+		f.Close()
+		os.Remove(dst)
+		return false
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(dst)
+		return false
+	}
+	return true
+}
+
 // withIndex runs git in root with a temporary index, so the user's index
-// stays untouched.
-func withIndex(ctx context.Context, root string, fn func(git func(stdin string, args ...string) ([]byte, error)) error) error {
+// stays untouched. When seed is true, it copies the repository's index first.
+func withIndex(ctx context.Context, root string, seed bool, fn func(seeded bool, git func(stdin string, args ...string) ([]byte, error)) error) error {
 	f, err := os.CreateTemp("", "dory-snapshot-*.index")
 	if err != nil {
 		return err
@@ -45,9 +80,10 @@ func withIndex(ctx context.Context, root string, fn func(git func(stdin string, 
 	f.Close()
 	os.Remove(index) // git creates it; an empty file is not a valid index.
 	defer os.Remove(index)
-	return fn(func(stdin string, args ...string) ([]byte, error) {
-		cmd := cmdexec.CommandContext(ctx, "git", append([]string{"-C", root}, args...)...)
-		cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+index)
+	seeded := seed && copyIndex(ctx, root, index)
+	return fn(seeded, func(stdin string, args ...string) ([]byte, error) {
+		cmd := gitCommand(ctx, root, args...)
+		cmd.Env = append(cmd.Env, "GIT_INDEX_FILE="+index)
 		if stdin != "" {
 			cmd.Stdin = strings.NewReader(stdin)
 		}
@@ -62,9 +98,11 @@ func Snapshot(ctx context.Context, root string) string {
 		return ""
 	}
 	var tree string
-	_ = withIndex(ctx, root, func(git func(string, ...string) ([]byte, error)) error {
-		// Starting from HEAD's index lets git reuse its entries.
-		_, _ = git("", "read-tree", "HEAD")
+	_ = withIndex(ctx, root, true, func(seeded bool, git func(string, ...string) ([]byte, error)) error {
+		if !seeded {
+			// Starting from HEAD's index lets git reuse its entries.
+			_, _ = git("", "read-tree", "HEAD")
+		}
 		if _, err := git("", "add", "-A"); err != nil {
 			return err
 		}
@@ -80,8 +118,8 @@ func KeepSnapshot(ctx context.Context, root, thread, run, tree string) {
 	if root == "" || tree == "" {
 		return
 	}
-	cmd := cmdexec.CommandContext(ctx, "git", "-C", root, "commit-tree", tree, "-m", "dory: inicio del turno "+run)
-	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=Dory", "GIT_AUTHOR_EMAIL=dory@localhost", "GIT_COMMITTER_NAME=Dory", "GIT_COMMITTER_EMAIL=dory@localhost")
+	cmd := gitCommand(ctx, root, "commit-tree", tree, "-m", "dory: inicio del turno "+run)
+	cmd.Env = append(cmd.Env, "GIT_AUTHOR_NAME=Dory", "GIT_AUTHOR_EMAIL=dory@localhost", "GIT_COMMITTER_NAME=Dory", "GIT_COMMITTER_EMAIL=dory@localhost")
 	out, err := cmd.Output()
 	if err != nil {
 		return
@@ -171,7 +209,7 @@ func RestoreSnapshot(ctx context.Context, root, ref string) error {
 	if err != nil || len(changed) == 0 {
 		return err
 	}
-	return withIndex(ctx, root, func(git func(string, ...string) ([]byte, error)) error {
+	return withIndex(ctx, root, false, func(_ bool, git func(string, ...string) ([]byte, error)) error {
 		if _, err := git("", "read-tree", base); err != nil {
 			return err
 		}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/migueel15/dory/internal/cmdexec"
 )
@@ -20,6 +21,8 @@ var nonInteractive = []string{"GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never"}
 // gitCommand is git in dir without credential prompts.
 func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	cmd := cmdexec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	// A hook or credential helper can inherit the output handles after git exits.
+	cmd.WaitDelay = 3 * time.Second
 	cmd.Env = append(os.Environ(), nonInteractive...)
 	return cmd
 }

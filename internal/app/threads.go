@@ -41,11 +41,13 @@ type Threads struct {
 
 type pendingPreparation struct {
 	done chan struct{}
+	cancel context.CancelFunc
 	err  error
 }
 
 func (s *Threads) startPendingPrep(ctx context.Context, id string, fn func(context.Context) error) {
-	p := &pendingPreparation{done: make(chan struct{})}
+	prepCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	p := &pendingPreparation{done: make(chan struct{}), cancel: cancel}
 	s.prepMu.Lock()
 	if s.pendingPrep == nil {
 		s.pendingPrep = map[string]*pendingPreparation{}
@@ -54,7 +56,13 @@ func (s *Threads) startPendingPrep(ctx context.Context, id string, fn func(conte
 	s.prepMu.Unlock()
 	go func() {
 		defer close(p.done)
-		p.err = fn(context.WithoutCancel(ctx))
+		defer cancel()
+		p.err = fn(prepCtx)
+		if prepCtx.Err() == context.DeadlineExceeded {
+			p.err = errors.New(i18n.Text("turn.preparation_timeout"))
+		} else if prepCtx.Err() != nil {
+			p.err = prepCtx.Err()
+		}
 		if p.err != nil {
 			log.Printf("threads: prepare workspace %s: %v", id, p.err)
 		}
@@ -83,8 +91,21 @@ func (s *Threads) AwaitPreparation(ctx context.Context, id string) error {
 	}
 }
 
+// InterruptPreparation also covers the interval between a deferred
+// creation and the first send, when the runtime has no turn to cancel.
+func (s *Threads) InterruptPreparation(id string) {
+	s.prepMu.Lock()
+	defer s.prepMu.Unlock()
+	if p := s.pendingPrep[id]; p != nil {
+		p.cancel()
+	}
+}
+
 func (s *Threads) clearPendingPrep(id string) {
 	s.prepMu.Lock()
+	if p := s.pendingPrep[id]; p != nil {
+		p.cancel()
+	}
 	delete(s.pendingPrep, id)
 	s.prepMu.Unlock()
 }
@@ -291,7 +312,7 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 					return err
 				}
 			}
-			if runAutoPull && branch != "" && dir != "" {
+			if runAutoPull && branch != "" && dir != "" && pctx.Err() == nil {
 				if err := s.Workspace.Pull(pctx, dir, branch); errors.Is(err, workspace.ErrDirtyWorktree) {
 					if s.Notices != nil {
 						s.Notices.Emit(pctx, "branch.not_synced", threadID, "", i18n.Textf("push.branch.not_synced.body", branch), "/threads/"+threadID)

@@ -3,10 +3,12 @@
 package cmdexec
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"strconv"
 	"syscall"
+	"time"
 )
 
 const (
@@ -72,7 +74,12 @@ func wrapBatchCmd(cmd *exec.Cmd) {
 // killTree runs taskkill on the tree of p, then kills p in case taskkill
 // could not. It reports success once either one ended p.
 func killTree(p *os.Process) error {
-	if Command("taskkill", "/PID", strconv.Itoa(p.Pid), "/T", "/F").Run() == nil {
+	// Do not use CommandContext here: its cancellation calls killTree again.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "taskkill", "/PID", strconv.Itoa(p.Pid), "/T", "/F")
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow, HideWindow: true}
+	if cmd.Run() == nil {
 		_ = p.Kill()
 		return nil
 	}

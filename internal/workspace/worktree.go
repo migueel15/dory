@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -89,7 +90,8 @@ func addWorktree(ctx context.Context, repo, dir, branch, base string, syncBase b
 			args = append(args, base)
 		}
 	}
-	if out, err := Run(ctx, repo, args...); err != nil {
+	// ErrWaitDelay means git succeeded but a hook kept the pipe open.
+	if out, err := Run(ctx, repo, args...); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		return false, fmt.Errorf("git worktree: %s", strings.TrimSpace(string(out)))
 	}
 	return created, nil

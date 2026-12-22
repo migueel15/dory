@@ -139,9 +139,11 @@ func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in C
 		combined := out.branch == "" && canCombineTitleBranch(s.Namer, defaults) &&
 			strings.TrimSpace(in.Title) == "" && strings.TrimSpace(in.Text) != ""
 		out.combinedTitle = combined
+		// If Stop interrupts the copy, the next message resumes it in the
+		// same worktree. Never add a second branch or remove user files.
+		branch, generatedTitle := initialBranch, ""
+		var added, createdBranch bool
 		out.prepare = func(pctx context.Context) (string, string, error) {
-			branch := initialBranch
-			generatedTitle := ""
 			if branch == "" {
 				combinedDone := false
 				if combined {
@@ -157,6 +159,10 @@ func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in C
 						}
 					}
 				}
+				if pctx.Err() != nil {
+					branch = SimpleBranch(title)
+					return "", "", pctx.Err()
+				}
 				if !combinedDone {
 					if combined {
 						go s.generateTitle(context.WithoutCancel(pctx), data.Thread{ID: threadID, Title: title}, in.Text, defaults.TitleModel)
@@ -169,9 +175,16 @@ func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in C
 					})
 				}
 			}
-			createdBranch, err := s.Workspace.AddWorktree(pctx, repo, worktreeDir, branch, base, defaults.SyncBase)
-			if err != nil {
-				return "", "", err
+			if !added {
+				if err := pctx.Err(); err != nil {
+					return "", "", err
+				}
+				var err error
+				createdBranch, err = s.Workspace.AddWorktree(pctx, repo, worktreeDir, branch, base, defaults.SyncBase)
+				if err != nil {
+					return "", "", err
+				}
+				added = true
 			}
 			undo := preparedWorkspace{root: worktreeDir, repo: repo, branch: branch, added: true, createdBranch: createdBranch}
 			if defaults.IncludeIgnored {
@@ -179,7 +192,13 @@ func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in C
 					log.Printf("threads: copy included files to worktree %s: %v", worktreeDir, copyErr)
 				}
 			}
+			if err := pctx.Err(); err != nil {
+				return "", "", err
+			}
 			if err := s.Runtime.RebindWorkspace(pctx, threadID, provider, worktreeDir, base); err != nil {
+				if pctx.Err() != nil {
+					return "", "", err
+				}
 				return "", "", errors.Join(err, s.undoWorkspace(pctx, undo))
 			}
 			fields := data.Fields{}

@@ -11,7 +11,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -44,7 +44,7 @@ type conn struct {
 	frames chan rpcFrame
 	done   chan struct{}
 	cancel context.CancelFunc
-	mu     sync.Mutex
+	broken atomic.Bool // a partial write or unacknowledged cancel makes reuse unsafe
 	next   int
 	err    error // read after frames closes
 }
@@ -61,21 +61,27 @@ func open(ctx context.Context, name, bin string, args, env []string, dir string,
 	cmd.WaitDelay = 3 * time.Second
 	var stderr strings.Builder
 	cmd.Stderr = kit.LimitWriter(&stderr, 8<<10)
-	in, err := cmd.StdinPipe()
+	stdin, in, err := os.Pipe()
 	if err != nil {
 		cancel()
 		return nil, err
 	}
-	out, err := cmd.StdoutPipe()
-	if err == nil {
-		err = cmd.Start()
-	}
+	defer stdin.Close()
+	out, stdout, err := os.Pipe()
 	if err != nil {
 		in.Close()
 		cancel()
 		return nil, err
 	}
-	c := newConn(ctx, cancel, name, in, out, func() error {
+	defer stdout.Close()
+	cmd.Stdin, cmd.Stdout = stdin, stdout
+	if err := cmd.Start(); err != nil {
+		out.Close()
+		in.Close()
+		cancel()
+		return nil, err
+	}
+	c := processConn(ctx, cancel, name, in, out, func() error {
 		err := cmd.Wait()
 		if msg := kit.Short(stderr.String(), 500); err != nil && msg != "" {
 			return fmt.Errorf("%s: %s", name, msg)
@@ -84,6 +90,26 @@ func open(ctx context.Context, name, bin string, args, env []string, dir string,
 	})
 	c.cmd = cmd
 	return c, nil
+}
+
+// Own both pipes so Wait can run concurrently without closing stdout before
+// the scanner reads the last response. A child of the agent may inherit
+// stdout and keep it open even after the agent has exited.
+func processConn(ctx context.Context, cancel context.CancelFunc, name string, in io.WriteCloser, out io.ReadCloser, wait func() error) *conn {
+	exited := make(chan error, 1)
+	c := newConn(ctx, cancel, name, in, out, func() error { return <-exited })
+	go func() {
+		defer out.Close()
+		err := wait()
+		c.broken.Store(true)
+		exited <- err
+		go in.Close()
+		select {
+		case <-c.done:
+		case <-time.After(200 * time.Millisecond):
+		}
+	}()
+	return c
 }
 
 // newConn reads frames from out until it ends; wait reports how the peer ended.
@@ -110,11 +136,13 @@ func newConn(ctx context.Context, cancel context.CancelFunc, name string, in io.
 				return
 			}
 		}
-		if scan.Err() != nil {
-			cancel()
-		}
+		// Once stdout closes, the peer cannot answer another request. It
+		// may still be alive, in which case waiting for exit can hang.
+		c.broken.Store(true)
+		stop := time.AfterFunc(200*time.Millisecond, cancel)
 		c.err = wait()
-		if scan.Err() != nil {
+		stop.Stop()
+		if scan.Err() != nil && c.err == nil {
 			c.err = scan.Err()
 		}
 	}()
@@ -122,7 +150,7 @@ func newConn(ctx context.Context, cancel context.CancelFunc, name string, in io.
 }
 
 func (c *conn) close() {
-	c.in.Close()
+	go c.in.Close() // Close can itself wait for a blocked write.
 	select {
 	case <-c.done:
 	case <-time.After(200 * time.Millisecond):
@@ -132,7 +160,10 @@ func (c *conn) close() {
 	c.cancel()
 }
 
-func (c *conn) exited() bool {
+func (c *conn) unusable() bool {
+	if c.broken.Load() {
+		return true
+	}
 	select {
 	case <-c.done:
 		return true
@@ -143,7 +174,7 @@ func (c *conn) exited() bool {
 
 // stop ends the process group, with what the agent started.
 func (c *conn) stop() {
-	c.in.Close()
+	go c.in.Close() // Close can itself wait for a blocked write.
 	select {
 	case <-c.done:
 	case <-time.After(2 * time.Second):
@@ -161,20 +192,26 @@ func (c *conn) stop() {
 	c.cancel()
 }
 
-// drain discards frames until the response to call id, so a cancelled
-// prompt leaves nothing for the next one. It reports whether it arrived.
-func (c *conn) drain(id int, timeout time.Duration) bool {
-	deadline := time.After(timeout)
+// cancelPrompt bounds the whole exchange, including writes to a peer that
+// stopped reading. Only reuse the session after the original prompt ends.
+func (c *conn) cancelPrompt(session string, id int) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if c.unusable() || c.send(ctx, params{"method": "session/cancel", "params": params{"sessionId": session}}) != nil {
+		return false
+	}
 	for {
 		select {
-		case <-deadline:
+		case <-ctx.Done():
 			return false
 		case f, ok := <-c.frames:
 			if !ok {
 				return false
 			}
 			if f.Method != "" && len(f.ID) != 0 {
-				_ = c.unsupported(f)
+				if err := c.unsupported(ctx, f); err != nil {
+					return false
+				}
 			}
 			if f.Method == "" && string(f.ID) == strconv.Itoa(id) {
 				return true
@@ -183,25 +220,47 @@ func (c *conn) drain(id int, timeout time.Duration) bool {
 	}
 }
 
-func (c *conn) send(f params) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+// The single RPC reader serializes writes. If it abandons one, discard
+// the connection before another turn can write to the same pipe.
+func (c *conn) send(ctx context.Context, f params) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	f["jsonrpc"] = "2.0"
-	return json.NewEncoder(c.in).Encode(f)
+	written := make(chan error, 1)
+	go func() { written <- json.NewEncoder(c.in).Encode(f) }()
+	var err error
+	select {
+	case err = <-written:
+	case <-ctx.Done():
+		err = ctx.Err()
+		// A reply can trigger cancellation just as the peer reads it.
+		// Give that write a chance to finish so we can send session/cancel.
+		if err == context.Canceled {
+			select {
+			case err = <-written:
+			case <-time.After(200 * time.Millisecond):
+			}
+		}
+	}
+	if err != nil {
+		c.broken.Store(true)
+	}
+	return err
 }
 
-func (c *conn) reply(id json.RawMessage, result any) error {
-	return c.send(params{"id": id, "result": result})
+func (c *conn) reply(ctx context.Context, id json.RawMessage, result any) error {
+	return c.send(ctx, params{"id": id, "result": result})
 }
 
 // call is driven by a single reader. Incoming requests can be answered while
 // waiting for a reply, including requests that pause the current prompt.
 func (c *conn) call(ctx context.Context, method string, p any, result any, handle func(rpcFrame) error) error {
-	c.next++
-	id := c.next
-	if err := c.send(params{"id": id, "method": method, "params": p}); err != nil {
+	id := c.next + 1
+	if err := c.send(ctx, params{"id": id, "method": method, "params": p}); err != nil {
 		return err
 	}
+	c.next = id
 	for {
 		select {
 		case <-ctx.Done():
@@ -219,7 +278,7 @@ func (c *conn) call(ctx context.Context, method string, p any, result any, handl
 						return err
 					}
 				} else if len(f.ID) != 0 {
-					if err := c.unsupported(f); err != nil {
+					if err := c.unsupported(ctx, f); err != nil {
 						return err
 					}
 				}
@@ -239,8 +298,8 @@ func (c *conn) call(ctx context.Context, method string, p any, result any, handl
 	}
 }
 
-func (c *conn) unsupported(f rpcFrame) error {
-	return c.send(params{"id": f.ID, "error": params{"code": -32601, "message": "Unsupported client method"}})
+func (c *conn) unsupported(ctx context.Context, f rpcFrame) error {
+	return c.send(ctx, params{"id": f.ID, "error": params{"code": -32601, "message": "Unsupported client method"}})
 }
 
 // Initialize is what an agent answers to the initialize request.
@@ -261,8 +320,8 @@ type Initialize struct {
 func (c *conn) initialize(ctx context.Context, p *Profile) (Initialize, error) {
 	var info Initialize
 	err := c.call(ctx, "initialize", params{
-		"protocolVersion":    1,
-		"clientInfo":         params{"name": "dory", "title": "Dory", "version": "1"},
+		"protocolVersion": 1,
+		"clientInfo":      params{"name": "dory", "title": "Dory", "version": "1"},
 		"clientCapabilities": params{
 			"elicitation": params{"form": params{}},
 			"session":     params{"promptSuggestions": params{}},

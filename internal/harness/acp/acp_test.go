@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/migueel15/dory/internal/harness"
@@ -164,6 +165,75 @@ func TestFakeServerCancel(t *testing.T) {
 	if !a.cancelled {
 		t.Fatal("the agent did not receive session/cancel")
 	}
+	if a.conn.unusable() {
+		t.Fatal("the agent acknowledged cancellation, the session should be reusable")
+	}
+}
+
+func TestCancelWhileAgentIsNotReading(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reader, writer := io.Pipe()
+		defer reader.Close()
+		c := &conn{in: writer, frames: make(chan rpcFrame)}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- c.call(ctx, "session/prompt", params{}, nil, nil) }()
+		synctest.Wait() // the prompt write is blocked
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) || !c.unusable() {
+			t.Fatalf("blocked prompt: err = %v, unusable = %v", err, c.unusable())
+		}
+	})
+}
+
+func TestCancelDeadlineIncludesWritingNotification(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reader, writer := io.Pipe()
+		defer reader.Close()
+		c := &conn{in: writer, frames: make(chan rpcFrame)}
+		start := time.Now()
+		if c.cancelPrompt("s1", 1) || !c.unusable() {
+			t.Fatal("blocked cancellation left the connection reusable")
+		}
+		if elapsed := time.Since(start); elapsed != 10*time.Second {
+			t.Fatalf("cancellation took %v", elapsed)
+		}
+	})
+}
+
+func TestExitWithInheritedOutputKeepsFinalReply(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		out, inherited := io.Pipe()
+		defer inherited.Close()
+		exited := errors.New("agent exited")
+		c := processConn(ctx, cancel, "Fake", &fixtureInput{}, out, func() error { return exited })
+		// The agent has exited, but its final reply is still in transit
+		// and another process holds the write end open.
+		if err := json.NewEncoder(inherited).Encode(params{"id": 1, "result": params{}}); err != nil {
+			t.Fatal(err)
+		}
+		<-c.done
+		if reply := <-c.frames; string(reply.ID) != "1" || !errors.Is(c.err, exited) {
+			t.Fatalf("final reply %s, error %v", reply.ID, c.err)
+		}
+	})
+}
+
+func TestClosedOutputDoesNotWaitForeverForProcess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		c := newConn(ctx, cancel, "Fake", &fixtureInput{}, strings.NewReader(""), func() error {
+			<-ctx.Done()
+			return ctx.Err()
+		})
+		<-c.done
+		if !c.unusable() || !errors.Is(c.err, context.Canceled) {
+			t.Fatalf("closed output: %v", c.err)
+		}
+	})
 }
 
 func TestPermissionHonorsToolPolicy(t *testing.T) {
@@ -502,4 +572,39 @@ func TestElicitFreeFormPrefix(t *testing.T) {
 			t.Fatalf("unexpected content: %+v", content)
 		}
 	})
+}
+
+func TestFirstActivityTimeout(t *testing.T) {
+	for _, active := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			in := &fixtureInput{}
+			c := &conn{in: in, frames: make(chan rpcFrame, 1)}
+			s := newSession(t.Context(), c, harness.Turn{Text: "hello"}, "")
+			s.lv = &liveProc{conn: c, id: "s1"}
+			d := driver{p: Profile{FirstActivityTimeout: 2 * time.Minute}}
+			done := make(chan error, 1)
+			go func() { done <- d.run(s) }()
+			synctest.Wait()
+			// A settings notification alone should not disable the timer.
+			c.frames <- rpcFrame{Method: "session/update", Params: json.RawMessage(`{"sessionId":"s1","update":{"sessionUpdate":"current_mode_update"}}`)}
+			if active {
+				c.frames <- rpcFrame{Method: "session/update", Params: json.RawMessage(`{"sessionId":"s1","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"thinking"}}}`)}
+			}
+			synctest.Wait()
+			time.Sleep(2*time.Minute + time.Second)
+			// Either the original answer or the acknowledgement of cancel.
+			c.frames <- rpcFrame{ID: json.RawMessage("1")}
+			err := <-done
+			if active {
+				if err != nil || c.unusable() || strings.Contains(in.String(), "session/cancel") {
+					t.Fatalf("active turn cancelled: %v, %s", err, in.String())
+				}
+			} else if !errors.Is(err, errFirstActivityTimeout) || !c.unusable() || !strings.Contains(in.String(), "session/cancel") {
+				t.Fatalf("silent turn not discarded: %v, %s", err, in.String())
+			}
+			if strings.Count(in.String(), "session/prompt") != 1 {
+				t.Fatalf("unexpected prompt count: %s", in.String())
+			}
+		})
+	}
 }

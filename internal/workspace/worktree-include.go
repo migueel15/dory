@@ -91,9 +91,12 @@ func CopyIncluded(ctx context.Context, repo, dir string) (CopyResult, error) {
 	}
 	var res CopyResult
 	for _, rel := range paths {
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
 		src := filepath.Join(repo, filepath.FromSlash(rel))
 		dst := filepath.Join(dir, filepath.FromSlash(rel))
-		copied, err := copyEntry(src, dst)
+		copied, err := copyEntry(ctx, src, dst)
 		if err != nil {
 			return res, err
 		}
@@ -110,7 +113,7 @@ func CopyIncluded(ctx context.Context, repo, dir string) (CopyResult, error) {
 // parent folders of dst. It reports false without an error when there is
 // nothing to copy: the source is gone, the destination exists, or the source
 // is not a file.
-func copyEntry(src, dst string) (copied bool, err error) {
+func copyEntry(ctx context.Context, src, dst string) (copied bool, err error) {
 	info, err := os.Lstat(src)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
@@ -134,7 +137,7 @@ func copyEntry(src, dst string) (copied bool, err error) {
 		if err := os.Symlink(target, dst); err != nil {
 			if runtime.GOOS == "windows" {
 				if targetInfo, statErr := os.Stat(src); statErr == nil && targetInfo.Mode().IsRegular() {
-					return copyFile(src, dst, targetInfo.Mode().Perm())
+					return copyFile(ctx, src, dst, targetInfo.Mode().Perm())
 				}
 				return false, nil
 			}
@@ -142,7 +145,7 @@ func copyEntry(src, dst string) (copied bool, err error) {
 		}
 		return true, nil
 	case info.Mode().IsRegular():
-		return copyFile(src, dst, info.Mode().Perm())
+		return copyFile(ctx, src, dst, info.Mode().Perm())
 	default:
 		return false, nil
 	}
@@ -150,7 +153,7 @@ func copyEntry(src, dst string) (copied bool, err error) {
 
 // copyFile copies the regular file src to dst with perm, removing dst when the
 // copy fails so no partial file is left behind.
-func copyFile(src, dst string, perm os.FileMode) (bool, error) {
+func copyFile(ctx context.Context, src, dst string, perm os.FileMode) (bool, error) {
 	in, err := os.Open(src)
 	if err != nil {
 		return false, err
@@ -160,7 +163,8 @@ func copyFile(src, dst string, perm os.FileMode) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, copyErr := io.Copy(out, in)
+	// Check cancellation between chunks, including for a single large file.
+	_, copyErr := io.Copy(out, copyReader{ctx, in})
 	chmodErr := os.Chmod(dst, perm)
 	closeErr := out.Close()
 	if err := errors.Join(copyErr, chmodErr, closeErr); err != nil {
@@ -168,4 +172,16 @@ func copyFile(src, dst string, perm os.FileMode) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+type copyReader struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r copyReader) Read(b []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(b)
 }

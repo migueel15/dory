@@ -10,6 +10,7 @@ import "fmt"
 var es = map[string]string{
 	"node.restarted":              "El nodo se reinició mientras el agente trabajaba; el turno se interrumpió.",
 	"node.restarted_waiting":      "El nodo se reinició mientras el agente esperaba una respuesta; el turno se interrumpió.",
+	"turn.preparation_timeout": "La preparación del hilo superó los dos minutos. El mensaje no se envió.",
 	"turn.interrupted":            "interrumpido",
 	"turn.no_response":            "el agente terminó sin respuesta",
 	"turn.failed":                 "El turno falló",
@@ -26,6 +27,8 @@ var es = map[string]string{
 	// Texts the server hands over already written: the command line, the
 	// state of flows and the errors of devices, the browser, dictation,
 	// updates and harnesses, which reach both the interface and the agent.
+	"acp.first_activity_timeout": "Dory detuvo el turno porque %s no mostró actividad en %d segundos. El mensaje no se ha reenviado.",
+	"acp.setup_timeout": "No se pudo iniciar la sesión de %s en 45 segundos. El mensaje no se envió.",
 	"acp.elige_opcion":                           "Elige una opción",
 	"acp.esta_version_no_admite":                 "esta versión de %s no admite reanudar sesiones con ACP v1",
 	"acp.inicia_sesion":                          "inicia sesión en %s con %s: %w",
