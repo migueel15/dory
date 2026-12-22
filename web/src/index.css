@@ -435,3 +435,17 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
     }
   }
 }
+
+/* Only the heading and its action button share the hover target. */
+@media (hover: hover) and (pointer: fine) {
+  [data-thread-group]:not([data-menu-open]):not(:has(> details > summary:hover, > .group-actions:hover, > .group-actions:focus-within)) > .group-actions {
+    opacity: 0;
+    pointer-events: none;
+  }
+  [data-thread-group]:is([data-menu-open], :has(> details > summary:hover, > .group-actions:hover, > .group-actions:focus-within)) .group-count {
+    opacity: 0;
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  [data-thread-group] .group-summary { padding-right: 2rem; }
+}

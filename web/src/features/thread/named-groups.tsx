@@ -1,14 +1,14 @@
 import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, DotsThree, Folders, Plus, X } from "@phosphor-icons/react";
+import { Book, Bug, ChartLine, ChatCircle, Code, Fire, Folder, Hammer, ListDashes, Rocket, Shuffle, Star, Check, DotsThree, Folders, Plus, X } from "@phosphor-icons/react";
 import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
 import { askConfirm, askConfirmWithOption } from "../../components/confirm";
 import { ContextMenu, type ContextAction } from "../../components/context-menu";
 
-type Group = { id: string; name: string; thread_ids: string[]; archived: boolean; color: string; collapsed?: boolean };
-type Action = { confirmed_ids?: string[]; remove_worktrees?: boolean; color?: string; target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
+type Group = { icon?: string; id: string; name: string; thread_ids: string[]; archived: boolean; color: string; collapsed?: boolean };
+type Action = { icon?: string; confirmed_ids?: string[]; remove_worktrees?: boolean; color?: string; target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
 const key = qk.threadGroups();
 const send = (body: Action) => post<Group[]>("/thread-groups", body);
 export const GroupMenu = createContext<(id: string) => ContextAction[]>(() => []);
@@ -27,6 +27,18 @@ const colors = [
 export function groupColor(color: string) {
   const preset = colors.find(([, value]) => value === color);
   return preset ? `light-dark(${preset[2]}, ${preset[3]})` : color;
+}
+
+const groupIcons = [
+  ["list", "Lista", ListDashes], ["folder", "Carpeta", Folder], ["shuffle", "Aleatorio", Shuffle],
+  ["hammer", "Martillo", Hammer], ["chart", "Gráfica", ChartLine], ["fire", "Fuego", Fire],
+  ["code", "Código", Code], ["bug", "Error", Bug], ["rocket", "Cohete", Rocket],
+  ["star", "Estrella", Star], ["book", "Libro", Book], ["chat", "Chat", ChatCircle],
+] as const;
+
+export function GroupIcon({ icon }: { icon?: string }) {
+  const Glyph = groupIcons.find(([id]) => id === icon)?.[2] ?? ListDashes;
+  return <Glyph className="size-4 shrink-0" />;
 }
 
 function GroupColors({ color, choose }: { color: string; choose: (value: string) => void }) {
@@ -343,6 +355,23 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       <button title="Acciones del grupo" aria-label={`Acciones de ${g.name}`} className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"
         onClick={e => openGroupMenu(g.id, e)} onContextMenu={e => openGroupMenu(g.id, e)}><DotsThree weight="bold" className="size-5" /></button>
       {popup?.id === g.id && <ContextMenu x={popup.x} y={popup.y} label="Acciones del grupo" onClose={() => setPopup(null)} actions={[
+        { label: "Icono del grupo", content: (
+          <div role="group" aria-label="Icono del grupo" className="grid grid-cols-6 px-2 py-1">
+            {groupIcons.map(([icon, label, Glyph]) => {
+              const selected = (g.icon || "list") === icon;
+              return <button key={icon} type="button" role="menuitem" aria-pressed={selected} title={label} aria-label={label}
+                className="relative grid h-8 place-items-center rounded hover:bg-slate-100 dark:hover:bg-raised"
+                style={{ color: groupColor(g.color) }}
+                onClick={() => {
+                  setPopup(null);
+                  if (!selected) mutation.mutate({ action: "edit", group_id: g.id, icon });
+                }}>
+                <Glyph className="size-4" />
+                {selected && <Check className="absolute bottom-0 right-0 size-2.5" />}
+              </button>;
+            })}
+          </div>
+        ) },
         { label: "Color del grupo", content: <GroupColors color={g.color} choose={color => {
           setPopup(null);
           if (color !== g.color) mutation.mutate({ action: "color", group_id: g.id, color });
@@ -604,5 +633,5 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   };
   const archived = (query.data ?? []).filter(g => g.archived && g.thread_ids.length);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { moving, isOpen, toggleGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename };
+  return { moving, menuGroup: popup?.id, isOpen, toggleGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename };
 }

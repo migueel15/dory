@@ -1,10 +1,10 @@
-import { groupColor, GroupMenu, useNamedGroups } from "../features/thread/named-groups";
+import { groupColor, GroupIcon, GroupMenu, useNamedGroups } from "../features/thread/named-groups";
 import { isActiveState,rollupPriority,rollupThreads,type RollupState,type ThreadRollup } from "../features/thread/thread-groups";
 import { AnimatedTitle } from "../components/animated-title";
 import { ContextMenu, type ContextAction } from "../components/context-menu";
 import { askConfirm, askConfirmWithOption } from "../components/confirm";
 import { ProjectIcon } from "../components/project-icon";
-import { Archive,ListDashes,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
+import { Archive,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -296,6 +296,7 @@ export function Threads() {
       </li>
     );
   };
+  const selectedRoot = threads.data?.find(t => t.id === threadId)?.parent_id || threadId;
   const activeByID = new Map(sections.active.map(item => [item.thread.id, item]));
   const ungrouped = sections.active.filter(item => !named.membership.has(item.thread.id));
   const hasAnyActive = showNewThreadDraft || sections.active.length > 0;
@@ -344,25 +345,30 @@ export function Threads() {
                 .sort((a, b) => Number(!!b.thread.pinned_at) - Number(!!a.thread.pinned_at));
               const preview = named.previewGroup(g.id, members.map(item => item.thread.id));
               if (!members.length && query.trim()) return null;
-              return <div key={g.id} data-thread-group={g.id} data-group-index={index} style={{ ...named.groupStyle(index), "--group-color": groupColor(g.color) } as CSSProperties}
+              const expanded = named.isOpen(g);
+              const selected = !expanded && !named.moving ? members.find(item => item.thread.id === selectedRoot) : undefined;
+              return <div key={g.id} data-menu-open={named.menuGroup === g.id || undefined} data-thread-group={g.id} data-group-index={index} style={{ ...named.groupStyle(index), "--group-color": groupColor(g.color) } as CSSProperties}
                 data-sorting={named.origin === g.id || named.over === g.id || undefined}
                 className={named.moving ? "relative motion-safe:transition-transform motion-safe:duration-200" : "relative"}>
-                <details open={named.moving?.id !== g.id && named.isOpen(g)} className="group/header">
+                <details open={named.moving?.id !== g.id && expanded} className="group/header">
                   <summary {...named.groupHandle(g.id, index)} onClick={e => named.toggleGroup(e, g)}
                     onContextMenu={e => named.openGroupMenu(g.id, e)}
-                    className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium" style={{ color: groupColor(g.color) }}>
+                    className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-2 text-sm font-medium" style={{ color: groupColor(g.color) }}>
                     <CaretRight weight="regular" className="size-3 shrink-0 text-slate-500 transition-transform group-open/header:rotate-90" />
-                    <ListDashes className="size-4 shrink-0" />
+                    <GroupIcon icon={g.icon} />
                     <span className={named.renaming === g.id ? "sr-only" : "min-w-0 flex-1 truncate"}><AnimatedTitle id={g.id} text={g.name} /></span>
-                    {named.renaming !== g.id && <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-muted">{preview.count}</span>}
+                    {named.renaming !== g.id && <GroupSummary members={members} collapsed={!expanded} count={preview.count} refsOf={refsOf} />}
                   </summary>
                   <GroupRows last={preview.rows.findIndex(row => row.last)} padding={named.over === g.id ? named.height : 0}
                     shift={preview.rows.find(row => row.last)?.shift ?? 0}>
-                    {members.map((item, i) => renderItem(item, undefined, undefined, preview.rows[i]))}
+                    {members.map((item, i) => item === selected ? null : renderItem(item, undefined, undefined, preview.rows[i]))}
                   </GroupRows>
                   {!members.length && named.over !== g.id && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
                 </details>
-                {named.renaming === g.id ? named.rename(g) : <div className="absolute right-1 top-1">{named.controls(g, index)}</div>}
+                {selected && <GroupRows last={0} shift={0} padding={0}>
+                  {renderItem(selected, undefined, undefined, named.previewGroup(g.id, [selected.thread.id]).rows[0])}
+                </GroupRows>}
+                {named.renaming === g.id ? named.rename(g) : <div className="group-actions absolute right-1 top-1">{named.controls(g, index)}</div>}
               </div>;
             })}
           </div>
@@ -385,10 +391,21 @@ export function Threads() {
               {named.archived.map(g => {
                 const members = sections.archived.filter(item => g.thread_ids.includes(item.thread.id));
                 if (!members.length) return null;
-                return <details key={g.id} open={named.isOpen(g)}>
-                  <summary onClick={e => named.toggleGroup(e, g)} style={{ color: groupColor(g.color) }} className="cursor-pointer truncate px-3 py-2 text-xs font-medium"><AnimatedTitle id={g.id} text={g.name} /> · {members.length}</summary>
-                  <ul className="ml-2">{members.map(item => renderItem(item))}</ul>
-                </details>;
+                const expanded = named.isOpen(g);
+                const selected = !expanded && members.find(item => item.thread.id === threadId);
+                return <div key={g.id}>
+                  <details open={expanded} className="group/header">
+                    <summary onClick={e => named.toggleGroup(e, g)} style={{ color: groupColor(g.color) }}
+                      className="flex cursor-pointer items-center gap-2 py-2 pl-3 pr-2 text-xs font-medium">
+                      <CaretRight className="size-3 shrink-0 text-slate-500 group-open/header:rotate-90" />
+                      <GroupIcon icon={g.icon} />
+                      <span className="min-w-0 flex-1 truncate"><AnimatedTitle id={g.id} text={g.name} /></span>
+                      <GroupSummary members={members} collapsed={false} count={members.length} refsOf={refsOf} />
+                    </summary>
+                    <ul className="ml-2">{members.map(item => item === selected ? null : renderItem(item))}</ul>
+                  </details>
+                  {selected && <ul className="ml-2">{renderItem(selected)}</ul>}
+                </div>;
               })}
               {sections.archived.length > 0 && (
                 <ul className="space-y-0.5">{sections.archived.filter(item => !named.archivedIDs.has(item.thread.id)).map((item) => renderItem(item))}</ul>
@@ -409,6 +426,33 @@ export function Threads() {
 }
 
 // A single line belongs to the list. Only the curved branches move with rows.
+function GroupSummary({ members, collapsed, count, refsOf }: {
+  members: ThreadRollup[]; collapsed: boolean; count: number; refsOf: ReturnType<typeof useThreadRefs>;
+}) {
+  const pulls = new Set<string>();
+  let status: ThreadRollup | undefined;
+  const priority = (item: ThreadRollup) => item.state === "working" ? 2
+    : item.state === "waiting-subagents" ? 3 : item.state === "idle" ? 4 : rollupPriority(item.state);
+  for (const item of members) {
+    const t = item.thread;
+    for (const ref of refsOf(t.id, t.task_id)) {
+      if (ref.kind === "pull") pulls.add(`${ref.repo ?? ""}#${ref.number}`);
+    }
+    if (!collapsed || t.state_stale || (item.state === "idle" && !t.unread)) continue;
+    if (!status || priority(item) < priority(status)) status = item;
+  }
+  return <span className="group-summary flex shrink-0 items-center gap-2 text-xs font-normal tabular-nums text-slate-500 dark:text-muted">
+    {pulls.size > 0 && <span className="inline-flex items-center gap-0.5" title={[...pulls].join("
+")} aria-label={`${pulls.size} PR asociadas`}>
+      <GitPullRequest className="size-3.5" />{pulls.size}
+    </span>}
+    <span className="group-count grid min-w-5 place-items-center">
+      {status ? <RowState t={status.thread} state={status.state} unread={status.thread.unread} compact />
+        : <span aria-label={`${count} hilos`}>{count}</span>}
+    </span>
+  </span>;
+}
+
 function GroupRows({ last, shift, padding, children }: {
   last: number; shift: number; padding: number; children: ReactNode;
 }) {
@@ -719,8 +763,10 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
 }
 
 // RowState shows what a thread needs, or how long ago it was active when it needs nothing.
-function RowState({ t, state, unread, offline }: { t: Thread; state: RollupState; unread: boolean; offline?: boolean }) {
-  const pill = (dot: ReactNode, label: string, tone: string) => (
+function RowState({ t, state, unread, offline, compact }: { t: Thread; state: RollupState; unread: boolean; offline?: boolean; compact?: boolean }) {
+  const pill = (dot: ReactNode, label: string, tone: string) => compact ? (
+    <span className="inline-flex" title={label}>{dot}<span className="sr-only">{label}</span></span>
+  ) : (
     <span className={`inline-flex shrink-0 items-center gap-1.5 font-medium ${tone}`}>{dot}{label}</span>
   );
   if (offline) return pill(<span className="size-2 rounded-full bg-slate-400" />, "Sin conexión", "text-slate-500 dark:text-muted");

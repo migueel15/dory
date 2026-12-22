@@ -13,6 +13,7 @@ import (
 )
 
 type ThreadGroup struct {
+	Icon      string   `json:"icon,omitempty"`
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
 	Threads   []string `json:"thread_ids"`
@@ -34,6 +35,7 @@ func (g *ThreadGroup) detach(id string) {
 }
 
 type ThreadGroupAction struct {
+	Icon     string `json:"icon,omitempty" jsonschema:"Group icon for create, pair or edit: list (default), folder, shuffle, hammer, chart, fire, code, bug, rocket, star, book, chat"`
 	Color    string `json:"color,omitempty" jsonschema:"Hex #RRGGBB for color, edit, create or pair"`
 	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target for pair, group whose position to take for move, member whose position to take for reorder, or optional member to insert before for assign"`
 	Action   string `json:"action" jsonschema:"list, batch, create, edit, rename, color, collapse, expand, assign, remove, up, down, move, pair, reorder, ungroup (alias delete), archive, archive_all or delete_all"`
@@ -140,6 +142,11 @@ func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in Grou
 }
 
 func (s *Threads) changeGroup(ctx context.Context, store *data.Store, groups []ThreadGroup, in GroupMenuAction) ([]ThreadGroup, error) {
+	switch in.Icon {
+	case "", "list", "folder", "shuffle", "hammer", "chart", "fire", "code", "bug", "rocket", "star", "book", "chat":
+	default:
+		return nil, data.ErrInvalid.Msgf("Icono de grupo desconocido")
+	}
 	color := defaultGroupColor
 	if in.Action == "color" || ((in.Action == "create" || in.Action == "pair" || in.Action == "edit") && in.Color != "") {
 		if len(in.Color) != 7 || in.Color[0] != '#' {
@@ -167,7 +174,7 @@ func (s *Threads) changeGroup(ctx context.Context, store *data.Store, groups []T
 	}
 	switch in.Action {
 	case "create":
-		groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Color: color, Name: name, Threads: []string{}})
+		groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Color: color, Icon: in.Icon, Name: name, Threads: []string{}})
 	case "color":
 		groups[i].Color = color
 	case "collapse", "expand":
@@ -178,8 +185,11 @@ func (s *Threads) changeGroup(ctx context.Context, store *data.Store, groups []T
 		groups[i].Collapsed = &collapsed
 	case "rename", "edit":
 		if in.Action == "edit" {
-			if name == "" && (in.Color == "" || in.Name != "") {
-				return nil, data.ErrInvalid.Msgf("Indica un nombre o color válido")
+			if name == "" && ((in.Color == "" && in.Icon == "") || in.Name != "") {
+				return nil, data.ErrInvalid.Msgf("Indica un nombre, color o icono válido")
+			}
+			if in.Icon != "" {
+				groups[i].Icon = in.Icon
 			}
 			if in.Color != "" {
 				groups[i].Color = color
@@ -219,7 +229,7 @@ func (s *Threads) changeGroup(ctx context.Context, store *data.Store, groups []T
 				groups[j].detach(target.ID)
 			}
 			i = len(groups)
-			groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Color: color, Name: "Nuevo grupo", Threads: []string{target.ID}})
+			groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Color: color, Icon: in.Icon, Name: "Nuevo grupo", Threads: []string{target.ID}})
 		}
 		for j := range groups {
 			if j != i {
