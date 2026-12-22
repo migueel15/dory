@@ -341,7 +341,7 @@ export function Threads() {
               if (!members.length && query.trim()) return null;
               return <div key={g.id} data-thread-group={g.id} data-group-index={index} style={named.groupStyle(index)}
                 data-sorting={named.origin === g.id || named.over === g.id || undefined}
-                className="relative motion-safe:[&[style]]:transition-transform motion-safe:[&[style]]:duration-200">
+                className={named.moving ? "relative motion-safe:transition-transform motion-safe:duration-200" : "relative"}>
                 <details open className="group/header">
                   <summary {...named.groupHandle(g.id, index)} onContextMenu={e => named.openGroupMenu(g.id, e)}
                     className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium text-teal-700 dark:text-teal-300">
