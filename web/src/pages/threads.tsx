@@ -281,7 +281,7 @@ export function Threads() {
               style={{ ...row.style, "--gap-height": `${row.gap}px` } as CSSProperties & { "--gap-height": string }}
               className="group-connector pointer-events-none absolute inset-y-0 -left-3 w-3.5 text-teal-600 dark:text-teal-400">
               <svg width="14" height="24" fill="none" stroke="currentColor">
-                <path pathLength="1" d="M.5 0 V14.5 Q.5 22.5 8.5 22.5 H14" />
+                <path ref={drawGroupBranch} pathLength="1" d="M.5 0 V14.5 Q.5 22.5 8.5 22.5 H14" />
               </svg>
             </span>}
             <div draggable className="group-member" style={row.style}>{body}</div>
@@ -393,6 +393,15 @@ export function Threads() {
       {addingProject && <NewProject onClose={() => setAddingProject(false)} />}
       {sectionMenu && <ContextMenu x={sectionMenu.x} y={sectionMenu.y} label={sectionMenu.label} actions={sectionMenu.actions} onClose={() => setSectionMenu(null)} />}
     </div>
+  );
+}
+
+// A stable ref runs for newly mounted branches, not for keyed rows moved by React.
+function drawGroupBranch(path: SVGPathElement | null) {
+  if (!path || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  path.animate(
+    [{ strokeDasharray: "1", strokeDashoffset: "1" }, { strokeDasharray: "1", strokeDashoffset: "0" }],
+    { duration: 240, easing: "ease-out" },
   );
 }
 

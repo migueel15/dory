@@ -399,14 +399,6 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
   [data-thread-group][data-sorting] li[data-group-thread] {
     transition: height 160ms cubic-bezier(0.2, 0, 0, 1);
   }
-  .group-connector path {
-    stroke-dasharray: 1;
-    animation: group-branch-draw 240ms ease-out;
-  }
-  @keyframes group-branch-draw {
-    from { stroke-dashoffset: 1; }
-    to { stroke-dashoffset: 0; }
-  }
 }
 [data-thread-group][data-sorting] .group-member {
   transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
