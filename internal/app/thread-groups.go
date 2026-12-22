@@ -1,0 +1,121 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/migueel15/dory/internal/data"
+)
+
+type ThreadGroup struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Threads  []string `json:"thread_ids"`
+	Archived bool     `json:"archived"`
+}
+
+type ThreadGroupAction struct {
+	Action   string `json:"action" jsonschema:"list, create, rename, assign, remove, up, down or archive"`
+	GroupID  string `json:"group_id,omitempty" jsonschema:"Required except for list and create"`
+	Name     string `json:"name,omitempty" jsonschema:"Required for create and rename"`
+	ThreadID string `json:"thread_id,omitempty" jsonschema:"Root thread for assign or remove"`
+}
+
+const groupsKey = "threads.groups"
+
+var groupsMu sync.Mutex
+
+// ManageGroups serializes edits from HTTP and MCP on this node. One replicated
+// setting keeps order and exclusive membership together.
+func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in ThreadGroupAction) ([]ThreadGroup, error) {
+	groupsMu.Lock()
+	defer groupsMu.Unlock()
+	groups := []ThreadGroup{}
+	st, err := store.Settings().Get(ctx, groupsKey)
+	if err == nil {
+		if err = json.Unmarshal([]byte(st.Value), &groups); err != nil {
+			return nil, err
+		}
+	} else if !errors.Is(err, data.ErrNotFound) {
+		return nil, err
+	}
+	if in.Action == "list" {
+		return groups, nil
+	}
+	name := strings.TrimSpace(in.Name)
+	if (in.Action == "create" || in.Action == "rename") && name == "" {
+		return nil, data.ErrInvalid.Msgf("Falta el nombre del grupo")
+	}
+	i := slices.IndexFunc(groups, func(g ThreadGroup) bool { return g.ID == in.GroupID && !g.Archived })
+	if in.Action != "create" && i < 0 {
+		return nil, data.ErrNotFound
+	}
+	switch in.Action {
+	case "create":
+		groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Name: name, Threads: []string{}})
+	case "rename":
+		groups[i].Name = name
+	case "assign":
+		t, err := store.Thread(ctx, in.ThreadID)
+		if err != nil {
+			return nil, err
+		}
+		if t.ParentID != nil || t.ArchivedAt != nil {
+			return nil, data.ErrInvalid.Msgf("Selecciona un hilo principal activo")
+		}
+		for j, g := range groups {
+			groups[j].Threads = slices.DeleteFunc(g.Threads, func(id string) bool { return id == t.ID })
+		}
+		groups[i].Threads = append(groups[i].Threads, t.ID)
+	case "remove":
+		if !slices.Contains(groups[i].Threads, in.ThreadID) {
+			return nil, data.ErrNotFound
+		}
+		groups[i].Threads = slices.DeleteFunc(groups[i].Threads, func(id string) bool { return id == in.ThreadID })
+	case "up", "down":
+		step := 1
+		if in.Action == "up" {
+			step = -1
+		}
+		for j := i + step; j >= 0 && j < len(groups); j += step {
+			if !groups[j].Archived {
+				groups[i], groups[j] = groups[j], groups[i]
+				break
+			}
+		}
+	case "archive":
+		ids := []string{}
+		for _, id := range groups[i].Threads {
+			_, err := store.ThreadIncludingArchived(ctx, id)
+			if errors.Is(err, data.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			ids = append(ids, id)
+		}
+		result := s.ArchiveBatch(ctx, ids)
+		if len(result.Failed) > 0 {
+			return nil, data.ErrInvalid.Msgf("Archivado incompleto: %s", result.Failed[0].Error)
+		}
+		for _, skip := range result.Skipped {
+			if skip.Reason == ArchiveSkipActive {
+				return nil, data.ErrInvalid.Msgf("Archivado incompleto. Reintenta cuando terminen los turnos activos")
+			}
+		}
+		groups[i].Archived = true
+	default:
+		return nil, data.ErrInvalid
+	}
+	raw, err := json.Marshal(groups)
+	if err != nil {
+		return nil, err
+	}
+	_, err = store.Settings().Upsert(ctx, data.Setting{ID: groupsKey, Value: string(raw)})
+	return groups, err
+}

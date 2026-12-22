@@ -85,6 +85,18 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.HandleFunc("POST /api/thread-groups", func(w http.ResponseWriter, r *http.Request) {
+		var in app.ThreadGroupAction
+		if !decode(w, r, &in) {
+			return
+		}
+		groups, err := s.Threads.ManageGroups(r.Context(), s.Store, in)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, groups)
+	})
 	mux.HandleFunc("GET /api/threads", func(w http.ResponseWriter, r *http.Request) {
 		f, err := parseFilter(r)
 		if err != nil {
