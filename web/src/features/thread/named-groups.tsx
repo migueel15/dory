@@ -1,7 +1,7 @@
 import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Input, Modal } from "../../components/ui";
-import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, FolderMinus, PushPin, PushPinSlash, SlidersHorizontal, TextT, Trash, Book, Bug, ChartLine, ChatCircle, Code, Fire, Folder, Hammer, ListDashes, Rocket, Shuffle, Star, Check, DotsThree, Folders, Plus, X } from "@phosphor-icons/react";
+import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, FolderMinus, PushPin, PushPinSlash, SlidersHorizontal, TextT, Trash, Book, Bug, ChartLine, ChatCircle, Code, Fire, Folder, Hammer, ListDashes, Rocket, Shuffle, Star, Check, DotsThree, Folders, Plus } from "@phosphor-icons/react";
 import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
@@ -118,7 +118,6 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       const previous = qc.getQueryData<Group[]>(key);
       const next = qc.setQueryData<Group[]>(key, groups);
       if ((input.action === "move" || input.action === "remove") && previous && next) setDropOrder({ previous, next });
-      if (input.name) edit(null);
       if (input.confirmed_ids) onBulk(input.confirmed_ids);
     },
     onSettled: (_, __, input) => {
@@ -298,26 +297,23 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     ] }] : [];
   };
   const rename = (g: Group) => (
-    <form className="absolute top-0 left-14 right-1 flex h-9 items-center gap-1 text-sm"
-      onKeyDown={e => {
-        e.stopPropagation();
-        if (e.key === "Escape" && !mutation.isPending) edit(null);
-      }}
-      onSubmit={e => {
-        e.preventDefault();
-        const name = String(new FormData(e.currentTarget).get("name")).trim();
-        if (!name || mutation.isPending) return;
-        if (name === g.name) edit(null);
-        else mutation.mutate({ action: "rename", group_id: g.id, name });
-      }}>
-      <input autoFocus required pattern=".*\S.*" name="name" aria-label="Nuevo nombre del grupo"
-        defaultValue={g.name} onFocus={e => e.currentTarget.select()}
+    <div className="absolute top-0 left-14 right-1 flex h-9 items-center text-sm">
+      <input autoFocus aria-label="Nuevo nombre del grupo" defaultValue={g.name}
+        onFocus={e => e.currentTarget.select()}
+        onBlur={e => {
+          const name = e.currentTarget.value.trim();
+          edit(null);
+          if (name && name !== g.name) mutation.mutate({ action: "rename", group_id: g.id, name });
+        }}
+        onKeyDown={e => {
+          e.stopPropagation();
+          if (e.nativeEvent.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
+          e.preventDefault();
+          if (e.key === "Escape") e.currentTarget.value = g.name;
+          e.currentTarget.blur();
+        }}
         className="h-7 min-w-0 flex-1 border-b border-current bg-transparent font-medium text-[color:var(--group-color)] !outline-none" />
-      <button type="submit" disabled={mutation.isPending} title="Guardar (Intro)" aria-label="Guardar nombre"
-        className="grid size-7 shrink-0 place-items-center rounded text-[color:var(--group-color)] hover:bg-slate-100 dark:hover:bg-raised"><Check weight="regular" className="size-4" /></button>
-      <button type="button" disabled={mutation.isPending} onClick={() => edit(null)} title="Cancelar (Esc)" aria-label="Cancelar cambio de nombre"
-        className="grid size-7 shrink-0 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"><X weight="regular" className="size-4" /></button>
-    </form>
+    </div>
   );
   const [popup, setPopup] = useState<{ id: string; x: number; y: number } | null>(null);
   const openGroupMenu = (id: string, event: ReactMouseEvent) => {
