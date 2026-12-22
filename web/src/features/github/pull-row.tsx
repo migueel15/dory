@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type GithubPull } from "../../api/client";
 import { Card, pill } from "../../components/ui";
-import { GithubMark, Icon, Tip, icons } from "./github-ui";
+import { GithubMark, GhIcon, Tip, icons } from "./github-ui";
 import { type Icon as PhosphorIcon } from "@phosphor-icons/react";
 
 export const ok = "text-green-700 dark:text-green-400";
@@ -28,7 +28,7 @@ export const toneOf = (color: string) => (color === ok ? tone.ok : color === bad
 export function Chip({ icon, label, color, title }: { icon: PhosphorIcon; label: string; color: string; title: string }) {
   return (
     <Tip text={title}><span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${toneOf(color)}`}>
-      <Icon i={icon} className="size-3.5" /> {label}
+      <GhIcon i={icon} className="size-3.5" /> {label}
     </span></Tip>
   );
 }
@@ -38,7 +38,7 @@ export function Avatar({ login, mark, ring, title }: { login: string; mark?: str
   return (
     <Tip text={title ?? login}><span className="relative inline-block">
       <img src={`https://github.com/${login}.png?size=48`} alt={login} loading="lazy" className={`size-6 rounded-full bg-slate-200 ring-2 dark:bg-hover ${ring ?? "ring-white dark:ring-surface"}`} />
-      {mark && <span className={`absolute -bottom-1 -right-1 rounded-full p-px ring-2 ring-white dark:ring-surface ${mark}`}><Icon i={mark.includes("green") ? icons.check : mark.includes("red") ? icons.x : icons.eye} className="size-2.5 text-white" /></span>}
+      {mark && <span className={`absolute -bottom-1 -right-1 rounded-full p-px ring-2 ring-white dark:ring-surface ${mark}`}><GhIcon i={mark.includes("green") ? icons.check : mark.includes("red") ? icons.x : icons.eye} className="size-2.5 text-white" /></span>}
     </span></Tip>
   );
 }
@@ -83,7 +83,7 @@ export function ago(iso: string) {
 }
 
 export const Meta = ({ icon, children, title }: { icon: PhosphorIcon; children: React.ReactNode; title: string }) => (
-  <Tip text={title}><span className="inline-flex items-center gap-1"><Icon i={icon} className="size-3.5" />{children}</span></Tip>
+  <Tip text={title}><span className="inline-flex items-center gap-1"><GhIcon i={icon} className="size-3.5" />{children}</span></Tip>
 );
 
 // Label uses the color GitHub gives it, softened so it reads in both themes.
@@ -116,7 +116,7 @@ export function Row({ item, kind, meta, children }: { item: CardItem; kind: "pul
           <div className="font-medium break-words group-hover:text-blue-700 dark:group-hover:text-accent-text">{item.title}</div>
           <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-muted">
             <span title={pull ? "Pull request" : "Issue"} className={`grid size-4.5 shrink-0 place-items-center rounded-full ${pull ? "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300" : "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300"}`}>
-              <Icon i={pull ? icons.pull : icons.issue} className="size-3" />
+              <GhIcon i={pull ? icons.pull : icons.issue} className="size-3" />
             </span>
             <span className="truncate font-mono">{item.repo}</span><span className="font-semibold">#{item.number}</span>
           </div>
@@ -150,7 +150,7 @@ export const linked = (repo: string, prefix: "PR" | "Issue", refs: { number: num
     <Tip key={r.number} text={r.title}>
       <Link to="/github/$owner/$repo/$kind/$number" params={{ owner, repo: name, kind: prefix === "PR" ? "pulls" : "issues", number: String(r.number) }}
         className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[0.6875rem] font-medium text-slate-700 shadow-sm transition-colors hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 dark:border-border dark:bg-surface dark:text-text dark:hover:border-accent dark:hover:bg-accent-subtle dark:hover:text-accent-text">
-        <Icon i={prefix === "PR" ? icons.pull : icons.issue} className="size-3" />{prefix} #{r.number}
+        <GhIcon i={prefix === "PR" ? icons.pull : icons.issue} className="size-3" />{prefix} #{r.number}
       </Link>
     </Tip>
   ));

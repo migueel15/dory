@@ -10,6 +10,7 @@ import {
   GitDiff,
   MagnifyingGlass,
 } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { ApiError } from "../../api/http";
 import { qk } from "../../api/queries/keys";
 import type { FsStatusEntry } from "../../api/types.gen";
@@ -308,7 +309,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                 : "text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-text"
             }`}
           >
-            <FolderOpen className="size-3.5" />
+            <Icon icon={FolderOpen} className="size-3.5" />
             <span>Explorador</span>
           </button>
           <button
@@ -320,7 +321,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                 : "text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-text"
             }`}
           >
-            <MagnifyingGlass className="size-3.5" />
+            <Icon icon={MagnifyingGlass} className="size-3.5" />
             <span>Buscar</span>
           </button>
         </div>
@@ -371,7 +372,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
         {!activeFile ? (
           <div className="grid flex-1 place-items-center p-6 text-center text-xs text-slate-400 dark:text-muted">
             <div>
-              <FolderOpen className="mx-auto mb-2 size-8 opacity-40" />
+              <Icon icon={FolderOpen} className="mx-auto mb-2 size-8 opacity-40" />
               <p>Selecciona un archivo del árbol para abrirlo</p>
             </div>
           </div>
@@ -386,7 +387,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                   className="grid size-6 shrink-0 place-items-center rounded hover:bg-slate-100 sm:hidden dark:hover:bg-raised"
                   aria-label="Volver al árbol"
                 >
-                  <ArrowLeft className="size-3.5" />
+                  <Icon icon={ArrowLeft} className="size-3.5" />
                 </button>
                 <span className="truncate font-mono text-[11px] text-slate-500 dark:text-muted" title={activeFile.path}>
                   {activeFile.path}
@@ -407,7 +408,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                       title="Archivo modificado anterior"
                       className="grid size-6 place-items-center text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
                     >
-                      <CaretLeft className="size-3" />
+                      <Icon icon={CaretLeft} className="size-3" />
                     </button>
                     <button
                       type="button"
@@ -415,7 +416,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                       title="Siguiente archivo modificado"
                       className="grid size-6 place-items-center text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
                     >
-                      <CaretRight className="size-3" />
+                      <Icon icon={CaretRight} className="size-3" />
                     </button>
                   </div>
                 )}
@@ -433,7 +434,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                         : "text-slate-500 dark:text-muted"
                     }`}
                   >
-                    <Code className="size-3" />
+                    <Icon icon={Code} className="size-3" />
                     <span>Editor</span>
                   </button>
                   <button
@@ -448,7 +449,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                         : "text-slate-500 dark:text-muted"
                     }`}
                   >
-                    <GitDiff className="size-3" />
+                    <Icon icon={GitDiff} className="size-3" />
                     <span>Diff</span>
                   </button>
                 </div>
@@ -461,7 +462,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                     title="Guardar (Ctrl/Cmd+S)"
                     className="flex items-center gap-1 rounded bg-accent px-2 py-0.5 text-[11px] font-medium text-white hover:bg-accent-hover disabled:opacity-50"
                   >
-                    <FloppyDisk className="size-3" />
+                    <Icon icon={FloppyDisk} className="size-3" />
                     <span>{saving ? "Guardando..." : "Guardar"}</span>
                   </button>
                 )}

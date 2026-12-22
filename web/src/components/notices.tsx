@@ -1,4 +1,5 @@
 import { Bell,BellRinging,Tray,X } from "@phosphor-icons/react";
+import { Icon } from "./icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect,useId,useRef,useState } from "react";
@@ -35,7 +36,7 @@ export function NoticesToggle() {
     <button type="button" title={error || (on ? "Avisos activados" : "Activar avisos")} aria-label={on ? "Avisos activados" : "Activar avisos"}
       onClick={() => { if (!on) subscribeNotices().then(() => setPerm("granted"), (e: Error) => { setError(e.message); setPerm(Notification.permission); }); }}
       className="grid min-h-11 min-w-11 place-items-center rounded-md hover:bg-slate-200 sm:min-h-0 sm:min-w-0 dark:hover:bg-raised">
-      {on ? <BellRinging className="size-5" /> : <Bell className="size-5" />}
+      {on ? <Icon icon={BellRinging} className="size-5" /> : <Icon icon={Bell} className="size-5" />}
     </button>
   );
 }
@@ -96,7 +97,7 @@ export function NoticeInbox() {
     <div>
       <button ref={trigger} type="button" popoverTarget={popoverId} title="Avisos" aria-label={unread.length ? `Avisos, ${unread.length} sin leer` : "Avisos"} onClick={() => requestAnimationFrame(place)}
         className="relative grid size-full min-h-11 min-w-11 place-items-center rounded-md hover:bg-slate-200 sm:min-h-0 sm:min-w-0 dark:hover:bg-raised">
-        <Tray className="size-5" />
+        <Icon icon={Tray} className="size-5" />
         {unread.length > 0 && <span className="absolute right-0.5 top-0.5 grid min-w-4 place-items-center rounded-full bg-blue-600 px-1 text-[10px] font-bold leading-4 text-white">{unread.length > 99 ? "99+" : unread.length}</span>}
       </button>
       <div ref={panel} id={popoverId} popover="auto" role="dialog" aria-label="Avisos" onToggle={(e) => { if (e.newState === "open") place(); }}
@@ -234,7 +235,7 @@ function Toast({ notice: n, onOpen, onDismiss }: { notice: Notice; onOpen: () =>
       </button>
       <button type="button" aria-label="Cerrar aviso" onClick={onDismiss}
         className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-white">
-        <X weight="regular" aria-hidden="true" className="size-4" />
+        <Icon icon={X} aria-hidden="true" className="size-4" />
       </button>
     </div>
   );

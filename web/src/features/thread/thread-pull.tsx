@@ -1,4 +1,5 @@
 import { ArrowCounterClockwise, Check, CheckCircle, Clock, GitMerge, GitPullRequest, Warning, XCircle } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -74,7 +75,7 @@ export function ThreadPull({ pr, history }: { pr: CardPull; history: boolean }) 
       setArmed(type);
     }
   };
-  const heading = <><Glyph aria-label={status} className={`mt-0.5 size-4 shrink-0 ${tone}`} />
+  const heading = <><Icon icon={Glyph} aria-label={status} className={`mt-0.5 size-4 shrink-0 ${tone}`} />
     <span className="line-clamp-2 min-w-0 break-words text-sm font-medium leading-5">{title}</span></>;
   const link = "flex items-start gap-2.5";
   return <div className="px-4 py-1.5 hover:bg-slate-50 dark:hover:bg-raised">
@@ -82,25 +83,25 @@ export function ThreadPull({ pr, history }: { pr: CardPull; history: boolean }) 
       className={`${link} hover:underline`}>{heading}</Link> : <div className={link}>{heading}</div>}
     <div className="ml-[1.625rem] flex min-h-6 items-center gap-2 text-xs text-slate-500 dark:text-muted">
       <span className="tabular-nums" title={`${pr.repo} · ${status}`}>#{pr.number}</span>
-      {checks && <span title={checks.label}><checks.Icon aria-label={checks.label} className={`size-3.5 ${checks.tone}`} /></span>}
+      {checks && <span title={checks.label}><Icon icon={checks.Icon} aria-label={checks.label} className={`size-3.5 ${checks.tone}`} /></span>}
       {history && <span>Historial</span>}
       <div className="ml-auto flex items-center gap-1">
         {secondary.map(type => {
-          const { Icon, label } = actions[type];
+          const { Icon: ActionIcon, label } = actions[type];
           const isArmed = armed === type;
           return <button key={type} type="button" title={isArmed ? `Pulsa otra vez para ${label.toLowerCase()}` : label}
             aria-label={isArmed ? `Confirmar ${label.toLowerCase()} #${pr.number}` : `${label} #${pr.number}`} disabled={act.isPending}
             className={isArmed ? secondaryArmed : secondaryButton} onClick={() => trigger(type)}>
-            {isArmed ? <><Check className="size-3.5" />Confirmar</> : <Icon className="size-3.5" />}
+            {isArmed ? <><Icon icon={Check} className="size-3.5" />Confirmar</> : <Icon icon={ActionIcon} className="size-3.5" />}
           </button>;
         })}
         {primary && (() => {
-          const { Icon, label, short } = actions[primary];
+          const { Icon: ActionIcon, label, short } = actions[primary];
           const isArmed = armed === primary;
           return <button type="button" title={isArmed ? `Pulsa otra vez para ${label.toLowerCase()}` : label}
             aria-label={isArmed ? `Confirmar ${label.toLowerCase()} #${pr.number}` : `${label} #${pr.number}`} disabled={act.isPending}
             className={primaryStyles[primary]} onClick={() => trigger(primary)}>
-            {isArmed ? <><Check className="size-3.5" />Confirmar</> : <><Icon className="size-3.5" />{short}</>}
+            {isArmed ? <><Icon icon={Check} className="size-3.5" />Confirmar</> : <><Icon icon={ActionIcon} className="size-3.5" />{short}</>}
           </button>;
         })()}
       </div>

@@ -1,4 +1,5 @@
 import { ArrowLeft,ArrowUp,BookBookmark,Check,Desktop,DownloadSimple,FolderOpen,FolderSimple,GitBranch,GithubLogo,House,LockSimple,MagnifyingGlass,Plus,WarningCircle } from "@phosphor-icons/react";
+import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect,useRef,useState,type ReactNode } from "react";
@@ -74,9 +75,9 @@ export function FolderPicker({ env, dir, onDir, onBack, onPick, footer = true }:
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-0.5 text-slate-500 dark:text-muted">
-        {onBack && <button type="button" title="Volver" aria-label="Volver" className="grid size-8 place-items-center rounded-md hover:bg-slate-100 dark:hover:bg-raised" onClick={onBack}><ArrowLeft className="size-4" /></button>}
-        <button type="button" title="Inicio" aria-label="Inicio" className="grid size-8 place-items-center rounded-md hover:bg-slate-100 dark:hover:bg-raised" onClick={() => onDir(folders.data?.home ?? "")}><House className="size-4" /></button>
-        <button type="button" title="Subir" aria-label="Subir" disabled={!folders.data?.parent} className="grid size-8 place-items-center rounded-md hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-raised" onClick={() => onDir(folders.data!.parent)}><ArrowUp className="size-4" /></button>
+        {onBack && <button type="button" title="Volver" aria-label="Volver" className="grid size-8 place-items-center rounded-md hover:bg-slate-100 dark:hover:bg-raised" onClick={onBack}><Icon icon={ArrowLeft} className="size-4" /></button>}
+        <button type="button" title="Inicio" aria-label="Inicio" className="grid size-8 place-items-center rounded-md hover:bg-slate-100 dark:hover:bg-raised" onClick={() => onDir(folders.data?.home ?? "")}><Icon icon={House} className="size-4" /></button>
+        <button type="button" title="Subir" aria-label="Subir" disabled={!folders.data?.parent} className="grid size-8 place-items-center rounded-md hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-raised" onClick={() => onDir(folders.data!.parent)}><Icon icon={ArrowUp} className="size-4" /></button>
         {driveSplit ? (
           <>
             <Select
@@ -99,7 +100,7 @@ export function FolderPicker({ env, dir, onDir, onBack, onPick, footer = true }:
         {(folders.data?.folders ?? []).map((f) => (
           <div key={f.path} className="flex items-center gap-1 rounded-lg pr-1 hover:bg-slate-50 dark:hover:bg-raised">
             <button type="button" onClick={() => onDir(f.path)} className={`${row} min-w-0 flex-1`}>
-              {f.git ? <GitBranch className="size-4 shrink-0 text-emerald-600" /> : <FolderSimple className="size-4 shrink-0 text-slate-400" />}
+              {f.git ? <Icon icon={GitBranch} className="size-4 shrink-0 text-emerald-600" /> : <Icon icon={FolderSimple} className="size-4 shrink-0 text-slate-400" />}
               <span className="truncate">{f.name}</span>
             </button>
             <Button type="button" variant="bare" className="shrink-0 text-xs" onClick={() => onPick(f.path)}>Elegir</Button>
@@ -236,16 +237,16 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
               ) : (
                 <>
                   <div className="relative">
-                    <MagnifyingGlass weight="regular" aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-muted" />
+                    <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-muted" />
                     <Input className="pl-8" type="search" value={query} onChange={(e) => { setQuery(e.target.value); setChoice(undefined); }}
                       placeholder="Buscar repositorio o pegar URL" aria-label="Buscar repositorio o pegar URL" />
                   </div>
                   <div className={pickerList} role="group" aria-label="Repositorios de GitHub">
                     {showDirect && direct && (
                       <button type="button" aria-pressed={choice?.remote === direct.remote} onClick={() => setChoice(direct)} className={repoRow}>
-                        <DownloadSimple weight="regular" className="size-4 shrink-0" />
+                        <Icon icon={DownloadSimple} className="size-4 shrink-0" />
                         <span className="min-w-0 flex-1 truncate">Clonar {direct.owner}</span>
-                        {choice?.remote === direct.remote && <Check weight="bold" className="size-4 shrink-0" />}
+                        {choice?.remote === direct.remote && <Icon icon={Check} className="size-4 shrink-0" />}
                       </button>
                     )}
                     {listed.map((r) => {
@@ -254,14 +255,14 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
                       return (
                         <button key={r.name_with_owner} type="button" aria-pressed={selected} title={r.name_with_owner} className={repoRow}
                           onClick={() => setChoice({ owner: r.name_with_owner, remote: r.url, name })}>
-                          <BookBookmark weight="regular" className="size-4 shrink-0 opacity-75" />
+                          <Icon icon={BookBookmark} className="size-4 shrink-0 opacity-75" />
                           <span className="min-w-0 flex-1 truncate">
                             <span className="text-slate-500 dark:text-muted">{r.name_with_owner.slice(0, -name.length)}</span>
                             <span className="font-medium">{name}</span>
                           </span>
-                          {r.is_private && <LockSimple aria-label="Privado" weight="regular" className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />}
+                          {r.is_private && <Icon icon={LockSimple} aria-label="Privado" className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />}
                           {trash.data && known.has(r.name_with_owner.toLowerCase()) && <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-white/10 dark:text-muted">{known.get(r.name_with_owner.toLowerCase())}</span>}
-                          {selected && <Check weight="bold" className="size-4 shrink-0" />}
+                          {selected && <Icon icon={Check} className="size-4 shrink-0" />}
                         </button>
                       );
                     })}
@@ -273,7 +274,7 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
                   </div>
                   <ErrorText error={github.error} />
                   <div className="flex items-center gap-2 text-sm">
-                    <FolderOpen weight="regular" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+                    <Icon icon={FolderOpen} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-slate-500 dark:text-muted">Carpeta de destino</p>
                       <p dir="rtl" className="truncate text-left font-mono text-[13px]" title={dest}><bdi dir="ltr">{dest}</bdi></p>
@@ -299,7 +300,7 @@ export function NewProject({ onClose, onCreated, initialNode = "local" }: {
           ) : (
             <div className={pickerFooter}>
               <Button variant="ghost" onClick={onClose}>Cancelar</Button>
-              <Button disabled={!choice} onClick={clone}><DownloadSimple weight="regular" className="size-4" />Clonar</Button>
+              <Button disabled={!choice} onClick={clone}><Icon icon={DownloadSimple} className="size-4" />Clonar</Button>
             </div>
           )}
         </>
@@ -316,7 +317,7 @@ function PhaseView({ phase, onBack, onCancel, onRetry }: {
   if (phase.kind === "restore") {
     return (
       <>
-        <CenterView tone="accent" icon={<FolderOpen className="size-5" />} title="Proyecto archivado"
+        <CenterView tone="accent" icon={<Icon icon={FolderOpen} className="size-5" />} title="Proyecto archivado"
           text={`«${phase.name}» está en la papelera. Puedes restaurarlo con su historial${phase.source === "clone" ? " y clonar el repositorio si falta" : ""}.`} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onBack}>Cancelar</Button>
@@ -328,7 +329,7 @@ function PhaseView({ phase, onBack, onCancel, onRetry }: {
   if (phase.kind === "cloning") {
     return (
       <>
-        <CenterView tone="accent" icon={<DownloadSimple className="size-5" />} title={phase.name} text="Clonando repositorio…" />
+        <CenterView tone="accent" icon={<Icon icon={DownloadSimple} className="size-5" />} title={phase.name} text="Clonando repositorio…" />
         <div className="mx-auto mt-5 h-1 max-w-[260px] overflow-hidden rounded-full bg-slate-200 dark:bg-raised"><span className="clone-bar block h-full w-[45%] rounded-full bg-accent" /></div>
         <div className="flex justify-end"><Button variant="ghost" onClick={onCancel}>Cancelar</Button></div>
       </>
@@ -337,7 +338,7 @@ function PhaseView({ phase, onBack, onCancel, onRetry }: {
   if (phase.kind === "clone-error") {
     return (
       <>
-        <CenterView tone="danger" icon={<WarningCircle className="size-5" />} title="No se pudo clonar el repositorio" text="Comprueba tu conexión o el acceso al repositorio." />
+        <CenterView tone="danger" icon={<Icon icon={WarningCircle} className="size-5" />} title="No se pudo clonar el repositorio" text="Comprueba tu conexión o el acceso al repositorio." />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onBack}>Volver</Button>
           <Button onClick={() => onRetry(phase.body, phase.name, "clone")}>Reintentar</Button>
@@ -355,7 +356,7 @@ function PhaseView({ phase, onBack, onCancel, onRetry }: {
   }
   return (
     <>
-      <CenterView tone="danger" icon={<WarningCircle className="size-5" />} title="No se pudo añadir la carpeta" text="Comprueba que la carpeta existe y que tienes acceso a ella." />
+      <CenterView tone="danger" icon={<Icon icon={WarningCircle} className="size-5" />} title="No se pudo añadir la carpeta" text="Comprueba que la carpeta existe y que tienes acceso a ella." />
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onBack}>Volver</Button>
         {phase.body && <Button onClick={() => onRetry(phase.body!, phase.name ?? "proyecto", "local")}>Reintentar</Button>}
@@ -399,7 +400,7 @@ export function Projects() {
   const [adding, setAdding] = useState(false);
   return (
     <div className="space-y-3">
-      <PageHeader title="Proyectos"><Button onClick={() => setAdding(true)}><Plus weight="regular" className="size-4" />Nuevo proyecto</Button></PageHeader>
+      <PageHeader title="Proyectos"><Button onClick={() => setAdding(true)}><Icon icon={Plus} className="size-4" />Nuevo proyecto</Button></PageHeader>
       <ErrorText error={projects.error} />
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {(projects.data ?? []).map((p) => (
@@ -407,7 +408,7 @@ export function Projects() {
             <p className="flex items-center gap-2 font-medium"><ProjectIcon project={p} />{p.name}</p>
             {p.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500 dark:text-muted">{p.description}</p>}
             <p className="mt-2 font-mono text-xs text-slate-500">{(repos.data ?? []).filter((r) => r.project_id === p.id).map((r) => repoName(r.remote_url)).join(", ") || folders.data?.find((f) => f.project_id === p.id)?.path || "Sin carpeta"}</p>
-            {(() => { const names = [...new Set((repos.data ?? []).filter((r) => r.project_id === p.id).flatMap((r) => envs(r.id)).concat(envs("", p.id)).map((e) => e.name))]; return names.length > 0 && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><Desktop className="size-3.5" />{names.join(", ")}</p>; })()}
+            {(() => { const names = [...new Set((repos.data ?? []).filter((r) => r.project_id === p.id).flatMap((r) => envs(r.id)).concat(envs("", p.id)).map((e) => e.name))]; return names.length > 0 && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><Icon icon={Desktop} className="size-3.5" />{names.join(", ")}</p>; })()}
           </Link>
         ))}
       </div>

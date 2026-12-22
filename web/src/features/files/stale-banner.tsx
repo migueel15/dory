@@ -1,4 +1,5 @@
 import { Warning } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 
 type StaleBannerProps = {
   removed?: boolean;
@@ -20,7 +21,7 @@ export function StaleBanner({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300">
       <div className="flex items-center gap-1.5">
-        <Warning className="size-4 shrink-0" />
+        <Icon icon={Warning} className="size-4 shrink-0" />
         <span>
           {removed
             ? "Este archivo se ha borrado en disco. Guardar volverá a crearlo."

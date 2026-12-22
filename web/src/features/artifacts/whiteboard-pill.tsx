@@ -1,4 +1,5 @@
 import { ChatCircle,PencilSimple } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useEffect,useState,type ReactNode } from "react";
 import { api,type Artifact } from "../../api/client";
 import { ZoneCommentBox } from "../../components/zone-comment";
@@ -111,14 +112,14 @@ export function WhiteboardPill(props: BoardProps) {
         <button type="button" aria-pressed={msgOpen} onClick={() => { setMsgOpen((v) => !v); comment.stop(); }}
           title={hasSelection ? "Escribir un mensaje sobre la selección" : "Escribir un mensaje sobre la pizarra"}
           className={`${button} ${msgOpen ? on : idle}`}>
-          <PencilSimple className="size-3.5" /><span>Mensaje</span>
+          <Icon icon={PencilSimple} className="size-3.5" /><span>Mensaje</span>
         </button>
         <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
         <button type="button" aria-pressed={comment.picking}
           onClick={() => { setMsgOpen(false); comment.toggle(); }}
           title={comment.picking ? "Dejar de comentar" : "Comentar: después arrastra o pulsa sobre lo que quieres comentar"}
           className={`${button} ${comment.picking ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" : idle}`}>
-          <ChatCircle weight={comment.picking ? "fill" : "regular"} className="size-4" /><span>Comentar</span>
+          <Icon icon={ChatCircle} weight={comment.picking ? "fill" : "regular"} className="size-4" /><span>Comentar</span>
         </button>
       </div>
     </div>

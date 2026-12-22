@@ -1,4 +1,5 @@
 import { Copy } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect,useState } from "react";
 import { type GithubDeviceCode } from "../../api/client";
@@ -47,7 +48,7 @@ export function GithubLogin() {
       <p className="text-sm text-slate-600 dark:text-muted">Introduce este código en GitHub para autorizar este nodo:</p>
       <div className="flex items-center gap-2">
         <code className="rounded-md border border-slate-200 px-3 py-1.5 font-mono text-lg tracking-widest dark:border-border">{code.user_code}</code>
-        <Button variant="ghost" onClick={copy} aria-label="Copiar código"><Copy className="size-4" aria-hidden="true" />{copied ? "Copiado" : "Copiar"}</Button>
+        <Button variant="ghost" onClick={copy} aria-label="Copiar código"><Icon icon={Copy} className="size-4" aria-hidden="true" />{copied ? "Copiado" : "Copiar"}</Button>
       </div>
       <p className="text-sm text-slate-600 dark:text-muted">
         Si no se abrió, ve a <a href={code.verification_uri} target="_blank" rel="noopener noreferrer" className="underline">{code.verification_uri}</a>. Esperando la autorización…

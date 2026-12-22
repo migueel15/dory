@@ -1,4 +1,5 @@
 import { ArrowClockwise,MagnifyingGlass,type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useLayoutEffect,useMemo,useRef,useState } from "react";
@@ -13,7 +14,7 @@ import { DefineIssueDialog } from "../../pages/define-issue";
 import { useProject } from "../../project";
 import { buildStacks,groupByStack,pullKey } from "../../stack";
 import { GithubLogin } from "./github-login";
-import { GithubMark,Icon,PrRefChip,Tip,icons } from "./github-ui";
+import { GithubMark,GhIcon,PrRefChip,Tip,icons } from "./github-ui";
 import { Meta,PullStatus,Row,ago,linked } from "./pull-row";
 
 // The server answers from its cache and refreshes in the background; while it
@@ -68,7 +69,7 @@ const Skeleton = () => (
 function Empty({ filtered, kind, state }: { filtered: boolean; kind: Tab; state: State }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-300 px-4 py-10 text-center dark:border-border">
-      <span className="grid size-10 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-raised dark:text-muted"><Icon i={kind === "pulls" ? icons.pull : icons.issue} className="size-5" /></span>
+      <span className="grid size-10 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-raised dark:text-muted"><GhIcon i={kind === "pulls" ? icons.pull : icons.issue} className="size-5" /></span>
       <p className="font-medium">{filtered ? "Nada coincide con estos filtros" : `No hay ${kind === "pulls" ? "pull requests" : "issues"}${state === "open" ? " abiertas" : state === "closed" ? " cerradas" : ""}`}</p>
       <p className="text-sm text-slate-500 dark:text-muted">{filtered ? "Prueba con otro texto o quita el filtro rápido." : "Cuando haya alguna en los repos del proyecto aparecerá aquí."}</p>
     </div>
@@ -149,7 +150,7 @@ export function Github() {
         </div>
         <Tip text="Recargar desde GitHub">
           <button type="button" onClick={refresh} disabled={refreshing} aria-label="Recargar" className={pill}>
-            <ArrowClockwise weight="regular" aria-hidden="true" className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            <Icon icon={ArrowClockwise} aria-hidden="true" className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} />
             {refreshing ? "Recargando" : "Recargar"}
           </button>
         </Tip>
@@ -161,7 +162,7 @@ export function Github() {
             {tabs.map(([id, label, n, icon]) => (
               <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
                 className={`flex min-h-9 items-center gap-1.5 relative z-10 rounded-md px-3 text-sm font-medium transition-colors ${tab === id ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-text"}`}>
-                <Icon i={icon} className="size-3.5" />{label}
+                <GhIcon i={icon} className="size-3.5" />{label}
                 <span className={`rounded-full px-1.5 text-xs ${tab === id ? "bg-slate-100 dark:bg-raised" : "bg-slate-200 dark:bg-hover"}`}>{n}</span>
               </button>
             ))}
@@ -175,7 +176,7 @@ export function Github() {
             ))}
           </Segmented>
           <label className="relative min-w-48 flex-1">
-            <MagnifyingGlass weight="regular" aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
             <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Buscar por título, repo, autor o etiqueta…" aria-label="Buscar"
               className="min-h-9 pl-8" />
           </label>

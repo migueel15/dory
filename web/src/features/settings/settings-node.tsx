@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { Warning } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { api, type NodeDefaults, type NodeSettings } from "../../api/client";
 import { useNodes } from "../composer/launch-picker";
 import { qk } from "../../api/queries/keys";
@@ -122,7 +123,7 @@ const show = (v: unknown) => (typeof v === "boolean" ? (v ? "on" : "off") : Stri
 export function NodeDiff({ settings, field, format = show }: { settings: NodeSettingsView; field: SettingField; format?: (v: unknown) => string }) {
   const tip = useMemo(() => settings.values(field).map((v) => `${v.label}: ${format(v.value)}`).join(" · "), [settings, field, format]);
   if (!settings.differs(field)) return null;
-  return <span title={tip} aria-label={`Difiere entre nodos. ${tip}`} className="shrink-0 text-amber-500"><Warning weight="fill" className="size-4" aria-hidden="true" /></span>;
+  return <span title={tip} aria-label={`Difiere entre nodos. ${tip}`} className="shrink-0 text-amber-500"><Icon icon={Warning} weight="fill" className="size-4" aria-hidden="true" /></span>;
 }
 
 export function SettingRow<K extends SettingField>({ settings, field, title, help, control }: {

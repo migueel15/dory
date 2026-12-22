@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { CircleNotch, Microphone } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { formatChord, isTextInput, useDictationShortcutSetting } from "./dictation-shortcut";
 import { iconButton } from "../../components/ui";
 import { events } from "../../lib/store";
@@ -99,9 +100,9 @@ export function DictationMic({ dictation, disabled, round = false }: {
           <DictationTimer />
         </>
       ) : busy ? (
-        <CircleNotch weight="regular" aria-hidden="true" className="size-4 animate-spin" />
+        <Icon icon={CircleNotch} aria-hidden="true" className="size-4 animate-spin" />
       ) : (
-        <Microphone weight="regular" aria-hidden="true" className="size-4" />
+        <Icon icon={Microphone} aria-hidden="true" className="size-4" />
       )}
     </button>
     </span>

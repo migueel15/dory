@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowsOutSimple, Check, Copy } from "@phosphor-icons/react";
+import { Icon } from "./icon";
 import { checkVegaSpec } from "../lib/visual-blocks";
 import { useTheme } from "../theme";
 import { Select, copyText } from "./ui";
@@ -74,9 +75,9 @@ function CopySourceButton({ code, className }: { code: string; className?: strin
       }
     >
       {copied ? (
-        <Check weight="regular" aria-hidden="true" className="size-4" />
+        <Icon icon={Check} aria-hidden="true" className="size-4" />
       ) : (
-        <Copy weight="regular" aria-hidden="true" className="size-4" />
+        <Icon icon={Copy} aria-hidden="true" className="size-4" />
       )}
     </button>
   );
@@ -103,7 +104,7 @@ function VisualFrame({
             title="Ampliar"
             className="grid size-7 place-items-center rounded-md border border-slate-200 bg-white/85 text-slate-500 transition-colors hover:text-slate-900 dark:border-border dark:bg-surface/85 dark:text-muted dark:hover:text-white"
           >
-            <ArrowsOutSimple weight="regular" aria-hidden="true" className="size-4" />
+            <Icon icon={ArrowsOutSimple} aria-hidden="true" className="size-4" />
           </button>
         )}
         <CopySourceButton

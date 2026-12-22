@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { CaretDown, CaretRight, CheckCircle, Circle, CircleNotch, FileText, Globe, MagnifyingGlass, PencilSimple, Robot, TerminalWindow, Wrench, XCircle } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import type { Message, ToolCall } from "../../api/client";
 import { askQuestions, isAsk } from "./ask";
 import { MessageDetail } from "./message-detail";
@@ -16,8 +17,8 @@ const base = (p = "") => p.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || p;
 const mono = "font-mono text-[0.75rem]";
 
 function State({ m }: { m: Message }) {
-  if (isLive(m)) return <CircleNotch weight="regular" className="size-3.5 shrink-0 animate-spin text-slate-400" aria-label="En curso" />;
-  if (isFailed(m)) return <XCircle weight="fill" className="size-3.5 shrink-0 text-red-500" aria-label="Falló" />;
+  if (isLive(m)) return <Icon icon={CircleNotch} className="size-3.5 shrink-0 animate-spin text-slate-400" aria-label="En curso" />;
+  if (isFailed(m)) return <Icon icon={XCircle} weight="fill" className="size-3.5 shrink-0 text-red-500" aria-label="Falló" />;
   return null;
 }
 
@@ -39,7 +40,7 @@ function Row({ icon, children, body: given, lazyBody, hasBody, m, open: initial 
         <span className="shrink-0">{icon}</span>
         <span className={`flex min-w-0 flex-1 items-center gap-1.5 ${isFailed(m) ? "text-red-600 dark:text-red-400" : ""}`}>{children}</span>
         <State m={m} />
-        {canOpen && (open ? <CaretDown className="size-3 shrink-0" /> : <CaretRight className="size-3 shrink-0" />)}
+        {canOpen && (open ? <Icon icon={CaretDown} className="size-3 shrink-0" /> : <Icon icon={CaretRight} className="size-3 shrink-0" />)}
       </button>
       {open && body && <div className="mb-1 ml-6 mt-1">{body}</div>}
     </div>
@@ -62,7 +63,7 @@ function EditCard({ m, t }: { m: Message; t: ToolCall }) {
   const files = t.files ?? [];
   if (files.length !== 1) {
     return (
-      <Row m={m} icon={<PencilSimple className="size-4" />}>
+      <Row m={m} icon={<Icon icon={PencilSimple} className="size-4" />}>
         <span className="truncate">{isLive(m) ? "Editando" : "Editó"} {files.length} ficheros</span>
         <Count added={files.reduce((n, f) => n + f.added, 0)} removed={files.reduce((n, f) => n + f.removed, 0)} />
       </Row>
@@ -71,7 +72,7 @@ function EditCard({ m, t }: { m: Message; t: ToolCall }) {
   const f = files[0];
   const verb = f.change === "add" ? (isLive(m) ? "Creando" : "Creó") : f.change === "delete" ? "Borró" : isLive(m) ? "Editando" : "Editó";
   return (
-    <Row m={m} icon={<PencilSimple className="size-4" />}>
+    <Row m={m} icon={<Icon icon={PencilSimple} className="size-4" />}>
       <span className="shrink-0">{verb}</span><span title={f.path} className={`${mono} truncate text-slate-700 dark:text-text-secondary`}>{base(f.path)}</span><Count added={f.added} removed={f.removed} />
     </Row>
   );
@@ -80,7 +81,7 @@ function EditCard({ m, t }: { m: Message; t: ToolCall }) {
 function CommandCard({ m, t }: { m: Message; t: ToolCall }) {
   const code = t.exit_code;
   return (
-    <Row m={m} icon={<TerminalWindow className="size-4" />} hasBody={true}
+    <Row m={m} icon={<Icon icon={TerminalWindow} className="size-4" />} hasBody={true}
       lazyBody={(full) => {
         const ft = full.tool ?? t;
         const fc = ft.exit_code;
@@ -104,9 +105,9 @@ export function TodoCard({ m }: { m: Message }) {
       <ul className="space-y-1">
         {todos.map((x, i) => (
           <li key={i} className="flex items-start gap-2 text-[0.8125rem]">
-            {x.status === "completed" ? <CheckCircle weight="fill" className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              : x.status === "in_progress" ? <CircleNotch weight="regular" className="mt-0.5 size-4 shrink-0 animate-spin text-blue-500" />
-              : <Circle className="mt-0.5 size-4 shrink-0 text-slate-300 dark:text-border-strong" />}
+            {x.status === "completed" ? <Icon icon={CheckCircle} weight="fill" className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              : x.status === "in_progress" ? <Icon icon={CircleNotch} className="mt-0.5 size-4 shrink-0 animate-spin text-blue-500" />
+              : <Icon icon={Circle} className="mt-0.5 size-4 shrink-0 text-slate-300 dark:text-border-strong" />}
             <span className={x.status === "completed" ? "text-slate-400 line-through" : x.status === "in_progress" ? "font-medium text-slate-900 dark:text-white" : "text-slate-600 dark:text-text-secondary"}>{x.status === "in_progress" && x.active ? x.active : x.text}</span>
           </li>
         ))}
@@ -128,7 +129,7 @@ export function GroupCard({ run }: { run: Message[] }) {
     ? `${read ? (isLive(m) ? "Leyendo" : "Leyó") : isLive(m) ? "Buscando" : "Buscó"} ${run.length} ${read ? "ficheros" : "patrones"}`
     : read ? `${isLive(m) ? "Leyendo" : "Leyó"} ` : `${isLive(m) ? "Buscando" : "Buscó"} `;
   return (
-    <Row m={m} icon={read ? <FileText className="size-4" /> : <MagnifyingGlass weight="regular" className="size-4" />}
+    <Row m={m} icon={read ? <Icon icon={FileText} className="size-4" /> : <Icon icon={MagnifyingGlass} className="size-4" />}
       body={<ul className="space-y-0.5">{run.map((x) => <li key={x.id} className={`${mono} truncate`} title={label(x)}>{label(x)}</li>)}</ul>}>
       <span className="shrink-0">{head}</span>{run.length === 1 && <span className={`${mono} truncate text-slate-700 dark:text-text-secondary`}>{read ? base(t.path) : t.pattern}</span>}
       {!read && !isLive(m) && !isFailed(m) && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-70">{results(run)} resultados</span>}
@@ -140,7 +141,7 @@ function WebCard({ m, t }: { m: Message; t: ToolCall }) {
   let host = "";
   try { host = t.url ? new URL(t.url).hostname : ""; } catch { /* not a URL */ }
   return (
-    <Row m={m} icon={<Globe className="size-4" />} hasBody={!!m.text}
+    <Row m={m} icon={<Icon icon={Globe} className="size-4" />} hasBody={!!m.text}
       lazyBody={(full) => <Result text={full.text} />}>
       {t.url ? <><span className="shrink-0">Leyó</span><a href={t.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="truncate underline decoration-dotted underline-offset-2">{host || t.url}</a></>
         : <><span className="shrink-0">Buscó en la web</span><span className="truncate text-slate-700 dark:text-text-secondary">«{t.query}»</span></>}
@@ -151,7 +152,7 @@ function WebCard({ m, t }: { m: Message; t: ToolCall }) {
 function AgentCard({ m, t }: { m: Message; t: ToolCall }) {
   return (
     <div className="rounded-xl border border-slate-200 px-3 py-2 dark:border-border">
-      <Row m={m} icon={<Robot className="size-4" />} hasBody={!!m.text}
+      <Row m={m} icon={<Icon icon={Robot} className="size-4" />} hasBody={!!m.text}
         lazyBody={(full) => <Result text={full.text} />}>
         <span className="shrink-0 font-medium text-slate-700 dark:text-text-secondary">{t.agent || "Subagente"}</span><span className="min-w-0 flex-1 truncate">{t.summary}</span>
         {!!t.steps && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-70">{t.steps} {t.steps === 1 ? "herramienta" : "herramientas"}</span>}
@@ -163,7 +164,7 @@ function AgentCard({ m, t }: { m: Message; t: ToolCall }) {
 function McpCard({ m, t }: { m: Message; t: ToolCall }) {
   const chip = "rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[0.6875rem] text-slate-600 dark:bg-raised dark:text-text-secondary";
   return (
-    <Row m={m} icon={<Wrench className="size-4" />} hasBody={!!(t.input || m.text)}
+    <Row m={m} icon={<Icon icon={Wrench} className="size-4" />} hasBody={!!(t.input || m.text)}
       lazyBody={(full) => {
         const ft = full.tool ?? t;
         return <div className="space-y-1.5">{ft.input && <Output text={pretty(ft.input)} />}{full.text && <Output text={full.text} />}</div>;

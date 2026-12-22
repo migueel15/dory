@@ -1,7 +1,8 @@
 import {
   AppleLogo, Briefcase, Cloud, Code, Cpu, Database, Desktop, Flask, GameController, Globe, HardDrives,
-  House, Laptop, Lightning, LinuxLogo, Planet, Rocket, Terminal, WindowsLogo, type Icon,
+  House, Laptop, Lightning, LinuxLogo, Planet, Rocket, Terminal, WindowsLogo, type Icon as PhosphorIcon,
 } from "@phosphor-icons/react";
+import { Icon } from "./icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { qk } from "../api/queries/keys";
@@ -12,7 +13,7 @@ import { ErrorText } from "./ui";
 
 // The built-in icons an environment can take; the id is what the node stores.
 // Nodes can also store general project icons ("ph:<Name>" or "emoji:<glyph>").
-export const ENV_ICONS: Record<string, Icon> = {
+export const ENV_ICONS: Record<string, PhosphorIcon> = {
   laptop: Laptop, desktop: Desktop, server: HardDrives, cloud: Cloud, terminal: Terminal, house: House,
   briefcase: Briefcase, cpu: Cpu, database: Database, globe: Globe, rocket: Rocket, flask: Flask,
   game: GameController, code: Code, lightning: Lightning, planet: Planet,
@@ -38,7 +39,7 @@ export function EnvIcon({ icon, os, name, className = "size-3.5" }: { icon?: str
     );
   }
   const I = (named && icon ? ph?.[icon.slice(3)] : undefined) ?? envIcon(icon, os);
-  return <span title={name} aria-label={name} className="inline-grid place-items-center"><I weight="duotone" className={className} /></span>;
+  return <span title={name} aria-label={name} className="inline-grid place-items-center"><Icon icon={I} className={className} /></span>;
 }
 
 const TABS = { icons: "Iconos", emojis: "Emojis" };
@@ -148,7 +149,7 @@ function EnvPhosphorTab({ value, onPick }: { value: string; onPick: (icon: strin
         const I = icons?.[name];
         return (
           <button key={name} type="button" onClick={() => onPick(`ph:${name}`)} title={name} aria-label={name} aria-pressed={activeName === name} className={cell}>
-            {I && <I weight="duotone" className="size-5" aria-hidden="true" />}
+            {I && <Icon icon={I} className="size-5" aria-hidden="true" />}
           </button>
         );
       }}

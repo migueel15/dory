@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Info } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { Button, ErrorText, Select } from "../../components/ui";
 import { storage, storageKeys } from "../../lib/storage";
 import { SettingRow, useNodeSettings, type SectionProps } from "./settings-node";
@@ -73,7 +74,7 @@ function CookieSettings() {
       <section aria-labelledby="cookies-title" className="space-y-2">
         <h2 id="cookies-title" className="text-lg font-semibold">Cookies</h2>
         <p className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-border dark:bg-raised dark:text-muted">
-          <Info weight="regular" className="size-4 shrink-0" aria-hidden="true" />En macOS, Dory no importa las sesiones de otros navegadores. Esta función solo está disponible en Linux. Inicia sesión directamente en el navegador del hilo. Algunos sitios, como Google, pueden rechazarlo.
+          <Icon icon={Info} className="size-4 shrink-0" aria-hidden="true" />En macOS, Dory no importa las sesiones de otros navegadores. Esta función solo está disponible en Linux. Inicia sesión directamente en el navegador del hilo. Algunos sitios, como Google, pueden rechazarlo.
         </p>
       </section>
     );
@@ -97,7 +98,7 @@ function CookieSettings() {
     <section aria-labelledby="cookies-title" className="space-y-2">
       <h2 id="cookies-title" className="text-lg font-semibold">Cookies</h2>
       <p className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-border dark:bg-raised dark:text-muted">
-        <Info weight="regular" className="size-4 shrink-0" aria-hidden="true" />Los agentes en segundo plano no las reciben.
+        <Icon icon={Info} className="size-4 shrink-0" aria-hidden="true" />Los agentes en segundo plano no las reciben.
       </p>
       <div className="space-y-2">
         <span className="block text-sm font-medium">Importar sesiones desde</span>

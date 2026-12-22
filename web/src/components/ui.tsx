@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, CaretUpDown, Check, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { Icon } from "./icon";
 import { createPortal } from "react-dom";
 import type { ButtonHTMLAttributes, CSSProperties, InputHTMLAttributes, KeyboardEvent, ReactNode, Ref, TextareaHTMLAttributes } from "react";
 import { errorText } from "../lib/errors";
@@ -21,7 +22,7 @@ export function Button({ variant = "default", className, ...p }: ButtonHTMLAttri
 // pill styles links that act as secondary buttons (navigation, external links).
 export const pill = "inline-flex min-h-11 sm:min-h-0 shrink-0 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:border-border dark:bg-surface dark:text-text-secondary dark:hover:border-border-strong dark:hover:bg-raised dark:hover:text-white";
 export const Arrow = ({ back }: { back?: boolean }) => (
-  <ArrowRight weight="regular" aria-hidden="true" className={cx("size-3.5", back && "rotate-180")} />
+  <Icon icon={ArrowRight} aria-hidden="true" className={cx("size-3.5", back && "rotate-180")} />
 );
 
 // keepAboveKeyboard scrolls box, smoothly, until its bottom sits just above the phone keyboard.
@@ -107,13 +108,13 @@ export function Select({ value, onChange, options, disabled, className, placehol
             : "flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-left text-sm shadow-sm transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50 dark:border-border-strong dark:bg-surface dark:hover:border-muted dark:hover:bg-raised sm:min-h-0",
           !borderless && !plain && open && "border-slate-500 bg-slate-50 dark:border-muted dark:bg-raised")}>
         <span className={cx("flex min-w-0 items-center gap-2 truncate", !current && "text-slate-400 dark:text-muted")}>{current?.icon}{current?.label ?? placeholder}</span>
-        <CaretUpDown weight="regular" aria-hidden="true" className={cx("size-4 shrink-0", borderless ? "opacity-70 transition-opacity group-hover:opacity-100" : "text-slate-400")} />
+        <Icon icon={CaretUpDown} aria-hidden="true" className={cx("size-4 shrink-0", borderless ? "opacity-70 transition-opacity group-hover:opacity-100" : "text-slate-400")} />
       </button>
       {open && createPortal(
         <div ref={list} style={pos} className="notif-in fixed z-[100] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl dark:border-border dark:bg-surface">
           {searchable && (
             <div className="relative border-b border-slate-200 p-1.5 dark:border-border">
-              <MagnifyingGlass weight="regular" aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <Input bare autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setHi(0); }} onKeyDown={key} placeholder="Buscar…" aria-label="Buscar opción" className="py-1.5 pl-8 pr-2" />
             </div>
           )}
@@ -124,7 +125,7 @@ export function Select({ value, onChange, options, disabled, className, placehol
                 {o.group && o.group !== shown[i - 1]?.group && <p className="px-2.5 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">{o.group}</p>}
                 <button type="button" role="option" data-hi={i === hi} aria-selected={o.value === value} aria-disabled={o.disabled} disabled={o.disabled} onMouseEnter={() => setHi(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(o)}
                   className={cx("flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm sm:min-h-0", i === hi ? "bg-slate-100 dark:bg-raised" : "", o.value === value ? "font-medium text-slate-900 dark:text-white" : "text-slate-700 dark:text-text-secondary", o.disabled && "cursor-not-allowed opacity-50")}>
-                  <span className="grid size-4 shrink-0 place-items-center">{o.value === value && <Check aria-hidden="true" weight="bold" className="size-3.5" />}</span>
+                  <span className="grid size-4 shrink-0 place-items-center">{o.value === value && <Icon icon={Check} aria-hidden="true" className="size-3.5" />}</span>
                   <span className="flex min-w-0 flex-1 items-center gap-2 truncate">{o.icon}{o.label}</span>
                 </button>
               </div>
@@ -202,7 +203,7 @@ export function Modal({ title, onClose, children, wide = false, className }: { t
         <div className="flex items-start justify-between gap-2">
           <h2 className="min-w-0 wrap-break-word text-lg font-semibold">{title}</h2>
           <button type="button" aria-label="Cerrar" onClick={onClose} className="-mr-1 grid size-8 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
-            <X weight="regular" aria-hidden="true" className="size-4" />
+            <Icon icon={X} aria-hidden="true" className="size-4" />
           </button>
         </div>
         {children}

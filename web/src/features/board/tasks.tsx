@@ -1,4 +1,5 @@
 import { Plus } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate,useSearch } from "@tanstack/react-router";
 import { useCallback,useEffect,useMemo,useRef,useState } from "react";
@@ -100,7 +101,7 @@ export function Tasks() {
             </button>
           ))}
         </div>
-        <Button className="ml-auto" onClick={() => setAdding(true)}><Plus weight="regular" className="size-4" />Nueva idea</Button>
+        <Button className="ml-auto" onClick={() => setAdding(true)}><Icon icon={Plus} className="size-4" />Nueva idea</Button>
       </div>
       <ErrorText error={board.error ?? move.error ?? quickError} />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-border-strong/60 dark:bg-canvas">

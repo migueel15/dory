@@ -1,5 +1,6 @@
 import { ProjectIcon } from "./project-icon";
 import { Brain,ChartBar,Command as CommandIcon,FolderSimple,GithubLogo,HardDrives,House,Kanban,Lightbulb,MagnifyingGlass,Robot,type IconProps } from "@phosphor-icons/react";
+import { Icon } from "./icon";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect,useRef,useState,type ComponentType } from "react";
 import { type Task } from "../api/client";
@@ -21,7 +22,7 @@ export function CommandsButton() {
   return (
     <button type="button" onClick={() => events.commandsOpen.emit()} title="Comandos" aria-label="Abrir comandos"
       className="ml-auto flex items-center gap-1 rounded px-1.5 py-1 font-normal text-slate-500 hover:bg-slate-200 dark:text-muted dark:hover:bg-raised">
-      <CommandIcon aria-hidden="true" className="size-4" />
+      <Icon icon={CommandIcon} aria-hidden="true" className="size-4" />
       <kbd className={kbd}>{formatChord(get("palette"))}</kbd>
     </button>
   );
@@ -119,7 +120,7 @@ function Palette({ commands, go, onClose }: { commands: Command[]; go: (path: st
     <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/40 p-2 pt-[15vh] sm:p-4 sm:pt-[15vh]" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label="Comandos" className="notif-in w-full max-w-lg overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl dark:border-border dark:bg-surface" onClick={(e) => e.stopPropagation()}>
         <div className="relative border-b border-slate-200 p-1.5 dark:border-border">
-          <MagnifyingGlass weight="regular" aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
           <Input bare autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={key} placeholder="Buscar comandos y elementos…" aria-label="Buscar comandos y elementos" className="py-2 pl-8 pr-2" />
         </div>
         <div ref={list} role="listbox" className="max-h-80 overflow-auto p-1">

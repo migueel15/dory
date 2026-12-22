@@ -1,4 +1,5 @@
 import { ClockCounterClockwise,MagnifyingGlass,X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { EditorContent } from "@tiptap/react";
 import { useEffect,useState,type ReactNode } from "react";
@@ -70,11 +71,11 @@ function Loaded({ a, lead, actions, bottom = "", top }: Props & { a: Artifact })
         <span aria-live="polite">{syncLabel(doc.state)}</span>
         <button type="button" onClick={search.openSearch} title="Buscar en el documento (Ctrl+F)" aria-label="Buscar en el documento"
           className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 ${search.open ? "bg-accent/15 text-accent-text" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
-          <MagnifyingGlass className="size-3.5" />
+          <Icon icon={MagnifyingGlass} className="size-3.5" />
         </button>
         <button type="button" onClick={() => setHistoryOpen(true)} title="Historial de versiones" aria-label="Historial de versiones"
           className="flex items-center gap-1 rounded-md px-1.5 py-0.5 tabular-nums hover:bg-slate-200/70 dark:hover:bg-raised">
-          <ClockCounterClockwise className="size-3.5" />v{a.revision}
+          <Icon icon={ClockCounterClockwise} className="size-3.5" />v{a.revision}
         </button>
         <FollowButton following={following} onChange={setFollow} />
         {actions}
@@ -128,7 +129,7 @@ function ArtifactHistoryModal({ id, title, onClose }: { id: string; title: strin
         className="flex h-[min(78vh,42rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-border dark:bg-surface">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-border">
           <div className="flex min-w-0 items-center gap-2">
-            <ClockCounterClockwise className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+            <Icon icon={ClockCounterClockwise} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
             <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-text">Historial · {title}</h2>
             {versions.data && (
               <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-raised dark:text-muted">
@@ -138,7 +139,7 @@ function ArtifactHistoryModal({ id, title, onClose }: { id: string; title: strin
           </div>
           <button type="button" onClick={onClose} aria-label="Cerrar historial"
             className="rounded-md p-1 text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised">
-            <X className="size-4" />
+            <Icon icon={X} className="size-4" />
           </button>
         </div>
         <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-slate-200 dark:divide-border sm:grid-cols-[16rem_1fr] sm:divide-x sm:divide-y-0">

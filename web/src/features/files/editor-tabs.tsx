@@ -1,4 +1,5 @@
 import { X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import type { OpenFile } from "../../lib/files/buffers";
 import { baseName } from "../../lib/files/tree";
 
@@ -66,10 +67,10 @@ export function EditorTabs({
               {f?.dirty ? (
                 <>
                   <span className="size-1.5 rounded-full bg-amber-500 group-hover:hidden" />
-                  <X weight="regular" className="hidden size-3 group-hover:block" />
+                  <Icon icon={X} className="hidden size-3 group-hover:block" />
                 </>
               ) : (
-                <X weight="regular" className="size-3" />
+                <Icon icon={X} className="size-3" />
               )}
             </button>
           </div>

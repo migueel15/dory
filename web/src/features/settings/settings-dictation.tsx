@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { Check,DownloadSimple } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useCancelSpeechModel,
@@ -77,7 +78,7 @@ export function DictationSettings({ node }: SectionProps) {
                 <div className="flex flex-wrap items-center gap-1.5">
                   {model.status === "installed" ? (
                     <>
-                      {active?.id === model.id ? <span className="inline-flex items-center gap-1.5 px-2 text-sm"><Check weight="thin" className="size-4" />En uso</span> :
+                      {active?.id === model.id ? <span className="inline-flex items-center gap-1.5 px-2 text-sm"><Icon icon={Check} className="size-4" />En uso</span> :
                         <Button type="button" variant="ghost" disabled={!catalog.data?.runtime || !settings.loaded || settings.pending} onClick={() => settings.setPath(["input", "dictation", "model"], model.id)}>Usar modelo</Button>}
                       {!isRemote && (
                         <>
@@ -94,13 +95,13 @@ export function DictationSettings({ node }: SectionProps) {
                   ) : isCorrupt || model.status === "failed" ? (
                     <Button type="button" variant="ghost" disabled={busy}
                       onClick={() => (canManage ? repair.mutate(model.id) : download.mutate(model.id))}>
-                      <DownloadSimple weight="thin" className="mr-1.5 size-4" />
+                      <Icon icon={DownloadSimple} className="mr-1.5 size-4" />
                       {canManage ? "Reparar" : "Reintentar"}
                     </Button>
                   ) : (
                     <Button type="button" variant="ghost" disabled={busy}
                       onClick={() => download.mutate(model.id)}>
-                      <DownloadSimple weight="thin" className="mr-1.5 size-4" />
+                      <Icon icon={DownloadSimple} className="mr-1.5 size-4" />
                       Descargar
                     </Button>
                   )}

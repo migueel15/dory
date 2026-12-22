@@ -1,4 +1,5 @@
 import { ChatCircle } from "@phosphor-icons/react";
+import { Icon } from "../icon";
 
 export type ZoneCommentButtonProps = {
   active: boolean;
@@ -35,7 +36,7 @@ export function ZoneCommentButton({
         .filter(Boolean)
         .join(" ")}
     >
-      <ChatCircle weight={active ? "fill" : "regular"} className="size-3.5" aria-hidden="true" />
+      <Icon icon={ChatCircle} weight={active ? "fill" : "regular"} className="size-3.5" aria-hidden="true" />
     </button>
   );
 }

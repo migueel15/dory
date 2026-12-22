@@ -1,4 +1,5 @@
 import { ArrowUp,Check,ClipboardText,FileText,ListBullets,Quotes,Stop,X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api,usable,type ThreadView } from "../../api/client";
@@ -415,19 +416,19 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
               </span>
               {quote.reply && <span className="min-w-0 flex-1 truncate text-slate-500 dark:text-muted">{quote.reply}</span>}
             </> : quote.artifact ? <>
-              <FileText weight="thin" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+              <Icon icon={FileText} aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
               <span className="max-w-[40%] shrink-0 truncate text-xs font-medium text-slate-600 dark:text-text-secondary" title={quote.artifact.title}>{quote.artifact.title}</span>
               <span className="min-w-0 flex-1 truncate text-slate-500 dark:text-muted">{quote.text}</span>
               {quote.reply && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Con respuesta</span>}
             </> : <>
-              <Quotes weight="thin" aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+              <Icon icon={Quotes} aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
               <span className="min-w-0 flex-1 truncate">{quote.text}</span>
               {quote.reply && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Con respuesta</span>}
             </>}
           </div>
           <button type="button" onPointerEnter={quote.code ? codeTip.close : undefined} onClick={() => { codeTip.close(); onRemoveQuotes([quote.id]); }} aria-label={quote.code ? `Quitar referencia ${quote.code.path}` : quote.zone ? `Quitar zona de ${quote.zone.label}` : quote.artifact ? `Quitar cita de ${quote.artifact.title}` : `Quitar cita ${quoteLabel(quote.text)}`}
             className="grid size-6 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
-            <X weight="regular" className="size-4" />
+            <Icon icon={X} className="size-4" />
           </button>
         </li>
       ))}
@@ -497,18 +498,18 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
           {!mobile && features.tasks && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
-            <ClipboardText weight="regular" className="size-4" />
+            <Icon icon={ClipboardText} className="size-4" />
           </button>}
           <DictationMic round={mobile} dictation={dictation} disabled={send.isPending} />
           {busy && !answering && !hasDraft && !files.length && !dictation.active ? (
             <button type="button" onClick={() => stop.mutate()} disabled={stop.isPending} title="Parar el turno en curso" aria-label="Parar"
               className={mobile ? mobileSendButton : iconButton}>
-              <Stop weight="fill" className="size-3.5" />
+              <Icon icon={Stop} weight="fill" className="size-3.5" />
             </button>
           ) : (
             <button type="submit" disabled={answering ? stack.sending || uploading || (dictating && !dictation.active) || dictation.phase === "finishing" : !canSend} title={answering ? "Responder (Enter)" : busy ? "Encolar (Enter) · Mandar ya (Ctrl+Enter)" : "Enviar (Enter)"} aria-label={answering ? "Responder" : "Enviar"}
               className={mobile ? mobileSendButton : iconButton}>
-              {send.isPending || (answering && stack.sending) ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : answering ? <Check weight="bold" className="block size-4" /> : busy ? <ListBullets weight="regular" className="block size-4" /> : <ArrowUp weight="regular" className="block size-4" />}
+              {send.isPending || (answering && stack.sending) ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : answering ? <Icon icon={Check} className="block size-4" /> : busy ? <Icon icon={ListBullets} className="block size-4" /> : <Icon icon={ArrowUp} className="block size-4" />}
             </button>
           )}
         </>} below={errors}
@@ -516,7 +517,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
             {attach.attachButton}
             {features.tasks && <button type="button" onClick={() => { close(); planning.mutate(); }} disabled={!canPlan}
               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised">
-              <ClipboardText className="size-4" />{planQueued ? "Planificación en cola" : "Planificar"}
+              <Icon icon={ClipboardText} className="size-4" />{planQueued ? "Planificación en cola" : "Planificar"}
             </button>}
           </>} />
       ) : chatMode ? (
@@ -568,12 +569,12 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
             {busy && !answering && !hasDraft && !files.length && !dictation.active ? (
               <button type="button" onClick={() => stop.mutate()} disabled={stop.isPending} title="Parar el turno en curso" aria-label="Parar"
                 className={mobileSendButton}>
-                <Stop weight="fill" className="size-3.5" />
+                <Icon icon={Stop} weight="fill" className="size-3.5" />
               </button>
             ) : (
               <button type="submit" disabled={answering ? stack.sending || uploading || (dictating && !dictation.active) || dictation.phase === "finishing" : !canSend} title={answering ? "Responder (Enter)" : busy ? "Encolar (Enter) · Mandar ya (Ctrl+Enter)" : "Enviar (Enter)"} aria-label={answering ? "Responder" : "Enviar"}
                 className={mobileSendButton}>
-                {send.isPending || (answering && stack.sending) ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : answering ? <Check weight="bold" className="block size-4" /> : busy ? <ListBullets weight="regular" className="block size-4" /> : <ArrowUp weight="bold" className="block size-4" />}
+                {send.isPending || (answering && stack.sending) ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : answering ? <Icon icon={Check} className="block size-4" /> : busy ? <Icon icon={ListBullets} className="block size-4" /> : <Icon icon={ArrowUp} className="block size-4" />}
               </button>
             )}
           </div>
@@ -645,18 +646,18 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
           {!mobile && features.tasks && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
-            <ClipboardText weight="regular" className="size-4" />
+            <Icon icon={ClipboardText} className="size-4" />
           </button>}
           <DictationMic round={mobile} dictation={dictation} disabled={send.isPending} />
           {busy && !answering && !hasDraft && !files.length && !dictation.active ? (
             <button type="button" onClick={() => stop.mutate()} disabled={stop.isPending} title="Parar el turno en curso" aria-label="Parar"
               className={mobile ? mobileSendButton : iconButton}>
-              <Stop weight="fill" className="size-3.5" />
+              <Icon icon={Stop} weight="fill" className="size-3.5" />
             </button>
           ) : (
             <button type="submit" disabled={answering ? stack.sending || uploading || (dictating && !dictation.active) || dictation.phase === "finishing" : !canSend} title={answering ? "Responder (Enter)" : busy ? "Encolar (Enter) · Mandar ya (Ctrl+Enter)" : "Enviar (Enter)"} aria-label={answering ? "Responder" : "Enviar"}
               className={mobile ? mobileSendButton : iconButton}>
-              {send.isPending || (answering && stack.sending) ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : answering ? <Check weight="bold" className="block size-4" /> : busy ? <ListBullets weight="regular" className="block size-4" /> : <ArrowUp weight="regular" className="block size-4" />}
+              {send.isPending || (answering && stack.sending) ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : answering ? <Icon icon={Check} className="block size-4" /> : busy ? <Icon icon={ListBullets} className="block size-4" /> : <Icon icon={ArrowUp} className="block size-4" />}
             </button>
           )}
         </div>

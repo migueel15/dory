@@ -1,4 +1,5 @@
 import { ArrowCircleUp,ArrowSquareOut,ArrowsClockwise,Check,CheckCircle,Copy,DeviceMobile,DotsThree,Key,Plus,WifiHigh,X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect,useRef,useState } from "react";
 import { type NodeUpdate,type Provider } from "../../api/client";
@@ -53,7 +54,7 @@ export function ConnectionsSettings(_: SectionProps) {
           <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-muted">Actualizaciones</h3>
           <button type="button" title="Buscar actualizaciones" aria-label="Buscar actualizaciones" disabled={recheck.isPending} onClick={() => recheck.mutate()}
             className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
-            <ArrowsClockwise weight="regular" className={`size-3.5 ${recheck.isPending ? "animate-spin" : ""}`} aria-hidden="true" />
+            <Icon icon={ArrowsClockwise} className={`size-3.5 ${recheck.isPending ? "animate-spin" : ""}`} aria-hidden="true" />
             Buscar actualizaciones
           </button>
         </div>
@@ -77,11 +78,11 @@ export function ConnectionsSettings(_: SectionProps) {
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-border dark:bg-surface dark:text-muted dark:hover:text-text"
                   >
                     Ver en GitHub
-                    <ArrowSquareOut className="size-3.5" aria-hidden="true" />
+                    <Icon icon={ArrowSquareOut} className="size-3.5" aria-hidden="true" />
                   </a>
                 )}
                 <Button disabled={all.isPending} onClick={onUpdateAll}>
-                  <ArrowCircleUp className="mr-1.5 size-4" aria-hidden="true" />
+                  <Icon icon={ArrowCircleUp} className="mr-1.5 size-4" aria-hidden="true" />
                   {pending === 1 ? "Actualizar" : `Actualizar todo (${pending})`}
                 </Button>
               </div>
@@ -97,7 +98,7 @@ export function ConnectionsSettings(_: SectionProps) {
           </div>
         ) : (
           <div className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-xs text-slate-500 dark:border-border dark:text-muted">
-            <CheckCircle weight="fill" className="size-4 text-emerald-500" aria-hidden="true" />
+            <Icon icon={CheckCircle} weight="fill" className="size-4 text-emerald-500" aria-hidden="true" />
             Todos los entornos están al día.
           </div>
         )}
@@ -116,12 +117,12 @@ export function ConnectionsSettings(_: SectionProps) {
                   ? "border-accent bg-accent/10 text-accent dark:border-accent dark:text-accent-text"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-border dark:bg-surface dark:text-text dark:hover:bg-raised"
               }`}>
-              <Key weight="regular" className="size-3.5" aria-hidden="true" />
+              <Icon icon={Key} className="size-3.5" aria-hidden="true" />
               Mostrar código
             </button>
             <button type="button" onClick={() => togglePanel("add")} aria-expanded={panel === "add"}
               className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 text-xs font-medium text-white transition-colors hover:bg-slate-700 dark:bg-accent dark:hover:bg-accent-hover">
-              <Plus weight="bold" className="size-3.5" aria-hidden="true" />
+              <Icon icon={Plus} className="size-3.5" aria-hidden="true" />
               Añadir entorno
             </button>
           </div>
@@ -186,7 +187,7 @@ function NodeCard({ row: r, update }: { row: Row; update?: NodeUpdate }) {
         <div className="ml-auto flex items-center gap-1">
           {updating ? (
             <span className="inline-flex h-6 items-center gap-1.5 rounded-md bg-blue-50 px-2 text-xs font-medium text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
-              <ArrowsClockwise weight="regular" className="size-3.5 animate-spin" aria-hidden="true" />
+              <Icon icon={ArrowsClockwise} className="size-3.5 animate-spin" aria-hidden="true" />
               {st?.progress?.percent ? `Actualizando… ${Math.round(st.progress.percent)}%` : "Actualizando…"}
             </span>
           ) : hasUpdate ? (
@@ -197,7 +198,7 @@ function NodeCard({ row: r, update }: { row: Row; update?: NodeUpdate }) {
                 onClick={() => run.mutate(false)}
                 className="grid size-7 place-items-center rounded-md p-0 leading-none text-blue-600 transition-colors hover:bg-blue-50 dark:text-accent-text dark:hover:bg-accent-subtle"
               >
-                <ArrowCircleUp weight="regular" className="block size-4 shrink-0" aria-hidden="true" />
+                <Icon icon={ArrowCircleUp} className="block size-4 shrink-0" aria-hidden="true" />
               </button>
               <div
                 role="tooltip"
@@ -212,14 +213,14 @@ function NodeCard({ row: r, update }: { row: Row; update?: NodeUpdate }) {
             </div>
           ) : st && st.channel !== "dev" ? (
             <span className="mr-1 inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
-              <CheckCircle weight="fill" className="size-3.5" aria-hidden="true" />
+              <Icon icon={CheckCircle} weight="fill" className="size-3.5" aria-hidden="true" />
               Al día
             </span>
           ) : null}
           <div className="relative">
             <button type="button" aria-label="Más acciones" onClick={() => setMenu(!menu)} onBlur={() => setTimeout(() => setMenu(false), 150)}
               className="inline-flex size-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised">
-              <DotsThree weight="bold" className="size-4 shrink-0" aria-hidden="true" />
+              <Icon icon={DotsThree} className="size-4 shrink-0" aria-hidden="true" />
             </button>
             {menu && (
               <div className="absolute right-0 z-10 mt-1 w-44 rounded-lg border border-slate-200 bg-white p-1 text-sm shadow-lg dark:border-border dark:bg-raised">
@@ -306,7 +307,7 @@ function AddConnectionPanel({ onClose }: { onClose: () => void }) {
         </div>
         <button type="button" aria-label="Cerrar" onClick={onClose}
           className="grid size-7 place-items-center rounded-md text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
-          <X weight="regular" className="size-4" aria-hidden="true" />
+          <Icon icon={X} className="size-4" aria-hidden="true" />
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -354,7 +355,7 @@ function DiscoveredSection({ discovered }: { discovered: { id: string; name: str
         {discovered.length ? discovered.map((d) => (
           <div key={d.id} className="px-4 py-3">
             <div className="flex items-center gap-3">
-              <WifiHigh className="size-4 shrink-0 text-slate-400 dark:text-muted" aria-hidden="true" />
+              <Icon icon={WifiHigh} className="size-4 shrink-0 text-slate-400 dark:text-muted" aria-hidden="true" />
               <div className="min-w-0">
                 <div className="text-sm font-medium">{d.name}</div>
                 <div className="text-xs text-slate-500 dark:text-muted">{d.address}</div>
@@ -379,7 +380,7 @@ function DiscoveredSection({ discovered }: { discovered: { id: string; name: str
           </div>
         )) : (
           <div className="flex items-center gap-2 px-4 py-3 text-xs text-slate-500 dark:text-muted">
-            <WifiHigh className="size-4 shrink-0" aria-hidden="true" />
+            <Icon icon={WifiHigh} className="size-4 shrink-0" aria-hidden="true" />
             Buscando equipos con Dory en tu red…
           </div>
         )}
@@ -415,7 +416,7 @@ function ShowCodePanel({ onClose }: { onClose: () => void }) {
                 <p className="font-mono text-2xl font-semibold tracking-[0.2em]">{code.code}</p>
                 <button type="button" onClick={copy}
                   className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-border dark:bg-surface dark:text-text dark:hover:bg-raised">
-                  {copied ? <Check className="size-3.5 text-emerald-500" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+                  {copied ? <Icon icon={Check} className="size-3.5 text-emerald-500" aria-hidden="true" /> : <Icon icon={Copy} className="size-3.5" aria-hidden="true" />}
                   {copied ? "Copiado" : "Copiar"}
                 </button>
               </div>
@@ -430,7 +431,7 @@ function ShowCodePanel({ onClose }: { onClose: () => void }) {
         </div>
         <button type="button" aria-label="Cerrar" onClick={onClose}
           className="grid size-7 place-items-center rounded-md text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
-          <X weight="regular" className="size-4" aria-hidden="true" />
+          <Icon icon={X} className="size-4" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -452,7 +453,7 @@ function Phones() {
       <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-border dark:border-border">
         {devices.data.map((d) => (
           <div key={d.id} className="flex items-center gap-2 px-4 py-3 text-sm">
-            <DeviceMobile className="size-4" aria-hidden="true" />{d.name}
+            <Icon icon={DeviceMobile} className="size-4" aria-hidden="true" />{d.name}
             <Button variant="ghost" className="ml-auto text-xs" onClick={() => askConfirm(`¿Desconectar ${d.name}? Tendrá que emparejarse de nuevo.`, "Desconectar").then((ok) => ok && revoke.mutate(d.id))}>Desconectar</Button>
           </div>
         ))}

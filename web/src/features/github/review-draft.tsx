@@ -1,4 +1,5 @@
 import { Check, FileText, PencilSimple, Trash } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { GithubReviewCommentInput } from "../../api/types.gen";
 import { Button, ErrorText, Modal } from "../../components/ui";
@@ -76,7 +77,7 @@ export function PendingNotes({ busy }: { busy: boolean }) {
         const slash = path.lastIndexOf("/");
         return (
           <section key={path} className="overflow-hidden rounded-md border border-slate-200 dark:border-border">
-            <h3 className="flex items-center gap-1.5 truncate border-b border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs dark:border-border dark:bg-raised" title={path}><FileText className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
+            <h3 className="flex items-center gap-1.5 truncate border-b border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs dark:border-border dark:bg-raised" title={path}><Icon icon={FileText} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
               <span className="text-slate-400 dark:text-muted">{path.slice(0, slash + 1)}</span><span className="font-medium">{path.slice(slash + 1)}</span>
             </h3>
             <div className="divide-y divide-slate-100 dark:divide-border">{draft.notes.filter((n) => n.path === path).map((n) => (
@@ -89,16 +90,16 @@ export function PendingNotes({ busy }: { busy: boolean }) {
                   </> : <>
                     {n.body && <p className="whitespace-pre-wrap break-words leading-5">{n.body}</p>}
                     {n.replacement !== undefined && <div className="overflow-hidden rounded border border-green-600/30">
-                      <p className="flex items-center gap-1 bg-green-600/10 px-2 py-0.5 text-[11px] font-medium text-green-700 dark:text-green-400"><PencilSimple className="size-3" />Cambio sugerido</p>
+                      <p className="flex items-center gap-1 bg-green-600/10 px-2 py-0.5 text-[11px] font-medium text-green-700 dark:text-green-400"><Icon icon={PencilSimple} className="size-3" />Cambio sugerido</p>
                       <pre className="overflow-auto px-2 py-1 font-mono text-xs leading-5">{n.replacement || "Eliminar líneas"}</pre>
                     </div>}
                   </>}
                 </div>
                 <div className={`flex shrink-0 ${editing === n.id ? "" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
                   <button type="button" disabled={busy} className={icon} aria-label="Editar comentario pendiente" title="Editar" onClick={() => setEditing(editing === n.id ? "" : n.id)}>
-                    {editing === n.id ? <Check className="size-3.5" /> : <PencilSimple className="size-3.5" />}
+                    {editing === n.id ? <Icon icon={Check} className="size-3.5" /> : <Icon icon={PencilSimple} className="size-3.5" />}
                   </button>
-                  <button type="button" disabled={busy} className={icon + " hover:!text-red-600"} aria-label="Quitar de la revisión" title="Quitar" onClick={() => draft.update({ notes: draft.notes.filter((item) => item.id !== n.id) })}><Trash className="size-3.5" /></button>
+                  <button type="button" disabled={busy} className={icon + " hover:!text-red-600"} aria-label="Quitar de la revisión" title="Quitar" onClick={() => draft.update({ notes: draft.notes.filter((item) => item.id !== n.id) })}><Icon icon={Trash} className="size-3.5" /></button>
                 </div>
               </div>
             ))}</div>

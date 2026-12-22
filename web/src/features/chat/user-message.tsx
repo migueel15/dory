@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { GitMerge, GitPullRequest, Lightning, Rocket, CaretDown, CaretRight, ClipboardText, FilePdf, FileText, ListChecks } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, type Attachment } from "../../api/client";
 import { useThreadArtifacts } from "../../api/queries/artifacts";
@@ -42,7 +43,7 @@ function autoArtifactRef(msg: AutoMessage): ArtifactRef | undefined {
 export function AutoStart({ msg, threadId = "" }: { msg: AutoMessage; threadId?: string }) {
   const [open, setOpen] = useState(false);
   const meta = AUTO[msg.kind] ?? { label: "Mensaje de Dory", hint: "", icon: Lightning };
-  const Icon = meta.icon;
+  const MetaIcon = meta.icon;
   const { task, title, repo, pr, issue, path, start, end } = msg.attrs;
   const ref = pr ? `#${pr}` : issue ? `#${issue}` : "";
   const where = path ? `${path}${start && start !== "0" ? `:${start}${end && end !== start ? `-${end}` : ""}` : ""}` : "";
@@ -50,7 +51,7 @@ export function AutoStart({ msg, threadId = "" }: { msg: AutoMessage; threadId?:
   return (
     <div className="w-full max-w-[85%] overflow-hidden rounded-2xl rounded-br-md border border-slate-200 bg-white dark:border-border dark:bg-surface">
       <div className="flex min-w-0 items-center gap-2 border-b border-slate-200 px-4 py-2 text-sm dark:border-border">
-        <Icon className="size-4 shrink-0 text-accent dark:text-accent-text" aria-hidden="true" />
+        <Icon icon={MetaIcon} className="size-4 shrink-0 text-accent dark:text-accent-text" aria-hidden="true" />
         <span className="shrink-0 font-semibold">{meta.label}</span>
         <span className="min-w-0 truncate text-slate-500 dark:text-muted">{title ? `· ${title}` : where ? `· ${where}` : meta.hint ? `· ${meta.hint}` : ""}</span>
         <span className="ml-auto shrink-0 text-xs text-slate-500 dark:text-muted">
@@ -66,7 +67,7 @@ export function AutoStart({ msg, threadId = "" }: { msg: AutoMessage; threadId?:
       {msg.body.trim() && <div className="px-4 py-2.5"><MessageParts text={msg.body} threadId={threadId} /></div>}
       <div className="border-t border-slate-200 px-4 py-1.5 dark:border-border">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
-          {open ? <CaretDown className="size-3" /> : <CaretRight className="size-3" />}Contexto enviado al agente
+          {open ? <Icon icon={CaretDown} className="size-3" /> : <Icon icon={CaretRight} className="size-3" />}Contexto enviado al agente
         </button>
         {open && <div className="mt-1 pb-1 text-[0.8125rem] text-slate-600 dark:text-muted [&_*]:!text-inherit"><Md>{msg.context}</Md></div>}
       </div>
@@ -147,8 +148,8 @@ export function SentFiles({ threadId, detail, text }: { threadId: string; detail
               <img src={url} alt={f.name} className="max-h-48 w-auto max-w-full sm:max-w-64" />
             </button>
             : isPdf
-              ? <button key={f.id} type="button" onClick={() => void openPdfAttachment(f, url)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><FilePdf className="size-4 text-red-500" />{f.name}</button>
-              : <a key={f.id} href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><FileText className="size-4" />{f.name}</a>;
+              ? <button key={f.id} type="button" onClick={() => void openPdfAttachment(f, url)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FilePdf} className="size-4 text-red-500" />{f.name}</button>
+              : <a key={f.id} href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FileText} className="size-4" />{f.name}</a>;
         })}
       </div>
       <VisualLightbox

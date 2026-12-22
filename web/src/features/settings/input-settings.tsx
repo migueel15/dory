@@ -1,4 +1,5 @@
 import { Warning } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api,type InputSettings } from "../../api/client";
@@ -71,5 +72,5 @@ export function useInputSettingsSync() {
 export function ValueDiff({ items }: { items: { label: string; text: string }[] }) {
   if (new Set(items.map((i) => i.text)).size < 2) return null;
   const tip = items.map((i) => `${i.label}: ${i.text}`).join(" · ");
-  return <span title={tip} aria-label={`Difiere entre nodos. ${tip}`} className="shrink-0 text-amber-500"><Warning weight="fill" className="size-4" aria-hidden="true" /></span>;
+  return <span title={tip} aria-label={`Difiere entre nodos. ${tip}`} className="shrink-0 text-amber-500"><Icon icon={Warning} weight="fill" className="size-4" aria-hidden="true" /></span>;
 }

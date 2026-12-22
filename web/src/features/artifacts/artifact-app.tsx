@@ -1,4 +1,5 @@
 import { ArrowClockwise, ChatCircle, Code, Play, WarningCircle, X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { Compartment, EditorState } from "@codemirror/state";
 import { languages } from "@codemirror/language-data";
 import { EditorView, lineNumbers } from "@codemirror/view";
@@ -316,7 +317,7 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
           aria-label={view === "preview" ? "Ver código" : "Ver vista previa"}
           onClick={() => setView(view === "preview" ? "code" : "preview")}
         >
-          {view === "preview" ? <Code className="size-4" /> : <Play className="size-4" />}
+          {view === "preview" ? <Icon icon={Code} className="size-4" /> : <Icon icon={Play} className="size-4" />}
         </button>
         {view === "preview" && (
           <button
@@ -326,14 +327,14 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
             aria-label="Recargar"
             onClick={() => setReloadKey((k) => k + 1)}
           >
-            <ArrowClockwise className="size-4" />
+            <Icon icon={ArrowClockwise} className="size-4" />
           </button>
         )}
         {actions}
       </div>
       {runtimeErr && view === "preview" && (
         <div className="flex shrink-0 items-start gap-2 border-b border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
-          <WarningCircle className="mt-0.5 size-4 shrink-0 text-red-500" />
+          <Icon icon={WarningCircle} className="mt-0.5 size-4 shrink-0 text-red-500" />
           <div className="min-w-0 flex-1">
             <div className="font-medium">{runtimeErr.message}</div>
             {runtimeErr.stack && (
@@ -341,7 +342,7 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
             )}
           </div>
           <button type="button" onClick={() => setRuntimeErr(null)} className="shrink-0 opacity-70 hover:opacity-100" aria-label="Cerrar error">
-            <X className="size-3.5" />
+            <Icon icon={X} className="size-3.5" />
           </button>
         </div>
       )}
@@ -411,7 +412,7 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
                 title={commentMode ? "Dejar de comentar" : "Comentar una zona de la app"}
                 className={`${artifactSidePillButton} ${commentMode ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" : artifactSidePillIdle}`}
               >
-                <ChatCircle weight={commentMode ? "fill" : "regular"} className="size-4" />
+                <Icon icon={ChatCircle} weight={commentMode ? "fill" : "regular"} className="size-4" />
                 <span>Comentar</span>
               </button>
             }

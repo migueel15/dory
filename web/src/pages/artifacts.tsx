@@ -1,4 +1,5 @@
 import { AppWindow,ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,MagnifyingGlass,Plus,Scribble,Trash } from "@phosphor-icons/react";
+import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
 import { useEffect,useRef,useState,type ComponentType } from "react";
@@ -71,11 +72,11 @@ export function Artifacts() {
   return (
     <div className="space-y-4">
       <PageHeader title="Artefactos" subtitle="Documentos de Dory, generales o de un proyecto.">
-        <Button onClick={() => setCreating(true)}><Plus weight="regular" className="size-4" />Nuevo artefacto</Button>
+        <Button onClick={() => setCreating(true)}><Icon icon={Plus} className="size-4" />Nuevo artefacto</Button>
       </PageHeader>
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 sm:max-w-72">
-          <MagnifyingGlass aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-muted" />
+          <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-muted" />
           <Input className="pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar artefactos…" aria-label="Buscar artefactos" />
         </div>
         <Select className="w-48" value={where} onChange={setWhere} options={[{ value: "", label: "Todos los proyectos" }, { value: "general", label: "Generales" }, ...projectOptions]} />
@@ -87,20 +88,20 @@ export function Artifacts() {
             ))}
           </div>
         )}
-        <Button variant={trash ? "default" : "ghost"} className="sm:ml-auto" aria-pressed={trash} onClick={() => setTrash(!trash)}><Trash className="size-4" />Papelera</Button>
+        <Button variant={trash ? "default" : "ghost"} className="sm:ml-auto" aria-pressed={trash} onClick={() => setTrash(!trash)}><Icon icon={Trash} className="size-4" />Papelera</Button>
       </div>
       <ErrorText error={list.error ?? restore.error} />
       {!list.data ? <Notice loading={list.isPending} /> : list.data.length === 0 ? <Notice>{trash ? "La papelera está vacía." : "No hay artefactos."}</Notice> : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {list.data.map((a) => {
             const meta = kindMeta(a.kind);
-            const Icon = meta.icon;
+            const KindIcon = meta.icon;
             return (
               <div key={a.id} className="group relative flex flex-col rounded-xl border border-slate-200 bg-white transition-all hover:border-slate-300 hover:shadow-sm dark:border-border dark:bg-surface dark:hover:border-border-strong dark:hover:bg-raised/60">
                 <Link to="/artifacts/$id" params={{ id: a.id }} className="flex flex-1 flex-col gap-3 p-4">
                   <div className="flex items-start gap-3">
                     <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-slate-200/80 dark:bg-raised dark:text-text-secondary dark:group-hover:bg-hover dark:group-hover:text-white">
-                      <Icon className="size-4.5" />
+                      <Icon icon={KindIcon} className="size-4.5" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 dark:text-white">{a.title}</h3>
@@ -111,7 +112,7 @@ export function Artifacts() {
                     <Badge>{projectName(a.project_id)}</Badge>
                     <div className="flex items-center gap-3">
                       <span className="inline-flex items-center gap-1" title={`${a.threads} ${a.threads === 1 ? "hilo vinculado" : "hilos vinculados"}`}>
-                        <ChatCircle className="size-3.5" />
+                        <Icon icon={ChatCircle} className="size-3.5" />
                         {a.threads}
                       </span>
                       <time dateTime={a.updated_at} title={new Date(a.updated_at).toLocaleString()}>{formatDate(a.updated_at)}</time>
@@ -121,7 +122,7 @@ export function Artifacts() {
                 {trash && (
                   <div className="border-t border-slate-100 px-3 py-2 dark:border-border/60">
                     <Button variant="ghost" className="w-full !py-1 text-xs" disabled={restore.isPending} onClick={() => restore.mutate(a.id)}>
-                      <ArrowCounterClockwise className="size-3.5" />Restaurar
+                      <Icon icon={ArrowCounterClockwise} className="size-3.5" />Restaurar
                     </Button>
                   </div>
                 )}
@@ -160,7 +161,7 @@ function NewArtifactModal({ projectId, projectName, onClose, onCreated }: { proj
       </p>
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {KINDS.map((k) => {
-          const Icon = k.icon;
+          const KindIcon = k.icon;
           return (
             <button
               key={k.value}
@@ -170,7 +171,7 @@ function NewArtifactModal({ projectId, projectName, onClose, onCreated }: { proj
               className="group flex flex-col items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50 dark:border-border dark:bg-canvas/50 dark:hover:border-border-strong dark:hover:bg-raised"
             >
               <div className="grid size-9 place-items-center rounded-lg bg-slate-100 text-slate-700 transition-colors group-hover:bg-slate-200 dark:bg-raised dark:text-text-secondary dark:group-hover:bg-hover dark:group-hover:text-white">
-                <Icon className="size-5" />
+                <Icon icon={KindIcon} className="size-5" />
               </div>
               <div className="space-y-1">
                 <div className="text-sm font-semibold text-slate-900 dark:text-white">{k.label}</div>
@@ -207,7 +208,7 @@ export function ArtifactView() {
     showPanelTab(threadId, "artifacts", { artifact: id, full: true });
     void navigate({ to: "/threads/$threadId", params: { threadId } });
   };
-  const lead = <Link to="/artifacts" className={iconButton} aria-label="Artefactos" title="Artefactos"><ArrowLeft weight="regular" className="size-4" /></Link>;
+  const lead = <Link to="/artifacts" className={iconButton} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>;
   const actions = <>
     {!!threads.data?.length && (
       <LinkedThreadsMenu
@@ -227,10 +228,10 @@ export function ArtifactView() {
           void navigate({ to: "/threads/$threadId", params: { threadId: target } });
         }}
       >
-        <ArrowsIn className="size-4" />
+        <Icon icon={ArrowsIn} className="size-4" />
       </button>
     )}
-    {a && !a.archived_at && <button type="button" className={iconButton} title="Enviar a la papelera" aria-label="Enviar a la papelera" onClick={() => archive.mutate()} disabled={archive.isPending}><Trash className="size-4" /></button>}
+    {a && !a.archived_at && <button type="button" className={iconButton} title="Enviar a la papelera" aria-label="Enviar a la papelera" onClick={() => archive.mutate()} disabled={archive.isPending}><Icon icon={Trash} className="size-4" /></button>}
     <ErrorText error={archive.error ?? threads.error} />
   </>;
   return (
@@ -296,7 +297,7 @@ function LinkedThreadsMenu({ threads, onSelect, onNew }: { threads: Thread[]; on
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        <LinkSimple className="size-4" />
+        <Icon icon={LinkSimple} className="size-4" />
       </button>
       {open && (
         <div
@@ -314,7 +315,7 @@ function LinkedThreadsMenu({ threads, onSelect, onNew }: { threads: Thread[]; on
                 onClick={() => { setOpen(false); onSelect(t.id); }}
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-hover dark:hover:text-white"
               >
-                <ChatCircle className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
+                <Icon icon={ChatCircle} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
                 <span className="min-w-0 flex-1 truncate">{t.title || "Hilo"}</span>
               </button>
             ))}
@@ -327,7 +328,7 @@ function LinkedThreadsMenu({ threads, onSelect, onNew }: { threads: Thread[]; on
                 onClick={() => { setOpen(false); onNew(); }}
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-slate-600 transition-colors hover:bg-slate-100 dark:text-muted dark:hover:bg-hover dark:hover:text-white"
               >
-                <Plus className="size-3.5 shrink-0" />
+                <Icon icon={Plus} className="size-3.5 shrink-0" />
                 <span>Nuevo hilo</span>
               </button>
             </div>

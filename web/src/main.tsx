@@ -1,4 +1,5 @@
-import { ChartBar,DotsThreeCircle,Files,Gear,GitPullRequest,HardDrives,House,IconContext,Kanban,Moon,Plugs,SignOut,Sun,X } from "@phosphor-icons/react";
+import { ChartBar,DotsThreeCircle,Files,Gear,GitPullRequest,HardDrives,House,Kanban,Moon,Plugs,SignOut,Sun,X } from "@phosphor-icons/react";
+import { Icon } from "./components/icon";
 import { QueryClient,useQueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { Link,Outlet,RouterProvider,createRootRoute,createRoute,createRouter,lazyRouteComponent,redirect,useLocation,useNavigate } from "@tanstack/react-router";
@@ -134,7 +135,7 @@ function ThemeToggle() {
   const label = dark ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
   return (
     <Button variant="bare" aria-label={label} title={label} onClick={() => setTheme(dark ? "light" : "dark")}>
-      {dark ? <Sun weight="duotone" className="size-5" aria-hidden="true" /> : <Moon weight="duotone" className="size-5" aria-hidden="true" />}
+      {dark ? <Icon icon={Sun} className="size-5" aria-hidden="true" /> : <Icon icon={Moon} className="size-5" aria-hidden="true" />}
     </Button>
   );
 }
@@ -145,7 +146,7 @@ function SettingsLink({ onOpen }: { onOpen: () => void }) {
   return (
     <button type="button" aria-label="Ajustes" title="Ajustes" aria-haspopup="dialog" onClick={onOpen}
       className="inline-flex min-h-11 items-center justify-center rounded-md px-3 py-1.5 hover:bg-slate-200 dark:hover:bg-raised sm:min-h-0">
-      <Gear weight="duotone" className="size-5" aria-hidden="true" />
+      <Icon icon={Gear} className="size-5" aria-hidden="true" />
     </button>
   );
 }
@@ -262,13 +263,13 @@ function Layout() {
   const railLink = "outline-none relative grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-zinc-500 dark:hover:bg-raised dark:hover:text-text [&.active]:bg-slate-200/80 [&.active]:text-slate-900 dark:[&.active]:bg-hover dark:[&.active]:text-white";
   const railLinks = (
     <>
-      <Link to="/threads" className={railLink} aria-label="Inicio" title="Inicio"><House weight="duotone" className={railIco} aria-hidden="true" />{attention > 0 && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-orange-500" />}</Link>
-      <Link to="/tasks" className={railLink} aria-label="Tareas" title="Tareas"><Kanban weight="duotone" className={railIco} aria-hidden="true" /></Link>
-      <Link to="/github" className={railLink} aria-label="GitHub" title="GitHub"><GitPullRequest weight="duotone" className={railIco} aria-hidden="true" /></Link>
+      <Link to="/threads" className={railLink} aria-label="Inicio" title="Inicio"><Icon icon={House} className={railIco} aria-hidden="true" />{attention > 0 && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-orange-500" />}</Link>
+      <Link to="/tasks" className={railLink} aria-label="Tareas" title="Tareas"><Icon icon={Kanban} className={railIco} aria-hidden="true" /></Link>
+      <Link to="/github" className={railLink} aria-label="GitHub" title="GitHub"><Icon icon={GitPullRequest} className={railIco} aria-hidden="true" /></Link>
 
-      <Link to="/artifacts" className={railLink} aria-label="Artefactos" title="Artefactos"><Files weight="duotone" className={railIco} aria-hidden="true" /></Link>
-      <Link to="/connectors" className={railLink} aria-label="Conectores" title="Conectores"><Plugs weight="duotone" className={railIco} aria-hidden="true" /></Link>
-      <Link to="/usage" className={railLink} aria-label="Uso" title="Uso"><ChartBar weight="duotone" className={railIco} aria-hidden="true" /></Link>
+      <Link to="/artifacts" className={railLink} aria-label="Artefactos" title="Artefactos"><Icon icon={Files} className={railIco} aria-hidden="true" /></Link>
+      <Link to="/connectors" className={railLink} aria-label="Conectores" title="Conectores"><Icon icon={Plugs} className={railIco} aria-hidden="true" /></Link>
+      <Link to="/usage" className={railLink} aria-label="Uso" title="Uso"><Icon icon={ChartBar} className={railIco} aria-hidden="true" /></Link>
     </>
   );
   // Phone tabs: the main sections are one tap away; the rest sits under "Más".
@@ -276,9 +277,9 @@ function Layout() {
   const moreActive = path.startsWith("/usage") || path.startsWith("/artifacts") || path.startsWith("/connectors");
   const moreLinks = (
     <>
-      <Link to="/artifacts" className={link}><Files weight="duotone" className={ico} aria-hidden="true" />Artefactos</Link>
-      <Link to="/connectors" className={link}><Plugs weight="duotone" className={ico} aria-hidden="true" />Conectores</Link>
-      <Link to="/usage" className={link}><ChartBar weight="duotone" className={ico} aria-hidden="true" />Uso</Link>
+      <Link to="/artifacts" className={link}><Icon icon={Files} className={ico} aria-hidden="true" />Artefactos</Link>
+      <Link to="/connectors" className={link}><Icon icon={Plugs} className={ico} aria-hidden="true" />Conectores</Link>
+      <Link to="/usage" className={link}><Icon icon={ChartBar} className={ico} aria-hidden="true" />Uso</Link>
     </>
   );
   return (
@@ -326,7 +327,7 @@ function Layout() {
             <h2 id="mobile-navigation-title" className="font-bold">Más</h2>
           </div>
           <button type="button" autoFocus aria-label="Cerrar menú" onClick={() => setMenu(false)} className="grid size-11 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
-            <X weight="regular" className="size-5" aria-hidden="true" />
+            <Icon icon={X} className="size-5" aria-hidden="true" />
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
@@ -346,12 +347,12 @@ function Layout() {
               </div>
               <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 py-1 pl-3 pr-1 dark:border-border">
                 <span className="truncate text-sm text-slate-500 dark:text-muted">{me.data.username}</span>
-                {me.data.id !== "local-dev" && <Button variant="bare" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => logout.mutate()}><SignOut weight="regular" className="size-5" aria-hidden="true" /></Button>}
+                {me.data.id !== "local-dev" && <Button variant="bare" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => logout.mutate()}><Icon icon={SignOut} className="size-5" aria-hidden="true" /></Button>}
               </div>
               {/* Inside the Android app, go back to the list of paired nodes. */}
               {typeof window.DoryAndroid?.showNodes === "function" && (
                 <Button variant="ghost" className="w-full" onClick={() => { setMenu(false); window.DoryAndroid?.showNodes?.(); }}>
-                  <HardDrives weight="regular" className="size-5" aria-hidden="true" />Cambiar de nodo
+                  <Icon icon={HardDrives} className="size-5" aria-hidden="true" />Cambiar de nodo
                 </Button>
               )}
               <VersionBadge />
@@ -362,11 +363,11 @@ function Layout() {
       <main className={`mx-auto p-2 pb-[calc(0.5rem_+_var(--tabbar))] sm:p-4 ${wide ? "max-w-none" : "max-w-6xl"}`}><Outlet /></main></div>
       </div>
       <nav aria-label="Navegación móvil" className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] dark:border-border dark:bg-surface sm:hidden">
-        <Link to="/tasks" className={tab}><Kanban className="size-6" aria-hidden="true" />Tareas</Link>
-        <Link to="/github" className={tab}><GitPullRequest className="size-6" aria-hidden="true" />GitHub</Link>
-        <Link to="/threads" className={`${tab} relative`}><House className="size-6" aria-hidden="true" />Inicio{attention > 0 && <span className="absolute left-1/2 top-1 ml-2 min-w-4 rounded-full bg-orange-500 px-1 text-center text-[0.625rem] font-semibold leading-4 text-white" aria-label={`${attention} te necesitan`}>{attention}</span>}</Link>
+        <Link to="/tasks" className={tab}><Icon icon={Kanban} className="size-6" aria-hidden="true" />Tareas</Link>
+        <Link to="/github" className={tab}><Icon icon={GitPullRequest} className="size-6" aria-hidden="true" />GitHub</Link>
+        <Link to="/threads" className={`${tab} relative`}><Icon icon={House} className="size-6" aria-hidden="true" />Inicio{attention > 0 && <span className="absolute left-1/2 top-1 ml-2 min-w-4 rounded-full bg-orange-500 px-1 text-center text-[0.625rem] font-semibold leading-4 text-white" aria-label={`${attention} te necesitan`}>{attention}</span>}</Link>
         <UsageQuick tab />
-        <button type="button" aria-controls="mobile-navigation" aria-expanded={menu} onClick={() => setMenu(!menu)} className={`${tab} ${menu || moreActive ? "text-slate-900 dark:text-white" : ""}`}><DotsThreeCircle className="size-6" aria-hidden="true" />Más</button>
+        <button type="button" aria-controls="mobile-navigation" aria-expanded={menu} onClick={() => setMenu(!menu)} className={`${tab} ${menu || moreActive ? "text-slate-900 dark:text-white" : ""}`}><Icon icon={DotsThreeCircle} className="size-6" aria-hidden="true" />Más</button>
       </nav><CommandPalette /><TooltipHost /><NoticeAlerts />
       {settingsOpen && <SettingsErrorBoundary><Suspense fallback={null}><SettingsModal onClose={() => setSettingsOpen(false)} /></Suspense></SettingsErrorBoundary>}
     </div>
@@ -447,12 +448,9 @@ declare module "@tanstack/react-router" {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {/* Every icon uses the duotone style (tinted background) unless it sets its own weight. The context replaces Phosphor's defaults as a whole, so it repeats size and color: without them icons with no class lose their 1em size. */}
-    <IconContext.Provider value={{ color: "currentColor", size: "1em", mirrored: false, weight: "duotone" }}>
-      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
-        <RouterProvider router={router} />
-      </PersistQueryClientProvider>
-    </IconContext.Provider>
+    <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+      <RouterProvider router={router} />
+    </PersistQueryClientProvider>
   </StrictMode>,
 );
 
@@ -488,7 +486,7 @@ function SidebarFooter({ username, onLogout, controls, update }: { username: str
       ))}
       {update}
       {onLogout && <Button variant="bare" aria-label="Cerrar sesión" title={`Cerrar sesión (${username})`} onClick={onLogout} className="grid size-10 shrink-0 place-items-center !rounded-lg !p-0 text-slate-500 hover:text-slate-900 dark:text-zinc-500 dark:hover:text-text">
-        <SignOut weight="regular" className="size-6" aria-hidden="true" />
+        <Icon icon={SignOut} className="size-6" aria-hidden="true" />
       </Button>}
     </div>
   );

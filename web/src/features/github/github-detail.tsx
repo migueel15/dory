@@ -9,6 +9,7 @@ import { addDraftQuote } from "../../lib/draft-quotes";
 import { AttachReference, ReviewContext, type Reference } from "./review-reference";
 import { windowCloseInset } from "../../lib/window-close";
 import { Robot, SidebarSimple, Plus, Check, ArrowClockwise, Trash } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useParams } from "@tanstack/react-router";
 import { useCallback,useContext,useEffect,useImperativeHandle,useRef,useState,type Ref } from "react";
@@ -30,7 +31,7 @@ import { Act,canApprove,labels,reviewStates } from "./detail-shared";
 import { Message,Threads } from "./detail-threads";
 import { StackBar } from "./github";
 import { Diff,FullscreenHost } from "./github-diff";
-import { GithubMark,Icon,MentionArea,RefContext,RefMd,Tip,icons } from "./github-ui";
+import { GithubMark,GhIcon,MentionArea,RefContext,RefMd,Tip,icons } from "./github-ui";
 import { Avatar,PullStatus } from "./pull-row";
 
 // Header is the single card of the pull request or issue: what it is on top,
@@ -58,7 +59,7 @@ function Header({ d, compact, actions, act, busy, people }: { d: GithubDetail; c
           <span className="font-mono text-xs text-red-600 dark:text-red-400">−{d.pull.deletions}</span>
           <span className="ml-1 flex items-center gap-1 border-l border-slate-200 pl-3 text-xs font-medium dark:border-border">
             <span className="hidden sm:inline">{collapsed ? "Acciones de la PR" : "Ocultar detalles"}</span>
-            <Icon i={icons.chevron} className={`size-4 transition-transform ${collapsed ? "" : "rotate-180"}`} />
+            <GhIcon i={icons.chevron} className={`size-4 transition-transform ${collapsed ? "" : "rotate-180"}`} />
           </span>
         </button>
       )}
@@ -71,11 +72,11 @@ function Header({ d, compact, actions, act, busy, people }: { d: GithubDetail; c
             : <h1 className="min-w-0 flex-1 break-words text-lg font-bold leading-snug">{e.title}</h1>}
           {(draft ? (
             <span className="flex shrink-0 gap-1">
-              <Tip text="Guardar"><button type="button" aria-label="Guardar" disabled={dictating || busy || !draft.title.trim()} onClick={save} className="grid size-8 place-items-center rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"><Icon i={icons.check} /></button></Tip>
-              <Tip text="Cancelar"><button type="button" aria-label="Cancelar" onClick={() => setDraft(undefined)} className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"><Icon i={icons.x} /></button></Tip>
+              <Tip text="Guardar"><button type="button" aria-label="Guardar" disabled={dictating || busy || !draft.title.trim()} onClick={save} className="grid size-8 place-items-center rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"><GhIcon i={icons.check} /></button></Tip>
+              <Tip text="Cancelar"><button type="button" aria-label="Cancelar" onClick={() => setDraft(undefined)} className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"><GhIcon i={icons.x} /></button></Tip>
             </span>
           ) : (
-            <Tip text="Editar título y descripción"><button type="button" aria-label="Editar título y descripción" onClick={() => setDraft({ title: e.title, body: d.body })} className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><Icon i={icons.edit} /></button></Tip>
+            <Tip text="Editar título y descripción"><button type="button" aria-label="Editar título y descripción" onClick={() => setDraft({ title: e.title, body: d.body })} className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><GhIcon i={icons.edit} /></button></Tip>
           ))}
           <AttachReference text={`${e.title} · ${e.url}\n${d.body}`} className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-raised" />
           <Tip text="Abrir en GitHub"><a href={e.url} target="_blank" rel="noreferrer" aria-label="Abrir en GitHub" className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><GithubMark /></a></Tip>
@@ -98,10 +99,10 @@ function Header({ d, compact, actions, act, busy, people }: { d: GithubDetail; c
       {d.issue && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 dark:border-border dark:text-muted">
           {d.issue.state === "OPEN" ? <Assignees d={d} act={act} busy={busy} /> : d.assignees.length > 0 && (
-            <span className="flex items-center gap-2"><Icon i={icons.user} />{d.assignees.map((a) => <Avatar key={a.id} login={a.login} />)}</span>
+            <span className="flex items-center gap-2"><GhIcon i={icons.user} />{d.assignees.map((a) => <Avatar key={a.id} login={a.login} />)}</span>
           )}
           <MilestonePicker d={d} act={act} busy={busy} />
-          <span className="inline-flex items-center gap-1.5"><Icon i={icons.comment} />{d.issue.comments} comentarios</span>
+          <span className="inline-flex items-center gap-1.5"><GhIcon i={icons.comment} />{d.issue.comments} comentarios</span>
           {d.issue.created_at && <span>Abierta {new Date(d.issue.created_at).toLocaleDateString()}</span>}
         </div>
       )}
@@ -239,7 +240,7 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
   return <>
     {createPortal(
       <Button type="button" variant="ghost" aria-haspopup="dialog" onClick={() => setReviewing(true)} className="h-8 min-h-0 px-2.5 text-xs">
-        <Icon i={icons.comment} className="size-4" />{open ? "Revisar" : "Comentar"}
+        <GhIcon i={icons.comment} className="size-4" />{open ? "Revisar" : "Comentar"}
         {count > 0 && <span className="font-semibold tabular-nums">({count})</span>}
         {!count && batch.summary && <span aria-label="Borrador" title="Borrador" className="size-1.5 rounded-full bg-blue-600 dark:bg-accent" />}
       </Button>, reviewHost)}
@@ -250,7 +251,7 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
           {choices.length > 1 && <Select plain className="min-w-0" value={decision} options={choices} onChange={setDecision} disabled={sending} />}
           {batch.summary && <button type="button" aria-label="Borrar resumen" title="Borrar resumen" disabled={sending || dictating} onClick={() => batch.update({ summary: "" })}
             className="grid size-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-red-600 disabled:opacity-50 dark:text-muted dark:hover:bg-raised">
-            <Trash className="size-4" />
+            <Icon icon={Trash} className="size-4" />
           </button>}
         </>}>
           <Button className="h-8 min-h-0 px-3 text-xs" disabled={!selected || sending || dictating || invalid || (needsText && !batch.summary.trim()) || (!!count && !open)} onClick={() => void send(decision)}
@@ -260,7 +261,7 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
         </ReviewInput>
         {stale && <div className="flex items-center gap-2 rounded-md bg-amber-50 px-2.5 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
           <span className="flex-1">La PR ha cambiado desde que escribiste los comentarios. Revisa que siguen en su sitio.</span>
-          <Button variant="ghost" className="h-7 min-h-0 shrink-0 px-2 text-xs" disabled={refreshing} onClick={() => void refresh()}><ArrowClockwise className="size-3.5" />{refreshing ? "Actualizando…" : "Actualizar código"}</Button>
+          <Button variant="ghost" className="h-7 min-h-0 shrink-0 px-2 text-xs" disabled={refreshing} onClick={() => void refresh()}><Icon icon={ArrowClockwise} className="size-3.5" />{refreshing ? "Actualizando…" : "Actualizar código"}</Button>
         </div>}
         {count > 0 && !open && <p className="text-sm">La PR está cerrada. Se mantiene tu borrador.</p>}
         {invalid && <p className="text-sm">Completa o elimina los comentarios vacíos.</p>}
@@ -389,7 +390,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
         ] as const).map(([id, icon, label, count]) => (
           <button key={id} type="button" aria-pressed={view === id} onClick={() => { selectView(id); if (!window.matchMedia("(min-width: 1024px)").matches) setChat(false); }}
             className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${view === id ? "bg-blue-50 text-blue-700 dark:bg-accent-subtle dark:text-accent-text" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"}`}>
-            <Icon i={icon} className="hidden size-4 sm:block" />{label}
+            <GhIcon i={icon} className="hidden size-4 sm:block" />{label}
             {count != null && d && <span title={id === "threads" ? "Hilos sin resolver" : "Archivos modificados"}
               className={`rounded-md px-1.5 text-xs tabular-nums ${id === "threads" && count ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" : "bg-current/10"}`}>{count}</span>}
           </button>
@@ -409,11 +410,11 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
         }}
         className={`${showDiff ? "ml-auto sm:ml-1" : "ml-auto"} flex h-9 shrink-0 items-center gap-2 rounded-lg border px-2.5 transition-colors disabled:opacity-50 ${showChat ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-accent dark:bg-accent-subtle dark:text-accent-text" : "border-slate-200 hover:bg-slate-100 dark:border-border dark:hover:bg-raised"}`}>
         <span className="relative">
-          <Robot weight="regular" className="size-5" />
-          {reviewThread && <Check weight="bold" className="absolute -bottom-1 -right-1 size-3 rounded-full bg-emerald-600 p-px text-white" />}
+          <Icon icon={Robot} className="size-5" />
+          {reviewThread && <Icon icon={Check} className="absolute -bottom-1 -right-1 size-3 rounded-full bg-emerald-600 p-px text-white" />}
         </span>
-        {unavailable || agent.isPending ? <ArrowClockwise className={`size-4 ${agent.isPending ? "animate-spin" : ""}`} /> :
-          reviewThread ? <SidebarSimple weight="regular" className="size-5 -scale-x-100" /> : <Plus weight="regular" className="size-4" />}
+        {unavailable || agent.isPending ? <Icon icon={ArrowClockwise} className={`size-4 ${agent.isPending ? "animate-spin" : ""}`} /> :
+          reviewThread ? <Icon icon={SidebarSimple} className="size-5 -scale-x-100" /> : <Icon icon={Plus} className="size-4" />}
       </button>
     </nav>
   );
@@ -460,7 +461,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
           <span className="fixed bottom-5 right-5 z-40">
             <Tip text="Escribir un mensaje">
               <button type="button" aria-label="Escribir un mensaje" onClick={write} className="grid size-12 place-items-center rounded-full bg-blue-600 dark:bg-accent text-white shadow-lg ring-4 ring-white/60 transition-transform hover:scale-105 hover:bg-blue-700 dark:hover:bg-accent dark:ring-surface/60">
-                <Icon i={icons.comment} className="size-5" />
+                <GhIcon i={icons.comment} className="size-5" />
               </button>
             </Tip>
           </span>

@@ -1,4 +1,5 @@
 import { ArrowSquareOut, DownloadSimple } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useState } from "react";
 import { api, type Message } from "../../api/client";
 import { VisualLightbox } from "../../components/visual-lightbox";
@@ -92,7 +93,7 @@ export function ImageCard({ m, threadId }: { m: Message; threadId: string }) {
               className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
               title="Descargar imagen"
             >
-              <DownloadSimple className="size-3.5" />
+              <Icon icon={DownloadSimple} className="size-3.5" />
               <span>Descargar</span>
             </a>
             <a
@@ -102,7 +103,7 @@ export function ImageCard({ m, threadId }: { m: Message; threadId: string }) {
               className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
               title="Abrir en nueva pestaña"
             >
-              <ArrowSquareOut className="size-3.5" />
+              <Icon icon={ArrowSquareOut} className="size-3.5" />
               <span>Abrir</span>
             </a>
           </div>
@@ -122,7 +123,7 @@ export function ImageCard({ m, threadId }: { m: Message; threadId: string }) {
               title="Descargar imagen"
               className="grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
             >
-              <DownloadSimple className="size-4" />
+              <Icon icon={DownloadSimple} className="size-4" />
             </a>
             <a
               href={url}
@@ -132,7 +133,7 @@ export function ImageCard({ m, threadId }: { m: Message; threadId: string }) {
               title="Abrir en nueva pestaña"
               className="grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
             >
-              <ArrowSquareOut className="size-4" />
+              <Icon icon={ArrowSquareOut} className="size-4" />
             </a>
           </>
         }

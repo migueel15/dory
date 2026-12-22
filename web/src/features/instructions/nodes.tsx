@@ -1,4 +1,5 @@
 import { ArrowsClockwise } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { InstructionDoc, InstructionState, Instructions } from "../../api/instructions";
@@ -79,7 +80,7 @@ function NodeInstructions({ node, docs, labels }: { node: NodeRef; docs?: Instru
         </div>
         {node.connected && (
           <Button variant="ghost" onClick={() => void states.refetch()} disabled={states.isFetching}>
-            <ArrowsClockwise className="size-4" />Actualizar
+            <Icon icon={ArrowsClockwise} className="size-4" />Actualizar
           </Button>
         )}
       </div>

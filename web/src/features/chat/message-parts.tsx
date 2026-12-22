@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AppWindow, Browser, ChatCircle, FilePdf, FileText, PencilSimple, X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { api, type Attachment } from "../../api/client";
 import { defaultUrlTransform, Md } from "../../components/markdown";
 import { RefLink } from "../../components/refs";
@@ -42,7 +43,7 @@ function ArtifactQuoteBlock({ data, threadId }: { data: ArtifactQuoteData; threa
         title={data.title}
         className="flex w-full min-w-0 items-center gap-1.5 border-b border-slate-200/70 px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 transition-colors enabled:cursor-pointer enabled:hover:bg-slate-50 dark:border-border/80 dark:text-text-secondary dark:enabled:hover:bg-raised/70"
       >
-        <FileText className="size-3.5 shrink-0 text-accent dark:text-accent-text" aria-hidden="true" />
+        <Icon icon={FileText} className="size-3.5 shrink-0 text-accent dark:text-accent-text" aria-hidden="true" />
         <span className="min-w-0 truncate">{data.title}</span>
       </button>
       <blockquote className="max-h-36 overflow-y-auto px-2.5 py-2">
@@ -61,7 +62,7 @@ function ZoneQuoteCard({ data, threadId, crop }: { data: ZoneQuoteData; threadId
     if (open && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [open]);
   const thumbUrl = threadId && crop ? api.attachmentUrl(threadId, crop.id) : undefined;
-  const Icon = data.source.toLowerCase() === "navegador" ? Browser : ChatCircle;
+  const SourceIcon = data.source.toLowerCase() === "navegador" ? Browser : ChatCircle;
   return (
     <>
       <div className="flex min-w-0 items-center gap-2.5 overflow-hidden rounded-xl border border-slate-200/80 bg-white/75 p-2 dark:border-border dark:bg-surface/75">
@@ -77,12 +78,12 @@ function ZoneQuoteCard({ data, threadId, crop }: { data: ZoneQuoteData; threadId
           </button>
         ) : (
           <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 dark:bg-raised dark:text-muted">
-            <Icon className="size-4" aria-hidden="true" />
+            <Icon icon={SourceIcon} className="size-4" aria-hidden="true" />
           </div>
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-text-secondary">
-            <Icon className="size-3.5 shrink-0 text-accent dark:text-accent-text" aria-hidden="true" />
+            <Icon icon={SourceIcon} className="size-3.5 shrink-0 text-accent dark:text-accent-text" aria-hidden="true" />
             <span className="truncate" title={data.label}>{data.label}</span>
           </div>
           {data.detail && (
@@ -103,7 +104,7 @@ function ZoneQuoteCard({ data, threadId, crop }: { data: ZoneQuoteData; threadId
           <div className="flex items-center justify-between gap-4 px-3 py-2">
             <span className="min-w-0 truncate text-sm">{data.label}</span>
             <button type="button" aria-label="Cerrar imagen" onClick={() => dialog.current?.close()} className="grid size-7 shrink-0 place-items-center text-slate-400 hover:text-slate-900 dark:hover:text-white">
-              <X weight="regular" className="size-4" />
+              <Icon icon={X} className="size-4" />
             </button>
           </div>
           <img src={thumbUrl} alt={data.label} className="max-h-[82dvh] max-w-full object-contain" />
@@ -125,7 +126,7 @@ function PdfRefCard({ data, threadId }: { data: PdfRefData; threadId?: string })
       title={data.visible ? `${data.title} · visibles ${data.visible}` : `${data.title} · página ${data.page}`}
       className="inline-flex max-w-full items-center gap-1.5 self-start rounded-lg border border-slate-200/80 bg-white/80 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-white dark:border-border dark:bg-surface/80 dark:text-text-secondary dark:hover:bg-surface"
     >
-      <FilePdf className="size-3.5 shrink-0 text-red-500" aria-hidden="true" />
+      <Icon icon={FilePdf} className="size-3.5 shrink-0 text-red-500" aria-hidden="true" />
       <span className="min-w-0 truncate">{data.title}</span>
       <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600 dark:bg-raised dark:text-muted">
         p. {data.page}
@@ -139,10 +140,10 @@ function ArtifactRefCard({ data, threadId }: { data: ArtifactRefData; threadId?:
     if (threadId) showPanelTab(threadId, "artifacts", { artifact: data.id, full: false });
   };
   const icon =
-    data.kind === "pdf" ? <FilePdf className="size-3.5 shrink-0 text-red-500" aria-hidden="true" />
-      : data.kind === "app" ? <AppWindow className="size-3.5 shrink-0 text-violet-500" aria-hidden="true" />
-      : data.kind === "whiteboard" ? <PencilSimple className="size-3.5 shrink-0 text-amber-500" aria-hidden="true" />
-      : <FileText className="size-3.5 shrink-0 text-slate-400" aria-hidden="true" />;
+    data.kind === "pdf" ? <Icon icon={FilePdf} className="size-3.5 shrink-0 text-red-500" aria-hidden="true" />
+      : data.kind === "app" ? <Icon icon={AppWindow} className="size-3.5 shrink-0 text-violet-500" aria-hidden="true" />
+      : data.kind === "whiteboard" ? <Icon icon={PencilSimple} className="size-3.5 shrink-0 text-amber-500" aria-hidden="true" />
+      : <Icon icon={FileText} className="size-3.5 shrink-0 text-slate-400" aria-hidden="true" />;
   return (
     <button
       type="button"

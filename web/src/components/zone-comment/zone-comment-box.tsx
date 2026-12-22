@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUp, Plus, X } from "@phosphor-icons/react";
+import { Icon } from "../icon";
 import { autosizeTextarea } from "../../features/composer/composer-styles";
 import { DictationMic, DictationPreview } from "../../features/composer/dictation-ui";
 import { useLocalDictation } from "../../features/composer/local-dictation";
@@ -127,7 +128,7 @@ export function ZoneCommentBox({
           aria-label="Cancelar comentario de zona"
           className="grid size-6 shrink-0 place-items-center rounded-md text-slate-500 hover:text-slate-900 disabled:opacity-40 dark:text-muted dark:hover:text-white"
         >
-          <X weight="regular" className="size-3.5" />
+          <Icon icon={X} className="size-3.5" />
         </button>
       </div>
 
@@ -171,7 +172,7 @@ export function ZoneCommentBox({
           className={actionBtn}
           title="Añadir esta zona al cuadro de mensaje"
         >
-          <Plus weight="regular" className="size-3.5" />
+          <Icon icon={Plus} className="size-3.5" />
           Añadir al mensaje
         </button>
         <button
@@ -185,7 +186,7 @@ export function ZoneCommentBox({
           {busy ? (
             <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
           ) : (
-            <ArrowUp weight="regular" className="size-4" />
+            <Icon icon={ArrowUp} className="size-4" />
           )}
         </button>
       </div>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import { ArrowClockwise, ArrowLeft, ArrowRight, Browser, HandPointing, Plus, Robot, X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { req } from "../../api/client";
 import { qk } from "../../api/queries/keys";
@@ -339,14 +340,14 @@ export function BrowserPanel({ threadId, remote, keyboard, compact = false }: { 
             onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); send({ t: "close", tab: t.id }); } }}
             className={`group flex max-w-48 shrink-0 items-center rounded-md text-xs ${t.active ? "bg-slate-100 font-medium dark:bg-raised" : "text-slate-500 hover:bg-slate-50 dark:text-muted dark:hover:bg-raised/60"}`}>
             <button type="button" onClick={() => send({ t: "activate", tab: t.id })} title={t.url} className="flex min-w-0 items-center gap-1.5 py-1 pl-2 pr-1 outline-none focus-visible:outline-none">
-              {agentOn(t.id) ? <Robot weight="fill" className="size-3.5 shrink-0 animate-pulse text-violet-500" aria-label="El agente está usando esta pestaña" /> : <Browser className="size-3.5 shrink-0" />}
+              {agentOn(t.id) ? <Icon icon={Robot} weight="fill" className="size-3.5 shrink-0 animate-pulse text-violet-500" aria-label="El agente está usando esta pestaña" /> : <Icon icon={Browser} className="size-3.5 shrink-0" />}
               <span className="truncate">{isBlank(t) ? "Nueva pestaña" : t.title || t.url}</span>
             </button>
-            <button type="button" onClick={() => send({ t: "close", tab: t.id })} aria-label="Cerrar la pestaña" className="mr-1 grid size-4 place-items-center opacity-60 outline-none focus-visible:outline-none hover:opacity-100"><X weight="regular" className="size-3" /></button>
+            <button type="button" onClick={() => send({ t: "close", tab: t.id })} aria-label="Cerrar la pestaña" className="mr-1 grid size-4 place-items-center opacity-60 outline-none focus-visible:outline-none hover:opacity-100"><Icon icon={X} className="size-3" /></button>
           </div>
         ))}
         <button type="button" onClick={newTab} title="Nueva pestaña" aria-label="Nueva pestaña"
-          className="grid size-6 shrink-0 place-items-center text-slate-500 outline-none focus-visible:outline-none hover:text-slate-900 dark:text-muted dark:hover:text-white"><Plus weight="regular" className="size-3.5" /></button>
+          className="grid size-6 shrink-0 place-items-center text-slate-500 outline-none focus-visible:outline-none hover:text-slate-900 dark:text-muted dark:hover:text-white"><Icon icon={Plus} className="size-3.5" /></button>
       </div>}
       {!compact && active && (
         <AddressBar
@@ -365,7 +366,7 @@ export function BrowserPanel({ threadId, remote, keyboard, compact = false }: { 
           <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted">
             <div className="space-y-2">
               <p>{connected ? "Este hilo no tiene pestañas abiertas." : "Conectando con el navegador del hilo…"}</p>
-              {connected && <button type="button" onClick={newTab} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 hover:bg-slate-50 dark:border-border dark:hover:bg-raised"><Plus weight="regular" className="size-3.5" />Nueva pestaña</button>}
+              {connected && <button type="button" onClick={newTab} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 hover:bg-slate-50 dark:border-border dark:hover:bg-raised"><Icon icon={Plus} className="size-3.5" />Nueva pestaña</button>}
             </div>
           </div>
         ) : isAttached ? (
@@ -435,9 +436,9 @@ function AddressBar({
   const btn = "grid size-7 shrink-0 place-items-center text-slate-500 outline-none focus-visible:outline-none hover:text-slate-900 dark:text-muted dark:hover:text-white";
   return (
     <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 px-2 py-1 dark:border-border">
-      <button type="button" className={btn} onClick={() => send({ t: "nav", tab: tab.id, to: "back" })} aria-label="Atrás"><ArrowLeft weight="regular" className="size-3.5" /></button>
-      <button type="button" className={btn} onClick={() => send({ t: "nav", tab: tab.id, to: "forward" })} aria-label="Adelante"><ArrowRight weight="regular" className="size-3.5" /></button>
-      <button type="button" className={btn} onClick={() => send({ t: "nav", tab: tab.id, to: "reload" })} aria-label="Recargar"><ArrowClockwise weight="regular" className="size-3.5" /></button>
+      <button type="button" className={btn} onClick={() => send({ t: "nav", tab: tab.id, to: "back" })} aria-label="Atrás"><Icon icon={ArrowLeft} className="size-3.5" /></button>
+      <button type="button" className={btn} onClick={() => send({ t: "nav", tab: tab.id, to: "forward" })} aria-label="Adelante"><Icon icon={ArrowRight} className="size-3.5" /></button>
+      <button type="button" className={btn} onClick={() => send({ t: "nav", tab: tab.id, to: "reload" })} aria-label="Recargar"><Icon icon={ArrowClockwise} className="size-3.5" /></button>
       <form className="min-w-0 flex-1" onSubmit={(e) => { e.preventDefault(); setEditing(false); if (url.trim()) send({ t: "open", tab: tab.id, url: url.trim() }); }}>
         <input ref={input} value={url} onChange={(e) => setUrl(e.target.value)} onFocus={(e) => { setEditing(true); e.target.select(); }} onBlur={() => setEditing(false)}
           placeholder="Busca o escribe una dirección" spellCheck={false}
@@ -447,7 +448,7 @@ function AddressBar({
       <button type="button" onClick={() => send({ t: "control", on: !userControl })}
         title={userControl ? "Devolver el control al agente" : "Tomar el control: el agente podrá leer y capturar, pero no actuar"}
         className={`flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs ${userControl ? "bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200" : "text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"}`}>
-        {userControl ? <><Robot className="size-3.5" />Devolver</> : <><HandPointing className="size-3.5" />Tomar el control</>}
+        {userControl ? <><Icon icon={Robot} className="size-3.5" />Devolver</> : <><Icon icon={HandPointing} className="size-3.5" />Tomar el control</>}
       </button>
     </div>
   );

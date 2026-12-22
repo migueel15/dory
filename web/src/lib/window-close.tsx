@@ -1,4 +1,5 @@
 import { X } from "@phosphor-icons/react";
+import { Icon } from "../components/icon";
 
 declare global {
   interface Window { doryDesktop?: { platform: string; capture?: () => Promise<string>; setZoom?: (factor: number) => void; hide?: () => void; browser?: DesktopBrowser } }
@@ -45,7 +46,7 @@ export function WindowClose() {
   return (
     <button type="button" onClick={() => (window.doryDesktop?.hide ? window.doryDesktop.hide() : window.close())} title="Cerrar la ventana" aria-label="Cerrar la ventana"
       className="m-0.5 grid size-7 place-items-center rounded-full bg-slate-200/80 text-slate-600 transition-[background-color,color,transform] duration-150 hover:bg-slate-300/80 hover:text-slate-900 active:scale-95 dark:bg-raised dark:text-text-secondary dark:hover:bg-hover dark:hover:text-white">
-      <X weight="bold" className="size-3.5" />
+      <Icon icon={X} className="size-3.5" />
     </button>
   );
 }

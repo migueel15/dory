@@ -1,5 +1,6 @@
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { CaretDown, Check, MagnifyingGlass, Star } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type FavoriteModel } from "../../api/client";
 import { useFavoriteModels } from "../../api/queries/hooks";
@@ -69,7 +70,7 @@ export function Chip({ value, options, onChange, title, icon, below = false, ali
     <div ref={box} onKeyDown={(e) => { if (open && e.key === "Escape") { e.stopPropagation(); close(); } }} className={variant === "text" ? "relative inline-block" : "relative"}>
       <button ref={trigger} type="button" title={shortcutBranch ? `${title} (${formatChord(getShortcut("branch"))})` : title} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}
         className={chipStyles[variant]}>
-        {variant !== "text" && (current?.icon ?? icon)}<span className="truncate">{prefix && `${prefix} `}{!value && placeholder ? placeholder : current?.label ?? value}</span><CaretDown weight="regular" className="size-3 shrink-0 opacity-60" />
+        {variant !== "text" && (current?.icon ?? icon)}<span className="truncate">{prefix && `${prefix} `}{!value && placeholder ? placeholder : current?.label ?? value}</span><Icon icon={CaretDown} className="size-3 shrink-0 opacity-60" />
       </button>
       {open && (mobile ? <Sheet title={title} onClose={close}>
         <ul role="listbox" className="space-y-0.5">
@@ -83,7 +84,7 @@ export function Chip({ value, options, onChange, title, icon, below = false, ali
             <li key={o.value}>
               <button type="button" role="option" aria-selected={o.value === value} onClick={() => { onChange(o.value); close(); }}
                 className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm max-sm:min-h-11 max-sm:px-3 max-sm:text-base hover:bg-slate-100 dark:hover:bg-raised aria-selected:bg-blue-50 aria-selected:font-medium aria-selected:text-blue-900 aria-pressed:bg-blue-50 aria-pressed:font-medium aria-pressed:text-blue-900 dark:aria-selected:bg-accent-subtle dark:aria-selected:text-white dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-white ${shortcutBranch && i === highlight ? "bg-slate-100 dark:bg-raised" : ""}`}>
-                {o.icon}<span className="min-w-0 flex-1 truncate">{o.label}</span>{o.value === value && <Check weight="regular" className="size-3.5" />}
+                {o.icon}<span className="min-w-0 flex-1 truncate">{o.label}</span>{o.value === value && <Icon icon={Check} className="size-3.5" />}
               </button>
             </li>
           ))}
@@ -100,7 +101,7 @@ export function Chip({ value, options, onChange, title, icon, below = false, ali
             <li key={o.value}>
               <button type="button" role="option" aria-selected={o.value === value} onClick={() => { onChange(o.value); close(); }}
                 className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised aria-selected:bg-blue-50 aria-selected:font-medium aria-selected:text-blue-900 aria-pressed:bg-blue-50 aria-pressed:font-medium aria-pressed:text-blue-900 dark:aria-selected:bg-accent-subtle dark:aria-selected:text-white dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-white ${shortcutBranch && i === highlight ? "bg-slate-100 dark:bg-raised" : ""}`}>
-                {o.icon}<span className="min-w-0 flex-1 truncate">{o.label}</span>{o.value === value && <Check weight="regular" className="size-3.5" />}
+                {o.icon}<span className="min-w-0 flex-1 truncate">{o.label}</span>{o.value === value && <Icon icon={Check} className="size-3.5" />}
               </button>
             </li>
           ))}
@@ -492,8 +493,8 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
     <div ref={box} className="relative flex">
       <button ref={trigger} type="button" title={`${settingsLabel}${claude ? ` (${modelId})` : ""} · ${formatChord(getShortcut("model"))}`} aria-label={`Modelo y razonamiento: ${settingsLabel}`} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}
         className={onDismissMention ? "hidden" : compact ? "grid size-9 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary [&_svg]:size-5" : iconOnly ? "grid size-9 shrink-0 place-items-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white [&_svg]:size-5" : "inline-flex h-8 max-w-[20rem] items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"}>
-        {compact || iconOnly ? current?.icon ?? <CaretDown weight="regular" className="size-4" /> : <>{current?.icon}<span className="truncate text-slate-900 dark:text-white">{modelLabel}</span>
-        {effortLabel && <span className="shrink-0 text-slate-500 dark:text-muted">· {effortLabel}</span>}<CaretDown weight="regular" className="size-3 shrink-0 opacity-60" /></>}
+        {compact || iconOnly ? current?.icon ?? <Icon icon={CaretDown} className="size-4" /> : <>{current?.icon}<span className="truncate text-slate-900 dark:text-white">{modelLabel}</span>
+        {effortLabel && <span className="shrink-0 text-slate-500 dark:text-muted">· {effortLabel}</span>}<Icon icon={CaretDown} className="size-3 shrink-0 opacity-60" /></>}
       </button>
       {open && (compact ? (
         <Sheet title="Modelo y razonamiento" onClose={() => close()}>
@@ -501,7 +502,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
           onKeyDown={handlePanelKeyDown}
           className="w-full">
           <div className="flex items-center gap-2 border-b border-slate-200 px-3 dark:border-border">
-            <MagnifyingGlass weight="regular" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+            <Icon icon={MagnifyingGlass} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
             <input ref={searchInput} autoFocus={!touch && !keepComposerFocus} type="search" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
               aria-activedescendant={highlightedModel ? `${listId}-${highlightedIndex}` : undefined}
               value={search} placeholder="Buscar modelos…" aria-label="Buscar modelos"
@@ -522,7 +523,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                     setActiveColumn("models");
                   }}
                   className={`grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised ${activeColumn === "providers" && !query && showingFavorites ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
-                  <Star weight={!query && showingFavorites ? "fill" : "regular"} className={`size-5 ${!query && showingFavorites ? "text-amber-500 dark:text-amber-400" : "text-slate-600 dark:text-text-secondary"}`} />
+                  <Icon icon={Star} weight={!query && showingFavorites ? "fill" : "regular"} className={`size-5 ${!query && showingFavorites ? "text-amber-500 dark:text-amber-400" : "text-slate-600 dark:text-text-secondary"}`} />
                 </button>
               </li>
               <li role="separator" className="my-1 border-t border-slate-200 dark:border-border" />
@@ -564,14 +565,14 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
                       {model.icon}<span className="min-w-0 flex-1 truncate">{model.label}</span>
-                      {isSelected && <Check weight="thin" className="size-3.5 shrink-0" />}
+                      {isSelected && <Icon icon={Check} className="size-3.5 shrink-0" />}
                     </button>
                     <button type="button" data-favorite-toggle onClick={() => toggleFavorite(model)}
                       title={starred ? "Quitar de favoritos" : "Añadir a favoritos"}
                       aria-label={starred ? `Quitar ${model.label} de favoritos` : `Añadir ${model.label} a favoritos`}
                       aria-pressed={starred}
                       className={`mr-1 grid size-6 shrink-0 place-items-center rounded ${starred ? "text-amber-500 opacity-100 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-300" : "text-slate-400 opacity-0 hover:text-amber-500 group-hover:opacity-100 focus-visible:opacity-100 dark:text-muted dark:hover:text-amber-400 [@media(pointer:coarse)]:opacity-60"}`}>
-                      <Star weight={starred ? "fill" : "regular"} className="size-3.5" />
+                      <Icon icon={Star} weight={starred ? "fill" : "regular"} className="size-3.5" />
                     </button>
                   </li>
                 );
@@ -586,7 +587,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                   return (
                     <button key={level} type="button" aria-pressed={active} onClick={() => { onChange(effectiveFocus, level); close(true); }}
                       className={`${row} !w-auto outline-none! focus-visible:outline-none! sm:!w-full ${activeColumn === "efforts" && idx === effortIndex ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
-                      <span className="min-w-0 flex-1 truncate">{level}</span>{active && <Check weight="thin" className="size-3.5 shrink-0" />}
+                      <span className="min-w-0 flex-1 truncate">{level}</span>{active && <Icon icon={Check} className="size-3.5 shrink-0" />}
                     </button>
                   );
                 })}
@@ -604,7 +605,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
           }}
           className={`absolute z-20 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface ${compact ? "right-0 w-[calc(100vw-1.5rem)]" : `${align === "right" ? "right-0" : "left-0"} w-[min(36rem,calc(100vw-4.5rem))]`}`}>
           <div className="flex items-center gap-2 border-b border-slate-200 px-3 dark:border-border">
-            <MagnifyingGlass weight="regular" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+            <Icon icon={MagnifyingGlass} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
             <input ref={searchInput} autoFocus={!touch && !keepComposerFocus} type="search" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
               aria-activedescendant={highlightedModel ? `${listId}-${highlightedIndex}` : undefined}
               value={search} placeholder="Buscar modelos…" aria-label="Buscar modelos"
@@ -625,7 +626,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                     setActiveColumn("models");
                   }}
                   className={`grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised ${activeColumn === "providers" && !query && showingFavorites ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
-                  <Star weight={!query && showingFavorites ? "fill" : "regular"} className={`size-5 ${!query && showingFavorites ? "text-amber-500 dark:text-amber-400" : "text-slate-600 dark:text-text-secondary"}`} />
+                  <Icon icon={Star} weight={!query && showingFavorites ? "fill" : "regular"} className={`size-5 ${!query && showingFavorites ? "text-amber-500 dark:text-amber-400" : "text-slate-600 dark:text-text-secondary"}`} />
                 </button>
               </li>
               <li role="separator" className="my-1 border-t border-slate-200 dark:border-border" />
@@ -667,14 +668,14 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
                       {model.icon}<span className="min-w-0 flex-1 truncate">{model.label}</span>
-                      {isSelected && <Check weight="thin" className="size-3.5 shrink-0" />}
+                      {isSelected && <Icon icon={Check} className="size-3.5 shrink-0" />}
                     </button>
                     <button type="button" data-favorite-toggle onClick={() => toggleFavorite(model)}
                       title={starred ? "Quitar de favoritos" : "Añadir a favoritos"}
                       aria-label={starred ? `Quitar ${model.label} de favoritos` : `Añadir ${model.label} a favoritos`}
                       aria-pressed={starred}
                       className={`mr-1 grid size-6 shrink-0 place-items-center rounded ${starred ? "text-amber-500 opacity-100 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-300" : "text-slate-400 opacity-0 hover:text-amber-500 group-hover:opacity-100 focus-visible:opacity-100 dark:text-muted dark:hover:text-amber-400 [@media(pointer:coarse)]:opacity-60"}`}>
-                      <Star weight={starred ? "fill" : "regular"} className="size-3.5" />
+                      <Icon icon={Star} weight={starred ? "fill" : "regular"} className="size-3.5" />
                     </button>
                   </li>
                 );
@@ -689,7 +690,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                   return (
                     <button key={level} type="button" aria-pressed={active} onClick={() => { onChange(effectiveFocus, level); close(true); }}
                       className={`${row} !w-auto outline-none! focus-visible:outline-none! sm:!w-full ${activeColumn === "efforts" && idx === effortIndex ? "ring-1 ring-inset ring-slate-500 dark:ring-accent-text" : ""}`}>
-                      <span className="min-w-0 flex-1 truncate">{level}</span>{active && <Check weight="thin" className="size-3.5 shrink-0" />}
+                      <span className="min-w-0 flex-1 truncate">{level}</span>{active && <Icon icon={Check} className="size-3.5 shrink-0" />}
                     </button>
                   );
                 })}
@@ -714,7 +715,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
             <span className="min-w-0 flex-1 truncate">{favoriteModels[drag.fromIndex].label}</span>
           </span>
           <span className="mr-1 grid size-6 shrink-0 place-items-center text-amber-500 dark:text-amber-400">
-            <Star weight="fill" className="size-3.5" />
+            <Icon icon={Star} weight="fill" className="size-3.5" />
           </span>
         </div>
       )}

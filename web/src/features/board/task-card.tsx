@@ -1,4 +1,5 @@
 import { Archive,Chats,CheckCircle,CircleDashed,CircleNotch,Clock,FileDashed,FileText,GitMerge,GitPullRequest,Prohibit,Warning,XCircle } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { memo,useId,useLayoutEffect,useRef,useState } from "react";
@@ -26,7 +27,7 @@ function PullSummary({ c }: { c: BoardCard }) {
     count("unknown") && `Sin estado: ${count("unknown")}`,
   ].filter(Boolean).join(" · ");
   return <span className={`${PILL} tabular-nums`} title={label} aria-label={label}>
-    <GitPullRequest aria-hidden className="size-3.5" />{merged}/{c.pulls.length}
+    <Icon icon={GitPullRequest} aria-hidden className="size-3.5" />{merged}/{c.pulls.length}
   </span>;
 }
 
@@ -100,7 +101,7 @@ export function MergeButton({ pull }: { c?: BoardCard; pull: Pick<Pull,"repo" | 
     <button type="button" draggable={false} disabled={merge.isPending} title={merge.error ? merge.error.message : "Fusionar pull request"}
       onClick={(e) => { e.stopPropagation(); click(); }}
       className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-50 ${merge.error ? "bg-red-600 hover:bg-red-700" : "bg-emerald-600 hover:bg-emerald-700"}`}>
-      <GitMerge weight="bold" aria-hidden="true" className="size-3.5" />{merge.isPending ? "Fusionando…" : armed ? "¿Confirmar?" : "Merge"}
+      <Icon icon={GitMerge} aria-hidden="true" className="size-3.5" />{merge.isPending ? "Fusionando…" : armed ? "¿Confirmar?" : "Merge"}
     </button>
   );
 }
@@ -116,7 +117,7 @@ export function MarkReadyButton({ pull }: { pull: Pick<Pull,"repo" | "number"> }
     <button type="button" draggable={false} disabled={ready.isPending} title={ready.error ? ready.error.message : "Marcar pull request como lista para revisión"}
       onClick={(e) => { e.stopPropagation(); click(); }}
       className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-50 ${ready.error ? "bg-red-600 hover:bg-red-700" : "bg-indigo-600 hover:bg-indigo-700"}`}>
-      <GitPullRequest weight="bold" aria-hidden="true" className="size-3.5" />{ready.isPending ? "Marcando…" : armed ? "¿Confirmar?" : "Marcar Ready"}
+      <Icon icon={GitPullRequest} aria-hidden="true" className="size-3.5" />{ready.isPending ? "Marcando…" : armed ? "¿Confirmar?" : "Marcar Ready"}
     </button>
   );
 }
@@ -162,11 +163,11 @@ export const REF_STATE = {
 // RefPill goes to the issue or pull request inside Dory's GitHub view; its icon and color show the state, its tooltip names it.
 export function RefPill({ repo, kind, number, state, title }: { repo?: string; kind: "issues" | "pulls"; number: number; state?: string; title?: string }) {
   const known = state ? (REF_STATE[kind] as Record<string, (typeof REF_STATE)["issues"]["open"]>)[state] : undefined;
-  const Icon = known?.Icon ?? (kind === "issues" ? CircleDashed : GitPullRequest);
+  const RefIcon = known?.Icon ?? (kind === "issues" ? CircleDashed : GitPullRequest);
   const label = `${kind === "pulls" ? "Pull request" : "Issue"} #${number}${known ? ` · ${known.label}` : ""}`;
   const tip = title ? `${title}\n${label}` : label;
   const m = repo?.match(/^([\w.-]+)\/([\w.-]+)$/);
-  const body = <><Icon aria-hidden="true" className={`size-3.5 shrink-0 ${known?.tone ?? ""}`} />#{number}</>;
+  const body = <><Icon icon={RefIcon} aria-hidden="true" className={`size-3.5 shrink-0 ${known?.tone ?? ""}`} />#{number}</>;
   if (!m) return <span className={PILL} title={tip}>{body}</span>;
   return <Link to="/github/$owner/$repo/$kind/$number" params={{ owner: m[1], repo: m[2], kind, number: String(number) }} draggable={false} title={tip} aria-label={tip} className={`${PILL} no-underline hover:bg-slate-100 dark:hover:bg-white/5`}>{body}</Link>;
 }
@@ -208,7 +209,7 @@ export function ThreadRow({ threads, archived = 0 }: { threads: Thread[]; archiv
   const working = threads.filter(t => t.status === "working").length;
   const waiting = threads.filter(t => t.status === "waiting" || t.status === "error").length;
   const label = `${working} de ${total} hilos trabajando · Requieren atención: ${waiting} · Archivados: ${archived}`;
-  const count = <><Chats aria-hidden className="size-3.5" />{working}/{total}</>;
+  const count = <><Icon icon={Chats} aria-hidden className="size-3.5" />{working}/{total}</>;
   const counter = "inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-medium tabular-nums text-slate-500 dark:text-muted";
   const place = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -271,9 +272,9 @@ export function pullState(state?: string, ci?: string, mergeable?: string) {
 
 // PlanPill says the task has a plan: grey while it is only written, green once accepted.
 function PlanPill({ accepted }: { accepted: boolean }) {
-  const Icon = accepted ? FileText : FileDashed;
+  const PlanIcon = accepted ? FileText : FileDashed;
   const label = accepted ? "Plan aceptado" : "Plan sin aceptar";
-  return <span title={label} aria-label={label} className={accepted ? `${PILL} !border-emerald-500/40 bg-emerald-500/10 !text-emerald-700 dark:!text-emerald-400` : PILL}><Icon aria-hidden="true" className="size-3.5 shrink-0" />Plan</span>;
+  return <span title={label} aria-label={label} className={accepted ? `${PILL} !border-emerald-500/40 bg-emerald-500/10 !text-emerald-700 dark:!text-emerald-400` : PILL}><Icon icon={PlanIcon} aria-hidden="true" className="size-3.5 shrink-0" />Plan</span>;
 }
 
 // TaskPills are the issue, pull requests and plan of a task, as the card and its detail show them.
@@ -344,11 +345,11 @@ export const TaskCard = memo(function TaskCard({ c, byThread, onOpen, onDrag, on
         {byThread ? <span className="truncate text-xs text-slate-500 dark:text-muted">{c.parent_title || "Sin tarea"} · {c.threads[0]?.provider}</span>
           : c.threads.length > 0 ? <ThreadRow threads={c.threads} archived={archivedThreadsCount(c)} />
           : archivedThreadsCount(c) > 0 && <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-muted" title="Hilos archivados">
-              <Archive aria-hidden className="size-3.5" />{archivedThreadsCount(c)}
+              <Icon icon={Archive} aria-hidden className="size-3.5" />{archivedThreadsCount(c)}
             </span>}
       </div>
       <div className={`flex shrink-0 items-center gap-2 border-t border-slate-300 px-2.5 text-xs dark:border-white/10 ${merge || markReady ? "py-2.5" : "py-2"}`}>
-        <span key={footText} className={`notif-in inline-flex min-w-0 flex-1 items-center gap-1.5 font-medium ${st.cls}`} title={footText}>{st.busy && !working && <CircleNotch aria-hidden="true" className="size-3 shrink-0 animate-spin" />}<span className="truncate">{footText}</span></span>
+        <span key={footText} className={`notif-in inline-flex min-w-0 flex-1 items-center gap-1.5 font-medium ${st.cls}`} title={footText}>{st.busy && !working && <Icon icon={CircleNotch} aria-hidden="true" className="size-3 shrink-0 animate-spin" />}<span className="truncate">{footText}</span></span>
         <span className="shrink-0 text-slate-500 dark:text-muted">{ago(lastActivity(c))}</span>
         {project && <Tip text={project.name}><span aria-label={project.name} className="inline-grid shrink-0 place-items-center"><ProjectIcon project={project} /></span></Tip>}
         {merge && c.pull && <MergeButton c={c} pull={c.pull} />}

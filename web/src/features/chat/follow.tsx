@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { events } from "../../lib/store";
 
 // useFollow keeps a scroller pinned to the end unless the user scrolled up,
@@ -143,7 +144,7 @@ export function ToEnd({ away, follow }: { away: boolean; follow: (smooth?: boole
     <div className="relative h-0">
       <button type="button" onClick={() => follow(true)} aria-label="Ir al final" aria-hidden={!away} tabIndex={away ? 0 : -1}
         className={`absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 transition-[translate,opacity] duration-200 ease-out ${away ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"} rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-md hover:bg-slate-50 hover:text-slate-900 dark:border-border-strong dark:bg-surface dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white`}>
-        <ArrowDown weight="bold" className="size-3.5" />Ir al final
+        <Icon icon={ArrowDown} className="size-3.5" />Ir al final
       </button>
     </div>
   );

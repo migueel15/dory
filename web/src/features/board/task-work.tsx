@@ -1,4 +1,5 @@
 import { Archive, CaretDown, Chats, CircleDashed, GitBranch, GitPullRequest, Warning } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Card, CardPull, Thread } from "../../api/types.gen";
@@ -27,19 +28,19 @@ function pullLook(p: CardPull) {
 
 function PullRow({ p, actions, threads }: { p: CardPull; actions: boolean; threads?: Thread[] }) {
   const route = githubRoute(p.url || `https://github.com/${p.repo}/pull/${p.number}`);
-  const { Icon, tone, label } = pullLook(p);
+  const { Icon: PullIcon, tone, label } = pullLook(p);
   const owners = threads?.filter(t => p.thread_ids?.includes(t.id)).map(t => t.title).join(", ");
   const canMerge = p.url && p.state === "open" && !p.ci_failed && !p.ci_pending &&
     !["PENDING", "EXPECTED", "FAILURE", "ERROR"].includes(p.ci ?? "") && p.mergeable !== "CONFLICTING" &&
     (p.review_decision === "APPROVED" || (!p.review_decision && !p.review_requests?.length));
   const title = p.title || key(p);
   const body = <>
-    <Icon aria-hidden className={`size-4 shrink-0 ${tone}`} />
+    <Icon icon={PullIcon} aria-hidden className={`size-4 shrink-0 ${tone}`} />
     <span className="min-w-0 flex-1">
       <span className="block truncate text-sm font-medium">{title}</span>
       {(p.title || owners) && <span className={`mt-0.5 flex items-center gap-1 truncate text-xs ${muted}`}>
         {p.title && <span className="truncate">{key(p)}</span>}
-        {owners && <><Chats aria-hidden className="size-3.5 shrink-0" /><span className="truncate">{owners}</span></>}
+        {owners && <><Icon icon={Chats} aria-hidden className="size-3.5 shrink-0" /><span className="truncate">{owners}</span></>}
       </span>}
     </span>
     <span className={`shrink-0 text-xs ${tone}`}>{label}</span>
@@ -65,9 +66,9 @@ function ThreadWork({ t, pulls, history }: { t: Thread; pulls: CardPull[]; histo
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{t.title || "Abrir hilo"}</span>
           <span className={`mt-1 flex items-center gap-1.5 text-xs ${muted}`}>
-            {t.archived_at ? <Archive aria-hidden className="size-3.5" /> : <ThreadDot t={t} />}
+            {t.archived_at ? <Icon icon={Archive} aria-hidden className="size-3.5" /> : <ThreadDot t={t} />}
             <span className="shrink-0">{status}</span>
-            {t.branch && <GitBranch aria-hidden className="ml-1 size-3.5 shrink-0" />}
+            {t.branch && <Icon icon={GitBranch} aria-hidden className="ml-1 size-3.5 shrink-0" />}
             <span className="truncate">{t.branch || (t.model && `· ${t.model}`)}</span>
           </span>
         </span>
@@ -75,8 +76,8 @@ function ThreadWork({ t, pulls, history }: { t: Thread; pulls: CardPull[]; histo
       {!!pulls.length && <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         title={`${merged} de ${pulls.length} PRs fusionadas`} aria-label={`${open ? "Ocultar" : "Ver"} PRs de ${t.title}`}
         className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs tabular-nums hover:bg-slate-100 dark:hover:bg-white/5 ${muted}`}>
-        <GitPullRequest className="size-4" />{merged}/{pulls.length}
-        <CaretDown className={`ml-1 size-3 transition-transform ${open ? "rotate-180" : ""}`} />
+        <Icon icon={GitPullRequest} className="size-4" />{merged}/{pulls.length}
+        <Icon icon={CaretDown} className={`ml-1 size-3 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>}
     </div>
     {open && <div className="ml-5 divide-y divide-slate-200 border-l border-slate-200 pl-1 dark:divide-border dark:border-border">

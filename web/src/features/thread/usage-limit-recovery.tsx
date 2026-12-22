@@ -1,4 +1,5 @@
 import { ArrowClockwise } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { type ThreadView } from "../../api/client";
@@ -74,7 +75,7 @@ export function UsageLimitRecovery({ t }: { t: ThreadView }) {
           onClick={() => resume.mutate({})}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-900 px-3 text-xs font-medium text-white transition-colors hover:bg-amber-800 disabled:opacity-50 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30"
         >
-          <ArrowClockwise weight="bold" className={`size-3.5 ${resume.isPending ? "animate-spin" : ""}`} />
+          <Icon icon={ArrowClockwise} className={`size-3.5 ${resume.isPending ? "animate-spin" : ""}`} />
           Continuar
         </button>
       </div>

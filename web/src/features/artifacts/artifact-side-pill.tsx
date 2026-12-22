@@ -1,4 +1,5 @@
 import { ArrowUp, CircleNotch, PencilSimple } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Artifact } from "../../api/client";
 import { ErrorText, iconButton } from "../../components/ui";
@@ -97,7 +98,7 @@ export function ArtifactQuickMessageBox({
         aria-label="Enviar mensaje"
         className={iconButton}
       >
-        {busy ? <CircleNotch className="size-4 animate-spin" /> : <ArrowUp weight="regular" className="size-4" />}
+        {busy ? <Icon icon={CircleNotch} className="size-4 animate-spin" /> : <Icon icon={ArrowUp} className="size-4" />}
       </button>
     </form>
   );
@@ -183,7 +184,7 @@ export function ArtifactSidePill({
           title={messageTitle ?? "Escribir un mensaje sobre este artefacto"}
           className={`${artifactSidePillButton} ${msgOpen ? artifactSidePillActive : artifactSidePillIdle}`}
         >
-          <PencilSimple className="size-3.5" />
+          <Icon icon={PencilSimple} className="size-3.5" />
           <span>Mensaje</span>
         </button>
         {actions ? (

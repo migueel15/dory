@@ -1,4 +1,5 @@
 import { FileText,Lightning,Pause,PencilSimple,Trash } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect,useRef,useState } from "react";
 import { api,type Attachment,type Message,type ThreadView } from "../../api/client";
@@ -51,8 +52,8 @@ function QueuedAnswer({ card, canRun, onRun, onCancel }: { card?: Message; canRu
         <p className="whitespace-pre-wrap">{card?.tool?.questions?.map((q) => `${q.question} → ${(q.answer ?? []).map((a) => { const x = splitAnswer(a); return [x.text, ...x.files.map((f) => f.name)].filter(Boolean).join(", "); }).join(", ")}`).join("\n")}</p>
       </div>
       <div className="flex items-center gap-0.5">
-        <button type="button" className={iconBtn} title="Mandar ya" disabled={!canRun} onClick={onRun}><Lightning /></button>
-        <button type="button" className={iconBtn} title="Eliminar de la cola" onClick={onCancel}><Trash /></button>
+        <button type="button" className={iconBtn} title="Mandar ya" disabled={!canRun} onClick={onRun}><Icon icon={Lightning} /></button>
+        <button type="button" className={iconBtn} title="Eliminar de la cola" onClick={onCancel}><Icon icon={Trash} /></button>
       </div>
     </div>
   );
@@ -77,7 +78,7 @@ function QueuedEditor({ threadId, initialText, initialFiles, onCancel, onSave }:
         className="w-full max-w-[85%] overflow-hidden rounded-2xl rounded-br-md border border-slate-200 bg-white shadow-sm dark:border-border dark:bg-surface">
         <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs text-slate-500 dark:border-border dark:bg-raised dark:text-muted">
           <span className="inline-flex items-center gap-1.5 font-medium">
-            <Pause className="size-3.5" />
+            <Icon icon={Pause} className="size-3.5" />
             Cola en pausa · Editando
           </span>
           <span className="text-[11px] opacity-75">Esc para cancelar</span>
@@ -143,7 +144,7 @@ export function QueuedRow({ threadId, text, files, canSteer, paused, held, onSte
       <div className="w-fit max-w-[85%] rounded-2xl rounded-br-md border border-dashed border-slate-400 px-4 py-2.5 text-slate-700 dark:border-border-strong dark:text-text-secondary">
         {(paused || held) && (
           <p className="mb-1 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-muted">
-            <Pause className="size-3" />
+            <Icon icon={Pause} className="size-3" />
             {paused ? "En pausa (editando)" : "En espera por edición anterior"}
           </p>
         )}
@@ -159,7 +160,7 @@ export function QueuedRow({ threadId, text, files, canSteer, paused, held, onSte
                     <img src={url} alt={f.name} className="size-10 shrink-0 object-cover" />
                   ) : (
                     <span className="inline-flex items-center gap-1 px-2 py-1.5">
-                      <FileText className="size-3.5 shrink-0 text-slate-400" />
+                      <Icon icon={FileText} className="size-3.5 shrink-0 text-slate-400" />
                       <span className="max-w-36 truncate">{f.name}</span>
                     </span>
                   )}
@@ -170,9 +171,9 @@ export function QueuedRow({ threadId, text, files, canSteer, paused, held, onSte
         )}
       </div>
       <div className="flex items-center gap-0.5">
-        <button type="button" className={iconBtn} title="Mandar ya: para el turno en curso y lo envía" disabled={!canSteer} onClick={onSteer}><Lightning /></button>
-        <button type="button" className={iconBtn} title="Editar" onClick={startEdit}><PencilSimple /></button>
-        <button type="button" className={iconBtn} title="Eliminar de la cola" onClick={onCancel}><Trash /></button>
+        <button type="button" className={iconBtn} title="Mandar ya: para el turno en curso y lo envía" disabled={!canSteer} onClick={onSteer}><Icon icon={Lightning} /></button>
+        <button type="button" className={iconBtn} title="Editar" onClick={startEdit}><Icon icon={PencilSimple} /></button>
+        <button type="button" className={iconBtn} title="Eliminar de la cola" onClick={onCancel}><Icon icon={Trash} /></button>
       </div>
     </div>
   );

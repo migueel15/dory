@@ -4,6 +4,7 @@ import {
   MagnifyingGlassPlus,
   X,
 } from "@phosphor-icons/react";
+import { Icon } from "./icon";
 import {
   useCallback,
   useEffect,
@@ -266,7 +267,7 @@ export function VisualLightbox({
                 title="Alejar (-)"
                 className="grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
               >
-                <MagnifyingGlassMinus className="size-4" />
+                <Icon icon={MagnifyingGlassMinus} className="size-4" />
               </button>
               <button
                 type="button"
@@ -285,7 +286,7 @@ export function VisualLightbox({
                 title="Acercar (+)"
                 className="grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
               >
-                <MagnifyingGlassPlus className="size-4" />
+                <Icon icon={MagnifyingGlassPlus} className="size-4" />
               </button>
               <button
                 type="button"
@@ -294,7 +295,7 @@ export function VisualLightbox({
                 title="Ajustar a pantalla (0)"
                 className="grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
               >
-                <ArrowCounterClockwise className="size-4" />
+                <Icon icon={ArrowCounterClockwise} className="size-4" />
               </button>
               <span className="mx-1 h-4 w-px bg-slate-200 dark:bg-border" aria-hidden="true" />
             </>
@@ -307,7 +308,7 @@ export function VisualLightbox({
             onClick={() => dialogRef.current?.close()}
             className="grid size-7 place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-raised dark:hover:text-white"
           >
-            <X weight="regular" className="size-4" />
+            <Icon icon={X} className="size-4" />
           </button>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { ChatCircle, CircleNotch, FilePdf, Sparkle, WarningCircle, X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useEffect, useState } from "react";
 import { useArtifact } from "../../api/queries/artifacts";
 import { iconButton } from "../../components/ui";
@@ -47,7 +48,7 @@ export function PdfPageChip({
     : "";
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200">
-      <FilePdf className="size-3.5 shrink-0 text-red-500" />
+      <Icon icon={FilePdf} className="size-3.5 shrink-0 text-red-500" />
       <span>p. {ctx.page}{range}</span>
       <button
         type="button"
@@ -56,7 +57,7 @@ export function PdfPageChip({
         aria-label="Quitar contexto de página"
         className="ml-0.5 rounded-full p-0.5 hover:bg-blue-200/60 dark:hover:bg-blue-900/60"
       >
-        <X className="size-3" />
+        <Icon icon={X} className="size-3" />
       </button>
     </span>
   );
@@ -78,7 +79,7 @@ export function PdfComposerActions({ activePdf }: { activePdf: ActivePdfContext 
         aria-pressed={!!activePdf.zoneMode}
         className={`${iconButton} ${activePdf.zoneMode ? "!bg-blue-100 !text-blue-700 dark:!bg-blue-950/60 dark:!text-blue-300" : ""}`}
       >
-        <ChatCircle weight={activePdf.zoneMode ? "fill" : "regular"} className="size-4" />
+        <Icon icon={ChatCircle} weight={activePdf.zoneMode ? "fill" : "regular"} className="size-4" />
       </button>
       <button
         type="button"
@@ -87,7 +88,7 @@ export function PdfComposerActions({ activePdf }: { activePdf: ActivePdfContext 
         aria-label="Acciones rápidas del PDF"
         className={iconButton}
       >
-        <Sparkle weight="regular" className="size-4 text-blue-500 dark:text-blue-400" />
+        <Icon icon={Sparkle} className="size-4 text-blue-500 dark:text-blue-400" />
       </button>
       {open && (
         <div className="absolute bottom-full right-0 z-30 mb-1.5 w-48 rounded-xl border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-border dark:bg-surface">
@@ -134,11 +135,11 @@ export function PdfUploadBanner({ threadId }: { threadId: string }) {
           className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-xs dark:border-border dark:bg-surface"
         >
           {u.phase === "uploading" || u.phase === "extracting" ? (
-            <CircleNotch className="size-4 shrink-0 animate-spin text-blue-500" />
+            <Icon icon={CircleNotch} className="size-4 shrink-0 animate-spin text-blue-500" />
           ) : (
-            <WarningCircle className="size-4 shrink-0 text-red-500" />
+            <Icon icon={WarningCircle} className="size-4 shrink-0 text-red-500" />
           )}
-          <FilePdf className="size-4 shrink-0 text-red-500" />
+          <Icon icon={FilePdf} className="size-4 shrink-0 text-red-500" />
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium text-slate-900 dark:text-text">{u.fileName}</div>
             <div className="text-[11px] text-slate-500 dark:text-muted">
@@ -153,7 +154,7 @@ export function PdfUploadBanner({ threadId }: { threadId: string }) {
             aria-label="Cerrar"
             className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-white"
           >
-            <X className="size-3.5" />
+            <Icon icon={X} className="size-3.5" />
           </button>
         </div>
       ))}
@@ -186,7 +187,7 @@ export function WhiteboardComposerActions({ board }: { board: { artifact: string
       aria-pressed={board.picking}
       className={`${iconButton} ${board.picking ? "!bg-blue-100 !text-blue-700 dark:!bg-blue-950/60 dark:!text-blue-300" : ""}`}
     >
-      <ChatCircle weight={board.picking ? "fill" : "regular"} className="size-4" />
+      <Icon icon={ChatCircle} weight={board.picking ? "fill" : "regular"} className="size-4" />
     </button>
   );
 }

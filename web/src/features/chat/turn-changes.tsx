@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { CaretRight, Folder, FolderOpen, GitDiff } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import type { Message } from "../../api/client";
 import { turnDiffMessages, turnFiles, type TurnFile } from "../../lib/turn-changes";
 import { tree, type Dir } from "../github/diff-parse";
@@ -88,7 +89,7 @@ export function TurnChanges({ threadId, turn }: { threadId: string; turn: Turn }
       <div role="button" tabIndex={0} aria-expanded={!folded} onClick={toggle}
         onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(); } }}
         className={`flex cursor-pointer select-none items-center gap-2 px-3 py-2 hover:bg-slate-50 dark:hover:bg-raised/50 ${folded ? "" : "border-b border-slate-200 dark:border-border"}`}>
-        <GitDiff className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+        <Icon icon={GitDiff} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="shrink-0 font-medium">{n} {n === 1 ? "fichero" : "ficheros"}</span>
           <Counts added={added} removed={removed} />
@@ -127,9 +128,9 @@ function Node({ dir, max, pick, depth = 0 }: { dir: Dir<TurnFile>; max: number; 
         <li key={d.name}>
           <details className="group">
             <summary title={d.name} className="flex cursor-pointer list-none items-center gap-1 rounded px-1 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised [&::-webkit-details-marker]:hidden">
-              <CaretRight aria-hidden="true" className="size-3 shrink-0 text-slate-400 transition-transform group-open:rotate-90" />
-              <Folder aria-hidden="true" className="size-4 shrink-0 text-slate-400 group-open:hidden" />
-              <FolderOpen aria-hidden="true" className="hidden size-4 shrink-0 text-slate-400 group-open:block" />
+              <Icon icon={CaretRight} aria-hidden="true" className="size-3 shrink-0 text-slate-400 transition-transform group-open:rotate-90" />
+              <Icon icon={Folder} aria-hidden="true" className="size-4 shrink-0 text-slate-400 group-open:hidden" />
+              <Icon icon={FolderOpen} aria-hidden="true" className="hidden size-4 shrink-0 text-slate-400 group-open:block" />
               <span className="min-w-0 truncate">{d.name}/</span>
             </summary>
             <Node dir={d} max={max} pick={pick} depth={depth + 1} />

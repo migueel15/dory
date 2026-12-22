@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowBendUpLeft, FileText, Microphone, Plus, Quotes, X } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useLocalDictation } from "../composer/local-dictation";
 import { useSpeechModel, useSpeechModels } from "../composer/speech-models";
 import { autosizeTextarea } from "../composer/composer-styles";
@@ -170,13 +171,13 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
       ) : (
         <>
           <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => append("")} className={quoteAction}>
-            <Quotes weight="thin" className="size-4" />Citar
+            <Icon icon={Quotes} className="size-4" />Citar
           </button>
           <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setEditing("manual")} className={quoteAction}>
-            <ArrowBendUpLeft weight="thin" className="size-4" />Responder
+            <Icon icon={ArrowBendUpLeft} className="size-4" />Responder
           </button>
           {model && <button type="button" title="Responder dictando" aria-label="Responder dictando" onMouseDown={(event) => event.preventDefault()} onClick={() => setEditing("dictate")} className={`${quoteAction} !px-2`}>
-            <Microphone weight="thin" className="size-4" />
+            <Icon icon={Microphone} className="size-4" />
           </button>}
         </>
       )}
@@ -222,14 +223,14 @@ function QuoteReply({ autoDictate, text, code, artifact, onCancel, onAdd }: { au
           )}
           {!code && artifact && (
             <div className="mb-1 flex items-center gap-1 truncate text-[11px] text-slate-500 dark:text-muted" title={artifact.title}>
-              <FileText weight="thin" aria-hidden="true" className="size-3.5 shrink-0" />
+              <Icon icon={FileText} aria-hidden="true" className="size-3.5 shrink-0" />
               <span className="truncate">{artifact.title}</span>
             </div>
           )}
           <blockquote className="line-clamp-2 border-l-2 border-slate-300 pl-2 text-sm text-slate-600 dark:border-border-strong dark:text-muted">{text}</blockquote>
         </div>
         <button type="button" onClick={onCancel} title="Cancelar respuesta" aria-label="Cancelar respuesta" className="grid size-8 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
-          <X weight="regular" className="size-4" />
+          <Icon icon={X} className="size-4" />
         </button>
       </div>
       <div className="flex items-end gap-2">
@@ -245,7 +246,7 @@ function QuoteReply({ autoDictate, text, code, artifact, onCancel, onAdd }: { au
           className={showingDictation ? "sr-only" : "max-h-36 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm leading-5 outline-none! focus-visible:outline-none!"} />
         <DictationMic dictation={dictation} />
         <button type="submit" disabled={dictation.phase === "finishing"} className={`${quoteAction} disabled:opacity-40`} title={dictation.active ? "Terminar el dictado y añadir" : "Añadir al mensaje"}>
-          <Plus weight="regular" className="size-4" />Añadir
+          <Icon icon={Plus} className="size-4" />Añadir
         </button>
       </div>
       <ErrorText error={dictation.error} />

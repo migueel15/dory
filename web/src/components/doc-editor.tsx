@@ -1,4 +1,5 @@
 import { CaretDown,CaretUp,Crosshair,X } from "@phosphor-icons/react";
+import { Icon } from "./icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { TaskItem,TaskList } from "@tiptap/extension-list";
 import { Markdown } from "@tiptap/markdown";
@@ -28,7 +29,7 @@ export function FollowButton({ following, onChange }: { following: boolean; onCh
     <button type="button" onClick={() => onChange(!following)} aria-pressed={following}
       title={following ? "Siguiendo al agente: la vista va a cada cambio. Pulsa para dejar de seguirlo" : "Seguir al agente: llevar la vista a cada cambio"}
       className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 ${following ? "bg-accent/15 text-accent-text" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
-      <Crosshair weight={following ? "bold" : "regular"} className="size-3.5" />Seguir
+      <Icon icon={Crosshair} weight={following ? "bold" : "regular"} className="size-3.5" />Seguir
     </button>
   );
 }
@@ -394,15 +395,15 @@ export function DocSearchBar({ search }: { search: ReturnType<typeof useDocSearc
       </span>
       <button type="button" onClick={search.prev} disabled={!search.total} title="Anterior (Shift+Enter)" aria-label="Coincidencia anterior"
         className="rounded p-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-35 dark:text-muted dark:hover:bg-raised">
-        <CaretUp className="size-3.5" />
+        <Icon icon={CaretUp} className="size-3.5" />
       </button>
       <button type="button" onClick={search.next} disabled={!search.total} title="Siguiente (Enter)" aria-label="Coincidencia siguiente"
         className="rounded p-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-35 dark:text-muted dark:hover:bg-raised">
-        <CaretDown className="size-3.5" />
+        <Icon icon={CaretDown} className="size-3.5" />
       </button>
       <button type="button" onClick={search.close} title="Cerrar (Esc)" aria-label="Cerrar búsqueda"
         className="rounded p-0.5 text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised">
-        <X className="size-3.5" />
+        <Icon icon={X} className="size-3.5" />
       </button>
     </div>
   );

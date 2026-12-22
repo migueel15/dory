@@ -1,4 +1,5 @@
 import { Quotes } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { createContext, useContext } from "react";
 import type { DraftQuote } from "../chat/quote-selection";
 
@@ -12,7 +13,7 @@ export function AttachReference({ text, className }: { text: string; className: 
   return (
     <button type="button" className={className} title={label} aria-label={label}
       onClick={() => attach({ text, reply: "" })}>
-      <Quotes className="size-4" />
+      <Icon icon={Quotes} className="size-4" />
     </button>
   );
 }

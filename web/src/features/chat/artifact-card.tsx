@@ -1,4 +1,5 @@
 import { FileText } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import type { Message } from "../../api/client";
 import { useThreadArtifacts } from "../../api/queries/artifacts";
 import { events } from "../../lib/store";
@@ -140,7 +141,7 @@ export function ArtifactCard({ threadId, artifact }: { threadId: string; artifac
       className="group/artifact flex w-full max-w-md items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-border dark:bg-surface dark:hover:border-slate-600 dark:hover:bg-raised"
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 dark:border-border dark:bg-raised dark:text-text-secondary">
-        <FileText className="size-5" aria-hidden="true" />
+        <Icon icon={FileText} className="size-5" aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium text-slate-900 dark:text-text">{title}</span>

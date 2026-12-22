@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentType } from "re
 import { createPortal } from "react-dom";
 import { useRouterState } from "@tanstack/react-router";
 import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, Image, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, Plugs, SquaresFour, TextAa, X, type IconProps } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { MaintenanceSettings } from "./settings-maintenance";
 import { ProvidersSettings } from "./settings-providers";
 import { ImageGenerationSettings } from "./settings-images";
@@ -242,12 +243,12 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
           <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-border md:hidden">
             <span className="text-base font-semibold">Ajustes</span>
             <button type="button" aria-label="Cerrar" onClick={handleClose} className="grid size-8 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
-              <X weight="regular" className="size-4" aria-hidden="true" />
+              <Icon icon={X} className="size-4" aria-hidden="true" />
             </button>
           </header>
           <nav aria-label="Secciones de ajustes" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3">
             <label className="relative mb-1 flex shrink-0 items-center">
-              <MagnifyingGlass className="pointer-events-none absolute left-2.5 size-4 text-slate-400 dark:text-muted" aria-hidden="true" />
+              <Icon icon={MagnifyingGlass} className="pointer-events-none absolute left-2.5 size-4 text-slate-400 dark:text-muted" aria-hidden="true" />
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar ajustes" aria-label="Buscar ajustes"
                 onKeyDown={(e) => { if (e.key === "Enter" && hits[0]) open(hits[0]); if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } }}
                 className="w-full rounded-md border-0 bg-slate-100 py-2 pl-8 pr-2 text-sm outline-none ring-0 focus:outline-none focus-visible:outline-none dark:bg-raised md:py-1.5" />
@@ -266,12 +267,12 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             ) : GROUPS.map((g) => (
               <div key={g.title} className="flex flex-col gap-0.5">
                 <span className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-muted">{g.title}</span>
-                {g.sections.map(({ id, label, icon: Icon }) => (
+                {g.sections.map(({ id, label, icon: SectionIcon }) => (
                   <button key={id} type="button" onClick={() => selectSection(id)} aria-current={id === section.id ? "page" : undefined}
                     className={`flex min-h-[44px] items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2 text-sm md:min-h-0 md:gap-2 ${id === section.id ? "md:bg-slate-100 md:font-semibold md:dark:bg-raised" : "text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-raised md:text-slate-600 md:dark:text-muted"}`}>
-                    <Icon className="size-4 shrink-0" aria-hidden="true" />
+                    <Icon icon={SectionIcon} className="size-4 shrink-0" aria-hidden="true" />
                     <span className="truncate">{label}</span>
-                    <CaretRight className="ml-auto size-4 shrink-0 text-slate-400 dark:text-muted md:hidden" aria-hidden="true" />
+                    <Icon icon={CaretRight} className="ml-auto size-4 shrink-0 text-slate-400 dark:text-muted md:hidden" aria-hidden="true" />
                   </button>
                 ))}
               </div>
@@ -283,14 +284,14 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             <div className="flex items-center gap-2 px-3 py-2.5 md:contents">
               <button type="button" aria-label="Volver" onClick={goBack}
                 className="grid size-9 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white md:hidden">
-                <CaretLeft className="size-4" aria-hidden="true" />
+                <Icon icon={CaretLeft} className="size-4" aria-hidden="true" />
               </button>
               <span className="hidden text-slate-500 dark:text-muted md:inline">Ajustes</span>
               <span className="hidden text-slate-400 md:inline">/</span>
               <span className="min-w-0 truncate font-semibold">{section.label}</span>
               <button type="button" aria-label="Cerrar" onClick={handleClose}
                 className={`ml-auto grid size-8 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white md:order-last ${section.perNode === false ? "" : "md:ml-0"}`}>
-                <X weight="regular" className="size-4" aria-hidden="true" />
+                <Icon icon={X} className="size-4" aria-hidden="true" />
               </button>
             </div>
             {section.perNode !== false && (

@@ -1,6 +1,7 @@
 import { AnimatedTitle, suppressTitleAnimation } from "../../components/animated-title";
 import { ProjectIcon } from "../../components/project-icon";
 import { ChatCircle,Circle,CircleNotch,ClockCounterClockwise,GitDiff,Info,Kanban,WarningCircle,XCircle } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate,useParams } from "@tanstack/react-router";
 import { Suspense,lazy,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type MouseEvent as ReactMouseEvent,type RefObject } from "react";
@@ -208,7 +209,7 @@ function TaskCard({ taskId, open, setOpen, popup }: { taskId: string; open: bool
   }, [popup, open, setOpen]);
   return (
     <div ref={wrap}>
-      <button type="button" onClick={() => setOpen(!open)} title="Ver la tarea" aria-label="Ver la tarea" aria-expanded={open} className={headerButton(open)}><Kanban weight="regular" className="size-4" /></button>
+      <button type="button" onClick={() => setOpen(!open)} title="Ver la tarea" aria-label="Ver la tarea" aria-expanded={open} className={headerButton(open)}><Icon icon={Kanban} className="size-4" /></button>
       {open && (
         <div className="notif-in absolute right-1 top-11 z-30 max-h-[calc(100dvh-7rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-md dark:border-border dark:bg-surface">
           <TaskDetail key={taskId} id={taskId} layout="side" onClose={() => setOpen(false)} />
@@ -262,13 +263,13 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
       ) : (
         <h1 className="min-w-0 flex-1 cursor-text truncate font-semibold" title={`${t.title} · doble clic para renombrar`} onDoubleClick={() => { setTitle(t.title); setEditing(true); }} onContextMenu={menu.open}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></h1>
       )}
-      {chat && <Badge><span className="inline-flex items-center gap-1"><ChatCircle className="size-3" />Chat</span></Badge>}
+      {chat && <Badge><span className="inline-flex items-center gap-1"><Icon icon={ChatCircle} className="size-3" />Chat</span></Badge>}
       {t?.parent_id ? <ParentLink parentId={t.parent_id} /> : t?.origin_id && <ParentLink parentId={t.origin_id} origin />}
       {features.tasks && t?.task_id && <TaskCard taskId={t.task_id} open={taskOpen} setOpen={setTaskOpen} popup={panel.open} />}
       {t ? (
         <ThreadInfo t={t} popup={panel.open} hidden={!!t.task_id && taskOpen} onOpen={() => setTaskOpen(false)} diff={panel.open && panel.active === "diff"} toggleDiff={() => { if (panel.open && panel.active === "diff") panel.toggle(); else { setTurnFilter(threadId, null); panel.show("diff"); } }} />
       ) : (
-        <button type="button" disabled aria-label="Detalles del hilo" className={headerButton(false)}><Info weight="regular" className="size-4" /></button>
+        <button type="button" disabled aria-label="Detalles del hilo" className={headerButton(false)}><Icon icon={Info} className="size-4" /></button>
       )}
       <ErrorText error={obsoleteRead ? menu.error : act.error ?? menu.error} />
       {menu.menu}
@@ -278,10 +279,10 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
 }
 
 export function StatusDot({ status }: { status: string }) {
-  if (status === "working") return <CircleNotch weight="regular" className="size-4 shrink-0 animate-spin text-blue-500" aria-label="Trabajando" />;
-  if (status === "waiting") return <WarningCircle className="size-4 shrink-0 text-orange-500" weight="fill" aria-label="Te necesita" />;
-  if (status === "error") return <XCircle className="size-4 shrink-0 text-red-500" weight="fill" aria-label="Error" />;
-  return <Circle className="size-3 shrink-0 text-slate-400" weight="fill" aria-label="Inactivo" />;
+  if (status === "working") return <Icon icon={CircleNotch} className="size-4 shrink-0 animate-spin text-blue-500" aria-label="Trabajando" />;
+  if (status === "waiting") return <Icon icon={WarningCircle} className="size-4 shrink-0 text-orange-500" weight="fill" aria-label="Te necesita" />;
+  if (status === "error") return <Icon icon={XCircle} className="size-4 shrink-0 text-red-500" weight="fill" aria-label="Error" />;
+  return <Icon icon={Circle} className="size-3 shrink-0 text-slate-400" weight="fill" aria-label="Inactivo" />;
 }
 
 // ThreadChat is the conversation and its composer; the PR page embeds it too.
@@ -391,9 +392,9 @@ function Changes({ threadId, messages, active }: { threadId: string; messages?: 
   return (
     <>
       {diff.data?.branch && <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border">
-        {turns.length > 0 && <Chip below title="Qué cambios se muestran" icon={<ClockCounterClockwise className="size-4 shrink-0" />} value={turn ? turn.id : ""} onChange={(v) => setTurnFilter(threadId, v || null)}
+        {turns.length > 0 && <Chip below title="Qué cambios se muestran" icon={<Icon icon={ClockCounterClockwise} className="size-4 shrink-0" />} value={turn ? turn.id : ""} onChange={(v) => setTurnFilter(threadId, v || null)}
           options={[{ value: "", label: "Todo el hilo" }, ...turns.map((x, i) => ({ value: x.id, label: `Turno ${i + 1} · ${x.files.length} ${x.files.length === 1 ? "fichero" : "ficheros"}` }))]} />}
-        {!turn && diff.data.base && <Chip below title="Contra qué se comparan los cambios" icon={<GitDiff className="size-4 shrink-0" />} value={diff.data.base} onChange={(v) => setDiffBase(threadId, v)}
+        {!turn && diff.data.base && <Chip below title="Contra qué se comparan los cambios" icon={<Icon icon={GitDiff} className="size-4 shrink-0" />} value={diff.data.base} onChange={(v) => setDiffBase(threadId, v)}
           options={[{ value: "HEAD", label: "Sin commitear" }, ...[...new Set([...(diff.data.branches ?? []), ...(diff.data.base !== "HEAD" ? [diff.data.base] : [])])].map((b) => ({ value: b, label: `Contra ${b}` }))]} />}
         <span ref={setTools} className="flex items-center gap-1.5" />
         <span className="ml-auto min-w-0 truncate font-mono">{diff.data.branch}</span>
