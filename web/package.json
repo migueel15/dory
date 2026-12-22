@@ -8,7 +8,7 @@
     "lint": "eslint --quiet src",
     "lint:icons": "eslint --quiet src",
     "test": "node scripts/run-tests.mjs && npm run lint",
-    "build": "tsc --noEmit && vite build && node -e \"require('node:fs').writeFileSync('dist/.gitkeep', '')\"",
+    "build": "npm run lint && tsc --noEmit && vite build && node -e \"require('node:fs').writeFileSync('dist/.gitkeep', '')\"",
     "gen:types": "cd .. && go run ./cmd/gen-ts",
     "preview": "vite preview"
   },
