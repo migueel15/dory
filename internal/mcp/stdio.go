@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"time"
 )
 
 // RelayStdio connects agents that only support stdio MCP servers to Dory's
@@ -51,6 +52,17 @@ func RelayStdio(ctx context.Context, endpoint string) error {
 }
 
 func relayMCP(ctx context.Context, client *http.Client, endpoint, token string, line []byte) ([]byte, error) {
+	// Bound discovery, never tools/call: an interactive tool can wait for
+	// the user for the entire turn.
+	var frame struct{ Method string }
+	if json.Unmarshal(line, &frame) == nil {
+		switch frame.Method {
+		case "initialize", "notifications/initialized", "tools/list", "resources/list", "prompts/list":
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+		}
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(line))
 	if err != nil {
 		return nil, err

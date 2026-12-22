@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -210,7 +211,7 @@ func TestCopyIncludedKeepsExistingDestination(t *testing.T) {
 
 func TestCopyEntryMissingSource(t *testing.T) {
 	dir := t.TempDir()
-	copied, err := copyEntry(filepath.Join(dir, "missing"), filepath.Join(dir, "dst"))
+	copied, err := copyEntry(t.Context(), filepath.Join(dir, "missing"), filepath.Join(dir, "dst"))
 	if copied || err != nil {
 		t.Fatalf("copied = %v, err = %v", copied, err)
 	}
@@ -231,5 +232,19 @@ func TestSafeRelPath(t *testing.T) {
 		if safeRelPath(p) {
 			t.Errorf("safeRelPath(%q) = true, want false", p)
 		}
+	}
+}
+
+func TestCancelledCopyLeavesNoPartialFile(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "source"), filepath.Join(dir, "copy")
+	writeFile(t, src, "content", 0o600)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if copied, err := copyFile(ctx, src, dst, 0o600); copied || !errors.Is(err, context.Canceled) {
+		t.Fatalf("copied = %v, error = %v", copied, err)
+	}
+	if _, err := os.Stat(dst); !os.IsNotExist(err) {
+		t.Fatalf("partial copy left at %s: %v", dst, err)
 	}
 }

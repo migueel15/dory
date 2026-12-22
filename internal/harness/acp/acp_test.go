@@ -573,3 +573,38 @@ func TestElicitFreeFormPrefix(t *testing.T) {
 		}
 	})
 }
+
+func TestFirstActivityTimeout(t *testing.T) {
+	for _, active := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			in := &fixtureInput{}
+			c := &conn{in: in, frames: make(chan rpcFrame, 1)}
+			s := newSession(t.Context(), c, harness.Turn{Text: "hello"}, "")
+			s.lv = &liveProc{conn: c, id: "s1"}
+			d := driver{p: Profile{FirstActivityTimeout: 2 * time.Minute}}
+			done := make(chan error, 1)
+			go func() { done <- d.run(s) }()
+			synctest.Wait()
+			// A settings notification alone should not disable the timer.
+			c.frames <- rpcFrame{Method: "session/update", Params: json.RawMessage(`{"sessionId":"s1","update":{"sessionUpdate":"current_mode_update"}}`)}
+			if active {
+				c.frames <- rpcFrame{Method: "session/update", Params: json.RawMessage(`{"sessionId":"s1","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"thinking"}}}`)}
+			}
+			synctest.Wait()
+			time.Sleep(2*time.Minute + time.Second)
+			// Either the original answer or the acknowledgement of cancel.
+			c.frames <- rpcFrame{ID: json.RawMessage("1")}
+			err := <-done
+			if active {
+				if err != nil || c.unusable() || strings.Contains(in.String(), "session/cancel") {
+					t.Fatalf("active turn cancelled: %v, %s", err, in.String())
+				}
+			} else if !errors.Is(err, errFirstActivityTimeout) || !c.unusable() || !strings.Contains(in.String(), "session/cancel") {
+				t.Fatalf("silent turn not discarded: %v, %s", err, in.String())
+			}
+			if strings.Count(in.String(), "session/prompt") != 1 {
+				t.Fatalf("unexpected prompt count: %s", in.String())
+			}
+		})
+	}
+}

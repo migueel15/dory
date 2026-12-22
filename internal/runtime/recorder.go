@@ -186,10 +186,22 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 	if _, err := m.db.ExecContext(bg, `DELETE FROM thread_requests WHERE thread_id = ?`, t.ID); err != nil {
 		log.Printf("runtime: drop requests: %v", err)
 	}
-	if files := workspace.TreeChanges(bg, root, base, workspace.Snapshot(bg, root)); len(files) > 0 {
+	// Keep the diff after Stop when possible, but never let a stalled git
+	// filter hold the queue indefinitely.
+	diffCtx, cancelDiff := context.WithTimeout(bg, 2*time.Minute)
+	defer cancelDiff()
+	stop := context.AfterFunc(ctx, func() {
+		select {
+		case <-diffCtx.Done():
+		case <-time.After(5 * time.Second):
+			cancelDiff()
+		}
+	})
+	defer stop()
+	if files := workspace.TreeChanges(diffCtx, root, base, workspace.Snapshot(diffCtx, root)); len(files) > 0 {
 		m.save(bg, Message{ID: run + ":changes", ThreadID: t.ID, RunID: run, Role: "changes", Tool: &ToolCall{Kind: "changes", Name: "changes", Files: files}, CreatedAt: now()})
 	}
-	m.syncBranch(bg, t.ID)
+	m.syncBranch(diffCtx, t.ID)
 	return turnOutcome{status: status, failure: failure, usageLimit: usageLimit, notSent: notSent, hadOutput: hadOutput}
 }
 

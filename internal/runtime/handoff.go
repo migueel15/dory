@@ -180,9 +180,20 @@ func fitHandoffEntry(role, text string, budget int) (string, bool) {
 // the latest messages intact while compacting long intermediate messages. The
 // new request is outside the budget.
 func portablePrompt(history []Message, request string) (string, bool) {
+	// Skip turns interrupted before the harness started so a cancelled first
+	// prompt does not leak into the agent's history after workspace rebind.
+	unsent := map[string]bool{}
+	for _, msg := range history {
+		if msg.Role == "interrupt" && msg.RunID != "" {
+			unsent[msg.RunID] = true
+		}
+	}
 	var roles, texts []string
 	original, latest := -1, -1
 	for _, msg := range history {
+		if msg.RunID != "" && unsent[msg.RunID] {
+			continue
+		}
 		answer := msg.Role == asyncQuestionRole && msg.Status == questionDelivered
 		if (msg.Role != "user" && msg.Role != "assistant" && !answer) || strings.TrimSpace(msg.Text) == "" {
 			continue

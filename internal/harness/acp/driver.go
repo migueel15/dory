@@ -36,6 +36,9 @@ type Profile struct {
 	Agents []string
 	// RequireLoad refuses servers that cannot load a saved session.
 	RequireLoad bool
+	// FirstActivityTimeout bounds the prompt write and initial silence only.
+	// Zero lets the agent take as long as it needs.
+	FirstActivityTimeout time.Duration
 	// Login and Update are the arguments after the binary; Install is a whole
 	// command. All are optional.
 	Login, Update, Install []string
@@ -224,10 +227,16 @@ func (d *driver) Start(ctx context.Context, t harness.Turn) (harness.Session, er
 	go func() {
 		defer close(s.events)
 		err := d.run(s)
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errFirstActivityTimeout) {
+			if errors.Is(err, errFirstActivityTimeout) {
+				err = errors.New(i18n.Textf("acp.first_activity_timeout", d.p.Name, int(d.p.FirstActivityTimeout/time.Second)))
+			}
 			// A late setup response must not leak into a later turn.
 			if !s.live {
 				lv.conn.broken.Store(true)
+				if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+					err = errors.New(i18n.Textf("acp.setup_timeout", d.p.Name))
+				}
 			}
 			// Completing the pipe write does not prove that the agent read it.
 			log.Printf("acp: provider=%s run=%s pid=%d reused=%t stopped setup_done=%t prompt_written=%t activity=%t discard=%t",
@@ -278,9 +287,18 @@ func (l *liveProc) IdleSince() time.Time {
 
 func (l *liveProc) Close() { l.conn.stop() }
 
+var errFirstActivityTimeout = errors.New("ACP first activity timeout")
+
 func (d *driver) run(s *session) error {
-	setup, cancel := context.WithTimeout(s.ctx, 45*time.Second)
-	defer cancel()
+	turnCtx := s.ctx
+	setup, cancel := context.WithTimeout(turnCtx, 45*time.Second)
+	// Permission replies and other incoming requests share the setup
+	// deadline, even when the server stops reading during session/new.
+	s.ctx = setup
+	defer func() {
+		cancel()
+		s.ctx = turnCtx
+	}()
 	if s.lv == nil {
 		s.lv = &liveProc{conn: s.conn}
 	}
@@ -344,6 +362,11 @@ func (d *driver) run(s *session) error {
 	if err := s.configure(setup, session); err != nil {
 		return err
 	}
+	if err := setup.Err(); err != nil {
+		return err
+	}
+	cancel()
+	s.ctx = turnCtx
 	s.live = true
 	text := d.promptText(info, s.turn)
 	blocks := []params{{"type": "text", "text": text}}
@@ -361,6 +384,13 @@ func (d *driver) run(s *session) error {
 		}
 	}
 	started := time.Now()
+	if timeout := d.p.FirstActivityTimeout; timeout > 0 {
+		promptCtx, stop := context.WithCancelCause(turnCtx)
+		defer stop(nil)
+		s.ctx = promptCtx
+		s.firstActivity = time.AfterFunc(timeout, func() { stop(errFirstActivityTimeout) })
+		defer s.firstActivity.Stop()
+	}
 	prompt := s.conn.next + 1
 	err := s.conn.call(s.ctx, "session/prompt", params{"sessionId": s.id, "prompt": blocks}, nil, s.handle)
 	s.promptWritten = s.conn.next == prompt
@@ -369,6 +399,12 @@ func (d *driver) run(s *session) error {
 			s.conn.broken.Store(true)
 		}
 	}
+	if errors.Is(err, context.Canceled) && errors.Is(context.Cause(s.ctx), errFirstActivityTimeout) {
+		// Even when cancel succeeded, do not recycle a silent session.
+		s.conn.broken.Store(true)
+		err = errFirstActivityTimeout
+	}
+	s.ctx = turnCtx
 	s.finishChunk()
 	if d.p.TurnUsage != nil {
 		if steps := d.p.TurnUsage(s.id, started, time.Now()); len(steps) > 0 {

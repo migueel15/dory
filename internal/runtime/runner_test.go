@@ -403,3 +403,38 @@ func TestNamedMessageIsSentOnce(t *testing.T) {
 		t.Fatal("a delivered message ran again")
 	}
 }
+
+func TestStopDuringPreparationResumesOnlyWorkspace(t *testing.T) {
+	m, _ := manager(t)
+	p := scriptedProvider(m, 1)
+	th, _ := registerTestThread(t.Context(), m, data.Thread{Provider: p.id, Model: "haiku"})
+	started, cancelled, release := make(chan bool, 1), make(chan bool, 1), make(chan bool, 1)
+	var attempts int
+	prepare := func(ctx context.Context) error {
+		attempts++
+		if attempts == 1 {
+			started <- true
+			<-ctx.Done()
+			cancelled <- true
+			<-release
+			return ctx.Err()
+		}
+		return nil
+	}
+	defer close(release)
+	if err := m.SendAsync(t.Context(), th.ID, "primero", prepare); err != nil {
+		t.Fatal(err)
+	}
+	receive(t, started)
+	if err := m.Interrupt(t.Context(), th.ID); err != nil {
+		t.Fatal(err)
+	}
+	receive(t, cancelled)
+	sendMessages(t, m, th.ID, "nuevo")
+	release <- true
+	if turn := receive(t, p.turns); turn.Text != "nuevo" || attempts != 2 {
+		t.Fatalf("turn = %q, preparations = %d", turn.Text, attempts)
+	}
+	end(receive(t, p.ends))
+	settled(t, m, th.ID)
+}

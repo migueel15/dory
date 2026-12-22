@@ -43,7 +43,7 @@ export const shortTime = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", min
 const measuring = { contentVisibility: "visible", containIntrinsicSize: "auto 160px" } as const;
 const offscreen = { contentVisibility: "auto", containIntrinsicSize: "auto 160px" } as const;
 
-export const Messages = memo(function Messages({ threadId, messages: all, running, hideChanges = false }: { threadId: string; messages: Message[]; running: boolean; hideChanges?: boolean }) {
+export const Messages = memo(function Messages({ threadId, messages: all, running, preparing, hideChanges = false }: { threadId: string; messages: Message[]; running: boolean; preparing?: boolean; hideChanges?: boolean }) {
   const initial = useRef<Set<string> | null>(null);
   if (!initial.current) initial.current = new Set(all.map((m) => m.id));
   // The ask_user call holds the question and survives the resync from the
@@ -114,7 +114,7 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
   return <>{laid.slice(effectiveStart).map((m, idx) => {
     const i = effectiveStart + idx;
     const itemStyle = i >= settledFrom ? offscreen : measuring;
-    return <div key={m.id} ref={idx === 0 ? first : undefined} data-anchor={anchors[i]} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "artifacts" in m ? <ArtifactCards threadId={threadId} items={m.items} /> : "worked" in m ? <WorkedBlock Entry={Entry} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
+    return <div key={m.id} ref={idx === 0 ? first : undefined} data-anchor={anchors[i]} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "artifacts" in m ? <ArtifactCards threadId={threadId} items={m.items} /> : "worked" in m ? <WorkedBlock Entry={Entry} initialStatus={m.awaitingActivity ? (preparing ? "Preparando el hilo" : "Esperando respuesta") : undefined} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
       : <Entry m={m} threadId={threadId} fresh={!initial.current?.has(m.id)} openQuestion={m.id === openQuestion} artifacts={m.attachedArtifacts} />}</div>;
   })}</>;
 });

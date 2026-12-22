@@ -14,6 +14,7 @@ import (
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/harness"
+	"github.com/migueel15/dory/internal/i18n"
 )
 
 // threadRunner is the actor of one thread: a goroutine that owns everything
@@ -40,6 +41,8 @@ type threadRunner struct {
 	runID   string
 	session Session
 	queue   []Queued
+	// A cancelled workspace setup belongs to the thread, not the prompt.
+	resumePrep func(context.Context) error
 	// drainAfterStop allows the next message after steering or a successful
 	// interrupt. Answers whose cancellation failed must stay queued.
 	drainAfterStop bool
@@ -167,6 +170,7 @@ type command struct {
 	// started is the turn a start prepared, or startErr why it failed.
 	started  startedTurn
 	startErr error
+	resumePrep func(context.Context) error
 
 	reply chan result
 }
@@ -360,6 +364,14 @@ func (r *threadRunner) loop() {
 			timer.Reset(r.m.runnerIdle)
 		case <-timer.C:
 			if r.state == stateIdle && len(r.queue) == 0 && !r.waiting() {
+				// Keep an interrupted workspace resumable until the next send
+				// or until the thread leaves this node.
+				if r.resumePrep != nil {
+					if th, err := r.m.local(context.Background(), r.id); err == nil && th.ArchivedAt == nil {
+						timer.Reset(r.m.runnerIdle)
+						continue
+					}
+				}
 				// Leave the registry first: whoever already holds this
 				// runner sees done closed and asks for a new one.
 				r.m.runnersMu.Lock()
@@ -736,7 +748,12 @@ func (r *threadRunner) begin(ctx context.Context, q Queued, wait bool) result {
 		r.m.questionOutcome(r.id, q.Question, questionFailed, "start_failed")
 		return result{err: err}
 	}
+	if q.beforeStart == nil {
+		q.beforeStart = r.resumePrep
+	}
+	r.resumePrep = nil
 	cur := q
+	cur.beforeStart = nil // a quota retry must not recreate the workspace
 	r.current = &cur
 	r.origin, r.runID, r.answering = q.origin, q.RunID, q.Question
 	r.m.questionOutcome(r.id, q.Question, questionDispatching, "")
@@ -757,13 +774,19 @@ func (r *threadRunner) begin(ctx context.Context, q Queued, wait bool) result {
 	}
 	go func() {
 		if q.beforeStart != nil {
-			// Finish preparing the thread's workspace even if this turn is
-			// interrupted or steered, so the next turn finds the directory ready.
-			prepCtx, prepCancel := context.WithTimeout(context.WithoutCancel(turnCtx), 2*time.Minute)
+			prepCtx, prepCancel := context.WithTimeout(turnCtx, 2*time.Minute)
 			err := q.beforeStart(prepCtx)
+			prepErr := prepCtx.Err()
 			prepCancel()
 			if err != nil {
-				r.m.do(r.id, &command{kind: cmdStarted, ctx: turnCtx, thread: t, startErr: err})
+				cmd := &command{kind: cmdStarted, ctx: turnCtx, thread: t, startErr: err}
+				if prepErr != nil {
+					cmd.resumePrep = q.beforeStart
+					if prepErr == context.DeadlineExceeded {
+						cmd.startErr = errors.New(i18n.Text("turn.preparation_timeout"))
+					}
+				}
+				r.m.do(r.id, cmd)
 				return
 			}
 			if err := turnCtx.Err(); err != nil {
@@ -793,12 +816,16 @@ func (r *threadRunner) started(c *command) result {
 	answering := r.answering
 	r.answering = ""
 	if c.startErr != nil {
+		r.resumePrep = c.resumePrep
 		r.m.questionOutcome(r.id, answering, questionFailed, "start_failed")
 		r.cancel()
 		r.cancel = nil
 		if r.state == stateStopping {
 			// Interrupted or steered before the harness ran: end it as an
 			// interrupted turn, which also runs a steered message.
+			if starter == nil {
+				r.m.save(context.Background(), Message{ID: newRunID(), ThreadID: r.id, RunID: r.runID, Role: "interrupt", Code: "turn.interrupted", CreatedAt: now()})
+			}
 			answer(nil)
 			return r.turnEnded(&command{thread: c.thread, outcome: turnOutcome{status: "idle", interrupted: true}})
 		}

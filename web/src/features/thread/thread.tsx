@@ -343,7 +343,7 @@ function ThreadConversation({ threadId }: { threadId: string }) {
           {t && t.messages.length === 0 && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
             <RefOpeners thread={t}>
-              <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} hideChanges={!features.git} />
+              <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} preparing={!t.last_turn_model} hideChanges={!features.git} />
               <UsageLimitRecovery t={t} />
             </RefOpeners>
           )}

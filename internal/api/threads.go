@@ -283,6 +283,9 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, out)
 	}))
 	mux.HandleFunc("POST /api/threads/{id}/interrupt", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
+		if s.Threads != nil {
+			s.Threads.InterruptPreparation(t.ID)
+		}
 		if err := s.Runtime.Interrupt(r.Context(), t.ID); err != nil {
 			writeErr(w, r, err)
 			return

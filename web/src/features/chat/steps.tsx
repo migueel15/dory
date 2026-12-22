@@ -146,6 +146,7 @@ export function LegacyStep({ run }: { run: Message[] }) {
 // Worked is a turn's work folded into one entry.
 export type Worked = {
   worked: true;
+  awaitingActivity?: boolean;
   id: string;
   items: Message[];
   secs: number;
@@ -189,6 +190,7 @@ export function layout(ms: Message[], live: boolean): (LayoutMessage | Worked | 
       out.push({
         worked: true,
         live: true,
+        awaitingActivity: !seg.some(isLiveWork),
         id: `working:${head?.id ?? seg[0]?.id ?? "turn"}`,
         items: seg.filter((m) => isLiveWork(m) && m !== tail),
         secs: 0,
@@ -479,7 +481,7 @@ function NoteText({ m }: { m: Message }) {
 
 // Elapsed ticks its own header line: the seconds must not re-render the steps
 // below it every second.
-const Elapsed = memo(function Elapsed({ since }: { since?: string }) {
+const Elapsed = memo(function Elapsed({ since, waiting }: { since?: string; waiting: boolean }) {
   const from = Date.parse(since ?? "");
   const ticking = Number.isFinite(from);
   const [now, setNow] = useState(() => Date.now());
@@ -490,7 +492,7 @@ const Elapsed = memo(function Elapsed({ since }: { since?: string }) {
   }, [ticking]);
   return (
     <span className="shrink-0 font-medium tabular-nums">
-      {ticking ? `Trabajando durante ${elapsed((now - from) / 1000)}` : "Trabajando…"}
+      {ticking ? `${waiting ? "Tiempo de espera" : "Trabajando durante"} ${elapsed((now - from) / 1000)}` : waiting ? "En espera…" : "Trabajando…"}
     </span>
   );
 });
@@ -499,6 +501,7 @@ const Elapsed = memo(function Elapsed({ since }: { since?: string }) {
 // header with a live two-line group; once it ends, a folded "Trabajó durante 1m 59s".
 export function WorkedBlock({
   Entry: _Entry,
+  initialStatus,
   items,
   secs,
   live = false,
@@ -508,6 +511,7 @@ export function WorkedBlock({
   expanded = false,
 }: {
   Entry: React.ComponentType<{ m: Message }>;
+  initialStatus?: string;
   items: Message[];
   secs: number;
   live?: boolean;
@@ -543,7 +547,7 @@ export function WorkedBlock({
       <div className="space-y-1.5">
         <div role="status" className="space-y-1">
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-muted">
-            <Elapsed since={since} />
+            <Elapsed since={since} waiting={!!initialStatus} />
           </div>
           <div className="h-px w-full bg-slate-200 dark:bg-border" />
         </div>
@@ -552,7 +556,7 @@ export function WorkedBlock({
         <div aria-hidden={!showIdleThinking}
           className={`flex min-h-6 items-center gap-2 text-[0.8125rem] leading-relaxed text-slate-500 transition-opacity duration-200 dark:text-muted ${showIdleThinking ? "opacity-100" : "pointer-events-none opacity-0"}`}>
           <Icon icon={Brain} className="size-4 shrink-0" />
-          <span className="shimmer-text">Pensando</span>
+          <span className="shimmer-text">{initialStatus ?? "Pensando"}</span>
         </div>
       </div>
     );

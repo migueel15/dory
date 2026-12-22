@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/harness"
@@ -29,6 +30,7 @@ type session struct {
 	id            string
 	live          bool
 	activity      bool
+	firstActivity *time.Timer
 	promptWritten bool
 	events        chan event
 	chunk         *kit.Text
@@ -58,7 +60,12 @@ func (s *session) Respond(id string, answers [][]string) error {
 func (s *session) emit(e event) {
 	switch e.(type) {
 	case harness.TextDelta, harness.TextDone, harness.ToolStarted, harness.ToolUpdated, harness.ToolDone, harness.PlanUpdated, harness.RequestOpened:
-		s.activity = true
+		if s.live {
+			if !s.activity && s.firstActivity != nil {
+				s.firstActivity.Stop()
+			}
+			s.activity = true
+		}
 	}
 	select {
 	case s.events <- e:
