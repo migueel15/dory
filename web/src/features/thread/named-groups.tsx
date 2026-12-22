@@ -13,10 +13,21 @@ const key = qk.threadGroups();
 const send = (body: Action) => post<Group[]>("/thread-groups", body);
 export const GroupMenu = createContext<(id: string) => ContextAction[]>(() => []);
 
+// Keep the stored hex stable across themes. The two display shades follow
+// Dory's chart palette, with darker light-mode shades for small labels.
 const colors = [
-  ["Azul", "#3b82f6"], ["Violeta", "#8b5cf6"], ["Rosa", "#ec4899"], ["Rojo", "#ef4444"],
-  ["Naranja", "#f97316"], ["Verde", "#22c55e"], ["Turquesa", "#14b8a6"],
+  ["Azul", "#3b82f6", "#525fc4", "#929bef"],
+  ["Celeste", "#0ea5e9", "#036b99", "#5cbce8"],
+  ["Esmeralda", "#10b981", "#047857", "#52cda5"],
+  ["Ámbar", "#f59e0b", "#a05b08", "#edb85a"],
+  ["Rojo", "#ef4444", "#c13945", "#f18487"],
+  ["Violeta", "#8b5cf6", "#7942bd", "#bd91ef"],
 ] as const;
+
+export function groupColor(color: string) {
+  const preset = colors.find(([, value]) => value === color);
+  return preset ? `light-dark(${preset[2]}, ${preset[3]})` : color;
+}
 
 function GroupColors({ color, choose }: { color: string; choose: (value: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -27,19 +38,18 @@ function GroupColors({ color, choose }: { color: string; choose: (value: string)
     node.addEventListener("change", commit);
     return () => node.removeEventListener("change", commit);
   }, [choose]);
-  const custom = !colors.some(([, value]) => value === color);
   return <div role="group" aria-label="Color del grupo" className="flex items-center justify-between px-2 py-1.5">
     {colors.map(([name, value]) => (
       <button key={value} type="button" role="menuitem" title={name} aria-label={name} aria-pressed={color === value}
         className="grid size-7 place-items-center rounded-full hover:bg-slate-100 dark:hover:bg-raised" onClick={() => choose(value)}>
-        <span className="grid size-5 place-items-center rounded-full text-white" style={{ backgroundColor: value }}>
+        <span className="grid size-5 place-items-center rounded-full text-white dark:text-canvas" style={{ backgroundColor: groupColor(value) }}>
           {color === value && <Check weight="bold" className="size-3.5" />}
         </span>
       </button>
     ))}
-    <label title="Color personalizado" className="relative grid size-6 place-items-center rounded-full border border-slate-400 focus-within:outline"
-      style={custom ? { borderColor: color, borderWidth: 3 } : undefined} onClick={e => e.stopPropagation()}>
-      <Plus className="size-4" />
+    <label title="Color personalizado" className="relative grid size-7 place-items-center text-slate-600 dark:text-text-secondary has-[:focus-visible]:outline"
+      onClick={e => e.stopPropagation()}>
+      <Plus weight="regular" className="size-4" />
       <input ref={input} role="menuitem" type="color" defaultValue={color} aria-label="Color personalizado"
         className="absolute inset-0 size-full cursor-pointer opacity-0" />
     </label>
