@@ -43,7 +43,7 @@ function DictationPill({ record, onOpen }: { record: DictationRecord; onOpen: ()
   const recorder = dictations.recorder(record.id);
   return (
     <div role="status" aria-label="Dictado en marcha"
-      className="fixed left-1/2 top-14 z-40 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-full bg-slate-900 py-1 pl-1 pr-1.5 text-sm text-white shadow-lg sm:top-4 dark:border dark:border-border-strong dark:bg-raised">
+      className="fixed left-1/2 top-[6.25rem] z-40 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-full bg-slate-900 py-1 pl-1 pr-1.5 text-sm text-white shadow-lg sm:top-4 dark:border dark:border-border-strong dark:bg-raised">
       <button type="button" onClick={onOpen} title="Volver al dictado" className="flex h-8 min-w-0 items-center gap-2 rounded-full px-2.5 hover:bg-white/15">
         {recording
           ? <span className={paused || record.silenced ? "opacity-40" : "text-red-400"}><DictationMeter meter={meter} /></span>

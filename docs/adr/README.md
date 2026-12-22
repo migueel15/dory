@@ -48,7 +48,7 @@
 | [ADR-046](adr-046-adopcion-de-tareas-externas.md) | Adopción de tareas externas | accepted |
 | [ADR-047](adr-047-explorador-y-editor-de-archivos-del-hilo.md) | Explorador y editor de archivos del hilo | accepted |
 | [ADR-048](adr-048-actualizacion-de-android-desde-la-app.md) | Actualización de Android desde la propia app | accepted |
-| [ADR-049](adr-049-dictado-en-el-movil-con-ml-kit.md) | Dictado de los hilos en el móvil con ML Kit | accepted |
+| [ADR-049](adr-049-dictado-en-el-movil-con-ml-kit.md) | Dictado de los hilos en el móvil con ML Kit | parcialmente sustituido por ADR-063 |
 | [ADR-050](adr-050-artefactos.md) | Artefactos como entidad de Dory | accepted |
 | [ADR-050](adr-050-papelera-y-purga-replicada.md) | Papelera y purga replicada con marcas de borrado | accepted |
 | [ADR-051](adr-051-pizarra-con-excalidraw.md) | Pizarra como artefacto con Excalidraw | accepted |
@@ -64,3 +64,4 @@
 | [ADR-060](adr-060-preguntas-asincronas.md) | Preguntas asíncronas con entrega según la sesión | accepted |
 | [ADR-061](adr-061-ciclos-de-hilo.md) | Ciclos de trabajo por hilo | accepted |
 | [ADR-062](adr-062-hilos-y-tareas.md) | Hilos y tareas | accepted |
+| [ADR-063](adr-063-dictado-persistente.md) | Dictado persistente | accepted |

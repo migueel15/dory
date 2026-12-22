@@ -384,8 +384,10 @@ export function restoreBrowserDictations() {
       stored.set(id, record);
       const recording = record.state === "starting" || record.state === "recording" || record.state === "paused";
       if (recording || isWorking(record) || record.wait === "network") {
-        if (!record.transcribed && (await dictationDb.audio(id)).length < minSamples) drop(id);
-        else await complete(id);
+        const samples = (await dictationDb.audio(id)).length;
+        if (!record.transcribed && samples < minSamples) { drop(id); continue; }
+        if (recording) await save(id, { state: "recorded", duration: (samples / rate) * 1000 });
+        await complete(id);
       } else {
         dictations.apply(shown(record), recorder);
         unlock(id);
