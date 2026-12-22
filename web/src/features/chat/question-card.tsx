@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { CaretDown, CaretLeft, CaretRight, CaretUp, Check, Clock, Pause, PencilSimple, Question as QuestionIcon, X } from "@phosphor-icons/react";
+import { CaretDown, CaretLeft, CaretRight, CaretUp, ChatCircle, Check, Clock, Pause, PencilSimple, Question as QuestionIcon } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { type Message, type Question } from "../../api/client";
 import { ErrorText } from "../../components/ui";
@@ -10,7 +10,7 @@ import type { QuestionStack } from "../composer/use-question-stack";
 
 // The agent's questions are answered from the composer: QuestionPanel sits
 // inside it with every pending call, one question at a time, and its text box
-// writes the free answer when the user asks for it.
+// writes the free answer unless the user is writing to the chat.
 // A question the harness asks natively (Claude's AskUserQuestion, Codex's
 // requestUserInput) pauses the turn and the answers resolve its tool call.
 // An asynchronous one (ask_user_async) does not, and travels on its own.
@@ -81,11 +81,40 @@ function KindIcon({ blocking }: { blocking: boolean }) {
 
 const groupLabel = (g: QuestionGroup) => g.questions[0].header || cleanQuestionText(g.questions[0].question);
 
+// TargetSwitch says where the text box goes, right above it, and changes it.
+// A dot marks a message kept aside while the box answers.
+function TargetSwitch({ stack, quoted, onWrite }: { stack: QuestionStack; quoted: boolean; onWrite: () => void }) {
+  const { answering, locked } = stack;
+  const kept = answering && (stack.kept || quoted);
+  const option = (on: boolean) => `inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition disabled:opacity-50 ${on
+    ? "bg-white text-slate-900 shadow-sm dark:bg-surface dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"}`;
+  return (
+    <div role="radiogroup" aria-label="Destino de lo que escribes" className="inline-flex shrink-0 rounded-full bg-slate-100 p-0.5 dark:bg-raised">
+      <button type="button" role="radio" aria-checked={answering} disabled={locked} className={option(answering)}
+        onClick={() => { if (!answering) stack.answer(); onWrite(); }}>
+        <Icon icon={PencilSimple} className="size-3.5" />Responder
+      </button>
+      <button type="button" role="radio" aria-checked={!answering} disabled={locked} className={option(!answering)}
+        title={kept ? "Tienes un mensaje a medias" : undefined}
+        onClick={() => { stack.chat(); onWrite(); }}>
+        <Icon icon={ChatCircle} className="size-3.5" />Chat
+        {kept && <span role="img" aria-label="Mensaje a medias" className="size-1.5 rounded-full bg-amber-500" />}
+      </button>
+    </div>
+  );
+}
+
 // QuestionPanel shows the pending questions on top of the composer, joined to
 // it: one group at a time, with a tab for each when there are several. Options
-// answer on click (or with their number); the last row turns the text box into
-// the answer. Every kind of question works the same; only its icon changes.
-export function QuestionPanel({ stack, onWrite }: { stack: QuestionStack; onWrite: () => void }) {
+// answer on click (or with their number), or wait for the text when there is
+// some. Every kind of question works the same; only its icon changes.
+export function QuestionPanel({ stack, quoted, onWrite, onChoose }: {
+  stack: QuestionStack;
+  // quoted says the message aside has quotes.
+  quoted: boolean;
+  onWrite: () => void;
+  onChoose: () => void;
+}) {
   const { groups, group, q, step, total, picked, last, busy, locked, answering } = stack;
   // The tab on screen stays in sight on phones, where they do not all fit.
   const tabs = useRef<HTMLDivElement>(null);
@@ -149,9 +178,9 @@ export function QuestionPanel({ stack, onWrite }: { stack: QuestionStack; onWrit
               const on = picked.includes(o.label);
               return (
                 <button key={o.label} type="button" role={multi ? "checkbox" : "radio"} aria-checked={on} disabled={busy}
-                  onClick={() => stack.choose(o.label)}
+                  onClick={(e) => { stack.choose(o.label); if (e.detail > 0) onChoose(); }}
                   className={`flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-slate-100 dark:hover:bg-raised ${on ? "bg-slate-100 dark:bg-raised" : ""}`}>
-                  <span className="grid size-5 shrink-0 place-items-center rounded-md border border-slate-300 text-[0.6875rem] tabular-nums text-slate-500 dark:border-border-strong dark:text-muted">{i + 1}</span>
+                  <span className={`grid size-5 shrink-0 place-items-center rounded-md border text-[0.6875rem] tabular-nums ${on && !multi ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900" : "border-slate-300 text-slate-500 dark:border-border-strong dark:text-muted"}`}>{i + 1}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm text-slate-900 dark:text-white">{o.label}</span>
                     {o.description && <span className="block text-xs text-slate-500 dark:text-muted">{o.description}</span>}
@@ -162,20 +191,21 @@ export function QuestionPanel({ stack, onWrite }: { stack: QuestionStack; onWrit
             })}
           </div>
         )}
-        {/* While the box writes the answer, its own button confirms it. */}
-        <div className="-mx-2 mt-0.5 flex items-center gap-1">
-          <button type="button" aria-pressed={answering} disabled={locked} onClick={() => { stack.write(!answering); onWrite(); }}
-            className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm transition-colors hover:bg-slate-100 dark:hover:bg-raised ${answering ? "bg-slate-100 text-slate-900 dark:bg-raised dark:text-white" : "text-slate-600 dark:text-text-secondary"}`}>
-            <span className="grid size-5 shrink-0 place-items-center">{answering ? <Icon icon={X} className="size-4" /> : <Icon icon={PencilSimple} className="size-4" />}</span>
-            <span className="min-w-0 flex-1 truncate">{(!answering && stack.written) || (q.options?.length ? "Otra respuesta" : "Escribir respuesta")}</span>
-          </button>
-          {!later && <button type="button" className={`${ghost} shrink-0`} disabled={busy} onClick={stack.cancel}>Cancelar</button>}
-          {!later && total > 1 && !stack.hasAnswer && <button type="button" className={`${ghost} shrink-0`} disabled={busy} onClick={stack.skip}>Omitir</button>}
-          {!answering && (multi || stack.hasAnswer) && (
-            <button type="button" className={`${primary} mr-2 shrink-0`} disabled={busy || !stack.hasAnswer} onClick={stack.confirm}>
-              {!last ? "Siguiente" : group.failed ? "Reintentar" : "Responder"}
-            </button>
+        <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-2">
+          <TargetSwitch stack={stack} quoted={quoted} onWrite={onWrite} />
+          {stack.kept && (
+            <button type="button" className={`${ghost} shrink-0`} disabled={locked} onClick={() => { stack.useMessage(); onWrite(); }}>Usar mi borrador</button>
           )}
+          <span className="ml-auto flex shrink-0 items-center gap-1">
+            {!later && <button type="button" className={ghost} disabled={busy} onClick={stack.cancel}>Cancelar</button>}
+            {!later && total > 1 && !stack.hasAnswer && <button type="button" className={ghost} disabled={busy} onClick={stack.skip}>Omitir</button>}
+            {/* While the box writes the answer, its own button confirms it. */}
+            {!answering && (multi || stack.hasAnswer) && (
+              <button type="button" className={primary} disabled={busy || !stack.hasAnswer} onClick={stack.confirm}>
+                {!last ? "Siguiente" : group.failed ? "Reintentar" : "Responder"}
+              </button>
+            )}
+          </span>
         </div>
         <ErrorText error={stack.error} />
       </div>
