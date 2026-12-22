@@ -36,7 +36,7 @@ func Diff(ctx context.Context, dir, against, base string) (WorkDiff, error) {
 	out.Base = against
 	ref := "HEAD"
 	if against != "HEAD" {
-		mb, err := Output(ctx, dir, "merge-base", against, "HEAD")
+		mb, err := MergeBase(ctx, dir, against)
 		if err != nil {
 			// An unknown reference falls back to the uncommitted changes.
 			out.Base = "HEAD"
@@ -52,4 +52,26 @@ func Diff(ctx context.Context, dir, against, base string) (WorkDiff, error) {
 	diff, err := cmdexec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output()
 	out.Diff = string(diff)
 	return out, err
+}
+
+// MergeBase is the commit where the work in dir left the branch against. The
+// local branch is often behind origin, and worktrees start from origin then,
+// so the closer of both starting points is used: the stale one would count
+// what others merged since as changes of this work.
+func MergeBase(ctx context.Context, dir, against string) (string, error) {
+	local, err := Output(ctx, dir, "merge-base", against, "HEAD")
+	if !RemoteBranchExists(ctx, dir, against) {
+		return local, err
+	}
+	remote, remoteErr := Output(ctx, dir, "merge-base", "refs/remotes/origin/"+against, "HEAD")
+	if remoteErr != nil {
+		return local, err
+	}
+	if err != nil {
+		return remote, nil
+	}
+	if _, err := Run(ctx, dir, "merge-base", "--is-ancestor", local, remote); err == nil {
+		return remote, nil
+	}
+	return local, nil
 }

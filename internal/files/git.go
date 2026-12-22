@@ -153,7 +153,7 @@ func (gitInspector) Base(ctx context.Context, root, against string) (string, err
 	if against == "" || against == "HEAD" {
 		return "HEAD", nil
 	}
-	mb, err := workspace.Output(ctx, root, "merge-base", against, "HEAD")
+	mb, err := workspace.MergeBase(ctx, root, against)
 	if err == nil && mb != "" {
 		return mb, nil
 	}
