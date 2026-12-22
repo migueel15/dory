@@ -149,6 +149,9 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return out, nil
 	})
+	add(ts, "thread_groups", groupHelp, func(ctx context.Context, in groupInput) (any, error) {
+		return manageThreadGroups(ctx, s, in)
+	})
 	add(ts, "list_threads", "Find threads by project, task, parent, status or title words. Use it when the user names another thread. Returns threads plus truncated and more when the default limit cuts results.", func(ctx context.Context, in threadListInput) (any, error) {
 		fields := map[string]any{}
 		for k, v := range map[string]string{"project_id": in.ProjectID, "task_id": in.TaskID, "parent_id": in.ParentID, "status": in.Status} {

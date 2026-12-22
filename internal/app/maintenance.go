@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/migueel15/dory/internal/data"
@@ -17,11 +18,12 @@ import (
 
 // Maintenance reports and frees the space Dory takes on this node.
 type Maintenance struct {
-	Store     *data.Store
-	Log       *oplog.Log
-	Tasks     *Tasks
-	Artifacts *Artifacts
-	DataDir   string
+	groupCleanupQueued atomic.Bool
+	Store              *data.Store
+	Log                *oplog.Log
+	Tasks              *Tasks
+	Artifacts          *Artifacts
+	DataDir            string
 }
 
 // MaintenanceReport is the state of one node.
@@ -146,8 +148,24 @@ func (m *Maintenance) RemoveArchivedAttachments(ctx context.Context) error {
 	return nil
 }
 
-// Purged drops the local files of a row deleted for good.
+// Purged cleans up references and local files after a permanent deletion.
 func (m *Maintenance) Purged(t oplog.Target) {
+	if t.Entity == "thread" && m.Store != nil {
+		// A bulk delete already holds groupsMu. Queue one scan for the
+		// entire batch and let it run after the group edit has finished.
+		if m.groupCleanupQueued.Swap(true) {
+			return
+		}
+		go func() {
+			groupsMu.Lock()
+			defer groupsMu.Unlock()
+			m.groupCleanupQueued.Store(false)
+			if _, err := loadThreadGroups(context.Background(), m.Store); err != nil {
+				log.Printf("app: reconcile thread groups after purge: %v", err)
+			}
+		}()
+		return
+	}
 	if t.Entity == "artifact" && m.Artifacts != nil {
 		m.Artifacts.Purged(context.Background(), t.ID)
 		return

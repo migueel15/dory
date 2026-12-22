@@ -133,8 +133,12 @@ export function useLiveUpdates(enabled: boolean) {
           events.whiteboardView.emit({ artifact: d.artifact, ids: d.ids ?? [] });
         }
       }
+      if (entity === "setting" && id === "threads.groups") {
+        void qc.invalidateQueries({ queryKey: qk.threadGroups() });
+        return;
+      }
       if (entity === "thread" || entity === "thread_state") {
-        threadBatcher.add(id);
+        threadBatcher.add(id, entity === "thread");
         return;
       }
       for (const k of queriesFor(entity, id)) pending.set(JSON.stringify(k), k);

@@ -1,9 +1,10 @@
+import { groupColor, GroupIcon, GroupMenu, useNamedGroups } from "../features/thread/named-groups";
 import { isActiveState,rollupPriority,rollupThreads,type RollupState,type ThreadRollup } from "../features/thread/thread-groups";
 import { AnimatedTitle } from "../components/animated-title";
 import { ContextMenu, type ContextAction } from "../components/context-menu";
 import { askConfirm, askConfirmWithOption } from "../components/confirm";
 import { ProjectIcon } from "../components/project-icon";
-import { Archive,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
+import { Archive,Trash,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -96,12 +97,12 @@ export function Threads() {
     e.preventDefault();
     const actions: ContextAction[] = archived
       ? [
-          { label: `Desarchivar todos (${items.length})`, run: () => void runBulk(items, "unarchive", title) },
-          { label: `Eliminar todos (${items.length})`, run: () => void runBulk(items, "delete", title), danger: true, separated: true },
+          { icon: <ArrowBendUpLeft />, label: `Desarchivar todos (${items.length})`, run: () => void runBulk(items, "unarchive", title) },
+          { icon: <Trash />, label: `Eliminar todos (${items.length})`, run: () => void runBulk(items, "delete", title), danger: true, separated: true },
         ]
       : [
-          { label: `Archivar todos (${items.length})`, run: () => void runBulk(items, "archive", title) },
-          { label: `Eliminar todos (${items.length})`, run: () => void runBulk(items, "delete", title), danger: true, separated: true },
+          { icon: <Archive />, label: `Archivar todos (${items.length})`, run: () => void runBulk(items, "archive", title) },
+          { icon: <Trash />, label: `Eliminar todos (${items.length})`, run: () => void runBulk(items, "delete", title), danger: true, separated: true },
         ];
     setSectionMenu({ x: e.clientX, y: e.clientY, actions, label: `Acciones de ${title}` });
   };
@@ -264,16 +265,54 @@ export function Threads() {
   }, [threads.data, archivedThreads.data, projects.data, repos.data, query, project, drafts, threadId]);
   const listShown = mobile ? mobileOpen : !listFolded;
   const drawerOpen = mobile && (mobileOpen || swipeProgress !== null);
-  const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number) => {
+  const named = useNamedGroups(ids => {
+    if (!threadId) return;
+    const current = [...(threads.data ?? []), ...(archivedThreads.data ?? [])].find(t => t.id === threadId);
+    if (ids.includes(current?.parent_id || threadId)) void navigate({ to: "/threads" });
+  });
+  const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, row?: ReturnType<typeof named.previewGroup>["rows"][number], foldedRow?: string) => {
     const t = item.thread;
-    return (
-      <li key={t.id} ref={measure} data-index={index}>
-        <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} project={projectOf(t.project_id)}
+    // Keep the native drag source mounted as its measured height closes.
+    const collapseSource = index !== undefined && named.source === t.id;
+    const body = <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} project={projectOf(t.project_id)}
           refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
-          hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />
+          hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
+    return (
+      <li key={t.id} inert={foldedRow && t.id !== foldedRow ? true : undefined} data-current-row={row && t.id === (foldedRow ?? selectedRoot) ? true : undefined} ref={measure} data-index={index} data-loose-thread={index !== undefined || undefined}
+        style={collapseSource ? { height: 0, paddingBottom: 0, opacity: 0, overflow: "hidden", pointerEvents: "none" }
+          : row?.hidden ? { height: row.collapsed ? 0 : named.height, overflow: "hidden" } : undefined}
+        data-group-thread={t.archived_at ? undefined : t.id} className="relative">
+        {row ? (
+          <>
+            {!row.hidden && <span aria-hidden style={row.style}
+              className="group-connector pointer-events-none absolute inset-y-0 -left-3 w-3.5 text-[color:var(--group-color)]">
+              <svg width="14" height="24" fill="none" stroke="currentColor">
+                <path ref={drawGroupBranch} pathLength="1" d="M.5 14.5 Q.5 22.5 8.5 22.5 H14" />
+              </svg>
+            </span>}
+            <div draggable className="group-member" style={row.style}>{body}</div>
+          </>
+        ) : <>{named.indicator(t.id)}<div draggable={!t.archived_at} data-pair-body>{body}</div></>}
       </li>
     );
   };
+  const selectedRoot = threads.data?.find(t => t.id === threadId)?.parent_id || threadId;
+  // Keep the single-row layout while native details closes after navigation.
+  // Expanding the group restores its full layout, even if selection changed.
+  const [foldedRows, setFoldedRows] = useState<Record<string, string>>({});
+  useLayoutEffect(() => {
+    const next: Record<string, string> = {};
+    for (const group of named.groups) {
+      if (named.isOpen(group)) continue;
+      const id = selectedRoot && named.membership.get(selectedRoot) === group.id ? selectedRoot : foldedRows[group.id];
+      if (id && group.thread_ids.includes(id)) next[group.id] = id;
+    }
+    if (Object.keys(next).length !== Object.keys(foldedRows).length || Object.keys(next).some(id => next[id] !== foldedRows[id])) {
+      setFoldedRows(next);
+    }
+  }, [named.groups, named.isOpen, named.membership, selectedRoot, foldedRows]);
+  const activeByID = new Map(sections.active.map(item => [item.thread.id, item]));
+  const ungrouped = sections.active.filter(item => !named.membership.has(item.thread.id));
   const hasAnyActive = showNewThreadDraft || sections.active.length > 0;
   const mobileTranslate = swipeProgress !== null ? `${(swipeProgress - 1) * 100}%` : mobileOpen ? "0%" : "-100%";
   return (
@@ -307,18 +346,54 @@ export function Threads() {
           <Link to="/threads" title="Nuevo hilo" aria-label="Nuevo hilo" activeOptions={{ exact: true }}
             className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"><Plus weight="regular" className="size-4" /></Link>
         </div>
+        <ErrorText error={named.error} />
         <KeptWorktrees />
-        <div ref={setListScroller} className="min-h-0 flex-1 no-scrollbar overflow-y-auto overscroll-contain p-1 [overflow-anchor:none]">
+        <div {...named.drag} ref={setListScroller} className="min-h-0 flex-1 no-scrollbar overflow-y-auto overscroll-contain p-1 [overflow-anchor:none]">
           <ErrorText error={threads.error} />
           {threads.isPending && !threads.data && <p role="status" className="p-3 text-sm text-slate-500 dark:text-muted">Cargando hilos…</p>}
+          <GroupMenu.Provider value={named.menu}>
+          <div className="relative" ref={named.groupList}>
+            {named.groups.map((g, index) => {
+              const members = g.thread_ids.map(id => activeByID.get(id))
+                .filter(item => item !== undefined)
+                .sort((a, b) => Number(!!b.thread.pinned_at) - Number(!!a.thread.pinned_at));
+              const preview = named.previewGroup(g.id, members.map(item => item.thread.id));
+              if (!members.length && query.trim()) return null;
+              const expanded = named.isOpen(g);
+              const keepSelected = !expanded && members.some(item => item.thread.id === selectedRoot);
+              const foldedRow = expanded ? undefined : keepSelected ? selectedRoot : foldedRows[g.id];
+              return <div key={g.id} data-menu-open={named.menuGroup === g.id || undefined} data-thread-group={g.id} data-group-index={index} style={{ ...named.groupStyle(index), "--group-color": groupColor(g.color) } as CSSProperties & Record<"--group-color", string>}
+                data-sorting={named.origin === g.id || named.over === g.id || undefined}
+                className={named.moving ? "relative motion-safe:transition-transform motion-safe:duration-200" : "relative"}>
+                <details open={named.moving?.id !== g.id && (expanded || keepSelected)} data-folded={foldedRow} className="group/header">
+                  <summary aria-expanded={expanded} {...named.groupHandle(g.id, index)} onClick={e => named.toggleGroup(e, g)}
+                    onContextMenu={e => named.openGroupMenu(g.id, e)}
+                    className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-2 text-sm font-medium" style={{ color: groupColor(g.color) }}>
+                    <CaretRight weight="regular" className={`size-3 shrink-0 text-slate-500 transition-transform ${expanded && named.moving?.id !== g.id ? "rotate-90" : ""}`} />
+                    <GroupIcon group={g} />
+                    {g.pinned && named.renaming !== g.id && <PushPin aria-label="Grupo fijado" className="size-3.5 shrink-0" />}
+                    <span className={named.renaming === g.id ? "sr-only" : "min-w-0 flex-1 truncate"}><AnimatedTitle id={g.id} text={g.name} /></span>
+                    {named.renaming !== g.id && <GroupSummary members={members} collapsed={!expanded} count={preview.count} refsOf={refsOf} />}
+                  </summary>
+                  <GroupRows last={preview.rows.findIndex(row => row.last)} padding={named.over === g.id ? named.height : 0}
+                    shift={preview.rows.find(row => row.last)?.shift ?? 0}>
+                    {members.map((item, i) => renderItem(item, undefined, undefined, preview.rows[i], foldedRow))}
+                  </GroupRows>
+                  {!members.length && named.over !== g.id && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
+                </details>
+                {named.renaming === g.id ? named.rename(g) : <div className="group-actions absolute right-1 top-1">{named.controls(g, index)}</div>}
+              </div>;
+            })}
+          </div>
           {showNewThreadDraft && newThreadDraft && (
             <ul className="space-y-0.5">
               <NewThreadDraftRow draft={newThreadDraft} project={projectOf(newThreadDraft.project || null)} env={envOf(newThreadDraft.node === "local" ? (local ?? "") : newThreadDraft.node)} />
             </ul>
           )}
-          {sections.active.length > 0 && listScroller && (
-            <VirtualThreads items={sections.active} scroller={listScroller} row={(item, measure, index) => renderItem(item, measure, index)} />
+          {ungrouped.length > 0 && listScroller && (
+            <VirtualThreads returning={named.returning} setReturning={named.setReturning} items={ungrouped} scroller={listScroller} row={(item, measure, index) => renderItem(item, measure, index)} />
           )}
+          </GroupMenu.Provider>
           {threads.isSuccess && !hasAnyActive && <p className="p-3 text-sm text-slate-500 dark:text-muted">No hay hilos activos.</p>}
           <ThreadSection title="Archivados" open={archivedOpen} onOpenChange={setArchivedOpen}
             list={false}
@@ -326,8 +401,27 @@ export function Threads() {
             <div className="mt-0.5">
               <ErrorText error={archivedThreads.error} />
               {archivedThreads.isPending && !archivedThreads.data && <p role="status" className="px-2 py-2 text-xs text-slate-500 dark:text-muted">Cargando archivados…</p>}
+              {named.archived.map(g => {
+                const members = sections.archived.filter(item => g.thread_ids.includes(item.thread.id));
+                if (!members.length) return null;
+                const expanded = named.isOpen(g);
+                const selected = !expanded && members.find(item => item.thread.id === threadId);
+                return <div key={g.id}>
+                  <details open={expanded} className="group/header">
+                    <summary onClick={e => named.toggleGroup(e, g)} style={{ color: groupColor(g.color) }}
+                      className="flex cursor-pointer items-center gap-2 py-2 pl-3 pr-2 text-xs font-medium">
+                      <CaretRight className="size-3 shrink-0 text-slate-500 group-open/header:rotate-90" />
+                      <GroupIcon group={g} />
+                      <span className="min-w-0 flex-1 truncate"><AnimatedTitle id={g.id} text={g.name} /></span>
+                      <GroupSummary members={members} collapsed={false} count={members.length} refsOf={refsOf} />
+                    </summary>
+                    <ul className="ml-2">{members.map(item => item === selected ? null : renderItem(item))}</ul>
+                  </details>
+                  {selected && <ul className="ml-2">{renderItem(selected)}</ul>}
+                </div>;
+              })}
               {sections.archived.length > 0 && (
-                <ul className="space-y-0.5">{sections.archived.map((item) => renderItem(item))}</ul>
+                <ul className="space-y-0.5">{sections.archived.filter(item => !named.archivedIDs.has(item.thread.id)).map((item) => renderItem(item))}</ul>
               )}
               {archivedThreads.isSuccess && sections.archived.length === 0 && <p className="px-2 py-2 text-xs text-slate-500 dark:text-muted">No hay hilos archivados.</p>}
             </div>
@@ -339,8 +433,66 @@ export function Threads() {
         <ThreadsFold.Provider value={threadId ? { folded, toggle: () => foldList(!folded) } : null}><Outlet /></ThreadsFold.Provider>
       </section>
       {addingProject && <NewProject onClose={() => setAddingProject(false)} />}
+      {named.editor}
       {sectionMenu && <ContextMenu x={sectionMenu.x} y={sectionMenu.y} label={sectionMenu.label} actions={sectionMenu.actions} onClose={() => setSectionMenu(null)} />}
     </div>
+  );
+}
+
+// A single line belongs to the list. Only the curved branches move with rows.
+function GroupSummary({ members, collapsed, count, refsOf }: {
+  members: ThreadRollup[]; collapsed: boolean; count: number; refsOf: ReturnType<typeof useThreadRefs>;
+}) {
+  const pulls = new Set<string>();
+  let status: ThreadRollup | undefined;
+  const priority = (item: ThreadRollup) => item.state === "working" ? 2
+    : item.state === "waiting-subagents" ? 3 : item.state === "idle" ? 4 : rollupPriority(item.state);
+  for (const item of members) {
+    const t = item.thread;
+    for (const ref of refsOf(t.id, t.task_id)) {
+      if (ref.kind === "pull") pulls.add(`${ref.repo ?? ""}#${ref.number}`);
+    }
+    if (!collapsed || t.state_stale || (item.state === "idle" && !t.unread)) continue;
+    if (!status || priority(item) < priority(status)) status = item;
+  }
+  return <span className="group-summary flex shrink-0 items-center gap-2 text-xs font-normal tabular-nums text-slate-500 dark:text-muted">
+    {pulls.size > 0 && <span className="inline-flex items-center gap-0.5" title={[...pulls].join("\n")} aria-label={`${pulls.size} PR asociadas`}>
+      <GitPullRequest className="size-3.5" />{pulls.size}
+    </span>}
+    <span className="group-count grid min-w-5 place-items-center">
+      {status ? <RowState t={status.thread} state={status.state} unread={status.thread.unread} compact />
+        : <span aria-label={`${count} hilos`}>{count}</span>}
+    </span>
+  </span>;
+}
+
+function GroupRows({ last, shift, padding, children }: {
+  last: number; shift: number; padding: number; children: ReactNode;
+}) {
+  const ref = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    const list = ref.current!;
+    const update = () => {
+      const row = list.children.item(last) as HTMLElement | null;
+      const end = row ? row.offsetTop + shift + 15 : 0;
+      list.style.setProperty("--line-height", `${Math.max(0, end)}px`);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(list);
+    for (const row of list.children) observer.observe(row);
+    return () => observer.disconnect();
+  }, [last, shift, children]);
+  return <ul ref={ref} className="thread-group-rows relative ml-[18px] pl-3 before:text-[color:var(--group-color)] [&>li]:pb-0.5"
+    style={{ paddingBottom: padding }}>{children}</ul>;
+}
+
+// A stable ref runs for newly mounted branches, not for keyed rows moved by React.
+function drawGroupBranch(path: SVGPathElement | null) {
+  if (!path || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  path.animate(
+    [{ strokeDasharray: "1", strokeDashoffset: "1" }, { strokeDasharray: "1", strokeDashoffset: "0" }],
+    { duration: 240, easing: "ease-out" },
   );
 }
 
@@ -367,7 +519,7 @@ function ThreadSection({ title, open, onOpenChange, list = true, onContextMenu, 
 // VirtualThreads mounts only the rows near the visible part of the thread
 // list: with hundreds of threads, keeping every row in the DOM made each style
 // or layout pass of the page proportionally slower.
-function VirtualThreads({ items, scroller, row }: {
+function VirtualThreads({ items, scroller, row, returning, setReturning }: Pick<ReturnType<typeof useNamedGroups>, "returning" | "setReturning"> & {
   items: ThreadRollup[];
   scroller: HTMLDivElement;
   row: (item: ThreadRollup, measure: (el: HTMLElement | null) => void, index: number) => ReactNode;
@@ -396,6 +548,46 @@ function VirtualThreads({ items, scroller, row }: {
     initialRect, scrollMargin: margin, getItemKey: (i) => items[i]?.thread.id ?? i,
   });
   const rows = virt.getVirtualItems();
+  // Animate only the visible part of the return. Never scroll to mount a
+  // distant destination or resize an offscreen row above the viewport.
+  useLayoutEffect(() => {
+    if (!returning) return;
+    const index = items.findIndex(item => item.thread.id === returning.id);
+    if (index < 0) return;
+    setReturning(null);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const li = box.current?.querySelector<HTMLElement>(`[data-index="${index}"]`);
+    const card = li?.querySelector<HTMLElement>("[data-thread-card]");
+    const bounds = scroller.getBoundingClientRect();
+    const list = box.current?.getBoundingClientRect();
+    const target = card?.getBoundingClientRect();
+    const visible = target && target.bottom > bounds.top && target.top < bounds.bottom;
+    const ghost = card ? card.cloneNode(true) as HTMLElement : returning.card;
+    if (!ghost) return;
+    const clip = document.createElement("div");
+    clip.inert = true;
+    clip.className = "fixed pointer-events-none z-50 overflow-hidden";
+    Object.assign(clip.style, {
+      left: `${bounds.left}px`, top: `${bounds.top}px`, width: `${bounds.width}px`, height: `${bounds.height}px`,
+    });
+    ghost.className = "absolute left-0 top-0 pointer-events-none rounded-lg bg-white dark:bg-raised";
+    ghost.style.width = `${target?.width ?? list?.width ?? scroller.clientWidth}px`;
+    clip.appendChild(ghost);
+    document.body.appendChild(clip);
+    const timing = { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" };
+    if (visible && li) {
+      li.animate([
+        { height: "0px", paddingBottom: "0px", visibility: "hidden" },
+        { height: `${li.offsetHeight}px`, paddingBottom: getComputedStyle(li).paddingBottom, visibility: "hidden" },
+      ], timing);
+    }
+    const above = target ? target.bottom <= bounds.top : index < (rows[0]?.index ?? 0);
+    const endY = visible ? target.top : above ? bounds.top - ghost.offsetHeight : bounds.bottom;
+    const endX = target?.left ?? list?.left ?? returning.left;
+    const at = (x: number, y: number) => ({ transform: `translate3d(${x - bounds.left}px, ${y - bounds.top}px, 0)` });
+    const flight = ghost.animate([at(returning.left, returning.top), at(endX, endY)], timing);
+    flight.onfinish = flight.oncancel = () => clip.remove();
+  }, [returning, items, rows, scroller, setReturning]);
   // After starting from zero height (or a hidden list), the virtualizer can
   // stay empty until it is measured again; retry once per visible stretch.
   const recovered = useRef(false);
@@ -550,11 +742,11 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
     ? "bg-amber-100/90 group-hover/row:bg-amber-200/80 [&.active]:bg-amber-200 dark:bg-amber-500/20 dark:group-hover/row:bg-amber-500/30 dark:[&.active]:bg-amber-500/35"
     : "group-hover/row:bg-slate-100 dark:group-hover/row:bg-raised/60 [&.active]:bg-slate-200 dark:[&.active]:bg-raised";
   return (
-    <div className="group/row relative">
+    <div data-thread-card className="group/row relative">
       {/* A thread whose node is offline stays listed but cannot be opened. */}
       {offline ? <div aria-disabled title={`${env.name} no está conectado: este hilo no se puede abrir ahora`} onContextMenu={menu.open}
         className={`flex min-w-0 cursor-not-allowed flex-col gap-0.5 rounded-lg px-3 ${archived ? "py-1.5" : "py-2.5"} opacity-50 ${hasDraft ? "bg-amber-100/90 dark:bg-amber-500/20" : ""}`}>{body}</div>
-      : <Link to="/threads/$threadId" params={{ threadId: t.id }} onContextMenu={menu.open}
+      : <Link draggable={false} to="/threads/$threadId" params={{ threadId: t.id }} onContextMenu={menu.open}
         onPointerEnter={(e) => prefetcher.enter(t.id, e.pointerType)}
         onPointerLeave={() => prefetcher.leave(t.id)}
         onFocus={() => prefetcher.focus(t.id)}
@@ -584,8 +776,10 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
 }
 
 // RowState shows what a thread needs, or how long ago it was active when it needs nothing.
-function RowState({ t, state, unread, offline }: { t: Thread; state: RollupState; unread: boolean; offline?: boolean }) {
-  const pill = (dot: ReactNode, label: string, tone: string) => (
+function RowState({ t, state, unread, offline, compact }: { t: Thread; state: RollupState; unread: boolean; offline?: boolean; compact?: boolean }) {
+  const pill = (dot: ReactNode, label: string, tone: string) => compact ? (
+    <span className="inline-flex" title={label}>{dot}<span className="sr-only">{label}</span></span>
+  ) : (
     <span className={`inline-flex shrink-0 items-center gap-1.5 font-medium ${tone}`}>{dot}{label}</span>
   );
   if (offline) return pill(<span className="size-2 rounded-full bg-slate-400" />, "Sin conexión", "text-slate-500 dark:text-muted");

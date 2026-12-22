@@ -18,6 +18,15 @@ func (s *Store) Thread(ctx context.Context, id string) (Thread, error) {
 	return s.Threads().Get(ctx, id)
 }
 
+// PurgedGroupMembers only returns confirmed deletions. A thread absent from
+// this node may still be on its way from another node.
+func (s *Store) PurgedGroupMembers(ctx context.Context, groupsJSON string) ([]string, error) {
+	return s.ids(ctx, `SELECT DISTINCT member.value
+		FROM json_each(?) AS g, json_each(g.value, '$.thread_ids') AS member
+		WHERE EXISTS (SELECT 1 FROM purges WHERE entity = 'thread' AND target_id = member.value)
+		AND NOT EXISTS (SELECT 1 FROM threads WHERE id = member.value)`, groupsJSON)
+}
+
 // ThreadIncludingArchived reads a thread even after it was archived, so its
 // subagents can still be archived later.
 func (s *Store) ThreadIncludingArchived(ctx context.Context, id string) (Thread, error) {

@@ -115,7 +115,7 @@ export type ThreadStateBatcherOptions = {
 };
 
 export type ThreadStateBatcher = {
-  add: (id: string) => void;
+  add: (id: string, immediate?: boolean) => void;
   dispose: () => void;
 };
 
@@ -276,15 +276,19 @@ export function createThreadStateBatcher(opts: ThreadStateBatcherOptions): Threa
   };
 
   return {
-    add(id: string) {
+    add(id: string, immediate = false) {
       if (disposed) return;
       version.set(id, (version.get(id) ?? 0) + 1);
       if (inFlight.has(id)) {
         dirty.add(id);
       } else {
         pendingIds.add(id);
-        clearTimeout(batchTimer);
-        batchTimer = setTimeout(flush, batchMs);
+        // Persisted edits such as renames should not wait behind runtime updates.
+        // A stream of state changes must not postpone an already scheduled flush.
+        if (immediate || batchTimer === undefined) {
+          clearTimeout(batchTimer);
+          batchTimer = setTimeout(flush, immediate ? 0 : batchMs);
+        }
       }
       scheduleBoardRefresh();
     },
