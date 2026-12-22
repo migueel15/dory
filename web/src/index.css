@@ -379,7 +379,7 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 .group-member {
   position: relative;
 }
-.group-connector::before {
+li:not(:last-child) > .group-connector::before {
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
