@@ -272,9 +272,18 @@ export function Threads() {
           refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
           hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
     return (
-      <li key={t.id} ref={measure} data-index={index} draggable={!t.archived_at}
+      <li key={t.id} ref={measure} data-index={index} draggable={!ids && !t.archived_at}
         data-group-thread={t.archived_at ? undefined : t.id} className="relative">
-        {ids ? <div className="group-member" style={named.rowStyle(ids, t.id)}>{body}</div> : <>{named.indicator(t.id)}{body}</>}
+        {ids ? (
+          <>
+            <span aria-hidden className="group-connector pointer-events-none absolute inset-y-0 -left-3 w-3.5 text-teal-600 dark:text-teal-400">
+              <svg width="14" height="24" fill="none" stroke="currentColor">
+                <path pathLength="1" d="M.5 0 V14 Q.5 22 8.5 22 H14" />
+              </svg>
+            </span>
+            <div draggable className="group-member" style={named.rowStyle(ids, t.id)}>{body}</div>
+          </>
+        ) : <>{named.indicator(t.id)}{body}</>}
       </li>
     );
   };
@@ -338,7 +347,7 @@ export function Threads() {
                     <span className="min-w-0 flex-1 truncate">{g.name}</span>
                     <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-muted">{members.length}</span>
                   </summary>
-                  <ul className="ml-[18px] border-l border-teal-600/70 pl-3 dark:border-teal-400/60">
+                  <ul className="ml-[18px] pl-3">
                     {members.map(item => renderItem(item, undefined, undefined, ids))}
                   </ul>
                   {!members.length && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
