@@ -362,7 +362,7 @@ export function Threads() {
               const expanded = named.isOpen(g);
               const keepSelected = !expanded && members.some(item => item.thread.id === selectedRoot);
               const foldedRow = expanded ? undefined : keepSelected ? selectedRoot : foldedRows[g.id];
-              return <div key={g.id} data-menu-open={named.menuGroup === g.id || undefined} data-thread-group={g.id} data-group-index={index} style={{ ...named.groupStyle(index), "--group-color": groupColor(g.color) } as CSSProperties}
+              return <div key={g.id} data-menu-open={named.menuGroup === g.id || undefined} data-thread-group={g.id} data-group-index={index} style={{ ...named.groupStyle(index), "--group-color": groupColor(g.color) } as CSSProperties & Record<"--group-color", string>}
                 data-sorting={named.origin === g.id || named.over === g.id || undefined}
                 className={named.moving ? "relative motion-safe:transition-transform motion-safe:duration-200" : "relative"}>
                 <details open={named.moving?.id !== g.id && (expanded || keepSelected)} data-folded={foldedRow} className="group/header">
