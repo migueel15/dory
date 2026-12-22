@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -306,6 +307,11 @@ func mustJSON(v any) []byte {
 
 // NewThreadID reserves an identifier before its workspace is prepared.
 func NewThreadID() string { return newID() }
+
+var threadID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
+// ValidThreadID reports whether a client may reserve id for a new thread.
+func ValidThreadID(id string) bool { return threadID.MatchString(id) }
 
 func newID() string {
 	b := make([]byte, 16)

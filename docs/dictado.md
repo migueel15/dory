@@ -28,8 +28,27 @@ En la app de Android, si el móvil admite ML Kit GenAI Speech Recognition en el 
 
 - Requiere Android 12 o superior y los servicios de voz de Google.
 - La primera vez descarga el modelo, así que hace falta red. Después funciona sin conexión.
-- Muestra el texto parcial mientras hablas. Cada dictado dura como máximo 5 minutos y se cancela si la app pasa a segundo plano.
+- Muestra el texto parcial mientras hablas. La grabación sigue con otra app o con la pantalla apagada.
 - También está disponible **Cohere Transcribe 2 Nano (450M)** ejecutado localmente en el teléfono con ONNX Runtime (`onnxruntime-android`), seleccionable desde el lanzador de la app tanto para el asistente de voz / captura de ideas como para el dictado en los hilos (funciona incluso en Android < 12 o sin servicios de voz de Google).
+
+## Dictado persistente
+
+Un dictado dura como máximo 30 minutos y su audio se guarda en el dispositivo mientras hablas (ADR-063).
+
+- **Cambiar de sitio:** si abres otro hilo, una píldora flotante muestra el tiempo y la voz, con botones para pausar y terminar. Al pulsarla vuelves al hilo del dictado.
+- **Enviar y salir:** el mensaje se transcribe y se envía aunque ya no estés en el hilo, una sola vez. En la app de Android también con la app fuera de la pantalla; en el navegador, mientras Dory siga abierto en alguna página.
+- **Salir sin enviar:** el texto pasa al borrador del hilo donde empezaste.
+- **Fallos:** si falla la red o el modelo, el cuadro ofrece **Reintentar** y **Descartar**, y **Pasar al borrador** si ya hay texto. Sin conexión se reintenta solo al recuperarla.
+- **Cierre o apagado:** al volver a abrir Dory se transcribe lo que se había grabado.
+- **Historial:** **Ajustes → Dictado → Dictados recientes** guarda 24 horas los dictados de este dispositivo para copiarlos, reintentarlos o eliminarlos.
+
+Los comentarios y otros campos sin borrador propio terminan el dictado al cerrarse; su texto queda en el historial.
+
+### Notificación en Android
+
+Mientras dictas, una notificación muestra el hilo, el tiempo y los botones **Pausar**, **Terminar** (deja el texto en el borrador) y **Enviar**. También sale en la pantalla de bloqueo según los ajustes de privacidad del móvil. En Android 16 o superior pide mostrarse como chip con el tiempo en la barra de estado; el sistema decide si lo muestra. Requiere permitir las notificaciones de Dory.
+
+Si otra app usa el micrófono, por ejemplo en una llamada, el dictado queda en espera sin perder lo grabado. Con ML Kit la transcripción puede esperar a que Dory vuelva a la pantalla; Cohere Nano transcribe también en segundo plano.
 
 ## Atajo de dictado
 

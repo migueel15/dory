@@ -40,7 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class MainActivity extends BridgeActivity {
     /** Whether the app is on screen; then notices show inside the interface. */
     static volatile boolean visible;
-    static final String NOTICE_NODE = "notice-node", NOTICE_URL = "notice-url";
+    static final String NOTICE_NODE = "notice-node", NOTICE_URL = "notice-url", NOTICE_DICTATION = "notice-dictation";
     private PermissionRequest pendingPermission;
     private boolean mediaPromptOpen;
     /** Whether this activity start may open a paired node on its own, once. */
@@ -53,8 +53,8 @@ public class MainActivity extends BridgeActivity {
     private final ActivityResultLauncher<String> notificationPermission = registerForActivityResult(
         new ActivityResultContracts.RequestPermission(), granted -> { });
 
-    private DeviceDictation dictation;
-    private String pendingDictation;
+    private String pendingDictation, pendingDetails;
+    private final DeviceDictation.Page dictationPage = this::sendDictation;
     private final ActivityResultLauncher<String> dictationPermission = registerForActivityResult(
         new ActivityResultContracts.RequestPermission(), this::finishDictationPermission);
 
@@ -74,25 +74,70 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> showNotice(title, body, tag));
         }
 
-        // Dictation on the phone (ADR-049): events come back through window.__doryDictation.
+        // Dictation on the phone (ADR-049, ADR-063): events come back through
+        // window.__doryDictation. The page only sees the dictations of its node.
         @JavascriptInterface
         public void dictationCheck() {
-            runOnUiThread(() -> { if (pairedPage()) dictation.check(); });
+            onDictation(node -> DeviceDictation.INSTANCE.check(MainActivity.this, node));
+        }
+
+        /** Pages older than this app start without saying where the text belongs. */
+        @JavascriptInterface
+        public void dictationStart(String id) {
+            onDictation(node -> startDictation(id, null, node));
         }
 
         @JavascriptInterface
-        public void dictationStart(String id) {
-            runOnUiThread(() -> startDictation(id));
+        public void dictationBegin(String id, String details) {
+            onDictation(node -> startDictation(id, details, node));
+        }
+
+        @JavascriptInterface
+        public void dictationDetails(String id, String details) {
+            onDictation(node -> {
+                org.json.JSONObject parsed = json(details);
+                if (parsed != null) DeviceDictation.INSTANCE.details(MainActivity.this, node, id, parsed);
+            });
         }
 
         @JavascriptInterface
         public void dictationStop(String id) {
-            runOnUiThread(() -> { if (pairedPage()) dictation.stop(id); });
+            onDictation(node -> DeviceDictation.INSTANCE.finish(id));
+        }
+
+        @JavascriptInterface
+        public void dictationSend(String id) {
+            onDictation(node -> DeviceDictation.INSTANCE.send(MainActivity.this, id));
+        }
+
+        @JavascriptInterface
+        public void dictationPause(String id, boolean paused) {
+            onDictation(node -> DeviceDictation.INSTANCE.pause(MainActivity.this, id, paused));
         }
 
         @JavascriptInterface
         public void dictationCancel(String id) {
-            runOnUiThread(() -> { if (pairedPage()) dictation.cancel(id); });
+            onDictation(node -> DeviceDictation.INSTANCE.cancel(id));
+        }
+
+        @JavascriptInterface
+        public void dictationSync() {
+            onDictation(node -> DeviceDictation.INSTANCE.sync(MainActivity.this, node));
+        }
+
+        @JavascriptInterface
+        public void dictationConsume(String id) {
+            onDictation(node -> DeviceDictation.INSTANCE.consume(MainActivity.this, node, id));
+        }
+
+        @JavascriptInterface
+        public void dictationRetry(String id) {
+            onDictation(node -> DeviceDictation.INSTANCE.retry(MainActivity.this, node, id));
+        }
+
+        @JavascriptInterface
+        public void dictationDelete(String id) {
+            onDictation(node -> DeviceDictation.INSTANCE.delete(MainActivity.this, node, id));
         }
 
         /**
@@ -165,32 +210,56 @@ public class MainActivity extends BridgeActivity {
         return url != null && trustedOrigin(Uri.parse(url));
     }
 
-    private void startDictation(String id) {
-        if (id == null || !pairedPage()) return;
+    /** Key of the paired node on screen, or null for any other page. */
+    private String pageNode() {
+        if (!pairedPage()) return null;
+        return Pin.of(bridge.getWebView().getCertificate());
+    }
+
+    private void onDictation(java.util.function.Consumer<String> action) {
+        runOnUiThread(() -> {
+            String node = pageNode();
+            if (node != null) action.accept(node);
+        });
+    }
+
+    private static org.json.JSONObject json(String text) {
+        try {
+            return text == null ? null : new org.json.JSONObject(text);
+        } catch (org.json.JSONException e) {
+            return null;
+        }
+    }
+
+    private void startDictation(String id, String details, String node) {
+        if (id == null) return;
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            dictation.start(id);
+            DeviceDictation.INSTANCE.start(this, id, node, json(details));
             return;
         }
         pendingDictation = id;
+        pendingDetails = details;
         dictationPermission.launch(Manifest.permission.RECORD_AUDIO);
     }
 
     private void finishDictationPermission(boolean granted) {
-        String id = pendingDictation;
-        pendingDictation = null;
-        if (id == null || !pairedPage()) return;
-        if (granted) { dictation.start(id); return; }
+        String id = pendingDictation, details = pendingDetails, node = pageNode();
+        pendingDictation = pendingDetails = null;
+        if (id == null || node == null) return;
+        if (granted) { DeviceDictation.INSTANCE.start(this, id, node, json(details)); return; }
         try {
-            sendDictation(new org.json.JSONObject().put("id", id).put("type", "error").put("code", "permission")
+            sendDictation(node, new org.json.JSONObject().put("id", id).put("type", "error").put("code", "permission")
                 .put("message", "Dory necesita permiso de micrófono para dictar."));
         } catch (org.json.JSONException ignored) {
             // put with a non-null string key cannot fail.
         }
     }
 
-    private void sendDictation(org.json.JSONObject event) {
+    /** Only the page of the node a dictation belongs to hears about it. */
+    private void sendDictation(String node, org.json.JSONObject event) {
         runOnUiThread(() -> {
-            if (pairedPage()) bridge.getWebView().evaluateJavascript("window.__doryDictation&&__doryDictation(" + event + ")", null);
+            if (!isDestroyed() && node.equals(pageNode()))
+                bridge.getWebView().evaluateJavascript("window.__doryDictation&&__doryDictation(" + event + ")", null);
         });
     }
 
@@ -217,6 +286,7 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         visible = true;
+        DeviceDictation.INSTANCE.visible(this, true);
     }
 
     @Override
@@ -225,16 +295,16 @@ public class MainActivity extends BridgeActivity {
         super.onPause();
     }
 
-    // Android silences the microphone of an app in the background.
+    // A dictation goes on without the activity: DictationService keeps it alive.
     @Override
     public void onStop() {
-        dictation.cancel(null);
+        DeviceDictation.INSTANCE.visible(this, false);
         super.onStop();
     }
 
     @Override
     public void onDestroy() {
-        dictation.close();
+        if (DeviceDictation.INSTANCE.getPage() == dictationPage) DeviceDictation.INSTANCE.setPage(null);
         super.onDestroy();
     }
 
@@ -251,7 +321,21 @@ public class MainActivity extends BridgeActivity {
         autoOpen.set(false);
         noticeOpened = true;
         String path = intent.getStringExtra(NOTICE_URL);
+        boolean dictated = intent.getBooleanExtra(NOTICE_DICTATION, false);
         intent.removeExtra(NOTICE_NODE);
+        // Coming back to a dictation keeps the open page: it moves by itself.
+        org.json.JSONObject target = json(raw);
+        String here = pageNode();
+        if (dictated && here != null && target != null && here.equals(target.optString("pin"))) {
+            bridge.getWebView().evaluateJavascript("window.__doryOpen?(__doryOpen(" + org.json.JSONObject.quote(path == null ? "/" : path) + "),1):0", done -> {
+                if (!"1".equals(done)) openNode(raw, path);
+            });
+            return;
+        }
+        openNode(raw, path);
+    }
+
+    private void openNode(String raw, String path) {
         new Thread(() -> {
             try {
                 org.json.JSONObject node = new org.json.JSONObject(raw);
@@ -292,7 +376,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         bridge.getWebView().setBackgroundColor(night ? Color.parseColor("#0f0f11") : Color.parseColor("#f8fafc"));
-        dictation = new DeviceDictation(this, this::sendDictation);
+        DeviceDictation.INSTANCE.setPage(dictationPage);
         bridge.getWebView().addJavascriptInterface(new PageBridge(), "DoryAndroid");
         followKeyboard();
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

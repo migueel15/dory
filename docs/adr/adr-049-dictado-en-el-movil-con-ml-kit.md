@@ -1,6 +1,6 @@
 # ADR-049: Dictado de los hilos en el móvil con ML Kit
 
-- Status: accepted
+- Status: parcialmente sustituido por ADR-063
 - Date: 2026-12-03
 - Supersedes: ADR-011 (en parte)
 

@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api } from "../api/client";
+import { clientSnapshot } from "../api/client-capture";
 import { useProjects } from "../api/queries/hooks";
 import { useProjectBranches,useProjectWorktrees } from "../api/queries/threads";
 import { useCommand,useShortcuts } from "../components/shortcuts";
@@ -13,10 +14,13 @@ import { autosizeTextarea,composerArea,composerFrame } from "../features/compose
 import { MobileComposer,mobileSendButton } from "../features/composer/mobile-composer";
 import { useComposerFiles } from "../features/composer/composer-files";
 import { uploadPdfArtifact } from "../features/artifacts/pdf-utils";
+import { DictationRecovery } from "../features/composer/dictation-recovery";
+import { splitMessage } from "../features/composer/dictation-records";
 import { formatChord } from "../features/composer/dictation-shortcut";
+import { homeTarget } from "../features/composer/dictation-store";
 import { DictationMic,DictationPreview } from "../features/composer/dictation-ui";
 import { ProviderIcon,useLaunchForm } from "../features/composer/launch-picker";
-import { useLocalDictation } from "../features/composer/local-dictation";
+import { useLocalDictation,type DictationOptions } from "../features/composer/local-dictation";
 import { paintTokens } from "../features/composer/composer-tokens";
 import { outgoing, tokenKey, tokenRanges, type Tokens } from "../features/composer/token-text";
 import { useProjectRefs } from "../features/github/project-refs";
@@ -69,7 +73,16 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   const rawFiles = useMemo(() => files.flatMap((f) => (f.file ? [f.file] : [])), [files]);
   const box = useRef<HTMLTextAreaElement>(null);
   useCommand("plan", () => { if (!box.current?.getClientRects().length) return false; setPlan((value) => !value); });
-  const dictation = useLocalDictation(text, setText, box, { panelShortcut: true, onEnter: () => latestSubmit.current() });
+  const outboundRef = useRef<DictationOptions["outbound"]>(undefined);
+  const deliveredRef = useRef<DictationOptions["onSent"]>(undefined);
+  const dictation = useLocalDictation(text, setText, box, {
+    panelShortcut: true, onEnter: () => latestSubmit.current(),
+    // The box of an artifact keeps no draft to come back to.
+    target: artifact ? undefined : homeTarget,
+    place: () => ({ title: "Nuevo hilo" }),
+    outbound: (id, draft, steer) => outboundRef.current?.(id, draft, steer),
+    onSent: (record) => deliveredRef.current?.(record),
+  });
   const showingDictation = !!dictation.preview;
   const projects = useProjects();
   const form = useLaunchForm({
@@ -94,7 +107,8 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   // switched to branch, or a new worktree with its own branch made from it.
   const workspace = !project || !branchList.data?.branches.length ? {} : mode === "existing" ? (chosen ? { worktree_path: chosen.path } : {}) : !branch ? {} : worktree ? { worktree: true, base_branch: branch } : { branch, worktree: false };
   const [tokens, setTokens] = useState<Tokens>(() => initialDraft?.tokens ?? {});
-  const draftText = dictation.value;
+  // The live text of a dictation is not part of the draft: it is added when it ends.
+  const draftText = text;
   const draftRef = useRef({
     text: draftText,
     tokens,
@@ -177,15 +191,26 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     };
   }, []);
   useLayoutEffect(() => { const el = box.current; if (el && !showingDictation) autosizeTextarea(el, 240); }, [dictation.value, showingDictation, chat]);
+  // A chat has no project, repository, worktree or branch.
+  const threadPlace = (): Omit<Parameters<typeof api.createThread>[0], "title" | "text"> =>
+    chat ? { ...form.value, mode: "chat" } : { ...form.value, ...workspace, project_id: project || null };
+  const onStarted = (threadId: string) => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    dirtyRef.current = false;
+    if (keepsDraft) clearNewThreadDraft();
+    setText("");
+    attach.clear();
+    onCreated(threadId);
+  };
   const start = useMutation({
     mutationFn: async (draft: string) => {
       form.remember();
       const body = draft.trim();
       const title = body ? undefined : files.length > 1 ? `${files.length} adjuntos` : files[0]?.name;
-      // A chat has no project, repository, worktree or branch.
-      let thread: Parameters<typeof api.createThread>[0] = chat
-        ? { ...form.value, mode: "chat", title, text: body }
-        : { ...form.value, ...workspace, project_id: project || null, title, text: body };
+      let thread: Parameters<typeof api.createThread>[0] = { ...threadPlace(), title, text: body };
       if (plan && !chat) {
         const task = await api.tasks.create({ project_id: project || null, title: body.split("\n")[0].slice(0, 80) || title || "Nueva tarea", description: body });
         thread = { ...thread, task_id: task.id, kind: "plan", title: `Definir: ${task.title}`, text: planMessage({ id: task.id, title: task.title }, body) };
@@ -206,20 +231,27 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       await api.send(r.thread_id, thread.text ?? "", uploaded.map((u) => u.id));
       return r;
     },
-    onSuccess: (r) => {
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-      dirtyRef.current = false;
-      if (keepsDraft) clearNewThreadDraft();
-      setText("");
-      attach.clear();
-      onCreated(r.thread_id);
-    },
+    onSuccess: (r) => onStarted(r.thread_id),
   });
   const sendDraft = (draft: string) => {
     if ((draft.trim() || files.length) && form.ready && !start.isPending) start.mutate(outgoing(draft, tokens));
+  };
+  // What starts the thread of a dictation without this page: only when it
+  // takes a single request, so not with files, a plan or an artifact.
+  outboundRef.current = (id, draft) => {
+    if (artifact || files.length || (plan && !chat) || !form.ready || start.isPending) return undefined;
+    const { node, ...body } = threadPlace();
+    return {
+      ...splitMessage(draft, (value) => outgoing(value, tokens).trim()),
+      path: `/api/nodes/${encodeURIComponent(node || "local")}/threads`, url: `/threads/${id}`,
+      body: { ...body, capture_client: clientSnapshot(), thread_id: id },
+    };
+  };
+  deliveredRef.current = (record) => {
+    // Sent late, when the box already holds something else: leave it alone.
+    if (record.draft?.source !== text) return;
+    form.remember();
+    onStarted(record.id);
   };
   const latestSendDraft = useRef(sendDraft);
   useLayoutEffect(() => { latestSendDraft.current = sendDraft; });
@@ -354,6 +386,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       )}
     </>
   );
+  const recovery = <DictationRecovery dictation={dictation} />;
   const error = <ErrorText error={start.error ?? dictation.error ?? form.error ?? projects.error ?? branchList.error} />;
   if (mobile && !artifact) {
     // On phones the box is one line pinned to the bottom; the project is
@@ -388,6 +421,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           </>}
           actions={<>{modelPicker}<DictationMic round dictation={dictation} disabled={start.isPending} />{sendButton}</>} />
         </div>
+        {recovery}
         {error}
         {projectDialog}
       </div>
@@ -461,6 +495,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           </div>
         </div>
       </div>
+      {recovery}
       {error}
       </div>
       </div>

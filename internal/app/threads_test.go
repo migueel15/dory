@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"reflect"
@@ -175,6 +176,36 @@ func TestEmptyThreadPreparesWorktreeBeforeRegistration(t *testing.T) {
 	if err != nil || len(r.saved) != 1 || th.Branch == "" || r.saved[0].Branch != th.Branch ||
 		w.added == "" || r.dir != w.added || r.sentTo != "" {
 		t.Fatalf("thread %+v, error %v, runtime %+v, workspace %+v", th, err, r, w)
+	}
+}
+
+type existingThread struct {
+	testStore
+	thread data.Thread
+}
+
+func (s existingThread) ThreadIncludingArchived(_ context.Context, id string) (data.Thread, error) {
+	if s.thread.ID != id {
+		return data.Thread{}, sql.ErrNoRows
+	}
+	return s.thread, nil
+}
+
+func TestRepeatedCreateReturnsTheReservedThread(t *testing.T) {
+	id := data.NewThreadID()
+	in := CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{ThreadID: id, Mode: "chat", Text: "hola"}}
+	r := &testRuntime{}
+	s := Threads{Node: "local-id", Store: existingThread{}, Runtime: r, Settings: testSettings{}}
+	if th, err := s.Create(t.Context(), in); err != nil || th.ID != id || len(r.saved) != 1 {
+		t.Fatalf("first: thread %+v, error %v, saved %+v", th, err, r.saved)
+	}
+	s.Store = existingThread{thread: data.Thread{ID: id, NodeID: "local-id"}}
+	if th, err := s.Create(t.Context(), in); err != nil || th.ID != id || len(r.saved) != 1 {
+		t.Fatalf("repeated: thread %+v, error %v, saved %+v", th, err, r.saved)
+	}
+	in.ThreadID = "../otro"
+	if _, err := s.Create(t.Context(), in); err == nil {
+		t.Fatal("accepted an id that is not a UUID")
 	}
 }
 
