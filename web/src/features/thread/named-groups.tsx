@@ -90,6 +90,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   // Query observers can receive the cache update a frame after the drop.
   const [dropOrder, setDropOrder] = useState<{ previous: Group[]; next: Group[] } | null>(null);
   const [pendingOrder, setPendingOrder] = useState<Group[] | null>(null);
+  const [leaving, setLeaving] = useState<Record<string, string>>({});
   const mutation = useMutation({
     mutationFn: send,
     onMutate: input => {
@@ -112,12 +113,21 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     onSuccess: (groups, input) => {
       const previous = qc.getQueryData<Group[]>(key);
       const next = qc.setQueryData<Group[]>(key, groups);
-      if (input.action === "move" && previous && next) setDropOrder({ previous, next });
+      if ((input.action === "move" || input.action === "remove") && previous && next) setDropOrder({ previous, next });
       if (input.name) edit(null);
       if (input.confirmed_ids) onBulk(input.confirmed_ids);
     },
     onSettled: (_, __, input) => {
       if (input.action === "move") setPendingOrder(null);
+      if (input.action === "remove" && input.thread_id) {
+        const id = input.thread_id;
+        setLeaving(current => {
+          if (current[id] !== input.group_id) return current;
+          const next = { ...current };
+          delete next[id];
+          return next;
+        });
+      }
       void qc.invalidateQueries({ queryKey: key });
       if (input.confirmed_ids) {
         void qc.invalidateQueries({ queryKey: qk.threads() });
@@ -139,7 +149,15 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     }));
     if (next) setDropOrder({ previous, next });
   }, [qc]);
-  const groups = useMemo(() => pendingOrder ?? (displayed ?? []).filter(g => !g.archived), [displayed, pendingOrder]);
+  const groups = useMemo(() => {
+    const active = pendingOrder ?? (displayed ?? []).filter(g => !g.archived);
+    if (!Object.keys(leaving).length) return active;
+    return active.flatMap(group => {
+      const ids = group.thread_ids.filter(id => leaving[id] !== group.id);
+      if (ids.length === group.thread_ids.length) return [group];
+      return ids.length ? [{ ...group, thread_ids: ids }] : [];
+    });
+  }, [displayed, pendingOrder, leaving]);
   const [moving, setMoving] = useState<{ id: string; to: number; height: number } | null>(null);
   const draggedDetails = useRef<HTMLDetailsElement | null>(null);
   function finishGroupDrag() {
@@ -523,7 +541,12 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       } else {
         closeAnimation.current?.cancel();
         setReturning({ id: source, card: dragCard.current, left: e.clientX - grip.current.x, top: e.clientY - grip.current.y });
-        if (origin) mutate({ action: "remove", group_id: origin, thread_id: source });
+        if (origin) {
+          // Remove the row in the same render that clears the drag preview.
+          // Keep the cached membership intact for rollback on failure.
+          setLeaving(current => ({ ...current, [source]: origin }));
+          mutate({ action: "remove", group_id: origin, thread_id: source });
+        }
       }
       finish();
     }
