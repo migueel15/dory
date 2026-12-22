@@ -4,20 +4,20 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/data"
-	"github.com/migueel15/dory/internal/runtime"
 )
 
 type groupInput struct {
 	app.GroupEdit
-	GroupIDs []string        `json:"group_ids,omitempty" jsonschema:"Apply one action to several groups in order instead of group_id, including archive, archive_all and delete_all"`
-	Actions  []app.GroupEdit `json:"actions,omitempty" jsonschema:"For batch: ordered group edits, e.g. several create actions each with name, color and thread_ids. For lifecycle batches use the same action on every group."`
+	UserAuthorized  bool            `json:"user_authorized,omitempty" jsonschema:"For archive_all or delete_all set true when the user requested this action and scope in chat. An explicit request already authorizes it. Do not ask again."`
+	RemoveWorktrees bool            `json:"remove_worktrees,omitempty" jsonschema:"Only for delete_all when the user explicitly requested removing worktrees and local changes. Defaults to false."`
+	GroupIDs        []string        `json:"group_ids,omitempty" jsonschema:"Apply one action to several groups in order instead of group_id, including archive, archive_all and delete_all"`
+	Actions         []app.GroupEdit `json:"actions,omitempty" jsonschema:"For batch: ordered group edits, e.g. several create actions each with name, color and thread_ids. For lifecycle batches use the same action on every group."`
 }
 
-const groupHelp = `Manage thread groups. list returns ordered groups, colors, collapse state and member IDs. edit changes name and/or color (#RRGGBB). create accepts initial thread_ids. assign or remove accepts thread_id or thread_ids; assign moves members from other groups. Removing the last member deletes its group; new empty groups cannot be archived. Use batch with actions for atomic edits, e.g. {"action":"batch","actions":[{"action":"create","name":"A","thread_ids":["t1","t2"]},{"action":"create","name":"B"}]}. Use group_ids for the same action on several groups. up/down/move order groups; reorder orders threads. ungroup (legacy delete) keeps all threads. archive skips running turns and keeps worktrees. archive_all and delete_all include all members and subagents, ask the user before stopping turns, and run separately from edits. delete_all permanently purges conversations across nodes. Only the user can opt into removing worktrees.`
+const groupHelp = `Manage thread groups. list returns ordered groups, colors, collapse state and member IDs. edit changes name and/or color (#RRGGBB). create accepts initial thread_ids. assign or remove accepts thread_id or thread_ids; assign moves members from other groups. Removing the last member deletes its group; new empty groups cannot be archived. Use batch with actions for atomic edits, e.g. {"action":"batch","actions":[{"action":"create","name":"A","thread_ids":["t1","t2"]},{"action":"create","name":"B"}]}. Use group_ids for the same action on several groups. up/down/move order groups; reorder orders threads. ungroup (legacy delete) keeps all threads. archive skips running turns and keeps worktrees. archive_all and delete_all include all members and subagents and stop active turns. delete_all permanently purges conversations across nodes. A direct chat request authorizes the specified action and groups: set user_authorized=true immediately. If authorization is missing or unclear, ask in chat and wait for the reply, without opening a popup. Keep worktrees unless explicitly asked to remove them.`
 
 func manageThreadGroups(ctx context.Context, s *Deps, in groupInput) (any, error) {
 	if in.Action == "batch" {
@@ -26,7 +26,7 @@ func manageThreadGroups(ctx context.Context, s *Deps, in groupInput) (any, error
 		}
 		switch in.Actions[0].Action {
 		case "archive", "archive_all", "delete_all":
-			// A single confirmation must describe the entire batch accurately.
+			// One authorization covers the same action across the selected groups.
 			in.Action = in.Actions[0].Action
 			for _, edit := range in.Actions {
 				if edit.Action != in.Action || edit.ThreadIDs != nil || edit.ThreadID != "" || edit.TargetID != "" {
@@ -38,6 +38,9 @@ func manageThreadGroups(ctx context.Context, s *Deps, in groupInput) (any, error
 		default:
 			return s.Threads.EditGroups(ctx, s.Store, in.Actions)
 		}
+	}
+	if in.RemoveWorktrees && in.Action != "delete_all" {
+		return nil, data.ErrInvalid.Msgf("Solo delete_all permite eliminar worktrees")
 	}
 	if in.Actions != nil {
 		return nil, data.ErrInvalid.Msgf("Usa action=batch con actions")
@@ -68,13 +71,19 @@ func manageThreadGroups(ctx context.Context, s *Deps, in groupInput) (any, error
 		if in.ThreadIDs != nil || in.ThreadID != "" || in.TargetID != "" {
 			return nil, data.ErrInvalid.Msgf("Esta acción afecta al grupo completo, sin selección de hilos")
 		}
-		return groupLifecycle(ctx, s, edits)
+		if in.Action != "archive" && !in.UserAuthorized {
+			return map[string]any{
+				"needs_confirmation": true, "action": in.Action, "group_ids": ids,
+				"next": "If the user already requested this in chat, retry with user_authorized=true. Otherwise ask in chat and wait. Do not open a popup.",
+			}, nil
+		}
+		return groupLifecycle(ctx, s, edits, in.RemoveWorktrees)
 	default:
 		return s.Threads.EditGroups(ctx, s.Store, edits)
 	}
 }
 
-func groupLifecycle(ctx context.Context, s *Deps, edits []app.GroupEdit) (any, error) {
+func groupLifecycle(ctx context.Context, s *Deps, edits []app.GroupEdit, removeWorktrees bool) (any, error) {
 	groups, err := s.Threads.ManageGroups(ctx, s.Store, app.ThreadGroupAction{Action: "list"})
 	if err != nil {
 		return nil, err
@@ -92,7 +101,7 @@ func groupLifecycle(ctx context.Context, s *Deps, edits []app.GroupEdit) (any, e
 		if action != "delete_all" && len(g.Threads) == 0 {
 			return nil, data.ErrInvalid.Msgf("No se puede archivar el grupo vacío «%s»", g.Name)
 		}
-		commands = append(commands, app.GroupMenuAction{ThreadGroupAction: edit.ThreadGroupAction, ConfirmedIDs: g.Threads})
+		commands = append(commands, app.GroupMenuAction{ThreadGroupAction: edit.ThreadGroupAction, ConfirmedIDs: g.Threads, RemoveWorktrees: removeWorktrees})
 		labels = append(labels, fmt.Sprintf("«%s» (%d)", g.Name, len(g.Threads)))
 		members = append(members, g.Threads...)
 	}
@@ -112,7 +121,7 @@ func groupLifecycle(ctx context.Context, s *Deps, edits []app.GroupEdit) (any, e
 	}
 	id := caller(ctx)
 	if id == "" || s.Runtime == nil {
-		return nil, data.ErrInvalid.Msgf("Esta operación necesita confirmación desde un hilo de Dory")
+		return nil, data.ErrInvalid.Msgf("Esta operación requiere un hilo de Dory para identificar el turno que la solicita")
 	}
 	thread, err := s.Store.ThreadIncludingArchived(ctx, id)
 	if err != nil {
@@ -121,30 +130,6 @@ func groupLifecycle(ctx context.Context, s *Deps, edits []app.GroupEdit) (any, e
 	root := id
 	if thread.ParentID != nil {
 		root = *thread.ParentID
-	}
-	const remove = "Eliminar todo, incluidos los worktrees y cambios locales"
-	accept := "Archivar todo y conservar los worktrees"
-	question := "¿Archivar los grupos, sus hilos y subagentes?"
-	if action == "delete_all" {
-		accept = "Eliminar todo y conservar los worktrees"
-		question = "¿Eliminar permanentemente los grupos, sus hilos y subagentes de todos los nodos? No se puede deshacer."
-	}
-	options := []runtime.Option{{Label: "Cancelar"}, {Label: accept}}
-	if action == "delete_all" {
-		options = append(options, runtime.Option{Label: remove})
-	}
-	answers, err := s.Runtime.Ask(ctx, id, []runtime.Question{{
-		Header: "Acción en grupos", Options: options,
-		Question: question + " Se detendrán los turnos activos. Grupos y número de hilos: " + strings.Join(labels, ", "),
-	}})
-	if err != nil {
-		return nil, err
-	}
-	if len(answers) != 1 || len(answers[0]) != 1 || (answers[0][0] != accept && !(action == "delete_all" && answers[0][0] == remove)) {
-		return map[string]bool{"cancelled": true}, nil
-	}
-	for i := range commands {
-		commands[i].RemoveWorktrees = answers[0][0] == remove
 	}
 	if slices.Contains(members, root) {
 		bg := context.WithoutCancel(ctx)

@@ -48,7 +48,7 @@ const groupsKey = "threads.groups"
 
 var groupsMu sync.Mutex
 
-// ConfirmedIDs is filled by the UI or by the MCP confirmation handler.
+// ConfirmedIDs snapshots membership for the UI and MCP before bulk actions.
 type GroupMenuAction struct {
 	ThreadGroupAction
 	ConfirmedIDs    []string `json:"confirmed_ids"`
