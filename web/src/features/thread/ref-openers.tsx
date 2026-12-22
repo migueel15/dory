@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { ThreadView } from "../../api/client";
 import { ArtifactRefContext, FileRefContext, GithubRefsContext, ThreadBrowserContext, type FileRef, type GithubRefs } from "../../components/refs";
 import { fileBuffers } from "../../lib/files/buffers";
+import { workspacePath } from "../../lib/file-refs";
 import { useProjectRefs } from "../github/project-refs";
 import { openInThreadBrowser } from "./browser-panel";
 import { showPanelTab } from "./side-panel";
@@ -17,10 +18,7 @@ export function RefOpeners({ thread: t, onOpen, children }: { thread: ThreadView
   const latest = useRef(onOpen);
   useLayoutEffect(() => { latest.current = onOpen; });
   const openFile = useCallback((ref: FileRef) => {
-    const folder = (t.worktree ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
-    let p = ref.path.replace(/\\/g, "/");
-    if (folder && p.startsWith(`${folder}/`)) p = p.slice(folder.length + 1);
-    p = p.replace(/^\.\//, "").replace(/^\/+/, "");
+    const p = workspacePath(ref.path, t.worktree ?? "");
     if (!p) return;
     // A line is shown in the editor, also when the file was open as a diff.
     fileBuffers.open(t.id, p, ref.line ? { line: ref.line, end: ref.end, view: "editor" } : undefined);

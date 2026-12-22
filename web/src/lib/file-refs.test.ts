@@ -1,0 +1,40 @@
+// @ts-nocheck -- runs with node:test; the project has no @types/node
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { linkifyLocalPaths, localUrl, parseFileRef, workspacePath } from "./file-refs.js";
+
+const target = (md: string) => /\]\(([^)]*)\)/.exec(linkifyLocalPaths(md))?.[1] ?? "";
+
+test("Windows links survive Markdown and name the file", () => {
+  for (const [md, path, line] of [
+    ["[a](C:\\Users\\ana\\.dory\\a.txt)", "C:/Users/ana/.dory/a.txt", undefined],
+    ["[a](C:/Users/Ana Gil/a.txt:12)", "C:/Users/Ana Gil/a.txt", 12],
+    ["[a](<C:\\Program Files (x86)\\app\\a.ini>)", "C:/Program Files (x86)/app/a.ini", undefined],
+    ["[a](file:///C:/Users/Ana%20Gil/informe.pdf)", "C:/Users/Ana Gil/informe.pdf", undefined],
+    ["[a](/home/ana/Mis documentos/año.md)", "/home/ana/Mis documentos/año.md", undefined],
+  ] as const) {
+    const ref = parseFileRef(target(md), true);
+    assert.equal(ref?.path, path);
+    assert.equal(ref?.line, line);
+  }
+});
+
+test("other links and code stay as written", () => {
+  for (const md of ["[a](https://x.dev/a \"b c\")", "`[a](C:\\x\\a.txt)`", "[a](docs/a.md)", "[a](some words)", "```\n[a](C:\\x\\a.txt)\n```"])
+    assert.equal(linkifyLocalPaths(md), md);
+  assert.equal(localUrl("javascript:alert(1)"), undefined);
+  assert.equal(localUrl("C:%5Cx%5Ca.txt"), "file:///C:/x/a.txt");
+});
+
+test("inline code with a command is not a file", () => {
+  assert.equal(parseFileRef("/bin/sh run.sh"), undefined);
+  assert.deepEqual(parseFileRef("web/src/a.ts:3-5"), { path: "web/src/a.ts", line: 3, end: 5 });
+  assert.equal(parseFileRef("https://x.dev/a.html", true), undefined);
+});
+
+test("workspacePath is relative only inside the folder", () => {
+  assert.equal(workspacePath("/w/repo/a.ts", "/w/repo/"), "a.ts");
+  assert.equal(workspacePath("/w/repo2/a.ts", "/w/repo"), "/w/repo2/a.ts");
+  assert.equal(workspacePath("c:/W/Repo/a.ts", "C:\\w\\repo"), "a.ts");
+  assert.equal(workspacePath("/etc/hosts", ""), "/etc/hosts");
+});

@@ -21,6 +21,8 @@ const sourceFiles = [
   "src/api/thread-reducer.ts",
   "src/api/thread-reducer.test.ts",
   "src/lib/storage.ts",
+  "src/lib/file-refs.ts",
+  "src/lib/file-refs.test.ts",
   "src/lib/files/tree.ts",
   "src/lib/files/tree.test.ts",
   "src/lib/files/buffers.ts",

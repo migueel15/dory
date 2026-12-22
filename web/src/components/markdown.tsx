@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm";
 import { highlight, languageByName, loadLanguage } from "../highlight";
 import { visualKind } from "../lib/visual-blocks";
 import { githubRefKey, linkifyGithubRefs } from "../lib/github-refs";
+import { linkifyLocalPaths, localUrl } from "../lib/file-refs";
 import { normalizeHtmlImages } from "../lib/markdown-images";
 import { GithubRefsContext, RefCode, RefImg, RefLink, type GithubRefs } from "./refs";
 import { copyText, prose } from "./ui";
@@ -21,11 +22,9 @@ export const MdStreaming = createContext(false);
 
 // Md renders GitHub-flavored markdown. With onToggle, task checkboxes can be
 // clicked and report the source line of their item.
-// keepLocal lets file:// image paths through (react-markdown drops unknown schemes)
-// and normalizes Windows paths (\ -> / and file://C:/... -> file:///C:/...).
-const normalizeFileUrl = (url: string) =>
-  url.replace(/\\/g, "/").replace(/^file:\/\/([A-Za-z]:\/)/, "file:///$1");
-const keepLocal = (url: string) => (url.startsWith("file://") ? normalizeFileUrl(url) : defaultUrlTransform(url));
+// keepLocal lets local files through, as file:// URLs or Windows paths:
+// react-markdown drops unknown schemes, and C: looks like one.
+export const keepLocal = (url: string) => localUrl(url) ?? defaultUrlTransform(url);
 
 // CodeBlock renders fenced code with syntax colors and a copy button, or
 // delegates mermaid and vega-lite blocks to their inline visual renderers.
@@ -106,7 +105,8 @@ const linkifyCitations = (md: string, github?: GithubRefs) => {
 // report the source line of their item. Memoized so unchanged content is not
 // re-parsed on each token of a streaming reply.
 export const Md = memo(function Md({ children, components, urlTransform, onToggle, serif = false, rehypePlugins = [] }: { children: string; onToggle?: (line: number) => void; serif?: boolean } & Pick<Options, "components" | "urlTransform" | "rehypePlugins">) {
-  const wantsMath = hasMath(children);
+  const local = useMemo(() => linkifyLocalPaths(children), [children]);
+  const wantsMath = hasMath(local);
   const github = useContext(GithubRefsContext);
   const [, setLoaded] = useState(!!math);
   useEffect(() => { if (wantsMath && !math) loadMath().then(() => setLoaded(true), () => {}); }, [wantsMath]);
@@ -121,7 +121,7 @@ export const Md = memo(function Md({ children, components, urlTransform, onToggl
   return (
     <div className={serif ? `${prose} ${reading}` : prose}>
       <Markdown remarkPlugins={withMath ? [remarkGfm, math!.remark] : [remarkGfm]} rehypePlugins={withMath ? [math!.rehype, ...(rehypePlugins ?? [])] : rehypePlugins ?? []}
-        components={{ a: RefLink, code: RefCode, pre: CodeBlock, img: RefImg, ...tasks, ...components }} urlTransform={urlTransform ?? keepLocal}>{linkifyCitations(normalizeHtmlImages(withMath ? dollars(children) : children), github)}</Markdown>
+        components={{ a: RefLink, code: RefCode, pre: CodeBlock, img: RefImg, ...tasks, ...components }} urlTransform={urlTransform ?? keepLocal}>{linkifyCitations(normalizeHtmlImages(withMath ? dollars(local) : local), github)}</Markdown>
     </div>
   );
 });

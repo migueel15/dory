@@ -16,6 +16,7 @@ import { qk } from "../../api/queries/keys";
 import type { FsStatusEntry } from "../../api/types.gen";
 import { fileBuffers, useThreadBuffers } from "../../lib/files/buffers";
 import { filesApi } from "../../lib/files/client";
+import { isAbsolutePath } from "../../lib/file-refs";
 import { FileEventsClient } from "../../lib/files/events";
 import { useEditorVim } from "../../lib/files/vim";
 import { merge3 } from "../../lib/merge3";
@@ -421,7 +422,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                   </div>
                 )}
 
-                <div className="flex items-center rounded border border-slate-200 p-0.5 dark:border-border">
+                {!isAbsolutePath(activeFile.path) && <div className="flex items-center rounded border border-slate-200 p-0.5 dark:border-border">
                   <button
                     type="button"
                     onClick={() => {
@@ -452,7 +453,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                     <Icon icon={GitDiff} className="size-3" />
                     <span>Diff</span>
                   </button>
-                </div>
+                </div>}
 
                 {activeFile.dirty && !activeFile.readOnly && (
                   <button

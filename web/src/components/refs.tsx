@@ -4,6 +4,7 @@ import { Icon } from "./icon";
 import { Link } from "@tanstack/react-router";
 import { useGithubRef } from "../features/github/ref-state";
 import { parseGithubRef, refStateLabel, refTone, type GithubRefItem, type GithubRefState, type RefTone } from "../lib/github-refs";
+import { localUrl, parseFileRef, type FileRef } from "../lib/file-refs";
 import { events } from "../lib/store";
 import { storage, storageKeys } from "../lib/storage";
 import { fileLabel, looksLikeFile } from "../lib/file-icons";
@@ -19,26 +20,7 @@ export const githubRoute = (href = "") => {
   return m ? { owner: m[1], repo: m[2], kind: m[3] === "pull" ? "pulls" : "issues", number: m[4] } : undefined;
 };
 
-// A file reference: path, path:12, path:12-20, path#L12 or path#L12-L20, a
-// file:// URL, or a GitHub blob link to a file. The path needs a folder or an extension.
-export type FileRef = { path: string; line?: number; end?: number };
-const BLOB = /^https?:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[^/]+\/(.+)$/;
-const REF = /^(?:\.\/)?((?:(?:[A-Za-z]:)?\/)?[\w@.-]+(?:\/[\w@.-]+)*\.[A-Za-z]\w*|(?:(?:[A-Za-z]:)?\/)?[\w@.-]+(?:\/[\w@.-]+)+)(?:(?::|#L)(\d+)(?:-L?(\d+))?)?$/;
-const normalizeFileUrl = (url: string) =>
-  url.replace(/\\/g, "/").replace(/^file:\/\/([A-Za-z]:\/)/, "file:///$1");
-export const parseFileRef = (raw: string): FileRef | undefined => {
-  let text = raw.trim().replace(BLOB, "$1").replace(/\\/g, "/");
-  if (/^file:\/\//i.test(text)) {
-    text = text.replace(/^file:\/\/\/([A-Za-z]:\/)/i, "$1").replace(/^file:\/\//i, "");
-    try { text = decodeURIComponent(text); } catch { /* keep raw */ }
-  } else if (/^[a-z]+:\/\//i.test(text)) {
-    return undefined;
-  }
-  const m = REF.exec(text);
-  if (!m) return undefined;
-  const line = m[2] ? Number(m[2]) : undefined;
-  return { path: m[1], line, end: m[3] ? Number(m[3]) : line };
-};
+export { parseFileRef, type FileRef };
 
 // FileRefContext, when a view provides it, makes file references clickable:
 // the thread chat opens the files side panel, and the PR page opens its diff.
@@ -197,14 +179,14 @@ export function RefLink({ href, children, node: _n, onClick, className = "", ...
       );
     }
   }
-  const file = openRef && href ? parseFileRef(href) : undefined;
+  const file = openRef && href ? parseFileRef(href, true) : undefined;
   if (file && openRef) {
     // A label that only repeats the path is shortened like inline code.
     const label = typeof children === "string" ? parseFileRef(children) : undefined;
     const repeats = !!label && (file.path === label.path || file.path.endsWith(`/${label.path}`));
     return <FileRefButton file={repeats ? { ...file, line: file.line ?? label.line, end: file.end ?? label.end } : file} onOpen={openRef}>{repeats ? undefined : children}</FileRefButton>;
   }
-  const normalizedHref = href?.startsWith("file://") ? normalizeFileUrl(href) : href;
+  const normalizedHref = href && (localUrl(href) ?? href);
   const isExternal = !!normalizedHref && /^https?:\/\//i.test(normalizedHref);
   const handleClick: AnchorHTMLAttributes<HTMLAnchorElement>["onClick"] = (e) => {
     onClick?.(e);

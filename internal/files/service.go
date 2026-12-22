@@ -2,6 +2,8 @@ package files
 
 import (
 	"context"
+	"path/filepath"
+	"strings"
 
 	"github.com/migueel15/dory/internal/apperr"
 )
@@ -75,13 +77,30 @@ func (s *Service) List(ctx context.Context, threadID, rel string) ([]Entry, erro
 	return entries, nil
 }
 
-// Read returns the content and metadata of a file.
-func (s *Service) Read(ctx context.Context, threadID, rel string) (File, error) {
-	r, err := s.root(ctx, threadID)
-	if err != nil {
-		return File{}, err
+// Read returns the content and metadata of a file. An absolute path, or one
+// under ~, can name any file of the computer: outside the workspace it is
+// read-only, and it works in a thread without a folder.
+func (s *Service) Read(ctx context.Context, threadID, path string) (File, error) {
+	r, rootErr := s.root(ctx, threadID)
+	if abs, ok := absolutePath(path); ok {
+		if rootErr == nil {
+			if rel, ok := r.relative(abs); ok {
+				return readFile(r, rel)
+			}
+		}
+		f, err := readOutside(abs)
+		if rootErr == nil && apperr.CodeOf(err) == apperr.NotFound {
+			// "/docs/a.md" may be written from the root of the repository.
+			if f, relErr := readFile(r, strings.TrimLeft(filepath.ToSlash(path), "/")); relErr == nil {
+				return f, nil
+			}
+		}
+		return f, err
 	}
-	return readFile(r, rel)
+	if rootErr != nil {
+		return File{}, rootErr
+	}
+	return readFile(r, strings.TrimLeft(path, "/"))
 }
 
 // Write atomically writes content to rel if expectedVersion matches.
@@ -89,6 +108,11 @@ func (s *Service) Write(ctx context.Context, threadID, rel, content, expectedVer
 	r, err := s.root(ctx, threadID)
 	if err != nil {
 		return File{}, err
+	}
+	if abs, ok := absolutePath(rel); ok {
+		if inside, ok := r.relative(abs); ok {
+			rel = inside
+		}
 	}
 	return writeFile(r, rel, content, expectedVersion)
 }

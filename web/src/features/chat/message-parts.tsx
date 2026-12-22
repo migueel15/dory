@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppWindow, Browser, ChatCircle, FilePdf, FileText, PencilSimple, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { api, type Attachment } from "../../api/client";
-import { defaultUrlTransform, Md } from "../../components/markdown";
+import { keepLocal, Md } from "../../components/markdown";
 import { RefLink } from "../../components/refs";
 import { events } from "../../lib/store";
 import { TokenChip, tokenize } from "../composer/composer-tokens";
@@ -14,7 +14,7 @@ import { CodeRefChip } from "./code-ref";
 import { ZONE_CROP_FILENAME, type ZoneQuoteData } from "./zone-quote";
 
 // Objects of a sent message (quotes, files, skills, commands) show as chips.
-export const keepToken = (url: string) => (url.startsWith("tok:") || url.startsWith("file://") ? url : defaultUrlTransform(url));
+export const keepToken = (url: string) => (url.startsWith("tok:") ? url : keepLocal(url));
 export const tokenLinks = {
   a: ({ href, children, node: _n, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) => {
     if (!href?.startsWith("tok:")) return <RefLink href={href} {...rest}>{children}</RefLink>;
