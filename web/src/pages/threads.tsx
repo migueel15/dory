@@ -344,7 +344,7 @@ export function Threads() {
               const members = g.thread_ids.map(id => activeByID.get(id)).filter(item => item !== undefined);
               const preview = named.previewGroup(g.id, members.map(item => item.thread.id));
               if (!members.length && query.trim()) return null;
-              return <div key={g.id} data-thread-group={g.id} data-sorting={named.origin === g.id || named.over === g.id || undefined} className={`relative ${named.over === g.id ? "rounded-lg outline-2 -outline-offset-2 outline-blue-500" : ""}`}>
+              return <div key={g.id} data-thread-group={g.id} data-sorting={named.origin === g.id || named.over === g.id || undefined} className="relative">
                 <details open className="group/header">
                   <summary className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium text-teal-700 dark:text-teal-300">
                     <CaretRight weight="regular" className="size-3 shrink-0 text-slate-500 transition-transform group-open/header:rotate-90" />
