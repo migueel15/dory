@@ -4,7 +4,7 @@ import { AnimatedTitle } from "../components/animated-title";
 import { ContextMenu, type ContextAction } from "../components/context-menu";
 import { askConfirm, askConfirmWithOption } from "../components/confirm";
 import { ProjectIcon } from "../components/project-icon";
-import { Archive,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
+import { Archive,ListDashes,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -266,18 +266,19 @@ export function Threads() {
   const listShown = mobile ? mobileOpen : !listFolded;
   const drawerOpen = mobile && (mobileOpen || swipeProgress !== null);
   const named = useNamedGroups();
-  const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number) => {
+  const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, ids?: string[]) => {
     const t = item.thread;
+    const body = <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} project={projectOf(t.project_id)}
+          refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
+          hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
     return (
       <li key={t.id} ref={measure} data-index={index} draggable={!t.archived_at}
         data-group-thread={t.archived_at ? undefined : t.id} className="relative">
-        {named.indicator(t.id)}
-        <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} project={projectOf(t.project_id)}
-          refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
-          hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />
+        {ids ? <div className="group-member" style={named.rowStyle(ids, t.id)}>{body}</div> : <>{named.indicator(t.id)}{body}</>}
       </li>
     );
   };
+  const activeByID = new Map(sections.active.map(item => [item.thread.id, item]));
   const ungrouped = sections.active.filter(item => !named.membership.has(item.thread.id));
   const hasAnyActive = showNewThreadDraft || sections.active.length > 0;
   const mobileTranslate = swipeProgress !== null ? `${(swipeProgress - 1) * 100}%` : mobileOpen ? "0%" : "-100%";
@@ -326,14 +327,24 @@ export function Threads() {
           <GroupMenu.Provider value={named.menu}>
           <div>
             {named.groups.map((g, index) => {
-              const members = sections.active.filter(item => named.membership.get(item.thread.id) === g.id);
+              const members = g.thread_ids.map(id => activeByID.get(id)).filter(item => item !== undefined);
+              const ids = members.map(item => item.thread.id);
               if (!members.length && query.trim()) return null;
-              return <details key={g.id} data-thread-group={g.id} open className={named.over === g.id ? "relative rounded-lg outline-2 -outline-offset-2 outline-blue-500" : "relative"}>
-                <summary className="cursor-pointer truncate py-2 pl-3 pr-32 text-xs font-medium">{g.name} · {members.length}</summary>
-                <div className="absolute right-2 top-1">{named.controls(g, index)}</div>
-                <ul className="ml-2 border-l border-slate-200 pl-1 dark:border-border">{members.map(item => renderItem(item))}</ul>
-                {!members.length && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
-              </details>;
+              return <div key={g.id} data-thread-group={g.id} data-sorting={named.sorting === g.id || undefined} className={`relative ${named.over === g.id ? "rounded-lg outline-2 -outline-offset-2 outline-blue-500" : ""}`}>
+                <details open className="group/header">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium text-teal-700 dark:text-teal-300">
+                    <CaretRight className="size-3 shrink-0 text-slate-500 transition-transform group-open/header:rotate-90" />
+                    <ListDashes className="size-4 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{g.name}</span>
+                    <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-muted">{members.length}</span>
+                  </summary>
+                  <ul className="ml-[18px] border-l border-teal-600/70 pl-3 dark:border-teal-400/60">
+                    {members.map(item => renderItem(item, undefined, undefined, ids))}
+                  </ul>
+                  {!members.length && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
+                </details>
+                <div className="absolute right-1 top-1">{named.controls(g, index)}</div>
+              </div>;
             })}
           </div>
           {ungrouped.length > 0 && listScroller && (

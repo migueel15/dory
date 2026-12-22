@@ -1,10 +1,10 @@
 import { createContext, useEffect, useState, type DragEvent as ReactDragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArrowDown, ArrowUp, Folders, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import { DotsThree, Folders, Plus } from "@phosphor-icons/react";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
 import { askConfirm } from "../../components/confirm";
-import type { ContextAction } from "../../components/context-menu";
+import { ContextMenu, type ContextAction } from "../../components/context-menu";
 import { ErrorText } from "../../components/ui";
 
 type Group = { id: string; name: string; thread_ids: string[]; archived: boolean };
@@ -19,6 +19,17 @@ export function useNamedGroups() {
   const query = useQuery({ queryKey: key, queryFn: () => send({ action: "list" }), refetchInterval: 10000 });
   const mutation = useMutation({
     mutationFn: send,
+    onMutate: input => {
+      if (input.action !== "reorder") return;
+      qc.setQueryData<Group[]>(key, old => old?.map(g => {
+        if (g.id !== input.group_id) return g;
+        const ids = [...g.thread_ids];
+        const from = ids.indexOf(input.thread_id ?? ""), to = ids.indexOf(input.target_id ?? "");
+        if (from < 0 || to < 0) return g;
+        ids.splice(to, 0, ...ids.splice(from, 1));
+        return { ...g, thread_ids: ids };
+      }));
+    },
     onSuccess: (groups, input) => {
       qc.setQueryData(key, groups);
       if (input.name) edit(null);
@@ -58,20 +69,26 @@ export function useNamedGroups() {
   </>;
   const create = <button title="Nuevo grupo de hilos" aria-label="Nuevo grupo de hilos" onClick={() => edit("new")}
     className="flex items-center rounded-lg px-1 py-2 text-xs hover:bg-slate-100 dark:hover:bg-raised"><Plus /> Grupo</button>;
+  const [popup, setPopup] = useState<{ id: string; x: number; y: number } | null>(null);
   const controls = (g: Group, index: number) => {
     const run = (action: string) => mutation.mutate({ action, group_id: g.id });
-    return <div className="flex shrink-0 text-base [&>button]:p-1 [&>button:disabled]:opacity-30">
-      <button title="Subir grupo" disabled={!index} onClick={() => run("up")}><ArrowUp /></button>
-      <button title="Bajar grupo" disabled={index === groups.length - 1} onClick={() => run("down")}><ArrowDown /></button>
-      <button title="Renombrar grupo" onClick={() => edit(g)}><PencilSimple /></button>
-      <button title="Eliminar grupo" disabled={mutation.isPending} onClick={async () => {
-        if (await askConfirm(`¿Eliminar «${g.name}»? Sus hilos se conservarán sin agrupar.`, "Eliminar grupo")) run("delete");
-      }}><Trash /></button>
-      <button title="Archivar grupo" disabled={mutation.isPending} onClick={async () => {
-        if (await askConfirm(`¿Archivar «${g.name}» con todos sus hilos y subagentes, incluidos los ocultos por filtros? Los turnos en marcha quedarán pendientes.`, "Archivar grupo")) run("archive");
-      }}><Archive /></button>
-    </div>;
+    return <>
+      <button title="Acciones del grupo" aria-label={`Acciones de ${g.name}`} className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"
+        onClick={e => setPopup({ id: g.id, x: e.clientX, y: e.clientY })}><DotsThree weight="bold" className="size-5" /></button>
+      {popup?.id === g.id && <ContextMenu x={popup.x} y={popup.y} label="Acciones del grupo" onClose={() => setPopup(null)} actions={[
+        { label: "Renombrar grupo", run: () => edit(g) },
+        { label: "Subir grupo", disabled: !index, run: () => run("up") },
+        { label: "Bajar grupo", disabled: index === groups.length - 1, run: () => run("down") },
+        { label: "Archivar grupo", separated: true, disabled: mutation.isPending, run: async () => {
+          if (await askConfirm(`¿Archivar «${g.name}» con todos sus hilos y subagentes, incluidos los ocultos por filtros? Los turnos en marcha quedarán pendientes.`, "Archivar grupo")) run("archive");
+        } },
+        { label: "Eliminar grupo", danger: true, disabled: mutation.isPending, run: async () => {
+          if (await askConfirm(`¿Eliminar «${g.name}»? Sus hilos se conservarán sin agrupar.`, "Eliminar grupo")) run("delete");
+        } },
+      ]} />}
+    </>;
   };
+  const [slot, setSlot] = useState("");
   const [source, setSource] = useState("");
   const [over, setOver] = useState("");
   const origin = membership.get(source);
@@ -88,12 +105,14 @@ export function useNamedGroups() {
   };
   useEffect(() => {
     if (!source) return;
+    const dragged = document.querySelector<HTMLElement>(`[data-group-thread="${CSS.escape(source)}"] .group-member`);
     let pending = "";
     let ready = "";
     let timer: number | undefined;
     function reset() {
       window.clearTimeout(timer);
       pending = ready = "";
+      setSlot("");
       setOver("");
     }
     function finish() {
@@ -110,7 +129,13 @@ export function useNamedGroups() {
     function hover(e: DragEvent) {
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-      const { id, group } = target(e.target);
+      const { id, group, thread } = target(e.target);
+      if (group && group === origin) {
+        if (pending !== group) reset();
+        pending = group;
+        setSlot(thread ?? "");
+        return;
+      }
       if (pending === id) return;
       reset();
       if (!id) return;
@@ -133,6 +158,16 @@ export function useNamedGroups() {
       const { id, thread, group } = target(e.target);
       if (group) {
         if (group !== origin) mutate({ action: "assign", group_id: group, thread_id: source });
+        else if (thread && thread !== source) {
+          const row = (e.target as Element).closest("[data-group-thread]");
+          if (dragged && row && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            const rect = row.getBoundingClientRect();
+            const dy = e.clientY - rect.top - rect.height / 2;
+            dragged.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
+              { duration: 180, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" });
+          }
+          mutate({ action: "reorder", group_id: group, thread_id: source, target_id: thread });
+        }
       } else if (thread && ready && ready === id) {
         mutate({ action: "pair", thread_id: source, target_id: thread });
       } else if (origin) {
@@ -153,6 +188,14 @@ export function useNamedGroups() {
       window.removeEventListener("dragend", finish, true);
     };
   }, [source, origin, mutate]);
+  // Keep the drop targets stationary while the rows slide into the preview order.
+  const rowStyle = (ids: string[], id: string) => {
+    const from = ids.indexOf(source), to = ids.indexOf(slot), index = ids.indexOf(id);
+    if (from < 0 || to < 0) return;
+    if (index === from) return { opacity: 0 };
+    const shift = from < index && index <= to ? -1 : to <= index && index < from ? 1 : 0;
+    return { transform: `translate3d(0, ${shift * 100}%, 0)` };
+  };
   const indicator = (id: string) => {
     const active = over === id;
 
@@ -168,5 +211,5 @@ export function useNamedGroups() {
   };
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { drag, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls };
+  return { drag, sorting: slot ? origin : undefined, rowStyle, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls };
 }

@@ -28,11 +28,11 @@ func (g *ThreadGroup) detach(id string) {
 }
 
 type ThreadGroupAction struct {
-	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target thread for pair"`
-	Action   string `json:"action" jsonschema:"list, create, rename, assign, remove, up, down, pair, delete or archive"`
+	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target for pair or member whose position to take for reorder"`
+	Action   string `json:"action" jsonschema:"list, create, rename, assign, remove, up, down, pair, reorder, delete or archive"`
 	GroupID  string `json:"group_id,omitempty" jsonschema:"Required except for list, create and pair"`
 	Name     string `json:"name,omitempty" jsonschema:"Required for create and rename"`
-	ThreadID string `json:"thread_id,omitempty" jsonschema:"Root thread for assign, remove or pair"`
+	ThreadID string `json:"thread_id,omitempty" jsonschema:"Root thread for assign, remove, reorder or pair"`
 }
 
 const groupsKey = "threads.groups"
@@ -110,6 +110,14 @@ func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in Thread
 		if !slices.Contains(groups[i].Threads, t.ID) {
 			groups[i].Threads = append(groups[i].Threads, t.ID)
 		}
+	case "reorder":
+		ids := groups[i].Threads
+		from, to := slices.Index(ids, in.ThreadID), slices.Index(ids, in.TargetID)
+		if from < 0 || to < 0 {
+			return nil, data.ErrNotFound
+		}
+		ids = slices.Delete(ids, from, from+1)
+		groups[i].Threads = slices.Insert(ids, to, in.ThreadID)
 	case "remove":
 		if !slices.Contains(groups[i].Threads, in.ThreadID) {
 			return nil, data.ErrNotFound
