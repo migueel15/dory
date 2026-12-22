@@ -281,7 +281,7 @@ export function Threads() {
         {row ? (
           <>
             {!row.hidden && <span aria-hidden style={row.style}
-              className="group-connector pointer-events-none absolute inset-y-0 -left-3 w-3.5 text-teal-600 dark:text-teal-400">
+              className="group-connector pointer-events-none absolute inset-y-0 -left-3 w-3.5 text-[color:var(--group-color)]">
               <svg width="14" height="24" fill="none" stroke="currentColor">
                 <path ref={drawGroupBranch} pathLength="1" d="M.5 14.5 Q.5 22.5 8.5 22.5 H14" />
               </svg>
@@ -338,13 +338,13 @@ export function Threads() {
               const members = g.thread_ids.map(id => activeByID.get(id)).filter(item => item !== undefined);
               const preview = named.previewGroup(g.id, members.map(item => item.thread.id));
               if (!members.length && query.trim()) return null;
-              return <div key={g.id} data-thread-group={g.id} data-group-index={index} style={named.groupStyle(index)}
+              return <div key={g.id} data-thread-group={g.id} data-group-index={index} style={{ ...named.groupStyle(index), "--group-color": g.color } as CSSProperties}
                 data-sorting={named.origin === g.id || named.over === g.id || undefined}
                 className={named.moving ? "relative motion-safe:transition-transform motion-safe:duration-200" : "relative"}>
                 <details open={named.moving?.id !== g.id && named.isOpen(g)} className="group/header">
                   <summary {...named.groupHandle(g.id, index)} onClick={e => named.toggleGroup(e, g)}
                     onContextMenu={e => named.openGroupMenu(g.id, e)}
-                    className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium text-teal-700 dark:text-teal-300">
+                    className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium" style={{ color: g.color }}>
                     <CaretRight weight="regular" className="size-3 shrink-0 text-slate-500 transition-transform group-open/header:rotate-90" />
                     <ListDashes className="size-4 shrink-0" />
                     <span className={named.renaming === g.id ? "sr-only" : "min-w-0 flex-1 truncate"}><AnimatedTitle id={g.id} text={g.name} /></span>
@@ -380,7 +380,7 @@ export function Threads() {
                 const members = sections.archived.filter(item => g.thread_ids.includes(item.thread.id));
                 if (!members.length && (query.trim() || project)) return null;
                 return <details key={g.id} open={named.isOpen(g)}>
-                  <summary onClick={e => named.toggleGroup(e, g)} className="cursor-pointer truncate px-3 py-2 text-xs font-medium"><AnimatedTitle id={g.id} text={g.name} /> · {members.length}</summary>
+                  <summary onClick={e => named.toggleGroup(e, g)} style={{ color: g.color }} className="cursor-pointer truncate px-3 py-2 text-xs font-medium"><AnimatedTitle id={g.id} text={g.name} /> · {members.length}</summary>
                   <ul className="ml-2">{members.map(item => renderItem(item))}</ul>
                 </details>;
               })}
@@ -420,7 +420,7 @@ function GroupRows({ last, shift, padding, children }: {
     for (const row of list.children) observer.observe(row);
     return () => observer.disconnect();
   }, [last, shift, children]);
-  return <ul ref={ref} className="thread-group-rows relative ml-[18px] pl-3 before:text-teal-600 dark:before:text-teal-400"
+  return <ul ref={ref} className="thread-group-rows relative ml-[18px] pl-3 before:text-[color:var(--group-color)]"
     style={{ paddingBottom: padding }}>{children}</ul>;
 }
 

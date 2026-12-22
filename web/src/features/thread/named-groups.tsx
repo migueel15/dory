@@ -1,17 +1,50 @@
 import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, DotsThree, Folders, X } from "@phosphor-icons/react";
+import { Check, DotsThree, Folders, Plus, X } from "@phosphor-icons/react";
 import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
 import { askConfirm } from "../../components/confirm";
 import { ContextMenu, type ContextAction } from "../../components/context-menu";
 
-type Group = { id: string; name: string; thread_ids: string[]; archived: boolean; collapsed?: boolean };
-type Action = { target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
+type Group = { id: string; name: string; thread_ids: string[]; archived: boolean; color: string; collapsed?: boolean };
+type Action = { color?: string; target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
 const key = qk.threadGroups();
 const send = (body: Action) => post<Group[]>("/thread-groups", body);
 export const GroupMenu = createContext<(id: string) => ContextAction[]>(() => []);
+
+const colors = [
+  ["Azul", "#3b82f6"], ["Violeta", "#8b5cf6"], ["Rosa", "#ec4899"], ["Rojo", "#ef4444"],
+  ["Naranja", "#f97316"], ["Verde", "#22c55e"], ["Turquesa", "#14b8a6"],
+] as const;
+
+function GroupColors({ color, choose }: { color: string; choose: (value: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    // Native change commits the picker once, without saving each preview.
+    const node = input.current!;
+    const commit = () => choose(node.value);
+    node.addEventListener("change", commit);
+    return () => node.removeEventListener("change", commit);
+  }, [choose]);
+  const custom = !colors.some(([, value]) => value === color);
+  return <div role="group" aria-label="Color del grupo" className="flex items-center justify-between px-2 py-1.5">
+    {colors.map(([name, value]) => (
+      <button key={value} type="button" role="menuitem" title={name} aria-label={name} aria-pressed={color === value}
+        className="grid size-7 place-items-center rounded-full hover:bg-slate-100 dark:hover:bg-raised" onClick={() => choose(value)}>
+        <span className="grid size-5 place-items-center rounded-full text-white" style={{ backgroundColor: value }}>
+          {color === value && <Check weight="bold" className="size-3.5" />}
+        </span>
+      </button>
+    ))}
+    <label title="Color personalizado" className="relative grid size-6 place-items-center rounded-full border border-slate-400 focus-within:outline"
+      style={custom ? { borderColor: color, borderWidth: 3 } : undefined} onClick={e => e.stopPropagation()}>
+      <Plus className="size-4" />
+      <input ref={input} role="menuitem" type="color" defaultValue={color} aria-label="Color personalizado"
+        className="absolute inset-0 size-full cursor-pointer opacity-0" />
+    </label>
+  </div>;
+}
 
 export function useNamedGroups() {
   const qc = useQueryClient();
@@ -241,9 +274,9 @@ export function useNamedGroups() {
       }}>
       <input autoFocus required pattern=".*\S.*" name="name" aria-label="Nuevo nombre del grupo"
         defaultValue={g.name} onFocus={e => e.currentTarget.select()}
-        className="h-7 min-w-0 flex-1 border-b border-teal-600 bg-transparent font-medium text-teal-700 !outline-none selection:bg-teal-200 dark:border-teal-400 dark:text-teal-300 dark:selection:bg-teal-800" />
+        className="h-7 min-w-0 flex-1 border-b border-current bg-transparent font-medium text-[color:var(--group-color)] !outline-none" />
       <button type="submit" disabled={mutation.isPending} title="Guardar (Intro)" aria-label="Guardar nombre"
-        className="grid size-7 shrink-0 place-items-center rounded text-teal-700 hover:bg-slate-100 dark:text-teal-300 dark:hover:bg-raised"><Check weight="regular" className="size-4" /></button>
+        className="grid size-7 shrink-0 place-items-center rounded text-[color:var(--group-color)] hover:bg-slate-100 dark:hover:bg-raised"><Check weight="regular" className="size-4" /></button>
       <button type="button" disabled={mutation.isPending} onClick={() => edit(null)} title="Cancelar (Esc)" aria-label="Cancelar cambio de nombre"
         className="grid size-7 shrink-0 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"><X weight="regular" className="size-4" /></button>
     </form>
@@ -259,6 +292,10 @@ export function useNamedGroups() {
       <button title="Acciones del grupo" aria-label={`Acciones de ${g.name}`} className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"
         onClick={e => openGroupMenu(g.id, e)} onContextMenu={e => openGroupMenu(g.id, e)}><DotsThree weight="bold" className="size-5" /></button>
       {popup?.id === g.id && <ContextMenu x={popup.x} y={popup.y} label="Acciones del grupo" onClose={() => setPopup(null)} actions={[
+        { label: "Color del grupo", content: <GroupColors color={g.color} choose={color => {
+          setPopup(null);
+          if (color !== g.color) mutation.mutate({ action: "color", group_id: g.id, color });
+        }} /> },
         { label: "Renombrar grupo", run: () => edit(g.id) },
         { label: "Subir grupo", disabled: !index, run: () => run("up") },
         { label: "Bajar grupo", disabled: index === groups.length - 1, run: () => run("down") },

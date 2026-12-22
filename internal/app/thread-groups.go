@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -16,6 +17,7 @@ type ThreadGroup struct {
 	Name      string   `json:"name"`
 	Threads   []string `json:"thread_ids"`
 	Archived  bool     `json:"archived"`
+	Color     string   `json:"color"`
 	Collapsed *bool    `json:"collapsed,omitempty"`
 }
 
@@ -29,12 +31,15 @@ func (g *ThreadGroup) detach(id string) {
 }
 
 type ThreadGroupAction struct {
+	Color    string `json:"color,omitempty" jsonschema:"Group color in #RRGGBB format for color, optional for create and pair"`
 	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target for pair, group whose position to take for move, member whose position to take for reorder, or optional member to insert before for assign"`
-	Action   string `json:"action" jsonschema:"list, create, rename, collapse, expand, assign, remove, up, down, move, pair, reorder, delete or archive"`
+	Action   string `json:"action" jsonschema:"list, create, rename, color, collapse, expand, assign, remove, up, down, move, pair, reorder, delete or archive"`
 	GroupID  string `json:"group_id,omitempty" jsonschema:"Required except for list, create and pair"`
 	Name     string `json:"name,omitempty" jsonschema:"Required for create and rename"`
 	ThreadID string `json:"thread_id,omitempty" jsonschema:"Root thread for assign, remove, reorder or pair"`
 }
+
+const defaultGroupColor = "#3b82f6"
 
 const groupsKey = "threads.groups"
 
@@ -54,8 +59,23 @@ func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in Thread
 	} else if !errors.Is(err, data.ErrNotFound) {
 		return nil, err
 	}
+	for i := range groups {
+		if groups[i].Color == "" {
+			groups[i].Color = defaultGroupColor
+		}
+	}
 	if in.Action == "list" {
 		return groups, nil
+	}
+	color := defaultGroupColor
+	if in.Action == "color" || ((in.Action == "create" || in.Action == "pair") && in.Color != "") {
+		if len(in.Color) != 7 || in.Color[0] != '#' {
+			return nil, data.ErrInvalid.Msgf("El color debe tener formato #RRGGBB")
+		}
+		if _, err := hex.DecodeString(in.Color[1:]); err != nil {
+			return nil, data.ErrInvalid.Msgf("El color debe tener formato #RRGGBB")
+		}
+		color = strings.ToLower(in.Color)
 	}
 	name := strings.TrimSpace(in.Name)
 	if (in.Action == "create" || in.Action == "rename") && name == "" {
@@ -68,7 +88,9 @@ func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in Thread
 	}
 	switch in.Action {
 	case "create":
-		groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Name: name, Threads: []string{}})
+		groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Color: color, Name: name, Threads: []string{}})
+	case "color":
+		groups[i].Color = color
 	case "collapse", "expand":
 		collapsed := in.Action == "collapse"
 		if current := groups[i].Collapsed; current != nil && *current == collapsed {
@@ -108,7 +130,7 @@ func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in Thread
 				groups[j].detach(target.ID)
 			}
 			i = len(groups)
-			groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Name: "Nuevo grupo", Threads: []string{target.ID}})
+			groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Color: color, Name: "Nuevo grupo", Threads: []string{target.ID}})
 		}
 		for j := range groups {
 			if j != i {
