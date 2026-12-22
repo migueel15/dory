@@ -1,6 +1,6 @@
 import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DotsThree, Folders, Plus } from "@phosphor-icons/react";
+import { Check, DotsThree, Folders, Plus, X } from "@phosphor-icons/react";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
 import { askConfirm } from "../../components/confirm";
@@ -74,19 +74,42 @@ export function useNamedGroups() {
   };
   const editor = <>
     <ErrorText error={query.error ?? mutation.error} />
-    {editing && <form key={editing === "new" ? "new" : editing.id} className="flex gap-2 p-2 text-sm"
+    {editing === "new" && <form className="flex gap-2 p-2 text-sm"
       onSubmit={e => {
         e.preventDefault();
         const name = String(new FormData(e.currentTarget).get("name")).trim();
-        if (name) mutation.mutate(editing === "new" ? { action: "create", name } : { action: "rename", group_id: editing.id, name });
+        if (name) mutation.mutate({ action: "create", name });
       }}>
       <input autoFocus required name="name" aria-label="Nombre del grupo" placeholder="Nombre del grupo"
-        defaultValue={editing === "new" ? "" : editing.name} onKeyDown={e => { if (e.key === "Escape") edit(null); }}
+        onKeyDown={e => { if (e.key === "Escape") edit(null); }}
         className="min-w-0 flex-1 rounded border border-slate-400 bg-transparent px-2" />
       <button disabled={mutation.isPending}>Guardar</button>
       <button type="button" onClick={() => edit(null)}>Cancelar</button>
     </form>}
   </>;
+  const renaming = editing && editing !== "new" ? editing.id : null;
+  const rename = (g: Group) => (
+    <form className="absolute inset-y-0 left-14 right-1 flex items-center gap-1 text-sm"
+      onKeyDown={e => {
+        e.stopPropagation();
+        if (e.key === "Escape" && !mutation.isPending) edit(null);
+      }}
+      onSubmit={e => {
+        e.preventDefault();
+        const name = String(new FormData(e.currentTarget).get("name")).trim();
+        if (!name || mutation.isPending) return;
+        if (name === g.name) edit(null);
+        else mutation.mutate({ action: "rename", group_id: g.id, name });
+      }}>
+      <input autoFocus required pattern=".*\S.*" name="name" aria-label="Nuevo nombre del grupo"
+        defaultValue={g.name} onFocus={e => e.currentTarget.select()}
+        className="h-7 min-w-0 flex-1 border-b border-teal-600 bg-transparent font-medium text-teal-700 !outline-none selection:bg-teal-200 dark:border-teal-400 dark:text-teal-300 dark:selection:bg-teal-800" />
+      <button type="submit" disabled={mutation.isPending} title="Guardar (Intro)" aria-label="Guardar nombre"
+        className="grid size-7 shrink-0 place-items-center rounded text-teal-700 hover:bg-slate-100 dark:text-teal-300 dark:hover:bg-raised"><Check className="size-4" /></button>
+      <button type="button" disabled={mutation.isPending} onClick={() => edit(null)} title="Cancelar (Esc)" aria-label="Cancelar cambio de nombre"
+        className="grid size-7 shrink-0 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"><X className="size-4" /></button>
+    </form>
+  );
   const create = <button title="Nuevo grupo de hilos" aria-label="Nuevo grupo de hilos" onClick={() => edit("new")}
     className="flex items-center rounded-lg px-1 py-2 text-xs hover:bg-slate-100 dark:hover:bg-raised"><Plus /> Grupo</button>;
   const [popup, setPopup] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -290,5 +313,5 @@ export function useNamedGroups() {
   };
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { drag, height, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls };
+  return { drag, height, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls, renaming, rename };
 }

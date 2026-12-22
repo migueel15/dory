@@ -343,11 +343,11 @@ export function Threads() {
               if (!members.length && query.trim()) return null;
               return <div key={g.id} data-thread-group={g.id} data-sorting={named.origin === g.id || named.over === g.id || undefined} className={`relative ${named.over === g.id ? "rounded-lg outline-2 -outline-offset-2 outline-blue-500" : ""}`}>
                 <details open className="group/header">
-                  <summary className="flex cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium text-teal-700 dark:text-teal-300">
+                  <summary className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium text-teal-700 dark:text-teal-300">
                     <CaretRight className="size-3 shrink-0 text-slate-500 transition-transform group-open/header:rotate-90" />
                     <ListDashes className="size-4 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{g.name}</span>
-                    <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-muted">{preview.count}</span>
+                    <span className={named.renaming === g.id ? "sr-only" : "min-w-0 flex-1 truncate"}>{g.name}</span>
+                    {named.renaming !== g.id && <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-muted">{preview.count}</span>}
                   </summary>
                   <GroupRows last={preview.rows.findIndex(row => row.last)} padding={named.over === g.id ? named.height : 0}
                     shift={preview.rows.find(row => row.last)?.shift ?? 0}>
@@ -355,7 +355,7 @@ export function Threads() {
                   </GroupRows>
                   {!members.length && named.over !== g.id && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
                 </details>
-                <div className="absolute right-1 top-1">{named.controls(g, index)}</div>
+                {named.renaming === g.id ? named.rename(g) : <div className="absolute right-1 top-1">{named.controls(g, index)}</div>}
               </div>;
             })}
           </div>
