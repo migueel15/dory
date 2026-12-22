@@ -18,7 +18,11 @@ export function useNamedGroups() {
   const [editing, edit] = useState<Group | "new" | null>(null);
   const query = useQuery({ queryKey: key, queryFn: () => send({ action: "list" }) });
   const mutation = useMutation({
-    mutationFn: send,
+    mutationFn: async ({ steps = 1, ...input }: Action & { steps?: number }) => {
+      let result = await send(input);
+      for (let i = 1; i < steps; i++) result = await send(input);
+      return result;
+    },
     onMutate: input => {
       if (input.action === "assign" && input.thread_id) {
         const id = input.thread_id;
@@ -60,6 +64,74 @@ export function useNamedGroups() {
     if (next) setDropOrder({ previous, next });
   }, [qc]);
   const groups = useMemo(() => (displayed ?? []).filter(g => !g.archived), [displayed]);
+  const [moving, setMoving] = useState<{ id: string; to: number; height: number; shift: number } | null>(null);
+  const expanded = useRef<HTMLDetailsElement | null>(null);
+  function finishGroupDrag() {
+    if (expanded.current) expanded.current.open = true;
+    expanded.current = null;
+    setMoving(null);
+  }
+  function groupHandle(id: string, index: number) {
+    return {
+      draggable: !mutation.isPending && !editing,
+      onDragStart(event: ReactDragEvent<HTMLElement>) {
+        event.stopPropagation();
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("application/x-dory-group", id);
+        const details = event.currentTarget.closest("details")!;
+        expanded.current = details.open ? details : null;
+        details.open = false;
+        setMoving({ id, to: index, height: event.currentTarget.offsetHeight, shift: 0 });
+      },
+      onDragEnd: finishGroupDrag,
+    };
+  }
+  const from = groups.findIndex(g => g.id === moving?.id);
+  function groupStyle(index: number) {
+    if (!moving || from < 0) return;
+    let shift = 0;
+    if (index === from) shift = moving.shift;
+    else if (index > from && index <= moving.to) shift = -moving.height;
+    else if (index < from && index >= moving.to) shift = moving.height;
+    return { transform: `translateY(${shift}px)`, opacity: index === from ? 0.45 : 1 };
+  }
+  const groupList = useRef<HTMLDivElement>(null);
+  const groupDrag = {
+    onDragOver(event: ReactDragEvent<HTMLDivElement>) {
+      const list = groupList.current;
+      if (!list || !moving || from < 0) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      // Measure layout positions, unaffected by the animated transforms.
+      const y = event.clientY - list.getBoundingClientRect().top;
+      let to = from, shift = 0;
+      for (const row of list.querySelectorAll<HTMLElement>(":scope > [data-thread-group]")) {
+        const index = Number(row.dataset.groupIndex);
+        const middle = row.offsetTop + row.offsetHeight / 2;
+        if (index < from && y < middle) {
+          to = Math.min(to, index);
+          shift -= row.offsetHeight;
+        } else if (index > from && y > middle) {
+          to = index;
+          shift += row.offsetHeight;
+        }
+      }
+      if (moving.to !== to || moving.shift !== shift) setMoving({ ...moving, to, shift });
+    },
+    onDrop(event: ReactDragEvent) {
+      if (!moving) return;
+      event.preventDefault();
+      finishGroupDrag();
+      const previous = query.data;
+      if (!previous || from < 0 || from === moving.to) return;
+      const active = [...groups];
+      active.splice(moving.to, 0, ...active.splice(from, 1));
+      let index = 0;
+      const next = qc.setQueryData<Group[]>(key, previous.map(g => g.archived ? g : active[index++]));
+      if (next) setDropOrder({ previous, next });
+      mutation.mutate({ action: moving.to < from ? "up" : "down", group_id: moving.id, steps: Math.abs(moving.to - from) });
+    },
+  };
   const membership = useMemo(() => new Map(groups.flatMap(g => g.thread_ids.map(id => [id, g.id] as const))), [groups]);
   const grip = useRef({ x: 0, y: 0 });
   const [returning, setReturning] = useState<{ id: string; left: number; top: number } | null>(null);
@@ -174,6 +246,7 @@ export function useNamedGroups() {
   const origin = membership.get(source);
   const { mutate } = mutation;
   const drag = {
+    ...groupDrag,
     onDragStart(e: ReactDragEvent) {
       const row = (e.target as Element).closest<HTMLElement>("[data-group-thread]");
       const id = row?.dataset.groupThread;
@@ -352,5 +425,5 @@ export function useNamedGroups() {
   };
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls, openGroupMenu, renaming, rename };
+  return { groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls, openGroupMenu, renaming, rename };
 }

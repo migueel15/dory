@@ -333,20 +333,17 @@ export function Threads() {
         <div {...named.drag} ref={setListScroller} className="min-h-0 flex-1 no-scrollbar overflow-y-auto overscroll-contain p-1 [overflow-anchor:none]">
           <ErrorText error={threads.error} />
           {threads.isPending && !threads.data && <p role="status" className="p-3 text-sm text-slate-500 dark:text-muted">Cargando hilos…</p>}
-          {showNewThreadDraft && newThreadDraft && (
-            <ul className="space-y-0.5">
-              <NewThreadDraftRow draft={newThreadDraft} project={projectOf(newThreadDraft.project || null)} env={envOf(newThreadDraft.node === "local" ? (local ?? "") : newThreadDraft.node)} />
-            </ul>
-          )}
           <GroupMenu.Provider value={named.menu}>
-          <div>
+          <div className="relative" ref={named.groupList}>
             {named.groups.map((g, index) => {
               const members = g.thread_ids.map(id => activeByID.get(id)).filter(item => item !== undefined);
               const preview = named.previewGroup(g.id, members.map(item => item.thread.id));
               if (!members.length && query.trim()) return null;
-              return <div key={g.id} data-thread-group={g.id} data-sorting={named.origin === g.id || named.over === g.id || undefined} className="relative">
+              return <div key={g.id} data-thread-group={g.id} data-group-index={index} style={named.groupStyle(index)}
+                data-sorting={named.origin === g.id || named.over === g.id || undefined}
+                className="relative motion-safe:[&[style]]:transition-transform motion-safe:[&[style]]:duration-200">
                 <details open className="group/header">
-                  <summary onContextMenu={e => named.openGroupMenu(g.id, e)}
+                  <summary {...named.groupHandle(g.id, index)} onContextMenu={e => named.openGroupMenu(g.id, e)}
                     className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium text-teal-700 dark:text-teal-300">
                     <CaretRight weight="regular" className="size-3 shrink-0 text-slate-500 transition-transform group-open/header:rotate-90" />
                     <ListDashes className="size-4 shrink-0" />
@@ -363,6 +360,11 @@ export function Threads() {
               </div>;
             })}
           </div>
+          {showNewThreadDraft && newThreadDraft && (
+            <ul className="space-y-0.5">
+              <NewThreadDraftRow draft={newThreadDraft} project={projectOf(newThreadDraft.project || null)} env={envOf(newThreadDraft.node === "local" ? (local ?? "") : newThreadDraft.node)} />
+            </ul>
+          )}
           {ungrouped.length > 0 && listScroller && (
             <VirtualThreads returning={named.returning} setReturning={named.setReturning} items={ungrouped} scroller={listScroller} row={(item, measure, index) => renderItem(item, measure, index)} />
           )}
