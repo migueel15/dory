@@ -360,11 +360,11 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
   .thread-group-target {
     animation: thread-group-enter 220ms ease-out;
   }
-  .thread-group-target > span {
+  .thread-group-target > * {
     animation: thread-group-label 220ms ease-out;
   }
   @keyframes thread-group-enter {
-    from { top: 0; }
+    from { height: 0; }
   }
   @keyframes thread-group-label {
     from { opacity: 0; transform: translateY(6px); }

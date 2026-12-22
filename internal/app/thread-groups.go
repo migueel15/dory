@@ -18,6 +18,15 @@ type ThreadGroup struct {
 	Archived bool     `json:"archived"`
 }
 
+// detach archives only groups that transition from populated to empty.
+func (g *ThreadGroup) detach(id string) {
+	before := len(g.Threads)
+	g.Threads = slices.DeleteFunc(g.Threads, func(member string) bool { return member == id })
+	if before > 0 && len(g.Threads) == 0 {
+		g.Archived = true
+	}
+}
+
 type ThreadGroupAction struct {
 	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target thread for pair"`
 	Action   string `json:"action" jsonschema:"list, create, rename, assign, remove, up, down, pair, delete or archive"`
@@ -88,20 +97,24 @@ func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in Thread
 				if !g.Archived {
 					return nil, data.ErrInvalid.Msgf("El hilo de destino ya pertenece a un grupo")
 				}
-				groups[j].Threads = slices.DeleteFunc(g.Threads, func(id string) bool { return id == target.ID })
+				groups[j].detach(target.ID)
 			}
 			i = len(groups)
 			groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Name: "Nuevo grupo", Threads: []string{target.ID}})
 		}
-		for j, g := range groups {
-			groups[j].Threads = slices.DeleteFunc(g.Threads, func(id string) bool { return id == t.ID })
+		for j := range groups {
+			if j != i {
+				groups[j].detach(t.ID)
+			}
 		}
-		groups[i].Threads = append(groups[i].Threads, t.ID)
+		if !slices.Contains(groups[i].Threads, t.ID) {
+			groups[i].Threads = append(groups[i].Threads, t.ID)
+		}
 	case "remove":
 		if !slices.Contains(groups[i].Threads, in.ThreadID) {
 			return nil, data.ErrNotFound
 		}
-		groups[i].Threads = slices.DeleteFunc(groups[i].Threads, func(id string) bool { return id == in.ThreadID })
+		groups[i].detach(in.ThreadID)
 	case "up", "down":
 		step := 1
 		if in.Action == "up" {

@@ -152,12 +152,13 @@ export function useNamedGroups() {
     if (over !== id) return null;
     const destination = groups.find(g => g.id === (membership.get(id) ?? id));
     return (
-      <span className="thread-group-target absolute inset-x-0 bottom-0 -top-6 z-20 overflow-hidden rounded-lg border-2 border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300">
-        <span className="pointer-events-none flex h-6 items-center gap-1.5 bg-blue-50 px-2.5 text-xs font-medium dark:bg-slate-900">
+      <>
+        <span className="thread-group-target pointer-events-none flex h-6 items-center gap-1.5 overflow-hidden rounded-t-lg bg-blue-50 px-2.5 text-xs font-medium text-blue-700 dark:bg-slate-900 dark:text-blue-300">
           <Folders className="size-4 shrink-0" />
           <span className="truncate">{destination?.name ?? "Nuevo grupo"}</span>
         </span>
-      </span>
+        <span aria-hidden className="pointer-events-none absolute inset-0 z-20 rounded-lg border-2 border-blue-500 bg-blue-500/10" />
+      </>
     );
   };
   const archived = (query.data ?? []).filter(g => g.archived);

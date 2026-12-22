@@ -149,7 +149,7 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return out, nil
 	})
-	add(ts, "thread_groups", "List ordered groups with member IDs (including archived groups), create, rename, move up/down, assign or move a thread, remove it, pair two threads in a new group, delete a group keeping its threads, or archive a group with its threads and subagents. Archive keeps worktrees and skips running turns. Retry incomplete archives after turns finish.", func(ctx context.Context, in app.ThreadGroupAction) (any, error) {
+	add(ts, "thread_groups", "List ordered groups with member IDs (including archived groups), create, rename, move up/down, assign or move a thread, remove it, pair two threads in a new group, delete a group keeping its threads, or archive a group with its threads and subagents. Moving or removing the last member archives the empty group. Archive keeps worktrees and skips running turns. Retry incomplete archives after turns finish.", func(ctx context.Context, in app.ThreadGroupAction) (any, error) {
 		return s.Threads.ManageGroups(ctx, s.Store, in)
 	})
 	add(ts, "list_threads", "Find threads by project, task, parent, status or title words. Use it when the user names another thread. Returns threads plus truncated and more when the default limit cuts results.", func(ctx context.Context, in threadListInput) (any, error) {
