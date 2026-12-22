@@ -126,6 +126,21 @@ export function useNamedGroups() {
       if (!id) return;
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("application/x-dory-thread", id);
+      // Chromium captures the drag image after React has hidden the source.
+      // Keep a separate, visible card until that capture finishes.
+      const card = row.querySelector<HTMLElement>("[data-thread-card]");
+      if (card) {
+        const rect = card.getBoundingClientRect();
+        const ghost = card.cloneNode(true) as HTMLElement;
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.className = "fixed pointer-events-none z-50 rounded-lg bg-white dark:bg-raised";
+        Object.assign(ghost.style, {
+          left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`,
+        });
+        document.body.appendChild(ghost);
+        e.dataTransfer.setDragImage(ghost, e.clientX - rect.left, e.clientY - rect.top);
+        requestAnimationFrame(() => ghost.remove());
+      }
       setHeight(row.getBoundingClientRect().height);
       setOutside(false);
       setSource(id);

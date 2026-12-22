@@ -602,7 +602,7 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
     ? "bg-amber-100/90 group-hover/row:bg-amber-200/80 [&.active]:bg-amber-200 dark:bg-amber-500/20 dark:group-hover/row:bg-amber-500/30 dark:[&.active]:bg-amber-500/35"
     : "group-hover/row:bg-slate-100 dark:group-hover/row:bg-raised/60 [&.active]:bg-slate-200 dark:[&.active]:bg-raised";
   return (
-    <div className="group/row relative">
+    <div data-thread-card className="group/row relative">
       {/* A thread whose node is offline stays listed but cannot be opened. */}
       {offline ? <div aria-disabled title={`${env.name} no está conectado: este hilo no se puede abrir ahora`} onContextMenu={menu.open}
         className={`flex min-w-0 cursor-not-allowed flex-col gap-0.5 rounded-lg px-3 ${archived ? "py-1.5" : "py-2.5"} opacity-50 ${hasDraft ? "bg-amber-100/90 dark:bg-amber-500/20" : ""}`}>{body}</div>
