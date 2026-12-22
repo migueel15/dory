@@ -268,13 +268,13 @@ export function Threads() {
   const named = useNamedGroups();
   const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, row?: ReturnType<typeof named.previewGroup>["rows"][number]) => {
     const t = item.thread;
-    // Keep the native drag source mounted while the virtualizer measures it at zero.
+    // Keep the native drag source mounted as its measured height closes.
     const collapseSource = index !== undefined && named.source === t.id;
     const body = <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} project={projectOf(t.project_id)}
           refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
           hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
     return (
-      <li key={t.id} ref={measure} data-index={index}
+      <li key={t.id} ref={measure} data-index={index} data-loose-thread={index !== undefined || undefined}
         style={collapseSource ? { height: 0, paddingBottom: 0, overflow: "hidden", pointerEvents: "none" }
           : row?.hidden ? { height: row.collapsed ? 0 : named.height, overflow: "hidden" } : undefined}
         data-group-thread={t.archived_at ? undefined : t.id} className="relative">

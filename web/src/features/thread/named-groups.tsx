@@ -1,4 +1,4 @@
-import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent } from "react";
+import { createContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, DotsThree, Folders, Plus, X } from "@phosphor-icons/react";
 import { post } from "../../api/http";
@@ -59,8 +59,24 @@ export function useNamedGroups() {
     }));
     if (next) setDropOrder({ previous, next });
   }, [qc]);
-  const groups = (displayed ?? []).filter(g => !g.archived);
-  const membership = new Map(groups.flatMap(g => g.thread_ids.map(id => [id, g.id] as const)));
+  const groups = useMemo(() => (displayed ?? []).filter(g => !g.archived), [displayed]);
+  const membership = useMemo(() => new Map(groups.flatMap(g => g.thread_ids.map(id => [id, g.id] as const))), [groups]);
+  // Only animate actual returns from a group, not rows mounted while scrolling.
+  const previousMembers = useRef(membership);
+  useLayoutEffect(() => {
+    const previous = previousMembers.current;
+    previousMembers.current = membership;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const id of previous.keys()) {
+      if (membership.has(id)) continue;
+      const row = document.querySelector<HTMLElement>(`[data-loose-thread][data-group-thread="${CSS.escape(id)}"]`);
+      if (!row) continue;
+      row.animate([
+        { height: "0px", paddingBottom: "0px", overflow: "hidden" },
+        { height: `${row.offsetHeight}px`, paddingBottom: getComputedStyle(row).paddingBottom, overflow: "hidden" },
+      ], { duration: 180, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+    }
+  }, [membership]);
   const menu = (thread_id: string): ContextAction[] => {
     const current = membership.get(thread_id);
     return groups.length ? [{ label: "Grupo", children: [
