@@ -67,6 +67,10 @@ func TestNoDirectExecCommand(t *testing.T) {
 				if rel == "cmd/dory/control.go" && (fnName == "desktopApp" || fnName == "openWindow") {
 					return true
 				}
+				// killTree hides taskkill directly to avoid recursive cmdexec.CommandContext cancellation.
+				if rel == "internal/cmdexec/hide_windows.go" && fnName == "killTree" {
+					return true
+				}
 				pos := fset.Position(call.Pos())
 				t.Errorf("%s:%d: direct exec.%s call; use cmdexec.%s to hide console windows on Windows",
 					rel, pos.Line, sel.Sel.Name, sel.Sel.Name)
