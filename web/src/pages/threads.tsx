@@ -272,7 +272,7 @@ export function Threads() {
           refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
           hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
     return (
-      <li key={t.id} ref={measure} data-index={index} draggable={!row && !t.archived_at}
+      <li key={t.id} ref={measure} data-index={index}
         style={row?.hidden ? { height: row.collapsed ? 0 : named.height, overflow: "hidden" } : undefined}
         data-group-thread={t.archived_at ? undefined : t.id} className="relative">
         {row ? (
@@ -285,7 +285,7 @@ export function Threads() {
             </span>}
             <div draggable className="group-member" style={row.style}>{body}</div>
           </>
-        ) : <>{named.indicator(t.id)}{body}</>}
+        ) : <>{named.indicator(t.id)}<div draggable={!t.archived_at} className={named.source === t.id ? "opacity-0" : undefined}>{body}</div></>}
       </li>
     );
   };

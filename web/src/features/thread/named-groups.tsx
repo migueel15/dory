@@ -150,6 +150,14 @@ export function useNamedGroups() {
   const [over, setOver] = useState("");
   const origin = membership.get(source);
   const { mutate } = mutation;
+  const floating = useRef<{ card: HTMLElement; x: number; y: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!source) return;
+    return () => {
+      floating.current?.card.remove();
+      floating.current = null;
+    };
+  }, [source]);
   const drag = {
     onDragStart(e: ReactDragEvent) {
       const row = (e.target as Element).closest<HTMLElement>("[data-group-thread]");
@@ -169,8 +177,22 @@ export function useNamedGroups() {
           left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`,
         });
         document.body.appendChild(ghost);
-        e.dataTransfer.setDragImage(ghost, e.clientX - rect.left, e.clientY - rect.top);
-        requestAnimationFrame(() => ghost.remove());
+        const x = e.clientX - rect.left, y = e.clientY - rect.top;
+        if (membership.has(id)) {
+          e.dataTransfer.setDragImage(ghost, x, y);
+          requestAnimationFrame(() => ghost.remove());
+        } else {
+          // The virtual list may recycle the source row while dragging.
+          // Keep the preview in the viewport for the entire drag.
+          const blank = document.createElement("canvas");
+          blank.width = blank.height = 1;
+          e.dataTransfer.setDragImage(blank, 0, 0);
+          ghost.inert = true;
+          ghost.style.zIndex = "9999";
+          ghost.style.left = ghost.style.top = "0";
+          ghost.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0)`;
+          floating.current = { card: ghost, x, y };
+        }
       }
       setHeight(row.getBoundingClientRect().height);
       setOutside(false);
@@ -209,6 +231,10 @@ export function useNamedGroups() {
     }
     function hover(e: DragEvent) {
       e.preventDefault();
+      const preview = floating.current;
+      if (preview) {
+        preview.card.style.transform = `translate3d(${e.clientX - preview.x}px, ${e.clientY - preview.y}px, 0)`;
+      }
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
       const { id, group, thread } = target(e.target);
       setOutside(!!origin && group !== origin);
@@ -313,5 +339,5 @@ export function useNamedGroups() {
   };
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { drag, height, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls, renaming, rename };
+  return { drag, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls, renaming, rename };
 }
