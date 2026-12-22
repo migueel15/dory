@@ -698,17 +698,20 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 		m.pool.CloseProcess(t.ID, t.Provider)
 	}
 	// The snapshot the turn's changes are diffed against when it ends.
-	snapshotCtx, cancelSnapshot := context.WithTimeout(ctx, 2*time.Minute)
+	// On very large repositories with untracked files, skip the snapshot
+	// after a short timeout rather than blocking the turn.
+	snapshotCtx, cancelSnapshot := context.WithTimeout(ctx, 15*time.Second)
 	root := workspace.RepoRoot(snapshotCtx, dir)
 	base := workspace.Snapshot(snapshotCtx, root)
 	workspace.KeepSnapshot(snapshotCtx, root, t.ID, run, base)
 	snapshotErr := snapshotCtx.Err()
 	cancelSnapshot()
-	if snapshotErr == context.DeadlineExceeded {
-		return startedTurn{}, errors.New(i18n.Text("turn.preparation_timeout"))
-	}
 	if err := ctx.Err(); err != nil {
 		return startedTurn{}, err
+	}
+	if snapshotErr == context.DeadlineExceeded {
+		log.Printf("runtime: thread %s: snapshot timed out; continuing without turn diff", t.ID)
+		base = ""
 	}
 	sessionRun, err := p.Start(ctx, turn)
 	if err != nil {

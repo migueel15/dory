@@ -188,7 +188,7 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 	}
 	// Keep the diff after Stop when possible, but never let a stalled git
 	// filter hold the queue indefinitely.
-	diffCtx, cancelDiff := context.WithTimeout(bg, 2*time.Minute)
+	diffCtx, cancelDiff := context.WithTimeout(bg, 15*time.Second)
 	defer cancelDiff()
 	stop := context.AfterFunc(ctx, func() {
 		select {
@@ -198,8 +198,10 @@ func (m *Manager) record(ctx context.Context, turn startedTurn, opened func(harn
 		}
 	})
 	defer stop()
-	if files := workspace.TreeChanges(diffCtx, root, base, workspace.Snapshot(diffCtx, root)); len(files) > 0 {
-		m.save(bg, Message{ID: run + ":changes", ThreadID: t.ID, RunID: run, Role: "changes", Tool: &ToolCall{Kind: "changes", Name: "changes", Files: files}, CreatedAt: now()})
+	if base != "" {
+		if files := workspace.TreeChanges(diffCtx, root, base, workspace.Snapshot(diffCtx, root)); len(files) > 0 {
+			m.save(bg, Message{ID: run + ":changes", ThreadID: t.ID, RunID: run, Role: "changes", Tool: &ToolCall{Kind: "changes", Name: "changes", Files: files}, CreatedAt: now()})
+		}
 	}
 	m.syncBranch(diffCtx, t.ID)
 	return turnOutcome{status: status, failure: failure, usageLimit: usageLimit, notSent: notSent, hadOutput: hadOutput}
