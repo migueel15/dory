@@ -9,6 +9,7 @@ import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
 import { askConfirm, askConfirmWithOption } from "../../components/confirm";
 import { ContextMenu, type ContextAction } from "../../components/context-menu";
+import { suppressTitleAnimation } from "../../components/animated-title";
 
 type Group = { pinned?: boolean; icon?: string; id: string; name: string; thread_ids: string[]; archived: boolean; color: string; collapsed?: boolean };
 type Action = { icon?: string; confirmed_ids?: string[]; remove_worktrees?: boolean; color?: string; target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
@@ -315,7 +316,10 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
         onBlur={e => {
           const name = e.currentTarget.value.trim();
           edit(null);
-          if (name && name !== g.name) mutation.mutate({ action: "rename", group_id: g.id, name });
+          if (name && name !== g.name) {
+            suppressTitleAnimation(g.id, name);
+            mutation.mutate({ action: "rename", group_id: g.id, name });
+          }
         }}
         onKeyDown={e => {
           e.stopPropagation();
@@ -389,6 +393,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       setChoosingIcon(false);
       const name = draft.name.trim();
       if (!name || mutation.isPending) return;
+      suppressTitleAnimation(draft.id, name);
       mutation.mutate({ action: "edit", group_id: draft.id, name, icon: draft.icon, color: draft.color },
         { onSuccess: () => setDraft(current => current === draft ? null : current) });
     }}>

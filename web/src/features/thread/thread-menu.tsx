@@ -2,6 +2,7 @@ import { Archive, ArrowBendUpLeft, Folder, PushPin, PushPinSlash, TextT, Trash }
 import { useContext } from "react";
 import { GroupMenu } from "./named-groups";
 import { useQueryClient } from "@tanstack/react-query";
+import { suppressTitleAnimation } from "../../components/animated-title";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useState,type MouseEvent } from "react";
 import {
@@ -136,7 +137,10 @@ export function useThreadMenu(
   const unpin = () => act.mutate({ action: "unpin" });
   const renameTo = (title: string) => {
     const trimmed = title.trim();
-    if (t && trimmed && trimmed !== t.title) act.mutate({ action: "rename", title: trimmed });
+    if (t && trimmed && trimmed !== t.title) {
+      suppressTitleAnimation(t.id, trimmed);
+      act.mutate({ action: "rename", title: trimmed });
+    }
   };
   const rename = () => {
     if (!t) return;

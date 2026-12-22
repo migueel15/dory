@@ -1,4 +1,4 @@
-import { AnimatedTitle } from "../../components/animated-title";
+import { AnimatedTitle, suppressTitleAnimation } from "../../components/animated-title";
 import { ProjectIcon } from "../../components/project-icon";
 import { ChatCircle,Circle,CircleNotch,ClockCounterClockwise,GitDiff,Info,Kanban,WarningCircle,XCircle } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -256,8 +256,8 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
       {!t ? (
         <span className="min-w-0 flex-1" />
       ) : editing ? (
-        <form className="min-w-0 flex-1" onSubmit={(e) => { e.preventDefault(); setEditing(false); if (title.trim()) act.mutate({ action: "rename", title: title.trim() }); }}>
-          <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onFocus={(e) => e.currentTarget.select()} onBlur={() => { setEditing(false); if (title.trim() && title.trim() !== t.title) act.mutate({ action: "rename", title: title.trim() }); }} onKeyDown={(e) => { if (e.key === "Escape") { setTitle(t.title); setEditing(false); } }} className="-mx-1.5 w-full rounded border-0 bg-black/5 px-1.5 py-0.5 font-semibold outline-none ring-0 focus:outline-none focus:ring-0 dark:bg-white/10" />
+        <form className="min-w-0 flex-1" onSubmit={(e) => { e.preventDefault(); setEditing(false); const next = title.trim(); if (next) { suppressTitleAnimation(t.id, next); act.mutate({ action: "rename", title: next }); } }}>
+          <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onFocus={(e) => e.currentTarget.select()} onBlur={() => { setEditing(false); const next = title.trim(); if (next && next !== t.title) { suppressTitleAnimation(t.id, next); act.mutate({ action: "rename", title: next }); } }} onKeyDown={(e) => { if (e.key === "Escape") { setTitle(t.title); setEditing(false); } }} className="-mx-1.5 w-full rounded border-0 bg-black/5 px-1.5 py-0.5 font-semibold outline-none ring-0 focus:outline-none focus:ring-0 dark:bg-white/10" />
         </form>
       ) : (
         <h1 className="min-w-0 flex-1 cursor-text truncate font-semibold" title={`${t.title} · doble clic para renombrar`} onDoubleClick={() => { setTitle(t.title); setEditing(true); }} onContextMenu={menu.open}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></h1>
