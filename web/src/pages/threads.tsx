@@ -328,8 +328,8 @@ export function Threads() {
             {named.groups.map((g, index) => {
               const members = sections.active.filter(item => named.membership.get(item.thread.id) === g.id);
               if (!members.length && query.trim()) return null;
-              return <details key={g.id} data-thread-group={g.id} open className="relative">
-                <summary className="cursor-pointer truncate py-2 pl-3 pr-32 text-xs font-medium">{named.indicator(g.id)}{g.name} · {members.length}</summary>
+              return <details key={g.id} data-thread-group={g.id} open className={named.over === g.id ? "relative rounded-lg outline-2 -outline-offset-2 outline-blue-500" : "relative"}>
+                <summary className="cursor-pointer truncate py-2 pl-3 pr-32 text-xs font-medium">{g.name} · {members.length}</summary>
                 <div className="absolute right-2 top-1">{named.controls(g, index)}</div>
                 <ul className="ml-2 border-l border-slate-200 pl-1 dark:border-border">{members.map(item => renderItem(item))}</ul>
                 {!members.length && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}

@@ -104,17 +104,21 @@ export function useNamedGroups() {
       const el = node instanceof Element ? node : null;
       const thread = el?.closest<HTMLElement>("[data-group-thread]")?.dataset.groupThread;
       const group = el?.closest<HTMLElement>("[data-thread-group]")?.dataset.threadGroup;
-      const id = thread === source ? "" : thread || group || "";
+      const id = group ?? (thread === source ? "" : thread ?? "");
       return { id, thread, group };
     }
     function hover(e: DragEvent) {
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-      const { id } = target(e.target);
+      const { id, group } = target(e.target);
       if (pending === id) return;
       reset();
       if (!id) return;
       pending = id;
+      if (group) {
+        if (group !== origin) setOver(group);
+        return;
+      }
       timer = window.setTimeout(() => {
         ready = id;
         setOver(id);
@@ -127,9 +131,10 @@ export function useNamedGroups() {
       e.preventDefault();
       e.stopPropagation();
       const { id, thread, group } = target(e.target);
-      if (ready && ready === id) {
-        if (group && group !== origin) mutate({ action: "assign", group_id: group, thread_id: source });
-        else if (!group && thread) mutate({ action: "pair", thread_id: source, target_id: thread });
+      if (group) {
+        if (group !== origin) mutate({ action: "assign", group_id: group, thread_id: source });
+      } else if (thread && ready && ready === id) {
+        mutate({ action: "pair", thread_id: source, target_id: thread });
       } else if (origin) {
         mutate({ action: "remove", group_id: origin, thread_id: source });
       }
@@ -150,12 +155,12 @@ export function useNamedGroups() {
   }, [source, origin, mutate]);
   const indicator = (id: string) => {
     const active = over === id;
-    const destination = groups.find(g => g.id === (membership.get(id) ?? id));
+
     return (
       <>
         <span aria-hidden={!active} data-active={active} className="thread-group-target pointer-events-none flex items-center gap-1.5 overflow-hidden rounded-t-lg bg-blue-50 px-2.5 text-xs font-medium text-blue-700 dark:bg-slate-900 dark:text-blue-300">
           <Folders className="size-4 shrink-0" />
-          <span className="truncate">{destination?.name ?? "Nuevo grupo"}</span>
+          <span className="truncate">Nuevo grupo</span>
         </span>
         <span aria-hidden className="thread-group-outline pointer-events-none absolute inset-0 z-20 rounded-lg border-2 border-blue-500 bg-blue-500/10" />
       </>
@@ -163,5 +168,5 @@ export function useNamedGroups() {
   };
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { drag, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls };
+  return { drag, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls };
 }
