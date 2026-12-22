@@ -2,8 +2,6 @@ package files
 
 import (
 	"context"
-	"path/filepath"
-	"strings"
 
 	"github.com/migueel15/dory/internal/apperr"
 )
@@ -81,26 +79,20 @@ func (s *Service) List(ctx context.Context, threadID, rel string) ([]Entry, erro
 // under ~, can name any file of the computer: outside the workspace it is
 // read-only, and it works in a thread without a folder.
 func (s *Service) Read(ctx context.Context, threadID, path string) (File, error) {
-	r, rootErr := s.root(ctx, threadID)
-	if abs, ok := absolutePath(path); ok {
-		if rootErr == nil {
-			if rel, ok := r.relative(abs); ok {
-				return readFile(r, rel)
-			}
-		}
-		f, err := readOutside(abs)
-		if rootErr == nil && apperr.CodeOf(err) == apperr.NotFound {
-			// "/docs/a.md" may be written from the root of the repository.
-			if f, relErr := readFile(r, strings.TrimLeft(filepath.ToSlash(path), "/")); relErr == nil {
-				return f, nil
-			}
-		}
-		return f, err
+	loc, err := s.locate(ctx, threadID, path)
+	if err != nil {
+		return File{}, err
 	}
-	if rootErr != nil {
-		return File{}, rootErr
+	return readAt(loc.abs, loc.shown, loc.outside || isGitInternal(loc.shown))
+}
+
+// ReadPDF returns the bytes of a PDF, of at most limit bytes, that Read would find.
+func (s *Service) ReadPDF(ctx context.Context, threadID, path string, limit int64) ([]byte, error) {
+	loc, err := s.locate(ctx, threadID, path)
+	if err != nil {
+		return nil, err
 	}
-	return readFile(r, strings.TrimLeft(path, "/"))
+	return readPDF(loc.abs, limit)
 }
 
 // Write atomically writes content to rel if expectedVersion matches.

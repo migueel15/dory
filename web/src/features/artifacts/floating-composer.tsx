@@ -49,7 +49,7 @@ export function FloatingComposer({ threadId, onSent, above, disableQuoteSelectio
           }}
           className="max-h-[35dvh] cursor-pointer overflow-y-auto border-t border-slate-200/70 px-4 py-2.5 text-sm dark:border-border/70"
         >
-          {answer ? <Md>{answer}</Md> : <p className="text-slate-500 dark:text-muted">Sin respuesta todavía.</p>}
+          {answer ? <RefOpeners thread={t} onOpen={onSent}><Md>{answer}</Md></RefOpeners> : <p className="text-slate-500 dark:text-muted">Sin respuesta todavía.</p>}
         </div>
       )}
     </div>

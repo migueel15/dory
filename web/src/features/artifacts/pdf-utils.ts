@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { api } from "../../api/client";
 import { uuid } from "../../components/ui";
+import { filesApi } from "../../lib/files/client";
 import { events, type PdfUploadStatus } from "../../lib/store";
 import { showPanelTab } from "../thread/side-panel";
 
@@ -113,6 +114,25 @@ export async function uploadPdfArtifact(opts: {
   } catch (err) {
     emit({ phase: "error", error: err instanceof Error ? err.message : String(err) });
     throw err;
+  }
+}
+
+const opening = new Set<string>();
+
+// openPdfFile opens the artifact of a PDF of the computer of the thread, and
+// makes it the first time. A file that cannot be read gives false.
+export async function openPdfFile(threadId: string, projectId: string | null, path: string): Promise<boolean> {
+  const key = `${threadId}:${path}`;
+  if (opening.has(key)) return true;
+  opening.add(key);
+  try {
+    let file: File;
+    try { file = await filesApi.pdf(threadId, path); } catch { return false; }
+    // Its own banner tells the progress and the errors from here on.
+    await uploadPdfArtifact({ file, threadId, projectId }).catch(() => {});
+    return true;
+  } finally {
+    opening.delete(key);
   }
 }
 

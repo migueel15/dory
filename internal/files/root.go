@@ -160,7 +160,8 @@ func (r *Root) contains(abs string) bool {
 	if c == r.dir {
 		return true
 	}
-	return strings.HasPrefix(c, r.dir+string(filepath.Separator))
+	// The root of a drive (D:\) already ends in a separator.
+	return strings.HasPrefix(c, strings.TrimSuffix(r.dir, string(filepath.Separator))+string(filepath.Separator))
 }
 
 func isGitInternal(rel string) bool {

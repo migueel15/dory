@@ -1,4 +1,4 @@
-import { del, get, post, put } from "../../api/http";
+import { apiError, del, get, post, put } from "../../api/http";
 import type {
   FsEntry,
   FsFile,
@@ -24,6 +24,13 @@ export const filesApi = {
 
   read: (threadId: string, path: string, signal?: AbortSignal) =>
     get<FsFile>(`/threads/${enc(threadId)}/fs/file?path=${enc(path)}`, signal),
+
+  // pdf brings a PDF of the node of the thread as a file named like it.
+  pdf: async (threadId: string, path: string): Promise<File> => {
+    const res = await fetch(`/api/threads/${enc(threadId)}/fs/pdf?path=${enc(path)}`, { credentials: "include" });
+    if (!res.ok) throw await apiError(res);
+    return new File([await res.blob()], path.split("/").pop() || "documento.pdf", { type: "application/pdf" });
+  },
 
   write: (threadId: string, path: string, content: string, expectedVersion: string) =>
     put<FsFile>(`/threads/${enc(threadId)}/fs/file`, {

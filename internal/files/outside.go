@@ -1,6 +1,9 @@
 package files
 
 import (
+	"bytes"
+	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,29 +37,85 @@ func (r *Root) relative(abs string) (string, bool) {
 	return rel, err == nil
 }
 
-// readOutside reads a file of the computer that is not in the workspace.
-func readOutside(abs string) (File, error) {
+// location is where a requested path is on disk. shown is relative to the
+// workspace, or absolute when the file is outside.
+type location struct {
+	abs, shown string
+	outside    bool
+}
+
+func (s *Service) locate(ctx context.Context, threadID, path string) (location, error) {
+	r, rootErr := s.root(ctx, threadID)
+	inside := func(rel string) (location, error) {
+		abs, err := r.Resolve(rel)
+		if err != nil {
+			return location{}, err
+		}
+		shown, err := r.Rel(abs)
+		return location{abs: abs, shown: shown}, err
+	}
+	abs, ok := absolutePath(path)
+	if !ok {
+		if rootErr != nil {
+			return location{}, rootErr
+		}
+		return inside(strings.TrimLeft(path, "/"))
+	}
+	if rootErr == nil {
+		if rel, ok := r.relative(abs); ok {
+			return inside(rel)
+		}
+		if _, err := os.Stat(abs); os.IsNotExist(err) {
+			// "/docs/a.md" may be written from the root of the repository.
+			if loc, err := inside(strings.TrimLeft(filepath.ToSlash(path), "/")); err == nil {
+				if _, err := os.Stat(loc.abs); err == nil {
+					return loc, nil
+				}
+			}
+		}
+	}
+	return location{abs: abs, shown: filepath.ToSlash(abs), outside: true}, nil
+}
+
+func readPDF(abs string, limit int64) ([]byte, error) {
+	info, err := statFile(abs)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > limit {
+		return nil, apperr.New(apperr.PayloadTooLarge, "PDF exceeds the maximum size")
+	}
+	f, err := os.Open(abs)
+	if err != nil {
+		return nil, apperr.Wrap(apperr.Invalid, err, "cannot open file")
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, apperr.Wrap(apperr.Internal, err, "cannot read file")
+	}
+	if int64(len(raw)) > limit {
+		return nil, apperr.New(apperr.PayloadTooLarge, "PDF exceeds the maximum size")
+	}
+	if !bytes.HasPrefix(raw, []byte("%PDF-")) {
+		return nil, apperr.New(apperr.Invalid, "file is not a valid PDF")
+	}
+	return raw, nil
+}
+
+// statFile checks that abs is a regular file: reading a device or a pipe could
+// block or never end.
+func statFile(abs string) (os.FileInfo, error) {
 	info, err := os.Stat(abs)
-	if os.IsNotExist(err) {
-		return File{}, apperr.New(apperr.NotFound, "file not found")
+	switch {
+	case os.IsNotExist(err):
+		return nil, apperr.New(apperr.NotFound, "file not found")
+	case err != nil:
+		return nil, apperr.Wrap(apperr.Invalid, err, "cannot stat file")
+	case info.IsDir():
+		return nil, apperr.New(apperr.Invalid, "path is a directory")
+	case !info.Mode().IsRegular():
+		return nil, apperr.New(apperr.Invalid, "path is not a regular file")
 	}
-	if err != nil {
-		return File{}, apperr.Wrap(apperr.Invalid, err, "cannot stat file")
-	}
-	// Reading a device or a pipe could block or never end.
-	if !info.IsDir() && !info.Mode().IsRegular() {
-		return File{}, apperr.New(apperr.Invalid, "path is not a regular file")
-	}
-	real, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		return File{}, apperr.Wrap(apperr.Invalid, err, "cannot resolve path")
-	}
-	root, err := NewRoot(filepath.Dir(real))
-	if err != nil {
-		return File{}, err
-	}
-	f, err := readFile(root, filepath.Base(real))
-	f.Path = filepath.ToSlash(abs)
-	f.ReadOnly = true
-	return f, err
+	return info, nil
 }

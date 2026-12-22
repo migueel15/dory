@@ -43,3 +43,35 @@ func TestReadOutsideWorkspace(t *testing.T) {
 		t.Fatal("a relative path left the workspace")
 	}
 }
+
+func TestReadPDF(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	pdf, fake := filepath.Join(dir, "a.pdf"), filepath.Join(dir, "b.pdf")
+	for p, body := range map[string]string{pdf: "%PDF-1.7 x", fake: "hola"} {
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Service{Dir: func(context.Context, string) (string, error) { return t.TempDir(), nil }}
+	if raw, err := s.ReadPDF(ctx, "t", pdf, 100); err != nil || string(raw) != "%PDF-1.7 x" {
+		t.Fatalf("got %q, %v", raw, err)
+	}
+	if _, err := s.ReadPDF(ctx, "t", fake, 100); apperr.CodeOf(err) != apperr.Invalid {
+		t.Fatalf("not a PDF: got %v", err)
+	}
+	if _, err := s.ReadPDF(ctx, "t", pdf, 4); apperr.CodeOf(err) != apperr.PayloadTooLarge {
+		t.Fatalf("too large: got %v", err)
+	}
+	if _, err := s.Read(ctx, "t", dir); apperr.CodeOf(err) != apperr.Invalid {
+		t.Fatalf("a directory: got %v", err)
+	}
+}
+
+func TestDriveRootContainsItsFiles(t *testing.T) {
+	top := filepath.VolumeName(t.TempDir()) + string(filepath.Separator)
+	r := &Root{dir: top}
+	if !r.contains(filepath.Join(top, "a.txt")) {
+		t.Fatalf("%s does not contain its own files", top)
+	}
+}

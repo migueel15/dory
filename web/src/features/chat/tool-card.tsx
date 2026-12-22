@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { CaretDown, CaretRight, CheckCircle, Circle, CircleNotch, FileText, Globe, MagnifyingGlass, PencilSimple, Robot, TerminalWindow, Wrench, XCircle } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
+import { useWebLink } from "../../components/refs";
 import type { Message, ToolCall } from "../../api/client";
 import { askQuestions, isAsk } from "./ask";
 import { MessageDetail } from "./message-detail";
@@ -138,12 +139,13 @@ export function GroupCard({ run }: { run: Message[] }) {
 }
 
 function WebCard({ m, t }: { m: Message; t: ToolCall }) {
+  const openWeb = useWebLink(t.url);
   let host = "";
   try { host = t.url ? new URL(t.url).hostname : ""; } catch { /* not a URL */ }
   return (
     <Row m={m} icon={<Icon icon={Globe} className="size-4" />} hasBody={!!m.text}
       lazyBody={(full) => <Result text={full.text} />}>
-      {t.url ? <><span className="shrink-0">Leyó</span><a href={t.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="truncate underline decoration-dotted underline-offset-2">{host || t.url}</a></>
+      {t.url ? <><span className="shrink-0">Leyó</span><a href={t.url} target="_blank" rel="noreferrer" onClick={(e) => { e.stopPropagation(); openWeb(e); }} className="truncate underline decoration-dotted underline-offset-2">{host || t.url}</a></>
         : <><span className="shrink-0">Buscó en la web</span><span className="truncate text-slate-700 dark:text-text-secondary">«{t.query}»</span></>}
     </Row>
   );

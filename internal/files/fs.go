@@ -126,26 +126,24 @@ func readFile(root *Root, rel string) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
-	info, err := os.Stat(abs)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return File{}, apperr.New(apperr.NotFound, "file not found")
-		}
-		return File{}, apperr.Wrap(apperr.Invalid, err, "cannot stat file")
-	}
-	if info.IsDir() {
-		return File{}, apperr.New(apperr.Invalid, "path is a directory")
-	}
-
 	canonRel, err := root.Rel(abs)
 	if err != nil {
 		return File{}, err
 	}
-	readOnly := isGitInternal(canonRel) || info.Mode().Perm()&0200 == 0
+	return readAt(abs, canonRel, isGitInternal(canonRel))
+}
+
+// readAt reads the file at abs and reports it with the path shown.
+func readAt(abs, shown string, readOnly bool) (File, error) {
+	info, err := statFile(abs)
+	if err != nil {
+		return File{}, err
+	}
+	readOnly = readOnly || info.Mode().Perm()&0200 == 0
 
 	if info.Size() > MaxEditable {
 		return File{
-			Path:     canonRel,
+			Path:     shown,
 			Size:     info.Size(),
 			TooLarge: true,
 			ReadOnly: true,
@@ -164,7 +162,7 @@ func readFile(root *Root, rel string) (File, error) {
 	}
 	if int64(len(data)) > MaxEditable {
 		return File{
-			Path:     canonRel,
+			Path:     shown,
 			Size:     int64(len(data)),
 			TooLarge: true,
 			ReadOnly: true,
@@ -174,7 +172,7 @@ func readFile(root *Root, rel string) (File, error) {
 	version := HashBytes(data)
 	if IsBinary(data) {
 		return File{
-			Path:     canonRel,
+			Path:     shown,
 			Version:  version,
 			Size:     int64(len(data)),
 			Binary:   true,
@@ -183,7 +181,7 @@ func readFile(root *Root, rel string) (File, error) {
 	}
 
 	return File{
-		Path:     canonRel,
+		Path:     shown,
 		Content:  string(data),
 		Version:  version,
 		Size:     int64(len(data)),

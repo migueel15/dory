@@ -1,4 +1,4 @@
-import { Children, createContext, useContext, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes, type ReactNode } from "react";
+import { Children, createContext, useContext, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { ArrowSquareOut, CheckCircle, GitMerge, GitPullRequest, Globe, RadioButton, XCircle } from "@phosphor-icons/react";
 import { Icon } from "./icon";
 import { Link } from "@tanstack/react-router";
@@ -122,14 +122,30 @@ function GithubRefLink({ kind, className, children, ...to }: GithubTarget & { ki
   );
 }
 
+// useWebLink gives the click of a web link: it opens in the browser of the thread
+// or in the one of the system, as the settings say. Ctrl or Cmd does the opposite.
+export function useWebLink(href = "") {
+  const openInBrowser = useContext(ThreadBrowserContext);
+  return (e: MouseEvent) => {
+    if (e.defaultPrevented || !openInBrowser || !/^https?:\/\//i.test(href)) return;
+    if (e.shiftKey || e.altKey || e.button !== 0) return;
+    const integrated = (storage.get(storageKeys.linkOpenTarget) || "integrated") === "integrated";
+    if (integrated === (e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    openInBrowser(href);
+  };
+}
+
 // GithubTextRef is a `#N` written in the text, which does not tell whether it is
 // an issue or a pull request. Until Dory knows, it links to GitHub.
 function GithubTextRef({ children, ...to }: GithubTarget & { children?: ReactNode }) {
   const full = `${to.owner}/${to.repo}`;
   const info = useGithubRef(full, Number(to.number));
+  const href = `https://github.com/${full}/issues/${to.number}`;
+  const openWeb = useWebLink(href);
   if (info) return <GithubRefLink {...to} kind={info.pull ? "pulls" : "issues"}>{children}</GithubRefLink>;
   return (
-    <a href={`https://github.com/${full}/issues/${to.number}`} target="_blank" rel="noreferrer" data-ref="" title={`#${to.number} · ${full}`} className={refCls("github", true, "whitespace-nowrap")}>
+    <a href={href} onClick={openWeb} target="_blank" rel="noreferrer" data-ref="" title={`#${to.number} · ${full}`} className={refCls("github", true, "whitespace-nowrap")}>
       <RefIcon><GithubMark /></RefIcon>{children}
     </a>
   );
@@ -160,7 +176,8 @@ export function FileRefButton({ file, children, onOpen }: { file: FileRef; child
 // according to the user's preference.
 export function RefLink({ href, children, node: _n, onClick, className = "", ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) {
   const openRef = useContext(FileRefContext);
-  const openInBrowser = useContext(ThreadBrowserContext);
+  const normalizedHref = href && (localUrl(href) ?? href);
+  const openWeb = useWebLink(normalizedHref);
   const gh = githubRoute(href);
   if (gh && href) {
     const { kind, ...to } = gh;
@@ -186,30 +203,17 @@ export function RefLink({ href, children, node: _n, onClick, className = "", ...
     const repeats = !!label && (file.path === label.path || file.path.endsWith(`/${label.path}`));
     return <FileRefButton file={repeats ? { ...file, line: file.line ?? label.line, end: file.end ?? label.end } : file} onOpen={openRef}>{repeats ? undefined : children}</FileRefButton>;
   }
-  const normalizedHref = href && (localUrl(href) ?? href);
   const isExternal = !!normalizedHref && /^https?:\/\//i.test(normalizedHref);
-  const handleClick: AnchorHTMLAttributes<HTMLAnchorElement>["onClick"] = (e) => {
-    onClick?.(e);
-    if (e.defaultPrevented || !isExternal || !openInBrowser) return;
-    if (e.shiftKey || e.altKey || e.button !== 0) return;
-    const pref = storage.get(storageKeys.linkOpenTarget) || "integrated";
-    const invert = e.ctrlKey || e.metaKey;
-    const useIntegrated = invert ? pref !== "integrated" : pref === "integrated";
-    if (useIntegrated) {
-      e.preventDefault();
-      openInBrowser(normalizedHref);
-    }
-  };
   if (isExternal) {
     const github = /^https?:\/\/(?:www\.|gist\.)?github\.com(?:[/?#]|$)/i.test(normalizedHref);
     return (
-      <a href={normalizedHref} target="_blank" rel="noreferrer" onClick={handleClick} data-ref="" title={normalizedHref}
+      <a href={normalizedHref} target="_blank" rel="noreferrer" onClick={(e) => { onClick?.(e); openWeb(e); }} data-ref="" title={normalizedHref}
         className={refCls(github ? "github" : "web", true, `[overflow-wrap:anywhere] ${className}`)} {...rest}>
         <RefBody icon={github ? <GithubMark /> : <Icon icon={Globe} />}>{isBare(children, normalizedHref) || children === href ? shortUrl(normalizedHref) : children}</RefBody>
       </a>
     );
   }
-  return <a href={normalizedHref} target={rest.target} rel={rest.rel} onClick={handleClick} className={className} {...rest}>{children}</a>;
+  return <a href={normalizedHref} target={rest.target} rel={rest.rel} onClick={onClick} className={className} {...rest}>{children}</a>;
 }
 
 // RefCode turns inline code that names a model (`claude-opus-5-5`) or, when the

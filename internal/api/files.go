@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
@@ -47,6 +48,23 @@ func (s *Server) mountFiles(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, http.StatusOK, f)
+	}))
+
+	// The web makes the artifact of a referenced PDF from these bytes.
+	mux.HandleFunc("GET /api/threads/{id}/fs/pdf", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
+		if !need(w, r) {
+			return
+		}
+		raw, err := s.Files.ReadPDF(r.Context(), t.ID, r.URL.Query().Get("path"), s.Artifacts.MaxPDFSizeLimit())
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
+		_, _ = w.Write(raw)
 	}))
 
 	mux.HandleFunc("PUT /api/threads/{id}/fs/file", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {

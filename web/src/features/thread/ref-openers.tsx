@@ -3,6 +3,7 @@ import type { ThreadView } from "../../api/client";
 import { ArtifactRefContext, FileRefContext, GithubRefsContext, ThreadBrowserContext, type FileRef, type GithubRefs } from "../../components/refs";
 import { fileBuffers } from "../../lib/files/buffers";
 import { workspacePath } from "../../lib/file-refs";
+import { openPdfFile } from "../artifacts/pdf-utils";
 import { useProjectRefs } from "../github/project-refs";
 import { openInThreadBrowser } from "./browser-panel";
 import { showPanelTab } from "./side-panel";
@@ -20,11 +21,16 @@ export function RefOpeners({ thread: t, onOpen, children }: { thread: ThreadView
   const openFile = useCallback((ref: FileRef) => {
     const p = workspacePath(ref.path, t.worktree ?? "");
     if (!p) return;
-    // A line is shown in the editor, also when the file was open as a diff.
-    fileBuffers.open(t.id, p, ref.line ? { line: ref.line, end: ref.end, view: "editor" } : undefined);
-    showPanelTab(t.id, "files");
+    const openText = () => {
+      // A line is shown in the editor, also when the file was open as a diff.
+      fileBuffers.open(t.id, p, ref.line ? { line: ref.line, end: ref.end, view: "editor" } : undefined);
+      showPanelTab(t.id, "files");
+    };
+    // The files panel tells why a PDF could not be read.
+    if (/\.pdf$/i.test(p)) void openPdfFile(t.id, t.project_id ?? null, p).then((ok) => { if (!ok) openText(); });
+    else openText();
     latest.current?.();
-  }, [t.id, t.worktree]);
+  }, [t.id, t.worktree, t.project_id]);
   const openArtifact = useCallback((id: string) => {
     showPanelTab(t.id, "artifacts", { artifact: id, full: false });
     latest.current?.();

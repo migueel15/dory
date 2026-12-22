@@ -11,6 +11,9 @@ test("Windows links survive Markdown and name the file", () => {
     ["[a](C:/Users/Ana Gil/a.txt:12)", "C:/Users/Ana Gil/a.txt", 12],
     ["[a](<C:\\Program Files (x86)\\app\\a.ini>)", "C:/Program Files (x86)/app/a.ini", undefined],
     ["[a](file:///C:/Users/Ana%20Gil/informe.pdf)", "C:/Users/Ana Gil/informe.pdf", undefined],
+    ["[a](D:\\informe.txt)", "D:/informe.txt", undefined],
+    ["[a](e:\\Mis datos\\año 2026\\a.md:7)", "e:/Mis datos/año 2026/a.md", 7],
+    ["[a](file:///F:/a.txt)", "F:/a.txt", undefined],
     ["[a](/home/ana/Mis documentos/año.md)", "/home/ana/Mis documentos/año.md", undefined],
   ] as const) {
     const ref = parseFileRef(target(md), true);
@@ -32,9 +35,16 @@ test("inline code with a command is not a file", () => {
   assert.equal(parseFileRef("https://x.dev/a.html", true), undefined);
 });
 
+test("inline code names files of any drive", () => {
+  assert.equal(parseFileRef("D:\\informe.txt")?.path, "D:/informe.txt");
+  assert.equal(parseFileRef("z:\\Datos y más\\a.pdf")?.path, "z:/Datos y más/a.pdf");
+});
+
 test("workspacePath is relative only inside the folder", () => {
   assert.equal(workspacePath("/w/repo/a.ts", "/w/repo/"), "a.ts");
   assert.equal(workspacePath("/w/repo2/a.ts", "/w/repo"), "/w/repo2/a.ts");
   assert.equal(workspacePath("c:/W/Repo/a.ts", "C:\\w\\repo"), "a.ts");
+  assert.equal(workspacePath("D:/w/repo/a.ts", "C:\\w\\repo"), "D:/w/repo/a.ts");
+  assert.equal(workspacePath("D:/a.ts", "D:\\"), "a.ts");
   assert.equal(workspacePath("/etc/hosts", ""), "/etc/hosts");
 });
