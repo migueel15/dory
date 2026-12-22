@@ -442,8 +442,7 @@ function GroupSummary({ members, collapsed, count, refsOf }: {
     if (!status || priority(item) < priority(status)) status = item;
   }
   return <span className="group-summary flex shrink-0 items-center gap-2 text-xs font-normal tabular-nums text-slate-500 dark:text-muted">
-    {pulls.size > 0 && <span className="inline-flex items-center gap-0.5" title={[...pulls].join("
-")} aria-label={`${pulls.size} PR asociadas`}>
+    {pulls.size > 0 && <span className="inline-flex items-center gap-0.5" title={[...pulls].join("\n")} aria-label={`${pulls.size} PR asociadas`}>
       <GitPullRequest className="size-3.5" />{pulls.size}
     </span>}
     <span className="group-count grid min-w-5 place-items-center">
