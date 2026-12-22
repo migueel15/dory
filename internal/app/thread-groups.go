@@ -13,6 +13,7 @@ import (
 )
 
 type ThreadGroup struct {
+	Pinned    bool     `json:"pinned,omitempty"`
 	Icon      string   `json:"icon,omitempty"`
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
@@ -38,7 +39,7 @@ type ThreadGroupAction struct {
 	Icon     string `json:"icon,omitempty" jsonschema:"Group icon for create, pair or edit: list (default), folder, shuffle, hammer, chart, fire, code, bug, rocket, star, book, chat"`
 	Color    string `json:"color,omitempty" jsonschema:"Hex #RRGGBB for color, edit, create or pair"`
 	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target for pair, group whose position to take for move, member whose position to take for reorder, or optional member to insert before for assign"`
-	Action   string `json:"action" jsonschema:"list, batch, create, edit, rename, color, collapse, expand, assign, remove, up, down, move, pair, reorder, ungroup (alias delete), archive, archive_all or delete_all"`
+	Action   string `json:"action" jsonschema:"list, batch, create, edit, rename, color, pin, unpin, collapse, expand, assign, remove, up, down, move, pair, reorder, ungroup (alias delete), archive, archive_all or delete_all"`
 	GroupID  string `json:"group_id,omitempty" jsonschema:"Group to act on unless using group_ids, list, batch, create or pair"`
 	Name     string `json:"name,omitempty" jsonschema:"Required for create and rename, optional for edit"`
 	ThreadID string `json:"thread_id,omitempty" jsonschema:"Root thread for assign, remove, reorder or pair"`
@@ -177,6 +178,27 @@ func (s *Threads) changeGroup(ctx context.Context, store *data.Store, groups []T
 		groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Color: color, Icon: in.Icon, Name: name, Threads: []string{}})
 	case "color":
 		groups[i].Color = color
+	case "pin", "unpin":
+		pinned := in.Action == "pin"
+		if groups[i].Pinned == pinned {
+			return groups, nil
+		}
+		groups[i].Pinned = pinned
+		// Move to the boundary between pinned and ordinary active groups.
+		step := 1
+		if pinned {
+			step = -1
+		}
+		for j := i + step; j >= 0 && j < len(groups); j += step {
+			if groups[j].Archived {
+				continue
+			}
+			if groups[j].Pinned == pinned {
+				break
+			}
+			groups[i], groups[j] = groups[j], groups[i]
+			i = j
+		}
 	case "collapse", "expand":
 		collapsed := in.Action == "collapse"
 		if current := groups[i].Collapsed; current != nil && *current == collapsed {
@@ -265,6 +287,9 @@ func (s *Threads) changeGroup(ctx context.Context, store *data.Store, groups []T
 		if target < 0 {
 			return nil, data.ErrNotFound
 		}
+		if groups[target].Pinned != groups[i].Pinned {
+			return nil, data.ErrInvalid.Msgf("Solo puedes mover grupos dentro de la misma sección de fijación")
+		}
 		if target == i {
 			return groups, nil
 		}
@@ -286,7 +311,7 @@ func (s *Threads) changeGroup(ctx context.Context, store *data.Store, groups []T
 			step = -1
 		}
 		for j := i + step; j >= 0 && j < len(groups); j += step {
-			if !groups[j].Archived {
+			if !groups[j].Archived && groups[j].Pinned == groups[i].Pinned {
 				groups[i], groups[j] = groups[j], groups[i]
 				break
 			}

@@ -1,3 +1,4 @@
+import { Archive, ArrowBendUpLeft, Folder, PushPin, PushPinSlash, TextT, Trash } from "@phosphor-icons/react";
 import { useContext } from "react";
 import { GroupMenu } from "./named-groups";
 import { useQueryClient } from "@tanstack/react-query";
@@ -192,7 +193,7 @@ export function useThreadMenu(
   const projectAction = !o.child && t && !t.archived_at
     ? hasWorkspace && t.mode !== "chat"
       ? {
-          label: "Continuar en otro proyecto",
+          label: "Continuar en otro proyecto", icon: <Folder className="size-4" />,
           disabled: offline || otherProjects.length === 0,
           title: offline ? offlineReason : otherProjects.length === 0 ? "No hay otros proyectos disponibles" : "Crea un hilo nuevo en otro proyecto enlazado a este, sin tocar su worktree",
           children: offline || otherProjects.length === 0
@@ -204,7 +205,7 @@ export function useThreadMenu(
               })),
         }
       : {
-          label: "Mover a proyecto",
+          label: "Mover a proyecto", icon: <Folder className="size-4" />,
           disabled: !!moveDisabledReason,
           title: moveDisabledReason,
           children: moveDisabledReason
@@ -217,19 +218,19 @@ export function useThreadMenu(
         }
     : null;
   const menu = at && t ? (
-    <ContextMenu x={at.x} y={at.y} label="Acciones del hilo" submenuLabel={projectAction?.label ?? "Proyecto"} onClose={() => setAt(null)} actions={
+    <ContextMenu x={at.x} y={at.y} label="Acciones del hilo" onClose={() => setAt(null)} actions={
       t.archived_at
         ? [
-            { label: "Desarchivar", run: unarchive },
-            { label: "Eliminar", run: () => void remove(), danger: true, separated: true },
+            { label: "Desarchivar", icon: <ArrowBendUpLeft className="size-4" />, run: unarchive },
+            { label: "Eliminar", icon: <Trash className="size-4" />, run: () => void remove(), danger: true, separated: true },
           ]
         : [
-            ...(o.onRename ? [{ label: "Renombrar", run: rename }] : []),
-            { label: t.pinned_at ? "Desfijar" : "Fijar", run: () => act.mutate({ action: t.pinned_at ? "unpin" : "pin" }) },
-            { label: "Archivar", run: archive, disabled: offline, title: offlineReason },
+            ...(o.onRename ? [{ label: "Renombrar", icon: <TextT className="size-4" />, run: rename }] : []),
+            { label: t.pinned_at ? "Desfijar" : "Fijar", icon: t.pinned_at ? <PushPinSlash /> : <PushPin />, run: () => act.mutate({ action: t.pinned_at ? "unpin" : "pin" }) },
+            { label: "Archivar", icon: <Archive className="size-4" />, run: archive, disabled: offline, title: offlineReason },
             ...groupMenu(t.id),
             ...(projectAction ? [projectAction] : []),
-            { label: "Eliminar", run: () => void remove(), danger: true, separated: true, disabled: offline, title: offlineReason },
+            { label: "Eliminar", icon: <Trash className="size-4" />, run: () => void remove(), danger: true, separated: true, disabled: offline, title: offlineReason },
           ]
     } />
   ) : null;

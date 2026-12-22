@@ -4,7 +4,7 @@ import { AnimatedTitle } from "../components/animated-title";
 import { ContextMenu, type ContextAction } from "../components/context-menu";
 import { askConfirm, askConfirmWithOption } from "../components/confirm";
 import { ProjectIcon } from "../components/project-icon";
-import { Archive,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
+import { Archive,Trash,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -97,12 +97,12 @@ export function Threads() {
     e.preventDefault();
     const actions: ContextAction[] = archived
       ? [
-          { label: `Desarchivar todos (${items.length})`, run: () => void runBulk(items, "unarchive", title) },
-          { label: `Eliminar todos (${items.length})`, run: () => void runBulk(items, "delete", title), danger: true, separated: true },
+          { icon: <ArrowBendUpLeft />, label: `Desarchivar todos (${items.length})`, run: () => void runBulk(items, "unarchive", title) },
+          { icon: <Trash />, label: `Eliminar todos (${items.length})`, run: () => void runBulk(items, "delete", title), danger: true, separated: true },
         ]
       : [
-          { label: `Archivar todos (${items.length})`, run: () => void runBulk(items, "archive", title) },
-          { label: `Eliminar todos (${items.length})`, run: () => void runBulk(items, "delete", title), danger: true, separated: true },
+          { icon: <Archive />, label: `Archivar todos (${items.length})`, run: () => void runBulk(items, "archive", title) },
+          { icon: <Trash />, label: `Eliminar todos (${items.length})`, run: () => void runBulk(items, "delete", title), danger: true, separated: true },
         ];
     setSectionMenu({ x: e.clientX, y: e.clientY, actions, label: `Acciones de ${title}` });
   };
@@ -371,6 +371,7 @@ export function Threads() {
                     className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-2 text-sm font-medium" style={{ color: groupColor(g.color) }}>
                     <CaretRight weight="regular" className={`size-3 shrink-0 text-slate-500 transition-transform ${expanded && named.moving?.id !== g.id ? "rotate-90" : ""}`} />
                     <GroupIcon icon={g.icon} />
+                    {g.pinned && named.renaming !== g.id && <PushPin aria-label="Grupo fijado" className="size-3.5 shrink-0" />}
                     <span className={named.renaming === g.id ? "sr-only" : "min-w-0 flex-1 truncate"}><AnimatedTitle id={g.id} text={g.name} /></span>
                     {named.renaming !== g.id && <GroupSummary members={members} collapsed={!expanded} count={preview.count} refsOf={refsOf} />}
                   </summary>
@@ -432,6 +433,7 @@ export function Threads() {
         <ThreadsFold.Provider value={threadId ? { folded, toggle: () => foldList(!folded) } : null}><Outlet /></ThreadsFold.Provider>
       </section>
       {addingProject && <NewProject onClose={() => setAddingProject(false)} />}
+      {named.editor}
       {sectionMenu && <ContextMenu x={sectionMenu.x} y={sectionMenu.y} label={sectionMenu.label} actions={sectionMenu.actions} onClose={() => setSectionMenu(null)} />}
     </div>
   );

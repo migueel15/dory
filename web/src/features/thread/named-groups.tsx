@@ -1,13 +1,14 @@
 import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Book, Bug, ChartLine, ChatCircle, Code, Fire, Folder, Hammer, ListDashes, Rocket, Shuffle, Star, Check, DotsThree, Folders, Plus, X } from "@phosphor-icons/react";
+import { Button, Input, Modal } from "../../components/ui";
+import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, FolderMinus, PushPin, PushPinSlash, SlidersHorizontal, TextT, Trash, Book, Bug, ChartLine, ChatCircle, Code, Fire, Folder, Hammer, ListDashes, Rocket, Shuffle, Star, Check, DotsThree, Folders, Plus, X } from "@phosphor-icons/react";
 import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
 import { askConfirm, askConfirmWithOption } from "../../components/confirm";
 import { ContextMenu, type ContextAction } from "../../components/context-menu";
 
-type Group = { icon?: string; id: string; name: string; thread_ids: string[]; archived: boolean; color: string; collapsed?: boolean };
+type Group = { pinned?: boolean; icon?: string; id: string; name: string; thread_ids: string[]; archived: boolean; color: string; collapsed?: boolean };
 type Action = { icon?: string; confirmed_ids?: string[]; remove_worktrees?: boolean; color?: string; target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
 const key = qk.threadGroups();
 const send = (body: Action) => post<Group[]>("/thread-groups", body);
@@ -42,17 +43,9 @@ export function GroupIcon({ icon }: { icon?: string }) {
 }
 
 function GroupColors({ color, choose }: { color: string; choose: (value: string) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => {
-    // Native change commits the picker once, without saving each preview.
-    const node = input.current!;
-    const commit = () => choose(node.value);
-    node.addEventListener("change", commit);
-    return () => node.removeEventListener("change", commit);
-  }, [choose]);
   return <div role="group" aria-label="Color del grupo" className="flex items-center justify-between px-2 py-1.5">
     {colors.map(([name, value]) => (
-      <button key={value} type="button" role="menuitem" title={name} aria-label={name} aria-pressed={color === value}
+      <button key={value} type="button" title={name} aria-label={name} aria-pressed={color === value}
         className="grid size-7 place-items-center rounded-full hover:bg-slate-100 dark:hover:bg-raised" onClick={() => choose(value)}>
         <span className="grid size-5 place-items-center rounded-full text-white dark:text-canvas" style={{ backgroundColor: groupColor(value) }}>
           {color === value && <Check weight="bold" className="size-3.5" />}
@@ -62,7 +55,7 @@ function GroupColors({ color, choose }: { color: string; choose: (value: string)
     <label title="Color personalizado" className="relative grid size-7 place-items-center text-slate-600 dark:text-text-secondary has-[:focus-visible]:outline"
       onClick={e => e.stopPropagation()}>
       <Plus weight="regular" className="size-4" />
-      <input ref={input} role="menuitem" type="color" defaultValue={color} aria-label="Color personalizado"
+      <input type="color" value={color} onChange={e => choose(e.target.value)} aria-label="Color personalizado"
         className="absolute inset-0 size-full cursor-pointer opacity-0" />
     </label>
   </div>;
@@ -233,6 +226,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     let to = from;
     for (const row of list.querySelectorAll<HTMLElement>(":scope > [data-thread-group]")) {
       const index = Number(row.dataset.groupIndex);
+      if (!!groups[index]?.pinned !== !!groups[from].pinned) continue;
       const middle = row.offsetTop + row.offsetHeight / 2;
       if (index < from && y < middle) {
         to = Math.min(to, index);
@@ -294,12 +288,12 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   }, [membership, returning]);
   const menu = (thread_id: string): ContextAction[] => {
     const current = membership.get(thread_id);
-    return groups.length ? [{ label: "Grupo", children: [
+    return groups.length ? [{ label: "Grupo", icon: <Folders />, separated: true, children: [
       ...groups.map(g => ({
-        label: (current === g.id ? "✓ " : "") + g.name, disabled: current === g.id,
+        label: g.name, icon: current === g.id ? <Check /> : <GroupIcon icon={g.icon} />, disabled: current === g.id,
         run: () => mutation.mutate({ action: "assign", group_id: g.id, thread_id }),
       })),
-      ...(current ? [{ label: "Quitar del grupo", separated: true,
+      ...(current ? [{ label: "Quitar del grupo", icon: <FolderMinus />, separated: true,
         run: () => mutation.mutate({ action: "remove", group_id: current, thread_id }) }] : []),
     ] }] : [];
   };
@@ -348,41 +342,63 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     }
     mutation.mutate({ action, group_id: g.id, confirmed_ids: g.thread_ids, remove_worktrees: removeWorktrees });
   }
+  const [draft, setDraft] = useState<Group | null>(null);
+  const closeEditor = () => setDraft(null);
+  const editor = draft && <Modal title="Editar grupo" onClose={closeEditor} className="border-2 border-slate-300 dark:border-border-strong">
+    <form className="space-y-4 text-sm" onSubmit={e => {
+      e.preventDefault();
+      const name = draft.name.trim();
+      if (!name || mutation.isPending) return;
+      mutation.mutate({ action: "edit", group_id: draft.id, name, icon: draft.icon, color: draft.color },
+        { onSuccess: () => setDraft(current => current === draft ? null : current) });
+    }}>
+      <label className="grid gap-1">Nombre
+        <Input autoFocus required value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
+      </label>
+      <fieldset>
+        <legend>Icono</legend>
+        <div className="grid grid-cols-6 gap-1 pt-1" style={{ color: groupColor(draft.color) }}>
+          {groupIcons.map(([icon, label, Glyph]) => {
+            const selected = (draft.icon || "list") === icon;
+            return <button key={icon} type="button" aria-pressed={selected} title={label} aria-label={label}
+              className="relative grid h-9 place-items-center rounded hover:bg-slate-100 dark:hover:bg-raised"
+              onClick={() => setDraft({ ...draft, icon })}>
+              <Glyph className="size-5" />
+              {selected && <Check className="absolute bottom-0 right-0 size-3" />}
+            </button>;
+          })}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Color</legend>
+        <GroupColors color={draft.color} choose={color => setDraft({ ...draft, color })} />
+      </fieldset>
+      {mutation.isError && <p role="alert" className="text-red-600 dark:text-red-400">{mutation.error.message}</p>}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={closeEditor}>Cancelar</Button>
+        <Button type="submit" disabled={!draft.name.trim() || mutation.isPending}>Guardar</Button>
+      </div>
+    </form>
+  </Modal>;
   const controls = (g: Group, index: number) => {
     const run = (action: string) => mutation.mutate({ action, group_id: g.id });
     return <>
       <button title="Acciones del grupo" aria-label={`Acciones de ${g.name}`} className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"
         onClick={e => openGroupMenu(g.id, e)} onContextMenu={e => openGroupMenu(g.id, e)}><DotsThree weight="bold" className="size-5" /></button>
       {popup?.id === g.id && <ContextMenu x={popup.x} y={popup.y} label="Acciones del grupo" onClose={() => setPopup(null)} actions={[
-        { label: "Icono del grupo", content: (
-          <div role="group" aria-label="Icono del grupo" className="grid grid-cols-6 px-2 py-1">
-            {groupIcons.map(([icon, label, Glyph]) => {
-              const selected = (g.icon || "list") === icon;
-              return <button key={icon} type="button" role="menuitem" aria-pressed={selected} title={label} aria-label={label}
-                className="relative grid h-8 place-items-center rounded hover:bg-slate-100 dark:hover:bg-raised"
-                style={{ color: groupColor(g.color) }}
-                onClick={() => {
-                  setPopup(null);
-                  if (!selected) mutation.mutate({ action: "edit", group_id: g.id, icon });
-                }}>
-                <Glyph className="size-4" />
-                {selected && <Check className="absolute bottom-0 right-0 size-2.5" />}
-              </button>;
-            })}
-          </div>
-        ) },
-        { label: "Color del grupo", content: <GroupColors color={g.color} choose={color => {
-          setPopup(null);
-          if (color !== g.color) mutation.mutate({ action: "color", group_id: g.id, color });
-        }} /> },
-        { label: "Renombrar grupo", run: () => edit(g.id) },
-        { label: "Subir grupo", disabled: !index, run: () => run("up") },
-        { label: "Bajar grupo", disabled: index === groups.length - 1, run: () => run("down") },
-        { label: "Deshacer grupo", disabled: mutation.isPending, run: async () => {
+        { label: "Renombrar grupo", icon: <TextT />, run: () => edit(g.id) },
+        { label: g.pinned ? "Desfijar grupo" : "Fijar grupo", icon: g.pinned ? <PushPinSlash /> : <PushPin />,
+          disabled: mutation.isPending, run: () => run(g.pinned ? "unpin" : "pin") },
+        { label: "Editar grupo", icon: <SlidersHorizontal />, run: () => setDraft(g) },
+        { label: "Mover grupo", icon: <ArrowsDownUp />, disabled: mutation.isPending, children: [
+          { label: "Subir grupo", icon: <ArrowUp />, disabled: !index || !!groups[index-1].pinned !== !!g.pinned, run: () => run("up") },
+          { label: "Bajar grupo", icon: <ArrowDown />, disabled: index === groups.length - 1 || !!groups[index+1].pinned !== !!g.pinned, run: () => run("down") },
+        ] },
+        { label: "Desagrupar", icon: <FolderMinus />, separated: true, disabled: mutation.isPending, run: async () => {
           if (await askConfirm(`¿Deshacer «${g.name}»? Se eliminará el grupo y se conservarán todos sus hilos sin agrupar.`, "Deshacer grupo")) run("delete");
         } },
-        { label: "Archivar todo", separated: true, disabled: !g.thread_ids.length || mutation.isPending, run: () => void bulk(g, "archive_all") },
-        { label: "Eliminar todo", danger: true, disabled: mutation.isPending, run: () => void bulk(g, "delete_all") },
+        { label: "Archivar todo", icon: <Archive />, disabled: !g.thread_ids.length || mutation.isPending, run: () => void bulk(g, "archive_all") },
+        { label: "Eliminar todo", icon: <Trash />, danger: true, disabled: mutation.isPending, run: () => void bulk(g, "delete_all") },
       ]} />}
     </>;
   };
@@ -632,5 +648,5 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   };
   const archived = (query.data ?? []).filter(g => g.archived && g.thread_ids.length);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { moving, menuGroup: popup?.id, isOpen, toggleGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename };
+  return { editor, moving, menuGroup: popup?.id, isOpen, toggleGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename };
 }
