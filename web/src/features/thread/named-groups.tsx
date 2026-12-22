@@ -240,5 +240,5 @@ export function useNamedGroups() {
   };
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { drag, height, sorting: over || (slot ? origin : undefined), rowStyle, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls };
+  return { drag, height, before: slot, sorting: over || (slot ? origin : undefined), rowStyle, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls };
 }

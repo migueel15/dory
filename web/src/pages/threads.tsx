@@ -268,6 +268,8 @@ export function Threads() {
   const named = useNamedGroups();
   const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, ids?: string[]) => {
     const t = item.thread;
+    const preview = ids && named.rowStyle(ids, t.id);
+    const incoming = ids && named.over === named.membership.get(t.id) && named.over;
     const body = <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} project={projectOf(t.project_id)}
           refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
           hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
@@ -277,11 +279,11 @@ export function Threads() {
         {ids ? (
           <>
             <span aria-hidden className="group-connector pointer-events-none absolute inset-y-0 -left-3 w-3.5 text-teal-600 dark:text-teal-400">
-              <svg width="14" height="24" fill="none" stroke="currentColor">
+              <svg style={incoming ? preview : undefined} width="14" height="24" fill="none" stroke="currentColor">
                 <path pathLength="1" d="M.5 0 V14.5 Q.5 22.5 8.5 22.5 H14" />
               </svg>
             </span>
-            <div draggable className="group-member" style={named.rowStyle(ids, t.id)}>{body}</div>
+            <div draggable className="group-member" style={preview}>{body}</div>
           </>
         ) : <>{named.indicator(t.id)}{body}</>}
       </li>
@@ -347,7 +349,7 @@ export function Threads() {
                     <span className="min-w-0 flex-1 truncate">{g.name}</span>
                     <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-muted">{members.length}</span>
                   </summary>
-                  <ul className="ml-[18px] pl-3" style={named.over === g.id ? { paddingBottom: named.height } : undefined}>
+                  <ul className="ml-[18px] pl-3" style={named.over === g.id ? { paddingBottom: named.height, "--branch-extension": named.before ? `${named.height}px` : "0px" } as CSSProperties : undefined}>
                     {members.map(item => renderItem(item, undefined, undefined, ids))}
                   </ul>
                   {!members.length && named.over !== g.id && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
