@@ -412,3 +412,23 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
     transition: padding-bottom 160ms cubic-bezier(0.2, 0, 0, 1);
   }
 }
+
+[data-thread-group] > details > summary > svg:first-child {
+  transition: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-thread-group] > details > summary > svg:first-child {
+    transition: rotate 200ms ease-in-out, transform 200ms ease-in-out;
+  }
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    [data-thread-group] > details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      block-size: 0;
+      transition: block-size 200ms ease-in-out, content-visibility 200ms allow-discrete;
+    }
+    [data-thread-group] > details[open]::details-content {
+      block-size: auto;
+    }
+  }
+}
