@@ -385,7 +385,6 @@ li:not(:last-child) > .group-connector::before {
   inset: 0 auto 0 0;
   width: 1px;
   background: currentColor;
-  opacity: .7;
   transform-origin: top;
 }
 @media (prefers-reduced-motion: no-preference) {

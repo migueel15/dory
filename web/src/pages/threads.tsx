@@ -278,7 +278,7 @@ export function Threads() {
           <>
             <span aria-hidden className="group-connector pointer-events-none absolute inset-y-0 -left-3 w-3.5 text-teal-600 dark:text-teal-400">
               <svg width="14" height="24" fill="none" stroke="currentColor">
-                <path pathLength="1" d="M.5 0 V14 Q.5 22 8.5 22 H14" />
+                <path pathLength="1" d="M.5 0 V14.5 Q.5 22.5 8.5 22.5 H14" />
               </svg>
             </span>
             <div draggable className="group-member" style={named.rowStyle(ids, t.id)}>{body}</div>
