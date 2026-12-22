@@ -86,11 +86,11 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	mux.HandleFunc("POST /api/thread-groups", func(w http.ResponseWriter, r *http.Request) {
-		var in app.ThreadGroupAction
+		var in app.GroupMenuAction
 		if !decode(w, r, &in) {
 			return
 		}
-		groups, err := s.Threads.ManageGroups(r.Context(), s.Store, in)
+		groups, err := s.Threads.ApplyGroupMenu(r.Context(), s.Store, in)
 		if err != nil {
 			writeErr(w, r, err)
 			return

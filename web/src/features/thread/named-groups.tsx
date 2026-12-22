@@ -4,11 +4,11 @@ import { Check, DotsThree, Folders, Plus, X } from "@phosphor-icons/react";
 import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
-import { askConfirm } from "../../components/confirm";
+import { askConfirm, askConfirmWithOption } from "../../components/confirm";
 import { ContextMenu, type ContextAction } from "../../components/context-menu";
 
 type Group = { id: string; name: string; thread_ids: string[]; archived: boolean; color: string; collapsed?: boolean };
-type Action = { color?: string; target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
+type Action = { confirmed_ids?: string[]; remove_worktrees?: boolean; color?: string; target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
 const key = qk.threadGroups();
 const send = (body: Action) => post<Group[]>("/thread-groups", body);
 export const GroupMenu = createContext<(id: string) => ContextAction[]>(() => []);
@@ -56,7 +56,7 @@ function GroupColors({ color, choose }: { color: string; choose: (value: string)
   </div>;
 }
 
-export function useNamedGroups() {
+export function useNamedGroups(onBulk: (ids: string[]) => void) {
   const qc = useQueryClient();
   const [renaming, edit] = useState<string | null>(null);
   const query = useQuery({ queryKey: key, queryFn: () => send({ action: "list" }) });
@@ -114,11 +114,15 @@ export function useNamedGroups() {
       const next = qc.setQueryData<Group[]>(key, groups);
       if (input.action === "move" && previous && next) setDropOrder({ previous, next });
       if (input.name) edit(null);
+      if (input.confirmed_ids) onBulk(input.confirmed_ids);
     },
     onSettled: (_, __, input) => {
       if (input.action === "move") setPendingOrder(null);
       void qc.invalidateQueries({ queryKey: key });
-      if (input.action === "archive") void qc.invalidateQueries({ queryKey: qk.threads() });
+      if (input.confirmed_ids) {
+        void qc.invalidateQueries({ queryKey: qk.threads() });
+        void qc.invalidateQueries({ queryKey: qk.threads("archived") });
+      }
     },
   });
   const displayed = dropOrder && query.data === dropOrder.previous ? dropOrder.next : query.data;
@@ -296,6 +300,24 @@ export function useNamedGroups() {
     event.preventDefault();
     setPopup({ id, x: event.clientX, y: event.clientY });
   };
+  async function bulk(g: Group, action: "archive_all" | "delete_all") {
+    const count = g.thread_ids.length;
+    const members = count === 1 ? "1 hilo" : `${count} hilos`;
+    const scope = `el grupo «${g.name}» junto con ${members} y sus subagentes`;
+    const warning = "Se incluyen los hilos ocultos por filtros y se detendrán los turnos en marcha.";
+    let removeWorktrees = false;
+    if (action === "delete_all") {
+      const confirmed = await askConfirmWithOption(
+        `¿Eliminar permanentemente ${scope} de todos los nodos? ${warning} Esta acción no se puede deshacer.`,
+        "Eliminar también sus worktrees y cambios locales", "Eliminar todo", false,
+      );
+      if (!confirmed) return;
+      removeWorktrees = confirmed.checked;
+    } else if (!await askConfirm(`¿Archivar ${scope}? ${warning} Se conservarán los worktrees.`, "Archivar todo")) {
+      return;
+    }
+    mutation.mutate({ action, group_id: g.id, confirmed_ids: g.thread_ids, remove_worktrees: removeWorktrees });
+  }
   const controls = (g: Group, index: number) => {
     const run = (action: string) => mutation.mutate({ action, group_id: g.id });
     return <>
@@ -309,12 +331,8 @@ export function useNamedGroups() {
         { label: "Renombrar grupo", run: () => edit(g.id) },
         { label: "Subir grupo", disabled: !index, run: () => run("up") },
         { label: "Bajar grupo", disabled: index === groups.length - 1, run: () => run("down") },
-        { label: "Archivar grupo", separated: true, disabled: mutation.isPending, run: async () => {
-          if (await askConfirm(`¿Archivar «${g.name}» con todos sus hilos y subagentes, incluidos los ocultos por filtros? Los turnos en marcha quedarán pendientes.`, "Archivar grupo")) run("archive");
-        } },
-        { label: "Eliminar grupo", danger: true, disabled: mutation.isPending, run: async () => {
-          if (await askConfirm(`¿Eliminar «${g.name}»? Sus hilos se conservarán sin agrupar.`, "Eliminar grupo")) run("delete");
-        } },
+        { label: "Archivar todo", separated: true, disabled: mutation.isPending, run: () => void bulk(g, "archive_all") },
+        { label: "Eliminar todo", danger: true, disabled: mutation.isPending, run: () => void bulk(g, "delete_all") },
       ]} />}
     </>;
   };

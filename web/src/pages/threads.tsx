@@ -265,7 +265,11 @@ export function Threads() {
   }, [threads.data, archivedThreads.data, projects.data, repos.data, query, project, drafts, threadId]);
   const listShown = mobile ? mobileOpen : !listFolded;
   const drawerOpen = mobile && (mobileOpen || swipeProgress !== null);
-  const named = useNamedGroups();
+  const named = useNamedGroups(ids => {
+    if (!threadId) return;
+    const current = [...(threads.data ?? []), ...(archivedThreads.data ?? [])].find(t => t.id === threadId);
+    if (ids.includes(current?.parent_id || threadId)) void navigate({ to: "/threads" });
+  });
   const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, row?: ReturnType<typeof named.previewGroup>["rows"][number]) => {
     const t = item.thread;
     // Keep the native drag source mounted as its measured height closes.

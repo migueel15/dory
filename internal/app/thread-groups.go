@@ -45,9 +45,20 @@ const groupsKey = "threads.groups"
 
 var groupsMu sync.Mutex
 
+// Only the UI submits confirmed bulk actions. MCP delete still ungroups.
+type GroupMenuAction struct {
+	ThreadGroupAction
+	ConfirmedIDs    []string `json:"confirmed_ids"`
+	RemoveWorktrees bool     `json:"remove_worktrees"`
+}
+
 // ManageGroups serializes edits from HTTP and MCP on this node. One replicated
 // setting keeps order and exclusive membership together.
 func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in ThreadGroupAction) ([]ThreadGroup, error) {
+	return s.ApplyGroupMenu(ctx, store, GroupMenuAction{ThreadGroupAction: in})
+}
+
+func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in GroupMenuAction) ([]ThreadGroup, error) {
 	groupsMu.Lock()
 	defer groupsMu.Unlock()
 	groups := []ThreadGroup{}
@@ -191,6 +202,39 @@ func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in Thread
 				groups[i], groups[j] = groups[j], groups[i]
 				break
 			}
+		}
+	case "archive_all", "delete_all":
+		// Never extend a confirmation to members added while the dialog was open.
+		if in.ConfirmedIDs == nil || !slices.Equal(in.ConfirmedIDs, groups[i].Threads) {
+			return nil, data.ErrInvalid.Msgf("El grupo ha cambiado. Revisa sus hilos y confirma de nuevo")
+		}
+		for _, id := range groups[i].Threads {
+			// A retry after a partial deletion can include already purged IDs.
+			if _, err := store.ThreadIncludingArchived(ctx, id); errors.Is(err, data.ErrNotFound) {
+				continue
+			} else if err != nil {
+				return nil, err
+			}
+			if in.Action == "delete_all" {
+				if err := s.Delete(ctx, id, !in.RemoveWorktrees); err != nil {
+					return nil, data.ErrInvalid.Msgf("Eliminación incompleta. Se conserva el grupo. %s", err)
+				}
+				continue
+			}
+			result, err := s.ArchiveGroup(ctx, ArchiveGroupRequest{
+				ThreadID: id, Scope: ArchiveScopeThread, AllowInterrupt: true, KeepWorktree: true,
+			})
+			if err != nil {
+				return nil, err
+			}
+			if len(result.Failed) > 0 {
+				return nil, data.ErrInvalid.Msgf("Archivado incompleto. Se conserva el grupo. %s", result.Failed[0].Error)
+			}
+		}
+		if in.Action == "delete_all" {
+			groups = slices.Delete(groups, i, i+1)
+		} else {
+			groups[i].Archived = true
 		}
 	case "archive":
 		ids := []string{}
