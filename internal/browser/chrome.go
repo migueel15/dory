@@ -87,6 +87,7 @@ func macChromium() []string {
 // chrome is the headless Chromium of the node. It starts on demand with a
 // persistent profile, so cookies are shared by every thread and survive.
 type chrome struct {
+	done <-chan struct{}
 	cmd  *exec.Cmd
 	conn *conn
 }
@@ -120,13 +121,14 @@ func startChrome(profile string, onEvent EventFunc) (*chrome, error) {
 		return nil, err
 	}
 	c.on("", onEvent)
-	go func() { cmd.Wait(); c.close() }()
+	done := make(chan struct{})
+	go func() { cmd.Wait(); close(done); c.close() }()
 	if _, err := c.call(ctx, "", "Target.setDiscoverTargets", map[string]bool{"discover": true}); err != nil {
 		c.close()
 		_ = cmdexec.KillTree(cmd.Process)
 		return nil, err
 	}
-	return &chrome{cmd: cmd, conn: c}, nil
+	return &chrome{cmd: cmd, conn: c, done: done}, nil
 }
 
 // launchChrome starts Chromium and waits for its DevTools URL. On failure the
