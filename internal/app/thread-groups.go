@@ -12,10 +12,11 @@ import (
 )
 
 type ThreadGroup struct {
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
-	Threads  []string `json:"thread_ids"`
-	Archived bool     `json:"archived"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Threads   []string `json:"thread_ids"`
+	Archived  bool     `json:"archived"`
+	Collapsed *bool    `json:"collapsed,omitempty"`
 }
 
 // detach archives only groups that transition from populated to empty.
@@ -29,7 +30,7 @@ func (g *ThreadGroup) detach(id string) {
 
 type ThreadGroupAction struct {
 	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target for pair, group whose position to take for move, member whose position to take for reorder, or optional member to insert before for assign"`
-	Action   string `json:"action" jsonschema:"list, create, rename, assign, remove, up, down, move, pair, reorder, delete or archive"`
+	Action   string `json:"action" jsonschema:"list, create, rename, collapse, expand, assign, remove, up, down, move, pair, reorder, delete or archive"`
 	GroupID  string `json:"group_id,omitempty" jsonschema:"Required except for list, create and pair"`
 	Name     string `json:"name,omitempty" jsonschema:"Required for create and rename"`
 	ThreadID string `json:"thread_id,omitempty" jsonschema:"Root thread for assign, remove, reorder or pair"`
@@ -60,13 +61,20 @@ func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in Thread
 	if (in.Action == "create" || in.Action == "rename") && name == "" {
 		return nil, data.ErrInvalid.Msgf("Falta el nombre del grupo")
 	}
-	i := slices.IndexFunc(groups, func(g ThreadGroup) bool { return g.ID == in.GroupID && !g.Archived })
+	visibility := in.Action == "collapse" || in.Action == "expand"
+	i := slices.IndexFunc(groups, func(g ThreadGroup) bool { return g.ID == in.GroupID && (!g.Archived || visibility) })
 	if in.Action != "create" && in.Action != "pair" && i < 0 {
 		return nil, data.ErrNotFound
 	}
 	switch in.Action {
 	case "create":
 		groups = append(groups, ThreadGroup{ID: data.NewThreadID(), Name: name, Threads: []string{}})
+	case "collapse", "expand":
+		collapsed := in.Action == "collapse"
+		if current := groups[i].Collapsed; current != nil && *current == collapsed {
+			return groups, nil
+		}
+		groups[i].Collapsed = &collapsed
 	case "rename":
 		groups[i].Name = name
 	case "delete":

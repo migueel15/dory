@@ -7,7 +7,7 @@ import { qk } from "../../api/queries/keys";
 import { askConfirm } from "../../components/confirm";
 import { ContextMenu, type ContextAction } from "../../components/context-menu";
 
-type Group = { id: string; name: string; thread_ids: string[]; archived: boolean };
+type Group = { id: string; name: string; thread_ids: string[]; archived: boolean; collapsed?: boolean };
 type Action = { target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
 const key = qk.threadGroups();
 const send = (body: Action) => post<Group[]>("/thread-groups", body);
@@ -17,6 +17,32 @@ export function useNamedGroups() {
   const qc = useQueryClient();
   const [renaming, edit] = useState<string | null>(null);
   const query = useQuery({ queryKey: key, queryFn: () => send({ action: "list" }) });
+  // Keep the latest click visible while earlier writes and live updates arrive.
+  type Visibility = { id: string; collapsed: boolean };
+  const [pending, setPending] = useState<Record<string, Visibility>>({});
+  const visibility = useMutation({
+    scope: { id: "thread-group-visibility" },
+    mutationFn: ({ id, collapsed }: Visibility) => send({ group_id: id, action: collapsed ? "collapse" : "expand" }),
+    onSettled: async (_, __, change) => {
+      await qc.invalidateQueries({ queryKey: key });
+      setPending(current => {
+        if (current[change.id] !== change) return current;
+        const next = { ...current };
+        delete next[change.id];
+        return next;
+      });
+    },
+  });
+  function isOpen(group: Group) {
+    return !(pending[group.id]?.collapsed ?? group.collapsed ?? group.archived);
+  }
+  function toggleGroup(event: ReactMouseEvent, group: Group) {
+    // Only explicit clicks (including keyboard activation) change shared state.
+    event.preventDefault();
+    const change = { id: group.id, collapsed: isOpen(group) };
+    setPending(current => ({ ...current, [group.id]: change }));
+    visibility.mutate(change);
+  }
   // Commit the preview order in the same render that removes the transforms.
   // Query observers can receive the cache update a frame after the drop.
   const [dropOrder, setDropOrder] = useState<{ previous: Group[]; next: Group[] } | null>(null);
@@ -68,14 +94,16 @@ export function useNamedGroups() {
   }, [qc]);
   const groups = useMemo(() => pendingOrder ?? (displayed ?? []).filter(g => !g.archived), [displayed, pendingOrder]);
   const [moving, setMoving] = useState<{ id: string; to: number; height: number } | null>(null);
-  const expanded = useRef<HTMLDetailsElement | null>(null);
+  const draggedDetails = useRef<HTMLDetailsElement | null>(null);
   function finishGroupDrag() {
     setMoving(null);
   }
   useLayoutEffect(() => {
-    const details = expanded.current;
+    const details = draggedDetails.current;
     if (moving || !details) return;
-    expanded.current = null;
+    draggedDetails.current = null;
+    if (!details.open) return;
+    details.open = false;
     // Establish the collapsed layout after React moves the keyed row.
     // A quick drop may still have a closing transition in progress.
     details.setAttribute("data-reset-collapse", "");
@@ -84,9 +112,7 @@ export function useNamedGroups() {
     details.open = true;
   }, [moving]);
   function startGroup(header: HTMLElement, id: string, index: number) {
-    const details = header.closest("details")!;
-    expanded.current = details.open ? details : null;
-    details.open = false;
+    draggedDetails.current = header.closest("details");
     setMoving({ id, to: index, height: header.offsetHeight });
   }
   function groupHandle(id: string, index: number) {
@@ -482,5 +508,5 @@ export function useNamedGroups() {
   };
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { moving, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error, controls, openGroupMenu, renaming, rename };
+  return { moving, isOpen, toggleGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename };
 }

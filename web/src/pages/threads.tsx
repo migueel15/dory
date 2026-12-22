@@ -341,8 +341,9 @@ export function Threads() {
               return <div key={g.id} data-thread-group={g.id} data-group-index={index} style={named.groupStyle(index)}
                 data-sorting={named.origin === g.id || named.over === g.id || undefined}
                 className={named.moving ? "relative motion-safe:transition-transform motion-safe:duration-200" : "relative"}>
-                <details open className="group/header">
-                  <summary {...named.groupHandle(g.id, index)} onContextMenu={e => named.openGroupMenu(g.id, e)}
+                <details open={named.moving?.id !== g.id && named.isOpen(g)} className="group/header">
+                  <summary {...named.groupHandle(g.id, index)} onClick={e => named.toggleGroup(e, g)}
+                    onContextMenu={e => named.openGroupMenu(g.id, e)}
                     className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium text-teal-700 dark:text-teal-300">
                     <CaretRight weight="regular" className="size-3 shrink-0 text-slate-500 transition-transform group-open/header:rotate-90" />
                     <ListDashes className="size-4 shrink-0" />
@@ -378,8 +379,8 @@ export function Threads() {
               {named.archived.map(g => {
                 const members = sections.archived.filter(item => g.thread_ids.includes(item.thread.id));
                 if (!members.length && (query.trim() || project)) return null;
-                return <details key={g.id}>
-                  <summary className="cursor-pointer truncate px-3 py-2 text-xs font-medium"><AnimatedTitle id={g.id} text={g.name} /> · {members.length}</summary>
+                return <details key={g.id} open={named.isOpen(g)}>
+                  <summary onClick={e => named.toggleGroup(e, g)} className="cursor-pointer truncate px-3 py-2 text-xs font-medium"><AnimatedTitle id={g.id} text={g.name} /> · {members.length}</summary>
                   <ul className="ml-2">{members.map(item => renderItem(item))}</ul>
                 </details>;
               })}
