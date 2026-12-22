@@ -382,22 +382,21 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 .group-connector::before {
   content: "";
   position: absolute;
-  top: 0;
+  top: calc(-1 * var(--gap-height));
   left: 0;
-  height: 100%;
+  bottom: 0;
   width: 1px;
   background: currentColor;
 }
-/* The spine ends where the final curve begins, even during insertion. */
-li:last-child > .group-connector::before {
-  height: var(--branch-extension, 0px);
-}
+.group-connector[data-last]::before { bottom: 100%; }
 @media (prefers-reduced-motion: no-preference) {
-  [data-thread-group][data-sorting] .group-connector svg {
+  [data-thread-group][data-sorting] .group-connector {
     transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
   }
-  li:not(:last-child) > .group-connector::before,
   [data-thread-group][data-sorting] .group-connector::before {
+    transition: top 160ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  [data-thread-group][data-sorting] li[data-group-thread] {
     transition: height 160ms cubic-bezier(0.2, 0, 0, 1);
   }
   .group-connector path {

@@ -113,6 +113,7 @@ export function useNamedGroups() {
     row.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
       { duration: 180, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" });
   }, [query.data]);
+  const [outside, setOutside] = useState(false);
   const [slot, setSlot] = useState("");
   const [source, setSource] = useState("");
   const [over, setOver] = useState("");
@@ -126,6 +127,7 @@ export function useNamedGroups() {
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("application/x-dory-thread", id);
       setHeight(row.getBoundingClientRect().height);
+      setOutside(false);
       setSource(id);
     },
   };
@@ -163,11 +165,12 @@ export function useNamedGroups() {
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
       const { id, group, thread } = target(e.target);
+      setOutside(!!origin && group !== origin);
       if (group) {
         if (pending !== group) reset();
         pending = group;
         if (group !== origin) setOver(group);
-        setSlot(group === origin ? thread ?? "" : insertion(e));
+        setSlot(group === origin ? thread ?? source : insertion(e));
         return;
       }
       if (pending === id) return;
@@ -181,6 +184,7 @@ export function useNamedGroups() {
     }
     function leave(e: DragEvent) {
       if (target(e.relatedTarget).id !== pending) reset();
+      if (origin && !e.relatedTarget) setOutside(true);
     }
     function drop(e: DragEvent) {
       e.preventDefault();
@@ -215,15 +219,29 @@ export function useNamedGroups() {
     };
   }, [source, origin, mutate]);
   // Keep the drop targets stationary while the rows slide into the preview order.
-  const rowStyle = (ids: string[], id: string) => {
-    const from = ids.indexOf(source), to = ids.indexOf(slot), index = ids.indexOf(id);
-    if (from < 0 && over && membership.get(id) === over && to >= 0) {
-      return { transform: `translate3d(0, ${index >= to ? height : 0}px, 0)` };
-    }
-    if (from < 0 || to < 0) return;
-    if (index === from) return { opacity: 0 };
-    const shift = from < index && index <= to ? -1 : to <= index && index < from ? 1 : 0;
-    return { transform: `translate3d(0, ${shift * 100}%, 0)` };
+  const previewGroup = (group: string, ids: string[]) => {
+    const internal = origin === group;
+    const incoming = over === group;
+    const remaining = internal ? ids.filter(id => id !== source) : ids;
+    const from = internal ? ids.indexOf(source) : -1;
+    const to = internal && !outside ? ids.indexOf(slot || source) : incoming ? ids.indexOf(slot) : -1;
+    const gap = remaining[to];
+    return {
+      count: internal && outside ? remaining.length : ids.length,
+      rows: ids.map((id, index) => {
+        const hidden = internal && id === source;
+        const close = from >= 0 && index > from && !outside;
+        const open = to >= 0 && index - Number(from >= 0 && index > from) >= to;
+        const shift = (Number(open) - Number(close)) * height;
+        return {
+          hidden,
+          collapsed: hidden && outside,
+          last: remaining.at(-1) === id,
+          gap: id === gap ? height : 0,
+          style: hidden ? { opacity: 0 } : !shift ? {} : { transform: `translate3d(0, ${shift}px, 0)` },
+        };
+      }),
+    };
   };
   const indicator = (id: string) => {
     const active = over === id;
@@ -240,5 +258,5 @@ export function useNamedGroups() {
   };
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { drag, height, before: slot, sorting: over || (slot ? origin : undefined), rowStyle, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls };
+  return { drag, height, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls };
 }

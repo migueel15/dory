@@ -266,24 +266,25 @@ export function Threads() {
   const listShown = mobile ? mobileOpen : !listFolded;
   const drawerOpen = mobile && (mobileOpen || swipeProgress !== null);
   const named = useNamedGroups();
-  const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, ids?: string[]) => {
+  const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, row?: ReturnType<typeof named.previewGroup>["rows"][number]) => {
     const t = item.thread;
-    const preview = ids && named.rowStyle(ids, t.id);
-    const incoming = ids && named.over === named.membership.get(t.id) && named.over;
     const body = <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} project={projectOf(t.project_id)}
           refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
           hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
     return (
-      <li key={t.id} ref={measure} data-index={index} draggable={!ids && !t.archived_at}
+      <li key={t.id} ref={measure} data-index={index} draggable={!row && !t.archived_at}
+        style={row?.hidden ? { height: row.collapsed ? 0 : named.height, overflow: "hidden" } : undefined}
         data-group-thread={t.archived_at ? undefined : t.id} className="relative">
-        {ids ? (
+        {row ? (
           <>
-            <span aria-hidden className="group-connector pointer-events-none absolute inset-y-0 -left-3 w-3.5 text-teal-600 dark:text-teal-400">
-              <svg style={incoming ? preview : undefined} width="14" height="24" fill="none" stroke="currentColor">
+            {!row.hidden && <span aria-hidden data-last={row.last || undefined}
+              style={{ ...row.style, "--gap-height": `${row.gap}px` } as CSSProperties & { "--gap-height": string }}
+              className="group-connector pointer-events-none absolute inset-y-0 -left-3 w-3.5 text-teal-600 dark:text-teal-400">
+              <svg width="14" height="24" fill="none" stroke="currentColor">
                 <path pathLength="1" d="M.5 0 V14.5 Q.5 22.5 8.5 22.5 H14" />
               </svg>
-            </span>
-            <div draggable className="group-member" style={preview}>{body}</div>
+            </span>}
+            <div draggable className="group-member" style={row.style}>{body}</div>
           </>
         ) : <>{named.indicator(t.id)}{body}</>}
       </li>
@@ -339,18 +340,18 @@ export function Threads() {
           <div>
             {named.groups.map((g, index) => {
               const members = g.thread_ids.map(id => activeByID.get(id)).filter(item => item !== undefined);
-              const ids = members.map(item => item.thread.id);
+              const preview = named.previewGroup(g.id, members.map(item => item.thread.id));
               if (!members.length && query.trim()) return null;
-              return <div key={g.id} data-thread-group={g.id} data-sorting={named.sorting === g.id || undefined} className={`relative ${named.over === g.id ? "rounded-lg outline-2 -outline-offset-2 outline-blue-500" : ""}`}>
+              return <div key={g.id} data-thread-group={g.id} data-sorting={named.origin === g.id || named.over === g.id || undefined} className={`relative ${named.over === g.id ? "rounded-lg outline-2 -outline-offset-2 outline-blue-500" : ""}`}>
                 <details open className="group/header">
                   <summary className="flex cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium text-teal-700 dark:text-teal-300">
                     <CaretRight className="size-3 shrink-0 text-slate-500 transition-transform group-open/header:rotate-90" />
                     <ListDashes className="size-4 shrink-0" />
                     <span className="min-w-0 flex-1 truncate">{g.name}</span>
-                    <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-muted">{members.length}</span>
+                    <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-muted">{preview.count}</span>
                   </summary>
-                  <ul className="ml-[18px] pl-3" style={named.over === g.id ? { paddingBottom: named.height, "--branch-extension": named.before ? `${named.height}px` : "0px" } as CSSProperties : undefined}>
-                    {members.map(item => renderItem(item, undefined, undefined, ids))}
+                  <ul className="ml-[18px] pl-3" style={named.over === g.id ? { paddingBottom: named.height } : undefined}>
+                    {members.map((item, i) => renderItem(item, undefined, undefined, preview.rows[i]))}
                   </ul>
                   {!members.length && named.over !== g.id && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
                 </details>
