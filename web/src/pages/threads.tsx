@@ -489,36 +489,46 @@ function VirtualThreads({ items, scroller, row, returning, setReturning }: Pick<
     initialRect, scrollMargin: margin, getItemKey: (i) => items[i]?.thread.id ?? i,
   });
   const rows = virt.getVirtualItems();
-  // A drop on the base list restores the row at its sorted position, which
-  // may be outside the virtual window. Mount it before measuring the flight.
+  // Animate only the visible part of the return. Never scroll to mount a
+  // distant destination or resize an offscreen row above the viewport.
   useLayoutEffect(() => {
     if (!returning) return;
     const index = items.findIndex(item => item.thread.id === returning.id);
     if (index < 0) return;
-    const li = box.current?.querySelector<HTMLElement>(`[data-index="${index}"]`);
-    if (!li) {
-      virt.scrollToIndex(index, { align: "center" });
-      return;
-    }
     setReturning(null);
-    const card = li.querySelector<HTMLElement>("[data-thread-card]");
-    if (!card || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    li.scrollIntoView({ block: "nearest", behavior: "instant" });
-    const target = card.getBoundingClientRect();
-    const ghost = card.cloneNode(true) as HTMLElement;
-    ghost.inert = true;
-    ghost.className = "fixed pointer-events-none z-50 rounded-lg bg-white dark:bg-raised";
-    Object.assign(ghost.style, { left: `${target.left}px`, top: `${target.top}px`, width: `${target.width}px` });
-    document.body.appendChild(ghost);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const li = box.current?.querySelector<HTMLElement>(`[data-index="${index}"]`);
+    const card = li?.querySelector<HTMLElement>("[data-thread-card]");
+    const bounds = scroller.getBoundingClientRect();
+    const list = box.current?.getBoundingClientRect();
+    const target = card?.getBoundingClientRect();
+    const visible = target && target.bottom > bounds.top && target.top < bounds.bottom;
+    const ghost = card ? card.cloneNode(true) as HTMLElement : returning.card;
+    if (!ghost) return;
+    const clip = document.createElement("div");
+    clip.inert = true;
+    clip.className = "fixed pointer-events-none z-50 overflow-hidden";
+    Object.assign(clip.style, {
+      left: `${bounds.left}px`, top: `${bounds.top}px`, width: `${bounds.width}px`, height: `${bounds.height}px`,
+    });
+    ghost.className = "absolute left-0 top-0 pointer-events-none rounded-lg bg-white dark:bg-raised";
+    ghost.style.width = `${target?.width ?? list?.width ?? scroller.clientWidth}px`;
+    clip.appendChild(ghost);
+    document.body.appendChild(clip);
     const timing = { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" };
-    li.animate([
-      { height: "0px", paddingBottom: "0px", visibility: "hidden" },
-      { height: `${li.offsetHeight}px`, paddingBottom: getComputedStyle(li).paddingBottom, visibility: "hidden" },
-    ], timing);
-    const dx = returning.left - target.left, dy = returning.top - target.top;
-    const flight = ghost.animate([{ transform: `translate3d(${dx}px, ${dy}px, 0)` }, { transform: "none" }], timing);
-    flight.onfinish = flight.oncancel = () => ghost.remove();
-  }, [returning, items, rows, virt, setReturning]);
+    if (visible && li) {
+      li.animate([
+        { height: "0px", paddingBottom: "0px", visibility: "hidden" },
+        { height: `${li.offsetHeight}px`, paddingBottom: getComputedStyle(li).paddingBottom, visibility: "hidden" },
+      ], timing);
+    }
+    const above = target ? target.bottom <= bounds.top : index < (rows[0]?.index ?? 0);
+    const endY = visible ? target.top : above ? bounds.top - ghost.offsetHeight : bounds.bottom;
+    const endX = target?.left ?? list?.left ?? returning.left;
+    const at = (x: number, y: number) => ({ transform: `translate3d(${x - bounds.left}px, ${y - bounds.top}px, 0)` });
+    const flight = ghost.animate([at(returning.left, returning.top), at(endX, endY)], timing);
+    flight.onfinish = flight.oncancel = () => clip.remove();
+  }, [returning, items, rows, scroller, setReturning]);
   // After starting from zero height (or a hidden list), the virtualizer can
   // stay empty until it is measured again; retry once per visible stretch.
   const recovered = useRef(false);

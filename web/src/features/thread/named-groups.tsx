@@ -244,7 +244,8 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   };
   const membership = useMemo(() => new Map(groups.flatMap(g => g.thread_ids.map(id => [id, g.id] as const))), [groups]);
   const grip = useRef({ x: 0, y: 0 });
-  const [returning, setReturning] = useState<{ id: string; left: number; top: number } | null>(null);
+  const dragCard = useRef<HTMLElement | null>(null);
+  const [returning, setReturning] = useState<{ id: string; left: number; top: number; card: HTMLElement | null } | null>(null);
   const closeAnimation = useRef<Animation | null>(null);
   // Only animate actual returns from a group, not rows mounted while scrolling.
   const previousMembers = useRef(membership);
@@ -360,6 +361,9 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   const { mutate } = mutation;
   function startThread(row: HTMLElement, id: string) {
     setReturning(null);
+    // Keep a copy even if virtualization unmounts the source during the drag.
+    const card = row.querySelector<HTMLElement>("[data-thread-card]");
+    dragCard.current = card ? card.cloneNode(true) as HTMLElement : null;
     closeAnimation.current = null;
     const measured = row.getBoundingClientRect().height;
     setHeight(measured);
@@ -444,6 +448,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     function finish() {
       if (!dropped) closeAnimation.current?.reverse();
       reset();
+      dragCard.current = null;
       setSource("");
     }
     function target(node: EventTarget | null) {
@@ -517,7 +522,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
         mutate({ action: "pair", thread_id: source, target_id: thread });
       } else {
         closeAnimation.current?.cancel();
-        setReturning({ id: source, left: e.clientX - grip.current.x, top: e.clientY - grip.current.y });
+        setReturning({ id: source, card: dragCard.current, left: e.clientX - grip.current.x, top: e.clientY - grip.current.y });
         if (origin) mutate({ action: "remove", group_id: origin, thread_id: source });
       }
       finish();
