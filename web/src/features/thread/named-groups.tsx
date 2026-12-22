@@ -1,4 +1,4 @@
-import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { createContext, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ProjectIcon } from "../../components/project-icon";
 import { IconChoices } from "../../components/project-icon-picker";
@@ -21,9 +21,15 @@ export const GroupMenu = createContext<(id: string) => ContextAction[]>(() => []
 const colors = [
   ["Azul", "#3b82f6", "#525fc4", "#929bef"],
   ["Celeste", "#0ea5e9", "#036b99", "#5cbce8"],
+  ["Turquesa", "#14b8a6", "#08776e", "#5eead4"],
   ["Esmeralda", "#10b981", "#047857", "#52cda5"],
+  ["Lima", "#84cc16", "#507512", "#a3e635"],
+  ["Amarillo", "#eab308", "#886a08", "#fde047"],
   ["Ámbar", "#f59e0b", "#a05b08", "#edb85a"],
+  ["Naranja", "#f97316", "#c2410c", "#fb923c"],
   ["Rojo", "#ef4444", "#c13945", "#f18487"],
+  ["Rosa", "#ec4899", "#be185d", "#f9a8d4"],
+  ["Fucsia", "#d946ef", "#a21caf", "#e879f9"],
   ["Violeta", "#8b5cf6", "#7942bd", "#bd91ef"],
 ] as const;
 
@@ -49,10 +55,10 @@ export function GroupIcon({ group, className = "size-4" }: { group: Group; class
 }
 
 function GroupColors({ color, choose }: { color: string; choose: (value: string) => void }) {
-  return <div role="group" aria-label="Color del grupo" className="flex items-center justify-between px-2 py-1.5">
+  return <div role="group" aria-label="Color del grupo" className="flex flex-wrap items-center justify-between gap-y-1 py-1.5">
     {colors.map(([name, value]) => (
       <button key={value} type="button" title={name} aria-label={name} aria-pressed={color === value}
-        className="grid size-7 place-items-center rounded-full hover:bg-slate-100 dark:hover:bg-raised" onClick={() => choose(value)}>
+        className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-slate-100 dark:hover:bg-raised" onClick={() => choose(value)}>
         <span className="grid size-5 place-items-center rounded-full text-white dark:text-canvas" style={{ backgroundColor: groupColor(value) }}>
           {color === value && <Check weight="bold" className="size-3.5" />}
         </span>
@@ -345,32 +351,64 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     mutation.mutate({ action, group_id: g.id, confirmed_ids: g.thread_ids, remove_worktrees: removeWorktrees });
   }
   const [draft, setDraft] = useState<Group | null>(null);
+  const pickerId = useId();
+  const picker = useRef<HTMLDivElement>(null);
+  const iconButton = useRef<HTMLButtonElement>(null);
   const [choosingIcon, setChoosingIcon] = useState(false);
-  const closeEditor = () => { setChoosingIcon(false); setDraft(null); };
-  const editor = draft && <Modal title="Editar grupo" onClose={choosingIcon ? () => setChoosingIcon(false) : closeEditor} className="border border-slate-200 dark:border-border">
+  useLayoutEffect(() => {
+    const panel = picker.current, trigger = iconButton.current;
+    if (!choosingIcon || !panel || !trigger) return;
+    const place = () => {
+      const rect = trigger.getBoundingClientRect();
+      const left = Math.min(rect.left, window.innerWidth - panel.offsetWidth - 8);
+      const top = Math.min(rect.bottom + 6, window.innerHeight - panel.offsetHeight - 8);
+      panel.style.left = `${Math.max(8, left)}px`;
+      panel.style.top = `${Math.max(8, top)}px`;
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(panel);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [choosingIcon]);
+  const closeEditor = () => {
+    if (picker.current?.matches(":popover-open")) {
+      picker.current.hidePopover();
+      return;
+    }
+    setDraft(null);
+    setChoosingIcon(false);
+  };
+  const editor = draft && <Modal title="Editar grupo" onClose={closeEditor} className="border border-slate-200 dark:border-border">
     <form id="edit-group" className="flex items-center gap-3" onSubmit={e => {
       e.preventDefault();
+      picker.current?.hidePopover();
       setChoosingIcon(false);
       const name = draft.name.trim();
       if (!name || mutation.isPending) return;
       mutation.mutate({ action: "edit", group_id: draft.id, name, icon: draft.icon, color: draft.color },
         { onSuccess: () => setDraft(current => current === draft ? null : current) });
     }}>
-      <button type="button" aria-label="Cambiar icono" title="Cambiar icono" aria-expanded={choosingIcon}
-        className="grid size-14 shrink-0 place-items-center rounded-xl border border-slate-200 hover:border-slate-400 dark:border-border dark:hover:border-muted"
-        style={{ color: groupColor(draft.color) }} onClick={() => setChoosingIcon(!choosingIcon)}>
-        <GroupIcon group={draft} className="size-8" />
+      <button type="button" aria-label="Cambiar icono" title="Cambiar icono" ref={iconButton} popoverTarget={pickerId}
+        className="grid size-10 shrink-0 place-items-center rounded-lg border border-slate-200 hover:border-slate-400 dark:border-border dark:hover:border-muted"
+        style={{ color: groupColor(draft.color) }}>
+        <GroupIcon group={draft} className="size-6" />
       </button>
       <Input autoFocus required aria-label="Nombre del grupo" placeholder="Nombre del grupo" className="min-w-0 flex-1"
-        value={draft.name} onFocus={() => setChoosingIcon(false)} onChange={e => setDraft({ ...draft, name: e.target.value })} />
+        value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
     </form>
-    {choosingIcon && <div className="mx-auto w-80 max-w-full space-y-2 rounded-lg border border-slate-200 p-2.5 dark:border-border"
-      style={{ color: groupColor(draft.color) }}>
-      <IconChoices shown={groupLook(draft)} disabled={mutation.isPending} pick={icon => {
+    <div id={pickerId} ref={picker} popover="auto" role="dialog" aria-label="Icono del grupo"
+      className="fixed inset-auto m-0 max-h-[calc(100dvh-1rem)] w-80 max-w-[calc(100vw-1rem)] space-y-2 overflow-auto overscroll-contain rounded-lg border border-slate-200 bg-white p-2.5 shadow-xl dark:border-border dark:bg-surface"
+      style={{ color: groupColor(draft.color) }}
+      onToggle={e => setChoosingIcon(e.newState === "open")}>
+      {choosingIcon && <IconChoices shown={groupLook(draft)} disabled={mutation.isPending} pick={icon => {
         setDraft({ ...draft, icon: icon || "auto" });
-        setChoosingIcon(false);
-      }} />
-    </div>}
+        picker.current?.hidePopover();
+      }} />}
+    </div>
     <div className="space-y-4 text-sm">
       <fieldset>
         <legend>Color</legend>
