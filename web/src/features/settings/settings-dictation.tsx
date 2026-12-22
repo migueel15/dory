@@ -12,6 +12,7 @@ import {
 import { Button,ErrorText } from "../../components/ui";
 import { getTranscriptStyle,selectedSpeechModel,setTranscriptStyle,speechKey,subscribe,useSpeechModels,type TranscriptStyle } from "../composer/speech-models";
 import { catalogSupportsManagement,dictationDestination,formatDownloadProgress } from "../composer/speech-selection";
+import { DictationHistory } from "./dictation-history";
 import { useNodes } from "../composer/launch-picker";
 import { normalizeInput } from "./input-normalize";
 import { ValueDiff } from "./input-settings";
@@ -131,6 +132,7 @@ export function DictationSettings({ node }: SectionProps) {
           </div>
         )}
       </section>
+      <DictationHistory />
     </div>
   );
 }

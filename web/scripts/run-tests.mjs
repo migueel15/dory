@@ -45,6 +45,8 @@ const sourceFiles = [
   "src/features/settings/input-normalize.test.ts",
   "src/features/composer/speech-selection.ts",
   "src/features/composer/speech-selection.test.ts",
+  "src/features/composer/dictation-records.ts",
+  "src/features/composer/dictation-records.test.ts",
   "src/features/composer/token-text.ts",
   "src/features/composer/token-text.test.ts",
   "src/lib/github-refs.ts",

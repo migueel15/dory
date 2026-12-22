@@ -1,35 +1,26 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { hasDictationPopupOutside, isTextInput, useDictationShortcut } from "./dictation-shortcut";
-import { wav } from "./audio-wav";
-import { playDictationSound, prepareDictationSound } from "./dictation-sound";
-import { openDictationMicrophone } from "./dictation-microphone";
+import { uuid } from "../../components/ui";
 import { events } from "../../lib/store";
-import { SpeechModel, getTranscriptStyle, modelsPath, useSpeechModels, useSpeechModel, useSpeechPreference } from "./speech-models";
-import { deviceDictation, deviceDictationName, onDeviceDictation, useDeviceDictation } from "./device-dictation";
+import { startBrowserDictation } from "./browser-dictation";
+import { deviceDictation, deviceDictationName, useDeviceDictation } from "./device-dictation";
+import { insertDictation, isRecording, isWorking, placeDictation, type DictationOutbound, type DictationRecord } from "./dictation-records";
+import { hasDictationPopupOutside, isTextInput, useDictationShortcut } from "./dictation-shortcut";
+import { prepareDictationSound } from "./dictation-sound";
+import { dictationLevel, dictations, useDictationPartial, useDictations, type DictationDetails } from "./dictation-store";
+import { useSpeechModel, useSpeechModels, useSpeechPreference } from "./speech-models";
 
-type Draft = { source: string; start: number; end: number };
-type Session = {
-  // device: the id of a session the Android app transcribes on the phone (ADR-049).
-  draft: Draft; model?: SpeechModel; device?: string; abort: AbortController; recording: Float32Array[];
-  releaseMic: () => void; phase: Exclude<Phase, "idle">;
-  completion: Promise<string | undefined>; complete: (text?: string) => void; submitQueued?: boolean; started: Promise<void>; markStarted: () => void;
-  transcript: string; partial: string; socket?: WebSocket; stopCapture?: () => void; timeout?: number;
-  onCaptureFrame?: () => void;
-};
-export type Phase = "idle" | "starting" | "recording" | "finishing";
+export type Phase = "idle" | "starting" | "recording" | "paused" | "finishing";
 
 let microphoneOwner: symbol | undefined;
-const isDictating = () => microphoneOwner !== undefined;
-const subscribeActivity = (notify: () => void) => {
-  return events.dictationActivityChanged.on(notify);
-};
+const isDictating = () => microphoneOwner !== undefined || dictations.busy();
+const subscribeActivity = (notify: () => void) => events.dictationActivityChanged.on(notify);
 
 export function useDictationInProgress() {
   return useSyncExternalStore(subscribeActivity, isDictating);
 }
 
 export function reserveDictation() {
-  if (microphoneOwner) return undefined;
+  if (isDictating()) return undefined;
   const owner = Symbol();
   microphoneOwner = owner;
   events.dictationActivityChanged.emit();
@@ -38,54 +29,6 @@ export function reserveDictation() {
     microphoneOwner = undefined;
     events.dictationActivityChanged.emit();
   };
-}
-
-export function insertDictation(draft: Draft, spoken: string) {
-  const text = spoken.trim();
-  if (!text) return { text: draft.source, cursor: draft.start };
-  const before = draft.source.slice(0, draft.start);
-  const after = draft.source.slice(draft.end);
-  const left = before && !/\s$/.test(before) ? " " : "";
-  const right = after && !/^[\s.,!?;:)}\]]/.test(after) ? " " : "";
-  const inserted = before + left + text;
-  return { text: inserted + right + after, cursor: inserted.length };
-}
-
-const transcriptOf = (session: Session) => [session.transcript, session.partial].filter(Boolean).join(" ");
-const path = (model: SpeechModel, action: string) => `/api${modelsPath}/${encodeURIComponent(model.id)}/${action}`;
-
-function stopCapture(session: Session) {
-  const stop = session.stopCapture;
-  session.stopCapture = undefined;
-  stop?.();
-}
-
-function release(session: Session) {
-  window.clearTimeout(session.timeout);
-  stopCapture(session);
-  session.abort.abort();
-  session.socket?.close();
-  if (session.device) deviceDictation.cancel(session.device);
-  session.releaseMic();
-}
-
-const dictationSampleRate = 16000;
-const batchMaxDurationMs = 5 * 60 * 1000;
-// The phone stops capturing at 5 minutes on its own; this only guards a lost app.
-const deviceMaxDurationMs = batchMaxDurationMs + 10 * 1000;
-const streamingMaxDurationMs = 30 * 60 * 1000;
-
-// Downsample to the 16 kHz PCM/WAV format shared with the dictation API.
-function resample(input: Float32Array, sampleRate: number) {
-  if (sampleRate === dictationSampleRate) return input.slice();
-  const ratio = sampleRate / dictationSampleRate;
-  return Float32Array.from({ length: Math.floor(input.length / ratio) }, (_, index) => input[Math.floor(index * ratio)]);
-}
-
-function pcm16(samples: Float32Array) {
-  const bytes = new DataView(new ArrayBuffer(samples.length * 2));
-  samples.forEach((sample, index) => bytes.setInt16(index * 2, Math.round(Math.max(-1, Math.min(1, sample)) * 32767), true));
-  return bytes.buffer;
 }
 
 export const meterBars = 5;
@@ -115,8 +58,26 @@ export function createDictationMeter(meter: RefObject<HTMLSpanElement | null>) {
   };
 }
 
-export function useLocalDictation(text: string, setText: (text: string) => void, area: RefObject<HTMLTextAreaElement | null>,
-  options?: { panelShortcut?: boolean; onEnter?: (steer: boolean) => void }) {
+export type DictationOptions = {
+  panelShortcut?: boolean;
+  onEnter?: (steer: boolean) => void;
+  // target names the box so its dictation finds the way back after leaving it.
+  // A box without it finishes when it closes, and the text stays in the history.
+  target?: string;
+  // place is where the dictation starts: undefined when this time the text
+  // does not belong to the target, such as the answer to a question.
+  place?: () => { title: string; quotes?: string[] } | undefined;
+  // outbound is the request that sends this draft, when whoever records can
+  // make it without the page.
+  outbound?: (id: string, render: DictationDetails["draft"] & object, steer: boolean) => DictationOutbound | undefined;
+  // onSent runs once a message with outbound left.
+  onSent?: (record: DictationRecord) => void;
+};
+
+const phaseOf = (record?: DictationRecord): Phase =>
+  !record ? "idle" : record.state === "starting" || record.state === "recording" || record.state === "paused" ? record.state : isWorking(record) ? "finishing" : "idle";
+
+export function useLocalDictation(text: string, setText: (text: string) => void, area: RefObject<HTMLTextAreaElement | null>, options?: DictationOptions) {
   const catalog = useSpeechModels();
   const nodeModel = useSpeechModel(catalog.data);
   const preference = useSpeechPreference();
@@ -124,283 +85,148 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
   const model = onDevice ? undefined : nodeModel;
   // A chosen model that is not installed must not be replaced in silence.
   const unavailable = !onDevice && !!preference && !!catalog.data?.runtime && !nodeModel;
-  const [phase, setPhase] = useState<Phase>("idle");
-  const [preview, setPreview] = useState("");
+  const target = options?.target;
+  const all = useDictations();
+  // own is the last dictation started here; one of the target may come from before.
+  const [own, setOwn] = useState<string>();
   const [error, setError] = useState<unknown>(null);
-  const current = useRef<Session | undefined>(undefined);
+  const mine = (record: DictationRecord) => record.id === own || (!!target && record.target === target);
+  const record = all.find((r) => mine(r) && phaseOf(r) !== "idle");
+  const phase = phaseOf(record);
+  const active = phase !== "idle";
+  const partial = useDictationPartial(record?.id);
   const caret = useRef<number | undefined>(undefined);
   const meter = useRef<HTMLSpanElement>(null);
+  const submitting = useRef<{ id: string; submit: (text: string) => void } | null>(null);
 
+  const latest = useRef({ text, setText, options, record });
+  latest.current = { text, setText, options, record };
+
+  // receive gets a finished dictation: its text goes in the box, or the box is
+  // emptied because the message already left.
+  const receive = useRef((finished: DictationRecord) => {
+    const { text, setText, options } = latest.current;
+    const waiting = submitting.current?.id === finished.id ? submitting.current : null;
+    submitting.current = null;
+    if (finished.state === "sent") { setError(null); options?.onSent?.(finished); return; }
+    setError(finished.error ? new Error(finished.error) : null);
+    const placed = finished.text?.trim() ? placeDictation(text, finished) : undefined;
+    if (placed) {
+      caret.current = placed.cursor;
+      setText(placed.text);
+    }
+    // With nothing new transcribed, the text already written is still sent.
+    waiting?.submit(placed?.text ?? text);
+  });
+  useLayoutEffect(() => (target ? dictations.claim(target, receive.current) : undefined), [target]);
+  useLayoutEffect(() => (own ? dictations.claim(own, receive.current) : undefined), [own]);
+
+  // Without a target nobody could bring the user back here: closing the box
+  // ends the recording, and its text waits in the history.
   useEffect(() => () => {
-    const session = current.current;
-    current.current = undefined;
-    if (session) { release(session); session.complete(); }
+    const { record } = latest.current;
+    if (record && !record.target && isRecording(record)) dictations.recorder(record.id)?.finish(record.id);
   }, []);
 
+  const failed = all.find((r) => r.id === own && r.volatile)?.error;
+  useEffect(() => { if (failed) setError(new Error(failed)); }, [failed]);
+
   useLayoutEffect(() => {
-    if (caret.current === undefined || phase !== "idle") return;
+    if (caret.current === undefined || active) return;
     area.current?.focus({ preventScroll: true });
     area.current?.setSelectionRange(caret.current, caret.current);
     caret.current = undefined;
-  }, [area, phase, text]);
+  }, [area, active, text]);
 
-  const end = (session: Session, result = transcriptOf(session), failure?: unknown, cancelled = false) => {
-    if (current.current !== session) return;
-    current.current = undefined;
-    release(session);
-    const insertion = result.trim() ? insertDictation(session.draft, result) : undefined;
-    if (insertion) {
-      caret.current = insertion.cursor;
-      setText(insertion.text);
-    }
-    setPreview("");
-    setError(failure ?? null);
-    setPhase("idle");
-    // With nothing new transcribed, the text already written is still sent.
-    session.complete(failure || cancelled ? undefined : insertion?.text ?? session.draft.source);
-  };
+  useEffect(() => {
+    if (phase !== "recording") return;
+    const update = createDictationMeter(meter);
+    return dictationLevel.on((samples) => update(samples, performance.now() / 1000));
+  }, [phase]);
 
-  const finish = (session: Session) => {
-    if (session.phase !== "recording") return session.completion;
-    session.phase = "finishing";
-    setPhase("finishing");
-    window.clearTimeout(session.timeout);
-    // The phone drains its own microphone before it closes the audio.
-    if (session.device) { commitCapture(session); return session.completion; }
-    // Drain the queued frame and the frame still being filled at the stop request.
-    let framesRemaining = 2;
-    const completeCapture = () => {
-      if (current.current !== session) return;
-      session.onCaptureFrame = undefined;
-      commitCapture(session);
+  const details = (id: string, draft: DictationDetails["draft"] & object, steer = false): DictationDetails => {
+    const place = options?.place ? options.place() : {} as { title?: string; quotes?: string[] };
+    const placed = !!target && !!place;
+    const full = { ...draft, quotes: place?.quotes };
+    return {
+      target: placed ? target : undefined, url: location.pathname + location.search, title: place?.title ?? "", draft: full,
+      outbound: placed ? options?.outbound?.(id, full, steer) : undefined,
     };
-    session.onCaptureFrame = () => {
-      if (--framesRemaining === 0) completeCapture();
-    };
-    // A suspended audio context may stop delivering frames.
-    session.timeout = window.setTimeout(completeCapture, 500);
-    return session.completion;
   };
 
-  const commitCapture = (session: Session) => {
-    stopCapture(session);
-    playDictationSound("stop");
-    window.clearTimeout(session.timeout);
-    session.timeout = window.setTimeout(() => end(session, undefined, new Error("El modelo tardó demasiado en terminar el dictado.")), 60000);
-    if (session.device) {
-      deviceDictation.stop(session.device);
-    } else if (session.socket) {
-      try {
-        session.socket.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
-      } catch (failure) {
-        end(session, undefined, failure);
-      }
-    } else {
-      void finalizeBatch(session);
-    }
-  };
+  // The notification of the phone also sends: keep what it would send up to date.
+  const known = useRef("");
+  useEffect(() => {
+    if (!onDevice || !record?.draft || !isRecording(record) || record.state === "starting") return;
+    const next = details(record.id, record.draft);
+    const encoded = record.id + JSON.stringify(next);
+    if (encoded === known.current) return;
+    known.current = encoded;
+    deviceDictation.details(record.id, next);
+  });
 
-  const finalizeBatch = async (session: Session) => {
-    const model = session.model;
-    if (!model) return;
-    try {
-      const audio = new Float32Array(session.recording.reduce((size, frame) => size + frame.length, 0));
-      if (!audio.length) { end(session, ""); return; }
-      let offset = 0;
-      for (const frame of session.recording) { audio.set(frame, offset); offset += frame.length; }
-      session.recording.length = 0;
-      const body = new FormData();
-      body.set("file", wav(audio), "dictation.wav");
-      body.set("response_format", "json");
-      if (model.styles) body.set("transcript_mode", getTranscriptStyle());
-      const response = await fetch(path(model, "transcribe"), { method: "POST", body, signal: session.abort.signal });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error?.message ?? "No se pudo transcribir el audio.");
-      end(session, data.text ?? "");
-    } catch (failure) {
-      end(session, undefined, failure);
-    }
-  };
+  // A dictation that failed no longer sends by itself what this box holds later.
+  const stopped = all.some((r) => r.id === submitting.current?.id && r.state === "failed");
+  useEffect(() => { if (stopped) submitting.current = null; }, [stopped]);
 
-  const finishAndSubmit = (submit: (text: string) => void) => {
-    const session = current.current;
-    if (!session || session.submitQueued) return;
-    session.submitQueued = true;
-    // Enter while the microphone is still opening finishes as soon as it records.
-    void (session.phase === "starting" ? session.started.then(() => finish(session)) : finish(session)).then((final) => { if (final !== undefined) submit(final); });
-  };
-
-  const start = async () => {
-    if (current.current || area.current?.hasAttribute("data-dictation-disabled")) return;
-    if (onDevice) { startOnDevice(); return; }
-    if (!model) return;
-    if (!window.isSecureContext || !navigator.mediaDevices) {
-      setError(new Error("El micrófono requiere HTTPS o localhost."));
-      return;
-    }
-    const releaseMic = reserveDictation();
-    if (!releaseMic) return;
+  const start = () => {
+    if (active || isDictating() || area.current?.hasAttribute("data-dictation-disabled")) return;
+    if (!onDevice && !model) return;
     prepareDictationSound();
     const startAt = area.current?.selectionStart ?? text.length;
-    let complete: Session["complete"] = () => {};
-    const completion = new Promise<string | undefined>((resolve) => { complete = resolve; });
-    let markStarted = () => {};
-    const started = new Promise<void>((resolve) => { markStarted = resolve; });
-    const session: Session = {
-      completion, complete, started, markStarted, phase: "starting",
-      draft: { source: text, start: startAt, end: area.current?.selectionEnd ?? startAt },
-      model, releaseMic, abort: new AbortController(), recording: [], transcript: "", partial: "",
-    };
-    current.current = session;
+    const id = uuid();
+    const draft = { source: text, start: startAt, end: area.current?.selectionEnd ?? startAt };
+    submitting.current = null;
+    if (own && dictations.get(own)?.volatile) dictations.forget(own);
+    setOwn(id);
     setError(null);
-    setPhase("starting");
     area.current?.focus({ preventScroll: true });
-    try {
-      const media = await openDictationMicrophone();
-      if (session.abort.signal.aborted) { media.getTracks().forEach((track) => track.stop()); return; }
-      const context = new AudioContext();
-      session.stopCapture = () => {
-        media.getTracks().forEach((track) => track.stop());
-        if (context.state !== "closed") void context.close().catch(() => {});
-      };
-      await context.resume();
-      if (session.abort.signal.aborted) return;
-      const source = context.createMediaStreamSource(media);
-      const processor = context.createScriptProcessor(4096, 1, 1);
-      const stop = session.stopCapture;
-      session.stopCapture = () => {
-        processor.onaudioprocess = null;
-        processor.disconnect();
-        source.disconnect();
-        stop();
-      };
-
-      if (model.streaming) {
-        const address = new URL(path(model, "stream"), location.href);
-        address.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-        const socket = new WebSocket(address);
-        session.socket = socket;
-        await new Promise<void>((resolve, reject) => {
-          const timeout = window.setTimeout(() => reject(new Error("El modelo no abrió la sesión de dictado.")), 40000);
-          session.abort.signal.addEventListener("abort", () => {
-            window.clearTimeout(timeout);
-            reject(new Error("Dictado cancelado."));
-          }, { once: true });
-          socket.onopen = () => socket.send(JSON.stringify({
-            type: "session.update", session: { sample_rate: dictationSampleRate, language: "es-ES" },
-          }));
-          socket.onmessage = ({ data }) => {
-            if (current.current !== session) return;
-            const event = JSON.parse(data);
-            const type: string = event.type;
-            if (type === "session.updated") {
-              window.clearTimeout(timeout);
-              resolve();
-            } else if (type.endsWith(".delta")) {
-              session.partial += event.delta ?? "";
-              setPreview(transcriptOf(session));
-            } else if (type.endsWith(".completed")) {
-              session.transcript = [session.transcript, event.transcript].filter(Boolean).join(" ");
-              session.partial = "";
-              setPreview(session.transcript);
-            } else if (type === "input_audio_buffer.committed") {
-              end(session);
-            } else if (type === "error") {
-              end(session, undefined, new Error(event.error?.message ?? "Falló el dictado en directo."));
-            }
-          };
-          socket.onclose = () => end(session, undefined, new Error("Se perdió la conexión con el modelo de dictado."));
-          socket.onerror = () => end(session, undefined, new Error("No se pudo conectar con el modelo de dictado."));
-        });
-      }
-      if (session.abort.signal.aborted) return;
-      const updateMeter = createDictationMeter(meter);
-      processor.onaudioprocess = (event) => {
-        const samples = event.inputBuffer.getChannelData(0);
-        updateMeter(samples, context.currentTime);
-        if (session.socket) {
-          if (session.socket.readyState !== WebSocket.OPEN) return;
-          if (session.socket.bufferedAmount > 512 * 1024) {
-            end(session, undefined, new Error("El modelo no puede seguir el ritmo del micrófono."));
-            return;
-          }
-          session.socket.send(pcm16(resample(samples, context.sampleRate)));
-        } else {
-          session.recording.push(resample(samples, context.sampleRate));
-        }
-        session.onCaptureFrame?.();
-      };
-      source.connect(processor);
-      processor.connect(context.destination);
-      session.timeout = window.setTimeout(() => void finish(session), model.streaming ? streamingMaxDurationMs : batchMaxDurationMs);
-      session.phase = "recording";
-      setPhase("recording");
-      playDictationSound("start");
-      session.markStarted();
-    } catch (failure) {
-      end(session, undefined, failure);
-    }
+    if (onDevice) deviceDictation.start(id, details(id, draft));
+    else if (model) void startBrowserDictation(id, details(id, draft), model);
   };
 
-  // startOnDevice records and transcribes on the phone; the node never gets the audio.
-  const startOnDevice = () => {
-    const releaseMic = reserveDictation();
-    if (!releaseMic) return;
-    prepareDictationSound();
-    const startAt = area.current?.selectionStart ?? text.length;
-    let complete: Session["complete"] = () => {};
-    const completion = new Promise<string | undefined>((resolve) => { complete = resolve; });
-    let markStarted = () => {};
-    const started = new Promise<void>((resolve) => { markStarted = resolve; });
-    const id = crypto.randomUUID();
-    const updateMeter = createDictationMeter(meter);
-    const session: Session = {
-      completion, complete, started, markStarted, phase: "starting", device: id,
-      draft: { source: text, start: startAt, end: area.current?.selectionEnd ?? startAt },
-      releaseMic, abort: new AbortController(), recording: [], transcript: "", partial: "",
-    };
-    const stop = onDeviceDictation((event) => {
-      if (event.id !== id || current.current !== session) return;
-      if (event.type === "recording") {
-        session.timeout = window.setTimeout(() => void finish(session), deviceMaxDurationMs);
-        session.phase = "recording";
-        setPhase("recording");
-        playDictationSound("start");
-        session.markStarted();
-      } else if (event.type === "level") {
-        updateMeter(event.level, performance.now() / 1000);
-      } else if (event.type === "finishing" && session.phase === "recording") {
-        // The phone reached its time limit before the user stopped.
-        void finish(session);
-      } else if (event.type === "partial") {
-        session.partial = event.text;
-        setPreview(event.text);
-      } else if (event.type === "final") {
-        end(session, event.text);
-      } else if (event.type === "error") {
-        if (event.code === "cancelled") end(session, "", undefined, true);
-        else end(session, undefined, new Error(event.message ?? "Falló el dictado en el móvil."));
-      }
+  // finish ends the recording as soon as it has started.
+  const finish = (id: string, end: () => void) => {
+    if (dictations.get(id)?.state !== "starting") { end(); return; }
+    const off = events.dictationActivityChanged.on(() => {
+      const state = dictations.get(id)?.state;
+      if (state === "starting") return;
+      off();
+      if (state === "recording") end();
     });
-    session.abort.signal.addEventListener("abort", stop, { once: true });
-    current.current = session;
-    setError(null);
-    setPhase("starting");
-    area.current?.focus({ preventScroll: true });
-    deviceDictation.start(id);
+  };
+
+  // finishAndSubmit ends the dictation and sends it. With outbound, whoever
+  // records sends the message and leaving the page changes nothing; otherwise
+  // submit gets the final text while the box is still here.
+  const finishAndSubmit = (submit: (text: string) => void, steer = false) => {
+    if (!record || submitting.current?.id === record.id) return;
+    const { id } = record;
+    submitting.current = { id, submit };
+    finish(id, () => {
+      const recorder = dictations.recorder(id);
+      const now = record.draft && record.target ? details(id, record.draft, steer) : undefined;
+      if (now?.outbound) {
+        // Its recorder sends it; if the node refuses, the text comes back to the box.
+        submitting.current = { id, submit: () => {} };
+        recorder?.send(id, now);
+      }
+      else recorder?.finish(id);
+    });
   };
 
   const toggle = () => {
-    const session = current.current;
-    if (!session) return start();
-    if (session.phase === "starting") end(session, "", undefined, true);
-    else if (session.phase === "recording") void finish(session);
+    if (!record) { start(); return; }
+    const recorder = dictations.recorder(record.id);
+    if (record.state === "starting") recorder?.cancel(record.id);
+    else if (record.state === "paused") recorder?.pause(record.id, false);
+    else if (isRecording(record)) recorder?.finish(record.id);
   };
   useDictationShortcut((event, context) => {
     const input = area.current;
     if (!input) return false;
     if (context === "active") {
-      if (!current.current) return false;
+      if (!active) return false;
     } else {
       if ((!model && !onDevice) || input.disabled || input.hasAttribute("data-dictation-disabled") || isDictating() || !(event.target instanceof Element)) return false;
       const target = event.target;
@@ -434,12 +260,20 @@ export function useLocalDictation(text: string, setText: (text: string) => void,
     return () => window.removeEventListener("keydown", handle, true);
   });
 
-  const draft = current.current?.draft;
-  const provisional = draft && preview.trim() ? insertDictation(draft, preview) : undefined;
-  const provisionalRange = provisional ? { start: provisional.cursor - preview.trim().length, end: provisional.cursor } : undefined;
+  // unsettled are the dictations of this box that ended without reaching it.
+  const unsettled = target ? all.filter((r) => r.target === target && !r.volatile && !r.consumed && (r.state === "failed" || !!r.wait)) : [];
+  // recover brings the text of one to the box instead of waiting to send it.
+  const recover = (unsettledRecord: DictationRecord) => {
+    dictations.recorder(unsettledRecord.id)?.remove(unsettledRecord.id);
+    setText(placeDictation(text, unsettledRecord).text);
+  };
+
+  const base = record?.draft ?? { source: text, start: text.length, end: text.length };
+  const provisional = active && partial.trim() ? insertDictation(base, partial) : undefined;
+  const provisionalRange = provisional ? { start: provisional.cursor - partial.trim().length, end: provisional.cursor } : undefined;
   return {
-    active: phase !== "idle", phase, model: onDevice ? { name: deviceDictationName } : model, unavailable, error, meter,
+    active, phase, record, model: onDevice ? { name: deviceDictationName } : model, unavailable, error, meter,
     value: provisional?.text ?? text, preview: provisionalRange,
-    toggle, start, finishAndSubmit,
+    toggle, start, finishAndSubmit, unsettled, recover,
   };
 }

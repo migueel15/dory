@@ -144,6 +144,8 @@ public class NoticeService extends Service {
         stream = c;
         try {
             if (c.getResponseCode() != 200) throw new Exception("status " + c.getResponseCode());
+            // Back online: messages dictated meanwhile leave now.
+            DeviceDictation.INSTANCE.resume(this);
             check(node);
             BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
             String event = "", line;

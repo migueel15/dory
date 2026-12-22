@@ -34,6 +34,20 @@ final class CaptureNodes {
         throw new Exception(retryNode == null ? "Elige el nodo de captura en Dory." : "El nodo de esta idea ya no está vinculado.");
     }
 
+    /** The paired node with this key, or null; its address may have changed since. */
+    static JSONObject byPin(Context context, String pin) {
+        try {
+            JSONArray nodes = new JSONArray(settings(context).getString("nodes", "[]"));
+            for (int i = 0; i < nodes.length(); i++) {
+                JSONObject node = nodes.getJSONObject(i);
+                if (!pin.isEmpty() && pin.equals(node.optString("pin")) && !node.optString("token").isEmpty()) return node;
+            }
+        } catch (org.json.JSONException ignored) {
+            // Unreadable settings: as if nothing were paired.
+        }
+        return null;
+    }
+
     static void sendIdea(JSONObject node, String id, String text) throws Exception {
         String pin = node.getString("pin");
         String token = node.getString("token");

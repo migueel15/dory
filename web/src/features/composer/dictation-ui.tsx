@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { CircleNotch, Microphone } from "@phosphor-icons/react";
+import { CircleNotch, Microphone, Play } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { formatChord, isTextInput, useDictationShortcutSetting } from "./dictation-shortcut";
 import { iconButton } from "../../components/ui";
 import { events } from "../../lib/store";
+import { clock, type DictationRecord } from "./dictation-records";
+import { dictations } from "./dictation-store";
 import { Phase, useDictationInProgress, meterBars } from "./local-dictation";
 
 export function DictationPreview({ value, range, format, className = "" }: {
@@ -41,21 +43,31 @@ export type DictationControl = {
   unavailable?: boolean;
   meter: RefObject<HTMLSpanElement | null>;
   toggle: () => void;
+  record?: DictationRecord;
 };
 
-export function DictationTimer() {
-  const [seconds, setSeconds] = useState(0);
-
+// DictationTimer counts what a dictation has recorded, also when it started
+// before this box was on screen. Without an id it counts since it is shown.
+export function DictationTimer({ id }: { id?: string }) {
+  const [startedAt] = useState(() => performance.now());
+  const elapsed = () => (id ? dictations.elapsed(id) : performance.now() - startedAt);
+  const [, tick] = useState(0);
   useEffect(() => {
-    const startedAt = performance.now();
-    const timer = window.setInterval(() => {
-      setSeconds(Math.floor((performance.now() - startedAt) / 1000));
-    }, 1000);
+    const timer = window.setInterval(() => tick((n) => n + 1), 500);
     return () => window.clearInterval(timer);
   }, []);
+  return <span className="text-xs tabular-nums">{clock(elapsed())}</span>;
+}
 
-  const minutes = Math.floor(seconds / 60);
-  return <span className="text-xs tabular-nums">{minutes}:{String(seconds % 60).padStart(2, "0")}</span>;
+// DictationMeter is the voice animation; a dictation meter moves its bars.
+export function DictationMeter({ meter }: { meter: RefObject<HTMLSpanElement | null> }) {
+  return (
+    <span ref={meter} aria-hidden="true" className="flex h-4 items-center gap-0.5">
+      {Array.from({ length: meterBars }, (_, index) => (
+        <span key={index} className="h-4 w-0.5 rounded-full bg-current [transform:scaleY(var(--meter-level,0.16))] transition-transform duration-100 ease-out motion-reduce:transition-none" />
+      ))}
+    </span>
+  );
 }
 
 export function DictationMic({ dictation, disabled, round = false }: {
@@ -67,9 +79,10 @@ export function DictationMic({ dictation, disabled, round = false }: {
   const { phase, model } = dictation;
   const shortcut = formatChord(useDictationShortcutSetting());
   const activeElsewhere = useDictationInProgress() && !dictation.active;
-  const recording = phase === "recording";
+  const paused = phase === "paused";
+  const recording = phase === "recording" || paused;
   const busy = phase === "starting" || phase === "finishing";
-  const label = recording ? "Parar dictado" : phase === "starting" ? "Preparando dictado" : phase === "finishing" ? "Transcribiendo" : "Dictar";
+  const label = paused ? "Reanudar dictado" : recording ? "Parar dictado" : phase === "starting" ? "Preparando dictado" : phase === "finishing" ? "Transcribiendo" : "Dictar";
   const unavailable = disabled || busy || activeElsewhere || !model;
   const hint = activeElsewhere ? "Termina el otro dictado para usar este micrófono" : dictation.unavailable ? "El modelo elegido no está instalado en este nodo; elige otro en Ajustes" : !model ? "Configura un modelo de dictado en Ajustes" : phase === "idle" ? `Dictar con ${model.name}` : label;
   // The button grows while recording (level meter and timer): the wrapper
@@ -92,12 +105,8 @@ export function DictationMic({ dictation, disabled, round = false }: {
       className={`${recording ? `${iconButton} gap-1.5 px-2` : iconButton} ${round ? "!h-9 !min-w-9 !rounded-full bg-slate-100 dark:bg-raised" : ""} shrink-0 disabled:pointer-events-none`}>
       {recording ? (
         <>
-          <span ref={dictation.meter} aria-hidden="true" className="flex h-4 items-center gap-0.5">
-            {Array.from({ length: meterBars }, (_, index) => (
-              <span key={index} className="h-4 w-0.5 rounded-full bg-current [transform:scaleY(var(--meter-level,0.16))] transition-transform duration-100 ease-out motion-reduce:transition-none" />
-            ))}
-          </span>
-          <DictationTimer />
+          {paused ? <Icon icon={Play} aria-hidden="true" className="size-4" /> : <DictationMeter meter={dictation.meter} />}
+          <DictationTimer id={dictation.record?.id} />
         </>
       ) : busy ? (
         <Icon icon={CircleNotch} aria-hidden="true" className="size-4 animate-spin" />

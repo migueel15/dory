@@ -3,6 +3,7 @@ import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api,usable,type ThreadView } from "../../api/client";
+import { clientSnapshot } from "../../api/client-capture";
 import { useMobile } from "../../lib/use-mobile";
 import { MobileComposer,mobileSendButton } from "./mobile-composer";
 import { autosizeTextarea,composerArea,composerFrame } from "./composer-styles";
@@ -30,10 +31,13 @@ import { useQuestionStack,type Box,type QuestionStack } from "./use-question-sta
 import { PdfComposerActions, PdfUploadBanner, WhiteboardComposerActions, useActiveBoard, useActivePdfContext } from "../artifacts/pdf-page-chip";
 import { formatPdfPageContext, uploadPdfArtifact } from "../artifacts/pdf-utils";
 import { formatDraftQuote,paintTokens,quoteLabel } from "./composer-tokens";
+import { DictationRecovery } from "./dictation-recovery";
+import { splitMessage } from "./dictation-records";
 import { formatChord } from "./dictation-shortcut";
+import { threadTarget } from "./dictation-store";
 import { DictationMic,DictationPreview } from "./dictation-ui";
 import { ProviderIcon } from "./launch-picker";
-import { useDictationInProgress,useLocalDictation } from "./local-dictation";
+import { useDictationInProgress,useLocalDictation,type DictationOptions } from "./local-dictation";
 import { ModelPicker,ModelProvider } from "./model-picker";
 import { useCodeTip } from "./queue";
 import { usePromptSuggestion } from "./prompt-suggestion";
@@ -82,7 +86,17 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     }
     area.current?.focus();
   });
-  const dictation = useLocalDictation(text, setText, area, { panelShortcut: true, onEnter: (steer) => latestSubmit.current(steer) });
+  const askingRef = useRef(false);
+  const outboundRef = useRef<DictationOptions["outbound"]>(undefined);
+  const deliveredRef = useRef<DictationOptions["onSent"]>(undefined);
+  const dictation = useLocalDictation(text, setText, area, {
+    panelShortcut: true, onEnter: (steer) => latestSubmit.current(steer),
+    target: threadTarget(t.id),
+    // An answer to a question is not the message of the thread.
+    place: () => (askingRef.current ? undefined : { title: t.title, quotes: quotes.map((quote) => quote.id) }),
+    outbound: (id, draft, steer) => outboundRef.current?.(id, draft, steer),
+    onSent: (record) => deliveredRef.current?.(record),
+  });
   const showingDictation = !!dictation.preview;
   const dictating = useDictationInProgress();
   const features = modeFeatures(threadMode(t));
@@ -92,7 +106,6 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const activeBoard = useActiveBoard(t.id);
   // Each file uploads as soon as it is added; the message carries the results.
   // While a question is on the box, its files are the answer's.
-  const askingRef = useRef(false);
   const attach = useComposerFiles((file) => api.upload(t.id, file), {
     keepPdf: () => askingRef.current,
     initial: getThreadDraft(t.id)?.files,
@@ -118,7 +131,8 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   // Picked /commands, $skills and @files are tokens in the draft text.
   // The token reference preserves the full path of a selected file.
   const [tokens, setTokens] = useState<Tokens>(() => getThreadDraft(t.id)?.tokens ?? {});
-  const draftText = dictation.value;
+  // The live text of a dictation is not part of the draft: it is added when it ends.
+  const draftText = text;
   const draftRef = useRef({ text: draftText, tokens, files: uploadedFiles });
   const dirtyRef = useRef(false);
   const mountedRef = useRef(false);
@@ -220,20 +234,21 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   // The box is cleared as soon as the message is sent, keeping a snapshot to
   // give the draft back if sending fails. Text typed meanwhile is preserved.
   const sentDraft = useRef<{ text: string; tokens: Tokens } | null>(null);
+  const onMessageSent = (quoteIds: string[]) => {
+    sentDraft.current = null;
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    dirtyRef.current = false;
+    clearSentMessage(t.id);
+    clearMessage.current();
+    onRemoveQuotes(quoteIds);
+    onSent();
+    qc.invalidateQueries({ queryKey: key });
+  };
   const send = useSendMessage<{ message: string; fileIds: string[]; quoteIds: string[]; steer?: boolean }>(t.id, {
-    onSuccess: (_, { quoteIds }) => {
-      sentDraft.current = null;
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-      dirtyRef.current = false;
-      clearSentMessage(t.id);
-      clearMessage.current();
-      onRemoveQuotes(quoteIds);
-      onSent();
-      qc.invalidateQueries({ queryKey: key });
-    },
+    onSuccess: (_, { quoteIds }) => onMessageSent(quoteIds),
     onError: () => {
       const snapshot = sentDraft.current;
       sentDraft.current = null;
@@ -345,12 +360,12 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const readyToSend = !archived && !uploading && !send.isPending && !settings.isPending;
   // While this box is dictating, sending finishes the dictation first and then sends it.
   const canSend = (hasDraft || files.some((file) => file.done) || dictation.active) && readyToSend && (!dictating || dictation.active) && dictation.phase !== "finishing";
+  const messageFiles = () => [...files.flatMap((file) => (file.done ? [file.done.id] : [])), ...quotes.flatMap((q) => q.zone?.files ?? [])];
   const sendDraft = (draft: string, steer = false) => {
     if (archived) return;
     if (answering) { stack.submit(draft); return; }
     const message = payload(draft);
-    const zoneFileIds = quotes.flatMap((q) => q.zone?.files ?? []);
-    const fileIds = [...files.flatMap((file) => (file.done ? [file.done.id] : [])), ...zoneFileIds];
+    const fileIds = messageFiles();
     if (readyToSend && (message || fileIds.length)) {
       sentDraft.current = { text, tokens };
       setText("");
@@ -360,11 +375,25 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   };
   const latestSendDraft = useRef(sendDraft);
   useLayoutEffect(() => { latestSendDraft.current = sendDraft; });
+  // What sends a dictated message without this page: the same request, with a
+  // gap for the speech.
+  outboundRef.current = (id, draft, steer) => {
+    if (answering || !readyToSend) return undefined;
+    return {
+      ...splitMessage(draft, payload), path: `/api/threads/${encodeURIComponent(t.id)}/messages`, url: `/threads/${t.id}`,
+      body: { capture_client: clientSnapshot(), files: messageFiles(), steer, message_id: id },
+    };
+  };
+  deliveredRef.current = (record) => {
+    // Sent late, when the box already holds something else: leave it alone.
+    if (record.draft?.source === text) onMessageSent(record.draft.quotes ?? []);
+    else qc.invalidateQueries({ queryKey: key });
+  };
   // submit is the one way out of the box: dictating, it finishes the dictation
   // first and then sends what it left, queued or steering alike.
   const submit = (steer = false) => {
     if (archived) return;
-    if (dictation.active) { dictation.finishAndSubmit((draft) => latestSendDraft.current(draft, steer)); return; }
+    if (dictation.active) { dictation.finishAndSubmit((draft) => latestSendDraft.current(draft, steer), steer); return; }
     if (answering) { stack.submit(text); return; }
     if (canSend) sendDraft(text, steer);
   };
@@ -382,6 +411,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     ...attach.formProps,
   };
   const errors = Boolean(send.error || planning.error || settings.error || stop.error || dictation.error || unarchive.error) && <div className="px-4 pb-2"><ErrorText error={send.error ?? planning.error ?? settings.error ?? stop.error ?? dictation.error ?? unarchive.error} /></div>;
+  const recovery = <DictationRecovery dictation={dictation} />;
   const archivedBanner = archived && (
     <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
       <span>Este hilo está archivado. Restáuralo para volver a enviar; tu borrador se conservará.</span>
@@ -512,7 +542,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
               {send.isPending || (answering && stack.sending) ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : answering ? <Icon icon={Check} className="block size-4" /> : busy ? <Icon icon={ListBullets} className="block size-4" /> : <Icon icon={ArrowUp} className="block size-4" />}
             </button>
           )}
-        </>} below={errors}
+        </>} below={<>{recovery}{errors}</>}
           extras={(close) => <>
             {attach.attachButton}
             {features.tasks && <button type="button" onClick={() => { close(); planning.mutate(); }} disabled={!canPlan}
@@ -579,6 +609,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
             )}
           </div>
         </div>
+        {recovery}
         {errors}
       </form>
       ) : (
@@ -661,6 +692,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
             </button>
           )}
         </div>
+        {recovery}
         {errors}
       </form>
       )}

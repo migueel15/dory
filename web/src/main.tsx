@@ -21,6 +21,7 @@ import { TooltipHost } from "./components/tooltip";
 import { Button,Input,Label,errMsg } from "./components/ui";
 import { UsageQuick } from "./components/usage-quick";
 import "./index.css";
+import { DictationHost } from "./features/composer/dictation-pill";
 import { events } from "./lib/store";
 import { WindowClose } from "./lib/window-close";
 import { Threads,ThreadsHome } from "./pages/threads";
@@ -368,7 +369,7 @@ function Layout() {
         <Link to="/threads" className={`${tab} relative`}><Icon icon={House} className="size-6" aria-hidden="true" />Inicio{attention > 0 && <span className="absolute left-1/2 top-1 ml-2 min-w-4 rounded-full bg-orange-500 px-1 text-center text-[0.625rem] font-semibold leading-4 text-white" aria-label={`${attention} te necesitan`}>{attention}</span>}</Link>
         <UsageQuick tab />
         <button type="button" aria-controls="mobile-navigation" aria-expanded={menu} onClick={() => setMenu(!menu)} className={`${tab} ${menu || moreActive ? "text-slate-900 dark:text-white" : ""}`}><Icon icon={DotsThreeCircle} className="size-6" aria-hidden="true" />Más</button>
-      </nav><CommandPalette /><TooltipHost /><NoticeAlerts />
+      </nav><CommandPalette /><TooltipHost /><NoticeAlerts /><DictationHost />
       {settingsOpen && <SettingsErrorBoundary><Suspense fallback={null}><SettingsModal onClose={() => setSettingsOpen(false)} /></Suspense></SettingsErrorBoundary>}
     </div>
   );

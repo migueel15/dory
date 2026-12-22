@@ -1,365 +1,545 @@
 package net.dorlab.dory
 
 import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
-import android.content.res.Resources
+import android.content.Intent
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.os.Build
-import android.os.ParcelFileDescriptor
-import android.system.ErrnoException
-import android.system.Os
-import android.system.OsConstants
+import android.os.PowerManager
 import android.util.Log
-import com.google.mlkit.genai.common.DownloadStatus
-import com.google.mlkit.genai.common.FeatureStatus
-import com.google.mlkit.genai.common.GenAiException
-import com.google.mlkit.genai.common.audio.AudioSource
-import com.google.mlkit.genai.speechrecognition.SpeechRecognition
-import com.google.mlkit.genai.speechrecognition.SpeechRecognizer
-import com.google.mlkit.genai.speechrecognition.SpeechRecognizerOptions
-import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
-import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
-import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
-import java.util.Locale
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.concurrent.Executor
+import javax.net.ssl.HttpsURLConnection
 import kotlin.math.log10
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * DeviceDictation transcribes the composer's dictation on the phone with ML Kit
- * GenAI Speech Recognition (ADR-049): the microphone audio never leaves it.
- * Every result goes to the page through events as one JSON event.
+ * DeviceDictation records and transcribes the composer's dictation on the phone.
+ * It belongs to the process, not to the activity or the page: the audio is
+ * written to [DictationStore] while the user speaks, and [DictationService] keeps
+ * the process alive, so leaving the thread or the app loses nothing (ADR-063).
+ *
+ * The page follows it through events: "record" carries the state of one
+ * dictation and "records" all of them; "level" and "partial" only matter live.
  */
-internal class DeviceDictation(private val context: Context, private val events: Events) {
-    fun interface Events { fun emit(event: JSONObject) }
+internal object DeviceDictation {
+    fun interface Page { fun emit(node: String, event: JSONObject) }
 
-    private class Session(val id: String) {
+    class Session(val id: String, val node: String) {
         @Volatile var stopping = false
+        @Volatile var cancelled = false
+        @Volatile var paused = false
+        /** Another app, such as a phone call, has the microphone. */
+        @Volatile var silenced = false
+        @Volatile var recording = false
+        @Volatile var bytes = 0L
         var job: Job? = null
+        val elapsed get() = bytes * 1000 / DictationEngine.BYTES_PER_SECOND
     }
 
-    /** The engine chosen before recording, so availability and capture cannot disagree. */
-    private sealed class Engine {
-        object Nano : Engine()
-        class Native(val recognizer: SpeechRecognizer) : Engine()
-    }
+    /** What the ongoing notification shows. */
+    class Status(val record: JSONObject, val session: Session?)
 
-    private fun emit(event: JSONObject) = events.emit(event)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
+    private val work = Mutex()
     private var session: Session? = null
+    private val processing = LinkedHashSet<String>()
 
-    fun check() {
-        scope.launch { emit(JSONObject().put("type", "availability").put("available", available())) }
-    }
+    @Volatile var page: Page? = null
+    @Volatile private var visible = false
 
-    fun start(id: String) {
-        val next = Session(id)
-        val previous = synchronized(lock) { session.also { session = next } }
-        previous?.job?.cancel()
-        next.job = scope.launch {
-            try {
-                previous?.job?.join()
-                val text = run(next)
-                // A blocked transcription cannot be cancelled mid-call; stop here
-                // instead of inserting text after a cancel or a move to background.
-                currentCoroutineContext().ensureActive()
-                emit(event(next, "final").put("text", text))
-            } catch (_: CancellationException) {
-                emit(event(next, "error").put("code", "cancelled"))
-            } catch (error: Throwable) {
-                Log.e("DeviceDictation", "Dictation failed", error)
-                emit(event(next, "error").put("code", code(error)).put("message", message(error)))
-            } finally {
-                synchronized(lock) { if (session === next) session = null }
-            }
+    // ---- what the page and the notification ask for
+
+    fun check(context: Context, node: String) {
+        val app = context.applicationContext
+        scope.launch {
+            page?.emit(node, JSONObject().put("type", "availability").put("available", DictationEngine.available(app)))
         }
     }
 
-    /** stop ends the capture; the recognizer finishes the audio it already has. */
-    fun stop(id: String) {
-        synchronized(lock) { session?.takeIf { it.id == id } }?.stopping = true
-    }
-
-    fun cancel(id: String?) {
-        synchronized(lock) { session?.takeIf { id == null || it.id == id } }?.job?.cancel()
-    }
-
-    fun close() = scope.cancel()
-
-    private fun event(session: Session, type: String) = JSONObject().put("id", session.id).put("type", type)
-
-    // The shared dictation preference decides this once for the composer and the
-    // voice assistant: Cohere Nano only when the user chose it and it is installed.
-    private fun nanoSelected(): Boolean =
-        AssistantModels.COHERE_NANO == AssistantModels.selected(context) && CohereNanoEngine.isInstalled(context)
-
-    private suspend fun available(): Boolean {
-        if (nanoSelected()) return true
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
-        for (mode in modes) {
-            val usable = client(mode).use { client ->
-                try { client.checkStatus() != FeatureStatus.UNAVAILABLE } catch (_: GenAiException) { false }
-            }
-            if (usable) return true
+    /** Sends the page every dictation of its node kept on the phone. */
+    fun sync(context: Context, node: String) {
+        val app = context.applicationContext
+        scope.launch {
+            DictationStore.purge(app, active()?.id)
+            val records = JSONArray()
+            DictationStore.list(app).filter { it.optString("node") == node }.forEach { records.put(shown(it)) }
+            page?.emit(node, JSONObject().put("type", "records").put("records", records))
         }
-        return false
     }
 
     /**
-     * Resolves the engine once, before the microphone opens: the user's explicit
-     * choice when it is usable, otherwise Android's native dictation, the only
-     * automatic fallback. The microphone never starts for an engine that cannot finish.
+     * Starts recording. [details] says where the text belongs; without it the page
+     * is older than the app and only follows the live events.
      */
-    private suspend fun resolve(session: Session): Engine {
-        if (nanoSelected()) return Engine.Nano
-        return Engine.Native(prepare(session))
-    }
-
-    // prepare returns the first native mode whose model is on the phone, downloading it once if needed.
-    private suspend fun prepare(session: Session): SpeechRecognizer {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) throw DictationException("unavailable")
-        for (mode in modes) {
-            val client = client(mode)
+    fun start(context: Context, id: String, node: String, details: JSONObject?) {
+        val app = context.applicationContext
+        if (!DictationStore.validId(id)) return
+        val next = Session(id, node)
+        val busy = synchronized(lock) { if (session == null) { session = next; false } else true }
+        if (busy) { page?.emit(node, failure(id, "occupied")); return }
+        next.job = scope.launch {
             try {
-                var status = client.checkStatus()
-                if (status == FeatureStatus.DOWNLOADABLE || status == FeatureStatus.DOWNLOADING) {
-                    emit(event(session, "downloading"))
-                    val result = client.download().first { it is DownloadStatus.DownloadCompleted || it is DownloadStatus.DownloadFailed }
-                    if (result is DownloadStatus.DownloadFailed) throw result.e
-                    status = client.checkStatus()
-                }
-                if (status == FeatureStatus.AVAILABLE) return client
-            } catch (error: GenAiException) {
-                if (error.errorCode !in unavailableCodes) { client.close(); throw error }
-            } catch (error: Throwable) {
-                client.close()
-                throw error
+                val record = JSONObject().put("id", id).put("node", node).put("created", System.currentTimeMillis())
+                    .put("state", DictationStore.RECORDING).put("legacy", details == null)
+                if (details != null) describe(record, details)
+                DictationStore.purge(app, id)
+                DictationStore.create(app, record)
+                DictationService.refresh(app)
+                record(app, next)
+            } finally {
+                release(app, next)
             }
-            client.close()
         }
-        throw DictationException("unavailable")
     }
 
-    private suspend fun run(session: Session): String = when (val engine = resolve(session)) {
-        Engine.Nano -> runCohereNano(session)
-        is Engine.Native -> runNative(session, engine.recognizer)
+    /** Updates where the text belongs and what Enviar would send. */
+    fun details(context: Context, node: String, id: String, details: JSONObject) {
+        owned(context, node, id) { app -> DictationStore.update(app, id) { describe(it, details) }; DictationService.refresh(app) }
+    }
+
+    /** Ends the recording; the text goes to the draft of its box. */
+    fun finish(id: String) { active(id)?.stopping = true }
+
+    /** Ends the recording and sends the message as soon as there is text. */
+    fun send(context: Context, id: String) {
+        val app = context.applicationContext
+        scope.launch {
+            val record = DictationStore.update(app, id) { if (it.has("outbound")) it.put("send", true) } ?: return@launch
+            val live = active(id)
+            if (live != null) { live.stopping = true; return@launch }
+            if (record.optString("state") == DictationStore.DONE && record.optBoolean("send")) retry(app, id)
+        }
+    }
+
+    fun pause(context: Context, id: String, paused: Boolean) {
+        val live = active(id) ?: return
+        if (live.stopping || live.paused == paused) return
+        live.paused = paused
+        val app = context.applicationContext
+        scope.launch {
+            // Finishing meanwhile already moved the state on.
+            save(app, id) { if (it.optString("state") in setOf(DictationStore.RECORDING, DictationStore.PAUSED)) it.put("state", if (live.paused) DictationStore.PAUSED else DictationStore.RECORDING) }
+            DictationService.refresh(app)
+        }
+    }
+
+    /** Stops without sending or filling any box; the audio stays 24 hours in the history. */
+    fun cancel(id: String) {
+        val live = active(id) ?: return
+        live.cancelled = true
+        live.stopping = true
+        if (!live.recording) live.job?.cancel()
+    }
+
+    /** The box already has the text. */
+    fun consume(context: Context, node: String, id: String) =
+        owned(context, node, id) { app -> save(app, id) { it.put("consumed", true) } }
+
+    fun delete(context: Context, node: String, id: String) = owned(context, node, id) { app ->
+        if (active(id) != null) return@owned
+        DictationStore.delete(app, id)
+        page?.emit(node, JSONObject().put("type", "deleted").put("id", id))
+    }
+
+    fun retry(context: Context, id: String) {
+        val app = context.applicationContext
+        scope.launch {
+            if (active(id) != null) return@launch
+            save(app, id) { it.put("state", DictationStore.RECORDED).put("attempts", 0); it.remove("wait"); it.remove("error") }
+                ?: return@launch DictationService.refresh(app)
+            process(app, id)
+        }
+    }
+
+    fun retry(context: Context, node: String, id: String) = owned(context, node, id) { app -> retry(app, id) }
+
+    /** The app came to the screen or left it. ML Kit only works on screen. */
+    fun visible(context: Context, now: Boolean) {
+        visible = now
+        if (now) resume(context)
+    }
+
+    /** Continues what a closed app, a reboot or a lost connection left half done. */
+    fun resume(context: Context) {
+        val app = context.applicationContext
+        scope.launch {
+            DictationStore.purge(app, active()?.id)
+            schedulePurge(app)
+            for (record in DictationStore.list(app)) {
+                val id = record.getString("id")
+                if (active(id) != null || synchronized(lock) { id in processing }) continue
+                val state = record.optString("state")
+                val wait = record.optString("wait")
+                if (state !in DictationStore.unfinished && !(state == DictationStore.FAILED && wait == "network")) continue
+                if (wait == "foreground" && !visible && !DictationEngine.nano(app)) continue
+                if (DictationStore.audio(app, id).length() < MIN_BYTES) { DictationStore.delete(app, id); continue }
+                process(app, id)
+            }
+        }
+    }
+
+    fun status(context: Context): Status? {
+        val live = active()
+        val id = live?.id ?: synchronized(lock) { processing.firstOrNull() } ?: return null
+        return DictationStore.read(context, id)?.let { Status(it, live) }
+    }
+
+    // ---- recording
+
+    private fun active(id: String? = null) = synchronized(lock) { session?.takeIf { id == null || it.id == id } }
+
+    private fun release(app: Context, ended: Session) {
+        synchronized(lock) { if (session === ended) session = null }
+        DictationService.refresh(app)
+    }
+
+    private suspend fun record(app: Context, live: Session) {
+        val id = live.id
+        var preview: Deferred<String?>? = null
+        try {
+            // The engine is ready before the microphone opens, so it never records
+            // for one this phone cannot run.
+            val recognizer = if (DictationEngine.nano(app)) null
+                else DictationEngine.prepare { page?.emit(live.node, event(id, "downloading")) }
+            val chunks = recognizer?.let { Channel<ByteArray>(MAX_QUEUED_CHUNKS) }
+            if (recognizer != null && chunks != null) preview = scope.async {
+                try {
+                    DictationEngine.recognize(recognizer, chunks) { text -> if (visible) page?.emit(live.node, event(id, "partial").put("text", text)) }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    // The recording goes on: its text comes from the saved audio at the end.
+                    Log.w(TAG, "Live recognition stopped", error)
+                    chunks.cancel()
+                    null
+                }
+            }
+            capture(app, live, chunks)
+        } catch (error: Throwable) {
+            preview?.cancel()
+            preview = null
+            if (error is CancellationException || live.bytes < MIN_BYTES) {
+                DictationStore.delete(app, id)
+                page?.emit(live.node, failure(id, if (error is CancellationException) "cancelled" else DictationEngine.code(error)))
+                if (error is CancellationException) throw error
+                Log.e(TAG, "Dictation failed", error)
+                return
+            }
+            Log.w(TAG, "Recording interrupted; keeping what it has", error)
+        }
+        if (live.cancelled) {
+            preview?.cancel()
+            if (live.bytes < MIN_BYTES) DictationStore.delete(app, id)
+            else save(app, id) { it.put("state", DictationStore.CANCELLED).put("duration", live.elapsed) }
+            page?.emit(live.node, failure(id, "cancelled"))
+            schedulePurge(app)
+            return
+        }
+        save(app, id) { it.put("state", DictationStore.RECORDED).put("duration", live.elapsed) }
+        schedulePurge(app)
+        page?.emit(live.node, event(id, "finishing"))
+        process(app, id, preview)
     }
 
     @SuppressLint("MissingPermission") // MainActivity starts a session only with RECORD_AUDIO granted.
-    private suspend fun runNative(session: Session, recognizer: SpeechRecognizer): String {
-        val capacity = maxOf(32000, AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT))
-        val microphone = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, capacity)
-        val pipe = ParcelFileDescriptor.createPipe()
+    private suspend fun capture(app: Context, live: Session, chunks: Channel<ByteArray>?) {
+        val capacity = maxOf(32000, AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT))
+        val microphone = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, capacity)
+        val watch = watchSilence(app, live)
         try {
             if (microphone.state != AudioRecord.STATE_INITIALIZED) throw DictationException("microphone")
-            val request = speechRecognizerRequest { audioSource = AudioSource.fromPfd(pipe[0], AudioSource.Mode.STREAMING) }
-            return coroutineScope {
-                val chunks = Channel<ByteArray>(maxQueuedChunks)
-                microphone.startRecording()
-                if (microphone.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw DictationException("microphone")
-                emit(event(session, "recording"))
-                launch { capture(session, microphone, chunks) }
-                // The recognizer reads the pipe at its own pace; closing it marks the end of
-                // the audio. Non-blocking writes keep the session cancellable if it stalls.
-                launch {
-                    Os.fcntlInt(pipe[1].fileDescriptor, OsConstants.F_SETFL, OsConstants.O_NONBLOCK)
-                    for (chunk in chunks) write(pipe[1], chunk)
-                    pipe[1].close()
-                }
-                val text = StringBuilder()
-                var partial = ""
-                var completed = false
-                recognizer.startRecognition(request).collect { response ->
-                    when (response) {
-                        is SpeechRecognizerResponse.FinalTextResponse -> { text.append(response.text); partial = "" }
-                        is SpeechRecognizerResponse.PartialTextResponse -> partial = response.text
-                        is SpeechRecognizerResponse.ErrorResponse -> throw response.e
-                        is SpeechRecognizerResponse.CompletedResponse -> completed = true
-                        else -> Unit
+            if (watch != null && Build.VERSION.SDK_INT >= 29) microphone.registerAudioRecordingCallback(Executor { it.run() }, watch)
+            listen(microphone)
+            live.recording = true
+            page?.emit(live.node, event(live.id, "recording"))
+            emitRecord(app, live.id)
+            DictationService.refresh(app)
+            FileOutputStream(DictationStore.audio(app, live.id)).use { file ->
+                val buffer = ByteArray(3200) // 100 ms
+                var synced = 0L
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val draining = live.stopping || live.bytes >= MAX_BYTES
+                    if (live.paused && !draining) {
+                        if (microphone.recordingState == AudioRecord.RECORDSTATE_RECORDING) microphone.stop()
+                        delay(100)
+                        continue
                     }
-                    emit(event(session, "partial").put("text", (text.toString() + partial).trim()))
+                    if (microphone.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                        if (draining) break
+                        listen(microphone)
+                    }
+                    val count = microphone.read(buffer, 0, buffer.size, if (draining) AudioRecord.READ_NON_BLOCKING else AudioRecord.READ_BLOCKING)
+                    if (count < 0) throw DictationException("microphone")
+                    if (count == 0) { if (draining) break else continue }
+                    if (live.silenced) { if (draining) break else continue }
+                    file.write(buffer, 0, count)
+                    live.bytes += count
+                    // Written audio outlives the process; syncing it also outlives a power cut.
+                    if (live.bytes - synced >= SYNC_BYTES) { file.fd.sync(); synced = live.bytes }
+                    if (chunks != null && !chunks.isClosedForSend && !chunks.trySend(buffer.copyOf(count)).isSuccess) chunks.close(DictationException("overflow"))
+                    if (visible) page?.emit(live.node, event(live.id, "level").put("level", level(buffer, count)))
                 }
-                if (!completed) throw DictationException("incomplete")
-                (text.toString() + partial).trim()
+                file.fd.sync()
             }
         } finally {
-            withContext(NonCancellable) { runCatching { recognizer.stopRecognition() } }
+            live.recording = false
+            chunks?.close()
+            if (watch != null && Build.VERSION.SDK_INT >= 29) runCatching { microphone.unregisterAudioRecordingCallback(watch) }
             runCatching { if (microphone.recordingState == AudioRecord.RECORDSTATE_RECORDING) microphone.stop() }
             microphone.release()
-            recognizer.close()
-            pipe.forEach { runCatching { it.close() } }
         }
     }
 
-    private suspend fun write(pipe: ParcelFileDescriptor, chunk: ByteArray) {
-        var offset = 0
-        var waited = 0
-        while (offset < chunk.size) {
-            try {
-                offset += Os.write(pipe.fileDescriptor, chunk, offset, chunk.size - offset)
-                waited = 0
-            } catch (error: ErrnoException) {
-                if (error.errno != OsConstants.EAGAIN) throw DictationException("incomplete")
-                if (++waited > 500) throw DictationException("incomplete") // 5 s without reading
-                delay(10)
-            }
-        }
+    private fun listen(microphone: AudioRecord) {
+        microphone.startRecording()
+        if (microphone.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw DictationException("microphone")
     }
 
-    // capture reads the microphone until stop or the time limit, then drains what it still holds.
-    private suspend fun capture(session: Session, microphone: AudioRecord, chunks: Channel<ByteArray>) {
-        val buffer = ByteArray(3200) // 100 ms
-        var bytes = 0L
-        try {
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val draining = session.stopping || bytes >= maxBytes
-                val count = microphone.read(buffer, 0, buffer.size, if (draining) AudioRecord.READ_NON_BLOCKING else AudioRecord.READ_BLOCKING)
-                if (count < 0) throw DictationException("microphone")
-                if (count == 0) { if (draining) break else continue }
-                if (!chunks.trySend(buffer.copyOf(count)).isSuccess) throw DictationException("overflow")
-                bytes += count
-                emit(event(session, "level").put("level", level(buffer, count)))
+    // Android gives silence to an app while a call or another app has the
+    // microphone: that time is left out and the dictation goes on afterwards.
+    private fun watchSilence(app: Context, live: Session): AudioManager.AudioRecordingCallback? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        return object : AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+                val silenced = configs.any { it.isClientSilenced }
+                if (silenced == live.silenced) return
+                live.silenced = silenced
+                emitRecord(app, live.id)
+                DictationService.refresh(app)
             }
-            microphone.stop()
-        } finally {
-            chunks.close()
         }
-        emit(event(session, "finishing"))
     }
 
     private fun level(buffer: ByteArray, count: Int): Double {
-        var energy = 0.0
-        for (i in 0 until count - 1 step 2) {
-            val sample = ((buffer[i].toInt() and 255) or (buffer[i + 1].toInt() shl 8)).toShort() / 32768.0
-            energy += sample * sample
-        }
-        val decibels = 20 * log10(sqrt(energy / (count / 2).coerceAtLeast(1)).coerceAtLeast(1e-9))
+        val decibels = 20 * log10(sqrt(energy(buffer, 0, count)).coerceAtLeast(1e-9))
         return ((decibels + 48) / 30).coerceIn(0.0, 1.0)
     }
 
-    private fun client(mode: Int) = SpeechRecognition.getClient(speechRecognizerOptions {
-        locale = speechLocale(Resources.getSystem().configuration.locales[0])
-        preferredMode = mode
-    })
+    // ---- transcribing and sending
 
-    @SuppressLint("MissingPermission")
-    private suspend fun runCohereNano(session: Session): String {
-        val capacity = maxOf(32000, AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT))
-        val microphone = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, capacity)
-        if (microphone.state != AudioRecord.STATE_INITIALIZED) {
-            microphone.release()
-            throw DictationException("microphone")
-        }
-        val chunks = ArrayList<ShortArray>()
-        var totalSamples = 0
-        val buf = ShortArray(1600)
-        try {
-            microphone.startRecording()
-            if (microphone.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw DictationException("microphone")
-            emit(event(session, "recording"))
-            while (!session.stopping && totalSamples < rate * 300) {
-                currentCoroutineContext().ensureActive()
-                val read = microphone.read(buf, 0, buf.size)
-                if (read < 0) throw DictationException("microphone")
-                if (read > 0) {
-                    val copy = buf.copyOf(read)
-                    chunks.add(copy)
-                    totalSamples += read
-                    var energy = 0.0
-                    for (s in copy) {
-                        val f = s / 32768.0
-                        energy += f * f
+    private fun process(app: Context, id: String, preview: Deferred<String?>? = null) {
+        synchronized(lock) { if (!processing.add(id)) return }
+        DictationService.refresh(app)
+        scope.launch {
+            val awake = (app.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dory:dictation").apply { setReferenceCounted(false) }
+            try {
+                work.withLock {
+                    awake.acquire(30 * 60 * 1000L)
+                    if (preview != null) {
+                        val text = withTimeoutOrNull(60_000) { preview.await() }
+                        if (text == null) preview.cancel()
+                        else DictationStore.update(app, id) { it.put("text", text).put("offset", DictationStore.audio(app, id).length()) }
                     }
-                    val db = 20.0 * log10(sqrt(energy / copy.size))
-                    val level = ((db + 48.0) / 30.0).coerceIn(0.0, 1.0)
-                    emit(event(session, "level").put("level", level))
+                    transcribe(app, id)
                 }
+            } catch (error: Throwable) {
+                Log.e(TAG, "Transcription failed", error)
+                val code = DictationEngine.code(error)
+                if (!visible && !DictationEngine.nano(app)) hold(app, id)
+                else fail(app, id, code)
+            } finally {
+                if (awake.isHeld) awake.release()
+                synchronized(lock) { processing.remove(id) }
+                DictationService.refresh(app)
             }
+        }
+    }
+
+    private suspend fun transcribe(app: Context, id: String) {
+        var record = DictationStore.read(app, id) ?: return
+        val size = DictationStore.audio(app, id).length() and 1L.inv()
+        while (record.optLong("offset") < size) {
+            // A phone that dies on this audio must not try it for ever.
+            if (record.optInt("attempts") >= MAX_ATTEMPTS) { fail(app, id, "failed"); return }
+            save(app, id) {
+                it.put("state", DictationStore.TRANSCRIBING).put("duration", size * 1000 / DictationEngine.BYTES_PER_SECOND)
+                    .put("progress", 100 * it.optLong("offset") / size).put("attempts", it.optInt("attempts") + 1)
+                it.remove("wait")
+            } ?: return
+            DictationService.refresh(app)
+            val pcm = DictationStore.readAudio(app, id, record.optLong("offset"), PIECE_BYTES + PIECE_SEARCH)
+            val end = segmentEnd(pcm, PIECE_BYTES, PIECE_SEARCH)
+            val text = DictationEngine.transcribe(app, pcm.copyOf(end))
+            record = DictationStore.update(app, id) {
+                it.put("text", "${it.optString("text")} $text".trim()).put("offset", it.optLong("offset") + end).put("attempts", 0)
+            } ?: return
+        }
+        record = DictationStore.read(app, id) ?: return
+        if (record.optBoolean("send") && record.has("outbound")) deliver(app, record) else done(app, id, if (record.optString("text").isEmpty()) "no-speech" else null)
+    }
+
+    private suspend fun deliver(app: Context, record: JSONObject) {
+        val id = record.getString("id")
+        val outbound = record.getJSONObject("outbound")
+        val body = JSONObject(outbound.getJSONObject("body").toString())
+        val text = messageText(outbound.optString("before"), record.optString("text"), outbound.optString("after"))
+        if (text.isEmpty() && (body.optJSONArray("files")?.length() ?: 0) == 0) { done(app, id, "no-speech"); return }
+        body.put("text", text)
+        save(app, id) { it.put("state", DictationStore.SENDING); it.remove("progress") } ?: return
+        DictationService.refresh(app)
+        for (pause in RETRY_MS) {
+            delay(pause)
+            val status = try {
+                post(app, record.getString("node"), outbound.getString("path"), body)
+            } catch (error: IOException) {
+                Log.w(TAG, "Send failed", error)
+                continue
+            }
+            when {
+                status in 200..299 -> {
+                    // A new thread opens where the message went, not where it was dictated.
+                    save(app, id) {
+                        it.put("state", DictationStore.SENT); it.remove("wait")
+                        if (outbound.has("url")) it.put("url", outbound.getString("url"))
+                    }
+                    DictationService.result(app, id)
+                    return
+                }
+                status == 401 || status == 403 -> { fail(app, id, "unpaired"); return }
+                status == 408 || status == 429 || status >= 500 -> continue
+                // The node refuses this message, for example in an archived thread:
+                // the text goes to the draft.
+                else -> { done(app, id, "refused"); return }
+            }
+        }
+        fail(app, id, "network")
+    }
+
+    /** Posts to the paired node and returns the status; every body names its message, so repeating it is safe. */
+    private fun post(app: Context, node: String, path: String, body: JSONObject): Int {
+        val paired = CaptureNodes.byPin(app, node) ?: return 401
+        if (!path.startsWith("/api/threads") && !path.startsWith("/api/nodes/")) return 400
+        val connection: HttpsURLConnection = Pin.open("https://" + paired.getString("address") + path, node, null)
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 120_000 // the node answers once the agent starts
+        try {
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setRequestProperty("Authorization", "Bearer " + paired.getString("token"))
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(body.toString().toByteArray()) }
+            return connection.responseCode
         } finally {
-            try { microphone.stop() } catch (_: Exception) {}
-            microphone.release()
+            connection.disconnect()
         }
-        currentCoroutineContext().ensureActive()
-        emit(event(session, "finishing"))
-        val pcm = FloatArray(totalSamples)
-        var offset = 0
-        for (c in chunks) {
-            for (s in c) pcm[offset++] = s / 32768f
+    }
+
+    private fun done(app: Context, id: String, code: String?) {
+        val record = save(app, id) {
+            it.put("state", DictationStore.DONE).put("send", false)
+            it.remove("wait")
+            it.remove("progress")
+            if (code == null) it.remove("error") else it.put("error", if (code == "refused") "El nodo no aceptó el mensaje. El texto está guardado." else DictationEngine.message(code))
+            if (it.optBoolean("legacy")) it.put("consumed", true)
+        } ?: return
+        page?.emit(record.optString("node"), event(id, "final").put("text", record.optString("text")))
+        DictationService.result(app, id)
+    }
+
+    private fun fail(app: Context, id: String, code: String) {
+        val record = save(app, id) {
+            it.put("state", DictationStore.FAILED).put("error", DictationEngine.message(code))
+            it.remove("progress")
+            if (code == "network") it.put("wait", "network") else it.remove("wait")
+        } ?: return
+        page?.emit(record.optString("node"), failure(id, code))
+        DictationService.result(app, id)
+    }
+
+    /** Leaves the audio for when the app is on screen again. */
+    private fun hold(app: Context, id: String) {
+        save(app, id) {
+            it.put("state", DictationStore.RECORDED).put("wait", "foreground").put("attempts", 0)
+            it.remove("progress")
+        } ?: return
+        DictationService.result(app, id)
+    }
+
+    // ---- records and events
+
+    private fun describe(record: JSONObject, details: JSONObject) {
+        for (key in listOf("target", "url", "title", "draft", "outbound")) {
+            if (details.isNull(key)) record.remove(key) else record.put(key, details.get(key))
         }
-        val text = CohereNanoEngine.transcribe(context, pcm)
-        currentCoroutineContext().ensureActive()
-        return text
     }
 
-    private class DictationException(val code: String) : Exception(code)
-
-    private fun code(error: Throwable): String = when (error) {
-        is DictationException -> error.code
-        is SecurityException -> "permission"
-        is GenAiException -> when {
-            error.message.orEmpty().contains("NO_SPEECH_DETECTED") -> "no-speech"
-            error.errorCode == GenAiException.ErrorCode.NOT_ENOUGH_DISK_SPACE -> "storage"
-            error.errorCode == GenAiException.ErrorCode.PER_APP_BATTERY_USE_QUOTA_EXCEEDED -> "quota"
-            error.errorCode == GenAiException.ErrorCode.BUSY -> "busy"
-            error.errorCode == GenAiException.ErrorCode.AUDIO_BUFFER_OVERFLOW -> "overflow"
-            error.errorCode == GenAiException.ErrorCode.NEEDS_SYSTEM_UPDATE || error.errorCode == GenAiException.ErrorCode.AICORE_INCOMPATIBLE -> "needs-update"
-            error.message.orEmpty().contains("DOWNLOAD_ERROR") -> "download"
-            else -> "failed"
-        }
-        else -> "failed"
+    private fun owned(context: Context, node: String, id: String, action: (Context) -> Unit) {
+        val app = context.applicationContext
+        scope.launch { if (DictationStore.read(app, id)?.optString("node") == node) action(app) }
     }
 
-    private fun message(error: Throwable) = when (code(error)) {
-        "unavailable" -> "El dictado en el móvil no está disponible para el idioma de este dispositivo."
-        "permission" -> "Dory necesita permiso de micrófono para dictar."
-        "microphone" -> "No se pudo usar el micrófono del móvil."
-        "no-speech" -> "No se detectó voz. Vuelve a dictar."
-        "storage" -> "No hay espacio para el modelo de dictado. Libera almacenamiento y vuelve a intentarlo."
-        "quota" -> "Android limitó el dictado en el móvil por uso de batería. Espera o carga el móvil y vuelve a intentarlo."
-        "busy" -> "El reconocimiento de voz del móvil está ocupado. Espera y vuelve a intentarlo."
-        "overflow", "incomplete" -> "El reconocimiento no procesó toda la grabación. No se añadió texto."
-        "needs-update" -> "Actualiza Android y sus servicios de voz para dictar en el móvil."
-        "download" -> "No se pudo descargar el modelo de dictado. Comprueba la conexión y vuelve a intentarlo."
-        else -> "Falló el dictado en el móvil."
+    private fun save(app: Context, id: String, change: (JSONObject) -> Unit): JSONObject? =
+        DictationStore.update(app, id, change)?.also { emitRecord(it) }
+
+    private fun emitRecord(app: Context, id: String) { DictationStore.read(app, id)?.let { emitRecord(it) } }
+
+    private fun emitRecord(record: JSONObject) {
+        page?.emit(record.optString("node"), JSONObject().put("type", "record").put("record", shown(record)))
     }
 
-    private companion object {
-        const val rate = 16000
-        const val maxBytes = rate * 2L * 300 // 5 minutes of 16-bit mono audio
-        const val maxQueuedChunks = 600 // 60 s the recognizer may fall behind the microphone
-        val modes = listOf(SpeechRecognizerOptions.Mode.MODE_ADVANCED, SpeechRecognizerOptions.Mode.MODE_BASIC)
-        val unavailableCodes = setOf(
-            GenAiException.ErrorCode.NOT_AVAILABLE,
-            GenAiException.ErrorCode.NOT_SUPPORTED,
-            GenAiException.ErrorCode.AICORE_INCOMPATIBLE,
-            GenAiException.ErrorCode.NEEDS_SYSTEM_UPDATE,
-        )
+    /** A record as the page sees it. */
+    private fun shown(record: JSONObject): JSONObject {
+        val copy = JSONObject(record.toString())
+        for (key in listOf("node", "outbound", "offset", "attempts", "legacy")) copy.remove(key)
+        active(record.optString("id"))?.let { copy.put("duration", it.elapsed).put("silenced", it.silenced) }
+        return copy
     }
-}
 
-// ML Kit reports every mode unavailable for tags with Unicode extensions
-// (es-ES-u-mu-celsius) and accepts Simplified Chinese only as cmn-Hans-CN.
-internal fun speechLocale(system: Locale): Locale {
-    val locale = system.stripExtensions()
-    val simplified = locale.language == "zh" && (locale.script == "Hans" || (locale.script.isEmpty() && locale.country == "CN"))
-    return if (simplified) Locale.forLanguageTag("cmn-Hans-CN") else locale
+    private fun event(id: String, type: String) = JSONObject().put("id", id).put("type", type)
+    private fun failure(id: String, code: String) = event(id, "error").put("code", code).put("message", DictationEngine.message(code))
+
+    /** Wakes the app once when the oldest dictation turns 24 hours, to delete it. */
+    private fun schedulePurge(app: Context) {
+        val oldest = DictationStore.list(app).firstOrNull()?.optLong("created") ?: return
+        val intent = PendingIntent.getBroadcast(app, 0, Intent(app, BootReceiver::class.java).setAction(BootReceiver.PURGE_DICTATIONS),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        (app.getSystemService(Context.ALARM_SERVICE) as AlarmManager).set(AlarmManager.RTC, oldest + DictationStore.KEEP_MS, intent)
+    }
+
+    fun purge(context: Context) {
+        val app = context.applicationContext
+        DictationStore.purge(app, active()?.id)
+        schedulePurge(app)
+    }
+
+    private const val TAG = "DeviceDictation"
+    private const val RATE = 16000
+    private const val MAX_BYTES = DictationEngine.BYTES_PER_SECOND * 60L * 30
+    private const val MIN_BYTES = DictationEngine.BYTES_PER_SECOND / 4L
+    private const val SYNC_BYTES = DictationEngine.BYTES_PER_SECOND * 5L
+    // Each piece reaches the recognizer whole; ML Kit was tried with up to 5 minutes.
+    private const val PIECE_BYTES = DictationEngine.BYTES_PER_SECOND * 60 * 4
+    private const val PIECE_SEARCH = DictationEngine.BYTES_PER_SECOND * 20
+    private const val MAX_QUEUED_CHUNKS = 600 // 60 s the recognizer may fall behind the microphone
+    private const val MAX_ATTEMPTS = 3
+    private val RETRY_MS = longArrayOf(0, 3_000, 10_000, 30_000)
 }
