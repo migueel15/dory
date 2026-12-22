@@ -17,13 +17,16 @@ export function useNamedGroups() {
   const qc = useQueryClient();
   const [editing, edit] = useState<Group | "new" | null>(null);
   const query = useQuery({ queryKey: key, queryFn: () => send({ action: "list" }) });
+  // Commit the preview order in the same render that removes the transforms.
+  // Query observers can receive the cache update a frame after the drop.
+  const [dropOrder, setDropOrder] = useState<{ previous: Group[]; next: Group[] } | null>(null);
+  const [pendingOrder, setPendingOrder] = useState<Group[] | null>(null);
   const mutation = useMutation({
-    mutationFn: async ({ steps = 1, ...input }: Action & { steps?: number }) => {
-      let result = await send(input);
-      for (let i = 1; i < steps; i++) result = await send(input);
-      return result;
-    },
+    mutationFn: send,
     onMutate: input => {
+      if (input.action === "move") {
+        return qc.cancelQueries({ queryKey: key });
+      }
       if (input.action === "assign" && input.thread_id) {
         const id = input.thread_id;
         qc.setQueryData<Group[]>(key, old => old?.map(g => {
@@ -38,17 +41,17 @@ export function useNamedGroups() {
       }
     },
     onSuccess: (groups, input) => {
-      qc.setQueryData(key, groups);
+      const previous = qc.getQueryData<Group[]>(key);
+      const next = qc.setQueryData<Group[]>(key, groups);
+      if (input.action === "move" && previous && next) setDropOrder({ previous, next });
       if (input.name) edit(null);
     },
     onSettled: (_, __, input) => {
+      if (input.action === "move") setPendingOrder(null);
       void qc.invalidateQueries({ queryKey: key });
       if (input.action === "archive") void qc.invalidateQueries({ queryKey: qk.threads() });
     },
   });
-  // Commit the preview order in the same render that removes the transforms.
-  // Query observers can receive the cache update a frame after the drop.
-  const [dropOrder, setDropOrder] = useState<{ previous: Group[]; next: Group[] } | null>(null);
   const displayed = dropOrder && query.data === dropOrder.previous ? dropOrder.next : query.data;
   const reorder = useCallback((group: string, fromID: string, toID: string) => {
     const previous = qc.getQueryData<Group[]>(key);
@@ -63,7 +66,7 @@ export function useNamedGroups() {
     }));
     if (next) setDropOrder({ previous, next });
   }, [qc]);
-  const groups = useMemo(() => (displayed ?? []).filter(g => !g.archived), [displayed]);
+  const groups = useMemo(() => pendingOrder ?? (displayed ?? []).filter(g => !g.archived), [displayed, pendingOrder]);
   const [moving, setMoving] = useState<{ id: string; to: number; height: number } | null>(null);
   const expanded = useRef<HTMLDetailsElement | null>(null);
   function finishGroupDrag() {
@@ -141,14 +144,13 @@ export function useNamedGroups() {
       if (!moving) return;
       event.preventDefault();
       finishGroupDrag();
-      const previous = query.data;
-      if (!previous || from < 0 || from === moving.to) return;
+      const target = groups[moving.to];
+      if (!target || from < 0 || from === moving.to) return;
+      // Keep the drop position through the expansion, even if a stale list arrives.
       const active = [...groups];
       active.splice(moving.to, 0, ...active.splice(from, 1));
-      let index = 0;
-      const next = qc.setQueryData<Group[]>(key, previous.map(g => g.archived ? g : active[index++]));
-      if (next) setDropOrder({ previous, next });
-      mutation.mutate({ action: moving.to < from ? "up" : "down", group_id: moving.id, steps: Math.abs(moving.to - from) });
+      setPendingOrder(active);
+      mutation.mutate({ action: "move", group_id: moving.id, target_id: target.id });
     },
   };
   const membership = useMemo(() => new Map(groups.flatMap(g => g.thread_ids.map(id => [id, g.id] as const))), [groups]);

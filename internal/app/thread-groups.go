@@ -28,8 +28,8 @@ func (g *ThreadGroup) detach(id string) {
 }
 
 type ThreadGroupAction struct {
-	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target for pair, member whose position to take for reorder, or optional member to insert before for assign"`
-	Action   string `json:"action" jsonschema:"list, create, rename, assign, remove, up, down, pair, reorder, delete or archive"`
+	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target for pair, group whose position to take for move, member whose position to take for reorder, or optional member to insert before for assign"`
+	Action   string `json:"action" jsonschema:"list, create, rename, assign, remove, up, down, move, pair, reorder, delete or archive"`
 	GroupID  string `json:"group_id,omitempty" jsonschema:"Required except for list, create and pair"`
 	Name     string `json:"name,omitempty" jsonschema:"Required for create and rename"`
 	ThreadID string `json:"thread_id,omitempty" jsonschema:"Root thread for assign, remove, reorder or pair"`
@@ -131,6 +131,26 @@ func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in Thread
 			return nil, data.ErrNotFound
 		}
 		groups[i].detach(in.ThreadID)
+	case "move":
+		target := slices.IndexFunc(groups, func(g ThreadGroup) bool { return g.ID == in.TargetID && !g.Archived })
+		if target < 0 {
+			return nil, data.ErrNotFound
+		}
+		if target == i {
+			return groups, nil
+		}
+		step := 1
+		if target < i {
+			step = -1
+		}
+		// Rotate only active slots, keeping archived groups in place.
+		for j := i + step; i != target; j += step {
+			if groups[j].Archived {
+				continue
+			}
+			groups[i], groups[j] = groups[j], groups[i]
+			i = j
+		}
 	case "up", "down":
 		step := 1
 		if in.Action == "up" {
