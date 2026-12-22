@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/migueel15/dory/internal/cmdexec"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -51,7 +52,7 @@ func (g *gateway) connectStdio(ctx context.Context, conn Connector) (*sdk.Client
 	if err != nil {
 		return nil, errors.New("No se encuentra el ejecutable MCP. Comprueba su ruta en el nodo de origen.")
 	}
-	cmd := exec.Command(path, spec.Args...)
+	cmd := cmdexec.Command(path, spec.Args...)
 	cmd.Env = []string{}
 	for _, key := range []string{"HOME", "USER", "PATH", "LANG", "TMPDIR", "XDG_RUNTIME_DIR", "DISPLAY", "WAYLAND_DISPLAY", "SYSTEMROOT", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "TEMP"} {
 		if v, ok := os.LookupEnv(key); ok {
