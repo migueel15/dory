@@ -338,7 +338,7 @@ export function Threads() {
         <div className="flex min-h-0 w-full flex-1 flex-col sm:w-[var(--list-w)] sm:shrink-0 lg:group-data-[side-panel-open]/threads:w-[var(--list-w-panel)]">
         <div className="flex items-center gap-1.5 px-2 pb-2 pl-10 sm:pl-11">
           <div className="flex min-w-0 flex-1 items-center gap-2 px-1">
-            <Icon icon={MagnifyingGlass} className="size-4 shrink-0 text-slate-400" />
+            <Icon icon={MagnifyingGlass} className="size-4 shrink-0" />
             <input ref={searchInput} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar hilo…" aria-label="Buscar hilos"
               className="min-h-9 w-full bg-transparent text-sm !outline-none placeholder:text-slate-400" />
           </div>

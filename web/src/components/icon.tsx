@@ -41,6 +41,7 @@ export const REGULAR_ICONS: ReadonlySet<string> = new Set([
   "CircleDashed",
   "CircleNotch",
   "ClockCounterClockwise",
+  "Code",
   "Crosshair",
   "DotsThree",
   "DotsThreeCircle",
