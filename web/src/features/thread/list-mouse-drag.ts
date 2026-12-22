@@ -66,7 +66,7 @@ export function useListMouseDrag(handlers: Handlers) {
         document.body.appendChild(ghost);
         latest.current.start(handle, { clientX: startX, clientY: startY });
         list.addEventListener("scroll", refresh, options);
-        window.addEventListener("wheel", wheel, { ...options, passive: false });
+        list.addEventListener("wheel", stopEdgeScroll, { ...options, passive: true });
         requestAnimationFrame(() => {
           if (!controller.signal.aborted) refresh();
         });
@@ -80,13 +80,10 @@ export function useListMouseDrag(handlers: Handlers) {
       ghost.style.transform = `translate(${x - startX}px, ${y - startY}px)`;
       refresh();
     }
-    function wheel(e: WheelEvent) {
-      if (e.ctrlKey) return;
-      e.preventDefault();
+    // Let the browser scroll normally without competing with edge scrolling.
+    function stopEdgeScroll() {
       edgeSpeed = 0;
       cancelAnimationFrame(frame);
-      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? list.clientHeight : 1;
-      list.scrollTop += e.deltaY * unit;
     }
     function stop() {
       controller.abort();
