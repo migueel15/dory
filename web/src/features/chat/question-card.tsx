@@ -87,7 +87,7 @@ function TargetSwitch({ stack, quoted, onWrite }: { stack: QuestionStack; quoted
   const { answering, locked } = stack;
   const kept = answering && (stack.kept || quoted);
   const option = (on: boolean) => `inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition disabled:opacity-50 ${on
-    ? "bg-white text-slate-900 shadow-sm dark:bg-surface dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"}`;
+    ? "bg-white text-slate-900 shadow-sm dark:bg-white/15 dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"}`;
   return (
     <div role="radiogroup" aria-label="Destino de lo que escribes" className="inline-flex shrink-0 rounded-full bg-slate-100 p-0.5 dark:bg-raised">
       <button type="button" role="radio" aria-checked={answering} disabled={locked} className={option(answering)}
@@ -191,7 +191,10 @@ export function QuestionPanel({ stack, quoted, onWrite, onChoose }: {
             })}
           </div>
         )}
-        <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-2">
+      </div>
+      {/* Out of the scroll, so a long question never hides where the text goes. */}
+      <div className="px-4 pb-2">
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
           <TargetSwitch stack={stack} quoted={quoted} onWrite={onWrite} />
           {stack.kept && (
             <button type="button" className={`${ghost} shrink-0`} disabled={locked} onClick={() => { stack.useMessage(); onWrite(); }}>Usar mi borrador</button>
