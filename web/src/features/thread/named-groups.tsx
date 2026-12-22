@@ -1,6 +1,6 @@
-import { createContext, useState, type DragEvent } from "react";
+import { createContext, useEffect, useState, type DragEvent as ReactDragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArrowDown, ArrowUp, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import { Archive, ArrowDown, ArrowUp, Folders, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
 import { askConfirm } from "../../components/confirm";
@@ -74,45 +74,86 @@ export function useNamedGroups() {
   };
   const [source, setSource] = useState("");
   const [over, setOver] = useState("");
-  const finish = () => { setSource(""); setOver(""); };
   const origin = membership.get(source);
-  const target = (e: DragEvent) => {
-    const el = e.target as HTMLElement;
-    const thread = el.closest<HTMLElement>("[data-group-thread]")?.dataset.groupThread;
-    const group = el.closest<HTMLElement>("[data-thread-group]")?.dataset.threadGroup;
-    return { thread, group };
-  };
+  const { mutate } = mutation;
   const drag = {
-    onDragStart(e: DragEvent) {
-      const { thread } = target(e);
-      if (!thread) return;
+    onDragStart(e: ReactDragEvent) {
+      const row = (e.target as Element).closest<HTMLElement>("[data-group-thread]");
+      const id = row?.dataset.groupThread;
+      if (!id) return;
       e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("application/x-dory-thread", thread);
-      setSource(thread);
-    },
-    onDragOver(e: DragEvent) {
-      if (!source) return;
-      e.preventDefault();
-      const { thread, group } = target(e);
-      setOver(thread === source || (group && group === origin) ? "" : thread || group || "outside");
-    },
-    onDragLeave(e: DragEvent) {
-      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver("");
-    },
-    onDragEnd: finish,
-    onDrop(e: DragEvent) {
-      if (!source) return;
-      e.preventDefault();
-      const { thread, group } = target(e);
-      finish();
-      if (thread === source || (group && group === origin)) return;
-      if (group) mutation.mutate({ action: "assign", group_id: group, thread_id: source });
-      else if (thread) mutation.mutate({ action: "pair", thread_id: source, target_id: thread });
-      else if (origin) mutation.mutate({ action: "remove", group_id: origin, thread_id: source });
+      e.dataTransfer.setData("application/x-dory-thread", id);
+      setSource(id);
     },
   };
-  const highlight = (id: string) => over === id ? "rounded-lg outline-2 -outline-offset-2 outline-blue-500" : "";
+  useEffect(() => {
+    if (!source) return;
+    let pending = "";
+    let ready = "";
+    let timer: number | undefined;
+    function reset() {
+      window.clearTimeout(timer);
+      pending = ready = "";
+      setOver("");
+    }
+    function finish() {
+      reset();
+      setSource("");
+    }
+    function target(node: EventTarget | null) {
+      const el = node instanceof Element ? node : null;
+      const thread = el?.closest<HTMLElement>("[data-group-thread]")?.dataset.groupThread;
+      const group = el?.closest<HTMLElement>("[data-thread-group]")?.dataset.threadGroup;
+      const id = thread === source ? "" : thread || group || "";
+      return { id, thread, group };
+    }
+    function hover(e: DragEvent) {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+      const { id } = target(e.target);
+      if (pending === id) return;
+      reset();
+      if (!id) return;
+      pending = id;
+      timer = window.setTimeout(() => {
+        ready = id;
+        setOver(id);
+      }, 650);
+    }
+    function leave(e: DragEvent) {
+      if (target(e.relatedTarget).id !== pending) reset();
+    }
+    function drop(e: DragEvent) {
+      e.preventDefault();
+      e.stopPropagation();
+      const { id, thread, group } = target(e.target);
+      if (ready && ready === id) {
+        if (group && group !== origin) mutate({ action: "assign", group_id: group, thread_id: source });
+        else if (!group && thread) mutate({ action: "pair", thread_id: source, target_id: thread });
+      } else if (origin) {
+        mutate({ action: "remove", group_id: origin, thread_id: source });
+      }
+      finish();
+    }
+    // Capture outside the list too. A cancelled drag ends without a drop.
+    window.addEventListener("dragover", hover, true);
+    window.addEventListener("dragleave", leave, true);
+    window.addEventListener("drop", drop, true);
+    window.addEventListener("dragend", finish, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("dragover", hover, true);
+      window.removeEventListener("dragleave", leave, true);
+      window.removeEventListener("drop", drop, true);
+      window.removeEventListener("dragend", finish, true);
+    };
+  }, [source, origin, mutate]);
+  const indicator = (id: string) => over === id && (
+    <span className="thread-group-target pointer-events-none absolute inset-0 z-20 flex items-center justify-end rounded-lg border-2 border-blue-500 bg-blue-500/10 pr-3 text-blue-600 dark:text-blue-400">
+      <Folders className="size-6" aria-label="Agrupar" />
+    </span>
+  );
   const archived = (query.data ?? []).filter(g => g.archived);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { drag, origin, highlight, archived, archivedIDs, groups, membership, menu, editor, create, controls };
+  return { drag, indicator, archived, archivedIDs, groups, membership, menu, editor, create, controls };
 }

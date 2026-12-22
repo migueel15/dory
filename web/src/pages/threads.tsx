@@ -270,7 +270,8 @@ export function Threads() {
     const t = item.thread;
     return (
       <li key={t.id} ref={measure} data-index={index} draggable={!t.archived_at}
-        data-group-thread={t.archived_at ? undefined : t.id} className={named.highlight(t.id)}>
+        data-group-thread={t.archived_at ? undefined : t.id} className="relative">
+        {named.indicator(t.id)}
         <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} project={projectOf(t.project_id)}
           refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
           hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />
@@ -323,13 +324,12 @@ export function Threads() {
             </ul>
           )}
           <GroupMenu.Provider value={named.menu}>
-          {named.origin && <div className={`sticky top-0 z-20 rounded-lg border border-dashed border-blue-400 bg-slate-50 p-2 text-center text-xs dark:bg-canvas ${named.highlight("outside")}`}>Soltar para quitar del grupo</div>}
           <div>
             {named.groups.map((g, index) => {
               const members = sections.active.filter(item => named.membership.get(item.thread.id) === g.id);
               if (!members.length && query.trim()) return null;
-              return <details key={g.id} data-thread-group={g.id} open className={`relative ${named.highlight(g.id)}`}>
-                <summary className="cursor-pointer truncate py-2 pl-3 pr-32 text-xs font-medium">{g.name} · {members.length}</summary>
+              return <details key={g.id} data-thread-group={g.id} open className="relative">
+                <summary className="cursor-pointer truncate py-2 pl-3 pr-32 text-xs font-medium">{g.name} · {members.length}{named.indicator(g.id)}</summary>
                 <div className="absolute right-2 top-1">{named.controls(g, index)}</div>
                 <ul className="ml-2 border-l border-slate-200 pl-1 dark:border-border">{members.map(item => renderItem(item))}</ul>
                 {!members.length && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}

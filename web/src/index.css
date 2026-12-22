@@ -355,3 +355,22 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 .dory-wb .excalidraw .HintViewer { display: none !important; }
 .dory-wb .excalidraw .App-bottom-bar > .Island { background: transparent; box-shadow: none; }
 .dory-wb .excalidraw .App-bottom-bar .App-toolbar-content { justify-content: flex-start; gap: 0.25rem; padding: 0.5rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .thread-group-target {
+    animation: thread-group-enter 220ms ease-out;
+  }
+  .thread-group-target svg {
+    animation: thread-group-icon 320ms ease-out;
+  }
+  @keyframes thread-group-enter {
+    from { opacity: 0; transform: scale(.96); }
+    65% { opacity: 1; transform: scale(1.01); }
+    to { transform: scale(1); }
+  }
+  @keyframes thread-group-icon {
+    from { opacity: 0; transform: translateX(6px) scale(.6); }
+    70% { transform: scale(1.15); }
+    to { opacity: 1; transform: scale(1); }
+  }
+}
