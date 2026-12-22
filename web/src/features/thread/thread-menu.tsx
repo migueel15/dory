@@ -139,6 +139,9 @@ export function useThreadMenu(
     const trimmed = title.trim();
     if (t && trimmed && trimmed !== t.title) {
       suppressTitleAnimation(t.id, trimmed);
+      qc.setQueryData<Thread[]>(qk.threads(), old => old?.map(item => item.id === t.id ? { ...item, title: trimmed } : item));
+      qc.setQueryData<Thread[]>(qk.threads("archived"), old => old?.map(item => item.id === t.id ? { ...item, title: trimmed } : item));
+      qc.setQueryData<Thread>(qk.thread(t.id), old => old ? { ...old, title: trimmed } : old);
       act.mutate({ action: "rename", title: trimmed });
     }
   };

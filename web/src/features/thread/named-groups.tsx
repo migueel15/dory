@@ -114,6 +114,15 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       if (input.action === "move") {
         return qc.cancelQueries({ queryKey: key });
       }
+      if ((input.action === "rename" || input.action === "edit") && input.group_id) {
+        qc.setQueryData<Group[]>(key, old => old?.map(g => g.id !== input.group_id ? g : {
+          ...g,
+          ...(input.name ? { name: input.name } : {}),
+          ...(input.icon !== undefined ? { icon: input.icon } : {}),
+          ...(input.color ? { color: input.color } : {}),
+        }));
+        return;
+      }
       if (input.action === "assign" && input.thread_id) {
         const id = input.thread_id;
         qc.setQueryData<Group[]>(key, old => old?.flatMap(g => {
