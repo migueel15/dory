@@ -339,7 +339,9 @@ export function Threads() {
           <GroupMenu.Provider value={named.menu}>
           <div className="relative" ref={named.groupList}>
             {named.groups.map((g, index) => {
-              const members = g.thread_ids.map(id => activeByID.get(id)).filter(item => item !== undefined);
+              const members = g.thread_ids.map(id => activeByID.get(id))
+                .filter(item => item !== undefined)
+                .sort((a, b) => Number(!!b.thread.pinned_at) - Number(!!a.thread.pinned_at));
               const preview = named.previewGroup(g.id, members.map(item => item.thread.id));
               if (!members.length && query.trim()) return null;
               return <div key={g.id} data-thread-group={g.id} data-group-index={index} style={{ ...named.groupStyle(index), "--group-color": groupColor(g.color) } as CSSProperties}
