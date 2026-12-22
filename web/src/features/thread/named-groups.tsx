@@ -219,8 +219,17 @@ export function useNamedGroups() {
           mutate({ action: "assign", group_id: group, thread_id: source, target_id: insertion(e) || undefined });
         } else if (thread && thread !== source) {
           landing.current = { id: source, group, y: e.clientY };
+          // On downward moves React keeps the preceding siblings mounted.
+          // End their preview transitions before swapping transforms for layout.
+          const list = (e.target as Element).closest<HTMLElement>("[data-thread-group]");
+          if (list) {
+            list.removeAttribute("data-sorting");
+            void list.offsetHeight;
+          }
+          finish();
           reorder(group, source, thread);
           mutate({ action: "reorder", group_id: group, thread_id: source, target_id: thread });
+          return;
         }
       } else if (thread && ready && ready === id) {
         mutate({ action: "pair", thread_id: source, target_id: thread });
