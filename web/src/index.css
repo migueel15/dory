@@ -413,6 +413,30 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
   }
 }
 
+/* Keep the current row in flow while its siblings fold underneath it. */
+.thread-group-rows > [data-current-row] {
+  z-index: 1;
+}
+.thread-group-rows > li[inert] {
+  height: 0;
+  visibility: hidden;
+}
+details[data-folded] > .thread-group-rows::before {
+  height: 15px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) {
+    [data-thread-group]:not([data-sorting]) .thread-group-rows:has(> [data-current-row]) > li:not([data-current-row]) {
+      overflow-y: clip;
+      interpolate-size: allow-keywords;
+      transition: height 200ms ease-in-out, visibility 200ms;
+    }
+    details[data-folded] > .thread-group-rows::before {
+      transition: height 200ms ease-in-out;
+    }
+  }
+}
+
 [data-thread-group] > details > summary > svg:first-child {
   transition: none;
 }

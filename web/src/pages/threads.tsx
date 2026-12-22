@@ -270,7 +270,7 @@ export function Threads() {
     const current = [...(threads.data ?? []), ...(archivedThreads.data ?? [])].find(t => t.id === threadId);
     if (ids.includes(current?.parent_id || threadId)) void navigate({ to: "/threads" });
   });
-  const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, row?: ReturnType<typeof named.previewGroup>["rows"][number]) => {
+  const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, row?: ReturnType<typeof named.previewGroup>["rows"][number], foldedAway = false) => {
     const t = item.thread;
     // Keep the native drag source mounted as its measured height closes.
     const collapseSource = index !== undefined && named.source === t.id;
@@ -278,7 +278,7 @@ export function Threads() {
           refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
           hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
     return (
-      <li key={t.id} ref={measure} data-index={index} data-loose-thread={index !== undefined || undefined}
+      <li key={t.id} inert={foldedAway || undefined} data-current-row={row && t.id === selectedRoot ? true : undefined} ref={measure} data-index={index} data-loose-thread={index !== undefined || undefined}
         style={collapseSource ? { height: 0, paddingBottom: 0, opacity: 0, overflow: "hidden", pointerEvents: "none" }
           : row?.hidden ? { height: row.collapsed ? 0 : named.height, overflow: "hidden" } : undefined}
         data-group-thread={t.archived_at ? undefined : t.id} className="relative">
@@ -346,28 +346,25 @@ export function Threads() {
               const preview = named.previewGroup(g.id, members.map(item => item.thread.id));
               if (!members.length && query.trim()) return null;
               const expanded = named.isOpen(g);
-              const selected = !expanded && !named.moving ? members.find(item => item.thread.id === selectedRoot) : undefined;
+              const keepSelected = !expanded && members.some(item => item.thread.id === selectedRoot);
               return <div key={g.id} data-menu-open={named.menuGroup === g.id || undefined} data-thread-group={g.id} data-group-index={index} style={{ ...named.groupStyle(index), "--group-color": groupColor(g.color) } as CSSProperties}
                 data-sorting={named.origin === g.id || named.over === g.id || undefined}
                 className={named.moving ? "relative motion-safe:transition-transform motion-safe:duration-200" : "relative"}>
-                <details open={named.moving?.id !== g.id && expanded} className="group/header">
-                  <summary {...named.groupHandle(g.id, index)} onClick={e => named.toggleGroup(e, g)}
+                <details open={named.moving?.id !== g.id && (expanded || keepSelected)} data-folded={keepSelected || undefined} className="group/header">
+                  <summary aria-expanded={expanded} {...named.groupHandle(g.id, index)} onClick={e => named.toggleGroup(e, g)}
                     onContextMenu={e => named.openGroupMenu(g.id, e)}
                     className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-2 text-sm font-medium" style={{ color: groupColor(g.color) }}>
-                    <CaretRight weight="regular" className="size-3 shrink-0 text-slate-500 transition-transform group-open/header:rotate-90" />
+                    <CaretRight weight="regular" className={`size-3 shrink-0 text-slate-500 transition-transform ${expanded && named.moving?.id !== g.id ? "rotate-90" : ""}`} />
                     <GroupIcon icon={g.icon} />
                     <span className={named.renaming === g.id ? "sr-only" : "min-w-0 flex-1 truncate"}><AnimatedTitle id={g.id} text={g.name} /></span>
                     {named.renaming !== g.id && <GroupSummary members={members} collapsed={!expanded} count={preview.count} refsOf={refsOf} />}
                   </summary>
                   <GroupRows last={preview.rows.findIndex(row => row.last)} padding={named.over === g.id ? named.height : 0}
                     shift={preview.rows.find(row => row.last)?.shift ?? 0}>
-                    {members.map((item, i) => item === selected ? null : renderItem(item, undefined, undefined, preview.rows[i]))}
+                    {members.map((item, i) => renderItem(item, undefined, undefined, preview.rows[i], keepSelected && item.thread.id !== selectedRoot))}
                   </GroupRows>
                   {!members.length && named.over !== g.id && <p className="px-4 pb-2 text-xs text-slate-500">Añade hilos desde su menú «Grupo».</p>}
                 </details>
-                {selected && <GroupRows last={0} shift={0} padding={0}>
-                  {renderItem(selected, undefined, undefined, named.previewGroup(g.id, [selected.thread.id]).rows[0])}
-                </GroupRows>}
                 {named.renaming === g.id ? named.rename(g) : <div className="group-actions absolute right-1 top-1">{named.controls(g, index)}</div>}
               </div>;
             })}
