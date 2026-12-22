@@ -201,6 +201,26 @@ func TestCancelDeadlineIncludesWritingNotification(t *testing.T) {
 	})
 }
 
+func TestExitWithInheritedOutputKeepsFinalReply(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		out, inherited := io.Pipe()
+		defer inherited.Close()
+		exited := errors.New("agent exited")
+		c := processConn(ctx, cancel, "Fake", &fixtureInput{}, out, func() error { return exited })
+		// The agent has exited, but its final reply is still in transit
+		// and another process holds the write end open.
+		if err := json.NewEncoder(inherited).Encode(params{"id": 1, "result": params{}}); err != nil {
+			t.Fatal(err)
+		}
+		<-c.done
+		if reply := <-c.frames; string(reply.ID) != "1" || !errors.Is(c.err, exited) {
+			t.Fatalf("final reply %s, error %v", reply.ID, c.err)
+		}
+	})
+}
+
 func TestClosedOutputDoesNotWaitForeverForProcess(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())

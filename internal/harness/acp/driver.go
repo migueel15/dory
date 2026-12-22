@@ -205,6 +205,7 @@ func (d *driver) Start(ctx context.Context, t harness.Turn) (harness.Session, er
 			lv = nil
 		}
 	}
+	reused := lv != nil
 	if lv == nil {
 		c, err := d.open(context.Background(), t.Dir, !t.FullAccess, t.ThreadID)
 		if err != nil {
@@ -223,11 +224,14 @@ func (d *driver) Start(ctx context.Context, t harness.Turn) (harness.Session, er
 	go func() {
 		defer close(s.events)
 		err := d.run(s)
-		// During setup there is no prompt to cancel and drain. A late
-		// initialize/load response must not leak into a later turn.
-		if !s.live && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
-			lv.conn.broken.Store(true)
-			log.Printf("acp: provider=%s run=%s stopped during setup before prompt", d.p.ID, t.RunID)
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			// A late setup response must not leak into a later turn.
+			if !s.live {
+				lv.conn.broken.Store(true)
+			}
+			// Completing the pipe write does not prove that the agent read it.
+			log.Printf("acp: provider=%s run=%s pid=%d reused=%t stopped setup_done=%t prompt_written=%t activity=%t discard=%t",
+				d.p.ID, t.RunID, lv.conn.cmd.Process.Pid, reused, s.live, s.promptWritten, s.activity, lv.conn.unusable())
 		}
 		lv.mu.Lock()
 		lv.busy, lv.idle = false, time.Now()
@@ -359,14 +363,11 @@ func (d *driver) run(s *session) error {
 	started := time.Now()
 	prompt := s.conn.next + 1
 	err := s.conn.call(s.ctx, "session/prompt", params{"sessionId": s.id, "prompt": blocks}, nil, s.handle)
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		written := s.conn.next == prompt
-		if written && !s.conn.cancelPrompt(s.id, prompt) {
+	s.promptWritten = s.conn.next == prompt
+	if s.promptWritten && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+		if !s.conn.cancelPrompt(s.id, prompt) {
 			s.conn.broken.Store(true)
 		}
-		// Completing the pipe write does not prove that the agent read it.
-		log.Printf("acp: provider=%s run=%s stopped prompt_written=%t activity=%t discard=%t",
-			d.p.ID, s.turn.RunID, written, s.activity, s.conn.unusable())
 	}
 	s.finishChunk()
 	if d.p.TurnUsage != nil {

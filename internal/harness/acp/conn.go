@@ -61,21 +61,27 @@ func open(ctx context.Context, name, bin string, args, env []string, dir string,
 	cmd.WaitDelay = 3 * time.Second
 	var stderr strings.Builder
 	cmd.Stderr = kit.LimitWriter(&stderr, 8<<10)
-	in, err := cmd.StdinPipe()
+	stdin, in, err := os.Pipe()
 	if err != nil {
 		cancel()
 		return nil, err
 	}
-	out, err := cmd.StdoutPipe()
-	if err == nil {
-		err = cmd.Start()
-	}
+	defer stdin.Close()
+	out, stdout, err := os.Pipe()
 	if err != nil {
 		in.Close()
 		cancel()
 		return nil, err
 	}
-	c := newConn(ctx, cancel, name, in, out, func() error {
+	defer stdout.Close()
+	cmd.Stdin, cmd.Stdout = stdin, stdout
+	if err := cmd.Start(); err != nil {
+		out.Close()
+		in.Close()
+		cancel()
+		return nil, err
+	}
+	c := processConn(ctx, cancel, name, in, out, func() error {
 		err := cmd.Wait()
 		if msg := kit.Short(stderr.String(), 500); err != nil && msg != "" {
 			return fmt.Errorf("%s: %s", name, msg)
@@ -84,6 +90,26 @@ func open(ctx context.Context, name, bin string, args, env []string, dir string,
 	})
 	c.cmd = cmd
 	return c, nil
+}
+
+// Own both pipes so Wait can run concurrently without closing stdout before
+// the scanner reads the last response. A child of the agent may inherit
+// stdout and keep it open even after the agent has exited.
+func processConn(ctx context.Context, cancel context.CancelFunc, name string, in io.WriteCloser, out io.ReadCloser, wait func() error) *conn {
+	exited := make(chan error, 1)
+	c := newConn(ctx, cancel, name, in, out, func() error { return <-exited })
+	go func() {
+		defer out.Close()
+		err := wait()
+		c.broken.Store(true)
+		exited <- err
+		go in.Close()
+		select {
+		case <-c.done:
+		case <-time.After(200 * time.Millisecond):
+		}
+	}()
+	return c
 }
 
 // newConn reads frames from out until it ends; wait reports how the peer ended.
@@ -116,7 +142,7 @@ func newConn(ctx context.Context, cancel context.CancelFunc, name string, in io.
 		stop := time.AfterFunc(200*time.Millisecond, cancel)
 		c.err = wait()
 		stop.Stop()
-		if scan.Err() != nil {
+		if scan.Err() != nil && c.err == nil {
 			c.err = scan.Err()
 		}
 	}()

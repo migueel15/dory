@@ -25,16 +25,17 @@ type session struct {
 	lv   *liveProc
 	turn harness.Turn
 	// defaultModel is the slug that asks for the agent's own default model.
-	defaultModel string
-	id           string
-	live         bool
-	activity     bool
-	events       chan event
-	chunk        *kit.Text
-	seq          int
-	tools        map[string]harness.Message
-	mu           sync.Mutex
-	questions    map[string]chan [][]string
+	defaultModel  string
+	id            string
+	live          bool
+	activity      bool
+	promptWritten bool
+	events        chan event
+	chunk         *kit.Text
+	seq           int
+	tools         map[string]harness.Message
+	mu            sync.Mutex
+	questions     map[string]chan [][]string
 }
 
 func newSession(ctx context.Context, c *conn, t harness.Turn, defaultModel string) *session {
