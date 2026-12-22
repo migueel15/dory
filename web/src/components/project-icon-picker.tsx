@@ -23,38 +23,48 @@ export function ProjectIconPicker({ project }: { project: Project }) {
   });
   // The choice shows at once, while it is being saved.
   const shown = { ...project, ...(save.isPending ? save.variables : undefined) };
-  const [tab, setTab] = useState<Tab>("monogram");
-  const show = () => { setTab(shown.icon.startsWith("ph:") ? "icons" : shown.icon.startsWith("emoji:") ? "emojis" : "monogram"); setOpen(!open); };
   const pick = (icon: string) => { if (!save.isPending) save.mutate({ icon, color: shown.color }); };
   return (
     <div ref={box} className="relative shrink-0" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
-      <button type="button" onClick={show} aria-expanded={open} title="Cambiar icono y color" aria-label="Cambiar icono y color"
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} title="Cambiar icono y color" aria-label="Cambiar icono y color"
         className="grid size-14 place-items-center rounded-xl border border-slate-200 bg-white hover:border-slate-400 dark:border-border dark:bg-surface dark:hover:border-muted">
         <ProjectIcon project={shown} className="size-8" />
       </button>
       {open && (
         <div className="notif-in absolute left-0 top-16 z-30 w-80 max-w-[calc(100vw-3rem)] space-y-2 rounded-lg border border-slate-200 bg-white p-2.5 shadow-xl dark:border-border dark:bg-surface">
-          <div role="tablist" className="flex gap-1">
-            {(Object.keys(TABS) as Tab[]).map((id) => (
-              <button key={id} type="button" role="tab" aria-selected={id === tab} onClick={() => setTab(id)}
-                className="flex-1 rounded-md px-2 py-1.5 text-sm text-slate-500 hover:bg-slate-100 aria-selected:bg-slate-200 aria-selected:font-medium aria-selected:text-slate-900 max-sm:min-h-11 dark:text-muted dark:hover:bg-raised dark:aria-selected:bg-raised dark:aria-selected:text-white">{TABS[id]}</button>
-            ))}
-          </div>
-          {/* Emojis keep their own colors. */}
-          {tab !== "emojis" && <div className="flex justify-between">
-            {Object.entries(PROJECT_COLORS).map(([id, c]) => (
-              <button key={id} type="button" disabled={save.isPending} onClick={() => save.mutate({ icon: shown.icon, color: id })} title={c.name} aria-label={c.name} aria-pressed={id === shown.color}
-                className={`size-6 rounded-full border-2 border-white dark:border-surface ${c.swatch} ${id === shown.color ? "ring-2 ring-slate-900 dark:ring-white" : ""}`} />
-            ))}
-          </div>}
-          {tab === "icons" && <IconTab color={shown.color} value={shown.icon} onPick={pick} />}
-          {tab === "emojis" && <EmojiTab value={shown.icon} onPick={pick} />}
-          {tab === "monogram" && <MonogramTab key={shown.icon} project={shown} disabled={save.isPending} onPick={pick} />}
+          <IconChoices shown={shown} disabled={save.isPending} pick={pick}>
+            <div className="flex justify-between">
+              {Object.entries(PROJECT_COLORS).map(([id, c]) => (
+                <button key={id} type="button" disabled={save.isPending} onClick={() => save.mutate({ icon: shown.icon, color: id })} title={c.name} aria-label={c.name} aria-pressed={id === shown.color}
+                  className={`size-6 rounded-full border-2 border-white dark:border-surface ${c.swatch} ${id === shown.color ? "ring-2 ring-slate-900 dark:ring-white" : ""}`} />
+              ))}
+            </div>
+          </IconChoices>
           <ErrorText error={save.error} />
         </div>
       )}
     </div>
   );
+}
+
+type IconLook = Pick<Project, "name" | "icon" | "color">;
+
+export function IconChoices({ shown, disabled, pick, children }: {
+  shown: IconLook; disabled: boolean; pick: (icon: string) => void; children?: ReactNode;
+}) {
+  const [tab, setTab] = useState<Tab>(() => shown.icon.startsWith("ph:") ? "icons" : shown.icon.startsWith("emoji:") ? "emojis" : "monogram");
+  return <>
+    <div role="tablist" className="flex gap-1">
+      {(Object.keys(TABS) as Tab[]).map((id) => (
+        <button key={id} type="button" role="tab" aria-selected={id === tab} onClick={() => setTab(id)}
+          className="flex-1 rounded-md px-2 py-1.5 text-sm text-slate-500 hover:bg-slate-100 aria-selected:bg-slate-200 aria-selected:font-medium aria-selected:text-slate-900 max-sm:min-h-11 dark:text-muted dark:hover:bg-raised dark:aria-selected:bg-raised dark:aria-selected:text-white">{TABS[id]}</button>
+      ))}
+    </div>
+    {tab !== "emojis" && children}
+    {tab === "icons" && <IconTab color={shown.color} value={shown.icon} onPick={pick} />}
+    {tab === "emojis" && <EmojiTab value={shown.icon} onPick={pick} />}
+    {tab === "monogram" && <MonogramTab key={shown.icon} project={shown} disabled={disabled} onPick={pick} />}
+  </>;
 }
 
 const cell = "grid size-9 place-items-center justify-self-center rounded-md hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised";
@@ -114,7 +124,7 @@ function EmojiTab({ value, onPick }: { value: string; onPick: (icon: string) => 
 }
 
 // MonogramTab writes own letters; left empty, they follow the project's name.
-function MonogramTab({ project, disabled, onPick }: { project: Project; disabled: boolean; onPick: (icon: string) => void }) {
+function MonogramTab({ project, disabled, onPick }: { project: IconLook; disabled: boolean; onPick: (icon: string) => void }) {
   const [letters, setLetters] = useState(project.icon.startsWith("mono:") ? project.icon.slice(5) : "");
   const own = firstCharacters(letters.trim(), 2).toUpperCase();
   return (

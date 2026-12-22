@@ -370,7 +370,7 @@ export function Threads() {
                     onContextMenu={e => named.openGroupMenu(g.id, e)}
                     className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-2 text-sm font-medium" style={{ color: groupColor(g.color) }}>
                     <CaretRight weight="regular" className={`size-3 shrink-0 text-slate-500 transition-transform ${expanded && named.moving?.id !== g.id ? "rotate-90" : ""}`} />
-                    <GroupIcon icon={g.icon} />
+                    <GroupIcon group={g} />
                     {g.pinned && named.renaming !== g.id && <PushPin aria-label="Grupo fijado" className="size-3.5 shrink-0" />}
                     <span className={named.renaming === g.id ? "sr-only" : "min-w-0 flex-1 truncate"}><AnimatedTitle id={g.id} text={g.name} /></span>
                     {named.renaming !== g.id && <GroupSummary members={members} collapsed={!expanded} count={preview.count} refsOf={refsOf} />}
@@ -411,7 +411,7 @@ export function Threads() {
                     <summary onClick={e => named.toggleGroup(e, g)} style={{ color: groupColor(g.color) }}
                       className="flex cursor-pointer items-center gap-2 py-2 pl-3 pr-2 text-xs font-medium">
                       <CaretRight className="size-3 shrink-0 text-slate-500 group-open/header:rotate-90" />
-                      <GroupIcon icon={g.icon} />
+                      <GroupIcon group={g} />
                       <span className="min-w-0 flex-1 truncate"><AnimatedTitle id={g.id} text={g.name} /></span>
                       <GroupSummary members={members} collapsed={false} count={members.length} refsOf={refsOf} />
                     </summary>

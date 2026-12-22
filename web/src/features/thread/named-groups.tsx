@@ -1,7 +1,9 @@
 import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ProjectIcon } from "../../components/project-icon";
+import { IconChoices } from "../../components/project-icon-picker";
 import { Button, Input, Modal } from "../../components/ui";
-import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, FolderMinus, PushPin, PushPinSlash, SlidersHorizontal, TextT, Trash, Book, Bug, ChartLine, ChatCircle, Code, Fire, Folder, Hammer, ListDashes, Rocket, Shuffle, Star, Check, DotsThree, Folders, Plus } from "@phosphor-icons/react";
+import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, FolderMinus, PushPin, PushPinSlash, SlidersHorizontal, TextT, Trash, ListDashes, Check, DotsThree, Folders, Plus } from "@phosphor-icons/react";
 import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
 import { post } from "../../api/http";
 import { qk } from "../../api/queries/keys";
@@ -30,16 +32,20 @@ export function groupColor(color: string) {
   return preset ? `light-dark(${preset[2]}, ${preset[3]})` : color;
 }
 
-const groupIcons = [
-  ["list", "Lista", ListDashes], ["folder", "Carpeta", Folder], ["shuffle", "Aleatorio", Shuffle],
-  ["hammer", "Martillo", Hammer], ["chart", "Gráfica", ChartLine], ["fire", "Fuego", Fire],
-  ["code", "Código", Code], ["bug", "Error", Bug], ["rocket", "Cohete", Rocket],
-  ["star", "Estrella", Star], ["book", "Libro", Book], ["chat", "Chat", ChatCircle],
-] as const;
+const legacyIcons: Record<string, string> = {
+  list: "ListDashes", folder: "Folder", shuffle: "Shuffle", hammer: "Hammer",
+  chart: "ChartLine", fire: "Fire", code: "Code", bug: "Bug", rocket: "Rocket",
+  star: "Star", book: "Book", chat: "ChatCircle",
+};
 
-export function GroupIcon({ icon }: { icon?: string }) {
-  const Glyph = groupIcons.find(([id]) => id === icon)?.[2] ?? ListDashes;
-  return <Glyph className="size-4 shrink-0" />;
+function groupLook({ icon, name }: Group) {
+  const legacy = legacyIcons[icon || "list"];
+  return { name, icon: legacy ? `ph:${legacy}` : icon === "auto" ? "" : icon || "", color: "" };
+}
+
+export function GroupIcon({ group, className = "size-4" }: { group: Group; className?: string }) {
+  if (!group.icon || group.icon === "list") return <ListDashes className={className + " shrink-0"} />;
+  return <ProjectIcon project={groupLook(group)} className={className} />;
 }
 
 function GroupColors({ color, choose }: { color: string; choose: (value: string) => void }) {
@@ -289,7 +295,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     const current = membership.get(thread_id);
     return groups.length ? [{ label: "Grupo", icon: <Folders />, separated: true, children: [
       ...groups.map(g => ({
-        label: g.name, icon: current === g.id ? <Check /> : <GroupIcon icon={g.icon} />, disabled: current === g.id,
+        label: g.name, icon: current === g.id ? <Check /> : <GroupIcon group={g} />, disabled: current === g.id,
         run: () => mutation.mutate({ action: "assign", group_id: g.id, thread_id }),
       })),
       ...(current ? [{ label: "Quitar del grupo", icon: <FolderMinus />, separated: true,
@@ -339,32 +345,33 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     mutation.mutate({ action, group_id: g.id, confirmed_ids: g.thread_ids, remove_worktrees: removeWorktrees });
   }
   const [draft, setDraft] = useState<Group | null>(null);
-  const closeEditor = () => setDraft(null);
-  const editor = draft && <Modal title="Editar grupo" onClose={closeEditor} className="border border-slate-200 dark:border-border">
-    <form className="space-y-4 text-sm" onSubmit={e => {
+  const [choosingIcon, setChoosingIcon] = useState(false);
+  const closeEditor = () => { setChoosingIcon(false); setDraft(null); };
+  const editor = draft && <Modal title="Editar grupo" onClose={choosingIcon ? () => setChoosingIcon(false) : closeEditor} className="border border-slate-200 dark:border-border">
+    <form id="edit-group" className="flex items-center gap-3" onSubmit={e => {
       e.preventDefault();
+      setChoosingIcon(false);
       const name = draft.name.trim();
       if (!name || mutation.isPending) return;
       mutation.mutate({ action: "edit", group_id: draft.id, name, icon: draft.icon, color: draft.color },
         { onSuccess: () => setDraft(current => current === draft ? null : current) });
     }}>
-      <label className="grid gap-1">Nombre
-        <Input autoFocus required value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
-      </label>
-      <fieldset>
-        <legend>Icono</legend>
-        <div className="grid grid-cols-6 gap-1 pt-1" style={{ color: groupColor(draft.color) }}>
-          {groupIcons.map(([icon, label, Glyph]) => {
-            const selected = (draft.icon || "list") === icon;
-            return <button key={icon} type="button" aria-pressed={selected} title={label} aria-label={label}
-              className="relative grid h-9 place-items-center rounded hover:bg-slate-100 dark:hover:bg-raised"
-              onClick={() => setDraft({ ...draft, icon })}>
-              <Glyph className="size-5" />
-              {selected && <Check className="absolute bottom-0 right-0 size-3" />}
-            </button>;
-          })}
-        </div>
-      </fieldset>
+      <button type="button" aria-label="Cambiar icono" title="Cambiar icono" aria-expanded={choosingIcon}
+        className="grid size-14 shrink-0 place-items-center rounded-xl border border-slate-200 hover:border-slate-400 dark:border-border dark:hover:border-muted"
+        style={{ color: groupColor(draft.color) }} onClick={() => setChoosingIcon(!choosingIcon)}>
+        <GroupIcon group={draft} className="size-8" />
+      </button>
+      <Input autoFocus required aria-label="Nombre del grupo" placeholder="Nombre del grupo" className="min-w-0 flex-1"
+        value={draft.name} onFocus={() => setChoosingIcon(false)} onChange={e => setDraft({ ...draft, name: e.target.value })} />
+    </form>
+    {choosingIcon && <div className="mx-auto w-80 max-w-full space-y-2 rounded-lg border border-slate-200 p-2.5 dark:border-border"
+      style={{ color: groupColor(draft.color) }}>
+      <IconChoices shown={groupLook(draft)} disabled={mutation.isPending} pick={icon => {
+        setDraft({ ...draft, icon: icon || "auto" });
+        setChoosingIcon(false);
+      }} />
+    </div>}
+    <div className="space-y-4 text-sm">
       <fieldset>
         <legend>Color</legend>
         <GroupColors color={draft.color} choose={color => setDraft({ ...draft, color })} />
@@ -372,9 +379,9 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       {mutation.isError && <p role="alert" className="text-red-600 dark:text-red-400">{mutation.error.message}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={closeEditor}>Cancelar</Button>
-        <Button type="submit" disabled={!draft.name.trim() || mutation.isPending}>Guardar</Button>
+        <Button type="submit" form="edit-group" disabled={!draft.name.trim() || mutation.isPending}>Guardar</Button>
       </div>
-    </form>
+    </div>
   </Modal>;
   const controls = (g: Group, index: number) => {
     const run = (action: string) => mutation.mutate({ action, group_id: g.id });

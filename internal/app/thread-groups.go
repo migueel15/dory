@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -36,7 +37,7 @@ func (g *ThreadGroup) detach(id string) {
 }
 
 type ThreadGroupAction struct {
-	Icon     string `json:"icon,omitempty" jsonschema:"Group icon for create, pair or edit: list (default), folder, shuffle, hammer, chart, fire, code, bug, rocket, star, book, chat"`
+	Icon     string `json:"icon,omitempty" jsonschema:"Group icon for create, pair or edit: ph:Rocket, emoji:🚀, mono:AB, auto (name initials), list (default), folder, shuffle, hammer, chart, fire, code, bug, rocket, star, book, chat"`
 	Color    string `json:"color,omitempty" jsonschema:"Hex #RRGGBB for color, edit, create or pair"`
 	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target for pair, group whose position to take for move, member whose position to take for reorder, or optional member to insert before for assign"`
 	Action   string `json:"action" jsonschema:"list, batch, create, edit, rename, color, pin, unpin, collapse, expand, assign, remove, up, down, move, pair, reorder, ungroup (alias delete), archive, archive_all or delete_all"`
@@ -142,11 +143,15 @@ func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in Grou
 	return saveThreadGroups(ctx, store, groups)
 }
 
+var groupIconPattern = regexp.MustCompile(`^(ph:[A-Z][A-Za-z0-9]{0,63}|(emoji|mono):[^[:cntrl:]]{1,32})$`)
+
 func (s *Threads) changeGroup(ctx context.Context, store *data.Store, groups []ThreadGroup, in GroupMenuAction) ([]ThreadGroup, error) {
 	switch in.Icon {
-	case "", "list", "folder", "shuffle", "hammer", "chart", "fire", "code", "bug", "rocket", "star", "book", "chat":
+	case "", "auto", "list", "folder", "shuffle", "hammer", "chart", "fire", "code", "bug", "rocket", "star", "book", "chat":
 	default:
-		return nil, data.ErrInvalid.Msgf("Icono de grupo desconocido")
+		if !groupIconPattern.MatchString(in.Icon) || strings.TrimSpace(in.Icon) != in.Icon {
+			return nil, data.ErrInvalid.Msgf("Icono de grupo desconocido")
+		}
 	}
 	color := defaultGroupColor
 	if in.Action == "color" || ((in.Action == "create" || in.Action == "pair" || in.Action == "edit") && in.Color != "") {
