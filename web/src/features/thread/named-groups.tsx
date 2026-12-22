@@ -331,6 +331,9 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
         { label: "Renombrar grupo", run: () => edit(g.id) },
         { label: "Subir grupo", disabled: !index, run: () => run("up") },
         { label: "Bajar grupo", disabled: index === groups.length - 1, run: () => run("down") },
+        { label: "Deshacer grupo", disabled: mutation.isPending, run: async () => {
+          if (await askConfirm(`¿Deshacer «${g.name}»? Se eliminará el grupo y se conservarán todos sus hilos sin agrupar.`, "Deshacer grupo")) run("delete");
+        } },
         { label: "Archivar todo", separated: true, disabled: mutation.isPending, run: () => void bulk(g, "archive_all") },
         { label: "Eliminar todo", danger: true, disabled: mutation.isPending, run: () => void bulk(g, "delete_all") },
       ]} />}
