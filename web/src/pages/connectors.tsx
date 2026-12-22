@@ -283,7 +283,7 @@ export function Connectors() {
         <ContextMenu x={menu.x} y={menu.y} actions={actionsFor(menu.connector)} onClose={() => setMenu(undefined)} label="Acciones del conector" />
       )}
 
-      <DiscoverySection rows={detected} existing={all} local={mesh?.node_id ?? self?.node.id}
+      <DiscoverySection onImport={() => setImporting(true)} rows={detected} existing={all} local={mesh?.node_id ?? self?.node.id}
         warnings={warnings} loading={discovery.some(q => q.isFetching)}
         refresh={() => discovery.forEach(q => void q.refetch())} />
 
@@ -882,13 +882,14 @@ type Found = { name: string; slug: string; source: string; icon?: string; url?: 
 type Discovery = { items: Found[]; warnings: string[] };
 const discoveryPath = (node: string) => `/nodes/${encodeURIComponent(node)}/connector-discovery`;
 
-function DiscoverySection({ rows, existing, local, warnings, loading, refresh }: {
+function DiscoverySection({ onImport, rows, existing, local, warnings, loading, refresh }: {
   rows: (Found & { node: ConnectorNode & { id: string } })[];
   existing: ConnectorView[];
   local?: string;
   warnings: string[];
   loading: boolean;
   refresh: () => void;
+  onImport: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState<ConnectorView[]>([]);
@@ -948,7 +949,8 @@ function DiscoverySection({ rows, existing, local, warnings, loading, refresh }:
                   <NodeBadge node={row.node} />
                 </div>
                 <div className="flex sm:w-36 sm:justify-end">
-                  {status ? <StatusPill tone="slate">{status === "stdio" ? "stdio · importa el JSON" : status}</StatusPill> :
+                  {status === "stdio" ? <Button type="button" disabled={busy} onClick={onImport}>Importar</Button> :
+                    status ? <StatusPill tone="slate">{status}</StatusPill> :
                     <ConnectAction busy={busy} onConnect={() => add(row)} />}
                 </div>
               </div>
