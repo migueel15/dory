@@ -1,6 +1,6 @@
 # ADR-055: Conectores MCP y pasarela centralizada
 
-- Status: accepted
+- Status: superseded by ADR-064 (transporte)
 - Date: 2026-12-06
 
 ## Context

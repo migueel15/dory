@@ -101,6 +101,7 @@ type Connector struct {
 // Credential holds the secrets of one connector. It is only ever written to
 // and read from the encrypted local vault of the owner node.
 type Credential struct {
+	Stdio            *StdioConfig    `json:"stdio,omitempty"`
 	ClientID         string          `json:"client_id,omitempty"`
 	ClientSecret     string          `json:"client_secret,omitempty"`
 	AccessToken      string          `json:"access_token,omitempty"`

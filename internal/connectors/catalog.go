@@ -175,7 +175,7 @@ func prepare(c Connector) (Connector, error) {
 	}
 	c.URL = strings.TrimSpace(c.URL)
 	parsed, err := url.Parse(c.URL)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+	if c.URL != StdioURL && (err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "") {
 		return Connector{}, ErrInvalid.Msgf("the url must be an absolute http or https URL")
 	}
 	if c.Scope == "" {

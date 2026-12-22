@@ -205,7 +205,7 @@ export function Connectors() {
     { label: "Probar conexión", run: () => runTest(c) },
     ...(canAuthorize(c) && (c.auth === "byo_oauth" || c.auth === "bearer") ? [{ label: "Configurar credenciales", run: () => openCredentials(c) }] : []),
     ...(c.auth === "oauth" || c.auth === "byo_oauth" ? [{ label: "Desconectar", run: () => disconnect.mutate(c.id), disabled: !c.local_auth }] : []),
-    { label: "Editar", run: () => setCustom({ connector: c }) },
+    ...(c.url === stdioURL ? [] : [{ label: "Editar", run: () => setCustom({ connector: c }) }]),
     { label: "Eliminar", run: () => { void askConfirm(`¿Eliminar el conector ${c.name}?`, "Eliminar").then((ok) => ok && remove.mutate(c.id)); }, danger: true, separated: true },
   ];
 
@@ -283,7 +283,7 @@ export function Connectors() {
         <ContextMenu x={menu.x} y={menu.y} actions={actionsFor(menu.connector)} onClose={() => setMenu(undefined)} label="Acciones del conector" />
       )}
 
-      <DiscoverySection rows={detected} existing={all} local={mesh?.node_id ?? self?.node.id}
+      <DiscoverySection onImport={() => setImporting(true)} rows={detected} existing={all} local={mesh?.node_id ?? self?.node.id}
         warnings={warnings} loading={discovery.some(q => q.isFetching)}
         refresh={() => discovery.forEach(q => void q.refetch())} />
 
@@ -371,12 +371,12 @@ function ConnectorCard({ mesh, self, connector: c, waiting, result, disabled, on
           </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-muted">
-            <span>{c.preset?.startsWith("discovery:") ? c.preset.slice(10) : c.preset === "import-json" ? "Archivo JSON" : c.preset && c.preset !== "custom" ? "Plantilla" : "Manual"}</span>
+            <span>{c.preset?.startsWith("discovery:") ? c.preset.slice(10) : c.preset === "import-json" ? "JSON" : c.preset && c.preset !== "custom" ? "Plantilla" : "Manual"}</span>
             <span>{AUTH_LABELS[c.auth] ?? c.auth}</span>
             {c.connected && !offline && <span>{c.tool_count} herramientas</span>}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-1 text-xs dark:bg-raised">
-            <span>{local ? "HTTP local" : "HTTP remoto"}</span>
+            <span>{c.url === stdioURL ? "stdio" : local ? "HTTP local" : "HTTP remoto"}</span>
             <span className="inline-flex items-center gap-1 font-medium">{remote ? "Vía malla" : "Directo"}<NodeBadge node={route} /></span>
           </div>
 
@@ -730,11 +730,22 @@ function openAuth(win: Window | null, url: string) {
   if (!win.closed) win.location.replace(url);
 }
 
-type Candidate = { icon?: string; name: string; url?: string; token?: string; reason?: string };
+const stdioURL = "stdio://localhost";
+type Stdio = { command: string; args?: string[]; env?: Record<string, string> };
+type Candidate = { stdio?: Stdio; icon?: string; name: string; url?: string; token?: string; reason?: string };
 
 function parseCandidate([name, value]: [string, unknown]): Candidate {
   const entry = value as Record<string, unknown> | null;
-  if (entry?.command) return { name, reason: "stdio · requiere ejecución local" };
+  if (entry && "command" in entry) {
+    const { command, args, env } = entry;
+    if (!slugify(name) || typeof command !== "string" || !command.trim() ||
+        (args !== undefined && (!Array.isArray(args) || args.some(a => typeof a !== "string"))) ||
+        (env !== undefined && (!env || typeof env !== "object" || Array.isArray(env) ||
+          Object.values(env).some(v => typeof v !== "string")))) {
+      return { name, reason: "Revisa command, args y env" };
+    }
+    return { name, url: stdioURL, stdio: { command, args, env } as Stdio };
+  }
   if (!entry || !slugify(name)) return { name, reason: "Entrada incompleta" };
   const raw = entry.serverUrl ?? entry.url;
   if (typeof raw !== "string" || raw.includes("$")) return { name, reason: "Falta una URL fija" };
@@ -764,13 +775,21 @@ function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; n
   const [added, setAdded] = useState<string[]>([]);
   const { refetch } = useConnectors();
 
-  async function load(file: File) {
+  const [source, setSource] = useState("");
+  async function load(input: File | string) {
     setRows([]);
     setError(undefined);
     setBusy(true);
     try {
-      if (file.size > 1024 * 1024) throw Error();
-      const servers = JSON.parse(await file.text())?.mcpServers;
+      const file = typeof input === "string" ? new Blob([input]) : input;
+      if (file.size > 1024 * 1024) {
+        setSource("");
+        throw Error();
+      }
+      const text = typeof input === "string" ? input : await input.text();
+      setSource(text);
+      if (!text.trim()) return;
+      const servers = JSON.parse(text)?.mcpServers;
       if (!servers || typeof servers !== "object" || Array.isArray(servers) || !Object.keys(servers).length) throw Error();
       setRows(Object.entries(servers).map(([name, value]) => {
         const entry = value as { icon?: string; icons?: { src?: string }[] };
@@ -779,19 +798,26 @@ function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; n
         return { ...parseCandidate([name, value]), icon };
       }));
     } catch {
-      setError(new Error("Selecciona un JSON de hasta 1 MB con un objeto mcpServers no vacío."));
+      setError(new Error("Introduce un JSON de hasta 1 MB con un objeto mcpServers no vacío."));
     } finally { setBusy(false); }
   }
 
-  async function save({ name, url, token, icon }: Candidate) {
+  async function save({ name, url, token, icon, stdio }: Candidate) {
     if (!url) return;
     setBusy(true);
     setError(undefined);
     const slug = slugify(name);
-    const win = token ? null : reserveAuthWindow();
+    if (stdio && !await askConfirm(
+      `¿Autorizar la ejecución de ${JSON.stringify([stdio.command, ...(stdio.args ?? [])])} en ${node}? El proceso tendrá acceso a tus archivos y podrá volver a iniciarse cuando se use el conector. Autoriza solo configuraciones de confianza.`,
+      "Autorizar y conectar")) {
+      setBusy(false);
+      return;
+    }
+    const win = token || stdio ? null : reserveAuthWindow();
     let savingToken = false;
     try {
       const conn = await api.createConnector({
+        ...(stdio && { stdio, authorize_stdio: true }),
         name, slug, url, auth: token ? "bearer" : "none", scope: "both",
         enabled: false, preset: "import-json", icon: icon ?? "plug", oauth: {},
       });
@@ -812,13 +838,23 @@ function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; n
   return (
     <Modal title="Importar servidores MCP" onClose={() => { if (!busy) onClose(); }}>
       <div className="space-y-4 text-sm">
-        <p>Archivo JSON con <code>mcpServers</code>.</p>
-        <input aria-label="Configuración JSON" type="file" accept=".json" disabled={busy}
-          className="w-full rounded-lg border border-dashed border-slate-300 p-4 text-xs dark:border-border"
-          onChange={e => { const file = e.target.files?.[0]; if (file) void load(file); }} />
+        <div className="space-y-2" onDragOver={e => e.preventDefault()} onDrop={e => {
+          if (!e.dataTransfer.files.length) return;
+          e.preventDefault();
+          if (!busy) void load(e.dataTransfer.files[0]);
+        }}>
+          <label htmlFor="mcp-json">Pega o escribe la configuración JSON</label>
+          <textarea id="mcp-json" spellCheck={false} autoComplete="off" disabled={busy}
+            className="block w-full rounded-lg border border-slate-300 bg-transparent p-3 font-mono text-xs dark:border-border"
+            rows={7} placeholder={'{"mcpServers": {}}'} value={source} onChange={e => void load(e.target.value)} />
+          <label className="block cursor-pointer rounded-lg border border-dashed border-slate-300 p-4 text-center text-xs focus-within:ring-2 dark:border-border">
+            Arrastra un JSON aquí o <span className="underline">selecciona un archivo</span> · hasta 1 MB
+            <input aria-label="Configuración JSON" type="file" accept=".json" disabled={busy} className="sr-only"
+              onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void load(file); }} />
+          </label>
+        </div>
         <p className="text-xs text-slate-500 dark:text-muted">
-          El nombre y la URL se replican entre nodos.
-          Los tokens se cifran en {node}.
+          Revisa y conecta cada servidor por separado. Los comandos, argumentos, variables y tokens se cifran en {node}.
         </p>
         <ErrorText error={error} />
         {rows.map(row => {
@@ -832,7 +868,7 @@ function ImportModal({ existing, node, onClose }: { existing: ConnectorView[]; n
                   <ConnectAction busy={busy} onConnect={() => save(row)} />}
               </div>
               {row.url && <div className="mt-2 break-all text-xs text-slate-500 dark:text-muted">
-                {row.url}<br />{isLocal(row.url) ? "Local · " + node : "HTTP remoto"}
+                {row.stdio ? "stdio · " + row.stdio.command : row.url}<br />{isLocal(row.url) ? "Local · " + node : "HTTP remoto"}
               </div>}
             </Card>
           );
@@ -846,13 +882,14 @@ type Found = { name: string; slug: string; source: string; icon?: string; url?: 
 type Discovery = { items: Found[]; warnings: string[] };
 const discoveryPath = (node: string) => `/nodes/${encodeURIComponent(node)}/connector-discovery`;
 
-function DiscoverySection({ rows, existing, local, warnings, loading, refresh }: {
+function DiscoverySection({ onImport, rows, existing, local, warnings, loading, refresh }: {
   rows: (Found & { node: ConnectorNode & { id: string } })[];
   existing: ConnectorView[];
   local?: string;
   warnings: string[];
   loading: boolean;
   refresh: () => void;
+  onImport: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState<ConnectorView[]>([]);
@@ -912,7 +949,8 @@ function DiscoverySection({ rows, existing, local, warnings, loading, refresh }:
                   <NodeBadge node={row.node} />
                 </div>
                 <div className="flex sm:w-36 sm:justify-end">
-                  {status ? <StatusPill tone="slate">{status === "stdio" ? "stdio sin soporte" : status}</StatusPill> :
+                  {status === "stdio" ? <Button type="button" disabled={busy} onClick={onImport}>Importar</Button> :
+                    status ? <StatusPill tone="slate">{status}</StatusPill> :
                     <ConnectAction busy={busy} onConnect={() => add(row)} />}
                 </div>
               </div>

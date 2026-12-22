@@ -441,6 +441,9 @@ func (g *gateway) sessionFor(ctx context.Context, conn Connector) (*sdk.ClientSe
 }
 
 func (g *gateway) connect(ctx context.Context, conn Connector) (*sdk.ClientSession, error) {
+	if conn.URL == StdioURL {
+		return g.connectStdio(ctx, conn)
+	}
 	transport := &sdk.StreamableClientTransport{
 		Endpoint:             conn.URL,
 		HTTPClient:           g.httpClient(conn),
@@ -505,6 +508,9 @@ func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp, err := t.send(req, token)
 	if err != nil || resp.StatusCode != http.StatusUnauthorized {
 		return resp, err
+	}
+	if a, ok := t.authorizer.(*OAuthAuthorizer); ok {
+		a.recordChallenge(t.connectorID, req.URL.String(), resp.Header.Values("WWW-Authenticate"))
 	}
 	fresh, err := t.refresh(req.Context())
 	if err != nil || fresh == nil || fresh.AccessToken == tokenValue(token) {

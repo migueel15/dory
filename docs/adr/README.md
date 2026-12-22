@@ -56,7 +56,7 @@
 | [ADR-053](adr-053-visuales-mermaid-vega-lite.md) | Visuales en las respuestas con Mermaid y Vega-Lite | accepted |
 | [ADR-054](adr-054-artefactos-ejecutables.md) | Artefactos ejecutables (`app` y `html`) | accepted |
 | [ADR-055](adr-055-modo-de-hilo.md) | Modo de hilo: conversación general separada del desarrollo | accepted |
-| [ADR-055](adr-055-conectores-mcp-pasarela-centralizada.md) | Conectores MCP y pasarela centralizada | accepted |
+| [ADR-055](adr-055-conectores-mcp-pasarela-centralizada.md) | Conectores MCP y pasarela centralizada | superseded by ADR-064 |
 | [ADR-055](adr-055-carga-diferida-de-herramientas-mcp.md) | Carga diferida de herramientas MCP | accepted |
 | [ADR-057](adr-057-proyectos-por-carpeta.md) | Carpeta del proyecto y raíz de Git | accepted |
 | [ADR-058](adr-058-acceso-local-en-desarrollo.md) | Acceso local en desarrollo | accepted |
@@ -65,3 +65,4 @@
 | [ADR-061](adr-061-ciclos-de-hilo.md) | Ciclos de trabajo por hilo | accepted |
 | [ADR-062](adr-062-hilos-y-tareas.md) | Hilos y tareas | accepted |
 | [ADR-063](adr-063-dictado-persistente.md) | Dictado persistente | accepted |
+| [ADR-064](adr-064-transporte-stdio-mcp.md) | Transporte stdio en la pasarela MCP | accepted |
