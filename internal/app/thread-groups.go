@@ -21,12 +21,15 @@ type ThreadGroup struct {
 	Collapsed *bool    `json:"collapsed,omitempty"`
 }
 
-// detach archives only groups that transition from populated to empty.
+// A newly created group has a non-nil empty slice. Mark a group that
+// loses its last member for removal after the destination index is used.
 func (g *ThreadGroup) detach(id string) {
-	before := len(g.Threads)
+	if !slices.Contains(g.Threads, id) {
+		return
+	}
 	g.Threads = slices.DeleteFunc(g.Threads, func(member string) bool { return member == id })
-	if before > 0 && len(g.Threads) == 0 {
-		g.Archived = true
+	if len(g.Threads) == 0 {
+		g.Threads = nil
 	}
 }
 
@@ -61,19 +64,9 @@ func (s *Threads) ManageGroups(ctx context.Context, store *data.Store, in Thread
 func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in GroupMenuAction) ([]ThreadGroup, error) {
 	groupsMu.Lock()
 	defer groupsMu.Unlock()
-	groups := []ThreadGroup{}
-	st, err := store.Settings().Get(ctx, groupsKey)
-	if err == nil {
-		if err = json.Unmarshal([]byte(st.Value), &groups); err != nil {
-			return nil, err
-		}
-	} else if !errors.Is(err, data.ErrNotFound) {
+	groups, err := loadThreadGroups(ctx, store)
+	if err != nil {
 		return nil, err
-	}
-	for i := range groups {
-		if groups[i].Color == "" {
-			groups[i].Color = defaultGroupColor
-		}
 	}
 	if in.Action == "list" {
 		return groups, nil
@@ -96,6 +89,9 @@ func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in Grou
 	i := slices.IndexFunc(groups, func(g ThreadGroup) bool { return g.ID == in.GroupID && (!g.Archived || visibility) })
 	if in.Action != "create" && in.Action != "pair" && i < 0 {
 		return nil, data.ErrNotFound
+	}
+	if (in.Action == "archive" || in.Action == "archive_all") && len(groups[i].Threads) == 0 {
+		return nil, data.ErrInvalid.Msgf("No se puede archivar un grupo vacío")
 	}
 	switch in.Action {
 	case "create":
@@ -210,7 +206,7 @@ func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in Grou
 		}
 		for _, id := range groups[i].Threads {
 			// A retry after a partial deletion can include already purged IDs.
-			if _, err := store.ThreadIncludingArchived(ctx, id); errors.Is(err, data.ErrNotFound) {
+			if _, err := store.ThreadIncludingArchived(ctx, id); errors.Is(err, data.ErrNotFound) && in.Action == "delete_all" {
 				continue
 			} else if err != nil {
 				return nil, err
@@ -240,9 +236,6 @@ func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in Grou
 		ids := []string{}
 		for _, id := range groups[i].Threads {
 			_, err := store.ThreadIncludingArchived(ctx, id)
-			if errors.Is(err, data.ErrNotFound) {
-				continue
-			}
 			if err != nil {
 				return nil, err
 			}
@@ -261,6 +254,52 @@ func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in Grou
 	default:
 		return nil, data.ErrInvalid
 	}
+	return saveThreadGroups(ctx, store, groups)
+}
+
+// Called with groupsMu held. Repair old empty archives and reconcile purges
+// even when the group setting arrives after the deletion mark.
+func loadThreadGroups(ctx context.Context, store *data.Store) ([]ThreadGroup, error) {
+	groups := []ThreadGroup{}
+	st, err := store.Settings().Get(ctx, groupsKey)
+	if err == nil {
+		if err = json.Unmarshal([]byte(st.Value), &groups); err != nil {
+			return nil, err
+		}
+	} else if !errors.Is(err, data.ErrNotFound) {
+		return nil, err
+	}
+	if len(groups) == 0 {
+		return groups, nil
+	}
+	purged, err := store.PurgedGroupMembers(ctx, st.Value)
+	if err != nil {
+		return nil, err
+	}
+	dirty := len(purged) > 0
+	for i := range groups {
+		g := &groups[i]
+		if g.Color == "" {
+			g.Color = defaultGroupColor
+		}
+		if !g.Archived && g.Threads == nil {
+			g.Threads = []string{}
+		}
+		for _, id := range purged {
+			g.detach(id)
+		}
+		dirty = dirty || (g.Archived && len(g.Threads) == 0)
+	}
+	if dirty {
+		return saveThreadGroups(ctx, store, groups)
+	}
+	return groups, nil
+}
+
+func saveThreadGroups(ctx context.Context, store *data.Store, groups []ThreadGroup) ([]ThreadGroup, error) {
+	groups = slices.DeleteFunc(groups, func(g ThreadGroup) bool {
+		return g.Threads == nil || (g.Archived && len(g.Threads) == 0)
+	})
 	raw, err := json.Marshal(groups)
 	if err != nil {
 		return nil, err

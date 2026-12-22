@@ -382,7 +382,7 @@ export function Threads() {
               {archivedThreads.isPending && !archivedThreads.data && <p role="status" className="px-2 py-2 text-xs text-slate-500 dark:text-muted">Cargando archivados…</p>}
               {named.archived.map(g => {
                 const members = sections.archived.filter(item => g.thread_ids.includes(item.thread.id));
-                if (!members.length && (query.trim() || project)) return null;
+                if (!members.length) return null;
                 return <details key={g.id} open={named.isOpen(g)}>
                   <summary onClick={e => named.toggleGroup(e, g)} style={{ color: groupColor(g.color) }} className="cursor-pointer truncate px-3 py-2 text-xs font-medium"><AnimatedTitle id={g.id} text={g.name} /> · {members.length}</summary>
                   <ul className="ml-2">{members.map(item => renderItem(item))}</ul>

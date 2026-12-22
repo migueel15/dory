@@ -98,13 +98,13 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       }
       if (input.action === "assign" && input.thread_id) {
         const id = input.thread_id;
-        qc.setQueryData<Group[]>(key, old => old?.map(g => {
+        qc.setQueryData<Group[]>(key, old => old?.flatMap(g => {
           const ids = g.thread_ids.filter(member => member !== id);
           if (g.id === input.group_id) {
             const at = input.target_id ? ids.indexOf(input.target_id) : -1;
             ids.splice(at < 0 ? ids.length : at, 0, id);
           }
-          return { ...g, thread_ids: ids, archived: g.archived || (!!g.thread_ids.length && !ids.length) };
+          return g.thread_ids.length && !ids.length ? [] : [{ ...g, thread_ids: ids }];
         }));
         return;
       }
@@ -334,7 +334,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
         { label: "Deshacer grupo", disabled: mutation.isPending, run: async () => {
           if (await askConfirm(`¿Deshacer «${g.name}»? Se eliminará el grupo y se conservarán todos sus hilos sin agrupar.`, "Deshacer grupo")) run("delete");
         } },
-        { label: "Archivar todo", separated: true, disabled: mutation.isPending, run: () => void bulk(g, "archive_all") },
+        { label: "Archivar todo", separated: true, disabled: !g.thread_ids.length || mutation.isPending, run: () => void bulk(g, "archive_all") },
         { label: "Eliminar todo", danger: true, disabled: mutation.isPending, run: () => void bulk(g, "delete_all") },
       ]} />}
     </>;
@@ -574,7 +574,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       </>
     );
   };
-  const archived = (query.data ?? []).filter(g => g.archived);
+  const archived = (query.data ?? []).filter(g => g.archived && g.thread_ids.length);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
   return { moving, isOpen, toggleGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename };
 }
