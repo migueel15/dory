@@ -349,7 +349,7 @@ export function Threads() {
                   <summary className="flex h-9 cursor-pointer list-none items-center gap-2 py-2 pl-3 pr-10 text-sm font-medium text-teal-700 dark:text-teal-300">
                     <CaretRight weight="regular" className="size-3 shrink-0 text-slate-500 transition-transform group-open/header:rotate-90" />
                     <ListDashes className="size-4 shrink-0" />
-                    <span className={named.renaming === g.id ? "sr-only" : "min-w-0 flex-1 truncate"}>{g.name}</span>
+                    <span className={named.renaming === g.id ? "sr-only" : "min-w-0 flex-1 truncate"}><AnimatedTitle id={g.id} text={g.name} /></span>
                     {named.renaming !== g.id && <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-muted">{preview.count}</span>}
                   </summary>
                   <GroupRows last={preview.rows.findIndex(row => row.last)} padding={named.over === g.id ? named.height : 0}
@@ -377,7 +377,7 @@ export function Threads() {
                 const members = sections.archived.filter(item => g.thread_ids.includes(item.thread.id));
                 if (!members.length && (query.trim() || project)) return null;
                 return <details key={g.id}>
-                  <summary className="cursor-pointer truncate px-3 py-2 text-xs font-medium">{g.name} · {members.length}</summary>
+                  <summary className="cursor-pointer truncate px-3 py-2 text-xs font-medium"><AnimatedTitle id={g.id} text={g.name} /> · {members.length}</summary>
                   <ul className="ml-2">{members.map(item => renderItem(item))}</ul>
                 </details>;
               })}

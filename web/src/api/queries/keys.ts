@@ -52,6 +52,7 @@ export const qk = {
   artifacts: key<[scope: unknown, id?: string]>("artifacts"),
   artifact: key<[id: string]>("artifact"),
 
+  threadGroups: key<[]>("thread-groups"),
   threads: key<[filter: unknown]>("threads"),
   threadsAttention: () => ["threads", "attention"],
   threadChildren: (id: string) => ["threads", "children", id],

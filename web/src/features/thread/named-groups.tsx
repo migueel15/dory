@@ -9,14 +9,14 @@ import { ErrorText } from "../../components/ui";
 
 type Group = { id: string; name: string; thread_ids: string[]; archived: boolean };
 type Action = { target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
-const key = ["thread-groups"];
+const key = qk.threadGroups();
 const send = (body: Action) => post<Group[]>("/thread-groups", body);
 export const GroupMenu = createContext<(id: string) => ContextAction[]>(() => []);
 
 export function useNamedGroups() {
   const qc = useQueryClient();
   const [editing, edit] = useState<Group | "new" | null>(null);
-  const query = useQuery({ queryKey: key, queryFn: () => send({ action: "list" }), refetchInterval: 10000 });
+  const query = useQuery({ queryKey: key, queryFn: () => send({ action: "list" }) });
   const mutation = useMutation({
     mutationFn: send,
     onMutate: input => {
