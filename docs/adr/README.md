@@ -66,3 +66,4 @@
 | [ADR-062](adr-062-hilos-y-tareas.md) | Hilos y tareas | accepted |
 | [ADR-063](adr-063-dictado-persistente.md) | Dictado persistente | accepted |
 | [ADR-064](adr-064-transporte-stdio-mcp.md) | Transporte stdio en la pasarela MCP | accepted |
+| [ADR-065](adr-065-vista-de-referencias-externas.md) | Vista de referencias externas | proposed |

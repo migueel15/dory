@@ -31,6 +31,12 @@ export const parseFileRef = (raw: string): FileRef | undefined => {
   if (/^file:\/\//i.test(text)) {
     text = text.replace(/^file:\/\/\/([A-Za-z]:\/)/i, "$1").replace(/^file:\/\//i, "");
     try { text = decodeURIComponent(text); } catch { /* keep raw */ }
+    // Markdown file URLs may contain escaped spaces and non-ASCII names.
+    const absolute = /^((?:[a-z]:)?\/[^\r\n?#:]+\.[a-z0-9]+)(?:(?::|#L)(\d+)(?:-L?(\d+))?)?$/iu.exec(text);
+    if (absolute) {
+      const line = absolute[2] ? Number(absolute[2]) : undefined;
+      return { path: absolute[1], line, end: absolute[3] ? Number(absolute[3]) : line };
+    }
   } else if (/^[a-z]+:\/\//i.test(text)) {
     return undefined;
   }

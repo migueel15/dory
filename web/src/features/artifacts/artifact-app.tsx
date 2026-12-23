@@ -1,3 +1,4 @@
+import { displaySource } from "./html-source";
 import { ArrowClockwise, ChatCircle, Code, Play, WarningCircle, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { Compartment, EditorState } from "@codemirror/state";
@@ -348,7 +349,7 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
       )}
       <div ref={stageRef} className="relative min-h-0 flex-1">
         {view === "code" ? (
-          <ReadOnlyCode code={a.body} />
+          <ReadOnlyCode code={displaySource(a.body)} />
         ) : loadErr ? (
           <div className="p-4"><ErrorText error={loadErr} /></div>
         ) : rendered == null ? (
