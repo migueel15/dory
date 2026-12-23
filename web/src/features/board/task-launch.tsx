@@ -15,8 +15,17 @@ import { Chip, ModelPicker } from "../composer/model-picker";
 
 export function LaunchModal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   return createPortal(<div data-task-launch>
-    <Modal title={title} onClose={onClose} className="!overflow-visible !max-w-2xl [&>div:first-child>h2]:line-clamp-2">{children}</Modal>
+    <Modal title={title} onClose={onClose} className="!overflow-visible !max-w-xl [&>div:first-child>h2]:line-clamp-2">{children}</Modal>
   </div>, document.body);
+}
+
+function LaunchField({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="min-w-0 space-y-1.5">
+    <div className="text-xs font-medium text-slate-500 dark:text-muted">{label}</div>
+    <div className="[&>div>button]:h-10 [&>div>button]:w-full [&>div>button]:max-w-full [&>div>button]:border [&>div>button]:border-slate-200 [&>div>button]:text-sm [&>div>button>svg:last-child]:ml-auto dark:[&>div>button]:border-border">
+      {children}
+    </div>
+  </div>;
 }
 
 type Target = Pick<Task, "id" | "project_id" | "repository_id" | "title" | "description">;
@@ -77,26 +86,37 @@ export function TaskLaunch({ action, task, issue, current, blocked, onClose }: P
     },
   });
   const disabled = !ready || launch.isPending;
-  return <div className="space-y-3">
-    <div className="flex flex-wrap items-center gap-1">
-      <ModelPicker models={models} providers={form.providers} modelId={model} selected={JSON.stringify([provider, model])}
-        effort={effort} effortsOf={effortsOf} onChange={(value, level) => {
-          const option = models.find(m => m.value === value);
-          if (option) form.selectModel(option.provider, option.model, level);
-        }} />
-      {!current && form.nodes.length > 0 && <Chip title="Nodo" icon={<Icon icon={HardDrives} />} value={node} options={form.nodes}
-        onChange={value => { form.setNode(value); setBase(""); }} />}
+  return <div className="space-y-5">
+    <div className={current ? "space-y-3" : "grid gap-4 sm:grid-cols-2"}>
+      <LaunchField label="Modelo y razonamiento">
+        <ModelPicker models={models} providers={form.providers} modelId={model} selected={JSON.stringify([provider, model])}
+          effort={effort} effortsOf={effortsOf} onChange={(value, level) => {
+            const option = models.find(m => m.value === value);
+            if (option) form.selectModel(option.provider, option.model, level);
+          }} />
+      </LaunchField>
+      {!current && form.nodes.length > 0 && <LaunchField label="Nodo">
+        <Chip title="Nodo" icon={<Icon icon={HardDrives} />} value={node} options={form.nodes}
+          onChange={value => { form.setNode(value); setBase(""); }} />
+      </LaunchField>}
       {git && !empty && <>
-        <Chip title="Espacio de trabajo" icon={<Icon icon={TreeStructure} />} value={mode}
-          options={[{ value: "checkout", label: "Checkout actual" }, { value: "worktree", label: "Nuevo worktree" }]}
-          onChange={value => { setSpace(value); setBase(""); }} />
-        {worktree && <Chip title="Rama de partida" prefix="Desde" icon={<Icon icon={GitBranch} />} value={branch}
-          options={(branchList.data?.branches ?? []).map(b => ({ value: b, label: b }))} onChange={setBase} />}
+        <LaunchField label="Espacio de trabajo">
+          <Chip title="Espacio de trabajo" icon={<Icon icon={TreeStructure} />} value={mode}
+            options={[{ value: "checkout", label: "Checkout actual" }, { value: "worktree", label: "Nuevo worktree" }]}
+            onChange={value => { setSpace(value); setBase(""); }} />
+        </LaunchField>
+        <LaunchField label={worktree ? "Rama de partida" : "Rama actual"}>
+          {worktree ? <Chip title="Rama de partida" icon={<Icon icon={GitBranch} />} value={branch}
+            options={(branchList.data?.branches ?? []).map(b => ({ value: b, label: b }))} onChange={setBase} />
+            : <div className="flex h-10 items-center gap-2 px-2.5 text-sm text-slate-500 dark:text-muted">
+              <Icon icon={GitBranch} /><span className="truncate">{branch || "…"}</span>
+            </div>}
+        </LaunchField>
       </>}
     </div>
-    <p className="break-all text-xs text-slate-500 dark:text-muted">{problem || (current
-      ? [environment, current.worktree, current.branch].filter(Boolean).join(" · ")
-      : git && !empty ? `${worktree ? "Nuevo worktree desde" : "Checkout actual en"} ${branch || "…"} · ${environment}` : environment)}</p>
+    {(problem || current) && <p className="break-all text-xs text-slate-500 dark:text-muted">
+      {problem || [environment, current?.worktree, current?.branch].filter(Boolean).join(" · ")}
+    </p>}
     <ErrorText error={launch.error ?? form.error ?? branchList.error ?? repos.error} />
     <div className="flex flex-wrap justify-end gap-2">
       {!current && <Button variant="ghost" disabled={disabled} onClick={() => launch.mutate(true)}>Enviar e ir</Button>}
