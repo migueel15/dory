@@ -358,7 +358,7 @@ func (s *Server) Cards(ctx context.Context, tasks []data.Task) ([]Card, error) {
 }
 
 // launch starts an implementation thread for a task on this node or on the
-// chosen peer, in its own worktree and branch.
+// chosen peer, using the current checkout or a new worktree.
 func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Node        string `json:"node"`
@@ -366,6 +366,7 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 		Model       string `json:"model"`
 		Effort      string `json:"effort"`
 		RuntimeMode string `json:"runtime_mode"`
+		Worktree    *bool  `json:"worktree"`
 		BaseBranch  string `json:"base_branch"`
 		Text        string `json:"text"`
 	}
@@ -373,7 +374,7 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	threadID, branch, err := s.Tasks.Launch(r.Context(), r.PathValue("id"), app.LaunchInput{Node: body.Node, Provider: body.Provider, Model: body.Model,
-		Effort: body.Effort, RuntimeMode: body.RuntimeMode, BaseBranch: body.BaseBranch, Text: body.Text})
+		Effort: body.Effort, RuntimeMode: body.RuntimeMode, Worktree: body.Worktree, BaseBranch: body.BaseBranch, Text: body.Text})
 	if err != nil {
 		writeErr(w, r, err)
 		return

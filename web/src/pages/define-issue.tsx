@@ -1,58 +1,43 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
 import { repoName } from "../api/client";
 import { useRepositories } from "../api/queries/hooks";
-import { useIssueTask } from "../api/queries/tasks";
 import { useCreateThread } from "../api/queries/threads";
-import { Button,ErrorText,Input,Label,Modal } from "../components/ui";
-import { DictationField } from "../features/composer/dictation-field";
+import { Button,ErrorText,Modal } from "../components/ui";
 import { useLaunchForm } from "../features/composer/launch-picker";
-import { useDictationInProgress } from "../features/composer/local-dictation";
 import { autoMessage } from "../lib/auto-message";
+import { LaunchModal, TaskLaunch } from "../features/board/task-launch";
 
-// DefineIssueDialog turns an issue into tasks, by hand or with an agent that
-// splits it with the MCP, or asks an agent to resolve a pull request's
-// conflicts (resolve).
-export function DefineIssueDialog({ resolve = false, repo, number, onClose }: { resolve?: boolean; repo: string; number: number; onClose: () => void }) {
+type Props = { resolve?: boolean; repo: string; number: number; onClose: () => void };
+
+export function DefineIssueDialog({ resolve, repo, number, onClose }: Props) {
+  const repos = useRepositories();
+  const registered = repos.data?.find(r => repoName(r.remote_url).toLowerCase() === repo.toLowerCase());
+  if (resolve) return <ResolveConflicts repo={repo} number={number} onClose={onClose} />;
+  return <LaunchModal title={`Definir · ${repo}#${number}`} onClose={onClose}>
+    {registered ? <TaskLaunch action="define" issue={{ repo, number, project: registered.project_id, repository: registered.id }} onClose={onClose} />
+      : repos.isSuccess ? <p>Añade el repositorio a un proyecto de Dory para definir la tarea.</p> : <ErrorText error={repos.error} />}
+  </LaunchModal>;
+}
+
+function ResolveConflicts({ repo, number, onClose }: Props) {
   const navigate = useNavigate();
-  const dictating = useDictationInProgress();
   const repos = useRepositories();
   const registered = repos.data?.find((r) => repoName(r.remote_url).toLowerCase() === repo.toLowerCase());
-  const form = useLaunchForm({ section: resolve ? "resolve" : "define-issue" });
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const manual = useIssueTask(repo, number, { title, description }, {
-    onSuccess: (t) => navigate({ to: "/tasks", search: { task: t.id } as never })
-  });
+  const form = useLaunchForm({ section: "resolve" });
   const agent = useCreateThread(() => {
       form.remember();
-      const context = resolve
-        ? `Resuelve los conflictos de merge de la pull request #${number} de ${repo}. Usa \`gh pr checkout ${number}\` en un worktree aparte, fusiona la rama base, resuelve los conflictos, ejecuta los tests y sube la rama.`
-        : `Analiza la issue #${number} de ${repo} (\`gh issue view ${number} --repo ${repo}\`) y el repositorio. Pártela en tareas pequeñas y bien definidas con la herramienta save_task del MCP de Dory: cada una con qué cambiar y cómo probarlo, issue_number ${number}, el project_id del proyecto y depends_on cuando una deba ir antes que otra. No implementes nada.`;
-      const text = resolve ? autoMessage("pr-conflicts", { repo, pr: number }, context) : autoMessage("issue-tasks", { repo, issue: number }, context);
-      return { ...form.value, project_id: registered?.project_id ?? null, repository_id: registered?.id, title: resolve ? `Conflictos de ${repo}#${number}` : `Tareas de ${repo}#${number}`, text };
+      const context = `Resuelve los conflictos de merge de la pull request #${number} de ${repo}. Usa \`gh pr checkout ${number}\` en un worktree aparte, fusiona la rama base, resuelve los conflictos, ejecuta los tests y sube la rama.`;
+      const text = autoMessage("pr-conflicts", { repo, pr: number }, context);
+      return { ...form.value, project_id: registered?.project_id ?? null, repository_id: registered?.id, title: `Conflictos de ${repo}#${number}`, text };
     }, {
     onSuccess: (r) => navigate({ to: "/threads/$threadId", params: { threadId: r.thread_id } })
   });
   return (
-    <Modal title={resolve ? `Resolver conflictos de #${number}` : `Tareas de la issue #${number}`} onClose={onClose}>
-      <div className="space-y-4">
-        {!registered && repos.isSuccess && <p className="text-sm text-amber-700 dark:text-amber-300">El repositorio no está en ningún proyecto de Dory: añádelo para que las tareas queden ligadas.</p>}
-        <section className="space-y-2">
-          <h3 className="text-sm font-semibold">{resolve ? "Con un agente" : "Que un agente la parta en tareas"}</h3>
-          {form.fields}
-          <Button onClick={() => agent.mutate()} disabled={!form.ready || agent.isPending}>{resolve ? "Lanzar" : "Definir tareas"}</Button>
-          <ErrorText error={agent.error ?? form.error} />
-        </section>
-        {!resolve && registered && (
-          <section className="space-y-2 border-t border-slate-200 pt-3 dark:border-border">
-            <h3 className="text-sm font-semibold">O crea una tarea a mano</h3>
-            <Label text="Título"><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={`Issue #${number}`} /></Label>
-            <DictationField label="Descripción" rows={3} value={description} onValue={setDescription} />
-            <Button variant="ghost" onClick={() => manual.mutate()} disabled={dictating || manual.isPending}>Crear tarea</Button>
-            <ErrorText error={manual.error} />
-          </section>
-        )}
+    <Modal title={`Resolver conflictos de #${number}`} onClose={onClose}>
+      <div className="space-y-2">
+        {form.fields}
+        <Button onClick={() => agent.mutate()} disabled={!form.ready || agent.isPending}>Lanzar</Button>
+        <ErrorText error={agent.error ?? form.error} />
       </div>
     </Modal>
   );

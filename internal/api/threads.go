@@ -178,9 +178,30 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 			return
 		}
 		s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
-			var body peerapi.SendMessageRequest
+			var body struct {
+				peerapi.SendMessageRequest
+				ImplementPlan *struct {
+					TaskID   string                 `json:"task_id"`
+					Settings runtime.ThreadSettings `json:"settings"`
+				} `json:"implement_plan,omitempty"`
+			}
 			if !decode(w, r, &body) {
 				return
+			}
+			if plan := body.ImplementPlan; plan != nil {
+				ctx := r.Context()
+				if t.TaskID == nil || *t.TaskID != plan.TaskID || t.Mode == "chat" || t.Status == "waiting" || t.Status == "working" || s.Runtime.Running(t.ID) || s.Runtime.BlockedReason(t.ID) != "" {
+					writeErr(w, r, apperr.New(apperr.Conflict, "thread unavailable for this task"))
+					return
+				}
+				task, err := s.Tasks.ImplementationTask(ctx, plan.TaskID, true)
+				if err != nil {
+					writeErr(w, r, err)
+					return
+				}
+				task.Branch = t.Branch
+				body.Kind = "" // The runtime commits the kind and model together after startup.
+				body.Text = s.Tasks.Prompt(ctx, task)
 			}
 			if body.Text == "" && len(body.Files) == 0 {
 				writeErr(w, r, apperr.New(apperr.Invalid, "text is required"))
@@ -212,7 +233,9 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 				}
 			}
 			send := func() error { return s.Runtime.SendFrom(r.Context(), t.ID, body.SenderThreadID, body.Text, files...) }
-			if body.Steer && body.SenderThreadID == "" {
+			if plan := body.ImplementPlan; plan != nil {
+				send = func() error { return s.Runtime.ImplementPlan(r.Context(), t.ID, plan.TaskID, body.Text, plan.Settings) }
+			} else if body.Steer && body.SenderThreadID == "" {
 				send = func() error { return s.Runtime.SendSteer(r.Context(), t.ID, body.Text, files...) }
 			}
 			if err := send(); err != nil {

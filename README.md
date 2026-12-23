@@ -59,7 +59,7 @@ Con **Nueva idea** puedes guardar una tarea sin iniciar un hilo. Al abrir la tar
 
 La vista de GitHub reúne las issues y las pull requests de los repositorios vinculados. Puedes filtrar las PRs que esperan tu revisión, tienen conflictos o han fallado en CI. Al abrir una PR puedes consultar los archivos, revisar el diff y dejar comentarios.
 
-Una issue puede dar lugar a varias tareas. En cada tarea, la pestaña **PRs** muestra qué cambios corresponden a cada hilo y permite abrir la revisión.
+Cada issue corresponde a una única tarea. Puedes definir su plan o implementarla directamente. Tras aceptar el plan puedes continuar en el mismo hilo o abrir otro. En cada tarea, la pestaña **PRs** muestra qué cambios corresponden a cada hilo y permite abrir la revisión.
 
 ![Tarea vinculada a la issue 589 de Dory con la pull request 590 abierta en la pestaña PRs](docs/readme/pull-request.png)
 

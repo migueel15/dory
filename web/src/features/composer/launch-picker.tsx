@@ -1,6 +1,7 @@
 import { useEffect,useRef,useState } from "react";
 import { usable,type LaunchChoice,type Model } from "../../api/client";
 import { useNode,useNodeProviders,useNodeSettings,useRepositories,useRepositoryLocations,useProjectLocations } from "../../api/queries/hooks";
+import { useProjectBranches } from "../../api/queries/threads";
 import { ModelLogo } from "../../components/model-logo";
 import { Label,Select } from "../../components/ui";
 import { explicitModels,findModel,lastModel,modelEffort,modelId,rememberModel } from "../../effort";
@@ -29,7 +30,7 @@ export function useNodes() {
 
 // useProjectNodes lists the nodes that have a project folder, with
 // this node as "local". Empty when the project has no known environment.
-export function useProjectNodes(project?: string | null) {
+export function useProjectNodes(project?: string | null, repository?: string) {
   const status = useNode({ staleTime: 60_000 });
   const repos = useRepositories({ enabled: !!project });
   const locations = useRepositoryLocations({ enabled: !!project });
@@ -37,18 +38,18 @@ export function useProjectNodes(project?: string | null) {
   const ids = new Set((repos.data ?? []).filter((r) => r.project_id === project).map((r) => r.id));
   const self = status.data?.node.id;
   const assigned = (folders.data ?? []).filter((l) => l.project_id === project);
-  const available = assigned.length ? assigned : (locations.data ?? []).filter((l) => ids.has(l.repository_id));
+  const available = repository ? (locations.data ?? []).filter(l => l.repository_id === repository) : assigned.length ? assigned : (locations.data ?? []).filter((l) => ids.has(l.repository_id));
   return [...new Set(available.map((l) => (l.node_id === self ? "local" : l.node_id)))];
 }
 
 // useLaunchForm picks provider, model, effort and access for a new thread.
 // The last selected model is shared across launch forms. Permissions stay per section.
 // With a project, only the environments that have its folder are offered.
-export function useLaunchForm({ section, mode = "code", project, borderless, initial }: { section: string; mode?: ThreadMode; repo?: string; project?: string | null; borderless?: boolean; initial?: Partial<LaunchChoice> }) {
+export function useLaunchForm({ section, mode = "code", project, borderless, initial, repository }: { section: string; mode?: ThreadMode; repo?: string; repository?: string; project?: string | null; borderless?: boolean; initial?: Partial<LaunchChoice> }) {
   const [picked, setNode] = useState(() => initial?.node || "local");
   const all = useNodes();
-  const homes = useProjectNodes(project);
-  const nodes = homes.length ? all.filter((n) => homes.includes(n.value)) : all;
+  const homes = useProjectNodes(project, repository);
+  const nodes = homes.length || (section === "task" && project) ? all.filter((n) => homes.includes(n.value)) : all;
   const node = nodes.some((n) => n.value === picked) ? picked : nodes[0]?.value ?? "local";
   const providers = useProviders(node);
   const [draft, setDraft] = useState<Partial<LaunchChoice>>(() => (initial?.provider ? { provider: initial.provider, model: initial.model, effort: initial.effort } : {}));
@@ -59,7 +60,8 @@ export function useLaunchForm({ section, mode = "code", project, borderless, ini
     previousMode.current = mode;
     setDraft({});
   }, [mode]);
-  const defaults = useNodeSettings(node).data?.threads;
+  const settings = useNodeSettings(node);
+  const defaults = settings.data?.threads;
   const last = lastModel() ?? stored(section);
   const list = (providers.data ?? []).map((p) => ({ ...p, models: explicitModels(p.models) })).filter((p) => p.models.length > 0);
   // Precedence: what the user picked in this form, the model the node keeps for
@@ -110,7 +112,36 @@ export function useLaunchForm({ section, mode = "code", project, borderless, ini
     </div>
   );
   return {
-    fields, value, nodes, defaultWorkspace: defaults?.default_workspace === "worktree" ? "worktree" as const : "checkout" as const, setNode, selectModel, providers: list, ready: !!model, error: providers.error,
+    fields, value, nodes, homes, loadingDefaults: settings.isLoading, defaultWorkspace: defaults?.default_workspace === "worktree" ? "worktree" as const : "checkout" as const, setNode, selectModel, providers: list, ready: !!model, error: providers.error,
     remember: () => { try { storage.set(storageKeys.launch(section), JSON.stringify({ ...stored(section), runtime_mode: value.runtime_mode })); } catch { /* per browser only */ } },
   };
+}
+
+export function launchModels(form: ReturnType<typeof useLaunchForm>) {
+  const models = form.providers.flatMap((provider) =>
+    provider.models.map((model) => ({
+      value: JSON.stringify([provider.id, modelId(model)]),
+      label: model.name,
+      modelId: modelId(model),
+      icon: <ProviderIcon driver={provider.id} model={model.slug} />,
+      provider: provider.id,
+      model,
+    })),
+  );
+
+  const effortsOf = (value: string) => {
+    const option = models.find((m) => m.value === value);
+    const efforts = option?.model.efforts;
+    return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
+  };
+  return { models, effortsOf };
+}
+
+export function useLaunchBranch(node: string, project: string | undefined, worktree: boolean, base: string) {
+  const branchList = useProjectBranches(node, project, { enabled: !!project, retry: false });
+  const checkoutBranch = branchList.data?.current ?? "";
+  const defaultBranch = branchList.data?.default && branchList.data.branches.includes(branchList.data.default) ? branchList.data.default : checkoutBranch;
+  const suggestedBranch = worktree ? defaultBranch : checkoutBranch;
+  const branch = base && branchList.data?.branches.includes(base) ? base : suggestedBranch;
+  return { branchList, branch };
 }

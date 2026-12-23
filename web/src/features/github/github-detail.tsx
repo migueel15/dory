@@ -36,7 +36,7 @@ import { Avatar,PullStatus } from "./pull-row";
 
 // Header is the single card of the pull request or issue: what it is on top,
 // its review state and people in the middle, and the actions at the bottom.
-function Header({ d, compact, actions, act, busy, people }: { d: GithubDetail; compact: boolean; actions: React.ReactNode; act: Act; busy: boolean; people: string[] }) {
+function Header({ d, compact, actions, act, busy, people, onDefine }: { onDefine?: () => void; d: GithubDetail; compact: boolean; actions: React.ReactNode; act: Act; busy: boolean; people: string[] }) {
   const e = d.pull ?? d.issue!;
   const live = d.pull?.state === "OPEN";
   const refs = d.pull?.issues ?? d.issue?.pulls ?? [];
@@ -65,11 +65,11 @@ function Header({ d, compact, actions, act, busy, people }: { d: GithubDetail; c
       )}
       <div hidden={collapsed}>
       <div className="space-y-2 p-4">
-        <div className="flex items-start gap-3">
+        <div className={onDefine && !draft ? "flex flex-wrap items-start gap-2 sm:gap-3" : "flex items-start gap-3"}>
           <span className={`mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold text-white ${stateColor[e.state] ?? "bg-slate-500"}`}>{stateName[e.state] ?? e.state}</span>
           {draft
             ? <Input aria-label="Título" autoFocus value={draft.title} onChange={(ev) => setDraft({ ...draft, title: ev.target.value })} onKeyDown={(ev) => ev.key === "Escape" && setDraft(undefined)} className={`${box} min-w-0 flex-1 !text-lg font-bold`} />
-            : <h1 className="min-w-0 flex-1 break-words text-lg font-bold leading-snug">{e.title}</h1>}
+            : <h1 className={`min-w-0 flex-1 break-words text-lg font-bold leading-snug ${onDefine ? "max-sm:order-last max-sm:basis-full" : ""}`}>{e.title}</h1>}
           {(draft ? (
             <span className="flex shrink-0 gap-1">
               <Tip text="Guardar"><button type="button" aria-label="Guardar" disabled={dictating || busy || !draft.title.trim()} onClick={save} className="grid size-8 place-items-center rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"><GhIcon i={icons.check} /></button></Tip>
@@ -80,6 +80,7 @@ function Header({ d, compact, actions, act, busy, people }: { d: GithubDetail; c
           ))}
           <AttachReference text={`${e.title} · ${e.url}\n${d.body}`} className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-raised" />
           <Tip text="Abrir en GitHub"><a href={e.url} target="_blank" rel="noreferrer" aria-label="Abrir en GitHub" className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><GithubMark /></a></Tip>
+          {onDefine && !draft && <Button className="ml-auto shrink-0" onClick={onDefine}>Definir tarea</Button>}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-muted">
           <Avatar login={e.author} title={`Autor: ${e.author}`} />
@@ -427,10 +428,9 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
       {detail.isPending && <DetailSkeleton />}
       {d && <RefContext.Provider value={{ owner: full.split("/")[0], repo: full.split("/")[1], links: d.links }}>
         {view === "conversation" && d.pull?.state === "OPEN" && <StackBar repo={full} number={n} />}
-        <Header d={d} compact={showDiff || showThreads} act={act} busy={action.isPending} people={people} actions={<>
+        <Header d={d} onDefine={d.issue && open ? () => setDefining(true) : undefined} compact={showDiff || showThreads} act={act} busy={action.isPending} people={people} actions={<>
           {d.pull && <PullActions pull={d.pull} me={d.viewer} act={act} busy={action.isPending} />}
           {d.pull?.mergeable === "CONFLICTING" && open && <Button variant="ghost" className="text-xs" onClick={() => setDefining(true)}>Resolver conflictos</Button>}
-          {d.issue && open && <Button variant="ghost" className="text-xs" onClick={() => setDefining(true)}>Definir tareas</Button>}
           {d.issue && <IssueActions open={open} act={act} busy={action.isPending} />}
         </>} />
         {defining && <DefineIssueDialog resolve={!!d.pull} repo={full} number={n} onClose={() => setDefining(false)} />}

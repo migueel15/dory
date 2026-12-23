@@ -168,8 +168,8 @@ type command struct {
 	code     string
 
 	// started is the turn a start prepared, or startErr why it failed.
-	started  startedTurn
-	startErr error
+	started    startedTurn
+	startErr   error
 	resumePrep func(context.Context) error
 
 	reply chan result
@@ -474,6 +474,9 @@ func (m *Manager) saveQueue(id string, queue []Queued, also func(*sql.Tx) error)
 }
 
 func (r *threadRunner) enqueue(c *command) result {
+	if c.queued.implementation != nil {
+		return result{err: ErrBusy}
+	}
 	r.queue = append(r.queue, c.queued)
 	r.persist()
 	if !c.steer {
@@ -753,7 +756,8 @@ func (r *threadRunner) begin(ctx context.Context, q Queued, wait bool) result {
 	}
 	r.resumePrep = nil
 	cur := q
-	cur.beforeStart = nil // a quota retry must not recreate the workspace
+	cur.implementation = nil // retries use the committed thread settings
+	cur.beforeStart = nil    // a quota retry must not recreate the workspace
 	r.current = &cur
 	r.origin, r.runID, r.answering = q.origin, q.RunID, q.Question
 	r.m.questionOutcome(r.id, q.Question, questionDispatching, "")

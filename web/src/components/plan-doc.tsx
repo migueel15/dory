@@ -3,10 +3,13 @@ import { Icon } from "./icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { EditorContent } from "@tiptap/react";
 import { api,type Plan } from "../api/client";
-import { usePlan } from "../api/queries/hooks";
+import { useCard, usePlan } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { useAcceptPlan } from "../api/queries/tasks";
 import { FollowButton,syncLabel,useDocEditor,useFollowing } from "./doc-editor";
+import { useState } from "react";
+import type { ThreadView } from "../api/types.gen";
+import { LaunchModal, TaskLaunch } from "../features/board/task-launch";
 import { Button,ErrorText,prose } from "./ui";
 
 // PlanDoc shows the plan of a task: one Markdown document that the user and
@@ -16,7 +19,8 @@ import { Button,ErrorText,prose } from "./ui";
 // the view goes there before the change is shown.
 // In the task card (reader) there is no agent to follow: the bar is left out
 // and "Aceptar plan" sits after the text, so it is read before accepting.
-export function PlanDoc({ taskId, showStatus = true, reader = false, onAccepted }: { taskId: string; showStatus?: boolean; reader?: boolean; onAccepted?: () => void }) {
+export function PlanDoc({ taskId, thread, showStatus = true, reader = false, onAccepted }: { taskId: string; thread?: ThreadView; showStatus?: boolean; reader?: boolean; onAccepted?: () => void }) {
+  const [launch, setLaunch] = useState(false);
   const qc = useQueryClient();
   const plan = usePlan(taskId);
   const p = plan.data;
@@ -33,7 +37,7 @@ export function PlanDoc({ taskId, showStatus = true, reader = false, onAccepted 
     fetch: async () => stored(await qc.fetchQuery({ queryKey: qk.planDoc(taskId), queryFn: () => api.plan(taskId), staleTime: 0 })),
   });
   const accept = useAcceptPlan(taskId, {
-    onSuccess: () => { onAccepted?.(); qc.invalidateQueries({ queryKey: qk.plans(taskId) }); qc.invalidateQueries({ queryKey: qk.card(taskId) }); qc.invalidateQueries({ queryKey: qk.board() }); }
+    onSuccess: ({ plan }) => { qc.setQueryData(qk.planDoc(taskId), plan); onAccepted?.(); qc.invalidateQueries({ queryKey: qk.plans(taskId) }); qc.invalidateQueries({ queryKey: qk.card(taskId) }); qc.invalidateQueries({ queryKey: qk.board() }); }
   });
 
   if (plan.error) return <div className="p-4"><ErrorText error={plan.error} /></div>;
@@ -46,6 +50,8 @@ export function PlanDoc({ taskId, showStatus = true, reader = false, onAccepted 
         {showStatus && p.accepted_at && <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400"><Icon icon={Check} aria-hidden="true" className="size-3.5 shrink-0" />Aceptado</span>}
         <span className="flex-1" />
         <span aria-live="polite">{syncLabel(doc.state)}</span>
+        {thread && p.accepted_at && <Button className="text-xs" disabled={doc.state !== "saved"} onClick={() => setLaunch(true)}>Implementar</Button>}
+        {thread && launch && p.accepted_at && <ImplementPlan thread={thread} taskId={taskId} onClose={() => setLaunch(false)} />}
         {!doc.empty && !p.accepted_at && <Button className="text-xs" onClick={() => accept.mutate()} disabled={accept.isPending || doc.state !== "saved"}>Aceptar plan</Button>}
       </div>}
       {doc.notice && (
@@ -67,4 +73,28 @@ export function PlanDoc({ taskId, showStatus = true, reader = false, onAccepted 
       <div className="px-5 pb-3"><ErrorText error={doc.error ?? accept.error} /></div>
     </div>
   );
+}
+
+function ImplementPlan({ thread, taskId, onClose }: { thread: ThreadView; taskId: string; onClose: () => void }) {
+  const card = useCard(taskId);
+  const [here, setHere] = useState(!thread.archived_at && !thread.running && !thread.state_stale);
+  return <LaunchModal title="Implementar plan" onClose={onClose}>
+    <fieldset className="mb-4 grid w-fit grid-cols-2 rounded-lg bg-slate-100 p-1 dark:bg-canvas">
+      <legend className="sr-only">Dónde implementar el plan</legend>
+      {["Este hilo", "Hilo nuevo"].map((label, index) => {
+        const selected = here === (index === 0);
+        return <label key={label} className="relative cursor-pointer">
+          <input type="radio" name="implementation-target" value={index} checked={selected}
+            onChange={() => setHere(index === 0)} className="peer sr-only" />
+          <span className="flex items-center justify-center rounded-md px-3 py-1.5 text-sm text-slate-500 peer-checked:bg-white peer-checked:font-medium peer-checked:text-slate-900 peer-focus-visible:outline-2 dark:text-muted dark:peer-checked:bg-raised dark:peer-checked:text-white">
+            {label}
+          </span>
+        </label>;
+      })}
+    </fieldset>
+    {card.data && <TaskLaunch key={here ? thread.id : "new"} action="implement" task={card.data}
+      current={here ? thread : undefined} onClose={onClose}
+      blocked={card.data.blockers.length ? "Resuelve las dependencias para implementar." : undefined} />}
+    <ErrorText error={card.error} />
+  </LaunchModal>;
 }
