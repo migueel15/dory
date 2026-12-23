@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
@@ -243,14 +245,37 @@ func (s *Server) previewReference(w http.ResponseWriter, r *http.Request, t data
 		writeErr(w, r, apperr.New(apperr.Invalid, "invalid reference"))
 		return
 	}
-	ok, err := s.Runtime.HasFileReference(r.Context(), t.ID, body.Path)
-	if err != nil {
-		writeErr(w, r, err)
-		return
-	}
-	if !ok {
-		writeErr(w, r, apperr.New(apperr.Forbidden, "not referenced in this thread"))
-		return
+	if !filepath.IsAbs(body.Path) && strings.EqualFold(filepath.Ext(body.Path), ".pdf") {
+		dir, err := s.FilesRoot(r.Context(), t.ID)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		root, err := files.NewRoot(dir)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		resolved, err := root.Resolve(body.Path)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		if !strings.EqualFold(filepath.Ext(resolved), ".pdf") {
+			writeErr(w, r, apperr.New(apperr.Invalid, "not a PDF"))
+			return
+		}
+		body.Path = filepath.ToSlash(resolved)
+	} else {
+		ok, err := s.Runtime.HasFileReference(r.Context(), t.ID, body.Path)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		if !ok {
+			writeErr(w, r, apperr.New(apperr.Forbidden, "not referenced in this thread"))
+			return
+		}
 	}
 	content, kind, err := files.PreviewReference(body.Path)
 	if err != nil {
