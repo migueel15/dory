@@ -5,12 +5,13 @@ import { get, post } from "../api/http";
 import { api } from "../api/client";
 import { useMesh, useNode } from "../api/queries/hooks";
 import {
-  ArrowsClockwise, CaretLeft, Check, CheckCircle, CopySimple, DotsThree, Eye, EyeSlash, Plug, Plus, SpinnerGap,
+  ArrowsClockwise, ArrowSquareOut, CaretLeft, Check, CheckCircle, CopySimple, DotsThree, Eye, EyeSlash, MagnifyingGlass, Plug, Plus, SpinnerGap,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
 import { useEffect, useMemo, useState } from "react";
 import type { ConnectorView, Preset } from "../api/client";
+import type { CatalogEntry, CatalogPackage, CatalogQuery } from "../api/connectors";
 import {
   useConnectConnector, useConnectorPresets, useConnectors, useCreateConnector, useDeleteConnector,
   useDisconnectConnector, useSaveConnectorCredentials, useSetConnectorEnabled, useTestConnector, useUpdateConnector,
@@ -117,6 +118,7 @@ export function Connectors() {
   const presets = useConnectorPresets();
   const [filter, setFilter] = useState<"all" | "chat" | "code">("all");
   const [custom, setCustom] = useState<{ connector?: ConnectorView; preset?: Preset }>();
+  const [stdioModal, setStdioModal] = useState<{ entry: CatalogEntry; pkg: CatalogPackage }>();
   const [byo, setByo] = useState<{ preset: Preset; connector?: ConnectorView }>();
   const [bearer, setBearer] = useState<ConnectorView>();
   const [menu, setMenu] = useState<{ x: number; y: number; connector: ConnectorView }>();
@@ -287,30 +289,62 @@ export function Connectors() {
         warnings={warnings} loading={discovery.some(q => q.isFetching)}
         refresh={() => discovery.forEach(q => void q.refetch())} />
 
-      <section className="space-y-3 pt-4">
-        <h2 className="text-base font-semibold">Servicios disponibles</h2>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {presets.data?.presets.filter(p => p.slug !== "custom").map(p => {
-            const added = all.some(c => c.slug === p.slug || c.preset === p.slug);
-            return (
-              <button key={p.slug} type="button" disabled={added || create.isPending}
-                className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors enabled:hover:bg-slate-50 disabled:opacity-60 dark:border-border dark:bg-surface dark:enabled:hover:bg-raised"
-                onClick={() => {
-                  setAddError(undefined);
-                  if (p.auth === "byo_oauth") setByo({ preset: p });
-                  else create.mutate({ slug: p.slug, name: p.name, icon: p.icon ?? "", url: p.url, scope: p.scope, enabled: true, auth: p.auth, preset: p.slug, oauth: p.oauth ?? {} });
-                }}>
-                <ConnectorLogo provider={p.slug} />
-                <span className="flex-1 text-sm font-medium">{p.name}
-                  {p.auth === "byo_oauth" && <span className="block text-xs font-normal text-slate-500 dark:text-muted">Credenciales propias</span>}
-                </span>
-                {added ? <Icon icon={Check} className="size-4" aria-label="Añadido" /> : <Icon icon={Plus} className="size-4 text-slate-400" />}
-              </button>
-            );
-          })}
-        </div>
-        <ErrorText error={addError ?? create.error} />
-      </section>
+      <CatalogSection
+        existing={all}
+        creating={create.isPending}
+        addError={addError ?? create.error}
+        onAdd={(entry, preferStdio) => {
+          setAddError(undefined);
+          const remote = entry.remotes?.[0];
+          const pkg = entry.packages?.[0];
+          if (preferStdio && pkg) {
+            setStdioModal({ entry, pkg });
+            return;
+          }
+          if (remote) {
+            const asPreset: Preset = {
+              slug: entry.slug,
+              name: entry.name,
+              icon: entry.icon ?? "",
+              description: entry.description ?? "",
+              url: remote.url,
+              scope: remote.scope ?? "both",
+              auth: remote.auth,
+              oauth: remote.oauth ?? {},
+            };
+            if (remote.auth === "byo_oauth") {
+              setByo({ preset: asPreset });
+            } else if (entry.source === "builtin") {
+              create.mutate({
+                slug: entry.slug,
+                name: entry.name,
+                icon: entry.icon ?? "",
+                url: remote.url,
+                scope: remote.scope ?? "both",
+                enabled: true,
+                auth: remote.auth,
+                preset: entry.slug,
+                oauth: remote.oauth ?? {},
+              });
+            } else {
+              setCustom({ preset: asPreset });
+            }
+            return;
+          }
+          if (pkg) {
+            setStdioModal({ entry, pkg });
+          }
+        }}
+      />
+
+      {stdioModal && (
+        <StdioCatalogModal
+          entry={stdioModal.entry}
+          pkg={stdioModal.pkg}
+          node={self?.node.name ?? "este nodo"}
+          onClose={() => setStdioModal(undefined)}
+        />
+      )}
 
       {custom && (
         <ConnectorForm nodes={nodes} connector={custom.connector} preset={custom.preset} onClose={() => setCustom(undefined)} />
@@ -456,9 +490,9 @@ function ConnectorForm({ nodes, connector, preset, onClose }: { nodes: (Connecto
   const [target, setTarget] = useState("local");
   const [remoteError, setRemoteError] = useState<unknown>();
   const [creating, setCreating] = useState(false);
-  const [name, setName] = useState(connector?.name ?? "");
-  const [slug, setSlug] = useState(connector?.slug ?? "");
-  const [slugTouched, setSlugTouched] = useState(editing);
+  const [name, setName] = useState(connector?.name ?? (preset?.slug !== "custom" ? preset?.name ?? "" : ""));
+  const [slug, setSlug] = useState(connector?.slug ?? (preset?.slug !== "custom" ? preset?.slug ?? "" : ""));
+  const [slugTouched, setSlugTouched] = useState(editing || (!!preset?.slug && preset.slug !== "custom"));
   const [url, setUrl] = useState(connector?.url ?? preset?.url ?? "");
   const [scope, setScope] = useState(connector?.scope ?? preset?.scope ?? "both");
   const [auth, setAuth] = useState(connector?.auth ?? preset?.auth ?? "none");
@@ -980,5 +1014,382 @@ function ConnectAction({ busy, onConnect }: { busy: boolean; onConnect: () => Pr
       {pending && <Icon icon={SpinnerGap} className="size-4 animate-spin" />}
       {pending ? "Conectando…" : "Conectar"}
     </Button>
+  );
+}
+
+
+const TRANSPORT_FILTERS: { value: NonNullable<CatalogQuery["transport"]>; label: string }[] = [
+  { value: "all", label: "Todos" },
+  { value: "http", label: "HTTP remoto" },
+  { value: "stdio", label: "Local (stdio)" },
+];
+
+const AUTH_FILTERS: { value: NonNullable<CatalogQuery["auth"]>; label: string }[] = [
+  { value: "all", label: "Cualquier auth" },
+  { value: "oauth", label: "OAuth 2.1" },
+  { value: "byo_oauth", label: "Credenciales propias" },
+  { value: "bearer", label: "Bearer" },
+  { value: "none", label: "Sin auth / stdio" },
+];
+
+function CatalogSection({ existing, creating, addError, onAdd }: {
+  existing: ConnectorView[];
+  creating: boolean;
+  addError: unknown;
+  onAdd: (entry: CatalogEntry, preferStdio: boolean) => void;
+}) {
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [transport, setTransport] = useState<NonNullable<CatalogQuery["transport"]>>("all");
+  const [auth, setAuth] = useState<NonNullable<CatalogQuery["auth"]>>("all");
+  const [items, setItems] = useState<CatalogEntry[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | undefined>();
+  const [unavailable, setUnavailable] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>();
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(searchInput.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(undefined);
+    void api.getConnectorCatalog({ q: debouncedQuery, transport, auth, limit: 24 })
+      .then((res) => {
+        if (cancelled) return;
+        setItems(res.items ?? []);
+        setNextCursor(res.next_cursor || undefined);
+        setUnavailable(!!res.registry_unavailable);
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [debouncedQuery, transport, auth, reloadKey]);
+
+  const loadMore = async () => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    setLoadError(undefined);
+    try {
+      const res = await api.getConnectorCatalog({ q: debouncedQuery, transport, auth, cursor: nextCursor, limit: 24 });
+      setItems((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        const extra = (res.items ?? []).filter((it) => !seen.has(it.id));
+        return [...prev, ...extra];
+      });
+      setNextCursor(res.next_cursor || undefined);
+      setUnavailable(!!res.registry_unavailable);
+    } catch (err) {
+      setLoadError(err);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const isAdded = (entry: CatalogEntry) => existing.some((c) => {
+    if (c.slug === entry.slug || c.preset === entry.slug) return true;
+    const urls = (entry.remotes ?? []).map((r) => r.url.replace(/\/$/, "").toLowerCase());
+    return urls.includes(c.url.replace(/\/$/, "").toLowerCase());
+  });
+
+  return (
+    <section className="space-y-3 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base font-semibold">Catálogo de conectores</h2>
+          <p className="text-xs text-slate-500 dark:text-muted">
+            Busca servidores MCP remotos y locales del registro oficial o conecta servicios con OAuth y credenciales propias.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Icon icon={MagnifyingGlass} className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <Input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Buscar en el catálogo MCP (Notion, Linear, GitHub, Postgres, Slack…)"
+            className="pl-9"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {TRANSPORT_FILTERS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              onClick={() => setTransport(f.value)}
+              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                transport === f.value
+                  ? "border-slate-900 bg-slate-900 text-white dark:border-accent-border dark:bg-accent-subtle dark:text-accent-text"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-border-strong dark:bg-canvas dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {AUTH_FILTERS.map((f) => (
+          <button
+            key={f.value}
+            type="button"
+            onClick={() => setAuth(f.value)}
+            className={`rounded-full border px-2.5 py-0.5 text-[0.6875rem] font-medium transition-colors ${
+              auth === f.value
+                ? "border-slate-900 bg-slate-900 text-white dark:border-accent-border dark:bg-accent-subtle dark:text-accent-text"
+                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-border-strong dark:bg-canvas dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {unavailable && (
+        <Notice>
+          No se pudo consultar el registro oficial de MCP en este momento. Mostrando los conectores integrados disponibles.{" "}
+          <button type="button" className="underline" onClick={() => setReloadKey((k) => k + 1)}>Reintentar</button>
+        </Notice>
+      )}
+      <ErrorText error={loadError ?? addError} />
+
+      {loading ? (
+        <div className="flex items-center gap-2 py-6 text-sm text-slate-500 dark:text-muted">
+          <Icon icon={SpinnerGap} className="size-4 animate-spin" />
+          Cargando catálogo…
+        </div>
+      ) : items.length === 0 ? (
+        <Notice>No se encontraron conectores para esta búsqueda o filtro.</Notice>
+      ) : (
+        <>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((entry) => {
+              const added = isAdded(entry);
+              const hasRemote = (entry.remotes?.length ?? 0) > 0;
+              const hasPkg = (entry.packages?.length ?? 0) > 0;
+              const primaryAuth = entry.remotes?.[0]?.auth;
+              const link = entry.website_url || entry.repository_url;
+              return (
+                <div
+                  key={entry.id}
+                  className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-border dark:bg-surface"
+                >
+                  <div className="flex items-start gap-3">
+                    <ConnectorLogo provider={entry.source === "builtin" ? entry.slug : ""} icon={entry.icon} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold">{entry.name}</p>
+                        {link && (
+                          <a
+                            href={link}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Abrir documentación"
+                            className="shrink-0 text-slate-400 hover:text-slate-700 dark:hover:text-text"
+                          >
+                            <Icon icon={ArrowSquareOut} className="size-3.5" />
+                          </a>
+                        )}
+                      </div>
+                      {entry.source === "registry" && (
+                        <p className="truncate font-mono text-[0.6875rem] text-slate-400 dark:text-muted">{entry.id}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {entry.description && (
+                    <p className="line-clamp-2 text-xs text-slate-600 dark:text-text-secondary">{entry.description}</p>
+                  )}
+
+                  <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
+                    {hasRemote && (
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.6875rem] font-medium text-slate-600 dark:bg-raised dark:text-text-secondary">
+                        HTTP
+                      </span>
+                    )}
+                    {hasPkg && (
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.6875rem] font-medium text-slate-600 dark:bg-raised dark:text-text-secondary">
+                        stdio ({entry.packages?.[0]?.command})
+                      </span>
+                    )}
+                    {primaryAuth && (
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.6875rem] text-slate-600 dark:bg-raised dark:text-text-secondary">
+                        {AUTH_LABELS[primaryAuth] ?? primaryAuth}
+                      </span>
+                    )}
+
+                    <div className="ml-auto flex items-center gap-1">
+                      {added ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                          <Icon icon={Check} className="size-3.5" />Añadido
+                        </span>
+                      ) : (
+                        <>
+                          {hasRemote && hasPkg && transport === "all" && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              disabled={creating}
+                              className="px-2 py-1 text-xs"
+                              onClick={() => onAdd(entry, true)}
+                            >
+                              stdio
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            disabled={creating}
+                            className="px-2.5 py-1 text-xs"
+                            onClick={() => onAdd(entry, transport === "stdio" || !hasRemote)}
+                          >
+                            <Icon icon={Plus} className="size-3.5" />Añadir
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {nextCursor && (
+            <div className="flex justify-center pt-2">
+              <Button type="button" variant="ghost" disabled={loadingMore} onClick={() => void loadMore()}>
+                {loadingMore && <Icon icon={SpinnerGap} className="size-4 animate-spin" />}
+                {loadingMore ? "Cargando…" : "Cargar más"}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function StdioCatalogModal({ entry, pkg, node, onClose }: {
+  entry: CatalogEntry;
+  pkg: CatalogPackage;
+  node: string;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(entry.name);
+  const [slug, setSlug] = useState(entry.slug);
+  const [scope, setScope] = useState<"chat" | "code" | "both">("both");
+  const [envValues, setEnvValues] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const { refetch } = useConnectors();
+
+  const missingRequired = (pkg.env_vars ?? []).some((ev) => ev.is_required && !(envValues[ev.name] ?? "").trim());
+  const commandPreview = [pkg.command, ...(pkg.args ?? [])].join(" ");
+
+  const authorize = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    try {
+      const env: Record<string, string> = {};
+      for (const [k, v] of Object.entries(envValues)) {
+        if (v.trim()) env[k] = v.trim();
+      }
+      const created = await post<ConnectorView>("/connectors", {
+        slug: slugify(slug || name),
+        name: name.trim(),
+        icon: entry.icon ?? "",
+        url: stdioURL,
+        scope,
+        enabled: false,
+        auth: "none",
+        preset: "catalog",
+        stdio: {
+          command: pkg.command,
+          args: pkg.args ?? [],
+          ...(Object.keys(env).length > 0 ? { env } : {}),
+        },
+        authorize_stdio: true,
+      });
+      await api.setConnectorEnabled(created.id, true);
+      await refetch();
+      onClose();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={`Autorizar ${entry.name} (stdio)`} onClose={onClose}>
+      <form className="space-y-3" onSubmit={(e) => void authorize(e)}>
+        <p className="text-xs text-slate-600 dark:text-text-secondary">
+          Este conector se ejecutará como proceso local en <strong>{node}</strong> con los permisos de tu usuario. El comando y las variables se guardan cifrados solo en la bóveda local de este nodo (ADR-064).
+        </p>
+
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-mono text-xs dark:border-border-strong dark:bg-canvas">
+          {commandPreview}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Label text="Nombre"><Input value={name} onChange={(e) => setName(e.target.value)} /></Label>
+          <Label text="Identificador (slug)"><Input value={slug} onChange={(e) => setSlug(slugify(e.target.value))} className="font-mono" /></Label>
+        </div>
+
+        {(pkg.env_vars?.length ?? 0) > 0 && (
+          <div className="space-y-2">
+            <span className="text-xs font-semibold text-slate-700 dark:text-text">Variables de entorno</span>
+            {pkg.env_vars!.map((ev) => (
+              <Label key={ev.name} text={`${ev.name}${ev.is_required ? " *" : ""}`}>
+                <Input
+                  type={ev.is_secret ? "password" : "text"}
+                  value={envValues[ev.name] ?? ""}
+                  onChange={(e) => setEnvValues((prev) => ({ ...prev, [ev.name]: e.target.value }))}
+                  placeholder={ev.description || ev.name}
+                  className="font-mono text-xs"
+                  autoComplete="new-password"
+                />
+              </Label>
+            ))}
+          </div>
+        )}
+
+        <div className="space-y-1.5">
+          <span className="text-sm text-slate-600 dark:text-text-secondary">Ámbito</span>
+          <div className="inline-flex rounded-md border border-slate-200 p-0.5 dark:border-border-strong">
+            {(["chat", "code", "both"] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setScope(s)}
+                className={`rounded px-3 py-1 text-xs font-medium transition-colors ${scope === s ? "bg-slate-900 text-white dark:bg-accent-subtle dark:text-accent-text" : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"}`}
+              >
+                {SCOPE_LABELS[s]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <ErrorText error={error} />
+        <div className="flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-border">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button disabled={busy || !name.trim() || !slugify(slug || name) || missingRequired}>
+            {busy && <Icon icon={SpinnerGap} className="size-4 animate-spin" />}
+            Autorizar y añadir
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
