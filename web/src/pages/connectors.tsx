@@ -1038,6 +1038,7 @@ function CatalogSection({ existing, creating, addError, onAdd }: {
   addError: unknown;
   onAdd: (entry: CatalogEntry, preferStdio: boolean) => void;
 }) {
+  const [tab, setTab] = useState<"verified" | "all">("verified");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [transport, setTransport] = useState<NonNullable<CatalogQuery["transport"]>>("all");
@@ -1059,7 +1060,7 @@ function CatalogSection({ existing, creating, addError, onAdd }: {
     let cancelled = false;
     setLoading(true);
     setLoadError(undefined);
-    void api.getConnectorCatalog({ q: debouncedQuery, transport, auth, limit: 24 })
+    void api.getConnectorCatalog({ q: debouncedQuery, transport, auth, verified: tab === "verified", limit: 24 })
       .then((res) => {
         if (cancelled) return;
         setItems(res.items ?? []);
@@ -1073,14 +1074,14 @@ function CatalogSection({ existing, creating, addError, onAdd }: {
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [debouncedQuery, transport, auth, reloadKey]);
+  }, [debouncedQuery, transport, auth, tab, reloadKey]);
 
   const loadMore = async () => {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
     setLoadError(undefined);
     try {
-      const res = await api.getConnectorCatalog({ q: debouncedQuery, transport, auth, cursor: nextCursor, limit: 24 });
+      const res = await api.getConnectorCatalog({ q: debouncedQuery, transport, auth, verified: tab === "verified", cursor: nextCursor, limit: 24 });
       setItems((prev) => {
         const seen = new Set(prev.map((p) => p.id));
         const extra = (res.items ?? []).filter((it) => !seen.has(it.id));
@@ -1107,8 +1108,29 @@ function CatalogSection({ existing, creating, addError, onAdd }: {
         <div>
           <h2 className="text-base font-semibold">Catálogo de conectores</h2>
           <p className="text-xs text-slate-500 dark:text-muted">
-            Busca servidores MCP remotos y locales del registro oficial o conecta servicios con OAuth y credenciales propias.
+            {tab === "verified"
+              ? "Servicios oficiales y servidores con dominio verificado en el registro MCP."
+              : "Registro oficial completo de MCP, incluyendo servidores comunitarios y paquetes locales stdio."}
           </p>
+        </div>
+        <div className="inline-flex rounded-lg border border-slate-200 p-0.5 dark:border-border-strong">
+          {([
+            { id: "verified", label: "Verificados" },
+            { id: "all", label: "Registro completo" },
+          ] as const).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                tab === t.id
+                  ? "bg-slate-900 text-white dark:bg-accent-subtle dark:text-accent-text"
+                  : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -1171,7 +1193,17 @@ function CatalogSection({ existing, creating, addError, onAdd }: {
           Cargando catálogo…
         </div>
       ) : items.length === 0 ? (
-        <Notice>No se encontraron conectores para esta búsqueda o filtro.</Notice>
+        <Notice>
+          No se encontraron conectores para esta búsqueda o filtro.
+          {tab === "verified" && (
+            <>
+              {" "}
+              <button type="button" className="underline" onClick={() => setTab("all")}>
+                Buscar en el registro completo
+              </button>
+            </>
+          )}
+        </Notice>
       ) : (
         <>
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -1214,6 +1246,11 @@ function CatalogSection({ existing, creating, addError, onAdd }: {
                   )}
 
                   <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
+                    {entry.verified && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[0.6875rem] font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                        <Icon icon={Check} className="size-3" />Verificado
+                      </span>
+                    )}
                     {hasRemote && (
                       <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.6875rem] font-medium text-slate-600 dark:bg-raised dark:text-text-secondary">
                         HTTP

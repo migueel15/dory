@@ -223,11 +223,12 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 		q := r.URL.Query()
 		limit, _ := strconv.Atoi(q.Get("limit"))
 		resp := registryClient.Search(r.Context(), connectors.CatalogQuery{
-			Query:     q.Get("q"),
-			Transport: q.Get("transport"),
-			Auth:      q.Get("auth"),
-			Cursor:    q.Get("cursor"),
-			Limit:     limit,
+			Query:        q.Get("q"),
+			Transport:    q.Get("transport"),
+			Auth:         q.Get("auth"),
+			VerifiedOnly: q.Get("verified") == "true",
+			Cursor:       q.Get("cursor"),
+			Limit:        limit,
 		})
 		resp.RedirectURI = s.ConnectorRedirectURI
 		writeJSON(w, http.StatusOK, resp)

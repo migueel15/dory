@@ -34,6 +34,7 @@ type CatalogEntry struct {
 	WebsiteURL    string           `json:"website_url,omitempty"`
 	RepositoryURL string           `json:"repository_url,omitempty"`
 	Source        string           `json:"source"`
+	Verified      bool             `json:"verified,omitempty"`
 	Remotes       []CatalogRemote  `json:"remotes,omitempty"`
 	Packages      []CatalogPackage `json:"packages,omitempty"`
 }
@@ -67,11 +68,12 @@ type CatalogEnvVar struct {
 
 // CatalogQuery filters the unified connector catalog.
 type CatalogQuery struct {
-	Query     string
-	Transport string // "", "all", "http", "stdio"
-	Auth      string // "", "all", "oauth", "byo_oauth", "bearer", "none"
-	Cursor    string
-	Limit     int
+	Query        string
+	Transport    string // "", "all", "http", "stdio"
+	Auth         string // "", "all", "oauth", "byo_oauth", "bearer", "none"
+	VerifiedOnly bool
+	Cursor       string
+	Limit        int
 }
 
 // CatalogResponse is returned by GET /api/connectors/catalog.
@@ -160,6 +162,9 @@ func (c *RegistryClient) Search(ctx context.Context, q CatalogQuery) CatalogResp
 	}
 
 	for _, entry := range regItems {
+		if q.VerifiedOnly && !entry.Verified {
+			continue
+		}
 		if !matchesCatalogFilter(entry, "", transport, auth) {
 			continue
 		}
@@ -425,6 +430,7 @@ func normalizeRegistryItem(item registryServerItem) (CatalogEntry, bool) {
 		WebsiteURL:    strings.TrimSpace(srv.WebsiteURL),
 		RepositoryURL: repoURL,
 		Source:        "registry",
+		Verified:      isDomainVerified(srv.Name, remotes),
 		Remotes:       remotes,
 		Packages:      packages,
 	}, true
@@ -459,6 +465,7 @@ func presetToCatalogEntry(p Preset) CatalogEntry {
 		Description: p.Description,
 		Icon:        p.Icon,
 		Source:      "builtin",
+		Verified:    true,
 		Remotes: []CatalogRemote{
 			{
 				URL:   p.URL,
@@ -554,4 +561,38 @@ func catalogSlug(name string) string {
 		return "mcp-server"
 	}
 	return s
+}
+
+// isDomainVerified reports whether a registry server uses DNS/domain
+// verification (not a personal io.github.* namespace) and serves a remote
+// endpoint under that same verified domain (e.g. app.linear/linear -> mcp.linear.app).
+func isDomainVerified(serverName string, remotes []CatalogRemote) bool {
+	if len(remotes) == 0 {
+		return false
+	}
+	ns, _, ok := strings.Cut(strings.ToLower(strings.TrimSpace(serverName)), "/")
+	if !ok || ns == "" || strings.HasPrefix(ns, "io.github.") {
+		return false
+	}
+	parts := strings.Split(ns, ".")
+	if len(parts) < 2 {
+		return false
+	}
+	// Reverse the namespace to obtain the domain (e.g. "app.linear" -> "linear.app",
+	// "com.figma.mcp" -> "mcp.figma.com" -> root "figma.com").
+	for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
+		parts[i], parts[j] = parts[j], parts[i]
+	}
+	rootDomain := parts[len(parts)-2] + "." + parts[len(parts)-1]
+	for _, r := range remotes {
+		u, err := url.Parse(r.URL)
+		if err != nil {
+			continue
+		}
+		host := strings.ToLower(u.Hostname())
+		if host == rootDomain || strings.HasSuffix(host, "."+rootDomain) {
+			return true
+		}
+	}
+	return false
 }
