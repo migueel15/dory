@@ -1,0 +1,17 @@
+# ADR-065: Vista de referencias externas
+
+- Estado propuesto
+- Fecha 2026-12-23
+- Issue #678
+
+## Contexto
+
+El editor del [ADR-047](adr-047-explorador-y-editor-de-archivos-del-hilo.md) está limitado a la carpeta del hilo. Una conversación puede citar documentos de otras carpetas del nodo que la ejecuta.
+
+## Decisión
+
+Mantener el editor confinado. Ofrecer una lectura puntual mediante POST en el nodo del hilo. La interfaz pide confirmar la ruta absoluta y el servidor comprueba que figura en un mensaje del usuario o del asistente, que es un archivo regular accesible y que cumple los límites de formato y tamaño.
+
+## Consecuencias
+
+La vista previa mantiene una copia en memoria. No concede permisos sobre la carpeta ni permite escribir, seguir enlaces simbólicos o ejecutar HTML. La confirmación pertenece a la interfaz. Un cliente autenticado con acceso al hilo puede solicitar directamente un documento citado, con los permisos del proceso de Dory. La referencia en el mensaje no acredita permisos del agente.

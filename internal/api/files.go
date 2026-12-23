@@ -17,6 +17,7 @@ const maxFileWriteBody = 4 << 20 // 4 MiB JSON envelope for up to 2 MiB file con
 // mountFiles serves the workspace file explorer, editor, search and live
 // change stream on the node that owns each thread.
 func (s *Server) mountFiles(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/threads/{id}/reference-preview", s.owned(s.previewReference))
 	need := func(w http.ResponseWriter, r *http.Request) bool {
 		if s.Files == nil {
 			writeErr(w, r, apperr.New(apperr.Unavailable, "this node has no files service"))
@@ -228,4 +229,37 @@ func (s *Server) FilesRoot(ctx context.Context, threadID string) (string, error)
 		}
 	}
 	return "", apperr.New(apperr.NotFound, "thread has no workspace folder").With("reason", "no_folder")
+}
+
+// previewReference returns bytes only for this request, never a reusable URL.
+func (s *Server) previewReference(w http.ResponseWriter, r *http.Request, t data.Thread) {
+	var body struct {
+		Path string `json:"path"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	if s.Runtime == nil || len(body.Path) == 0 || len(body.Path) > 4096 || r.Header.Get("Content-Type") != "application/json" {
+		writeErr(w, r, apperr.New(apperr.Invalid, "invalid reference"))
+		return
+	}
+	ok, err := s.Runtime.HasFileReference(r.Context(), t.ID, body.Path)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	if !ok {
+		writeErr(w, r, apperr.New(apperr.Forbidden, "not referenced in this thread"))
+		return
+	}
+	content, kind, err := files.PreviewReference(body.Path)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Content-Disposition", "attachment")
+	_, _ = w.Write(content)
 }

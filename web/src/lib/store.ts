@@ -80,6 +80,7 @@ export const events = {
   /** Ask a thread's message box to take a text. */
   fillComposer: createEmitter<{ threadId: string; text: string }>(),
   /** The stored state of a thread's side panel changed (storage key). */
+  referenceOpened: createEmitter<{ thread: string; path: string; blob: Blob }>(),
   panelChanged: createEmitter<string>(),
   /** The turn filter of a thread changed (thread id). */
   turnFilterChanged: createEmitter<string>(),

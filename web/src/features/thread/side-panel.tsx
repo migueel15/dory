@@ -13,8 +13,9 @@ import { hasWindowClose } from "../../lib/window-close";
 
 // A thread's side panel holds tabs of objects related to the thread: its
 // changes and the plan of its task; new kinds join TAB_KINDS.
-export type TabKind = "diff" | "plan" | "artifacts" | "files" | "device" | "browser" | "terminal";
+export type TabKind = "reference" | "diff" | "plan" | "artifacts" | "files" | "device" | "browser" | "terminal";
 export const TAB_KINDS: Record<TabKind, { label: string; icon: ReactNode }> = {
+  reference: { label: "Vista previa", icon: <Icon icon={FileText} className="size-4" /> },
   diff: { label: "Cambios", icon: <Icon icon={GitDiff} className="size-4" /> },
   plan: { label: "Plan", icon: <Icon icon={ClipboardText} className="size-4" /> },
   artifacts: { label: "Artefactos", icon: <Icon icon={FileText} className="size-4" /> },
@@ -32,7 +33,7 @@ const empty: State = { open: false, tabs: [], active: null, meta: {} };
 export const kindOf = (key: string) => key.split(":")[0] as TabKind;
 const MULTIPLE: TabKind[] = ["device", "terminal"];
 // Kinds whose view stays mounted while another tab is in front: a terminal keeps its screen and files keep their buffers.
-const KEEP_MOUNTED: TabKind[] = ["terminal", "files"];
+const KEEP_MOUNTED: TabKind[] = ["terminal", "files", "reference"];
 const read = (key: string): State => {
   try { const v = JSON.parse(storage.get(key) ?? "null"); return v && Array.isArray(v.tabs) ? { ...empty, ...v, tabs: v.tabs.filter((k: string) => kindOf(k) in TAB_KINDS) } : empty; } catch { return empty; }
 };
@@ -141,7 +142,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
   }, [preferredWidth]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   // Every kind is listed; the ones this thread cannot open (no changes, no task) show dimmed.
-  const kinds = Object.keys(TAB_KINDS) as TabKind[];
+  const kinds = (Object.keys(TAB_KINDS) as TabKind[]).filter((k) => k !== "reference");
   const [renaming, setRenaming] = useState<string | null>(null);
   const content = useRef<HTMLDivElement>(null);
   // The view under the pointer takes the keyboard without a click; each view says what it focuses
