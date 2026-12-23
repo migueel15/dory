@@ -2,7 +2,8 @@ import { ArrowSquareOut,CaretDown,Chats,Check,ClipboardText,DotsThree,GitBranch,
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Suspense,lazy,useEffect,useId,useRef,useState } from "react";
+import { createPortal } from "react-dom";
+import { Suspense,lazy,useEffect,useLayoutEffect,useId,useRef,useState } from "react";
 import { COLUMN_LABELS,repoName,type Column } from "../../api/client";
 import type { Card } from "../../api/types.gen";
 import { useBoard,useCard,usePlan,useProjects,useRepositories } from "../../api/queries/hooks";
@@ -15,7 +16,7 @@ import { githubRoute } from "../../components/refs";
 import { Md } from "../../components/markdown";
 import { Button,ErrorText,Input,Label,Modal,Select,iconButton } from "../../components/ui";
 import { DictationField } from "../composer/dictation-field";
-import { LaunchModal, TaskLaunch } from "./task-launch";
+import { TaskLaunch } from "./task-launch";
 import { useDictationInProgress } from "../composer/local-dictation";
 import { slot } from "./card-status";
 import { PILL,MarkReadyButton,TaskPills } from "./task-card";
@@ -66,7 +67,9 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
     details.scrollIntoView({ block: "nearest" });
   };
   const [editing, setEditing] = useState(false);
+  const anchor = useRef<HTMLElement | null>(null);
   const [mode, setMode] = useState<QuickLaunch | undefined>(initialLaunch);
+  const closeLaunch = () => { setMode(undefined); anchor.current?.focus({ preventScroll: true }); };
   const c = card.data;
   useEffect(() => { if (c && !draft) setDraft({ title: c.title, description: c.description, issue: issueOf(c)?.toString() ?? "", pr: c.pr_number?.toString() ?? "", repo: c.repository_id ?? "" }); }, [c]); // eslint-disable-line react-hooks/exhaustive-deps
   const refresh = () => { qc.invalidateQueries({ queryKey: qk.card(id) }); qc.invalidateQueries({ queryKey: qk.board() }); };
@@ -93,7 +96,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
       </div>
       {children}
     </div>
-  ) : <Modal title={title} onClose={onClose} className="!max-w-5xl sm:!p-6 [&>div:first-child>h2]:text-2xl [&>div:first-child>h2]:leading-tight">{children}</Modal>;
+  ) : <Modal title={title} onClose={mode ? closeLaunch : onClose} className="!max-w-5xl sm:!p-6 [&>div:first-child>h2]:text-2xl [&>div:first-child>h2]:leading-tight">{children}</Modal>;
   if (!c || !draft) return frame("Tarea", <ErrorText error={card.error} />);
   const dirty = draft.title !== c.title || draft.description !== c.description || draft.issue !== (issueOf(c)?.toString() ?? "") || draft.pr !== (c.pr_number?.toString() ?? "") || draft.repo !== (c.repository_id ?? "");
   const others = (board.data?.cards ?? []).filter((o) => o.id !== id && (!c.project_id || o.project_id === c.project_id));
@@ -105,20 +108,11 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   const reviewPlan = hasPlanContent && !planAccepted;
   const launchLabel = mode === "implement" ? "Implementar" : "Definir plan";
   const launchBlocked = c.blockers.length > 0 || planPending || reviewPlan;
-  if (mode) {
-    const close = () => setMode(undefined);
-    return <LaunchModal title={`${launchLabel} · ${c.title}`} onClose={close}>
-      {mode === "implement" && !hasPlanContent && !planAccepted && <p className="text-xs text-slate-600 dark:text-muted">Se implementará sin plan, a partir de la descripción.</p>}
-      {planDoc.data ? <TaskLaunch task={c} action={mode} onClose={close}
-        blocked={mode === "implement" && launchBlocked ? (c.blockers.length ? "Resuelve las dependencias para implementar." : "Acepta el plan para implementar.") : undefined} />
-        : <ErrorText error={planDoc.error} />}
-    </LaunchModal>;
-  }
   const projectRepos = (repos.data ?? []).filter((r) => !c.project_id || r.project_id === c.project_id);
   const githubRepo = c.repo && /^[\w.-]+\/[\w.-]+$/.test(c.repo) ? `https://github.com/${c.repo}` : undefined;
   const pullNumber = c.pull?.number ?? c.pr_number ?? (c.pulls.length === 1 ? c.pulls[0].number : undefined);
   const pullRoute = githubRoute(c.pull?.url) ?? (c.pulls.length===1 ? githubRoute(`https://github.com/${c.pulls[0].repo}/pull/${c.pulls[0].number}`) : undefined) ?? githubRoute(githubRepo && pullNumber ? `${githubRepo}/pull/${pullNumber}` : undefined);
-  const openLaunch = (next: QuickLaunch) => { menu.current?.hidePopover(); setMode(next); };
+  const openLaunch = (next: QuickLaunch, trigger = menuTrigger.current) => { anchor.current = trigger; menu.current?.hidePopover(); setMode(next); };
   const openMenu = () => {
     const trigger = menuTrigger.current, popover = menu.current;
     if (!trigger || !popover) return;
@@ -144,7 +138,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
     <Link to="/threads/$threadId" params={{ threadId: t.id }} className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700 dark:bg-accent dark:hover:bg-accent-hover"><Icon icon={Chats} className="size-4" />{label}</Link>
   );
   const launchButton = (label: string, next: "define" | "implement", disabled = false, variant: "default" | "ghost" = "default") => (
-    <Button data-launch={next} variant={variant} onClick={() => openLaunch(next)} disabled={disabled || !planDoc.data}>{next === "define" ? <Icon icon={ClipboardText} className="size-4" /> : <Icon icon={Rocket} className="size-4" />}{label}</Button>
+    <Button data-launch={next} variant={variant} aria-haspopup="dialog" onClick={e => openLaunch(next, e.currentTarget)} disabled={disabled || !planDoc.data}>{next === "define" ? <Icon icon={ClipboardText} className="size-4" /> : <Icon icon={Rocket} className="size-4" />}{label}</Button>
   );
   const prLink = pullRoute && <Link to="/github/$owner/$repo/$kind/$number" params={pullRoute} className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700 dark:bg-accent dark:hover:bg-accent-hover"><Icon icon={GitPullRequest} className="size-4" />Abrir PR</Link>;
   const hasActivePull = (c.pulls ?? []).some((p) => p.state !== "merged" && p.state !== "closed") || (!!pullNumber && c.pr_state !== "merged" && c.pr_state !== "closed");
@@ -322,8 +316,57 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
 
         </aside>
       </div>
+      {mode && <LaunchPopover title={launchLabel} onClose={closeLaunch}
+        trigger={() => anchor.current ?? menuTrigger.current?.closest("[role=dialog], [role=region]")?.querySelector<HTMLElement>(`[data-launch="${mode}"]`) ?? menuTrigger.current}>
+        {mode === "implement" && !hasPlanContent && !planAccepted && <p className="text-xs text-slate-600 dark:text-muted">Se implementará sin plan, a partir de la descripción.</p>}
+        {planDoc.data ? <TaskLaunch task={c} action={mode} onClose={closeLaunch}
+          blocked={mode === "implement" && launchBlocked ? (c.blockers.length ? "Resuelve las dependencias para implementar." : "Acepta el plan para implementar.") : undefined} />
+          : <ErrorText error={planDoc.error} />}
+      </LaunchPopover>}
     </>)
   );
 }
 
-
+function LaunchPopover({ title, trigger, onClose, children }: {
+  title: string; trigger: () => HTMLElement | null; onClose: () => void; children: React.ReactNode;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = panel.current;
+    const button = trigger();
+    if (!el || !button) return;
+    const place = () => {
+      const rect = button.getBoundingClientRect();
+      const { offsetWidth: width, offsetHeight: height } = el;
+      const below = rect.bottom + 8;
+      const above = rect.top - height - 8;
+      const top = below + height > window.innerHeight - 12 && above >= 12 ? above : below;
+      el.style.left = `${Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12))}px`;
+      el.style.top = `${Math.max(12, Math.min(top, window.innerHeight - height - 12))}px`;
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(el);
+    observer.observe(button);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [trigger]);
+  return createPortal(
+    <div data-task-launch className="fixed inset-0 z-[60] [@media(max-height:540px)]:overflow-auto" onClick={e => {
+      e.stopPropagation();
+      if (e.target === e.currentTarget) onClose();
+    }} onKeyDown={e => { if (e.key === "Escape") onClose(); }}>
+      <div ref={panel} role="dialog" aria-label={title} className="absolute w-[min(32rem,calc(100vw-1.5rem))] space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xl dark:border-border dark:bg-surface">
+        <div className="flex items-center justify-between">
+          <h3 className="font-semibold">{title}</h3>
+          <button autoFocus type="button" className={iconButton} aria-label="Cerrar configuración" onClick={onClose}><Icon icon={X} className="size-4" /></button>
+        </div>
+        {children}
+      </div>
+    </div>, document.body);
+}
