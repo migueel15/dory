@@ -4,12 +4,14 @@ import { api } from "../client";
 import { useCall, type MOpts, type Of, type Opts } from "./hooks";
 import { qk } from "./keys";
 import type { Connector, ConnectorView } from "../types.gen";
-import type { ConnectorCredentials, ConnectorCredentialsResult, ConnectorTest } from "../connectors";
+import type { CatalogQuery, ConnectorCredentials, ConnectorCredentialsResult, ConnectorTest } from "../connectors";
 
 export const useConnectors = (o?: Opts<Of<typeof api.listConnectors>>) =>
   useQuery({ queryKey: qk.connectors(), queryFn: api.listConnectors, ...o });
 export const useConnectorPresets = (o?: Opts<Of<typeof api.getConnectorPresets>>) =>
   useQuery({ queryKey: qk.connectorPresets(), queryFn: api.getConnectorPresets, ...o });
+export const useConnectorCatalog = (q: CatalogQuery, o?: Opts<Of<typeof api.getConnectorCatalog>>) =>
+  useQuery({ queryKey: ["connector-catalog", q], queryFn: () => api.getConnectorCatalog(q), ...o });
 
 export const useCreateConnector = (o?: MOpts<ConnectorView, Partial<Connector>>) =>
   useCall((body: Partial<Connector>) => api.createConnector(body), o);

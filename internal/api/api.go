@@ -107,6 +107,7 @@ type Server struct {
 	ConnectorVault       connectors.Vault
 	ConnectorAuth        connectors.Authorizer
 	ConnectorGateway     connectors.Gateway
+	ConnectorRegistry    *connectors.RegistryClient
 	ConnectorRedirectURI string
 }
 

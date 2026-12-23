@@ -215,6 +215,23 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/connectors/presets", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, ConnectorPresets{Presets: connectors.Presets(), RedirectURI: s.ConnectorRedirectURI})
 	})
+	registryClient := s.ConnectorRegistry
+	if registryClient == nil {
+		registryClient = connectors.NewRegistryClient()
+	}
+	mux.HandleFunc("GET /api/connectors/catalog", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		resp := registryClient.Search(r.Context(), connectors.CatalogQuery{
+			Query:     q.Get("q"),
+			Transport: q.Get("transport"),
+			Auth:      q.Get("auth"),
+			Cursor:    q.Get("cursor"),
+			Limit:     limit,
+		})
+		resp.RedirectURI = s.ConnectorRedirectURI
+		writeJSON(w, http.StatusOK, resp)
+	})
 	createConnector := func(w http.ResponseWriter, r *http.Request) {
 		if s.ConnectorCatalog == nil {
 			s.connectorsUnavailable(w, r)
