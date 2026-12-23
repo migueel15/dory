@@ -120,14 +120,20 @@ var _ Gateway = (*gateway)(nil)
 // NewGateway returns the gateway over the catalog and the local vault-backed
 // authorizer. An empty nodeID means this node owns every connector.
 func NewGateway(catalog Catalog, authorizer Authorizer, nodeID string, opts ...GatewayOption) Gateway {
+	caps := &sdk.ClientCapabilities{}
+	caps.AddExtension("io.modelcontextprotocol/ui", map[string]any{
+		"mimeTypes": []string{"text/html;profile=mcp-app"},
+	})
 	g := &gateway{
 		catalog:    catalog,
 		authorizer: authorizer,
 		nodeID:     nodeID,
 		base:       &http.Client{},
 		now:        time.Now,
-		client:     sdk.NewClient(&sdk.Implementation{Name: "dory", Version: "2.0.0"}, nil),
-		state:      make(map[string]*connectorState),
+		client: sdk.NewClient(&sdk.Implementation{Name: "dory", Version: "2.0.0"}, &sdk.ClientOptions{
+			Capabilities: caps,
+		}),
+		state: make(map[string]*connectorState),
 	}
 	for _, opt := range opts {
 		opt(g)

@@ -54,7 +54,19 @@ func addConnectorTools(srv *sdk.Server, s *Deps, scope connectors.Scope) {
 // attachMCPAppRef appends a compact JSON reference when a connector tool
 // declares a ui:// MCP App resource, allowing the chat UI to render it inline.
 func attachMCPAppRef(res *sdk.CallToolResult, connectorID, namespacedTool, uiURI string, ann *connectors.ToolAnnotations) *sdk.CallToolResult {
-	if res == nil || res.IsError || uiURI == "" {
+	if res == nil || res.IsError {
+		return res
+	}
+	if uiURI == "" && len(res.Meta) > 0 {
+		if rawUI, ok := res.Meta["ui"].(map[string]any); ok {
+			if u, ok := rawUI["resourceUri"].(string); ok {
+				uiURI = u
+			}
+		} else if u, ok := res.Meta["ui/resourceUri"].(string); ok {
+			uiURI = u
+		}
+	}
+	if uiURI == "" {
 		return res
 	}
 	title := namespacedTool
