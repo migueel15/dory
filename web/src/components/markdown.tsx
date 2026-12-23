@@ -8,7 +8,7 @@ import { highlight, languageByName, loadLanguage } from "../highlight";
 import { visualKind } from "../lib/visual-blocks";
 import { githubRefKey, linkifyGithubRefs } from "../lib/github-refs";
 import { normalizeHtmlImages } from "../lib/markdown-images";
-import { GithubRefsContext, RefCode, RefImg, RefLink, type GithubRefs } from "./refs";
+import { formatFileHref, GithubRefsContext, RefCode, RefImg, RefLink, type GithubRefs } from "./refs";
 import { copyText, prose } from "./ui";
 import { MermaidBlock, VegaBlock } from "./visual-block";
 
@@ -92,8 +92,7 @@ const linkifyCitations = (md: string, github?: GithubRefs) => {
           const rawBase = p.split("/").pop() || p;
           const label = rawBase.replace(/^run-[a-z0-9]+-\d+-/i, "");
           const lm = /line=(\d+)/.exec(attrs);
-          const ref = lm ? `${p}:${lm[1]}` : p;
-          const href = /^[A-Za-z]:\//.test(ref) ? `file:///${ref}` : `file://${ref}`;
+          const href = formatFileHref(p, lm?.[1]);
           return `[${label}](${href})`;
         })
         .replace(/\b((?:p\.|pág\.)\s*(\d+))\b/gi, "[$1](#pdf-page-$2)");
