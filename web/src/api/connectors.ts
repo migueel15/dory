@@ -40,6 +40,7 @@ export type CatalogEntry = {
   website_url?: string;
   repository_url?: string;
   source: "registry" | "builtin";
+  verified?: boolean;
   remotes?: CatalogRemote[];
   packages?: CatalogPackage[];
 };
@@ -48,6 +49,7 @@ export type CatalogQuery = {
   q?: string;
   transport?: "all" | "http" | "stdio";
   auth?: "all" | "oauth" | "byo_oauth" | "bearer" | "none";
+  verified?: boolean;
   cursor?: string;
   limit?: number;
 };
@@ -67,6 +69,7 @@ export const connectorsApi = {
     if (q.q) params.set("q", q.q);
     if (q.transport && q.transport !== "all") params.set("transport", q.transport);
     if (q.auth && q.auth !== "all") params.set("auth", q.auth);
+    if (q.verified) params.set("verified", "true");
     if (q.cursor) params.set("cursor", q.cursor);
     if (q.limit) params.set("limit", String(q.limit));
     const qs = params.toString();

@@ -200,3 +200,22 @@ func TestRegistryClientOfflineFallback(t *testing.T) {
 		t.Fatalf("expected built-in google items even when registry is down")
 	}
 }
+
+func TestIsDomainVerified(t *testing.T) {
+	cases := []struct {
+		name    string
+		url     string
+		want    bool
+	}{
+		{"app.linear/linear", "https://mcp.linear.app/mcp", true},
+		{"com.figma.mcp/mcp", "https://mcp.figma.com/mcp", true},
+		{"io.github.someone/linear-mcp", "https://mcp.linear.app/mcp", false},
+		{"ai.smithery/smithery-notion", "https://mcp.notion.com/mcp", false},
+	}
+	for _, tc := range cases {
+		got := isDomainVerified(tc.name, []CatalogRemote{{URL: tc.url}})
+		if got != tc.want {
+			t.Errorf("isDomainVerified(%q, %q) = %v, want %v", tc.name, tc.url, got, tc.want)
+		}
+	}
+}
