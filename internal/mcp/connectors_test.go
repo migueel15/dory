@@ -500,10 +500,10 @@ func TestConnectorEndToEnd(t *testing.T) {
 }
 
 type stubGateway struct {
-	mu             sync.Mutex
-	toolsCalls     int
-	versionCalls   int
-	tools          []connectors.Tool
+	mu           sync.Mutex
+	toolsCalls   int
+	versionCalls int
+	tools        []connectors.Tool
 }
 
 func (g *stubGateway) Tools(_ context.Context, _ connectors.Scope) ([]connectors.Tool, error) {
@@ -554,6 +554,14 @@ func TestHandlerConnectorsNoneSkipsExternalConnectors(t *testing.T) {
 	}
 	if gw.toolsCalls != 0 || gw.versionCalls != 0 || scopeCalls != 0 {
 		t.Fatalf("connectors=none must not query connectors (tools=%d version=%d scope=%d)", gw.toolsCalls, gw.versionCalls, scopeCalls)
+	}
+
+	deferredNative := listToolNamesQuery(t, handler, "code-thread", "tools=deferred&connectors=none")
+	if !slices.Contains(deferredNative, "tool_search") || !slices.Contains(deferredNative, "tool_call") {
+		t.Fatalf("deferred connectors=none missing deferred tools: %v", deferredNative)
+	}
+	if gw.toolsCalls != 0 || gw.versionCalls != 0 || scopeCalls != 0 {
+		t.Fatalf("deferred connectors=none must not query connectors (tools=%d version=%d scope=%d)", gw.toolsCalls, gw.versionCalls, scopeCalls)
 	}
 
 	full := listToolNamesQuery(t, handler, "code-thread", "")
