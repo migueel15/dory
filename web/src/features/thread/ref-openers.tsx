@@ -1,9 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ThreadView } from "../../api/client";
 import { ArtifactRefContext, FileRefContext, GithubRefsContext, ThreadBrowserContext, type FileRef, type GithubRefs } from "../../components/refs";
+import { Button, Modal } from "../../components/ui";
 import { fileBuffers } from "../../lib/files/buffers";
 import { useProjectRefs } from "../github/project-refs";
 import { openInThreadBrowser } from "./browser-panel";
+import { fileRefPath } from "./file-ref-path";
 import { showPanelTab } from "./side-panel";
 
 const noRefs: GithubRefs = { open: new Map() };
@@ -13,15 +15,16 @@ const noRefs: GithubRefs = { open: new Map() };
 // not show that panel. The openers are stable: the composer does not rerender
 // with each token of the answer.
 export function RefOpeners({ thread: t, onOpen, children }: { thread: ThreadView; onOpen?: () => void; children: ReactNode }) {
+  const [outside, setOutside] = useState(false);
   const refs = useProjectRefs(t.project_id);
   const latest = useRef(onOpen);
   useLayoutEffect(() => { latest.current = onOpen; });
   const openFile = useCallback((ref: FileRef) => {
-    const folder = (t.worktree ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
-    let p = ref.path.replace(/\\/g, "/");
-    if (folder && p.startsWith(`${folder}/`)) p = p.slice(folder.length + 1);
-    p = p.replace(/^\.\//, "").replace(/^\/+/, "");
-    if (!p) return;
+    const p = fileRefPath(ref.path, t.worktree);
+    if (!p) {
+      setOutside(true);
+      return;
+    }
     // A line is shown in the editor, also when the file was open as a diff.
     fileBuffers.open(t.id, p, ref.line ? { line: ref.line, end: ref.end, view: "editor" } : undefined);
     showPanelTab(t.id, "files");
@@ -42,6 +45,14 @@ export function RefOpeners({ thread: t, onOpen, children }: { thread: ThreadView
           <ThreadBrowserContext.Provider value={openPage}>{children}</ThreadBrowserContext.Provider>
         </GithubRefsContext.Provider>
       </ArtifactRefContext.Provider>
+      {outside && (
+        <Modal title="Archivo fuera de la carpeta del hilo" onClose={() => setOutside(false)}>
+          <p className="text-sm">El panel Archivos solo puede abrir archivos de la carpeta de este hilo.</p>
+          <div className="mt-4 flex justify-end">
+            <Button onClick={() => setOutside(false)}>Entendido</Button>
+          </div>
+        </Modal>
+      )}
     </FileRefContext.Provider>
   );
 }
