@@ -430,7 +430,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
         <Header d={d} compact={showDiff || showThreads} act={act} busy={action.isPending} people={people} actions={<>
           {d.pull && <PullActions pull={d.pull} me={d.viewer} act={act} busy={action.isPending} />}
           {d.pull?.mergeable === "CONFLICTING" && open && <Button variant="ghost" className="text-xs" onClick={() => setDefining(true)}>Resolver conflictos</Button>}
-          {d.issue && open && <Button variant="ghost" className="text-xs" onClick={() => setDefining(true)}>Definir tareas</Button>}
+          {d.issue && open && <Button variant="ghost" className="text-xs" onClick={() => setDefining(true)}>Definir</Button>}
           {d.issue && <IssueActions open={open} act={act} busy={action.isPending} />}
         </>} />
         {defining && <DefineIssueDialog resolve={!!d.pull} repo={full} number={n} onClose={() => setDefining(false)} />}

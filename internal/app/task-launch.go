@@ -18,21 +18,40 @@ type LaunchInput struct {
 	Model       string
 	Effort      string
 	RuntimeMode string
+	Worktree    *bool
 	BaseBranch  string
 	Text        string
 }
 
+// ImplementationTask validates both a new launch and a continuation.
+func (a *Tasks) ImplementationTask(ctx context.Context, id string, requirePlan bool) (data.Task, error) {
+	t, err := a.Adopt(ctx, id)
+	if err != nil {
+		return t, err
+	}
+	plan, err := a.Plans.Document(ctx, t.ID)
+	if err != nil {
+		return t, err
+	}
+	if (requirePlan || plan.ID != "") && plan.AcceptedAt == nil {
+		return t, apperr.New(apperr.PlanNotAccepted, "accept the task plan before implementing it")
+	}
+	card, err := a.Card(ctx, t.ID)
+	if err != nil {
+		return t, err
+	}
+	if len(card.Blockers) > 0 {
+		return t, apperr.New(apperr.Conflict, "resolve task dependencies before implementing")
+	}
+	return t, nil
+}
+
 // Launch starts an implementation thread for a task on this node or on in.Node,
-// in its own worktree and branch. It returns the thread id and the branch.
+// in a new worktree by default. It returns the thread id and the branch.
 func (a *Tasks) Launch(ctx context.Context, taskID string, in LaunchInput) (threadID, branch string, err error) {
-	t, err := a.Adopt(ctx, taskID)
+	t, err := a.ImplementationTask(ctx, taskID, false)
 	if err != nil {
 		return "", "", err
-	}
-	if pending, err := a.Plans.Pending(ctx, t.ID); err != nil {
-		return "", "", err
-	} else if pending {
-		return "", "", apperr.New(apperr.PlanNotAccepted, "accept the task plan before implementing it")
 	}
 	fields := data.Fields{}
 	if t.RepositoryID == nil && t.ProjectID != nil {
@@ -68,6 +87,19 @@ func (a *Tasks) Launch(ctx context.Context, taskID string, in LaunchInput) (thre
 		if _, repoPath, err = RepositoryCheckout(ctx, a.Store, t.ProjectID, *t.RepositoryID); err != nil {
 			return "", "", err
 		}
+	}
+	// Leave Branch empty so the checkout never switches branches.
+	if in.Worktree != nil && !*in.Worktree {
+		t.Branch = ""
+		prompt := in.Text
+		if prompt == "" {
+			prompt = a.Prompt(ctx, t)
+		}
+		th, err := a.Threads.Create(ctx, CreateThread{Node: in.Node, CreateThreadRequest: peerapi.CreateThreadRequest{
+			ProjectID: t.ProjectID, RepositoryID: *t.RepositoryID, TaskID: &t.ID, Provider: in.Provider, Model: in.Model,
+			Effort: in.Effort, RuntimeMode: in.RuntimeMode, Title: t.Title, Kind: "implement", Text: prompt, Worktree: in.Worktree,
+		}})
+		return th.ID, th.Branch, err
 	}
 	if t.Branch == "" {
 		issueNum := 0
@@ -125,6 +157,8 @@ func (a *Tasks) Prompt(ctx context.Context, t data.Task) string {
 	var b strings.Builder
 	if t.RepositoryID == nil {
 		fmt.Fprintf(&b, "Implementa esta tarea de Dory (id %s) en la carpeta del proyecto.\n\n# %s\n\n%s\n", t.ID, t.Title, t.Description)
+	} else if t.Branch == "" {
+		fmt.Fprintf(&b, "Implementa esta tarea de Dory (id %s) en la rama actual del checkout.\n\n# %s\n\n%s\n", t.ID, t.Title, t.Description)
 	} else {
 		fmt.Fprintf(&b, "Implementa esta tarea de Dory (id %s) en la rama %s.\n\n# %s\n\n%s\n", t.ID, t.Branch, t.Title, t.Description)
 	}

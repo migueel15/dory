@@ -6,10 +6,9 @@ import { useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api } from "../api/client";
 import { clientSnapshot } from "../api/client-capture";
 import { useProjects } from "../api/queries/hooks";
-import { useProjectBranches,useProjectWorktrees } from "../api/queries/threads";
+import { useProjectWorktrees } from "../api/queries/threads";
 import { useCommand,useShortcuts } from "../components/shortcuts";
 import { ErrorText,iconButton } from "../components/ui";
-import { modelEffort,modelId } from "../effort";
 import { autosizeTextarea,composerArea,composerFrame } from "../features/composer/composer-styles";
 import { MobileComposer,mobileSendButton } from "../features/composer/mobile-composer";
 import { useComposerFiles } from "../features/composer/composer-files";
@@ -19,7 +18,7 @@ import { splitMessage } from "../features/composer/dictation-records";
 import { formatChord } from "../features/composer/dictation-shortcut";
 import { homeTarget } from "../features/composer/dictation-store";
 import { DictationMic,DictationPreview } from "../features/composer/dictation-ui";
-import { ProviderIcon,useLaunchForm } from "../features/composer/launch-picker";
+import { launchModels,useLaunchBranch,useLaunchForm } from "../features/composer/launch-picker";
 import { useLocalDictation,type DictationOptions } from "../features/composer/local-dictation";
 import { paintTokens } from "../features/composer/composer-tokens";
 import { outgoing, tokenKey, tokenRanges, type Tokens } from "../features/composer/token-text";
@@ -98,11 +97,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   const worktreeList = useProjectWorktrees(form.value.node, project, { enabled: !chat && !!project && mode === "existing", retry: false });
   const chosen = worktreeList.data?.find((w) => w.path === existing) ?? worktreeList.data?.[0];
   const [base, setBase] = useState(() => initialDraft?.base ?? "");
-  const branchList = useProjectBranches(form.value.node, project, { enabled: !chat && !!project, retry: false });
-  const checkoutBranch = branchList.data?.current ?? "";
-  const defaultBranch = branchList.data?.default && branchList.data.branches.includes(branchList.data.default) ? branchList.data.default : checkoutBranch;
-  const suggestedBranch = worktree ? defaultBranch : checkoutBranch;
-  const branch = base && branchList.data?.branches.includes(base) ? base : suggestedBranch;
+  const { branchList, branch } = useLaunchBranch(form.value.node, chat ? undefined : project, worktree, base);
   // workspace is where the first message starts the thread: the checkout,
   // switched to branch, or a new worktree with its own branch made from it.
   const workspace = !project || !branchList.data?.branches.length ? {} : mode === "existing" ? (chosen ? { worktree_path: chosen.path } : {}) : !branch ? {} : worktree ? { worktree: true, base_branch: branch } : { branch, worktree: false };
@@ -261,22 +256,8 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   };
   const latestSubmit = useRef(submit);
   useLayoutEffect(() => { latestSubmit.current = submit; });
-  const models = form.providers.flatMap((provider) =>
-    provider.models.map((model) => ({
-      value: JSON.stringify([provider.id, modelId(model)]),
-      label: model.name,
-      modelId: modelId(model),
-      icon: <ProviderIcon driver={provider.id} model={model.slug} />,
-      provider: provider.id,
-      model,
-    })),
-  );
   const provider = form.value.provider ?? "";
-  const effortsOf = (value: string) => {
-    const option = models.find((m) => m.value === value);
-    const efforts = option?.model.efforts;
-    return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
-  };
+  const { models, effortsOf } = launchModels(form);
   const paint = useRef<HTMLDivElement>(null);
   const ranges = tokenRanges(text, tokens);
   const { snapSelection, deleteToken } = useTokenCaret(box, text, ranges, setText);
