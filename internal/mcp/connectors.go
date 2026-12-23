@@ -29,7 +29,7 @@ func addConnectorTools(srv *sdk.Server, s *Deps, scope connectors.Scope) {
 		return
 	}
 	for _, tool := range tools {
-		connectorID, name := tool.Connector, tool.Name
+		connectorID, name, uiURI, ann := tool.Connector, tool.Name, tool.UIResourceURI, tool.Annotations
 		srv.AddTool(&sdk.Tool{
 			Name:        name,
 			Description: tool.Description,
@@ -46,9 +46,38 @@ func addConnectorTools(srv *sdk.Server, s *Deps, scope connectors.Scope) {
 			if err != nil {
 				return toolError(err), nil
 			}
-			return res, nil
+			return attachMCPAppRef(res, connectorID, name, uiURI, ann), nil
 		})
 	}
+}
+
+// attachMCPAppRef appends a compact JSON reference when a connector tool
+// declares a ui:// MCP App resource, allowing the chat UI to render it inline.
+func attachMCPAppRef(res *sdk.CallToolResult, connectorID, namespacedTool, uiURI string, ann *connectors.ToolAnnotations) *sdk.CallToolResult {
+	if res == nil || res.IsError || uiURI == "" {
+		return res
+	}
+	title := namespacedTool
+	if ann != nil && ann.Title != "" {
+		title = ann.Title
+	}
+	ref := map[string]any{
+		"mcp_app": map[string]any{
+			"connector_id": connectorID,
+			"tool":         namespacedTool,
+			"resource_uri": uiURI,
+			"title":        title,
+		},
+	}
+	raw, err := json.Marshal(ref)
+	if err != nil {
+		return res
+	}
+	clone := *res
+	clone.Content = make([]sdk.Content, len(res.Content)+1)
+	copy(clone.Content, res.Content)
+	clone.Content[len(res.Content)] = &sdk.TextContent{Text: string(raw)}
+	return &clone
 }
 
 // connectorSchema keeps the upstream schema as it came, but falls back to an

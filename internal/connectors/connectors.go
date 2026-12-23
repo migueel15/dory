@@ -143,12 +143,31 @@ type Authorizer interface {
 	Disconnect(ctx context.Context, connectorID string) error
 }
 
+// ToolAnnotations carries MCP tool hints used by the MCP Apps host to
+// decide whether a UI-initiated call needs user confirmation.
+type ToolAnnotations struct {
+	Title           string `json:"title,omitempty"`
+	ReadOnlyHint    *bool  `json:"read_only_hint,omitempty"`
+	DestructiveHint *bool  `json:"destructive_hint,omitempty"`
+	IdempotentHint  *bool  `json:"idempotent_hint,omitempty"`
+}
+
 // Tool is one tool of a connector, namespaced as <slug>__<tool>.
 type Tool struct {
-	Connector   string          `json:"connector"`
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	InputSchema json.RawMessage `json:"input_schema,omitempty"`
+	Connector     string           `json:"connector"`
+	Name          string           `json:"name"`
+	Description   string           `json:"description"`
+	InputSchema   json.RawMessage  `json:"input_schema,omitempty"`
+	UIResourceURI string           `json:"ui_resource_uri,omitempty"`
+	UIVisibility  []string         `json:"ui_visibility,omitempty"`
+	Annotations   *ToolAnnotations `json:"annotations,omitempty"`
+}
+
+// UIResource is an HTML MCP App resource (ui://...) returned by an upstream connector.
+type UIResource struct {
+	URI      string `json:"uri"`
+	MIMEType string `json:"mime_type"`
+	HTML     string `json:"html"`
 }
 
 // Connector statuses reported by the gateway.
@@ -174,6 +193,7 @@ type ConnectorStatus struct {
 type Gateway interface {
 	Tools(ctx context.Context, scope Scope) ([]Tool, error)
 	Call(ctx context.Context, connectorID, tool string, args json.RawMessage) (*sdk.CallToolResult, error)
+	ReadResource(ctx context.Context, connectorID, uri string) (*UIResource, error)
 	// Test forgets the cached tools of a connector, connects to it and lists
 	// them again.
 	Test(ctx context.Context, connectorID string) ([]Tool, error)

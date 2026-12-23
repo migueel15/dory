@@ -95,6 +95,70 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/nodes/{node}/connector-discovery", s.onNode(s.discovery))
 	mux.HandleFunc("POST /api/nodes/{node}/connector-discovery", s.onNode(s.discovery))
+	mux.HandleFunc("GET /api/connectors/{id}/ui-resource", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorGateway == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		uri := r.URL.Query().Get("uri")
+		if uri == "" {
+			writeErr(w, r, connectors.ErrInvalid.Msgf("missing ui resource uri"))
+			return
+		}
+		res, err := s.ConnectorGateway.ReadResource(r.Context(), r.PathValue("id"), uri)
+		if err != nil {
+			writeErr(w, r, connectorFailure(err))
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(res.HTML))
+	})
+	mux.HandleFunc("GET /api/connectors/{id}/tools", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorGateway == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		id := r.PathValue("id")
+		all, err := s.ConnectorGateway.Tools(r.Context(), connectors.ScopeBoth)
+		if err != nil {
+			writeErr(w, r, connectorFailure(err))
+			return
+		}
+		var out []connectors.Tool
+		for _, t := range all {
+			if t.Connector == id {
+				out = append(out, t)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"tools": out})
+	})
+	mux.HandleFunc("POST /api/connectors/{id}/call", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorGateway == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		var in struct {
+			Tool      string          `json:"tool"`
+			Arguments json.RawMessage `json:"arguments,omitempty"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		if strings.TrimSpace(in.Tool) == "" {
+			writeErr(w, r, connectors.ErrInvalid.Msgf("missing tool name"))
+			return
+		}
+		res, err := s.ConnectorGateway.Call(r.Context(), r.PathValue("id"), in.Tool, in.Arguments)
+		if err != nil {
+			writeErr(w, r, connectorFailure(err))
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
 	mux.HandleFunc("GET /api/connectors", func(w http.ResponseWriter, r *http.Request) {
 		if s.ConnectorCatalog == nil {
 			s.connectorsUnavailable(w, r)
@@ -481,6 +545,20 @@ func (s *Server) ConnectorPeerHandler() http.Handler {
 			return
 		}
 		res, err := s.ConnectorGateway.Call(connectors.FromPeer(r.Context()), r.PathValue("id"), in.Tool, in.Arguments)
+		if err != nil {
+			writeErr(w, r, connectorFailure(err))
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+	mux.HandleFunc("POST /peer/v2/connectors/{id}/resource", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			URI string `json:"uri"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		res, err := s.ConnectorGateway.ReadResource(connectors.FromPeer(r.Context()), r.PathValue("id"), in.URI)
 		if err != nil {
 			writeErr(w, r, connectorFailure(err))
 			return

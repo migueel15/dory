@@ -518,6 +518,10 @@ func (g *stubGateway) Call(context.Context, string, string, json.RawMessage) (*s
 	return nil, nil
 }
 
+func (g *stubGateway) ReadResource(context.Context, string, string) (*connectors.UIResource, error) {
+	return nil, connectors.ErrNotFound
+}
+
 func (g *stubGateway) Test(context.Context, string) ([]connectors.Tool, error) { return nil, nil }
 func (g *stubGateway) Status(context.Context) []connectors.ConnectorStatus     { return nil }
 func (g *stubGateway) Invalidate(string)                                       {}
