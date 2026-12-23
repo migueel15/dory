@@ -84,13 +84,13 @@ function ThreadContent({ threadId }: { threadId: string }) {
   const artifacts = panel.meta.artifacts;
   const fullArtifact = artifacts?.full && panel.tabs.includes("artifacts") ? artifacts.artifact : undefined;
   // The agent opens or closes a device tab; the user watches what it does.
-  const [reference, setReference] = useState<{ path: string; blob: Blob; key: string }>();
+  const [reference, setReference] = useState<{ path: string; thread: string; key: string }>();
   const latest = useRef(panel);
   latest.current = panel;
   useEffect(() => events.referenceOpened.on((file) => {
     if (file.thread !== threadId) return;
     setReference({ ...file, key: uuid() });
-    latest.current.show("reference");
+    latest.current.show("reference", { name: file.path.split("/").pop() });
   }), [threadId]);
   useEffect(() => {
     return events.deviceChanged.on((d) => {

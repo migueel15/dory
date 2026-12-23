@@ -10,8 +10,8 @@ El editor del [ADR-047](adr-047-explorador-y-editor-de-archivos-del-hilo.md) est
 
 ## Decisión
 
-Mantener el editor confinado. Ofrecer una lectura puntual mediante POST en el nodo del hilo. La interfaz pide confirmar la ruta absoluta y el servidor comprueba que figura en un mensaje del usuario o del asistente, que es un archivo regular accesible y que cumple los límites de formato y tamaño.
+Mantener el editor confinado. Ofrecer una lectura puntual mediante POST en el nodo del hilo. Al pulsar una referencia, el panel abre una pestaña con el nombre del archivo. El servidor comprueba que la ruta absoluta figura en un mensaje del usuario o del asistente, que es un archivo regular accesible y que cumple los límites de formato y tamaño.
 
 ## Consecuencias
 
-La vista previa mantiene una copia en memoria. No concede permisos sobre la carpeta ni permite escribir, seguir enlaces simbólicos o ejecutar HTML. La confirmación pertenece a la interfaz. Un cliente autenticado con acceso al hilo puede solicitar directamente un documento citado, con los permisos del proceso de Dory. La referencia en el mensaje no acredita permisos del agente.
+La vista previa mantiene una copia en memoria. No concede permisos sobre la carpeta ni permite escribir, seguir enlaces simbólicos o ejecutar HTML. Un cliente autenticado con acceso al hilo puede solicitar directamente un documento citado, con los permisos del proceso de Dory. La referencia en el mensaje no acredita permisos del agente.
