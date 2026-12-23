@@ -73,22 +73,39 @@ func attachMCPAppRef(res *sdk.CallToolResult, connectorID, namespacedTool, uiURI
 	if ann != nil && ann.Title != "" {
 		title = ann.Title
 	}
-	ref := map[string]any{
-		"mcp_app": map[string]any{
-			"connector_id": connectorID,
-			"tool":         namespacedTool,
-			"resource_uri": uiURI,
-			"title":        title,
-		},
+	appMeta := map[string]any{
+		"connector_id": connectorID,
+		"tool":         namespacedTool,
+		"resource_uri": uiURI,
+		"title":        title,
 	}
-	raw, err := json.Marshal(ref)
+	clone := *res
+	clone.Content = make([]sdk.Content, len(res.Content))
+	copy(clone.Content, res.Content)
+
+	// Embed mcp_app into the first TextContent block so harnesses that only
+	// surface content[0] still preserve the reference in the chat message.
+	if len(clone.Content) > 0 {
+		if tc, ok := clone.Content[0].(*sdk.TextContent); ok && tc != nil {
+			var obj map[string]any
+			if err := json.Unmarshal([]byte(tc.Text), &obj); err == nil && obj != nil {
+				obj["mcp_app"] = appMeta
+				if merged, err := json.Marshal(obj); err == nil {
+					clone.Content[0] = &sdk.TextContent{Text: string(merged)}
+					return &clone
+				}
+			}
+			if raw, err := json.Marshal(map[string]any{"mcp_app": appMeta}); err == nil {
+				clone.Content[0] = &sdk.TextContent{Text: tc.Text + "\n" + string(raw)}
+				return &clone
+			}
+		}
+	}
+	raw, err := json.Marshal(map[string]any{"mcp_app": appMeta})
 	if err != nil {
 		return res
 	}
-	clone := *res
-	clone.Content = make([]sdk.Content, len(res.Content)+1)
-	copy(clone.Content, res.Content)
-	clone.Content[len(res.Content)] = &sdk.TextContent{Text: string(raw)}
+	clone.Content = append(clone.Content, &sdk.TextContent{Text: string(raw)})
 	return &clone
 }
 
