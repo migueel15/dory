@@ -40,9 +40,9 @@ type Threads struct {
 }
 
 type pendingPreparation struct {
-	done chan struct{}
+	done   chan struct{}
 	cancel context.CancelFunc
-	err  error
+	err    error
 }
 
 func (s *Threads) startPendingPrep(ctx context.Context, id string, fn func(context.Context) error) {

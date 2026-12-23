@@ -366,14 +366,17 @@ func TestAddWorktreeCleanupOnCancelAndRetry(t *testing.T) {
 	ctx := context.Background()
 	r := repo(t)
 
-	// Install a post-checkout hook that stalls so git creates the worktree and
-	// branch before the context is cancelled.
-	hookPath := filepath.Join(r, ".git", "hooks", "post-checkout")
-	writeFile(t, hookPath, "#!/bin/sh\nsleep 30\n", 0o755)
+	// Commit a file with a slow smudge filter so git is cancelled mid-checkout
+	// while the worktree is still marked "locked initializing".
+	writeFile(t, filepath.Join(r, ".gitattributes"), "*.slow filter=slow\n", 0o644)
+	writeFile(t, filepath.Join(r, "data.slow"), "payload\n", 0o644)
+	git(t, r, "add", ".gitattributes", "data.slow")
+	git(t, r, "commit", "-q", "-m", "add slow file")
+	git(t, r, "config", "filter.slow.smudge", "sleep 30")
 
-	// 1. New branch: cancelled addWorktree cleans up directory, worktree entry, and new branch.
+	// 1. New branch: cancelled mid-checkout cleans up locked worktree, dir, and new branch.
 	dirNew := filepath.Join(t.TempDir(), "wt-new")
-	cancelCtx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+	cancelCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
 	defer cancel()
 	if err := AddWorktree(cancelCtx, r, dirNew, "feat/cancelled", "main", WorktreeOptions{SyncBase: false}); err == nil {
 		t.Fatal("expected error from cancelled AddWorktree")
@@ -388,11 +391,11 @@ func TestAddWorktreeCleanupOnCancelAndRetry(t *testing.T) {
 		t.Fatal("newly created branch should have been deleted on cancel")
 	}
 
-	// 2. Existing branch: cancelled addWorktree cleans up directory and worktree entry,
+	// 2. Existing branch: cancelled mid-checkout cleans up locked worktree and dir,
 	// but preserves the pre-existing branch.
 	git(t, r, "branch", "feat/existing")
 	dirExisting := filepath.Join(t.TempDir(), "wt-existing")
-	cancelCtx2, cancel2 := context.WithTimeout(ctx, 200*time.Millisecond)
+	cancelCtx2, cancel2 := context.WithTimeout(ctx, 250*time.Millisecond)
 	defer cancel2()
 	if err := AddWorktree(cancelCtx2, r, dirExisting, "feat/existing", "", WorktreeOptions{SyncBase: false}); err == nil {
 		t.Fatal("expected error from cancelled AddWorktree on existing branch")
@@ -407,10 +410,19 @@ func TestAddWorktreeCleanupOnCancelAndRetry(t *testing.T) {
 		t.Fatal("pre-existing branch must not be deleted on cancel")
 	}
 
-	// 3. Remove the stalling hook and verify both branches can be retried cleanly.
-	if err := os.Remove(hookPath); err != nil {
-		t.Fatal(err)
+	// 3. Pre-existing directory must not be deleted when AddWorktree fails.
+	existingDir := filepath.Join(t.TempDir(), "keep-me")
+	keepFile := filepath.Join(existingDir, "important.txt")
+	writeFile(t, keepFile, "do not delete", 0o644)
+	if err := AddWorktree(ctx, r, existingDir, "feat/collision", "main", WorktreeOptions{SyncBase: false}); err == nil {
+		t.Fatal("expected error when target directory already exists")
 	}
+	if _, err := os.Stat(keepFile); err != nil {
+		t.Fatalf("pre-existing directory was deleted: %v", err)
+	}
+
+	// 4. Remove the slow smudge filter and verify both branches can be retried cleanly.
+	git(t, r, "config", "--unset", "filter.slow.smudge")
 	if err := AddWorktree(ctx, r, dirNew, "feat/cancelled", "main", WorktreeOptions{SyncBase: false}); err != nil {
 		t.Fatalf("retry new branch: %v", err)
 	}

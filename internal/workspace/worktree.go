@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -94,9 +95,13 @@ func addWorktree(ctx context.Context, repo, dir, branch, base string, syncBase b
 			args = append(args, base)
 		}
 	}
+	_, statErr := os.Stat(dir)
+	existedBefore := statErr == nil
 	// ErrWaitDelay means git succeeded but a hook kept the pipe open.
 	if out, err := Run(ctx, repo, args...); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
-		cleanupWorktree(ctx, repo, dir, branch, created)
+		if !existedBefore {
+			cleanupWorktree(ctx, repo, dir, branch, created)
+		}
 		return false, fmt.Errorf("git worktree: %s", strings.TrimSpace(string(out)))
 	}
 	return created, nil
@@ -105,15 +110,34 @@ func addWorktree(ctx context.Context, repo, dir, branch, base string, syncBase b
 // cleanupWorktree performs best-effort cleanup of a partial worktree and any
 // newly created branch after git worktree add fails or is cancelled.
 func cleanupWorktree(ctx context.Context, repo, dir, branch string, deleteBranch bool) {
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-	defer cancel()
-	_, _ = Run(cleanupCtx, repo, "worktree", "remove", "--force", dir)
-	if _, err := os.Stat(dir); err == nil {
-		_ = os.RemoveAll(dir)
+	baseCtx := context.WithoutCancel(ctx)
+	runStep := func(args ...string) ([]byte, error) {
+		stepCtx, cancel := context.WithTimeout(baseCtx, 30*time.Second)
+		defer cancel()
+		return Run(stepCtx, repo, args...)
 	}
-	_, _ = Run(cleanupCtx, repo, "worktree", "prune")
-	if deleteBranch && BranchExists(cleanupCtx, repo, branch) {
-		_, _ = Run(cleanupCtx, repo, "branch", "-D", branch)
+	// Git marks a worktree "locked initializing" while checking out; unlock and
+	// double-force remove so interrupted checkouts do not leave locked entries.
+	_, _ = runStep("worktree", "unlock", dir)
+	if out, err := runStep("worktree", "remove", "--force", "--force", dir); err != nil {
+		if _, statErr := os.Stat(dir); statErr == nil {
+			if rmErr := os.RemoveAll(dir); rmErr != nil {
+				log.Printf("workspace: cleanup remove %s: %v (git: %s)", dir, rmErr, strings.TrimSpace(string(out)))
+			}
+		}
+	}
+	if out, err := runStep("worktree", "prune"); err != nil {
+		log.Printf("workspace: cleanup prune %s: %v (%s)", repo, err, strings.TrimSpace(string(out)))
+	}
+	if deleteBranch {
+		checkCtx, cancel := context.WithTimeout(baseCtx, 30*time.Second)
+		exists := BranchExists(checkCtx, repo, branch)
+		cancel()
+		if exists {
+			if out, err := runStep("branch", "-D", branch); err != nil {
+				log.Printf("workspace: cleanup branch %s: %v (%s)", branch, err, strings.TrimSpace(string(out)))
+			}
+		}
 	}
 }
 
