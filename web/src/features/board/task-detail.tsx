@@ -16,7 +16,7 @@ import { githubRoute } from "../../components/refs";
 import { Md } from "../../components/markdown";
 import { Button,ErrorText,Input,Label,Modal,Select,iconButton } from "../../components/ui";
 import { DictationField } from "../composer/dictation-field";
-import { TaskLaunch } from "./task-launch";
+import { LaunchModal, TaskLaunch } from "./task-launch";
 import { useDictationInProgress } from "../composer/local-dictation";
 import { slot } from "./card-status";
 import { PILL,MarkReadyButton,TaskPills } from "./task-card";
@@ -68,7 +68,8 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   };
   const [editing, setEditing] = useState(false);
   const anchor = useRef<HTMLElement | null>(null);
-  const [mode, setMode] = useState<QuickLaunch | undefined>(initialLaunch);
+  const [selected, setMode] = useState<QuickLaunch>();
+  const mode = initialLaunch ?? selected;
   const closeLaunch = () => { setMode(undefined); anchor.current?.focus({ preventScroll: true }); };
   const c = card.data;
   useEffect(() => { if (c && !draft) setDraft({ title: c.title, description: c.description, issue: issueOf(c)?.toString() ?? "", pr: c.pr_number?.toString() ?? "", repo: c.repository_id ?? "" }); }, [c]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -97,7 +98,9 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
       {children}
     </div>
   ) : <Modal title={title} onClose={mode ? closeLaunch : onClose} className="!max-w-5xl sm:!p-6 [&>div:first-child>h2]:text-2xl [&>div:first-child>h2]:leading-tight">{children}</Modal>;
-  if (!c || !draft) return frame("Tarea", <ErrorText error={card.error} />);
+  const launchLabel = mode === "implement" ? "Implementar" : "Definir plan";
+  if (initialLaunch && !c) return <LaunchModal title={launchLabel} onClose={onClose}><ErrorText error={card.error} /></LaunchModal>;
+  if (!c || !draft) return initialLaunch ? null : frame("Tarea", <ErrorText error={card.error} />);
   const dirty = draft.title !== c.title || draft.description !== c.description || draft.issue !== (issueOf(c)?.toString() ?? "") || draft.pr !== (c.pr_number?.toString() ?? "") || draft.repo !== (c.repository_id ?? "");
   const others = (board.data?.cards ?? []).filter((o) => o.id !== id && (!c.project_id || o.project_id === c.project_id));
   const latest = [...(plans.data ?? [])].sort((a, b) => b.version - a.version)[0];
@@ -106,8 +109,16 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   const planAccepted = !!planDoc.data?.accepted_at;
   const hasPlanContent = !!planDoc.data?.body_md.trim();
   const reviewPlan = hasPlanContent && !planAccepted;
-  const launchLabel = mode === "implement" ? "Implementar" : "Definir plan";
   const launchBlocked = c.blockers.length > 0 || planPending || reviewPlan;
+  const selector = mode && <>
+    {mode === "implement" && !hasPlanContent && !planAccepted && <p className="text-xs text-slate-600 dark:text-muted">Se implementará sin plan, a partir de la descripción.</p>}
+    {planDoc.data ? <TaskLaunch task={c} action={mode} onClose={initialLaunch ? onClose : closeLaunch}
+      blocked={mode === "implement" && launchBlocked ? (c.blockers.length ? "Resuelve las dependencias para implementar." : "Acepta el plan para implementar.") : undefined} />
+      : <ErrorText error={planDoc.error} />}
+  </>;
+  if (initialLaunch) return <LaunchModal title={`${launchLabel} · ${c.title}`} onClose={onClose}>
+    {selector}
+  </LaunchModal>;
   const projectRepos = (repos.data ?? []).filter((r) => !c.project_id || r.project_id === c.project_id);
   const githubRepo = c.repo && /^[\w.-]+\/[\w.-]+$/.test(c.repo) ? `https://github.com/${c.repo}` : undefined;
   const pullNumber = c.pull?.number ?? c.pr_number ?? (c.pulls.length === 1 ? c.pulls[0].number : undefined);
@@ -316,12 +327,8 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
 
         </aside>
       </div>
-      {mode && <LaunchPopover title={launchLabel} onClose={closeLaunch}
-        trigger={() => anchor.current ?? menuTrigger.current?.closest("[role=dialog], [role=region]")?.querySelector<HTMLElement>(`[data-launch="${mode}"]`) ?? menuTrigger.current}>
-        {mode === "implement" && !hasPlanContent && !planAccepted && <p className="text-xs text-slate-600 dark:text-muted">Se implementará sin plan, a partir de la descripción.</p>}
-        {planDoc.data ? <TaskLaunch task={c} action={mode} onClose={closeLaunch}
-          blocked={mode === "implement" && launchBlocked ? (c.blockers.length ? "Resuelve las dependencias para implementar." : "Acepta el plan para implementar.") : undefined} />
-          : <ErrorText error={planDoc.error} />}
+      {mode && <LaunchPopover title={launchLabel} onClose={closeLaunch} trigger={() => anchor.current}>
+        {selector}
       </LaunchPopover>}
     </>)
   );
