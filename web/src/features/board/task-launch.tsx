@@ -119,7 +119,7 @@ export function TaskLaunch({ action, task, issue, current, blocked, onClose }: P
     </p>}
     <ErrorText error={launch.error ?? form.error ?? branchList.error ?? repos.error} />
     <div className="flex flex-wrap justify-end gap-2">
-      {!current && <Button variant="ghost" disabled={disabled} onClick={() => launch.mutate(true)}>Enviar e ir</Button>}
+      {!current && <Button variant="ghost" disabled={disabled} onClick={() => launch.mutate(true)}>{action === "define" ? "Definir y abrir hilo" : "Implementar y abrir hilo"}</Button>}
       <Button disabled={disabled} onClick={() => launch.mutate(false)}>{launch.isPending ? "Enviando…" : current ? "Continuar" : action === "define" ? "Definir" : "Implementar"}</Button>
     </div>
   </div>;
