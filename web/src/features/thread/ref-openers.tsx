@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { qk } from "../../api/queries/keys";
 import { uuid } from "../../components/ui";
 import { uploadPdfArtifact } from "../artifacts/pdf-utils";
+import { openDocument } from "./reference-document";
 import { readReference } from "./read-reference";
 import type { ThreadView } from "../../api/client";
 import { ArtifactRefContext, FileRefContext, GithubRefsContext, ThreadBrowserContext, type FileRef, type GithubRefs } from "../../components/refs";
@@ -56,8 +57,17 @@ export function RefOpeners({ thread: t, onOpen, children }: { thread: ThreadView
       }).catch(() => { /* uploadPdfArtifact reports errors through pdfUpload. */ });
       return;
     }
-    if (!p) {
-      events.referenceOpened.emit({ thread: t.id, path: ref.path });
+    if (/\.html?$/i.test(ref.path)) {
+      void openDocument(t.id, t.project_id ?? null, p ?? ref.path).then(() => {
+        void qc.invalidateQueries({ queryKey: qk.artifacts() });
+        latest.current?.();
+      }).catch(() => {
+        events.referenceOpened.emit({ thread: t.id, path: p ?? ref.path });
+      });
+      return;
+    }
+    if (!p || (!ref.line && /\.(md|markdown)$/i.test(p))) {
+      events.referenceOpened.emit({ thread: t.id, path: p ?? ref.path });
       latest.current?.();
       return;
     }

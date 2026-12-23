@@ -14,4 +14,6 @@ Mantener el editor confinado. Ofrecer una lectura puntual mediante POST en el no
 
 ## Consecuencias
 
-Los PDF internos y externos se importan al pulsar el enlace mediante el flujo de Artefactos. El hilo conserva una copia persistente y reutiliza un artefacto compatible si el contenido coincide. Los demás archivos externos se muestran en memoria. La apertura no concede permisos sobre la carpeta ni permite escribir, seguir enlaces simbólicos o ejecutar HTML. Un cliente autenticado con acceso al hilo puede solicitar directamente un documento citado, con los permisos del proceso de Dory. La referencia en el mensaje no acredita permisos del agente.
+Los PDF internos y externos se importan al pulsar el enlace mediante el flujo de Artefactos. El hilo conserva una copia persistente y reutiliza un artefacto compatible si el contenido coincide. Los demás archivos externos se muestran en memoria. La apertura no concede permisos sobre la carpeta ni permite escribir en archivos externos o seguir enlaces simbólicos. Un cliente autenticado con acceso al hilo puede solicitar directamente un documento citado, con los permisos del proceso de Dory. La referencia en el mensaje no acredita permisos del agente.
+
+Los HTML autocontenidos se importan como artefactos `app` del [ADR-054](adr-054-artefactos-ejecutables.md). El HTML se presenta dentro de un marco aislado con scripts y estilos integrados. No se cargan recursos de carpetas vecinas. El Markdown sigue siendo un archivo hasta que el usuario crea un documento explícitamente.
