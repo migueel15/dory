@@ -19,7 +19,7 @@ func (m *Manager) HasFileReference(ctx context.Context, threadID, path string) (
 	if !strings.HasPrefix(path, "/") {
 		prefix += "/?"
 	}
-	ref, err := regexp.Compile("(^|[[:space:](`])(?:" + prefix + ")?" + regexp.QuoteMeta(path) + "(?:(?:#L|:)[0-9]+(?:-L?[0-9]+)?)?($|[[:space:])`])")
+	ref, err := regexp.Compile("(^|[[:space:](`<])(?:" + prefix + ")?" + regexp.QuoteMeta(path) + "(?:(?:#L|:)[0-9]+(?:-L?[0-9]+)?)?($|[[:space:])`>])")
 	if err != nil {
 		return false, err
 	}

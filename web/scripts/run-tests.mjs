@@ -53,6 +53,8 @@ const sourceFiles = [
   "src/lib/github-refs.test.ts",
   "src/lib/file-icons.ts",
   "src/lib/file-icons.test.ts",
+  "src/lib/file-refs.ts",
+  "src/lib/file-refs.test.ts",
   "src/lib/folder-path.ts",
   "src/lib/folder-path.test.ts",
 ];
