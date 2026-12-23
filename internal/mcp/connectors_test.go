@@ -498,3 +498,69 @@ func TestConnectorEndToEnd(t *testing.T) {
 		t.Fatalf("deferred chat call = %q isError=%v", text, isErr)
 	}
 }
+
+type stubGateway struct {
+	mu             sync.Mutex
+	toolsCalls     int
+	versionCalls   int
+	tools          []connectors.Tool
+}
+
+func (g *stubGateway) Tools(_ context.Context, _ connectors.Scope) ([]connectors.Tool, error) {
+	g.mu.Lock()
+	g.toolsCalls++
+	tools := g.tools
+	g.mu.Unlock()
+	return tools, nil
+}
+
+func (g *stubGateway) Call(context.Context, string, string, json.RawMessage) (*sdk.CallToolResult, error) {
+	return nil, nil
+}
+
+func (g *stubGateway) Test(context.Context, string) ([]connectors.Tool, error) { return nil, nil }
+func (g *stubGateway) Status(context.Context) []connectors.ConnectorStatus     { return nil }
+func (g *stubGateway) Invalidate(string)                                       {}
+func (g *stubGateway) InvalidateAll()                                          {}
+
+func (g *stubGateway) CatalogVersion() uint64 {
+	g.mu.Lock()
+	g.versionCalls++
+	g.mu.Unlock()
+	return 1
+}
+
+func TestHandlerConnectorsNoneSkipsExternalConnectors(t *testing.T) {
+	gw := &stubGateway{
+		tools: []connectors.Tool{
+			{Connector: "slow", Name: "slow__ping", Description: "ping"},
+		},
+	}
+	scopeCalls := 0
+	handler := auth.Middleware(nil, config.Config{}, testAgentSecret)(Handler(&Deps{
+		Connectors: gw,
+		ConnectorScopes: func(context.Context, string) connectors.Scope {
+			scopeCalls++
+			return connectors.ScopeCode
+		},
+	}))
+
+	native := listToolNamesQuery(t, handler, "code-thread", "connectors=none")
+	if !slices.Contains(native, "get_task") {
+		t.Fatalf("native tools missing get_task: %v", native)
+	}
+	if slices.Contains(native, "slow__ping") {
+		t.Fatalf("connectors=none must not include external connector tools: %v", native)
+	}
+	if gw.toolsCalls != 0 || gw.versionCalls != 0 || scopeCalls != 0 {
+		t.Fatalf("connectors=none must not query connectors (tools=%d version=%d scope=%d)", gw.toolsCalls, gw.versionCalls, scopeCalls)
+	}
+
+	full := listToolNamesQuery(t, handler, "code-thread", "")
+	if !slices.Contains(full, "slow__ping") {
+		t.Fatalf("default request must include external connector tools: %v", full)
+	}
+	if gw.toolsCalls == 0 || gw.versionCalls == 0 || scopeCalls == 0 {
+		t.Fatalf("default request must query connectors (tools=%d version=%d scope=%d)", gw.toolsCalls, gw.versionCalls, scopeCalls)
+	}
+}

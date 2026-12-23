@@ -843,3 +843,30 @@ func TestCheckMCPRespectsContextCancellation(t *testing.T) {
 		t.Fatalf("expected 1 attempt when cancelled, got %d", got)
 	}
 }
+
+func TestPrepareMCPSkipsConnectorsOnProbe(t *testing.T) {
+	var probeConnectors string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		probeConnectors = r.URL.Query().Get("connectors")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"get_task"}]}}`))
+	}))
+	defer server.Close()
+
+	m := NewManager(nil, nil, "", t.TempDir(), testNodeState(t), nil, codex.Codex{}, claude.Claude{})
+	m.MCPURL, m.MCPToken = server.URL+"/mcp", "test-node-secret"
+
+	turn := Turn{ThreadID: "one"}
+	if _, err := m.prepareMCP(t.Context(), data.Thread{ID: "one", Provider: "codex"}, &turn); err != nil {
+		t.Fatal(err)
+	}
+	if probeConnectors != "none" {
+		t.Fatalf("checkMCP probe must send connectors=none, got %q", probeConnectors)
+	}
+	if q := mustQuery(t, turn.MCPURL); q.Has("connectors") {
+		t.Fatalf("turn.MCPURL must keep external connectors, got %q", turn.MCPURL)
+	}
+	if !strings.HasPrefix(turn.Instructions, "# Dory") {
+		t.Fatalf("unexpected instructions: %q", turn.Instructions)
+	}
+}

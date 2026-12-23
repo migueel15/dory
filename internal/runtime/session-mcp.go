@@ -37,7 +37,13 @@ func (m *Manager) prepareMCP(ctx context.Context, thread data.Thread, turn *Turn
 	turn.MCPToken = auth.AgentMCPToken(m.MCPToken, turn.ThreadID)
 	// The catalog is always read whole, so the guidance covers every tool the
 	// harness can discover, even when it starts with the deferred exposure.
-	tools, err := checkMCP(ctx, turn.MCPURL, turn.MCPToken)
+	// External connectors are skipped here so slow cold-starts do not trip the
+	// probe timeout; turn.MCPURL keeps them for the harness.
+	probe := *endpoint
+	probeQuery := probe.Query()
+	probeQuery.Set("connectors", "none")
+	probe.RawQuery = probeQuery.Encode()
+	tools, err := checkMCP(ctx, probe.String(), turn.MCPToken)
 	if err != nil {
 		return nil, fmt.Errorf("%s: MCP de Dory: %w", provider, err)
 	}
