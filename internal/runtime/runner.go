@@ -15,6 +15,7 @@ import (
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/i18n"
+	"github.com/migueel15/dory/internal/workspace"
 )
 
 // threadRunner is the actor of one thread: a goroutine that owns everything
@@ -778,7 +779,7 @@ func (r *threadRunner) begin(ctx context.Context, q Queued, wait bool) result {
 	}
 	go func() {
 		if q.beforeStart != nil {
-			prepCtx, prepCancel := context.WithTimeout(turnCtx, 2*time.Minute)
+			prepCtx, prepCancel := context.WithTimeout(turnCtx, workspace.PrepareTimeout)
 			err := q.beforeStart(prepCtx)
 			prepErr := prepCtx.Err()
 			prepCancel()

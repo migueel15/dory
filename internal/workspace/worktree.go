@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,10 @@ import (
 
 	"github.com/migueel15/dory/internal/apperr"
 )
+
+// PrepareTimeout is the maximum time allowed to prepare a thread workspace
+// (creating the git worktree and copying included files).
+const PrepareTimeout = 30 * time.Minute
 
 // ErrDirtyWorktree says a worktree holds changes that are not committed.
 var ErrDirtyWorktree = apperr.New(apperr.DirtyWorktree, "the worktree has uncommitted changes")
@@ -90,11 +95,50 @@ func addWorktree(ctx context.Context, repo, dir, branch, base string, syncBase b
 			args = append(args, base)
 		}
 	}
+	_, statErr := os.Stat(dir)
+	existedBefore := statErr == nil
 	// ErrWaitDelay means git succeeded but a hook kept the pipe open.
 	if out, err := Run(ctx, repo, args...); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
+		if !existedBefore {
+			cleanupWorktree(ctx, repo, dir, branch, created)
+		}
 		return false, fmt.Errorf("git worktree: %s", strings.TrimSpace(string(out)))
 	}
 	return created, nil
+}
+
+// cleanupWorktree performs best-effort cleanup of a partial worktree and any
+// newly created branch after git worktree add fails or is cancelled.
+func cleanupWorktree(ctx context.Context, repo, dir, branch string, deleteBranch bool) {
+	baseCtx := context.WithoutCancel(ctx)
+	runStep := func(args ...string) ([]byte, error) {
+		stepCtx, cancel := context.WithTimeout(baseCtx, 30*time.Second)
+		defer cancel()
+		return Run(stepCtx, repo, args...)
+	}
+	// Git marks a worktree "locked initializing" while checking out; unlock and
+	// double-force remove so interrupted checkouts do not leave locked entries.
+	_, _ = runStep("worktree", "unlock", dir)
+	if out, err := runStep("worktree", "remove", "--force", "--force", dir); err != nil {
+		if _, statErr := os.Stat(dir); statErr == nil {
+			if rmErr := os.RemoveAll(dir); rmErr != nil {
+				log.Printf("workspace: cleanup remove %s: %v (git: %s)", dir, rmErr, strings.TrimSpace(string(out)))
+			}
+		}
+	}
+	if out, err := runStep("worktree", "prune"); err != nil {
+		log.Printf("workspace: cleanup prune %s: %v (%s)", repo, err, strings.TrimSpace(string(out)))
+	}
+	if deleteBranch {
+		checkCtx, cancel := context.WithTimeout(baseCtx, 30*time.Second)
+		exists := BranchExists(checkCtx, repo, branch)
+		cancel()
+		if exists {
+			if out, err := runStep("branch", "-D", branch); err != nil {
+				log.Printf("workspace: cleanup branch %s: %v (%s)", branch, err, strings.TrimSpace(string(out)))
+			}
+		}
+	}
 }
 
 // RemoveWorktree deletes the worktree at dir. Unless force is set, one with
