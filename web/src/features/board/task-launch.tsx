@@ -51,7 +51,7 @@ export function TaskLaunch({ action, task, issue, current, blocked, onClose }: P
   const git = !current && !!(issue || task?.repository_id || repos.data?.some(r => r.project_id === project));
   const [space, setSpace] = useState<string>();
   const [base, setBase] = useState("");
-  const mode = space ?? (action === "implement" ? "worktree" : form.defaultWorkspace);
+  const mode = space ?? form.defaultWorkspace;
   const worktree = mode === "worktree";
   const { branchList, branch } = useLaunchBranch(node, git ? project : undefined, worktree, base);
   const environment = form.nodes.find(n => n.value === node)?.label;
