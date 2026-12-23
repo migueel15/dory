@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // repo makes a repository with one commit on main.
@@ -358,5 +359,62 @@ func TestListBranchesDefaultNonMain(t *testing.T) {
 	}
 	if b.Default != "dev" {
 		t.Fatalf("Default = %q, want dev", b.Default)
+	}
+}
+
+func TestAddWorktreeCleanupOnCancelAndRetry(t *testing.T) {
+	ctx := context.Background()
+	r := repo(t)
+
+	// Install a post-checkout hook that stalls so git creates the worktree and
+	// branch before the context is cancelled.
+	hookPath := filepath.Join(r, ".git", "hooks", "post-checkout")
+	writeFile(t, hookPath, "#!/bin/sh\nsleep 30\n", 0o755)
+
+	// 1. New branch: cancelled addWorktree cleans up directory, worktree entry, and new branch.
+	dirNew := filepath.Join(t.TempDir(), "wt-new")
+	cancelCtx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+	defer cancel()
+	if err := AddWorktree(cancelCtx, r, dirNew, "feat/cancelled", "main", WorktreeOptions{SyncBase: false}); err == nil {
+		t.Fatal("expected error from cancelled AddWorktree")
+	}
+	if _, err := os.Stat(dirNew); !os.IsNotExist(err) {
+		t.Fatalf("partial worktree dir still exists: %v", err)
+	}
+	if wts := Worktrees(ctx, r); len(wts) != 0 {
+		t.Fatalf("expected no worktrees after cleanup, got %+v", wts)
+	}
+	if BranchExists(ctx, r, "feat/cancelled") {
+		t.Fatal("newly created branch should have been deleted on cancel")
+	}
+
+	// 2. Existing branch: cancelled addWorktree cleans up directory and worktree entry,
+	// but preserves the pre-existing branch.
+	git(t, r, "branch", "feat/existing")
+	dirExisting := filepath.Join(t.TempDir(), "wt-existing")
+	cancelCtx2, cancel2 := context.WithTimeout(ctx, 200*time.Millisecond)
+	defer cancel2()
+	if err := AddWorktree(cancelCtx2, r, dirExisting, "feat/existing", "", WorktreeOptions{SyncBase: false}); err == nil {
+		t.Fatal("expected error from cancelled AddWorktree on existing branch")
+	}
+	if _, err := os.Stat(dirExisting); !os.IsNotExist(err) {
+		t.Fatalf("partial worktree dir still exists: %v", err)
+	}
+	if wts := Worktrees(ctx, r); len(wts) != 0 {
+		t.Fatalf("expected no worktrees after cleanup, got %+v", wts)
+	}
+	if !BranchExists(ctx, r, "feat/existing") {
+		t.Fatal("pre-existing branch must not be deleted on cancel")
+	}
+
+	// 3. Remove the stalling hook and verify both branches can be retried cleanly.
+	if err := os.Remove(hookPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddWorktree(ctx, r, dirNew, "feat/cancelled", "main", WorktreeOptions{SyncBase: false}); err != nil {
+		t.Fatalf("retry new branch: %v", err)
+	}
+	if err := AddWorktree(ctx, r, dirExisting, "feat/existing", "", WorktreeOptions{SyncBase: false}); err != nil {
+		t.Fatalf("retry existing branch: %v", err)
 	}
 }

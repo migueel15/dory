@@ -13,6 +13,10 @@ import (
 	"github.com/migueel15/dory/internal/apperr"
 )
 
+// PrepareTimeout is the maximum time allowed to prepare a thread workspace
+// (creating the git worktree and copying included files).
+const PrepareTimeout = 30 * time.Minute
+
 // ErrDirtyWorktree says a worktree holds changes that are not committed.
 var ErrDirtyWorktree = apperr.New(apperr.DirtyWorktree, "the worktree has uncommitted changes")
 
@@ -92,9 +96,25 @@ func addWorktree(ctx context.Context, repo, dir, branch, base string, syncBase b
 	}
 	// ErrWaitDelay means git succeeded but a hook kept the pipe open.
 	if out, err := Run(ctx, repo, args...); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
+		cleanupWorktree(ctx, repo, dir, branch, created)
 		return false, fmt.Errorf("git worktree: %s", strings.TrimSpace(string(out)))
 	}
 	return created, nil
+}
+
+// cleanupWorktree performs best-effort cleanup of a partial worktree and any
+// newly created branch after git worktree add fails or is cancelled.
+func cleanupWorktree(ctx context.Context, repo, dir, branch string, deleteBranch bool) {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	_, _ = Run(cleanupCtx, repo, "worktree", "remove", "--force", dir)
+	if _, err := os.Stat(dir); err == nil {
+		_ = os.RemoveAll(dir)
+	}
+	_, _ = Run(cleanupCtx, repo, "worktree", "prune")
+	if deleteBranch && BranchExists(cleanupCtx, repo, branch) {
+		_, _ = Run(cleanupCtx, repo, "branch", "-D", branch)
+	}
 }
 
 // RemoveWorktree deletes the worktree at dir. Unless force is set, one with

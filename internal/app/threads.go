@@ -46,7 +46,7 @@ type pendingPreparation struct {
 }
 
 func (s *Threads) startPendingPrep(ctx context.Context, id string, fn func(context.Context) error) {
-	prepCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	prepCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), workspace.PrepareTimeout)
 	p := &pendingPreparation{done: make(chan struct{}), cancel: cancel}
 	s.prepMu.Lock()
 	if s.pendingPrep == nil {

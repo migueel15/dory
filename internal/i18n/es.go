@@ -10,7 +10,7 @@ import "fmt"
 var es = map[string]string{
 	"node.restarted":              "El nodo se reinició mientras el agente trabajaba; el turno se interrumpió.",
 	"node.restarted_waiting":      "El nodo se reinició mientras el agente esperaba una respuesta; el turno se interrumpió.",
-	"turn.preparation_timeout": "La preparación del hilo superó los dos minutos. El mensaje no se envió.",
+	"turn.preparation_timeout":    "La preparación del hilo superó el tiempo máximo permitido. El mensaje no se envió.",
 	"turn.interrupted":            "interrumpido",
 	"turn.no_response":            "el agente terminó sin respuesta",
 	"turn.failed":                 "El turno falló",
