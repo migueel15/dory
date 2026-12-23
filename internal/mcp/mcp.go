@@ -174,19 +174,21 @@ type Deps struct {
 
 // exposure is the server variant a request gets.
 type exposure struct {
-	devices  bool
-	browser  bool
-	deferred bool
-	mode     toolindex.Mode
+	devices      bool
+	browser      bool
+	deferred     bool
+	noConnectors bool
+	mode         toolindex.Mode
 }
 
 // exposureFor reads the variant from the node settings and the request query.
 func (s *Deps) exposureFor(r *http.Request) exposure {
 	q := r.URL.Query()
 	exp := exposure{
-		devices:  s.Devices != nil && s.AgentsUseDevices != nil && s.AgentsUseDevices(),
-		browser:  s.AgentsUseBrowser == nil || s.AgentsUseBrowser(),
-		deferred: q.Get("tools") == "deferred",
+		devices:      s.Devices != nil && s.AgentsUseDevices != nil && s.AgentsUseDevices(),
+		browser:      s.AgentsUseBrowser == nil || s.AgentsUseBrowser(),
+		deferred:     q.Get("tools") == "deferred",
+		noConnectors: q.Get("connectors") == "none",
 	}
 	id := q.Get("thread")
 	if id == "" {
@@ -230,17 +232,25 @@ func Handler(s *Deps) http.Handler {
 		return catalogs[d][b]
 	}
 	type serverKey struct {
-		devices  bool
-		browser  bool
-		deferred bool
-		mode     toolindex.Mode
-		scope    connectors.Scope
-		catalogs uint64
+		devices      bool
+		browser      bool
+		deferred     bool
+		noConnectors bool
+		mode         toolindex.Mode
+		scope        connectors.Scope
+		catalogs     uint64
 	}
 	var cache sync.Map
 	serverOf := func(r *http.Request, exp exposure) *sdk.Server {
-		key := serverKey{devices: exp.devices, browser: exp.browser, deferred: exp.deferred, mode: exp.mode}
-		if s.Connectors != nil {
+		useConnectors := s.Connectors != nil && !exp.noConnectors
+		key := serverKey{
+			devices:      exp.devices,
+			browser:      exp.browser,
+			deferred:     exp.deferred,
+			noConnectors: exp.noConnectors,
+			mode:         exp.mode,
+		}
+		if useConnectors {
 			thread, _ := r.Context().Value(threadKey{}).(string)
 			key.scope = resolver(r.Context(), thread)
 			key.catalogs = s.Connectors.CatalogVersion()
@@ -250,11 +260,11 @@ func Handler(s *Deps) http.Handler {
 		}
 		cat := catalogOf(exp.devices, exp.browser)
 		var srv *sdk.Server
-		if exp.deferred && s.Connectors != nil {
+		if exp.deferred && useConnectors {
 			srv = cat.withConnectorTools(s, key.scope).deferredServer(exp.mode)
 		} else {
 			srv = cat.server(exp.mode, exp.deferred)
-			if s.Connectors != nil {
+			if useConnectors {
 				addConnectorTools(srv, s, key.scope)
 			}
 		}
