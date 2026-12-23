@@ -3,14 +3,17 @@
 export type FileRef = { path: string; line?: number; end?: number };
 
 const BLOB = /^https?:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[^/]+\/(.+)$/;
-const REF = /^(?:\.\/)?((?:(?:[A-Za-z]:)?\/)?[\w@.-]+(?:\/[\w@.-]+)*\.[A-Za-z]\w*|(?:(?:[A-Za-z]:)?\/)?[\w@.-]+(?:\/[\w@.-]+)+)(?:(?::|#L)(\d+)(?:-L?(\d+))?)?$/;
-const LINE_SUFFIX = /(?:(?::|#L)(\d+)(?:-L?(\d+))?)$/;
-const INVALID_PATH_CHARS = /[\x00-\x1f?#\r\n]/;
+const REF = /^(?:\.\/)?((?:(?:[A-Za-z]:)?\/)?[\w@.-]+(?:\/[\w@.-]+)*\.[A-Za-z]\w*|(?:(?:[A-Za-z]:)?\/)?[\w@.-]+(?:\/[\w@.-]+)+)(?:(?::|#L)(\d+)(?:-L?(\d+)|:\d+)?)?$/;
+const LINE_SUFFIX = /(?:(?::|#L)(\d+)(?:-L?(\d+)|:\d+)?)$/;
+const CONTROL_CHARS = /[\x00-\x1f\r\n]/;
+const RAW_URL_INVALID = /[\x00-\x1f?#\r\n]/;
 
 const hasFolderOrExtension = (path: string) => {
   if (!path || path.endsWith("/")) return false;
-  const slash = path.lastIndexOf("/");
-  const base = slash >= 0 ? path.slice(slash + 1) : path;
+  const body = path.replace(/^(?:[A-Za-z]:)?\//, "");
+  if (!body) return false;
+  const slash = body.lastIndexOf("/");
+  const base = slash >= 0 ? body.slice(slash + 1) : body;
   if (!base || base === "." || base === "..") return false;
   if (slash >= 0) return true;
   return /\.[A-Za-z0-9]+$/.test(base);
@@ -29,9 +32,13 @@ export const normalizeFileUrl = (url: string) =>
 
 export const formatFileHref = (path: string, line?: string) => {
   const normalized = path.replace(/\\/g, "/");
-  const ref = line ? `${normalized}:${line}` : normalized;
-  const encoded = encodeURI(ref).replace(/\(/g, "%28").replace(/\)/g, "%29");
-  return /^[A-Za-z]:\//.test(normalized) ? `file:///${encoded}` : `file://${encoded}`;
+  const encoded = encodeURI(normalized)
+    .replace(/#/g, "%23")
+    .replace(/\?/g, "%3F")
+    .replace(/\(/g, "%28")
+    .replace(/\)/g, "%29");
+  const ref = line ? `${encoded}:${line}` : encoded;
+  return /^[A-Za-z]:\//.test(normalized) ? `file:///${ref}` : `file://${ref}`;
 };
 
 export const parseFileRef = (raw: string): FileRef | undefined => {
@@ -39,23 +46,27 @@ export const parseFileRef = (raw: string): FileRef | undefined => {
   if (!trimmed) return undefined;
 
   if (/^file:\/\//i.test(trimmed)) {
-    let text = trimmed
+    const stripped = trimmed
       .replace(/^file:\/\/localhost\//i, "file:///")
       .replace(/^file:\/\/\/?([A-Za-z]:\/)/i, "$1")
       .replace(/^file:\/\//i, "");
+    const { path: rawPath, line, end } = splitLineSuffix(stripped);
+    if (RAW_URL_INVALID.test(rawPath)) return undefined;
+    let path = rawPath;
     try {
-      text = decodeURIComponent(text);
+      path = decodeURIComponent(rawPath);
     } catch {
       /* keep raw */
     }
-    const { path, line, end } = splitLineSuffix(text);
-    if (!INVALID_PATH_CHARS.test(path) && hasFolderOrExtension(path)) {
+    if (!CONTROL_CHARS.test(path) && hasFolderOrExtension(path)) {
       return { path, line, end };
     }
     return undefined;
   }
 
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+  // Reject other URI schemes (http:, mailto:, data:, etc.) and protocol-relative URLs.
+  if (trimmed.startsWith("//")) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^[A-Za-z]:\//.test(trimmed)) {
     return undefined;
   }
 
@@ -65,26 +76,22 @@ export const parseFileRef = (raw: string): FileRef | undefined => {
     return { path: m[1], line, end: m[3] ? Number(m[3]) : line };
   }
 
-  // Handle percent-encoded relative links (e.g. Carpeta%20Uno/archivo.md) and
-  // absolute paths with spaces (e.g. C:/Users/foo/prueba con espacios.md),
-  // without matching arbitrary inline code containing spaces.
-  const hasEncodedSpace = !/\s/.test(trimmed) && /%[0-9A-Fa-f]{2}/.test(trimmed);
-  const isAbsolutePath = /^(?:[A-Za-z]:)?\//.test(trimmed);
-  if (!hasEncodedSpace && !isAbsolutePath) {
+  // Handle percent-encoded links (e.g. Carpeta%20Uno/archivo.md) without matching
+  // arbitrary inline code or slash commands containing literal spaces.
+  if (/\s/.test(trimmed) || !/%[0-9A-Fa-f]{2}/.test(trimmed)) {
     return undefined;
   }
 
-  let decoded = trimmed;
-  if (hasEncodedSpace) {
-    try {
-      decoded = decodeURIComponent(trimmed);
-    } catch {
-      return undefined;
-    }
+  const { path: rawPath, line, end } = splitLineSuffix(trimmed);
+  if (RAW_URL_INVALID.test(rawPath)) return undefined;
+  let decoded = rawPath;
+  try {
+    decoded = decodeURIComponent(rawPath);
+  } catch {
+    return undefined;
   }
-  const { path: rawPath, line, end } = splitLineSuffix(decoded);
-  const path = rawPath.replace(/^\.\//, "");
-  if (INVALID_PATH_CHARS.test(path) || /[`"'|<>]/.test(path)) {
+  const path = decoded.replace(/^\.\//, "");
+  if (CONTROL_CHARS.test(path) || /[`"'|<>]/.test(path)) {
     return undefined;
   }
   if (!hasFolderOrExtension(path)) {

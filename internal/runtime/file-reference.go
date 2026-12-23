@@ -7,6 +7,17 @@ import (
 	"strings"
 )
 
+var percentSeqRe = regexp.MustCompile(`(?:%[0-9A-Fa-f]{2})+`)
+
+func unescapePercentSequences(s string) string {
+	return percentSeqRe.ReplaceAllStringFunc(s, func(m string) string {
+		if decoded, err := url.PathUnescape(m); err == nil {
+			return decoded
+		}
+		return m
+	})
+}
+
 // HasFileReference checks the complete reference, not a prefix or the tail
 // of a longer path. Avoid loading tool results and attachments for this check.
 func (m *Manager) HasFileReference(ctx context.Context, threadID, path string) (bool, error) {
@@ -15,11 +26,11 @@ func (m *Manager) HasFileReference(ctx context.Context, threadID, path string) (
 		return false, err
 	}
 	defer rows.Close()
-	prefix := "file://"
+	prefix := "file://(?:localhost)?"
 	if !strings.HasPrefix(path, "/") {
 		prefix += "/?"
 	}
-	ref, err := regexp.Compile("(^|[[:space:](`<])(?:" + prefix + ")?" + regexp.QuoteMeta(path) + "(?:(?:#L|:)[0-9]+(?:-L?[0-9]+)?)?($|[[:space:])`>])")
+	ref, err := regexp.Compile(`(^|[[:space:](` + "`" + `<"])(?:` + prefix + `)?` + regexp.QuoteMeta(path) + `(?:(?:#L|:)[0-9]+(?:-L?[0-9]+|:[0-9]+)?)?($|[[:space:])` + "`" + `>"])`)
 	if err != nil {
 		return false, err
 	}
@@ -28,10 +39,7 @@ func (m *Manager) HasFileReference(ctx context.Context, threadID, path string) (
 		if err := rows.Scan(&text); err != nil {
 			return false, err
 		}
-		text = strings.ReplaceAll(text, "\\", "/")
-		if decoded, err := url.PathUnescape(text); err == nil {
-			text = decoded
-		}
+		text = unescapePercentSequences(strings.ReplaceAll(text, "\\", "/"))
 		if ref.MatchString(text) {
 			return true, nil
 		}
