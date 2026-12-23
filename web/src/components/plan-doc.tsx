@@ -86,8 +86,7 @@ function ImplementPlan({ thread, taskId, onClose }: { thread: ThreadView; taskId
         return <label key={label} className="relative cursor-pointer">
           <input type="radio" name="implementation-target" value={index} checked={selected}
             onChange={() => setHere(index === 0)} className="peer sr-only" />
-          <span className="flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-slate-500 peer-checked:bg-white peer-checked:font-medium peer-checked:text-slate-900 peer-focus-visible:outline-2 dark:text-muted dark:peer-checked:bg-raised dark:peer-checked:text-white">
-            <Icon icon={Check} aria-hidden="true" className={selected ? "size-4" : "invisible size-4"} />
+          <span className="flex items-center justify-center rounded-md px-3 py-1.5 text-sm text-slate-500 peer-checked:bg-white peer-checked:font-medium peer-checked:text-slate-900 peer-focus-visible:outline-2 dark:text-muted dark:peer-checked:bg-raised dark:peer-checked:text-white">
             {label}
           </span>
         </label>;
