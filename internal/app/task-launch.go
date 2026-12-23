@@ -88,8 +88,10 @@ func (a *Tasks) Launch(ctx context.Context, taskID string, in LaunchInput) (thre
 			return "", "", err
 		}
 	}
-	// Leave Branch empty so the checkout never switches branches.
-	if in.Worktree != nil && !*in.Worktree {
+	// An explicit new worktree must not check out the task's previous
+	// branch. Let the destination node name a fresh branch against its
+	// own refs, including when we cannot see the remote checkout here.
+	if in.Worktree != nil && (!*in.Worktree || t.Branch != "" || in.Node != a.Node) {
 		t.Branch = ""
 		prompt := in.Text
 		if prompt == "" {
@@ -97,7 +99,7 @@ func (a *Tasks) Launch(ctx context.Context, taskID string, in LaunchInput) (thre
 		}
 		th, err := a.Threads.Create(ctx, CreateThread{Node: in.Node, CreateThreadRequest: peerapi.CreateThreadRequest{
 			ProjectID: t.ProjectID, RepositoryID: *t.RepositoryID, TaskID: &t.ID, Provider: in.Provider, Model: in.Model,
-			Effort: in.Effort, RuntimeMode: in.RuntimeMode, Title: t.Title, Kind: "implement", Text: prompt, Worktree: in.Worktree,
+			Effort: in.Effort, RuntimeMode: in.RuntimeMode, Title: t.Title, Kind: "implement", Text: prompt, Worktree: in.Worktree, BaseBranch: in.BaseBranch,
 		}})
 		return th.ID, th.Branch, err
 	}
@@ -158,7 +160,7 @@ func (a *Tasks) Prompt(ctx context.Context, t data.Task) string {
 	if t.RepositoryID == nil {
 		fmt.Fprintf(&b, "Implementa esta tarea de Dory (id %s) en la carpeta del proyecto.\n\n# %s\n\n%s\n", t.ID, t.Title, t.Description)
 	} else if t.Branch == "" {
-		fmt.Fprintf(&b, "Implementa esta tarea de Dory (id %s) en la rama actual del checkout.\n\n# %s\n\n%s\n", t.ID, t.Title, t.Description)
+		fmt.Fprintf(&b, "Implementa esta tarea de Dory (id %s) en la rama actual de este hilo.\n\n# %s\n\n%s\n", t.ID, t.Title, t.Description)
 	} else {
 		fmt.Fprintf(&b, "Implementa esta tarea de Dory (id %s) en la rama %s.\n\n# %s\n\n%s\n", t.ID, t.Branch, t.Title, t.Description)
 	}

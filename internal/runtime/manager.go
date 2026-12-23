@@ -46,13 +46,14 @@ type Update struct {
 
 // Queued is a message waiting for the running turn to end.
 type Queued struct {
-	origin      *peerapi.ClientSnapshot
-	beforeStart func(context.Context) error
-	userSaved   bool
-	startedAt   string
-	RunID       string       `json:"run_id"`
-	Text        string       `json:"text"`
-	Files       []Attachment `json:"files,omitempty"`
+	implementation *planStart
+	origin         *peerapi.ClientSnapshot
+	beforeStart    func(context.Context) error
+	userSaved      bool
+	startedAt      string
+	RunID          string       `json:"run_id"`
+	Text           string       `json:"text"`
+	Files          []Attachment `json:"files,omitempty"`
 	// Sender is the thread whose agent sent the message; empty for the user.
 	Sender string `json:"sender_thread_id,omitempty"`
 	// Question is the asynchronous question this message answers; such an
@@ -427,6 +428,20 @@ func (m *Manager) SendFrom(ctx context.Context, id, sender, text string, files .
 	return m.send(ctx, id, sender, text, false, false, nil, files)
 }
 
+type planStart struct {
+	taskID   string
+	settings ThreadSettings
+}
+
+// ImplementPlan must start on an idle thread. Carry the selection with
+// this turn so a rejected send never reconfigures the previous session.
+func (m *Manager) ImplementPlan(ctx context.Context, id, taskID, text string, settings ThreadSettings) error {
+	origin, _ := ctx.Value(originKey{}).(*peerapi.ClientSnapshot)
+	run, named := messageRunID(ctx)
+	q := Queued{origin: origin, RunID: run, Text: text, implementation: &planStart{taskID, settings}}
+	return m.do(id, &command{kind: cmdSend, ctx: ctx, once: named, queued: q}).err
+}
+
 // SendSteer is Send from the user that, on a busy thread, stops the open turn
 // and runs the message next instead of queueing it behind the turn.
 func (m *Manager) SendSteer(ctx context.Context, id, text string, files ...Attachment) error {
@@ -624,6 +639,25 @@ func chatDir(dataDir, id string) (string, error) {
 // start prepares and launches a turn; the actor then records it.
 func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTurn, error) {
 	run, text, files := q.RunID, q.Text, q.Files
+	if plan := q.implementation; plan != nil {
+		if t.TaskID == nil || *t.TaskID != plan.taskID {
+			return startedTurn{}, apperr.New(apperr.Conflict, "thread no longer belongs to this task")
+		}
+		s := plan.settings
+		if s.Provider != nil && *s.Provider != t.Provider {
+			if s.Model == nil || strings.TrimSpace(*s.Model) == "" {
+				return startedTurn{}, data.ErrInvalid.Msgf("choose a model for the target provider")
+			}
+			t.Provider, t.Effort = *s.Provider, ""
+		}
+		if s.Model != nil {
+			t.Model = *s.Model
+		}
+		if s.Effort != nil {
+			t.Effort = *s.Effort
+		}
+		t.Kind = "implement"
+	}
 	p, ok := m.provider(t.Provider)
 	if !ok {
 		return startedTurn{}, ErrProvider.Msgf("%s", t.Provider)
@@ -716,6 +750,14 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 	sessionRun, err := p.Start(ctx, turn)
 	if err != nil {
 		return startedTurn{}, err
+	}
+	if q.implementation != nil {
+		_, err = m.store.Threads().Patch(context.WithoutCancel(ctx), t.ID, data.Fields{
+			"kind": t.Kind, "provider": t.Provider, "model": t.Model, "effort": t.Effort,
+		})
+		if err != nil {
+			return startedTurn{}, err
+		}
 	}
 	commit()
 	var previous TurnModel

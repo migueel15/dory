@@ -199,13 +199,8 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 					writeErr(w, r, err)
 					return
 				}
-				plan.Settings.RuntimeMode = nil
-				if _, err := s.Runtime.Configure(ctx, t.ID, plan.Settings); err != nil {
-					writeErr(w, r, err)
-					return
-				}
 				task.Branch = t.Branch
-				body.Kind = "implement"
+				body.Kind = "" // The runtime commits the kind and model together after startup.
 				body.Text = s.Tasks.Prompt(ctx, task)
 			}
 			if body.Text == "" && len(body.Files) == 0 {
@@ -238,7 +233,9 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 				}
 			}
 			send := func() error { return s.Runtime.SendFrom(r.Context(), t.ID, body.SenderThreadID, body.Text, files...) }
-			if body.Steer && body.SenderThreadID == "" {
+			if plan := body.ImplementPlan; plan != nil {
+				send = func() error { return s.Runtime.ImplementPlan(r.Context(), t.ID, plan.TaskID, body.Text, plan.Settings) }
+			} else if body.Steer && body.SenderThreadID == "" {
 				send = func() error { return s.Runtime.SendSteer(r.Context(), t.ID, body.Text, files...) }
 			}
 			if err := send(); err != nil {
