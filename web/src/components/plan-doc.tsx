@@ -79,10 +79,20 @@ function ImplementPlan({ thread, taskId, onClose }: { thread: ThreadView; taskId
   const card = useCard(taskId);
   const [here, setHere] = useState(!thread.archived_at && !thread.running && !thread.state_stale);
   return <LaunchModal title="Implementar plan" onClose={onClose}>
-    <div className="mb-4 flex gap-2">
-      <Button variant={here ? undefined : "ghost"} onClick={() => setHere(true)}>Este hilo</Button>
-      <Button variant={here ? "ghost" : undefined} onClick={() => setHere(false)}>Hilo nuevo</Button>
-    </div>
+    <fieldset className="mb-4 grid w-fit grid-cols-2 rounded-lg bg-slate-100 p-1 dark:bg-canvas">
+      <legend className="sr-only">Dónde implementar el plan</legend>
+      {["Este hilo", "Hilo nuevo"].map((label, index) => {
+        const selected = here === (index === 0);
+        return <label key={label} className="relative cursor-pointer">
+          <input type="radio" name="implementation-target" value={index} checked={selected}
+            onChange={() => setHere(index === 0)} className="peer sr-only" />
+          <span className="flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-slate-500 peer-checked:bg-white peer-checked:font-medium peer-checked:text-slate-900 peer-focus-visible:outline-2 dark:text-muted dark:peer-checked:bg-raised dark:peer-checked:text-white">
+            <Icon icon={Check} aria-hidden="true" className={selected ? "size-4" : "invisible size-4"} />
+            {label}
+          </span>
+        </label>;
+      })}
+    </fieldset>
     {card.data && <TaskLaunch key={here ? thread.id : "new"} action="implement" task={card.data}
       current={here ? thread : undefined} onClose={onClose}
       blocked={card.data.blockers.length ? "Resuelve las dependencias para implementar." : undefined} />}
