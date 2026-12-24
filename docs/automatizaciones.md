@@ -19,7 +19,7 @@ Es un Worker de Cloudflare en tu propia cuenta. Dory no usa ningún servidor cen
 
 El retorno de Cloudflare va a `http://127.0.0.1:8977`, así que lo más cómodo es hacerlo en el equipo donde se ejecuta Dory. Desde otro dispositivo, por ejemplo Android, pega en Dory la dirección a la que te lleva el navegador.
 
-El botón solo está disponible si el binario incluye el identificador del cliente OAuth. Consulta la [configuración](configuracion.md#relay-de-cloudflare).
+Para usar otro cliente OAuth, consulta la [configuración](configuracion.md#relay-de-cloudflare).
 
 ### Límites
 

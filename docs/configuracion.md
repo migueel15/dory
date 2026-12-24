@@ -83,11 +83,11 @@ El token se resuelve en este orden: `DORY_GITHUB_TOKEN`, el guardado desde la in
 
 ### Relay de Cloudflare
 
-Crear el [relay](automatizaciones.md#relay) necesita el identificador público de un cliente OAuth de Cloudflare. No es un secreto. Se incluye al compilar con `-ldflags "-X github.com/migueel15/dory/internal/cloudflare.clientID=<id>"` o se indica al arrancar:
+Crear el [relay](automatizaciones.md#relay) usa el cliente OAuth de Dory en Cloudflare, cuyo identificador va incluido y no es un secreto. Para usar otro, compila con `-ldflags "-X github.com/migueel15/dory/internal/cloudflare.clientID=<id>"` o indícalo al arrancar:
 
 - `DORY_CLOUDFLARE_CLIENT_ID`: identificador del cliente. Debe ser público con PKCE, usar el retorno `http://127.0.0.1:8977/oauth/callback` y tener los permisos `workers-scripts.admin` y `account-settings.read`.
 
-Mientras el cliente sea privado en Cloudflare, solo funciona con la cuenta que lo creó.
+Mientras un cliente sea privado en Cloudflare, solo pueden autorizarlo los miembros de la cuenta que lo creó.
 
 En una instancia aislada, el relay y GitHub usan el simulador de `scripts/relay-dev` con `DORY_RELAY_SIM_URL` y `DORY_GITHUB_SIM_URL`. Nunca hablan con Cloudflare.
 
