@@ -197,7 +197,7 @@ func TestRecordTruncatesByTime(t *testing.T) {
 	if p == nil || p.rec == nil || p.recording {
 		t.Fatal("after the cut the page must keep the uncollected recording with recording false")
 	}
-	m.cursor(ctx, p, 50, 50)
+	m.drawCursor(ctx, p, 50, 50)
 	var kind string
 	if err := evaluate(ctx, p.target, "typeof window.__doryCursor", &kind); err != nil || kind != "number" {
 		t.Fatalf("cursor timeout after the cut = %q, %v", kind, err)

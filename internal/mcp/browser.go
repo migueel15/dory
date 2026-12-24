@@ -297,7 +297,7 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return ok(s.Browser.ScrollWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.DX, in.DY))
 	})
-	add(ts, "browser_hover", "Move the mouse over x, y or the element a CSS selector matches, to reveal menus and tooltips. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_hover", "Move the mouse from where it is to x, y or the element a CSS selector matches, with real events along the way, to reveal menus and tooltips. For several stops use browser_move. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
 		X        float64 `json:"x,omitempty"`
 		Y        float64 `json:"y,omitempty"`
@@ -308,6 +308,31 @@ func addBrowser(ts *toolset, s *Deps) {
 			return nil, err
 		}
 		return ok(s.Browser.HoverWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.Selector))
+	})
+	add(ts, "browser_move", "Take the mouse through several stops in one continuous, real movement, as a person would: everything it crosses gets its hover, enter and leave events. Prefer it to separate hover and click calls when you record or judge hovers and animations, because there is no wait between stops. Each step goes to x, y or a selector, can click on arrival and can stay for pause_ms. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		Steps []struct {
+			X          float64 `json:"x,omitempty"`
+			Y          float64 `json:"y,omitempty"`
+			Selector   string  `json:"selector,omitempty"`
+			DurationMS int     `json:"duration_ms,omitempty" jsonschema:"Time to reach this stop; by default it depends on the distance; max 5000"`
+			PauseMS    int     `json:"pause_ms,omitempty" jsonschema:"Time to stay on this stop, after the click if any; max 5000"`
+			Click      bool    `json:"click,omitempty" jsonschema:"Click on arrival"`
+		} `json:"steps" jsonschema:"Stops in order, 1 to 50"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		steps := make([]browser.MoveStep, len(in.Steps))
+		for i, s := range in.Steps {
+			steps[i] = browser.MoveStep{
+				X: s.X, Y: s.Y, Selector: s.Selector, Click: s.Click,
+				Duration: time.Duration(s.DurationMS) * time.Millisecond,
+				Pause:    time.Duration(s.PauseMS) * time.Millisecond,
+			}
+		}
+		return ok(s.Browser.MoveWithTarget(ctx, id, in.TabID, in.Target, steps))
 	})
 	add(ts, "browser_drag", "Drag with the left button from from_x, from_y or the from selector to to_x, to_y or the to selector. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab

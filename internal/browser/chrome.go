@@ -136,7 +136,11 @@ func startChrome(profile string, onEvent EventFunc) (*chrome, error) {
 func launchChrome(bin, profile string) (*exec.Cmd, string, error) {
 	cmd := cmdexec.Command(bin, "--headless=new", "--remote-debugging-port=0", "--user-data-dir="+profile,
 		"--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars", "--mute-audio",
-		"--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--window-size=1280,800", "about:blank")
+		"--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--window-size=1280,800",
+		// Without a screen Chromium reports no mouse (hover: none, pointer: none)
+		// and pages turn their hover styles off: declare a hovering, fine pointer.
+		"--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+		"about:blank")
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		return nil, "", err

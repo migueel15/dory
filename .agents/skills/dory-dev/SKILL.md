@@ -35,6 +35,8 @@ Use `browser_read` before acting. Use `browser_wait` before acting or taking a s
 
 Use `browser_click`, `browser_type`, `browser_key` and `browser_scroll` to drive the page. Also use `browser_hover`, `browser_drag`, `browser_select`, `browser_upload` and `browser_eval`.
 
+The mouse really travels between points and triggers every hover it crosses. For several stops, use one `browser_move` with `steps` (`selector` or `x`, `y`, plus `pause_ms` and `click`) instead of separate calls.
+
 ## Threads
 
 Create and drive test threads inside the instance:
@@ -53,7 +55,7 @@ Use the `replay` provider («Reproducción (dev)») for test threads with no cos
 
 ## Video
 
-For animations and flows, call `browser_record_start`, perform the actions and call `browser_record_stop`. With `show` (the default) the video appears in the chat of the calling thread. Show an existing video with `show_video`.
+For animations and flows, call `browser_record_start`, perform the actions and call `browser_record_stop`. Group mouse movements in one `browser_move` so the video has no waits between them. With `show` (the default) the video appears in the chat of the calling thread. Show an existing video with `show_video`.
 
 Use `scripts/dory-dev clip <vídeo> [--gif]` for a pull request or to share. Clip changes the timing, so use the original to judge an animation.
 

@@ -155,37 +155,6 @@ func (m *Manager) resolvePage(ctx context.Context, threadID, tabID, target strin
 	return m.use(ctx, threadID, tabID)
 }
 
-// cursor draws the agent's virtual mouse in the page and moves it to x, y,
-// so whoever watches sees where the agent acts, in either engine.
-func (m *Manager) cursor(ctx context.Context, p *page, x, y float64) {
-	for _, c := range m.clients(p.thread) {
-		c.send(map[string]any{"t": "agent", "tab": p.tab, "x": x, "y": y})
-	}
-	m.mu.Lock()
-	recording := p.recording
-	m.mu.Unlock()
-	js := fmt.Sprintf(`(() => {
-  const id = "__dory_agent_cursor";
-  let c = document.getElementById(id);
-  if (!c) {
-    c = document.createElement("div");
-    c.id = id;
-    c.style.cssText = "position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;transition:transform .3s ease,opacity .3s;will-change:transform";
-    c.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24"><path d="M3 2l7.5 19 2.6-7.7L21 10.6z" fill="#6d5dfc" stroke="white" stroke-width="1.6" stroke-linejoin="round"/></svg>';
-    document.documentElement.appendChild(c);
-  }
-  c.style.opacity = "1";
-  c.style.transform = "translate(%fpx, %fpx)";
-  clearTimeout(window.__doryCursor);
-  if (!%t) {
-    window.__doryCursor = setTimeout(() => { c.style.opacity = "0"; }, 4000);
-  }
-})()`, x, y, recording)
-	if evaluate(ctx, p.target, js, nil) == nil {
-		time.Sleep(320 * time.Millisecond)
-	}
-}
-
 const hideCursor = `(() => { const c = document.getElementById("__dory_agent_cursor"); if (c) { c.style.transition = "none"; c.style.opacity = "0"; } })()`
 
 // Navigate moves the tab to url, or back, forward or reload.
@@ -432,12 +401,21 @@ func entryRank(level string) int {
 	}
 }
 
-// center returns the middle of the element that selector matches, scrolled
-// into view.
+// center returns the middle of the element that selector matches. It scrolls
+// only when the element is out of view or covered, so a page that already
+// shows it stays still under the mouse.
 func center(ctx context.Context, t Target, selector string) (float64, float64, error) {
 	sel, _ := json.Marshal(selector)
 	var r *struct{ X, Y float64 }
-	err := evaluate(ctx, t, fmt.Sprintf(`(() => { const e = document.querySelector(%s); if (!e) return null; e.scrollIntoView({block: "center", inline: "center"}); const r = e.getBoundingClientRect(); return { X: r.left + r.width / 2, Y: r.top + r.height / 2 }; })()`, sel), &r)
+	err := evaluate(ctx, t, fmt.Sprintf(`(() => {
+  const e = document.querySelector(%s);
+  if (!e) return null;
+  const mid = () => { const r = e.getBoundingClientRect(); return { X: r.left + r.width / 2, Y: r.top + r.height / 2 }; };
+  const p = mid(), hit = document.elementFromPoint(p.X, p.Y);
+  if (hit && e.contains(hit)) return p;
+  e.scrollIntoView({block: "center", inline: "center", behavior: "instant"});
+  return mid();
+})()`, sel), &r)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -470,27 +448,15 @@ func (m *Manager) ClickWithTarget(ctx context.Context, threadID, tabID, target s
 	if err != nil {
 		return err
 	}
-	if selector != "" {
-		if x, y, err = center(ctx, p.target, selector); err != nil {
-			return err
-		}
-	}
-	m.cursor(ctx, p, x, y)
-	m.clickPulse(ctx, p, x, y)
-	if err := mouse(ctx, p.target, "mouseMoved", x, y, nil); err != nil {
+	if x, y, err = m.glideTo(ctx, p, x, y, selector, 0); err != nil {
 		return err
 	}
 	clicks := 1
 	if double {
 		clicks = 2
 	}
-	for i := 1; i <= clicks; i++ {
-		if err := mouse(ctx, p.target, "mousePressed", x, y, map[string]any{"clickCount": i}); err != nil {
-			return err
-		}
-		if err := mouse(ctx, p.target, "mouseReleased", x, y, map[string]any{"clickCount": i}); err != nil {
-			return err
-		}
+	if err := m.press(ctx, p, x, y, clicks); err != nil {
+		return err
 	}
 	time.Sleep(150 * time.Millisecond)
 	return nil
@@ -508,11 +474,9 @@ func (m *Manager) TypeWithTarget(ctx context.Context, threadID, tabID, target, t
 		return err
 	}
 	if selector != "" {
-		x, y, err := center(ctx, p.target, selector)
-		if err != nil {
+		if _, _, err := m.glideTo(ctx, p, 0, 0, selector, 0); err != nil {
 			return err
 		}
-		m.cursor(ctx, p, x, y)
 		sel, _ := json.Marshal(selector)
 		if err := evaluate(ctx, p.target, fmt.Sprintf(`document.querySelector(%s).focus()`, sel), nil); err != nil {
 			return err
@@ -608,7 +572,9 @@ func (m *Manager) ScrollWithTarget(ctx context.Context, threadID, tabID, target 
 		evaluate(ctx, p.target, "[innerWidth, innerHeight]", &vp)
 		x, y = vp[0]/2, vp[1]/2
 	}
-	m.cursor(ctx, p, x, y)
+	if err := m.glide(ctx, p, x, y, 0, 0); err != nil {
+		return err
+	}
 	err = mouse(ctx, p.target, "mouseWheel", x, y, map[string]any{"deltaX": dx, "deltaY": dy})
 	time.Sleep(200 * time.Millisecond)
 	return err

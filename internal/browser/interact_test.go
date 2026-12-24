@@ -445,3 +445,47 @@ func TestUploadAndEvalRejectSharedTabs(t *testing.T) {
 		t.Fatalf("shared tab received %d CDP calls after rejection", n)
 	}
 }
+
+func TestMoveCrossesElements(t *testing.T) {
+	m, ctx := newHeadlessTestManager(t, 60*time.Second)
+	tab := openInternalTestPage(t, m, ctx, "move", `<!doctype html>
+<style>body{margin:0}button{position:absolute;left:100px;width:200px;height:60px}</style>
+<button id="a" style="top:100px">a</button>
+<button id="b" style="top:200px">b</button>
+<button id="c" style="top:300px">c</button>
+<script>
+window.log = []; window.moves = 0;
+document.addEventListener("mousemove", () => window.moves++);
+for (const b of document.querySelectorAll("button"))
+  for (const k of ["mouseenter", "mouseleave", "click"])
+    b.addEventListener(k, () => window.log.push(k + " " + b.id));
+</script>`)
+	var hovers bool
+	evalJSON(t, ctx, m, "move", tab.ID, "matchMedia('(hover: hover) and (pointer: fine)').matches", &hovers)
+	if !hovers {
+		t.Fatal("pages must see a mouse, or they turn their hover styles off")
+	}
+	if err := m.MoveWithTarget(ctx, "move", tab.ID, TargetInternal, []MoveStep{{X: 200, Y: 20}}); err != nil {
+		t.Fatal(err)
+	}
+	evalJSON(t, ctx, m, "move", tab.ID, "window.log = [], window.moves = 0", new(int))
+	if err := m.MoveWithTarget(ctx, "move", tab.ID, TargetInternal, []MoveStep{
+		{Selector: "#c", Click: true, Pause: 50 * time.Millisecond}, {X: 600, Y: 330},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var log []string
+	evalJSON(t, ctx, m, "move", tab.ID, "window.log", &log)
+	want := "mouseenter a,mouseleave a,mouseenter b,mouseleave b,mouseenter c,click c,mouseleave c"
+	if got := strings.Join(log, ","); got != want {
+		t.Fatalf("events = %s, want %s", got, want)
+	}
+	var moves int
+	evalJSON(t, ctx, m, "move", tab.ID, "window.moves", &moves)
+	if moves < 20 {
+		t.Fatalf("moves = %d, want a continuous path", moves)
+	}
+	if err := m.MoveWithTarget(ctx, "move", tab.ID, TargetInternal, nil); err == nil {
+		t.Fatal("an empty path must fail")
+	}
+}

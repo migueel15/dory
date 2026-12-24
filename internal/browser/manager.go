@@ -154,6 +154,9 @@ type page struct {
 	theme     string
 	recording bool
 	rec       *recording
+	// Where the agent left the mouse, once it has moved it.
+	mouseX, mouseY float64
+	mousePlaced    bool
 }
 
 // tabState reports the page as a tab of its thread.
