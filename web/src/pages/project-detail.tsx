@@ -8,8 +8,8 @@ import { useKanban,useRepositoryLocations,useProjectLocations } from "../api/que
 import { qk } from "../api/queries/keys";
 import { useArchiveProject,useCreateRepository,useOpenFolder,useProject,useProjectMemories,useProjectRepositories,useRepositoryPaths,useSetNodePath,useUpdateProject } from "../api/queries/projects";
 import { askConfirm } from "../components/confirm";
-import { InlineText } from "../components/inline-text";
-import { ProjectIconPicker } from "../components/project-icon-picker";
+import { ProjectEdit } from "../components/project-edit";
+import { ProjectIcon } from "../components/project-icon";
 import { Arrow,Button,Card,ErrorText,Input,Modal,Select,pill } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
 import { useDictationInProgress } from "../features/composer/local-dictation";
@@ -35,7 +35,7 @@ export function ProjectDetail() {
   const repos = useProjectRepositories(id);
   const folders = useProjectLocations();
   const hasFolder = folders.data?.some((l) => l.project_id === id);
-  const update = useUpdateProject(id);
+  const [editing, setEditing] = useState(false);
   const [remote, setRemote] = useState("");
   const [menu, setMenu] = useState(false);
   const menuBox = useOutside(menu, () => setMenu(false));
@@ -52,11 +52,14 @@ export function ProjectDetail() {
       <Link to="/projects" className={pill}><Arrow back /> Proyectos</Link>
       <ErrorText error={project.error ?? repos.error ?? archive.error} />
       {p && <>
-        <header className="flex items-start gap-3">
-          <ProjectIconPicker project={p} />
-          <div className="min-w-0 flex-1">
-            <h1><InlineText label="Cambiar nombre" value={p.name} onSave={(name) => update.mutateAsync({ name })} className="text-xl font-semibold" /></h1>
-            <InlineText label="Cambiar slug" value={p.slug} onSave={(slug) => update.mutateAsync({ slug })} className="font-mono text-xs text-slate-500 dark:text-muted" />
+        <header className="flex items-center gap-3">
+          <ProjectIcon project={p} className="size-9" />
+          <div className="flex min-w-0 flex-1 items-center gap-1">
+            <h1 className="truncate text-xl font-semibold">{p.name}</h1>
+            <button type="button" title="Editar proyecto" aria-label="Editar proyecto" onClick={() => setEditing(true)}
+              className="grid size-8 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 max-sm:size-11 dark:text-muted dark:hover:bg-raised dark:hover:text-white">
+              <Icon icon={PencilSimple} className="size-4" />
+            </button>
           </div>
           <div ref={menuBox} className="relative">
             <Button variant="ghost" aria-label="Más acciones" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon icon={DotsThree} className="size-4" /></Button>
@@ -66,6 +69,7 @@ export function ProjectDetail() {
             </div>}
           </div>
         </header>
+        {editing && <ProjectEdit project={p} onClose={() => setEditing(false)} />}
         <Description key={p.id} project={p} />
         <KanbanCard project={p} />
         {(repos.data ?? []).map((r) => <Environments key={r.id} project={id} repo={r} hideRepo={hasFolder} />)}
@@ -202,7 +206,7 @@ function KanbanCard({ project }: { project: Project }) {
     <Card>
       <div className="mb-3 flex items-center gap-2">
         <h2 className="flex-1 font-semibold">Kanban</h2>
-        <Link to="/tasks" onClick={() => setProject(project.id)} className={pill}>Abrir Kanban <Arrow /></Link>
+        <Link to="/tasks" onClick={() => setProject(project.id)} className={pill}>Abrir Kanban</Link>
       </div>
       <div className="grid grid-cols-4 gap-2">
         {TASK_GROUPS.map((g) => (

@@ -507,7 +507,7 @@ var diacritics = strings.NewReplacer(
 	"ñ", "n", "ç", "c", "ý", "y", "ÿ", "y",
 )
 
-// slugify turns a project name into a URL-safe slug matching web/src/pages/projects.tsx.
+// slugify turns a project name into a URL-safe slug matching web/src/components/project-edit.tsx.
 func slugify(s string) string {
 	s = diacritics.Replace(strings.ToLower(s))
 	var b strings.Builder
