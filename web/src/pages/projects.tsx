@@ -4,19 +4,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect,useRef,useState,type ReactNode } from "react";
 import { useTrash } from "../api/queries/maintenance";
-import { ApiError,repoName,type Project } from "../api/client";
+import { ApiError,repoName } from "../api/client";
 import type { RegisterProjectInput,RegisterProjectResult } from "../api/projects";
 import { useMesh,useNode,useNodeSettings,useProjects,useRepositories,useRepositoryLocations,useProjectLocations } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
-import { useFolders,useGithubRepos,useRegisterProject,useSaveProject } from "../api/queries/projects";
+import { useFolders,useGithubRepos,useRegisterProject } from "../api/queries/projects";
 import { ProjectIcon } from "../components/project-icon";
 import { Button,ErrorText,Input,Label,Modal,PageHeader,Select } from "../components/ui";
-import { DictationField } from "../features/composer/dictation-field";
-import { useDictationInProgress } from "../features/composer/local-dictation";
 import { prettyFolderPath, splitDrivePath } from "../lib/folder-path";
 import { setProject } from "../project";
-
-const slugify = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 const row = "flex w-full min-h-11 sm:min-h-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised";
 
@@ -415,46 +411,5 @@ export function Projects() {
       {projects.isSuccess && projects.data.length === 0 && <p className="text-sm text-slate-500 dark:text-muted">Elige una carpeta o clona un repositorio para crear tu primer proyecto.</p>}
       {adding && <NewProject onClose={() => setAdding(false)} />}
     </div>
-  );
-}
-
-const BOARD_SCOPES = [
-  { value: "mine", label: "Relacionadas conmigo (creadas o asignadas)" },
-  { value: "mine_or_unassigned", label: "Mías y sin asignar" },
-  { value: "all", label: "Todas" },
-  { value: "none", label: "Ninguna" },
-];
-
-export function ProjectForm({ project, onClose }: { project?: Project; onClose: () => void }) {
-  const qc = useQueryClient();
-  const dictating = useDictationInProgress();
-  const [name, setName] = useState(project?.name ?? "");
-  const [slug, setSlug] = useState(project?.slug ?? "");
-  const [description, setDescription] = useState(project?.description ?? "");
-  const [boardScope, setBoardScope] = useState(project?.board_scope || "mine");
-  const [remote, setRemote] = useState("");
-  const [path, setPath] = useState("");
-  const save = useSaveProject(project?.id, { name, slug: slug || slugify(name), description, board_scope: boardScope }, remote.trim(), path.trim(), {
-    onSuccess: (p) => { qc.invalidateQueries({ queryKey: qk.projects() }); qc.invalidateQueries({ queryKey: qk.repositories() }); setProject(p.id); onClose(); },
-  });
-  return (
-    <Modal title={project ? "Editar proyecto" : "Nuevo proyecto"} onClose={onClose}>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (!dictating && name.trim()) save.mutate(); }}>
-        <Label text="Nombre"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></Label>
-        <Label text="Slug"><Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="Se genera del nombre" /></Label>
-        <DictationField label="Descripción" rows={2} value={description} onValue={setDescription} />
-        <div className="block space-y-1 text-sm">
-          <span className="text-slate-600 dark:text-text-secondary">Issues en el Kanban</span>
-          <Select ariaLabel="Issues en el Kanban" value={boardScope} onChange={setBoardScope} options={BOARD_SCOPES} />
-          <p className="mt-1 text-xs text-slate-500 dark:text-muted">Las tareas de Dory y las issues en las que ya trabajas aquí aparecen siempre. La sección de GitHub muestra todas.</p>
-        </div>
-        {!project && <>
-          <Label text="Repositorio (remoto de Git)"><Input value={remote} onChange={(e) => setRemote(e.target.value)} placeholder="git@github.com:usuario/repo.git" /></Label>
-          <Label text="Ruta local en este nodo"><Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="/home/usuario/repos/repo" /></Label>
-        </>}
-        <ErrorText error={save.error} />
-        <Button disabled={dictating || !name.trim() || save.isPending}>Guardar</Button>
-      </form>
-    </Modal>
   );
 }

@@ -141,7 +141,7 @@ Al arrancar, Dory importa los archivos JSON de estado de versiones anteriores. A
 
 **Tareas** reúne los hilos y cuenta una sola vez cada PR compartida. En el detalle, **Hilos** permite desplegar sus entregas y **PRs** permite filtrar por repositorio, estado e hilo. **Historial** conserva las referencias anteriores a una restauración y las de hilos archivados. En la cabecera del Kanban, **Hilos** muestra las conversaciones activas, incluidas las que aún no tienen tarea. Cada tarjeta abre su conversación.
 
-En **Editar proyecto**, **Issues en el Kanban** elige qué issues sin tarea de Dory aparecen en **Tareas**. El ajuste es de cada proyecto y se comparte entre tus nodos:
+En la página del proyecto, **Issues en el Kanban** elige qué issues sin tarea de Dory aparecen en **Tareas**. El ajuste es de cada proyecto y se comparte entre tus nodos:
 
 | Opción | Muestra |
 |---|---|
@@ -150,6 +150,6 @@ En **Editar proyecto**, **Issues en el Kanban** elige qué issues sin tarea de D
 | Todas | Todas las issues abiertas |
 | Ninguna | Ninguna |
 
-Las tareas de Dory y las issues adoptadas (con hilo, plan o cambio de estado en Dory) aparecen siempre. La sección de GitHub no aplica este filtro. Si Dory no puede saber tu usuario de GitHub, solo **Ninguna** oculta issues.
+Las tareas de Dory y las issues adoptadas (con hilo, plan o cambio de estado en Dory) aparecen siempre. La sección de GitHub no aplica este filtro. La página del proyecto indica cuántas quedan ocultas. Si Dory no puede saber tu usuario de GitHub, solo **Ninguna** oculta issues.
 
 Un merge o cierre en Dory programa la evaluación tras 150 ms sin nuevos eventos. GitHub también se sincroniza al iniciar y al detectar cambios. El intervalo habitual de consulta es de 5 o 10 segundos y puede aumentar por límites o errores. Cerrar una tarea, cerrar todas las PRs sin fusionar ninguna o vincular una PR ya finalizada no basta para autoarchivar. Desarchivar inicia un ciclo nuevo sin borrar referencias.

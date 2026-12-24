@@ -1,8 +1,6 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect,useState,type ReactNode } from "react";
 import type { Project } from "../api/client";
-import { qk } from "../api/queries/keys";
-import { useSetProjectLook } from "../api/queries/projects";
+import { useUpdateProject } from "../api/queries/projects";
 import { useOutside } from "../features/composer/model-picker";
 import { firstCharacters,monogramOf } from "../lib/monogram";
 import { PROJECT_COLORS,ProjectIcon,usePhosphor } from "./project-icon";
@@ -15,12 +13,9 @@ const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g
 
 // ProjectIconPicker shows the project's icon and changes it and its color.
 export function ProjectIconPicker({ project }: { project: Project }) {
-  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const box = useOutside(open, () => setOpen(false));
-  const save = useSetProjectLook(project.id, {
-    onSuccess: () => { qc.invalidateQueries({ queryKey: qk.projects() }); qc.invalidateQueries({ queryKey: qk.project(project.id) }); },
-  });
+  const save = useUpdateProject(project.id);
   // The choice shows at once, while it is being saved.
   const shown = { ...project, ...(save.isPending ? save.variables : undefined) };
   const pick = (icon: string) => { if (!save.isPending) save.mutate({ icon, color: shown.color }); };
