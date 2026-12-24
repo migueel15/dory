@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/migueel15/dory/internal/data"
@@ -10,12 +11,15 @@ import (
 
 type deleteStore struct {
 	ThreadStore
+	mu      sync.Mutex
 	threads map[string]data.Thread
 	purged  []string
 	onPurge func()
 }
 
 func (s *deleteStore) ThreadIncludingArchived(_ context.Context, id string) (data.Thread, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	t, ok := s.threads[id]
 	if !ok {
 		return t, data.ErrNotFound
@@ -28,6 +32,8 @@ func (s *deleteStore) Thread(ctx context.Context, id string) (data.Thread, error
 }
 
 func (s *deleteStore) ChildThreads(_ context.Context, parent string, includeArchived bool) ([]data.Thread, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var out []data.Thread
 	for _, t := range s.threads {
 		if t.ParentID != nil && *t.ParentID == parent && (includeArchived || t.ArchivedAt == nil) {
@@ -38,6 +44,8 @@ func (s *deleteStore) ChildThreads(_ context.Context, parent string, includeArch
 }
 
 func (s *deleteStore) SideThreads(_ context.Context, host string, includeArchived bool) ([]data.Thread, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var out []data.Thread
 	for _, t := range s.threads {
 		if t.SideOf != nil && *t.SideOf == host && (includeArchived || t.ArchivedAt == nil) {
@@ -48,6 +56,8 @@ func (s *deleteStore) SideThreads(_ context.Context, host string, includeArchive
 }
 
 func (s *deleteStore) ArchiveThread(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	t, ok := s.threads[id]
 	if !ok {
 		return data.ErrNotFound
@@ -62,6 +72,8 @@ func (s *deleteStore) PurgeThreads(_ context.Context, ids []string) error {
 	if s.onPurge != nil {
 		s.onPurge()
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.purged = append(s.purged, ids...)
 	for _, id := range ids {
 		delete(s.threads, id)
@@ -71,6 +83,7 @@ func (s *deleteStore) PurgeThreads(_ context.Context, ids []string) error {
 
 type deleteRuntime struct {
 	ThreadRuntime
+	mu      sync.Mutex
 	removed []string
 	closed  []string
 	dropped []string
@@ -78,10 +91,17 @@ type deleteRuntime struct {
 }
 
 func (r *deleteRuntime) Interrupt(context.Context, string) error { return nil }
-func (r *deleteRuntime) CloseThread(id string)                   { r.closed = append(r.closed, id) }
+func (r *deleteRuntime) CloseThread(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.closed = append(r.closed, id)
+}
 func (r *deleteRuntime) DropSnapshots(_ context.Context, id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.dropped = append(r.dropped, id)
 }
+func (r *deleteRuntime) TrimArchivedEvents(context.Context, string) error { return nil }
 func (r *deleteRuntime) Remove(_ context.Context, id string, force bool) error {
 	if r.purged {
 		panic("Remove called after PurgeThreads")
