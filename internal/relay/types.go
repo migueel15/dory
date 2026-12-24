@@ -139,3 +139,27 @@ type Event struct {
 	Test        bool              `json:"test,omitempty"`
 	ReceivedAt  time.Time         `json:"received_at"`
 }
+
+// TestResult is the answer of the public URL to a test delivery.
+type TestResult struct {
+	ID     string `json:"id"`
+	Status string `json:"status"` // a history status: pending once accepted
+}
+
+// History lists recent deliveries.
+type History struct {
+	Events []HistoryItem `json:"events"`
+}
+
+// SetupRequest starts an operation in the user's Cloudflare account.
+type SetupRequest struct {
+	Action string `json:"action"`
+}
+
+// WebhookInput creates a webhook.
+type WebhookInput struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	Auth string `json:"auth"`
+	Repo string `json:"repo,omitempty"`
+}

@@ -86,3 +86,9 @@ After changing Go code, run `scripts/dory-dev restart`. A build error keeps the 
 - Use harmless prompts in test threads and cheap models.
 - Run `scripts/dory-dev stop` when finished.
 - GitHub is read-only from the instance, but an agent running inside it still has the user's `gh` and `git`.
+
+## Personal relay simulator
+
+To work on the personal relay, run a local fake Cloudflare that executes the uploaded Worker with Miniflare. Install once with `npm ci --prefix scripts/relay-dev`, then call `start_service` with `node scripts/relay-dev/server.mjs --port 8978`.
+
+Start the instance with `DORY_RELAY_SIM_URL=http://127.0.0.1:8978 scripts/dory-dev run` (the core inherits it; only isolated instances read it, and the client id `dory-dev` is implied). Error switches and state options are in `scripts/relay-dev/README.md`. Stop the service when finished.

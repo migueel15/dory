@@ -1,0 +1,9 @@
+{
+  "name": "dory-relay-dev",
+  "private": true,
+  "type": "module",
+  "description": "Local Cloudflare simulator for Dory's personal relay (development only)",
+  "scripts": { "start": "node server.mjs" },
+  "engines": { "node": ">=22" },
+  "devDependencies": { "miniflare": "5.20261217.1" }
+}

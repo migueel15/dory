@@ -25,6 +25,7 @@ import (
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/mesh"
 	"github.com/migueel15/dory/internal/nodestate"
+	"github.com/migueel15/dory/internal/relay"
 	"github.com/migueel15/dory/internal/runtime"
 	"github.com/migueel15/dory/internal/skills"
 	"github.com/migueel15/dory/internal/terminal"
@@ -109,6 +110,8 @@ type Server struct {
 	ConnectorGateway     connectors.Gateway
 	ConnectorRegistry    *connectors.RegistryClient
 	ConnectorRedirectURI string
+	// Relay manages the personal relay of the mesh; nil disables its routes.
+	Relay *relay.Service
 }
 
 // Register mounts every /api route; auth owns /api/auth/* on the same mux.
@@ -140,6 +143,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	s.mountSkills(mux)
 	s.mountInstructions(mux)
 	s.mountConnectors(mux)
+	s.mountRelay(mux)
 	s.mountFolders(mux)
 	s.mountBranches(mux)
 	s.mountNewThreadCommands(mux)

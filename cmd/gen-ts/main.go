@@ -25,6 +25,7 @@ import (
 	"github.com/migueel15/dory/internal/github"
 	"github.com/migueel15/dory/internal/mcp"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
+	"github.com/migueel15/dory/internal/relay"
 	"github.com/migueel15/dory/internal/runtime"
 	"github.com/migueel15/dory/internal/skills"
 	"github.com/migueel15/dory/internal/update"
@@ -52,6 +53,8 @@ var roots = []any{
 	files.Entry{}, files.File{}, files.StatusEntry{}, files.StatusResult{},
 	api.Trash{}, api.TrashPurge{}, app.MaintenanceReport{},
 	files.Original{}, files.SearchMatch{}, files.SearchFile{}, files.SearchResult{}, files.Event{},
+	relay.View{}, relay.Setup{}, relay.WebhookSecret{}, relay.History{}, relay.Limits{}, relay.Event{},
+	relay.SetupRequest{}, relay.WebhookInput{}, relay.TestResult{},
 }
 
 var names = map[reflect.Type]string{
@@ -77,6 +80,19 @@ var names = map[reflect.Type]string{
 	reflect.TypeFor[files.SearchFile]():        "FsSearchFile",
 	reflect.TypeFor[files.SearchResult]():      "FsSearchResult",
 	reflect.TypeFor[files.Event]():             "FsEvent",
+	reflect.TypeFor[relay.View]():              "RelayView",
+	reflect.TypeFor[relay.Setup]():             "RelaySetup",
+	reflect.TypeFor[relay.Account]():           "RelayAccount",
+	reflect.TypeFor[relay.Limits]():            "RelayLimits",
+	reflect.TypeFor[relay.NodeView]():          "RelayNode",
+	reflect.TypeFor[relay.WebhookView]():       "RelayWebhook",
+	reflect.TypeFor[relay.WebhookSecret]():     "RelayWebhookSecret",
+	reflect.TypeFor[relay.HistoryItem]():       "RelayHistoryItem",
+	reflect.TypeFor[relay.History]():           "RelayHistory",
+	reflect.TypeFor[relay.Event]():             "RelayEvent",
+	reflect.TypeFor[relay.SetupRequest]():      "RelaySetupRequest",
+	reflect.TypeFor[relay.WebhookInput]():      "NewRelayWebhook",
+	reflect.TypeFor[relay.TestResult]():        "RelayTestResult",
 }
 
 var aliases = map[string]string{

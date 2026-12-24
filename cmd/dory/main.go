@@ -51,6 +51,7 @@ import (
 	"github.com/migueel15/dory/internal/notify"
 	"github.com/migueel15/dory/internal/oplog"
 	"github.com/migueel15/dory/internal/outbox"
+	"github.com/migueel15/dory/internal/relay"
 	"github.com/migueel15/dory/internal/runtime"
 	"github.com/migueel15/dory/internal/shellenv"
 	"github.com/migueel15/dory/internal/skills"
@@ -248,6 +249,23 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	if err != nil {
 		return err
 	}
+	// Personal relay (ADR-069). Only an isolated instance reads the simulator.
+	relayService, err := relay.New(relay.Options{
+		Store: store, DataDir: cfg.DataDir, Node: log_.Node(), NodeName: cfg.NodeName,
+		Isolated: cfg.Isolated, SimURL: os.Getenv("DORY_RELAY_SIM_URL"),
+		Changed: func() { events.Changed("relay", "") },
+		Peers: func(ctx context.Context) []relay.Peer {
+			peers, _ := net.Peers(ctx)
+			out := make([]relay.Peer, 0, len(peers))
+			for _, p := range peers {
+				out = append(out, relay.Peer{ID: p.ID, Name: p.Name, Connected: p.Connected})
+			}
+			return out
+		},
+	})
+	if err != nil {
+		return err
+	}
 	// Recheck cycles after link changes and local agent state transitions.
 	var finishSoon atomic.Pointer[func()]
 	log_.OnChange = func(entity, id string) {
@@ -256,6 +274,10 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		reconciler.Changed(entity)
 		instructionsReconciler.Changed(entity)
 		notices.Changed(entity, id)
+		relayService.Changed(entity)
+		if strings.HasPrefix(entity, "relay_") {
+			events.Changed("relay", "")
+		}
 		if f := finishSoon.Load(); f != nil && (entity == "thread_pull" || entity == "thread") {
 			(*f)()
 		}
@@ -300,6 +322,8 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	srv.ConnectorAuth = connectorAuth
 	srv.ConnectorGateway = connectorGateway
 	srv.ConnectorRedirectURI = connectorRedirect
+	srv.Relay = relayService
+	relayService.Start(ctx)
 	settings := api.Settings{
 		ArchiveThreadsOnFinish: cfg.Tasks.ArchiveThreadsOnFinish,
 		AgentsUseDevices:       true,
