@@ -51,11 +51,6 @@ func seedSourceDir() (string, error) {
 	return filepath.Join(home, ".dory", "data"), nil
 }
 
-// seedDemo leaves a fresh migrated database as it is. Fictitious data lands here later.
-func seedDemo(ctx context.Context, log *oplog.Log) error {
-	return nil
-}
-
 // SeedInstance seeds a stopped instance, taking the same lock as the supervisor.
 func SeedInstance(ctx context.Context, dataDir, mode string, projects, threads int, errOut io.Writer) error {
 	if !validSeedMode(mode) {
@@ -86,6 +81,7 @@ func SeedInstance(ctx context.Context, dataDir, mode string, projects, threads i
 	inst, err := LoadInstance(dataDir)
 	if err == nil {
 		inst.Seed = result.Seed
+		inst.WebPort = 0
 		if err := SaveInstance(dataDir, inst); err != nil {
 			return err
 		}
@@ -138,10 +134,15 @@ func seedWithLock(ctx context.Context, dataDir, mode string, projects, threads i
 	case SeedEmpty:
 		// Already migrated and empty.
 	case SeedDemo:
-		if err := seedDemo(ctx, log); err != nil {
+		outcome, err = seedDemo(ctx, log, stage, dataDir)
+		if err != nil {
 			db.Close()
 			return seedResult{}, err
 		}
+		result.Seed = outcome.Used
+		result.Projects = outcome.Projects
+		result.Tasks = outcome.Tasks
+		result.Threads = outcome.Threads
 	case SeedCopy:
 		sourceDir, err = seedSourceDir()
 		if err != nil {
@@ -155,11 +156,15 @@ func seedWithLock(ctx context.Context, dataDir, mode string, projects, threads i
 				return seedResult{}, statErr
 			}
 			fmt.Fprintf(errOut, "aviso: no existe %s; se usan datos ficticios\n", sourceDB)
-			outcome.Used = SeedDemo
-			if err := seedDemo(ctx, log); err != nil {
+			outcome, err = seedDemo(ctx, log, stage, dataDir)
+			if err != nil {
 				db.Close()
 				return seedResult{}, err
 			}
+			result.Seed = outcome.Used
+			result.Projects = outcome.Projects
+			result.Tasks = outcome.Tasks
+			result.Threads = outcome.Threads
 		} else {
 			outcome, err = copySeedDatabase(ctx, db, log, sourceDir, stage, dataDir, projects, threads, errOut)
 			if err != nil {

@@ -1228,6 +1228,10 @@ func (s *Supervisor) Run() int {
 	if s.ThreadsDir != "" {
 		CleanupStale(s.ThreadsDir)
 	}
+	if seedMode != "" {
+		// Browsers cache the previous data per origin; a new port discards it.
+		old.WebPort = 0
+	}
 	corePort, webPort, err := AllocatePorts(old.CorePort, old.WebPort)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

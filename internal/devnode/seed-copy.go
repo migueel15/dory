@@ -63,11 +63,11 @@ func copySeedDatabase(ctx context.Context, db *sql.DB, log *oplog.Log, sourceDir
 	}
 	if sourceVersion > destVersion {
 		fmt.Fprintf(errOut, "aviso: el origen tiene la versión %d y la instancia la %d; se usan datos ficticios\n", sourceVersion, destVersion)
-		out.Used = SeedDemo
-		if err = seedDemo(ctx, log); err != nil {
+		demoOut, err := seedDemo(ctx, log, stageDir, dataDir)
+		if err != nil {
 			return out, err
 		}
-		return out, nil
+		return demoOut, nil
 	}
 
 	out.Used = SeedCopy
@@ -75,6 +75,10 @@ func copySeedDatabase(ctx context.Context, db *sql.DB, log *oplog.Log, sourceDir
 	var orderedThreadIDs []string
 	var countProjects, countTasks, countThreads, countMessages int64
 
+	repoPath, err := ensureSampleRepo(ctx, dataDir)
+	if err != nil {
+		return out, err
+	}
 	err = log.Tx(ctx, func(tx *oplog.Tx) error {
 		copiedProjects := map[string]bool{}
 		if _, err := copyEntity(ctx, tx, "project", nil, nil, func(id string, _ map[string]any) {
@@ -193,6 +197,11 @@ func copySeedDatabase(ctx context.Context, db *sql.DB, log *oplog.Log, sourceDir
 		}, nil, nil); err != nil {
 			return err
 		}
+
+		if _, err := registerSampleProject(ctx, tx, log.Node(), repoPath, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+			return err
+		}
+		countProjects++
 
 		messages, err := copyLocalState(ctx, tx, log.Node(), dataDir)
 		if err != nil {

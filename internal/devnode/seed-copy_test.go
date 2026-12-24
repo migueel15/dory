@@ -278,6 +278,23 @@ func TestSeedCopySanitizesAndPersistsTitle(t *testing.T) {
 	if destNode == sourceNode {
 		t.Fatal("destination inherited source node id")
 	}
+	var pruebasID, pruebasSlug, pruebasName string
+	if err := reader.QueryRow(`SELECT id, slug, name FROM projects WHERE name = ?`, sampleProjectName).Scan(&pruebasID, &pruebasSlug, &pruebasName); err != nil {
+		t.Fatalf("Pruebas project missing: %v", err)
+	}
+	if pruebasSlug != "pruebas" || pruebasName != sampleProjectName {
+		t.Fatalf("Pruebas project = %q %q", pruebasSlug, pruebasName)
+	}
+	var locationPath, locationNode string
+	if err := reader.QueryRow(`SELECT path, node_id FROM project_locations WHERE project_id = ?`, pruebasID).Scan(&locationPath, &locationNode); err != nil {
+		t.Fatalf("Pruebas location missing: %v", err)
+	}
+	if want := filepath.Join(dataDir, "repos", "pruebas"); locationPath != want || strings.Contains(locationPath, ".seeding") {
+		t.Fatalf("Pruebas location path = %q, want %q", locationPath, want)
+	}
+	if locationNode != destNode {
+		t.Fatalf("Pruebas location node = %q, want %q", locationNode, destNode)
+	}
 	if n := queryCount(t, reader, "SELECT COUNT(*) FROM threads WHERE id IN ('th3','th5','th6','th2')"); n != 0 {
 		t.Fatalf("uncopied threads present: %d", n)
 	}
@@ -429,6 +446,9 @@ func TestSeedCopyNewerSourceFallsBackToDemo(t *testing.T) {
 	if !strings.Contains(stderr.String(), "datos ficticios") || !strings.Contains(stderr.String(), "versión") {
 		t.Fatalf("warning missing: %q", stderr.String())
 	}
+	if !strings.Contains(stderr.String(), "semilla demo: 3 proyectos, 8 tareas, 6 hilos, 18 mensajes") {
+		t.Fatalf("demo summary missing: %q", stderr.String())
+	}
 	inst, err := LoadInstance(dataDir)
 	if err != nil {
 		t.Fatal(err)
@@ -437,8 +457,8 @@ func TestSeedCopyNewerSourceFallsBackToDemo(t *testing.T) {
 		t.Fatalf("instance seed = %q, want demo", inst.Seed)
 	}
 	reader := openReader(t, filepath.Join(dataDir, "dory.db"))
-	if n := queryCount(t, reader, "SELECT COUNT(*) FROM projects"); n != 0 {
-		t.Fatalf("demo copied %d projects", n)
+	if n := queryCount(t, reader, "SELECT COUNT(*) FROM projects"); n != 3 {
+		t.Fatalf("demo projects = %d, want 3", n)
 	}
 }
 
@@ -453,9 +473,12 @@ func TestSeedCopyMissingSourceFallsBackToDemo(t *testing.T) {
 	if !strings.Contains(stderr.String(), "datos ficticios") {
 		t.Fatalf("warning missing: %q", stderr.String())
 	}
+	if !strings.Contains(stderr.String(), "semilla demo: 3 proyectos, 8 tareas, 6 hilos, 18 mensajes") {
+		t.Fatalf("demo summary missing: %q", stderr.String())
+	}
 	reader := openReader(t, filepath.Join(dataDir, "dory.db"))
-	if n := queryCount(t, reader, "SELECT COUNT(*) FROM projects"); n != 0 {
-		t.Fatalf("demo copied %d projects", n)
+	if n := queryCount(t, reader, "SELECT COUNT(*) FROM projects"); n != 3 {
+		t.Fatalf("demo projects = %d, want 3", n)
 	}
 }
 
@@ -520,7 +543,7 @@ func TestSeedCopyFailureKeepsOldData(t *testing.T) {
 		t.Fatalf("staging leftover: %v", err)
 	}
 	reader := openReader(t, filepath.Join(dataDir, "dory.db"))
-	if n := queryCount(t, reader, "SELECT COUNT(*) FROM projects"); n != 2 {
+	if n := queryCount(t, reader, "SELECT COUNT(*) FROM projects"); n != 3 {
 		t.Fatalf("old data lost, projects = %d", n)
 	}
 }
