@@ -15,6 +15,7 @@ var es = map[string]string{
 	"turn.no_response":            "el agente terminó sin respuesta",
 	"turn.failed":                 "El turno falló",
 	"command.clear":               "Empieza una sesión nueva del agente; los mensajes siguen visibles",
+	"command.side":                "Pregunta en un chat lateral sin interrumpir este hilo",
 	"push.thread.idle":            "El agente terminó",
 	"push.thread.error":           "El agente falló",
 	"push.thread.waiting":         "Un agente te necesita",

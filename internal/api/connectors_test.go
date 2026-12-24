@@ -67,6 +67,10 @@ func (g *stubGateway) Call(context.Context, string, string, json.RawMessage) (*s
 	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "ok"}}}, nil
 }
 
+func (g *stubGateway) ReadResource(context.Context, string, string) (*connectors.UIResource, error) {
+	return nil, connectors.ErrNotFound
+}
+
 func (g *stubGateway) Test(context.Context, string) ([]connectors.Tool, error) {
 	if g.testErr != nil {
 		return nil, g.testErr

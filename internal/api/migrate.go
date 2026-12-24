@@ -44,6 +44,15 @@ func (s *Server) postMigrateThread(w http.ResponseWriter, r *http.Request, t dat
 		writeErr(w, r, apperr.New(apperr.Invalid, "el hilo ya está en ese entorno"))
 		return
 	}
+	sides, err := s.Store.SideThreads(r.Context(), t.ID, false)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	if t.SideOf != nil || len(sides) > 0 {
+		writeErr(w, r, apperr.New(apperr.Invalid, "un chat lateral comparte la carpeta de su hilo principal: elimina o archiva los chats laterales antes de mover el hilo"))
+		return
+	}
 	if s.PeerClient == nil {
 		writeErr(w, r, apperr.New(apperr.Unreachable, "mesh no disponible"))
 		return

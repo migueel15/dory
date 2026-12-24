@@ -18,6 +18,7 @@ function makeThread(overrides: Partial<Thread> = {}): Thread {
     task_linked_at: null,
     parent_id: null,
     origin_id: null,
+    side_of: null,
     provider: "claude",
     model: "sonnet",
     effort: "medium",

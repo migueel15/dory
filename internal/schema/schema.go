@@ -306,6 +306,7 @@ var registry = []Entity{
 			{Name: "task_linked_at", Kind: Time, Nullable: true},
 			{Name: "parent_id", Kind: Text, Nullable: true},
 			{Name: "origin_id", Kind: Text, Nullable: true},
+			{Name: "side_of", Kind: Text, Nullable: true},
 			{Name: "provider", Kind: Text},
 			{Name: "model", Kind: Text},
 			{Name: "effort", Kind: Text},

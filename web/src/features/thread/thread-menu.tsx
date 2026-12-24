@@ -152,7 +152,7 @@ export function useThreadMenu(
   };
   const remove = async () => {
     if (!t) return;
-    const hasWorktree = !o.child && (!!t.worktree || flow.deletesWorktree);
+    const hasWorktree = !o.child && !t.side_of && (!!t.worktree || flow.deletesWorktree);
     const subNote = !o.child && (o.hasChildren || !t.parent_id) ? " También se eliminarán sus subagentes." : "";
     const msg = `¿Eliminar el hilo permanentemente? Se borrará de todos los nodos y no se puede deshacer.${subNote}`;
     let keepWorktree = true;

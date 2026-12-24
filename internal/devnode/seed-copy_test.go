@@ -115,7 +115,7 @@ func buildTestSource(t *testing.T) (dir, node string, workerWorktree string) {
 	mustWrite(t, ctx, log, "thread", "th2", threadBase(node, "p1", "", "En marcha", "claude", nil))
 	mustWrite(t, ctx, log, "thread", "th3", threadBase(node, "p2", "t2", "Hilo dos", "claude", nil))
 	mustWrite(t, ctx, log, "thread", "th4", threadBase(node, "", "", "Sin proyecto", "codex", map[string]any{
-		"parent_id": "th3", "origin_id": "th3",
+		"parent_id": "th3", "origin_id": "th3", "side_of": "th3",
 	}))
 	mustWrite(t, ctx, log, "thread", "th5", threadBase(node, "p1", "", "Archivado", "claude", map[string]any{
 		"archived_at": ts2,
@@ -306,7 +306,7 @@ func TestSeedCopySanitizesAndPersistsTitle(t *testing.T) {
 		t.Fatalf("%d threads have wrong node", n)
 	}
 	var parent, origin sql.NullString
-	if err := reader.QueryRow("SELECT parent_id, origin_id FROM threads WHERE id = 'th4'").Scan(&parent, &origin); err != nil {
+	if err := reader.QueryRow("SELECT parent_id, coalesce(origin_id, side_of) FROM threads WHERE id = 'th4'").Scan(&parent, &origin); err != nil {
 		t.Fatal(err)
 	}
 	if parent.Valid || origin.Valid {

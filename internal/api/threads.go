@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -111,6 +112,10 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 			writeErr(w, r, err)
 			return
 		}
+		// Side chats are reached from their host, never from the general lists.
+		if f.Fields["id"] == nil && f.Fields["side_of"] == nil {
+			threads = slices.DeleteFunc(threads, func(t data.Thread) bool { return t.SideOf != nil })
+		}
 		writeJSON(w, http.StatusOK, threads)
 	})
 	mux.HandleFunc("POST /api/threads", s.postThread)
@@ -133,6 +138,7 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, t)
 	}))
+	mux.HandleFunc("POST /api/threads/{id}/sides", s.owned(s.postSide))
 	mux.HandleFunc("GET /api/threads/{id}/stream", s.owned(s.streamThread))
 	mux.HandleFunc("POST /api/threads/{id}/migrate", s.owned(s.postMigrateThread))
 	mux.HandleFunc("POST /api/threads/{id}/import", s.postImportThread)
@@ -228,6 +234,12 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 			r = r.WithContext(runtime.WithMessageID(r.Context(), body.MessageID))
 			if s.Threads != nil {
 				if err := s.Threads.AwaitPreparation(r.Context(), t.ID); err != nil {
+					writeErr(w, r, err)
+					return
+				}
+			}
+			if t.SideOf != nil && body.SenderThreadID == "" && t.Title == runtime.DefaultSideTitle && body.Text != "" {
+				if _, err := s.Store.Threads().Patch(r.Context(), t.ID, data.Fields{"title": app.ShortTitle(body.Text)}); err != nil {
 					writeErr(w, r, err)
 					return
 				}

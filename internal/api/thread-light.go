@@ -112,7 +112,7 @@ func isArtifactToolMsg(m harness.Message) bool {
 
 func containsRenderRef(m harness.Message) bool {
 	check := func(s string) bool {
-		return strings.Contains(s, "html_render") || strings.Contains(s, "image_render") || strings.Contains(s, "video_render")
+		return strings.Contains(s, "html_render") || strings.Contains(s, "image_render") || strings.Contains(s, "video_render") || strings.Contains(s, "mcp_app")
 	}
 	if check(m.Text) || check(m.Detail) || check(m.Title) {
 		return true

@@ -26,6 +26,10 @@ const (
 	toolsListTimeout = 30 * time.Second
 	// toolsCallTimeout bounds a tools/call request against an upstream.
 	toolsCallTimeout = 5 * time.Minute
+	// resourceReadTimeout bounds a resources/read request against an upstream.
+	resourceReadTimeout = 30 * time.Second
+	// maxUIResourceBytes limits the HTML size of an MCP App ui:// resource.
+	maxUIResourceBytes = 2 * 1024 * 1024
 	// toolsCacheTTL is how long a connector's tool list is reused.
 	toolsCacheTTL = 5 * time.Minute
 )
@@ -35,6 +39,12 @@ const (
 type PeerForwarder interface {
 	Tools(ctx context.Context, node, connectorID string) ([]Tool, error)
 	Call(ctx context.Context, node, connectorID, tool string, args json.RawMessage) (*sdk.CallToolResult, error)
+}
+
+// ResourceForwarder is optionally implemented by a PeerForwarder that relays
+// MCP App ui:// resource reads to the owner node.
+type ResourceForwarder interface {
+	ReadResource(ctx context.Context, node, connectorID, uri string) (*UIResource, error)
 }
 
 // TokenRefresher is optionally implemented by an Authorizer that can force a
@@ -110,14 +120,20 @@ var _ Gateway = (*gateway)(nil)
 // NewGateway returns the gateway over the catalog and the local vault-backed
 // authorizer. An empty nodeID means this node owns every connector.
 func NewGateway(catalog Catalog, authorizer Authorizer, nodeID string, opts ...GatewayOption) Gateway {
+	caps := &sdk.ClientCapabilities{}
+	caps.AddExtension("io.modelcontextprotocol/ui", map[string]any{
+		"mimeTypes": []string{"text/html;profile=mcp-app"},
+	})
 	g := &gateway{
 		catalog:    catalog,
 		authorizer: authorizer,
 		nodeID:     nodeID,
 		base:       &http.Client{},
 		now:        time.Now,
-		client:     sdk.NewClient(&sdk.Implementation{Name: "dory", Version: "2.0.0"}, nil),
-		state:      make(map[string]*connectorState),
+		client: sdk.NewClient(&sdk.Implementation{Name: "dory", Version: "2.0.0"}, &sdk.ClientOptions{
+			Capabilities: caps,
+		}),
+		state: make(map[string]*connectorState),
 	}
 	for _, opt := range opts {
 		opt(g)
@@ -233,6 +249,84 @@ func (g *gateway) Call(ctx context.Context, connectorID, tool string, args json.
 	}
 	g.setStatus(conn.ID, StatusConnected, "")
 	return res, nil
+}
+
+// ReadResource reads an MCP App ui:// resource from its upstream connector,
+// locally or through the owner node.
+func (g *gateway) ReadResource(ctx context.Context, connectorID, uri string) (*UIResource, error) {
+	if !strings.HasPrefix(uri, "ui://") {
+		return nil, ErrInvalid.Msgf("ui resource uri must start with ui://")
+	}
+	conn, err := g.catalog.Get(ctx, connectorID)
+	if err != nil {
+		return nil, err
+	}
+	if conn.ArchivedAt != nil || !conn.Enabled {
+		return nil, ErrNotFound
+	}
+	if g.isRemote(ctx, conn) {
+		if ctx.Value(peerRequestKey{}) == true {
+			return nil, apperr.New(apperr.Unreachable, "connector owner changed")
+		}
+		rf, ok := g.forwarder.(ResourceForwarder)
+		if !ok {
+			return nil, apperr.New(apperr.Unreachable, "no mesh forwarder for ui resources")
+		}
+		res, err := rf.ReadResource(ctx, conn.OwnerNode, conn.ID, uri)
+		if err != nil {
+			g.recordError(conn.ID, err)
+			return nil, err
+		}
+		g.setStatus(conn.ID, StatusConnected, "")
+		return res, nil
+	}
+	session, err := g.sessionFor(ctx, conn)
+	if err != nil {
+		g.recordError(conn.ID, err)
+		return nil, err
+	}
+	readCtx, cancel := context.WithTimeout(ctx, resourceReadTimeout)
+	defer cancel()
+	res, err := session.ReadResource(readCtx, &sdk.ReadResourceParams{URI: uri})
+	if err != nil {
+		g.dropSession(conn.ID, session)
+		g.recordError(conn.ID, err)
+		return nil, fmt.Errorf("connector %s: read resource %s: %w", conn.Slug, uri, err)
+	}
+	g.setStatus(conn.ID, StatusConnected, "")
+	return extractUIResource(uri, res)
+}
+
+func extractUIResource(uri string, res *sdk.ReadResourceResult) (*UIResource, error) {
+	if res == nil || len(res.Contents) == 0 {
+		return nil, ErrNotFound.Msgf("empty ui resource %s", uri)
+	}
+	for _, c := range res.Contents {
+		if c == nil {
+			continue
+		}
+		mime := strings.TrimSpace(c.MIMEType)
+		if mime != "" && !strings.HasPrefix(strings.ToLower(mime), "text/html") {
+			continue
+		}
+		var html string
+		switch {
+		case c.Text != "":
+			html = c.Text
+		case len(c.Blob) > 0:
+			html = string(c.Blob)
+		default:
+			continue
+		}
+		if len(html) > maxUIResourceBytes {
+			return nil, ErrInvalid.Msgf("ui resource exceeds %d bytes", maxUIResourceBytes)
+		}
+		if mime == "" {
+			mime = "text/html;profile=mcp-app"
+		}
+		return &UIResource{URI: uri, MIMEType: mime, HTML: html}, nil
+	}
+	return nil, ErrInvalid.Msgf("ui resource %s has no text/html content", uri)
 }
 
 // Test forgets the cached tools of one connector, connects to it and lists its
@@ -409,14 +503,73 @@ func (g *gateway) list(ctx context.Context, session *sdk.ClientSession, conn Con
 	}
 	out := make([]Tool, 0, len(res.Tools))
 	for _, tool := range res.Tools {
+		uiURI, uiTitle, uiVis := extractUIMeta(tool.Meta)
 		out = append(out, Tool{
-			Connector:   conn.ID,
-			Name:        conn.Slug + "__" + tool.Name,
-			Description: tool.Description,
-			InputSchema: marshalSchema(tool.InputSchema),
+			Connector:     conn.ID,
+			Name:          conn.Slug + "__" + tool.Name,
+			Title:         strings.TrimSpace(tool.Title),
+			Description:   tool.Description,
+			InputSchema:   marshalSchema(tool.InputSchema),
+			UIResourceURI: uiURI,
+			UITitle:       uiTitle,
+			UIVisibility:  uiVis,
+			Annotations:   extractToolAnnotations(tool.Annotations),
 		})
 	}
 	return out, nil
+}
+
+func extractUIMeta(meta sdk.Meta) (string, string, []string) {
+	if len(meta) == 0 {
+		return "", "", nil
+	}
+	var uri, title string
+	var vis []string
+	if rawUI, ok := meta["ui"].(map[string]any); ok {
+		if u, ok := rawUI["resourceUri"].(string); ok && strings.HasPrefix(u, "ui://") {
+			uri = u
+		}
+		if t, ok := rawUI["title"].(string); ok {
+			title = strings.TrimSpace(t)
+		}
+		if rawVis, ok := rawUI["visibility"].([]any); ok {
+			for _, v := range rawVis {
+				if s, ok := v.(string); ok && s != "" {
+					vis = append(vis, s)
+				}
+			}
+		}
+	}
+	if uri == "" {
+		if u, ok := meta["ui/resourceUri"].(string); ok && strings.HasPrefix(u, "ui://") {
+			uri = u
+		}
+	}
+	if title == "" {
+		if t, ok := meta["ui/title"].(string); ok {
+			title = strings.TrimSpace(t)
+		}
+	}
+	return uri, title, vis
+}
+
+func extractToolAnnotations(ann *sdk.ToolAnnotations) *ToolAnnotations {
+	if ann == nil {
+		return nil
+	}
+	out := &ToolAnnotations{
+		Title:           ann.Title,
+		DestructiveHint: ann.DestructiveHint,
+	}
+	if ann.ReadOnlyHint {
+		v := true
+		out.ReadOnlyHint = &v
+	}
+	if ann.IdempotentHint {
+		v := true
+		out.IdempotentHint = &v
+	}
+	return out
 }
 
 // sessionFor returns a session for the connector, replacing it when the
@@ -688,6 +841,20 @@ type MeshForwarder struct {
 }
 
 var _ PeerForwarder = MeshForwarder{}
+var _ ResourceForwarder = MeshForwarder{}
+
+// ReadResource asks the owner node to read a ui:// resource of one connector.
+func (f MeshForwarder) ReadResource(ctx context.Context, node, connectorID, uri string) (*UIResource, error) {
+	in := struct {
+		URI string `json:"uri"`
+	}{URI: uri}
+	var out UIResource
+	path := "/peer/v2/connectors/" + url.PathEscape(connectorID) + "/resource"
+	if err := f.Client.Call(ctx, node, http.MethodPost, path, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
 
 // Tools asks the owner node for the tools of one connector.
 func (f MeshForwarder) Tools(ctx context.Context, node, connectorID string) ([]Tool, error) {

@@ -5,6 +5,7 @@ import { MAX_SCALE, MIN_SCALE, setScale, useScale } from "../../scale";
 import { Select } from "../../components/ui";
 import { DEFAULT_TERMINAL_FONT, DEFAULT_UI_FONT, chosenFont, chooseFont, defaultFontName, chooseSize, fontSize, DEFAULT_SIZE, SIZE_RANGE, useInstalledFonts } from "../../lib/fonts";
 import { useEditorVim } from "../../lib/files/vim";
+import { useSideOpenTarget } from "../../lib/side-chats";
 import { useTheme, type Theme } from "../../theme";
 
 const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
@@ -18,6 +19,7 @@ export function AppearanceSettings() {
   const [, setTheme, theme] = useTheme();
   const [editorVim, setEditorVim] = useEditorVim();
   const scale = useScale();
+  const [sideTarget, setSideTarget] = useSideOpenTarget();
   // The slider moves a draft; the interface rescales only when it is released.
   const [draft, setDraft] = useState(Math.round(scale * 100));
   useEffect(() => setDraft(Math.round(scale * 100)), [scale]);
@@ -39,6 +41,11 @@ export function AppearanceSettings() {
           ))}
         </div>
         <p className="text-xs text-slate-500 dark:text-muted">Sistema sigue la preferencia del sistema operativo. Se guarda en este navegador.</p>
+      </div>
+      <div className="max-w-sm space-y-2">
+        <span className="block text-sm font-medium">Chats laterales y subagentes</span>
+        <Select value={sideTarget} onChange={(v) => setSideTarget(v === "main" ? "main" : "panel")} options={[{ value: "panel", label: "Abrir en el panel derecho" }, { value: "main", label: "Abrir en la vista principal" }]} />
+        <p className="text-xs text-slate-500 dark:text-muted">Ctrl/Cmd+clic o el botón central abren en el otro sitio.</p>
       </div>
       <div className="max-w-sm space-y-2">
         <label htmlFor="ui-scale" className="flex items-center text-sm font-medium">

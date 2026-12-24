@@ -1,15 +1,25 @@
 // Hooks of the connector catalog and its OAuth state.
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api } from "../client";
 import { useCall, type MOpts, type Of, type Opts } from "./hooks";
 import { qk } from "./keys";
 import type { Connector, ConnectorView } from "../types.gen";
-import type { ConnectorCredentials, ConnectorCredentialsResult, ConnectorTest } from "../connectors";
+import type { CatalogQuery, ConnectorCredentials, ConnectorCredentialsResult, ConnectorTest } from "../connectors";
 
 export const useConnectors = (o?: Opts<Of<typeof api.listConnectors>>) =>
   useQuery({ queryKey: qk.connectors(), queryFn: api.listConnectors, ...o });
 export const useConnectorPresets = (o?: Opts<Of<typeof api.getConnectorPresets>>) =>
   useQuery({ queryKey: qk.connectorPresets(), queryFn: api.getConnectorPresets, ...o });
+// The previous results stay on screen while the next search arrives.
+export const useConnectorCatalog = (q: Omit<CatalogQuery, "cursor">) =>
+  useInfiniteQuery({
+    queryKey: ["connector-catalog", q],
+    queryFn: ({ pageParam }) => api.getConnectorCatalog({ ...q, cursor: pageParam }),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.next_cursor || undefined,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+  });
 
 export const useCreateConnector = (o?: MOpts<ConnectorView, Partial<Connector>>) =>
   useCall((body: Partial<Connector>) => api.createConnector(body), o);

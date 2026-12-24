@@ -46,6 +46,11 @@ func (s *Store) ChildThreads(ctx context.Context, parent string, includeArchived
 	return s.Threads().ListAll(ctx, Filter{Fields: map[string]any{"parent_id": parent}, IncludeArchived: includeArchived})
 }
 
+// SideThreads lists the side chats of a thread.
+func (s *Store) SideThreads(ctx context.Context, host string, includeArchived bool) ([]Thread, error) {
+	return s.Threads().ListAll(ctx, Filter{Fields: map[string]any{"side_of": host}, IncludeArchived: includeArchived})
+}
+
 // ArchiveThread hides a thread once. Archiving it again keeps the date of the
 // archival already done, so a retry changes nothing and no replica is told
 // about a second archival.

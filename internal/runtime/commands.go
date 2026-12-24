@@ -18,7 +18,11 @@ func (m *Manager) Commands(p Paths, dir, provider string) (commands, skills []En
 
 func composerCommands(commands, skills []Entry) ([]Entry, []Entry) {
 	// Dory runs /clear itself for every harness, so the harness's own is hidden.
-	commands = append([]Entry{{Name: "clear", Description: i18n.Text("command.clear"), Insert: ClearCommand}}, commands...)
+	commands = append([]Entry{
+		{Name: "clear", Description: i18n.Text("command.clear"), Insert: ClearCommand},
+		{Name: "btw", Description: i18n.Text("command.side"), Insert: "/btw"},
+		{Name: "side", Description: i18n.Text("command.side"), Insert: "/side"},
+	}, commands...)
 	var kept []Entry
 	names := map[string]bool{}
 	for _, s := range skills {
@@ -26,7 +30,7 @@ func composerCommands(commands, skills []Entry) ([]Entry, []Entry) {
 	}
 	for i, c := range commands {
 		// A command named like a skill repeats it, as T3 Code does.
-		if (i > 0 && c.Name == "clear") || names[c.Name] {
+		if (i > 2 && (c.Name == "clear" || c.Name == "btw" || c.Name == "side")) || names[c.Name] {
 			continue
 		}
 		kept = append(kept, c)

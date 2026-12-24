@@ -11,6 +11,8 @@ export { composerArea,composerFrame };
 import { useNodeProviders } from "../../api/queries/hooks";
 import { useThreadArtifacts } from "../../api/queries/artifacts";
 import { qk } from "../../api/queries/keys";
+import { useThreadSides } from "../../api/queries/threads";
+import { runSideCommand,sideCommand } from "../../lib/side-chats";
 import { useAnswerSecret,useInterruptThread,useSendMessage,useSendText,useThreadAction,useThreadSettings } from "../../api/queries/threads";
 import { useCommand,useShortcuts } from "../../components/shortcuts";
 import { FileIcon } from "../../components/file-icon";
@@ -299,7 +301,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     },
   });
   const planQueued = t.queue.some((item) => item.text.includes(`<dory-context kind="plan" thread="${t.id}">`));
-  const canPlan = !archived && features.tasks && t.local && !(answering && stack.hasAnswer) && !stack.groups.some(isBlocking) && !dictating && !planning.isPending && !send.isPending && !planQueued;
+  const canPlan = !archived && features.tasks && !t.side_of && t.local && !(answering && stack.hasAnswer) && !stack.groups.some(isBlocking) && !dictating && !planning.isPending && !send.isPending && !planQueued;
   useCommand("plan", () => { if (canPlan) planning.mutate(); }, canPlan);
   const settings = useThreadSettings(t.id, {
     scope: { id: `thread-settings:${t.id}` },
@@ -313,6 +315,8 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
       return qc.invalidateQueries({ queryKey: key });
     },
   });
+  const sides = useThreadSides(t.id, { enabled: !t.side_of && !t.parent_id }).data;
+  const [sideError, setSideError] = useState<Error | null>(null);
   const suggestSource = useMemo(() => threadSource(t.id, t.provider), [t.id, t.provider]);
   const modelEffortsOf = useCallback((value: string) => {
     const option = modelOptions.find((model) => model.value === value);
@@ -320,7 +324,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     return option && efforts?.length ? { values: efforts, initial: modelEffort(option.provider, option.model) } : undefined;
   }, [modelOptions]);
   const suggest = useSuggest({
-    models: modelOptions, providers: availableProviders, effortsOf: modelEffortsOf, tokens, refs: useProjectRefs(t.project_id),
+    models: modelOptions, providers: availableProviders, effortsOf: modelEffortsOf, tokens, refs: useProjectRefs(t.project_id), sides,
   }, suggestSource, text, area, setText, addToken, threadArtifacts);
   const focusArea = useCallback(() => { area.current?.focus(); }, [area]);
   useEffect(() => {
@@ -335,6 +339,11 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
         if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active.isContentEditable) return;
         if (e.key === " " && (tag === "BUTTON" || tag === "A" || tag === "SUMMARY")) return;
       }
+      // With several chats on screen, keys go to the one in use; the panel's
+      // never takes what was typed elsewhere.
+      const scope = el.closest("[data-chat-scope]");
+      const used = active?.closest("[data-chat-scope]");
+      if ((used && used !== scope) || (el.closest("aside") && used !== scope)) return;
       const dialogs = Array.from(
         document.querySelectorAll<HTMLElement>(
           'dialog[open], [aria-modal="true"], [role="dialog"]:not([popover]), [role="dialog"]:popover-open',
@@ -372,6 +381,19 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const sendDraft = (draft: string, steer = false, toQuestion = answering) => {
     if (archived) return;
     if (toQuestion) { if (answering) stack.submit(draft); return; }
+    // /btw and /side never reach this thread: they open a side chat, and the
+    // quotes and files of this box stay where they are.
+    const command = sideCommand(outgoing(draft, tokens).trim());
+    if (command !== undefined) {
+      if (t.side_of || t.parent_id) { setSideError(new Error("Un chat lateral o un subagente no puede abrir otro chat lateral.")); return; }
+      setSideError(null);
+      setText("");
+      setTokens({});
+      runSideCommand(t.id, command)
+        .then(() => qc.invalidateQueries({ queryKey: qk.threads() }))
+        .catch((error: Error) => { setSideError(error); setText((current) => current || text); setTokens(tokens); });
+      return;
+    }
     const message = payload(draft);
     const fileIds = messageFiles();
     if (readyToSend && (message || fileIds.length)) {
@@ -386,7 +408,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   // What sends a dictated message without this page: the same request, with a
   // gap for the speech.
   outboundRef.current = (id, draft, steer) => {
-    if (!stack.showsMessage() || !readyToSend) return undefined;
+    if (!stack.showsMessage() || !readyToSend || sideCommand(draft.source.trim()) !== undefined) return undefined;
     return {
       ...splitMessage(draft, payload), path: `/api/threads/${encodeURIComponent(t.id)}/messages`, url: `/threads/${t.id}`,
       body: { capture_client: clientSnapshot(), files: messageFiles(), steer, message_id: id },
@@ -439,7 +461,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     onSubmit: (e: React.FormEvent) => { e.preventDefault(); submit(); },
     ...attach.formProps,
   };
-  const errors = Boolean(send.error || planning.error || settings.error || stop.error || dictation.error || unarchive.error) && <div className="px-4 pb-2"><ErrorText error={send.error ?? planning.error ?? settings.error ?? stop.error ?? dictation.error ?? unarchive.error} /></div>;
+  const errors = Boolean(sideError || send.error || planning.error || settings.error || stop.error || dictation.error || unarchive.error) && <div className="px-4 pb-2"><ErrorText error={sideError ?? send.error ?? planning.error ?? settings.error ?? stop.error ?? dictation.error ?? unarchive.error} /></div>;
   const recovery = <DictationRecovery dictation={dictation} />;
   const archivedBanner = archived && (
     <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">

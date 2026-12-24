@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject, type ReactNode, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import { ArrowClockwise, ArrowLeft, ArrowRight, Browser, Desktop, DeviceMobile, HandPointing, Plus, Robot, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -94,7 +94,7 @@ function viewBox(el: HTMLElement) {
   return { x, y, width: Math.max(0, right - x), height: Math.max(0, bottom - y) };
 }
 
-export function BrowserPanel({ threadId, remote, keyboard, compact = false }: { keyboard: RefObject<HTMLTextAreaElement | null>; threadId: string; remote: boolean; compact?: boolean }) {
+export function BrowserPanel({ threadId, remote, keyboard, compact = false, children }: { children: ReactNode; keyboard: RefObject<HTMLTextAreaElement | null>; threadId: string; remote: boolean; compact?: boolean }) {
   const qc = useQueryClient();
   const [state, setState] = useState<BrowserState>({ tabs: [], user_control: false, view_width: 0 });
   const [preview, setPreview] = useState<{ tab: string; src: string; w: number; h: number } | null>(null);
@@ -333,22 +333,25 @@ export function BrowserPanel({ threadId, remote, keyboard, compact = false }: { 
 
   return (
     <div className="flex h-full min-h-0 flex-col" onKeyDownCapture={onPanelKey}>
-      {!compact && <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-200 px-2 py-1 dark:border-border">
-        {state.tabs.map((t) => (
-          <div key={t.id}
-            onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
-            onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); send({ t: "close", tab: t.id }); } }}
-            className={`group flex max-w-48 shrink-0 items-center rounded-md text-xs ${t.active ? "bg-slate-100 font-medium dark:bg-raised" : "text-slate-500 hover:bg-slate-50 dark:text-muted dark:hover:bg-raised/60"}`}>
-            <button type="button" onClick={() => send({ t: "activate", tab: t.id })} title={t.url} className="flex min-w-0 items-center gap-1.5 py-1 pl-2 pr-1 outline-none focus-visible:outline-none">
-              {agentOn(t.id) ? <Icon icon={Robot} weight="fill" className="size-3.5 shrink-0 animate-pulse text-violet-500" aria-label="El agente está usando esta pestaña" /> : <Icon icon={Browser} className="size-3.5 shrink-0" />}
-              <span className="truncate">{isBlank(t) ? "Nueva pestaña" : t.title || t.url}</span>
-            </button>
-            <button type="button" onClick={() => send({ t: "close", tab: t.id })} aria-label="Cerrar la pestaña" className="mr-1 grid size-4 place-items-center opacity-60 outline-none focus-visible:outline-none hover:opacity-100"><Icon icon={X} className="size-3" /></button>
-          </div>
-        ))}
-        <button type="button" onClick={newTab} title="Nueva pestaña" aria-label="Nueva pestaña"
-          className="grid size-6 shrink-0 place-items-center text-slate-500 outline-none focus-visible:outline-none hover:text-slate-900 dark:text-muted dark:hover:text-white"><Icon icon={Plus} className="size-3.5" /></button>
-      </div>}
+      <div className={`flex shrink-0 items-center justify-end gap-2 whitespace-nowrap px-2 text-xs ${compact ? "" : "border-b border-slate-200 dark:border-border"}`}>
+        {!compact && <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1">
+          {state.tabs.map((t) => (
+            <div key={t.id}
+              onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
+              onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); send({ t: "close", tab: t.id }); } }}
+              className={`group flex max-w-48 shrink-0 items-center rounded-md text-xs ${t.active ? "bg-slate-100 font-medium dark:bg-raised" : "text-slate-500 hover:bg-slate-50 dark:text-muted dark:hover:bg-raised/60"}`}>
+              <button type="button" onClick={() => send({ t: "activate", tab: t.id })} title={t.url} className="flex min-w-0 items-center gap-1.5 py-1 pl-2 pr-1 outline-none focus-visible:outline-none">
+                {agentOn(t.id) ? <Icon icon={Robot} weight="fill" className="size-3.5 shrink-0 animate-pulse text-violet-500" aria-label="El agente está usando esta pestaña" /> : <Icon icon={Browser} className="size-3.5 shrink-0" />}
+                <span className="truncate">{isBlank(t) ? "Nueva pestaña" : t.title || t.url}</span>
+              </button>
+              <button type="button" onClick={() => send({ t: "close", tab: t.id })} aria-label="Cerrar la pestaña" className="mr-1 grid size-4 place-items-center opacity-60 outline-none focus-visible:outline-none hover:opacity-100"><Icon icon={X} className="size-3" /></button>
+            </div>
+          ))}
+          <button type="button" onClick={newTab} title="Nueva pestaña" aria-label="Nueva pestaña"
+            className="grid size-6 shrink-0 place-items-center text-slate-500 outline-none focus-visible:outline-none hover:text-slate-900 dark:text-muted dark:hover:text-white"><Icon icon={Plus} className="size-3.5" /></button>
+        </div>}
+        {children}
+      </div>
       {!compact && active && (
         <AddressBar
           tab={active}

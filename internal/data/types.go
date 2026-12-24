@@ -163,7 +163,9 @@ type Thread struct {
 	TaskLinkedAt *string `json:"task_linked_at"`
 	ParentID     *string `json:"parent_id"`
 	// OriginID is the thread whose agent created this one; it is not its parent.
-	OriginID    *string `json:"origin_id"`
+	OriginID *string `json:"origin_id"`
+	// SideOf is the thread this conversation is a side chat of.
+	SideOf      *string `json:"side_of"`
 	Provider    string  `json:"provider"`
 	Model       string  `json:"model"`
 	Effort      string  `json:"effort"`

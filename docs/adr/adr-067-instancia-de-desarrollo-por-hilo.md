@@ -1,4 +1,4 @@
-# ADR-066: Instancia de desarrollo por hilo
+# ADR-067: Instancia de desarrollo por hilo
 
 - Status: accepted
 - Date: 2026-12-24

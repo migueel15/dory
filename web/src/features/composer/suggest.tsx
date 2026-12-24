@@ -1,4 +1,4 @@
-import { Cpu, Lightning,TerminalWindow } from "@phosphor-icons/react";
+import { ChatsCircle, Cpu, Lightning,TerminalWindow } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useEffect,useLayoutEffect,useRef,useState } from "react";
 import { api,type ArtifactSummary } from "../../api/client";
@@ -39,6 +39,8 @@ type MentionCatalog = {
   tokens: Tokens;
   // refs are the issues and pull requests of "#"; without them it stays text.
   refs?: ProjectRefs;
+  // sides are the side chats "@" can refer to by title.
+  sides?: { id: string; title: string }[];
 };
 
 export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, text: string, area: React.RefObject<HTMLTextAreaElement | null>, setText: (t: string) => void, onToken: (insert: string, t: Token) => string = (insert) => insert, artifacts?: ArtifactSummary[]) {
@@ -81,6 +83,13 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
       icon: <FileIcon path={a.kind === "pdf" ? "a.pdf" : "a.txt"} />,
       token: { kind: "path", label: a.title, value: `artefacto «${a.title}» (id: ${a.id}${a.kind === "pdf" ? ", pdf" : ""})` },
     }));
+  const sideItems: Suggestion[] = (catalogue.sides ?? [])
+    .filter((s) => !q || s.title.toLowerCase().includes(q))
+    .map((s) => ({
+      key: `side:${s.id}`, label: s.title, hint: "Chat lateral", insert: `@${s.title.replace(/\s+/g, "_")}`,
+      icon: <Icon icon={ChatsCircle} className="size-4" />,
+      token: { kind: "path" as const, label: s.title, value: `chat lateral «${s.title}» (id: ${s.id})` },
+    }));
   const modelItems: Suggestion[] = word?.sigil !== "@" ? [] : !q ? [{
     key: "models", label: "Modelos", hint: "Modelo y razonamiento", icon: <Icon icon={Cpu} className="size-4" />,
     insert: "", token: { kind: "model", value: "" },
@@ -114,6 +123,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
         ...modelItems,
         ...envItems,
         ...artifactItems,
+        ...sideItems,
         ...(files.data ?? []).map((f) => ({ key: f, label: f.split("/").pop()!, hint: f, insert: `@${f.split("/").pop()}`, icon: <FileIcon path={f} />, token: { kind: "path" as const, value: f } })),
       ]
     : word.sigil === "/" ? [...(catalog.data?.commands ?? []).filter((e) => hit(e) && (source.files || e.insert !== "/clear")).map((e) => entry(e, <Icon icon={TerminalWindow} className="size-4 shrink-0 text-slate-400" />, "command")),

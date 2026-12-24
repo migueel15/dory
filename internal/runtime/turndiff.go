@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/workspace"
 )
 
@@ -24,6 +25,12 @@ func (m *Manager) Revert(ctx context.Context, id, messageID string) (Reverted, e
 	}
 	if m.Running(id) {
 		return Reverted{}, ErrBusy
+	}
+	// Going back restores files, and a side chat shares them with its host.
+	if t, err := m.local(ctx, id); err != nil {
+		return Reverted{}, err
+	} else if t.SideOf != nil {
+		return Reverted{}, data.ErrInvalid.Msgf("a side chat shares its folder and cannot go back")
 	}
 	msgs, err := m.Messages(ctx, id)
 	if err != nil {

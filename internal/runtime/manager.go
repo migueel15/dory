@@ -457,6 +457,11 @@ func (m *Manager) send(ctx context.Context, id, sender, text string, steer, asyn
 	if _, err := m.local(ctx, id); err != nil {
 		return err
 	}
+	// The web client turns these into a side chat; a client that cannot must
+	// not hand them to the agent of this thread.
+	if sender == "" && sideCommand.MatchString(text) {
+		return data.ErrInvalid.Msgf("/btw and /side open a side chat from the web composer")
+	}
 	origin, _ := ctx.Value(originKey{}).(*peerapi.ClientSnapshot)
 	run, named := messageRunID(ctx)
 	return m.do(id, &command{kind: cmdSend, ctx: ctx, steer: steer, async: async, once: named, queued: Queued{origin: origin, beforeStart: beforeStart, RunID: run, Text: text, Files: files, Sender: sender}}).err
@@ -481,7 +486,7 @@ func (m *Manager) clearSession(ctx context.Context, id string) error {
 		return err
 	}
 	// Keep session_provider so no history is carried over as a handoff.
-	if _, err := m.db.ExecContext(ctx, `UPDATE thread_runtime SET session_id = '', portable_history = 0 WHERE thread_id = ?`, id); err != nil {
+	if _, err := m.db.ExecContext(ctx, `UPDATE thread_runtime SET session_id = '', portable_history = 0, side_context = '' WHERE thread_id = ?`, id); err != nil {
 		return err
 	}
 	m.resetThreadState(id)
@@ -712,6 +717,11 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 			}
 		}
 	}
+	if session == "" {
+		if prompt, err = m.withSideContext(ctx, t, prompt); err != nil {
+			return startedTurn{}, err
+		}
+	}
 	startedAt := q.startedAt
 	if startedAt == "" {
 		startedAt = now()
@@ -719,7 +729,7 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 	m.clearPromptSuggestion(t.ID)
 	suggest := m.PromptSuggestionsEnabled != nil && m.PromptSuggestionsEnabled() && t.ParentID == nil && q.Sender == ""
 	turn := Turn{ReportAdmission: q.Question != "", ThreadID: t.ID, RunID: run, Dir: dir, Text: prompt, Model: t.Model, Effort: t.Effort, Session: session, Attachments: files,
-		FullAccess: t.RuntimeMode != "approval-required", Tools: turnTools(t.Mode), PromptSuggestions: suggest}
+		FullAccess: m.fullAccess(ctx, t), Tools: turnTools(t.Mode), PromptSuggestions: suggest}
 	historyChars := len(turn.Text) - len(userPrompt)
 	if sessionProvider != t.Provider {
 		m.resetThreadState(t.ID)

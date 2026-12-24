@@ -1009,6 +1009,7 @@ export type Thread = {
   "task_linked_at": string | null;
   "parent_id": string | null;
   "origin_id": string | null;
+  "side_of": string | null;
   "provider": string;
   "model": string;
   "effort": string;
@@ -1066,6 +1067,7 @@ export type ThreadView = {
   "task_linked_at": string | null;
   "parent_id": string | null;
   "origin_id": string | null;
+  "side_of": string | null;
   "provider": string;
   "model": string;
   "effort": string;
@@ -1113,8 +1115,20 @@ export type Todo = {
 export type Tool = {
   "connector": string;
   "name": string;
+  "title"?: string;
   "description": string;
   "input_schema"?: unknown;
+  "ui_resource_uri"?: string;
+  "ui_title"?: string;
+  "ui_visibility"?: string[];
+  "annotations"?: ToolAnnotations | null;
+};
+
+export type ToolAnnotations = {
+  "title"?: string;
+  "read_only_hint"?: boolean | null;
+  "destructive_hint"?: boolean | null;
+  "idempotent_hint"?: boolean | null;
 };
 
 export type ToolCall = {

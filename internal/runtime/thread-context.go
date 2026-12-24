@@ -110,6 +110,9 @@ func (m *Manager) staticThreadContext(ctx context.Context, t data.Thread, dir st
 		return ""
 	}
 	lines := []string{"## This thread", fmt.Sprintf("- Thread %s, node %s.", t.ID, m.node)}
+	if t.SideOf != nil {
+		lines = append(lines, m.sideCard(ctx, t)...)
+	}
 	if !threadmode.ProfileFor(threadmode.Of(t.Mode)).Workspace {
 		// A chat thread has no folder, branch, project or task: only its
 		// artifacts are part of its mutable context.

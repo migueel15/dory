@@ -39,7 +39,7 @@ func TestCommandsClaude(t *testing.T) {
 	if len(skills) != 1 || skills[0].Insert != "/s" {
 		t.Fatalf("skills = %+v", skills)
 	}
-	if c, _ := composerCommands((codex.Codex{}).Commands(Paths{Home: home}, dir)); len(c) != 1 || c[0].Name != "clear" {
+	if c, _ := composerCommands((codex.Codex{}).Commands(Paths{Home: home}, dir)); len(c) != 3 || c[0].Name != "btw" || c[1].Name != "clear" || c[2].Name != "side" {
 		t.Fatalf("codex = %+v", c)
 	}
 }

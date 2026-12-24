@@ -67,4 +67,5 @@
 | [ADR-063](adr-063-dictado-persistente.md) | Dictado persistente | accepted |
 | [ADR-064](adr-064-transporte-stdio-mcp.md) | Transporte stdio en la pasarela MCP | accepted |
 | [ADR-065](adr-065-vista-de-referencias-externas.md) | Vista de referencias externas | proposed |
-| [ADR-066](adr-066-instancia-de-desarrollo-por-hilo.md) | Instancia de desarrollo por hilo | accepted |
+| [ADR-066](adr-066-chats-laterales.md) | Chats laterales | proposed |
+| [ADR-067](adr-067-instancia-de-desarrollo-por-hilo.md) | Instancia de desarrollo por hilo | accepted |

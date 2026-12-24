@@ -150,15 +150,10 @@ func copySeedDatabase(ctx context.Context, db *sql.DB, log *oplog.Log, sourceDir
 			return selectedThreads[id]
 		}, func(fields, _ map[string]any) bool {
 			fields["node_id"] = log.Node()
-			if parent, ok := fields["parent_id"].(string); ok && !selectedThreads[parent] {
-				delete(fields, "parent_id")
-			} else if _, ok := fields["parent_id"]; ok && !isString(fields["parent_id"]) {
-				delete(fields, "parent_id")
-			}
-			if origin, ok := fields["origin_id"].(string); ok && !selectedThreads[origin] {
-				delete(fields, "origin_id")
-			} else if _, ok := fields["origin_id"]; ok && !isString(fields["origin_id"]) {
-				delete(fields, "origin_id")
+			for _, ref := range []string{"parent_id", "origin_id", "side_of"} {
+				if id, ok := fields[ref].(string); !ok || !selectedThreads[id] {
+					delete(fields, ref)
+				}
 			}
 			return true
 		}, func(id string, _ map[string]any) {
@@ -219,11 +214,6 @@ func copySeedDatabase(ctx context.Context, db *sql.DB, log *oplog.Log, sourceDir
 	out.Messages = countMessages
 	out.ThreadIDs = orderedThreadIDs
 	return out, nil
-}
-
-func isString(v any) bool {
-	_, ok := v.(string)
-	return ok
 }
 
 func asString(v any) (string, bool) {

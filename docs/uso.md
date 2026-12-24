@@ -25,6 +25,24 @@ Al desplegar el árbol, la fila de iconos se sustituye por una línea por hijo c
 
 Cuando termine el turno, abre el selector de modelos del hilo y elige un modelo en otro proveedor. Al enviar el siguiente mensaje, el proveedor recibe un extracto de la conversación y continúa en el mismo hilo y directorio de trabajo. En conversaciones largas, el extracto prioriza la petición inicial y los mensajes recientes. Vuelve a adjuntar cualquier archivo anterior que el nuevo proveedor necesite. Al elegir otro modelo, se muestra un separador pendiente. Si vuelves al modelo del último turno, el aviso desaparece. Al enviar con el modelo nuevo, el separador se guarda en el historial e indica si se transfirió contexto a otra sesión.
 
+## Chats laterales
+
+Permiten consultar otra idea en el panel derecho mientras el hilo principal sigue trabajando. Se abren tras el primer mensaje del hilo:
+
+- **+ → Chat lateral** abre uno vacío sin iniciar ningún turno.
+- `/btw <petición>` o `/side <petición>` abre uno nuevo y la envía. Sin texto, vuelve al lateral activo o al último.
+- Al seleccionar texto de una respuesta, **Preguntar en chat lateral** deja la cita en el borrador del lateral.
+
+Cada lateral hereda modelo, esfuerzo, modo y permisos, que puedes cambiar salvo para superar los permisos del principal. Recibe el texto visible del principal desde el último `/clear`, con recortes si es largo, pero no sus adjuntos ni el estado de sus herramientas. En modo Código comparte carpeta y rama: los cambios en disco afectan a los dos.
+
+Los laterales aparecen en **Detalles del hilo → Chats laterales**, no en la lista general. Desde su pestaña puedes **Añadir al chat** (una referencia en el borrador principal), abrirlo en la vista principal, crear un hilo en otro proyecto con su contexto o eliminarlo. También puedes mencionarlo con `@`. Cerrar la pestaña conserva la conversación; solo se descarta si está vacía y sin borrador.
+
+Para pasar algo al principal, pídelo en el lateral: «cuéntaselo al principal» o «mándaselo al principal para que lo implemente». El mensaje aparece como tarjeta y, si el principal está ocupado, queda en cola.
+
+En **Ajustes → Apariencia** eliges si laterales y subagentes se abren en el panel o en la vista principal; Ctrl/Cmd+clic o el botón central usan el otro destino.
+
+Limitaciones: no se pueden abrir desde otro lateral ni desde un subagente, no permiten volver a un mensaje anterior y un hilo con laterales activos no se puede mover a otro entorno.
+
 ## Responder a las preguntas del agente
 
 Las preguntas pendientes se reúnen en un panel encima del cuadro de mensajes, con una pestaña por cada una si hay varias. El icono de pausa marca las que bloquean al agente y el reloj las que no. Todas se contestan igual: elige una opción o escribe tu respuesta en el cuadro y pulsa Enter. Si ya has escrito algo, la opción queda marcada y se envía junto con el texto.

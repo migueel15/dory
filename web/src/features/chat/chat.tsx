@@ -8,6 +8,7 @@ import { messageText,t } from "../../i18n/es";
 import { events } from "../../lib/store";
 import { ArtifactCards,type ArtifactRef } from "./artifact-card";
 import { HtmlCard, htmlRef } from "./html-card";
+import { McpAppCard, mcpAppRef } from "./mcp-app-card";
 import { ImageCard, imageRef } from "./image-card";
 import { VideoCard, videoRef } from "./video-card";
 import { MemoryCitations,extractMemoryCitations } from "./memory-citation";
@@ -114,7 +115,10 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
   }, [start]);
   return <>{laid.slice(effectiveStart).map((m, idx) => {
     const i = effectiveStart + idx;
-    const itemStyle = i >= settledFrom ? offscreen : measuring;
+    // MCP Apps use position:fixed for docked/fullscreen modes; content-visibility:auto
+    // implies layout/paint containment which traps and clips fixed descendants.
+    const isMcpApp = !("changes" in m) && !("artifacts" in m) && !("worked" in m) && Boolean(mcpAppRef(m));
+    const itemStyle = isMcpApp ? undefined : i >= settledFrom ? offscreen : measuring;
     return <div key={m.id} ref={idx === 0 ? first : undefined} data-anchor={anchors[i]} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "artifacts" in m ? <ArtifactCards threadId={threadId} items={m.items} /> : "worked" in m ? <WorkedBlock Entry={Entry} initialStatus={m.awaitingActivity ? (preparing ? "Preparando el hilo" : "Esperando respuesta") : undefined} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
       : <Entry m={m} threadId={threadId} fresh={!initial.current?.has(m.id)} openQuestion={m.id === openQuestion} artifacts={m.attachedArtifacts} />}</div>;
   })}</>;
@@ -145,7 +149,7 @@ export const Entry = memo(function Entry({ m, threadId = "", fresh = false, open
       );
     case "assistant":
       return (
-        <div data-message className="group max-w-full pr-6">
+        <div data-message data-role="assistant" className="group max-w-full pr-6">
           <Answer m={m} />
           {artifacts && artifacts.length > 0 && (
             <div className="mt-2.5">
@@ -160,6 +164,7 @@ export const Entry = memo(function Entry({ m, threadId = "", fresh = false, open
     case "tool":
       if (isAsk(m)) return openQuestion ? <QuestionCard m={m} /> : <QuestionStep m={m} />;
       if (htmlRef(m)) return <HtmlCard m={m} threadId={threadId} />;
+      if (mcpAppRef(m)) return <McpAppCard m={m} threadId={threadId} />;
       if (imageRef(m)) return <ImageCard m={m} threadId={threadId} />;
       if (videoRef(m)) return <VideoCard m={m} threadId={threadId} />;
       if (m.tool?.kind === "question") return openQuestion ? <NativeQuestionCard m={m} /> : <QuestionStep m={m} />;

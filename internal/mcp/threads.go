@@ -289,7 +289,7 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return map[string]any{"thread_id": t.ID, "title": t.Title}, nil
 	})
-	add(ts, "thread_send", "Send a message to another thread, as the user would; it queues while that thread works.", func(ctx context.Context, in struct {
+	add(ts, "thread_send", "Send a message to another thread, as the user would; it queues while that thread works. A message headed «Mensaje del chat lateral» comes from a side chat of this thread: answer that id only when the user asks or you need a clarification, never automatically.", func(ctx context.Context, in struct {
 		ThreadID string `json:"thread_id"`
 		Text     string `json:"text"`
 	}) (any, error) {
@@ -302,11 +302,16 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		text := in.Text
 		if from != "" {
-			title := from
-			if t, err := s.Store.Threads().Get(ctx, from); err == nil && t.Title != "" {
-				title = t.Title
+			title, origin := from, "hilo"
+			if t, err := s.Store.Threads().Get(ctx, from); err == nil {
+				if t.Title != "" {
+					title = t.Title
+				}
+				if t.SideOf != nil {
+					origin = "chat lateral"
+				}
 			}
-			text = fmt.Sprintf("[Mensaje del hilo «%s» (%s)]\n\n%s", title, from, in.Text)
+			text = fmt.Sprintf("[Mensaje del %s «%s» (%s)]\n\n%s", origin, title, from, in.Text)
 		}
 		if err := m.SendFrom(ctx, in.ThreadID, from, text); err != nil {
 			return nil, err
@@ -697,7 +702,7 @@ func archiveAfterTurn(ctx context.Context, s *Deps, id string, scope app.Archive
 
 func threadSummary(ctx context.Context, m *runtime.Manager, t data.Thread) map[string]any {
 	out := map[string]any{"id": t.ID, "title": t.Title, "provider": t.Provider, "model": t.Model, "effort": t.Effort,
-		"status": t.Status, "parent_id": t.ParentID, "task_id": t.TaskID, "project_id": t.ProjectID, "node_id": t.NodeID,
+		"status": t.Status, "parent_id": t.ParentID, "side_of": t.SideOf, "task_id": t.TaskID, "project_id": t.ProjectID, "node_id": t.NodeID,
 		"last_activity_at": t.LastActivityAt, "unread": t.Unread, "state_stale": t.StateStale, "archived": t.ArchivedAt != nil}
 	if reqs, err := m.Requests(ctx, t.ID); err == nil {
 		out["pending_requests"] = len(reqs)

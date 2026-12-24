@@ -90,6 +90,22 @@ func (s *Threads) Archive(ctx context.Context, id string, opts ArchiveOptions) e
 		}
 		return s.Peers.ArchiveThread(ctx, t.NodeID, id, opts.KeepWorktree)
 	}
+	if t.SideOf != nil {
+		// The folder belongs to the host.
+		opts.KeepWorktree, opts.ForceRemoveWorktree = true, false
+	}
+	// Side chats go with their host, and first: they would keep its worktree.
+	sides, err := s.Store.SideThreads(ctx, id, false)
+	if err != nil {
+		return err
+	}
+	if opts.StrictInterrupt {
+		for _, side := range sides {
+			if s.threadActive(side) {
+				return apperr.New(apperr.Busy, "a side chat of this thread is working; stop it first")
+			}
+		}
+	}
 	if opts.StrictInterrupt {
 		if err := s.Runtime.Interrupt(ctx, id); err != nil {
 			return err
@@ -99,6 +115,13 @@ func (s *Threads) Archive(ctx context.Context, id string, opts ArchiveOptions) e
 	}
 	if err := s.Store.ArchiveThread(ctx, id); err != nil {
 		return err
+	}
+	// Archived after the host, so restoring it tells them from the ones the
+	// user had archived before.
+	for _, side := range sides {
+		if err := s.Archive(ctx, side.ID, ArchiveOptions{KeepWorktree: true}); err != nil {
+			return err
+		}
 	}
 	s.clearPendingPrep(id)
 	s.afterArchive(ctx, id, opts)
@@ -144,7 +167,14 @@ func (s *Threads) Unarchive(ctx context.Context, id string) (data.Thread, error)
 	if t.NodeID != s.Node {
 		return data.Thread{}, apperr.New(apperr.NodeOffline, "the thread must be restored on its owner node").With("thread", true)
 	}
-	prepared, err := s.recoverWorkspaceOnUnarchive(ctx, t)
+	var prepared preparedWorkspace
+	if t.SideOf == nil {
+		prepared, err = s.recoverWorkspaceOnUnarchive(ctx, t)
+	} else if dir, _ := s.Runtime.Dir(ctx, t.ID); threadmode.ProfileFor(threadmode.Of(t.Mode)).Workspace {
+		if info, statErr := os.Stat(dir); statErr != nil || !info.IsDir() {
+			err = apperr.New(apperr.NotFound, "the shared folder no longer exists; restore the main thread first")
+		}
+	}
 	if err != nil {
 		return data.Thread{}, err
 	}
@@ -154,6 +184,17 @@ func (s *Threads) Unarchive(ctx context.Context, id string) (data.Thread, error)
 	})
 	if err != nil {
 		return data.Thread{}, errors.Join(err, s.undoWorkspace(ctx, prepared))
+	}
+	sides, err := s.Store.SideThreads(ctx, t.ID, true)
+	if err != nil {
+		return data.Thread{}, err
+	}
+	for _, side := range sides {
+		if side.ArchivedAt != nil && *side.ArchivedAt >= *t.ArchivedAt {
+			if _, err := s.Store.PatchThread(ctx, side.ID, data.Fields{"archived_at": nil}); err != nil {
+				return data.Thread{}, err
+			}
+		}
 	}
 	return updated, nil
 }
@@ -305,6 +346,14 @@ func (s *Threads) Delete(ctx context.Context, id string, keepWorktree bool) erro
 	if err != nil {
 		return err
 	}
+	if t.SideOf != nil {
+		keepWorktree = true
+	}
+	sides, err := s.Store.SideThreads(ctx, id, true)
+	if err != nil {
+		return err
+	}
+	children = append(children, sides...)
 	ids := make([]string, 0, len(children)+1)
 	for _, child := range children {
 		if child.ArchivedAt == nil {
@@ -406,5 +455,9 @@ func (s *Threads) ContinueInProject(ctx context.Context, id, projectID string) (
 		},
 	}
 	in.Inherit = &src
-	return s.Create(ctx, in)
+	created, err := s.Create(ctx, in)
+	if err == nil && src.SideOf != nil && src.NodeID == s.Node {
+		err = s.Runtime.FixSideContext(ctx, src, created.ID)
+	}
+	return created, err
 }
