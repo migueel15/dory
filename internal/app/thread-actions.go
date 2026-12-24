@@ -143,6 +143,9 @@ func (s *Threads) afterArchive(ctx context.Context, id string, opts ArchiveOptio
 		}
 		s.Runtime.CloseThread(id)
 		s.Runtime.DropSnapshots(bg, id)
+		if err := s.Runtime.TrimArchivedEvents(bg, id); err != nil {
+			log.Printf("threads: trim archived events %s: %v", id, err)
+		}
 		if removeWorktree {
 			if err := s.Runtime.Remove(bg, id, forceRemove); err != nil && !errors.Is(err, workspace.ErrDirtyWorktree) && !errors.Is(err, runtime.ErrNotFound) {
 				log.Printf("threads: remove worktree on archive %s: %v", id, err)
@@ -252,7 +255,14 @@ func (s *Threads) recoverWorkspaceOnUnarchive(ctx context.Context, t data.Thread
 	localExists := s.Workspace.BranchExists(ctx, root, t.Branch)
 	syncBase := false
 	if !localExists {
-		_ = workspace.FetchOrigin(ctx, root)
+		if workspace.HasOrigin(ctx, root) {
+			if err := workspace.SyncOrigin(ctx, root); err != nil {
+				if e := apperr.As(err); e != nil && e.Code == apperr.SyncFailed {
+					return preparedWorkspace{}, e.With("branch", t.Branch)
+				}
+				return preparedWorkspace{}, err
+			}
+		}
 		if !workspace.RemoteBranchExists(ctx, root, t.Branch) {
 			return preparedWorkspace{}, apperr.New(apperr.NotFound,
 				fmt.Sprintf("cannot restore thread: branch %q no longer exists locally or on origin; recreate the branch or start a new thread", t.Branch))
@@ -267,8 +277,11 @@ func (s *Threads) recoverWorkspaceOnUnarchive(ctx context.Context, t data.Thread
 			return preparedWorkspace{}, err
 		}
 	}
-	createdBranch, err := s.Workspace.AddWorktree(ctx, root, targetDir, t.Branch, "", syncBase)
+	wtRes, err := s.Workspace.AddWorktree(ctx, root, targetDir, t.Branch, "", syncBase)
 	if err != nil {
+		if apperr.CodeOf(err) == apperr.SyncFailed {
+			return preparedWorkspace{}, err
+		}
 		return preparedWorkspace{}, apperr.Wrap(apperr.Invalid, err, fmt.Sprintf("could not recover worktree for branch %q", t.Branch))
 	}
 	prepared := preparedWorkspace{
@@ -277,7 +290,7 @@ func (s *Threads) recoverWorkspaceOnUnarchive(ctx context.Context, t data.Thread
 		repo:          root,
 		branch:        t.Branch,
 		added:         true,
-		createdBranch: createdBranch,
+		createdBranch: wtRes.CreatedBranch,
 	}
 	if defaults.IncludeIgnored {
 		if _, copyErr := s.Workspace.CopyIncluded(ctx, root, targetDir); copyErr != nil {

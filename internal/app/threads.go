@@ -163,6 +163,7 @@ type ThreadRuntime interface {
 	Interrupt(context.Context, string) error
 	CloseThread(string)
 	DropSnapshots(context.Context, string)
+	TrimArchivedEvents(context.Context, string) error
 	Remove(context.Context, string, bool) error
 	Running(string) bool
 	FixSideContext(context.Context, data.Thread, string) error
@@ -174,7 +175,7 @@ type Workspace interface {
 	DefaultBranch(context.Context, string) string
 	BranchExists(context.Context, string, string) bool
 	SwitchBranch(context.Context, string, string) error
-	AddWorktree(context.Context, string, string, string, string, bool) (bool, error)
+	AddWorktree(context.Context, string, string, string, string, bool) (workspace.WorktreeResult, error)
 	CopyIncluded(context.Context, string, string) (workspace.CopyResult, error)
 	RemoveWorktree(context.Context, string, bool) error
 	DeleteBranch(context.Context, string, string) error

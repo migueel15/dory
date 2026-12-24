@@ -9,6 +9,7 @@ import (
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"github.com/migueel15/dory/internal/runtime"
+	"github.com/migueel15/dory/internal/workspace"
 )
 
 type fakeBranchModel struct {
@@ -144,9 +145,9 @@ func (w *existingBranchWorkspace) BranchExists(_ context.Context, _, name string
 	return w.existing[name]
 }
 
-func (w *existingBranchWorkspace) AddWorktree(_ context.Context, _, dir, branch, _ string, _ bool) (bool, error) {
+func (w *existingBranchWorkspace) AddWorktree(_ context.Context, _, dir, branch, _ string, _ bool) (workspace.WorktreeResult, error) {
 	w.added, w.branch = dir, branch
-	return w.createdBranch, w.addError
+	return workspace.WorktreeResult{CreatedBranch: w.createdBranch}, w.addError
 }
 
 func TestCreateCombinedBranchCollisionGetsUniqueName(t *testing.T) {

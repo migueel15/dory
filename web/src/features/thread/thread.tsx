@@ -38,6 +38,7 @@ import { ProviderIcon } from "../composer/launch-picker";
 import { Chip } from "../composer/model-picker";
 import { Queue } from "../composer/queue";
 import { UsageLimitRecovery } from "./usage-limit-recovery";
+import { SyncFailedRecovery } from "./sync-failed-recovery";
 import { type Suggestion } from "../github/diff-parts";
 import { Diff } from "../github/github-diff";
 import { BrowserPanel } from "./browser-panel";
@@ -385,8 +386,9 @@ function ThreadConversation({ threadId, embedded = false }: { threadId: string; 
           {t && t.messages.length === 0 && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
             <RefOpeners thread={t}>
-              <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} preparing={!t.last_turn_model} hideChanges={!features.git} />
+              <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} preparing={!t.last_turn_model} prepPhase={t.prep_phase} prepBranch={t.prep_branch} hideChanges={!features.git} />
               <UsageLimitRecovery t={t} />
+              <SyncFailedRecovery t={t} />
             </RefOpeners>
           )}
           {t && <Queue t={t} />}

@@ -26,23 +26,77 @@ func (m *Manager) Configure(ctx context.Context, id string, settings ThreadSetti
 	return r.thread, r.err
 }
 
-// Resume unfreezes a thread blocked by a usage limit, optionally applying new
-// settings first, and continues with the queued work or a continuation turn.
+// ResumeOptions configures how Resume unfreezes a blocked thread.
+type ResumeOptions struct {
+	Settings *ThreadSettings
+	SkipSync bool
+}
+
+// Resume unfreezes a thread blocked by a usage limit or sync failure,
+// optionally applying new settings first, and continues with the queued work
+// or a continuation turn.
 func (m *Manager) Resume(ctx context.Context, id string, settings *ThreadSettings) (data.Thread, error) {
+	return m.ResumeWithOptions(ctx, id, ResumeOptions{Settings: settings})
+}
+
+// ResumeWithOptions unfreezes a blocked thread with optional settings and
+// one-shot sync bypass.
+func (m *Manager) ResumeWithOptions(ctx context.Context, id string, opts ResumeOptions) (data.Thread, error) {
 	if _, err := m.local(ctx, id); err != nil {
 		return data.Thread{}, err
 	}
 	var s ThreadSettings
-	if settings != nil {
-		s = *settings
+	if opts.Settings != nil {
+		s = *opts.Settings
 	}
-	r := m.do(id, &command{kind: cmdResume, ctx: ctx, settings: s})
+	r := m.do(id, &command{kind: cmdResume, ctx: ctx, settings: s, skipSync: opts.SkipSync})
 	return r.thread, r.err
 }
 
-// BlockedReason returns why the thread is frozen (for example "usage_limit"),
-// or "" when the thread is not frozen.
+// BlockedReason returns why the thread is frozen (for example "usage_limit" or
+// "sync_failed"), or "" when the thread is not frozen.
 func (m *Manager) BlockedReason(id string) string { return m.view(id).BlockedReason }
+
+// BlockedDetail returns the detail and branch for a blocked thread.
+func (m *Manager) BlockedDetail(id string) (detail, branch string) {
+	v := m.view(id)
+	return v.BlockedDetail, v.BlockedBranch
+}
+
+// PrepPhase returns the current preparation phase (e.g. "syncing") and branch.
+func (m *Manager) PrepPhase(id string) (phase, branch string) {
+	v := m.view(id)
+	return v.PrepPhase, v.PrepBranch
+}
+
+type prepSkipSyncKey struct{}
+
+// WithSkipSync attaches an explicit one-shot skip-sync flag to a preparation
+// context.
+func WithSkipSync(ctx context.Context, skip bool) context.Context {
+	return context.WithValue(ctx, prepSkipSyncKey{}, skip)
+}
+
+// SkipSyncFromContext reports whether the preparation context requests skipping
+// origin synchronization for this attempt.
+func SkipSyncFromContext(ctx context.Context) bool {
+	v, _ := ctx.Value(prepSkipSyncKey{}).(bool)
+	return v
+}
+
+type prepPhaseKey struct{}
+
+// WithPrepPhase attaches a callback for reporting workspace preparation phases.
+func WithPrepPhase(ctx context.Context, fn func(phase, branch string)) context.Context {
+	return context.WithValue(ctx, prepPhaseKey{}, fn)
+}
+
+// ReportPrepPhase notifies the thread runner of the current preparation phase.
+func ReportPrepPhase(ctx context.Context, phase, branch string) {
+	if fn, ok := ctx.Value(prepPhaseKey{}).(func(string, string)); ok && fn != nil {
+		fn(phase, branch)
+	}
+}
 
 // validateProviderSwitch checks whether settings requests a provider switch
 // and validates the target provider and model before deferring it.

@@ -12,7 +12,7 @@ const stamp0 = "2026-01-01T00:00:00Z"
 
 func pair(t *testing.T, db *sql.DB, peer *Log) {
 	t.Helper()
-	if _, err := db.Exec(`INSERT INTO peers(node_id, name, public_key, paired_at, info) VALUES (?, 'par', ?, '', '{"purges":true}')`, peer.Node(), peer.Node()); err != nil {
+	if _, err := db.Exec(`INSERT INTO peers(node_id, name, public_key, paired_at, info) VALUES (?, 'par', ?, ?, '{"purges":true}')`, peer.Node(), peer.Node(), time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
 	}
 }

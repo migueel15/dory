@@ -351,19 +351,9 @@ func (n *Notifier) Mount(mux *http.ServeMux) {
 			IDs []string `json:"ids"`
 		}
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body)
-		list, err := n.store.Notices().ListAll(r.Context(), data.Filter{})
-		if err != nil {
+		if err := n.store.MarkNoticesRead(r.Context(), body.IDs); err != nil {
 			apperr.WriteHTTP(w, r, err)
 			return
-		}
-		at := time.Now().UTC().Format(time.RFC3339Nano)
-		for _, nt := range list {
-			if nt.ReadAt == nil && (len(body.IDs) == 0 || slices.Contains(body.IDs, nt.ID)) {
-				if _, err := n.store.Notices().Patch(r.Context(), nt.ID, data.Fields{"read_at": at}); err != nil && !errors.Is(err, data.ErrNotFound) {
-					apperr.WriteHTTP(w, r, err)
-					return
-				}
-			}
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})

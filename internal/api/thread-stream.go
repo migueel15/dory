@@ -52,17 +52,27 @@ func (s *Server) streamThread(w http.ResponseWriter, r *http.Request, t data.Thr
 	}
 	last := after
 	if resuming {
-		for {
-			batch, err := s.Runtime.EventsAfter(r.Context(), t.ID, last, replayBatch)
-			if err != nil {
-				return
-			}
-			for _, e := range batch {
-				send(e)
-				last = e.Seq
-			}
-			if len(batch) < replayBatch {
-				break
+		hasGap, maxSeq, err := s.Runtime.EventGap(r.Context(), t.ID, after)
+		if err != nil {
+			return
+		}
+		if hasGap {
+			last = maxSeq
+			raw, _ := json.Marshal(map[string]int{"seq": last})
+			fmt.Fprintf(w, "event: snapshot\ndata: %s\n\n", raw)
+		} else {
+			for {
+				batch, err := s.Runtime.EventsAfter(r.Context(), t.ID, last, replayBatch)
+				if err != nil {
+					return
+				}
+				for _, e := range batch {
+					send(e)
+					last = e.Seq
+				}
+				if len(batch) < replayBatch {
+					break
+				}
 			}
 		}
 	} else {

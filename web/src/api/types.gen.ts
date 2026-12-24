@@ -1094,6 +1094,10 @@ export type ThreadView = {
   "reported_settings": ReportedSettings;
   "pending_settings"?: ThreadSettings | null;
   "blocked_reason"?: string;
+  "blocked_detail"?: string;
+  "blocked_branch"?: string;
+  "prep_phase"?: string;
+  "prep_branch"?: string;
   "messages": Message[];
   "queue": Queued[];
   "requests": PendingRequest[] | null;
@@ -1304,4 +1308,4 @@ export type WorktreeSettings = {
 };
 
 // Codes the web must have a text for.
-export const specificErrorCodes = ["upstream", "too_many_requests", "payload_too_large", "node_offline", "repository_not_cloned", "unknown_worktree", "branch_switch_failed", "dirty_worktree", "shared_process_group", "no_request", "job_input_closed", "invalid_code", "invalid_account", "invalid_icon", "invalid_range", "plan_not_accepted", "plan_conflict", "no_repository", "no_thread", "in_progress", "confirm_required", "device_error", "no_adb", "update_refused", "model_missing", "no_chromium", "user_control", "connector_not_found", "connector_invalid", "connector_needs_auth", "connector_oauth_failed", "connector_credentials_missing", "provider_unavailable", "thread_created_send_failed", "thread_busy", "revision_conflict"] as const;
+export const specificErrorCodes = ["upstream", "too_many_requests", "payload_too_large", "node_offline", "repository_not_cloned", "unknown_worktree", "branch_switch_failed", "dirty_worktree", "shared_process_group", "no_request", "job_input_closed", "invalid_code", "invalid_account", "invalid_icon", "invalid_range", "plan_not_accepted", "plan_conflict", "no_repository", "no_thread", "in_progress", "confirm_required", "device_error", "no_adb", "update_refused", "model_missing", "no_chromium", "user_control", "connector_not_found", "connector_invalid", "connector_needs_auth", "connector_oauth_failed", "connector_credentials_missing", "provider_unavailable", "thread_created_send_failed", "sync_failed", "thread_busy", "revision_conflict"] as const;

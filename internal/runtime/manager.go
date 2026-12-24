@@ -49,6 +49,7 @@ type Queued struct {
 	implementation *planStart
 	origin         *peerapi.ClientSnapshot
 	beforeStart    func(context.Context) error
+	skipSync       bool
 	userSaved      bool
 	startedAt      string
 	RunID          string       `json:"run_id"`
@@ -692,7 +693,7 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 		}
 	} else if dir != "" {
 		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-			return startedTurn{}, apperr.New(apperr.NotFound, "the thread's working directory no longer exists")
+			return startedTurn{}, apperr.New(apperr.NotFound, "the thread's working directory no longer exists; start a new thread")
 		}
 	}
 	var transferred bool

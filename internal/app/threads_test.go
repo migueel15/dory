@@ -111,9 +111,9 @@ type testWorkspace struct {
 
 func (w *testWorkspace) Worktrees(context.Context, string) []workspace.Worktree { return w.worktrees }
 
-func (w *testWorkspace) AddWorktree(_ context.Context, _, dir, _, _ string, _ bool) (bool, error) {
+func (w *testWorkspace) AddWorktree(_ context.Context, _, dir, _, _ string, _ bool) (workspace.WorktreeResult, error) {
 	w.added = dir
-	return w.createdBranch, w.addError
+	return workspace.WorktreeResult{CreatedBranch: w.createdBranch}, w.addError
 }
 
 func (w *testWorkspace) CopyIncluded(_ context.Context, _, dir string) (workspace.CopyResult, error) {

@@ -40,6 +40,11 @@ func (l *Log) Compact(ctx context.Context) error {
 	}
 }
 
+// activePeerWhere is the shared predicate for peers that compaction and purge
+// collection wait for (ADR-041): non-revoked, non-disabled peers whose last
+// vector sync, last seen time, or pairing time is within the compaction window.
+const activePeerWhere = `p.revoked_at IS NULL AND p.disabled_at IS NULL AND julianday(COALESCE(v.synced_at, p.last_seen, p.paired_at)) >= julianday(?)`
+
 func (l *Log) compactBatch(ctx context.Context, known, cutoff string) (int, error) {
 	tx, err := l.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -54,7 +59,7 @@ func (l *Log) compactBatch(ctx context.Context, known, cutoff string) (int, erro
 	// that sequence would make a bootstrap receiver miss the retained op.
 	rows, err := tx.QueryContext(ctx, `WITH active AS (
 		SELECT COALESCE(v.vector, '{}') AS vector FROM peers p LEFT JOIN peer_vectors v USING (node_id)
-		WHERE p.revoked_at IS NULL AND p.disabled_at IS NULL AND (v.node_id IS NULL OR julianday(v.synced_at) >= julianday(?))
+		WHERE `+activePeerWhere+`
 	), unknown AS (
 		SELECT node_id, MIN(seq) AS first FROM ops
 		WHERE entity NOT IN (SELECT value FROM json_each(?)) GROUP BY node_id

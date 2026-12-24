@@ -34,6 +34,10 @@ type ThreadView struct {
 	ReportedSettings runtime.ReportedSettings `json:"reported_settings"`
 	PendingSettings  *runtime.ThreadSettings  `json:"pending_settings,omitempty"`
 	BlockedReason    string                   `json:"blocked_reason,omitempty"`
+	BlockedDetail    string                   `json:"blocked_detail,omitempty"`
+	BlockedBranch    string                   `json:"blocked_branch,omitempty"`
+	PrepPhase        string                   `json:"prep_phase,omitempty"`
+	PrepBranch       string                   `json:"prep_branch,omitempty"`
 	Messages         []runtime.Message        `json:"messages"`
 	Queue            []runtime.Queued         `json:"queue"`
 	// Requests are what the agent waits for in the middle of its turn.
@@ -159,7 +163,9 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 			return
 		}
 		dir, _ := s.Runtime.Dir(r.Context(), t.ID)
-		writeJSON(w, http.StatusOK, ThreadView{Thread: t, Seq: seq, LastTurnModel: s.Runtime.LastTurnModel(r.Context(), t.ID), ReportedSettings: s.Runtime.ReportedSettings(r.Context(), t), PendingSettings: s.Runtime.Pending(t.ID), BlockedReason: s.Runtime.BlockedReason(t.ID), Messages: msgs, Queue: s.Runtime.Queue(t.ID), Requests: requests, Running: s.Runtime.Running(t.ID), Worktree: dir, Local: true})
+		blockedDetail, blockedBranch := s.Runtime.BlockedDetail(t.ID)
+		prepPhase, prepBranch := s.Runtime.PrepPhase(t.ID)
+		writeJSON(w, http.StatusOK, ThreadView{Thread: t, Seq: seq, LastTurnModel: s.Runtime.LastTurnModel(r.Context(), t.ID), ReportedSettings: s.Runtime.ReportedSettings(r.Context(), t), PendingSettings: s.Runtime.Pending(t.ID), BlockedReason: s.Runtime.BlockedReason(t.ID), BlockedDetail: blockedDetail, BlockedBranch: blockedBranch, PrepPhase: prepPhase, PrepBranch: prepBranch, Messages: msgs, Queue: s.Runtime.Queue(t.ID), Requests: requests, Running: s.Runtime.Running(t.ID), Worktree: dir, Local: true})
 	}))
 	mux.HandleFunc("GET /api/threads/{id}/messages", s.ownedArchived(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
 		ids := r.URL.Query()["id"]
@@ -482,15 +488,22 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, out)
 	}))
-	// Unfreeze a thread blocked by a usage limit, optionally switching model first.
+	// Unfreeze a thread blocked by a usage limit or sync failure, optionally
+	// switching model or skipping origin sync once.
 	mux.HandleFunc("POST /api/threads/{id}/resume", s.owned(func(w http.ResponseWriter, r *http.Request, t data.Thread) {
-		var body runtime.ThreadSettings
+		var body struct {
+			runtime.ThreadSettings
+			SkipSync bool `json:"skip_sync"`
+		}
 		if r.Body != nil && r.ContentLength != 0 {
 			if !decode(w, r, &body) {
 				return
 			}
 		}
-		out, err := s.Runtime.Resume(r.Context(), t.ID, &body)
+		out, err := s.Runtime.ResumeWithOptions(r.Context(), t.ID, runtime.ResumeOptions{
+			Settings: &body.ThreadSettings,
+			SkipSync: body.SkipSync,
+		})
 		if err != nil {
 			writeErr(w, r, err)
 			return

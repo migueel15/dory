@@ -10,6 +10,8 @@ import (
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/i18n"
+	"github.com/migueel15/dory/internal/runtime"
 	"github.com/migueel15/dory/internal/workspace"
 )
 
@@ -179,39 +181,47 @@ func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in C
 				if err := pctx.Err(); err != nil {
 					return "", "", err
 				}
-				var err error
-				createdBranch, err = s.Workspace.AddWorktree(pctx, repo, worktreeDir, branch, base, defaults.SyncBase)
+				syncBase := defaults.SyncBase && !in.SkipSync && !runtime.SkipSyncFromContext(pctx)
+				wtCtx := workspace.WithSyncHook(pctx, func(syncBranch string) {
+					runtime.ReportPrepPhase(pctx, "syncing", syncBranch)
+				})
+				wtRes, err := s.Workspace.AddWorktree(wtCtx, repo, worktreeDir, branch, base, syncBase)
+				runtime.ReportPrepPhase(pctx, "", "")
 				if err != nil {
 					return "", "", err
 				}
+				createdBranch = wtRes.CreatedBranch
 				added = true
+				s.emitDivergedNotice(pctx, threadID, wtRes)
 			}
+			stepCtx, stepCancel := context.WithTimeout(pctx, workspace.PrepareTimeout)
+			defer stepCancel()
 			undo := preparedWorkspace{root: worktreeDir, repo: repo, branch: branch, added: true, createdBranch: createdBranch}
 			if defaults.IncludeIgnored {
-				if _, copyErr := s.Workspace.CopyIncluded(pctx, repo, worktreeDir); copyErr != nil {
+				if _, copyErr := s.Workspace.CopyIncluded(stepCtx, repo, worktreeDir); copyErr != nil {
 					log.Printf("threads: copy included files to worktree %s: %v", worktreeDir, copyErr)
 				}
 			}
-			if err := pctx.Err(); err != nil {
+			if err := stepCtx.Err(); err != nil {
 				return "", "", err
 			}
-			if err := s.Runtime.RebindWorkspace(pctx, threadID, provider, worktreeDir, base); err != nil {
-				if pctx.Err() != nil {
+			if err := s.Runtime.RebindWorkspace(stepCtx, threadID, provider, worktreeDir, base); err != nil {
+				if stepCtx.Err() != nil {
 					return "", "", err
 				}
-				return "", "", errors.Join(err, s.undoWorkspace(pctx, undo))
+				return "", "", errors.Join(err, s.undoWorkspace(stepCtx, undo))
 			}
 			fields := data.Fields{}
 			if branch != initialBranch {
 				fields["branch"] = branch
 			}
 			if generatedTitle != "" {
-				if current, err := s.Store.Thread(pctx, threadID); err == nil && current.Title == title {
+				if current, err := s.Store.Thread(stepCtx, threadID); err == nil && current.Title == title {
 					fields["title"] = generatedTitle
 				}
 			}
 			if len(fields) > 0 {
-				if _, err := s.Store.PatchThread(pctx, threadID, fields); err != nil {
+				if _, err := s.Store.PatchThread(stepCtx, threadID, fields); err != nil {
 					log.Printf("threads: patch deferred workspace %s: %v", threadID, err)
 				}
 			}
@@ -228,9 +238,13 @@ func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in C
 		})
 	}
 	out.branch = t.Branch
-	var err error
-	out.createdBranch, err = s.Workspace.AddWorktree(ctx, repo, out.dir, t.Branch, out.base, defaults.SyncBase)
+	syncBase := defaults.SyncBase && !in.SkipSync
+	wtRes, err := s.Workspace.AddWorktree(ctx, repo, out.dir, t.Branch, out.base, syncBase)
+	out.createdBranch = wtRes.CreatedBranch
 	out.added = err == nil
+	if out.added {
+		s.emitDivergedNotice(ctx, t.ID, wtRes)
+	}
 	// Copying the ignored files must never break the new worktree: a failure is
 	// only logged.
 	if out.added && defaults.IncludeIgnored {
@@ -239,6 +253,22 @@ func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in C
 		}
 	}
 	return out, err
+}
+
+func (s *Threads) emitDivergedNotice(ctx context.Context, threadID string, res workspace.WorktreeResult) {
+	if s.Notices == nil {
+		return
+	}
+	if res.DivergedBase != "" {
+		s.Notices.Emit(ctx, "branch.not_synced", threadID, "",
+			i18n.Textf("push.branch.diverged_base.body", res.DivergedBase, res.DivergedBase, res.DivergedBase),
+			"/threads/"+threadID)
+	}
+	if res.DivergedBranch != "" {
+		s.Notices.Emit(ctx, "branch.not_synced", threadID, "",
+			i18n.Textf("push.branch.diverged_existing.body", res.DivergedBranch, res.DivergedBranch),
+			"/threads/"+threadID)
+	}
 }
 
 func (s *Threads) worktreeBase(ctx context.Context, repo, dir string) string {

@@ -123,10 +123,11 @@ func TestCompactWaitsForPeersWithoutVector(t *testing.T) {
 		}
 	})
 
-	t.Run("peer without vector", func(t *testing.T) {
+	t.Run("recent paired_at without vector waits until ack", func(t *testing.T) {
 		db, l := node(t)
 		_, peer := node(t)
-		if _, err := db.Exec(`INSERT INTO peers(node_id, public_key, paired_at) VALUES (?, ?, '2020-01-01T00:00:00Z')`, peer.Node(), peer.Node()); err != nil {
+		recent := time.Now().UTC().Format(time.RFC3339Nano)
+		if _, err := db.Exec(`INSERT INTO peers(node_id, public_key, paired_at) VALUES (?, ?, ?)`, peer.Node(), peer.Node(), recent); err != nil {
 			t.Fatal(err)
 		}
 		write(t, l, "memory", "m1", map[string]any{"scope": "global", "content": "uno", "created_at": "", "updated_at": ""})
@@ -137,7 +138,6 @@ func TestCompactWaitsForPeersWithoutVector(t *testing.T) {
 		if n := count(t, db, `SELECT COUNT(*) FROM ops`); n != 2 {
 			t.Fatalf("ops before the first ack = %d, want 2", n)
 		}
-		// Compacting again keeps waiting: the empty vector is not refreshed.
 		if err := l.Compact(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -156,6 +156,74 @@ func TestCompactWaitsForPeersWithoutVector(t *testing.T) {
 		}
 		if n := count(t, db, `SELECT COUNT(*) FROM ops`); n != 0 {
 			t.Fatalf("ops after the ack = %d, want 0", n)
+		}
+	})
+
+	t.Run("old paired_at with recent last_seen waits", func(t *testing.T) {
+		db, l := node(t)
+		_, peer := node(t)
+		recent := time.Now().UTC().Format(time.RFC3339Nano)
+		if _, err := db.Exec(`INSERT INTO peers(node_id, public_key, paired_at, last_seen) VALUES (?, ?, '2020-01-01T00:00:00Z', ?)`, peer.Node(), peer.Node(), recent); err != nil {
+			t.Fatal(err)
+		}
+		write(t, l, "memory", "m1", map[string]any{"scope": "global", "content": "uno", "created_at": "", "updated_at": ""})
+		if err := l.Compact(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if n := count(t, db, `SELECT COUNT(*) FROM ops`); n != 1 {
+			t.Fatalf("ops with recent last_seen = %d, want 1", n)
+		}
+	})
+
+	t.Run("stale peer without vector expires after 30 days and recovers via snapshot", func(t *testing.T) {
+		dbA, a := node(t)
+		dbB, b := node(t)
+		if _, err := dbA.Exec(`INSERT INTO peers(node_id, public_key, paired_at, last_seen) VALUES (?, ?, '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')`, b.Node(), b.Node()); err != nil {
+			t.Fatal(err)
+		}
+		write(t, a, "memory", "m1", map[string]any{"scope": "global", "content": "uno", "created_at": "", "updated_at": ""})
+		write(t, a, "memory", "m2", map[string]any{"scope": "global", "content": "borrar", "created_at": "", "updated_at": ""})
+		write(t, a, "memory", "m2", map[string]any{"archived_at": "2026-01-01T00:00:00Z"})
+		if err := a.Compact(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if n := count(t, dbA, `SELECT COUNT(*) FROM ops`); n != 0 {
+			t.Fatalf("ops after stale peer expired = %d, want 0", n)
+		}
+		// Peer B has a pending local change and returns after 30 days with an empty vector.
+		write(t, b, "memory", "m3", map[string]any{"scope": "global", "content": "local-b", "created_at": "", "updated_at": ""})
+		bVec, err := b.Vector(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Since(ctx, bVec, BatchSize); !errors.Is(err, ErrSnapshotRequired) {
+			t.Fatalf("Since for expired peer = %v, want ErrSnapshotRequired", err)
+		}
+		page, err := a.SnapshotPage(ctx, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.ApplySnapshot(ctx, SnapshotBatch{Horizon: page.Horizon, Rows: page.Rows}); err != nil {
+			t.Fatal(err)
+		}
+		// B has m1, m2 stays archived, and B's local m3 is still deliverable to A.
+		var archivedAt *string
+		if err := dbB.QueryRow(`SELECT archived_at FROM memories WHERE id = 'm2'`).Scan(&archivedAt); err != nil || archivedAt == nil {
+			t.Fatalf("m2 should stay archived after snapshot recovery, got %v (err=%v)", archivedAt, err)
+		}
+		aVec, err := a.Vector(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		deltaFromB, err := b.Since(ctx, aVec, BatchSize)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.Apply(ctx, deltaFromB); err != nil {
+			t.Fatal(err)
+		}
+		if n := count(t, dbA, `SELECT COUNT(*) FROM memories WHERE id = 'm3'`); n != 1 {
+			t.Fatalf("m3 on A = %d, want 1", n)
 		}
 	})
 }

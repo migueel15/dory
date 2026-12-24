@@ -44,6 +44,11 @@ export function reduceEvent(v: ThreadView, e: ThreadEvent): ThreadView {
       break;
     case "settings.reported":
       if (p.last_turn_model) next.last_turn_model = p.last_turn_model as TurnModel;
+      if ("prep_phase" in p) next.prep_phase = (p.prep_phase as string) || undefined;
+      if ("prep_branch" in p) next.prep_branch = (p.prep_branch as string) || undefined;
+      if ("blocked_reason" in p) next.blocked_reason = (p.blocked_reason as string) || undefined;
+      if ("blocked_detail" in p) next.blocked_detail = (p.blocked_detail as string) || undefined;
+      if ("blocked_branch" in p) next.blocked_branch = (p.blocked_branch as string) || undefined;
       break;
   }
   if (e.seq && e.seq > next.seq) next.seq = e.seq;
