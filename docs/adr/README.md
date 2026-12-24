@@ -70,3 +70,4 @@
 | [ADR-066](adr-066-chats-laterales.md) | Chats laterales | proposed |
 | [ADR-067](adr-067-instancia-de-desarrollo-por-hilo.md) | Instancia de desarrollo por hilo | accepted |
 | [ADR-069](adr-069-relay-personal.md) | Relay personal en la cuenta de Cloudflare del usuario | proposed |
+| [ADR-070](adr-070-automatizaciones-por-eventos.md) | Automatizaciones y suscripciones de hilos por eventos | proposed |

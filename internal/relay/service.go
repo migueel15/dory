@@ -65,6 +65,9 @@ type Service struct {
 	// reports the live connection. Set both before Start.
 	OnEvent  func(context.Context, Event) error
 	OnStatus func(connected bool)
+	// OnRotate receives the new secret of a webhook that was also created in
+	// an external service, which must learn it.
+	OnRotate func(ctx context.Context, h data.RelayWebhook, url, secret string)
 
 	opts  Options
 	local *local

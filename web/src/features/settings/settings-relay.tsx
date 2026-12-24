@@ -85,7 +85,7 @@ export function RelaySettings(_: SectionProps) {
   );
 }
 
-const TITLES = { create: "Creando el relay", update: "Actualizando el relay", delete: "Eliminando el relay" };
+const TITLES: Record<string, string> = { create: "Creando el relay", update: "Actualizando el relay", delete: "Eliminando el relay" };
 const STEPS = [
   { state: "authorizing", label: "Autorizar en Cloudflare" },
   { state: "account", label: "Elegir cuenta" },
@@ -167,7 +167,7 @@ function RelayStatus({ view, start, busy }: { view: RelayView; start: Start; bus
     ["URL", view.url],
     ["Versión", view.version],
     ["Pendientes", String(view.pending)],
-    ["Último contacto", when(view.last_contact_at)],
+    ["Último contacto", when(view.last_contact_at ?? undefined)],
     ["Nodo propietario", view.is_owner ? "Este nodo" : owner],
   ];
   return (

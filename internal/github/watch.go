@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 )
 
@@ -114,6 +115,16 @@ func (c *Client) watchOnce(ctx context.Context, changed func()) time.Duration {
 			}
 		}
 	}
+	// Deliveries of the relay mark repositories stale; refresh them at most
+	// once per hotTTL.
+	c.mu.Lock()
+	for repo, project := range repos {
+		if key := strings.ToLower(repo); c.stale[key] && time.Since(c.ciChecked[repo]) >= hotTTL {
+			delete(c.stale, key)
+			dirty[repo] = project
+		}
+	}
+	c.mu.Unlock()
 	notified := len(dirty) > 0
 	for repo, project := range dirty {
 		if data, err := c.fetchRepo(ctx, repo, project); err == nil {
