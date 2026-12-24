@@ -48,6 +48,7 @@ var references = []reference{
 	{"thread", "task_id", "task", false},
 	{"thread", "parent_id", "thread", false},
 	{"thread", "origin_id", "thread", false},
+	{"thread", "side_of", "thread", false},
 	{"repository", "project_id", "project", true},
 	{"project_location", "project_id", "project", true},
 	{"repository_location", "repository_id", "repository", true},
@@ -269,6 +270,9 @@ func deleteRow(ctx context.Context, tx *sql.Tx, entity, id string) error {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE threads SET origin_id = NULL WHERE origin_id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE threads SET side_of = NULL WHERE side_of = ?`, id); err != nil {
 			return err
 		}
 	}

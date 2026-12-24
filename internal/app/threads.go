@@ -141,6 +141,7 @@ type ThreadStore interface {
 	Thread(context.Context, string) (data.Thread, error)
 	ThreadIncludingArchived(context.Context, string) (data.Thread, error)
 	ChildThreads(context.Context, string, bool) ([]data.Thread, error)
+	SideThreads(context.Context, string, bool) ([]data.Thread, error)
 	ArchiveThread(context.Context, string) error
 	PatchThread(context.Context, string, data.Fields) (data.Thread, error)
 	PurgeThreads(context.Context, []string) error
@@ -164,6 +165,8 @@ type ThreadRuntime interface {
 	DropSnapshots(context.Context, string)
 	Remove(context.Context, string, bool) error
 	Running(string) bool
+	FixSideContext(context.Context, data.Thread, string) error
+	HasUserMessage(context.Context, string) (bool, error)
 }
 
 type Workspace interface {
@@ -200,6 +203,8 @@ type PeerClient interface {
 
 type CreateThread struct {
 	Node string
+	// Side makes the new thread a side chat of this one: it shares its folder.
+	Side *data.Thread
 	peerapi.CreateThreadRequest
 }
 
@@ -267,6 +272,12 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 		ParentID: in.ParentID, OriginID: in.OriginID, Title: in.Title, Kind: kind, Branch: in.Branch,
 		Mode: string(mode),
 	}
+	if in.Side != nil {
+		t.SideOf = &in.Side.ID
+		if t.Title == "" && strings.TrimSpace(in.Text) == "" {
+			t.Title = runtime.DefaultSideTitle
+		}
+	}
 	autoTitle := t.Title == "" && strings.TrimSpace(in.Text) != ""
 	if t.Title == "" {
 		t.Title = shortTitle(in.Text)
@@ -282,7 +293,13 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 	// an empty thread and send separately, so its directory must exist at registration.
 	hasInitialText := strings.TrimSpace(in.Text) != ""
 	prepared := preparedWorkspace{}
-	if profile.Workspace {
+	if profile.Workspace && in.Side != nil {
+		if prepared.dir, err = s.Runtime.Dir(ctx, in.Side.ID); err != nil {
+			return data.Thread{}, err
+		}
+		t.Branch = in.Side.Branch
+		prepared.base = s.worktreeBase(ctx, repo, prepared.dir)
+	} else if profile.Workspace {
 		if repositoryID == "" && repo != "" {
 			prepared, err = s.prepareFolderMode(ctx, &t, in, repo, defaults, hasInitialText)
 		} else {
@@ -296,11 +313,16 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 	if err != nil {
 		return data.Thread{}, errors.Join(err, s.undoWorkspace(ctx, prepared))
 	}
+	if in.Side != nil {
+		if err := s.Runtime.FixSideContext(ctx, *in.Side, t.ID); err != nil {
+			return data.Thread{}, err
+		}
+	}
 	if autoTitle && defaults.TitleModel.Provider != "" && !prepared.combinedTitle {
 		go s.generateTitle(context.WithoutCancel(ctx), t, in.Text, defaults.TitleModel)
 	}
 	var beforeStart func(context.Context) error
-	runAutoPull := profile.Workspace && defaults.AutoPull
+	runAutoPull := profile.Workspace && defaults.AutoPull && in.Side == nil
 	if prepared.prepare != nil || (runAutoPull && t.Branch != "" && prepared.dir != "") {
 		dir, branch, threadID := prepared.dir, t.Branch, t.ID
 		prepare := prepared.prepare
@@ -482,6 +504,9 @@ func createdError(t data.Thread, err error) error {
 	}
 	return apperr.Wrap(apperr.ThreadCreatedSendFailed, err, "the thread was created but its first message could not be sent").With("thread_id", t.ID)
 }
+
+// ShortTitle is the title of a thread named after its first message.
+func ShortTitle(text string) string { return shortTitle(text) }
 
 func shortTitle(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
