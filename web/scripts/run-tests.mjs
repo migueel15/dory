@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 const sourceFiles = [
   "src/lib/connector-routing.ts",
   "src/lib/connector-routing.test.ts",
+  "src/lib/connector-import.ts",
+  "src/lib/connector-import.test.ts",
   "src/features/thread/thread-groups.test.ts",
   "src/stack.ts",
   "src/stack.test.ts",

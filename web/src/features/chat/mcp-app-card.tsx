@@ -26,7 +26,55 @@ type PendingConfirmation = {
 };
 
 const MIN_HEIGHT = 120;
+const DEFAULT_HEIGHT = 220;
 const MAX_INLINE_HEIGHT = 2000;
+const HEIGHT_CACHE_KEY = "dory:mcp-app-heights";
+const HEIGHT_CACHE_LIMIT = 200;
+
+const heightCache = new Map<string, number>();
+let heightCacheLoaded = false;
+
+function loadHeightCache() {
+  if (heightCacheLoaded) return;
+  heightCacheLoaded = true;
+  try {
+    const raw = localStorage.getItem(HEIGHT_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
+          heightCache.set(k, v);
+        }
+      }
+    }
+  } catch {
+    // Ignore storage errors (private mode, quota, etc.).
+  }
+}
+
+function readCachedHeight(key?: string): number | undefined {
+  if (!key) return undefined;
+  loadHeightCache();
+  return heightCache.get(key);
+}
+
+function writeCachedHeight(key: string | undefined, value: number) {
+  if (!key) return;
+  loadHeightCache();
+  heightCache.delete(key);
+  heightCache.set(key, value);
+  while (heightCache.size > HEIGHT_CACHE_LIMIT) {
+    const oldest = heightCache.keys().next().value;
+    if (oldest === undefined) break;
+    heightCache.delete(oldest);
+  }
+  try {
+    localStorage.setItem(HEIGHT_CACHE_KEY, JSON.stringify(Object.fromEntries(heightCache)));
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 function stripPrefix(namespaced: string): string {
   const idx = namespaced.indexOf("__");
@@ -79,13 +127,21 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
   const [dark] = useTheme();
   const ref = mcpAppRef(m);
   const figureRef = useRef<HTMLElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const hostRef = useRef<McpAppHost | null>(null);
   const toolsRef = useRef<Map<string, ConnectorToolMeta>>(new Map());
+  const toolsReadyRef = useRef<Promise<void>>(Promise.resolve());
 
-  const [height, setHeight] = useState(320);
+  const cacheKey = ref?.attachment_id || m.id;
+  const cachedHeight = readCachedHeight(cacheKey);
+  const [height, setHeight] = useState(cachedHeight && cachedHeight > 0 ? cachedHeight : DEFAULT_HEIGHT);
+  const [visible, setVisible] = useState(cachedHeight !== 0);
+  const [painted, setPainted] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("inline");
+  const sizeReportedRef = useRef(false);
+  const sizeTimerRef = useRef<number | undefined>(undefined);
   const [dockRect, setDockRect] = useState<DockRect | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmation | null>(null);
   const snapshotRef = useRef<{ input?: unknown; result?: unknown } | null>(null);
@@ -119,7 +175,7 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
   useEffect(() => {
     if (!ref) return;
     let active = true;
-    fetch(`/api/connectors/${encodeURIComponent(ref.connector_id)}/tools`, { credentials: "same-origin" })
+    const load = fetch(`/api/connectors/${encodeURIComponent(ref.connector_id)}/tools`, { credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!active || !Array.isArray(data?.tools)) return;
@@ -131,6 +187,7 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
         toolsRef.current = map;
       })
       .catch(() => {});
+    toolsReadyRef.current = load;
     return () => {
       active = false;
     };
@@ -191,15 +248,27 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
     };
   }, [viewMode]);
 
-  // Close expanded mode on Escape.
+  // Close expanded mode on Escape, and close docked mode when clicking outside.
   useEffect(() => {
     if (!expanded) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setViewMode("inline");
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [expanded]);
+    if (viewMode !== "docked") {
+      return () => window.removeEventListener("keydown", onKeyDown);
+    }
+    const onPointerDown = (e: PointerEvent) => {
+      if (cardRef.current && !cardRef.current.contains(e.target as Node)) {
+        setViewMode("inline");
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown, true);
+    };
+  }, [expanded, viewMode]);
 
   useEffect(() => {
     if (!ref) return;
@@ -211,7 +280,22 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
       onSizeChanged: ({ height: h }) => {
         if (viewModeRef.current !== "inline") return;
         if (typeof h === "number" && Number.isFinite(h)) {
-          setHeight(Math.min(MAX_INLINE_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(h))));
+          sizeReportedRef.current = true;
+          if (sizeTimerRef.current !== undefined) window.clearTimeout(sizeTimerRef.current);
+          sizeTimerRef.current = window.setTimeout(() => {
+            sizeTimerRef.current = undefined;
+            if (h <= 0) {
+              writeCachedHeight(cacheKey, 0);
+              setVisible(false);
+              setPainted(false);
+            } else {
+              const clamped = Math.min(MAX_INLINE_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(h)));
+              writeCachedHeight(cacheKey, clamped);
+              setHeight(clamped);
+              setVisible(true);
+              setPainted(true);
+            }
+          }, 80);
         }
       },
       onRequestDisplayMode: (mode) => {
@@ -231,6 +315,7 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
         return { contents: [{ uri, mimeType: res.headers.get("content-type") || "text/html", text }] };
       },
       onCallTool: async (name, args) => {
+        await toolsReadyRef.current;
         const meta = toolsRef.current.get(name) ?? toolsRef.current.get(stripPrefix(name));
         if (meta?.ui_visibility && meta.ui_visibility.length > 0 && !meta.ui_visibility.includes("app")) {
           throw new Error(`La herramienta ${name} no está permitida desde la interfaz`);
@@ -266,12 +351,27 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
       host.receive(e.data);
     };
     window.addEventListener("message", onMessage);
+    // Fallback for apps that never emit ui/notifications/size-changed.
+    const fallbackTimer =
+      cachedHeight === 0
+        ? undefined
+        : window.setTimeout(() => {
+            if (!sizeReportedRef.current) {
+              setVisible(true);
+              setPainted(true);
+            }
+          }, 1500);
     return () => {
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+      if (sizeTimerRef.current !== undefined) {
+        window.clearTimeout(sizeTimerRef.current);
+        sizeTimerRef.current = undefined;
+      }
       window.removeEventListener("message", onMessage);
       host.teardown();
       hostRef.current = null;
     };
-  }, [ref?.connector_id, ref?.resource_uri, buildHostContext, requestConfirmation, m.text, m.tool?.input]);
+  }, [ref?.connector_id, ref?.resource_uri, cacheKey, cachedHeight, buildHostContext, requestConfirmation, m.text, m.tool?.input]);
 
   // Notify the app whenever theme, display mode, or expanded container size changes.
   useEffect(() => {
@@ -343,7 +443,8 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
   return (
     <figure
       ref={figureRef}
-      className="group my-1.5"
+      aria-hidden={!visible && !expanded ? true : undefined}
+      className={!visible && !expanded ? "pointer-events-none h-0 overflow-hidden" : "group my-1.5"}
       style={expanded ? { height: height + 54 } : undefined}
     >
       {viewMode === "fullscreen" && (
@@ -354,13 +455,18 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
         />
       )}
       <div
+        ref={cardRef}
         style={expandedStyle}
         className={
           viewMode === "fullscreen"
             ? "fixed inset-3 z-50 flex flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-2xl dark:border-border dark:bg-surface"
             : viewMode === "docked"
               ? "fixed z-30 flex flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-xl dark:border-border dark:bg-surface"
-              : "relative overflow-hidden rounded-xl border border-slate-200/80 bg-white dark:border-border dark:bg-surface"
+              : `relative overflow-hidden rounded-xl border transition-colors duration-150 ${
+                  painted
+                    ? "border-slate-200/80 bg-white dark:border-border dark:bg-surface"
+                    : "shimmer-box border-slate-200/80 bg-slate-50/70 dark:border-border/80 dark:bg-surface/60"
+                }`
         }
       >
         {expanded && (
@@ -428,7 +534,11 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
             sandbox="allow-scripts allow-forms allow-popups"
             loading="lazy"
             src={src}
-            className={expanded ? "block h-full w-full flex-1 border-0" : "block w-full border-0"}
+            className={
+              expanded
+                ? "block h-full w-full flex-1 border-0"
+                : `block w-full border-0 transition-[height,opacity] duration-200 ease-out ${painted ? "opacity-100" : "opacity-0"}`
+            }
             style={expanded ? undefined : { height }}
           />
         </div>

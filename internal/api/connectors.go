@@ -115,7 +115,7 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(res.HTML))
+		_, _ = w.Write([]byte(wrapUIResourceHTML(res.HTML)))
 	})
 	mux.HandleFunc("GET /api/connectors/{id}/tools", func(w http.ResponseWriter, r *http.Request) {
 		if s.ConnectorGateway == nil {
@@ -639,6 +639,24 @@ func connectorAuthFailure(err error) error {
 
 // connectorFailure keeps a domain error (a missing token, an unknown
 // connector) and wraps any other upstream failure with its detail.
+const uiResourceCookieShim = `<script>(function(){try{void document.cookie}catch(e){var c="";Object.defineProperty(document,"cookie",{configurable:true,get:function(){return c},set:function(v){var p=String(v).split(";")[0];if(!p)return;var i=p.indexOf("=");if(i<0)return;var k=p.slice(0,i).trim(),m={};c.split(";").forEach(function(x){var j=x.indexOf("=");if(j>0)m[x.slice(0,j).trim()]=x.slice(j+1).trim()});m[k]=p.slice(i+1).trim();c=Object.keys(m).map(function(k){return k+"="+m[k]}).join("; ")}})}})();</script>`
+
+// wrapUIResourceHTML ensures standards mode and shims document.cookie in
+// sandboxed iframes (which lack allow-same-origin) so third-party widgets that
+// read cookies during render do not crash with SecurityError.
+func wrapUIResourceHTML(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	lower := strings.ToLower(trimmed)
+	if idx := strings.Index(lower, "<head>"); idx >= 0 {
+		at := idx + len("<head>")
+		return trimmed[:at] + uiResourceCookieShim + trimmed[at:]
+	}
+	if strings.HasPrefix(lower, "<!doctype") {
+		return trimmed + uiResourceCookieShim
+	}
+	return "<!DOCTYPE html>" + uiResourceCookieShim + trimmed
+}
+
 func connectorFailure(err error) error {
 	if apperr.As(err) != nil {
 		return err
