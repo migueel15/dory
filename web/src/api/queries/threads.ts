@@ -28,6 +28,8 @@ export const useThreadChildren = (id: string, o?: Opts<ThreadList>) =>
   useQuery({ queryKey: qk.threadChildren(id), queryFn: () => api.threads({ parent_id: id }, true), ...o });
 export const useThreadRelated = (id: string, o?: Opts<ThreadList>) =>
   useQuery({ queryKey: qk.threadRelated(id), queryFn: () => api.threads({ origin_id: id }), ...o });
+export const useThreadSides = (id: string, o?: Opts<ThreadList>) =>
+  useQuery({ queryKey: qk.threadSides(id), queryFn: () => api.threads({ side_of: id }), ...o });
 // useThreadSummary reads one thread, archived or not, or null when it is gone.
 export const useThreadSummary = (id: string, o?: Opts<ThreadList[number] | null>) =>
   useQuery({ queryKey: qk.threadTitle(id), queryFn: () => api.threads({ id }, true).then((l) => l[0] ?? null), ...o });

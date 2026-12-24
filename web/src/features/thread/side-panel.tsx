@@ -3,7 +3,7 @@ import { useShortcuts } from "../../components/shortcuts";
 import { formatChord } from "../composer/dictation-shortcut";
 import { ContextMenu } from "../../components/context-menu";
 import { ResizeHandle } from "../../components/resize-handle";
-import { Browser, ClipboardText, DeviceMobile, FileText, FolderOpen, GitDiff, Plus, SidebarSimple, TerminalWindow, X } from "@phosphor-icons/react";
+import { Browser, ChatsCircle, ClipboardText, DeviceMobile, FileText, FolderOpen, GitDiff, Plus, SidebarSimple, TerminalWindow, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useHasUnseen } from "../../lib/terminal/activity";
 import { useHasDirtyFiles } from "../../lib/files/buffers";
@@ -13,7 +13,7 @@ import { hasWindowClose } from "../../lib/window-close";
 
 // A thread's side panel holds tabs of objects related to the thread: its
 // changes and the plan of its task; new kinds join TAB_KINDS.
-export type TabKind = "reference" | "diff" | "plan" | "artifacts" | "files" | "device" | "browser" | "terminal";
+export type TabKind = "reference" | "diff" | "plan" | "artifacts" | "files" | "device" | "browser" | "terminal" | "side";
 export const TAB_KINDS: Record<TabKind, { label: string; icon: ReactNode }> = {
   reference: { label: "Vista previa", icon: <Icon icon={FileText} className="size-4" /> },
   diff: { label: "Cambios", icon: <Icon icon={GitDiff} className="size-4" /> },
@@ -23,6 +23,7 @@ export const TAB_KINDS: Record<TabKind, { label: string; icon: ReactNode }> = {
   device: { label: "Dispositivo", icon: <Icon icon={DeviceMobile} className="size-4" /> },
   browser: { label: "Navegador", icon: <Icon icon={Browser} className="size-4" /> },
   terminal: { label: "Terminal", icon: <Icon icon={TerminalWindow} className="size-4" /> },
+  side: { label: "Chat lateral", icon: <Icon icon={ChatsCircle} className="size-4" /> },
 };
 
 // A tab is a kind ("diff", "plan") or, for the kinds that allow several,
@@ -46,6 +47,22 @@ export function showPanelTab(threadId: string, kind: TabKind, meta?: TabMeta) {
   const next: State = { ...s, open: true, tabs: s.tabs.includes(kind) ? s.tabs : [...s.tabs, kind], active: kind, meta: meta ? { ...s.meta, [kind]: meta } : s.meta };
   try { storage.set(key, JSON.stringify(next)); } catch { /* per-viewer only */ }
   events.panelChanged.emit(key);
+}
+
+// showSideTab opens a conversation of another thread (a side chat or a
+// subagent) as a tab of the panel of threadId; the same one reuses its tab.
+export function showSideTab(threadId: string, conversation: string) {
+  const key = storageKeys.threadPanel(threadId);
+  const s = read(key);
+  const tab = `side:${conversation}`;
+  try { storage.set(key, JSON.stringify({ ...s, open: true, tabs: s.tabs.includes(tab) ? s.tabs : [...s.tabs, tab], active: tab })); } catch { /* per-viewer only */ }
+  events.panelChanged.emit(key);
+}
+
+// activeSideTab is the conversation in front in the panel of a thread, if any.
+export function activeSideTab(threadId: string) {
+  const active = read(storageKeys.threadPanel(threadId)).active;
+  return active?.startsWith("side:") ? active.slice("side:".length) : undefined;
 }
 
 // useSidePanel keeps, per thread and in this browser, whether the panel is
@@ -96,7 +113,9 @@ export function SidePanelToggle({ panel }: { panel: SidePanelState }) {
 // can be created.
 // Below lg it covers the thread instead; progress, while a swipe moves it, is
 // how far it is open (0 to 1).
-export function SidePanel({ panel, threadId, render, available, onRename, onCloseTab, progress = null }: { panel: SidePanelState; threadId: string; render: (tab: string) => ReactNode; available: TabKind[]; onRename?: (tab: string, name: string) => boolean; onCloseTab?: (tab: string) => void; progress?: number | null }) {
+export function SidePanel({ panel, threadId, render, available, onRename, onCloseTab, onPick, tabLabel, hints, progress = null }: { panel: SidePanelState; threadId: string; render: (tab: string) => ReactNode; available: TabKind[]; onRename?: (tab: string, name: string) => boolean; onCloseTab?: (tab: string) => void;
+  // onPick takes over opening a kind that needs more than a tab.
+  onPick?: (kind: TabKind) => boolean; tabLabel?: (tab: string) => ReactNode; hints?: Partial<Record<TabKind, string>>; progress?: number | null }) {
   const aside = useRef<HTMLElement>(null);
   // The content mounts on first open and then stays, so closing slides it out.
   const [opened, setOpened] = useState(panel.open);
@@ -143,6 +162,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   // Every kind is listed; the ones this thread cannot open (no changes, no task) show dimmed.
   const kinds = (Object.keys(TAB_KINDS) as TabKind[]).filter((k) => k !== "reference");
+  const pick = (kind: TabKind) => { setMenu(null); if (!onPick?.(kind)) panel.show(kind); };
   const [renaming, setRenaming] = useState<string | null>(null);
   const content = useRef<HTMLDivElement>(null);
   // The view under the pointer takes the keyboard without a click; each view says what it focuses
@@ -183,7 +203,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
                 onBlur={(e) => { const name = e.target.value.trim(); if (name && !onRename?.(k, name)) panel.setMeta(k, { name }); setRenaming(null); }}
                 onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setRenaming(null); }} />
             ) : (
-              <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => MULTIPLE.includes(kindOf(k)) && setRenaming(k)} className="flex min-w-0 items-center gap-1.5 py-1 pl-2.5 pr-1">{TAB_KINDS[kindOf(k)].icon}<span className="max-w-[12rem] truncate">{panel.label(k)}</span>{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
+              <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => MULTIPLE.includes(kindOf(k)) && setRenaming(k)} className="flex min-w-0 items-center gap-1.5 py-1 pl-2.5 pr-1">{TAB_KINDS[kindOf(k)].icon}<span className="max-w-[12rem] truncate">{tabLabel?.(k) ?? panel.label(k)}</span>{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
             )}
             <button type="button" onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${panel.label(k)}`} className="mr-1 grid size-5 place-items-center opacity-60 hover:opacity-100"><Icon icon={X} className="size-3" /></button>
           </div>
@@ -202,7 +222,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
           <div className="grid h-full place-items-center p-6">
             <div className="w-56">
               <p className="mb-2 text-center text-sm font-medium">Abrir una pestaña</p>
-              <div className="space-y-0.5">{kinds.map((k) => <KindRow key={k} kind={k} enabled={available.includes(k)} onPick={() => panel.show(k)} />)}</div>
+              <div className="space-y-0.5">{kinds.map((k) => <KindRow key={k} kind={k} enabled={available.includes(k)} hint={hints?.[k]} onPick={() => pick(k)} />)}</div>
             </div>
           </div>
         )}
@@ -210,7 +230,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
       </div>
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} label="Abrir una pestaña" onClose={() => setMenu(null)}
-        actions={kinds.map((k) => ({ label: TAB_KINDS[k].label, content: <KindRow kind={k} enabled={available.includes(k)} onPick={() => panel.show(k)} menu /> }))} />}
+        actions={kinds.map((k) => ({ label: TAB_KINDS[k].label, content: <KindRow kind={k} enabled={available.includes(k)} hint={hints?.[k]} onPick={() => pick(k)} menu /> }))} />}
     </aside>
   );
 }
@@ -226,9 +246,9 @@ function DirtyFilesDot({ threadId }: { threadId: string }) {
 }
 
 // KindRow is one thing the panel can open: its icon and name, dimmed when this thread cannot open it.
-function KindRow({ kind, enabled, onPick, menu = false }: { kind: TabKind; enabled: boolean; onPick: () => void; menu?: boolean }) {
+function KindRow({ kind, enabled, hint, onPick, menu = false }: { kind: TabKind; enabled: boolean; hint?: string; onPick: () => void; menu?: boolean }) {
   return (
-    <button type="button" role={menu ? "menuitem" : undefined} disabled={!enabled} onClick={onPick}
+    <button type="button" role={menu ? "menuitem" : undefined} disabled={!enabled} title={enabled ? undefined : hint} onClick={onPick}
       className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100 focus:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-raised dark:focus:bg-raised dark:disabled:hover:bg-transparent">
       {TAB_KINDS[kind].icon}{TAB_KINDS[kind].label}
     </button>

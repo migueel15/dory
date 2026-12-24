@@ -71,6 +71,7 @@ export const threadsApi = {
   projectWorktrees: (node: string, project: string) => get<{ path: string; branch: string; threads: number; working: number }[]>(`/nodes/${node || "local"}/projects/${project}/worktrees`),
   projectBranches: (node: string, project: string) => get<{ current: string; default?: string; branches: string[] }>(`/nodes/${node || "local"}/projects/${project}/branches`),
   createThread: ({ node, ...body }: NewThread) => post<CreateThreadResponse>(`/nodes/${node || "local"}/threads`, { ...body, capture_client: clientSnapshot() }),
+  openSide: (host: string, body: { thread_id: string; text?: string }) => post<Thread>(`/threads/${host}/sides`, body),
   implementPlan: (id: string, task_id: string, settings: Pick<Thread, "provider" | "model" | "effort">) =>
     post<void>(`/threads/${id}/messages`, { capture_client: clientSnapshot(), implement_plan: { task_id, settings } }),
   send: (id: string, text: string, files: string[] = [], steer = false, kind?: Thread["kind"]) => post<void>(`/threads/${id}/messages`, { capture_client: clientSnapshot(), text, files, steer, ...(kind ? { kind } : {}) }),

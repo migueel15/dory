@@ -56,7 +56,7 @@ export function FloatingComposer({ threadId, onSent, above, disableQuoteSelectio
   );
   return (
     <FloatingBox>
-      {t?.local && !disableQuoteSelection && <QuoteSelection onQuote={quote} />}
+      {t?.local && !disableQuoteSelection && <QuoteSelection scope={threadId} onQuote={quote} />}
       {above}
       <ErrorText error={view.error} />
       {t && (t.local ? <RefOpeners thread={t} onOpen={onSent}><Composer key={t.id} t={t} header={statusHeader} onSent={onSent ?? (() => {})} area={area} quotes={quotes} onRemoveQuotes={(ids) => removeDraftQuotes(threadId, ids)} /></RefOpeners>

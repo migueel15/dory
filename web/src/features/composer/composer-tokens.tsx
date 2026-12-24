@@ -62,6 +62,7 @@ export const quoteBlock = (label: string, body: string) =>
   `\n\n> «${label}»\n${body.split("\n").map((l) => `> ${l}`).join("\n")}\n\n`;
 
 export function formatDraftQuote(quote: DraftQuote): string {
+  if (quote.side) return `Referencia al chat lateral «${quote.side.title.replace(/[»\s]+/g, " ").trim()}» (id: ${quote.side.id}). Lee su conversación con get_thread.`;
   if (quote.code) return codeRefText({ ...quote.code, code: quote.text, comment: quote.reply });
   if (quote.zone) {
     return formatZoneQuote({
@@ -81,7 +82,8 @@ export function formatDraftQuote(quote: DraftQuote): string {
       label: quoteLabel(quote.text),
     });
   }
-  const block = quoteBlock(quoteLabel(quote.text).replaceAll("»", "›"), quote.text).trim();
+  const label = quote.origin ? `${quote.origin}: ${quoteLabel(quote.text)}` : quoteLabel(quote.text);
+  const block = quoteBlock(label.replaceAll("»", "›"), quote.text).trim();
   return quote.reply ? `${block}\n\n**Respuesta a la cita**\n\n${quote.reply}` : block;
 }
 

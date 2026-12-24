@@ -14,6 +14,7 @@ import { ContextMenu } from "../../components/context-menu";
 import { useCommand } from "../../components/shortcuts";
 import { Badge,Button,ErrorText,uuid } from "../../components/ui";
 import { setDiffBase,useDiffBase } from "../../lib/diff-base";
+import { discardEmptySide,openSide,takeSideFocus,useOpenConversation } from "../../lib/side-chats";
 import { addDraftQuote,removeDraftQuotes,useDraftQuotes } from "../../lib/draft-quotes";
 import { storage,storageKeys } from "../../lib/storage";
 import { useSwipeDrawer } from "../../lib/swipe";
@@ -45,6 +46,7 @@ import { FilesPanel } from "../files/files-panel";
 import { terminalApi } from "../../lib/terminal/client";
 import { FloatingBrowser } from "./floating-browser";
 import { DevicePanel,FloatingWindow } from "./device-panel";
+import { SideChat,SideTabLabel } from "./side-chat";
 import { SidePanel,SidePanelToggle,kindOf,useSidePanel,type SidePanelState } from "./side-panel";
 import { ThreadInfo,headerButton } from "./thread-info";
 import { useThreadMenu } from "./thread-menu";
@@ -144,6 +146,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
     return true;
   };
   const closeTab = (tab: string) => {
+    if (kindOf(tab) === "side") void discardEmptySide(tab.slice("side:".length)).then((gone) => { if (gone) return qc.invalidateQueries({ queryKey: qk.threads() }); });
     if (tab === "reference") setReference(undefined);
     const id = panel.meta[tab]?.terminal;
     if (kindOf(tab) === "terminal" && id) void terminalApi.close(threadId, id).catch(() => {});
@@ -155,6 +158,15 @@ function ThreadContent({ threadId }: { threadId: string }) {
     if (e.buttons !== 0 || !at || !(at === document.body || at.closest('aside[aria-label="Panel lateral"]'))) return;
     if (document.querySelector('[role="menu"], dialog[open]') || !window.getSelection()?.isCollapsed) return;
     e.currentTarget.querySelector<HTMLTextAreaElement>('textarea[aria-label="Mensaje"]')?.focus({ preventScroll: true });
+  };
+  const started = !!thread?.messages.some((m) => m.role === "user");
+  const nested = !!(thread?.side_of || thread?.parent_id);
+  const canSide = !!thread && started && !nested && !thread.archived_at;
+  const sideHint = nested ? "Un chat lateral o un subagente no puede abrir otro" : thread?.archived_at ? "Restaura el hilo para abrir un chat lateral" : "Envía antes el primer mensaje del hilo";
+  const pickTab = (kind: string) => {
+    if (kind !== "side") return false;
+    openSide(threadId).then(() => qc.invalidateQueries({ queryKey: qk.threads() }), (error: Error) => window.alert(error.message));
+    return true;
   };
   const browserKeyboard = useRef<HTMLTextAreaElement>(null);
   const floatingBrowser = panel.tabs.includes("browser") && !!panel.meta.browser?.floating;
@@ -188,8 +200,9 @@ function ThreadContent({ threadId }: { threadId: string }) {
         {!fullArtifact && <ThreadChat threadId={threadId} />}
       </div>
       {fullArtifact && <Suspense fallback={null}><ArtifactFullscreen key={fullArtifact} threadId={threadId} id={fullArtifact} onExit={() => panel.setMeta("artifacts", { full: false })} /></Suspense>}
-      <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} available={[...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), "browser" as const]}
-        render={(k) => (k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} /> : k === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.active === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
+      <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} onPick={pickTab} hints={{ side: sideHint }}
+        tabLabel={(k) => kindOf(k) === "side" ? <SideTabLabel id={k.slice("side:".length)} /> : undefined} available={[...(canSide ? ["side" as const] : []), ...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), "browser" as const]}
+        render={(k) => (kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} /> : k === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.active === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
           : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc taskId={taskId} thread={thread} /></Suspense>)} />
       {floatingBrowser && <FloatingBrowser key={threadId} id={`${threadId}:browser`}>{browserView}</FloatingBrowser>}
@@ -272,7 +285,7 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
         <h1 className="min-w-0 flex-1 cursor-text truncate font-semibold" title={`${t.title} · doble clic para renombrar`} onDoubleClick={() => { setTitle(t.title); setEditing(true); }} onContextMenu={menu.open}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></h1>
       )}
       {chat && <Badge><span className="inline-flex items-center gap-1"><Icon icon={ChatCircle} className="size-3" />Chat</span></Badge>}
-      {t?.parent_id ? <ParentLink parentId={t.parent_id} /> : t?.origin_id && <ParentLink parentId={t.origin_id} origin />}
+      {t?.side_of ? <SideOrigin id={t.id} hostId={t.side_of} /> : t?.parent_id ? <ParentLink parentId={t.parent_id} /> : t?.origin_id && <ParentLink parentId={t.origin_id} origin />}
       {features.tasks && t?.task_id && <TaskCard taskId={t.task_id} open={taskOpen} setOpen={setTaskOpen} popup={panel.open} />}
       {t ? (
         <ThreadInfo t={t} popup={panel.open} hidden={!!t.task_id && taskOpen} onOpen={() => setTaskOpen(false)} diff={panel.open && panel.active === "diff"} toggleDiff={() => { if (panel.open && panel.active === "diff") panel.toggle(); else { setTurnFilter(threadId, null); panel.show("diff"); } }} />
@@ -286,6 +299,18 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
   );
 }
 
+// SideOrigin is how a side chat in the main view goes back to its thread, or
+// back into the panel of it.
+function SideOrigin({ id, hostId }: { id: string; hostId: string }) {
+  const open = useOpenConversation();
+  return (
+    <>
+      <ParentLink parentId={hostId} origin />
+      <button type="button" {...open({ id, side_of: hostId }, "panel")} className="shrink-0 rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised">Abrir en el panel</button>
+    </>
+  );
+}
+
 export function StatusDot({ status }: { status: string }) {
   if (status === "working") return <Icon icon={CircleNotch} className="size-4 shrink-0 animate-spin text-blue-500" aria-label="Trabajando" />;
   if (status === "waiting") return <Icon icon={WarningCircle} className="size-4 shrink-0 text-orange-500" weight="fill" aria-label="Te necesita" />;
@@ -294,11 +319,12 @@ export function StatusDot({ status }: { status: string }) {
 }
 
 // ThreadChat is the conversation and its composer; the PR page embeds it too.
-export function ThreadChat({ threadId }: { threadId?: string }) {
-  return threadId ? <ThreadConversation key={threadId} threadId={threadId} /> : null;
+export function ThreadChat({ threadId, embedded }: { threadId?: string; embedded?: boolean }) {
+  return threadId ? <ThreadConversation key={threadId} threadId={threadId} embedded={embedded} /> : null;
 }
 
-function ThreadConversation({ threadId }: { threadId: string }) {
+// embedded is a chat shown in the side panel, next to another one.
+function ThreadConversation({ threadId, embedded = false }: { threadId: string; embedded?: boolean }) {
   const view = useThread(threadId);
   const t = view.data;
   const features = modeFeatures(threadMode(t));
@@ -319,6 +345,9 @@ function ThreadConversation({ threadId }: { threadId: string }) {
     const current = document.activeElement;
     if (t && (!current || current === document.body) && window.matchMedia("(min-width: 640px)").matches) composerInput.current?.focus({ preventScroll: true });
   }, [threadId, !!t]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (t && takeSideFocus(threadId)) composerInput.current?.focus({ preventScroll: true });
+  }, [threadId, !!t]); // eslint-disable-line react-hooks/exhaustive-deps
   // A new quote, from the chat or from the diff, takes the focus to the box.
   const quoteCount = useRef(quotes.length);
   useEffect(() => {
@@ -328,6 +357,10 @@ function ThreadConversation({ threadId }: { threadId: string }) {
     quoteCount.current = quotes.length;
   }, [quotes.length]);
   const quote = (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef) => addDraftQuote(threadId, { id: uuid(), text, reply, code, artifact });
+  const canAskSide = !!t && !embedded && !t.side_of && !t.parent_id && !t.archived_at;
+  const askSide = (text: string) => {
+    openSide(threadId).then((side) => addDraftQuote(side.id, { id: uuid(), text, reply: "", origin: `Respuesta de «${t?.title ?? "hilo principal"}» (${threadId})` }), (error: Error) => window.alert(error.message));
+  };
   const removeQuotes = useCallback((ids: string[]) => removeDraftQuotes(threadId, ids), [threadId]);
   // Entering the chat with the pointer takes the keyboard to its box, so
   // dictation and Enter work without a click after the side panels.
@@ -342,8 +375,8 @@ function ThreadConversation({ threadId }: { threadId: string }) {
   };
   if (view.error) return <div className="p-4"><ErrorText error={view.error} /></div>;
   return (
-    <section className="relative flex min-h-0 flex-1 flex-col" onMouseEnter={takeFocus}>
-      {t?.local && <QuoteSelection onQuote={quote} />}
+    <section data-chat-scope={threadId} className="relative flex min-h-0 flex-1 flex-col" onMouseEnter={takeFocus}>
+      {t?.local && <QuoteSelection scope={threadId} embedded={embedded} onAskSide={canAskSide ? askSide : undefined} onQuote={quote} />}
       {/* No divider under the header: the conversation fades out as it scrolls under it. */}
       <div aria-hidden="true" className="pointer-events-none absolute left-0 right-3 top-0 z-10 h-10 bg-gradient-to-b from-slate-50 to-transparent dark:from-canvas" />
       <div ref={scroller} data-scroller onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto pt-10 pb-3 [overflow-anchor:none] [scrollbar-gutter:stable]">

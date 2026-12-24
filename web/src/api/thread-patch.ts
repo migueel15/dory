@@ -24,6 +24,7 @@ const VIEW_REFETCH_KEYS = [
   "task_linked_at",
   "parent_id",
   "origin_id",
+  "side_of",
   "provider",
   "model",
   "effort",
@@ -42,6 +43,7 @@ const LIST_RELOAD_KEYS = [
   "archived_at",
   "parent_id",
   "origin_id",
+  "side_of",
   "task_id",
   "project_id",
 ] as const;

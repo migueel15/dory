@@ -5,10 +5,11 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { type Message,type Thread } from "../../api/client";
 import { qk } from "../../api/queries/keys";
-import { useInterrupt,useThreadChildren,useThreadRelated,useThreadSummary } from "../../api/queries/threads";
+import { useInterrupt,useThreadChildren,useThreadRelated,useThreadSides,useThreadSummary } from "../../api/queries/threads";
 import { Md } from "../../components/markdown";
 import { ProviderIcon } from "../composer/launch-picker";
 import { useArchiveFlow } from "../thread/thread-menu";
+import { useOpenConversation } from "../../lib/side-chats";
 
 // useSubagents lists the children of a thread, archived ones included: they
 // are the finished subagents.
@@ -29,15 +30,16 @@ const DOT: Record<Group, string> = {
 // stopped while it works, or archived alone, leaving parent and siblings be.
 function SubagentRow({ t, g, onStop, stopping }: { t: Thread; g: Group; onStop: () => void; stopping: boolean }) {
   const flow = useArchiveFlow(t);
+  const open = useOpenConversation();
   const action = "grid size-6 shrink-0 place-items-center rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100";
   return (
     <div className="group flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
       <span className="grid size-4 shrink-0 place-items-center"><span className={DOT[g]} /></span>
-      <Link to="/threads/$threadId" params={{ threadId: t.id }} className="min-w-0 flex-1" title={t.title}>
+      <button type="button" {...open(t)} className="min-w-0 flex-1 text-left" title={t.title}>
         <div className="truncate text-sm font-semibold">{t.title || "Subagente"}</div>
         <div className="flex items-center gap-1.5 truncate text-xs text-slate-500"><ProviderIcon driver={t.provider} model={t.model} compact /><span className="truncate">{t.model || t.provider}</span>
           {g === "action" && <span className="shrink-0 text-amber-600 dark:text-amber-400">{t.status === "error" ? "· error" : "· te necesita"}</span>}</div>
-      </Link>
+      </button>
       {g === "working" && <button type="button" aria-label={`Parar ${t.title}`} title="Parar" onClick={onStop} disabled={stopping}
         className={action}><span className="size-2.5 rounded-[2px] bg-red-500" /></button>}
       {!t.archived_at && <button type="button" aria-label={`Archivar ${t.title}`} title="Archivar subagente" onClick={flow.archiveChild} disabled={flow.pending}
@@ -100,6 +102,27 @@ export function Related({ threadId, shown }: { threadId: string; shown: boolean 
   );
 }
 
+// SideChats lists the side chats opened from a thread.
+export function SideChats({ threadId, shown }: { threadId: string; shown: boolean }) {
+  const sides = useThreadSides(threadId, { enabled: shown, refetchInterval: shown ? 3000 : false });
+  const open = useOpenConversation();
+  const list = [...(sides.data ?? [])].sort((a, b) => (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at));
+  if (!list.length) return null;
+  return (
+    <div className="px-2.5 py-2">
+      <div className="px-1.5 pb-1 text-xs text-slate-500">Chats laterales</div>
+      {list.map((t) => (
+        <button key={t.id} type="button" {...open(t)} title={t.title} className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised">
+          <ProviderIcon driver={t.provider} model={t.model} compact />
+          <span className="min-w-0 flex-1 truncate text-sm">{t.title}</span>
+          {t.status === "working" && <span className="size-2.5 shrink-0 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />}
+          {(t.status === "waiting" || t.status === "error") && <span className="shrink-0 text-xs text-amber-600 dark:text-amber-400">{t.status === "error" ? "error" : "te necesita"}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // ParentLink shows in a thread's header the thread it came from: the parent
 // that launched a subagent, or the thread whose agent created it.
 export function ParentLink({ parentId, origin = false }: { parentId: string; origin?: boolean }) {
@@ -112,15 +135,10 @@ export function ParentLink({ parentId, origin = false }: { parentId: string; ori
   );
 }
 
-// useThreadTitle reads the title of any thread, archived ones included.
-function useThreadTitle(id: string) {
-  return useThreadSummary(id, { staleTime: 60_000 }).data?.title;
-}
-
 // The header Dory writes on messages between agents: a subagent handing its
 // result to its parent, or thread_send. The harness history may give the
 // message back without its sender, so the header alone identifies it.
-const AGENT_HEADER = /^\[(?:Subagente «(.*?)» \(([0-9a-f-]{36})\) ([^\]\n]+)|Mensaje del hilo «(.*?)» \(([0-9a-f-]{36})\))\]\s*/;
+const AGENT_HEADER = /^\[(?:Subagente «(.*?)» \(([0-9a-f-]{36})\) ([^\]\n]+)|Mensaje del (?:hilo|chat lateral) «(.*?)» \(([0-9a-f-]{36})\))\]\s*/;
 // Harness markers such as codex web citations (U+E200 … U+E201) are not text.
 const MARKERS = /[^]*/g;
 
@@ -143,7 +161,9 @@ const TONE: Record<string, string> = { "terminó": "text-emerald-600 dark:text-e
 // sender and state, so the user's own messages stay easy to find.
 export function AgentMessage({ note }: { note: AgentNote }) {
   const [open, setOpen] = useState(false);
-  const current = useThreadTitle(note.sender);
+  const sender = useThreadSummary(note.sender, { staleTime: 60_000 }).data;
+  const openSender = useOpenConversation();
+  const current = sender?.title;
   const title = current || note.title || "Otro hilo";
   return (
     <div data-message className="w-full max-w-full">
@@ -155,7 +175,7 @@ export function AgentMessage({ note }: { note: AgentNote }) {
           <span className="min-w-0 truncate font-medium">{title}</span>
           {note.state && <span className={`shrink-0 ${TONE[note.state] ?? "text-slate-500"}`}>{note.state}</span>}
         </button>
-        <Link to="/threads/$threadId" params={{ threadId: note.sender }} title="Abrir el hilo que lo envió" className="shrink-0 text-xs text-slate-500 hover:underline">Abrir</Link>
+        <button type="button" {...openSender(sender ?? { id: note.sender })} title="Abrir la conversación que lo envió" className="shrink-0 text-xs text-slate-500 hover:underline">Abrir</button>
       </div>
       {open && note.body && <div className="mt-1 border-l-2 border-slate-200 pl-3 text-sm dark:border-border"><Md>{note.body}</Md></div>}
     </div>
