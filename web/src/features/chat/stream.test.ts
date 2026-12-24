@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSmoothTextController, type SmoothTextScheduler } from "./stream";
+import { createSmoothTextController, rehypeFade, type SmoothTextScheduler } from "./stream";
 
 function createFakeClock() {
   let time = 0;
@@ -100,5 +100,42 @@ describe("createSmoothTextController", () => {
     expect(controller.isRunning()).toBe(true);
     clock.advance(100);
     expect(shown).toBeGreaterThan(0);
+  });
+
+  it("does not replay existing text on mount and only animates new chunks", () => {
+    const clock = createFakeClock();
+    const shownValues: number[] = [];
+    const controller = createSmoothTextController(30, (n) => shownValues.push(n), clock.scheduler);
+
+    controller.update(30, true);
+    expect(controller.isRunning()).toBe(false);
+    expect(clock.pendingCount()).toBe(0);
+    expect(shownValues).toEqual([]);
+
+    controller.update(50, true);
+    expect(controller.isRunning()).toBe(true);
+    clock.advance(100);
+    expect(shownValues.length).toBeGreaterThan(0);
+    expect(shownValues[0]).toBeGreaterThan(30);
+    expect(shownValues[shownValues.length - 1]).toBeLessThanOrEqual(50);
+  });
+});
+
+describe("rehypeFade", () => {
+  it("skips fade animation for words already present on mount, then fades new words", () => {
+    const seen: number[] = [];
+    const skipInitial = { current: true };
+    const plugin = rehypeFade(seen, skipInitial)();
+
+    const initialTree = { type: "root", children: [{ type: "text", value: "Ahora te aviso" }] };
+    plugin(initialTree);
+    expect(skipInitial.current).toBe(false);
+    expect(initialTree.children.every((c) => c.type === "text")).toBe(true);
+
+    const updatedTree = { type: "root", children: [{ type: "text", value: "Ahora te aviso cuando termine" }] };
+    plugin(updatedTree);
+    const elements = updatedTree.children.filter((c) => c.type === "element");
+    expect(elements).toHaveLength(2);
+    expect(elements.map((e) => e.children?.[0]?.value)).toEqual(["cuando", "termine"]);
   });
 });

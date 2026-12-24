@@ -46,6 +46,11 @@ export function createSmoothTextController(
       onShown(nextLength);
       return;
     }
+    if (nextLength < shown) {
+      shown = nextLength;
+      onShown(nextLength);
+    }
+    if (targetLength <= shown) return;
     // A new chunk of text arrived while the loop runs: it reads targetLength.
     if (frame) return;
     let last = scheduler.now();
@@ -77,10 +82,10 @@ export function createSmoothTextController(
 // up with what arrived; once the stream ends the rest shows at once. The loop
 // stops as soon as it caught up and restarts only when more text arrives.
 export function useSmoothText(text: string, streaming: boolean): string {
-  const [shown, setShown] = useState(streaming ? 0 : text.length);
+  const [shown, setShown] = useState(text.length);
   const controllerRef = useRef<ReturnType<typeof createSmoothTextController> | null>(null);
   if (!controllerRef.current) {
-    controllerRef.current = createSmoothTextController(streaming ? 0 : text.length, setShown);
+    controllerRef.current = createSmoothTextController(text.length, setShown);
   }
   useEffect(() => {
     controllerRef.current!.update(text.length, streaming);
@@ -96,9 +101,10 @@ type Node = { type: string; value?: string; tagName?: string; properties?: Recor
 // fade in. seen keeps when each word (by position) first showed; a span's
 // animation starts in the past by its age, so a word re-rendered mid-fade
 // continues where it was instead of starting again.
-export function rehypeFade(seen: number[]) {
+export function rehypeFade(seen: number[], skipInitial?: { current: boolean }) {
   return () => (tree: Node) => {
     const now = performance.now();
+    const skip = skipInitial?.current ?? false;
     let word = 0;
     const walk = (node: Node) => {
       if (!node.children) return;
@@ -107,7 +113,8 @@ export function rehypeFade(seen: number[]) {
         if (child.type === "text" && child.value) {
           for (const part of child.value.split(/(\s+)/)) {
             if (!part.trim()) { if (part) out.push({ type: "text", value: part }); continue; }
-            const age = now - (seen[word] ??= now);
+            const first = seen[word] ??= skip ? -FADE_MS : now;
+            const age = now - first;
             word++;
             out.push(age >= FADE_MS ? { type: "text", value: part }
               : { type: "element", tagName: "span", properties: { className: ["word-in"], style: `animation-delay:-${Math.round(age)}ms` }, children: [{ type: "text", value: part }] });
@@ -122,5 +129,6 @@ export function rehypeFade(seen: number[]) {
       node.children = out;
     };
     walk(tree);
+    if (skip && skipInitial) skipInitial.current = false;
   };
 }
