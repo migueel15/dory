@@ -407,7 +407,7 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
           </div>
         )}
         {!expanded && (
-          <div className="pointer-events-none absolute bottom-2 right-2 z-10 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+          <div className="pointer-events-none absolute bottom-2 right-2 z-10 flex items-center gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
             <button
               type="button"
               onClick={() => setViewMode("docked")}
