@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class MainActivity extends BridgeActivity {
     /** Whether the app is on screen; then notices show inside the interface. */
@@ -45,6 +46,8 @@ public class MainActivity extends BridgeActivity {
     private boolean mediaPromptOpen;
     /** Whether this activity start may open a paired node on its own, once. */
     final AtomicBoolean autoOpen = new AtomicBoolean(true);
+    /** Pairing link that started the activity, consumed once by the page. */
+    final AtomicReference<Uri> pairLink = new AtomicReference<>();
     /** A tapped notice already chose the node to open. */
     volatile boolean noticeOpened = false;
     private final ActivityResultLauncher<String[]> mediaPermissions = registerForActivityResult(
@@ -311,7 +314,34 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (storePairLink(intent)) {
+            bridge.getWebView().loadUrl(bridge.getLocalUrl());
+            return;
+        }
         openNotice(intent);
+    }
+
+    /**
+     * Keeps a dorydev://pair link for the dev app only, limited to the
+     * emulator's view of the host so a web page cannot pair another node.
+     */
+    private boolean storePairLink(Intent intent) {
+        if (intent == null || !getPackageName().endsWith(".dev")) return false;
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
+        if (!Intent.ACTION_VIEW.equals(intent.getAction())) return false;
+        Uri data = intent.getData();
+        if (data == null || !data.isHierarchical()) return false;
+        if (!"dorydev".equalsIgnoreCase(data.getScheme()) || !"pair".equals(data.getHost())) return false;
+        String address = data.getQueryParameter("address"), code = data.getQueryParameter("code");
+        if (address == null || address.isEmpty() || code == null || code.isEmpty()) return false;
+        Uri target = Uri.parse("http://" + address);
+        int port = target.getPort();
+        if (!"10.0.2.2".equals(target.getHost()) || port <= 0 || port > 65535
+            || !address.equals("10.0.2.2:" + port)) return false;
+        pairLink.set(data);
+        autoOpen.set(false);
+        intent.setData(null);
+        return true;
     }
 
     /** A tapped notice opens its node, with a fresh session, on the page it points to. */
@@ -372,6 +402,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        if (savedInstanceState == null) storePairLink(getIntent());
         registerPlugin(DoryPlugin.class);
         super.onCreate(savedInstanceState);
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;

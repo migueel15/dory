@@ -176,6 +176,18 @@ public class DoryPlugin extends Plugin {
         call.resolve(result);
     }
 
+    /** Returns the pairing link that started the dev activity once. */
+    @PluginMethod
+    public void takePairLink(PluginCall call) {
+        JSObject result = new JSObject();
+        Uri link = getActivity() instanceof MainActivity ? ((MainActivity) getActivity()).pairLink.getAndSet(null) : null;
+        if (link != null) {
+            result.put("address", link.getQueryParameter("address"));
+            result.put("code", link.getQueryParameter("code"));
+        }
+        call.resolve(result);
+    }
+
     /** Trades the token for a session and shows the node in the web view. */
     @PluginMethod
     public void open(PluginCall call) {

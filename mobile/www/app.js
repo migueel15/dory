@@ -528,18 +528,41 @@ document.addEventListener("touchcancel", () => {
   if (!refreshing) $("refresh-indicator").hidden = true;
 }, { passive: true });
 
+async function pairWith(address, code) {
+  const env = await Dory.pair({ address, code });
+  saved = [...saved.filter((s) => s.id !== env.id), env];
+  store();
+  online.set(env.id, true);
+  render();
+  return env;
+}
+
+async function pairFromLink() {
+  let link;
+  try {
+    link = await Dory.takePairLink();
+  } catch {
+    return false;
+  }
+  if (!link || !link.address || !link.code) return false;
+  showLauncher();
+  try {
+    const env = await pairWith(link.address, link.code);
+    open(env);
+  } catch (err) {
+    $("open-error").textContent = err.message;
+  }
+  return true;
+}
+
 $("pair").onsubmit = async (e) => {
   e.preventDefault();
   const button = $("pair-submit");
   button.disabled = true;
   $("error").textContent = "";
   try {
-    const env = await Dory.pair({ address: withPort($("address").value.trim()), code: $("code").value.trim() });
-    saved = [...saved.filter((s) => s.id !== env.id), env];
-    store();
+    const env = await pairWith(withPort($("address").value.trim()), $("code").value.trim());
     $("address").value = $("code").value = "";
-    online.set(env.id, true);
-    render();
     closePair();
     check(env);
   } catch (err) {
@@ -571,4 +594,11 @@ Dory.startDiscovery();
 saved.forEach(check);
 setInterval(() => saved.forEach(check), 30_000);
 setInterval(render, 5_000);
-autoOpen().catch(showLauncher);
+(async () => {
+  try {
+    if (await pairFromLink()) return;
+    await autoOpen();
+  } catch {
+    showLauncher();
+  }
+})();

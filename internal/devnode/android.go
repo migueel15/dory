@@ -4,12 +4,15 @@ package devnode
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +23,16 @@ import (
 const (
 	AndroidPackage  = "net.dorlab.dory.dev"
 	androidActivity = "net.dorlab.dory.dev/net.dorlab.dory.MainActivity"
+)
+
+var androidPairCodePattern = regexp.MustCompile(`^[0-9]{4}-[0-9]{4}$`)
+
+var (
+	// Android writes "/" inside JSON strings as "\/".
+	androidLogSecret = regexp.MustCompile(`(\\*"(?:token|pin)\\*"\s*:\s*\\*")((?:[^"\\]|\\+/)*)(\\*")`)
+	androidLogCode   = regexp.MustCompile(`(\\*"code\\*"\s*:\s*\\*")(?:\d{8}|\d{4}-\d{4})(\\*")`)
+	androidLogPair   = regexp.MustCompile(`dorydev://pair\?[^\s"'\\]*`)
+	androidLogBearer = regexp.MustCompile(`(Bearer\s+)[^\s"'\\]+`)
 )
 
 // AndroidResult is the installed app's emulator and package.
@@ -191,6 +204,9 @@ func (s *Supervisor) AndroidInstall(ctx context.Context) (AndroidResult, error) 
 	if err != nil {
 		return AndroidResult{}, err
 	}
+	if inst.MeshPort <= 0 {
+		return AndroidResult{}, errors.New("la instancia no tiene malla activa; arranca con: dory-dev run --android")
+	}
 	a := newAndroidEnv(s)
 	a.SupervisorPID = inst.SupervisorPID
 	tools, err := a.preflight()
@@ -235,12 +251,84 @@ func (s *Supervisor) AndroidInstall(ctx context.Context) (AndroidResult, error) 
 	if _, err := a.adbRun(ctx, tools.ADB, res.Serial, androidInstallTimeout, "install", "-r", apk.APK); err != nil {
 		return AndroidResult{}, fmt.Errorf("instalar %s: %w", apk.APK, err)
 	}
-	if _, err := a.adbRun(ctx, tools.ADB, res.Serial, 30*time.Second, "shell", "am", "start", "-n", androidActivity); err != nil {
+	code, err := a.pairCode(ctx, inst)
+	if err != nil {
+		return AndroidResult{}, fmt.Errorf("pedir código de emparejamiento: %w", err)
+	}
+	link := "dorydev://pair?address=10.0.2.2:" + strconv.Itoa(inst.MeshPort) + "&code=" + code
+	if err := a.adbOpenPairLink(ctx, tools.ADB, res.Serial, link); err != nil {
 		return AndroidResult{}, fmt.Errorf("abrir %s: %w", AndroidPackage, err)
 	}
-	// Siguiente pieza: emparejar la app con la instancia por la malla en
-	// 10.0.2.2:<mesh_port> justo aquí, después de abrir la app.
 	return AndroidResult{Serial: res.Serial, AVD: res.AVD, Package: AndroidPackage}, nil
+}
+
+func (a *androidEnv) pairCode(ctx context.Context, inst Instance) (string, error) {
+	token, err := os.ReadFile(filepath.Join(inst.DataDir, "control.token"))
+	if err != nil {
+		return "", errors.New("no se pudo leer el token de control de la instancia")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		"http://127.0.0.1:"+strconv.Itoa(inst.CorePort)+"/api/mesh/pair/code", strings.NewReader("{}"))
+	if err != nil {
+		return "", errors.New("no se pudo preparar la petición del código de emparejamiento")
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", errors.New("el núcleo no respondió al pedir el código de emparejamiento")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("el núcleo respondió %s al pedir el código de emparejamiento", resp.Status)
+	}
+	var out struct {
+		Code string `json:"code"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
+		return "", errors.New("respuesta inválida al pedir el código de emparejamiento")
+	}
+	if !androidPairCodePattern.MatchString(out.Code) {
+		return "", errors.New("el núcleo devolvió un código de emparejamiento con formato inválido")
+	}
+	return out.Code, nil
+}
+
+// adbOpenPairLink opens the app with the link. Its error never includes the
+// command or its output because the pairing code appears in both.
+func (a *androidEnv) adbOpenPairLink(ctx context.Context, adbPath, serial, link string) error {
+	if adbPath == "" {
+		return errors.New("falta adb")
+	}
+	if serial == "" {
+		return errors.New("falta la serie del emulador")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	full := []string{"-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-n", androidActivity, "-d", "'" + link + "'"}
+	stdout, stderr, err := a.runner().Run(ctx, Command{
+		Name: adbPath,
+		Args: full,
+		Env:  cleanEnv(a.env()),
+	})
+	if err != nil || strings.Contains(string(combineOutput(stdout, stderr)), "Error:") {
+		return errors.New("no se pudo abrir la app con el enlace de emparejamiento")
+	}
+	return nil
+}
+
+func redactAndroidLog(line string) string {
+	line = androidLogPair.ReplaceAllString(line, "dorydev://pair?[oculto]")
+	line = androidLogBearer.ReplaceAllString(line, "${1}[oculto]")
+	line = androidLogSecret.ReplaceAllString(line, "${1}[oculto]${3}")
+	line = androidLogCode.ReplaceAllString(line, "${1}[oculto]${2}")
+	return line
 }
 
 // AndroidLogs prints logcat lines of the running app on this instance's emulator.
@@ -299,6 +387,7 @@ func (s *Supervisor) AndroidLogs(ctx context.Context, opts LogOptions, out io.Wr
 		if line == "" {
 			continue
 		}
+		line = redactAndroidLog(line)
 		if hasSince {
 			ts, ok := parseThreadtime(line, now)
 			if !ok || ts.Before(cutoff) {

@@ -9,8 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -620,7 +624,8 @@ func newReadyAndroidSupervisor(t *testing.T, root string, runner *scriptRunner) 
 	}
 }
 
-func TestAndroidInstallLogsAndStop(t *testing.T) {
+func newAndroidInstallFixture(t *testing.T) (*Supervisor, *scriptRunner) {
+	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	root := t.TempDir()
@@ -632,6 +637,47 @@ func TestAndroidInstallLogsAndStop(t *testing.T) {
 	s := newReadyAndroidSupervisor(t, root, runner)
 	s.KVM = writeFileTemp(t, "kvm", "")
 	s.MemInfo = writeFileTemp(t, "meminfo", "MemAvailable: 8000000 kB\n")
+	return s, runner
+}
+
+func setAndroidCore(t *testing.T, s *Supervisor, port int, token string) {
+	t.Helper()
+	inst, err := LoadInstance(s.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst.CorePort = port
+	if err := SaveInstance(s.DataDir, inst); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(s.DataDir, "control.token"), token+"\n", 0o600)
+}
+
+func startPairCodeServer(t *testing.T, s *Supervisor, token string, status int, body string, onRequest func(*http.Request)) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if onRequest != nil {
+			onRequest(r)
+		}
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	}))
+	t.Cleanup(server.Close)
+	u, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+	setAndroidCore(t, s, port, token)
+	return server
+}
+
+func TestAndroidInstallLogsAndStop(t *testing.T) {
+	s, runner := newAndroidInstallFixture(t)
+	startPairCodeServer(t, s, "control-token", http.StatusOK, `{"code":"1234-5678"}`, nil)
 
 	res, err := s.AndroidInstall(context.Background())
 	if err != nil {
@@ -673,7 +719,7 @@ func TestAndroidInstallLogsAndStop(t *testing.T) {
 		if strings.Contains(joined, "install -r") {
 			foundInstall = true
 		}
-		if strings.Contains(joined, "shell am start -n net.dorlab.dory.dev/net.dorlab.dory.MainActivity") {
+		if strings.Contains(joined, "shell am start -a android.intent.action.VIEW -n net.dorlab.dory.dev/net.dorlab.dory.MainActivity") {
 			foundStart = true
 		}
 	}
@@ -769,6 +815,221 @@ func TestAndroidInstallLogsAndStop(t *testing.T) {
 	}
 	if len(runner.runsCopy()) != before {
 		t.Fatalf("stop without reservation called commands: %+v", runner.runsCopy()[before:])
+	}
+}
+
+func TestAndroidInstallPairsWithCode(t *testing.T) {
+	s, runner := newAndroidInstallFixture(t)
+	const controlToken = "token-de-control"
+	const pairCode = "1234-5678"
+	var mu sync.Mutex
+	var events []string
+	var gotMethod, gotPath, gotAuth, gotBody string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		events = append(events, "code")
+		gotMethod, gotPath, gotAuth, gotBody = r.Method, r.URL.Path, r.Header.Get("Authorization"), string(body)
+		mu.Unlock()
+		fmt.Fprintf(w, `{"code":%q}`, pairCode)
+	}))
+	t.Cleanup(server.Close)
+	u, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+	setAndroidCore(t, s, port, controlToken)
+	baseRun := runner.runFn
+	runner.runFn = func(ctx context.Context, cmd Command) ([]byte, []byte, error) {
+		if filepath.Base(cmd.Name) == "adb" {
+			joined := strings.Join(cmd.Args, " ")
+			event := ""
+			if strings.Contains(joined, " install -r ") {
+				event = "install"
+			}
+			if strings.Contains(joined, " shell am start ") {
+				event = "open"
+			}
+			if event != "" {
+				mu.Lock()
+				events = append(events, event)
+				mu.Unlock()
+			}
+		}
+		return baseRun(ctx, cmd)
+	}
+	res, err := s.AndroidInstall(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(fmt.Sprint(res), pairCode) {
+		t.Fatalf("install result leaks the code: %+v", res)
+	}
+	mu.Lock()
+	order := strings.Join(events, ",")
+	method, path, auth, body := gotMethod, gotPath, gotAuth, gotBody
+	mu.Unlock()
+	if order != "install,code,open" {
+		t.Fatalf("order = %s, want install,code,open", order)
+	}
+	if method != http.MethodPost || path != "/api/mesh/pair/code" || auth != "Bearer "+controlToken || body != "{}" {
+		t.Fatalf("pair code request = %s %s auth=%q body=%q", method, path, auth, body)
+	}
+	var openArgs []string
+	for _, cmd := range runner.runsCopy() {
+		if filepath.Base(cmd.Name) == "adb" && strings.Contains(strings.Join(cmd.Args, " "), "shell am start") {
+			openArgs = append([]string(nil), cmd.Args...)
+		}
+	}
+	want := []string{
+		"-s", res.Serial, "shell", "am", "start", "-a", "android.intent.action.VIEW",
+		"-n", androidActivity, "-d", "'dorydev://pair?address=10.0.2.2:19002&code=" + pairCode + "'",
+	}
+	if strings.Join(openArgs, "\x00") != strings.Join(want, "\x00") {
+		t.Fatalf("open args = %q, want %q", openArgs, want)
+	}
+}
+
+func TestAndroidInstallHidesPairCodeOnErrors(t *testing.T) {
+	const pairCode = "1234-5678"
+	cases := []struct {
+		name string
+		run  func() ([]byte, []byte, error)
+	}{
+		{
+			name: "adb failure",
+			run: func() ([]byte, []byte, error) {
+				return []byte("Starting " + pairCode + "\n"),
+					[]byte("dorydev://pair?address=10.0.2.2:19002&code=" + pairCode),
+					errors.New("exit status 1")
+			},
+		},
+		{
+			name: "Error with status zero",
+			run: func() ([]byte, []byte, error) {
+				return []byte("Starting: Intent { dat=dorydev://pair?address=10.0.2.2:19002&code=" + pairCode + " }\nError: Activity not started\n"), nil, nil
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, runner := newAndroidInstallFixture(t)
+			startPairCodeServer(t, s, "control-token", http.StatusOK, `{"code":"`+pairCode+`"}`, nil)
+			baseRun := runner.runFn
+			runner.runFn = func(ctx context.Context, cmd Command) ([]byte, []byte, error) {
+				if filepath.Base(cmd.Name) == "adb" && strings.Contains(strings.Join(cmd.Args, " "), "shell am start") {
+					return tc.run()
+				}
+				return baseRun(ctx, cmd)
+			}
+			_, err := s.AndroidInstall(context.Background())
+			if err == nil {
+				t.Fatal("install did not fail")
+			}
+			if strings.Contains(err.Error(), pairCode) || strings.Contains(err.Error(), "dorydev://pair") {
+				t.Fatalf("error leaks the link or code: %v", err)
+			}
+			if !strings.Contains(err.Error(), "no se pudo abrir la app") {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+func TestAndroidInstallRejectsBadPairCodeResponse(t *testing.T) {
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		secret string
+	}{
+		{name: "invalid format", status: http.StatusOK, body: `{"code":"1234-567"}`, secret: "1234-567"},
+		{name: "server error", status: http.StatusInternalServerError, body: `{"code":"8765-4321"}`, secret: "8765-4321"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, runner := newAndroidInstallFixture(t)
+			startPairCodeServer(t, s, "control-token", tc.status, tc.body, nil)
+			_, err := s.AndroidInstall(context.Background())
+			if err == nil || !strings.Contains(err.Error(), "código de emparejamiento") {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if strings.Contains(err.Error(), tc.secret) {
+				t.Fatalf("error leaks the code: %v", err)
+			}
+			for _, cmd := range runner.runsCopy() {
+				if filepath.Base(cmd.Name) == "adb" && strings.Contains(strings.Join(cmd.Args, " "), "shell am start") {
+					t.Fatalf("app was opened after a bad code: %+v", cmd.Args)
+				}
+			}
+		})
+	}
+}
+
+func TestAndroidInstallRequiresMeshPort(t *testing.T) {
+	s, _ := newAndroidInstallFixture(t)
+	inst, err := LoadInstance(s.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst.MeshPort = 0
+	if err := SaveInstance(s.DataDir, inst); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.AndroidInstall(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "malla") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestAndroidLogsHidesSecrets(t *testing.T) {
+	s, runner := newAndroidInstallFixture(t)
+	startPairCodeServer(t, s, "control-secret", http.StatusOK, `{"code":"1234-5678"}`, nil)
+	if _, err := s.AndroidInstall(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	state := runner.testState
+	state.mu.Lock()
+	state.pidOut = "4321"
+	state.logcat = strings.Join([]string{
+		`12-24 11:59:00.000  4321  4321 I Capacitor: {"token":"tok-plano","pin":"pin-plano\/con+barra=","code":"1234-5678"}`,
+		`12-24 11:59:01.000  4321  4321 I Capacitor: {\"token\":\"tok-escapado\",\"pin\":\"pin-escapado\",\"code\":\"12345678\"}`,
+		`12-24 11:59:02.000  4321  4321 I Dory: am start -d 'dorydev://pair?address=10.0.2.2:19002&code=1234-5678'`,
+		`12-24 11:59:03.000  4321  4321 I Dory: Authorization: Bearer secreto-bearer`,
+		`12-24 11:59:04.000  4321  4321 E Dory: {"code":"permission","message":"falta permiso"}`,
+	}, "\n")
+	state.mu.Unlock()
+	var out bytes.Buffer
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	if err := s.AndroidLogs(context.Background(), LogOptions{}, &out, now); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, secret := range []string{
+		"tok-plano", "pin-plano", "con+barra", "1234-5678",
+		"tok-escapado", "pin-escapado", "12345678",
+		"10.0.2.2:19002&code", "secreto-bearer",
+	} {
+		if strings.Contains(got, secret) {
+			t.Fatalf("logs leak %q:\n%s", secret, got)
+		}
+	}
+	if !strings.Contains(got, "[oculto]") {
+		t.Fatalf("logs were not redacted:\n%s", got)
+	}
+	if !strings.Contains(got, `"code":"permission"`) {
+		t.Fatalf("useful code was redacted:\n%s", got)
+	}
+	out.Reset()
+	if err := s.AndroidLogs(context.Background(), LogOptions{Grep: "1234-5678"}, &out, now); err != nil {
+		t.Fatal(err)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("grep matched a hidden code: %s", out.String())
 	}
 }
 
