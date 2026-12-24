@@ -78,7 +78,9 @@ var groupGuidance = map[string]string{
 - Use the theme variables (--foreground, --muted, --border, --accent, --card, --chart-1..6), no page background, and let the content set the height.
 ## Images in the chat
 - Whenever you generate, edit or want to show a local image file (PNG, JPG, WebP, GIF, AVIF, SVG) to the user, call show_image(path, title) so Dory displays it inline with preview, open and download actions. Never share local image files only as file:// links.
-- To generate a new image or edit an existing one from a prompt, call generate_image(prompt, title, aspect_ratio, size, reference_image, provider, model); it uses the node's configured provider and shows the result inline automatically.`,
+- To generate a new image or edit an existing one from a prompt, call generate_image(prompt, title, aspect_ratio, size, reference_image, provider, model); it uses the node's configured provider and shows the result inline automatically.
+## Videos in the chat
+- For local WebM or MP4 videos, call show_video(path, title) so Dory displays them inline in the chat.`,
 	"services": `## Long-running processes
 - Start dev servers, databases and watchers with start_service instead of backgrounding them in your shell (&, nohup, setsid, run_in_background). The user sees their ports. Stop them with stop_service.`,
 	"threads": `## Threads
@@ -179,7 +181,7 @@ func runTool[I any](ctx context.Context, name string, in I, fn func(context.Cont
 
 // toolScope returns the scope a tool needs from its name.
 func toolScope(name string) string {
-	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "browser_wait", "dory_diagnostics", "terminal_list", "terminal_read", "html_preview", "render_html", "show_image", "generate_image"} {
+	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "browser_wait", "dory_diagnostics", "terminal_list", "terminal_read", "html_preview", "render_html", "show_image", "show_video", "generate_image"} {
 		if strings.HasPrefix(name, prefix) {
 			return "read"
 		}

@@ -9,6 +9,7 @@ import { events } from "../../lib/store";
 import { ArtifactCards,type ArtifactRef } from "./artifact-card";
 import { HtmlCard, htmlRef } from "./html-card";
 import { ImageCard, imageRef } from "./image-card";
+import { VideoCard, videoRef } from "./video-card";
 import { MemoryCitations,extractMemoryCitations } from "./memory-citation";
 import { ModelChangeDivider,readModelChange } from "./model-change";
 import { NativeQuestionCard,QuestionCard } from "./question-card";
@@ -160,6 +161,7 @@ export const Entry = memo(function Entry({ m, threadId = "", fresh = false, open
       if (isAsk(m)) return openQuestion ? <QuestionCard m={m} /> : <QuestionStep m={m} />;
       if (htmlRef(m)) return <HtmlCard m={m} threadId={threadId} />;
       if (imageRef(m)) return <ImageCard m={m} threadId={threadId} />;
+      if (videoRef(m)) return <VideoCard m={m} threadId={threadId} />;
       if (m.tool?.kind === "question") return openQuestion ? <NativeQuestionCard m={m} /> : <QuestionStep m={m} />;
       return m.tool ? <ToolCard m={m} /> : <StepLine run={[m]} />;
     case "plan":

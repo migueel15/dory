@@ -69,6 +69,11 @@ type imageInput struct {
 	Title string `json:"title,omitempty" jsonschema:"Short optional caption or title shown with the image"`
 }
 
+type videoInput struct {
+	Path  string `json:"path" jsonschema:"Absolute path to a video file on disk (webm or mp4)"`
+	Title string `json:"title,omitempty" jsonschema:"Short optional caption or title shown with the video"`
+}
+
 type generateImageInput struct {
 	Prompt         string `json:"prompt" jsonschema:"Detailed description of the image to generate or edit"`
 	Title          string `json:"title,omitempty" jsonschema:"Short optional caption or title shown with the image"`
@@ -264,6 +269,55 @@ func addUITools(ts *toolset, s *Deps) {
 		}, nil
 	})
 
+	add(ts, "show_video", "Show a WebM or MP4 video file inline in this thread so the user can play, open and download it. Use this instead of linking a local file:// path.", func(ctx context.Context, in videoInput) (any, error) {
+		id, _ := ctx.Value(threadKey{}).(string)
+		if id == "" {
+			return nil, apperr.New(apperr.Invalid, "show_video only works inside a Dory thread")
+		}
+		path := strings.TrimSpace(in.Path)
+		if path == "" || !filepath.IsAbs(path) {
+			return nil, apperr.New(apperr.Invalid, "path must be an absolute file path")
+		}
+		title := strings.TrimSpace(in.Title)
+		if len(title) > 200 {
+			return nil, apperr.New(apperr.Invalid, "title must be at most 200 characters")
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, apperr.Newf(apperr.Invalid, "cannot read video: %v", err)
+		}
+		if !info.Mode().IsRegular() {
+			return nil, apperr.New(apperr.Invalid, "path must point to a regular file")
+		}
+		if info.Size() > 25<<20 {
+			return nil, apperr.New(apperr.Invalid, "video must be at most 25 MB")
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, apperr.Newf(apperr.Invalid, "cannot open video: %v", err)
+		}
+		defer f.Close()
+		contentType := detectVideoMIME(path, f)
+		if contentType == "" {
+			return nil, apperr.New(apperr.Invalid, "file is not a supported video (webm or mp4)")
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return nil, err
+		}
+		a, err := s.Runtime.SaveAttachment(id, filepath.Base(path), contentType, f)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"status": "shown",
+			"video_render": map[string]any{
+				"attachment_id": a.ID,
+				"name":          a.Name,
+				"title":         title,
+			},
+		}, nil
+	})
+
 	add(ts, "generate_image", "Generate an image from a prompt (or edit one with reference_image) using the configured image provider (codex or gemini); it shows the result inline automatically.", func(ctx context.Context, in generateImageInput) (any, error) {
 		id, _ := ctx.Value(threadKey{}).(string)
 		if id == "" {
@@ -317,6 +371,23 @@ func addUITools(ts *toolset, s *Deps) {
 		}
 		return out, nil
 	})
+}
+
+func detectVideoMIME(path string, r io.Reader) string {
+	ext := strings.ToLower(filepath.Ext(path))
+	var head [12]byte
+	n, _ := io.ReadFull(r, head[:])
+	switch ext {
+	case ".webm":
+		if n >= 4 && bytes.Equal(head[:4], []byte{0x1a, 0x45, 0xdf, 0xa3}) {
+			return "video/webm"
+		}
+	case ".mp4":
+		if n >= 8 && bytes.Equal(head[4:8], []byte("ftyp")) {
+			return "video/mp4"
+		}
+	}
+	return ""
 }
 
 func detectImageMIME(path string, r io.Reader) string {
