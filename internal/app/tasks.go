@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/migueel15/dory/internal/data"
@@ -203,6 +204,7 @@ func (a *Tasks) projectCards(ctx context.Context, unified []UnifiedTask, filter 
 		return cards, nil
 	}
 	threads, err := a.Store.Threads().ListAll(ctx, data.Filter{IncludeArchived: !filter.ByThread})
+	threads = slices.DeleteFunc(threads, func(t data.Thread) bool { return t.SideOf != nil })
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowBendUpLeft, FileText, Microphone, Plus, Quotes, X } from "@phosphor-icons/react";
+import { ArrowBendUpLeft, ChatsCircle, FileText, Microphone, Plus, Quotes, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useLocalDictation } from "../composer/local-dictation";
 import { useSpeechModel, useSpeechModels } from "../composer/speech-models";
@@ -19,8 +19,11 @@ export type ZoneQuoteRef = {
   rect: { x: number; y: number; w: number; h: number };
   files: string[];
 };
-export type DraftQuote = { id: string; text: string; reply: string; code?: CodeRef; artifact?: ArtifactQuoteRef; zone?: ZoneQuoteRef };
-type Selection = { text: string; code?: CodeRef; artifact?: ArtifactQuoteRef; returnFocus?: HTMLElement | null; getRect: () => DOMRect | null };
+export type DraftQuote = { id: string; text: string; reply: string; code?: CodeRef; artifact?: ArtifactQuoteRef; zone?: ZoneQuoteRef;
+  // origin names the other conversation the text was taken from; side refers
+  // to a whole side chat the agent can read by id.
+  origin?: string; side?: { id: string; title: string } };
+type Selection = { answer?: boolean; text: string; code?: CodeRef; artifact?: ArtifactQuoteRef; returnFocus?: HTMLElement | null; getRect: () => DOMRect | null };
 
 const codeSources = new WeakMap<HTMLElement, () => CodeRef | undefined>();
 
@@ -35,13 +38,17 @@ export function emitCodeSelection(detail: { text: string; code: CodeRef; returnF
 
 const quoteAction = "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised";
 
-function readSelection(): Selection | undefined {
+// Each chat on screen reads only its own selections; the main one also reads
+// those outside any chat, such as the diff or a file in the side panel.
+function readSelection(scope: string, embedded: boolean): Selection | undefined {
   const selected = document.getSelection();
   const text = selected?.toString().trim();
   const range = selected?.rangeCount ? selected.getRangeAt(0) : undefined;
   const source = range?.commonAncestorContainer;
   const element = source instanceof Element ? source : source?.parentElement;
   if (!text || !range || !element || element.closest("[data-quote-ui]")) return undefined;
+  const owner = element.closest<HTMLElement>("[data-chat-scope]")?.dataset.chatScope;
+  if (owner ? owner !== scope : embedded) return undefined;
   const cloned = range.cloneRange();
   const fileHost = element.closest<HTMLElement>("[data-file-path]");
   const code = fileHost ? codeSources.get(fileHost)?.() : undefined;
@@ -53,10 +60,10 @@ function readSelection(): Selection | undefined {
     ? { id: artifactId, title: artifactPage ? `${baseTitle} · p. ${artifactPage}` : baseTitle }
     : undefined;
   const returnFocus = fileHost ? (fileHost.querySelector<HTMLElement>(".cm-content") ?? fileHost) : null;
-  return { text, code, artifact, returnFocus, getRect: () => cloned.getBoundingClientRect() };
+  return { answer: !!element.closest('[data-role="assistant"]'), text, code, artifact, returnFocus, getRect: () => cloned.getBoundingClientRect() };
 }
 
-export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef) => void }) {
+export function QuoteSelection({ scope, embedded = false, onAskSide, onQuote }: { scope: string; embedded?: boolean; onAskSide?: (text: string) => void; onQuote: (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef) => void }) {
   const [selection, setSelection] = useState<Selection>();
   const [editing, setEditing] = useState<"manual" | "dictate">();
   const catalog = useSpeechModels();
@@ -82,7 +89,7 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
     // While the mouse button is held down the selection is still being dragged:
     // the actions appear only once it is released.
     let pressed = false;
-    const update = () => { if (!pressed) setSelection(readSelection()); };
+    const update = () => { if (!pressed) setSelection(readSelection(scope, embedded)); };
     const down = (event: PointerEvent) => {
       if (event.target instanceof Element && event.target.closest("[data-quote-ui]")) return;
       pressed = true;
@@ -91,11 +98,11 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
     const up = () => {
       if (!pressed) return;
       pressed = false;
-      setSelection(readSelection());
+      setSelection(readSelection(scope, embedded));
     };
     const onCodeSelection = (event: Event) => {
       const detail = (event as CustomEvent<Selection>).detail;
-      if (detail?.text) setSelection(detail);
+      if (detail?.text && !embedded) setSelection(detail);
     };
     document.addEventListener("selectionchange", update);
     document.addEventListener("pointerdown", down, true);
@@ -115,7 +122,7 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
     const inQuotableEditor = event.target instanceof Element && !!event.target.closest("[data-file-path], [data-doc-editor]");
     if (context !== "selection" || editing || !model || !(event.target instanceof Element) ||
       (isTextInput(event.target) && !inQuotableEditor) || hasDictationPopupOutside()) return false;
-    const quote = selection ?? readSelection();
+    const quote = selection ?? readSelection(scope, embedded);
     if (!quote) return false;
     setSelection(quote);
     setEditing("dictate");
@@ -176,6 +183,9 @@ export function QuoteSelection({ onQuote }: { onQuote: (text: string, reply: str
           <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setEditing("manual")} className={quoteAction}>
             <Icon icon={ArrowBendUpLeft} className="size-4" />Responder
           </button>
+          {onAskSide && selection.answer && <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { const { text } = selection; dismiss(); onAskSide(text); }} className={quoteAction}>
+            <Icon icon={ChatsCircle} className="size-4" />Preguntar en chat lateral
+          </button>}
           {model && <button type="button" title="Responder dictando" aria-label="Responder dictando" onMouseDown={(event) => event.preventDefault()} onClick={() => setEditing("dictate")} className={`${quoteAction} !px-2`}>
             <Icon icon={Microphone} className="size-4" />
           </button>}

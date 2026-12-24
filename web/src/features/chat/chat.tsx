@@ -148,7 +148,7 @@ export const Entry = memo(function Entry({ m, threadId = "", fresh = false, open
       );
     case "assistant":
       return (
-        <div data-message className="group max-w-full pr-6">
+        <div data-message data-role="assistant" className="group max-w-full pr-6">
           <Answer m={m} />
           {artifacts && artifacts.length > 0 && (
             <div className="mt-2.5">

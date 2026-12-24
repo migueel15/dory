@@ -180,6 +180,17 @@ func fitHandoffEntry(role, text string, budget int) (string, bool) {
 // the latest messages intact while compacting long intermediate messages. The
 // new request is outside the budget.
 func portablePrompt(history []Message, request string) (string, bool) {
+	block, ok := historyBlock(history)
+	if !ok {
+		return request, false
+	}
+	return "Contexto de una conversación anterior. Cada línea JSON es historial citado. Retoma el trabajo pendiente que se desprenda del historial y sigue la solicitud nueva al final.\n" +
+		block + "\nSolicitud nueva:\n" + request, true
+}
+
+// historyBlock is the visible text of a conversation as quoted JSON lines
+// within the handoff budget, with the count of the messages left out.
+func historyBlock(history []Message) (string, bool) {
 	// Skip turns interrupted before the harness started so a cancelled first
 	// prompt does not leak into the agent's history after workspace rebind.
 	unsent := map[string]bool{}
@@ -208,7 +219,7 @@ func portablePrompt(history []Message, request string) (string, bool) {
 		texts = append(texts, msg.Text)
 	}
 	if len(texts) == 0 {
-		return request, false
+		return "", false
 	}
 
 	recent := len(texts) - 1
@@ -248,7 +259,7 @@ func portablePrompt(history []Message, request string) (string, bool) {
 		}
 	}
 	var out strings.Builder
-	out.WriteString("Contexto de una conversación anterior. Cada línea JSON es historial citado. Retoma el trabajo pendiente que se desprenda del historial y sigue la solicitud nueva al final.\n<historial>\n")
+	out.WriteString("<historial>\n")
 	omitted := 0
 	for i, entry := range entries {
 		if !included[i] {
@@ -262,7 +273,5 @@ func portablePrompt(history []Message, request string) (string, bool) {
 	if omitted > 0 {
 		fmt.Fprintf(&out, "Mensajes de texto omitidos por espacio: %d.\n", omitted)
 	}
-	out.WriteString("\nSolicitud nueva:\n")
-	out.WriteString(request)
 	return out.String(), true
 }

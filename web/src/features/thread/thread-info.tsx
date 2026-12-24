@@ -16,7 +16,7 @@ import { useDiffBase } from "../../lib/diff-base";
 import { storage,storageKeys } from "../../lib/storage";
 import { expectedRemaining,windowLabel,windowMinutes,windowReset } from "../../lib/usage-pace";
 import { modeFeatures,threadMode } from "../../thread-mode";
-import { Related,Subagents } from "../chat/subagents";
+import { Related,SideChats,Subagents } from "../chat/subagents";
 
 // diffStat counts added and removed lines of a unified diff.
 function diffStat(diff: string) {
@@ -320,6 +320,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
             })}
             {stopService.error && <p className="px-1.5 text-xs text-red-600">{stopService.error.message}</p>}
           </div>}
+          {!t.side_of && !t.parent_id && <SideChats threadId={t.id} shown={shown} />}
           <Subagents threadId={t.id} shown={shown} />
           <Related threadId={t.id} shown={shown} />
           {usage.length > 0 && <div className="grid grid-cols-[auto_1fr_auto] gap-y-1 px-2.5 py-2">

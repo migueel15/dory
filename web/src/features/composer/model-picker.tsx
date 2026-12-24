@@ -412,7 +412,14 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
     setEffortIndex(0);
     setOpen(true);
   };
-  useCommand("model", () => { if (!trigger.current?.getClientRects().length) return false; toggle(); }, !onDismissMention);
+  useCommand("model", () => {
+    if (!trigger.current?.getClientRects().length) return false;
+    // Only the chat in use answers; outside all of them, the main one.
+    const scope = trigger.current.closest("[data-chat-scope]");
+    const used = document.activeElement?.closest("[data-chat-scope]");
+    if (used ? used !== scope : trigger.current.closest("aside")) return false;
+    toggle();
+  }, !onDismissMention);
   useEffect(() => {
     if (!open || keepComposerFocus) return;
     const onKeyDown = (e: KeyboardEvent) => {
