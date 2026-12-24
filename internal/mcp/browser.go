@@ -219,15 +219,14 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return out, nil
 	})
-	add(ts, "browser_console", "Read a tab's last console messages and exceptions. target picks the engine (auto, native, internal). Returns truncated and more when older messages are left out.", func(ctx context.Context, in struct {
+	add(ts, "browser_console", "Read a tab's console messages, exceptions and failed network requests. Filters: level (minimum debug, log, info, warning or error, which includes exceptions and network), since_seconds, grep (Go regular expression) and limit (default 50), applied before the limit. target picks the engine (auto, native, internal). Returns truncated and more when older messages are left out.", func(ctx context.Context, in struct {
 		browserTab
-		Limit int `json:"limit,omitempty" jsonschema:"Last messages to return; default 50"`
+		Level        string `json:"level,omitempty" jsonschema:"Minimum level: debug, log, info, warning or error (includes exceptions and network)"`
+		SinceSeconds int    `json:"since_seconds,omitempty" jsonschema:"Only messages from the last N seconds"`
+		Grep         string `json:"grep,omitempty" jsonschema:"Go regular expression matched against the message text"`
+		Limit        int    `json:"limit,omitempty" jsonschema:"Last messages to return; default 50"`
 	}) (any, error) {
 		id, err := thread(ctx)
-		if err != nil {
-			return nil, err
-		}
-		lines, err := s.Browser.ConsoleWithTarget(ctx, id, in.TabID, in.Target)
 		if err != nil {
 			return nil, err
 		}
@@ -235,13 +234,18 @@ func addBrowser(ts *toolset, s *Deps) {
 		if limit <= 0 {
 			limit = 50
 		}
-		out := map[string]any{}
-		if len(lines) > limit {
-			out["messages"] = lines[len(lines)-limit:]
+		q := browser.ConsoleQuery{Level: in.Level, Grep: in.Grep, Limit: limit}
+		if in.SinceSeconds > 0 {
+			q.Since = time.Now().Add(-time.Duration(in.SinceSeconds) * time.Second)
+		}
+		messages, more, err := s.Browser.ConsoleWithQuery(ctx, id, in.TabID, in.Target, q)
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]any{"messages": messages}
+		if more > 0 {
 			out["truncated"] = true
-			out["more"] = len(lines) - limit
-		} else {
-			out["messages"] = lines
+			out["more"] = more
 		}
 		return out, nil
 	})

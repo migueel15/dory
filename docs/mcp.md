@@ -205,7 +205,7 @@ Cada hilo tiene un navegador propio en su nodo. Las herramientas solo funcionan 
 | `browser_navigate` | Va a una URL, o `back`, `forward` o `reload` |
 | `browser_screenshot` | Devuelve una imagen PNG de la vista o de la página entera (`full_page`). Con `show: true` guarda la captura como adjunto visible y descargable en el hilo. Acepta `target` y `width`/`height` para capturar una página interna |
 | `browser_read` | Devuelve URL, título, texto visible y los elementos interactivos con las coordenadas de su centro |
-| `browser_console` | Devuelve los últimos mensajes de consola y excepciones |
+| `browser_console` | Devuelve mensajes de consola, excepciones y fallos de red (`level`: nivel mínimo `debug`, `log`, `info`, `warning` o `error`, que incluye excepciones y red; `since_seconds`; `grep` con expresión regular de Go; `limit`, 50 por defecto), filtrados antes de limitar, con hora, nivel y texto. Los valores de la consulta, credenciales y fragmentos no aparecen en las URLs de red |
 | `browser_click`, `browser_type`, `browser_key`, `browser_scroll` | Actúan por coordenadas o por selector CSS |
 | `browser_hover` | Mueve el puntero a `x`,`y` o al elemento que coincide con `selector`, para abrir menús y ayudas |
 | `browser_drag` | Arrastra con el botón izquierdo de `from_x`/`from_y` o `from` a `to_x`/`to_y` o `to`, con 12 movimientos de 16 ms y soltando siempre aunque falle a mitad |

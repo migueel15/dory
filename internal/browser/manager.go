@@ -22,11 +22,12 @@ import (
 )
 
 const (
-	timeoutShort  = 5 * time.Second
-	maxLive       = 24
-	maxLiveThread = 4
-	idleTab       = 10 * time.Minute
-	maxConsole    = 200
+	timeoutShort   = 5 * time.Second
+	maxLive        = 24
+	maxLiveThread  = 4
+	idleTab        = 10 * time.Minute
+	maxConsole     = 200
+	maxConsoleText = 4000
 	// desktopWait is how long a tab waits for the desktop app to show it.
 	desktopWait = 5 * time.Second
 
@@ -138,7 +139,9 @@ type page struct {
 	backend     string
 	targetID    string
 	used        time.Time
-	console     []string
+	console     []ConsoleEntry
+	pending     map[string]networkRequest
+	netSeq      uint64
 	viewers     map[*Client]struct{}
 	casting     bool
 	// Internal pages are hidden in the node's Chromium: never a tab of the
@@ -915,7 +918,7 @@ func (m *Manager) pageEvent(p *page) EventFunc {
 						parts = append(parts, a.Description)
 					}
 				}
-				m.log(p, ev.Type+": "+strings.Join(parts, " "))
+				m.log(p, consoleLevel(ev.Type), strings.Join(parts, " "))
 			}
 		case "Runtime.exceptionThrown":
 			var ev struct {
@@ -927,21 +930,48 @@ func (m *Manager) pageEvent(p *page) EventFunc {
 				} `json:"exceptionDetails"`
 			}
 			if json.Unmarshal(params, &ev) == nil {
-				m.log(p, "exception: "+ev.ExceptionDetails.Text+" "+ev.ExceptionDetails.Exception.Description)
+				m.log(p, "exception", strings.TrimSpace(ev.ExceptionDetails.Text+" "+ev.ExceptionDetails.Exception.Description))
 			}
+		case "Network.requestWillBeSent", "Network.responseReceived", "Network.loadingFinished", "Network.loadingFailed":
+			m.networkEvent(p, method, params)
 		case "Page.screencastFrame":
 			m.frame(p, params)
 		}
 	}
 }
 
-func (m *Manager) log(p *page, line string) {
+func consoleLevel(kind string) string {
+	switch kind {
+	case "debug", "info", "warning", "error":
+		return kind
+	case "warn":
+		return "warning"
+	case "assert":
+		return "error"
+	default:
+		return "log"
+	}
+}
+
+func (m *Manager) log(p *page, level, text string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	p.console = append(p.console, line)
+	p.appendConsole(ConsoleEntry{Time: time.Now().UTC(), Level: level, Text: text})
+}
+
+func (p *page) appendConsole(e ConsoleEntry) {
+	e.Text = truncateText(e.Text, maxConsoleText)
+	p.console = append(p.console, e)
 	if len(p.console) > maxConsole {
 		p.console = p.console[len(p.console)-maxConsole:]
 	}
+}
+
+func truncateText(s string, max int) string {
+	if len([]rune(s)) <= max {
+		return s
+	}
+	return string([]rune(s)[:max])
 }
 
 // setup enables the domains Dory follows on a page; headless pages get a
@@ -953,7 +983,7 @@ func setup(ctx context.Context, t Target, headless bool) error {
 // setupViewport enables the domains Dory follows and, on a headless page,
 // fixes the viewport the page loads with.
 func setupViewport(ctx context.Context, t Target, headless bool, width, height int) error {
-	for _, method := range []string{"Page.enable", "Runtime.enable"} {
+	for _, method := range []string{"Page.enable", "Runtime.enable", "Network.enable"} {
 		if _, err := t.Call(ctx, method, nil); err != nil {
 			return err
 		}

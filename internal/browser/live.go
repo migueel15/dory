@@ -377,8 +377,10 @@ func (m *Manager) attachDesktop(c *Client, tabID string, width, height int, scal
 			return nil
 		}
 	}
+	var console []ConsoleEntry
 	if p != nil {
 		delete(m.live, t.ID)
+		console = append([]ConsoleEntry(nil), p.console...)
 	}
 	m.mu.Unlock()
 	if p != nil {
@@ -393,7 +395,7 @@ func (m *Manager) attachDesktop(c *Client, tabID string, width, height int, scal
 	dt := &desktopTarget{c: c, tab: t.ID, ready: make(chan struct{}), closed: make(chan struct{}), pending: map[int64]chan clientMessage{}}
 	np := &page{tab: t.ID, thread: c.thread, backend: "desktop", target: dt, used: time.Now(), viewers: map[*Client]struct{}{}}
 	if p != nil {
-		np.console = p.console
+		np.console = console
 		np.theme = p.theme
 	}
 	dt.onEvent = m.pageEvent(np)

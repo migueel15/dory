@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/migueel15/dory/internal/i18n"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -326,21 +327,104 @@ func (m *Manager) ReadWithTarget(ctx context.Context, threadID, tabID, target st
 	return out, err
 }
 
-// Console returns the last console lines of the page.
-func (m *Manager) Console(ctx context.Context, threadID, tabID string) ([]string, error) {
+// ConsoleQuery filters console entries before limiting them.
+type ConsoleQuery struct {
+	Level string
+	Since time.Time
+	Grep  string
+	Limit int
+}
+
+// Console returns the last console entries of the page.
+func (m *Manager) Console(ctx context.Context, threadID, tabID string) ([]ConsoleEntry, error) {
 	return m.ConsoleWithTarget(ctx, threadID, tabID, TargetAuto)
 }
 
-// ConsoleWithTarget returns the console lines of the page of the requested
+// ConsoleWithTarget returns the console entries of the page of the requested
 // engine.
-func (m *Manager) ConsoleWithTarget(ctx context.Context, threadID, tabID, target string) ([]string, error) {
+func (m *Manager) ConsoleWithTarget(ctx context.Context, threadID, tabID, target string) ([]ConsoleEntry, error) {
+	entries, _, err := m.ConsoleWithQuery(ctx, threadID, tabID, target, ConsoleQuery{})
+	return entries, err
+}
+
+// ConsoleWithQuery returns the console entries of a page after filtering and
+// limiting; more counts older matching entries left out.
+func (m *Manager) ConsoleWithQuery(ctx context.Context, threadID, tabID, target string, q ConsoleQuery) ([]ConsoleEntry, int, error) {
 	p, err := m.resolvePage(ctx, threadID, tabID, target, false)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return append([]string{}, p.console...), nil
+	entries := append([]ConsoleEntry(nil), p.console...)
+	m.mu.Unlock()
+	return FilterConsole(entries, q)
+}
+
+// FilterConsole applies the level, time and regular expression filters before
+// the limit; more is the number of older matching entries left out.
+func FilterConsole(entries []ConsoleEntry, q ConsoleQuery) ([]ConsoleEntry, int, error) {
+	minRank := 0
+	if strings.TrimSpace(q.Level) != "" {
+		rank, ok := consoleLevelRank(strings.ToLower(strings.TrimSpace(q.Level)))
+		if !ok {
+			return nil, 0, fmt.Errorf(i18n.Text("browser.nivel_consola_desconocido"), q.Level)
+		}
+		minRank = rank
+	}
+	var re *regexp.Regexp
+	if q.Grep != "" {
+		var err error
+		re, err = regexp.Compile(q.Grep)
+		if err != nil {
+			return nil, 0, fmt.Errorf(i18n.Text("browser.grep_no_valido"), q.Grep, err)
+		}
+	}
+	out := make([]ConsoleEntry, 0, len(entries))
+	for _, e := range entries {
+		if entryRank(e.Level) < minRank {
+			continue
+		}
+		if !q.Since.IsZero() && e.Time.Before(q.Since) {
+			continue
+		}
+		if re != nil && !re.MatchString(e.Text) {
+			continue
+		}
+		out = append(out, e)
+	}
+	more := 0
+	if q.Limit > 0 && len(out) > q.Limit {
+		more = len(out) - q.Limit
+		out = out[len(out)-q.Limit:]
+	}
+	return out, more, nil
+}
+
+func consoleLevelRank(level string) (int, bool) {
+	switch level {
+	case "debug":
+		return 0, true
+	case "log", "info":
+		return 1, true
+	case "warning":
+		return 2, true
+	case "error":
+		return 3, true
+	}
+	return 0, false
+}
+
+func entryRank(level string) int {
+	switch level {
+	case "debug":
+		return 0
+	case "warning":
+		return 2
+	case "error", "exception", "network":
+		return 3
+	default:
+		return 1
+	}
 }
 
 // center returns the middle of the element that selector matches, scrolled
