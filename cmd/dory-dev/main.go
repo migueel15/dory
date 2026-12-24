@@ -27,6 +27,7 @@ var subcommands = map[string]subcommand{
 	"stop":         cmdStop,
 	"call":         cmdCall,
 	"logs":         cmdLogs,
+	"clip":         cmdClip,
 	"replay-agent": cmdReplayAgent,
 }
 
@@ -70,6 +71,7 @@ func usage() {
   stop                   detiene la instancia
   call [--list [filtro]] [--thread ID] <herramienta> [json|-]
   logs core|web [--since 5m] [--grep REGEXP] [--lines 100]
+  clip <vídeo> [--gif]   recorta el vídeo y genera póster y GIF junto a él
   replay-agent           habla ACP por stdio con escenarios grabados`)
 }
 
@@ -392,6 +394,39 @@ func cmdLogs(root string, args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	return 0
+}
+
+func cmdClip(_ string, args []string) int {
+	var withGIF bool
+	var positional []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--gif" {
+			withGIF = true
+			continue
+		}
+		if arg == "--" {
+			positional = append(positional, args[i+1:]...)
+			break
+		}
+		positional = append(positional, arg)
+	}
+	if len(positional) != 1 {
+		fmt.Fprintln(os.Stderr, "uso: dory-dev clip <vídeo> [--gif]")
+		return 2
+	}
+	result, err := devnode.Clip(positional[0], withGIF)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	data, err := json.Marshal(result)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Println(string(data))
 	return 0
 }
 
