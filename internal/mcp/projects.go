@@ -36,6 +36,7 @@ type projectEdit struct {
 	Description *string `json:"description,omitempty"`
 	Icon        *string `json:"icon,omitempty" jsonschema:"ph:Rocket, emoji:🚀, mono:AB or empty to reset"`
 	Color       *string `json:"color,omitempty" jsonschema:"blue, green, amber, red, violet, pink, cyan or empty to reset"`
+	BoardScope  *string `json:"board_scope,omitempty" jsonschema:"Issues without a Dory task shown on the kanban: mine (default), mine_or_unassigned, all or none"`
 }
 
 func addProjectTools(ts *toolset, s *Deps) {
@@ -70,9 +71,9 @@ func addProjectTools(ts *toolset, s *Deps) {
 	}) (any, error) {
 		return s.Projects.CreateEmpty(ctx, in.Name, in.Slug, in.Description)
 	})
-	add(ts, "update_project", "Rename a project or edit its slug, description, icon and color. Omitted fields stay unchanged.", func(ctx context.Context, in projectEdit) (any, error) {
+	add(ts, "update_project", "Rename a project or edit its slug, description, icon, color and kanban issue scope. Omitted fields stay unchanged.", func(ctx context.Context, in projectEdit) (any, error) {
 		fields := data.Fields{}
-		for key, v := range map[string]*string{"name": in.Name, "slug": in.Slug, "description": in.Description, "icon": in.Icon, "color": in.Color} {
+		for key, v := range map[string]*string{"name": in.Name, "slug": in.Slug, "description": in.Description, "icon": in.Icon, "color": in.Color, "board_scope": in.BoardScope} {
 			if v == nil {
 				continue
 			}
@@ -90,6 +91,13 @@ func addProjectTools(ts *toolset, s *Deps) {
 			case "", "blue", "green", "amber", "red", "violet", "pink", "cyan":
 			default:
 				return nil, data.ErrInvalid.Msgf("unsupported project color")
+			}
+		}
+		if in.BoardScope != nil {
+			switch fields["board_scope"] {
+			case "", "mine", "mine_or_unassigned", "all", "none":
+			default:
+				return nil, data.ErrInvalid.Msgf("unsupported board scope")
 			}
 		}
 		if in.Icon != nil && fields["icon"] != "" {

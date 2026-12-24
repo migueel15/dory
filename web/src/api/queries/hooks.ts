@@ -47,6 +47,9 @@ export function useNodeProviders<S = Of<typeof api.nodeProviders>>(node: string,
 }
 export const usePairedDevices = (o?: Opts<Of<typeof api.devices>>) =>
   useQuery({ queryKey: qk.devices(), queryFn: api.devices, ...o });
+// useKanban leaves out the issues each project hides from its kanban; useBoard has them all.
+export const useKanban = (project = "", o?: Opts<Of<typeof api.board>>, threads = false) =>
+  useQuery({ queryKey: [...qk.board(project), threads ? "threads" : "kanban"], queryFn: () => api.board(project || undefined, threads, !threads), ...o });
 export const useBoard = (project = "", o?: Opts<Of<typeof api.board>>, threads = false) =>
   useQuery({ queryKey: threads ? [...qk.board(project), "threads"] : qk.board(project), queryFn: () => api.board(project || undefined, threads), ...o });
 export const useCard = (id: string | null | undefined, o?: Opts<Of<typeof api.card>>) =>

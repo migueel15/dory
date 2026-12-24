@@ -1,11 +1,7 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect,useState,type ReactNode } from "react";
 import type { Project } from "../api/client";
-import { qk } from "../api/queries/keys";
-import { useSetProjectLook } from "../api/queries/projects";
-import { useOutside } from "../features/composer/model-picker";
 import { firstCharacters,monogramOf } from "../lib/monogram";
-import { PROJECT_COLORS,ProjectIcon,usePhosphor } from "./project-icon";
+import { ProjectIcon,usePhosphor } from "./project-icon";
 import { Button,ErrorText,Input } from "./ui";
 
 const TABS = { icons: "Iconos", emojis: "Emojis", monogram: "Monograma" };
@@ -13,44 +9,11 @@ type Tab = keyof typeof TABS;
 const PAGE = 120;
 const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-// ProjectIconPicker shows the project's icon and changes it and its color.
-export function ProjectIconPicker({ project }: { project: Project }) {
-  const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const box = useOutside(open, () => setOpen(false));
-  const save = useSetProjectLook(project.id, {
-    onSuccess: () => { qc.invalidateQueries({ queryKey: qk.projects() }); qc.invalidateQueries({ queryKey: qk.project(project.id) }); },
-  });
-  // The choice shows at once, while it is being saved.
-  const shown = { ...project, ...(save.isPending ? save.variables : undefined) };
-  const pick = (icon: string) => { if (!save.isPending) save.mutate({ icon, color: shown.color }); };
-  return (
-    <div ref={box} className="relative shrink-0" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} title="Cambiar icono y color" aria-label="Cambiar icono y color"
-        className="grid size-14 place-items-center rounded-xl border border-slate-200 bg-white hover:border-slate-400 dark:border-border dark:bg-surface dark:hover:border-muted">
-        <ProjectIcon project={shown} className="size-8" />
-      </button>
-      {open && (
-        <div className="notif-in absolute left-0 top-16 z-30 w-80 max-w-[calc(100vw-3rem)] space-y-2 rounded-lg border border-slate-200 bg-white p-2.5 shadow-xl dark:border-border dark:bg-surface">
-          <IconChoices shown={shown} disabled={save.isPending} pick={pick}>
-            <div className="flex justify-between">
-              {Object.entries(PROJECT_COLORS).map(([id, c]) => (
-                <button key={id} type="button" disabled={save.isPending} onClick={() => save.mutate({ icon: shown.icon, color: id })} title={c.name} aria-label={c.name} aria-pressed={id === shown.color}
-                  className={`size-6 rounded-full border-2 border-white dark:border-surface ${c.swatch} ${id === shown.color ? "ring-2 ring-slate-900 dark:ring-white" : ""}`} />
-              ))}
-            </div>
-          </IconChoices>
-          <ErrorText error={save.error} />
-        </div>
-      )}
-    </div>
-  );
-}
-
 type IconLook = Pick<Project, "name" | "icon" | "color">;
 
-export function IconChoices({ shown, disabled, pick, children }: {
-  shown: IconLook; disabled: boolean; pick: (icon: string) => void; children?: ReactNode;
+// IconChoices picks an icon, an emoji or a monogram. autoFocus puts the cursor in its search box.
+export function IconChoices({ shown, disabled, pick, children, autoFocus = true }: {
+  shown: IconLook; disabled: boolean; pick: (icon: string) => void; children?: ReactNode; autoFocus?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>(() => shown.icon.startsWith("ph:") ? "icons" : shown.icon.startsWith("emoji:") ? "emojis" : "monogram");
   return <>
@@ -61,8 +24,8 @@ export function IconChoices({ shown, disabled, pick, children }: {
       ))}
     </div>
     {tab !== "emojis" && children}
-    {tab === "icons" && <IconTab color={shown.color} value={shown.icon} onPick={pick} />}
-    {tab === "emojis" && <EmojiTab value={shown.icon} onPick={pick} />}
+    {tab === "icons" && <IconTab autoFocus={autoFocus} color={shown.color} value={shown.icon} onPick={pick} />}
+    {tab === "emojis" && <EmojiTab autoFocus={autoFocus} value={shown.icon} onPick={pick} />}
     {tab === "monogram" && <MonogramTab key={shown.icon} project={shown} disabled={disabled} onPick={pick} />}
   </>;
 }
@@ -70,7 +33,7 @@ export function IconChoices({ shown, disabled, pick, children }: {
 const cell = "grid size-9 place-items-center justify-self-center rounded-md hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised";
 
 // SearchGrid is a searchable grid that grows as it is scrolled.
-function SearchGrid<T>({ items, matches, render, placeholder }: { items: T[] | undefined; matches: (item: T, query: string) => boolean; render: (item: T) => ReactNode; placeholder: string }) {
+function SearchGrid<T>({ autoFocus, items, matches, render, placeholder }: { autoFocus: boolean; items: T[] | undefined; matches: (item: T, query: string) => boolean; render: (item: T) => ReactNode; placeholder: string }) {
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const q = plain(query.trim());
@@ -78,7 +41,7 @@ function SearchGrid<T>({ items, matches, render, placeholder }: { items: T[] | u
   return (
     <>
       <input
-        autoFocus
+        autoFocus={autoFocus}
         value={query}
         onChange={(e) => { setQuery(e.target.value); setLimit(PAGE); }}
         placeholder={placeholder}
@@ -95,9 +58,9 @@ function SearchGrid<T>({ items, matches, render, placeholder }: { items: T[] | u
   );
 }
 
-function IconTab({ color, value, onPick }: { color: string; value: string; onPick: (icon: string) => void }) {
+function IconTab({ autoFocus, color, value, onPick }: { autoFocus: boolean; color: string; value: string; onPick: (icon: string) => void }) {
   const icons = usePhosphor(true);
-  return <SearchGrid items={icons && Object.keys(icons)} placeholder="Buscar icono (en inglés)…"
+  return <SearchGrid autoFocus={autoFocus} items={icons && Object.keys(icons)} placeholder="Buscar icono (en inglés)…"
     matches={(name, q) => name.toLowerCase().includes(q.replace(/[\s-]+/g, ""))}
     render={(name) => (
       <button key={name} type="button" onClick={() => onPick(`ph:${name}`)} title={name} aria-label={name} aria-pressed={value === `ph:${name}`} className={cell}>
@@ -108,7 +71,7 @@ function IconTab({ color, value, onPick }: { color: string; value: string; onPic
 
 type Emoji = { unicode: string; label: string; tags?: string[]; group?: number; order?: number };
 
-function EmojiTab({ value, onPick }: { value: string; onPick: (icon: string) => void }) {
+function EmojiTab({ autoFocus, value, onPick }: { autoFocus: boolean; value: string; onPick: (icon: string) => void }) {
   const [emojis, setEmojis] = useState<Emoji[]>();
   const [error, setError] = useState<Error>();
   useEffect(() => {
@@ -116,7 +79,7 @@ function EmojiTab({ value, onPick }: { value: string; onPick: (icon: string) => 
     import("emojibase-data/es/compact.json").then((m) => setEmojis((m.default as Emoji[]).filter((e) => e.group !== undefined && e.group !== 2).sort((a, b) => a.order! - b.order!)), setError);
   }, []);
   if (error) return <ErrorText error={error} />;
-  return <SearchGrid items={emojis} placeholder="Buscar emoji…"
+  return <SearchGrid autoFocus={autoFocus} items={emojis} placeholder="Buscar emoji…"
     matches={(e, q) => e.unicode === q || plain([e.label, ...(e.tags ?? [])].join(" ")).includes(q)}
     render={(e) => (
       <button key={e.unicode} type="button" onClick={() => onPick(`emoji:${e.unicode}`)} title={e.label} aria-label={e.label} aria-pressed={value === `emoji:${e.unicode}`} className={`${cell} text-xl`}>{e.unicode}</button>

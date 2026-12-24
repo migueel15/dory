@@ -85,7 +85,7 @@ const OPTIONS: Record<string, string[]> = {
   instructions: ["Instrucciones", "Generales", "Código", "Instalación por nodo", "Conflictos de instrucciones"],
   connectors: ["Conectores MCP", "Añadir conector", "Conectar", "Credenciales", "Ámbito"],
   memories: ["Memorias", "Decisiones", "Lecciones"],
-  projects: ["Proyectos", "Repositorios", "Carpeta de proyectos"],
+  projects: ["Proyectos", "Repositorios", "Carpeta de proyectos", "Issues en el Kanban"],
   "source-control": ["Actualizar la rama del hilo automáticamente", "Auto-pull", "Sincronizar rama"],
   worktrees: ["Ubicación por defecto", "Convención de nombres de rama", "Eliminar el worktree al borrar o archivar el hilo", "Eliminar el worktree al mergear su rama"],
   github: ["Conectar GitHub", "Cerrar sesión"],

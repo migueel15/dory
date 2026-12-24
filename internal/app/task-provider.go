@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -54,7 +55,7 @@ type TaskFilter struct {
 	ByThread  bool
 	ProjectID string
 	Source    string // "" | internal | github
-	Scope     string // "" | all | mine | mine_or_unassigned
+	Scope     string // "" | all | mine | mine_or_unassigned | none | project (each project's board_scope)
 	Open      bool
 	Viewer    string
 }
@@ -263,6 +264,16 @@ func (p *GitHubProvider) List(ctx context.Context, filter TaskFilter) ([]Unified
 		repoProject[r.ID] = r.ProjectID
 		repoName[r.ID], _ = github.ParseRemote(r.RemoteURL)
 	}
+	projectScope := map[string]string{}
+	if filter.Scope == "project" {
+		projects, err := p.Store.Projects().ListAll(ctx, data.Filter{})
+		if err != nil {
+			return nil, err
+		}
+		for _, pr := range projects {
+			projectScope[pr.ID] = pr.BoardScope
+		}
+	}
 	taskRows, err := p.Store.Tasks().ListAll(ctx, data.Filter{Fields: map[string]any{"source": "github"}})
 	if err != nil {
 		return nil, err
@@ -296,8 +307,14 @@ func (p *GitHubProvider) List(ctx context.Context, filter TaskFilter) ([]Unified
 			delete(byKey, u.ExternalID)
 		} else if u.State != "open" {
 			continue // a closed item nobody adopted is not work for Dory
-		} else if filter.Scope != "" && filter.Scope != "all" && filter.Viewer != "" && !matchesScope(u.Assignees, filter.Scope, filter.Viewer) {
-			continue
+		} else {
+			scope := filter.Scope
+			if scope == "project" {
+				scope = cmp.Or(projectScope[repoProject[*u.RepositoryID]], "mine")
+			}
+			if !matchesScope(u, scope, filter.Viewer) {
+				continue
+			}
 		}
 		if keep(u) {
 			out = append(out, u)
@@ -321,13 +338,23 @@ func (p *GitHubProvider) List(ctx context.Context, filter TaskFilter) ([]Unified
 	return out, nil
 }
 
-func matchesScope(assignees []string, scope, viewer string) bool {
-	mine := slices.ContainsFunc(assignees, func(a string) bool { return strings.EqualFold(a, viewer) })
+// matchesScope says whether an item belongs to the scope. An item is the
+// viewer's when they opened it or have it assigned. Without a known viewer
+// only none can filter.
+func matchesScope(u UnifiedTask, scope, viewer string) bool {
+	if scope == "none" {
+		return false
+	}
+	if viewer == "" {
+		return true
+	}
+	mine := strings.EqualFold(u.Author, viewer) ||
+		slices.ContainsFunc(u.Assignees, func(a string) bool { return strings.EqualFold(a, viewer) })
 	switch scope {
 	case "mine":
 		return mine
 	case "mine_or_unassigned":
-		return mine || len(assignees) == 0
+		return mine || len(u.Assignees) == 0
 	default:
 		return true
 	}

@@ -788,6 +788,7 @@ export type Project = {
   "description": string;
   "icon": string;
   "color": string;
+  "board_scope": string;
   "created_at": string;
   "updated_at": string;
   "archived_at": string | null;

@@ -1,20 +1,23 @@
-import { ArrowSquareOut,DotsThree,FolderOpen,GithubLogo,Plus } from "@phosphor-icons/react";
+import { ArrowSquareOut,DotsThree,FolderOpen,GithubLogo,PencilSimple,Plus } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { repoName,type Repository } from "../api/client";
-import { useBoard,useRepositoryLocations,useProjectLocations } from "../api/queries/hooks";
+import { repoName,type Project,type Repository } from "../api/client";
+import { useKanban,useRepositoryLocations,useProjectLocations } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
-import { useArchiveProject,useCreateRepository,useOpenFolder,useProject,useProjectMemories,useProjectRepositories,useRepositoryPaths,useSetNodePath } from "../api/queries/projects";
+import { useArchiveProject,useCreateRepository,useOpenFolder,useProject,useProjectMemories,useProjectRepositories,useRepositoryPaths,useSetNodePath,useUpdateProject } from "../api/queries/projects";
 import { askConfirm } from "../components/confirm";
-import { ProjectIconPicker } from "../components/project-icon-picker";
-import { Arrow,Button,Card,ErrorText,Input,Modal,pill } from "../components/ui";
+import { ProjectEdit } from "../components/project-edit";
+import { ProjectIcon } from "../components/project-icon";
+import { Arrow,Button,Card,ErrorText,Input,Modal,Select,pill } from "../components/ui";
+import { DictationField } from "../features/composer/dictation-field";
+import { useDictationInProgress } from "../features/composer/local-dictation";
 import { useOutside } from "../features/composer/model-picker";
 import { canOpenLocalFolder } from "../lib/folder-path";
 import { useMobile } from "../lib/use-mobile";
 import { setProject } from "../project";
-import { FolderPicker,ProjectForm,useAllEnvironments } from "./projects";
+import { FolderPicker,useAllEnvironments } from "./projects";
 
 const TASK_GROUPS = [
   { label: "Inbox", columns: ["inbox"] },
@@ -50,12 +53,14 @@ export function ProjectDetail() {
       <ErrorText error={project.error ?? repos.error ?? archive.error} />
       {p && <>
         <header className="flex items-center gap-3">
-          <ProjectIconPicker project={p} />
-          <div className="min-w-0 flex-1">
+          <ProjectIcon project={p} className="size-9" />
+          <div className="flex min-w-0 flex-1 items-center gap-1">
             <h1 className="truncate text-xl font-semibold">{p.name}</h1>
-            {p.description && <p className="text-sm text-slate-500 dark:text-muted">{p.description}</p>}
+            <button type="button" title="Editar proyecto" aria-label="Editar proyecto" onClick={() => setEditing(true)}
+              className="grid size-8 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 max-sm:size-11 dark:text-muted dark:hover:bg-raised dark:hover:text-white">
+              <Icon icon={PencilSimple} className="size-4" />
+            </button>
           </div>
-          <Button variant="ghost" onClick={() => setEditing(true)}>Editar</Button>
           <div ref={menuBox} className="relative">
             <Button variant="ghost" aria-label="Más acciones" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon icon={DotsThree} className="size-4" /></Button>
             {menu && <div className="notif-in absolute right-0 top-full z-30 mt-1 w-48 rounded-lg border border-slate-200 bg-white p-1 shadow-xl dark:border-border dark:bg-surface">
@@ -64,37 +69,59 @@ export function ProjectDetail() {
             </div>}
           </div>
         </header>
-        {!hasFolder && <Card>
-          <h2 className="mb-2 font-semibold">{(repos.data?.length ?? 0) > 1 ? "Repositorios" : "Repositorio"}</h2>
-          {(repos.data ?? []).map((r) => <RepoRow key={r.id} repo={r} />)}
-          {repos.isSuccess && repos.data.length === 0 && <>
+        {editing && <ProjectEdit project={p} onClose={() => setEditing(false)} />}
+        <Description key={p.id} project={p} />
+        <KanbanCard project={p} />
+        {(repos.data ?? []).map((r) => <Environments key={r.id} project={id} repo={r} hideRepo={hasFolder} />)}
+        {repos.isSuccess && !repos.data.length && <>
+          {!hasFolder && <Card>
+            <h2 className="mb-2 font-semibold">Repositorio</h2>
             <p className="mb-2 text-sm text-slate-500 dark:text-muted">Sin repositorio vinculado.</p>
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (remote.trim()) add.mutate(); }}>
               <Input value={remote} onChange={(e) => setRemote(e.target.value)} placeholder="git@github.com:usuario/repo.git" aria-label="Remoto de Git" />
               <Button disabled={!remote.trim() || add.isPending}>Vincular</Button>
             </form>
             <ErrorText error={add.error} />
-          </>}
-        </Card>}
-        {repos.isSuccess && !repos.data.length && <Environments project={id} named={false} />}
-        {(repos.data ?? []).map((r) => <Environments project={id} key={r.id} repo={r} named={repos.data!.length > 1} />)}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TasksSummary project={p.id} />
-          <MemoriesSummary project={p.id} />
-        </div>
-        {editing && <ProjectForm project={p} onClose={() => setEditing(false)} />}
+          </Card>}
+          <Environments project={id} />
+        </>}
+        <MemoriesSummary project={p.id} />
       </>}
     </div>
+  );
+}
+
+// Description edits the project's description in place.
+function Description({ project }: { project: Project }) {
+  const [draft, setDraft] = useState<string>();
+  const dictating = useDictationInProgress();
+  const save = useUpdateProject(project.id);
+  const close = () => { setDraft(undefined); save.reset(); };
+  if (draft === undefined) return (
+    <button type="button" title="Editar descripción" onClick={() => setDraft(project.description)}
+      className="-mx-2 block w-[calc(100%+1rem)] cursor-text rounded-md px-2 py-1.5 text-left text-sm text-slate-600 hover:bg-slate-100 max-sm:min-h-11 dark:text-text-secondary dark:hover:bg-raised">
+      <span className="whitespace-pre-wrap break-words">{project.description || <span className="text-slate-500 dark:text-muted">Añadir descripción…</span>}</span>
+    </button>
+  );
+  return (
+    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (!dictating) save.mutate({ description: draft.trim() }, { onSuccess: close }); }}>
+      <DictationField autoFocus aria-label="Descripción" rows={3} value={draft} onValue={setDraft} onKeyDown={(e) => { if (e.key === "Escape") close(); }} />
+      <ErrorText error={save.error} />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
+        <Button disabled={dictating || save.isPending}>Guardar</Button>
+      </div>
+    </form>
   );
 }
 
 function RepoRow({ repo }: { repo: Repository }) {
   const name = repoName(repo.remote_url);
   return (
-    <div className="flex items-center gap-3 border-t border-slate-200 py-2 first-of-type:border-t-0 dark:border-border">
+    <div className="flex items-center gap-3">
       <Icon icon={GithubLogo} className="size-5 shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="truncate font-mono text-sm" title={repo.remote_url}>{name}</p>
+        <h2 className="truncate font-mono text-sm font-semibold" title={repo.remote_url}>{name}</h2>
         <p className="text-xs text-slate-500 dark:text-muted">Rama principal: {repo.default_branch}</p>
       </div>
       {repo.remote_url.includes("github.com") && <a href={`https://github.com/${name}`} target="_blank" rel="noreferrer" className={pill}>Abrir en GitHub <Icon icon={ArrowSquareOut} className="size-3.5" /></a>}
@@ -102,8 +129,9 @@ function RepoRow({ repo }: { repo: Repository }) {
   );
 }
 
-// Environments lists where a repository is kept; each machine has its own path.
-function Environments({ project, repo, named }: { project: string; repo?: Repository; named: boolean }) {
+// Environments shows a repository, if any, and where it is kept; each machine
+// has its own path.
+function Environments({ project, repo, hideRepo }: { project: string; repo?: Repository; hideRepo?: boolean }) {
   const qc = useQueryClient();
   const mobile = useMobile();
   const canOpenLocal = canOpenLocalFolder(mobile);
@@ -125,8 +153,9 @@ function Environments({ project, repo, named }: { project: string; repo?: Reposi
   const openFolder = useOpenFolder();
   return (
     <Card>
+      {repo && !hideRepo && <div className="mb-3 border-b border-slate-200 pb-3 dark:border-border"><RepoRow repo={repo} /></div>}
       <div className="mb-2 flex items-center gap-2">
-        <h2 className="min-w-0 flex-1 truncate font-semibold">Entornos · {linked.length}{named && repo && <span className="font-normal text-slate-500 dark:text-muted"> · {repoName(repo.remote_url)}</span>}</h2>
+        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">Entornos · {linked.length}</h3>
         {free.length > 0 && <Button variant="ghost" onClick={() => setChoosing({})}><Icon icon={Plus} className="size-4" />Añadir entorno</Button>}
       </div>
       <ErrorText error={folders.error ?? locations.error ?? paths.error ?? openFolder.error} />
@@ -159,21 +188,39 @@ function Environments({ project, repo, named }: { project: string; repo?: Reposi
 
 const summary = "block rounded-lg border border-slate-200 bg-white p-4 hover:border-slate-400 dark:border-border dark:bg-surface dark:hover:border-muted";
 
-function TasksSummary({ project }: { project: string }) {
-  const board = useBoard(project);
+const BOARD_SCOPES = [
+  { value: "mine", label: "Relacionadas conmigo" },
+  { value: "mine_or_unassigned", label: "Mías y sin asignar" },
+  { value: "all", label: "Todas" },
+  { value: "none", label: "Ninguna" },
+];
+
+// KanbanCard sums up the project's kanban and picks which issues it shows.
+function KanbanCard({ project }: { project: Project }) {
+  const kanban = useKanban(project.id);
+  const save = useUpdateProject(project.id);
+  // The choice shows at once, while it is being saved.
+  const scope = (save.isPending && save.variables?.board_scope) || project.board_scope || "mine";
   return (
-    <Link to="/tasks" onClick={() => setProject(project)} className={summary}>
-      <h2 className="mb-2 font-semibold">Tareas ›</h2>
-      <div className="flex justify-between gap-2">
+    <Card>
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="flex-1 font-semibold">Kanban</h2>
+        <Link to="/tasks" onClick={() => setProject(project.id)} className={pill}>Abrir Kanban</Link>
+      </div>
+      <div className="grid grid-cols-4 gap-2">
         {TASK_GROUPS.map((g) => (
           <div key={g.label}>
-            <p className="text-xl font-semibold">{board.data ? board.data.cards.filter((c) => g.columns.includes(c.column)).length : "–"}</p>
+            <p className="text-xl font-semibold">{kanban.data ? kanban.data.cards.filter((c) => g.columns.includes(c.column)).length : "–"}</p>
             <p className="text-xs text-slate-500 dark:text-muted">{g.label}</p>
           </div>
         ))}
       </div>
-      <ErrorText error={board.error} />
-    </Link>
+      <div className="mt-3 flex flex-col gap-2 border-t border-slate-200 pt-3 text-sm sm:flex-row sm:items-center dark:border-border">
+        <p className="min-w-0 flex-1 font-medium">Issues en el Kanban</p>
+        <Select ariaLabel="Issues en el Kanban" className="sm:w-60" value={scope} disabled={save.isPending} onChange={(board_scope) => save.mutate({ board_scope })} options={BOARD_SCOPES} />
+      </div>
+      <ErrorText error={save.error ?? kanban.error} />
+    </Card>
   );
 }
 

@@ -31,7 +31,7 @@ type sessionInput struct {
 type taskListInput struct {
 	ProjectID   string `json:"project_id,omitempty"`
 	Source      string `json:"source,omitempty" jsonschema:"internal, github or all"`
-	Scope       string `json:"scope,omitempty" jsonschema:"all, mine or mine_or_unassigned"`
+	Scope       string `json:"scope,omitempty" jsonschema:"all, mine (opened by or assigned to the user), mine_or_unassigned, or project (what each project shows on the kanban)"`
 	IssueNumber int64  `json:"issue_number,omitempty" jsonschema:"Only the tasks of this issue"`
 	Open        bool   `json:"open,omitempty" jsonschema:"Leave out done and cancelled tasks"`
 	Limit       int    `json:"limit,omitempty" jsonschema:"Max tasks to return; default 50"`
