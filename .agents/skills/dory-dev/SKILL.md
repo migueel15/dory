@@ -21,7 +21,7 @@ The JSON output has `url`. If the status fails, read the error field and `script
 
 `run --seed copy|demo|empty` chooses the data on start. `copy` is the default on the first start. Seeding a stopped instance uses `seed --copy|--demo|--empty` (with optional `--projects` and `--threads`).
 
-Use `demo` for screenshots and videos in a pull request. `copy` contains real user data.
+Use `demo` for screenshots and videos in a pull request. `copy` contains real user data. The Usage page and the remaining limits read the user's real providers with any data: never put them in a pull request.
 
 ## See
 
