@@ -48,6 +48,7 @@ func chromiumTargetIDs(t *testing.T, m *Manager) []string {
 	var r struct {
 		TargetInfos []struct {
 			TargetID string `json:"targetId"`
+			Type     string `json:"type"`
 		} `json:"targetInfos"`
 	}
 	if err := json.Unmarshal(raw, &r); err != nil {
@@ -55,7 +56,10 @@ func chromiumTargetIDs(t *testing.T, m *Manager) []string {
 	}
 	ids := make([]string, 0, len(r.TargetInfos))
 	for _, info := range r.TargetInfos {
-		ids = append(ids, info.TargetID)
+		// Chromium starts its own workers and UI targets at any moment.
+		if info.Type == "page" {
+			ids = append(ids, info.TargetID)
+		}
 	}
 	sort.Strings(ids)
 	return ids

@@ -47,6 +47,13 @@ func evalJSON(t *testing.T, ctx context.Context, m *Manager, thread, tabID, expr
 
 func stringPtr(s string) *string { return &s }
 
+func abs(v float64) float64 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
 func TestHoverDragSelectWaitUploadEval(t *testing.T) {
 	m, ctx := newHeadlessTestManager(t, 90*time.Second)
 
@@ -97,6 +104,133 @@ document.addEventListener("pointerup", e => { window.drag.up++; });
 		evalJSON(t, ctx, m, "drag", tab.ID, "window.drag", &events)
 		if events.Down != 1 || events.Up != 1 || events.Moves == 0 || events.Buttons != 1 {
 			t.Fatalf("drag pointer events = %+v, want one down and up with moves holding button", events)
+		}
+	})
+
+	t.Run("drag fires HTML5 drag and drop events", func(t *testing.T) {
+		tab := openInternalTestPage(t, m, ctx, "html5drag", `<!doctype html>
+<div id="drag" draggable="true" style="position:absolute;left:60px;top:60px;width:60px;height:60px;background:#c00">card</div>
+<div id="drop" style="position:absolute;left:360px;top:200px;width:100px;height:100px;background:#0c0">drop</div>
+<button id="after" style="position:absolute;left:60px;top:320px;width:80px;height:30px" onclick="this.textContent='clicked'">click</button>
+<script>
+window.events = [];
+window.dropped = "";
+const drag = document.getElementById("drag");
+const zone = document.getElementById("drop");
+drag.addEventListener("dragstart", e => {
+  window.events.push("dragstart");
+  e.dataTransfer.setData("text/plain", "tarjeta-42");
+  e.dataTransfer.effectAllowed = "move";
+});
+zone.addEventListener("dragover", e => {
+  e.preventDefault();
+  if (!window.events.includes("dragover")) window.events.push("dragover");
+  e.dataTransfer.dropEffect = "move";
+});
+zone.addEventListener("drop", e => {
+  e.preventDefault();
+  window.events.push("drop");
+  window.dropped = e.dataTransfer.getData("text/plain");
+});
+drag.addEventListener("dragend", () => { window.events.push("dragend"); });
+</script>`)
+		if err := m.DragWithTarget(ctx, "html5drag", tab.ID, TargetInternal, 0, 0, 0, 0, "#drag", "#drop"); err != nil {
+			t.Fatal(err)
+		}
+		// Let the restored transition play out so the cursor must stay at the destination.
+		time.Sleep(350 * time.Millisecond)
+		var got struct {
+			Events  []string `json:"events"`
+			Dropped string   `json:"dropped"`
+			Cursor  struct {
+				Left       float64 `json:"left"`
+				Top        float64 `json:"top"`
+				TargetX    float64 `json:"targetX"`
+				TargetY    float64 `json:"targetY"`
+				Transition string  `json:"transition"`
+			} `json:"cursor"`
+		}
+		evalJSON(t, ctx, m, "html5drag", tab.ID, `(() => {
+  const c = document.getElementById("__dory_agent_cursor");
+  const cr = c.getBoundingClientRect();
+  const tr = document.getElementById("drop").getBoundingClientRect();
+  return {
+    events: window.events,
+    dropped: window.dropped,
+    cursor: {
+      left: cr.left, top: cr.top,
+      targetX: tr.left + tr.width / 2, targetY: tr.top + tr.height / 2,
+      transition: c.style.transition
+    }
+  };
+})()`, &got)
+		order := strings.Join(got.Events, ",")
+		want := "dragstart,dragover,drop,dragend"
+		if order != want {
+			t.Fatalf("HTML5 drag events = %q, want %q", order, want)
+		}
+		if got.Dropped != "tarjeta-42" {
+			t.Fatalf("drop dataTransfer = %q, want tarjeta-42", got.Dropped)
+		}
+		if abs(got.Cursor.Left-got.Cursor.TargetX) > 2 || abs(got.Cursor.Top-got.Cursor.TargetY) > 2 {
+			t.Fatalf("agent cursor at (%v,%v), want destination (%v,%v)", got.Cursor.Left, got.Cursor.Top, got.Cursor.TargetX, got.Cursor.TargetY)
+		}
+		if !strings.Contains(got.Cursor.Transition, "0.3s") && !strings.Contains(got.Cursor.Transition, ".3s") {
+			t.Fatalf("agent cursor transition after drag = %q, want normal transition restored", got.Cursor.Transition)
+		}
+		if err := m.ClickWithTarget(ctx, "html5drag", tab.ID, TargetInternal, 0, 0, "#after", false); err != nil {
+			t.Fatalf("click after drag: %v", err)
+		}
+		var text string
+		evalJSON(t, ctx, m, "html5drag", tab.ID, `document.getElementById("after").textContent`, &text)
+		if text != "clicked" {
+			t.Fatalf("click after drag did not work: button text = %q", text)
+		}
+	})
+
+	t.Run("HTML5 drag works in a shared tab", func(t *testing.T) {
+		html := `<!doctype html>
+<div id="drag" draggable="true" style="position:absolute;left:60px;top:60px;width:60px;height:60px;background:#c00">card</div>
+<div id="drop" style="position:absolute;left:360px;top:200px;width:100px;height:100px;background:#0c0">drop</div>
+<script>
+window.events = [];
+window.dropped = "";
+const drag = document.getElementById("drag");
+const zone = document.getElementById("drop");
+drag.addEventListener("dragstart", e => {
+  window.events.push("dragstart");
+  e.dataTransfer.setData("text/plain", "compartida");
+});
+zone.addEventListener("dragover", e => {
+  e.preventDefault();
+  if (!window.events.includes("dragover")) window.events.push("dragover");
+});
+zone.addEventListener("drop", e => {
+  e.preventDefault();
+  window.events.push("drop");
+  window.dropped = e.dataTransfer.getData("text/plain");
+});
+drag.addEventListener("dragend", () => {
+  window.events.push("dragend");
+  document.title = window.events.join(",") + ":" + window.dropped;
+});
+</script>`
+		tab, err := m.Open(ctx, "sharedhtml5", dataURL(html), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = m.Close(context.Background(), "sharedhtml5", tab.ID)
+		})
+		if err := m.DragWithTarget(ctx, "sharedhtml5", tab.ID, TargetAuto, 0, 0, 0, 0, "#drag", "#drop"); err != nil {
+			t.Fatal(err)
+		}
+		page, err := m.ReadWithTarget(ctx, "sharedhtml5", tab.ID, TargetAuto)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page.Title != "dragstart,dragover,drop,dragend:compartida" {
+			t.Fatalf("shared HTML5 drag title = %q", page.Title)
 		}
 	})
 

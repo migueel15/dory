@@ -69,13 +69,14 @@ func (m *Manager) DragWithTarget(ctx context.Context, threadID, tabID, target st
 		}
 	}
 	m.cursor(ctx, p, fromX, fromY)
+	x, y := fromX, fromY
+	defer func() { m.notifyAgentCursor(p, x, y) }()
 	if err := mouse(ctx, p.target, "mouseMoved", fromX, fromY, nil); err != nil {
 		return err
 	}
-	if err := mouse(ctx, p.target, "mousePressed", fromX, fromY, map[string]any{"buttons": 1}); err != nil {
+	if err := dragMouse(ctx, p.target, "mousePressed", x, y, 1); err != nil {
 		return err
 	}
-	x, y := fromX, fromY
 	released := false
 	release := func() error {
 		rctx := ctx
@@ -84,20 +85,23 @@ func (m *Manager) DragWithTarget(ctx context.Context, threadID, tabID, target st
 			rctx, cancel = context.WithTimeout(context.Background(), timeoutShort)
 			defer cancel()
 		}
-		return mouse(rctx, p.target, "mouseReleased", x, y, map[string]any{"buttons": 0})
+		return dragMouse(rctx, p.target, "mouseReleased", x, y, 0)
 	}
 	defer func() {
 		if !released {
 			_ = release()
 		}
 	}()
+	m.setAgentCursor(ctx, p, x, y, false)
+	defer func() { m.setAgentCursor(ctx, p, x, y, true) }()
 	for i := 1; i <= 12; i++ {
 		f := float64(i) / 12
 		x = fromX + (toX-fromX)*f
 		y = fromY + (toY-fromY)*f
-		if err := mouse(ctx, p.target, "mouseMoved", x, y, map[string]any{"buttons": 1}); err != nil {
+		if err := dragMouse(ctx, p.target, "mouseMoved", x, y, 1); err != nil {
 			return err
 		}
+		m.setAgentCursor(ctx, p, x, y, false)
 		time.Sleep(16 * time.Millisecond)
 	}
 	if err := release(); err != nil {
@@ -105,6 +109,49 @@ func (m *Manager) DragWithTarget(ctx context.Context, threadID, tabID, target st
 	}
 	released = true
 	return nil
+}
+
+// dragMouse sends a mouse event that keeps button left on moves while the
+// drag button is held, which HTML5 drag and drop requires.
+func dragMouse(ctx context.Context, t Target, kind string, x, y float64, buttons int) error {
+	params := map[string]any{"type": kind, "x": x, "y": y, "button": "left", "buttons": buttons, "clickCount": 1}
+	_, err := t.Call(ctx, "Input.dispatchMouseEvent", params)
+	return err
+}
+
+func (m *Manager) notifyAgentCursor(p *page, x, y float64) {
+	for _, c := range m.clients(p.thread) {
+		c.send(map[string]any{"t": "agent", "tab": p.tab, "x": x, "y": y})
+	}
+}
+
+// setAgentCursor moves the visible agent cursor without the 320 ms wait of
+// cursor, with its transition disabled during the drag and restored after.
+func (m *Manager) setAgentCursor(ctx context.Context, p *page, x, y float64, restore bool) {
+	js := fmt.Sprintf(`(() => {
+  const c = document.getElementById("__dory_agent_cursor");
+  if (!c) return;
+  c.style.transition = "none";
+  c.style.transform = "translate(%fpx, %fpx)";
+  c.style.opacity = "1";
+})()`, x, y)
+	if restore {
+		m.mu.Lock()
+		recording := p.recording
+		m.mu.Unlock()
+		js = fmt.Sprintf(`(() => {
+  const c = document.getElementById("__dory_agent_cursor");
+  if (!c) return;
+  c.style.transition = "transform .3s ease,opacity .3s";
+  c.style.transform = "translate(%fpx, %fpx)";
+  c.style.opacity = "1";
+  clearTimeout(window.__doryCursor);
+  if (!%t) {
+    window.__doryCursor = setTimeout(() => { c.style.opacity = "0"; }, 4000);
+  }
+})()`, x, y, recording)
+	}
+	evaluate(ctx, p.target, js, nil)
 }
 
 // Select chooses an option of the <select> that selector matches, by value or
