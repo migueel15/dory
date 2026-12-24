@@ -607,3 +607,37 @@ for (const k of ["pointerdown", "touchstart", "touchend", "click"])
 		t.Fatalf("mouse page media = %v", touch)
 	}
 }
+
+func TestDragImageIsDrawn(t *testing.T) {
+	m, ctx := newHeadlessTestManager(t, 60*time.Second)
+	tab := openInternalTestPage(t, m, ctx, "ghost", `<!doctype html>
+<style>body{margin:0}div{position:absolute;top:50px;width:100px;height:60px}.card{background:rgb(1,2,3)}</style>
+<div id="a" class="card" draggable="true" style="left:0">card</div>
+<div id="b" class="card" draggable="true" style="left:150px">other</div>
+<div id="drop" style="left:400px;height:200px"></div>
+<script>
+window.seen = [];
+b.addEventListener("dragstart", e => { const g = document.createElement("p"); g.textContent = "custom"; document.body.append(g); e.dataTransfer.setDragImage(g, 5, 5); setTimeout(() => g.remove()); });
+drop.addEventListener("dragover", e => {
+  e.preventDefault();
+  const host = document.getElementById("__dory_drag_image"), image = host?.shadowRoot.firstElementChild;
+  window.last = image ? [image.textContent, getComputedStyle(image).backgroundColor, Math.round(e.clientX - host.getBoundingClientRect().left)].join(" ") : "none";
+});
+drop.addEventListener("drop", e => { e.preventDefault(); window.seen.push(window.last); });
+</script>`)
+	for _, from := range []string{"#a", "#b"} {
+		if err := m.DragWithTarget(ctx, "ghost", tab.ID, TargetInternal, 0, 0, 0, 0, from, "#drop"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var seen []string
+	evalJSON(t, ctx, m, "ghost", tab.ID, "window.seen", &seen)
+	if len(seen) != 2 || !strings.HasPrefix(seen[0], "card rgb(1, 2, 3) ") || !strings.HasPrefix(seen[1], "custom ") {
+		t.Fatalf("drag images = %q", seen)
+	}
+	var left bool
+	evalJSON(t, ctx, m, "ghost", tab.ID, "!!document.getElementById('__dory_drag_image')", &left)
+	if left {
+		t.Fatal("the drag image must go away on release")
+	}
+}

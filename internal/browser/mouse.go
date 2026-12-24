@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"math"
@@ -9,6 +10,9 @@ import (
 
 	"github.com/migueel15/dory/internal/i18n"
 )
+
+//go:embed drag.js
+var dragJS string
 
 const (
 	mouseFrame       = 16 * time.Millisecond
@@ -240,7 +244,16 @@ func (m *Manager) contact(ctx context.Context, p *page, kind int, x, y float64) 
 		if kind == contactUp {
 			buttons = 0
 		}
-		return dragMouse(ctx, p.target, [...]string{"mousePressed", "mouseMoved", "mouseReleased"}[kind], x, y, buttons)
+		// The desktop view already shows the drag image of the system.
+		drawn := p.backend != "desktop"
+		if drawn && kind == contactDown {
+			evaluate(ctx, p.target, dragJS, nil)
+		}
+		err := dragMouse(ctx, p.target, [...]string{"mousePressed", "mouseMoved", "mouseReleased"}[kind], x, y, buttons)
+		if drawn && kind == contactUp {
+			evaluate(ctx, p.target, "window.__doryDrag?.end()", nil)
+		}
+		return err
 	}
 	points := []map[string]any{}
 	if kind == contactUp {
@@ -383,7 +396,9 @@ func (m *Manager) drawCursor(ctx context.Context, p *page, x, y float64) {
   }
   c.style.transition = kind === "touch" ? "none" : "opacity .3s";
   c.style.opacity = "1";
-  c.style.transform = "translate(%fpx, %fpx)";
+  const x = %f, y = %f;
+  c.style.transform = "translate(" + x + "px, " + y + "px)";
+  window.__doryDrag?.move(x, y);
   clearTimeout(window.__doryCursor);
   if (!%t) {
     window.__doryCursor = setTimeout(() => { c.style.opacity = "0"; }, 4000);
