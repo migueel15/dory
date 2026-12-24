@@ -18,6 +18,8 @@ Hay un relay opcional por malla: un Worker con un único Durable Object (clase `
 
 OAuth con código de autorización y PKCE S256, cliente público sin secreto y retorno a `http://127.0.0.1:8977/oauth/callback`, un puerto fijo porque Cloudflare exige coincidencia exacta. Si el navegador está en otro equipo, el usuario puede pegar la URL de retorno. El token de Cloudflare solo vive en memoria durante la operación y se revoca al terminar; actualizar o eliminar el relay pide un consentimiento nuevo.
 
+Los permisos son `workers-scripts.admin` y `account-settings.read`. Crear y borrar un Worker exige el rol Admin, que alcanza a todos los Workers de la cuenta mientras dura la operación.
+
 El nombre del script se guarda antes de desplegar y el Worker lleva las etiquetas `dory-relay` y `dory-mesh-<id>`. Reintentar actualiza el mismo recurso, y Dory nunca toca un Worker sin esas etiquetas.
 
 ### Credenciales separadas
@@ -60,6 +62,8 @@ Una regla tiene un único nodo que la evalúa, así que varios nodos pueden reci
 ### Límites
 
 Por defecto, 24 horas, 100 pendientes por webhook, 1000 en total, 1 MiB por evento, 120 peticiones por minuto y webhook, y 7 días de historial sin cuerpos. Al superar un límite se rechaza la entrega nueva y se cuenta. Las caducidades y los rechazos aparecen en Dory.
+
+La frecuencia se aplica antes de verificar la firma, así que quien conozca la URL, que es aleatoria, puede agotar la cuota de ese webhook sin poder entregar eventos. `X-GitHub-Delivery` no va firmado: quien consuma eventos de GitHub deduplica por la identidad del suceso, no solo por la de la entrega.
 
 ### Vinculación, rotación y revocación
 

@@ -18,17 +18,15 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// scopes requested on consent. No offline_access: tokens are never refreshed.
+// scopes requested on consent; the registered OAuth client must declare the
+// same ones. No offline_access: tokens are never refreshed.
 //
-//   - workers-platform.read/write: used by the official "Create your OAuth
-//     client" example. The documentation does not list which endpoints they
-//     cover, so upload, delete and subdomain access are NOT confirmed.
-//   - account-settings.read: for GET /accounts. NOT confirmed by official
-//     documentation; OAuth scope names follow API token permissions and
-//     "Account Settings Read" is the one covering account resources.
-//
-// The registered OAuth client must declare these same scopes.
-var scopes = []string{"workers-platform.read", "workers-platform.write", "account-settings.read"}
+//   - workers-scripts.admin ("Workers Admin"): creating and deleting a Worker
+//     needs the Admin role, Editor only updates existing ones.
+//     https://developers.cloudflare.com/workers/authorization/workers/
+//   - account-settings.read: for GET /accounts, not confirmed by official
+//     documentation.
+var scopes = []string{"workers-scripts.admin", "account-settings.read"}
 
 const (
 	listenAddr   = "127.0.0.1:8977"
