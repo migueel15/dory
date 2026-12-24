@@ -109,6 +109,11 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   const [dropOrder, setDropOrder] = useState<{ previous: Group[]; next: Group[] } | null>(null);
   const [pendingOrder, setPendingOrder] = useState<Group[] | null>(null);
   const [leaving, setLeaving] = useState<Record<string, string>>({});
+  const [sessionOrder, setSessionOrder] = useState<Record<string, string[]>>({});
+  const displayedOrder = useRef<Record<string, string[]>>({});
+  const setDisplayedOrder = useCallback((group: string, ids: string[]) => {
+    displayedOrder.current[group] = ids;
+  }, []);
   const mutation = useMutation({
     mutationFn: send,
     onMutate: input => {
@@ -163,18 +168,36 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   });
   const displayed = dropOrder && query.data === dropOrder.previous ? dropOrder.next : query.data;
   const reorder = useCallback((group: string, fromID: string, toID: string) => {
-    const previous = qc.getQueryData<Group[]>(key);
-    if (!previous) return;
-    const next = qc.setQueryData<Group[]>(key, previous.map(g => {
-      if (g.id !== group) return g;
-      const ids = [...g.thread_ids];
-      const from = ids.indexOf(fromID), to = ids.indexOf(toID);
-      if (from < 0 || to < 0) return g;
-      ids.splice(to, 0, ...ids.splice(from, 1));
-      return { ...g, thread_ids: ids };
-    }));
-    if (next) setDropOrder({ previous, next });
+    const base = displayedOrder.current[group]
+      ?? qc.getQueryData<Group[]>(key)?.find(g => g.id === group)?.thread_ids;
+    if (!base) return;
+    const ids = [...base];
+    const from = ids.indexOf(fromID), to = ids.indexOf(toID);
+    if (from < 0 || to < 0) return;
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    displayedOrder.current[group] = ids;
+    setSessionOrder(current => ({ ...current, [group]: ids }));
   }, [qc]);
+  const placeInSession = useCallback((group: string, threadID: string, targetID?: string, previousGroup?: string) => {
+    setSessionOrder(current => {
+      const next = { ...current };
+      if (previousGroup && next[previousGroup]) {
+        next[previousGroup] = next[previousGroup].filter(id => id !== threadID);
+      }
+      const base = (displayedOrder.current[group] ?? next[group] ?? []).filter(id => id !== threadID);
+      const at = targetID ? base.indexOf(targetID) : -1;
+      base.splice(at < 0 ? base.length : at, 0, threadID);
+      displayedOrder.current[group] = base;
+      next[group] = base;
+      return next;
+    });
+  }, []);
+  const removeFromSession = useCallback((group: string, threadID: string) => {
+    setSessionOrder(current => {
+      if (!current[group]) return current;
+      return { ...current, [group]: current[group].filter(id => id !== threadID) };
+    });
+  }, []);
   const groups = useMemo(() => {
     const active = pendingOrder ?? (displayed ?? []).filter(g => !g.archived);
     if (!Object.keys(leaving).length) return active;
@@ -620,8 +643,10 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       const { id, thread, group } = target(e.target);
       if (group) {
         if (group !== origin) {
+          const targetID = insertion(e) || undefined;
           landing.current = { id: source, group, y: e.clientY };
-          mutate({ action: "assign", group_id: group, thread_id: source, target_id: insertion(e) || undefined });
+          placeInSession(group, source, targetID, origin);
+          mutate({ action: "assign", group_id: group, thread_id: source, target_id: targetID });
         } else if (thread && thread !== source) {
           landing.current = { id: source, group, y: e.clientY };
           // On downward moves React keeps the preceding siblings mounted.
@@ -633,7 +658,6 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
           }
           finish();
           reorder(group, source, thread);
-          mutate({ action: "reorder", group_id: group, thread_id: source, target_id: thread });
           return;
         }
       } else if (thread && ready && ready === id) {
@@ -644,6 +668,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
         if (origin) {
           // Remove the row in the same render that clears the drag preview.
           // Keep the cached membership intact for rollback on failure.
+          removeFromSession(origin, source);
           setLeaving(current => ({ ...current, [source]: origin }));
           mutate({ action: "remove", group_id: origin, thread_id: source });
         }
@@ -664,7 +689,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       window.removeEventListener("drop", drop, true);
       window.removeEventListener("dragend", finish, true);
     };
-  }, [source, origin, mutate, reorder]);
+  }, [source, origin, mutate, reorder, placeInSession, removeFromSession]);
   // Keep the drop targets stationary while the rows slide into the preview order.
   const previewGroup = (group: string, ids: string[]) => {
     const internal = origin === group;
@@ -712,5 +737,5 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   };
   const archived = (query.data ?? []).filter(g => g.archived && g.thread_ids.length);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { editor, moving, menuGroup: popup?.id, isOpen, toggleGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename };
+  return { editor, moving, menuGroup: popup?.id, isOpen, toggleGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename, sessionOrder, setDisplayedOrder };
 }

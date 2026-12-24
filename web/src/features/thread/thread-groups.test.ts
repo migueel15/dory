@@ -1,7 +1,7 @@
 // @ts-nocheck -- runs with node:test; the project has no @types/node
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rollupPriority, rollupThreads } from "./thread-groups.js";
+import { compareThreadRollups, orderGroupRollups, rollupPriority, rollupThreads } from "./thread-groups.js";
 
 const needsAttention = (t) => !t.archived_at && !t.settled_at && (t.status === "waiting" || t.status === "error");
 
@@ -49,4 +49,66 @@ test("idle parent with only idle subagents stays idle", () => {
 
   assert.equal(rollups.get("p")?.state, "idle");
   assert.equal(rollups.get("p")?.hasActiveChildren, true);
+});
+
+test("compareThreadRollups orders pinned, drafts, attention, working, unread, then read, tie-breaking by recency", () => {
+  const mk = (id, state, extra = {}) => ({
+    thread: { id, created_at: "2026-01-01T00:00:00Z", last_activity_at: "2026-01-01T00:00:00Z", unread: false, ...extra },
+    state,
+    hasActiveChildren: false,
+  });
+
+  const items = [
+    mk("read-old", "idle", { last_activity_at: "2026-01-01T01:00:00Z" }),
+    mk("read-new", "idle", { last_activity_at: "2026-01-01T02:00:00Z" }),
+    mk("unread-old", "idle", { unread: true, last_activity_at: "2026-01-01T01:00:00Z" }),
+    mk("unread-new", "idle", { unread: true, last_activity_at: "2026-01-01T03:00:00Z" }),
+    mk("working", "working", { last_activity_at: "2026-01-01T01:00:00Z" }),
+    mk("error", "attention-error", { last_activity_at: "2026-01-01T01:00:00Z" }),
+    mk("waiting", "attention-waiting", { last_activity_at: "2026-01-01T01:00:00Z" }),
+    mk("draft", "idle", { last_activity_at: "2026-01-01T01:00:00Z" }),
+    mk("pinned-old", "idle", { pinned_at: "2026-01-01T00:00:00Z", last_activity_at: "2026-01-01T01:00:00Z" }),
+    mk("pinned-new", "idle", { pinned_at: "2026-01-01T00:00:00Z", last_activity_at: "2026-01-01T04:00:00Z" }),
+  ];
+
+  const drafts = new Map([["draft", 100]]);
+  const sorted = [...items].sort((a, b) => compareThreadRollups(a, b, { drafts }));
+
+  assert.deepEqual(sorted.map((x) => x.thread.id), [
+    "pinned-new",
+    "pinned-old",
+    "draft",
+    "waiting",
+    "error",
+    "working",
+    "unread-new",
+    "unread-old",
+    "read-new",
+    "read-old",
+  ]);
+});
+
+test("orderGroupRollups uses priority and recency by default and respects temporary sessionOrder", () => {
+  const mk = (id, state, extra = {}) => ({
+    thread: { id, created_at: "2026-01-01T00:00:00Z", last_activity_at: "2026-01-01T00:00:00Z", unread: false, ...extra },
+    state,
+    hasActiveChildren: false,
+  });
+
+  const items = [
+    mk("read", "idle", { last_activity_at: "2026-01-01T05:00:00Z" }),
+    mk("unread", "idle", { unread: true, last_activity_at: "2026-01-01T02:00:00Z" }),
+    mk("working", "working", { last_activity_at: "2026-01-01T01:00:00Z" }),
+    mk("pinned", "idle", { pinned_at: "2026-01-01T00:00:00Z", last_activity_at: "2026-01-01T00:30:00Z" }),
+  ];
+
+  assert.deepEqual(
+    orderGroupRollups(items).map((x) => x.thread.id),
+    ["pinned", "working", "unread", "read"],
+  );
+
+  assert.deepEqual(
+    orderGroupRollups(items, ["read", "pinned", "unread"]).map((x) => x.thread.id),
+    ["read", "pinned", "unread", "working"],
+  );
 });
