@@ -209,7 +209,8 @@ function Answer({ m }: { m: Message }) {
   if (m.streaming) live.current = true;
   const text = useSmoothText(m.text, m.streaming);
   const seen = useRef<number[]>([]);
-  const fade = useMemo(() => (live.current ? [rehypeFade(seen.current)] : []), [live.current]); // eslint-disable-line react-hooks/exhaustive-deps
+  const skipInitial = useRef(m.text.length > 0);
+  const fade = useMemo(() => (live.current ? [rehypeFade(seen.current, skipInitial)] : []), [live.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const { body, citations } = useMemo(() => extractMemoryCitations(text, m.streaming), [text, m.streaming]);
   if (!body && !citations.length) return null;
   const stillStreaming = !!m.streaming || text.length < m.text.length;
