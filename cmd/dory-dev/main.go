@@ -21,6 +21,7 @@ type subcommand func(root string, args []string) int
 
 var subcommands = map[string]subcommand{
 	"run":     cmdRun,
+	"seed":    cmdSeed,
 	"status":  cmdStatus,
 	"restart": cmdRestart,
 	"stop":    cmdStop,
@@ -58,7 +59,8 @@ func dispatch(args []string) int {
 func usage() {
 	fmt.Fprintln(os.Stderr, `uso: dory-dev <orden>
 
-  run                    arranca el núcleo y Vite de este worktree
+  run [--seed copy|demo|empty]   arranca el núcleo y Vite de este worktree
+  seed --copy|--demo|--empty [--projects 5] [--threads 10]   siembra los datos
   status [--wait] [--timeout 120s]   muestra el estado de la instancia
   restart                recompila y reinicia el núcleo
   stop                   detiene la instancia
@@ -71,7 +73,12 @@ func supervisor(root string) (*devnode.Supervisor, error) {
 }
 
 func cmdRun(root string, args []string) int {
-	if len(args) != 0 {
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	seed := fs.String("seed", "", "semilla: copy, demo o empty")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
 		usage()
 		return 2
 	}
@@ -80,7 +87,60 @@ func cmdRun(root string, args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	if *seed != "" {
+		if *seed != devnode.SeedCopy && *seed != devnode.SeedDemo && *seed != devnode.SeedEmpty {
+			fmt.Fprintf(os.Stderr, "semilla desconocida: %s\n", *seed)
+			return 2
+		}
+		s.Seed = *seed
+	} else {
+		s.Seed = devnode.SeedAuto
+	}
 	return s.Run()
+}
+
+func cmdSeed(root string, args []string) int {
+	fs := flag.NewFlagSet("seed", flag.ContinueOnError)
+	doCopy := fs.Bool("copy", false, "copiar datos saneados de producción")
+	doDemo := fs.Bool("demo", false, "usar datos ficticios")
+	doEmpty := fs.Bool("empty", false, "dejar la base vacía")
+	projects := fs.Int("projects", devnode.DefaultSeedProjects, "proyectos con actividad reciente")
+	threads := fs.Int("threads", devnode.DefaultSeedThreads, "hilos por grupo")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		usage()
+		return 2
+	}
+	modes := 0
+	mode := ""
+	if *doCopy {
+		modes++
+		mode = devnode.SeedCopy
+	}
+	if *doDemo {
+		modes++
+		mode = devnode.SeedDemo
+	}
+	if *doEmpty {
+		modes++
+		mode = devnode.SeedEmpty
+	}
+	if modes != 1 {
+		fmt.Fprintln(os.Stderr, "uso: dory-dev seed --copy|--demo|--empty [--projects 5] [--threads 10]")
+		return 2
+	}
+	s, err := supervisor(root)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if err := devnode.SeedInstance(context.Background(), s.DataDir, mode, *projects, *threads, os.Stderr); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
 }
 
 func cmdStatus(root string, args []string) int {

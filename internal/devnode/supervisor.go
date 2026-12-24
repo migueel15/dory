@@ -116,6 +116,7 @@ type Supervisor struct {
 	Runner       Runner
 	Check        func(context.Context, Instance) bool
 	Now          func() time.Time
+	Seed         string
 	ReadyTimeout time.Duration
 	StopTimeout  time.Duration
 	PollInterval time.Duration
@@ -505,6 +506,9 @@ func CleanupStale(threadsDir string) {
 	}
 	for _, entry := range entries {
 		if !entry.IsDir() {
+			continue
+		}
+		if strings.HasSuffix(entry.Name(), ".seeding") {
 			continue
 		}
 		dir := filepath.Join(threadsDir, entry.Name())
@@ -1205,6 +1209,21 @@ func (s *Supervisor) Run() int {
 	defer cleanupSignals()
 
 	old, _ := LoadInstance(s.DataDir)
+	seedMode := s.Seed
+	if seedMode == SeedAuto {
+		if _, err := os.Stat(filepath.Join(s.DataDir, "dory.db")); err == nil {
+			seedMode = ""
+		} else if os.IsNotExist(err) {
+			seedMode = SeedCopy
+		} else {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+	}
+	if seedMode != "" && !validSeedMode(seedMode) {
+		fmt.Fprintf(os.Stderr, "semilla desconocida: %s\n", seedMode)
+		return 1
+	}
 	s.cleanupOrphans(old)
 	if s.ThreadsDir != "" {
 		CleanupStale(s.ThreadsDir)
@@ -1223,11 +1242,27 @@ func (s *Supervisor) Run() int {
 	inst.MeshPort = 0
 	inst.URL = "http://127.0.0.1:" + strconv.Itoa(webPort)
 	inst.MCPURL = "http://127.0.0.1:" + strconv.Itoa(corePort) + "/mcp"
-	inst.Seed = "empty"
+	inst.Seed = old.Seed
+	if inst.Seed == "" {
+		inst.Seed = "empty"
+	}
 	inst.StartedAt = s.now().UTC().Format(time.RFC3339)
 	if err := SaveInstance(s.DataDir, inst); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
+	}
+	if seedMode != "" {
+		result, err := seedWithLock(ctx, s.DataDir, seedMode, DefaultSeedProjects, DefaultSeedThreads, os.Stderr)
+		if err != nil {
+			if ctx.Err() != nil {
+				return s.finishStopped(&inst)
+			}
+			return s.finishFailed(&inst, nil, "semilla: "+err.Error())
+		}
+		inst.Seed = result.Seed
+		if err := SaveInstance(s.DataDir, inst); err != nil {
+			return s.finishFailed(&inst, nil, "instance.json: "+err.Error())
+		}
 	}
 	if ctx.Err() != nil {
 		return s.finishStopped(&inst)
