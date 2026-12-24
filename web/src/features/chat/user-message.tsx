@@ -49,7 +49,7 @@ export function AutoStart({ msg, threadId = "" }: { msg: AutoMessage; threadId?:
   const where = path ? `${path}${start && start !== "0" ? `:${start}${end && end !== start ? `-${end}` : ""}` : ""}` : "";
   const artifact = autoArtifactRef(msg);
   return (
-    <div className="w-full max-w-[85%] overflow-hidden rounded-2xl rounded-br-md border border-slate-200 bg-white dark:border-border dark:bg-surface">
+    <div data-bubble className="w-full max-w-[85%] overflow-hidden rounded-2xl rounded-br-md border border-slate-200 bg-white dark:border-border dark:bg-surface">
       <div className="flex min-w-0 items-center gap-2 border-b border-slate-200 px-4 py-2 text-sm dark:border-border">
         <Icon icon={MetaIcon} className="size-4 shrink-0 text-accent dark:text-accent-text" aria-hidden="true" />
         <span className="shrink-0 font-semibold">{meta.label}</span>
@@ -94,13 +94,13 @@ export function UserMessageBody({ text, threadId = "", detail }: { text: string;
   const attachments = parseAttachments(detail);
   if (!hasQuotes) {
     return (
-      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-white shadow-sm dark:bg-accent [&_*]:!text-inherit [&_[data-tone]]:rounded-[0.2em] [&_[data-tone]]:bg-white [&_[data-tone]]:shadow-[0_0_0_1px_white] [&_[data-tone=open]]:!text-green-700 [&_[data-tone=muted]]:!text-slate-500 [&_[data-tone=alert]]:!text-red-600 [&_[data-tone=done]]:!text-purple-700 [&_[data-tone=github]]:!text-slate-900 [&_[data-ref]_img]:rounded-[0.2em] [&_[data-ref]_img]:bg-white [&_[data-ref]_img]:shadow-[0_0_0_1px_white] [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
+      <div data-bubble className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-white shadow-sm dark:bg-accent [&_*]:!text-inherit [&_[data-tone]]:rounded-[0.2em] [&_[data-tone]]:bg-white [&_[data-tone]]:shadow-[0_0_0_1px_white] [&_[data-tone=open]]:!text-green-700 [&_[data-tone=muted]]:!text-slate-500 [&_[data-tone=alert]]:!text-red-600 [&_[data-tone=done]]:!text-purple-700 [&_[data-tone=github]]:!text-slate-900 [&_[data-ref]_img]:rounded-[0.2em] [&_[data-ref]_img]:bg-white [&_[data-ref]_img]:shadow-[0_0_0_1px_white] [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
         <MessageParts text={visible} threadId={threadId} attachments={attachments} />
       </div>
     );
   }
   return (
-    <div className="flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-br-md bg-slate-100 px-4 py-2.5 dark:bg-raised">
+    <div data-bubble className="flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-br-md bg-slate-100 px-4 py-2.5 dark:bg-raised">
       <MessageParts text={text} threadId={threadId} attachments={attachments} />
     </div>
   );

@@ -26,6 +26,7 @@ import { turnDiff } from "../../lib/turn-changes";
 import { TaskDetail } from "../board/task-detail";
 import { Messages } from "../chat/chat";
 import { ToEnd,useFollow } from "../chat/follow";
+import { ThreadIndex } from "../chat/thread-index-rail";
 import { useMessageDetail } from "../chat/message-detail";
 import { ModelChangeDivider } from "../chat/model-change";
 import { QuoteSelection, type ArtifactQuoteRef, type CodeRef } from "../chat/quote-selection";
@@ -332,7 +333,7 @@ function ThreadConversation({ threadId, embedded = false }: { threadId: string; 
   ) ? { from: last, to: { provider: t.provider, model: t.model }, handoff: last.provider !== t.provider } : undefined;
   const quotes = useDraftQuotes(threadId);
   const composerInput = useRef<HTMLTextAreaElement>(null);
-  const { scroller, onScroll, follow, away } = useFollow([t?.messages, t?.queue, t?.running, quotes.length]);
+  const { scroller, onScroll, follow, jump, away } = useFollow([t?.messages, t?.queue, t?.running, quotes.length]);
   // Opening another thread starts at its end, wherever the last one was left.
   useLayoutEffect(() => { follow(); }, [threadId, !!t]); // eslint-disable-line react-hooks/exhaustive-deps
   // Opening a thread, as after sending the first message from home, leaves
@@ -389,6 +390,7 @@ function ThreadConversation({ threadId, embedded = false }: { threadId: string; 
           {t && !t.local && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">Este hilo corre en otro nodo.</p>}
         </div>
       </div>
+      {t && !embedded && <ThreadIndex messages={t.messages} scroller={scroller} onJump={jump} />}
       <ToEnd away={away} follow={follow} />
       {/* The scroller always reserves its 10px scrollbar, so the box leaves the same 10px to line up with the messages. */}
       <div className="pr-2.5">
