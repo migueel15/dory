@@ -4,6 +4,7 @@ import {
   initialStart,
   mountedStart,
   nextStart,
+  wholeShift,
   type TurnItem,
 } from "./progressive";
 
@@ -85,5 +86,19 @@ describe("progressive mount", () => {
     expect(tailSlice[1]).toBe("8:1");
     expect(tailSlice[10]).toBe("9:0");
     expect(tailSlice[tailSlice.length - 1]).toBe("10:9");
+  });
+});
+
+describe("wholeShift", () => {
+  it.each([1, 1.25, 1.5, 2])("moves by whole device pixels at %s×, whatever the batches measure", (ratio) => {
+    let padding = 0;
+    for (const height of [7499.03, 6752.35, 6596.39, 0.5, 6678, 7234.55]) {
+      const { pad, by } = wholeShift(height, padding, ratio);
+      expect(by * ratio).toBeCloseTo(Math.round(by * ratio), 6);
+      expect(pad + height - padding).toBeCloseTo(by, 1);
+      expect(pad).toBeGreaterThanOrEqual(0);
+      expect(pad).toBeLessThan(1 / ratio + 0.02);
+      padding = pad;
+    }
   });
 });
