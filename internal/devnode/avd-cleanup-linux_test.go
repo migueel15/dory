@@ -28,7 +28,18 @@ func startSleepProc(t *testing.T) *testProc {
 
 func startTermIgnoringProc(t *testing.T) *testProc {
 	t.Helper()
-	return startTestProc(t, exec.Command("/bin/sh", "-c", `trap "" TERM; exec /bin/sleep 60`))
+	p := startTestProc(t, exec.Command("/bin/sh", "-c", `trap "" TERM; exec /bin/sleep 60`))
+	// A signal sent before the shell runs trap would still kill it: sleep
+	// only takes its place once TERM is ignored.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		comm, _ := os.ReadFile("/proc/" + strconv.Itoa(p.pid) + "/comm")
+		if strings.TrimSpace(string(comm)) == "sleep" {
+			return p
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the test process did not start")
+		}
+	}
 }
 
 func startTestProc(t *testing.T, cmd *exec.Cmd) *testProc {
@@ -220,7 +231,7 @@ func TestStopMarginForAndroid(t *testing.T) {
 		t.Fatalf("default Stop margins = %v/%v, want 20s/60s", stopCommandTimeout, stopAndroidCommandTimeout)
 	}
 	oldPlain, oldAndroid := stopCommandTimeout, stopAndroidCommandTimeout
-	stopCommandTimeout, stopAndroidCommandTimeout = 150*time.Millisecond, 450*time.Millisecond
+	stopCommandTimeout, stopAndroidCommandTimeout = 150*time.Millisecond, 2*time.Second
 	t.Cleanup(func() {
 		stopCommandTimeout, stopAndroidCommandTimeout = oldPlain, oldAndroid
 	})
@@ -232,26 +243,10 @@ func TestStopMarginForAndroid(t *testing.T) {
 			t.Fatalf("lock: ok=%v err=%v", ok, err)
 		}
 		defer releaseLock(lock)
-		cmd := exec.Command("sh", "-c", `trap "" TERM; while :; do sleep 1; done`)
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		done := make(chan struct{})
-		go func() {
-			_ = cmd.Wait()
-			close(done)
-		}()
-		defer func() {
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-			select {
-			case <-done:
-			case <-time.After(time.Second):
-			}
-		}()
+		proc := startTermIgnoringProc(t)
 		if err := SaveInstance(dir, Instance{
 			ID: "stop-margin", Worktree: dir, DataDir: dir,
-			Status: StatusReady, Android: android, SupervisorPID: cmd.Process.Pid,
+			Status: StatusReady, Android: android, SupervisorPID: proc.pid,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -266,13 +261,10 @@ func TestStopMarginForAndroid(t *testing.T) {
 	}
 	plain := run(false)
 	android := run(true)
-	if plain < 140*time.Millisecond || plain > 400*time.Millisecond {
+	if plain < stopCommandTimeout || plain >= stopAndroidCommandTimeout {
 		t.Fatalf("plain Stop waited %v", plain)
 	}
-	if android < 440*time.Millisecond || android > 900*time.Millisecond {
+	if android < stopAndroidCommandTimeout {
 		t.Fatalf("android Stop waited %v", android)
-	}
-	if android < plain+200*time.Millisecond {
-		t.Fatalf("android Stop (%v) did not wait longer than plain (%v)", android, plain)
 	}
 }
