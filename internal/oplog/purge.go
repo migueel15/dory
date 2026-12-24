@@ -500,7 +500,7 @@ type activePeer struct {
 func activePeers(ctx context.Context, tx *sql.Tx, cutoff string) ([]activePeer, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT p.node_id, p.name, COALESCE(json_extract(p.info, '$.purges'), 0), COALESCE(v.vector, '{}')
 		FROM peers p LEFT JOIN peer_vectors v USING (node_id)
-		WHERE p.revoked_at IS NULL AND p.disabled_at IS NULL AND (v.node_id IS NULL OR julianday(v.synced_at) >= julianday(?))
+		WHERE `+activePeerWhere+`
 		ORDER BY p.name`, cutoff)
 	if err != nil {
 		return nil, err
