@@ -289,20 +289,33 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return ok(s.Browser.ScrollWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.DX, in.DY))
 	})
-	add(ts, "browser_resize", "Resize a tab. On an internal page it sets the Chromium viewport (width and height 200-4000; width 0 is refused). On a shared tab with viewers or a native view it sets the panel content width (0 fills the panel, or 200-4000) and ignores height. Returns ok and applied: panel or page. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_resize", "Resize a tab or emulate its color theme. On an internal page width and height set the Chromium viewport (200-4000; width 0 is refused; a missing dimension keeps the current page value). On a shared tab with viewers or a native view width sets the panel content width (0 fills the panel, or 200-4000) and ignores height. width and height are optional: without them the size does not change. theme emulates prefers-color-scheme with light, dark or system; system sends an empty features list so the page follows the OS. It works in both engines. Dory's own interface follows prefers-color-scheme only when its theme is system, which is the default in a new instance. Returns ok, applied (panel or page) when a size was set, and theme when a theme was set. Without size or theme it fails. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
-		Width  int `json:"width"`
-		Height int `json:"height"`
+		Width  *int   `json:"width,omitempty" jsonschema:"Viewport or panel width in pixels; 0 fills the panel, omit to keep the current width"`
+		Height *int   `json:"height,omitempty" jsonschema:"Viewport height in pixels; omit to keep the current height"`
+		Theme  string `json:"theme,omitempty" jsonschema:"Color theme: light, dark or system"`
 	}) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
 			return nil, err
 		}
-		applied, err := s.Browser.ResizeWithTarget(ctx, id, in.TabID, in.Target, in.Width, in.Height)
+		res, err := s.Browser.ResizeWithTarget(ctx, id, in.TabID, browser.ResizeOptions{
+			Target: in.Target,
+			Width:  in.Width,
+			Height: in.Height,
+			Theme:  in.Theme,
+		})
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"ok": true, "applied": applied}, nil
+		out := map[string]any{"ok": true}
+		if res.Theme != "" {
+			out["theme"] = res.Theme
+		}
+		if res.Applied != "" {
+			out["applied"] = res.Applied
+		}
+		return out, nil
 	})
 }
 

@@ -87,6 +87,20 @@ func (s *stubTarget) callsTo(method string) int {
 	return n
 }
 
+// emulatedFeatures returns the features of the last Emulation.setEmulatedMedia.
+func (s *stubTarget) emulatedFeatures() ([]any, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := len(s.calls) - 1; i >= 0; i-- {
+		if s.calls[i].method != "Emulation.setEmulatedMedia" {
+			continue
+		}
+		features, _ := s.calls[i].params["features"].([]any)
+		return features, true
+	}
+	return nil, false
+}
+
 func newTestManager(t *testing.T) (*Manager, context.Context) {
 	t.Helper()
 	ctx := context.Background()
@@ -120,6 +134,8 @@ func seedDesktopView(m *Manager, tab, thread string, c *Client) *page {
 }
 
 func boolPtr(v bool) *bool { return &v }
+
+func intPtr(v int) *int { return &v }
 
 func TestNormalizeTarget(t *testing.T) {
 	cases := map[string]string{
@@ -532,9 +548,9 @@ func TestResizeWithTarget(t *testing.T) {
 		stub := &stubTarget{}
 		p := seedInternal(m, "int_1", "th", stub, 1920, 1080)
 
-		applied, err := m.ResizeWithTarget(ctx, "th", "int_1", TargetInternal, 412, 800)
-		if err != nil || applied != "page" {
-			t.Fatalf("resize internal = %q, %v; want page", applied, err)
+		res, err := m.ResizeWithTarget(ctx, "th", "int_1", ResizeOptions{Target: TargetInternal, Width: intPtr(412), Height: intPtr(800)})
+		if err != nil || res.Applied != "page" {
+			t.Fatalf("resize internal = %q, %v; want page", res.Applied, err)
 		}
 		if w, h, ok := stub.viewport(); !ok || w != 412 || h != 800 {
 			t.Fatalf("internal viewport = %d×%d (%v), want 412×800", w, h, ok)
@@ -542,8 +558,21 @@ func TestResizeWithTarget(t *testing.T) {
 		if p.width != 412 || p.height != 800 {
 			t.Fatalf("internal stored size = %d×%d, want 412×800", p.width, p.height)
 		}
-		if _, err := m.ResizeWithTarget(ctx, "th", "int_1", TargetInternal, 0, 800); err == nil || !strings.Contains(err.Error(), "interna") {
+		if _, err := m.ResizeWithTarget(ctx, "th", "int_1", ResizeOptions{Target: TargetInternal, Width: intPtr(0), Height: intPtr(800)}); err == nil || !strings.Contains(err.Error(), "interna") {
 			t.Fatalf("width 0 on internal page = %v, want a clear error", err)
+		}
+		// A missing dimension keeps the current value of the internal page.
+		if _, err := m.ResizeWithTarget(ctx, "th", "int_1", ResizeOptions{Target: TargetInternal, Width: intPtr(640)}); err != nil {
+			t.Fatal(err)
+		}
+		if w, h, ok := stub.viewport(); !ok || w != 640 || h != 800 {
+			t.Fatalf("internal partial width = %d×%d (%v), want 640×800", w, h, ok)
+		}
+		if _, err := m.ResizeWithTarget(ctx, "th", "int_1", ResizeOptions{Target: TargetInternal, Height: intPtr(480)}); err != nil {
+			t.Fatal(err)
+		}
+		if w, h, ok := stub.viewport(); !ok || w != 640 || h != 480 {
+			t.Fatalf("internal partial height = %d×%d (%v), want 640×480", w, h, ok)
 		}
 	})
 
@@ -560,9 +589,9 @@ func TestResizeWithTarget(t *testing.T) {
 			url: tab.URL, used: time.Now(), viewers: map[*Client]struct{}{&Client{}: {}}}
 		m.mu.Unlock()
 
-		applied, err := m.ResizeWithTarget(ctx, "th", tab.ID, TargetAuto, 412, 999)
-		if err != nil || applied != "panel" {
-			t.Fatalf("resize shared with viewers = %q, %v; want panel", applied, err)
+		res, err := m.ResizeWithTarget(ctx, "th", tab.ID, ResizeOptions{Target: TargetAuto, Width: intPtr(412), Height: intPtr(999)})
+		if err != nil || res.Applied != "panel" {
+			t.Fatalf("resize shared with viewers = %q, %v; want panel", res.Applied, err)
 		}
 		if n := stub.callsTo("Emulation.setDeviceMetricsOverride"); n != 0 {
 			t.Fatalf("shared page with viewers was resized %d times", n)
@@ -574,12 +603,12 @@ func TestResizeWithTarget(t *testing.T) {
 		if st.ViewWidth != 412 {
 			t.Fatalf("view_width = %d, want 412", st.ViewWidth)
 		}
-		if _, err := m.ResizeWithTarget(ctx, "th", tab.ID, TargetAuto, 199, 800); err == nil {
+		if _, err := m.ResizeWithTarget(ctx, "th", tab.ID, ResizeOptions{Target: TargetAuto, Width: intPtr(199), Height: intPtr(800)}); err == nil {
 			t.Fatal("width out of range must fail")
 		}
-		applied, err = m.ResizeWithTarget(ctx, "th", tab.ID, TargetAuto, 0, 0)
-		if err != nil || applied != "panel" {
-			t.Fatalf("fill panel = %q, %v; want panel", applied, err)
+		res, err = m.ResizeWithTarget(ctx, "th", tab.ID, ResizeOptions{Target: TargetAuto, Width: intPtr(0)})
+		if err != nil || res.Applied != "panel" {
+			t.Fatalf("fill panel = %q, %v; want panel", res.Applied, err)
 		}
 		if st, err = m.State(ctx, "th"); err != nil || st.ViewWidth != 0 {
 			t.Fatalf("view_width after fill = %d, %v; want 0", st.ViewWidth, err)
@@ -599,9 +628,9 @@ func TestResizeWithTarget(t *testing.T) {
 			url: tab.URL, used: time.Now(), viewers: map[*Client]struct{}{}}
 		m.mu.Unlock()
 
-		applied, err := m.ResizeWithTarget(ctx, "th", tab.ID, TargetAuto, 412, 800)
-		if err != nil || applied != "page" {
-			t.Fatalf("resize shared without viewers = %q, %v; want page", applied, err)
+		res, err := m.ResizeWithTarget(ctx, "th", tab.ID, ResizeOptions{Target: TargetAuto, Width: intPtr(412), Height: intPtr(800)})
+		if err != nil || res.Applied != "page" {
+			t.Fatalf("resize shared without viewers = %q, %v; want page", res.Applied, err)
 		}
 		if w, h, ok := stub.viewport(); !ok || w != 412 || h != 800 {
 			t.Fatalf("shared viewport = %d×%d (%v), want 412×800", w, h, ok)
@@ -628,9 +657,9 @@ func TestResizeWithTarget(t *testing.T) {
 		delete(m.threadLocked("th").clients, c)
 		m.mu.Unlock()
 
-		applied, err := m.ResizeWithTarget(ctx, "th", tab.ID, TargetAuto, 412, 0)
-		if err != nil || applied != "panel" {
-			t.Fatalf("resize native view = %q, %v; want panel", applied, err)
+		res, err := m.ResizeWithTarget(ctx, "th", tab.ID, ResizeOptions{Target: TargetAuto, Width: intPtr(412), Height: intPtr(0)})
+		if err != nil || res.Applied != "panel" {
+			t.Fatalf("resize native view = %q, %v; want panel", res.Applied, err)
 		}
 		st, err := m.State(ctx, "th")
 		if err != nil {
@@ -639,14 +668,222 @@ func TestResizeWithTarget(t *testing.T) {
 		if st.ViewWidth != 412 {
 			t.Fatalf("view_width = %d, want 412", st.ViewWidth)
 		}
-		applied, err = m.ResizeWithTarget(ctx, "th", tab.ID, TargetAuto, 0, 0)
-		if err != nil || applied != "panel" {
-			t.Fatalf("fill native panel = %q, %v; want panel", applied, err)
+		res, err = m.ResizeWithTarget(ctx, "th", tab.ID, ResizeOptions{Target: TargetAuto, Width: intPtr(0), Height: intPtr(0)})
+		if err != nil || res.Applied != "panel" {
+			t.Fatalf("fill native panel = %q, %v; want panel", res.Applied, err)
 		}
 		if st, err = m.State(ctx, "th"); err != nil || st.ViewWidth != 0 {
 			t.Fatalf("view_width after fill = %d, %v; want 0", st.ViewWidth, err)
 		}
 	})
+}
+
+func TestResizeTheme(t *testing.T) {
+	m, ctx := newTestManager(t)
+	internalStub := &stubTarget{}
+	internalPage := seedInternal(m, "int_1", "th", internalStub, 1920, 1080)
+
+	checkFeature := func(t *testing.T, stub *stubTarget, theme string) {
+		t.Helper()
+		features, ok := stub.emulatedFeatures()
+		if !ok {
+			t.Fatalf("theme %q did not call Emulation.setEmulatedMedia", theme)
+		}
+		if theme == "system" {
+			if len(features) != 0 {
+				t.Fatalf("system features = %v, want empty", features)
+			}
+			return
+		}
+		if len(features) != 1 {
+			t.Fatalf("%s features = %v, want one", theme, features)
+		}
+		f, _ := features[0].(map[string]any)
+		if f["name"] != "prefers-color-scheme" || f["value"] != theme {
+			t.Fatalf("%s feature = %v", theme, f)
+		}
+	}
+
+	for _, theme := range []string{"light", "dark"} {
+		res, err := m.ResizeWithTarget(ctx, "th", "int_1", ResizeOptions{Target: TargetInternal, Theme: theme})
+		if err != nil || res.Theme != theme || res.Applied != "" {
+			t.Fatalf("theme %q on internal = %+v, %v", theme, res, err)
+		}
+		checkFeature(t, internalStub, theme)
+		if internalPage.theme != theme {
+			t.Fatalf("stored internal theme = %q, want %q", internalPage.theme, theme)
+		}
+		if n := internalStub.callsTo("Emulation.setDeviceMetricsOverride"); n != 0 {
+			t.Fatalf("theme only resized the internal page %d times", n)
+		}
+	}
+	res, err := m.ResizeWithTarget(ctx, "th", "int_1", ResizeOptions{Target: TargetInternal, Theme: "system"})
+	if err != nil || res.Theme != "system" || res.Applied != "" {
+		t.Fatalf("system theme on internal = %+v, %v", res, err)
+	}
+	checkFeature(t, internalStub, "system")
+
+	// A theme also applies to a shared page and combines with a size.
+	tab, err := m.insert(ctx, "th", "https://usuario.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sharedStub := &stubTarget{}
+	m.mu.Lock()
+	m.init()
+	m.live[tab.ID] = &page{tab: tab.ID, thread: "th", backend: "node", target: sharedStub,
+		url: tab.URL, used: time.Now(), viewers: map[*Client]struct{}{}}
+	m.mu.Unlock()
+	res, err = m.ResizeWithTarget(ctx, "th", tab.ID, ResizeOptions{Target: TargetAuto, Theme: "dark", Width: intPtr(412), Height: intPtr(800)})
+	if err != nil || res.Theme != "dark" || res.Applied != "page" {
+		t.Fatalf("theme and size on shared = %+v, %v", res, err)
+	}
+	checkFeature(t, sharedStub, "dark")
+	res, err = m.ResizeWithTarget(ctx, "th", tab.ID, ResizeOptions{Target: TargetAuto, Theme: "system"})
+	if err != nil || res.Theme != "system" || res.Applied != "" {
+		t.Fatalf("system theme on shared = %+v, %v", res, err)
+	}
+	checkFeature(t, sharedStub, "system")
+
+	// An unknown theme fails without touching the page.
+	before := sharedStub.callsTo("Emulation.setEmulatedMedia")
+	if _, err := m.ResizeWithTarget(ctx, "th", tab.ID, ResizeOptions{Target: TargetAuto, Theme: "blue"}); err == nil || !strings.Contains(err.Error(), "tema") {
+		t.Fatalf("invalid theme = %v, want a clear error", err)
+	}
+	if got := sharedStub.callsTo("Emulation.setEmulatedMedia"); got != before {
+		t.Fatal("an invalid theme must not apply anything")
+	}
+	if _, err := m.ResizeWithTarget(ctx, "th", tab.ID, ResizeOptions{Target: TargetAuto}); err == nil {
+		t.Fatal("resize without theme or size must fail")
+	}
+}
+
+func adoptTestPage(m *Manager, tab, thread string, target Target, used time.Time, recording bool) *page {
+	p := &page{tab: tab, thread: thread, backend: "node", internal: true, target: target,
+		used: used, viewers: map[*Client]struct{}{}, recording: recording}
+	m.adoptLive(p)
+	return p
+}
+
+func TestAdoptLiveThreadLimit(t *testing.T) {
+	m := &Manager{}
+	base := time.Now().Add(-time.Hour)
+	otherStub := &stubTarget{}
+	other := adoptTestPage(m, "other", "other-thread", otherStub, base, false)
+	stubs := map[string]*stubTarget{}
+	for i := 1; i <= 4; i++ {
+		stub := &stubTarget{}
+		tab := "a" + string(rune('0'+i))
+		stubs[tab] = stub
+		adoptTestPage(m, tab, "thread-a", stub, base.Add(time.Duration(i)*time.Second), false)
+	}
+	fifthStub := &stubTarget{}
+	fifth := adoptTestPage(m, "a5", "thread-a", fifthStub, base.Add(5*time.Second), false)
+
+	if !stubs["a1"].isClosed() {
+		t.Fatal("the oldest page of the thread must close first")
+	}
+	if otherStub.isClosed() {
+		t.Fatal("a page of another thread must not close")
+	}
+	if fifthStub.isClosed() {
+		t.Fatal("the newly adopted page must stay open")
+	}
+	m.mu.Lock()
+	_, otherOpen := m.internal[other.tab]
+	_, fifthOpen := m.internal[fifth.tab]
+	m.mu.Unlock()
+	if !otherOpen || !fifthOpen {
+		t.Fatal("unexpected pages were closed")
+	}
+}
+
+func TestAdoptLiveGlobalLimit(t *testing.T) {
+	m := &Manager{}
+	base := time.Now().Add(-time.Hour)
+
+	// Five threads with two pages each stay open.
+	stubs := []*stubTarget{}
+	for th := 0; th < 5; th++ {
+		for p := 0; p < 2; p++ {
+			stub := &stubTarget{}
+			stubs = append(stubs, stub)
+			adoptTestPage(m, "t"+string(rune('a'+th))+string(rune('0'+p)), "thread-"+string(rune('a'+th)), stub, base.Add(time.Duration(th*2+p)*time.Second), false)
+		}
+	}
+	for i, stub := range stubs {
+		if stub.isClosed() {
+			t.Fatalf("page %d of ten closed", i)
+		}
+	}
+	m.mu.Lock()
+	total := len(m.live) + len(m.internal)
+	m.mu.Unlock()
+	if total != 10 {
+		t.Fatalf("live pages = %d, want 10", total)
+	}
+
+	// Twenty-five pages across threads with at most four each keep 24.
+	m = &Manager{}
+	firstStub := &stubTarget{}
+	adoptTestPage(m, "p1", "g1", firstStub, base, false)
+	for i := 2; i <= 24; i++ {
+		th := (i-1)/4 + 1
+		adoptTestPage(m, "p"+string(rune('a'+i)), "g"+string(rune('a'+th)), &stubTarget{}, base.Add(time.Duration(i)*time.Second), false)
+	}
+	lastStub := &stubTarget{}
+	adoptTestPage(m, "p25", "g7", lastStub, base.Add(30*time.Second), false)
+	if !firstStub.isClosed() {
+		t.Fatal("the oldest page overall must close at the global limit")
+	}
+	if lastStub.isClosed() {
+		t.Fatal("the newly adopted page must never close")
+	}
+	m.mu.Lock()
+	total = len(m.live) + len(m.internal)
+	m.mu.Unlock()
+	if total != maxLive {
+		t.Fatalf("live pages = %d, want %d", total, maxLive)
+	}
+}
+
+func TestRecordingPageSurvivesLimits(t *testing.T) {
+	m := &Manager{}
+	base := time.Now().Add(-2 * time.Hour)
+
+	// A recording page is not evicted when its thread exceeds four.
+	recordingStub := &stubTarget{}
+	recordingPage := adoptTestPage(m, "rec", "th", recordingStub, base, true)
+	victimStub := &stubTarget{}
+	victim := adoptTestPage(m, "v1", "th", victimStub, base.Add(time.Second), false)
+	for i := 2; i <= 4; i++ {
+		adoptTestPage(m, "v"+string(rune('0'+i)), "th", &stubTarget{}, base.Add(time.Duration(i)*time.Second), false)
+	}
+	adoptTestPage(m, "v5", "th", &stubTarget{}, base.Add(5*time.Second), false)
+	if recordingStub.isClosed() {
+		t.Fatal("a recording page must not be evicted by adoptLive")
+	}
+	if !victimStub.isClosed() {
+		t.Fatal("the oldest non-recording page must close instead")
+	}
+	m.mu.Lock()
+	_, recOpen := m.internal[recordingPage.tab]
+	_, victimOpen := m.internal[victim.tab]
+	m.mu.Unlock()
+	if !recOpen || victimOpen {
+		t.Fatalf("recording open = %v, victim open = %v", recOpen, victimOpen)
+	}
+
+	// reap does not close an idle recording page, but closes another idle page.
+	idleStub := &stubTarget{}
+	adoptTestPage(m, "idle", "th2", idleStub, base, false)
+	m.reap()
+	if recordingStub.isClosed() || !recOpen {
+		t.Fatal("a recording page must survive reap")
+	}
+	if !idleStub.isClosed() {
+		t.Fatal("an idle non-recording page must be closed by reap")
+	}
 }
 
 func TestNativeOpenCancelledWithoutDesktop(t *testing.T) {

@@ -42,6 +42,36 @@ func TestBrowserToolsExposeTargetAndSize(t *testing.T) {
 			t.Errorf("%s description does not document the default size: %s", name, tools[name].Description)
 		}
 	}
+	raw, _ := json.Marshal(tools["browser_resize"].InputSchema)
+	for _, field := range []string{`"width"`, `"height"`, `"theme"`} {
+		if !strings.Contains(string(raw), field) {
+			t.Errorf("browser_resize schema lacks %s: %s", field, raw)
+		}
+	}
+	desc := tools["browser_resize"].Description
+	for _, want := range []string{"prefers-color-scheme", "system", "theme"} {
+		if !strings.Contains(desc, want) {
+			t.Errorf("browser_resize description lacks %s: %s", want, desc)
+		}
+	}
+}
+
+func TestBrowserResizeRejectsInvalidInput(t *testing.T) {
+	cat := buildCatalog(&Deps{Browser: &browser.Manager{}}, false, true)
+	def := cat.byName["browser_resize"]
+	if def == nil {
+		t.Fatal("browser_resize is not registered")
+	}
+	ctx := auth.AsPeer(context.WithValue(t.Context(), threadKey{}, "thread-1"), "node-1")
+	for _, args := range []string{`{}`, `{"theme":"blue"}`} {
+		res, err := def.call(ctx, json.RawMessage(args))
+		if err != nil {
+			t.Fatalf("call failed: %v", err)
+		}
+		if !res.IsError {
+			t.Fatalf("browser_resize %s must fail", args)
+		}
+	}
 }
 
 func TestBrowserShowRejectsInternalTab(t *testing.T) {

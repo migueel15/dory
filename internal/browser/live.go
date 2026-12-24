@@ -137,6 +137,9 @@ func (m *Manager) handle(c *Client, msg clientMessage) {
 					sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 					defer cancel()
 					setup(sctx, dt, false)
+					if p.theme != "" {
+						applyTheme(sctx, dt, p.theme)
+					}
 				}()
 			}
 		}
@@ -391,6 +394,7 @@ func (m *Manager) attachDesktop(c *Client, tabID string, width, height int, scal
 	np := &page{tab: t.ID, thread: c.thread, backend: "desktop", target: dt, used: time.Now(), viewers: map[*Client]struct{}{}}
 	if p != nil {
 		np.console = p.console
+		np.theme = p.theme
 	}
 	dt.onEvent = m.pageEvent(np)
 	m.mu.Lock()

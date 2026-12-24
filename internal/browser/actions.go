@@ -524,50 +524,146 @@ func (m *Manager) ScrollWithTarget(ctx context.Context, threadID, tabID, target 
 	return err
 }
 
+// ResizeOptions is how ResizeWithTarget changes the size or color theme of a
+// page. A nil Width or Height keeps that dimension as it is.
+type ResizeOptions struct {
+	Target string
+	Width  *int
+	Height *int
+	Theme  string
+}
+
+// ResizeResult reports what ResizeWithTarget applied.
+type ResizeResult struct {
+	Applied string `json:"applied,omitempty"`
+	Theme   string `json:"theme,omitempty"`
+}
+
+func normalizeTheme(theme string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(theme)) {
+	case "":
+		return "", nil
+	case "light", "dark", "system":
+		return strings.ToLower(strings.TrimSpace(theme)), nil
+	}
+	return "", fmt.Errorf(i18n.Text("browser.tema_desconocido"), theme)
+}
+
+// applyTheme sets prefers-color-scheme on the page; system clears the
+// emulated features so the page follows the OS again.
+func applyTheme(ctx context.Context, t Target, theme string) error {
+	features := []map[string]string{}
+	if theme == "light" || theme == "dark" {
+		features = append(features, map[string]string{"name": "prefers-color-scheme", "value": theme})
+	}
+	_, err := t.Call(ctx, "Emulation.setEmulatedMedia", map[string]any{"features": features})
+	return err
+}
+
 // Resize sets the viewport of a headless page.
 func (m *Manager) Resize(ctx context.Context, threadID, tabID string, width, height int) error {
-	_, err := m.ResizeWithTarget(ctx, threadID, tabID, TargetAuto, width, height)
+	_, err := m.ResizeWithTarget(ctx, threadID, tabID, ResizeOptions{Target: TargetAuto, Width: &width, Height: &height})
 	return err
 }
 
 // ResizeWithTarget resizes the viewport of a headless page, or the panel
-// width of a shared tab with viewers or a native view. It reports whether the
-// width was applied to the panel or to the page.
-func (m *Manager) ResizeWithTarget(ctx context.Context, threadID, tabID, target string, width, height int) (string, error) {
-	p, err := m.resolvePage(ctx, threadID, tabID, target, true)
+// width of a shared tab with viewers or a native view, and can emulate the
+// page color theme in both engines.
+func (m *Manager) ResizeWithTarget(ctx context.Context, threadID, tabID string, opts ResizeOptions) (ResizeResult, error) {
+	theme, err := normalizeTheme(opts.Theme)
 	if err != nil {
-		return "", err
+		return ResizeResult{}, err
 	}
-	m.mu.Lock()
-	hasViewers := len(p.viewers) > 0
-	m.mu.Unlock()
-	if p.backend == "desktop" || hasViewers {
-		if !validViewWidth(width) {
-			return "", errors.New(i18n.Text("browser.tamano_debe_estar_entre"))
+	sizeGiven := opts.Width != nil || opts.Height != nil
+	if theme == "" && !sizeGiven {
+		return ResizeResult{}, errors.New(i18n.Text("browser.elige_tema_o_tamano"))
+	}
+	p, err := m.resolvePage(ctx, threadID, tabID, opts.Target, true)
+	if err != nil {
+		return ResizeResult{}, err
+	}
+	var out ResizeResult
+	panel := false
+	width, height := 0, 0
+	if sizeGiven {
+		m.mu.Lock()
+		hasViewers := len(p.viewers) > 0
+		m.mu.Unlock()
+		panel = p.backend == "desktop" || hasViewers
+		if panel {
+			if opts.Width != nil {
+				width = *opts.Width
+				if !validViewWidth(width) {
+					return ResizeResult{}, errors.New(i18n.Text("browser.tamano_debe_estar_entre"))
+				}
+			}
+		} else {
+			if p.internal && opts.Width != nil && *opts.Width == 0 {
+				return ResizeResult{}, errors.New(i18n.Text("browser.pagina_interna_necesita_ancho"))
+			}
+			if p.internal {
+				width, height = p.width, p.height
+				if width <= 0 || height <= 0 {
+					width, height = 1920, 1080
+				}
+			} else {
+				var vp [2]int
+				if evaluate(ctx, p.target, "[innerWidth, innerHeight]", &vp) == nil {
+					width, height = vp[0], vp[1]
+				}
+				if width <= 0 {
+					width = 1280
+				}
+				if height <= 0 {
+					height = 800
+				}
+			}
+			if opts.Width != nil {
+				width = *opts.Width
+			}
+			if opts.Height != nil {
+				height = *opts.Height
+			}
+			if width < 200 || height < 200 || width > 4000 || height > 4000 {
+				return ResizeResult{}, errors.New(i18n.Text("browser.tamano_debe_estar_entre"))
+			}
+		}
+	}
+	if theme != "" {
+		if err := applyTheme(ctx, p.target, theme); err != nil {
+			return ResizeResult{}, err
 		}
 		m.mu.Lock()
-		t := m.threadLocked(threadID)
-		changed := t.viewWidth != width
-		t.viewWidth = width
+		m.init()
+		p.theme = theme
+		m.themes[p.tab] = theme
 		m.mu.Unlock()
-		if changed {
-			m.notify(threadID)
+		out.Theme = theme
+	}
+	if sizeGiven {
+		if panel {
+			if opts.Width != nil {
+				m.mu.Lock()
+				t := m.threadLocked(threadID)
+				changed := t.viewWidth != width
+				t.viewWidth = width
+				m.mu.Unlock()
+				if changed {
+					m.notify(threadID)
+				}
+				out.Applied = "panel"
+			}
+		} else {
+			if err := setViewport(ctx, p.target, width, height); err != nil {
+				return ResizeResult{}, err
+			}
+			if p.internal {
+				m.mu.Lock()
+				p.width, p.height = width, height
+				m.mu.Unlock()
+			}
+			out.Applied = "page"
 		}
-		return "panel", nil
 	}
-	if p.internal && width == 0 {
-		return "", errors.New(i18n.Text("browser.pagina_interna_necesita_ancho"))
-	}
-	if width < 200 || height < 200 || width > 4000 || height > 4000 {
-		return "", errors.New(i18n.Text("browser.tamano_debe_estar_entre"))
-	}
-	if err := setViewport(ctx, p.target, width, height); err != nil {
-		return "", err
-	}
-	if p.internal {
-		m.mu.Lock()
-		p.width, p.height = width, height
-		m.mu.Unlock()
-	}
-	return "page", nil
+	return out, nil
 }
