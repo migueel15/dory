@@ -1,5 +1,5 @@
 (() => {
-  let canvas, ctx, stream, recorder, chunks = [], total = 0, mime = "";
+  let canvas, ctx, stream, recorder, chunks = [], total = 0, mime = "", begun = false;
   const rec = {};
   rec.start = (width, height) => {
     canvas = document.createElement("canvas");
@@ -20,7 +20,6 @@
         total += e.data.size;
       }
     };
-    recorder.start(1000);
     return true;
   };
   rec.push = async (b64) => {
@@ -32,11 +31,16 @@
       img.src = "data:image/jpeg;base64," + b64;
     });
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    // Starting with the first image keeps a black frame out of the video.
+    if (!begun) {
+      begun = true;
+      recorder.start(1000);
+    }
     return true;
   };
   rec.size = () => total;
   rec.stop = () => {
-    if (!recorder) return Promise.resolve("");
+    if (!recorder || !begun) return Promise.resolve("");
     return new Promise((resolve, reject) => {
       const finish = () => {
         const blob = new Blob(chunks, {type: mime || "video/webm"});

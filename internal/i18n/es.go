@@ -49,6 +49,7 @@ var es = map[string]string{
 	"browser.grabacion_en_marcha":                "ya se está grabando esta página; detén la grabación actual con browser_record_stop",
 	"browser.grabacion_no_iniciada":              "no se pudo iniciar la grabación: el navegador del nodo no está disponible",
 	"browser.grabacion_sin_recoger":              "hay una grabación terminada sin recoger en esta página; recógela con browser_record_stop antes de empezar otra",
+	"browser.grabacion_vacia":                    "la grabación no contiene ningún fotograma",
 	"browser.grep_no_valido":                     "expresión regular no válida %q: %v",
 	"browser.hilo_no_tiene_pestanas":             "el hilo no tiene pestañas abiertas: abre una con browser_open",
 	"browser.hilo_sin_carpeta":                   "el hilo no tiene carpeta de trabajo",

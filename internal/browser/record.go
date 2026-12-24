@@ -163,7 +163,6 @@ func (m *Manager) RecordStart(ctx context.Context, threadID string, opts RecordO
 		abort()
 		return errors.New(i18n.Text("browser.grabacion_no_iniciada"))
 	}
-	r.startedAt = time.Now()
 	if _, err := p.target.Call(ctx, "Page.startScreencast", map[string]any{
 		"format": "jpeg", "quality": 85, "maxWidth": width, "maxHeight": height, "everyNthFrame": 1,
 	}); err != nil {
@@ -183,6 +182,7 @@ func (m *Manager) RecordStart(ctx context.Context, threadID string, opts RecordO
 		r.enqueue(shot.Data)
 	}
 	evaluate(ctx, p.target, `clearTimeout(window.__doryCursor)`, nil)
+	r.startedAt = time.Now()
 	go r.feed()
 	feedStarted = true
 	m.mu.Lock()
@@ -356,6 +356,9 @@ func (m *Manager) finishRecording(p *page, r *recording) {
 			r.aux.Close()
 			if err == nil {
 				data, err = base64.StdEncoding.DecodeString(b64)
+			}
+			if err == nil && len(data) == 0 {
+				err = errors.New(i18n.Text("browser.grabacion_vacia"))
 			}
 			if err == nil {
 				data = remuxWebM(ctx, data)
