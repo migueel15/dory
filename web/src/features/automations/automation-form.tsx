@@ -123,7 +123,7 @@ export function AutomationForm({ automation, initial, thread, onClose }: {
           <summary className={`cursor-pointer py-1 ${heading}`}>Límites</summary>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <NumberField label="Máximo de ejecuciones" value={draft.limits.max_runs} onChange={(max_runs) => limit({ max_runs })} />
-            <Label text="Caduca"><Input type="datetime-local" value={toLocal(draft.limits.expires_at)} onChange={(e) => limit({ expires_at: fromLocal(e.target.value) })} /></Label>
+            <Label text="Caduca"><Input type="datetime-local" value={toLocal(draft.limits.expires_at ?? undefined)} onChange={(e) => limit({ expires_at: fromLocal(e.target.value) })} /></Label>
             <NumberField label="Espera entre ejecuciones (s)" value={draft.limits.cooldown_seconds} onChange={(cooldown_seconds) => limit({ cooldown_seconds })} />
             <NumberField label="Agrupar eventos durante (s)" value={draft.limits.group_seconds} onChange={(group_seconds) => limit({ group_seconds })} />
             <NumberField label="Esperar un destino (h, 24 por defecto)" value={draft.limits.wait_hours} onChange={(wait_hours) => limit({ wait_hours })} />

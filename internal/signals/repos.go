@@ -203,3 +203,16 @@ func (s *Service) onRotate(ctx context.Context, h data.RelayWebhook, target, sec
 	s.setRepoError(h.Repo, message)
 	s.notify()
 }
+
+// onDelete removes the hook Dory created in GitHub. The webhook is already
+// gone, so a failure only leaves a hook that gets rejected.
+func (s *Service) onDelete(ctx context.Context, h data.RelayWebhook) {
+	if h.Kind != relay.KindGitHub || s.opts.GitHub == nil {
+		return
+	}
+	if err := s.opts.GitHub.DeleteHook(ctx, h.Repo, h.ExternalID); err != nil {
+		log.Printf("signals: delete hook of %s: %v", h.Repo, err)
+	}
+	s.InterestsChanged()
+	s.notify()
+}

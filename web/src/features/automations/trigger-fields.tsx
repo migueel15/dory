@@ -127,7 +127,7 @@ function When({ value, onChange }: { value: Schedule; onChange: (s: Schedule) =>
     <>
       <Picker label="Frecuencia" value={form} onChange={pick}
         options={[{ value: "at", label: "Una vez" }, { value: "every", label: "Cada N minutos" }, { value: "daily", label: "Diario" }]} />
-      {form === "at" && <Label text="Fecha y hora"><Input type="datetime-local" required value={toLocal(value.at)} onChange={(e) => onChange({ ...value, at: fromLocal(e.target.value) ?? "" })} /></Label>}
+      {form === "at" && <Label text="Fecha y hora"><Input type="datetime-local" required value={toLocal(value.at ?? undefined)} onChange={(e) => onChange({ ...value, at: fromLocal(e.target.value) ?? "" })} /></Label>}
       {form === "every" && <NumberField label="Minutos" min={1} value={value.every_minutes || undefined} onChange={(v) => onChange({ ...value, every_minutes: v ?? 0 })} />}
       {form === "daily" && (
         <>

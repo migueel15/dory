@@ -92,7 +92,7 @@ func New(o Options) *Service {
 // ends.
 func (s *Service) Start(ctx context.Context) {
 	if r := s.opts.Relay; r != nil {
-		r.OnEvent, r.OnStatus, r.OnRotate = s.onEvent, s.onStatus, s.onRotate
+		r.OnEvent, r.OnStatus, r.OnRotate, r.OnDelete = s.onEvent, s.onStatus, s.onRotate, s.onDelete
 	}
 	go func() {
 		ticker := time.NewTicker(tick)
