@@ -199,7 +199,8 @@ func (s *Store) SetRetentionDays(ctx context.Context, days int) error {
 }
 
 // ApplyRetention marks for deletion what has been in the trash too long. It
-// waits while a paired node cannot apply the marks.
+// waits while a paired node cannot apply the marks. A task whose threads are
+// still in use stays in the trash until they are not.
 func (s *Store) ApplyRetention(ctx context.Context) error {
 	ready, err := s.log.PurgeReady(ctx)
 	if err != nil || !ready {
@@ -216,9 +217,19 @@ func (s *Store) ApplyRetention(ctx context.Context) error {
 	cutoff := s.now().Add(-time.Duration(days) * 24 * time.Hour)
 	var old []oplog.Target
 	for _, i := range trash {
-		if at, err := time.Parse(time.RFC3339Nano, i.ArchivedAt); err == nil && at.Before(cutoff) {
-			old = append(old, oplog.Target{Entity: i.Entity, ID: i.ID})
+		if at, err := time.Parse(time.RFC3339Nano, i.ArchivedAt); err != nil || !at.Before(cutoff) {
+			continue
 		}
+		if i.Entity == "task" {
+			used, err := s.taskInUse(ctx, i.ID, cutoff)
+			if err != nil {
+				return err
+			}
+			if used {
+				continue
+			}
+		}
+		old = append(old, oplog.Target{Entity: i.Entity, ID: i.ID})
 	}
 	_, err = s.Purge(ctx, oplog.PurgeRetention, old)
 	return err

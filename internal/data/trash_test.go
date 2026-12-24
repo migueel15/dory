@@ -105,6 +105,26 @@ func TestRetentionOfTaskTakesItsThreads(t *testing.T) {
 	if err := s.ApplyRetention(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// A thread that is not archived keeps the task and everything in it.
+	check(true, active, archived, child, side)
+	if err := s.ArchiveThread(ctx, active); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(20 * 24 * time.Hour)
+	// The user talked in the side chat after that.
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO thread_state (thread_id, node_id, last_activity_at, updated_at) VALUES (?1, 'n', ?2, ?2)
+		ON CONFLICT (thread_id) DO UPDATE SET last_activity_at = excluded.last_activity_at`, side, now.Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(20 * 24 * time.Hour)
+	if err := s.ApplyRetention(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check(true, active, archived, child, side)
+	now = now.Add(11 * 24 * time.Hour)
+	if err := s.ApplyRetention(ctx); err != nil {
+		t.Fatal(err)
+	}
 	check(false, active, archived, child, side)
 	check(true, otherChild, loose)
 	if ids, err := s.ThreadsPurgedWithTask(ctx); err != nil || len(ids) != 4 {

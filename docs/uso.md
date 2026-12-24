@@ -156,7 +156,7 @@ Dory nunca pisa una carpeta o un fichero que no escribió (por ejemplo, enlaces 
 
 En **Nuevo proyecto → Clonar de GitHub**, los repositorios de proyectos en la papelera aparecen como **Archivado**. Al clonar uno o abrir su carpeta local, elige **Restaurar y abrir** para recuperar el proyecto con su historial. Si falta la carpeta, usa la opción de clonar. **Cancelar** deja el proyecto en la papelera.
 
-En **Ajustes → Mantenimiento** está la papelera, común a toda la malla: lo archivado se puede restaurar o eliminar. A los 30 días (configurable) se elimina solo de todos los nodos. Al eliminarse una tarea, a mano o por caducidad, se eliminan también sus hilos, archivados o no, con sus subagentes y laterales. Los demás hilos se conservan.
+En **Ajustes → Mantenimiento** está la papelera, común a toda la malla: lo archivado se puede restaurar o eliminar. A los 30 días (configurable) se elimina solo de todos los nodos. Al eliminarse una tarea, a mano o por caducidad, se eliminan también sus hilos, archivados o no, con sus subagentes y laterales. La caducidad espera mientras la tarea tenga un hilo sin archivar, o archivado o usado dentro de ese plazo; al eliminarla a mano no se espera. Los demás hilos se conservan.
 
 Al eliminar un hilo o una tarea, cada nodo borra también las carpetas que solo les pertenecían: imágenes, vídeos, adjuntos y la carpeta temporal del hilo. Dory repasa los restos al arrancar y cada hora, y solo borra los de elementos con marca de borrado. Los worktrees de los hilos eliminados con su tarea se borran si no tienen cambios sin confirmar; sus ramas se conservan. Un worktree conservado al eliminar un hilo suelto no se toca. Las instancias de desarrollo se borran cuando desaparece su worktree.
 

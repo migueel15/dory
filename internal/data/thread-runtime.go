@@ -112,15 +112,43 @@ func (s *Store) PurgeThreads(ctx context.Context, ids []string) error {
 	return s.purgeThreads(ctx, oplog.PurgeManual, ids)
 }
 
+// taskThreads takes the id of a task and names its threads "tree": archived or
+// not, with their subagents and side chats. One that belongs to another task is
+// left out.
+const taskThreads = `WITH RECURSIVE tree(id) AS (
+		SELECT id FROM threads WHERE task_id = ?1
+		UNION
+		SELECT t.id FROM threads t JOIN tree ON t.parent_id = tree.id OR t.side_of = tree.id
+		WHERE COALESCE(t.task_id, '') IN ('', ?1)
+	) `
+
+// taskInUse says whether a thread of the task is not archived, or was used or
+// archived after since. Subagents and side chats only count by their use.
+func (s *Store) taskInUse(ctx context.Context, task string, since time.Time) (bool, error) {
+	times, err := s.ids(ctx, taskThreads+`
+		SELECT CASE WHEN archived_at IS NOT NULL THEN archived_at
+			WHEN parent_id IS NULL AND side_of IS NULL THEN 'active' ELSE '' END
+		FROM threads WHERE id IN (SELECT id FROM tree)
+		UNION ALL
+		SELECT COALESCE(last_activity_at, '') FROM thread_state WHERE thread_id IN (SELECT id FROM tree)`, task)
+	if err != nil {
+		return false, err
+	}
+	for _, value := range times {
+		if value == "active" {
+			return true, nil
+		}
+		if at, err := time.Parse(time.RFC3339Nano, value); err == nil && !at.Before(since) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // purgeTaskThreads deletes the threads of a task, archived or not, with their
 // subagents and side chats. One that belongs to another task stays.
 func (s *Store) purgeTaskThreads(ctx context.Context, task string) error {
-	ids, err := s.ids(ctx, `WITH RECURSIVE tree(id) AS (
-			SELECT id FROM threads WHERE task_id = ?1
-			UNION
-			SELECT t.id FROM threads t JOIN tree ON t.parent_id = tree.id OR t.side_of = tree.id
-			WHERE COALESCE(t.task_id, '') IN ('', ?1)
-		) SELECT id FROM tree`, task)
+	ids, err := s.ids(ctx, taskThreads+`SELECT id FROM tree`, task)
 	if err != nil {
 		return err
 	}
