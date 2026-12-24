@@ -19,7 +19,7 @@ func TestBrowserToolsExposeTargetAndSize(t *testing.T) {
 		"browser_console", "browser_click", "browser_type", "browser_key",
 		"browser_scroll", "browser_resize", "browser_show", "browser_close",
 		"browser_hover", "browser_drag", "browser_select", "browser_wait",
-		"browser_upload", "browser_eval",
+		"browser_upload", "browser_eval", "browser_record_start", "browser_record_stop",
 	} {
 		tool := tools[name]
 		if tool == nil {

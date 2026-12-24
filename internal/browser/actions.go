@@ -161,6 +161,9 @@ func (m *Manager) cursor(ctx context.Context, p *page, x, y float64) {
 	for _, c := range m.clients(p.thread) {
 		c.send(map[string]any{"t": "agent", "tab": p.tab, "x": x, "y": y})
 	}
+	m.mu.Lock()
+	recording := p.recording
+	m.mu.Unlock()
 	js := fmt.Sprintf(`(() => {
   const id = "__dory_agent_cursor";
   let c = document.getElementById(id);
@@ -174,8 +177,10 @@ func (m *Manager) cursor(ctx context.Context, p *page, x, y float64) {
   c.style.opacity = "1";
   c.style.transform = "translate(%fpx, %fpx)";
   clearTimeout(window.__doryCursor);
-  window.__doryCursor = setTimeout(() => { c.style.opacity = "0"; }, 4000);
-})()`, x, y)
+  if (!%t) {
+    window.__doryCursor = setTimeout(() => { c.style.opacity = "0"; }, 4000);
+  }
+})()`, x, y, recording)
 	if evaluate(ctx, p.target, js, nil) == nil {
 		time.Sleep(320 * time.Millisecond)
 	}
@@ -471,6 +476,7 @@ func (m *Manager) ClickWithTarget(ctx context.Context, threadID, tabID, target s
 		}
 	}
 	m.cursor(ctx, p, x, y)
+	m.clickPulse(ctx, p, x, y)
 	if err := mouse(ctx, p.target, "mouseMoved", x, y, nil); err != nil {
 		return err
 	}
@@ -665,6 +671,14 @@ func (m *Manager) ResizeWithTarget(ctx context.Context, threadID, tabID string, 
 	p, err := m.resolvePage(ctx, threadID, tabID, opts.Target, true)
 	if err != nil {
 		return ResizeResult{}, err
+	}
+	if sizeGiven {
+		m.mu.Lock()
+		recording := p.recording
+		m.mu.Unlock()
+		if recording {
+			return ResizeResult{}, errors.New(i18n.Text("browser.redimensionar_grabando"))
+		}
 	}
 	var out ResizeResult
 	panel := false

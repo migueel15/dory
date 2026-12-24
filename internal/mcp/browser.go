@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"strings"
 	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
@@ -402,6 +403,65 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		if res.Applied != "" {
 			out["applied"] = res.Applied
+		}
+		return out, nil
+	})
+	add(ts, "browser_record_start", "Start recording an internal page as WebM video with the agent cursor and click rings, saved as a thread attachment when stopped. Only internal pages can be recorded, one recording per page; max_seconds defaults to 60 and is capped at 120. The recording also cuts itself at 24 MB. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		MaxSeconds int `json:"max_seconds,omitempty" jsonschema:"Maximum recording length in seconds; default 60, max 120"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		err = s.Browser.RecordStart(ctx, id, browser.RecordOptions{
+			TabID:      in.TabID,
+			Target:     in.Target,
+			MaxSeconds: in.MaxSeconds,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"recording": true}, nil
+	})
+	add(ts, "browser_record_stop", "Stop an internal page recording and save the WebM video as the thread attachment grabacion.webm. show defaults to true and publishes the video in the thread with its video_render reference; with show=false it only saves it with status saved. Returns path, seconds, bytes and truncated when the recording cut itself by time or size. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		Title string `json:"title,omitempty" jsonschema:"Optional caption title shown with the video"`
+		Show  *bool  `json:"show,omitempty" jsonschema:"Publish the video in the thread; true by default"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		res, err := s.Browser.RecordStop(ctx, id, in.TabID, in.Target)
+		if err != nil {
+			return nil, err
+		}
+		title := strings.TrimSpace(in.Title)
+		if title == "" {
+			title = "Grabación del navegador"
+		}
+		a, err := s.Runtime.SaveAttachment(id, "grabacion.webm", "video/webm", bytes.NewReader(res.Video))
+		if err != nil {
+			return nil, err
+		}
+		show := in.Show == nil || *in.Show
+		out := map[string]any{
+			"status":  "saved",
+			"path":    a.Path,
+			"seconds": res.Seconds,
+			"bytes":   res.Bytes,
+		}
+		if res.Truncated {
+			out["truncated"] = true
+		}
+		if show {
+			out["status"] = "shown"
+			out["video_render"] = map[string]any{
+				"attachment_id": a.ID,
+				"name":          a.Name,
+				"title":         title,
+			}
 		}
 		return out, nil
 	})

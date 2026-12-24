@@ -153,6 +153,7 @@ type page struct {
 	height    int
 	theme     string
 	recording bool
+	rec       *recording
 }
 
 // tabState reports the page as a tab of its thread.
@@ -207,6 +208,18 @@ func (m *Manager) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			m.mu.Lock()
+			m.init()
+			var recPages []*page
+			for _, p := range m.allLocked() {
+				if p.rec != nil {
+					recPages = append(recPages, p)
+				}
+			}
+			m.mu.Unlock()
+			for _, p := range recPages {
+				m.dropRecording(p)
+			}
 			m.mu.Lock()
 			if m.chrome != nil {
 				m.chrome.stop()
@@ -584,6 +597,7 @@ func (m *Manager) Close(ctx context.Context, threadID, id string) error {
 		delete(m.internal, id)
 		delete(m.themes, id)
 		m.mu.Unlock()
+		m.dropRecording(p)
 		p.target.Close()
 		return nil
 	}
@@ -599,6 +613,7 @@ func (m *Manager) Close(ctx context.Context, threadID, id string) error {
 	delete(m.themes, t.ID)
 	m.mu.Unlock()
 	if p != nil {
+		m.dropRecording(p)
 		p.target.Close()
 	}
 	if _, err := m.DB.ExecContext(ctx, `DELETE FROM thread_browser_tabs WHERE id = ?`, t.ID); err != nil {
@@ -629,6 +644,7 @@ func (m *Manager) Forget(ctx context.Context, threadID string) {
 	}
 	m.mu.Unlock()
 	for _, p := range hidden {
+		m.dropRecording(p)
 		p.target.Close()
 	}
 }

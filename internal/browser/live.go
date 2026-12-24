@@ -347,7 +347,17 @@ func (m *Manager) frame(p *page, params json.RawMessage) {
 	for c := range p.viewers {
 		viewers = append(viewers, c)
 	}
+	rec := p.rec
 	m.mu.Unlock()
+	if rec != nil {
+		rec.enqueue(ev.Data)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), timeoutShort)
+			defer cancel()
+			p.target.Call(ctx, "Page.screencastFrameAck", map[string]int{"sessionId": ev.SessionID})
+		}()
+		return
+	}
 	go func() {
 		for _, c := range viewers {
 			c.send(map[string]any{"t": "frame", "tab": p.tab, "data": ev.Data, "w": ev.Metadata.DeviceWidth, "h": ev.Metadata.DeviceHeight})

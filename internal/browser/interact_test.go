@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -186,10 +188,26 @@ setTimeout(() => { document.getElementById("late").style.display = "block"; }, 2
 	})
 
 	t.Run("wait tolerates navigation", func(t *testing.T) {
-		second := dataURL(`<div id="after">Después</div>`)
-		tab := openInternalTestPage(t, m, ctx, "waitnav", fmt.Sprintf(`<script>
-setTimeout(() => { location.href = %q; }, 200);
-</script>`, second))
+		mux := http.NewServeMux()
+		mux.HandleFunc("/start", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprint(w, `<script>setTimeout(() => { location.href = "/second"; }, 200);</script>`)
+		})
+		mux.HandleFunc("/second", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprint(w, `<div id="after">Después</div>`)
+		})
+		srv := httptest.NewServer(mux)
+		defer srv.Close()
+		tab, err := m.OpenWithOptions(ctx, "waitnav", OpenOptions{
+			URL: srv.URL + "/start", Hidden: true, Target: TargetInternal,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = m.Close(context.Background(), "waitnav", tab.ID)
+		})
 		if err := m.WaitWithTarget(ctx, "waitnav", tab.ID, TargetInternal, "#after", "Después", false, 3*time.Second); err != nil {
 			t.Fatalf("wait across navigation: %v", err)
 		}
