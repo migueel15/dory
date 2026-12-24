@@ -99,9 +99,8 @@ function Description({ project }: { project: Project }) {
   const close = () => { setDraft(undefined); save.reset(); };
   if (draft === undefined) return (
     <button type="button" title="Editar descripción" onClick={() => setDraft(project.description)}
-      className="group -mx-2 flex w-[calc(100%+1rem)] items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm text-slate-600 hover:bg-slate-100 max-sm:min-h-11 dark:text-text-secondary dark:hover:bg-raised">
-      <span className="min-w-0 whitespace-pre-wrap break-words">{project.description || <span className="text-slate-500 dark:text-muted">Añadir descripción…</span>}</span>
-      <Icon icon={PencilSimple} className="mt-0.5 size-4 shrink-0 text-slate-500 dark:text-muted" />
+      className="-mx-2 block w-[calc(100%+1rem)] cursor-text rounded-md px-2 py-1.5 text-left text-sm text-slate-600 hover:bg-slate-100 max-sm:min-h-11 dark:text-text-secondary dark:hover:bg-raised">
+      <span className="whitespace-pre-wrap break-words">{project.description || <span className="text-slate-500 dark:text-muted">Añadir descripción…</span>}</span>
     </button>
   );
   return (
