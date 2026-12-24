@@ -151,6 +151,9 @@ func run() error {
 }
 
 func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplog.Log, reader *sql.DB) error {
+	if cfg.Isolated {
+		os.Setenv("DORY_INSTANCE", cfg.DataDir)
+	}
 	// shutdown stops the core like a signal does (see shutdownControl).
 	ctx, shutdown := context.WithCancel(ctx)
 	defer shutdown()
@@ -185,6 +188,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		return err
 	}
 	net := mesh.New(store.LocalDB(), log_, id, cfg.NodeName, cfg.MeshPort)
+	net.DevicesOnly = cfg.Isolated
 	// Connectors: the public catalog replicates, the credentials stay encrypted
 	// in this node, and the gateway proxies the tools of every enabled one.
 	connectorCatalog := connectors.NewCatalog(store)
@@ -214,14 +218,20 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		}
 		return ids
 	}
-	reconciler := &skills.Reconciler{Store: store, Node: log_.Node(), Home: home, Locations: func() map[string]harness.SkillLocation { return rt.SkillDirs(home) }, State: state, DataDir: cfg.DataDir,
+	managedHome := home
+	managedPaths := func() runtime.Paths { return rt.Paths(home) }
+	if cfg.Isolated {
+		managedHome = filepath.Join(cfg.DataDir, "home")
+		managedPaths = func() runtime.Paths { return rt.DefaultPaths(managedHome) }
+	}
+	reconciler := &skills.Reconciler{Store: store, Node: log_.Node(), Home: managedHome, Locations: func() map[string]harness.SkillLocation { return rt.SkillDirs(managedPaths()) }, State: state, DataDir: cfg.DataDir,
 		Installed: installedProviders}
 	instructions := agentinstructions.New(store)
 	instructionsReconciler := &agentinstructions.Reconciler{
 		Store: instructions, Node: log_.Node(), State: state, DataDir: cfg.DataDir, Installed: installedProviders,
 		Targets: func() map[string]string {
 			out := map[string]string{}
-			paths := rt.Paths(home)
+			paths := managedPaths()
 			for _, d := range providers {
 				if target, ok := d.(harness.InstructionsTarget); ok {
 					if file := target.InstructionsFile(paths); file != "" {
@@ -271,6 +281,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	go instructionsReconciler.Run(ctx)
 	go rt.Follow(ctx, rt.Paths(home))
 	gh := github.New(func(ctx context.Context) (map[string]string, error) { return followed(ctx, store) }, github.NewAuth(filepath.Join(cfg.DataDir, "github.token"), ghToken))
+	gh.ReadOnly = cfg.Isolated
 	// A pull request change is not a stored write: tell clients directly.
 	srv := &api.Server{
 		Store: store, NodeState: state, Runtime: rt, GitHub: gh, Dictation: dictationManager(), Events: events,
@@ -288,7 +299,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	srv.ConnectorAuth = connectorAuth
 	srv.ConnectorGateway = connectorGateway
 	srv.ConnectorRedirectURI = connectorRedirect
-	srv.Settings = api.NewSettingsStore(state, api.Settings{
+	settings := api.Settings{
 		ArchiveThreadsOnFinish: cfg.Tasks.ArchiveThreadsOnFinish,
 		AgentsUseDevices:       true,
 		AgentsUseBrowser:       true,
@@ -303,7 +314,17 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 			RemoveOnMerge:   true,
 			IncludeIgnored:  true,
 		},
-	})
+	}
+	if cfg.Isolated {
+		settings.ArchiveThreadsOnFinish = false
+		settings.StopServicesOnShutdown = true
+		settings.Projects.Root = filepath.Join(cfg.DataDir, "repos")
+		settings.SourceControl.AutoPull = false
+		settings.Worktrees.RemoveOnArchive = false
+		settings.Worktrees.RemoveOnMerge = false
+		settings.Worktrees.SyncBase = false
+	}
+	srv.Settings = api.NewSettingsStore(state, settings)
 	rt.MCPDeferredTools = func() bool { return srv.Settings.Get().MCPDeferredTools }
 	rt.PromptSuggestionsEnabled = func() bool { return srv.Settings.Get().PromptSuggestions }
 	srv.Remote = net
@@ -338,39 +359,41 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		log.Printf("archive imported tasks: %v", err)
 	}
 	srv.PullReviews = &app.PullReviews{Store: store, Threads: srv.Threads}
-	go gh.Watch(ctx, func() {
-		for {
-			changed, more, err := srv.Tasks.RefreshPulls(ctx, gh)
-			if err != nil {
-				log.Printf("refresh pull requests: %v", err)
-			}
-			if _, err := srv.Tasks.RefreshExternalTasks(ctx, gh); err != nil {
-				log.Printf("refresh external tasks: %v", err)
-			}
-			if err := srv.Tasks.DetectThreadPullsByBranch(ctx, log_.Node()); err != nil {
-				log.Printf("detect thread pulls: %v", err)
-			}
-			srv.Tasks.FinishSoon(ctx)
-			if err := srv.Tasks.DetectIssueLinks(ctx, log_.Node()); err != nil {
-				log.Printf("detect issue links: %v", err)
-			}
-			events.Changed("github", "")
-			events.Changed("board", "")
-			notices.Github()
-			if changed {
+	if !cfg.Isolated {
+		go gh.Watch(ctx, func() {
+			for {
+				changed, more, err := srv.Tasks.RefreshPulls(ctx, gh)
+				if err != nil {
+					log.Printf("refresh pull requests: %v", err)
+				}
+				if _, err := srv.Tasks.RefreshExternalTasks(ctx, gh); err != nil {
+					log.Printf("refresh external tasks: %v", err)
+				}
+				if err := srv.Tasks.DetectThreadPullsByBranch(ctx, log_.Node()); err != nil {
+					log.Printf("detect thread pulls: %v", err)
+				}
+				srv.Tasks.FinishSoon(ctx)
+				if err := srv.Tasks.DetectIssueLinks(ctx, log_.Node()); err != nil {
+					log.Printf("detect issue links: %v", err)
+				}
+				events.Changed("github", "")
 				events.Changed("board", "")
+				notices.Github()
+				if changed {
+					events.Changed("board", "")
+				}
+				if !more || err != nil {
+					return
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(200 * time.Millisecond):
+				}
 			}
-			if !more || err != nil {
-				return
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(200 * time.Millisecond):
-			}
-		}
-	})
-	srv.Tasks.StartWorktreeMaintenance(ctx)
+		})
+		srv.Tasks.StartWorktreeMaintenance(ctx)
+	}
 	srv.Maintenance = &app.Maintenance{Store: store, Log: log_, Tasks: srv.Tasks, Artifacts: srv.Artifacts, DataDir: cfg.DataDir}
 	log_.OnPurge = srv.Maintenance.Purged
 	srv.Maintenance.Start(ctx)

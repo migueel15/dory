@@ -37,9 +37,8 @@ func composerCommands(commands, skills []Entry) ([]Entry, []Entry) {
 // markdownEntries reads commands kept as one markdown file each; folders
 // namespace them as a:b.
 
-func (m *Manager) SkillDirs(home string) map[string]harness.SkillLocation {
+func (m *Manager) SkillDirs(p Paths) map[string]harness.SkillLocation {
 	out := map[string]harness.SkillLocation{}
-	p := m.Paths(home)
 	for _, d := range m.registry.All() {
 		info := d.Info()
 		if info.ID == info.Driver && d.Commands != nil {

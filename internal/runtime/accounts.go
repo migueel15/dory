@@ -23,6 +23,17 @@ func (m *Manager) Paths(home string) Paths {
 	}}
 }
 
+// DefaultPaths ignores accounts with their own folder and resolves every
+// driver under home, as an isolated node needs.
+func (m *Manager) DefaultPaths(home string) Paths {
+	return Paths{Home: home, Config: func(driver string) string {
+		if p, ok := m.registry.Get(driver); ok && p.Accounts != nil {
+			return p.Accounts.DefaultHome(home)
+		}
+		return ""
+	}}
+}
+
 func (m *Manager) AddAccount(ctx context.Context, driver, name, home string) (Account, error) {
 	a, err := m.registry.AddAccount(ctx, driver, name, home)
 	if err == nil {

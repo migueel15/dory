@@ -31,6 +31,8 @@ type Config struct {
 	Threads ThreadsConfig `toml:"threads"`
 	// ACP declares extra harnesses that speak the Agent Client Protocol.
 	ACP []ACPConfig `toml:"acp"`
+	// Isolated keeps the core inside its data folder in development nodes.
+	Isolated bool `toml:"-"`
 }
 
 // ACPConfig is one [[acp]] entry: an agent Dory starts as an ACP server.
@@ -150,6 +152,7 @@ func Load() (Config, error) {
 			return c, fmt.Errorf("public_origin: %w", err)
 		}
 	}
+	c.Isolated = isolated()
 	return c, nil
 }
 

@@ -21,6 +21,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const instanceEnv = "DORY_INSTANCE"
+
 type Service struct {
 	PID     int    `json:"pid"`
 	Address string `json:"address"`
@@ -116,16 +118,19 @@ func processes() map[int]procInfo {
 		if err != nil {
 			continue
 		}
-		id, service := "", false
+		id, service, instance := "", false, ""
 		for _, v := range strings.Split(string(env), "\x00") {
 			if strings.HasPrefix(v, "DORY_THREAD_ID=") {
 				id = strings.TrimPrefix(v, "DORY_THREAD_ID=")
+			}
+			if strings.HasPrefix(v, instanceEnv+"=") {
+				instance = strings.TrimPrefix(v, instanceEnv+"=")
 			}
 			if v == serviceMarker {
 				service = true
 			}
 		}
-		if id == "" {
+		if id == "" || instance != os.Getenv(instanceEnv) {
 			continue
 		}
 		stat, err := os.ReadFile(filepath.Join(base, "stat"))

@@ -101,6 +101,9 @@ func (c *Client) Viewer(ctx context.Context) (string, error) {
 }
 
 func (c *Client) requestJSON(ctx context.Context, method, path string, payload any) ([]byte, error) {
+	if c.ReadOnly && method != http.MethodGet {
+		return nil, ErrReadOnly
+	}
 	token := c.token(ctx)
 	if token == "" {
 		return nil, ErrUnconfigured
