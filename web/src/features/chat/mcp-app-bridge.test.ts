@@ -86,4 +86,33 @@ describe("createMcpAppHost", () => {
     expect(isSafeHttpUrl("https://dorlab.net")).toBe(true);
     expect(isSafeHttpUrl("javascript:alert(1)")).toBe(false);
   });
+
+  it("emits host-context-changed on initialized when already in fullscreen", () => {
+    const sent: any[] = [];
+    const host = createMcpAppHost({
+      post: (m) => sent.push(m),
+      hostContext: () => ({
+        theme: "dark",
+        displayMode: "fullscreen",
+        availableDisplayModes: ["inline", "fullscreen"],
+        containerDimensions: { width: 1200, height: 800 },
+        platform: "web",
+        styles: { variables: {} },
+      }),
+      onCallTool: async () => ({ content: [] }),
+      onReadResource: async () => ({ contents: [] }),
+      onOpenLink: () => {},
+      onRequestDisplayMode: (mode) => mode,
+      onSizeChanged: () => {},
+    });
+
+    host.receive({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+    expect(sent).toContainEqual(
+      expect.objectContaining({
+        jsonrpc: "2.0",
+        method: "ui/notifications/host-context-changed",
+        params: expect.objectContaining({ displayMode: "fullscreen" }),
+      }),
+    );
+  });
 });

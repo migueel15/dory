@@ -114,7 +114,10 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
   }, [start]);
   return <>{laid.slice(effectiveStart).map((m, idx) => {
     const i = effectiveStart + idx;
-    const itemStyle = i >= settledFrom ? offscreen : measuring;
+    // MCP Apps use position:fixed for docked/fullscreen modes; content-visibility:auto
+    // implies layout/paint containment which traps and clips fixed descendants.
+    const isMcpApp = !("changes" in m) && !("artifacts" in m) && !("worked" in m) && Boolean(mcpAppRef(m));
+    const itemStyle = isMcpApp ? undefined : i >= settledFrom ? offscreen : measuring;
     return <div key={m.id} ref={idx === 0 ? first : undefined} data-anchor={anchors[i]} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "artifacts" in m ? <ArtifactCards threadId={threadId} items={m.items} /> : "worked" in m ? <WorkedBlock Entry={Entry} initialStatus={m.awaitingActivity ? (preparing ? "Preparando el hilo" : "Esperando respuesta") : undefined} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
       : <Entry m={m} threadId={threadId} fresh={!initial.current?.has(m.id)} openQuestion={m.id === openQuestion} artifacts={m.attachedArtifacts} />}</div>;
   })}</>;

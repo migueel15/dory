@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppWindow, ArrowsOutSimple, ShieldWarning } from "@phosphor-icons/react";
+import { AppWindow, ArrowsInSimple, ArrowsOutSimple, CornersOut, ShieldWarning, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
-import { VisualLightbox } from "../../components/visual-lightbox";
 import type { Message } from "../../api/client";
 import { useTheme } from "../../theme";
 import { createMcpAppHost, mcpAppRef, type McpAppDisplayMode, type McpAppHost } from "./mcp-app-bridge";
@@ -72,18 +71,30 @@ function parseToolInput(raw?: string, toolName?: string): unknown {
   }
 }
 
+type ViewMode = "inline" | "docked" | "fullscreen";
+
+type DockRect = { top: number; left: number; width: number; height: number };
+
 export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
   const [dark] = useTheme();
   const ref = mcpAppRef(m);
-  const inlineFrame = useRef<HTMLIFrameElement>(null);
-  const fullFrame = useRef<HTMLIFrameElement>(null);
+  const figureRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
   const hostRef = useRef<McpAppHost | null>(null);
   const toolsRef = useRef<Map<string, ConnectorToolMeta>>(new Map());
 
   const [height, setHeight] = useState(320);
-  const [expanded, setExpanded] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>("inline");
+  const [dockRect, setDockRect] = useState<DockRect | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmation | null>(null);
   const snapshotRef = useRef<{ input?: unknown; result?: unknown } | null>(null);
+  const viewModeRef = useRef<ViewMode>(viewMode);
+  viewModeRef.current = viewMode;
+  const darkRef = useRef(dark);
+  darkRef.current = dark;
+
+  const expanded = viewMode !== "inline";
 
   // Load exact tool input/result snapshot saved by Dory's gateway (provider-agnostic).
   useEffect(() => {
@@ -133,37 +144,78 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
     [],
   );
 
-  const buildHostContext = useCallback(
-    (mode: McpAppDisplayMode) => ({
-      theme: (dark ? "dark" : "light") as "dark" | "light",
+  const buildHostContext = useCallback(() => {
+    const mode: McpAppDisplayMode = viewModeRef.current === "inline" ? "inline" : "fullscreen";
+    const isDark = darkRef.current;
+    const body = bodyRef.current;
+    const frame = frameRef.current;
+    return {
+      theme: (isDark ? "dark" : "light") as "dark" | "light",
       displayMode: mode,
       availableDisplayModes: ["inline", "fullscreen"] as McpAppDisplayMode[],
       containerDimensions:
         mode === "fullscreen"
-          ? { width: window.innerWidth, height: window.innerHeight }
-          : { width: inlineFrame.current?.clientWidth || 640, maxHeight: MAX_INLINE_HEIGHT },
+          ? {
+              width: body?.clientWidth || window.innerWidth,
+              height: body?.clientHeight || Math.max(320, window.innerHeight - 64),
+            }
+          : { width: frame?.clientWidth || 640, maxHeight: MAX_INLINE_HEIGHT },
       platform: "web" as const,
       locale: navigator.language,
-      styles: { variables: themeVariables(dark) },
-    }),
-    [dark],
-  );
+      styles: { variables: themeVariables(isDark) },
+    };
+  }, []);
+
+  // Track the thread's visible scroller rect when docked so the app stays above the composer.
+  useEffect(() => {
+    if (viewMode !== "docked") {
+      setDockRect(null);
+      return;
+    }
+    const scroller = figureRef.current?.closest("[data-scroller]") as HTMLElement | null;
+    if (!scroller) {
+      setViewMode("fullscreen");
+      return;
+    }
+    const update = () => {
+      const r = scroller.getBoundingClientRect();
+      setDockRect({ top: r.top, left: r.left, width: r.width, height: r.height });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(scroller);
+    window.addEventListener("resize", update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [viewMode]);
+
+  // Close expanded mode on Escape.
+  useEffect(() => {
+    if (!expanded) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setViewMode("inline");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [expanded]);
 
   useEffect(() => {
     if (!ref) return;
-    const activeFrame = () => (expanded ? fullFrame.current : inlineFrame.current);
     const host = createMcpAppHost({
-      post: (msg) => activeFrame()?.contentWindow?.postMessage(msg, "*"),
-      hostContext: () => buildHostContext(expanded ? "fullscreen" : "inline"),
+      post: (msg) => frameRef.current?.contentWindow?.postMessage(msg, "*"),
+      hostContext: buildHostContext,
       toolInput: snapshotRef.current?.input ?? parseToolInput(m.tool?.input, m.tool?.tool),
       toolResult: snapshotRef.current?.result ?? (m.text ? { content: [{ type: "text", text: m.text }] } : undefined),
       onSizeChanged: ({ height: h }) => {
+        if (viewModeRef.current !== "inline") return;
         if (typeof h === "number" && Number.isFinite(h)) {
           setHeight(Math.min(MAX_INLINE_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(h))));
         }
       },
       onRequestDisplayMode: (mode) => {
-        setExpanded(mode === "fullscreen");
+        setViewMode(mode === "fullscreen" ? "docked" : "inline");
         return mode;
       },
       onOpenLink: (url) => {
@@ -184,8 +236,12 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
           throw new Error(`La herramienta ${name} no está permitida desde la interfaz`);
         }
         const readOnly = meta?.annotations?.read_only_hint === true;
-        if (!readOnly) {
-          const destructive = meta?.annotations?.destructive_hint === true;
+        const destructive = meta?.annotations?.destructive_hint === true;
+        const appOnly =
+          Array.isArray(meta?.ui_visibility) &&
+          meta.ui_visibility.length === 1 &&
+          meta.ui_visibility[0] === "app";
+        if (!readOnly && !(appOnly && !destructive)) {
           const approved = await requestConfirmation(name, args, destructive);
           if (!approved) throw new Error("Acción cancelada por el usuario");
         }
@@ -205,7 +261,7 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
     hostRef.current = host;
 
     const onMessage = (e: MessageEvent) => {
-      const target = activeFrame()?.contentWindow;
+      const target = frameRef.current?.contentWindow;
       if (!target || e.source !== target) return;
       host.receive(e.data);
     };
@@ -215,14 +271,23 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
       host.teardown();
       hostRef.current = null;
     };
-  }, [ref?.connector_id, ref?.resource_uri, expanded, buildHostContext, requestConfirmation, m.text, m.tool?.input]);
+  }, [ref?.connector_id, ref?.resource_uri, buildHostContext, requestConfirmation, m.text, m.tool?.input]);
+
+  // Notify the app whenever theme, display mode, or expanded container size changes.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => hostRef.current?.updateHostContext());
+    return () => cancelAnimationFrame(id);
+  }, [dark, viewMode, dockRect?.width, dockRect?.height]);
 
   useEffect(() => {
-    hostRef.current?.updateHostContext();
-  }, [dark, expanded]);
+    if (!expanded || !bodyRef.current) return;
+    const ro = new ResizeObserver(() => hostRef.current?.updateHostContext());
+    ro.observe(bodyRef.current);
+    return () => ro.disconnect();
+  }, [expanded]);
 
   if (!ref) return null;
-  const src = `/api/connectors/${encodeURIComponent(ref.connector_id)}/ui-resource?uri=${encodeURIComponent(ref.resource_uri)}&theme=${dark ? "dark" : "light"}`;
+  const src = `/api/connectors/${encodeURIComponent(ref.connector_id)}/ui-resource?uri=${encodeURIComponent(ref.resource_uri)}`;
 
   const confirmBanner = pendingConfirm ? (
     <div className="mb-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-100">
@@ -265,55 +330,109 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
     </div>
   ) : null;
 
+  const expandedStyle =
+    viewMode === "docked" && dockRect
+      ? {
+          top: dockRect.top + 8,
+          left: dockRect.left + 8,
+          width: Math.max(240, dockRect.width - 16),
+          height: Math.max(240, dockRect.height - 16),
+        }
+      : undefined;
+
   return (
-    <figure className="group my-1.5 overflow-hidden rounded-xl border border-slate-200/80 bg-white dark:border-border dark:bg-surface">
-      <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 px-3 py-1.5 dark:border-border/80">
-        <figcaption className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] font-medium text-slate-600 dark:text-text-secondary">
-          <Icon icon={AppWindow} className="size-3.5 shrink-0 text-accent dark:text-accent-text" />
-          <span className="truncate">{ref.title}</span>
-        </figcaption>
-        <button
-          type="button"
-          onClick={() => setExpanded(true)}
-          aria-label={`Ampliar ${ref.title}`}
-          title="Ampliar"
-          className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"
-        >
-          <Icon icon={ArrowsOutSimple} className="size-3.5" />
-          <span>Ampliar</span>
-        </button>
-      </div>
-      <div className="p-2">
-        {confirmBanner}
+    <figure
+      ref={figureRef}
+      className="group my-1.5"
+      style={expanded ? { height: height + 54 } : undefined}
+    >
+      {viewMode === "fullscreen" && (
+        <div
+          aria-hidden="true"
+          onClick={() => setViewMode("inline")}
+          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[1px]"
+        />
+      )}
+      <div
+        style={expandedStyle}
+        className={
+          viewMode === "fullscreen"
+            ? "fixed inset-3 z-50 flex flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-2xl dark:border-border dark:bg-surface"
+            : viewMode === "docked"
+              ? "fixed z-30 flex flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-xl dark:border-border dark:bg-surface"
+              : "relative overflow-hidden rounded-xl border border-slate-200/80 bg-white dark:border-border dark:bg-surface"
+        }
+      >
+        {expanded && (
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/70 px-3 py-1.5 dark:border-border/80">
+            <figcaption className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] font-medium text-slate-600 dark:text-text-secondary">
+              <Icon icon={AppWindow} className="size-3.5 shrink-0 text-accent dark:text-accent-text" />
+              <span className="truncate">{ref.title}</span>
+            </figcaption>
+            <div className="flex shrink-0 items-center gap-1">
+              {viewMode === "docked" && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode("fullscreen")}
+                  aria-label="Pantalla completa"
+                  title="Pantalla completa"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"
+                >
+                  <Icon icon={CornersOut} className="size-3.5" />
+                  <span>Pantalla completa</span>
+                </button>
+              )}
+              {viewMode === "fullscreen" && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode("docked")}
+                  aria-label="Acoplar al hilo"
+                  title="Acoplar al hilo"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"
+                >
+                  <Icon icon={ArrowsInSimple} className="size-3.5" />
+                  <span>Acoplar</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setViewMode("inline")}
+                aria-label="Cerrar vista ampliada"
+                title="Cerrar (Esc)"
+                className="inline-flex shrink-0 items-center rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"
+              >
+                <Icon icon={X} className="size-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
         {!expanded && (
+          <div className="pointer-events-none absolute bottom-2 right-2 z-10 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            <button
+              type="button"
+              onClick={() => setViewMode("docked")}
+              aria-label={`Ampliar ${ref.title}`}
+              title="Ampliar"
+              className="pointer-events-auto inline-flex items-center gap-1 rounded-md border border-slate-200/80 bg-white/90 px-2 py-1 text-xs font-medium text-slate-700 shadow-sm backdrop-blur-sm transition-colors hover:bg-white hover:text-slate-950 dark:border-border dark:bg-surface/90 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
+            >
+              <Icon icon={ArrowsOutSimple} className="size-3.5" />
+              <span>Ampliar</span>
+            </button>
+          </div>
+        )}
+        <div ref={bodyRef} className={expanded ? "flex min-h-0 flex-1 flex-col" : ""}>
+          {confirmBanner && <div className="px-3 pt-2">{confirmBanner}</div>}
           <iframe
-            ref={inlineFrame}
+            ref={frameRef}
             title={ref.title}
             sandbox="allow-scripts allow-forms allow-popups"
             loading="lazy"
             src={src}
-            className="block w-full border-0"
-            style={{ height }}
-          />
-        )}
-      </div>
-      <VisualLightbox
-        open={expanded}
-        onClose={() => setExpanded(false)}
-        title={ref.title || undefined}
-        zoomable={false}
-      >
-        <div className="flex h-full w-full flex-1 flex-col">
-          {confirmBanner && <div className="px-3 pt-2">{confirmBanner}</div>}
-          <iframe
-            ref={fullFrame}
-            title={ref.title}
-            sandbox="allow-scripts allow-forms allow-popups"
-            src={src}
-            className="h-full w-full flex-1 border-0"
+            className={expanded ? "block h-full w-full flex-1 border-0" : "block w-full border-0"}
+            style={expanded ? undefined : { height }}
           />
         </div>
-      </VisualLightbox>
+      </div>
     </figure>
   );
 }

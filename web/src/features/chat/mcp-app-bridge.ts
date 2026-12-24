@@ -169,6 +169,10 @@ export function createMcpAppHost(opts: McpAppHostOptions): McpAppHost {
       if (msg.method === "ui/notifications/initialized") {
         initialized = true;
         deliverToolData();
+        const ctx = opts.hostContext();
+        if (ctx.displayMode !== "inline") {
+          sendNotification("ui/notifications/host-context-changed", ctx);
+        }
         return;
       }
       if (msg.method === "ui/notifications/size-changed") {
