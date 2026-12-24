@@ -7,21 +7,25 @@ import (
 )
 
 func TestExtractUIMeta(t *testing.T) {
-	uri, vis := extractUIMeta(sdk.Meta{
+	uri, title, vis := extractUIMeta(sdk.Meta{
 		"ui": map[string]any{
 			"resourceUri": "ui://dashboard/main",
+			"title":       "Panel principal",
 			"visibility":  []any{"model", "app"},
 		},
 	})
 	if uri != "ui://dashboard/main" {
 		t.Fatalf("got uri %q, want ui://dashboard/main", uri)
 	}
+	if title != "Panel principal" {
+		t.Fatalf("got title %q, want Panel principal", title)
+	}
 	if len(vis) != 2 || vis[0] != "model" || vis[1] != "app" {
 		t.Fatalf("got visibility %v, want [model app]", vis)
 	}
 
 	// Non-ui:// URIs must be ignored.
-	badURI, _ := extractUIMeta(sdk.Meta{
+	badURI, _, _ := extractUIMeta(sdk.Meta{
 		"ui": map[string]any{"resourceUri": "https://evil.example/app.html"},
 	})
 	if badURI != "" {

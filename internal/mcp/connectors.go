@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
@@ -30,11 +31,11 @@ func addConnectorTools(srv *sdk.Server, s *Deps, scope connectors.Scope) {
 		return
 	}
 	for _, tool := range tools {
-		connectorID, name, uiURI, ann := tool.Connector, tool.Name, tool.UIResourceURI, tool.Annotations
+		t := tool
 		srv.AddTool(&sdk.Tool{
-			Name:        name,
-			Description: tool.Description,
-			InputSchema: connectorSchema(tool.InputSchema),
+			Name:        t.Name,
+			Description: t.Description,
+			InputSchema: connectorSchema(t.InputSchema),
 		}, func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 			if !auth.Allowed(ctx, "write") {
 				return toolError(apperr.Newf(apperr.Forbidden, "the write scope is required")), nil
@@ -43,22 +44,69 @@ func addConnectorTools(srv *sdk.Server, s *Deps, scope connectors.Scope) {
 			if req != nil && req.Params != nil {
 				args = req.Params.Arguments
 			}
-			res, err := s.Connectors.Call(ctx, connectorID, name, args)
+			res, err := s.Connectors.Call(ctx, t.Connector, t.Name, args)
 			if err != nil {
 				return toolError(err), nil
 			}
-			return attachMCPAppRef(ctx, s, res, connectorID, name, args, uiURI, ann), nil
+			return attachMCPAppRef(ctx, s, res, t, args), nil
 		})
 	}
+}
+
+// resolveMCPAppTitle picks the best human-readable title following standard
+// MCP / ext-apps metadata precedence:
+//  1. CallToolResult._meta.ui.title / _meta["ui/title"]
+//  2. Tool._meta.ui.title / _meta["ui/title"]
+//  3. Tool.Title (standard MCP Tool.title)
+//  4. Tool.Annotations.Title (standard MCP ToolAnnotations.title)
+//  5. Humanized fallback from "<slug>__<tool_name>"
+func resolveMCPAppTitle(tool connectors.Tool, res *sdk.CallToolResult) string {
+	if res != nil && len(res.Meta) > 0 {
+		if rawUI, ok := res.Meta["ui"].(map[string]any); ok {
+			if t, ok := rawUI["title"].(string); ok && strings.TrimSpace(t) != "" {
+				return strings.TrimSpace(t)
+			}
+		}
+		if t, ok := res.Meta["ui/title"].(string); ok && strings.TrimSpace(t) != "" {
+			return strings.TrimSpace(t)
+		}
+	}
+	if t := strings.TrimSpace(tool.UITitle); t != "" {
+		return t
+	}
+	if t := strings.TrimSpace(tool.Title); t != "" {
+		return t
+	}
+	if tool.Annotations != nil && strings.TrimSpace(tool.Annotations.Title) != "" {
+		return strings.TrimSpace(tool.Annotations.Title)
+	}
+	return humanizeConnectorTool(tool.Name)
+}
+
+func humanizeConnectorTool(namespaced string) string {
+	slug, name, ok := strings.Cut(namespaced, "__")
+	if !ok {
+		return humanizeIdentifier(namespaced)
+	}
+	return humanizeIdentifier(slug) + " · " + humanizeIdentifier(name)
+}
+
+func humanizeIdentifier(s string) string {
+	s = strings.TrimSpace(strings.NewReplacer("_", " ", "-", " ").Replace(s))
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // attachMCPAppRef persists the exact tool input and result as a thread
 // attachment (so every harness gets identical data regardless of wrapping or
 // truncation) and embeds a compact mcp_app reference in the tool result.
-func attachMCPAppRef(ctx context.Context, s *Deps, res *sdk.CallToolResult, connectorID, namespacedTool string, args json.RawMessage, uiURI string, ann *connectors.ToolAnnotations) *sdk.CallToolResult {
+func attachMCPAppRef(ctx context.Context, s *Deps, res *sdk.CallToolResult, tool connectors.Tool, args json.RawMessage) *sdk.CallToolResult {
 	if res == nil || res.IsError {
 		return res
 	}
+	uiURI := tool.UIResourceURI
 	if uiURI == "" && len(res.Meta) > 0 {
 		if rawUI, ok := res.Meta["ui"].(map[string]any); ok {
 			if u, ok := rawUI["resourceUri"].(string); ok {
@@ -71,15 +119,11 @@ func attachMCPAppRef(ctx context.Context, s *Deps, res *sdk.CallToolResult, conn
 	if uiURI == "" {
 		return res
 	}
-	title := namespacedTool
-	if ann != nil && ann.Title != "" {
-		title = ann.Title
-	}
 	appMeta := map[string]any{
-		"connector_id": connectorID,
-		"tool":         namespacedTool,
+		"connector_id": tool.Connector,
+		"tool":         tool.Name,
 		"resource_uri": uiURI,
-		"title":        title,
+		"title":        resolveMCPAppTitle(tool, res),
 	}
 	if s != nil && s.Runtime != nil {
 		if threadID, _ := ctx.Value(threadKey{}).(string); threadID != "" {

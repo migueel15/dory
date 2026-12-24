@@ -503,13 +503,15 @@ func (g *gateway) list(ctx context.Context, session *sdk.ClientSession, conn Con
 	}
 	out := make([]Tool, 0, len(res.Tools))
 	for _, tool := range res.Tools {
-		uiURI, uiVis := extractUIMeta(tool.Meta)
+		uiURI, uiTitle, uiVis := extractUIMeta(tool.Meta)
 		out = append(out, Tool{
 			Connector:     conn.ID,
 			Name:          conn.Slug + "__" + tool.Name,
+			Title:         strings.TrimSpace(tool.Title),
 			Description:   tool.Description,
 			InputSchema:   marshalSchema(tool.InputSchema),
 			UIResourceURI: uiURI,
+			UITitle:       uiTitle,
 			UIVisibility:  uiVis,
 			Annotations:   extractToolAnnotations(tool.Annotations),
 		})
@@ -517,15 +519,18 @@ func (g *gateway) list(ctx context.Context, session *sdk.ClientSession, conn Con
 	return out, nil
 }
 
-func extractUIMeta(meta sdk.Meta) (string, []string) {
+func extractUIMeta(meta sdk.Meta) (string, string, []string) {
 	if len(meta) == 0 {
-		return "", nil
+		return "", "", nil
 	}
-	var uri string
+	var uri, title string
 	var vis []string
 	if rawUI, ok := meta["ui"].(map[string]any); ok {
 		if u, ok := rawUI["resourceUri"].(string); ok && strings.HasPrefix(u, "ui://") {
 			uri = u
+		}
+		if t, ok := rawUI["title"].(string); ok {
+			title = strings.TrimSpace(t)
 		}
 		if rawVis, ok := rawUI["visibility"].([]any); ok {
 			for _, v := range rawVis {
@@ -540,7 +545,12 @@ func extractUIMeta(meta sdk.Meta) (string, []string) {
 			uri = u
 		}
 	}
-	return uri, vis
+	if title == "" {
+		if t, ok := meta["ui/title"].(string); ok {
+			title = strings.TrimSpace(t)
+		}
+	}
+	return uri, title, vis
 }
 
 func extractToolAnnotations(ann *sdk.ToolAnnotations) *ToolAnnotations {

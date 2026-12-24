@@ -156,9 +156,11 @@ type ToolAnnotations struct {
 type Tool struct {
 	Connector     string           `json:"connector"`
 	Name          string           `json:"name"`
+	Title         string           `json:"title,omitempty"`
 	Description   string           `json:"description"`
 	InputSchema   json.RawMessage  `json:"input_schema,omitempty"`
 	UIResourceURI string           `json:"ui_resource_uri,omitempty"`
+	UITitle       string           `json:"ui_title,omitempty"`
 	UIVisibility  []string         `json:"ui_visibility,omitempty"`
 	Annotations   *ToolAnnotations `json:"annotations,omitempty"`
 }

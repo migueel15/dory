@@ -327,7 +327,7 @@ func (c *catalog) withConnectorTools(s *Deps, scope connectors.Scope) *catalog {
 			InputSchema: raw,
 			Scopes:      toolindex.ScopeAll,
 		})
-		uiURI, ann := tool.UIResourceURI, tool.Annotations
+		connTool := tool
 		byName[name] = &toolDef{
 			name:        name,
 			group:       group,
@@ -341,7 +341,7 @@ func (c *catalog) withConnectorTools(s *Deps, scope connectors.Scope) *catalog {
 				if err != nil {
 					return toolError(err), nil
 				}
-				return attachMCPAppRef(ctx, s, res, connectorID, name, args, uiURI, ann), nil
+				return attachMCPAppRef(ctx, s, res, connTool, args), nil
 			},
 		}
 	}
