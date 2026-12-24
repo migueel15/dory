@@ -48,6 +48,8 @@ var instructionSections = []instructionSection{
 	{needs: []string{"show_image"}, summary: "- Images: show_image and generate_image.", text: `## Images in the chat
 - Whenever you generate, edit or want to show a local image file (PNG, JPG, WebP, GIF, AVIF, SVG) to the user, call show_image(path, title) so Dory displays it inline with preview, open and download actions. Never share local image files only as file:// links.
 - To generate a new image or edit an existing one from a prompt, call generate_image(prompt, title, aspect_ratio, size, reference_image, provider, model); it uses the node's configured provider and shows the result inline automatically.`},
+	{needs: []string{"show_video"}, summary: "- Videos: show_video.", text: `## Videos in the chat
+- For local WebM or MP4 videos, call show_video(path, title) so Dory displays them inline in the chat.`},
 	{needs: []string{"start_service", "list_services", "stop_service"}, summary: "- Services: use start_service, list_services, stop_service instead of shell background processes (&, nohup, setsid, run_in_background).", text: `## Long-running processes
 - Start dev servers, databases and watchers with start_service instead of backgrounding them in your shell (&, nohup, setsid, run_in_background). The user sees their ports. Stop them with stop_service.`},
 	{needs: []string{"browser_open", "browser_tabs", "browser_close"}, summary: "- Browser: browser_* for native/internal tabs.", text: `## Browser

@@ -3,53 +3,13 @@ import { Icon } from "../../components/icon";
 import { useState } from "react";
 import { api, type Message } from "../../api/client";
 import { VisualLightbox } from "../../components/visual-lightbox";
+import { renderRef, type Ref } from "./render-ref";
 
 // ImageCard shows the image of a show_image call. The file is stored as a
 // thread attachment on the node; the message only carries its reference.
 
-type Ref = { attachment_id: string; name?: string; title?: string };
-
-// imageRef finds the reference in the tool's result, whatever wraps it: plain
-// JSON, an MCP result, a code-mode script output, or JSON escaped as a string
-// inside any of those. Any tool whose result carries one counts as an image.
 export function imageRef(m: Message): Ref | undefined {
-  if (m.role !== "tool") return undefined;
-  const sources = [m.text, m.detail, m.title, m.tool?.command].filter(
-    (s): s is string => typeof s === "string" && s.includes("image_render"),
-  );
-  if (!sources.length) return undefined;
-  const valid = (r: any): Ref | undefined =>
-    typeof r?.attachment_id === "string" && /^[\w-]+$/.test(r.attachment_id) ? r : undefined;
-  const walk = (v: any, depth: number): Ref | undefined => {
-    if (depth > 8 || v == null) return undefined;
-    if (typeof v === "string") {
-      if (!v.includes("image_render")) return undefined;
-      const end = Math.max(v.lastIndexOf("}"), v.lastIndexOf("]"));
-      for (let at = 0; at < end; at++) {
-        if (v[at] !== "{" && v[at] !== "[") continue;
-        let parsed: unknown;
-        try { parsed = JSON.parse(v.slice(at, end + 1)); } catch { continue; }
-        const r = walk(parsed, depth + 1);
-        if (r) return r;
-      }
-      return undefined;
-    }
-    if (Array.isArray(v)) {
-      for (const x of v) { const r = walk(x, depth + 1); if (r) return r; }
-      return undefined;
-    }
-    if (typeof v === "object") {
-      const r = valid(v.image_render);
-      if (r) return r;
-      for (const x of Object.values(v)) { const f = walk(x, depth + 1); if (f) return f; }
-    }
-    return undefined;
-  };
-  for (const s of sources) {
-    const r = walk(s, 0);
-    if (r) return r;
-  }
-  return undefined;
+  return renderRef(m, "image_render");
 }
 
 export function ImageCard({ m, threadId }: { m: Message; threadId: string }) {

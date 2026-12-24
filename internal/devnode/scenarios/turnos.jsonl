@@ -1,0 +1,6 @@
+{"turn":1}
+{"delay_ms":70,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Primer turno: comenzamos con un saludo de ejemplo."}}}
+{"turn":2}
+{"delay_ms":70,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Segundo turno: seguimos con otra respuesta distinta."}}}
+{"turn":3}
+{"delay_ms":70,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Tercer turno: cerramos la conversación de ejemplo."}}}

@@ -1,0 +1,10 @@
+{"delay_ms":80,"update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"Voy a revisar el archivo y ejecutar las pruebas."}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Claro, "}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"voy a comprobar que todo funciona con un ejemplo inventado."}}}
+{"delay_ms":80,"update":{"sessionUpdate":"tool_call","toolCallId":"general-run","title":"Ejecutar pruebas","kind":"execute","status":"in_progress","rawInput":{"command":"go test ./saludo/..."}}}
+{"delay_ms":120,"update":{"sessionUpdate":"tool_call_update","toolCallId":"general-run","status":"completed","rawOutput":"ok  \tejemplo/saludo\t0.014s\n"}}
+{"delay_ms":80,"update":{"sessionUpdate":"tool_call","toolCallId":"general-edit","title":"Editar saludo.go","kind":"edit","status":"pending","locations":[{"path":"saludo.go"}],"rawInput":{"path":"saludo.go"}}}
+{"delay_ms":120,"update":{"sessionUpdate":"tool_call_update","toolCallId":"general-edit","status":"completed","content":[{"type":"diff","path":"saludo.go","oldText":"func Saludo() string {\n\treturn \"Hola\"\n}","newText":"func Saludo() string {\n\treturn \"Hola, mundo\"\n}"}]}}
+{"delay_ms":80,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"He ajustado el saludo "}}}
+{"delay_ms":80,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"y las pruebas pasan. "}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Todo es contenido ficticio para la reproducción."}}}

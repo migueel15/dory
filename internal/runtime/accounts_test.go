@@ -48,3 +48,30 @@ func TestAccounts(t *testing.T) {
 		t.Fatal("account still registered")
 	}
 }
+
+func TestDefaultPathsIgnoresAccountHome(t *testing.T) {
+	dir := t.TempDir()
+	state := testNodeState(t)
+	m := NewManager(nil, nil, "n", dir, state, nil, claude.Claude{Bin: "x"})
+	custom := filepath.Join(dir, "custom")
+	if err := m.UpdateAccount(context.Background(), "claude", "Personal", custom); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(dir, "home")
+	if got := m.Paths(home).Dir("claude"); got != custom {
+		t.Fatalf("Paths = %s, want %s", got, custom)
+	}
+	if got := m.DefaultPaths(home).Dir("claude"); got != filepath.Join(home, ".claude") {
+		t.Fatalf("DefaultPaths = %s, want default under home", got)
+	}
+}
+
+func TestProvidersLockedRefusesJobs(t *testing.T) {
+	m := NewManager(nil, nil, "n", t.TempDir(), testNodeState(t), nil, claude.Claude{Bin: "x"})
+	m.ProvidersLocked = true
+	for _, kind := range []string{"install", "update", "login"} {
+		if _, err := m.StartJob("claude", kind); !errors.Is(err, ErrProvidersLocked) {
+			t.Fatalf("StartJob(%s) = %v, want ErrProvidersLocked", kind, err)
+		}
+	}
+}

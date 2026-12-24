@@ -8,6 +8,7 @@ import { turnArtifacts,type ArtifactRef } from "./artifact-card";
 import { htmlRef } from "./html-card";
 import { mcpAppRef } from "./mcp-app-card";
 import { imageRef } from "./image-card";
+import { videoRef } from "./video-card";
 import { MessageDetail } from "./message-detail";
 import { NativeQuestionCard,QuestionCard } from "./question-card";
 import { GroupCard,TodoCard,ToolCard,askQuestions,isAsk } from "./tool-card";
@@ -171,10 +172,10 @@ export const changeTurns = (ms: Message[]): Turn[] => layout(ms, false).flatMap(
 
 export function layout(ms: Message[], live: boolean): (LayoutMessage | Worked | Changes | Artifacts)[] {
   const out: (LayoutMessage | Worked | Changes | Artifacts)[] = [];
-  // Questions, rendered HTML pages, images and errors stay outside the finished fold.
+  // Questions, rendered HTML pages, images, videos and errors stay outside the finished fold.
   const isWork = (m: Message) =>
     m.role === "reasoning" ||
-    (m.role === "tool" && !htmlRef(m) && !mcpAppRef(m) && !imageRef(m) && !isQuestion(m)) ||
+    (m.role === "tool" && !htmlRef(m) && !mcpAppRef(m) && !imageRef(m) && !videoRef(m) && !isQuestion(m)) ||
     m.role === "assistant";
   const isLiveWork = (m: Message) => isWork(m) || isQuestion(m);
   let start = 0;

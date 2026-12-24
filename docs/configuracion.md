@@ -65,8 +65,9 @@ Cada `[[acp]]` de `config.toml` declara un arnés que hable ACP (Agent Client Pr
 | `command` | Ejecutable que arranca el servidor ACP |
 | `args` | Argumentos del comando (por ejemplo, `["--experimental-acp"]`) |
 | `env` | Variables extra, `KEY=VALUE` |
+| `catalog` | Si es `true`, consulta al agente sus modelos en una sesión de prueba al detectarlo y los ofrece para elegir modelo |
 
-Un perfil declarado usa el modelo predeterminado del arnés y no tiene cuotas ni catálogo de modelos propios. Antigravity es el primer perfil ACP y ya viene integrado.
+Un perfil declarado usa el modelo predeterminado del arnés y no tiene cuotas propias; con `catalog = true` muestra los modelos que anuncie el agente. Antigravity es el primer perfil ACP y ya viene integrado.
 
 Otras variables:
 
@@ -117,11 +118,13 @@ La página muestra el estado de cada archivo. Si encuentra un enlace ajeno, un a
 
 ## Ficheros del nodo
 
-El entorno de desarrollo iniciado con `scripts/dev.sh` (web) `scripts/dev-desktop.sh` (escritorio, abre Electron con `DORY_DESKTOP_URL` apuntando a Vite) o `scripts/dev-mobile.sh` (nodo para la app de Android) usa `~/.dory/dev`. Con `DORY_WEB_DIR`, el nodo sirve la web desde esa carpeta en lugar de la embebida y recoge cada compilación nueva sin reiniciarse; las páginas abiertas se recargan solas. Electron guarda su perfil en `~/.dory/desktop` (y `~/.dory/desktop-dev` en modo desarrollo). Las instalaciones con una base de datos o un perfil anterior siguen usando esas rutas hasta que su copia esté disponible en la nueva ubicación. Una ruta explícita de datos tiene prioridad.
+Cada worktree tiene su propia instancia de desarrollo con `scripts/dory-dev` (`scripts/dev.sh` es un atajo de `run`): `run [--seed copy|demo|empty]` la arranca en primer plano (`copy` por defecto en el primer arranque), `seed --copy|--demo|--empty [--projects 5] [--threads 10]` siembra los datos, `status [--wait]` muestra su estado y su URL en JSON, `restart` recompila y reinicia el núcleo, `stop` la detiene, `call` invoca herramientas MCP de la instancia, `logs core|web` lee sus registros y `replay-agent` habla ACP por stdio con escenarios grabados. `clip <vídeo> [--gif]` genera junto al vídeo una versión recortada en MP4, un póster y un GIF opcional. Los datos están en `~/.dory/dev-threads/<id>`, con puertos propios. La página de uso y los límites leen siempre el consumo real de los proveedores, también con datos ficticios. El modo aislado solo se compila con la etiqueta `dorydev` y se activa con `DORY_ISOLATED=1`: no toca los datos, las skills ni las instrucciones del nodo instalado, desactiva la malla, deja GitHub en solo lectura, no lista las conversaciones externas de los proveedores, no mantiene worktrees ni ramas y usa carpetas propias para `home` y `repos`. Con `DORY_WEB_DIR`, el nodo sirve la web desde esa carpeta en lugar de la embebida y recoge cada compilación nueva sin reiniciarse; las páginas abiertas se recargan solas.
 
-Con `scripts/dev.sh` y `scripts/dev-desktop.sh`, abre `http://localhost:5173` o usa la ventana de Electron. Con los valores predeterminados entrarás directamente como **Desarrollo local**, incluso si ya hay cuentas. Esta identidad no crea una sesión y carece de botón de cierre. Para terminar el acceso, detén el servidor de desarrollo.
+Electron guarda su perfil en `~/.dory/desktop` (y `~/.dory/desktop-dev` en modo desarrollo). Las instalaciones con una base de datos o un perfil anterior siguen usando esas rutas hasta que su copia esté disponible en la nueva ubicación. Una ruta explícita de datos tiene prioridad.
 
-Cualquier proceso local puede administrar ese nodo. Mantén `DORY_DATA_DIR` separado de los datos reales y evita publicar los puertos. Si el nodo escucha fuera de loopback, tiene la malla activa o tiene un origen público configurado, se exige la autenticación habitual. El desarrollo móvil conserva el emparejamiento.
+`scripts/dev.sh`, `scripts/dory-dev run` o `scripts/dev-desktop.sh` arrancan la instancia de este worktree; `dev-desktop.sh` abre Electron con `DORY_DESKTOP_URL` apuntando a su URL. Con los valores predeterminados entrarás directamente como **Desarrollo local**, incluso si ya hay cuentas. Esta identidad no crea una sesión y carece de botón de cierre. Para terminar el acceso, detén la instancia con `scripts/dory-dev stop`.
+
+Cualquier proceso local puede administrar ese nodo. Mantén los datos separados de los datos reales y evita publicar los puertos. Si el nodo escucha fuera de loopback, tiene la malla activa o tiene un origen público configurado, se exige la autenticación habitual. El desarrollo móvil iniciado con `scripts/dev-mobile.sh` conserva su carpeta de datos propia y el emparejamiento.
 
 En `data_dir`:
 - `dory.db`: datos. La tabla local `node_kv` contiene, entre otros, los ajustes, las cuentas de los proveedores y los manifiestos de las skills y de las instrucciones. Las tablas replicadas solo cambian por el registro de operaciones.

@@ -137,6 +137,9 @@ func (m *Manager) handle(c *Client, msg clientMessage) {
 					sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 					defer cancel()
 					setup(sctx, dt, false)
+					if p.theme != "" {
+						applyTheme(sctx, dt, p.theme)
+					}
 				}()
 			}
 		}
@@ -155,6 +158,18 @@ func (m *Manager) handle(c *Client, msg clientMessage) {
 				c.fail(err)
 			}
 		}()
+	case "width":
+		if !validViewWidth(msg.Width) {
+			return
+		}
+		m.mu.Lock()
+		t := m.threadLocked(c.thread)
+		changed := t.viewWidth != msg.Width
+		t.viewWidth = msg.Width
+		m.mu.Unlock()
+		if changed {
+			m.notify(c.thread)
+		}
 	case "visibility":
 		m.mu.Lock()
 		if msg.Visible != nil && *msg.Visible && msg.Width > 0 && msg.Height > 0 {
@@ -332,7 +347,17 @@ func (m *Manager) frame(p *page, params json.RawMessage) {
 	for c := range p.viewers {
 		viewers = append(viewers, c)
 	}
+	rec := p.rec
 	m.mu.Unlock()
+	if rec != nil {
+		rec.enqueue(ev.Data)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), timeoutShort)
+			defer cancel()
+			p.target.Call(ctx, "Page.screencastFrameAck", map[string]int{"sessionId": ev.SessionID})
+		}()
+		return
+	}
 	go func() {
 		for _, c := range viewers {
 			c.send(map[string]any{"t": "frame", "tab": p.tab, "data": ev.Data, "w": ev.Metadata.DeviceWidth, "h": ev.Metadata.DeviceHeight})
@@ -362,8 +387,10 @@ func (m *Manager) attachDesktop(c *Client, tabID string, width, height int, scal
 			return nil
 		}
 	}
+	var console []ConsoleEntry
 	if p != nil {
 		delete(m.live, t.ID)
+		console = append([]ConsoleEntry(nil), p.console...)
 	}
 	m.mu.Unlock()
 	if p != nil {
@@ -378,7 +405,8 @@ func (m *Manager) attachDesktop(c *Client, tabID string, width, height int, scal
 	dt := &desktopTarget{c: c, tab: t.ID, ready: make(chan struct{}), closed: make(chan struct{}), pending: map[int64]chan clientMessage{}}
 	np := &page{tab: t.ID, thread: c.thread, backend: "desktop", target: dt, used: time.Now(), viewers: map[*Client]struct{}{}}
 	if p != nil {
-		np.console = p.console
+		np.console = console
+		np.theme = p.theme
 	}
 	dt.onEvent = m.pageEvent(np)
 	m.mu.Lock()

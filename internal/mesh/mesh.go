@@ -82,6 +82,8 @@ type Mesh struct {
 	Connected func(node string)
 	// DeviceSession trades the token of a phone for a session cookie.
 	DeviceSession http.HandlerFunc
+	// DevicesOnly disables pairing and discovery with other nodes.
+	DevicesOnly bool
 
 	mu         sync.Mutex
 	pairCode   string
@@ -94,6 +96,8 @@ type Mesh struct {
 	threadWake *time.Timer
 	transports map[string]peerTransport
 }
+
+var errDevicesOnly = apperr.New(apperr.Forbidden, "node pairing is disabled in this development node")
 
 // Found is a node seen on the network that is not paired yet.
 type Found struct {
@@ -348,6 +352,10 @@ func proof(code, from, to string) string {
 }
 
 func (m *Mesh) acceptPair(w http.ResponseWriter, r *http.Request) {
+	if m.DevicesOnly {
+		apperr.WriteHTTP(w, r, errDevicesOnly)
+		return
+	}
 	key, err := peerKey(rawCerts(r))
 	if err != nil {
 		apperr.WriteHTTP(w, r, apperr.New(apperr.ForStatus(401), "no client certificate"))
@@ -396,6 +404,9 @@ func (m *Mesh) addPeer(ctx context.Context, node, name, key, address string) err
 
 // Pair joins the node at address with the code it shows.
 func (m *Mesh) Pair(ctx context.Context, address, code string) (Peer, error) {
+	if m.DevicesOnly {
+		return Peer{}, errDevicesOnly
+	}
 	if _, _, err := net.SplitHostPort(address); err != nil {
 		address = net.JoinHostPort(address, fmt.Sprint(DefaultPort))
 	}
@@ -532,7 +543,9 @@ func (m *Mesh) Run(ctx context.Context) {
 			go m.Start(ctx, p.ID)
 		}
 	}
-	go m.discover(ctx)
+	if !m.DevicesOnly {
+		go m.discover(ctx)
+	}
 	go m.compactHourly(ctx)
 }
 

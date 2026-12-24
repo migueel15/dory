@@ -10,6 +10,7 @@ import { ArtifactCards,type ArtifactRef } from "./artifact-card";
 import { HtmlCard, htmlRef } from "./html-card";
 import { McpAppCard, mcpAppRef } from "./mcp-app-card";
 import { ImageCard, imageRef } from "./image-card";
+import { VideoCard, videoRef } from "./video-card";
 import { MemoryCitations,extractMemoryCitations } from "./memory-citation";
 import { ModelChangeDivider,readModelChange } from "./model-change";
 import { NativeQuestionCard,QuestionCard } from "./question-card";
@@ -165,6 +166,7 @@ export const Entry = memo(function Entry({ m, threadId = "", fresh = false, open
       if (htmlRef(m)) return <HtmlCard m={m} threadId={threadId} />;
       if (mcpAppRef(m)) return <McpAppCard m={m} threadId={threadId} />;
       if (imageRef(m)) return <ImageCard m={m} threadId={threadId} />;
+      if (videoRef(m)) return <VideoCard m={m} threadId={threadId} />;
       if (m.tool?.kind === "question") return openQuestion ? <NativeQuestionCard m={m} /> : <QuestionStep m={m} />;
       return m.tool ? <ToolCard m={m} /> : <StepLine run={[m]} />;
     case "plan":

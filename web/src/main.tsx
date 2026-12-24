@@ -31,6 +31,8 @@ import "./lib/native-keyboard";
 import { applyTheme,useTheme } from "./theme";
 
 applyTheme();
+// Screens without a theme control follow the system too.
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme());
 applyScale();
 applyUiFont();
 listenZoomKeys();

@@ -1,0 +1,13 @@
+{"delay_ms":80,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"# Guía inventada de la huerta\n\n## Riego y cuidados\n\nRevisa l"}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"a humedad antes de regar y anota los turnos de cada bancal. "}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Este texto de ejemplo sirve para ver cómo llega la respuesta"}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" en trozos.\n\n| Bancal | Superficie | Turno |\n| --- | --- | -"}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"-- |\n| Tomates | 4 m² | 12 min |\n| Lechugas | 2 m² | 8 min |"}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"\n| Aromáticas | 1 m² | 6 min |\n\n## Código de ejemplo\n\n```go\n"}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"type Turno struct {\n    Bancal  string\n    Minutos int\n}\n\nfu"}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"nc total(turnos []Turno) int {\n    suma := 0\n    for _, t :="}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" range turnos {\n        suma += t.Minutos\n    }\n    return s"}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"uma\n}\n```\n\n## Diagrama del flujo\n\n```mermaid\nflowchart LR\n  "}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"  A[Medir humedad] --> B[Regar]\n    B --> C[Anotar turno]\n  "}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"  C --> A\n```\n\nTodo el contenido de esta respuesta es fictic"}}}
+{"delay_ms":60,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"io y solo se usa para probar la interfaz.\n"}}}

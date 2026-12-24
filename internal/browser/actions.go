@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/migueel15/dory/internal/i18n"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -160,6 +161,9 @@ func (m *Manager) cursor(ctx context.Context, p *page, x, y float64) {
 	for _, c := range m.clients(p.thread) {
 		c.send(map[string]any{"t": "agent", "tab": p.tab, "x": x, "y": y})
 	}
+	m.mu.Lock()
+	recording := p.recording
+	m.mu.Unlock()
 	js := fmt.Sprintf(`(() => {
   const id = "__dory_agent_cursor";
   let c = document.getElementById(id);
@@ -173,8 +177,10 @@ func (m *Manager) cursor(ctx context.Context, p *page, x, y float64) {
   c.style.opacity = "1";
   c.style.transform = "translate(%fpx, %fpx)";
   clearTimeout(window.__doryCursor);
-  window.__doryCursor = setTimeout(() => { c.style.opacity = "0"; }, 4000);
-})()`, x, y)
+  if (!%t) {
+    window.__doryCursor = setTimeout(() => { c.style.opacity = "0"; }, 4000);
+  }
+})()`, x, y, recording)
 	if evaluate(ctx, p.target, js, nil) == nil {
 		time.Sleep(320 * time.Millisecond)
 	}
@@ -326,21 +332,104 @@ func (m *Manager) ReadWithTarget(ctx context.Context, threadID, tabID, target st
 	return out, err
 }
 
-// Console returns the last console lines of the page.
-func (m *Manager) Console(ctx context.Context, threadID, tabID string) ([]string, error) {
+// ConsoleQuery filters console entries before limiting them.
+type ConsoleQuery struct {
+	Level string
+	Since time.Time
+	Grep  string
+	Limit int
+}
+
+// Console returns the last console entries of the page.
+func (m *Manager) Console(ctx context.Context, threadID, tabID string) ([]ConsoleEntry, error) {
 	return m.ConsoleWithTarget(ctx, threadID, tabID, TargetAuto)
 }
 
-// ConsoleWithTarget returns the console lines of the page of the requested
+// ConsoleWithTarget returns the console entries of the page of the requested
 // engine.
-func (m *Manager) ConsoleWithTarget(ctx context.Context, threadID, tabID, target string) ([]string, error) {
+func (m *Manager) ConsoleWithTarget(ctx context.Context, threadID, tabID, target string) ([]ConsoleEntry, error) {
+	entries, _, err := m.ConsoleWithQuery(ctx, threadID, tabID, target, ConsoleQuery{})
+	return entries, err
+}
+
+// ConsoleWithQuery returns the console entries of a page after filtering and
+// limiting; more counts older matching entries left out.
+func (m *Manager) ConsoleWithQuery(ctx context.Context, threadID, tabID, target string, q ConsoleQuery) ([]ConsoleEntry, int, error) {
 	p, err := m.resolvePage(ctx, threadID, tabID, target, false)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return append([]string{}, p.console...), nil
+	entries := append([]ConsoleEntry(nil), p.console...)
+	m.mu.Unlock()
+	return FilterConsole(entries, q)
+}
+
+// FilterConsole applies the level, time and regular expression filters before
+// the limit; more is the number of older matching entries left out.
+func FilterConsole(entries []ConsoleEntry, q ConsoleQuery) ([]ConsoleEntry, int, error) {
+	minRank := 0
+	if strings.TrimSpace(q.Level) != "" {
+		rank, ok := consoleLevelRank(strings.ToLower(strings.TrimSpace(q.Level)))
+		if !ok {
+			return nil, 0, fmt.Errorf(i18n.Text("browser.nivel_consola_desconocido"), q.Level)
+		}
+		minRank = rank
+	}
+	var re *regexp.Regexp
+	if q.Grep != "" {
+		var err error
+		re, err = regexp.Compile(q.Grep)
+		if err != nil {
+			return nil, 0, fmt.Errorf(i18n.Text("browser.grep_no_valido"), q.Grep, err)
+		}
+	}
+	out := make([]ConsoleEntry, 0, len(entries))
+	for _, e := range entries {
+		if entryRank(e.Level) < minRank {
+			continue
+		}
+		if !q.Since.IsZero() && e.Time.Before(q.Since) {
+			continue
+		}
+		if re != nil && !re.MatchString(e.Text) {
+			continue
+		}
+		out = append(out, e)
+	}
+	more := 0
+	if q.Limit > 0 && len(out) > q.Limit {
+		more = len(out) - q.Limit
+		out = out[len(out)-q.Limit:]
+	}
+	return out, more, nil
+}
+
+func consoleLevelRank(level string) (int, bool) {
+	switch level {
+	case "debug":
+		return 0, true
+	case "log", "info":
+		return 1, true
+	case "warning":
+		return 2, true
+	case "error":
+		return 3, true
+	}
+	return 0, false
+}
+
+func entryRank(level string) int {
+	switch level {
+	case "debug":
+		return 0
+	case "warning":
+		return 2
+	case "error", "exception", "network":
+		return 3
+	default:
+		return 1
+	}
 }
 
 // center returns the middle of the element that selector matches, scrolled
@@ -387,6 +476,7 @@ func (m *Manager) ClickWithTarget(ctx context.Context, threadID, tabID, target s
 		}
 	}
 	m.cursor(ctx, p, x, y)
+	m.clickPulse(ctx, p, x, y)
 	if err := mouse(ctx, p.target, "mouseMoved", x, y, nil); err != nil {
 		return err
 	}
@@ -524,31 +614,154 @@ func (m *Manager) ScrollWithTarget(ctx context.Context, threadID, tabID, target 
 	return err
 }
 
-// Resize sets the viewport of a headless page.
-func (m *Manager) Resize(ctx context.Context, threadID, tabID string, width, height int) error {
-	return m.ResizeWithTarget(ctx, threadID, tabID, TargetAuto, width, height)
+// ResizeOptions is how ResizeWithTarget changes the size or color theme of a
+// page. A nil Width or Height keeps that dimension as it is.
+type ResizeOptions struct {
+	Target string
+	Width  *int
+	Height *int
+	Theme  string
 }
 
-// ResizeWithTarget resizes the headless page of the requested engine; a
-// native view keeps the size of its panel.
-func (m *Manager) ResizeWithTarget(ctx context.Context, threadID, tabID, target string, width, height int) error {
-	p, err := m.resolvePage(ctx, threadID, tabID, target, true)
+// ResizeResult reports what ResizeWithTarget applied.
+type ResizeResult struct {
+	Applied string `json:"applied,omitempty"`
+	Theme   string `json:"theme,omitempty"`
+}
+
+func normalizeTheme(theme string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(theme)) {
+	case "":
+		return "", nil
+	case "light", "dark", "system":
+		return strings.ToLower(strings.TrimSpace(theme)), nil
+	}
+	return "", fmt.Errorf(i18n.Text("browser.tema_desconocido"), theme)
+}
+
+// applyTheme sets prefers-color-scheme on the page; system clears the
+// emulated features so the page follows the OS again.
+func applyTheme(ctx context.Context, t Target, theme string) error {
+	features := []map[string]string{}
+	if theme == "light" || theme == "dark" {
+		features = append(features, map[string]string{"name": "prefers-color-scheme", "value": theme})
+	}
+	_, err := t.Call(ctx, "Emulation.setEmulatedMedia", map[string]any{"features": features})
+	return err
+}
+
+// Resize sets the viewport of a headless page.
+func (m *Manager) Resize(ctx context.Context, threadID, tabID string, width, height int) error {
+	_, err := m.ResizeWithTarget(ctx, threadID, tabID, ResizeOptions{Target: TargetAuto, Width: &width, Height: &height})
+	return err
+}
+
+// ResizeWithTarget resizes the viewport of a headless page, or the panel
+// width of a shared tab with viewers or a native view, and can emulate the
+// page color theme in both engines.
+func (m *Manager) ResizeWithTarget(ctx context.Context, threadID, tabID string, opts ResizeOptions) (ResizeResult, error) {
+	theme, err := normalizeTheme(opts.Theme)
 	if err != nil {
-		return err
+		return ResizeResult{}, err
 	}
-	if p.backend == "desktop" {
-		return errors.New(i18n.Text("browser.pestana_muestra_app_escritorio"))
+	sizeGiven := opts.Width != nil || opts.Height != nil
+	if theme == "" && !sizeGiven {
+		return ResizeResult{}, errors.New(i18n.Text("browser.elige_tema_o_tamano"))
 	}
-	if width < 200 || height < 200 || width > 4000 || height > 4000 {
-		return errors.New(i18n.Text("browser.tamano_debe_estar_entre"))
+	p, err := m.resolvePage(ctx, threadID, tabID, opts.Target, true)
+	if err != nil {
+		return ResizeResult{}, err
 	}
-	if err := setViewport(ctx, p.target, width, height); err != nil {
-		return err
-	}
-	if p.internal {
+	if sizeGiven {
 		m.mu.Lock()
-		p.width, p.height = width, height
+		recording := p.recording
 		m.mu.Unlock()
+		if recording {
+			return ResizeResult{}, errors.New(i18n.Text("browser.redimensionar_grabando"))
+		}
 	}
-	return nil
+	var out ResizeResult
+	panel := false
+	width, height := 0, 0
+	if sizeGiven {
+		m.mu.Lock()
+		hasViewers := len(p.viewers) > 0
+		m.mu.Unlock()
+		panel = p.backend == "desktop" || hasViewers
+		if panel {
+			if opts.Width != nil {
+				width = *opts.Width
+				if !validViewWidth(width) {
+					return ResizeResult{}, errors.New(i18n.Text("browser.tamano_debe_estar_entre"))
+				}
+			}
+		} else {
+			if p.internal && opts.Width != nil && *opts.Width == 0 {
+				return ResizeResult{}, errors.New(i18n.Text("browser.pagina_interna_necesita_ancho"))
+			}
+			if p.internal {
+				width, height = p.width, p.height
+				if width <= 0 || height <= 0 {
+					width, height = 1920, 1080
+				}
+			} else {
+				var vp [2]int
+				if evaluate(ctx, p.target, "[innerWidth, innerHeight]", &vp) == nil {
+					width, height = vp[0], vp[1]
+				}
+				if width <= 0 {
+					width = 1280
+				}
+				if height <= 0 {
+					height = 800
+				}
+			}
+			if opts.Width != nil {
+				width = *opts.Width
+			}
+			if opts.Height != nil {
+				height = *opts.Height
+			}
+			if width < 200 || height < 200 || width > 4000 || height > 4000 {
+				return ResizeResult{}, errors.New(i18n.Text("browser.tamano_debe_estar_entre"))
+			}
+		}
+	}
+	if theme != "" {
+		if err := applyTheme(ctx, p.target, theme); err != nil {
+			return ResizeResult{}, err
+		}
+		m.mu.Lock()
+		m.init()
+		p.theme = theme
+		m.themes[p.tab] = theme
+		m.mu.Unlock()
+		out.Theme = theme
+	}
+	if sizeGiven {
+		if panel {
+			if opts.Width != nil {
+				m.mu.Lock()
+				t := m.threadLocked(threadID)
+				changed := t.viewWidth != width
+				t.viewWidth = width
+				m.mu.Unlock()
+				if changed {
+					m.notify(threadID)
+				}
+				out.Applied = "panel"
+			}
+		} else {
+			if err := setViewport(ctx, p.target, width, height); err != nil {
+				return ResizeResult{}, err
+			}
+			if p.internal {
+				m.mu.Lock()
+				p.width, p.height = width, height
+				m.mu.Unlock()
+			}
+			out.Applied = "page"
+		}
+	}
+	return out, nil
 }

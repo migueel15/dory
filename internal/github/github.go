@@ -34,6 +34,7 @@ var (
 	ErrUnconfigured = apperr.New(apperr.Unavailable, "github: not logged in")
 	ErrUnknownRepo  = apperr.New(apperr.NotFound, "github: repository is not registered")
 	ErrNotFound     = apperr.New(apperr.NotFound, "github: item not found")
+	ErrReadOnly     = apperr.New(apperr.Forbidden, "github is read-only in this development node")
 	remotePattern   = regexp.MustCompile(`github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$`)
 )
 
@@ -51,6 +52,8 @@ type Client struct {
 	Auth *Auth
 	Base string
 	HTTP *http.Client
+	// ReadOnly rejects every write request and GraphQL mutation.
+	ReadOnly bool
 	// repos lists the followed repositories as owner/name -> project id.
 	listRepos func(context.Context) (map[string]string, error)
 
@@ -191,6 +194,9 @@ func sortByUpdated[T any](s []T, at func(T) string) {
 // graphql runs a query and reports GitHub errors, whose messages explain
 // failures such as a merge blocked by branch protection.
 func (c *Client) graphql(ctx context.Context, query string, vars map[string]any, out any) error {
+	if c.ReadOnly && strings.HasPrefix(strings.TrimSpace(query), "mutation") {
+		return ErrReadOnly
+	}
 	payload, err := json.Marshal(map[string]any{"query": query, "variables": vars})
 	if err != nil {
 		return err

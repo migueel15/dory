@@ -22,10 +22,12 @@ import (
 )
 
 const (
-	timeoutShort = 5 * time.Second
-	maxLive      = 8
-	idleTab      = 10 * time.Minute
-	maxConsole   = 200
+	timeoutShort   = 5 * time.Second
+	maxLive        = 24
+	maxLiveThread  = 4
+	idleTab        = 10 * time.Minute
+	maxConsole     = 200
+	maxConsoleText = 4000
 	// desktopWait is how long a tab waits for the desktop app to show it.
 	desktopWait = 5 * time.Second
 
@@ -96,6 +98,12 @@ type State struct {
 	Tabs         []Tab `json:"tabs"`
 	InternalTabs []Tab `json:"internal_tabs,omitempty"`
 	UserControl  bool  `json:"user_control"`
+	ViewWidth    int   `json:"view_width"`
+}
+
+// validViewWidth accepts filling the panel (0) or a width in pixels.
+func validViewWidth(width int) bool {
+	return width == 0 || width >= 200 && width <= 4000
 }
 
 // Manager owns the browsers of the threads of this node.
@@ -115,10 +123,12 @@ type Manager struct {
 	live     map[string]*page
 	internal map[string]*page
 	threads  map[string]*thread
+	themes   map[string]string
 }
 
 type thread struct {
 	userControl bool
+	viewWidth   int
 	clients     map[*Client]struct{}
 }
 
@@ -129,16 +139,21 @@ type page struct {
 	backend     string
 	targetID    string
 	used        time.Time
-	console     []string
+	console     []ConsoleEntry
+	pending     map[string]networkRequest
+	netSeq      uint64
 	viewers     map[*Client]struct{}
 	casting     bool
 	// Internal pages are hidden in the node's Chromium: never a tab of the
 	// user, never active, never announced to the panel.
-	internal bool
-	url      string
-	title    string
-	width    int
-	height   int
+	internal  bool
+	url       string
+	title     string
+	width     int
+	height    int
+	theme     string
+	recording bool
+	rec       *recording
 }
 
 // tabState reports the page as a tab of its thread.
@@ -151,6 +166,7 @@ func (m *Manager) init() {
 		m.live = map[string]*page{}
 		m.internal = map[string]*page{}
 		m.threads = map[string]*thread{}
+		m.themes = map[string]string{}
 	}
 }
 
@@ -193,6 +209,18 @@ func (m *Manager) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			m.mu.Lock()
+			m.init()
+			var recPages []*page
+			for _, p := range m.allLocked() {
+				if p.rec != nil {
+					recPages = append(recPages, p)
+				}
+			}
+			m.mu.Unlock()
+			for _, p := range recPages {
+				m.dropRecording(p)
+			}
+			m.mu.Lock()
 			if m.chrome != nil {
 				m.chrome.stop()
 			}
@@ -211,6 +239,10 @@ func (m *Manager) reap() {
 	headless := 0
 	consider := func(p *page) {
 		if p.backend != "node" {
+			return
+		}
+		if p.recording {
+			headless++
 			return
 		}
 		if len(p.viewers) == 0 && time.Since(p.used) > idleTab {
@@ -246,10 +278,11 @@ func (m *Manager) reap() {
 func (m *Manager) State(ctx context.Context, threadID string) (State, error) {
 	tabs, err := m.Tabs(ctx, threadID)
 	m.mu.Lock()
-	uc := m.threadLocked(threadID).userControl
+	t := m.threadLocked(threadID)
+	uc, viewWidth := t.userControl, t.viewWidth
 	internal := m.internalTabsLocked(threadID)
 	m.mu.Unlock()
-	return State{Tabs: tabs, InternalTabs: internal, UserControl: uc}, err
+	return State{Tabs: tabs, InternalTabs: internal, UserControl: uc, ViewWidth: viewWidth}, err
 }
 
 // internalTabsLocked lists the hidden pages of a thread; m.mu must be held.
@@ -562,7 +595,9 @@ func (m *Manager) Close(ctx context.Context, threadID, id string) error {
 	m.init()
 	if p := m.internal[id]; p != nil && p.thread == threadID {
 		delete(m.internal, id)
+		delete(m.themes, id)
 		m.mu.Unlock()
+		m.dropRecording(p)
 		p.target.Close()
 		return nil
 	}
@@ -575,8 +610,10 @@ func (m *Manager) Close(ctx context.Context, threadID, id string) error {
 	m.init()
 	p := m.live[t.ID]
 	delete(m.live, t.ID)
+	delete(m.themes, t.ID)
 	m.mu.Unlock()
 	if p != nil {
+		m.dropRecording(p)
 		p.target.Close()
 	}
 	if _, err := m.DB.ExecContext(ctx, `DELETE FROM thread_browser_tabs WHERE id = ?`, t.ID); err != nil {
@@ -601,11 +638,13 @@ func (m *Manager) Forget(ctx context.Context, threadID string) {
 	for id, p := range m.internal {
 		if p.thread == threadID {
 			delete(m.internal, id)
+			delete(m.themes, id)
 			hidden = append(hidden, p)
 		}
 	}
 	m.mu.Unlock()
 	for _, p := range hidden {
+		m.dropRecording(p)
 		p.target.Close()
 	}
 }
@@ -642,6 +681,7 @@ func (m *Manager) ensure(ctx context.Context, threadID, tabID string) (*page, er
 	}
 	m.mu.Lock()
 	ch := m.chrome
+	theme := m.themes[tabID]
 	m.mu.Unlock()
 	if ch == nil || !ch.alive() {
 		if ch, err = startChrome(m.Profile, m.browserEvent); err != nil {
@@ -651,7 +691,7 @@ func (m *Manager) ensure(ctx context.Context, threadID, tabID string) (*page, er
 		m.chrome = ch
 		m.mu.Unlock()
 	}
-	p := &page{tab: tabID, thread: threadID, backend: "node", used: time.Now(), viewers: map[*Client]struct{}{}}
+	p := &page{tab: tabID, thread: threadID, backend: "node", used: time.Now(), viewers: map[*Client]struct{}{}, theme: theme}
 	s, err := ch.newPage(ctx, "", "", m.pageEvent(p))
 	if err != nil {
 		return nil, err
@@ -660,6 +700,12 @@ func (m *Manager) ensure(ctx context.Context, threadID, tabID string) (*page, er
 	if err := setup(ctx, p.target, true); err != nil {
 		s.Close()
 		return nil, err
+	}
+	if theme != "" {
+		if err := applyTheme(ctx, p.target, theme); err != nil {
+			s.Close()
+			return nil, err
+		}
 	}
 	if t.URL != "" && t.URL != "about:blank" {
 		navigate(ctx, p.target, t.URL)
@@ -714,7 +760,8 @@ func (m *Manager) hasVisibleDesktop(threadID string) bool {
 }
 
 // adoptLive registers a live page, closing the least used headless pages
-// over the limit. Hidden pages stay out of the panel and never notify it.
+// over the limit of its thread first and then over the global limit. Hidden
+// pages stay out of the panel and never notify it.
 func (m *Manager) adoptLive(p *page) {
 	m.mu.Lock()
 	m.init()
@@ -728,11 +775,29 @@ func (m *Manager) adoptLive(p *page) {
 		n := 0
 		var oldest *page
 		for _, q := range m.allLocked() {
+			if q.backend != "node" || q.thread != p.thread {
+				continue
+			}
+			n++
+			if q != p && !q.recording && len(q.viewers) == 0 && (oldest == nil || q.used.Before(oldest.used)) {
+				oldest = q
+			}
+		}
+		if n <= maxLiveThread || oldest == nil {
+			break
+		}
+		m.dropLocked(oldest)
+		evict = append(evict, oldest)
+	}
+	for {
+		n := 0
+		var oldest *page
+		for _, q := range m.allLocked() {
 			if q.backend != "node" {
 				continue
 			}
 			n++
-			if q != p && len(q.viewers) == 0 && (oldest == nil || q.used.Before(oldest.used)) {
+			if q != p && !q.recording && len(q.viewers) == 0 && (oldest == nil || q.used.Before(oldest.used)) {
 				oldest = q
 			}
 		}
@@ -790,13 +855,16 @@ func (m *Manager) browserEvent(method string, params json.RawMessage) {
 				width, height = 1920, 1080
 			}
 			p := &page{tab: id, thread: opener.thread, backend: "node", internal: true,
-				url: ev.TargetInfo.URL, width: width, height: height, used: time.Now(), viewers: map[*Client]struct{}{}}
+				url: ev.TargetInfo.URL, width: width, height: height, theme: opener.theme, used: time.Now(), viewers: map[*Client]struct{}{}}
 			s, err := ch.newPage(ctx, "", ev.TargetInfo.TargetID, m.pageEvent(p))
 			if err != nil {
 				return
 			}
 			p.target, p.targetID = s, s.targetID
 			setupViewport(ctx, p.target, true, width, height)
+			if p.theme != "" {
+				applyTheme(ctx, p.target, p.theme)
+			}
 			m.adoptLive(p)
 			return
 		}
@@ -804,13 +872,16 @@ func (m *Manager) browserEvent(method string, params json.RawMessage) {
 		if err != nil {
 			return
 		}
-		p := &page{tab: t.ID, thread: opener.thread, backend: "node", url: ev.TargetInfo.URL, used: time.Now(), viewers: map[*Client]struct{}{}}
+		p := &page{tab: t.ID, thread: opener.thread, backend: "node", url: ev.TargetInfo.URL, theme: opener.theme, used: time.Now(), viewers: map[*Client]struct{}{}}
 		s, err := ch.newPage(ctx, "", ev.TargetInfo.TargetID, m.pageEvent(p))
 		if err != nil {
 			return
 		}
 		p.target, p.targetID = s, s.targetID
 		setup(ctx, p.target, true)
+		if p.theme != "" {
+			applyTheme(ctx, p.target, p.theme)
+		}
 		m.adoptLive(p)
 	}()
 }
@@ -863,7 +934,7 @@ func (m *Manager) pageEvent(p *page) EventFunc {
 						parts = append(parts, a.Description)
 					}
 				}
-				m.log(p, ev.Type+": "+strings.Join(parts, " "))
+				m.log(p, consoleLevel(ev.Type), strings.Join(parts, " "))
 			}
 		case "Runtime.exceptionThrown":
 			var ev struct {
@@ -875,21 +946,48 @@ func (m *Manager) pageEvent(p *page) EventFunc {
 				} `json:"exceptionDetails"`
 			}
 			if json.Unmarshal(params, &ev) == nil {
-				m.log(p, "exception: "+ev.ExceptionDetails.Text+" "+ev.ExceptionDetails.Exception.Description)
+				m.log(p, "exception", strings.TrimSpace(ev.ExceptionDetails.Text+" "+ev.ExceptionDetails.Exception.Description))
 			}
+		case "Network.requestWillBeSent", "Network.responseReceived", "Network.loadingFinished", "Network.loadingFailed":
+			m.networkEvent(p, method, params)
 		case "Page.screencastFrame":
 			m.frame(p, params)
 		}
 	}
 }
 
-func (m *Manager) log(p *page, line string) {
+func consoleLevel(kind string) string {
+	switch kind {
+	case "debug", "info", "warning", "error":
+		return kind
+	case "warn":
+		return "warning"
+	case "assert":
+		return "error"
+	default:
+		return "log"
+	}
+}
+
+func (m *Manager) log(p *page, level, text string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	p.console = append(p.console, line)
+	p.appendConsole(ConsoleEntry{Time: time.Now().UTC(), Level: level, Text: text})
+}
+
+func (p *page) appendConsole(e ConsoleEntry) {
+	e.Text = truncateText(e.Text, maxConsoleText)
+	p.console = append(p.console, e)
 	if len(p.console) > maxConsole {
 		p.console = p.console[len(p.console)-maxConsole:]
 	}
+}
+
+func truncateText(s string, max int) string {
+	if len([]rune(s)) <= max {
+		return s
+	}
+	return string([]rune(s)[:max])
 }
 
 // setup enables the domains Dory follows on a page; headless pages get a
@@ -901,7 +999,7 @@ func setup(ctx context.Context, t Target, headless bool) error {
 // setupViewport enables the domains Dory follows and, on a headless page,
 // fixes the viewport the page loads with.
 func setupViewport(ctx context.Context, t Target, headless bool, width, height int) error {
-	for _, method := range []string{"Page.enable", "Runtime.enable"} {
+	for _, method := range []string{"Page.enable", "Runtime.enable", "Network.enable"} {
 		if _, err := t.Call(ctx, method, nil); err != nil {
 			return err
 		}

@@ -232,3 +232,26 @@ func TestImportAfterLiveTurnAddsNoDuplicates(t *testing.T) {
 		})
 	}
 }
+
+func TestIsolatedNodeLeavesOutExternalSessions(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".claude", "projects", "-repo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"user","uuid":"u1","sessionId":"s1","cwd":"/repo","timestamp":"2026-11-16T00:00:00Z","message":{"content":"Hola"}}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "s1.jsonl"), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(nil, nil, "n", t.TempDir(), testNodeState(t), nil, claude.Claude{Bin: "x"})
+	if list := m.ListExternal(t.Context(), Paths{Home: home}); len(list) != 1 {
+		t.Fatalf("sessions = %+v, want one", list)
+	}
+	m.ProvidersLocked = true
+	if list := m.ListExternal(t.Context(), Paths{Home: home}); len(list) != 0 {
+		t.Fatalf("isolated sessions = %+v, want none", list)
+	}
+	if _, err := m.FindExternal(t.Context(), Paths{Home: home}, "claude", "s1"); err == nil {
+		t.Fatal("an isolated node found an external session")
+	}
+}

@@ -53,6 +53,8 @@ func TestLightMessagesRules(t *testing.T) {
 		{ID: "art2", Role: "tool", Status: "completed", Text: "out", Title: "dory_artifact_edit"},
 		{ID: "html1", Role: "tool", Status: "completed", Text: `{"html_render":{"attachment_id":"a1"}}`, Tool: &harness.ToolCall{Kind: "mcp", Name: "render_html"}},
 		{ID: "img1", Role: "tool", Status: "completed", Detail: `{"image_render":{"attachment_id":"i1"}}`, Tool: &harness.ToolCall{Kind: "mcp", Name: "show_image"}},
+		{ID: "vid1", Role: "tool", Status: "completed", Text: `{"video_render":{"attachment_id":"v1"}}`, Tool: &harness.ToolCall{Kind: "mcp", Name: "show_video"}},
+		{ID: "vid-saved", Role: "tool", Status: "completed", Text: `{"status":"saved","path":"/tmp/a.webm"}`, Tool: &harness.ToolCall{Kind: "mcp", Name: "browser_record_stop"}},
 		{ID: "search1", Role: "tool", Status: "completed", Text: "a.go:1\nb.go:2", Detail: "drop", Tool: &harness.ToolCall{Kind: "search", Pattern: "foo", Input: `{"q":"foo"}`}},
 		{ID: "cmd1", Role: "tool", Status: "completed", Text: "huge output", Detail: "drop", Tool: &harness.ToolCall{Kind: "command", Command: longCmd, Name: longUTF8}},
 		{ID: "cmd-detail", Role: "tool", Status: "completed", Text: "out", Detail: longUTF8, Tool: &harness.ToolCall{Kind: "command"}},
@@ -70,7 +72,7 @@ func TestLightMessagesRules(t *testing.T) {
 	if input[1].Tool.Files[0].Diff == "" || input[1].Trimmed {
 		t.Fatal("input changes message was mutated")
 	}
-	if input[17].Text != "huge output" || input[17].Trimmed {
+	if input[19].Text != "huge output" || input[19].Trimmed {
 		t.Fatal("input tool message was mutated")
 	}
 
@@ -83,10 +85,13 @@ func TestLightMessagesRules(t *testing.T) {
 	}
 
 	// Whole messages stay untouched.
-	for _, id := range []string{"user1", "streaming1", "failed1", "running1", "empty-status", "todo1", "plan1", "question1", "ask1", "ask2", "art1", "art2", "html1", "img1", "noop1"} {
+	for _, id := range []string{"user1", "streaming1", "failed1", "running1", "empty-status", "todo1", "plan1", "question1", "ask1", "ask2", "art1", "art2", "html1", "img1", "vid1", "noop1"} {
 		if byID[id].Trimmed {
 			t.Errorf("%s should not be trimmed", id)
 		}
+	}
+	if m := byID["vid-saved"]; !m.Trimmed || m.Text != "" {
+		t.Errorf("browser_record_stop without video_render should trim like a normal step: %+v", m)
 	}
 
 	// Search keeps text, drops detail and input.

@@ -16,6 +16,13 @@ func TestCodexCodeModeExec(t *testing.T) {
 	}
 }
 
+func TestCodexCodeModeShowVideo(t *testing.T) {
+	tc := codexTool("exec", "const r=await tools.mcp__dory__show_video({path:`/tmp/a.webm`, title:`Demo`});")
+	if tc.Kind != "mcp" || tc.Server != "dory" || tc.Tool != "show_video" {
+		t.Fatalf("tool = %+v", tc)
+	}
+}
+
 func TestCodexCodeModeApplyPatchIsEdit(t *testing.T) {
 	script := `const patch = "*** Begin Patch\n*** Update File: /r/fib.py\n@@\n def f():\n+    return \"x\"\n*** End Patch";
 text(await tools.apply_patch(patch));`

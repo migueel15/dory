@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Compila y ejecuta dory-dev sin cambiar la carpeta actual.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+mkdir -p "$root/tmp/.go"
+bin="$root/tmp/dory-dev"
+tmp="$root/tmp/dory-dev.$$"
+trap 'rm -f "$tmp"' EXIT
+
+(cd "$root" && GOTMPDIR="$root/tmp/.go" go build -p 2 -o "$tmp" ./cmd/dory-dev)
+mv -f "$tmp" "$bin"
+trap - EXIT
+
+DORY_DEV_ROOT="$root" exec "$bin" "$@"

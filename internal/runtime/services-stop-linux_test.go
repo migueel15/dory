@@ -65,3 +65,36 @@ func TestStopServiceWithWrapperShell(t *testing.T) {
 		t.Fatal("port still open")
 	}
 }
+
+// A process tagged for another isolated node is invisible and survives its thread cleanup.
+func TestProcessInstanceMarkerFilters(t *testing.T) {
+	m, _ := manager(t)
+	t.Setenv("DORY_INSTANCE", "this-node")
+	thread := "test-instance-" + data.NewThreadID()
+	cmd := exec.Command("sleep", "30")
+	cmd.Env = append(os.Environ(), "DORY_THREAD_ID="+thread, "DORY_INSTANCE=other-node")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := cmd.Process.Pid
+	done := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(done) }()
+	t.Cleanup(func() {
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		<-done
+	})
+	time.Sleep(100 * time.Millisecond)
+	if _, ok := processes()[pid]; ok {
+		t.Fatal("process of another instance is visible")
+	}
+	for _, s := range m.ThreadServices(thread) {
+		if s.PID == pid {
+			t.Fatal("process of another instance listed as service")
+		}
+	}
+	StopThreadServices(thread)
+	if err := syscall.Kill(pid, 0); err != nil {
+		t.Fatalf("process of another instance was stopped: %v", err)
+	}
+}

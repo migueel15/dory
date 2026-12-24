@@ -11,6 +11,9 @@ type External = harness.External
 
 func (m *Manager) ListExternal(ctx context.Context, p Paths) []External {
 	var out []External
+	if m.ProvidersLocked {
+		return out
+	}
 	for _, d := range m.registry.All() {
 		if d.External != nil && (m.Enabled(d.Info().ID) || d.Info().Capabilities.OfflineHistory) {
 			out = append(out, d.External.List(ctx, p)...)
@@ -21,7 +24,7 @@ func (m *Manager) ListExternal(ctx context.Context, p Paths) []External {
 }
 
 func (m *Manager) FindExternal(ctx context.Context, p Paths, provider, id string) (External, error) {
-	if d, ok := m.registry.Get(provider); ok && d.External != nil && (m.Enabled(provider) || d.Info().Capabilities.OfflineHistory) {
+	if d, ok := m.registry.Get(provider); ok && !m.ProvidersLocked && d.External != nil && (m.Enabled(provider) || d.Info().Capabilities.OfflineHistory) {
 		for _, e := range d.External.List(ctx, p) {
 			if e.ID == id {
 				return e, nil

@@ -3,8 +3,12 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"strings"
+	"time"
+
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/browser"
+	"github.com/migueel15/dory/internal/i18n"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 )
 
@@ -216,15 +220,14 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return out, nil
 	})
-	add(ts, "browser_console", "Read a tab's last console messages and exceptions. target picks the engine (auto, native, internal). Returns truncated and more when older messages are left out.", func(ctx context.Context, in struct {
+	add(ts, "browser_console", "Read a tab's console messages, exceptions and failed network requests. Filters: level (minimum debug, log, info, warning or error, which includes exceptions and network), since_seconds, grep (Go regular expression) and limit (default 50), applied before the limit. target picks the engine (auto, native, internal). Returns truncated and more when older messages are left out.", func(ctx context.Context, in struct {
 		browserTab
-		Limit int `json:"limit,omitempty" jsonschema:"Last messages to return; default 50"`
+		Level        string `json:"level,omitempty" jsonschema:"Minimum level: debug, log, info, warning or error (includes exceptions and network)"`
+		SinceSeconds int    `json:"since_seconds,omitempty" jsonschema:"Only messages from the last N seconds"`
+		Grep         string `json:"grep,omitempty" jsonschema:"Go regular expression matched against the message text"`
+		Limit        int    `json:"limit,omitempty" jsonschema:"Last messages to return; default 50"`
 	}) (any, error) {
 		id, err := thread(ctx)
-		if err != nil {
-			return nil, err
-		}
-		lines, err := s.Browser.ConsoleWithTarget(ctx, id, in.TabID, in.Target)
 		if err != nil {
 			return nil, err
 		}
@@ -232,13 +235,18 @@ func addBrowser(ts *toolset, s *Deps) {
 		if limit <= 0 {
 			limit = 50
 		}
-		out := map[string]any{}
-		if len(lines) > limit {
-			out["messages"] = lines[len(lines)-limit:]
+		q := browser.ConsoleQuery{Level: in.Level, Grep: in.Grep, Limit: limit}
+		if in.SinceSeconds > 0 {
+			q.Since = time.Now().Add(-time.Duration(in.SinceSeconds) * time.Second)
+		}
+		messages, more, err := s.Browser.ConsoleWithQuery(ctx, id, in.TabID, in.Target, q)
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]any{"messages": messages}
+		if more > 0 {
 			out["truncated"] = true
-			out["more"] = len(lines) - limit
-		} else {
-			out["messages"] = lines
+			out["more"] = more
 		}
 		return out, nil
 	})
@@ -289,16 +297,173 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return ok(s.Browser.ScrollWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.DX, in.DY))
 	})
-	add(ts, "browser_resize", "Set a tab's viewport size. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_hover", "Move the mouse over x, y or the element a CSS selector matches, to reveal menus and tooltips. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
-		Width  int `json:"width"`
-		Height int `json:"height"`
+		X        float64 `json:"x,omitempty"`
+		Y        float64 `json:"y,omitempty"`
+		Selector string  `json:"selector,omitempty"`
 	}) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return ok(s.Browser.ResizeWithTarget(ctx, id, in.TabID, in.Target, in.Width, in.Height))
+		return ok(s.Browser.HoverWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.Selector))
+	})
+	add(ts, "browser_drag", "Drag with the left button from from_x, from_y or the from selector to to_x, to_y or the to selector. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		FromX float64 `json:"from_x,omitempty"`
+		FromY float64 `json:"from_y,omitempty"`
+		From  string  `json:"from,omitempty"`
+		ToX   float64 `json:"to_x,omitempty"`
+		ToY   float64 `json:"to_y,omitempty"`
+		To    string  `json:"to,omitempty"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return ok(s.Browser.DragWithTarget(ctx, id, in.TabID, in.Target, in.FromX, in.FromY, in.ToX, in.ToY, in.From, in.To))
+	})
+	add(ts, "browser_select", "Choose an option by value or label in the <select> a CSS selector matches, firing input and change events. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		Selector string  `json:"selector"`
+		Value    *string `json:"value,omitempty"`
+		Label    *string `json:"label,omitempty"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return ok(s.Browser.SelectWithTarget(ctx, id, in.TabID, in.Target, in.Selector, in.Value, in.Label))
+	})
+	add(ts, "browser_wait", "Wait until a CSS selector is visible or text appears in the page; with gone, wait until it disappears. Polls every 100 ms up to timeout_ms (default 10000, max 30000). Read-only. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		Selector  string `json:"selector,omitempty"`
+		Text      string `json:"text,omitempty"`
+		Gone      bool   `json:"gone,omitempty"`
+		TimeoutMS int    `json:"timeout_ms,omitempty" jsonschema:"Milliseconds to wait; default 10000, max 30000"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		timeout := time.Duration(in.TimeoutMS) * time.Millisecond
+		return ok(s.Browser.WaitWithTarget(ctx, id, in.TabID, in.Target, in.Selector, in.Text, in.Gone, timeout))
+	})
+	add(ts, "browser_upload", "Attach files to a file input in an internal page only (target must resolve to an internal page). Paths must be absolute regular files inside the thread's folder. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		Selector string   `json:"selector"`
+		Paths    []string `json:"paths"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		var root string
+		if s.Runtime != nil {
+			root, _ = s.Runtime.Dir(ctx, id)
+		}
+		if root == "" {
+			return nil, apperr.New(apperr.Invalid, i18n.Text("browser.hilo_sin_carpeta"))
+		}
+		return ok(s.Browser.UploadWithTarget(ctx, id, in.TabID, in.Target, root, in.Selector, in.Paths))
+	})
+	add(ts, "browser_eval", "Evaluate a JavaScript expression in an internal page only (target must resolve to an internal page); promises are awaited and exceptions return an error. Returns the JSON result, cut at 20000 characters with truncated=true. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		Expression string `json:"expression"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return s.Browser.EvalWithTarget(ctx, id, in.TabID, in.Target, in.Expression)
+	})
+	add(ts, "browser_resize", "Resize a tab or emulate its color theme. On an internal page width and height set the Chromium viewport (200-4000; width 0 is refused; a missing dimension keeps the current page value). On a shared tab with viewers or a native view width sets the panel content width (0 fills the panel, or 200-4000) and ignores height. width and height are optional: without them the size does not change. theme emulates prefers-color-scheme with light, dark or system; system sends an empty features list so the page follows the OS. It works in both engines. Dory's own interface follows prefers-color-scheme only when its theme is system, which is the default in a new instance. Returns ok, applied (panel or page) when a size was set, and theme when a theme was set. Without size or theme it fails. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		Width  *int   `json:"width,omitempty" jsonschema:"Viewport or panel width in pixels; 0 fills the panel, omit to keep the current width"`
+		Height *int   `json:"height,omitempty" jsonschema:"Viewport height in pixels; omit to keep the current height"`
+		Theme  string `json:"theme,omitempty" jsonschema:"Color theme: light, dark or system"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		res, err := s.Browser.ResizeWithTarget(ctx, id, in.TabID, browser.ResizeOptions{
+			Target: in.Target,
+			Width:  in.Width,
+			Height: in.Height,
+			Theme:  in.Theme,
+		})
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]any{"ok": true}
+		if res.Theme != "" {
+			out["theme"] = res.Theme
+		}
+		if res.Applied != "" {
+			out["applied"] = res.Applied
+		}
+		return out, nil
+	})
+	add(ts, "browser_record_start", "Start recording an internal page as WebM video with the agent cursor and click rings, saved as a thread attachment when stopped. Only internal pages can be recorded, one recording per page; max_seconds defaults to 60 and is capped at 120. The recording also cuts itself at 24 MB. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		MaxSeconds int `json:"max_seconds,omitempty" jsonschema:"Maximum recording length in seconds; default 60, max 120"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		err = s.Browser.RecordStart(ctx, id, browser.RecordOptions{
+			TabID:      in.TabID,
+			Target:     in.Target,
+			MaxSeconds: in.MaxSeconds,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"recording": true}, nil
+	})
+	add(ts, "browser_record_stop", "Stop an internal page recording and save the WebM video as the thread attachment grabacion.webm. show defaults to true and publishes the video in the thread with its video_render reference; with show=false it only saves it with status saved. Returns path, seconds, bytes and truncated when the recording cut itself by time or size. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		Title string `json:"title,omitempty" jsonschema:"Optional caption title shown with the video"`
+		Show  *bool  `json:"show,omitempty" jsonschema:"Publish the video in the thread; true by default"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		res, err := s.Browser.RecordStop(ctx, id, in.TabID, in.Target)
+		if err != nil {
+			return nil, err
+		}
+		title := strings.TrimSpace(in.Title)
+		if title == "" {
+			title = "Grabación del navegador"
+		}
+		a, err := s.Runtime.SaveAttachment(id, "grabacion.webm", "video/webm", bytes.NewReader(res.Video))
+		if err != nil {
+			return nil, err
+		}
+		show := in.Show == nil || *in.Show
+		out := map[string]any{
+			"status":  "saved",
+			"path":    a.Path,
+			"seconds": res.Seconds,
+			"bytes":   res.Bytes,
+		}
+		if res.Truncated {
+			out["truncated"] = true
+		}
+		if show {
+			out["status"] = "shown"
+			out["video_render"] = map[string]any{
+				"attachment_id": a.ID,
+				"name":          a.Name,
+				"title":         title,
+			}
+		}
+		return out, nil
 	})
 }
 

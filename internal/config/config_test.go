@@ -33,6 +33,22 @@ func TestLoadMCPDeferredTools(t *testing.T) {
 	}
 }
 
+func TestLoadACPCatalog(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	t.Setenv("DORY_CONFIG", path)
+	data := "[[acp]]\nid = \"replay\"\nname = \"Reproducción (dev)\"\ncommand = \"/bin/true\"\nargs = [\"replay-agent\"]\ncatalog = true\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.ACP) != 1 || !cfg.ACP[0].Catalog || cfg.ACP[0].ID != "replay" {
+		t.Fatalf("acp = %+v", cfg.ACP)
+	}
+}
+
 func TestValidateOrigin(t *testing.T) {
 	valid := []string{"https://dory.dorlab.net", "http://localhost:8080"}
 	for _, o := range valid {

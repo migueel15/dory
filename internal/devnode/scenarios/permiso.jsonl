@@ -1,0 +1,4 @@
+{"delay_ms":80,"update":{"sessionUpdate":"tool_call","toolCallId":"permiso-1","title":"Editar notas.txt","kind":"edit","status":"pending","locations":[{"path":"notas.txt"}],"rawInput":{"path":"notas.txt"}}}
+{"delay_ms":100,"request":{"method":"session/request_permission","params":{"toolCall":{"toolCallId":"permiso-1","title":"Editar notas.txt","kind":"edit","locations":[{"path":"notas.txt"}]},"options":[{"kind":"allow_once","optionId":"permitir","name":"Permitir una vez"},{"kind":"reject_once","optionId":"rechazar","name":"Rechazar"}]}}}
+{"delay_ms":100,"update":{"sessionUpdate":"tool_call_update","toolCallId":"permiso-1","status":"completed","content":[{"type":"diff","path":"notas.txt","oldText":"Nota de ejemplo","newText":"Nota de ejemplo actualizada"}]}}
+{"delay_ms":90,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"He aplicado el cambio después de pedir permiso. El contenido es inventado."}}}

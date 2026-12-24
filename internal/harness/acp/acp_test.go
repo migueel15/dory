@@ -381,7 +381,7 @@ func TestDeclaredProfile(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
-	d := New(Declared("mine", "", sh, []string{"--acp"}, nil), nil)
+	d := New(Declared("mine", "", sh, []string{"--acp"}, nil, false), nil)
 	if info := d.Info(); info.ID != "mine" || info.Name != "mine" || !info.Capabilities.Resume {
 		t.Fatalf("info %+v", info)
 	}
@@ -391,7 +391,7 @@ func TestDeclaredProfile(t *testing.T) {
 	if _, ok := d.(harness.Admin); ok {
 		t.Fatal("a declared profile has no administration commands")
 	}
-	missing := New(Declared("gone", "Gone", "dory-no-such-agent", nil, nil), nil)
+	missing := New(Declared("gone", "Gone", "dory-no-such-agent", nil, nil, false), nil)
 	if missing.Detect(t.Context()).Installed {
 		t.Fatal("a missing command must not be installed")
 	}
