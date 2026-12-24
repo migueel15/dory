@@ -37,8 +37,11 @@
     return true;
   };
   rec.size = () => total;
-  rec.stop = () => {
-    if (!recorder) return Promise.resolve("");
+  rec.stop = async () => {
+    if (!recorder) return "";
+    // The stream only carries changes: repaint so a still ending keeps its time.
+    ctx.drawImage(canvas, 0, 0);
+    await new Promise(resolve => setTimeout(resolve, 100));
     return new Promise((resolve, reject) => {
       const finish = () => {
         const blob = new Blob(chunks, {type: mime || "video/webm"});

@@ -489,3 +489,121 @@ for (const b of document.querySelectorAll("button"))
 		t.Fatal("an empty path must fail")
 	}
 }
+
+func TestMoveHoldsAcrossSteps(t *testing.T) {
+	m, ctx := newHeadlessTestManager(t, 60*time.Second)
+	tab := openInternalTestPage(t, m, ctx, "hold", `<!doctype html>
+<style>body{margin:0}div{position:absolute;top:50px;width:100px;height:100px}</style>
+<div id="a" style="left:0"></div><div id="b" style="left:200px"></div><div id="c" style="left:400px"></div>
+<script>
+window.log = [];
+document.addEventListener("pointerdown", e => log.push("down " + e.target.id));
+document.addEventListener("pointerup", e => log.push("up " + e.target.id));
+b.addEventListener("pointerenter", e => log.push("enter b " + e.buttons));
+</script>`)
+	if err := m.MoveWithTarget(ctx, "hold", tab.ID, TargetInternal, []MoveStep{
+		{Selector: "#a", Press: true}, {Selector: "#b", Pause: 50 * time.Millisecond}, {Selector: "#c"}, {Release: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var log []string
+	evalJSON(t, ctx, m, "hold", tab.ID, "window.log", &log)
+	if got := strings.Join(log, ","); got != "down a,enter b 1,up c" {
+		t.Fatalf("events = %s", got)
+	}
+	for _, steps := range [][]MoveStep{
+		{{Selector: "#a", Press: true}},
+		{{Selector: "#a", Release: true}},
+		{{Selector: "#a", Press: true, Click: true}, {Release: true}},
+	} {
+		if err := m.MoveWithTarget(ctx, "hold", tab.ID, TargetInternal, steps); err == nil {
+			t.Fatalf("steps %+v must fail", steps)
+		}
+	}
+	// A path that fails midway lets go of the button.
+	if err := m.MoveWithTarget(ctx, "hold", tab.ID, TargetInternal, []MoveStep{
+		{Selector: "#a", Press: true}, {Selector: "#missing"}, {Release: true},
+	}); err == nil {
+		t.Fatal("a missing element must fail")
+	}
+	evalJSON(t, ctx, m, "hold", tab.ID, "window.log", &log)
+	if last := log[len(log)-1]; last != "up a" {
+		t.Fatalf("last event = %s, want up a", last)
+	}
+}
+
+func TestTouchPage(t *testing.T) {
+	m, ctx := newHeadlessTestManager(t, 60*time.Second)
+	tab := openInternalTestPage(t, m, ctx, "touch", `<!doctype html>
+<meta name="viewport" content="width=device-width">
+<style>body{margin:0;height:9000px}button{position:fixed;left:20px;top:20px;width:100px;height:60px}</style>
+<button id="a">a</button>
+<script>
+window.log = [];
+for (const k of ["pointerdown", "touchstart", "touchend", "click"])
+  a.addEventListener(k, e => log.push(k + (e.pointerType ? " " + e.pointerType : "")));
+</script>`)
+	on, w, h := true, 412, 915
+	if _, err := m.ResizeWithTarget(ctx, "touch", tab.ID, ResizeOptions{Target: TargetInternal, Width: &w, Height: &h, Touch: &on}); err != nil {
+		t.Fatal(err)
+	}
+	media := "[matchMedia('(hover: none) and (pointer: coarse)').matches, matchMedia('(hover: hover) and (pointer: fine)').matches]"
+	var touch [2]bool
+	evalJSON(t, ctx, m, "touch", tab.ID, media, &touch)
+	if touch != [2]bool{true, false} {
+		t.Fatalf("touch page media = %v", touch)
+	}
+	if err := m.ClickWithTarget(ctx, "touch", tab.ID, TargetInternal, 0, 0, "#a", false); err != nil {
+		t.Fatal(err)
+	}
+	var log []string
+	evalJSON(t, ctx, m, "touch", tab.ID, "window.log", &log)
+	if got := strings.Join(log, ","); got != "pointerdown touch,touchstart,touchend,click touch" {
+		t.Fatalf("tap events = %s", got)
+	}
+	scrollY := func() (y float64) {
+		evalJSON(t, ctx, m, "touch", tab.ID, "scrollY", &y)
+		return y
+	}
+	if err := m.ScrollWithTarget(ctx, "touch", tab.ID, TargetInternal, 0, 0, 0, 800); err != nil {
+		t.Fatal(err)
+	}
+	if y := scrollY(); y < 700 || y > 850 {
+		t.Fatalf("scrollY after a swipe of 800 = %v", y)
+	}
+	before := scrollY()
+	if err := m.MoveWithTarget(ctx, "touch", tab.ID, TargetInternal, []MoveStep{
+		{X: 200, Y: 700, Press: true}, {X: 200, Y: 400, Duration: 200 * time.Millisecond, Release: true, Pause: time.Second},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if moved := scrollY() - before; moved < 350 {
+		t.Fatalf("a thrown swipe of 300 moved %v, want inertia", moved)
+	}
+	// Swiping sideways must not go back in the history of the tab.
+	other := dataURL(`<!doctype html><meta name="viewport" content="width=device-width"><p id="other">other</p>`)
+	if _, err := m.NavigateWithTarget(ctx, "touch", tab.ID, TargetInternal, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.MoveWithTarget(ctx, "touch", tab.ID, TargetInternal, []MoveStep{
+		{X: 40, Y: 400, Press: true}, {X: 380, Y: 400, Release: true, Pause: time.Second},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var still bool
+	evalJSON(t, ctx, m, "touch", tab.ID, "!!document.getElementById('other')", &still)
+	if !still {
+		t.Fatal("a sideways swipe left the page")
+	}
+	if err := m.HoverWithTarget(ctx, "touch", tab.ID, TargetInternal, 0, 0, "#other"); err == nil {
+		t.Fatal("a touch page has no hover")
+	}
+	off := false
+	if _, err := m.ResizeWithTarget(ctx, "touch", tab.ID, ResizeOptions{Target: TargetInternal, Touch: &off}); err != nil {
+		t.Fatal(err)
+	}
+	evalJSON(t, ctx, m, "touch", tab.ID, media, &touch)
+	if touch != [2]bool{false, true} {
+		t.Fatalf("mouse page media = %v", touch)
+	}
+}

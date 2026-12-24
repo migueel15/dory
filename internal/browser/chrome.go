@@ -140,6 +140,8 @@ func launchChrome(bin, profile string) (*exec.Cmd, string, error) {
 		// Without a screen Chromium reports no mouse (hover: none, pointer: none)
 		// and pages turn their hover styles off: declare a hovering, fine pointer.
 		"--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+		// A sideways swipe of a touch page belongs to the page, not to history.
+		"--disable-features=OverscrollHistoryNavigation",
 		"about:blank")
 	stderr, err := cmd.StderrPipe()
 	if err != nil {

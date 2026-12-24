@@ -27,7 +27,7 @@ Use `demo` for screenshots and videos in a pull request. `copy` contains real us
 
 Open that `url` with `browser_open` and `target: internal`.
 
-Use `browser_resize` with 1920×1080 for desktop and 412×915 for mobile. Set the theme with `browser_resize {theme}`. Use `browser_screenshot` with `show: true` to show the result to the user in the chat.
+Use `browser_resize` with 1920×1080 for desktop and 412×915 for mobile. For mobile add `touch: true`, so the page has a finger instead of a mouse. Set the theme with `browser_resize {theme}`. Use `browser_screenshot` with `show: true` to show the result to the user in the chat.
 
 ## Act
 
@@ -35,7 +35,7 @@ Use `browser_read` before acting. Use `browser_wait` before acting or taking a s
 
 Use `browser_click`, `browser_type`, `browser_key` and `browser_scroll` to drive the page. Also use `browser_hover`, `browser_drag`, `browser_select`, `browser_upload` and `browser_eval`.
 
-The mouse really travels between points and triggers every hover it crosses. For several stops, use one `browser_move` with `steps` (`selector` or `x`, `y`, plus `pause_ms` and `click`) instead of separate calls.
+The mouse really travels between points and triggers every hover it crosses. For several stops, use one `browser_move` with `steps` (`selector` or `x`, `y`, plus `pause_ms`, `click`, or `press` and a later `release` to drag, long press or swipe) instead of separate calls.
 
 ## Threads
 

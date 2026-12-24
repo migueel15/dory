@@ -218,7 +218,7 @@ func (m *Manager) ScreenshotWithOptions(ctx context.Context, threadID string, op
 		if opts.Width > 0 && opts.Height > 0 {
 			width, height = opts.Width, opts.Height
 		}
-		if err := setViewport(ctx, p.target, width, height); err != nil {
+		if err := setViewport(ctx, p.target, width, height, p.touch); err != nil {
 			return nil, err
 		}
 	}
@@ -401,21 +401,22 @@ func entryRank(level string) int {
 	}
 }
 
-// center returns the middle of the element that selector matches. It scrolls
-// only when the element is out of view or covered, so a page that already
+// center returns the middle of the element that selector matches. With
+// scroll it brings it into view, but only when the element is out of view or covered, so a page that already
 // shows it stays still under the mouse.
-func center(ctx context.Context, t Target, selector string) (float64, float64, error) {
+func center(ctx context.Context, t Target, selector string, scroll bool) (float64, float64, error) {
 	sel, _ := json.Marshal(selector)
 	var r *struct{ X, Y float64 }
 	err := evaluate(ctx, t, fmt.Sprintf(`(() => {
   const e = document.querySelector(%s);
   if (!e) return null;
   const mid = () => { const r = e.getBoundingClientRect(); return { X: r.left + r.width / 2, Y: r.top + r.height / 2 }; };
+  if (!%t) return mid();
   const p = mid(), hit = document.elementFromPoint(p.X, p.Y);
   if (hit && e.contains(hit)) return p;
   e.scrollIntoView({block: "center", inline: "center", behavior: "instant"});
   return mid();
-})()`, sel), &r)
+})()`, sel, scroll), &r)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -448,7 +449,7 @@ func (m *Manager) ClickWithTarget(ctx context.Context, threadID, tabID, target s
 	if err != nil {
 		return err
 	}
-	if x, y, err = m.glideTo(ctx, p, x, y, selector, 0); err != nil {
+	if x, y, err = m.glideTo(ctx, p, x, y, selector, false, 0, ease); err != nil {
 		return err
 	}
 	clicks := 1
@@ -474,7 +475,7 @@ func (m *Manager) TypeWithTarget(ctx context.Context, threadID, tabID, target, t
 		return err
 	}
 	if selector != "" {
-		if _, _, err := m.glideTo(ctx, p, 0, 0, selector, 0); err != nil {
+		if _, _, err := m.glideTo(ctx, p, 0, 0, selector, false, 0, ease); err != nil {
 			return err
 		}
 		sel, _ := json.Marshal(selector)
@@ -567,12 +568,15 @@ func (m *Manager) ScrollWithTarget(ctx context.Context, threadID, tabID, target 
 	if err != nil {
 		return err
 	}
+	if p.touch {
+		return m.swipe(ctx, p, dx, dy)
+	}
 	if x == 0 && y == 0 {
 		var vp [2]float64
 		evaluate(ctx, p.target, "[innerWidth, innerHeight]", &vp)
 		x, y = vp[0]/2, vp[1]/2
 	}
-	if err := m.glide(ctx, p, x, y, 0, 0); err != nil {
+	if err := m.glide(ctx, p, x, y, false, 0, ease); err != nil {
 		return err
 	}
 	err = mouse(ctx, p.target, "mouseWheel", x, y, map[string]any{"deltaX": dx, "deltaY": dy})
@@ -587,6 +591,8 @@ type ResizeOptions struct {
 	Width  *int
 	Height *int
 	Theme  string
+	// Touch turns an internal page into a phone's, or back; nil keeps it.
+	Touch *bool
 }
 
 // ResizeResult reports what ResizeWithTarget applied.
@@ -616,6 +622,25 @@ func applyTheme(ctx context.Context, t Target, theme string) error {
 	return err
 }
 
+// setTouch switches an internal page between mouse and touch, keeping its size.
+func (m *Manager) setTouch(ctx context.Context, p *page, on bool) error {
+	params := map[string]any{"enabled": on}
+	if on {
+		params["maxTouchPoints"] = 5
+	}
+	if _, err := p.target.Call(ctx, "Emulation.setTouchEmulationEnabled", params); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	p.touch = on
+	width, height := p.width, p.height
+	m.mu.Unlock()
+	if width <= 0 || height <= 0 {
+		width, height = 1920, 1080
+	}
+	return setViewport(ctx, p.target, width, height, on)
+}
+
 // Resize sets the viewport of a headless page.
 func (m *Manager) Resize(ctx context.Context, threadID, tabID string, width, height int) error {
 	_, err := m.ResizeWithTarget(ctx, threadID, tabID, ResizeOptions{Target: TargetAuto, Width: &width, Height: &height})
@@ -631,14 +656,17 @@ func (m *Manager) ResizeWithTarget(ctx context.Context, threadID, tabID string, 
 		return ResizeResult{}, err
 	}
 	sizeGiven := opts.Width != nil || opts.Height != nil
-	if theme == "" && !sizeGiven {
+	if theme == "" && !sizeGiven && opts.Touch == nil {
 		return ResizeResult{}, errors.New(i18n.Text("browser.elige_tema_o_tamano"))
 	}
 	p, err := m.resolvePage(ctx, threadID, tabID, opts.Target, true)
 	if err != nil {
 		return ResizeResult{}, err
 	}
-	if sizeGiven {
+	if opts.Touch != nil && !p.internal {
+		return ResizeResult{}, errors.New(i18n.Text("browser.tactil_solo_interna"))
+	}
+	if sizeGiven || opts.Touch != nil {
 		m.mu.Lock()
 		recording := p.recording
 		m.mu.Unlock()
@@ -647,6 +675,11 @@ func (m *Manager) ResizeWithTarget(ctx context.Context, threadID, tabID string, 
 		}
 	}
 	var out ResizeResult
+	if opts.Touch != nil {
+		if err := m.setTouch(ctx, p, *opts.Touch); err != nil {
+			return ResizeResult{}, err
+		}
+	}
 	panel := false
 	width, height := 0, 0
 	if sizeGiven {
@@ -718,7 +751,7 @@ func (m *Manager) ResizeWithTarget(ctx context.Context, threadID, tabID string, 
 				out.Applied = "panel"
 			}
 		} else {
-			if err := setViewport(ctx, p.target, width, height); err != nil {
+			if err := setViewport(ctx, p.target, width, height, p.touch); err != nil {
 				return ResizeResult{}, err
 			}
 			if p.internal {

@@ -33,7 +33,10 @@ func (m *Manager) HoverWithTarget(ctx context.Context, threadID, tabID, target s
 	if err != nil {
 		return err
 	}
-	if _, _, err := m.glideTo(ctx, p, x, y, selector, 0); err != nil {
+	if p.touch {
+		return errors.New(i18n.Text("browser.sin_hover_tactil"))
+	}
+	if _, _, err := m.glideTo(ctx, p, x, y, selector, false, 0, ease); err != nil {
 		return err
 	}
 	time.Sleep(100 * time.Millisecond)
@@ -52,48 +55,20 @@ func (m *Manager) DragWithTarget(ctx context.Context, threadID, tabID, target st
 	if err != nil {
 		return err
 	}
-	if from != "" {
-		if fromX, fromY, err = center(ctx, p.target, from); err != nil {
-			return err
-		}
-	}
 	if to != "" {
-		if toX, toY, err = center(ctx, p.target, to); err != nil {
+		if _, _, err = center(ctx, p.target, to, true); err != nil {
 			return err
 		}
 	}
-	if err := m.glide(ctx, p, fromX, fromY, 0, 0); err != nil {
-		return err
-	}
-	if err := dragMouse(ctx, p.target, "mousePressed", fromX, fromY, 1); err != nil {
-		return err
-	}
-	released := false
-	release := func() error {
-		rctx := ctx
-		var cancel context.CancelFunc
-		if ctx.Err() != nil {
-			rctx, cancel = context.WithTimeout(context.Background(), timeoutShort)
-			defer cancel()
+	if from != "" {
+		if fromX, fromY, err = center(ctx, p.target, from, true); err != nil {
+			return err
 		}
-		m.mu.Lock()
-		x, y := p.mouseX, p.mouseY
-		m.mu.Unlock()
-		return dragMouse(rctx, p.target, "mouseReleased", x, y, 0)
 	}
-	defer func() {
-		if !released {
-			_ = release()
-		}
-	}()
-	if err := m.glide(ctx, p, toX, toY, 1, 0); err != nil {
+	return m.drag(ctx, p, fromX, fromY, func() error {
+		_, _, err := m.glideTo(ctx, p, toX, toY, to, true, 0, ease)
 		return err
-	}
-	if err := release(); err != nil {
-		return err
-	}
-	released = true
-	return nil
+	})
 }
 
 // dragMouse sends a mouse event that keeps button left on moves while the

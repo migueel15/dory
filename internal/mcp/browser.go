@@ -309,7 +309,7 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return ok(s.Browser.HoverWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.Selector))
 	})
-	add(ts, "browser_move", "Take the mouse through several stops in one continuous, real movement, as a person would: everything it crosses gets its hover, enter and leave events. Prefer it to separate hover and click calls when you record or judge hovers and animations, because there is no wait between stops. Each step goes to x, y or a selector, can click on arrival and can stay for pause_ms. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_move", "Take the mouse through several stops in one continuous, real movement, as a person would: everything it crosses gets its hover, enter and leave events. Prefer it to separate hover and click calls when you record or judge hovers and animations, because there is no wait between stops. Each step goes to x, y or a selector, can click on arrival and can stay for pause_ms. To drag through several places, press in one step and release in a later one; a step without x, y or selector stays in place, to hold or release there. On a touch page (browser_resize touch) it is a finger: press with pause_ms is a long press, and releasing on arrival at another point is a swipe with inertia. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
 		Steps []struct {
 			X          float64 `json:"x,omitempty"`
@@ -318,6 +318,8 @@ func addBrowser(ts *toolset, s *Deps) {
 			DurationMS int     `json:"duration_ms,omitempty" jsonschema:"Time to reach this stop; by default it depends on the distance; max 5000"`
 			PauseMS    int     `json:"pause_ms,omitempty" jsonschema:"Time to stay on this stop, after the click if any; max 5000"`
 			Click      bool    `json:"click,omitempty" jsonschema:"Click on arrival"`
+			Press      bool    `json:"press,omitempty" jsonschema:"Press on arrival and hold it for the next steps"`
+			Release    bool    `json:"release,omitempty" jsonschema:"Release on arrival what an earlier step pressed"`
 		} `json:"steps" jsonschema:"Stops in order, 1 to 50"`
 	}) (any, error) {
 		id, err := thread(ctx)
@@ -327,7 +329,7 @@ func addBrowser(ts *toolset, s *Deps) {
 		steps := make([]browser.MoveStep, len(in.Steps))
 		for i, s := range in.Steps {
 			steps[i] = browser.MoveStep{
-				X: s.X, Y: s.Y, Selector: s.Selector, Click: s.Click,
+				X: s.X, Y: s.Y, Selector: s.Selector, Click: s.Click, Press: s.Press, Release: s.Release,
 				Duration: time.Duration(s.DurationMS) * time.Millisecond,
 				Pause:    time.Duration(s.PauseMS) * time.Millisecond,
 			}
@@ -403,11 +405,12 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return s.Browser.EvalWithTarget(ctx, id, in.TabID, in.Target, in.Expression)
 	})
-	add(ts, "browser_resize", "Resize a tab or emulate its color theme. On an internal page width and height set the Chromium viewport (200-4000; width 0 is refused; a missing dimension keeps the current page value). On a shared tab with viewers or a native view width sets the panel content width (0 fills the panel, or 200-4000) and ignores height. width and height are optional: without them the size does not change. theme emulates prefers-color-scheme with light, dark or system; system sends an empty features list so the page follows the OS. It works in both engines. Dory's own interface follows prefers-color-scheme only when its theme is system, which is the default in a new instance. Returns ok, applied (panel or page) when a size was set, and theme when a theme was set. Without size or theme it fails. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_resize", "Resize a tab or emulate its color theme. On an internal page width and height set the Chromium viewport (200-4000; width 0 is refused; a missing dimension keeps the current page value). On a shared tab with viewers or a native view width sets the panel content width (0 fills the panel, or 200-4000) and ignores height. width and height are optional: without them the size does not change. theme emulates prefers-color-scheme with light, dark or system; system sends an empty features list so the page follows the OS. It works in both engines. Dory's own interface follows prefers-color-scheme only when its theme is system, which is the default in a new instance. Returns ok, applied (panel or page) when a size was set, and theme when a theme was set. touch=true turns an internal page into a phone's: no hover, coarse pointer, and click, drag, move and scroll use a real finger; touch=false restores the mouse. Reload if the page only checks for touch on load. Without size, theme or touch it fails. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
 		Width  *int   `json:"width,omitempty" jsonschema:"Viewport or panel width in pixels; 0 fills the panel, omit to keep the current width"`
 		Height *int   `json:"height,omitempty" jsonschema:"Viewport height in pixels; omit to keep the current height"`
 		Theme  string `json:"theme,omitempty" jsonschema:"Color theme: light, dark or system"`
+		Touch  *bool  `json:"touch,omitempty" jsonschema:"Internal pages only: true for a touch phone page, false for a mouse"`
 	}) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
@@ -418,6 +421,7 @@ func addBrowser(ts *toolset, s *Deps) {
 			Width:  in.Width,
 			Height: in.Height,
 			Theme:  in.Theme,
+			Touch:  in.Touch,
 		})
 		if err != nil {
 			return nil, err
@@ -425,6 +429,9 @@ func addBrowser(ts *toolset, s *Deps) {
 		out := map[string]any{"ok": true}
 		if res.Theme != "" {
 			out["theme"] = res.Theme
+		}
+		if in.Touch != nil {
+			out["touch"] = *in.Touch
 		}
 		if res.Applied != "" {
 			out["applied"] = res.Applied
