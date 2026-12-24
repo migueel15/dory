@@ -172,25 +172,7 @@ func (m *Manager) WaitWithTarget(ctx context.Context, threadID, tabID, target, s
 	if err != nil {
 		return err
 	}
-	sel, _ := json.Marshal(selector)
-	txt, _ := json.Marshal(text)
-	js := fmt.Sprintf(`(() => {
-  const selector = %s, text = %s;
-  const visible = el => {
-    if (!el) return false;
-    const st = getComputedStyle(el);
-    if (st.display === "none" || st.visibility === "hidden" || st.opacity === "0") return false;
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
-  };
-  if (selector) {
-    const el = document.querySelector(selector);
-    if (!el || !visible(el)) return false;
-    if (text) return (el.innerText || el.textContent || "").includes(text);
-    return true;
-  }
-  return !!(document.body && (document.body.innerText || "").includes(text));
-})()`, sel, txt)
+	js := visibleJS(selector, text)
 	deadline := time.Now().Add(timeout)
 	for {
 		var ok bool
@@ -221,6 +203,30 @@ func (m *Manager) WaitWithTarget(ctx context.Context, threadID, tabID, target, s
 		return fmt.Errorf(i18n.Text("browser.espera_agoto_gone"), timeout, expected)
 	}
 	return fmt.Errorf(i18n.Text("browser.espera_agoto"), timeout, expected)
+}
+
+// visibleJS tells whether the selector is visible, with text inside when both
+// are given, or whether the page shows text.
+func visibleJS(selector, text string) string {
+	sel, _ := json.Marshal(selector)
+	txt, _ := json.Marshal(text)
+	return fmt.Sprintf(`(() => {
+  const selector = %s, text = %s;
+  const visible = el => {
+    if (!el) return false;
+    const st = getComputedStyle(el);
+    if (st.display === "none" || st.visibility === "hidden" || st.opacity === "0") return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  if (selector) {
+    const el = document.querySelector(selector);
+    if (!el || !visible(el)) return false;
+    if (text) return (el.innerText || el.textContent || "").includes(text);
+    return true;
+  }
+  return !!(document.body && (document.body.innerText || "").includes(text));
+})()`, sel, txt)
 }
 
 func waitExpectation(selector, text string) string {

@@ -465,11 +465,11 @@ for (const b of document.querySelectorAll("button"))
 	if !hovers {
 		t.Fatal("pages must see a mouse, or they turn their hover styles off")
 	}
-	if err := m.MoveWithTarget(ctx, "move", tab.ID, TargetInternal, []MoveStep{{X: 200, Y: 20}}); err != nil {
+	if _, err := m.MoveWithTarget(ctx, "move", tab.ID, TargetInternal, []MoveStep{{X: 200, Y: 20}}); err != nil {
 		t.Fatal(err)
 	}
 	evalJSON(t, ctx, m, "move", tab.ID, "window.log = [], window.moves = 0", new(int))
-	if err := m.MoveWithTarget(ctx, "move", tab.ID, TargetInternal, []MoveStep{
+	if _, err := m.MoveWithTarget(ctx, "move", tab.ID, TargetInternal, []MoveStep{
 		{Selector: "#c", Click: true, Pause: 50 * time.Millisecond}, {X: 600, Y: 330},
 	}); err != nil {
 		t.Fatal(err)
@@ -485,7 +485,7 @@ for (const b of document.querySelectorAll("button"))
 	if moves < 20 {
 		t.Fatalf("moves = %d, want a continuous path", moves)
 	}
-	if err := m.MoveWithTarget(ctx, "move", tab.ID, TargetInternal, nil); err == nil {
+	if _, err := m.MoveWithTarget(ctx, "move", tab.ID, TargetInternal, nil); err == nil {
 		t.Fatal("an empty path must fail")
 	}
 }
@@ -501,7 +501,7 @@ document.addEventListener("pointerdown", e => log.push("down " + e.target.id));
 document.addEventListener("pointerup", e => log.push("up " + e.target.id));
 b.addEventListener("pointerenter", e => log.push("enter b " + e.buttons));
 </script>`)
-	if err := m.MoveWithTarget(ctx, "hold", tab.ID, TargetInternal, []MoveStep{
+	if _, err := m.MoveWithTarget(ctx, "hold", tab.ID, TargetInternal, []MoveStep{
 		{Selector: "#a", Press: true}, {Selector: "#b", Pause: 50 * time.Millisecond}, {Selector: "#c"}, {Release: true},
 	}); err != nil {
 		t.Fatal(err)
@@ -516,12 +516,12 @@ b.addEventListener("pointerenter", e => log.push("enter b " + e.buttons));
 		{{Selector: "#a", Release: true}},
 		{{Selector: "#a", Press: true, Click: true}, {Release: true}},
 	} {
-		if err := m.MoveWithTarget(ctx, "hold", tab.ID, TargetInternal, steps); err == nil {
+		if _, err := m.MoveWithTarget(ctx, "hold", tab.ID, TargetInternal, steps); err == nil {
 			t.Fatalf("steps %+v must fail", steps)
 		}
 	}
 	// A path that fails midway lets go of the button.
-	if err := m.MoveWithTarget(ctx, "hold", tab.ID, TargetInternal, []MoveStep{
+	if _, err := m.MoveWithTarget(ctx, "hold", tab.ID, TargetInternal, []MoveStep{
 		{Selector: "#a", Press: true}, {Selector: "#missing"}, {Release: true},
 	}); err == nil {
 		t.Fatal("a missing element must fail")
@@ -572,7 +572,7 @@ for (const k of ["pointerdown", "touchstart", "touchend", "click"])
 		t.Fatalf("scrollY after a swipe of 800 = %v", y)
 	}
 	before := scrollY()
-	if err := m.MoveWithTarget(ctx, "touch", tab.ID, TargetInternal, []MoveStep{
+	if _, err := m.MoveWithTarget(ctx, "touch", tab.ID, TargetInternal, []MoveStep{
 		{X: 200, Y: 700, Press: true}, {X: 200, Y: 400, Duration: 200 * time.Millisecond, Release: true, Pause: time.Second},
 	}); err != nil {
 		t.Fatal(err)
@@ -585,7 +585,7 @@ for (const k of ["pointerdown", "touchstart", "touchend", "click"])
 	if _, err := m.NavigateWithTarget(ctx, "touch", tab.ID, TargetInternal, other); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.MoveWithTarget(ctx, "touch", tab.ID, TargetInternal, []MoveStep{
+	if _, err := m.MoveWithTarget(ctx, "touch", tab.ID, TargetInternal, []MoveStep{
 		{X: 40, Y: 400, Press: true}, {X: 380, Y: 400, Release: true, Pause: time.Second},
 	}); err != nil {
 		t.Fatal(err)
@@ -639,5 +639,57 @@ drop.addEventListener("drop", e => { e.preventDefault(); window.seen.push(window
 	evalJSON(t, ctx, m, "ghost", tab.ID, "!!document.getElementById('__dory_drag_image')", &left)
 	if left {
 		t.Fatal("the drag image must go away on release")
+	}
+}
+
+func TestMoveWaitsWhileHolding(t *testing.T) {
+	m, ctx := newHeadlessTestManager(t, 60*time.Second)
+	tab := openInternalTestPage(t, m, ctx, "react", `<!doctype html>
+<style>body{margin:0}div{position:absolute;top:50px;width:100px;height:60px}#hint{display:none;top:200px}</style>
+<div id="a" draggable="true">a</div><div id="b" style="left:200px">b</div><div id="hint">Crear</div>
+<script>
+window.log = []; let timer;
+b.addEventListener("dragenter", () => { timer = setTimeout(() => {
+  hint.style.display = "block"; window.ready = true; dispatchEvent(new Event("ready"));
+}, 400); });
+b.addEventListener("dragover", e => { e.preventDefault(); window.overs = (window.overs || 0) + 1; });
+b.addEventListener("drop", e => { e.preventDefault(); log.push("drop " + !!window.ready); hint.style.display = "none"; window.ready = false; });
+a.addEventListener("dragend", () => log.push("end"));
+</script>`)
+	for _, w := range []MoveWait{{Selector: "#hint"}, {Text: "Crear"}, {Event: "ready"}, {Expression: "window.ready"}} {
+		timings, err := m.MoveWithTarget(ctx, "react", tab.ID, TargetInternal, []MoveStep{
+			{Selector: "#a", Press: true}, {Selector: "#b", WaitFor: &w},
+			{Release: true, WaitFor: &MoveWait{Selector: "#hint", Gone: true}},
+		})
+		if err != nil {
+			t.Fatalf("%+v: %v", w, err)
+		}
+		if waited := timings[1].WaitedMS; len(timings) != 3 || waited < 100 || waited > 1500 {
+			t.Fatalf("%+v: timings = %+v", w, timings)
+		}
+	}
+	var log []string
+	evalJSON(t, ctx, m, "react", tab.ID, "window.log", &log)
+	if got := strings.Join(log, ","); got != strings.TrimSuffix(strings.Repeat("drop true,end,", 4), ",") {
+		t.Fatalf("log = %s", got)
+	}
+	// Holding still keeps a native drag alive, and giving up does not drop.
+	evalJSON(t, ctx, m, "react", tab.ID, "window.log = [], window.overs = 0", new(int))
+	_, err := m.MoveWithTarget(ctx, "react", tab.ID, TargetInternal, []MoveStep{
+		{Selector: "#a", Press: true}, {Selector: "#b", WaitFor: &MoveWait{Selector: "#never", Timeout: 600 * time.Millisecond}}, {Release: true},
+	})
+	if err == nil || !strings.Contains(err.Error(), "paso 2") {
+		t.Fatalf("timeout = %v", err)
+	}
+	evalJSON(t, ctx, m, "react", tab.ID, "window.log", &log)
+	var overs int
+	evalJSON(t, ctx, m, "react", tab.ID, "window.overs", &overs)
+	if strings.Join(log, ",") != "end" || overs < 10 {
+		t.Fatalf("after giving up: log = %v, dragover = %d", log, overs)
+	}
+	for _, w := range []MoveWait{{}, {Text: "x", Event: "y"}, {Event: "y", Gone: true}} {
+		if _, err := m.MoveWithTarget(ctx, "react", tab.ID, TargetInternal, []MoveStep{{WaitFor: &w}}); err == nil {
+			t.Fatalf("%+v must fail", w)
+		}
 	}
 }

@@ -309,7 +309,7 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return ok(s.Browser.HoverWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.Selector))
 	})
-	add(ts, "browser_move", "Take the mouse through several stops in one continuous, real movement, as a person would: everything it crosses gets its hover, enter and leave events. Prefer it to separate hover and click calls when you record or judge hovers and animations, because there is no wait between stops. Each step goes to x, y or a selector, can click on arrival and can stay for pause_ms. To drag through several places, press in one step and release in a later one; a step without x, y or selector stays in place, to hold or release there. On a touch page (browser_resize touch) it is a finger: press with pause_ms is a long press, and releasing on arrival at another point is a swipe with inertia. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_move", "Take the mouse through several stops in one continuous, real movement, as a person would: everything it crosses gets its hover, enter and leave events. Prefer it to separate hover and click calls when you record or judge hovers and animations, because there is no wait between stops. Each step goes to x, y or a selector, can click on arrival and can stay for pause_ms. To drag through several places, press in one step and release in a later one; a step without x, y or selector stays in place, to hold or release there. With wait_for a step reacts to the page: it stays, still pressing if it was, until something appears, disappears, fires or becomes true, then goes on at once; prefer it to guessing a pause. Selectors are measured when their step begins. Returns when each step ended and how long it waited. If a step fails, the drag is cancelled and released. On a touch page (browser_resize touch) it is a finger: press with pause_ms is a long press, and releasing on arrival at another point is a swipe with inertia. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
 		Steps []struct {
 			X          float64 `json:"x,omitempty"`
@@ -320,6 +320,14 @@ func addBrowser(ts *toolset, s *Deps) {
 			Click      bool    `json:"click,omitempty" jsonschema:"Click on arrival"`
 			Press      bool    `json:"press,omitempty" jsonschema:"Press on arrival and hold it for the next steps"`
 			Release    bool    `json:"release,omitempty" jsonschema:"Release on arrival what an earlier step pressed"`
+			WaitFor    *struct {
+				Selector   string `json:"selector,omitempty" jsonschema:"Until this CSS selector is visible, with text inside if text is given"`
+				Text       string `json:"text,omitempty" jsonschema:"Until the page shows this text"`
+				Gone       bool   `json:"gone,omitempty" jsonschema:"With selector or text: until it is no longer visible"`
+				Event      string `json:"event,omitempty" jsonschema:"Until this DOM event fires anywhere in the page, counting from the start of the step: transitionend, animationend, dragenter, a custom event…"`
+				Expression string `json:"expression,omitempty" jsonschema:"Until this JavaScript expression is truthy; internal pages only"`
+				TimeoutMS  int    `json:"timeout_ms,omitempty" jsonschema:"Default 10000, max 30000"`
+			} `json:"wait_for,omitempty" jsonschema:"After the action and before pause_ms, wait for one condition"`
 		} `json:"steps" jsonschema:"Stops in order, 1 to 50"`
 	}) (any, error) {
 		id, err := thread(ctx)
@@ -333,8 +341,18 @@ func addBrowser(ts *toolset, s *Deps) {
 				Duration: time.Duration(s.DurationMS) * time.Millisecond,
 				Pause:    time.Duration(s.PauseMS) * time.Millisecond,
 			}
+			if w := s.WaitFor; w != nil {
+				steps[i].WaitFor = &browser.MoveWait{
+					Selector: w.Selector, Text: w.Text, Gone: w.Gone, Event: w.Event, Expression: w.Expression,
+					Timeout: time.Duration(w.TimeoutMS) * time.Millisecond,
+				}
+			}
 		}
-		return ok(s.Browser.MoveWithTarget(ctx, id, in.TabID, in.Target, steps))
+		timings, err := s.Browser.MoveWithTarget(ctx, id, in.TabID, in.Target, steps)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true, "steps": timings}, nil
 	})
 	add(ts, "browser_drag", "Drag with the left button from from_x, from_y or the from selector to to_x, to_y or the to selector. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab

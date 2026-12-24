@@ -35,7 +35,7 @@ Use `browser_read` before acting. Use `browser_wait` before acting or taking a s
 
 Use `browser_click`, `browser_type`, `browser_key` and `browser_scroll` to drive the page. Also use `browser_hover`, `browser_drag`, `browser_select`, `browser_upload` and `browser_eval`.
 
-The mouse really travels between points and triggers every hover it crosses. For several stops, use one `browser_move` with `steps` (`selector` or `x`, `y`, plus `pause_ms`, `click`, or `press` and a later `release` to drag, long press or swipe) instead of separate calls.
+The mouse really travels between points and triggers every hover it crosses. For several stops, use one `browser_move` with `steps` (`selector` or `x`, `y`, plus `pause_ms`, `click`, or `press` and a later `release` to drag, long press or swipe) instead of separate calls. Use `wait_for` in a step (`selector`, `text`, `gone`, `event` or `expression`) to react to the interface while still holding, instead of guessing a pause.
 
 ## Threads
 
