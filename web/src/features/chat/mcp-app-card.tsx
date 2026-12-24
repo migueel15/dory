@@ -52,6 +52,15 @@ function themeVariables(dark: boolean): Record<string, string> {
       };
 }
 
+function parseToolInput(raw?: string): unknown {
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
 export function McpAppCard({ m }: { m: Message }) {
   const [dark] = useTheme();
   const ref = mcpAppRef(m);
@@ -115,6 +124,7 @@ export function McpAppCard({ m }: { m: Message }) {
     const host = createMcpAppHost({
       post: (msg) => activeFrame()?.contentWindow?.postMessage(msg, "*"),
       hostContext: () => buildHostContext(expanded ? "fullscreen" : "inline"),
+      toolInput: parseToolInput(m.tool?.input),
       toolResult: m.text ? { content: [{ type: "text", text: m.text }] } : undefined,
       onSizeChanged: ({ height: h }) => {
         if (typeof h === "number" && Number.isFinite(h)) {
@@ -174,7 +184,7 @@ export function McpAppCard({ m }: { m: Message }) {
       host.teardown();
       hostRef.current = null;
     };
-  }, [ref?.connector_id, ref?.resource_uri, expanded, buildHostContext, requestConfirmation, m.text]);
+  }, [ref?.connector_id, ref?.resource_uri, expanded, buildHostContext, requestConfirmation, m.text, m.tool?.input]);
 
   useEffect(() => {
     hostRef.current?.updateHostContext();
