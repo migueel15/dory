@@ -334,44 +334,82 @@ func isManagedWorktreePath(dataDir, dir, id string) bool {
 	return filepath.Base(dir) == id
 }
 
-// Delete permanently removes a thread (and its subagents) from the database
-// across all nodes, stopping any active turns and optionally deleting its
-// worktree in the background.
+// collectThreadTree returns the thread's descendants (subagents and side chats
+// at any depth), ordered leaves-first so dependents are stopped and archived
+// before their parent or host.
+func (s *Threads) collectThreadTree(ctx context.Context, rootID string) ([]data.Thread, error) {
+	seen := map[string]bool{rootID: true}
+	var order []data.Thread
+	var walk func(id string) error
+	walk = func(id string) error {
+		children, err := s.Store.ChildThreads(ctx, id, true)
+		if err != nil {
+			return err
+		}
+		sides, err := s.Store.SideThreads(ctx, id, true)
+		if err != nil {
+			return err
+		}
+		for _, dep := range append(children, sides...) {
+			if seen[dep.ID] {
+				continue
+			}
+			seen[dep.ID] = true
+			if err := walk(dep.ID); err != nil {
+				return err
+			}
+			order = append(order, dep)
+		}
+		return nil
+	}
+	if err := walk(rootID); err != nil {
+		return nil, err
+	}
+	return order, nil
+}
+
+// Delete permanently removes a thread and its entire dependency tree (subagents
+// and side chats at any depth) from the database across all nodes, stopping any
+// active turns and removing local worktrees before purging thread_runtime.
 func (s *Threads) Delete(ctx context.Context, id string, keepWorktree bool) error {
 	t, err := s.Store.ThreadIncludingArchived(ctx, id)
-	if err != nil {
-		return err
-	}
-	children, err := s.Store.ChildThreads(ctx, id, true)
 	if err != nil {
 		return err
 	}
 	if t.SideOf != nil {
 		keepWorktree = true
 	}
-	sides, err := s.Store.SideThreads(ctx, id, true)
+	descendants, err := s.collectThreadTree(ctx, id)
 	if err != nil {
 		return err
 	}
-	children = append(children, sides...)
-	ids := make([]string, 0, len(children)+1)
-	for _, child := range children {
-		if child.ArchivedAt == nil {
-			_ = s.Archive(ctx, child.ID, ArchiveOptions{KeepWorktree: true})
+	ids := make([]string, 0, len(descendants)+1)
+	for _, d := range descendants {
+		if d.ArchivedAt == nil {
+			// Local worktrees are removed synchronously below before PurgeThreads
+			// deletes thread_runtime; remote nodes handle their own worktree.
+			keep := keepWorktree || d.SideOf != nil || d.NodeID == s.Node
+			_ = s.Archive(ctx, d.ID, ArchiveOptions{KeepWorktree: keep})
 		}
-		ids = append(ids, child.ID)
+		ids = append(ids, d.ID)
 	}
 	if t.ArchivedAt == nil {
-		if err := s.Archive(ctx, t.ID, ArchiveOptions{KeepWorktree: keepWorktree, ForceRemoveWorktree: !keepWorktree}); err != nil {
+		keep := keepWorktree || t.NodeID == s.Node
+		if err := s.Archive(ctx, t.ID, ArchiveOptions{KeepWorktree: keep}); err != nil {
 			return err
 		}
-	} else if !keepWorktree && t.NodeID == s.Node {
-		bg := context.WithoutCancel(ctx)
-		go func() {
-			if err := s.Runtime.Remove(bg, t.ID, true); err != nil && !errors.Is(err, runtime.ErrNotFound) {
-				log.Printf("threads: remove worktree on delete %s: %v", t.ID, err)
+	}
+	if !keepWorktree {
+		for _, target := range append(descendants, t) {
+			if target.SideOf != nil || target.NodeID != s.Node {
+				continue
 			}
-		}()
+			s.Runtime.CloseThread(target.ID)
+			s.Runtime.DropSnapshots(ctx, target.ID)
+			if err := s.Runtime.Remove(ctx, target.ID, true); err != nil && !errors.Is(err, runtime.ErrNotFound) {
+				log.Printf("threads: remove worktree on delete %s: %v", target.ID, err)
+			}
+		}
 	}
 	ids = append(ids, t.ID)
 	return s.Store.PurgeThreads(ctx, ids)
