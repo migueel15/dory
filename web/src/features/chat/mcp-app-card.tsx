@@ -52,10 +52,21 @@ function themeVariables(dark: boolean): Record<string, string> {
       };
 }
 
-function parseToolInput(raw?: string): unknown {
+function parseToolInput(raw?: string, toolName?: string): unknown {
   if (!raw) return undefined;
   try {
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    // Deferred tool_call wraps the real tool arguments as { name, arguments }.
+    if (
+      toolName === "tool_call" &&
+      parsed &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
+      "arguments" in parsed
+    ) {
+      return (parsed as Record<string, unknown>).arguments;
+    }
+    return parsed;
   } catch {
     return undefined;
   }
@@ -124,7 +135,7 @@ export function McpAppCard({ m }: { m: Message }) {
     const host = createMcpAppHost({
       post: (msg) => activeFrame()?.contentWindow?.postMessage(msg, "*"),
       hostContext: () => buildHostContext(expanded ? "fullscreen" : "inline"),
-      toolInput: parseToolInput(m.tool?.input),
+      toolInput: parseToolInput(m.tool?.input, m.tool?.tool),
       toolResult: m.text ? { content: [{ type: "text", text: m.text }] } : undefined,
       onSizeChanged: ({ height: h }) => {
         if (typeof h === "number" && Number.isFinite(h)) {
