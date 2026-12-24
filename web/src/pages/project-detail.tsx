@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link,useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { repoName,type Project,type Repository } from "../api/client";
-import { useBoard,useKanban,useRepositoryLocations,useProjectLocations } from "../api/queries/hooks";
+import { useKanban,useRepositoryLocations,useProjectLocations } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { useArchiveProject,useCreateRepository,useOpenFolder,useProject,useProjectMemories,useProjectRepositories,useRepositoryPaths,useSetNodePath,useUpdateProject } from "../api/queries/projects";
 import { askConfirm } from "../components/confirm";
@@ -186,20 +186,18 @@ function Environments({ project, repo, hideRepo }: { project: string; repo?: Rep
 const summary = "block rounded-lg border border-slate-200 bg-white p-4 hover:border-slate-400 dark:border-border dark:bg-surface dark:hover:border-muted";
 
 const BOARD_SCOPES = [
-  { value: "mine", label: "Relacionadas conmigo", help: "Las issues que has creado o tienes asignadas." },
-  { value: "mine_or_unassigned", label: "Mías y sin asignar", help: "Las tuyas y las que no tienen a nadie asignado." },
-  { value: "all", label: "Todas", help: "Todas las issues abiertas." },
-  { value: "none", label: "Ninguna", help: "Ninguna issue sin tarea en Dory." },
+  { value: "mine", label: "Relacionadas conmigo" },
+  { value: "mine_or_unassigned", label: "Mías y sin asignar" },
+  { value: "all", label: "Todas" },
+  { value: "none", label: "Ninguna" },
 ];
 
 // KanbanCard sums up the project's kanban and picks which issues it shows.
 function KanbanCard({ project }: { project: Project }) {
   const kanban = useKanban(project.id);
-  const all = useBoard(project.id);
   const save = useUpdateProject(project.id);
   // The choice shows at once, while it is being saved.
   const scope = (save.isPending && save.variables?.board_scope) || project.board_scope || "mine";
-  const hidden = kanban.data && all.data ? Math.max(0, all.data.cards.length - kanban.data.cards.length) : 0;
   return (
     <Card>
       <div className="mb-3 flex items-center gap-2">
@@ -215,13 +213,9 @@ function KanbanCard({ project }: { project: Project }) {
         ))}
       </div>
       <div className="mt-3 flex flex-col gap-2 border-t border-slate-200 pt-3 text-sm sm:flex-row sm:items-center dark:border-border">
-        <div className="min-w-0 flex-1">
-          <p className="font-medium">Issues en el Kanban</p>
-          <p className="text-xs text-slate-500 dark:text-muted">{BOARD_SCOPES.find((o) => o.value === scope)?.help}{hidden > 0 && ` ${hidden} ${hidden === 1 ? "oculta" : "ocultas"}.`}</p>
-        </div>
+        <p className="min-w-0 flex-1 font-medium">Issues en el Kanban</p>
         <Select ariaLabel="Issues en el Kanban" className="sm:w-60" value={scope} disabled={save.isPending} onChange={(board_scope) => save.mutate({ board_scope })} options={BOARD_SCOPES} />
       </div>
-      <p className="mt-2 text-xs text-slate-500 dark:text-muted">Las tareas de Dory y las issues en las que ya trabajas aquí aparecen siempre. La sección de GitHub muestra todas.</p>
       <ErrorText error={save.error ?? kanban.error} />
     </Card>
   );

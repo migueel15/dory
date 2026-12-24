@@ -150,6 +150,6 @@ En la página del proyecto, **Issues en el Kanban** elige qué issues sin tarea 
 | Todas | Todas las issues abiertas |
 | Ninguna | Ninguna |
 
-Las tareas de Dory y las issues adoptadas (con hilo, plan o cambio de estado en Dory) aparecen siempre. La sección de GitHub no aplica este filtro. La página del proyecto indica cuántas quedan ocultas. Si Dory no puede saber tu usuario de GitHub, solo **Ninguna** oculta issues.
+Las tareas de Dory y las issues adoptadas (con hilo, plan o cambio de estado en Dory) aparecen siempre. La sección de GitHub no aplica este filtro. Si Dory no puede saber tu usuario de GitHub, solo **Ninguna** oculta issues.
 
 Un merge o cierre en Dory programa la evaluación tras 150 ms sin nuevos eventos. GitHub también se sincroniza al iniciar y al detectar cambios. El intervalo habitual de consulta es de 5 o 10 segundos y puede aumentar por límites o errores. Cerrar una tarea, cerrar todas las PRs sin fusionar ninguna o vincular una PR ya finalizada no basta para autoarchivar. Desarchivar inicia un ciclo nuevo sin borrar referencias.
