@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -138,4 +139,68 @@ func TestMaintenanceRemovesFoldersOfDeletedThreads(t *testing.T) {
 	expect(shared, true, "scratch")
 	expect(alive, true, "attachments", "scratch", "chats")
 	expect(unknown, true, "attachments", "scratch", "chats")
+}
+
+func TestMaintenanceRemovesWorktreesOfDeletedTask(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := localdb.Open(ctx, filepath.Join(dir, "dory.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	log, err := oplog.Open(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := data.New(db, log)
+	m := &Maintenance{Store: store, Log: log, DataDir: dir}
+	repo := filepath.Join(dir, "repo")
+	git := func(args ...string) {
+		t.Helper()
+		args = append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.MkdirAll(repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	git("init", "-q")
+	git("commit", "-q", "--allow-empty", "-m", "inicio")
+	task, err := store.Tasks().Create(ctx, data.Task{Title: "tarea"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	worktree := func(taskID *string) (string, string) {
+		t.Helper()
+		th, err := store.Threads().Create(ctx, data.Thread{Title: "hilo", NodeID: "n", Provider: "claude", TaskID: taskID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "worktrees", "demo", th.ID)
+		git("worktree", "add", "-q", "-b", "b-"+th.ID, path)
+		return th.ID, path
+	}
+	_, clean := worktree(&task.ID)
+	_, dirty := worktree(&task.ID)
+	loose, kept := worktree(nil)
+	if err := os.WriteFile(filepath.Join(dirty, "a.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Tasks().Archive(ctx, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := store.Purge(ctx, oplog.PurgeManual, []oplog.Target{{Entity: "task", ID: task.ID}}); err != nil || n != 1 {
+		t.Fatalf("purge = %d, %v", n, err)
+	}
+	if err := store.PurgeThreads(ctx, []string{loose}); err != nil {
+		t.Fatal(err)
+	}
+	m.removeOrphans(ctx)
+	for path, want := range map[string]bool{clean: false, dirty: true, kept: true} {
+		if _, err := os.Stat(path); (err == nil) != want {
+			t.Errorf("%s: err = %v, want present %v", path, err, want)
+		}
+	}
 }

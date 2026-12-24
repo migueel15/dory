@@ -55,3 +55,59 @@ func TestTrashRestorePurgeAndRetention(t *testing.T) {
 		t.Fatalf("task = %+v, %v", got, err)
 	}
 }
+
+func TestRetentionOfTaskTakesItsThreads(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	task, err := s.Tasks().Create(ctx, Task{Title: "Vieja"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.Tasks().Create(ctx, Task{Title: "Otra"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(title string, taskID, parent, side *string) string {
+		t.Helper()
+		th, err := s.Threads().Create(ctx, Thread{Title: title, NodeID: "n", Provider: "claude", TaskID: taskID, ParentID: parent, SideOf: side})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return th.ID
+	}
+	active := create("activo", &task.ID, nil, nil)
+	archived := create("archivado", &task.ID, nil, nil)
+	child := create("subagente", nil, &active, nil)
+	side := create("lateral", nil, nil, &child)
+	otherChild := create("subagente de otra tarea", &other.ID, &active, nil)
+	loose := create("suelto", nil, nil, nil)
+	if err := s.ArchiveThread(ctx, archived); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Tasks().Archive(ctx, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want bool, ids ...string) {
+		t.Helper()
+		for _, id := range ids {
+			if _, err := s.ThreadIncludingArchived(ctx, id); (err == nil) != want {
+				t.Errorf("thread %s: err = %v, want present %v", id, err, want)
+			}
+		}
+	}
+	if err := s.ApplyRetention(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check(true, active, archived, child, side)
+	now = now.Add(31 * 24 * time.Hour)
+	if err := s.ApplyRetention(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check(false, active, archived, child, side)
+	check(true, otherChild, loose)
+	if ids, err := s.ThreadsPurgedWithTask(ctx); err != nil || len(ids) != 4 {
+		t.Fatalf("purged with task = %v, %v", ids, err)
+	}
+}

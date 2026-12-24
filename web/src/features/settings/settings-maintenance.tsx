@@ -54,8 +54,8 @@ function TrashSettings() {
   const items = trash.data?.items ?? [];
   const kinds = Object.entries(KINDS).map(([entity, label]) => ({ entity, label, items: items.filter((i) => i.entity === entity) })).filter((k) => k.items.length);
   const total = (list: TrashItem[]) => size(list.reduce((n, i) => n + i.bytes, 0));
-  const purge = (message: string, action: Parameters<typeof act.mutate>[0]) =>
-    askConfirm(`${message} Se borrará de todos los nodos y no se puede deshacer.`, "Eliminar").then((ok) => ok && act.mutate(action));
+  const purge = (message: string, action: Parameters<typeof act.mutate>[0], withThreads: boolean) =>
+    askConfirm(`${message}${withThreads ? " Las tareas se eliminan con todos sus hilos, archivados o no, y sus imágenes, vídeos y worktrees sin cambios pendientes." : ""} Se borrará de todos los nodos y no se puede deshacer.`, "Eliminar").then((ok) => ok && act.mutate(action));
   const saveDays = () => {
     const n = Number(days);
     if (days !== null && Number.isInteger(n) && n !== trash.data?.retention_days) act.mutate({ days: n });
@@ -64,13 +64,13 @@ function TrashSettings() {
   return (
     <section aria-labelledby="trash-title" className="space-y-3">
       <h2 id="trash-title" className="text-lg font-semibold">Papelera</h2>
-      <p className={`text-sm ${muted}`}>Lo archivado se puede restaurar. Es común a toda la malla.</p>
+      <p className={`text-sm ${muted}`}>Lo archivado se puede restaurar. Es común a toda la malla. Al eliminar una tarea para siempre se eliminan también sus hilos.</p>
       <label className="flex items-center gap-2 text-sm">
         Días en la papelera antes de eliminar
         <span className="w-24"><Input type="number" min={1} max={3650} value={days ?? trash.data?.retention_days ?? ""} onChange={(e) => setDays(e.target.value)} onBlur={saveDays} /></span>
       </label>
       <Row label={`${items.length} elementos`} value={total(items)}>
-        <Button variant="danger" disabled={!items.length || act.isPending} onClick={() => purge(`¿Vaciar la papelera (${items.length} elementos)?`, { empty: true })}>Vaciar papelera</Button>
+        <Button variant="danger" disabled={!items.length || act.isPending} onClick={() => purge(`¿Vaciar la papelera (${items.length} elementos)?`, { empty: true }, items.some((i) => i.entity === "task"))}>Vaciar papelera</Button>
       </Row>
       {kinds.map((k) => (
         <details key={k.entity}>
@@ -79,7 +79,7 @@ function TrashSettings() {
             {k.items.map((i) => (
               <Row key={i.id} label={<>{i.title || i.id} <span className={muted}>· {new Date(i.archived_at).toLocaleDateString("es")}</span></>} value={size(i.bytes)}>
                 <Button disabled={act.isPending} onClick={() => act.mutate({ restore: { entity: i.entity, id: i.id } })}>Restaurar</Button>
-                <Button variant="danger" disabled={act.isPending} onClick={() => purge(`¿Eliminar «${i.title || i.id}»?`, { purge: [{ entity: i.entity, id: i.id }] })}>Eliminar</Button>
+                <Button variant="danger" disabled={act.isPending} onClick={() => purge(`¿Eliminar «${i.title || i.id}»?`, { purge: [{ entity: i.entity, id: i.id }] }, i.entity === "task")}>Eliminar</Button>
               </Row>
             ))}
           </div>

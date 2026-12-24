@@ -109,6 +109,31 @@ func (s *Store) PatchThread(ctx context.Context, id string, fields Fields) (Thre
 // message, and dependent rows are cleaned up inside the oplog purge transaction
 // on every node that applies the mark.
 func (s *Store) PurgeThreads(ctx context.Context, ids []string) error {
+	return s.purgeThreads(ctx, oplog.PurgeManual, ids)
+}
+
+// purgeTaskThreads deletes the threads of a task, archived or not, with their
+// subagents and side chats. One that belongs to another task stays.
+func (s *Store) purgeTaskThreads(ctx context.Context, task string) error {
+	ids, err := s.ids(ctx, `WITH RECURSIVE tree(id) AS (
+			SELECT id FROM threads WHERE task_id = ?1
+			UNION
+			SELECT t.id FROM threads t JOIN tree ON t.parent_id = tree.id OR t.side_of = tree.id
+			WHERE COALESCE(t.task_id, '') IN ('', ?1)
+		) SELECT id FROM tree`, task)
+	if err != nil {
+		return err
+	}
+	return s.purgeThreads(ctx, oplog.PurgeTask, ids)
+}
+
+// ThreadsPurgedWithTask lists the threads deleted because their task was.
+func (s *Store) ThreadsPurgedWithTask(ctx context.Context) ([]string, error) {
+	return s.ids(ctx, `SELECT target_id FROM purges WHERE entity = 'thread' AND reason = ?1
+		AND NOT EXISTS (SELECT 1 FROM threads WHERE id = target_id)`, oplog.PurgeTask)
+}
+
+func (s *Store) purgeThreads(ctx context.Context, reason string, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -128,5 +153,5 @@ func (s *Store) PurgeThreads(ctx context.Context, ids []string) error {
 		}
 		targets = append(targets, oplog.Target{Entity: "thread", ID: id})
 	}
-	return s.log.Purge(ctx, oplog.PurgeManual, s.now().UTC().Format(time.RFC3339Nano), targets)
+	return s.log.Purge(ctx, reason, s.now().UTC().Format(time.RFC3339Nano), targets)
 }

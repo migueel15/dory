@@ -26,7 +26,7 @@ type TrashItem struct {
 }
 
 // trashKinds are the entities whose archived rows are in the trash. Threads are
-// kept, and system skills are managed by the catalog.
+// kept until they or their task are deleted, and system skills are managed by the catalog.
 var trashKinds = []struct{ entity, table, title, content, where string }{
 	{"project", "projects", "name", "name || description || icon", ""},
 	{"task", "tasks", "title", "title || description", ""},
@@ -100,7 +100,8 @@ var dependents = map[string][]struct{ entity, query string }{
 }
 
 // Purge deletes trashed items for good on every node, with what depends on
-// them. Items no longer in the trash are skipped. It reports how many it took.
+// them. A task takes its threads. Items no longer in the trash are skipped. It
+// reports how many it took.
 func (s *Store) Purge(ctx context.Context, reason string, items []oplog.Target) (int, error) {
 	trash, err := s.Trash(ctx)
 	if err != nil {
@@ -144,6 +145,14 @@ func (s *Store) Purge(ctx context.Context, reason string, items []oplog.Target) 
 	}
 	if len(targets) == 0 {
 		return 0, nil
+	}
+	// The threads go first: a failure leaves the task in the trash to try again.
+	for _, t := range targets {
+		if t.Entity == "task" {
+			if err := s.purgeTaskThreads(ctx, t.ID); err != nil {
+				return 0, err
+			}
+		}
 	}
 	return n, s.log.Purge(ctx, reason, s.now().UTC().Format(time.RFC3339Nano), targets)
 }
