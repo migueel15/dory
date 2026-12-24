@@ -65,3 +65,13 @@ func TestDefaultPathsIgnoresAccountHome(t *testing.T) {
 		t.Fatalf("DefaultPaths = %s, want default under home", got)
 	}
 }
+
+func TestProvidersLockedRefusesJobs(t *testing.T) {
+	m := NewManager(nil, nil, "n", t.TempDir(), testNodeState(t), nil, claude.Claude{Bin: "x"})
+	m.ProvidersLocked = true
+	for _, kind := range []string{"install", "update", "login"} {
+		if _, err := m.StartJob("claude", kind); !errors.Is(err, ErrProvidersLocked) {
+			t.Fatalf("StartJob(%s) = %v, want ErrProvidersLocked", kind, err)
+		}
+	}
+}

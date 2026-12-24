@@ -171,6 +171,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	var rt *runtime.Manager
 	pool := procpool.New(func(thread string) bool { return len(rt.ThreadServices(thread)) != 0 })
 	rt = runtime.NewManager(store.LocalDB(), store, log_.Node(), cfg.DataDir, state, pool, providers...)
+	rt.ProvidersLocked = cfg.Isolated
 	rt.SetReader(reader)
 	go pool.Reap(ctx)
 	agentToken := auth.Secret()

@@ -79,6 +79,8 @@ type Manager struct {
 	pool     *procpool.Pool
 	// MCPURL is the local endpoint. MCPToken is the node secret used to derive thread credentials.
 	MCPURL, MCPToken string
+	// ProvidersLocked refuses to install, update or log in to a harness.
+	ProvidersLocked bool
 	// MCPDeferredTools reads the node setting that exposes only the core MCP
 	// tools to harnesses without native tool search; nil means off.
 	MCPDeferredTools func() bool

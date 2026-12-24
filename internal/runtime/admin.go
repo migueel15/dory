@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/cmdexec"
 	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/harness/procpool"
@@ -14,6 +15,9 @@ import (
 type Job = procpool.Job
 
 var ErrJobInputClosed = procpool.ErrJobInputClosed
+
+// ErrProvidersLocked protects the harnesses of the user from an isolated node.
+var ErrProvidersLocked = apperr.New(apperr.Forbidden, "installing, updating or logging in to a harness is disabled in this development node")
 
 func detectAdmin(ctx context.Context, admin harness.Admin, st *Status) {
 	if !st.Installed || st.Version == "" {
@@ -46,6 +50,9 @@ func (m *Manager) RefreshProviders(ctx context.Context) []Status {
 }
 
 func (m *Manager) StartJob(provider, kind string) (*Job, error) {
+	if m.ProvidersLocked {
+		return nil, ErrProvidersLocked
+	}
 	p, ok := m.registry.Get(provider)
 	if !ok || p.Admin == nil {
 		return nil, ErrProvider
@@ -86,6 +93,10 @@ func (m *Manager) UpdateAll(ctx context.Context) map[string]string {
 		}
 		args := p.Admin.UpdateCommand()
 		if len(args) == 0 {
+			continue
+		}
+		if m.ProvidersLocked {
+			failed[st.ID] = ErrProvidersLocked.Error()
 			continue
 		}
 		run, cancel := context.WithTimeout(ctx, 10*time.Minute)
