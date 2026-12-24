@@ -143,17 +143,22 @@ function prepareLightboxSvg(rawSvg: string): string {
   if (!svg2) return container.innerHTML;
 
   const vb = svg2.getAttribute("viewBox")?.trim().split(/[\s,]+/).map(Number);
-  if (vb && vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
-    const [, , w, h] = vb;
-    svg2.setAttribute("width", String(w));
-    svg2.setAttribute("height", String(h));
-    svg2.setAttribute("preserveAspectRatio", "xMidYMid meet");
-    svg2.style.width = `${w}px`;
-    svg2.style.height = `${h}px`;
-    svg2.style.maxWidth = "100%";
-    svg2.style.maxHeight = "100%";
-    svg2.style.display = "block";
+  if (!vb || vb.length !== 4 || !(vb[2] > 0 && vb[3] > 0)) {
+    const attrW = Number.parseFloat(svg2.getAttribute("width") ?? "");
+    const attrH = Number.parseFloat(svg2.getAttribute("height") ?? "");
+    if (attrW > 0 && attrH > 0) {
+      svg2.setAttribute("viewBox", `0 0 ${attrW} ${attrH}`);
+    }
   }
+
+  svg2.setAttribute("width", "100%");
+  svg2.setAttribute("height", "100%");
+  svg2.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  svg2.style.width = "100%";
+  svg2.style.height = "100%";
+  svg2.style.maxWidth = "100%";
+  svg2.style.maxHeight = "100%";
+  svg2.style.display = "block";
 
   return container.innerHTML;
 }
