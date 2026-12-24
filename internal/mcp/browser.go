@@ -20,6 +20,58 @@ type browserTab struct {
 	Target string `json:"target,omitempty" jsonschema:"Target engine: auto (default), native (visible desktop panel), or internal (isolated headless Chromium)"`
 }
 
+// stepTiming is when a step of browser_act starts and how long it stays.
+type stepTiming struct {
+	AtMS    int       `json:"at_ms,omitempty" jsonschema:"Do not start before this time from the start of the call; max 60000"`
+	After   int       `json:"after,omitempty" jsonschema:"Start after this step (from 1) of the other list has ended"`
+	WaitFor *stepWait `json:"wait_for,omitempty" jsonschema:"After the action and before pause_ms, wait for one condition"`
+	PauseMS int       `json:"pause_ms,omitempty" jsonschema:"Time to stay at the end of the step; max 5000"`
+}
+
+type mouseStep struct {
+	X          float64 `json:"x,omitempty"`
+	Y          float64 `json:"y,omitempty"`
+	Selector   string  `json:"selector,omitempty"`
+	DurationMS int     `json:"duration_ms,omitempty" jsonschema:"Time to arrive; by default it depends on the distance; max 5000"`
+	Click      bool    `json:"click,omitempty" jsonschema:"Click on arrival"`
+	Button     string  `json:"button,omitempty" jsonschema:"For click: left (default), right or middle"`
+	Double     bool    `json:"double,omitempty" jsonschema:"For click: double click"`
+	Press      bool    `json:"press,omitempty" jsonschema:"Press on arrival and hold it for the next steps"`
+	Release    bool    `json:"release,omitempty" jsonschema:"Release on arrival what an earlier step pressed"`
+	ScrollX    float64 `json:"scroll_x,omitempty"`
+	ScrollY    float64 `json:"scroll_y,omitempty" jsonschema:"Turn the wheel smoothly on arrival, in pixels; positive scrolls down"`
+	stepTiming
+}
+
+type keyStep struct {
+	Text  string `json:"text,omitempty" jsonschema:"Type this in the focused element, key by key; a line break presses Enter"`
+	KeyMS int    `json:"key_ms,omitempty" jsonschema:"Time per character of text; default 45, max 1000"`
+	Key   string `json:"key,omitempty" jsonschema:"Or press a key, with modifiers: Enter, Escape, ArrowDown, F2, Control+a"`
+	Down  bool   `json:"down,omitempty" jsonschema:"Keep a single key pressed until a later step with up"`
+	Up    bool   `json:"up,omitempty" jsonschema:"Let go of a key pressed with down"`
+	stepTiming
+}
+
+type stepWait struct {
+	Selector   string `json:"selector,omitempty" jsonschema:"Until this CSS selector is visible, with text inside if text is given"`
+	Text       string `json:"text,omitempty" jsonschema:"Until the page shows this text"`
+	Gone       bool   `json:"gone,omitempty" jsonschema:"With selector or text: until it is no longer visible"`
+	Event      string `json:"event,omitempty" jsonschema:"Until this DOM event fires anywhere in the page, counting from the start of the step: transitionend, animationend, a custom event…"`
+	Expression string `json:"expression,omitempty" jsonschema:"Until this JavaScript expression is truthy; internal pages only"`
+	TimeoutMS  int    `json:"timeout_ms,omitempty" jsonschema:"Default 10000, max 30000"`
+}
+
+func (w *stepWait) wait() *browser.MoveWait {
+	if w == nil {
+		return nil
+	}
+	return &browser.MoveWait{
+		Selector: w.Selector, Text: w.Text, Gone: w.Gone, Event: w.Event, Expression: w.Expression, Timeout: ms(w.TimeoutMS),
+	}
+}
+
+func ms(n int) time.Duration { return time.Duration(n) * time.Millisecond }
+
 // internalTab reports whether a tab lives in the thread's isolated headless
 // Chromium, whose pages never reach the user's native panel. It is a variable
 // so tests can exercise the refusal without starting Chromium.
@@ -297,7 +349,7 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return ok(s.Browser.ScrollWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.DX, in.DY))
 	})
-	add(ts, "browser_hover", "Move the mouse from where it is to x, y or the element a CSS selector matches, with real events along the way, to reveal menus and tooltips. For several stops use browser_move. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_hover", "Move the mouse from where it is to x, y or the element a CSS selector matches, with real events along the way, to reveal menus and tooltips. For several stops use browser_act. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
 		X        float64 `json:"x,omitempty"`
 		Y        float64 `json:"y,omitempty"`
@@ -309,50 +361,32 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return ok(s.Browser.HoverWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.Selector))
 	})
-	add(ts, "browser_move", "Take the mouse through several stops in one continuous, real movement, as a person would: everything it crosses gets its hover, enter and leave events. Prefer it to separate hover and click calls when you record or judge hovers and animations, because there is no wait between stops. Each step goes to x, y or a selector, can click on arrival and can stay for pause_ms. To drag through several places, press in one step and release in a later one; a step without x, y or selector stays in place, to hold or release there. With wait_for a step reacts to the page: it stays, still pressing if it was, until something appears, disappears, fires or becomes true, then goes on at once; prefer it to guessing a pause. Selectors are measured when their step begins. Returns when each step ended and how long it waited. If a step fails, the drag is cancelled and released. On a touch page (browser_resize touch) it is a finger: press with pause_ms is a long press, and releasing on arrival at another point is a swipe with inertia. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_act", "Use the page as a person would, with the mouse and the keyboard at the same time: two lists of steps that run in parallel in one call, with no waits between steps. Prefer it to separate calls for flows, hovers, animations and recordings. Mouse steps move continuously, so everything they cross gets its hover, enter and leave events; a step goes to x, y or a selector (measured when it begins) or stays in place without them, and can click, press and release later to drag, or scroll. Keyboard steps type text key by key or press key combinations, and down/up hold a key, also for the mouse. A step can start at at_ms or after a step of the other list, and wait_for makes it react to the page: it stays, still pressing if it was, until something appears, disappears, fires or becomes true; prefer it to guessing a pause. Returns when each step ended and how long it waited. If a step fails, both lists stop, a native drag is cancelled and everything is released. On a touch page (browser_resize touch) the mouse is a finger: press with pause_ms is a long press, and releasing on arrival at another point is a swipe with inertia. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
-		Steps []struct {
-			X          float64 `json:"x,omitempty"`
-			Y          float64 `json:"y,omitempty"`
-			Selector   string  `json:"selector,omitempty"`
-			DurationMS int     `json:"duration_ms,omitempty" jsonschema:"Time to reach this stop; by default it depends on the distance; max 5000"`
-			PauseMS    int     `json:"pause_ms,omitempty" jsonschema:"Time to stay on this stop, after the click if any; max 5000"`
-			Click      bool    `json:"click,omitempty" jsonschema:"Click on arrival"`
-			Press      bool    `json:"press,omitempty" jsonschema:"Press on arrival and hold it for the next steps"`
-			Release    bool    `json:"release,omitempty" jsonschema:"Release on arrival what an earlier step pressed"`
-			WaitFor    *struct {
-				Selector   string `json:"selector,omitempty" jsonschema:"Until this CSS selector is visible, with text inside if text is given"`
-				Text       string `json:"text,omitempty" jsonschema:"Until the page shows this text"`
-				Gone       bool   `json:"gone,omitempty" jsonschema:"With selector or text: until it is no longer visible"`
-				Event      string `json:"event,omitempty" jsonschema:"Until this DOM event fires anywhere in the page, counting from the start of the step: transitionend, animationend, dragenter, a custom event…"`
-				Expression string `json:"expression,omitempty" jsonschema:"Until this JavaScript expression is truthy; internal pages only"`
-				TimeoutMS  int    `json:"timeout_ms,omitempty" jsonschema:"Default 10000, max 30000"`
-			} `json:"wait_for,omitempty" jsonschema:"After the action and before pause_ms, wait for one condition"`
-		} `json:"steps" jsonschema:"Stops in order, 1 to 50"`
+		Mouse    []mouseStep `json:"mouse,omitempty" jsonschema:"Mouse steps in order, up to 50"`
+		Keyboard []keyStep   `json:"keyboard,omitempty" jsonschema:"Keyboard steps in order, up to 50, in parallel with the mouse"`
 	}) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
 			return nil, err
 		}
-		steps := make([]browser.MoveStep, len(in.Steps))
-		for i, s := range in.Steps {
-			steps[i] = browser.MoveStep{
-				X: s.X, Y: s.Y, Selector: s.Selector, Click: s.Click, Press: s.Press, Release: s.Release,
-				Duration: time.Duration(s.DurationMS) * time.Millisecond,
-				Pause:    time.Duration(s.PauseMS) * time.Millisecond,
-			}
-			if w := s.WaitFor; w != nil {
-				steps[i].WaitFor = &browser.MoveWait{
-					Selector: w.Selector, Text: w.Text, Gone: w.Gone, Event: w.Event, Expression: w.Expression,
-					Timeout: time.Duration(w.TimeoutMS) * time.Millisecond,
-				}
+		mouse := make([]browser.MoveStep, len(in.Mouse))
+		for i, s := range in.Mouse {
+			mouse[i] = browser.MoveStep{
+				X: s.X, Y: s.Y, Selector: s.Selector, Duration: ms(s.DurationMS),
+				Click: s.Click, Button: s.Button, Double: s.Double, Press: s.Press, Release: s.Release,
+				ScrollX: s.ScrollX, ScrollY: s.ScrollY,
+				WaitFor: s.WaitFor.wait(), Pause: ms(s.PauseMS), At: ms(s.AtMS), After: s.After,
 			}
 		}
-		timings, err := s.Browser.MoveWithTarget(ctx, id, in.TabID, in.Target, steps)
-		if err != nil {
-			return nil, err
+		keys := make([]browser.KeyStep, len(in.Keyboard))
+		for i, s := range in.Keyboard {
+			keys[i] = browser.KeyStep{
+				Text: s.Text, Interval: ms(s.KeyMS), Key: s.Key, Down: s.Down, Up: s.Up,
+				WaitFor: s.WaitFor.wait(), Pause: ms(s.PauseMS), At: ms(s.AtMS), After: s.After,
+			}
 		}
-		return map[string]any{"ok": true, "steps": timings}, nil
+		return s.Browser.ActWithTarget(ctx, id, in.TabID, in.Target, mouse, keys)
 	})
 	add(ts, "browser_drag", "Drag with the left button from from_x, from_y or the from selector to to_x, to_y or the to selector. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab

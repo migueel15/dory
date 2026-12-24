@@ -105,6 +105,9 @@ func (c *conn) on(session string, fn EventFunc) {
 }
 
 func (c *conn) call(ctx context.Context, session, method string, params any) (json.RawMessage, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	id := c.next.Add(1)
 	raw, err := json.Marshal(params)
 	if err != nil {
@@ -118,7 +121,10 @@ func (c *conn) call(ctx context.Context, session, method string, params any) (js
 	c.pending[id] = ch
 	c.mu.Unlock()
 	out, _ := json.Marshal(cdpMessage{ID: id, Method: method, Params: raw, SessionID: session})
-	if err := c.ws.Write(ctx, websocket.MessageText, out); err != nil {
+	// Canceling a write closes the connection, and with it every page.
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeoutShort)
+	defer cancel()
+	if err := c.ws.Write(wctx, websocket.MessageText, out); err != nil {
 		c.mu.Lock()
 		delete(c.pending, id)
 		c.mu.Unlock()

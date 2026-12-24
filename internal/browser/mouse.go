@@ -32,7 +32,9 @@ const (
 // the time to reach it (zero picks one from the distance) and Pause the time
 // to stay after its action. Press holds the button, or the finger, for the
 // next steps until one with Release. WaitFor stays, still pressing if it was,
-// until the page reacts, before Pause.
+// until the page reacts, before Pause. At is the earliest it starts, from the
+// start of the run, and After a step of the keyboard it starts after. Button
+// and Double are for Click; ScrollX and ScrollY turn the wheel on arrival.
 type MoveStep struct {
 	X, Y     float64
 	Selector string
@@ -42,6 +44,12 @@ type MoveStep struct {
 	Press    bool
 	Release  bool
 	WaitFor  *MoveWait
+	At       time.Duration
+	After    int
+	Button   string
+	Double   bool
+	ScrollX  float64
+	ScrollY  float64
 }
 
 // MoveWait is what a step waits for, one of: Selector visible (with Text
@@ -83,20 +91,25 @@ func (w *MoveWait) expectation() string {
 	return waitExpectation(w.Selector, w.Text)
 }
 
-// listen starts counting the event of w from now.
-func (w *MoveWait) listen(ctx context.Context, p *page) error {
-	return evaluate(ctx, p.target, fmt.Sprintf(`(() => {
+// listen starts counting the event of w and returns how many it has seen.
+func (w *MoveWait) listen(ctx context.Context, p *page) (int, error) {
+	var seen int
+	err := evaluate(ctx, p.target, fmt.Sprintf(`(() => {
   const name = %q, seen = window.__doryEvents ??= {};
-  if (!(name in seen)) window.addEventListener(name, () => { seen[name]++; }, true);
-  seen[name] = 0;
-})()`, w.Event), nil)
+  if (!(name in seen)) {
+    seen[name] = 0;
+    window.addEventListener(name, () => { seen[name]++; }, true);
+  }
+  return seen[name];
+})()`, w.Event), &seen)
+	return seen, err
 }
 
 // waitFor returns as soon as w is met, holding meanwhile.
-func (m *Manager) waitFor(ctx context.Context, p *page, w *MoveWait, held bool) error {
+func (m *Manager) waitFor(ctx context.Context, p *page, w *MoveWait, seen int, held bool) error {
 	js := visibleJS(w.Selector, w.Text)
 	if w.Event != "" {
-		js = fmt.Sprintf("(window.__doryEvents?.[%q] ?? 0) > 0", w.Event)
+		js = fmt.Sprintf("(window.__doryEvents?.[%q] ?? 0) > %d", w.Event, seen)
 	} else if w.Expression != "" {
 		js = "Promise.resolve(" + w.Expression + "\n).then(Boolean)"
 	}
@@ -144,23 +157,26 @@ func (m *Manager) hold(ctx context.Context, p *page, d time.Duration, held bool)
 		if err := pause(ctx, min(left, holdBeat)); err != nil {
 			return err
 		}
-		if err := dragMouse(ctx, p.target, "mouseMoved", x, y, 1); err != nil {
+		if err := dragMouse(ctx, p, "mouseMoved", x, y, 1); err != nil {
 			return err
 		}
 	}
 }
 
 func checkSteps(steps []MoveStep) error {
-	if len(steps) == 0 || len(steps) > maxMoveSteps {
+	if len(steps) > maxMoveSteps {
 		return fmt.Errorf(i18n.Text("browser.move_pasos"), maxMoveSteps)
 	}
 	held := false
 	for i, s := range steps {
-		if s.Duration < 0 || s.Duration > maxMoveDuration || s.Pause < 0 || s.Pause > maxMovePause {
+		if s.Duration < 0 || s.Duration > maxMoveDuration || s.Pause < 0 || s.Pause > maxMovePause || s.At < 0 || s.At > maxActStart {
 			return errors.New(i18n.Text("browser.move_tiempos"))
 		}
 		if s.Click && (s.Press || s.Release || held) || s.Press && (s.Release || held) || s.Release && !held {
 			return fmt.Errorf(i18n.Text("browser.move_boton"), i+1)
+		}
+		if (s.Button != "" || s.Double) && !s.Click || s.Button != "" && s.Button != "left" && s.Button != "right" && s.Button != "middle" {
+			return fmt.Errorf(i18n.Text("browser.act_clic"), i+1)
 		}
 		if s.WaitFor != nil && !s.WaitFor.valid() {
 			return fmt.Errorf(i18n.Text("browser.move_espera"), i+1)
@@ -173,66 +189,6 @@ func checkSteps(steps []MoveStep) error {
 	return nil
 }
 
-// MoveWithTarget takes the mouse through every step in one go, so the page
-// gets the enter, move and leave events of all it crosses. On a touch page
-// it is a finger, which the page only notices while it presses.
-func (m *Manager) MoveWithTarget(ctx context.Context, threadID, tabID, target string, steps []MoveStep) ([]MoveTiming, error) {
-	if err := checkSteps(steps); err != nil {
-		return nil, err
-	}
-	var held *page
-	defer func() {
-		if held != nil {
-			// Dropping halfway could act on the page: cancel a native drag.
-			cctx, cancel := context.WithTimeout(context.Background(), timeoutShort)
-			defer cancel()
-			held.target.Call(cctx, "Input.cancelDragging", nil)
-			_ = m.lift(ctx, held)
-		}
-	}()
-	start := time.Now()
-	timings := make([]MoveTiming, 0, len(steps))
-	for i, s := range steps {
-		timing := MoveTiming{Step: i + 1}
-		// Resolved on every step: the user may take the control midway.
-		p, err := m.resolvePage(ctx, threadID, tabID, target, true)
-		if err == nil && held != nil && held != p {
-			err = errors.New(i18n.Text("browser.move_pagina_cambiada"))
-		}
-		if err == nil && s.WaitFor != nil && s.WaitFor.Expression != "" && !p.internal {
-			err = fmt.Errorf(i18n.Text("browser.solo_paginas_internas"), "wait_for expression")
-		}
-		if err == nil {
-			tabID = p.tab
-			if s.WaitFor != nil && s.WaitFor.Event != "" {
-				err = s.WaitFor.listen(ctx, p)
-			}
-			if err == nil {
-				err = m.step(ctx, p, s, held != nil)
-			}
-			if s.Press && err == nil {
-				held = p
-			} else if s.Release && err == nil {
-				held = nil
-			}
-		}
-		if err == nil && s.WaitFor != nil {
-			from := time.Now()
-			err = m.waitFor(ctx, p, s.WaitFor, held != nil)
-			timing.WaitedMS = time.Since(from).Milliseconds()
-		}
-		if err == nil {
-			err = m.hold(ctx, p, s.Pause, held != nil)
-		}
-		if err != nil {
-			return nil, fmt.Errorf(i18n.Text("browser.move_paso"), i+1, err)
-		}
-		timing.EndedMS = time.Since(start).Milliseconds()
-		timings = append(timings, timing)
-	}
-	return timings, nil
-}
-
 func (m *Manager) step(ctx context.Context, p *page, s MoveStep, held bool) error {
 	x, y := s.X, s.Y
 	m.mu.Lock()
@@ -241,6 +197,9 @@ func (m *Manager) step(ctx context.Context, p *page, s MoveStep, held bool) erro
 	}
 	touch := p.touch
 	m.mu.Unlock()
+	if touch && (s.ScrollX != 0 || s.ScrollY != 0 || s.Button == "right" || s.Button == "middle") {
+		return errors.New(i18n.Text("browser.act_solo_raton"))
+	}
 	curve := ease
 	if touch && s.Release {
 		// A finger that lifts while still moving throws the content.
@@ -250,12 +209,39 @@ func (m *Manager) step(ctx context.Context, p *page, s MoveStep, held bool) erro
 	switch {
 	case err != nil:
 		return err
+	case s.ScrollX != 0 || s.ScrollY != 0:
+		if err := m.wheel(ctx, p, x, y, s.ScrollX, s.ScrollY); err != nil {
+			return err
+		}
+	}
+	switch {
 	case s.Click:
-		return m.press(ctx, p, x, y, 1)
+		clicks := 1
+		if s.Double {
+			clicks = 2
+		}
+		return m.press(ctx, p, x, y, clicks, s.Button)
 	case s.Press:
 		return m.contact(ctx, p, contactDown, x, y)
 	case s.Release:
 		return m.lift(ctx, p)
+	}
+	return nil
+}
+
+// wheel turns the wheel by dx, dy little by little, as a trackpad does.
+func (m *Manager) wheel(ctx context.Context, p *page, x, y, dx, dy float64) error {
+	steps := max(1, int(glideDuration(math.Hypot(dx, dy))/mouseFrame))
+	start, done := time.Now(), 0.0
+	for i := 1; i <= steps; i++ {
+		f := ease(float64(i) / float64(steps))
+		if err := mouse(ctx, p, "mouseWheel", x, y, map[string]any{"deltaX": dx * (f - done), "deltaY": dy * (f - done)}); err != nil {
+			return err
+		}
+		done = f
+		if err := pause(ctx, time.Until(start.Add(time.Duration(i)*mouseFrame))); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -341,7 +327,7 @@ func (m *Manager) glide(ctx context.Context, p *page, x, y float64, held bool, d
 			err = m.contact(ctx, p, contactMove, px, py)
 		} else {
 			m.drawCursor(ctx, p, px, py)
-			err = mouse(ctx, p.target, "mouseMoved", px, py, nil)
+			err = mouse(ctx, p, "mouseMoved", px, py, nil)
 			m.place(p, px, py)
 		}
 		if err != nil {
@@ -385,7 +371,7 @@ func (m *Manager) contact(ctx context.Context, p *page, kind int, x, y float64) 
 		if drawn && kind == contactDown {
 			evaluate(ctx, p.target, dragJS, nil)
 		}
-		err := dragMouse(ctx, p.target, [...]string{"mousePressed", "mouseMoved", "mouseReleased"}[kind], x, y, buttons)
+		err := dragMouse(ctx, p, [...]string{"mousePressed", "mouseMoved", "mouseReleased"}[kind], x, y, buttons)
 		if drawn && kind == contactUp {
 			evaluate(ctx, p.target, "window.__doryDrag?.end()", nil)
 		}
@@ -470,7 +456,7 @@ func throw(t float64) float64 { return t * math.Sqrt(t) }
 
 // press clicks or taps at x, y, where the mouse already is, holding it long
 // enough for the pressed state to be seen.
-func (m *Manager) press(ctx context.Context, p *page, x, y float64, clicks int) error {
+func (m *Manager) press(ctx context.Context, p *page, x, y float64, clicks int, button string) error {
 	m.mu.Lock()
 	touch := p.touch
 	m.mu.Unlock()
@@ -489,13 +475,16 @@ func (m *Manager) press(ctx context.Context, p *page, x, y float64, clicks int) 
 		}
 		return nil
 	}
+	if button == "" {
+		button = "left"
+	}
 	m.clickPulse(ctx, p, x, y)
 	for i := 1; i <= clicks; i++ {
-		if err := mouse(ctx, p.target, "mousePressed", x, y, map[string]any{"clickCount": i}); err != nil {
+		if err := mouse(ctx, p, "mousePressed", x, y, map[string]any{"clickCount": i, "button": button}); err != nil {
 			return err
 		}
 		time.Sleep(mousePress)
-		if err := mouse(ctx, p.target, "mouseReleased", x, y, map[string]any{"clickCount": i}); err != nil {
+		if err := mouse(ctx, p, "mouseReleased", x, y, map[string]any{"clickCount": i, "button": button}); err != nil {
 			return err
 		}
 	}

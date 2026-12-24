@@ -35,7 +35,7 @@ Use `browser_read` before acting. Use `browser_wait` before acting or taking a s
 
 Use `browser_click`, `browser_type`, `browser_key` and `browser_scroll` to drive the page. Also use `browser_hover`, `browser_drag`, `browser_select`, `browser_upload` and `browser_eval`.
 
-The mouse really travels between points and triggers every hover it crosses. For several stops, use one `browser_move` with `steps` (`selector` or `x`, `y`, plus `pause_ms`, `click`, or `press` and a later `release` to drag, long press or swipe) instead of separate calls. Use `wait_for` in a step (`selector`, `text`, `gone`, `event` or `expression`) to react to the interface while still holding, instead of guessing a pause.
+The mouse really travels between points and triggers every hover it crosses. For several stops, use one `browser_act` with `mouse` steps (`selector` or `x`, `y`, plus `pause_ms`, `click`, or `press` and a later `release` to drag, long press or swipe) instead of separate calls. Use `wait_for` in a step (`selector`, `text`, `gone`, `event` or `expression`) to react to the interface while still holding, instead of guessing a pause. Its `keyboard` list types and presses keys at the same time; coordinate both with `at_ms` and `after`.
 
 ## Threads
 
@@ -55,7 +55,7 @@ Use the `replay` provider («Reproducción (dev)») for test threads with no cos
 
 ## Video
 
-For animations and flows, call `browser_record_start`, perform the actions and call `browser_record_stop`. Group mouse movements in one `browser_move` so the video has no waits between them. With `show` (the default) the video appears in the chat of the calling thread. Show an existing video with `show_video`.
+For animations and flows, call `browser_record_start`, perform the actions and call `browser_record_stop`. Group mouse movements in one `browser_act` so the video has no waits between them. With `show` (the default) the video appears in the chat of the calling thread. Show an existing video with `show_video`.
 
 Use `scripts/dory-dev clip <vídeo> [--gif]` for a pull request or to share. Clip changes the timing, so use the original to judge an animation.
 

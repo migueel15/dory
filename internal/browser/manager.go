@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -156,6 +157,8 @@ type page struct {
 	rec       *recording
 	// touch makes the page a phone's: a finger instead of a mouse.
 	touch bool
+	// mods are the modifier keys the agent holds.
+	mods atomic.Int32
 	// Where the agent left the mouse, once it has moved it.
 	mouseX, mouseY float64
 	mousePlaced    bool

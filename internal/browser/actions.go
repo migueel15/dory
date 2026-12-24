@@ -426,15 +426,15 @@ func center(ctx context.Context, t Target, selector string, scroll bool) (float6
 	return r.X, r.Y, nil
 }
 
-func mouse(ctx context.Context, t Target, kind string, x, y float64, extra map[string]any) error {
-	params := map[string]any{"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1}
+func mouse(ctx context.Context, p *page, kind string, x, y float64, extra map[string]any) error {
+	params := map[string]any{"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1, "modifiers": p.mods.Load()}
 	for k, v := range extra {
 		params[k] = v
 	}
 	if kind == "mouseMoved" || kind == "mouseWheel" {
 		params["button"] = "none"
 	}
-	_, err := t.Call(ctx, "Input.dispatchMouseEvent", params)
+	_, err := p.target.Call(ctx, "Input.dispatchMouseEvent", params)
 	return err
 }
 
@@ -456,7 +456,7 @@ func (m *Manager) ClickWithTarget(ctx context.Context, threadID, tabID, target s
 	if double {
 		clicks = 2
 	}
-	if err := m.press(ctx, p, x, y, clicks); err != nil {
+	if err := m.press(ctx, p, x, y, clicks, ""); err != nil {
 		return err
 	}
 	time.Sleep(150 * time.Millisecond)
@@ -487,15 +487,6 @@ func (m *Manager) TypeWithTarget(ctx context.Context, threadID, tabID, target, t
 	return err
 }
 
-var keys = map[string]struct {
-	code string
-	num  int
-}{
-	"Enter": {"Enter", 13}, "Tab": {"Tab", 9}, "Escape": {"Escape", 27}, "Backspace": {"Backspace", 8}, "Delete": {"Delete", 46},
-	"ArrowUp": {"ArrowUp", 38}, "ArrowDown": {"ArrowDown", 40}, "ArrowLeft": {"ArrowLeft", 37}, "ArrowRight": {"ArrowRight", 39},
-	"Home": {"Home", 36}, "End": {"End", 35}, "PageUp": {"PageUp", 33}, "PageDown": {"PageDown", 34}, " ": {"Space", 32},
-}
-
 // Key presses a key with optional modifiers, such as "Enter" or "Control+a".
 func (m *Manager) Key(ctx context.Context, threadID, tabID, combo string) error {
 	return m.KeyWithTarget(ctx, threadID, tabID, TargetAuto, combo)
@@ -507,54 +498,8 @@ func (m *Manager) KeyWithTarget(ctx context.Context, threadID, tabID, target, co
 	if err != nil {
 		return err
 	}
-	parts := strings.Split(combo, "+")
-	key := parts[len(parts)-1]
-	if key == "" && strings.HasSuffix(combo, "+") {
-		key = "+"
-	}
-	mods := 0
-	for _, mod := range parts[:len(parts)-1] {
-		switch strings.ToLower(mod) {
-		case "alt":
-			mods |= 1
-		case "ctrl", "control":
-			mods |= 2
-		case "meta", "cmd", "command":
-			mods |= 4
-		case "shift":
-			mods |= 8
-		}
-	}
-	if strings.EqualFold(key, "space") {
-		key = " "
-	}
-	down := map[string]any{"type": "keyDown", "key": key, "modifiers": mods}
-	if k, ok := keys[key]; ok {
-		down["code"], down["windowsVirtualKeyCode"] = k.code, k.num
-		if key == "Enter" {
-			down["text"] = "\r"
-		} else if key == " " {
-			down["text"] = " "
-		}
-	} else if len([]rune(key)) == 1 {
-		r := []rune(key)[0]
-		up := strings.ToUpper(key)
-		down["windowsVirtualKeyCode"] = int([]rune(up)[0])
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
-			down["code"] = "Key" + up
-		}
-		if mods&(2|4|1) == 0 {
-			down["text"] = key
-		}
-	} else {
-		return fmt.Errorf("tecla desconocida %q", key)
-	}
-	if _, err := p.target.Call(ctx, "Input.dispatchKeyEvent", down); err != nil {
-		return err
-	}
-	upEv := map[string]any{"type": "keyUp", "key": key, "modifiers": mods, "code": down["code"], "windowsVirtualKeyCode": down["windowsVirtualKeyCode"]}
-	_, err = p.target.Call(ctx, "Input.dispatchKeyEvent", upEv)
-	return err
+	key, mods := parseCombo(combo)
+	return p.stroke(ctx, key, mods)
 }
 
 // Scroll scrolls by dx, dy pixels at x, y (the middle of the view by default).
@@ -579,7 +524,7 @@ func (m *Manager) ScrollWithTarget(ctx context.Context, threadID, tabID, target 
 	if err := m.glide(ctx, p, x, y, false, 0, ease); err != nil {
 		return err
 	}
-	err = mouse(ctx, p.target, "mouseWheel", x, y, map[string]any{"deltaX": dx, "deltaY": dy})
+	err = mouse(ctx, p, "mouseWheel", x, y, map[string]any{"deltaX": dx, "deltaY": dy})
 	time.Sleep(200 * time.Millisecond)
 	return err
 }
