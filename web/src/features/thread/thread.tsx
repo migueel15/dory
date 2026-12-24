@@ -172,22 +172,19 @@ function ThreadContent({ threadId }: { threadId: string }) {
   const floatingBrowser = panel.tabs.includes("browser") && !!panel.meta.browser?.floating;
   const dockBrowser = () => panel.show("browser", { floating: false });
   const browserView = (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center justify-end gap-2 px-2 text-xs">
-        {floatingBrowser && <div data-browser-handle="move" title="Mover ventana" className="grid h-11 min-w-8 flex-1 touch-none cursor-move select-none place-items-center">
-          <span className="h-2 w-8 rounded-sm border-y-2 border-slate-400" />
-        </div>}
-        {!window.doryDesktop?.browser && <button type="button" className="h-11 px-1" onClick={() => browserKeyboard.current?.focus({ preventScroll: true })}>Teclado</button>}
-        {floatingBrowser ? <>
-          <button type="button" className="py-1" onClick={dockBrowser}>Ampliar</button>
-          <button type="button" className="py-1" onClick={() => panel.setMeta("browser", { floating: false })}>Ocultar</button>
-        </> : <button type="button" className="py-1" onClick={() => {
-          panel.setMeta("browser", { floating: true });
-          panel.setOpen(false);
-        }}>Flotar sobre el chat</button>}
-      </div>
-      <div className="min-h-0 flex-1"><BrowserPanel keyboard={browserKeyboard} compact={floatingBrowser} threadId={threadId} remote={local === false} /></div>
-    </div>
+    <BrowserPanel keyboard={browserKeyboard} compact={floatingBrowser} threadId={threadId} remote={local === false}>
+      {floatingBrowser && <div data-browser-handle="move" title="Mover ventana" className="grid h-11 min-w-8 flex-1 touch-none cursor-move select-none place-items-center">
+        <span className="h-2 w-8 rounded-sm border-y-2 border-slate-400" />
+      </div>}
+      {!window.doryDesktop?.browser && <button type="button" className="h-11 px-1" onClick={() => browserKeyboard.current?.focus({ preventScroll: true })}>Teclado</button>}
+      {floatingBrowser ? <>
+        <button type="button" className="py-1" onClick={dockBrowser}>Ampliar</button>
+        <button type="button" className="py-1" onClick={() => panel.setMeta("browser", { floating: false })}>Ocultar</button>
+      </> : <button type="button" className="py-1" onClick={() => {
+        panel.setMeta("browser", { floating: true });
+        panel.setOpen(false);
+      }}>Flotar sobre el chat</button>}
+    </BrowserPanel>
   );
   const deviceView = (k: string, floating = false) => <DevicePanel key={k} node={thread?.node_id ?? "local"} serial={panel.meta[k]?.serial ?? null} floating={floating} onFloat={(v) => panel.setMeta(k, { floating: v })}
     onSerial={(serial, name) => panel.setMeta(k, serial ? { serial, ...(panel.meta[k]?.name ? {} : { name }) } : { serial: undefined })} />;
