@@ -258,6 +258,7 @@ func TestSeedCopySanitizesAndPersistsTitle(t *testing.T) {
 
 	destPath := filepath.Join(dataDir, "dory.db")
 	reader := openReader(t, destPath)
+	checkReplayTitleModel(t, reader)
 	for _, table := range []string{"projects", "tasks", "threads", "memories", "plans", "skills", "artifacts", "artifact_data"} {
 		if n := queryCount(t, reader, "SELECT COUNT(*) FROM "+table); n == 0 {
 			t.Fatalf("%s is empty", table)

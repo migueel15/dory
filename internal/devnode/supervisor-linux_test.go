@@ -363,8 +363,22 @@ func TestSupervisorStartupAndStop(t *testing.T) {
 	if creds.Username != "dev" || creds.Password == "" || creds.Token != "tok-123" {
 		t.Fatalf("unexpected credentials: %+v", creds)
 	}
-	if _, err := os.Stat(filepath.Join(s.DataDir, "config.toml")); err != nil {
+	cfgPath := filepath.Join(s.DataDir, "config.toml")
+	cfgData, err := os.ReadFile(cfgPath)
+	if err != nil {
 		t.Fatalf("config.toml missing: %v", err)
+	}
+	agentPath := filepath.Join(s.DataDir, "bin", "dory-dev")
+	for _, want := range []string{
+		"[[acp]]", `id = "replay"`, `name = "Reproducción (dev)"`,
+		`command = "` + agentPath + `"`, `args = ["replay-agent"]`, "catalog = true",
+	} {
+		if !strings.Contains(string(cfgData), want) {
+			t.Errorf("config.toml missing %q:\n%s", want, cfgData)
+		}
+	}
+	if info, err := os.Stat(agentPath); err != nil || info.Mode().Perm()&0o111 == 0 {
+		t.Fatalf("replay agent executable missing or not executable: %v %v", info, err)
 	}
 
 	runs := runner.runsCopy()
@@ -450,6 +464,13 @@ func TestSupervisorStartupAndStop(t *testing.T) {
 		if len(signals) == 0 || signals[0] != syscall.SIGTERM {
 			t.Errorf("%s signals = %v, want SIGTERM first", name, signals)
 		}
+	}
+}
+
+func TestReplayConfigQuotesPath(t *testing.T) {
+	cfg := string(replayConfig("/tmp/dir \"raro\"\\ruta\nfinal"))
+	if !strings.Contains(cfg, `command = "/tmp/dir \"raro\"\\ruta\nfinal"`) {
+		t.Fatalf("escaped config:\n%s", cfg)
 	}
 }
 

@@ -1,0 +1,3 @@
+{"delay_ms":70,"update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"Voy a intentar preparar la respuesta."}}}
+{"delay_ms":80,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Esto va a fallar "}}}
+{"delay_ms":100,"error":"No se pudo completar la reproducción de ejemplo."}

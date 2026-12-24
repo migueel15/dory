@@ -166,7 +166,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	providers := []runtime.Provider{claude.Claude{}, codex.Codex{}, opencode.OpenCode{}, acp.New(antigravity.Profile(""), nil)}
 	for _, a := range cfg.ACP {
-		providers = append(providers, acp.New(acp.Declared(a.ID, a.Name, a.Command, a.Args, a.Env), nil))
+		providers = append(providers, acp.New(acp.Declared(a.ID, a.Name, a.Command, a.Args, a.Env, a.Catalog), nil))
 	}
 	var rt *runtime.Manager
 	pool := procpool.New(func(thread string) bool { return len(rt.ThreadServices(thread)) != 0 })

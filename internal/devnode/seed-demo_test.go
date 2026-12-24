@@ -5,6 +5,7 @@ package devnode
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -27,6 +28,7 @@ func TestSeedDemo(t *testing.T) {
 		t.Fatalf("unexpected summary: %q", stderr.String())
 	}
 	reader := openReader(t, filepath.Join(dataDir, "dory.db"))
+	checkReplayTitleModel(t, reader)
 	for table, want := range map[string]int{
 		"projects": 3, "tasks": 8, "plans": 2, "memories": 3, "artifacts": 1,
 		"threads": 6, "thread_state": 6, "thread_runtime": 6, "thread_messages": 18,
@@ -174,6 +176,7 @@ func TestSeedEmptyHasNoSampleProject(t *testing.T) {
 		t.Fatalf("seed empty: %v", err)
 	}
 	reader := openReader(t, filepath.Join(dataDir, "dory.db"))
+	checkReplayTitleModel(t, reader)
 	for _, table := range []string{"projects", "tasks", "threads", "thread_messages"} {
 		if n := queryCount(t, reader, "SELECT COUNT(*) FROM "+table); n != 0 {
 			t.Fatalf("%s = %d, want 0", table, n)
@@ -273,5 +276,21 @@ func TestSeedDemoTaskPullsHaveNoNullFields(t *testing.T) {
 	}
 	if !sawLabels || !sawReviewer {
 		t.Fatalf("expected a pull with labels and a reviewer: labels=%v reviewer=%v", sawLabels, sawReviewer)
+	}
+}
+
+func checkReplayTitleModel(t *testing.T, reader *sql.DB) {
+	t.Helper()
+	for key, want := range map[string]string{
+		"title-model": `{"provider":"replay","model":"titulo"}`,
+		"settings":    `{"threads":{"title_model":{"provider":"replay","model":"titulo"}}}`,
+	} {
+		var value string
+		if err := reader.QueryRow(`SELECT value FROM node_kv WHERE key = ?`, key).Scan(&value); err != nil {
+			t.Fatalf("%s: %v", key, err)
+		}
+		if value != want {
+			t.Fatalf("%s = %s, want %s", key, value, want)
+		}
 	}
 }

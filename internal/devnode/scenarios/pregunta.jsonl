@@ -1,0 +1,3 @@
+{"delay_ms":70,"update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"Necesito una decisión antes de continuar."}}}
+{"delay_ms":100,"request":{"method":"elicitation/create","params":{"mode":"form","message":"El agente necesita una elección para continuar","requestedSchema":{"type":"object","properties":{"eleccion":{"type":"string","title":"¿Qué opción prefieres?","description":"¿Qué opción prefieres?","enum":["Opción A","Opción B"]},"comentario":{"type":"string","title":"Comentario opcional","description":"Comentario opcional"}}}}}}
+{"delay_ms":90,"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Gracias por responder. Continúo con la reproducción de ejemplo."}}}

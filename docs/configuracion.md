@@ -65,8 +65,9 @@ Cada `[[acp]]` de `config.toml` declara un arnés que hable ACP (Agent Client Pr
 | `command` | Ejecutable que arranca el servidor ACP |
 | `args` | Argumentos del comando (por ejemplo, `["--experimental-acp"]`) |
 | `env` | Variables extra, `KEY=VALUE` |
+| `catalog` | Si es `true`, consulta al agente sus modelos en una sesión de prueba al detectarlo y los ofrece para elegir modelo |
 
-Un perfil declarado usa el modelo predeterminado del arnés y no tiene cuotas ni catálogo de modelos propios. Antigravity es el primer perfil ACP y ya viene integrado.
+Un perfil declarado usa el modelo predeterminado del arnés y no tiene cuotas propias; con `catalog = true` muestra los modelos que anuncie el agente. Antigravity es el primer perfil ACP y ya viene integrado.
 
 Otras variables:
 

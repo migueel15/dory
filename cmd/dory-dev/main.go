@@ -20,13 +20,14 @@ import (
 type subcommand func(root string, args []string) int
 
 var subcommands = map[string]subcommand{
-	"run":     cmdRun,
-	"seed":    cmdSeed,
-	"status":  cmdStatus,
-	"restart": cmdRestart,
-	"stop":    cmdStop,
-	"call":    cmdCall,
-	"logs":    cmdLogs,
+	"run":          cmdRun,
+	"seed":         cmdSeed,
+	"status":       cmdStatus,
+	"restart":      cmdRestart,
+	"stop":         cmdStop,
+	"call":         cmdCall,
+	"logs":         cmdLogs,
+	"replay-agent": cmdReplayAgent,
 }
 
 func main() {
@@ -43,6 +44,9 @@ func dispatch(args []string) int {
 		fmt.Fprintf(os.Stderr, "orden desconocida: %s\n", args[0])
 		usage()
 		return 2
+	}
+	if args[0] == "replay-agent" {
+		return cmd("", args[1:])
 	}
 	root := os.Getenv("DORY_DEV_ROOT")
 	if root == "" {
@@ -65,7 +69,8 @@ func usage() {
   restart                recompila y reinicia el núcleo
   stop                   detiene la instancia
   call [--list [filtro]] [--thread ID] <herramienta> [json|-]
-  logs core|web [--since 5m] [--grep REGEXP] [--lines 100]`)
+  logs core|web [--since 5m] [--grep REGEXP] [--lines 100]
+  replay-agent           habla ACP por stdio con escenarios grabados`)
 }
 
 func supervisor(root string) (*devnode.Supervisor, error) {
@@ -384,6 +389,18 @@ func cmdLogs(root string, args []string) int {
 		return 1
 	}
 	if err := devnode.ReadLogs(s.DataDir, stream, opts, os.Stdout, time.Now()); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+func cmdReplayAgent(_ string, args []string) int {
+	if len(args) != 0 {
+		usage()
+		return 2
+	}
+	if err := devnode.RunReplayAgent(os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}

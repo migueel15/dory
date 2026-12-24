@@ -598,6 +598,88 @@ func commandError(err error, stdout, stderr []byte) string {
 	return err.Error() + ":\n" + lastLines(out, 40)
 }
 
+func tomlQuote(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case '\\':
+			b.WriteString(`\\`)
+		case '"':
+			b.WriteString(`\"`)
+		case '\b':
+			b.WriteString(`\b`)
+		case '\t':
+			b.WriteString(`\t`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\f':
+			b.WriteString(`\f`)
+		case '\r':
+			b.WriteString(`\r`)
+		default:
+			if r < 0x20 || r == 0x7f {
+				fmt.Fprintf(&b, `\u%04X`, r)
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}
+
+func replayConfig(agentPath string) []byte {
+	return []byte("[[acp]]\n" +
+		"id = \"replay\"\n" +
+		"name = \"Reproducción (dev)\"\n" +
+		"command = " + tomlQuote(agentPath) + "\n" +
+		"args = [\"replay-agent\"]\n" +
+		"catalog = true\n")
+}
+
+func installReplayAgent(dataDir string) (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	src, err := os.Open(self)
+	if err != nil {
+		return "", err
+	}
+	defer src.Close()
+	binDir := filepath.Join(dataDir, "bin")
+	if err := os.MkdirAll(binDir, 0o700); err != nil {
+		return "", err
+	}
+	tmp, err := os.CreateTemp(binDir, ".dory-dev.*")
+	if err != nil {
+		return "", err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if err := tmp.Chmod(0o700); err != nil {
+		tmp.Close()
+		return "", err
+	}
+	if _, err := io.Copy(tmp, src); err != nil {
+		tmp.Close()
+		return "", err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		return "", err
+	}
+	dest := filepath.Join(binDir, "dory-dev")
+	if err := os.Rename(name, dest); err != nil {
+		return "", err
+	}
+	return dest, nil
+}
+
 func (s *Supervisor) build(ctx context.Context, output string) ([]byte, error) {
 	if err := os.MkdirAll(filepath.Dir(output), 0o700); err != nil {
 		return nil, err
@@ -1284,7 +1366,11 @@ func (s *Supervisor) Run() int {
 		}
 		return s.finishFailed(&inst, nil, message)
 	}
-	if err := writeFileAtomic(filepath.Join(s.DataDir, "config.toml"), nil, 0o600); err != nil {
+	agentPath, err := installReplayAgent(s.DataDir)
+	if err != nil {
+		return s.finishFailed(&inst, nil, "agente de reproducción: "+err.Error())
+	}
+	if err := writeFileAtomic(filepath.Join(s.DataDir, "config.toml"), replayConfig(agentPath), 0o600); err != nil {
 		return s.finishFailed(&inst, nil, "config.toml: "+err.Error())
 	}
 	if ctx.Err() != nil {

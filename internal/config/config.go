@@ -43,6 +43,8 @@ type ACPConfig struct {
 	Args    []string `toml:"args"`
 	// Env are extra KEY=VALUE pairs for the process.
 	Env []string `toml:"env"`
+	// Catalog asks the agent for its models in a probe session when detecting it.
+	Catalog bool `toml:"catalog"`
 }
 
 var (

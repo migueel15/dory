@@ -177,6 +177,19 @@ func seedWithLock(ctx context.Context, dataDir, mode string, projects, threads i
 		result.Tasks = outcome.Tasks
 		result.Threads = outcome.Threads
 	}
+	// Titles use the node setting of new threads; branches and ideas read title-model.
+	seedValues := map[string]string{
+		"title-model": `{"provider":"replay","model":"titulo"}`,
+		"settings":    `{"threads":{"title_model":{"provider":"replay","model":"titulo"}}}`,
+	}
+	for key, value := range seedValues {
+		if _, err := db.ExecContext(ctx, `INSERT INTO node_kv(key, value, updated_at) VALUES (?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+			key, value, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+			db.Close()
+			return seedResult{}, err
+		}
+	}
 	if err := db.Close(); err != nil {
 		return seedResult{}, err
 	}

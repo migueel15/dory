@@ -73,14 +73,15 @@ type Profile struct {
 }
 
 // Declared is the profile of an agent the user declared in config.toml. It has
-// no quota, catalog or history: the agent decides its own default model.
-func Declared(id, name, command string, args, env []string) Profile {
+// no quota or history; Catalog reads its models in a probe session when set.
+func Declared(id, name, command string, args, env []string, catalog bool) Profile {
 	if name == "" {
 		name = id
 	}
 	return Profile{
 		ID: id, Name: name, Order: 100,
 		Bins: []string{command}, Args: args, Env: env,
+		Catalog:      catalog,
 		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, ToolPolicy: true},
 	}
 }
