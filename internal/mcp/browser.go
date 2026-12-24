@@ -3,8 +3,11 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"time"
+
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/browser"
+	"github.com/migueel15/dory/internal/i18n"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 )
 
@@ -288,6 +291,87 @@ func addBrowser(ts *toolset, s *Deps) {
 			return nil, err
 		}
 		return ok(s.Browser.ScrollWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.DX, in.DY))
+	})
+	add(ts, "browser_hover", "Move the mouse over x, y or the element a CSS selector matches, to reveal menus and tooltips. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		X        float64 `json:"x,omitempty"`
+		Y        float64 `json:"y,omitempty"`
+		Selector string  `json:"selector,omitempty"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return ok(s.Browser.HoverWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.Selector))
+	})
+	add(ts, "browser_drag", "Drag with the left button from from_x, from_y or the from selector to to_x, to_y or the to selector. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		FromX float64 `json:"from_x,omitempty"`
+		FromY float64 `json:"from_y,omitempty"`
+		From  string  `json:"from,omitempty"`
+		ToX   float64 `json:"to_x,omitempty"`
+		ToY   float64 `json:"to_y,omitempty"`
+		To    string  `json:"to,omitempty"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return ok(s.Browser.DragWithTarget(ctx, id, in.TabID, in.Target, in.FromX, in.FromY, in.ToX, in.ToY, in.From, in.To))
+	})
+	add(ts, "browser_select", "Choose an option by value or label in the <select> a CSS selector matches, firing input and change events. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		Selector string  `json:"selector"`
+		Value    *string `json:"value,omitempty"`
+		Label    *string `json:"label,omitempty"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return ok(s.Browser.SelectWithTarget(ctx, id, in.TabID, in.Target, in.Selector, in.Value, in.Label))
+	})
+	add(ts, "browser_wait", "Wait until a CSS selector is visible or text appears in the page; with gone, wait until it disappears. Polls every 100 ms up to timeout_ms (default 10000, max 30000). Read-only. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		Selector  string `json:"selector,omitempty"`
+		Text      string `json:"text,omitempty"`
+		Gone      bool   `json:"gone,omitempty"`
+		TimeoutMS int    `json:"timeout_ms,omitempty" jsonschema:"Milliseconds to wait; default 10000, max 30000"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		timeout := time.Duration(in.TimeoutMS) * time.Millisecond
+		return ok(s.Browser.WaitWithTarget(ctx, id, in.TabID, in.Target, in.Selector, in.Text, in.Gone, timeout))
+	})
+	add(ts, "browser_upload", "Attach files to a file input in an internal page only (target must resolve to an internal page). Paths must be absolute regular files inside the thread's folder. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		Selector string   `json:"selector"`
+		Paths    []string `json:"paths"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		var root string
+		if s.Runtime != nil {
+			root, _ = s.Runtime.Dir(ctx, id)
+		}
+		if root == "" {
+			return nil, apperr.New(apperr.Invalid, i18n.Text("browser.hilo_sin_carpeta"))
+		}
+		return ok(s.Browser.UploadWithTarget(ctx, id, in.TabID, in.Target, root, in.Selector, in.Paths))
+	})
+	add(ts, "browser_eval", "Evaluate a JavaScript expression in an internal page only (target must resolve to an internal page); promises are awaited and exceptions return an error. Returns the JSON result, cut at 20000 characters with truncated=true. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		Expression string `json:"expression"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return s.Browser.EvalWithTarget(ctx, id, in.TabID, in.Target, in.Expression)
 	})
 	add(ts, "browser_resize", "Resize a tab or emulate its color theme. On an internal page width and height set the Chromium viewport (200-4000; width 0 is refused; a missing dimension keeps the current page value). On a shared tab with viewers or a native view width sets the panel content width (0 fills the panel, or 200-4000) and ignores height. width and height are optional: without them the size does not change. theme emulates prefers-color-scheme with light, dark or system; system sends an empty features list so the page follows the OS. It works in both engines. Dory's own interface follows prefers-color-scheme only when its theme is system, which is the default in a new instance. Returns ok, applied (panel or page) when a size was set, and theme when a theme was set. Without size or theme it fails. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab

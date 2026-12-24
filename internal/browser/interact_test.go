@@ -1,0 +1,295 @@
+package browser
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func dataURL(html string) string {
+	return "data:text/html;base64," + base64.StdEncoding.EncodeToString([]byte(html))
+}
+
+func openInternalTestPage(t *testing.T, m *Manager, ctx context.Context, thread, html string) Tab {
+	t.Helper()
+	tab, err := m.OpenWithOptions(ctx, thread, OpenOptions{
+		URL:    dataURL(html),
+		Hidden: true,
+		Target: TargetInternal,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = m.Close(context.Background(), thread, tab.ID)
+	})
+	return tab
+}
+
+func evalJSON(t *testing.T, ctx context.Context, m *Manager, thread, tabID, expr string, out any) {
+	t.Helper()
+	res, err := m.EvalWithTarget(ctx, thread, tabID, TargetInternal, expr)
+	if err != nil {
+		t.Fatalf("eval %q: %v", expr, err)
+	}
+	if err := json.Unmarshal(res.Result, out); err != nil {
+		t.Fatalf("eval %q returned %s: %v", expr, res.Result, err)
+	}
+}
+
+func stringPtr(s string) *string { return &s }
+
+func TestHoverDragSelectWaitUploadEval(t *testing.T) {
+	m, ctx := newHeadlessTestManager(t, 90*time.Second)
+
+	t.Run("hover reveals menu", func(t *testing.T) {
+		tab := openInternalTestPage(t, m, ctx, "hover", `<!doctype html>
+<style>#menu{display:none;width:100px;height:30px;background:#ddd}</style>
+<button id="btn" style="width:120px;height:40px">Hover</button>
+<div id="menu">Menu</div>
+<script>
+document.getElementById("btn").addEventListener("mouseenter", () => {
+  document.getElementById("menu").style.display = "block";
+});
+</script>`)
+		if err := m.HoverWithTarget(ctx, "hover", tab.ID, TargetInternal, 0, 0, "#btn"); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.WaitWithTarget(ctx, "hover", tab.ID, TargetInternal, "#menu", "", false, 2*time.Second); err != nil {
+			t.Fatalf("menu did not appear after hover: %v", err)
+		}
+	})
+
+	t.Run("drag fires pointer events with button held", func(t *testing.T) {
+		tab := openInternalTestPage(t, m, ctx, "drag", `<!doctype html>
+<div id="from" style="position:absolute;left:60px;top:60px;width:40px;height:40px;background:#c00"></div>
+<div id="to" style="position:absolute;left:360px;top:200px;width:40px;height:40px;background:#00c"></div>
+<script>
+window.drag = {down: 0, up: 0, moves: 0, buttons: 0};
+document.addEventListener("pointerdown", e => {
+  if (e.target.id === "from") window.drag.down++;
+});
+document.addEventListener("pointermove", e => {
+  if (window.drag.down > window.drag.up) {
+    window.drag.moves++;
+    window.drag.buttons = e.buttons;
+  }
+});
+document.addEventListener("pointerup", e => { window.drag.up++; });
+</script>`)
+		if err := m.DragWithTarget(ctx, "drag", tab.ID, TargetInternal, 0, 0, 0, 0, "#from", "#to"); err != nil {
+			t.Fatal(err)
+		}
+		var events struct {
+			Down    int `json:"down"`
+			Up      int `json:"up"`
+			Moves   int `json:"moves"`
+			Buttons int `json:"buttons"`
+		}
+		evalJSON(t, ctx, m, "drag", tab.ID, "window.drag", &events)
+		if events.Down != 1 || events.Up != 1 || events.Moves == 0 || events.Buttons != 1 {
+			t.Fatalf("drag pointer events = %+v, want one down and up with moves holding button", events)
+		}
+	})
+
+	t.Run("select by value and label", func(t *testing.T) {
+		tab := openInternalTestPage(t, m, ctx, "select", `<!doctype html>
+<select id="sel">
+  <option value="a">Alpha</option>
+  <option value="b">Beta</option>
+  <option value="c">Gamma</option>
+</select>
+<div id="not"></div>
+<script>
+window.selEvents = {input: 0, change: 0, last: ""};
+document.addEventListener("input", e => {
+  if (e.target.id === "sel") { window.selEvents.input++; window.selEvents.last = e.target.value; }
+});
+document.addEventListener("change", e => {
+  if (e.target.id === "sel") { window.selEvents.change++; window.selEvents.last = e.target.value; }
+});
+</script>`)
+		if err := m.SelectWithTarget(ctx, "select", tab.ID, TargetInternal, "#sel", stringPtr("b"), nil); err != nil {
+			t.Fatal(err)
+		}
+		var state struct {
+			Value  string `json:"value"`
+			Events struct {
+				Input  int    `json:"input"`
+				Change int    `json:"change"`
+				Last   string `json:"last"`
+			} `json:"events"`
+		}
+		evalJSON(t, ctx, m, "select", tab.ID, `({value: document.getElementById("sel").value, events: window.selEvents})`, &state)
+		if state.Value != "b" || state.Events.Input != 1 || state.Events.Change != 1 || state.Events.Last != "b" {
+			t.Fatalf("after selecting by value = %+v", state)
+		}
+		if err := m.SelectWithTarget(ctx, "select", tab.ID, TargetInternal, "#sel", nil, stringPtr("Gamma")); err != nil {
+			t.Fatal(err)
+		}
+		evalJSON(t, ctx, m, "select", tab.ID, `({value: document.getElementById("sel").value, events: window.selEvents})`, &state)
+		if state.Value != "c" || state.Events.Input != 2 || state.Events.Change != 2 || state.Events.Last != "c" {
+			t.Fatalf("after selecting by label = %+v", state)
+		}
+		err := m.SelectWithTarget(ctx, "select", tab.ID, TargetInternal, "#sel", nil, stringPtr("Nope"))
+		if err == nil || !strings.Contains(err.Error(), "Alpha") || !strings.Contains(err.Error(), "Gamma") {
+			t.Fatalf("missing option error = %v, want options listed", err)
+		}
+		err = m.SelectWithTarget(ctx, "select", tab.ID, TargetInternal, "#not", stringPtr("a"), nil)
+		if err == nil || !strings.Contains(err.Error(), "<select>") {
+			t.Fatalf("non-select error = %v, want a clear <select> error", err)
+		}
+	})
+
+	t.Run("select error lists at most 20 options", func(t *testing.T) {
+		options := ""
+		for i := 1; i <= 30; i++ {
+			options += fmt.Sprintf(`<option value="v%d">Option %d</option>`, i, i)
+		}
+		tab := openInternalTestPage(t, m, ctx, "selectmany", `<!doctype html><select id="sel">`+options+`</select>`)
+		err := m.SelectWithTarget(ctx, "selectmany", tab.ID, TargetInternal, "#sel", stringPtr("missing"), nil)
+		if err == nil || !strings.Contains(err.Error(), "Option 1") || strings.Contains(err.Error(), "Option 30") {
+			t.Fatalf("many options error = %v, want at most the first 20", err)
+		}
+	})
+
+	t.Run("wait visible, text, gone and timeout", func(t *testing.T) {
+		tab := openInternalTestPage(t, m, ctx, "wait", `<!doctype html>
+<div id="late" style="display:none">Listo</div>
+<script>
+setTimeout(() => { document.getElementById("late").style.display = "block"; }, 200);
+</script>`)
+		if err := m.WaitWithTarget(ctx, "wait", tab.ID, TargetInternal, "#late", "", false, 2*time.Second); err != nil {
+			t.Fatalf("wait selector: %v", err)
+		}
+		if err := m.WaitWithTarget(ctx, "wait", tab.ID, TargetInternal, "#late", "Listo", false, time.Second); err != nil {
+			t.Fatalf("wait text in selector: %v", err)
+		}
+		if err := m.WaitWithTarget(ctx, "wait", tab.ID, TargetInternal, "", "Listo", false, time.Second); err != nil {
+			t.Fatalf("wait text on page: %v", err)
+		}
+		if _, err := m.EvalWithTarget(ctx, "wait", tab.ID, TargetInternal, `setTimeout(() => document.getElementById("late").remove(), 150)`); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.WaitWithTarget(ctx, "wait", tab.ID, TargetInternal, "#late", "", true, 2*time.Second); err != nil {
+			t.Fatalf("wait gone: %v", err)
+		}
+		if err := m.WaitWithTarget(ctx, "wait", tab.ID, TargetInternal, "#never", "", false, 250*time.Millisecond); err == nil || !strings.Contains(err.Error(), "#never") {
+			t.Fatalf("wait timeout error = %v, want the selector in the error", err)
+		}
+	})
+
+	t.Run("wait tolerates navigation", func(t *testing.T) {
+		second := dataURL(`<div id="after">Después</div>`)
+		tab := openInternalTestPage(t, m, ctx, "waitnav", fmt.Sprintf(`<script>
+setTimeout(() => { location.href = %q; }, 200);
+</script>`, second))
+		if err := m.WaitWithTarget(ctx, "waitnav", tab.ID, TargetInternal, "#after", "Después", false, 3*time.Second); err != nil {
+			t.Fatalf("wait across navigation: %v", err)
+		}
+	})
+
+	t.Run("upload inside thread folder", func(t *testing.T) {
+		root := t.TempDir()
+		file := filepath.Join(root, "sub", "hola.txt")
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("hola"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		tab := openInternalTestPage(t, m, ctx, "upload", `<!doctype html><input id="file" type="file">`)
+		if err := m.UploadWithTarget(ctx, "upload", tab.ID, TargetAuto, root, "#file", []string{file}); err != nil {
+			t.Fatalf("upload: %v", err)
+		}
+		var name string
+		evalJSON(t, ctx, m, "upload", tab.ID, `document.getElementById("file").files[0].name`, &name)
+		if name != "hola.txt" {
+			t.Fatalf("uploaded file name = %q, want hola.txt", name)
+		}
+	})
+
+	t.Run("upload rejects outside paths and escaping symlinks", func(t *testing.T) {
+		root := t.TempDir()
+		outside := t.TempDir()
+		outsideFile := filepath.Join(outside, "secreto.txt")
+		if err := os.WriteFile(outsideFile, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(root, "link.txt")
+		if err := os.Symlink(outsideFile, link); err != nil {
+			t.Fatal(err)
+		}
+		tab := openInternalTestPage(t, m, ctx, "uploadbad", `<!doctype html><input id="file" type="file">`)
+		for _, path := range []string{outsideFile, link} {
+			err := m.UploadWithTarget(ctx, "uploadbad", tab.ID, TargetInternal, root, "#file", []string{path})
+			if err == nil || !strings.Contains(err.Error(), "carpeta") {
+				t.Fatalf("upload %q error = %v, want rejected as outside the thread folder", path, err)
+			}
+		}
+	})
+
+	t.Run("eval awaits promises, reports exceptions and truncates", func(t *testing.T) {
+		tab := openInternalTestPage(t, m, ctx, "eval", `<!doctype html><div id="root">ok</div>`)
+		res, err := m.EvalWithTarget(ctx, "eval", tab.ID, TargetAuto, `new Promise(resolve => setTimeout(() => resolve({ok: true, n: 7}), 100))`)
+		if err != nil {
+			t.Fatalf("eval promise: %v", err)
+		}
+		var got struct {
+			Ok bool `json:"ok"`
+			N  int  `json:"n"`
+		}
+		if err := json.Unmarshal(res.Result, &got); err != nil || !got.Ok || got.N != 7 {
+			t.Fatalf("eval promise result = %s, %v", res.Result, err)
+		}
+		if _, err := m.EvalWithTarget(ctx, "eval", tab.ID, TargetInternal, `(() => { throw new Error("boom"); })()`); err == nil || !strings.Contains(err.Error(), "boom") {
+			t.Fatalf("eval exception error = %v, want the page exception", err)
+		}
+		res, err = m.EvalWithTarget(ctx, "eval", tab.ID, TargetInternal, `"x".repeat(30000)`)
+		if err != nil {
+			t.Fatalf("eval long string: %v", err)
+		}
+		if !res.Truncated {
+			t.Fatal("long eval result must be marked truncated")
+		}
+		var cut string
+		if err := json.Unmarshal(res.Result, &cut); err != nil || len([]rune(cut)) > maxEvalChars {
+			t.Fatalf("truncated result has %d chars (%v), want at most %d", len([]rune(cut)), err, maxEvalChars)
+		}
+	})
+}
+
+func TestUploadAndEvalRejectSharedTabs(t *testing.T) {
+	m, ctx := newTestManager(t)
+	tab, err := m.insert(ctx, "th", "https://usuario.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub := &stubTarget{}
+	m.mu.Lock()
+	m.init()
+	m.live[tab.ID] = &page{tab: tab.ID, thread: "th", backend: "node", target: stub,
+		url: tab.URL, used: time.Now(), viewers: map[*Client]struct{}{}}
+	m.mu.Unlock()
+
+	root := t.TempDir()
+	file := filepath.Join(root, "f.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.UploadWithTarget(ctx, "th", tab.ID, TargetAuto, root, "#file", []string{file}); err == nil || !strings.Contains(err.Error(), "internas") {
+		t.Fatalf("upload on shared tab = %v, want internal-only rejection", err)
+	}
+	if _, err := m.EvalWithTarget(ctx, "th", tab.ID, TargetAuto, "1+1"); err == nil || !strings.Contains(err.Error(), "internas") {
+		t.Fatalf("eval on shared tab = %v, want internal-only rejection", err)
+	}
+	if n := stub.callsTo("DOM.getDocument") + stub.callsTo("Runtime.evaluate"); n != 0 {
+		t.Fatalf("shared tab received %d CDP calls after rejection", n)
+	}
+}
