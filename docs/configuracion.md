@@ -38,7 +38,7 @@ En **Ajustes → Worktrees** se configuran los worktrees nuevos de este nodo. Lo
 | Clave | Por defecto | Qué es |
 |---|---|---|
 | `worktrees.location` | vacío (`data_dir/worktrees`) | Carpeta donde se crean los worktrees nuevos (`<ubicación>/<proyecto>/<hilo>`); admite `~`. Vacío usa la carpeta de datos del nodo |
-| `worktrees.sync_base` | `true` | Hace fetch de origin y parte de `origin/<base>` si la rama local va por detrás; desactivado parte de la base local tal cual |
+| `worktrees.sync_base` | `true` | Sincroniza con `origin` antes de crear el worktree esperando hasta terminar (cancela tras 2 min sin salida). Si falla, el agente no empieza y ofrece reintentar o continuar sin sincronizar. Desactivado parte de la base local tal cual |
 | `worktrees.branch_mode` | `conventional` | Cómo se nombran las ramas nuevas: `simple`, `conventional` o `custom` |
 | `worktrees.branch_naming` | vacío | Instrucción libre para el modelo cuando `branch_mode` es `custom` |
 | `worktrees.remove_on_archive` | `true` | Al archivar un hilo se borra su worktree si está limpio y ningún otro hilo lo usa |
