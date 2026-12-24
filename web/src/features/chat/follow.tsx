@@ -135,7 +135,44 @@ export function useFollow(deps: unknown[]) {
     chasing.current = glide;
     el.scrollTo({ top: el.scrollHeight, behavior: glide ? "smooth" : "auto" });
   }, []);
-  return { scroller, onScroll, follow, away };
+  // jump takes the view to a turn from the index. A far one starts the glide
+  // close to it: crossing the whole conversation would only be a blur.
+  const jump = useCallback((id: string) => {
+    const started = Date.now();
+    const find = () => scroller.current?.querySelector<HTMLElement>(`[data-anchor="${CSS.escape(id)}"]`);
+    const go = () => {
+      const el = scroller.current;
+      if (!el) return;
+      const n = find();
+      // Old turns mount in the background just after opening the thread.
+      if (!n) { if (Date.now() - started < 5000) setTimeout(go, 100); return; }
+      pinned.current = false;
+      chasing.current = false;
+      const mine = Date.now();
+      touched.current = mine;
+      const gap = () => n.getBoundingClientRect().top - el.getBoundingClientRect().top - 48;
+      const glide = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const far = el.clientHeight;
+      if (glide && Math.abs(gap()) > far) el.scrollTop += gap() - Math.sign(gap()) * far;
+      // Stepped here and not by the browser, whose glide is too short to follow.
+      // The target is measured on each step, and any gesture of the user ends it.
+      const whole = gap(), begun = performance.now();
+      const step = (now: number) => {
+        if (touched.current !== mine || !n.isConnected) return;
+        const p = glide ? Math.min(1, Math.max(0, (now - begun) / 520)) : 1;
+        const left = p < 0.5 ? 1 - 4 * p ** 3 : 4 * (1 - p) ** 3;
+        el.scrollTop += gap() - whole * left;
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+      n.classList.remove("index-landed");
+      void n.offsetWidth;
+      n.classList.add("index-landed");
+      setTimeout(() => n.classList.remove("index-landed"), 1900);
+    };
+    go();
+  }, []);
+  return { scroller, onScroll, follow, jump, away };
 }
 
 // ToEnd is the floating "Ir al final" button.

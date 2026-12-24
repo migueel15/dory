@@ -14,7 +14,7 @@ import { VideoCard, videoRef } from "./video-card";
 import { MemoryCitations,extractMemoryCitations } from "./memory-citation";
 import { ModelChangeDivider,readModelChange } from "./model-change";
 import { NativeQuestionCard,QuestionCard } from "./question-card";
-import { computeAnchors,initialStart,mountedStart,nextStart } from "./progressive";
+import { computeAnchors,initialStart,mountedStart,nextStart,wholeShift } from "./progressive";
 import { AsyncQuestionCard } from "./async-question-card";
 import { isAsyncAskCall, openAsk } from "./ask";
 import { Artifacts,Changes,LayoutMessage,QuestionStep,Reasoning,StepLine,Worked,WorkedBlock,layout } from "./steps";
@@ -71,12 +71,20 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
   // slid under the top.
   const first = useRef<HTMLDivElement>(null);
   const edge = useRef<HTMLDivElement | null>(null);
+  const padding = useRef(0);
   useLayoutEffect(() => {
     const from = edge.current, to = first.current;
     edge.current = to;
     if (!from?.isConnected || !to || from === to) return;
     const el = to.closest<HTMLElement>("[data-scroller]");
-    if (el) el.scrollTop += from.offsetTop - to.offsetTop;
+    const list = to.parentElement;
+    if (!el || !list) return;
+    // The view only scrolls by whole device pixels and a batch measures a
+    // fraction more: the padding fills it up, or each batch would shake the text.
+    const { pad, by } = wholeShift(from.getBoundingClientRect().top - to.getBoundingClientRect().top, padding.current, window.devicePixelRatio);
+    padding.current = pad;
+    list.style.paddingTop = `${pad}px`;
+    el.scrollTop += by;
   }, [effectiveStart]);
   // Track the lowest index whose two-frame measuring phase has finished so
   // newly prepended batches measure without re-measuring settled items.

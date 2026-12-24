@@ -66,3 +66,11 @@ export function computeAnchors(items: readonly TurnItem[]): string[] {
   }
   return out;
 }
+
+// wholeShift says how far earlier items of the given height push what was
+// already mounted, rounded up to whole device pixels with a padding above
+// them (less than one pixel) that replaces the one there was.
+export function wholeShift(height: number, padding: number, ratio: number): { pad: number; by: number } {
+  const by = Math.ceil((height - padding) * ratio - 0.01) / ratio;
+  return { pad: Math.max(0, by + padding - height), by };
+}
