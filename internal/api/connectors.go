@@ -95,6 +95,70 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/nodes/{node}/connector-discovery", s.onNode(s.discovery))
 	mux.HandleFunc("POST /api/nodes/{node}/connector-discovery", s.onNode(s.discovery))
+	mux.HandleFunc("GET /api/connectors/{id}/ui-resource", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorGateway == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		uri := r.URL.Query().Get("uri")
+		if uri == "" {
+			writeErr(w, r, connectors.ErrInvalid.Msgf("missing ui resource uri"))
+			return
+		}
+		res, err := s.ConnectorGateway.ReadResource(r.Context(), r.PathValue("id"), uri)
+		if err != nil {
+			writeErr(w, r, connectorFailure(err))
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(wrapUIResourceHTML(res.HTML)))
+	})
+	mux.HandleFunc("GET /api/connectors/{id}/tools", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorGateway == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		id := r.PathValue("id")
+		all, err := s.ConnectorGateway.Tools(r.Context(), connectors.ScopeBoth)
+		if err != nil {
+			writeErr(w, r, connectorFailure(err))
+			return
+		}
+		var out []connectors.Tool
+		for _, t := range all {
+			if t.Connector == id {
+				out = append(out, t)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"tools": out})
+	})
+	mux.HandleFunc("POST /api/connectors/{id}/call", func(w http.ResponseWriter, r *http.Request) {
+		if s.ConnectorGateway == nil {
+			s.connectorsUnavailable(w, r)
+			return
+		}
+		var in struct {
+			Tool      string          `json:"tool"`
+			Arguments json.RawMessage `json:"arguments,omitempty"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		if strings.TrimSpace(in.Tool) == "" {
+			writeErr(w, r, connectors.ErrInvalid.Msgf("missing tool name"))
+			return
+		}
+		res, err := s.ConnectorGateway.Call(r.Context(), r.PathValue("id"), in.Tool, in.Arguments)
+		if err != nil {
+			writeErr(w, r, connectorFailure(err))
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
 	mux.HandleFunc("GET /api/connectors", func(w http.ResponseWriter, r *http.Request) {
 		if s.ConnectorCatalog == nil {
 			s.connectorsUnavailable(w, r)
@@ -150,6 +214,24 @@ func (s *Server) mountConnectors(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/connectors/presets", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, ConnectorPresets{Presets: connectors.Presets(), RedirectURI: s.ConnectorRedirectURI})
+	})
+	registryClient := s.ConnectorRegistry
+	if registryClient == nil {
+		registryClient = connectors.NewRegistryClient()
+	}
+	mux.HandleFunc("GET /api/connectors/catalog", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		resp := registryClient.Search(r.Context(), connectors.CatalogQuery{
+			Query:        q.Get("q"),
+			Transport:    q.Get("transport"),
+			Auth:         q.Get("auth"),
+			VerifiedOnly: q.Get("verified") == "true",
+			Cursor:       q.Get("cursor"),
+			Limit:        limit,
+		})
+		resp.RedirectURI = s.ConnectorRedirectURI
+		writeJSON(w, http.StatusOK, resp)
 	})
 	createConnector := func(w http.ResponseWriter, r *http.Request) {
 		if s.ConnectorCatalog == nil {
@@ -487,6 +569,20 @@ func (s *Server) ConnectorPeerHandler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, res)
 	})
+	mux.HandleFunc("POST /peer/v2/connectors/{id}/resource", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			URI string `json:"uri"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		res, err := s.ConnectorGateway.ReadResource(connectors.FromPeer(r.Context()), r.PathValue("id"), in.URI)
+		if err != nil {
+			writeErr(w, r, connectorFailure(err))
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
 	return mux
 }
 
@@ -543,6 +639,24 @@ func connectorAuthFailure(err error) error {
 
 // connectorFailure keeps a domain error (a missing token, an unknown
 // connector) and wraps any other upstream failure with its detail.
+const uiResourceCookieShim = `<script>(function(){try{void document.cookie}catch(e){var c="";Object.defineProperty(document,"cookie",{configurable:true,get:function(){return c},set:function(v){var p=String(v).split(";")[0];if(!p)return;var i=p.indexOf("=");if(i<0)return;var k=p.slice(0,i).trim(),m={};c.split(";").forEach(function(x){var j=x.indexOf("=");if(j>0)m[x.slice(0,j).trim()]=x.slice(j+1).trim()});m[k]=p.slice(i+1).trim();c=Object.keys(m).map(function(k){return k+"="+m[k]}).join("; ")}})}})();</script>`
+
+// wrapUIResourceHTML ensures standards mode and shims document.cookie in
+// sandboxed iframes (which lack allow-same-origin) so third-party widgets that
+// read cookies during render do not crash with SecurityError.
+func wrapUIResourceHTML(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	lower := strings.ToLower(trimmed)
+	if idx := strings.Index(lower, "<head>"); idx >= 0 {
+		at := idx + len("<head>")
+		return trimmed[:at] + uiResourceCookieShim + trimmed[at:]
+	}
+	if strings.HasPrefix(lower, "<!doctype") {
+		return trimmed + uiResourceCookieShim
+	}
+	return "<!DOCTYPE html>" + uiResourceCookieShim + trimmed
+}
+
 func connectorFailure(err error) error {
 	if apperr.As(err) != nil {
 		return err

@@ -190,6 +190,10 @@ func (f *fakeConnectorGateway) Call(ctx context.Context, connectorID, name strin
 	return nil, nil
 }
 
+func (f *fakeConnectorGateway) ReadResource(context.Context, string, string) (*connectors.UIResource, error) {
+	return nil, connectors.ErrNotFound
+}
+
 func (f *fakeConnectorGateway) Test(context.Context, string) ([]connectors.Tool, error) {
 	return f.tools, nil
 }
