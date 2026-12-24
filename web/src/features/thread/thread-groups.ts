@@ -47,6 +47,61 @@ export function isActiveState(state: RollupState): boolean {
   return state !== "idle";
 }
 
+export type ThreadSortOptions = {
+  drafts?: ReadonlyMap<string, number>;
+  currentThreadId?: string;
+};
+
+function threadRecency(t: Thread): string {
+  return t.last_activity_at ?? t.created_at;
+}
+
+export function threadPriorityRank(item: ThreadRollup, options?: ThreadSortOptions): number {
+  if (item.thread.pinned_at) return 0;
+  if (item.thread.id !== options?.currentThreadId && options?.drafts?.has(item.thread.id)) return 1;
+  if (item.state === "attention-waiting" || item.state === "attention-error") return 2;
+  if (item.state === "working" || item.state === "waiting-subagents") return 3;
+  if (item.thread.unread) return 4;
+  return 5;
+}
+
+export function compareThreadRollups(a: ThreadRollup, b: ThreadRollup, options?: ThreadSortOptions): number {
+  const ra = threadPriorityRank(a, options);
+  const rb = threadPriorityRank(b, options);
+  if (ra !== rb) return ra - rb;
+  if (ra === 1 && options?.drafts) {
+    const dt = (options.drafts.get(b.thread.id) ?? 0) - (options.drafts.get(a.thread.id) ?? 0);
+    if (dt !== 0) return dt;
+  }
+  if (ra === 2) {
+    const dp = rollupPriority(a.state) - rollupPriority(b.state);
+    if (dp !== 0) return dp;
+  }
+  return threadRecency(b.thread).localeCompare(threadRecency(a.thread));
+}
+
+export function orderGroupRollups(
+  items: ThreadRollup[],
+  sessionOrder?: readonly string[],
+  options?: ThreadSortOptions,
+): ThreadRollup[] {
+  const sorted = [...items].sort((a, b) => compareThreadRollups(a, b, options));
+  if (!sessionOrder?.length) return sorted;
+  const byId = new Map(sorted.map((item) => [item.thread.id, item]));
+  const ordered: ThreadRollup[] = [];
+  const seen = new Set<string>();
+  for (const id of sessionOrder) {
+    const item = byId.get(id);
+    if (!item || seen.has(id)) continue;
+    seen.add(id);
+    ordered.push(item);
+  }
+  for (const item of sorted) {
+    if (!seen.has(item.thread.id)) ordered.push(item);
+  }
+  return ordered;
+}
+
 // rollupThreads computes the effective state of each root thread by rolling up
 // active subagent states (attention and working) into their root parent.
 // Subagents themselves are not returned as sidebar rows.

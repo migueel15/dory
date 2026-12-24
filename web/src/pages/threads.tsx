@@ -1,5 +1,5 @@
 import { groupColor, GroupIcon, GroupMenu, useNamedGroups } from "../features/thread/named-groups";
-import { isActiveState,rollupPriority,rollupThreads,type RollupState,type ThreadRollup } from "../features/thread/thread-groups";
+import { compareThreadRollups,isActiveState,orderGroupRollups,rollupPriority,rollupThreads,type RollupState,type ThreadRollup } from "../features/thread/thread-groups";
 import { AnimatedTitle } from "../components/animated-title";
 import { ContextMenu, type ContextAction } from "../components/context-menu";
 import { askConfirm, askConfirmWithOption } from "../components/confirm";
@@ -230,32 +230,12 @@ export function Threads() {
     const rollups = rollupThreads(allActive, lookup, needsAttention);
 
     const active: ThreadRollup[] = [];
-    const activeRank = (item: ThreadRollup) => {
-      if (item.thread.id !== threadId && drafts.has(item.thread.id)) return 0;
-      if (item.state === "attention-waiting" || item.state === "attention-error") return 1;
-      if (item.state === "working" || item.state === "waiting-subagents") return 2;
-      return 3;
-    };
-
     for (const item of rollups.values()) {
       if (!matches(item.thread)) continue;
       active.push(item);
     }
 
-    active.sort((a, b) => {
-      const ra = activeRank(a);
-      const rb = activeRank(b);
-      if (ra !== rb) return ra - rb;
-      if (ra === 0) {
-        const dt = (drafts.get(b.thread.id) ?? 0) - (drafts.get(a.thread.id) ?? 0);
-        if (dt !== 0) return dt;
-      }
-      if (ra === 1) {
-        const dp = rollupPriority(a.state) - rollupPriority(b.state);
-        if (dp !== 0) return dp;
-      }
-      return byRecency(a.thread, b.thread);
-    });
+    active.sort((a, b) => compareThreadRollups(a, b, { drafts, currentThreadId: threadId }));
 
     const archived: ThreadRollup[] = (archivedThreads.data ?? [])
       .filter((t) => !t.parent_id && !!t.archived_at && matches(t))
@@ -355,9 +335,12 @@ export function Threads() {
           <GroupMenu.Provider value={named.menu}>
           <div className="relative" ref={named.groupList}>
             {named.groups.map((g, index) => {
-              const members = g.thread_ids.map(id => activeByID.get(id))
-                .filter(item => item !== undefined)
-                .sort((a, b) => Number(!!b.thread.pinned_at) - Number(!!a.thread.pinned_at));
+              const members = orderGroupRollups(
+                g.thread_ids.map(id => activeByID.get(id)).filter(item => item !== undefined),
+                named.sessionOrder[g.id],
+                { drafts, currentThreadId: threadId },
+              );
+              named.setDisplayedOrder(g.id, members.map(item => item.thread.id));
               const preview = named.previewGroup(g.id, members.map(item => item.thread.id));
               if (!members.length && query.trim()) return null;
               const expanded = named.isOpen(g);
