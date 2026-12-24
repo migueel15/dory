@@ -174,7 +174,7 @@ type Workspace interface {
 	DefaultBranch(context.Context, string) string
 	BranchExists(context.Context, string, string) bool
 	SwitchBranch(context.Context, string, string) error
-	AddWorktree(context.Context, string, string, string, string, bool) (bool, error)
+	AddWorktree(context.Context, string, string, string, string, bool) (workspace.WorktreeResult, error)
 	CopyIncluded(context.Context, string, string) (workspace.CopyResult, error)
 	RemoveWorktree(context.Context, string, bool) error
 	DeleteBranch(context.Context, string, string) error

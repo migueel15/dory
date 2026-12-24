@@ -78,7 +78,7 @@ export function WorktreesSettings({ node }: SectionProps) {
         settings={settings}
         field={["worktrees", "sync_base"]}
         title="Sincronizar la rama origen"
-        help="Hace fetch de origin antes de crear el worktree y parte de origin/<base> si la rama local va por detrás. Desactivado parte de la base local tal cual."
+        help="Sincroniza con origin antes de crear el worktree y espera hasta terminar. Si la sincronización falla, el agente no empieza y puedes reintentar o continuar desde las referencias locales."
       />
 
       <SettingRow

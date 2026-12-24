@@ -201,11 +201,11 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     onCreated(threadId);
   };
   const start = useMutation({
-    mutationFn: async (draft: string) => {
+    mutationFn: async ({ draft, skipSync }: { draft: string; skipSync?: boolean }) => {
       form.remember();
       const body = draft.trim();
       const title = body ? undefined : files.length > 1 ? `${files.length} adjuntos` : files[0]?.name;
-      let thread: Parameters<typeof api.createThread>[0] = { ...threadPlace(), title, text: body };
+      let thread: Parameters<typeof api.createThread>[0] = { ...threadPlace(), title, text: body, ...(skipSync ? { skip_sync: true } : {}) };
       if (plan && !chat) {
         const task = await api.tasks.create({ project_id: project || null, title: body.split("\n")[0].slice(0, 80) || title || "Nueva tarea", description: body });
         thread = { ...thread, task_id: task.id, kind: "plan", title: `Definir: ${task.title}`, text: planMessage({ id: task.id, title: task.title }, body) };
@@ -228,8 +228,8 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     },
     onSuccess: (r) => onStarted(r.thread_id),
   });
-  const sendDraft = (draft: string) => {
-    if ((draft.trim() || files.length) && form.ready && !start.isPending) start.mutate(outgoing(draft, tokens));
+  const sendDraft = (draft: string, skipSync = false) => {
+    if ((draft.trim() || files.length) && form.ready && !start.isPending) start.mutate({ draft: outgoing(draft, tokens), skipSync });
   };
   // What starts the thread of a dictation without this page: only when it
   // takes a single request, so not with files, a plan or an artifact.
@@ -368,7 +368,22 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     </>
   );
   const recovery = <DictationRecovery dictation={dictation} />;
-  const error = <ErrorText error={start.error ?? dictation.error ?? form.error ?? projects.error ?? branchList.error} />;
+  const isSyncFailed = start.error && typeof start.error === "object" && "code" in start.error && (start.error as { code?: string }).code === "sync_failed";
+  const error = isSyncFailed ? (
+    <div role="region" aria-label="Error de sincronización con origin" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+      <div className="min-w-0 flex-1">
+        <ErrorText error={start.error} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={start.isPending} onClick={() => sendDraft(text, false)} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-900 px-3 text-xs font-medium text-white transition-colors hover:bg-amber-800 disabled:opacity-50 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30">
+          Reintentar
+        </button>
+        <button type="button" disabled={start.isPending} onClick={() => sendDraft(text, true)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-300 bg-white/80 px-3 text-xs font-medium text-amber-950 transition-colors hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800/60 dark:bg-transparent dark:text-amber-200 dark:hover:bg-amber-950/50">
+          Continuar sin sincronizar
+        </button>
+      </div>
+    </div>
+  ) : <ErrorText error={start.error ?? dictation.error ?? form.error ?? projects.error ?? branchList.error} />;
   if (mobile && !artifact) {
     // On phones the box is one line pinned to the bottom; the project is
     // picked from the title and the rest hides behind the + button.

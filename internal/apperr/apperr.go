@@ -66,6 +66,7 @@ const (
 const (
 	ProviderUnavailable     Code = "provider_unavailable"
 	ThreadCreatedSendFailed Code = "thread_created_send_failed"
+	SyncFailed              Code = "sync_failed"
 )
 
 // Specific lists the codes of the block above and the next one: the web has a
@@ -76,7 +77,7 @@ var Specific = []Code{
 	InvalidAccount, InvalidIcon, InvalidRange, PlanNotAccepted, PlanConflict, NoRepository, NoThread,
 	InProgress, ConfirmRequired, DeviceError, NoADB, UpdateRefused, ModelMissing, NoChromium, UserControl,
 	ConnectorNotFound, ConnectorInvalid, ConnectorNeedsAuth, ConnectorOAuthFailed, ConnectorCredentialsMissing,
-	ProviderUnavailable, ThreadCreatedSendFailed, Busy, RevisionConflict,
+	ProviderUnavailable, ThreadCreatedSendFailed, SyncFailed, Busy, RevisionConflict,
 }
 
 // Error is a domain error. Message is technical and in English; Params carry

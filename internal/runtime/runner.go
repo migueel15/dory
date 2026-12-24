@@ -15,7 +15,6 @@ import (
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/i18n"
-	"github.com/migueel15/dory/internal/workspace"
 )
 
 // threadRunner is the actor of one thread: a goroutine that owns everything
@@ -47,9 +46,14 @@ type threadRunner struct {
 	// drainAfterStop allows the next message after steering or a successful
 	// interrupt. Answers whose cancellation failed must stay queued.
 	drainAfterStop bool
-	// blockedReason freezes the thread (e.g. "usage_limit"): queued messages
-	// do not drain and new messages queue without starting until resumed.
+	// blockedReason freezes the thread (e.g. "usage_limit" or "sync_failed"):
+	// queued messages do not drain and new messages queue without starting
+	// until resumed.
 	blockedReason string
+	blockedDetail string
+	blockedBranch string
+	prepPhase     string
+	prepBranch    string
 	// current is the message of the open turn, so a usage-limit failure before
 	// any output can return it to the head of the queue.
 	current *Queued
@@ -100,6 +104,10 @@ type runnerView struct {
 	Queue         []Queued
 	Pending       *ThreadSettings
 	BlockedReason string
+	BlockedDetail string
+	BlockedBranch string
+	PrepPhase     string
+	PrepBranch    string
 }
 
 type cmdKind int
@@ -130,6 +138,7 @@ const (
 	cmdDropRewound
 	cmdSettle
 	cmdReconcile
+	cmdPrepPhase
 )
 
 // command is one order for the actor. Fields are used by the kinds that need
@@ -171,6 +180,10 @@ type command struct {
 	// started is the turn a start prepared, or startErr why it failed.
 	started    startedTurn
 	startErr   error
+	syncFailed bool
+	skipSync   bool
+	prepPhase  string
+	prepBranch string
 	resumePrep func(context.Context) error
 
 	reply chan result
@@ -250,6 +263,7 @@ func init() {
 	on(cmdDropRewound, (*threadRunner).dropRewound, anyState...)
 	on(cmdSettle, (*threadRunner).settleStarted, anyState...)
 	on(cmdReconcile, (*threadRunner).reconcile, anyState...)
+	on(cmdPrepPhase, (*threadRunner).setPrepPhase, anyState...)
 }
 
 var (
@@ -320,12 +334,35 @@ func (m *Manager) do(id string, c *command) result {
 }
 
 func (r *threadRunner) publishView() {
-	v := &runnerView{origin: r.origin, State: r.state, Queue: slices.Clone(r.queue), BlockedReason: r.blockedReason}
+	v := &runnerView{
+		origin:        r.origin,
+		State:         r.state,
+		Queue:         slices.Clone(r.queue),
+		BlockedReason: r.blockedReason,
+		BlockedDetail: r.blockedDetail,
+		BlockedBranch: r.blockedBranch,
+		PrepPhase:     r.prepPhase,
+		PrepBranch:    r.prepBranch,
+	}
 	if r.pending != nil {
 		p := *r.pending
 		v.Pending = &p
 	}
 	r.view.Store(v)
+}
+
+func (r *threadRunner) setPrepPhase(c *command) result {
+	if r.prepPhase == c.prepPhase && r.prepBranch == c.prepBranch {
+		return result{}
+	}
+	r.prepPhase = c.prepPhase
+	r.prepBranch = c.prepBranch
+	r.publishView()
+	r.m.emitJSON(context.Background(), r.id, EventSettings, map[string]any{
+		"prep_phase":  r.prepPhase,
+		"prep_branch": r.prepBranch,
+	})
+	return result{}
 }
 
 func (r *threadRunner) setState(s runnerState) {
@@ -703,6 +740,10 @@ func (r *threadRunner) stop() {
 func (r *threadRunner) interrupt(c *command) result {
 	r.interrupts++
 	r.blockedReason = ""
+	r.blockedDetail = ""
+	r.blockedBranch = ""
+	r.prepPhase = ""
+	r.prepBranch = ""
 	r.current = nil
 	var answers []Queued
 	var ids []string
@@ -779,15 +820,20 @@ func (r *threadRunner) begin(ctx context.Context, q Queued, wait bool) result {
 	}
 	go func() {
 		if q.beforeStart != nil {
-			prepCtx, prepCancel := context.WithTimeout(turnCtx, workspace.PrepareTimeout)
+			prepCtx := WithSkipSync(turnCtx, q.skipSync)
+			prepCtx = WithPrepPhase(prepCtx, func(phase, branch string) {
+				r.m.do(r.id, &command{kind: cmdPrepPhase, prepPhase: phase, prepBranch: branch})
+			})
 			err := q.beforeStart(prepCtx)
-			prepErr := prepCtx.Err()
-			prepCancel()
+			r.m.do(r.id, &command{kind: cmdPrepPhase, prepPhase: "", prepBranch: ""})
 			if err != nil {
 				cmd := &command{kind: cmdStarted, ctx: turnCtx, thread: t, startErr: err}
-				if prepErr != nil {
+				if apperr.CodeOf(err) == apperr.SyncFailed {
 					cmd.resumePrep = q.beforeStart
-					if prepErr == context.DeadlineExceeded {
+					cmd.syncFailed = true
+				} else if turnCtx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
+					cmd.resumePrep = q.beforeStart
+					if errors.Is(err, context.DeadlineExceeded) {
 						cmd.startErr = errors.New(i18n.Text("turn.preparation_timeout"))
 					}
 				}
@@ -822,6 +868,8 @@ func (r *threadRunner) started(c *command) result {
 	r.answering = ""
 	if c.startErr != nil {
 		r.resumePrep = c.resumePrep
+		r.prepPhase = ""
+		r.prepBranch = ""
 		r.m.questionOutcome(r.id, answering, questionFailed, "start_failed")
 		r.cancel()
 		r.cancel = nil
@@ -833,6 +881,33 @@ func (r *threadRunner) started(c *command) result {
 			}
 			answer(nil)
 			return r.turnEnded(&command{thread: c.thread, outcome: turnOutcome{status: "idle", interrupted: true}})
+		}
+		if c.syncFailed {
+			bg := context.Background()
+			r.blockedReason = "sync_failed"
+			if ae := apperr.As(c.startErr); ae != nil {
+				r.blockedDetail, _ = ae.Params["detail"].(string)
+				r.blockedBranch, _ = ae.Params["branch"].(string)
+			}
+			if r.current != nil {
+				cur := *r.current
+				cur.userSaved = true
+				cur.skipSync = false
+				r.queue = append([]Queued{cur}, r.queue...)
+				r.current = nil
+				r.persist()
+			}
+			r.setState(stateIdle)
+			r.m.setStatus(bg, r.id, "error", c.startErr.Error())
+			r.m.emitJSON(bg, r.id, EventSettings, map[string]any{
+				"blocked_reason": r.blockedReason,
+				"blocked_detail": r.blockedDetail,
+				"blocked_branch": r.blockedBranch,
+				"prep_phase":     "",
+				"prep_branch":    "",
+			})
+			answer(c.startErr)
+			return result{}
 		}
 		r.setState(stateIdle)
 		if starter == nil {
@@ -1062,17 +1137,20 @@ func (r *threadRunner) resume(c *command) result {
 		}
 	}
 	r.blockedReason = ""
+	r.blockedDetail = ""
+	r.blockedBranch = ""
 	r.publishView()
-	r.m.emitJSON(c.ctx, r.id, EventSettings, map[string]any{"blocked_reason": ""})
+	r.m.emitJSON(c.ctx, r.id, EventSettings, map[string]any{"blocked_reason": "", "blocked_detail": "", "blocked_branch": ""})
 	if len(r.queue) > 0 {
 		if r.queue[0].Paused {
 			r.queue[0].Paused = false
 			r.persist()
 		}
+		r.queue[0].skipSync = c.skipSync
 		r.startHead()
 		return result{thread: t}
 	}
-	if res := r.begin(context.Background(), Queued{RunID: newRunID(), Text: "Continúa"}, false); res.err != nil {
+	if res := r.begin(context.Background(), Queued{RunID: newRunID(), Text: "Continúa", skipSync: c.skipSync}, false); res.err != nil {
 		r.m.setStatus(context.Background(), r.id, "error", res.err.Error())
 		return result{err: res.err, thread: t}
 	}

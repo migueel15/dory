@@ -55,6 +55,7 @@ var statuses = map[Code]int{
 
 	ProviderUnavailable:     http.StatusBadRequest,
 	ThreadCreatedSendFailed: http.StatusConflict,
+	SyncFailed:              http.StatusBadGateway,
 }
 
 // HTTPStatus is the response status of a code; unknown codes are 500.

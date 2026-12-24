@@ -36,6 +36,7 @@ type CreateThreadRequest struct {
 	Text         string       `json:"text"`
 	DeferStart   bool         `json:"defer_start,omitempty"`
 	Worktree     *bool        `json:"worktree,omitempty"`
+	SkipSync     bool         `json:"skip_sync,omitempty"`
 	Branch       string       `json:"branch"`
 	BaseBranch   string       `json:"base_branch"`
 	WorktreePath string       `json:"worktree_path"`
