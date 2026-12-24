@@ -156,6 +156,9 @@ func (s *Service) Rotate(ctx context.Context, id string, revokeNow bool) (Webhoo
 		return out, err
 	}
 	s.Changed("relay_webhook")
+	if s.OnRotate != nil && h.ExternalID != "" {
+		s.OnRotate(ctx, h, webhookView(r, h).URL, value)
+	}
 	return WebhookSecret{Webhook: webhookView(r, h), Secret: value}, nil
 }
 

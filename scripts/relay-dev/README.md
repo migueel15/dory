@@ -29,6 +29,23 @@ curl -X POST http://127.0.0.1:8978/control/fail -d '{"fail":"upload"}'      # nu
 curl http://127.0.0.1:8978/control
 ```
 
+## GitHub simulado
+
+`DORY_GITHUB_SIM_URL=http://127.0.0.1:8978/github` en una instancia aislada: Dory usa un token ficticio y nunca habla con GitHub. El estado vive en memoria. El repositorio debe estar registrado en esa instancia con su remoto `github.com`.
+
+```sh
+S=http://127.0.0.1:8978
+curl -X POST $S/control/github -d '{"repo":"o/r","pull":{"number":1,"branch":"feat","sha":"aaa"},
+  "commit":{"sha":"aaa","checks":[{"name":"test","status":"in_progress"}]}}'
+curl -X POST $S/control/github -d '{"repo":"o/r","commit":{"sha":"aaa","checks":[{"name":"test","conclusion":"failure"}]}}'
+curl -X POST $S/control/github -d '{"repo":"o/r","commit":{"sha":"aaa","checks":[{"name":"test","attempt":2}]}}'  # relanzada
+curl -X POST $S/control/github -d '{"repo":"o/r","denyHooks":true}'   # crear el webhook responde 403
+curl -X POST $S/control/github/deliver -d '{"url":"<url del webhook>","secret":"<secreto>","event":"check_suite",
+  "payload":{"action":"completed","repository":{"full_name":"o/r"},"check_suite":{"head_sha":"aaa"}}}'
+```
+
+`deliver` solo envía a direcciones locales. No hay issues, comentarios ni revisiones en la API simulada: esos sucesos se prueban con `deliver`.
+
 ## Diferencias con Cloudflare
 
 - Los nombres de script son únicos entre las dos cuentas demo.

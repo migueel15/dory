@@ -83,6 +83,16 @@ type CheckRun struct {
 	URL        string `json:"url"`
 }
 
+// StatusError is an unsuccessful answer of a REST request.
+type StatusError struct {
+	Method, Path, Body string
+	Code               int
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("github %s %s: status %d: %s", e.Method, e.Path, e.Code, e.Body)
+}
+
 // Viewer returns the authenticated GitHub login, caching it on the client.
 func (c *Client) Viewer(ctx context.Context) (string, error) {
 	c.mu.Lock()
@@ -139,7 +149,7 @@ func (c *Client) requestJSON(ctx context.Context, method, path string, payload a
 		return nil, apperr.New(apperr.Unavailable, "github: unauthorized")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("github %s %s: status %d: %s", method, path, resp.StatusCode, strings.TrimSpace(string(respBody)))
+		return nil, &StatusError{Method: method, Path: path, Code: resp.StatusCode, Body: strings.TrimSpace(string(respBody))}
 	}
 	return respBody, nil
 }

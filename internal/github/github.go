@@ -54,6 +54,10 @@ type Client struct {
 	HTTP *http.Client
 	// ReadOnly rejects every write request and GraphQL mutation.
 	ReadOnly bool
+	// simToken replaces the real token against the local simulator.
+	simToken string
+	// stale marks repositories whose caches the watcher must refresh.
+	stale map[string]bool
 	// repos lists the followed repositories as owner/name -> project id.
 	listRepos func(context.Context) (map[string]string, error)
 
@@ -94,6 +98,9 @@ func (c *Client) reset() {
 
 // token returns the current token, empty when no source has one.
 func (c *Client) token(ctx context.Context) string {
+	if c.simToken != "" {
+		return c.simToken
+	}
 	t, _ := c.Auth.Token(ctx)
 	return t
 }
@@ -166,6 +173,10 @@ func (c *Client) getTagged(ctx context.Context, path, accept, etag string) (tagg
 		wait := time.Minute
 		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
 			wait = time.Duration(s) * time.Second
+		} else if resp.Header.Get("X-RateLimit-Remaining") == "0" {
+			if at, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+				wait = max(wait, time.Until(time.Unix(at, 0)))
+			}
 		}
 		return tagged{retryAfter: wait}, fmt.Errorf("github: %s returned %d", path, resp.StatusCode)
 	}

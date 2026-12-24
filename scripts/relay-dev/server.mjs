@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Local Cloudflare simulator for the personal relay (ADR-069). Development only:
 // it never talks to Cloudflare and never logs tokens, codes or secrets.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { connect } from "node:net";
@@ -364,6 +364,15 @@ async function control(req, res, url) {
   // A web page open in the browser must not drive the simulator.
   if (req.headers.origin) return send(res, 403, { error: "forbidden" });
   const input = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+  if (url.pathname === "/control/github") {
+    if (typeof input.repo !== "string") return send(res, 400, { error: "repo" });
+    defineGitHub(input);
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === "/control/github/deliver") {
+    if (!input.url || !input.secret || !input.event) return send(res, 400, { error: "url, secret, event" });
+    return send(res, 200, await deliver(input));
+  }
   if (url.pathname === "/control/offline") {
     flags.offline = input.offline !== false;
     if (flags.offline) for (const socket of sockets) socket.destroy();
@@ -376,6 +385,195 @@ async function control(req, res, url) {
     else return send(res, 400, { error: `fail: ${FAILURES.join(" | ")} | null` });
   } else return send(res, 404, { error: "not_found" });
   return send(res, 200, current());
+}
+
+// ---- GitHub ----
+
+// In memory stand-in of the REST API Dory reads. Hook secrets are never
+// returned or logged.
+const GITHUB_TOKEN = "dory-dev-github";
+const repos = new Map(); // "owner/name" lower case -> {pulls, branches, commits, hooks, denyHooks}
+let nextId = 1000;
+
+function repository(name) {
+  const key = name.toLowerCase();
+  if (!repos.has(key)) repos.set(key, { pulls: {}, branches: {}, commits: {}, hooks: [], denyHooks: false });
+  return repos.get(key);
+}
+
+const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
+
+// {repo, pull?: {number, sha, branch, ...}, branch?: {name, sha},
+//  commit?: {sha, checks: [{name, status, conclusion, workflow, attempt}], statuses: [{context, state}]},
+//  denyHooks?: bool}
+function defineGitHub(input) {
+  const repo = repository(input.repo);
+  if (typeof input.denyHooks === "boolean") repo.denyHooks = input.denyHooks;
+  if (input.pull) {
+    const { number, sha, branch, ...rest } = input.pull;
+    const old = repo.pulls[number];
+    repo.pulls[number] = {
+      number,
+      title: `PR ${number}`,
+      state: "open",
+      draft: false,
+      user: { login: "dev" },
+      html_url: `https://github.com/${input.repo}/pull/${number}`,
+      created_at: now(),
+      closed_at: null,
+      merged_at: null,
+      ...old,
+      ...rest,
+      head: { ref: branch ?? old?.head.ref ?? "feature", sha: sha ?? old?.head.sha ?? "0".repeat(40) },
+      updated_at: now(),
+    };
+    repo.branches[repo.pulls[number].head.ref] = repo.pulls[number].head.sha;
+  }
+  if (input.branch) repo.branches[input.branch.name] = input.branch.sha;
+  if (input.commit) {
+    const { sha, checks = [], statuses = [] } = input.commit;
+    repo.commits[sha] = {
+      // A check keeps its id until its attempt changes, like a real rerun.
+      checks: checks.map((c) => {
+        const attempt = c.attempt ?? 1;
+        const old = repo.commits[sha]?.checks.find((o) => o.name === c.name && o.attempt === attempt);
+        return { workflow: "CI", status: "completed", conclusion: "success", ...c, attempt, id: old?.id ?? ++nextId };
+      }),
+      statuses: statuses.map((s) => ({ state: "success", ...s, id: ++nextId, updated_at: now() })),
+    };
+  }
+}
+
+function commitView(commit, path, sha, url) {
+  const checks = commit?.checks ?? [];
+  const done = (c) => c.status === "completed";
+  if (path === "check-runs") {
+    return {
+      total_count: checks.length,
+      check_runs: checks.map((c) => ({
+        id: c.id,
+        name: c.name,
+        status: c.status,
+        conclusion: done(c) ? c.conclusion : null,
+        completed_at: done(c) ? now() : null,
+        head_sha: sha,
+        html_url: url,
+        check_suite: { id: c.id },
+      })),
+    };
+  }
+  if (path === "check-suites") {
+    return {
+      total_count: checks.length,
+      check_suites: checks.map((c) => ({
+        id: c.id,
+        status: c.status,
+        conclusion: done(c) ? c.conclusion : null,
+        latest_check_runs_count: 1,
+        app: { slug: "github-actions", name: "GitHub Actions" },
+      })),
+    };
+  }
+  const statuses = commit?.statuses ?? [];
+  return { total_count: statuses.length, statuses };
+}
+
+async function github(req, res, url) {
+  if (req.headers.authorization !== `Bearer ${GITHUB_TOKEN}`) return send(res, 401, { message: "Bad credentials" });
+  const path = url.pathname.slice("/github".length);
+  if (path === "/user") return send(res, 200, { login: "dev" });
+  if (path === "/graphql") {
+    const empty = { nodes: [] };
+    return send(res, 200, {
+      data: { viewer: { login: "dev" }, repository: { pullRequests: empty, issues: empty, closedIssues: empty } },
+    });
+  }
+  const match = /^\/repos\/([^/]+\/[^/]+)\/(.+)$/.exec(path);
+  if (!match) return send(res, 404, { message: "Not Found" });
+  const [, name, rest] = match;
+  const repo = repository(name);
+  const route = rest.split("/").map(decodeURIComponent);
+  const html = `https://github.com/${name}`;
+  const branch = (n) => ({ name: n, commit: { sha: repo.branches[n] } });
+
+  if (route[0] === "hooks") {
+    if (repo.denyHooks) return send(res, 403, { message: "Resource not accessible" });
+    const public_ = (h) => ({ id: h.id, events: h.events, active: true, config: { url: h.config.url } });
+    if (req.method === "GET") return send(res, 200, repo.hooks.map(public_));
+    const found = repo.hooks.find((h) => String(h.id) === route[1]);
+    if (req.method === "DELETE") {
+      if (!found) return send(res, 404, { message: "Not Found" });
+      repo.hooks.splice(repo.hooks.indexOf(found), 1);
+      res.writeHead(204);
+      return res.end();
+    }
+    const input = JSON.parse(await readBody(req));
+    if (req.method === "POST") {
+      const hook = { id: ++nextId, events: input.events, config: input.config };
+      repo.hooks.push(hook);
+      return send(res, 201, public_(hook));
+    }
+    if (req.method === "PATCH" && found) {
+      Object.assign(found, { events: input.events, config: input.config });
+      return send(res, 200, public_(found));
+    }
+    return send(res, 404, { message: "Not Found" });
+  }
+  if (req.method !== "GET") return send(res, 404, { message: "Not Found" });
+  if (route[0] === "pulls" && route.length === 1) {
+    const state = url.searchParams.get("state") ?? "open";
+    return send(res, 200, Object.values(repo.pulls).filter((p) => state === "all" || p.state === state));
+  }
+  if (route[0] === "pulls" && route.length === 2 && repo.pulls[route[1]]) return send(res, 200, repo.pulls[route[1]]);
+  if (route[0] === "pulls" && (route[1] === "comments" || route[2] === "reviews")) return send(res, 200, []);
+  if (route[0] === "issues") return send(res, 200, []);
+  if (route[0] === "branches") {
+    if (route.length === 1) return send(res, 200, Object.keys(repo.branches).map(branch));
+    const n = route.slice(1).join("/");
+    return repo.branches[n] ? send(res, 200, branch(n)) : send(res, 404, { message: "Branch not found" });
+  }
+  if (route[0] === "commits" && ["check-runs", "check-suites", "status"].includes(route[2])) {
+    return send(res, 200, commitView(repo.commits[route[1]], route[2], route[1], html));
+  }
+  if (rest === "actions/runs") {
+    const sha = url.searchParams.get("head_sha");
+    const runs = Object.entries(repo.commits)
+      .filter(([s]) => !sha || s === sha)
+      .flatMap(([s, commit]) =>
+        commit.checks.map((c) => ({
+          id: c.id,
+          name: c.workflow,
+          status: c.status,
+          conclusion: c.status === "completed" ? c.conclusion : null,
+          run_attempt: c.attempt,
+          check_suite_id: c.id,
+          head_sha: s,
+          html_url: html,
+          updated_at: now(),
+        })),
+      );
+    return send(res, 200, { total_count: runs.length, workflow_runs: runs });
+  }
+  return send(res, 404, { message: "Not Found" });
+}
+
+// Sends a signed webhook, only to a local address.
+async function deliver({ url, secret, event, payload }) {
+  const to = new URL(url);
+  if (to.protocol !== "http:" || ![HOST, "localhost"].includes(to.hostname)) throw new Error("only local URLs");
+  const body = JSON.stringify(payload ?? {});
+  const reply = await fetch(to, {
+    method: "POST",
+    redirect: "error",
+    headers: {
+      "content-type": "application/json",
+      "x-github-event": event,
+      "x-github-delivery": randomBytes(16).toString("hex"),
+      "x-hub-signature-256": `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
+    },
+    body,
+  });
+  return { status: reply.status };
 }
 
 // ---- Worker proxy ----
@@ -437,6 +635,7 @@ async function handle(req, res) {
   const url = new URL(req.url, `http://${HOST}:${port}`);
   if (url.pathname.startsWith("/oauth2/")) return oauth(req, res, url);
   if (url.pathname.startsWith("/client/v4/")) return api(req, res, url);
+  if (url.pathname.startsWith("/github/")) return github(req, res, url);
   if (url.pathname === "/control" || url.pathname.startsWith("/control/")) return control(req, res, url);
   return send(res, 404, { error: "not_found" });
 }
