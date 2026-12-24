@@ -143,6 +143,9 @@ func (s *Threads) afterArchive(ctx context.Context, id string, opts ArchiveOptio
 		}
 		s.Runtime.CloseThread(id)
 		s.Runtime.DropSnapshots(bg, id)
+		if err := s.Runtime.TrimArchivedEvents(bg, id); err != nil {
+			log.Printf("threads: trim archived events %s: %v", id, err)
+		}
 		if removeWorktree {
 			if err := s.Runtime.Remove(bg, id, forceRemove); err != nil && !errors.Is(err, workspace.ErrDirtyWorktree) && !errors.Is(err, runtime.ErrNotFound) {
 				log.Printf("threads: remove worktree on archive %s: %v", id, err)

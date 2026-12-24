@@ -163,6 +163,7 @@ type ThreadRuntime interface {
 	Interrupt(context.Context, string) error
 	CloseThread(string)
 	DropSnapshots(context.Context, string)
+	TrimArchivedEvents(context.Context, string) error
 	Remove(context.Context, string, bool) error
 	Running(string) bool
 	FixSideContext(context.Context, data.Thread, string) error

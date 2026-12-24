@@ -172,6 +172,91 @@ func (m *Manager) EventSeq(ctx context.Context, thread string) int {
 	return seq
 }
 
+// EventGap reports whether any sequence number in (after, maxSeq] is missing
+// from thread_events for thread, along with the current maxSeq. If after is
+// already at or past the last recorded seq, it is not considered a gap.
+func (m *Manager) EventGap(ctx context.Context, thread string, after int) (bool, int, error) {
+	var count, maxSeq int
+	err := m.readDB().QueryRowContext(ctx,
+		`SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM thread_events WHERE thread_id = ? AND seq > ?`,
+		thread, after).Scan(&count, &maxSeq)
+	if err != nil {
+		return false, 0, err
+	}
+	if maxSeq == 0 {
+		return false, m.EventSeq(ctx, thread), nil
+	}
+	return count < maxSeq-after, maxSeq, nil
+}
+
+// TrimArchivedEvents removes historical thread_events for a locally owned,
+// archived, idle thread, keeping at most the highest seq (so numbering keeps
+// advancing) and the last turn.ended event (used by importCutoff).
+func (m *Manager) TrimArchivedEvents(ctx context.Context, thread string) error {
+	if m.Running(thread) {
+		return nil
+	}
+	m.evMu.Lock()
+	defer m.evMu.Unlock()
+	if m.Running(thread) {
+		return nil
+	}
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var ok int
+	err = tx.QueryRowContext(ctx,
+		`SELECT 1 FROM threads WHERE id = ? AND node_id = ? AND archived_at IS NOT NULL`,
+		thread, m.node).Scan(&ok)
+	if err != nil {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM thread_events
+		WHERE thread_id = ?
+		  AND seq <> COALESCE((SELECT MAX(seq) FROM thread_events WHERE thread_id = ?), -1)
+		  AND seq <> COALESCE((SELECT MAX(seq) FROM thread_events WHERE thread_id = ? AND type = ?), -1)`,
+		thread, thread, thread, EventTurnEnded); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// TrimAllArchivedEvents trims thread_events for all locally owned archived
+// threads that still have more than two events, one short transaction per thread.
+func (m *Manager) TrimAllArchivedEvents(ctx context.Context) error {
+	rows, err := m.readDB().QueryContext(ctx, `SELECT t.id FROM threads t
+		WHERE t.node_id = ? AND t.archived_at IS NOT NULL
+		  AND (SELECT COUNT(*) FROM thread_events e WHERE e.thread_id = t.id) > 2`, m.node)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err := m.TrimArchivedEvents(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // deltaPayload is what a live fragment carries: enough to start the item on
 // a client that has not seen it, the new text and end, the length of the
 // whole text after it in UTF-16 units (as JavaScript counts), so a client

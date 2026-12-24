@@ -30,6 +30,8 @@ type Maintenance struct {
 	DataDir            string
 	// CleanInstances removes the development instances whose worktree is gone.
 	CleanInstances func()
+	// TrimArchivedEvents trims thread_events of archived local threads.
+	TrimArchivedEvents func(context.Context) error
 }
 
 // MaintenanceReport is the state of one node.
@@ -394,6 +396,11 @@ func (m *Maintenance) CleanWorktrees(ctx context.Context) error {
 func (m *Maintenance) Start(ctx context.Context) {
 	go func() {
 		m.removeOrphans(ctx)
+		if m.TrimArchivedEvents != nil {
+			if err := m.TrimArchivedEvents(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("app: trim archived events: %v", err)
+			}
+		}
 		t := time.NewTicker(time.Hour)
 		defer t.Stop()
 		for {
@@ -411,6 +418,11 @@ func (m *Maintenance) Start(ctx context.Context) {
 			if m.Artifacts != nil {
 				if err := m.Artifacts.Tidy(ctx); err != nil && ctx.Err() == nil {
 					log.Printf("app: tidy artifacts: %v", err)
+				}
+			}
+			if m.TrimArchivedEvents != nil {
+				if err := m.TrimArchivedEvents(ctx); err != nil && ctx.Err() == nil {
+					log.Printf("app: trim archived events: %v", err)
 				}
 			}
 			m.removeOrphans(ctx)
