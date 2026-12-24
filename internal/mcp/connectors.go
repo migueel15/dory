@@ -83,6 +83,18 @@ func attachMCPAppRef(res *sdk.CallToolResult, connectorID, namespacedTool, uiURI
 	clone.Content = make([]sdk.Content, len(res.Content))
 	copy(clone.Content, res.Content)
 
+	// Keep StructuredContent in sync so harnesses like Claude Code that prefer
+	// structuredContent over content[0] also preserve the mcp_app reference.
+	if clone.StructuredContent != nil {
+		if rawSC, err := json.Marshal(clone.StructuredContent); err == nil {
+			var obj map[string]any
+			if err := json.Unmarshal(rawSC, &obj); err == nil && obj != nil {
+				obj["mcp_app"] = appMeta
+				clone.StructuredContent = obj
+			}
+		}
+	}
+
 	// Embed mcp_app into the first TextContent block so harnesses that only
 	// surface content[0] still preserve the reference in the chat message.
 	if len(clone.Content) > 0 {
