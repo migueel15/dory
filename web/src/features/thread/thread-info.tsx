@@ -175,7 +175,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const usage = node.data?.usage[t.provider] ?? [];
   // Not positioned: the panel anchors to the thread header, so it opens at its far right edge.
   return (
-    <div ref={wrap}>
+    <div ref={wrap} className="shrink-0">
       <button type="button" onClick={toggle} title="Información del hilo" aria-label="Información del hilo" aria-expanded={shown}
         className={headerButton(shown)}>
         <Icon icon={Info} className="size-4" />

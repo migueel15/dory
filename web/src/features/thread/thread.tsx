@@ -226,7 +226,7 @@ function TaskCard({ taskId, open, setOpen, popup }: { taskId: string; open: bool
     return () => document.removeEventListener("pointerdown", close, true);
   }, [popup, open, setOpen]);
   return (
-    <div ref={wrap}>
+    <div ref={wrap} className="shrink-0">
       <button type="button" onClick={() => setOpen(!open)} title="Ver la tarea" aria-label="Ver la tarea" aria-expanded={open} className={headerButton(open)}><Icon icon={Kanban} className="size-4" /></button>
       {open && (
         <div className="notif-in absolute right-1 top-11 z-30 max-h-[calc(100dvh-7rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-md dark:border-border dark:bg-surface">
@@ -270,7 +270,7 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
   useEffect(() => setTaskOpenState(readTask()), [taskKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const setTaskOpen = useCallback((v: boolean) => { setTaskOpenState(v); try { if (v) storage.set(taskKey, "1"); else storage.remove(taskKey); } catch { /* per-viewer only */ } }, [taskKey]);
   return (
-    <div className={`relative z-20 flex shrink-0 flex-wrap items-center gap-2 pb-2 pl-10 ${hasWindowClose ? "pr-[6.5rem]" : "pr-11"} transition-[padding,margin] ${fold?.folded ? "sm:pl-10" : "sm:pl-2"} duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:-mt-2 ${panel.open ? "lg:!pr-1" : ""} ${panel.open ? "lg:mr-0 sm:-mr-2" : "sm:-mr-2"}`}>
+    <div className={`relative z-20 flex shrink-0 items-center gap-2 pb-2 pl-10 ${hasWindowClose ? "pr-[6.5rem]" : "pr-11"} transition-[padding,margin] ${fold?.folded ? "sm:pl-10" : "sm:pl-2"} duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:-mt-2 ${panel.open ? "lg:!pr-1" : ""} ${panel.open ? "lg:mr-0 sm:-mr-2" : "sm:-mr-2"}`}>
       {features.workspace && project && <span className="flex min-w-0 max-w-[40%] shrink items-center gap-2 text-slate-500 dark:text-muted" onContextMenu={(e) => { e.preventDefault(); setProjectMenu({ x: e.clientX, y: e.clientY }); }}><ProjectIcon project={project} /><span className="truncate">{project.name}</span><span aria-hidden="true">/</span></span>}
       {!t ? (
         <span className="min-w-0 flex-1" />
@@ -287,7 +287,7 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
       {t ? (
         <ThreadInfo t={t} popup={panel.open} hidden={!!t.task_id && taskOpen} onOpen={() => setTaskOpen(false)} diff={panel.open && panel.active === "diff"} toggleDiff={() => { if (panel.open && panel.active === "diff") panel.toggle(); else { setTurnFilter(threadId, null); panel.show("diff"); } }} />
       ) : (
-        <button type="button" disabled aria-label="Detalles del hilo" className={headerButton(false)}><Icon icon={Info} className="size-4" /></button>
+        <button type="button" disabled aria-label="Detalles del hilo" className={`${headerButton(false)} shrink-0`}><Icon icon={Info} className="size-4" /></button>
       )}
       <ErrorText error={obsoleteRead ? menu.error : act.error ?? menu.error} />
       {menu.menu}
