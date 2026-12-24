@@ -14,7 +14,7 @@ Un hilo que sigue la CI de una PR mantiene un proceso esperando. El usuario quie
 
 `internal/signals` normaliza GitHub, webhooks genéricos y horarios. El identificador de un evento sale del suceso (ejecución e intento, revisión, comentario, commit), no de la entrega, así que el relay y el sondeo producen el mismo y se procesa una vez.
 
-`ci.finished` se calcula siempre con la API de GitHub sobre el commit vigente. El webhook solo indica cuándo mirar. Un resultado de un commit anterior no lo produce. Al crear una suscripción se consulta el estado actual, lo que cubre una CI que terminó entre el push y la suscripción. Un éxito espera a que el conjunto de comprobaciones sea estable, porque GitHub las registra poco a poco.
+`ci.finished` se calcula siempre con la API de GitHub sobre el commit vigente. El webhook solo indica cuándo mirar. Un resultado de un commit anterior no lo produce. Al crear una suscripción se consulta el estado actual, lo que cubre una CI que terminó entre el push y la suscripción. Un éxito espera a que el conjunto de comprobaciones sea estable, porque GitHub las registra poco a poco: debe pasar un minuto desde la última. Un fallo no espera.
 
 Sin relay, o si cae, el sondeo cubre los eventos que ofrece la API. Con relay sano, el sondeo reconcilia cada pocos minutos, al iniciar, al reconectar y al refrescar. Los sucesos transitorios que la API no conserva solo llegan por webhook.
 

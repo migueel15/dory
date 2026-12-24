@@ -437,7 +437,10 @@ function defineGitHub(input) {
       checks: checks.map((c) => {
         const attempt = c.attempt ?? 1;
         const old = repo.commits[sha]?.checks.find((o) => o.name === c.name && o.attempt === attempt);
-        return { workflow: "CI", status: "completed", conclusion: "success", ...c, attempt, id: old?.id ?? ++nextId };
+        const check = { workflow: "CI", status: "completed", conclusion: "success", ...c, attempt, id: old?.id ?? ++nextId };
+        // Fixed when it ends: Dory trusts a success only once it is old enough.
+        const same = old?.status === check.status && old?.conclusion === check.conclusion;
+        return { ...check, at: same ? old.at : now() };
       }),
       statuses: statuses.map((s) => ({ state: "success", ...s, id: ++nextId, updated_at: now() })),
     };
@@ -455,7 +458,7 @@ function commitView(commit, path, sha, url) {
         name: c.name,
         status: c.status,
         conclusion: done(c) ? c.conclusion : null,
-        completed_at: done(c) ? now() : null,
+        completed_at: done(c) ? c.at : null,
         head_sha: sha,
         html_url: url,
         check_suite: { id: c.id },
@@ -469,6 +472,7 @@ function commitView(commit, path, sha, url) {
         id: c.id,
         status: c.status,
         conclusion: done(c) ? c.conclusion : null,
+        updated_at: c.at,
         latest_check_runs_count: 1,
         app: { slug: "github-actions", name: "GitHub Actions" },
       })),
@@ -549,7 +553,7 @@ async function github(req, res, url) {
           check_suite_id: c.id,
           head_sha: s,
           html_url: html,
-          updated_at: now(),
+          updated_at: c.at,
         })),
       );
     return send(res, 200, { total_count: runs.length, workflow_runs: runs });

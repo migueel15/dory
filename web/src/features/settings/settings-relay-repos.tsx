@@ -13,6 +13,7 @@ export function RelayRepos({ copy }: { copy: (text: string, label: string) => Re
   const [connecting, setConnecting] = useState(false);
   // The secret of a manual hook lives only here until the dialog closes.
   const [manual, setManual] = useState<ConnectResult | null>(null);
+  const connected = (r: ConnectResult) => { if (r.status.hook === "manual") setManual(r); };
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -27,8 +28,8 @@ export function RelayRepos({ copy }: { copy: (text: string, label: string) => Re
       {repos.isLoading && <Notice loading />}
       <ErrorText error={repos.error ?? refresh.error} />
       {repos.data?.length === 0 && <Notice>Aún no hay repositorios conectados.</Notice>}
-      <ul className="space-y-2">{repos.data?.map((r) => <Repo key={r.repo} repo={r} />)}</ul>
-      {connecting && <Connect onClose={() => setConnecting(false)} onDone={(r) => { setConnecting(false); if (r.status.hook === "manual") setManual(r); }} />}
+      <ul className="space-y-2">{repos.data?.map((r) => <Repo key={r.repo} repo={r} onConnected={connected} />)}</ul>
+      {connecting && <Connect onClose={() => setConnecting(false)} onDone={(r) => { setConnecting(false); connected(r); }} />}
       {manual && (
         <Modal title={`Webhook de ${manual.status.repo}`} onClose={() => setManual(null)}>
           <p className="text-sm">Dory no ha podido crearlo. Cópialo ahora: el secreto no se volverá a mostrar.</p>
@@ -54,7 +55,8 @@ export function RelayRepos({ copy }: { copy: (text: string, label: string) => Re
   );
 }
 
-function Repo({ repo }: { repo: RepoStatus }) {
+function Repo({ repo, onConnected }: { repo: RepoStatus; onConnected: (r: ConnectResult) => void }) {
+  const reconnect = useAutomationAction(() => automationsApi.connectRepo(repo.repo));
   const disconnect = useAutomationAction(() => automationsApi.disconnectRepo(repo.repo));
   const ask = async () => {
     if (await askConfirm(`¿Desconectar ${repo.repo}?`, "Desconectar")) disconnect.mutate();
@@ -69,8 +71,14 @@ function Repo({ repo }: { repo: RepoStatus }) {
           {repo.hook === "failed" && <StatusPill tone="red">Webhook fallido</StatusPill>}
         </div>
         {repo.error && <p role="alert" className="break-words text-sm text-red-600 dark:text-red-400">{repo.error}</p>}
-        <Button variant="ghost" disabled={disconnect.isPending} onClick={() => void ask()}>Desconectar</Button>
-        <ErrorText error={disconnect.error} />
+        <div className="flex flex-wrap gap-2">
+          {repo.hook === "failed" && (
+            <Button variant="ghost" disabled={reconnect.isPending}
+              onClick={() => reconnect.mutate(undefined, { onSuccess: (r) => { reconnect.reset(); onConnected(r); } })}>Volver a conectar</Button>
+          )}
+          <Button variant="ghost" disabled={disconnect.isPending} onClick={() => void ask()}>Desconectar</Button>
+        </div>
+        <ErrorText error={reconnect.error ?? disconnect.error} />
       </Card>
     </li>
   );

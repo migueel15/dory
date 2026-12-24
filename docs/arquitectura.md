@@ -15,6 +15,9 @@ Dory es un binario Go (`cmd/dory`) con una web React embebida (`web/`). Cada nod
 | `internal/app` | Servicios de aplicación: tareas, planes, memorias, proyectos, ideas, hilos, sesión (ADR-038, ADR-044) |
 | `internal/harness` | Contrato de arneses (`Driver`, `Session`, eventos tipados), registro y pool de procesos (ADR-037). Subpaquetes `claude`, `codex`, `opencode`, `acp` (con `antigravity`) y `kit` |
 | `internal/runtime` | `Manager`, un actor por hilo con cola persistida y registro de eventos (ADR-039, ADR-040) |
+| `internal/relay`, `internal/cloudflare` | Relay personal: Worker, cifrado, recepción y despliegue con OAuth (ADR-069) |
+| `internal/signals` | Eventos de GitHub, CI y webhooks, por relay o por sondeo, con identidad única (ADR-070) |
+| `internal/automation` | Reglas, suscripciones de hilos y sus ejecuciones (ADR-070) |
 | `internal/workspace` | Git, worktrees y diffs |
 | `internal/api` | HTTP: decodifica, llama a `app` o `runtime` y codifica |
 | `internal/mcp` | Herramientas MCP sobre los servicios de `app` |

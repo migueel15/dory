@@ -30,8 +30,30 @@ func clip(s string, limit int) string {
 
 func oneLine(s string) string { return clip(strings.Join(strings.Fields(s), " "), 300) }
 
+var typeNames = map[string]string{
+	signals.CIFinished: "CI terminada", signals.WorkflowFinished: "workflow terminado", signals.JobFinished: "job terminado",
+	signals.CheckFinished: "check terminado", signals.StatusChanged: "estado de commit", signals.Push: "push",
+	signals.PullOpened: "PR abierta", signals.PullUpdated: "commits nuevos", signals.PullReady: "PR lista para revisar",
+	signals.PullClosed: "PR cerrada", signals.PullMerged: "PR fusionada", signals.PullLabeled: "PR etiquetada",
+	signals.ReviewSubmitted: "revisión", signals.CommentCreated: "comentario", signals.IssueOpened: "issue abierta",
+	signals.IssueClosed: "issue cerrada", signals.IssueReopened: "issue reabierta", signals.IssueLabeled: "issue etiquetada",
+	signals.WebhookReceived: "webhook recibido", signals.ScheduleDue: "horario",
+}
+
+var resultNames = map[string]string{
+	signals.Success: "bien", signals.Failure: "ha fallado", signals.Cancelled: "cancelada",
+	"approved": "aprobada", "changes_requested": "pide cambios", "commented": "comentada",
+}
+
+func named(names map[string]string, value string) string {
+	if n := names[value]; n != "" {
+		return n
+	}
+	return value
+}
+
 func summary(e signals.Event) string {
-	out := e.Type
+	out := named(typeNames, e.Type)
 	if e.Repo != "" {
 		out += " en " + e.Repo
 	}
@@ -41,7 +63,7 @@ func summary(e signals.Event) string {
 		out += " (" + e.Branch + ")"
 	}
 	if e.Result != "" {
-		out += ": " + e.Result
+		out += ": " + named(resultNames, e.Result)
 	}
 	return oneLine(out)
 }
