@@ -183,7 +183,7 @@ func (m *Manager) drawCursor(ctx context.Context, p *page, x, y float64) {
     c = document.createElement("div");
     c.id = id;
     c.style.cssText = "position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;will-change:transform";
-    c.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" style="display:block;margin:-2px 0 0 -3px"><path d="M3 2l7.5 19 2.6-7.7L21 10.6z" fill="#6d5dfc" stroke="white" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    c.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" style="display:block;overflow:visible;margin:-3px 0 0 -3px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))"><path d="M5.5 3.2L19.4 8.9c1.1.45 1 2-.1 2.35L13.2 13.2 11.25 19.3c-.35 1.1-1.9 1.2-2.35.1L3.2 5.5C2.6 4.1 4.1 2.6 5.5 3.2z" fill="#5e6ad2" stroke="white" stroke-width="1.6" stroke-linejoin="round"/></svg>';
     document.documentElement.appendChild(c);
   }
   c.style.transition = "opacity .3s";

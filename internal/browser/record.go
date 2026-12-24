@@ -462,7 +462,7 @@ func (m *Manager) clickPulse(ctx context.Context, p *page, x, y float64) {
 	js := fmt.Sprintf(`(() => {
   const c = document.createElement("div");
   c.className = "dory-click-ring";
-  c.style.cssText = "position:fixed;left:%fpx;top:%fpx;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%%;border:2px solid #6d5dfc;background:rgba(109,93,252,.25);z-index:2147483646;pointer-events:none;transition:opacity .4s,transform .4s";
+  c.style.cssText = "position:fixed;left:%fpx;top:%fpx;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%%;border:2px solid #5e6ad2;background:rgba(94,106,210,.25);z-index:2147483646;pointer-events:none;transition:opacity .4s,transform .4s";
   c.style.transform = "scale(.4)";
   document.documentElement.appendChild(c);
   requestAnimationFrame(() => { c.style.transform = "scale(1)"; c.style.opacity = "0"; });
