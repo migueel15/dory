@@ -155,6 +155,18 @@ func (m *Manager) handle(c *Client, msg clientMessage) {
 				c.fail(err)
 			}
 		}()
+	case "width":
+		if !validViewWidth(msg.Width) {
+			return
+		}
+		m.mu.Lock()
+		t := m.threadLocked(c.thread)
+		changed := t.viewWidth != msg.Width
+		t.viewWidth = msg.Width
+		m.mu.Unlock()
+		if changed {
+			m.notify(c.thread)
+		}
 	case "visibility":
 		m.mu.Lock()
 		if msg.Visible != nil && *msg.Visible && msg.Width > 0 && msg.Height > 0 {

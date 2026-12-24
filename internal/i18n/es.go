@@ -43,7 +43,7 @@ var es = map[string]string{
 	"browser.ningun_elemento_coincide":           "ningún elemento coincide con %s",
 	"browser.no_existe_pestana_este":             "no existe la pestaña %s en este hilo",
 	"browser.no_pudo_abrir":                      "no se pudo abrir %s: %s",
-	"browser.pestana_muestra_app_escritorio":     "la pestaña se muestra en la app de escritorio y su tamaño lo fija el panel",
+	"browser.pagina_interna_necesita_ancho":      "una página interna necesita un ancho entre 200 y 4000 píxeles",
 	"browser.tamano_debe_estar_entre":            "el tamaño debe estar entre 200 y 4000 píxeles",
 	"browser.vista_escritorio_cerro_repite":      "la vista de escritorio se cerró; repite la acción y se abrirá en el nodo",
 	"browser.vista_escritorio_no_respondio":      "la vista de escritorio no respondió",

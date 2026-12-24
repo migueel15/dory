@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
-import { ArrowClockwise, ArrowLeft, ArrowRight, Browser, HandPointing, Plus, Robot, X } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowLeft, ArrowRight, Browser, Desktop, DeviceMobile, HandPointing, Plus, Robot, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { req } from "../../api/client";
@@ -14,7 +14,7 @@ import { showPanelTab } from "./side-panel";
 // this panel; while the agent is in a turn, or without the desktop app, the
 // panel shows the node's headless page as a screencast.
 export type BrowserTab = { id: string; url: string; title: string; position: number; active: boolean; backend: "" | "node" | "desktop" };
-type BrowserState = { tabs: BrowserTab[]; user_control: boolean };
+type BrowserState = { tabs: BrowserTab[]; user_control: boolean; view_width: number };
 type Frame = { tab: string; src: string; w: number; h: number };
 
 const desktop = () => window.doryDesktop?.browser;
@@ -96,7 +96,7 @@ function viewBox(el: HTMLElement) {
 
 export function BrowserPanel({ threadId, remote, keyboard, compact = false }: { keyboard: RefObject<HTMLTextAreaElement | null>; threadId: string; remote: boolean; compact?: boolean }) {
   const qc = useQueryClient();
-  const [state, setState] = useState<BrowserState>({ tabs: [], user_control: false });
+  const [state, setState] = useState<BrowserState>({ tabs: [], user_control: false, view_width: 0 });
   const [preview, setPreview] = useState<{ tab: string; src: string; w: number; h: number } | null>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
   const [zoneComment, setZoneComment] = useState(false);
@@ -358,54 +358,58 @@ export function BrowserPanel({ threadId, remote, keyboard, compact = false }: { 
           zoneComment={zoneComment}
           canZoneComment={canZoneComment}
           onToggleZoneComment={() => setZoneComment((v) => !v)}
+          viewWidth={state.view_width}
         />
       )}
       {error && <p className="shrink-0 bg-amber-50 px-3 py-1 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">{error}</p>}
-      <div ref={view} className="relative min-h-0 flex-1 bg-white dark:bg-[#1a1a1d]">
-        {!active ? (
-          <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted">
-            <div className="space-y-2">
-              <p>{connected ? "Este hilo no tiene pestañas abiertas." : "Conectando con el navegador del hilo…"}</p>
-              {connected && <button type="button" onClick={newTab} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 hover:bg-slate-50 dark:border-border dark:hover:bg-raised"><Icon icon={Plus} className="size-3.5" />Nueva pestaña</button>}
+      <div className={`flex min-h-0 flex-1 ${state.view_width > 0 ? "justify-center bg-slate-100 dark:bg-canvas" : ""}`}>
+        <div ref={view} className="relative min-h-0 w-full bg-white dark:bg-[#1a1a1d]"
+          style={state.view_width > 0 ? { width: `min(100%, ${state.view_width}px)` } : undefined}>
+          {!active ? (
+            <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted">
+              <div className="space-y-2">
+                <p>{connected ? "Este hilo no tiene pestañas abiertas." : "Conectando con el navegador del hilo…"}</p>
+                {connected && <button type="button" onClick={newTab} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 hover:bg-slate-50 dark:border-border dark:hover:bg-raised"><Icon icon={Plus} className="size-3.5" />Nueva pestaña</button>}
+              </div>
             </div>
-          </div>
-        ) : isAttached ? (
-          activePreview ? (
-            <div
-              className="relative"
-              style={{
-                width: `${activePreview.w / (window.devicePixelRatio || 1)}px`,
-                height: `${activePreview.h / (window.devicePixelRatio || 1)}px`,
-              }}
-            >
-              <img
-                src={activePreview.src}
-                alt=""
-                className="pointer-events-none block h-full w-full"
-                draggable={false}
-              />
+          ) : isAttached ? (
+            activePreview ? (
+              <div
+                className="relative"
+                style={{
+                  width: `${activePreview.w / (window.devicePixelRatio || 1)}px`,
+                  height: `${activePreview.h / (window.devicePixelRatio || 1)}px`,
+                }}
+              >
+                <img
+                  src={activePreview.src}
+                  alt=""
+                  className="pointer-events-none block h-full w-full"
+                  draggable={false}
+                />
+                <ZoneCommentLayer
+                  active={zoneComment}
+                  sourceLabel="Navegador"
+                  capture={captureZone}
+                  onSubmit={handleZoneSubmit}
+                  onCancel={() => setZoneComment(false)}
+                />
+              </div>
+            ) : null
+          ) : (
+            <>
+              <Screencast key={active.id} keyboard={keyboard} tab={active.id} frame={activeFrame} send={send} disabled={zoneComment} />
               <ZoneCommentLayer
                 active={zoneComment}
+                contentSize={activeFrame ? { w: activeFrame.w, h: activeFrame.h } : undefined}
                 sourceLabel="Navegador"
                 capture={captureZone}
                 onSubmit={handleZoneSubmit}
                 onCancel={() => setZoneComment(false)}
               />
-            </div>
-          ) : null
-        ) : (
-          <>
-            <Screencast key={active.id} keyboard={keyboard} tab={active.id} frame={activeFrame} send={send} disabled={zoneComment} />
-            <ZoneCommentLayer
-              active={zoneComment}
-              contentSize={activeFrame ? { w: activeFrame.w, h: activeFrame.h } : undefined}
-              sourceLabel="Navegador"
-              capture={captureZone}
-              onSubmit={handleZoneSubmit}
-              onCancel={() => setZoneComment(false)}
-            />
-          </>
-        )}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -419,6 +423,7 @@ function AddressBar({
   zoneComment,
   canZoneComment,
   onToggleZoneComment,
+  viewWidth,
 }: {
   tab: BrowserTab;
   userControl: boolean;
@@ -427,6 +432,7 @@ function AddressBar({
   zoneComment: boolean;
   canZoneComment: boolean;
   onToggleZoneComment: () => void;
+  viewWidth: number;
 }) {
   const [url, setUrl] = useState(tab.url);
   const [editing, setEditing] = useState(false);
@@ -444,6 +450,11 @@ function AddressBar({
           placeholder="Busca o escribe una dirección" spellCheck={false}
           className="h-7 w-full border-0 bg-transparent px-2 text-xs shadow-none outline-none focus-visible:outline-none ring-0 focus:outline-none focus-visible:outline-none focus:ring-0" />
       </form>
+      <button type="button" className={btn} onClick={() => send({ t: "width", width: viewWidth > 0 ? 0 : 412 })}
+        title={viewWidth > 0 ? "Ver a ancho completo" : "Ver en ancho de móvil"}
+        aria-label={viewWidth > 0 ? "Ver a ancho completo" : "Ver en ancho de móvil"}>
+        <Icon icon={viewWidth > 0 ? Desktop : DeviceMobile} className="size-3.5" />
+      </button>
       <ZoneCommentButton active={zoneComment} disabled={!canZoneComment} onToggle={onToggleZoneComment} />
       <button type="button" onClick={() => send({ t: "control", on: !userControl })}
         title={userControl ? "Devolver el control al agente" : "Tomar el control: el agente podrá leer y capturar, pero no actuar"}

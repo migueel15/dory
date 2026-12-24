@@ -96,6 +96,12 @@ type State struct {
 	Tabs         []Tab `json:"tabs"`
 	InternalTabs []Tab `json:"internal_tabs,omitempty"`
 	UserControl  bool  `json:"user_control"`
+	ViewWidth    int   `json:"view_width"`
+}
+
+// validViewWidth accepts filling the panel (0) or a width in pixels.
+func validViewWidth(width int) bool {
+	return width == 0 || width >= 200 && width <= 4000
 }
 
 // Manager owns the browsers of the threads of this node.
@@ -119,6 +125,7 @@ type Manager struct {
 
 type thread struct {
 	userControl bool
+	viewWidth   int
 	clients     map[*Client]struct{}
 }
 
@@ -246,10 +253,11 @@ func (m *Manager) reap() {
 func (m *Manager) State(ctx context.Context, threadID string) (State, error) {
 	tabs, err := m.Tabs(ctx, threadID)
 	m.mu.Lock()
-	uc := m.threadLocked(threadID).userControl
+	t := m.threadLocked(threadID)
+	uc, viewWidth := t.userControl, t.viewWidth
 	internal := m.internalTabsLocked(threadID)
 	m.mu.Unlock()
-	return State{Tabs: tabs, InternalTabs: internal, UserControl: uc}, err
+	return State{Tabs: tabs, InternalTabs: internal, UserControl: uc, ViewWidth: viewWidth}, err
 }
 
 // internalTabsLocked lists the hidden pages of a thread; m.mu must be held.

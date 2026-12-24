@@ -207,7 +207,7 @@ Cada hilo tiene un navegador propio en su nodo. Las herramientas solo funcionan 
 | `browser_read` | Devuelve URL, título, texto visible y los elementos interactivos con las coordenadas de su centro |
 | `browser_console` | Devuelve los últimos mensajes de consola y excepciones |
 | `browser_click`, `browser_type`, `browser_key`, `browser_scroll` | Actúan por coordenadas o por selector CSS |
-| `browser_resize` | Cambia el tamaño de la vista de una pestaña que corre en el nodo |
+| `browser_resize` | Cambia el tamaño del viewport de una página interna (ancho y alto de 200 a 4000; el ancho 0 se rechaza) o el ancho del contenido del panel en una pestaña compartida con espectadores o en vista nativa (0 vuelve a llenar el panel y el alto se ignora). Devuelve `ok` y `applied` (`panel` o `page`) |
 
 El parámetro opcional `target` elige el motor sin cambiar la pestaña activa del usuario. `auto` decide entre la vista nativa y el Chromium del nodo según lo que esté visible; `native` pide la vista nativa del escritorio; `internal` usa una página aislada en el Chromium Headless del nodo, que no aparece ni se activa en la lista de pestañas del usuario. Las páginas internas usan un viewport de 1920×1080 por defecto, o el que indiquen `width` y `height` en `browser_open` y `browser_screenshot`.
 

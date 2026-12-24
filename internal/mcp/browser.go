@@ -289,7 +289,7 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return ok(s.Browser.ScrollWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.DX, in.DY))
 	})
-	add(ts, "browser_resize", "Set a tab's viewport size. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_resize", "Resize a tab. On an internal page it sets the Chromium viewport (width and height 200-4000; width 0 is refused). On a shared tab with viewers or a native view it sets the panel content width (0 fills the panel, or 200-4000) and ignores height. Returns ok and applied: panel or page. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
 		Width  int `json:"width"`
 		Height int `json:"height"`
@@ -298,7 +298,11 @@ func addBrowser(ts *toolset, s *Deps) {
 		if err != nil {
 			return nil, err
 		}
-		return ok(s.Browser.ResizeWithTarget(ctx, id, in.TabID, in.Target, in.Width, in.Height))
+		applied, err := s.Browser.ResizeWithTarget(ctx, id, in.TabID, in.Target, in.Width, in.Height)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true, "applied": applied}, nil
 	})
 }
 

@@ -526,29 +526,48 @@ func (m *Manager) ScrollWithTarget(ctx context.Context, threadID, tabID, target 
 
 // Resize sets the viewport of a headless page.
 func (m *Manager) Resize(ctx context.Context, threadID, tabID string, width, height int) error {
-	return m.ResizeWithTarget(ctx, threadID, tabID, TargetAuto, width, height)
+	_, err := m.ResizeWithTarget(ctx, threadID, tabID, TargetAuto, width, height)
+	return err
 }
 
-// ResizeWithTarget resizes the headless page of the requested engine; a
-// native view keeps the size of its panel.
-func (m *Manager) ResizeWithTarget(ctx context.Context, threadID, tabID, target string, width, height int) error {
+// ResizeWithTarget resizes the viewport of a headless page, or the panel
+// width of a shared tab with viewers or a native view. It reports whether the
+// width was applied to the panel or to the page.
+func (m *Manager) ResizeWithTarget(ctx context.Context, threadID, tabID, target string, width, height int) (string, error) {
 	p, err := m.resolvePage(ctx, threadID, tabID, target, true)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if p.backend == "desktop" {
-		return errors.New(i18n.Text("browser.pestana_muestra_app_escritorio"))
+	m.mu.Lock()
+	hasViewers := len(p.viewers) > 0
+	m.mu.Unlock()
+	if p.backend == "desktop" || hasViewers {
+		if !validViewWidth(width) {
+			return "", errors.New(i18n.Text("browser.tamano_debe_estar_entre"))
+		}
+		m.mu.Lock()
+		t := m.threadLocked(threadID)
+		changed := t.viewWidth != width
+		t.viewWidth = width
+		m.mu.Unlock()
+		if changed {
+			m.notify(threadID)
+		}
+		return "panel", nil
+	}
+	if p.internal && width == 0 {
+		return "", errors.New(i18n.Text("browser.pagina_interna_necesita_ancho"))
 	}
 	if width < 200 || height < 200 || width > 4000 || height > 4000 {
-		return errors.New(i18n.Text("browser.tamano_debe_estar_entre"))
+		return "", errors.New(i18n.Text("browser.tamano_debe_estar_entre"))
 	}
 	if err := setViewport(ctx, p.target, width, height); err != nil {
-		return err
+		return "", err
 	}
 	if p.internal {
 		m.mu.Lock()
 		p.width, p.height = width, height
 		m.mu.Unlock()
 	}
-	return nil
+	return "page", nil
 }

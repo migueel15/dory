@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"image/png"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -472,6 +473,180 @@ func TestRevealNativeCreatesFirstTabBeforeRequestingView(t *testing.T) {
 	if err != nil || p == nil || p != shown {
 		t.Fatalf("expected the revealed desktop page, got %p, %v", p, err)
 	}
+}
+
+func TestPanelWidthMessage(t *testing.T) {
+	m, ctx := newTestManager(t)
+	var notifications []string
+	m.Changed = func(threadID string) { notifications = append(notifications, threadID) }
+	c := &Client{m: m, thread: "th"}
+
+	viewWidth := func() int {
+		t.Helper()
+		st, err := m.State(ctx, "th")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.ViewWidth
+	}
+
+	m.handle(c, clientMessage{T: "width", Width: 412})
+	if got := viewWidth(); got != 412 {
+		t.Fatalf("view_width = %d, want 412", got)
+	}
+	if len(notifications) != 1 || notifications[0] != "th" {
+		t.Fatalf("notifications = %v, want one for th", notifications)
+	}
+
+	// Repeating the same width does not notify again.
+	m.handle(c, clientMessage{T: "width", Width: 412})
+	if len(notifications) != 1 {
+		t.Fatalf("unchanged width notified: %v", notifications)
+	}
+
+	for _, width := range []int{-1, 1, 199, 4001} {
+		m.handle(c, clientMessage{T: "width", Width: width})
+		if got := viewWidth(); got != 412 {
+			t.Fatalf("invalid width %d changed view_width to %d", width, got)
+		}
+		if len(notifications) != 1 {
+			t.Fatalf("invalid width %d notified: %v", width, notifications)
+		}
+	}
+
+	for _, width := range []int{200, 4000, 0} {
+		before := len(notifications)
+		m.handle(c, clientMessage{T: "width", Width: width})
+		if got := viewWidth(); got != width {
+			t.Fatalf("view_width = %d, want %d", got, width)
+		}
+		if len(notifications) != before+1 {
+			t.Fatalf("width %d did not notify: %v", width, notifications)
+		}
+	}
+}
+
+func TestResizeWithTarget(t *testing.T) {
+	t.Run("internal page resizes the viewport", func(t *testing.T) {
+		m, ctx := newTestManager(t)
+		stub := &stubTarget{}
+		p := seedInternal(m, "int_1", "th", stub, 1920, 1080)
+
+		applied, err := m.ResizeWithTarget(ctx, "th", "int_1", TargetInternal, 412, 800)
+		if err != nil || applied != "page" {
+			t.Fatalf("resize internal = %q, %v; want page", applied, err)
+		}
+		if w, h, ok := stub.viewport(); !ok || w != 412 || h != 800 {
+			t.Fatalf("internal viewport = %d×%d (%v), want 412×800", w, h, ok)
+		}
+		if p.width != 412 || p.height != 800 {
+			t.Fatalf("internal stored size = %d×%d, want 412×800", p.width, p.height)
+		}
+		if _, err := m.ResizeWithTarget(ctx, "th", "int_1", TargetInternal, 0, 800); err == nil || !strings.Contains(err.Error(), "interna") {
+			t.Fatalf("width 0 on internal page = %v, want a clear error", err)
+		}
+	})
+
+	t.Run("shared with viewers sets panel width", func(t *testing.T) {
+		m, ctx := newTestManager(t)
+		tab, err := m.insert(ctx, "th", "https://usuario.test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		stub := &stubTarget{}
+		m.mu.Lock()
+		m.init()
+		m.live[tab.ID] = &page{tab: tab.ID, thread: "th", backend: "node", target: stub,
+			url: tab.URL, used: time.Now(), viewers: map[*Client]struct{}{&Client{}: {}}}
+		m.mu.Unlock()
+
+		applied, err := m.ResizeWithTarget(ctx, "th", tab.ID, TargetAuto, 412, 999)
+		if err != nil || applied != "panel" {
+			t.Fatalf("resize shared with viewers = %q, %v; want panel", applied, err)
+		}
+		if n := stub.callsTo("Emulation.setDeviceMetricsOverride"); n != 0 {
+			t.Fatalf("shared page with viewers was resized %d times", n)
+		}
+		st, err := m.State(ctx, "th")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.ViewWidth != 412 {
+			t.Fatalf("view_width = %d, want 412", st.ViewWidth)
+		}
+		if _, err := m.ResizeWithTarget(ctx, "th", tab.ID, TargetAuto, 199, 800); err == nil {
+			t.Fatal("width out of range must fail")
+		}
+		applied, err = m.ResizeWithTarget(ctx, "th", tab.ID, TargetAuto, 0, 0)
+		if err != nil || applied != "panel" {
+			t.Fatalf("fill panel = %q, %v; want panel", applied, err)
+		}
+		if st, err = m.State(ctx, "th"); err != nil || st.ViewWidth != 0 {
+			t.Fatalf("view_width after fill = %d, %v; want 0", st.ViewWidth, err)
+		}
+	})
+
+	t.Run("shared without viewers resizes the page", func(t *testing.T) {
+		m, ctx := newTestManager(t)
+		tab, err := m.insert(ctx, "th", "https://usuario.test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		stub := &stubTarget{}
+		m.mu.Lock()
+		m.init()
+		m.live[tab.ID] = &page{tab: tab.ID, thread: "th", backend: "node", target: stub,
+			url: tab.URL, used: time.Now(), viewers: map[*Client]struct{}{}}
+		m.mu.Unlock()
+
+		applied, err := m.ResizeWithTarget(ctx, "th", tab.ID, TargetAuto, 412, 800)
+		if err != nil || applied != "page" {
+			t.Fatalf("resize shared without viewers = %q, %v; want page", applied, err)
+		}
+		if w, h, ok := stub.viewport(); !ok || w != 412 || h != 800 {
+			t.Fatalf("shared viewport = %d×%d (%v), want 412×800", w, h, ok)
+		}
+		st, err := m.State(ctx, "th")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.ViewWidth != 0 {
+			t.Fatalf("view_width = %d, want 0", st.ViewWidth)
+		}
+	})
+
+	t.Run("native view sets panel width", func(t *testing.T) {
+		m, ctx := newTestManager(t)
+		tab, err := m.insert(ctx, "th", "https://usuario.test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := &Client{m: m, thread: "th", desktop: true}
+		seedDesktopView(m, tab.ID, "th", c)
+		// Keep the seeded view out of the client list so notify needs no socket.
+		m.mu.Lock()
+		delete(m.threadLocked("th").clients, c)
+		m.mu.Unlock()
+
+		applied, err := m.ResizeWithTarget(ctx, "th", tab.ID, TargetAuto, 412, 0)
+		if err != nil || applied != "panel" {
+			t.Fatalf("resize native view = %q, %v; want panel", applied, err)
+		}
+		st, err := m.State(ctx, "th")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.ViewWidth != 412 {
+			t.Fatalf("view_width = %d, want 412", st.ViewWidth)
+		}
+		applied, err = m.ResizeWithTarget(ctx, "th", tab.ID, TargetAuto, 0, 0)
+		if err != nil || applied != "panel" {
+			t.Fatalf("fill native panel = %q, %v; want panel", applied, err)
+		}
+		if st, err = m.State(ctx, "th"); err != nil || st.ViewWidth != 0 {
+			t.Fatalf("view_width after fill = %d, %v; want 0", st.ViewWidth, err)
+		}
+	})
 }
 
 func TestNativeOpenCancelledWithoutDesktop(t *testing.T) {
