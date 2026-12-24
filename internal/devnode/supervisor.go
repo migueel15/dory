@@ -78,7 +78,7 @@ func (execRunner) Run(ctx context.Context, cmd Command) ([]byte, []byte, error) 
 }
 
 func (execRunner) Start(cmd Command, stdout, stderr io.Writer) (Child, error) {
-	c := exec.Command(cmd.Name, cmd.Args...)
+	c := cmdexec.Command(cmd.Name, cmd.Args...)
 	c.Dir = cmd.Dir
 	c.Env = cmd.Env
 	c.Stdout, c.Stderr = stdout, stderr
