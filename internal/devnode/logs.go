@@ -20,13 +20,22 @@ type LogOptions struct {
 }
 
 func processLogLine(line string, hasSince bool, cutoff time.Time, re *regexp.Regexp, add func(string)) {
+	processLogLineMode(line, hasSince, cutoff, re, false, add)
+}
+
+func processLogLineMode(line string, hasSince bool, cutoff time.Time, re *regexp.Regexp, allowUntimed bool, add func(string)) {
 	if hasSince {
 		tsField, _, ok := strings.Cut(line, " ")
-		if !ok {
-			return
-		}
-		ts, err := time.Parse(time.RFC3339, tsField)
-		if err != nil || ts.Before(cutoff) {
+		if ok {
+			ts, err := time.Parse(time.RFC3339, tsField)
+			if err == nil {
+				if ts.Before(cutoff) {
+					return
+				}
+			} else if !allowUntimed {
+				return
+			}
+		} else if !allowUntimed {
 			return
 		}
 	}
@@ -62,11 +71,18 @@ func readLogFile(path string, process func(string)) (bool, error) {
 	}
 }
 
-// ReadLogs prints the last matching lines of core.log or web.log, including
-// the rotated .1 file.
+// ReadLogs prints the last matching lines of a log stream, including the
+// rotated .1 file.
 func ReadLogs(dataDir, stream string, opts LogOptions, out io.Writer, now time.Time) error {
-	if stream != "core" && stream != "web" {
-		return fmt.Errorf("registro desconocido: %s (usa core o web)", stream)
+	files := map[string]string{
+		"core":      "core.log",
+		"web":       "web.log",
+		"web-build": "web-build.log",
+		"emulator":  "emulator.log",
+	}
+	name, ok := files[stream]
+	if !ok {
+		return fmt.Errorf("registro desconocido: %s (usa core, web, web-build o emulator)", stream)
 	}
 	if opts.Since < 0 {
 		return errors.New("--since no puede ser negativo")
@@ -100,11 +116,12 @@ func ReadLogs(dataDir, stream string, opts LogOptions, out io.Writer, now time.T
 		next = (next + 1) % limit
 	}
 
-	base := filepath.Join(dataDir, "logs", stream+".log")
+	base := filepath.Join(dataDir, "logs", name)
 	found := false
+	allowUntimed := stream == "emulator"
 	for _, path := range []string{base + ".1", base} {
 		ok, err := readLogFile(path, func(line string) {
-			processLogLine(line, hasSince, cutoff, re, add)
+			processLogLineMode(line, hasSince, cutoff, re, allowUntimed, add)
 		})
 		if err != nil {
 			return fmt.Errorf("leer %s: %w", path, err)

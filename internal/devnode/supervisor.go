@@ -29,8 +29,12 @@ const (
 	defaultPollInterval = 200 * time.Millisecond
 	defaultLogMaxBytes  = 20 * 1024 * 1024
 	restartTimeout      = 5 * time.Minute
-	stopCommandTimeout  = 20 * time.Second
 	staleFailedGrace    = 20 * time.Second
+)
+
+var (
+	stopCommandTimeout        = 20 * time.Second
+	stopAndroidCommandTimeout = 60 * time.Second
 )
 
 var strippedEnv = map[string]bool{
@@ -46,10 +50,11 @@ var strippedEnv = map[string]bool{
 
 // Command describes a program launched for one development instance.
 type Command struct {
-	Name string
-	Args []string
-	Dir  string
-	Env  []string
+	Name  string
+	Args  []string
+	Dir   string
+	Env   []string
+	Stdin io.Reader
 }
 
 // Child is a running process in its own process group.
@@ -71,6 +76,7 @@ func (execRunner) Run(ctx context.Context, cmd Command) ([]byte, []byte, error) 
 	c := cmdexec.CommandContext(ctx, cmd.Name, cmd.Args...)
 	c.Dir = cmd.Dir
 	c.Env = cmd.Env
+	c.Stdin = cmd.Stdin
 	var stdout, stderr bytes.Buffer
 	c.Stdout, c.Stderr = &stdout, &stderr
 	err := c.Run()
@@ -81,6 +87,7 @@ func (execRunner) Start(cmd Command, stdout, stderr io.Writer) (Child, error) {
 	c := cmdexec.Command(cmd.Name, cmd.Args...)
 	c.Dir = cmd.Dir
 	c.Env = cmd.Env
+	c.Stdin = cmd.Stdin
 	c.Stdout, c.Stderr = stdout, stderr
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	c.WaitDelay = 2 * time.Second
@@ -113,6 +120,10 @@ type Supervisor struct {
 	DataDir      string
 	ThreadsDir   string
 	Branch       string
+	Android      bool
+	MemInfo      string
+	KVM          string
+	ProcRoot     string
 	Runner       Runner
 	Check        func(context.Context, Instance) bool
 	Now          func() time.Time
@@ -194,16 +205,21 @@ func (s *Supervisor) logMaxBytes() int64 {
 }
 
 func (s *Supervisor) baseInstance(status string) Instance {
+	logs := Logs{
+		Core: filepath.Join(s.DataDir, "logs", "core.log"),
+		Web:  filepath.Join(s.DataDir, "logs", "web.log"),
+	}
+	if s.Android {
+		logs.WebBuild = filepath.Join(s.DataDir, "logs", "web-build.log")
+		logs.Emulator = filepath.Join(s.DataDir, "logs", "emulator.log")
+	}
 	return Instance{
 		ID:       s.ID,
 		Worktree: s.Worktree,
 		DataDir:  s.DataDir,
 		Status:   status,
 		Seed:     "empty",
-		Logs: Logs{
-			Core: filepath.Join(s.DataDir, "logs", "core.log"),
-			Web:  filepath.Join(s.DataDir, "logs", "web.log"),
-		},
+		Logs:     logs,
 	}
 }
 
@@ -285,7 +301,8 @@ func (s *Supervisor) Status(wait bool, timeout time.Duration, out io.Writer) int
 	}
 }
 
-// Stop asks the supervisor to stop and waits up to 20 seconds.
+// Stop asks the supervisor to stop and waits up to 20 seconds, or 60 for an
+// android instance that also has to shut its emulator down.
 func (s *Supervisor) Stop() error {
 	inst, err := LoadInstance(s.DataDir)
 	if err != nil {
@@ -299,7 +316,11 @@ func (s *Supervisor) Stop() error {
 		if err := syscall.Kill(inst.SupervisorPID, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
 			return err
 		}
-		deadline := time.Now().Add(stopCommandTimeout)
+		timeout := stopCommandTimeout
+		if inst.Android {
+			timeout = stopAndroidCommandTimeout
+		}
+		deadline := time.Now().Add(timeout)
 		for time.Now().Before(deadline) && checkSupervisor(s.DataDir, inst.SupervisorPID) == nil {
 			time.Sleep(100 * time.Millisecond)
 		}
@@ -315,18 +336,19 @@ func (s *Supervisor) Stop() error {
 		cur.SupervisorPID = 0
 		cur.CorePID = 0
 		cur.WebPID = 0
+		cur.WebBuildPID = 0
 		if err := SaveInstance(s.DataDir, cur); err != nil {
 			return err
 		}
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	return nil
+	return s.stopAndroidReserved(context.Background())
 }
 
 func (s *Supervisor) cleanupOrphans(inst Instance) {
 	seen := map[int]bool{}
-	for _, pid := range []int{inst.CorePID, inst.WebPID} {
+	for _, pid := range []int{inst.CorePID, inst.WebPID, inst.WebBuildPID} {
 		if pid <= 0 || seen[pid] {
 			continue
 		}
@@ -763,15 +785,20 @@ func (s *Supervisor) ensureNodeModules(ctx context.Context) error {
 }
 
 func coreCommand(inst Instance) Command {
-	env := withEnv(cleanEnv(os.Environ()),
+	pairs := []string{
 		"DORY_ISOLATED=1",
-		"DORY_DATA_DIR="+inst.DataDir,
-		"DORY_CONFIG="+filepath.Join(inst.DataDir, "config.toml"),
-		"DORY_LISTEN=127.0.0.1:"+strconv.Itoa(inst.CorePort),
+		"DORY_DATA_DIR=" + inst.DataDir,
+		"DORY_CONFIG=" + filepath.Join(inst.DataDir, "config.toml"),
+		"DORY_LISTEN=127.0.0.1:" + strconv.Itoa(inst.CorePort),
 		"DORY_MESH_PORT=0",
-		"DORY_NODE_NAME=dev-"+inst.Branch,
-		"DORY_DEV_INSTANCE="+inst.DataDir,
-	)
+		"DORY_NODE_NAME=dev-" + inst.Branch,
+		"DORY_DEV_INSTANCE=" + inst.DataDir,
+	}
+	if inst.Android {
+		pairs[4] = "DORY_MESH_PORT=" + strconv.Itoa(inst.MeshPort)
+		pairs = append(pairs, "DORY_WEB_DIR="+filepath.Join(inst.DataDir, "web"))
+	}
+	env := withEnv(cleanEnv(os.Environ()), pairs...)
 	return Command{
 		Name: filepath.Join(inst.DataDir, "bin", "dory"),
 		Args: []string{"serve"},
@@ -791,6 +818,31 @@ func webCommand(inst Instance) Command {
 		Dir:  filepath.Join(inst.Worktree, "web"),
 		Env:  env,
 	}
+}
+
+func webBuildCommand(inst Instance) Command {
+	env := withEnv(cleanEnv(os.Environ()),
+		"DORY_DEV_INSTANCE="+inst.DataDir,
+	)
+	return Command{
+		Name: filepath.Join("node_modules", ".bin", "vite"),
+		Args: []string{"build", "--watch", "--outDir", filepath.Join(inst.DataDir, "web")},
+		Dir:  filepath.Join(inst.Worktree, "web"),
+		Env:  env,
+	}
+}
+
+func (s *Supervisor) buildWebOnce(ctx context.Context, inst Instance) error {
+	stdout, stderr, err := s.runner().Run(ctx, Command{
+		Name: filepath.Join("node_modules", ".bin", "vite"),
+		Args: []string{"build", "--outDir", filepath.Join(inst.DataDir, "web"), "--emptyOutDir"},
+		Dir:  filepath.Join(inst.Worktree, "web"),
+		Env:  withEnv(cleanEnv(os.Environ()), "DORY_DEV_INSTANCE="+inst.DataDir),
+	})
+	if err != nil {
+		return fmt.Errorf("vite build: %s", commandError(err, stdout, stderr))
+	}
+	return nil
 }
 
 type lineLog struct {
@@ -1042,6 +1094,7 @@ func (s *Supervisor) finishStopped(inst *Instance, procs ...*runningProcess) int
 	inst.SupervisorPID = 0
 	inst.CorePID = 0
 	inst.WebPID = 0
+	inst.WebBuildPID = 0
 	_ = SaveInstance(s.DataDir, *inst)
 	return 0
 }
@@ -1097,11 +1150,15 @@ const (
 	waitTimeout
 )
 
-func (s *Supervisor) waitReady(ctx context.Context, inst *Instance, core, web *runningProcess) (waitOutcome, string, *lineLog) {
+func (s *Supervisor) waitReady(ctx context.Context, inst *Instance, core, web, webBuild *runningProcess) (waitOutcome, string, *lineLog) {
 	deadline := time.NewTimer(s.readyTimeout())
 	defer deadline.Stop()
 	ticker := time.NewTicker(s.pollInterval())
 	defer ticker.Stop()
+	var webBuildDone <-chan struct{}
+	if webBuild != nil {
+		webBuildDone = webBuild.done
+	}
 	for {
 		checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		ready := s.checkReady(checkCtx, *inst)
@@ -1116,6 +1173,8 @@ func (s *Supervisor) waitReady(ctx context.Context, inst *Instance, core, web *r
 			return waitFailed, "core", core.log
 		case <-web.done:
 			return waitFailed, "web", web.log
+		case <-webBuildDone:
+			return waitFailed, "web-build", webBuild.log
 		case <-deadline.C:
 			return waitTimeout, "", nil
 		case <-ticker.C:
@@ -1131,7 +1190,7 @@ func (s *Supervisor) waitFailureMessage(name string, log *lineLog) string {
 	return message
 }
 
-func (s *Supervisor) handleRestart(ctx context.Context, inst *Instance, core, web *runningProcess, coreLog, webLog *lineLog) (*runningProcess, bool, int) {
+func (s *Supervisor) handleRestart(ctx context.Context, inst *Instance, core, web, webBuild *runningProcess, coreLog, webLog *lineLog) (*runningProcess, bool, int) {
 	newPath := filepath.Join(s.DataDir, "bin", "dory.new")
 	_ = os.Remove(newPath)
 	buildOut, err := s.build(ctx, newPath)
@@ -1154,7 +1213,7 @@ func (s *Supervisor) handleRestart(ctx context.Context, inst *Instance, core, we
 	}
 	doryPath := filepath.Join(s.DataDir, "bin", "dory")
 	if err := os.Rename(newPath, doryPath); err != nil {
-		stopProcesses([]*runningProcess{web}, s.stopTimeout())
+		stopProcesses([]*runningProcess{web, webBuild}, s.stopTimeout())
 		inst.Status = StatusFailed
 		inst.Error = "renombrar bin/dory: " + err.Error()
 		inst.RestartSeq++
@@ -1170,7 +1229,7 @@ func (s *Supervisor) handleRestart(ctx context.Context, inst *Instance, core, we
 		if ctx.Err() != nil {
 			return nil, false, 0
 		}
-		stopProcesses([]*runningProcess{web}, s.stopTimeout())
+		stopProcesses([]*runningProcess{web, webBuild}, s.stopTimeout())
 		inst.Status = StatusFailed
 		inst.Error = "core: " + err.Error()
 		inst.RestartSeq++
@@ -1179,7 +1238,7 @@ func (s *Supervisor) handleRestart(ctx context.Context, inst *Instance, core, we
 	}
 	inst.CorePID = newCore.pid()
 	_ = SaveInstance(s.DataDir, *inst)
-	outcome, name, failedLog := s.waitReady(ctx, inst, newCore, web)
+	outcome, name, failedLog := s.waitReady(ctx, inst, newCore, web, webBuild)
 	switch outcome {
 	case waitStopped:
 		return newCore, false, 0
@@ -1192,14 +1251,14 @@ func (s *Supervisor) handleRestart(ctx context.Context, inst *Instance, core, we
 		return newCore, false, 0
 	case waitFailed:
 		message := s.waitFailureMessage(name, failedLog)
-		stopProcesses([]*runningProcess{newCore, web}, s.stopTimeout())
+		stopProcesses([]*runningProcess{newCore, web, webBuild}, s.stopTimeout())
 		inst.Status = StatusFailed
 		inst.Error = message
 		inst.RestartSeq++
 		_ = SaveInstance(s.DataDir, *inst)
 		return nil, true, 1
 	default:
-		stopProcesses([]*runningProcess{newCore, web}, s.stopTimeout())
+		stopProcesses([]*runningProcess{newCore, web, webBuild}, s.stopTimeout())
 		inst.Status = StatusFailed
 		inst.Error = "core: no respondió a tiempo"
 		inst.RestartSeq++
@@ -1208,16 +1267,20 @@ func (s *Supervisor) handleRestart(ctx context.Context, inst *Instance, core, we
 	}
 }
 
-func (s *Supervisor) supervise(ctx context.Context, usrCh <-chan struct{}, inst *Instance, core, web *runningProcess, coreLog, webLog *lineLog) int {
+func (s *Supervisor) supervise(ctx context.Context, usrCh <-chan struct{}, inst *Instance, core, web, webBuild *runningProcess, coreLog, webLog *lineLog) int {
+	var webBuildDone <-chan struct{}
+	if webBuild != nil {
+		webBuildDone = webBuild.done
+	}
 	for {
 		select {
 		case <-ctx.Done():
-			return s.finishStopped(inst, core, web)
+			return s.finishStopped(inst, core, web, webBuild)
 		case <-usrCh:
-			newCore, terminal, code := s.handleRestart(ctx, inst, core, web, coreLog, webLog)
+			newCore, terminal, code := s.handleRestart(ctx, inst, core, web, webBuild, coreLog, webLog)
 			if ctx.Err() != nil {
 				core = newCore
-				return s.finishStopped(inst, core, web)
+				return s.finishStopped(inst, core, web, webBuild)
 			}
 			if terminal {
 				return code
@@ -1225,14 +1288,19 @@ func (s *Supervisor) supervise(ctx context.Context, usrCh <-chan struct{}, inst 
 			core = newCore
 		case <-core.done:
 			if ctx.Err() != nil {
-				return s.finishStopped(inst, core, web)
+				return s.finishStopped(inst, core, web, webBuild)
 			}
-			return s.failChild(inst, "core", core.log, web)
+			return s.failChild(inst, "core", core.log, web, webBuild)
 		case <-web.done:
 			if ctx.Err() != nil {
-				return s.finishStopped(inst, core, web)
+				return s.finishStopped(inst, core, web, webBuild)
 			}
-			return s.failChild(inst, "web", web.log, core)
+			return s.failChild(inst, "web", web.log, core, webBuild)
+		case <-webBuildDone:
+			if ctx.Err() != nil {
+				return s.finishStopped(inst, core, web, webBuild)
+			}
+			return s.failChild(inst, "web-build", webBuild.log, core, web)
 		}
 	}
 }
@@ -1286,6 +1354,7 @@ func (s *Supervisor) Run() int {
 		return 0
 	}
 	defer releaseLock(lock)
+	defer s.stopAndroidReserved(context.Background())
 	ctx, cancel, usrCh, cleanupSignals := s.signalContext()
 	defer cancel()
 	defer cleanupSignals()
@@ -1314,7 +1383,13 @@ func (s *Supervisor) Run() int {
 		// Browsers cache the previous data per origin; a new port discards it.
 		old.WebPort = 0
 	}
-	corePort, webPort, err := AllocatePorts(old.CorePort, old.WebPort)
+	s.cleanupStaleAndroid(ctx)
+	var corePort, webPort, meshPort int
+	if s.Android {
+		corePort, webPort, meshPort, err = AllocateAndroidPorts(old.CorePort, old.WebPort, old.MeshPort)
+	} else {
+		corePort, webPort, err = AllocatePorts(old.CorePort, old.WebPort)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -1325,7 +1400,8 @@ func (s *Supervisor) Run() int {
 	inst.SupervisorPID = os.Getpid()
 	inst.CorePort = corePort
 	inst.WebPort = webPort
-	inst.MeshPort = 0
+	inst.MeshPort = meshPort
+	inst.Android = s.Android
 	inst.URL = "http://127.0.0.1:" + strconv.Itoa(webPort)
 	inst.MCPURL = "http://127.0.0.1:" + strconv.Itoa(corePort) + "/mcp"
 	inst.Seed = old.Seed
@@ -1398,6 +1474,20 @@ func (s *Supervisor) Run() int {
 		return s.finishStopped(&inst)
 	}
 
+	if inst.Android {
+		if err := s.ensureNodeModules(ctx); err != nil {
+			if ctx.Err() != nil {
+				return s.finishStopped(&inst)
+			}
+			return s.finishFailed(&inst, nil, err.Error())
+		}
+		if err := s.buildWebOnce(ctx, inst); err != nil {
+			if ctx.Err() != nil {
+				return s.finishStopped(&inst)
+			}
+			return s.finishFailed(&inst, nil, err.Error())
+		}
+	}
 	core, err := s.startProcess("core", coreCommand(inst), coreLog)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -1407,11 +1497,13 @@ func (s *Supervisor) Run() int {
 	}
 	inst.CorePID = core.pid()
 	_ = SaveInstance(s.DataDir, inst)
-	if err := s.ensureNodeModules(ctx); err != nil {
-		if ctx.Err() != nil {
-			return s.finishStopped(&inst, core)
+	if !inst.Android {
+		if err := s.ensureNodeModules(ctx); err != nil {
+			if ctx.Err() != nil {
+				return s.finishStopped(&inst, core)
+			}
+			return s.finishFailed(&inst, []*runningProcess{core}, err.Error())
 		}
-		return s.finishFailed(&inst, []*runningProcess{core}, err.Error())
 	}
 	if ctx.Err() != nil {
 		return s.finishStopped(&inst, core)
@@ -1425,23 +1517,42 @@ func (s *Supervisor) Run() int {
 	}
 	inst.WebPID = web.pid()
 	_ = SaveInstance(s.DataDir, inst)
+	var webBuild *runningProcess
+	var webBuildLog *lineLog
+	if inst.Android {
+		webBuildLog, err = openLineLog(inst.Logs.WebBuild, s.logMaxBytes(), s.Now)
+		if err != nil {
+			return s.finishFailed(&inst, []*runningProcess{core, web}, "log web-build: "+err.Error())
+		}
+		defer webBuildLog.Close()
+		webBuild, err = s.startProcess("web-build", webBuildCommand(inst), webBuildLog)
+		if err != nil {
+			if ctx.Err() != nil {
+				return s.finishStopped(&inst, core, web)
+			}
+			return s.finishFailed(&inst, []*runningProcess{core, web}, "web-build: "+err.Error())
+		}
+		inst.WebBuildPID = webBuild.pid()
+		_ = SaveInstance(s.DataDir, inst)
+	}
 	if ctx.Err() != nil {
-		return s.finishStopped(&inst, core, web)
+		return s.finishStopped(&inst, core, web, webBuild)
 	}
 
-	outcome, name, failedLog := s.waitReady(ctx, &inst, core, web)
+	procs := []*runningProcess{core, web, webBuild}
+	outcome, name, failedLog := s.waitReady(ctx, &inst, core, web, webBuild)
 	switch outcome {
 	case waitStopped:
-		return s.finishStopped(&inst, core, web)
+		return s.finishStopped(&inst, procs...)
 	case waitFailed:
-		return s.finishFailed(&inst, []*runningProcess{core, web}, s.waitFailureMessage(name, failedLog))
+		return s.finishFailed(&inst, procs, s.waitFailureMessage(name, failedLog))
 	case waitTimeout:
-		return s.finishFailed(&inst, []*runningProcess{core, web}, "core y web no respondieron a tiempo")
+		return s.finishFailed(&inst, procs, "core y web no respondieron a tiempo")
 	}
 	inst.Status = StatusReady
 	inst.Error = ""
 	if err := SaveInstance(s.DataDir, inst); err != nil {
-		return s.finishFailed(&inst, []*runningProcess{core, web}, err.Error())
+		return s.finishFailed(&inst, procs, err.Error())
 	}
-	return s.supervise(ctx, usrCh, &inst, core, web, coreLog, webLog)
+	return s.supervise(ctx, usrCh, &inst, core, web, webBuild, coreLog, webLog)
 }

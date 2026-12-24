@@ -64,3 +64,23 @@ func AllocatePorts(savedCore, savedWeb int) (int, int, error) {
 	}
 	return core, web, nil
 }
+
+// AllocateAndroidPorts also reserves the mesh port of an android instance.
+func AllocateAndroidPorts(savedCore, savedWeb, savedMesh int) (int, int, int, error) {
+	taken := map[int]bool{}
+	core, err := PickPort(savedCore, taken)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	taken[core] = true
+	web, err := PickPort(savedWeb, taken)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	taken[web] = true
+	mesh, err := PickPort(savedMesh, taken)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	return core, web, mesh, nil
+}

@@ -64,6 +64,36 @@ func TestReadLogsFiltersHistoryAndRotation(t *testing.T) {
 	}
 }
 
+func TestReadLogsWebBuildAndEmulator(t *testing.T) {
+	dir := t.TempDir()
+	logs := filepath.Join(dir, "logs")
+	if err := os.MkdirAll(logs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	prefix := now.Add(-time.Minute).UTC().Format(time.RFC3339) + " "
+	if err := os.WriteFile(filepath.Join(logs, "web-build.log"), []byte(prefix+"built ok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(logs, "emulator.log"), []byte("INFO emulator starting\nboot completed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := ReadLogs(dir, "web-build", LogOptions{Since: 5 * time.Minute}, &out, now); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(out.String()) != strings.TrimSpace(prefix+"built ok") {
+		t.Fatalf("web-build output = %q", out.String())
+	}
+	out.Reset()
+	if err := ReadLogs(dir, "emulator", LogOptions{Since: 5 * time.Minute, Grep: "boot"}, &out, now); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(out.String()) != "boot completed" {
+		t.Fatalf("emulator output = %q", out.String())
+	}
+}
+
 func TestReadLogsLongLineAndStoppedInstance(t *testing.T) {
 	dir := t.TempDir()
 	logs := filepath.Join(dir, "logs")

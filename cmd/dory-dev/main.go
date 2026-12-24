@@ -28,6 +28,7 @@ var subcommands = map[string]subcommand{
 	"call":         cmdCall,
 	"logs":         cmdLogs,
 	"clip":         cmdClip,
+	"android":      cmdAndroid,
 	"replay-agent": cmdReplayAgent,
 }
 
@@ -64,14 +65,15 @@ func dispatch(args []string) int {
 func usage() {
 	fmt.Fprintln(os.Stderr, `uso: dory-dev <orden>
 
-  run [--seed copy|demo|empty]   arranca el núcleo y Vite de este worktree
+  run [--seed copy|demo|empty] [--android]   arranca el núcleo y Vite de este worktree
   seed --copy|--demo|--empty [--projects 5] [--threads 10]   siembra los datos
   status [--wait] [--timeout 120s]   muestra el estado de la instancia
   restart                recompila y reinicia el núcleo
-  stop                   detiene la instancia
+  stop                   detiene la instancia y su emulador
   call [--list [filtro]] [--thread ID] <herramienta> [json|-]
-  logs core|web [--since 5m] [--grep REGEXP] [--lines 100]
+  logs core|web|web-build|emulator|android [--since 5m] [--grep REGEXP] [--lines 100]
   clip <vídeo> [--gif]   recorta el vídeo y genera póster y GIF junto a él
+  android [--build-only]   instala y abre Dory Dev en el emulador del hilo
   replay-agent           habla ACP por stdio con escenarios grabados`)
 }
 
@@ -82,6 +84,7 @@ func supervisor(root string) (*devnode.Supervisor, error) {
 func cmdRun(root string, args []string) int {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	seed := fs.String("seed", "", "semilla: copy, demo o empty")
+	android := fs.Bool("android", false, "prepara la instancia para la app Android")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -94,6 +97,7 @@ func cmdRun(root string, args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	s.Android = *android
 	if *seed != "" {
 		if *seed != devnode.SeedCopy && *seed != devnode.SeedDemo && *seed != devnode.SeedEmpty {
 			fmt.Fprintf(os.Stderr, "semilla desconocida: %s\n", *seed)
@@ -374,7 +378,7 @@ func parseLogsArgs(args []string) (stream string, opts devnode.LogOptions, err e
 		}
 	}
 	if len(positional) != 1 {
-		return "", opts, errors.New("uso: dory-dev logs core|web [--since 5m] [--grep REGEXP] [--lines 100]")
+		return "", opts, errors.New("uso: dory-dev logs core|web|web-build|emulator|android [--since 5m] [--grep REGEXP] [--lines 100]")
 	}
 	return positional[0], opts, nil
 }
@@ -390,10 +394,60 @@ func cmdLogs(root string, args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	if stream == "android" {
+		if err := s.AndroidLogs(context.Background(), opts, os.Stdout, time.Now()); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	}
 	if err := devnode.ReadLogs(s.DataDir, stream, opts, os.Stdout, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	return 0
+}
+
+func cmdAndroid(root string, args []string) int {
+	fs := flag.NewFlagSet("android", flag.ContinueOnError)
+	buildOnly := fs.Bool("build-only", false, "solo deja la APK en la caché")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		usage()
+		return 2
+	}
+	if *buildOnly {
+		res, err := devnode.BuildAPK(context.Background(), root, nil)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		data, err := json.Marshal(res)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		fmt.Println(string(data))
+		return 0
+	}
+	s, err := supervisor(root)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	res, err := s.AndroidInstall(context.Background())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	data, err := json.Marshal(res)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Println(string(data))
 	return 0
 }
 

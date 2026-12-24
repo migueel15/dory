@@ -32,4 +32,23 @@ func TestReservedPortsExcluded(t *testing.T) {
 	if chosen == 7700 || IsReservedPort(chosen) {
 		t.Fatalf("PickPort reused reserved port %d", chosen)
 	}
+	core, web, mesh, err := AllocateAndroidPorts(7700, 8080, 7720)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if core == web || core == mesh || web == mesh {
+		t.Fatalf("android ports repeat: core=%d web=%d mesh=%d", core, web, mesh)
+	}
+	for _, port := range []int{core, web, mesh} {
+		if IsReservedPort(port) {
+			t.Fatalf("AllocateAndroidPorts chose reserved port %d", port)
+		}
+	}
+	againCore, againWeb, againMesh, err := AllocateAndroidPorts(core, web, mesh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if againCore != core || againWeb != web || againMesh != mesh {
+		t.Fatalf("AllocateAndroidPorts did not reuse free ports: %d,%d,%d", againCore, againWeb, againMesh)
+	}
 }

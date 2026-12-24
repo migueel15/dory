@@ -19,10 +19,12 @@ const (
 	StatusStopped  = "stopped"
 )
 
-// Logs lists the log files of the core and the web server.
+// Logs lists the log files of the instance processes.
 type Logs struct {
-	Core string `json:"core"`
-	Web  string `json:"web"`
+	Core     string `json:"core"`
+	Web      string `json:"web"`
+	WebBuild string `json:"web_build,omitempty"`
+	Emulator string `json:"emulator,omitempty"`
 }
 
 // Instance is the state a worktree's development supervisor publishes.
@@ -37,6 +39,8 @@ type Instance struct {
 	SupervisorPID int    `json:"supervisor_pid"`
 	CorePID       int    `json:"core_pid"`
 	WebPID        int    `json:"web_pid"`
+	WebBuildPID   int    `json:"web_build_pid,omitempty"`
+	Android       bool   `json:"android,omitempty"`
 	CorePort      int    `json:"core_port"`
 	WebPort       int    `json:"web_port"`
 	MeshPort      int    `json:"mesh_port"`
