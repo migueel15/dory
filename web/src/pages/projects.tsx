@@ -418,15 +418,23 @@ export function Projects() {
   );
 }
 
+const BOARD_SCOPES = [
+  { value: "mine", label: "Relacionadas conmigo (creadas o asignadas)" },
+  { value: "mine_or_unassigned", label: "Mías y sin asignar" },
+  { value: "all", label: "Todas" },
+  { value: "none", label: "Ninguna" },
+];
+
 export function ProjectForm({ project, onClose }: { project?: Project; onClose: () => void }) {
   const qc = useQueryClient();
   const dictating = useDictationInProgress();
   const [name, setName] = useState(project?.name ?? "");
   const [slug, setSlug] = useState(project?.slug ?? "");
   const [description, setDescription] = useState(project?.description ?? "");
+  const [boardScope, setBoardScope] = useState(project?.board_scope || "mine");
   const [remote, setRemote] = useState("");
   const [path, setPath] = useState("");
-  const save = useSaveProject(project?.id, { name, slug: slug || slugify(name), description }, remote.trim(), path.trim(), {
+  const save = useSaveProject(project?.id, { name, slug: slug || slugify(name), description, board_scope: boardScope }, remote.trim(), path.trim(), {
     onSuccess: (p) => { qc.invalidateQueries({ queryKey: qk.projects() }); qc.invalidateQueries({ queryKey: qk.repositories() }); setProject(p.id); onClose(); },
   });
   return (
@@ -435,6 +443,11 @@ export function ProjectForm({ project, onClose }: { project?: Project; onClose: 
         <Label text="Nombre"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></Label>
         <Label text="Slug"><Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="Se genera del nombre" /></Label>
         <DictationField label="Descripción" rows={2} value={description} onValue={setDescription} />
+        <div className="space-y-1 text-sm">
+          <span className="block font-medium">Issues en el Kanban</span>
+          <Select ariaLabel="Issues en el Kanban" value={boardScope} onChange={setBoardScope} options={BOARD_SCOPES} />
+          <p className="text-xs text-slate-500 dark:text-muted">Las tareas de Dory y las issues en las que ya trabajas aquí aparecen siempre. La sección de GitHub muestra todas.</p>
+        </div>
         {!project && <>
           <Label text="Repositorio (remoto de Git)"><Input value={remote} onChange={(e) => setRemote(e.target.value)} placeholder="git@github.com:usuario/repo.git" /></Label>
           <Label text="Ruta local en este nodo"><Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="/home/usuario/repos/repo" /></Label>

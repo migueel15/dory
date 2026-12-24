@@ -36,7 +36,7 @@ export const useSetNodePath = (project: string, repository: string | undefined, 
   useCall(({ node, path }: { node: string; path: string }) => repository ? api.setNodeRepositoryPath(node, repository, path) : api.setProjectPath(node, project, path), o);
 export const useSetRepositoryPath = (id: string, path: string, o?: MOpts<void, void>) => useCall(() => api.setRepositoryPath(id, path), o);
 
-type ProjectFields = { name: string; slug: string; description: string };
+type ProjectFields = { name: string; slug: string; description: string; board_scope?: string };
 // useAddProject creates a project, from a repository of a node when it has a
 // remote (one project per repository, whatever node adds it); it gives the id.
 export const useAddProject = (fields: () => ProjectFields & { remote: string; branch: string; node: string; path: string }, o?: MOpts<string, void>) =>

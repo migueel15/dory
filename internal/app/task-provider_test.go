@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/migueel15/dory/internal/data"
@@ -49,6 +50,57 @@ func TestInternalAndGitHubProviders(t *testing.T) {
 	ghListOther, err := gp.List(ctx, TaskFilter{ProjectID: proj.ID, Scope: "mine", Viewer: "bob"})
 	if err != nil || len(ghListOther) != 0 {
 		t.Fatalf("expected 0 issues for bob, got %d", len(ghListOther))
+	}
+}
+
+func TestProjectBoardScope(t *testing.T) {
+	ctx := t.Context()
+	store := openAppStore(t)
+	proj, repo := demoRepo(t, store)
+	issue := func(n int, author string, assignees ...string) {
+		id := fmt.Sprintf("I_%d", n)
+		if err := UpsertExternalTaskCache(ctx, store.LocalDB(), repo.ID, "org/demo", github.Issue{
+			NodeID: id, Number: n, Title: id, State: "open", Author: author, Meta: github.Meta{Assignees: assignees},
+		}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	issue(1, "Alice")        // opened by the viewer
+	issue(2, "bob", "alice") // assigned to the viewer
+	issue(3, "bob")          // unassigned
+	issue(4, "bob", "carol") // of others
+	issue(5, "bob", "carol") // of others, but adopted
+	tasks := &Tasks{Store: store, Providers: []TaskProvider{&GitHubProvider{Store: store}}}
+	if _, err := tasks.Adopt(ctx, data.AdoptedTaskID("github", "I_5")); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		scope, viewer string
+		want          []int64
+	}{
+		{"", "alice", []int64{1, 2, 5}},
+		{"mine", "alice", []int64{1, 2, 5}},
+		{"mine_or_unassigned", "alice", []int64{1, 2, 3, 5}},
+		{"all", "alice", []int64{1, 2, 3, 4, 5}},
+		{"none", "alice", []int64{5}},
+		{"mine", "", []int64{1, 2, 3, 4, 5}},
+		{"none", "", []int64{5}},
+	} {
+		if _, err := store.Projects().Patch(ctx, proj.ID, data.Fields{"board_scope": c.scope}); err != nil {
+			t.Fatal(err)
+		}
+		list, err := (&GitHubProvider{Store: store}).List(ctx, TaskFilter{Scope: "project", Viewer: c.viewer})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := []int64{}
+		for _, u := range list {
+			got = append(got, *u.Number)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("scope %q viewer %q: got %v, want %v", c.scope, c.viewer, got, c.want)
+		}
 	}
 }
 

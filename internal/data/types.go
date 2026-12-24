@@ -5,15 +5,18 @@ import "encoding/json"
 // Field names match the columns of the v2 schema.
 
 type Project struct {
-	ID          string  `json:"id"`
-	Slug        string  `json:"slug"`
-	Name        string  `json:"name"`
-	Description string  `json:"description"`
-	Icon        string  `json:"icon"`
-	Color       string  `json:"color"`
-	CreatedAt   string  `json:"created_at"`
-	UpdatedAt   string  `json:"updated_at"`
-	ArchivedAt  *string `json:"archived_at"`
+	ID          string `json:"id"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Icon        string `json:"icon"`
+	Color       string `json:"color"`
+	// BoardScope picks the external items without a Dory task that the kanban
+	// shows: mine, mine_or_unassigned, all or none. Empty means mine.
+	BoardScope string  `json:"board_scope"`
+	CreatedAt  string  `json:"created_at"`
+	UpdatedAt  string  `json:"updated_at"`
+	ArchivedAt *string `json:"archived_at"`
 }
 
 // Repository ids derive from the remote: see oplog.RepositoryID.
