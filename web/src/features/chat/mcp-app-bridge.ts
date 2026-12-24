@@ -10,6 +10,7 @@ export type McpAppRef = {
   tool: string;
   resource_uri: string;
   title: string;
+  attachment_id?: string;
 };
 
 export type McpAppDisplayMode = "inline" | "fullscreen";
@@ -38,6 +39,7 @@ export type McpAppHostOptions = {
 
 export type McpAppHost = {
   receive: (data: unknown) => void;
+  setToolData: (input: unknown, result: unknown) => void;
   updateHostContext: () => void;
   teardown: () => void;
 };
@@ -61,6 +63,7 @@ export function mcpAppRef(m: Message): McpAppRef | undefined {
           tool: r.tool,
           resource_uri: r.resource_uri,
           title: typeof r.title === "string" && r.title ? r.title : r.tool,
+          ...(typeof r.attachment_id === "string" && r.attachment_id ? { attachment_id: r.attachment_id } : {}),
         }
       : undefined;
 
@@ -119,6 +122,9 @@ export function isSafeHttpUrl(raw: string): boolean {
 export function createMcpAppHost(opts: McpAppHostOptions): McpAppHost {
   let pending = 0;
   let disposed = false;
+  let initialized = false;
+  let toolInput: unknown = opts.toolInput;
+  let toolResult: unknown = opts.toolResult;
 
   const sendResult = (id: string | number, result: unknown) => {
     if (disposed) return;
@@ -133,6 +139,16 @@ export function createMcpAppHost(opts: McpAppHostOptions): McpAppHost {
   const sendNotification = (method: string, params?: unknown) => {
     if (disposed) return;
     opts.post(params === undefined ? { jsonrpc: "2.0", method } : { jsonrpc: "2.0", method, params });
+  };
+
+  const deliverToolData = () => {
+    if (!initialized || disposed) return;
+    if (toolInput !== undefined) {
+      sendNotification("ui/notifications/tool-input", { arguments: toolInput });
+    }
+    if (toolResult !== undefined) {
+      sendNotification("ui/notifications/tool-result", toolResult);
+    }
   };
 
   const receive = (data: unknown) => {
@@ -151,12 +167,8 @@ export function createMcpAppHost(opts: McpAppHostOptions): McpAppHost {
     // Notifications (no id)
     if (id === undefined) {
       if (msg.method === "ui/notifications/initialized") {
-        if (opts.toolInput !== undefined) {
-          sendNotification("ui/notifications/tool-input", { arguments: opts.toolInput });
-        }
-        if (opts.toolResult !== undefined) {
-          sendNotification("ui/notifications/tool-result", opts.toolResult);
-        }
+        initialized = true;
+        deliverToolData();
         return;
       }
       if (msg.method === "ui/notifications/size-changed") {
@@ -238,6 +250,11 @@ export function createMcpAppHost(opts: McpAppHostOptions): McpAppHost {
 
   return {
     receive,
+    setToolData: (input: unknown, result: unknown) => {
+      toolInput = input;
+      toolResult = result;
+      deliverToolData();
+    },
     updateHostContext: () => {
       sendNotification("ui/notifications/host-context-changed", opts.hostContext());
     },

@@ -341,7 +341,7 @@ func (c *catalog) withConnectorTools(s *Deps, scope connectors.Scope) *catalog {
 				if err != nil {
 					return toolError(err), nil
 				}
-				return attachMCPAppRef(res, connectorID, name, uiURI, ann), nil
+				return attachMCPAppRef(ctx, s, res, connectorID, name, args, uiURI, ann), nil
 			},
 		}
 	}

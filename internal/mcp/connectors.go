@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"time"
@@ -46,14 +47,15 @@ func addConnectorTools(srv *sdk.Server, s *Deps, scope connectors.Scope) {
 			if err != nil {
 				return toolError(err), nil
 			}
-			return attachMCPAppRef(res, connectorID, name, uiURI, ann), nil
+			return attachMCPAppRef(ctx, s, res, connectorID, name, args, uiURI, ann), nil
 		})
 	}
 }
 
-// attachMCPAppRef appends a compact JSON reference when a connector tool
-// declares a ui:// MCP App resource, allowing the chat UI to render it inline.
-func attachMCPAppRef(res *sdk.CallToolResult, connectorID, namespacedTool, uiURI string, ann *connectors.ToolAnnotations) *sdk.CallToolResult {
+// attachMCPAppRef persists the exact tool input and result as a thread
+// attachment (so every harness gets identical data regardless of wrapping or
+// truncation) and embeds a compact mcp_app reference in the tool result.
+func attachMCPAppRef(ctx context.Context, s *Deps, res *sdk.CallToolResult, connectorID, namespacedTool string, args json.RawMessage, uiURI string, ann *connectors.ToolAnnotations) *sdk.CallToolResult {
 	if res == nil || res.IsError {
 		return res
 	}
@@ -78,6 +80,23 @@ func attachMCPAppRef(res *sdk.CallToolResult, connectorID, namespacedTool, uiURI
 		"tool":         namespacedTool,
 		"resource_uri": uiURI,
 		"title":        title,
+	}
+	if s != nil && s.Runtime != nil {
+		if threadID, _ := ctx.Value(threadKey{}).(string); threadID != "" {
+			var inputVal any
+			if len(args) > 0 {
+				_ = json.Unmarshal(args, &inputVal)
+			}
+			snapshot, err := json.Marshal(map[string]any{
+				"input":  inputVal,
+				"result": res,
+			})
+			if err == nil {
+				if a, err := s.Runtime.SaveAttachment(threadID, "mcp-app.json", "application/json", bytes.NewReader(snapshot)); err == nil && a.ID != "" {
+					appMeta["attachment_id"] = a.ID
+				}
+			}
+		}
 	}
 	clone := *res
 	clone.Content = make([]sdk.Content, len(res.Content))

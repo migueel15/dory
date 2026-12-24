@@ -72,7 +72,7 @@ function parseToolInput(raw?: string, toolName?: string): unknown {
   }
 }
 
-export function McpAppCard({ m }: { m: Message }) {
+export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
   const [dark] = useTheme();
   const ref = mcpAppRef(m);
   const inlineFrame = useRef<HTMLIFrameElement>(null);
@@ -83,6 +83,26 @@ export function McpAppCard({ m }: { m: Message }) {
   const [height, setHeight] = useState(320);
   const [expanded, setExpanded] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmation | null>(null);
+  const snapshotRef = useRef<{ input?: unknown; result?: unknown } | null>(null);
+
+  // Load exact tool input/result snapshot saved by Dory's gateway (provider-agnostic).
+  useEffect(() => {
+    if (!ref?.attachment_id || !threadId) return;
+    let active = true;
+    fetch(`/api/threads/${encodeURIComponent(threadId)}/attachments/${encodeURIComponent(ref.attachment_id)}`, {
+      credentials: "same-origin",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data || typeof data !== "object") return;
+        snapshotRef.current = { input: data.input, result: data.result };
+        hostRef.current?.setToolData(data.input, data.result);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [ref?.attachment_id, threadId]);
 
   // Load connector tool metadata once so we know readOnlyHint / destructiveHint.
   useEffect(() => {
@@ -135,8 +155,8 @@ export function McpAppCard({ m }: { m: Message }) {
     const host = createMcpAppHost({
       post: (msg) => activeFrame()?.contentWindow?.postMessage(msg, "*"),
       hostContext: () => buildHostContext(expanded ? "fullscreen" : "inline"),
-      toolInput: parseToolInput(m.tool?.input, m.tool?.tool),
-      toolResult: m.text ? { content: [{ type: "text", text: m.text }] } : undefined,
+      toolInput: snapshotRef.current?.input ?? parseToolInput(m.tool?.input, m.tool?.tool),
+      toolResult: snapshotRef.current?.result ?? (m.text ? { content: [{ type: "text", text: m.text }] } : undefined),
       onSizeChanged: ({ height: h }) => {
         if (typeof h === "number" && Number.isFinite(h)) {
           setHeight(Math.min(MAX_INLINE_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(h))));
