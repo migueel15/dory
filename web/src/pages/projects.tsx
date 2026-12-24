@@ -443,10 +443,10 @@ export function ProjectForm({ project, onClose }: { project?: Project; onClose: 
         <Label text="Nombre"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></Label>
         <Label text="Slug"><Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="Se genera del nombre" /></Label>
         <DictationField label="Descripción" rows={2} value={description} onValue={setDescription} />
-        <div className="space-y-1 text-sm">
-          <span className="block font-medium">Issues en el Kanban</span>
+        <div className="block space-y-1 text-sm">
+          <span className="text-slate-600 dark:text-text-secondary">Issues en el Kanban</span>
           <Select ariaLabel="Issues en el Kanban" value={boardScope} onChange={setBoardScope} options={BOARD_SCOPES} />
-          <p className="text-xs text-slate-500 dark:text-muted">Las tareas de Dory y las issues en las que ya trabajas aquí aparecen siempre. La sección de GitHub muestra todas.</p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-muted">Las tareas de Dory y las issues en las que ya trabajas aquí aparecen siempre. La sección de GitHub muestra todas.</p>
         </div>
         {!project && <>
           <Label text="Repositorio (remoto de Git)"><Input value={remote} onChange={(e) => setRemote(e.target.value)} placeholder="git@github.com:usuario/repo.git" /></Label>

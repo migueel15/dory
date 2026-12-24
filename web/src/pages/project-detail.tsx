@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link,useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { repoName,type Repository } from "../api/client";
-import { useBoard,useRepositoryLocations,useProjectLocations } from "../api/queries/hooks";
+import { useKanban,useRepositoryLocations,useProjectLocations } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { useArchiveProject,useCreateRepository,useOpenFolder,useProject,useProjectMemories,useProjectRepositories,useRepositoryPaths,useSetNodePath } from "../api/queries/projects";
 import { askConfirm } from "../components/confirm";
@@ -160,7 +160,7 @@ function Environments({ project, repo, named }: { project: string; repo?: Reposi
 const summary = "block rounded-lg border border-slate-200 bg-white p-4 hover:border-slate-400 dark:border-border dark:bg-surface dark:hover:border-muted";
 
 function TasksSummary({ project }: { project: string }) {
-  const board = useBoard(project);
+  const board = useKanban(project);
   return (
     <Link to="/tasks" onClick={() => setProject(project)} className={summary}>
       <h2 className="mb-2 font-semibold">Tareas ›</h2>
