@@ -69,7 +69,9 @@ export function ImageCard({ m, threadId }: { m: Message; threadId: string }) {
           {ref.title}
         </figcaption>
       )}
-      <div className="inline-flex max-w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-50/60 dark:border-border dark:bg-surface/60">
+      {/* The image sets the card width: the footer is a size container, so its
+          content adds no width and adapts to what a narrow image leaves. */}
+      <div className="inline-flex min-w-40 max-w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-50/60 dark:border-border dark:bg-surface/60">
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -81,31 +83,35 @@ export function ImageCard({ m, threadId }: { m: Message; threadId: string }) {
             src={url}
             alt={label}
             loading="lazy"
-            className="block max-h-[28rem] w-auto max-w-full object-contain"
+            className="mx-auto block max-h-[28rem] w-auto max-w-full object-contain"
           />
         </button>
-        <div className="flex items-center justify-between gap-3 border-t border-slate-200/80 px-3 py-1.5 text-xs text-slate-500 dark:border-border/80 dark:text-text-secondary">
-          <span className="min-w-0 truncate">{ref.name || label}</span>
-          <div className="flex shrink-0 items-center gap-1">
-            <a
-              href={url}
-              download={downloadName}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
-              title="Descargar imagen"
-            >
-              <Icon icon={DownloadSimple} className="size-3.5" />
-              <span>Descargar</span>
-            </a>
-            <a
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
-              title="Abrir en nueva pestaña"
-            >
-              <Icon icon={ArrowSquareOut} className="size-3.5" />
-              <span>Abrir</span>
-            </a>
+        <div className="@container border-t border-slate-200/80 px-3 py-1.5 text-xs text-slate-500 dark:border-border/80 dark:text-text-secondary">
+          <div className="flex items-center justify-between gap-3">
+            <span className="min-w-0 truncate" title={ref.name || label}>{ref.name || label}</span>
+            <div className="flex shrink-0 items-center gap-1">
+              <a
+                href={url}
+                download={downloadName}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
+                title="Descargar imagen"
+                aria-label="Descargar imagen"
+              >
+                <Icon icon={DownloadSimple} className="size-3.5" />
+                <span className="hidden @2xs:inline">Descargar</span>
+              </a>
+              <a
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
+                title="Abrir en nueva pestaña"
+                aria-label="Abrir en nueva pestaña"
+              >
+                <Icon icon={ArrowSquareOut} className="size-3.5" />
+                <span className="hidden @2xs:inline">Abrir</span>
+              </a>
+            </div>
           </div>
         </div>
       </div>
