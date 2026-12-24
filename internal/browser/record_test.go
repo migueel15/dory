@@ -223,6 +223,7 @@ func TestRecordTruncatesByTime(t *testing.T) {
 	if err := m.RecordStart(ctx, "th", RecordOptions{TabID: tab, Target: TargetInternal}); err != nil {
 		t.Fatalf("start after collecting a truncated recording: %v", err)
 	}
+	time.Sleep(300 * time.Millisecond)
 	if _, err := m.RecordStop(ctx, "th", tab, TargetInternal); err != nil {
 		t.Fatal(err)
 	}
