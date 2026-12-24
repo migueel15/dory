@@ -129,7 +129,8 @@ Cualquier proceso local puede administrar ese nodo. Mantén los datos separados 
 En `data_dir`:
 - `dory.db`: datos. La tabla local `node_kv` contiene, entre otros, los ajustes, las cuentas de los proveedores y los manifiestos de las skills y de las instrucciones. Las tablas replicadas solo cambian por el registro de operaciones.
 - `instruction-backups/<fecha>/<arnés>`: copia del archivo o enlace que se apartó al resolver un conflicto de instrucciones.
-- `attachments/<hilo>`: archivos adjuntos de los mensajes.
+- `attachments/<hilo>`: archivos adjuntos de los mensajes. Se borran al eliminar el hilo.
+- `scratch/<hilo>`: carpeta de trabajo de un hilo sin proyecto. Se borra al eliminar el hilo.
 - `node.key`: identidad del nodo (permisos 0600).
 - `connectors.key`: clave de 32 bytes que cifra las credenciales de los conectores MCP de este nodo (permisos 0600). No se replica: si se pierde, hay que volver a autorizar cada conector.
 - `vapid.json`: claves de los avisos push.

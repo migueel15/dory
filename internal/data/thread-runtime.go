@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/migueel15/dory/internal/oplog"
@@ -25,6 +26,34 @@ func (s *Store) PurgedGroupMembers(ctx context.Context, groupsJSON string) ([]st
 		FROM json_each(?) AS g, json_each(g.value, '$.thread_ids') AS member
 		WHERE EXISTS (SELECT 1 FROM purges WHERE entity = 'thread' AND target_id = member.value)
 		AND NOT EXISTS (SELECT 1 FROM threads WHERE id = member.value)`, groupsJSON)
+}
+
+// Purged returns which of ids were permanently deleted. An id this node does not
+// know may still be on its way from another node, so it is left out.
+func (s *Store) Purged(ctx context.Context, entity string, ids []string) ([]string, error) {
+	spec, ok := schema.Lookup(entity)
+	if !ok {
+		return nil, ErrInvalid.Msgf("unknown entity %q", entity)
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	arg, err := json.Marshal(map[string]any{"entity": entity, "ids": ids})
+	if err != nil {
+		return nil, err
+	}
+	return s.ids(ctx, `SELECT value FROM json_each(?1, '$.ids')
+		WHERE EXISTS (SELECT 1 FROM purges WHERE entity = json_extract(?1, '$.entity') AND target_id = value)
+		AND NOT EXISTS (SELECT 1 FROM `+spec.Table+` WHERE id = value)`, string(arg))
+}
+
+// FolderInUse says whether a thread of this node works in dir or inside it.
+func (s *Store) FolderInUse(ctx context.Context, dir string) (bool, error) {
+	users, err := s.ids(ctx, `SELECT thread_id FROM thread_runtime
+		WHERE ?1 IN (worktree_path, workspace_root)
+		OR substr(worktree_path, 1, length(?1) + 1) = ?1 || '/'
+		OR substr(workspace_root, 1, length(?1) + 1) = ?1 || '/' LIMIT 1`, dir)
+	return len(users) > 0, err
 }
 
 // ThreadIncludingArchived reads a thread even after it was archived, so its

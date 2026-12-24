@@ -152,9 +152,11 @@ export function useThreadMenu(
   };
   const remove = async () => {
     if (!t) return;
-    const hasWorktree = !o.child && !t.side_of && (!!t.worktree || flow.deletesWorktree);
+    // The scratch folder of a thread without project always goes with it.
+    const scratch = "worktree" in t && !!t.worktree?.endsWith(`/scratch/${t.id}`);
+    const hasWorktree = !o.child && !t.side_of && !scratch && (!!t.worktree || flow.deletesWorktree);
     const subNote = !o.child && (o.hasChildren || !t.parent_id) ? " También se eliminarán sus subagentes." : "";
-    const msg = `¿Eliminar el hilo permanentemente? Se borrará de todos los nodos y no se puede deshacer.${subNote}`;
+    const msg = `¿Eliminar el hilo permanentemente? Se borrará de todos los nodos, con sus imágenes, vídeos y archivos propios, y no se puede deshacer.${subNote}`;
     let keepWorktree = true;
     if (hasWorktree) {
       const res = await askConfirmWithOption(msg, "Eliminar también su worktree y cambios locales", "Eliminar", true);

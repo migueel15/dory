@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io/fs"
 	"log"
 	"os"
@@ -24,6 +25,8 @@ type Maintenance struct {
 	Tasks              *Tasks
 	Artifacts          *Artifacts
 	DataDir            string
+	// CleanInstances removes the development instances whose worktree is gone.
+	CleanInstances func()
 }
 
 // MaintenanceReport is the state of one node.
@@ -153,16 +156,13 @@ func (m *Maintenance) Purged(t oplog.Target) {
 	if t.Entity == "thread" && m.Store != nil {
 		// A bulk delete already holds groupsMu. Queue one scan for the
 		// entire batch and let it run after the group edit has finished.
+		// The folders of the deleted threads go in the same scan.
 		if m.groupCleanupQueued.Swap(true) {
 			return
 		}
 		go func() {
-			groupsMu.Lock()
-			defer groupsMu.Unlock()
-			m.groupCleanupQueued.Store(false)
-			if _, err := loadThreadGroups(context.Background(), m.Store); err != nil {
-				log.Printf("app: reconcile thread groups after purge: %v", err)
-			}
+			m.reconcileGroups()
+			m.removeOrphans(context.Background())
 		}()
 		return
 	}
@@ -177,6 +177,67 @@ func (m *Maintenance) Purged(t oplog.Target) {
 	if err := os.RemoveAll(filepath.Join(m.DataDir, "attachments", "tasks", t.ID)); err != nil {
 		log.Printf("app: remove attachments of purged task %s: %v", t.ID, err)
 	}
+}
+
+func (m *Maintenance) reconcileGroups() {
+	groupsMu.Lock()
+	defer groupsMu.Unlock()
+	m.groupCleanupQueued.Store(false)
+	if _, err := loadThreadGroups(context.Background(), m.Store); err != nil {
+		log.Printf("app: reconcile thread groups after purge: %v", err)
+	}
+}
+
+// removeOrphans deletes the local folders that belonged only to a permanently
+// deleted thread or task. Worktrees stay: they may have been kept on purpose.
+func (m *Maintenance) removeOrphans(ctx context.Context) {
+	if m.DataDir == "" {
+		return
+	}
+	for _, f := range []struct{ entity, dir string }{
+		{"thread", "attachments"},
+		{"thread", "scratch"},
+		{"thread", "chats"},
+		{"task", filepath.Join("attachments", "tasks")},
+	} {
+		if err := m.removeOrphansIn(ctx, f.entity, filepath.Join(m.DataDir, f.dir)); err != nil && ctx.Err() == nil {
+			log.Printf("app: remove leftover folders in %s: %v", f.dir, err)
+		}
+	}
+	if m.CleanInstances != nil {
+		m.CleanInstances()
+	}
+}
+
+func (m *Maintenance) removeOrphansIn(ctx context.Context, entity, root string) error {
+	entries, err := os.ReadDir(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for _, entry := range entries {
+		if entry.IsDir() && safeName(entry.Name()) {
+			ids = append(ids, entry.Name())
+		}
+	}
+	purged, err := m.Store.Purged(ctx, entity, ids)
+	if err != nil {
+		return err
+	}
+	var failed error
+	for _, id := range purged {
+		dir := filepath.Join(root, id)
+		// Another thread may have been started in this folder.
+		used, err := m.Store.FolderInUse(ctx, dir)
+		if err == nil && !used {
+			err = os.RemoveAll(dir)
+		}
+		failed = errors.Join(failed, err)
+	}
+	return failed
 }
 
 func safeName(id string) bool { return id != "" && id != "tasks" && !strings.ContainsAny(id, `/\.`) }
@@ -254,9 +315,12 @@ func (m *Maintenance) CleanWorktrees(ctx context.Context) error {
 	return nil
 }
 
-// Start applies the trash retention, compacts and tidies the artifacts every hour.
+// Start applies the trash retention, compacts, tidies the artifacts and removes
+// leftover folders every hour. The folders are also checked at once, because a
+// deletion may have been interrupted.
 func (m *Maintenance) Start(ctx context.Context) {
 	go func() {
+		m.removeOrphans(ctx)
 		t := time.NewTicker(time.Hour)
 		defer t.Stop()
 		for {
@@ -276,6 +340,7 @@ func (m *Maintenance) Start(ctx context.Context) {
 					log.Printf("app: tidy artifacts: %v", err)
 				}
 			}
+			m.removeOrphans(ctx)
 		}
 	}()
 }

@@ -158,6 +158,8 @@ En **Nuevo proyecto → Clonar de GitHub**, los repositorios de proyectos en la 
 
 En **Ajustes → Mantenimiento** está la papelera, común a toda la malla: lo archivado se puede restaurar o eliminar. A los 30 días (configurable) se elimina solo de todos los nodos; los hilos se conservan.
 
+Al eliminar un hilo o una tarea, cada nodo borra también las carpetas que solo les pertenecían: imágenes, vídeos, adjuntos y la carpeta temporal del hilo. Dory repasa los restos al arrancar y cada hora, y solo borra los de elementos con marca de borrado. Un worktree conservado al eliminar el hilo no se toca. Las instancias de desarrollo se borran cuando desaparece su worktree.
+
 Cuando un nodo vuelve a conectarse y recibe la marca de borrado, descarta también las ediciones pendientes del elemento eliminado, aunque su reloj vaya adelantado. Solo una nueva creación posterior a la marca permite reutilizar el mismo identificador.
 
 Por cada nodo muestra el espacio de la base de datos, los adjuntos, los modelos de dictado y los worktrees, y permite compactar (con `VACUUM`), borrar los adjuntos de hilos archivados y limpiar los worktrees limpios de ramas fusionadas o tareas cerradas. Ver [ADR-050](adr/adr-050-papelera-y-purga-replicada.md).

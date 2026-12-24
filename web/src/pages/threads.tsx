@@ -72,7 +72,7 @@ export function Threads() {
     } else {
       const hasWorktree = list.some((t) => !!t.branch);
       let keepWorktree = true;
-      const msg = `¿Eliminar permanentemente los ${label} de "${sectionTitle}"? Se borrarán de todos los nodos y no se puede deshacer.`;
+      const msg = `¿Eliminar permanentemente los ${label} de "${sectionTitle}"? Se borrarán de todos los nodos, con sus imágenes, vídeos y archivos propios, y no se puede deshacer.`;
       if (hasWorktree) {
         const res = await askConfirmWithOption(msg, "Eliminar también sus worktrees y cambios locales", "Eliminar todos", true);
         if (!res) return;
