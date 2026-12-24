@@ -69,7 +69,7 @@ Para que un hilo corrija la CI de la PR 102 y te avise al terminar:
 
 1. Evento **Termina la CI**, con el repositorio y el número 102.
 2. Si falla: **Continuar un hilo → Este hilo**, con las instrucciones que quieras.
-3. Si termina bien: **Avisar**, con **Finalizar la automatización después**.
+3. Si termina bien: **Avisarme**, con **Finalizar la automatización después**.
 
 También puedes pedírselo al agente del hilo: «cuando termine la CI de esta PR, corrige los fallos». Usa las [herramientas `automation_*`](mcp.md#catálogo).
 

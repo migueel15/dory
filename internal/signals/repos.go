@@ -63,9 +63,13 @@ func (s *Service) status(ctx context.Context, list []data.RelayWebhook, repo str
 			st.Hook = "active"
 		}
 	}
+	e, _, err := s.load(ctx, "repo-error:"+key)
+	if err != nil {
+		log.Printf("signals: error of %s: %v", key, err)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if e := s.repoErr[key]; e != "" {
+	if e != "" {
 		st.Error = e
 		if ok {
 			st.Hook = "failed"
@@ -79,14 +83,11 @@ func (s *Service) status(ctx context.Context, list []data.RelayWebhook, repo str
 	return st
 }
 
-func (s *Service) setRepoError(repo, message string) {
-	s.mu.Lock()
-	if message == "" {
-		delete(s.repoErr, strings.ToLower(repo))
-	} else {
-		s.repoErr[strings.ToLower(repo)] = message
+// setRepoError is kept on disk: after a restart GitHub still has the old secret.
+func (s *Service) setRepoError(ctx context.Context, repo, message string) {
+	if err := s.save(ctx, "repo-error:"+strings.ToLower(repo), message); err != nil {
+		log.Printf("signals: save error of %s: %v", repo, err)
 	}
-	s.mu.Unlock()
 }
 
 // ConnectRepo creates the webhook of a repository in the relay and in GitHub.
@@ -131,7 +132,7 @@ func (s *Service) ConnectRepo(ctx context.Context, repo string) (ConnectResult, 
 	if err != nil {
 		return out, err
 	}
-	s.setRepoError(repo, "")
+	s.setRepoError(ctx, repo, "")
 	message := ""
 	if secret != "" {
 		external, err := s.opts.GitHub.EnsureHook(ctx, repo, target, secret, hookEvents)
@@ -149,7 +150,7 @@ func (s *Service) ConnectRepo(ctx context.Context, repo string) (ConnectResult, 
 			}
 		default:
 			log.Printf("signals: hook of %s: %v", repo, err)
-			s.setRepoError(repo, "No se pudo crear el webhook en GitHub: reintenta")
+			s.setRepoError(ctx, repo, "No se pudo crear el webhook en GitHub: reintenta")
 		}
 	}
 	list, err = s.relay.Webhooks(ctx)
@@ -184,7 +185,7 @@ func (s *Service) DisconnectRepo(ctx context.Context, repo string) error {
 	if err := s.relay.DeleteWebhook(ctx, h.ID); err != nil {
 		return err
 	}
-	s.setRepoError(repo, "")
+	s.setRepoError(ctx, repo, "")
 	s.InterestsChanged()
 	s.notify()
 	return nil
@@ -200,7 +201,7 @@ func (s *Service) onRotate(ctx context.Context, h data.RelayWebhook, target, sec
 		log.Printf("signals: rotate hook of %s: %v", h.Repo, err)
 		message = "GitHub conserva el secreto anterior: vuelve a conectar el repositorio"
 	}
-	s.setRepoError(h.Repo, message)
+	s.setRepoError(ctx, h.Repo, message)
 	s.notify()
 }
 
