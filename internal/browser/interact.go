@@ -22,7 +22,7 @@ type EvalResult struct {
 	Truncated bool            `json:"truncated,omitempty"`
 }
 
-// Hover moves the mouse over x, y or the element that selector matches.
+// Hover moves the mouse along the page until x, y or the element that selector matches.
 func (m *Manager) Hover(ctx context.Context, threadID, tabID string, x, y float64, selector string) error {
 	return m.HoverWithTarget(ctx, threadID, tabID, TargetAuto, x, y, selector)
 }
@@ -33,20 +33,17 @@ func (m *Manager) HoverWithTarget(ctx context.Context, threadID, tabID, target s
 	if err != nil {
 		return err
 	}
-	if selector != "" {
-		if x, y, err = center(ctx, p.target, selector); err != nil {
-			return err
-		}
+	if p.touch {
+		return errors.New(i18n.Text("browser.sin_hover_tactil"))
 	}
-	m.cursor(ctx, p, x, y)
-	if err := mouse(ctx, p.target, "mouseMoved", x, y, nil); err != nil {
+	if _, _, err := m.glideTo(ctx, p, x, y, selector, false, 0, ease); err != nil {
 		return err
 	}
 	time.Sleep(100 * time.Millisecond)
 	return nil
 }
 
-// Drag presses the left button at the starting point, moves in twelve steps
+// Drag presses the left button at the starting point, moves with it held
 // and releases at the end.
 func (m *Manager) Drag(ctx context.Context, threadID, tabID string, fromX, fromY, toX, toY float64, from, to string) error {
 	return m.DragWithTarget(ctx, threadID, tabID, TargetAuto, fromX, fromY, toX, toY, from, to)
@@ -58,100 +55,28 @@ func (m *Manager) DragWithTarget(ctx context.Context, threadID, tabID, target st
 	if err != nil {
 		return err
 	}
-	if from != "" {
-		if fromX, fromY, err = center(ctx, p.target, from); err != nil {
-			return err
-		}
-	}
 	if to != "" {
-		if toX, toY, err = center(ctx, p.target, to); err != nil {
+		if _, _, err = center(ctx, p.target, to, true); err != nil {
 			return err
 		}
 	}
-	m.cursor(ctx, p, fromX, fromY)
-	x, y := fromX, fromY
-	defer func() { m.notifyAgentCursor(p, x, y) }()
-	if err := mouse(ctx, p.target, "mouseMoved", fromX, fromY, nil); err != nil {
-		return err
-	}
-	if err := dragMouse(ctx, p.target, "mousePressed", x, y, 1); err != nil {
-		return err
-	}
-	released := false
-	release := func() error {
-		rctx := ctx
-		var cancel context.CancelFunc
-		if ctx.Err() != nil {
-			rctx, cancel = context.WithTimeout(context.Background(), timeoutShort)
-			defer cancel()
-		}
-		return dragMouse(rctx, p.target, "mouseReleased", x, y, 0)
-	}
-	defer func() {
-		if !released {
-			_ = release()
-		}
-	}()
-	m.setAgentCursor(ctx, p, x, y, false)
-	defer func() { m.setAgentCursor(ctx, p, x, y, true) }()
-	for i := 1; i <= 12; i++ {
-		f := float64(i) / 12
-		x = fromX + (toX-fromX)*f
-		y = fromY + (toY-fromY)*f
-		if err := dragMouse(ctx, p.target, "mouseMoved", x, y, 1); err != nil {
+	if from != "" {
+		if fromX, fromY, err = center(ctx, p.target, from, true); err != nil {
 			return err
 		}
-		m.setAgentCursor(ctx, p, x, y, false)
-		time.Sleep(16 * time.Millisecond)
 	}
-	if err := release(); err != nil {
+	return m.drag(ctx, p, fromX, fromY, func() error {
+		_, _, err := m.glideTo(ctx, p, toX, toY, to, true, 0, ease)
 		return err
-	}
-	released = true
-	return nil
+	})
 }
 
 // dragMouse sends a mouse event that keeps button left on moves while the
 // drag button is held, which HTML5 drag and drop requires.
-func dragMouse(ctx context.Context, t Target, kind string, x, y float64, buttons int) error {
-	params := map[string]any{"type": kind, "x": x, "y": y, "button": "left", "buttons": buttons, "clickCount": 1}
-	_, err := t.Call(ctx, "Input.dispatchMouseEvent", params)
+func dragMouse(ctx context.Context, p *page, kind string, x, y float64, buttons int) error {
+	params := map[string]any{"type": kind, "x": x, "y": y, "button": "left", "buttons": buttons, "clickCount": 1, "modifiers": p.mods.Load()}
+	_, err := p.target.Call(ctx, "Input.dispatchMouseEvent", params)
 	return err
-}
-
-func (m *Manager) notifyAgentCursor(p *page, x, y float64) {
-	for _, c := range m.clients(p.thread) {
-		c.send(map[string]any{"t": "agent", "tab": p.tab, "x": x, "y": y})
-	}
-}
-
-// setAgentCursor moves the visible agent cursor without the 320 ms wait of
-// cursor, with its transition disabled during the drag and restored after.
-func (m *Manager) setAgentCursor(ctx context.Context, p *page, x, y float64, restore bool) {
-	js := fmt.Sprintf(`(() => {
-  const c = document.getElementById("__dory_agent_cursor");
-  if (!c) return;
-  c.style.transition = "none";
-  c.style.transform = "translate(%fpx, %fpx)";
-  c.style.opacity = "1";
-})()`, x, y)
-	if restore {
-		m.mu.Lock()
-		recording := p.recording
-		m.mu.Unlock()
-		js = fmt.Sprintf(`(() => {
-  const c = document.getElementById("__dory_agent_cursor");
-  if (!c) return;
-  c.style.transition = "transform .3s ease,opacity .3s";
-  c.style.transform = "translate(%fpx, %fpx)";
-  c.style.opacity = "1";
-  clearTimeout(window.__doryCursor);
-  if (!%t) {
-    window.__doryCursor = setTimeout(() => { c.style.opacity = "0"; }, 4000);
-  }
-})()`, x, y, recording)
-	}
-	evaluate(ctx, p.target, js, nil)
 }
 
 // Select chooses an option of the <select> that selector matches, by value or
@@ -247,25 +172,7 @@ func (m *Manager) WaitWithTarget(ctx context.Context, threadID, tabID, target, s
 	if err != nil {
 		return err
 	}
-	sel, _ := json.Marshal(selector)
-	txt, _ := json.Marshal(text)
-	js := fmt.Sprintf(`(() => {
-  const selector = %s, text = %s;
-  const visible = el => {
-    if (!el) return false;
-    const st = getComputedStyle(el);
-    if (st.display === "none" || st.visibility === "hidden" || st.opacity === "0") return false;
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
-  };
-  if (selector) {
-    const el = document.querySelector(selector);
-    if (!el || !visible(el)) return false;
-    if (text) return (el.innerText || el.textContent || "").includes(text);
-    return true;
-  }
-  return !!(document.body && (document.body.innerText || "").includes(text));
-})()`, sel, txt)
+	js := visibleJS(selector, text)
 	deadline := time.Now().Add(timeout)
 	for {
 		var ok bool
@@ -296,6 +203,30 @@ func (m *Manager) WaitWithTarget(ctx context.Context, threadID, tabID, target, s
 		return fmt.Errorf(i18n.Text("browser.espera_agoto_gone"), timeout, expected)
 	}
 	return fmt.Errorf(i18n.Text("browser.espera_agoto"), timeout, expected)
+}
+
+// visibleJS tells whether the selector is visible, with text inside when both
+// are given, or whether the page shows text.
+func visibleJS(selector, text string) string {
+	sel, _ := json.Marshal(selector)
+	txt, _ := json.Marshal(text)
+	return fmt.Sprintf(`(() => {
+  const selector = %s, text = %s;
+  const visible = el => {
+    if (!el) return false;
+    const st = getComputedStyle(el);
+    if (st.display === "none" || st.visibility === "hidden" || st.opacity === "0") return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  if (selector) {
+    const el = document.querySelector(selector);
+    if (!el || !visible(el)) return false;
+    if (text) return (el.innerText || el.textContent || "").includes(text);
+    return true;
+  }
+  return !!(document.body && (document.body.innerText || "").includes(text));
+})()`, sel, txt)
 }
 
 func waitExpectation(selector, text string) string {

@@ -155,37 +155,6 @@ func (m *Manager) resolvePage(ctx context.Context, threadID, tabID, target strin
 	return m.use(ctx, threadID, tabID)
 }
 
-// cursor draws the agent's virtual mouse in the page and moves it to x, y,
-// so whoever watches sees where the agent acts, in either engine.
-func (m *Manager) cursor(ctx context.Context, p *page, x, y float64) {
-	for _, c := range m.clients(p.thread) {
-		c.send(map[string]any{"t": "agent", "tab": p.tab, "x": x, "y": y})
-	}
-	m.mu.Lock()
-	recording := p.recording
-	m.mu.Unlock()
-	js := fmt.Sprintf(`(() => {
-  const id = "__dory_agent_cursor";
-  let c = document.getElementById(id);
-  if (!c) {
-    c = document.createElement("div");
-    c.id = id;
-    c.style.cssText = "position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;transition:transform .3s ease,opacity .3s;will-change:transform";
-    c.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24"><path d="M3 2l7.5 19 2.6-7.7L21 10.6z" fill="#6d5dfc" stroke="white" stroke-width="1.6" stroke-linejoin="round"/></svg>';
-    document.documentElement.appendChild(c);
-  }
-  c.style.opacity = "1";
-  c.style.transform = "translate(%fpx, %fpx)";
-  clearTimeout(window.__doryCursor);
-  if (!%t) {
-    window.__doryCursor = setTimeout(() => { c.style.opacity = "0"; }, 4000);
-  }
-})()`, x, y, recording)
-	if evaluate(ctx, p.target, js, nil) == nil {
-		time.Sleep(320 * time.Millisecond)
-	}
-}
-
 const hideCursor = `(() => { const c = document.getElementById("__dory_agent_cursor"); if (c) { c.style.transition = "none"; c.style.opacity = "0"; } })()`
 
 // Navigate moves the tab to url, or back, forward or reload.
@@ -249,7 +218,7 @@ func (m *Manager) ScreenshotWithOptions(ctx context.Context, threadID string, op
 		if opts.Width > 0 && opts.Height > 0 {
 			width, height = opts.Width, opts.Height
 		}
-		if err := setViewport(ctx, p.target, width, height); err != nil {
+		if err := setViewport(ctx, p.target, width, height, p.touch); err != nil {
 			return nil, err
 		}
 	}
@@ -432,12 +401,22 @@ func entryRank(level string) int {
 	}
 }
 
-// center returns the middle of the element that selector matches, scrolled
-// into view.
-func center(ctx context.Context, t Target, selector string) (float64, float64, error) {
+// center returns the middle of the element that selector matches. With
+// scroll it brings it into view, but only when the element is out of view or covered, so a page that already
+// shows it stays still under the mouse.
+func center(ctx context.Context, t Target, selector string, scroll bool) (float64, float64, error) {
 	sel, _ := json.Marshal(selector)
 	var r *struct{ X, Y float64 }
-	err := evaluate(ctx, t, fmt.Sprintf(`(() => { const e = document.querySelector(%s); if (!e) return null; e.scrollIntoView({block: "center", inline: "center"}); const r = e.getBoundingClientRect(); return { X: r.left + r.width / 2, Y: r.top + r.height / 2 }; })()`, sel), &r)
+	err := evaluate(ctx, t, fmt.Sprintf(`(() => {
+  const e = document.querySelector(%s);
+  if (!e) return null;
+  const mid = () => { const r = e.getBoundingClientRect(); return { X: r.left + r.width / 2, Y: r.top + r.height / 2 }; };
+  if (!%t) return mid();
+  const p = mid(), hit = document.elementFromPoint(p.X, p.Y);
+  if (hit && e.contains(hit)) return p;
+  e.scrollIntoView({block: "center", inline: "center", behavior: "instant"});
+  return mid();
+})()`, sel, scroll), &r)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -447,15 +426,15 @@ func center(ctx context.Context, t Target, selector string) (float64, float64, e
 	return r.X, r.Y, nil
 }
 
-func mouse(ctx context.Context, t Target, kind string, x, y float64, extra map[string]any) error {
-	params := map[string]any{"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1}
+func mouse(ctx context.Context, p *page, kind string, x, y float64, extra map[string]any) error {
+	params := map[string]any{"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1, "modifiers": p.mods.Load()}
 	for k, v := range extra {
 		params[k] = v
 	}
 	if kind == "mouseMoved" || kind == "mouseWheel" {
 		params["button"] = "none"
 	}
-	_, err := t.Call(ctx, "Input.dispatchMouseEvent", params)
+	_, err := p.target.Call(ctx, "Input.dispatchMouseEvent", params)
 	return err
 }
 
@@ -470,27 +449,15 @@ func (m *Manager) ClickWithTarget(ctx context.Context, threadID, tabID, target s
 	if err != nil {
 		return err
 	}
-	if selector != "" {
-		if x, y, err = center(ctx, p.target, selector); err != nil {
-			return err
-		}
-	}
-	m.cursor(ctx, p, x, y)
-	m.clickPulse(ctx, p, x, y)
-	if err := mouse(ctx, p.target, "mouseMoved", x, y, nil); err != nil {
+	if x, y, err = m.glideTo(ctx, p, x, y, selector, false, 0, ease); err != nil {
 		return err
 	}
 	clicks := 1
 	if double {
 		clicks = 2
 	}
-	for i := 1; i <= clicks; i++ {
-		if err := mouse(ctx, p.target, "mousePressed", x, y, map[string]any{"clickCount": i}); err != nil {
-			return err
-		}
-		if err := mouse(ctx, p.target, "mouseReleased", x, y, map[string]any{"clickCount": i}); err != nil {
-			return err
-		}
+	if err := m.press(ctx, p, x, y, clicks, ""); err != nil {
+		return err
 	}
 	time.Sleep(150 * time.Millisecond)
 	return nil
@@ -508,11 +475,9 @@ func (m *Manager) TypeWithTarget(ctx context.Context, threadID, tabID, target, t
 		return err
 	}
 	if selector != "" {
-		x, y, err := center(ctx, p.target, selector)
-		if err != nil {
+		if _, _, err := m.glideTo(ctx, p, 0, 0, selector, false, 0, ease); err != nil {
 			return err
 		}
-		m.cursor(ctx, p, x, y)
 		sel, _ := json.Marshal(selector)
 		if err := evaluate(ctx, p.target, fmt.Sprintf(`document.querySelector(%s).focus()`, sel), nil); err != nil {
 			return err
@@ -520,15 +485,6 @@ func (m *Manager) TypeWithTarget(ctx context.Context, threadID, tabID, target, t
 	}
 	_, err = p.target.Call(ctx, "Input.insertText", map[string]string{"text": text})
 	return err
-}
-
-var keys = map[string]struct {
-	code string
-	num  int
-}{
-	"Enter": {"Enter", 13}, "Tab": {"Tab", 9}, "Escape": {"Escape", 27}, "Backspace": {"Backspace", 8}, "Delete": {"Delete", 46},
-	"ArrowUp": {"ArrowUp", 38}, "ArrowDown": {"ArrowDown", 40}, "ArrowLeft": {"ArrowLeft", 37}, "ArrowRight": {"ArrowRight", 39},
-	"Home": {"Home", 36}, "End": {"End", 35}, "PageUp": {"PageUp", 33}, "PageDown": {"PageDown", 34}, " ": {"Space", 32},
 }
 
 // Key presses a key with optional modifiers, such as "Enter" or "Control+a".
@@ -542,54 +498,8 @@ func (m *Manager) KeyWithTarget(ctx context.Context, threadID, tabID, target, co
 	if err != nil {
 		return err
 	}
-	parts := strings.Split(combo, "+")
-	key := parts[len(parts)-1]
-	if key == "" && strings.HasSuffix(combo, "+") {
-		key = "+"
-	}
-	mods := 0
-	for _, mod := range parts[:len(parts)-1] {
-		switch strings.ToLower(mod) {
-		case "alt":
-			mods |= 1
-		case "ctrl", "control":
-			mods |= 2
-		case "meta", "cmd", "command":
-			mods |= 4
-		case "shift":
-			mods |= 8
-		}
-	}
-	if strings.EqualFold(key, "space") {
-		key = " "
-	}
-	down := map[string]any{"type": "keyDown", "key": key, "modifiers": mods}
-	if k, ok := keys[key]; ok {
-		down["code"], down["windowsVirtualKeyCode"] = k.code, k.num
-		if key == "Enter" {
-			down["text"] = "\r"
-		} else if key == " " {
-			down["text"] = " "
-		}
-	} else if len([]rune(key)) == 1 {
-		r := []rune(key)[0]
-		up := strings.ToUpper(key)
-		down["windowsVirtualKeyCode"] = int([]rune(up)[0])
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
-			down["code"] = "Key" + up
-		}
-		if mods&(2|4|1) == 0 {
-			down["text"] = key
-		}
-	} else {
-		return fmt.Errorf("tecla desconocida %q", key)
-	}
-	if _, err := p.target.Call(ctx, "Input.dispatchKeyEvent", down); err != nil {
-		return err
-	}
-	upEv := map[string]any{"type": "keyUp", "key": key, "modifiers": mods, "code": down["code"], "windowsVirtualKeyCode": down["windowsVirtualKeyCode"]}
-	_, err = p.target.Call(ctx, "Input.dispatchKeyEvent", upEv)
-	return err
+	key, mods := parseCombo(combo)
+	return p.stroke(ctx, key, mods)
 }
 
 // Scroll scrolls by dx, dy pixels at x, y (the middle of the view by default).
@@ -603,13 +513,18 @@ func (m *Manager) ScrollWithTarget(ctx context.Context, threadID, tabID, target 
 	if err != nil {
 		return err
 	}
+	if p.touch {
+		return m.swipe(ctx, p, dx, dy)
+	}
 	if x == 0 && y == 0 {
 		var vp [2]float64
 		evaluate(ctx, p.target, "[innerWidth, innerHeight]", &vp)
 		x, y = vp[0]/2, vp[1]/2
 	}
-	m.cursor(ctx, p, x, y)
-	err = mouse(ctx, p.target, "mouseWheel", x, y, map[string]any{"deltaX": dx, "deltaY": dy})
+	if err := m.glide(ctx, p, x, y, false, 0, ease); err != nil {
+		return err
+	}
+	err = mouse(ctx, p, "mouseWheel", x, y, map[string]any{"deltaX": dx, "deltaY": dy})
 	time.Sleep(200 * time.Millisecond)
 	return err
 }
@@ -621,6 +536,8 @@ type ResizeOptions struct {
 	Width  *int
 	Height *int
 	Theme  string
+	// Touch turns an internal page into a phone's, or back; nil keeps it.
+	Touch *bool
 }
 
 // ResizeResult reports what ResizeWithTarget applied.
@@ -650,6 +567,25 @@ func applyTheme(ctx context.Context, t Target, theme string) error {
 	return err
 }
 
+// setTouch switches an internal page between mouse and touch, keeping its size.
+func (m *Manager) setTouch(ctx context.Context, p *page, on bool) error {
+	params := map[string]any{"enabled": on}
+	if on {
+		params["maxTouchPoints"] = 5
+	}
+	if _, err := p.target.Call(ctx, "Emulation.setTouchEmulationEnabled", params); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	p.touch = on
+	width, height := p.width, p.height
+	m.mu.Unlock()
+	if width <= 0 || height <= 0 {
+		width, height = 1920, 1080
+	}
+	return setViewport(ctx, p.target, width, height, on)
+}
+
 // Resize sets the viewport of a headless page.
 func (m *Manager) Resize(ctx context.Context, threadID, tabID string, width, height int) error {
 	_, err := m.ResizeWithTarget(ctx, threadID, tabID, ResizeOptions{Target: TargetAuto, Width: &width, Height: &height})
@@ -665,14 +601,17 @@ func (m *Manager) ResizeWithTarget(ctx context.Context, threadID, tabID string, 
 		return ResizeResult{}, err
 	}
 	sizeGiven := opts.Width != nil || opts.Height != nil
-	if theme == "" && !sizeGiven {
+	if theme == "" && !sizeGiven && opts.Touch == nil {
 		return ResizeResult{}, errors.New(i18n.Text("browser.elige_tema_o_tamano"))
 	}
 	p, err := m.resolvePage(ctx, threadID, tabID, opts.Target, true)
 	if err != nil {
 		return ResizeResult{}, err
 	}
-	if sizeGiven {
+	if opts.Touch != nil && !p.internal {
+		return ResizeResult{}, errors.New(i18n.Text("browser.tactil_solo_interna"))
+	}
+	if sizeGiven || opts.Touch != nil {
 		m.mu.Lock()
 		recording := p.recording
 		m.mu.Unlock()
@@ -681,6 +620,11 @@ func (m *Manager) ResizeWithTarget(ctx context.Context, threadID, tabID string, 
 		}
 	}
 	var out ResizeResult
+	if opts.Touch != nil {
+		if err := m.setTouch(ctx, p, *opts.Touch); err != nil {
+			return ResizeResult{}, err
+		}
+	}
 	panel := false
 	width, height := 0, 0
 	if sizeGiven {
@@ -752,7 +696,7 @@ func (m *Manager) ResizeWithTarget(ctx context.Context, threadID, tabID string, 
 				out.Applied = "panel"
 			}
 		} else {
-			if err := setViewport(ctx, p.target, width, height); err != nil {
+			if err := setViewport(ctx, p.target, width, height, p.touch); err != nil {
 				return ResizeResult{}, err
 			}
 			if p.internal {

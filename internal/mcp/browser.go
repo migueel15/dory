@@ -20,6 +20,58 @@ type browserTab struct {
 	Target string `json:"target,omitempty" jsonschema:"Target engine: auto (default), native (visible desktop panel), or internal (isolated headless Chromium)"`
 }
 
+// stepTiming is when a step of browser_act starts and how long it stays.
+type stepTiming struct {
+	AtMS    int       `json:"at_ms,omitempty" jsonschema:"Do not start before this time from the start of the call; max 60000"`
+	After   int       `json:"after,omitempty" jsonschema:"Start after this step (from 1) of the other list has ended"`
+	WaitFor *stepWait `json:"wait_for,omitempty" jsonschema:"After the action and before pause_ms, wait for one condition"`
+	PauseMS int       `json:"pause_ms,omitempty" jsonschema:"Time to stay at the end of the step; max 5000"`
+}
+
+type mouseStep struct {
+	X          float64 `json:"x,omitempty"`
+	Y          float64 `json:"y,omitempty"`
+	Selector   string  `json:"selector,omitempty"`
+	DurationMS int     `json:"duration_ms,omitempty" jsonschema:"Time to arrive; by default it depends on the distance; max 5000"`
+	Click      bool    `json:"click,omitempty" jsonschema:"Click on arrival"`
+	Button     string  `json:"button,omitempty" jsonschema:"For click: left (default), right or middle"`
+	Double     bool    `json:"double,omitempty" jsonschema:"For click: double click"`
+	Press      bool    `json:"press,omitempty" jsonschema:"Press on arrival and hold it for the next steps"`
+	Release    bool    `json:"release,omitempty" jsonschema:"Release on arrival what an earlier step pressed"`
+	ScrollX    float64 `json:"scroll_x,omitempty"`
+	ScrollY    float64 `json:"scroll_y,omitempty" jsonschema:"Turn the wheel smoothly on arrival, in pixels; positive scrolls down"`
+	stepTiming
+}
+
+type keyStep struct {
+	Text  string `json:"text,omitempty" jsonschema:"Type this in the focused element, key by key; a line break presses Enter"`
+	KeyMS int    `json:"key_ms,omitempty" jsonschema:"Time per character of text; default 45, max 1000"`
+	Key   string `json:"key,omitempty" jsonschema:"Or press a key, with modifiers: Enter, Escape, ArrowDown, F2, Control+a"`
+	Down  bool   `json:"down,omitempty" jsonschema:"Keep a single key pressed until a later step with up"`
+	Up    bool   `json:"up,omitempty" jsonschema:"Let go of a key pressed with down"`
+	stepTiming
+}
+
+type stepWait struct {
+	Selector   string `json:"selector,omitempty" jsonschema:"Until this CSS selector is visible, with text inside if text is given"`
+	Text       string `json:"text,omitempty" jsonschema:"Until the page shows this text"`
+	Gone       bool   `json:"gone,omitempty" jsonschema:"With selector or text: until it is no longer visible"`
+	Event      string `json:"event,omitempty" jsonschema:"Until this DOM event fires anywhere in the page, counting from the start of the step: transitionend, animationend, a custom event…"`
+	Expression string `json:"expression,omitempty" jsonschema:"Until this JavaScript expression is truthy; internal pages only"`
+	TimeoutMS  int    `json:"timeout_ms,omitempty" jsonschema:"Default 10000, max 30000"`
+}
+
+func (w *stepWait) wait() *browser.MoveWait {
+	if w == nil {
+		return nil
+	}
+	return &browser.MoveWait{
+		Selector: w.Selector, Text: w.Text, Gone: w.Gone, Event: w.Event, Expression: w.Expression, Timeout: ms(w.TimeoutMS),
+	}
+}
+
+func ms(n int) time.Duration { return time.Duration(n) * time.Millisecond }
+
 // internalTab reports whether a tab lives in the thread's isolated headless
 // Chromium, whose pages never reach the user's native panel. It is a variable
 // so tests can exercise the refusal without starting Chromium.
@@ -297,7 +349,7 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return ok(s.Browser.ScrollWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.DX, in.DY))
 	})
-	add(ts, "browser_hover", "Move the mouse over x, y or the element a CSS selector matches, to reveal menus and tooltips. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_hover", "Move the mouse from where it is to x, y or the element a CSS selector matches, with real events along the way, to reveal menus and tooltips. For several stops use browser_act. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
 		X        float64 `json:"x,omitempty"`
 		Y        float64 `json:"y,omitempty"`
@@ -308,6 +360,33 @@ func addBrowser(ts *toolset, s *Deps) {
 			return nil, err
 		}
 		return ok(s.Browser.HoverWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.Selector))
+	})
+	add(ts, "browser_act", "Use the page as a person would, with the mouse and the keyboard at the same time: two lists of steps that run in parallel in one call, with no waits between steps. Prefer it to separate calls for flows, hovers, animations and recordings. Mouse steps move continuously, so everything they cross gets its hover, enter and leave events; a step goes to x, y or a selector (measured when it begins) or stays in place without them, and can click, press and release later to drag, or scroll. Keyboard steps type text key by key or press key combinations, and down/up hold a key, also for the mouse. A step can start at at_ms or after a step of the other list, and wait_for makes it react to the page: it stays, still pressing if it was, until something appears, disappears, fires or becomes true; prefer it to guessing a pause. Returns when each step ended and how long it waited. If a step fails, both lists stop, a native drag is cancelled and everything is released. On a touch page (browser_resize touch) the mouse is a finger: press with pause_ms is a long press, and releasing on arrival at another point is a swipe with inertia. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+		browserTab
+		Mouse    []mouseStep `json:"mouse,omitempty" jsonschema:"Mouse steps in order, up to 50"`
+		Keyboard []keyStep   `json:"keyboard,omitempty" jsonschema:"Keyboard steps in order, up to 50, in parallel with the mouse"`
+	}) (any, error) {
+		id, err := thread(ctx)
+		if err != nil {
+			return nil, err
+		}
+		mouse := make([]browser.MoveStep, len(in.Mouse))
+		for i, s := range in.Mouse {
+			mouse[i] = browser.MoveStep{
+				X: s.X, Y: s.Y, Selector: s.Selector, Duration: ms(s.DurationMS),
+				Click: s.Click, Button: s.Button, Double: s.Double, Press: s.Press, Release: s.Release,
+				ScrollX: s.ScrollX, ScrollY: s.ScrollY,
+				WaitFor: s.WaitFor.wait(), Pause: ms(s.PauseMS), At: ms(s.AtMS), After: s.After,
+			}
+		}
+		keys := make([]browser.KeyStep, len(in.Keyboard))
+		for i, s := range in.Keyboard {
+			keys[i] = browser.KeyStep{
+				Text: s.Text, Interval: ms(s.KeyMS), Key: s.Key, Down: s.Down, Up: s.Up,
+				WaitFor: s.WaitFor.wait(), Pause: ms(s.PauseMS), At: ms(s.AtMS), After: s.After,
+			}
+		}
+		return s.Browser.ActWithTarget(ctx, id, in.TabID, in.Target, mouse, keys)
 	})
 	add(ts, "browser_drag", "Drag with the left button from from_x, from_y or the from selector to to_x, to_y or the to selector. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
@@ -378,11 +457,12 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return s.Browser.EvalWithTarget(ctx, id, in.TabID, in.Target, in.Expression)
 	})
-	add(ts, "browser_resize", "Resize a tab or emulate its color theme. On an internal page width and height set the Chromium viewport (200-4000; width 0 is refused; a missing dimension keeps the current page value). On a shared tab with viewers or a native view width sets the panel content width (0 fills the panel, or 200-4000) and ignores height. width and height are optional: without them the size does not change. theme emulates prefers-color-scheme with light, dark or system; system sends an empty features list so the page follows the OS. It works in both engines. Dory's own interface follows prefers-color-scheme only when its theme is system, which is the default in a new instance. Returns ok, applied (panel or page) when a size was set, and theme when a theme was set. Without size or theme it fails. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_resize", "Resize a tab or emulate its color theme. On an internal page width and height set the Chromium viewport (200-4000; width 0 is refused; a missing dimension keeps the current page value). On a shared tab with viewers or a native view width sets the panel content width (0 fills the panel, or 200-4000) and ignores height. width and height are optional: without them the size does not change. theme emulates prefers-color-scheme with light, dark or system; system sends an empty features list so the page follows the OS. It works in both engines. Dory's own interface follows prefers-color-scheme only when its theme is system, which is the default in a new instance. Returns ok, applied (panel or page) when a size was set, and theme when a theme was set. touch=true turns an internal page into a phone's: no hover, coarse pointer, and click, drag, move and scroll use a real finger; touch=false restores the mouse. Reload if the page only checks for touch on load. Without size, theme or touch it fails. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
 		Width  *int   `json:"width,omitempty" jsonschema:"Viewport or panel width in pixels; 0 fills the panel, omit to keep the current width"`
 		Height *int   `json:"height,omitempty" jsonschema:"Viewport height in pixels; omit to keep the current height"`
 		Theme  string `json:"theme,omitempty" jsonschema:"Color theme: light, dark or system"`
+		Touch  *bool  `json:"touch,omitempty" jsonschema:"Internal pages only: true for a touch phone page, false for a mouse"`
 	}) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
@@ -393,6 +473,7 @@ func addBrowser(ts *toolset, s *Deps) {
 			Width:  in.Width,
 			Height: in.Height,
 			Theme:  in.Theme,
+			Touch:  in.Touch,
 		})
 		if err != nil {
 			return nil, err
@@ -400,6 +481,9 @@ func addBrowser(ts *toolset, s *Deps) {
 		out := map[string]any{"ok": true}
 		if res.Theme != "" {
 			out["theme"] = res.Theme
+		}
+		if in.Touch != nil {
+			out["touch"] = *in.Touch
 		}
 		if res.Applied != "" {
 			out["applied"] = res.Applied

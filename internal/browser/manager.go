@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -154,6 +155,13 @@ type page struct {
 	theme     string
 	recording bool
 	rec       *recording
+	// touch makes the page a phone's: a finger instead of a mouse.
+	touch bool
+	// mods are the modifier keys the agent holds.
+	mods atomic.Int32
+	// Where the agent left the mouse, once it has moved it.
+	mouseX, mouseY float64
+	mousePlaced    bool
 }
 
 // tabState reports the page as a tab of its thread.
@@ -1005,13 +1013,15 @@ func setupViewport(ctx context.Context, t Target, headless bool, width, height i
 		}
 	}
 	if headless {
-		return setViewport(ctx, t, width, height)
+		return setViewport(ctx, t, width, height, false)
 	}
 	return nil
 }
 
-func setViewport(ctx context.Context, t Target, width, height int) error {
-	_, err := t.Call(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": height, "deviceScaleFactor": 1, "mobile": false})
+// setViewport sizes the page; mobile lays it out as a phone does, with no
+// hover and a coarse pointer.
+func setViewport(ctx context.Context, t Target, width, height int, mobile bool) error {
+	_, err := t.Call(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": height, "deviceScaleFactor": 1, "mobile": mobile})
 	return err
 }
 

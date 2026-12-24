@@ -27,13 +27,15 @@ Use `demo` for screenshots and videos in a pull request. `copy` contains real us
 
 Open that `url` with `browser_open` and `target: internal`.
 
-Use `browser_resize` with 1920×1080 for desktop and 412×915 for mobile. Set the theme with `browser_resize {theme}`. Use `browser_screenshot` with `show: true` to show the result to the user in the chat.
+Use `browser_resize` with 1920×1080 for desktop and 412×915 for mobile. For mobile add `touch: true`, so the page has a finger instead of a mouse. Set the theme with `browser_resize {theme}`. Use `browser_screenshot` with `show: true` to show the result to the user in the chat.
 
 ## Act
 
 Use `browser_read` before acting. Use `browser_wait` before acting or taking a screenshot.
 
 Use `browser_click`, `browser_type`, `browser_key` and `browser_scroll` to drive the page. Also use `browser_hover`, `browser_drag`, `browser_select`, `browser_upload` and `browser_eval`.
+
+The mouse really travels between points and triggers every hover it crosses. For several stops, use one `browser_act` with `mouse` steps (`selector` or `x`, `y`, plus `pause_ms`, `click`, or `press` and a later `release` to drag, long press or swipe) instead of separate calls. Use `wait_for` in a step (`selector`, `text`, `gone`, `event` or `expression`) to react to the interface while still holding, instead of guessing a pause. Its `keyboard` list types and presses keys at the same time; coordinate both with `at_ms` and `after`.
 
 ## Threads
 
@@ -53,7 +55,7 @@ Use the `replay` provider («Reproducción (dev)») for test threads with no cos
 
 ## Video
 
-For animations and flows, call `browser_record_start`, perform the actions and call `browser_record_stop`. With `show` (the default) the video appears in the chat of the calling thread. Show an existing video with `show_video`.
+For animations and flows, call `browser_record_start`, perform the actions and call `browser_record_stop`. Group mouse movements in one `browser_act` so the video has no waits between them. With `show` (the default) the video appears in the chat of the calling thread. Show an existing video with `show_video`.
 
 Use `scripts/dory-dev clip <vídeo> [--gif]` for a pull request or to share. Clip changes the timing, so use the original to judge an animation.
 
