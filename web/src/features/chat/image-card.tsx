@@ -108,7 +108,7 @@ export function ImageCard({ m, threadId }: { m: Message; threadId: string }) {
           src={url}
           alt={label}
           draggable={false}
-          className="max-h-[78dvh] max-w-[86vw] object-contain"
+          className="h-full w-full object-contain"
         />
       </VisualLightbox>
     </figure>

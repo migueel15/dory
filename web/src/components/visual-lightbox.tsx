@@ -331,7 +331,7 @@ export function VisualLightbox({
               transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
               transformOrigin: "center center",
             }}
-            className={`flex h-full w-full items-center justify-center will-change-transform ${
+            className={`flex h-full w-full items-center justify-center will-change-transform [&>img]:h-full [&>img]:w-full [&>img]:object-contain ${
               dragging ? "" : "transition-transform duration-75 ease-out"
             }`}
           >

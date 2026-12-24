@@ -162,7 +162,7 @@ export function SentFiles({ threadId, detail, text }: { threadId: string; detail
             src={api.attachmentUrl(threadId, image.id)}
             alt={image.name}
             draggable={false}
-            className="max-h-[78dvh] max-w-[86vw] object-contain"
+            className="h-full w-full object-contain"
           />
         )}
       </VisualLightbox>

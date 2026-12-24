@@ -265,7 +265,7 @@ export function RefImg({ src, alt, node: _n, ...rest }: ImgHTMLAttributes<HTMLIm
           src={url}
           alt={alt ?? ""}
           draggable={false}
-          className="max-h-[78dvh] max-w-[86vw] object-contain"
+          className="h-full w-full object-contain"
         />
       </VisualLightbox>
     </>
