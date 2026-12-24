@@ -26,6 +26,8 @@ const (
 const (
 	PurgeManual    = "manual"
 	PurgeRetention = "retention"
+	// PurgeTask marks a thread that went with its task: its worktree goes too.
+	PurgeTask = "task"
 )
 
 // Target identifies a row deleted for good.

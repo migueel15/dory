@@ -26,7 +26,7 @@ type TrashItem struct {
 }
 
 // trashKinds are the entities whose archived rows are in the trash. Threads are
-// kept, and system skills are managed by the catalog.
+// kept until they or their task are deleted, and system skills are managed by the catalog.
 var trashKinds = []struct{ entity, table, title, content, where string }{
 	{"project", "projects", "name", "name || description || icon", ""},
 	{"task", "tasks", "title", "title || description", ""},
@@ -100,7 +100,8 @@ var dependents = map[string][]struct{ entity, query string }{
 }
 
 // Purge deletes trashed items for good on every node, with what depends on
-// them. Items no longer in the trash are skipped. It reports how many it took.
+// them. A task takes its threads. Items no longer in the trash are skipped. It
+// reports how many it took.
 func (s *Store) Purge(ctx context.Context, reason string, items []oplog.Target) (int, error) {
 	trash, err := s.Trash(ctx)
 	if err != nil {
@@ -144,6 +145,14 @@ func (s *Store) Purge(ctx context.Context, reason string, items []oplog.Target) 
 	}
 	if len(targets) == 0 {
 		return 0, nil
+	}
+	// The threads go first: a failure leaves the task in the trash to try again.
+	for _, t := range targets {
+		if t.Entity == "task" {
+			if err := s.purgeTaskThreads(ctx, t.ID); err != nil {
+				return 0, err
+			}
+		}
 	}
 	return n, s.log.Purge(ctx, reason, s.now().UTC().Format(time.RFC3339Nano), targets)
 }
@@ -190,7 +199,8 @@ func (s *Store) SetRetentionDays(ctx context.Context, days int) error {
 }
 
 // ApplyRetention marks for deletion what has been in the trash too long. It
-// waits while a paired node cannot apply the marks.
+// waits while a paired node cannot apply the marks. A task whose threads are
+// still in use stays in the trash until they are not.
 func (s *Store) ApplyRetention(ctx context.Context) error {
 	ready, err := s.log.PurgeReady(ctx)
 	if err != nil || !ready {
@@ -207,9 +217,19 @@ func (s *Store) ApplyRetention(ctx context.Context) error {
 	cutoff := s.now().Add(-time.Duration(days) * 24 * time.Hour)
 	var old []oplog.Target
 	for _, i := range trash {
-		if at, err := time.Parse(time.RFC3339Nano, i.ArchivedAt); err == nil && at.Before(cutoff) {
-			old = append(old, oplog.Target{Entity: i.Entity, ID: i.ID})
+		if at, err := time.Parse(time.RFC3339Nano, i.ArchivedAt); err != nil || !at.Before(cutoff) {
+			continue
 		}
+		if i.Entity == "task" {
+			used, err := s.taskInUse(ctx, i.ID, cutoff)
+			if err != nil {
+				return err
+			}
+			if used {
+				continue
+			}
+		}
+		old = append(old, oplog.Target{Entity: i.Entity, ID: i.ID})
 	}
 	_, err = s.Purge(ctx, oplog.PurgeRetention, old)
 	return err
