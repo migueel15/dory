@@ -1,8 +1,10 @@
 import { ProjectIcon } from "../../components/project-icon";
-import { CaretDown,Check,Copy,Database,GitBranch,GitDiff,Globe,Info,X } from "@phosphor-icons/react";
+import { CaretDown,Check,ClockClockwise,Copy,Database,GitBranch,GitDiff,Globe,Info,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { ThreadPull } from "./thread-pull";
+import { useAutomations } from "../../api/queries/automations";
+import { ThreadAutomations } from "../automations/thread-automations";
 import { useEffect,useRef,useState } from "react";
 import { ApiError,type ThreadService,type ThreadView,type UsageWindow } from "../../api/client";
 import { useBoard,useCard,useMesh,useNode,useProjects } from "../../api/queries/hooks";
@@ -63,6 +65,9 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   useEffect(() => { if (hidden) { setPop(false); setOpen(false); } }, [hidden]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = !hidden && (popup ? pop : open);
   const features = modeFeatures(threadMode(t));
+  const subscriptions = useAutomations(t.id).data ?? [];
+  const activeSubscriptions = subscriptions.filter((a) => a.status === "active").length;
+  const [managing, setManaging] = useState<string>();
   const qc = useQueryClient();
   const services = useThreadServices(t.id, { enabled: shown, refetchInterval: 3000 });
   const [serviceRows, setServiceRows] = useState<{ service: ThreadService; leaving: boolean }[]>([]);
@@ -177,9 +182,11 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   return (
     <div ref={wrap} className="shrink-0">
       <button type="button" onClick={toggle} title="Información del hilo" aria-label="Información del hilo" aria-expanded={shown}
-        className={headerButton(shown)}>
+        className={`relative ${headerButton(shown)}`}>
         <Icon icon={Info} className="size-4" />
+        {activeSubscriptions > 0 && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-accent" />}
       </button>
+      {managing === t.id && <ThreadAutomations thread={t} pulls={pulls} onClose={() => setManaging(undefined)} />}
       {shown && (
         <div ref={panel} role="region" aria-label="Información del hilo" className="notif-in absolute right-1 top-11 z-30 max-h-[calc(100dvh-7rem)] w-80 overflow-y-auto overscroll-contain divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white py-1 shadow-md dark:divide-border dark:border-border dark:bg-surface">
           <div>
@@ -320,6 +327,11 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
             })}
             {stopService.error && <p className="px-1.5 text-xs text-red-600">{stopService.error.message}</p>}
           </div>}
+          <button type="button" onClick={() => setManaging(t.id)} className={`${row} w-full text-left hover:bg-slate-50 dark:hover:bg-raised`}>
+            <Icon icon={ClockClockwise} className="size-4 shrink-0 text-slate-500" />
+            <span className="min-w-0 flex-1 truncate">Suscripciones</span>
+            {activeSubscriptions > 0 && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{activeSubscriptions} activa{activeSubscriptions > 1 ? "s" : ""}</span>}
+          </button>
           {!t.side_of && !t.parent_id && <SideChats threadId={t.id} shown={shown} />}
           <Subagents threadId={t.id} shown={shown} />
           <Related threadId={t.id} shown={shown} />

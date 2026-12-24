@@ -84,6 +84,9 @@ export const qk = {
 
   relay: key<[]>("relay"),
   relayEvents: key<[webhook: string]>("relay-events"),
+  automations: key<[thread: string]>("automations"),
+  automationRuns: key<[id: string]>("automation-runs"),
+  signalRepos: key<[]>("signal-repos"),
 
   usageHistory: key<[range: string, node: string]>("usage-history"),
   usageBreakdown: key<[range: string, node: string]>("usage-breakdown"),

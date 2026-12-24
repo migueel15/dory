@@ -28,6 +28,7 @@ import (
 	"github.com/migueel15/dory/internal/api"
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/auth"
+	"github.com/migueel15/dory/internal/automation"
 	"github.com/migueel15/dory/internal/browser"
 	"github.com/migueel15/dory/internal/cmdexec"
 	"github.com/migueel15/dory/internal/compress"
@@ -54,6 +55,7 @@ import (
 	"github.com/migueel15/dory/internal/relay"
 	"github.com/migueel15/dory/internal/runtime"
 	"github.com/migueel15/dory/internal/shellenv"
+	"github.com/migueel15/dory/internal/signals"
 	"github.com/migueel15/dory/internal/skills"
 	"github.com/migueel15/dory/internal/terminal"
 	"github.com/migueel15/dory/internal/update"
@@ -268,6 +270,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	// Recheck cycles after link changes and local agent state transitions.
 	var finishSoon atomic.Pointer[func()]
+	var rules atomic.Pointer[automation.Service]
 	log_.OnChange = func(entity, id string) {
 		events.Changed(entity, id)
 		net.Changed()
@@ -275,6 +278,9 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		instructionsReconciler.Changed(entity)
 		notices.Changed(entity, id)
 		relayService.Changed(entity)
+		if r := rules.Load(); r != nil {
+			r.Changes(entity)
+		}
 		if strings.HasPrefix(entity, "relay_") {
 			events.Changed("relay", "")
 		}
@@ -305,6 +311,15 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	go rt.Follow(ctx, rt.Paths(home))
 	gh := github.New(func(ctx context.Context) (map[string]string, error) { return followed(ctx, store) }, github.NewAuth(filepath.Join(cfg.DataDir, "github.token"), ghToken))
 	gh.ReadOnly = cfg.Isolated
+	// An isolated instance only follows GitHub against a local simulator.
+	pollGitHub := !cfg.Isolated
+	if cfg.Isolated {
+		if sim := os.Getenv("DORY_GITHUB_SIM_URL"); sim != "" {
+			if pollGitHub = gh.UseSimulator(sim); !pollGitHub {
+				log.Printf("DORY_GITHUB_SIM_URL ignored: it must be an http loopback address")
+			}
+		}
+	}
 	// A pull request change is not a stored write: tell clients directly.
 	srv := &api.Server{
 		Store: store, NodeState: state, Runtime: rt, GitHub: gh, Dictation: dictationManager(), Events: events,
@@ -323,7 +338,6 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	srv.ConnectorGateway = connectorGateway
 	srv.ConnectorRedirectURI = connectorRedirect
 	srv.Relay = relayService
-	relayService.Start(ctx)
 	settings := api.Settings{
 		ArchiveThreadsOnFinish: cfg.Tasks.ArchiveThreadsOnFinish,
 		AgentsUseDevices:       true,
@@ -427,6 +441,34 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	rt.Outbox = out
 	net.Connected = func(node string) { out.KickNode(ctx, node) }
 	go out.Run(ctx)
+	// Event automations (ADR-070).
+	engine := automation.New(automation.Options{
+		Store: store, Node: log_.Node(), Threads: srv.Threads, Runtime: rt, Peers: srv.PeerClient, Notices: notices,
+		GitHub:  gh.Configured,
+		Changed: func(id string) { events.Changed("automation", id) },
+		Nodes: func(ctx context.Context) []automation.Node {
+			out := []automation.Node{{ID: log_.Node(), Name: cfg.NodeName, Online: true}}
+			peers, _ := net.Peers(ctx)
+			for _, p := range peers {
+				if !p.Revoked {
+					out = append(out, automation.Node{ID: p.ID, Name: p.Name, Online: p.Connected && !p.Disabled})
+				}
+			}
+			return out
+		},
+	})
+	sources := signals.New(signals.Options{
+		GitHub: gh, Relay: relayService, DB: store.LocalDB(), Poll: pollGitHub,
+		Sink: engine.Handle, Interests: engine.Interests,
+		Changed: func() { events.Changed("signals", "") },
+	})
+	engine.Signals = sources
+	srv.Automations, srv.Signals = engine, sources
+	rules.Store(engine)
+	// The sources hook the relay before it starts receiving.
+	sources.Start(ctx)
+	relayService.Start(ctx)
+	engine.Start(ctx)
 	srv.MeshPort = cfg.MeshPort
 	srv.Browser = &browser.Manager{DB: store.LocalDB(), Profile: filepath.Join(cfg.DataDir, "browser-profile"),
 		Changed:      func(id string) { events.Changed("browser", id) },
@@ -503,6 +545,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		return peers
 	}
 	net.Connectors = srv.ConnectorPeerHandler()
+	net.Automations = srv.AutomationPeerHandler()
 	mux := http.NewServeMux()
 	net.Mount(mux)
 	notices.Mount(mux)
@@ -510,7 +553,8 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	auth.Register(mux, store.Accounts(), cfg)
 	auth.RegisterDevices(mux, store.Accounts())
 	mcpDeps := &mcp.Deps{
-		Store: store, Node: mcp.Node{ID: srv.Node.ID, Name: srv.Node.Name},
+		Automations: engine,
+		Store:       store, Node: mcp.Node{ID: srv.Node.ID, Name: srv.Node.Name},
 		Threads: srv.Threads, Tasks: srv.Tasks, Plans: srv.Plans, Artifacts: srv.Artifacts, Memories: srv.Memories, Projects: srv.Projects,
 		Session: &app.Session{Node: srv.Node.ID, Tasks: srv.Tasks, Memories: srv.Memories, Projects: srv.Projects},
 		Runtime: rt, GitHub: gh, Peers: net, PeerClient: srv.PeerClient, Devices: srv.Devices, Browser: srv.Browser, Terminals: srv.Terminals,

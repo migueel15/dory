@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import { useRouterState } from "@tanstack/react-router";
-import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, Image, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, Plugs, ShareNetwork, SquaresFour, TextAa, X, type IconProps } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, ClockClockwise, Image, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, Plugs, ShareNetwork, SquaresFour, TextAa, X, type IconProps } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { MaintenanceSettings } from "./settings-maintenance";
 import { ProvidersSettings } from "./settings-providers";
@@ -20,6 +20,8 @@ import { SourceControlSettings } from "./settings-source-control";
 import { WorktreesSettings } from "./settings-worktrees";
 import { ProjectsSettings } from "./settings-projects";
 import { RelaySettings } from "./settings-relay";
+import { AutomationSettings } from "./settings-automations";
+import { events, useEmitter } from "../../lib/store";
 import { SettingsErrorBoundary } from "./settings-error-boundary";
 import { ALL_NODES, type SectionProps } from "./settings-node";
 import { useNodes } from "../composer/launch-picker";
@@ -51,6 +53,7 @@ const GROUPS: { title: string; sections: Section[] }[] = [
     { id: "providers", label: "Proveedores", icon: Cpu, component: ProvidersSettings },
     { id: "images", label: "Imágenes", icon: Image, component: ImageGenerationSettings },
     { id: "threads", label: "Hilos", icon: ChatsCircle, component: ThreadsSettings },
+    { id: "automations", label: "Automatizaciones", icon: ClockClockwise, component: AutomationSettings, perNode: false },
     { id: "skills", label: "Skills", icon: Lightning, component: Skills },
     { id: "instructions", label: "Instrucciones", icon: TextAa, component: Instructions, perNode: false },
     { id: "connectors", label: "Conectores", icon: Plugs, component: Connectors },
@@ -79,11 +82,12 @@ const OPTIONS: Record<string, string[]> = {
   dictation: ["Dictado", "Modelos de dictado", "Vista previa en directo", "Transcribe al terminar", "Descargar modelo"],
   notices: ["Avisos", "Notificaciones push", "Siempre push", "Solo en la app", "Automático", "Desactivado"],
   connections: ["Conexiones", "Entornos", "Añadir conexión", "En tu red", "Mostrar código", "Conectar por dirección", "Actualizar todo", "Buscar actualizaciones", "Desactivar", "Eliminar", "Móviles"],
-  relay: ["Relay", "Crear relay", "Cloudflare", "Webhooks", "Nuevo webhook", "Historial de entregas", "Nodos vinculados", "Límites"],
+  relay: ["Relay", "Crear relay", "Cloudflare", "Webhooks", "Nuevo webhook", "Conectar repositorio de GitHub", "Historial de entregas", "Nodos vinculados", "Límites"],
   maintenance: ["Papelera", "Vaciar papelera", "Días en la papelera antes de eliminar", "Base de datos (dory.db)", "Adjuntos de hilos", "Modelos de dictado", "Worktrees", "Disco libre"],
   providers: ["Cuentas", "Añadir cuenta", "Nombre visible", "Carpeta de configuración", "Iniciar sesión", "Claude Code", "Codex", "OpenCode"],
   images: ["Generación de imágenes", "Proveedor por defecto", "Codex CLI", "Google Gemini", "Imagen API", "API key", "generate_image"],
   threads: ["Modelo por defecto", "Modelo de respaldo", "Modelo para chats", "Modelo para títulos automáticos", "Workspace por defecto", "Rama actual (checkout)", "Nuevo worktree", "Archivar hilos al finalizar sus PRs", "Herramientas MCP", "Cargar herramientas bajo demanda"],
+  automations: ["Automatizaciones", "Nueva automatización", "Suscripciones de hilos", "Historial de ejecuciones"],
   skills: ["Skills del sistema", "Conflictos de skills"],
   instructions: ["Instrucciones", "Generales", "Código", "Instalación por nodo", "Conflictos de instrucciones"],
   connectors: ["Conectores MCP", "Añadir conector", "Conectar", "Credenciales", "Ámbito"],
@@ -148,10 +152,10 @@ function useBelowMd() {
 // SettingsModal covers most of the screen over a dimmed background. A click
 // outside it or Escape closes it. It renders on the body, so no ancestor of
 // the button that opens it can clip or position it.
-export function SettingsModal({ onClose }: { onClose: () => void }) {
+export function SettingsModal({ onClose, initial }: { onClose: () => void; initial?: string }) {
   const belowMd = useBelowMd();
   const [active, setActive] = useState<string | null>(() =>
-    typeof window !== "undefined" && window.matchMedia(MD_QUERY).matches ? null : SECTIONS[0].id
+    initial ? initial : typeof window !== "undefined" && window.matchMedia(MD_QUERY).matches ? null : SECTIONS[0].id
   );
   const [node, setNode] = useState(ALL_NODES);
   const nodes = useNodes();
@@ -178,6 +182,8 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
     }
     setActive(id);
   }, [belowMd, active]);
+
+  useEmitter(events.openSettings, (id) => selectSection(id));
 
   const goBack = useCallback(() => {
     if (pushedRef.current > 1) {

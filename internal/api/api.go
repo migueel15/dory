@@ -15,6 +15,7 @@ import (
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/auth"
+	"github.com/migueel15/dory/internal/automation"
 	"github.com/migueel15/dory/internal/browser"
 	"github.com/migueel15/dory/internal/connectors"
 	"github.com/migueel15/dory/internal/data"
@@ -27,6 +28,7 @@ import (
 	"github.com/migueel15/dory/internal/nodestate"
 	"github.com/migueel15/dory/internal/relay"
 	"github.com/migueel15/dory/internal/runtime"
+	"github.com/migueel15/dory/internal/signals"
 	"github.com/migueel15/dory/internal/skills"
 	"github.com/migueel15/dory/internal/terminal"
 	"github.com/migueel15/dory/internal/update"
@@ -112,6 +114,10 @@ type Server struct {
 	ConnectorRedirectURI string
 	// Relay manages the personal relay of the mesh; nil disables its routes.
 	Relay *relay.Service
+	// Automations keeps the rules and runs the ones of this node, and Signals
+	// follows what they wait for; nil disables their routes.
+	Automations *automation.Service
+	Signals     *signals.Service
 }
 
 // Register mounts every /api route; auth owns /api/auth/* on the same mux.
@@ -144,6 +150,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 	s.mountInstructions(mux)
 	s.mountConnectors(mux)
 	s.mountRelay(mux)
+	s.mountAutomations(mux)
+	s.mountSignals(mux)
 	s.mountFolders(mux)
 	s.mountBranches(mux)
 	s.mountNewThreadCommands(mux)

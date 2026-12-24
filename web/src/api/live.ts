@@ -42,7 +42,8 @@ export function queriesFor(entity: string, id: string): unknown[][] {
     case "github": return [qk.board(), qk.card(), qk.github(), qk.githubDetail()];
     case "providers": return [qk.node(), qk.providers()];
     case "connector": return [qk.connectors()];
-    case "relay": return [qk.relay(), qk.relayEvents()];
+    case "relay": return [qk.relay(), qk.relayEvents(), qk.signalRepos()];
+    case "automation": return [qk.automations(), qk.automationRuns()];
     default: return [];
   }
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/migueel15/dory/internal/api"
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/automation"
 	"github.com/migueel15/dory/internal/connectors"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/files"
@@ -27,6 +28,7 @@ import (
 	"github.com/migueel15/dory/internal/mesh/peerapi"
 	"github.com/migueel15/dory/internal/relay"
 	"github.com/migueel15/dory/internal/runtime"
+	"github.com/migueel15/dory/internal/signals"
 	"github.com/migueel15/dory/internal/skills"
 	"github.com/migueel15/dory/internal/update"
 	"github.com/migueel15/dory/internal/version"
@@ -55,9 +57,25 @@ var roots = []any{
 	files.Original{}, files.SearchMatch{}, files.SearchFile{}, files.SearchResult{}, files.Event{},
 	relay.View{}, relay.Setup{}, relay.WebhookSecret{}, relay.History{}, relay.Limits{}, relay.Event{},
 	relay.SetupRequest{}, relay.WebhookInput{}, relay.TestResult{},
+	automation.View{}, automation.Run{}, automation.Input{},
+	signals.RepoStatus{}, signals.ConnectResult{},
 }
 
 var names = map[reflect.Type]string{
+	reflect.TypeFor[automation.Automation]():   "Automation",
+	reflect.TypeFor[automation.View]():         "AutomationView",
+	reflect.TypeFor[automation.Run]():          "AutomationRun",
+	reflect.TypeFor[automation.Input]():        "AutomationInput",
+	reflect.TypeFor[automation.Trigger]():      "AutomationTrigger",
+	reflect.TypeFor[automation.Action]():       "AutomationAction",
+	reflect.TypeFor[automation.Limits]():       "AutomationLimits",
+	reflect.TypeFor[automation.Filter]():       "AutomationFilter",
+	reflect.TypeFor[automation.Schedule]():     "AutomationSchedule",
+	reflect.TypeFor[automation.NewThread]():    "AutomationNewThread",
+	reflect.TypeFor[signals.Event]():           "SignalEvent",
+	reflect.TypeFor[signals.Failed]():          "SignalFailed",
+	reflect.TypeFor[signals.RepoStatus]():      "SignalRepo",
+	reflect.TypeFor[signals.ConnectResult]():   "SignalConnectResult",
 	reflect.TypeFor[runtime.Service]():         "ThreadService",
 	reflect.TypeFor[skills.Conflict]():         "SkillConflict",
 	reflect.TypeFor[agentinstructions.Doc]():   "InstructionDocData",

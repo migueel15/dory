@@ -108,8 +108,11 @@ type Automation struct {
 	CreatedIn    string     `json:"created_in,omitempty"`
 	Runs         int        `json:"runs"`
 	LastRunAt    *time.Time `json:"last_run_at,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	// ActivatedAt is the last creation, reactivation or trigger change: earlier
+	// facts are ignored.
+	ActivatedAt *time.Time `json:"activated_at,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 // View adds what the reader needs to understand it.
@@ -131,6 +134,7 @@ type Run struct {
 	Events       []signals.Event `json:"events"`
 	ThreadID     string          `json:"thread_id,omitempty"` // resumed or created
 	NodeID       string          `json:"node_id,omitempty"`
+	Test         bool            `json:"test,omitempty"`
 	CreatedAt    time.Time       `json:"created_at"`
 	FinishedAt   *time.Time      `json:"finished_at,omitempty"`
 }
