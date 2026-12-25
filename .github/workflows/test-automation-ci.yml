@@ -10,7 +10,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Esperar y fallar
+      - name: Esperar y fallar (commit A obsoleto)
         run: |
           sleep 60
           exit 1
