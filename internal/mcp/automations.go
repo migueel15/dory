@@ -2,11 +2,15 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/automation"
+	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
+	"github.com/migueel15/dory/internal/runtime"
 )
 
 type automationCreateInput struct {
@@ -50,6 +54,22 @@ func addAutomationTools(ts *toolset, s *Deps) {
 			thread = *in.ThreadID
 		} else if slices.ContainsFunc(in.Actions, func(a automation.Action) bool { return a.Kind == automation.ActionNewThread }) {
 			thread = ""
+		}
+		if in.Trigger.Source == "github" && in.Trigger.Repo != "" && s.Signals != nil && s.Runtime != nil && actor.Thread != "" && s.Signals.NeedsWebhook(ctx, in.Trigger.Repo) {
+			answers, askErr := s.Runtime.Ask(ctx, actor.Thread, []runtime.Question{{
+				Header:   "Webhook de GitHub",
+				Question: fmt.Sprintf("Activar webhook de GitHub para %s", in.Trigger.Repo),
+				Options: []harness.Option{
+					{Label: "Permitir"},
+					{Label: "No"},
+				},
+			}})
+			if askErr == nil && len(answers) > 0 && len(answers[0]) > 0 {
+				ans := strings.ToLower(strings.TrimSpace(answers[0][0]))
+				if ans == "a" || strings.HasPrefix(ans, "permitir") || strings.HasPrefix(ans, "aceptar") {
+					_, _ = s.Signals.ConnectRepo(ctx, in.Trigger.Repo)
+				}
+			}
 		}
 		return s.Automations.Create(ctx, actor, automation.Input{Name: in.Name, ThreadID: thread, Trigger: in.Trigger, Actions: in.Actions, Limits: in.Limits})
 	})

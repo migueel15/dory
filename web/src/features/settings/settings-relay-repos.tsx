@@ -2,33 +2,55 @@
 import { Plus } from "@phosphor-icons/react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { automationsApi, type ConnectResult, type RepoStatus } from "../../api/automations";
+import { repoName } from "../../api/client";
 import { useAutomationAction, useSignalRepos } from "../../api/queries/automations";
+import { useRepositories } from "../../api/queries/hooks";
 import { askConfirm } from "../../components/confirm";
 import { Icon } from "../../components/icon";
 import { Button, Card, ErrorText, Input, Label, Modal, Notice, StatusPill } from "../../components/ui";
 
+function friendlyRepoError(err: string): string {
+  if (/returned 404\b/i.test(err)) return "GitHub devolvió 404 al consultar este repositorio o una de sus PR.";
+  if (/returned 403\b/i.test(err)) return "Sin permisos suficientes en GitHub para este repositorio.";
+  if (/returned 401\b/i.test(err)) return "La sesión de GitHub ha caducado o no es válida.";
+  return "No se ha podido sincronizar con GitHub.";
+}
+
 export function RelayRepos({ copy }: { copy: (text: string, label: string) => ReactNode }) {
   const repos = useSignalRepos();
+  const registered = useRepositories();
   const refresh = useAutomationAction(() => automationsApi.refreshRepos());
   const [connecting, setConnecting] = useState(false);
   // The secret of a manual hook lives only here until the dialog closes.
   const [manual, setManual] = useState<ConnectResult | null>(null);
   const connected = (r: ConnectResult) => { if (r.status.hook === "manual") setManual(r); };
+
+  // Merge repos already tracked by signals with GitHub repos registered in Dory.
+  const byName = new Map<string, RepoStatus>();
+  for (const r of repos.data ?? []) byName.set(r.repo.toLowerCase(), r);
+  for (const r of registered.data ?? []) {
+    const slug = repoName(r.remote_url).toLowerCase();
+    if (/^[^/\s:]+\/[^/\s]+$/.test(slug) && !byName.has(slug)) {
+      byName.set(slug, { repo: slug, mode: "poll", hook: "none" } as RepoStatus);
+    }
+  }
+  const items = [...byName.values()];
+
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Repositorios de GitHub</h3>
         <div className="flex flex-wrap gap-2">
-          {!!repos.data?.length && <Button variant="ghost" disabled={refresh.isPending} onClick={() => refresh.mutate()}>Actualizar</Button>}
+          {!!repos.data?.length && <Button variant="ghost" disabled={refresh.isPending} onClick={() => refresh.mutate()}>Comprobar</Button>}
           <Button variant="ghost" onClick={() => setConnecting(true)}>
-            <Icon icon={Plus} aria-hidden="true" className="size-4" />Conectar repositorio de GitHub
+            <Icon icon={Plus} aria-hidden="true" className="size-4" />Añadir
           </Button>
         </div>
       </div>
       {repos.isLoading && <Notice loading />}
       <ErrorText error={repos.error ?? refresh.error} />
-      {repos.data?.length === 0 && <Notice>Aún no hay repositorios conectados.</Notice>}
-      <ul className="space-y-2">{repos.data?.map((r) => <Repo key={r.repo} repo={r} onConnected={connected} />)}</ul>
+      {!repos.isLoading && items.length === 0 && <Notice>No hay repositorios de GitHub registrados en Dory.</Notice>}
+      <ul className="space-y-2">{items.map((r) => <Repo key={r.repo} repo={r} onConnected={connected} />)}</ul>
       {connecting && <Connect onClose={() => setConnecting(false)} onDone={(r) => { setConnecting(false); connected(r); }} />}
       {manual && (
         <Modal title={`Webhook de ${manual.status.repo}`} onClose={() => setManual(null)}>
@@ -56,29 +78,39 @@ export function RelayRepos({ copy }: { copy: (text: string, label: string) => Re
 }
 
 function Repo({ repo, onConnected }: { repo: RepoStatus; onConnected: (r: ConnectResult) => void }) {
-  const reconnect = useAutomationAction(() => automationsApi.connectRepo(repo.repo));
+  const connect = useAutomationAction(() => automationsApi.connectRepo(repo.repo));
   const disconnect = useAutomationAction(() => automationsApi.disconnectRepo(repo.repo));
+  const hasWebhook = repo.mode === "relay" || repo.hook === "manual";
   const ask = async () => {
-    if (await askConfirm(`¿Desconectar ${repo.repo}?`, "Desconectar")) disconnect.mutate();
+    if (await askConfirm(`¿Desactivar el webhook de ${repo.repo}? Seguirá funcionando por sondeo.`, "Desactivar")) disconnect.mutate();
   };
   return (
     <li>
       <Card className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="min-w-0 break-all text-sm font-semibold">{repo.repo}</span>
-          <StatusPill tone={repo.mode === "relay" ? "green" : "sky"}>{repo.mode === "relay" ? "Relay" : "Sondeo"}</StatusPill>
-          {repo.hook === "manual" && <StatusPill>Webhook manual</StatusPill>}
-          {repo.hook === "failed" && <StatusPill tone="red">Webhook fallido</StatusPill>}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="min-w-0 break-all text-sm font-semibold">{repo.repo}</span>
+            <StatusPill tone={repo.mode === "relay" ? "green" : "slate"}>{repo.mode === "relay" ? "Webhook activo" : "Por sondeo"}</StatusPill>
+            {repo.hook === "manual" && <StatusPill>Manual</StatusPill>}
+            {repo.hook === "failed" && <StatusPill tone="red">Webhook fallido</StatusPill>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {!hasWebhook ? (
+              <Button variant={repo.hook === "failed" ? "ghost" : "default"} disabled={connect.isPending}
+                onClick={() => connect.mutate(undefined, { onSuccess: (r) => { connect.reset(); onConnected(r); } })}>
+                {connect.isPending ? "Activando…" : repo.hook === "failed" ? "Reintentar" : "Activar webhook"}
+              </Button>
+            ) : (
+              <Button variant="ghost" disabled={disconnect.isPending} onClick={() => void ask()}>Desactivar</Button>
+            )}
+          </div>
         </div>
-        {repo.error && <p role="alert" className="break-words text-sm text-red-600 dark:text-red-400">{repo.error}</p>}
-        <div className="flex flex-wrap gap-2">
-          {repo.hook === "failed" && (
-            <Button variant="ghost" disabled={reconnect.isPending}
-              onClick={() => reconnect.mutate(undefined, { onSuccess: (r) => { reconnect.reset(); onConnected(r); } })}>Volver a conectar</Button>
-          )}
-          <Button variant="ghost" disabled={disconnect.isPending} onClick={() => void ask()}>Desconectar</Button>
-        </div>
-        <ErrorText error={reconnect.error ?? disconnect.error} />
+        {repo.error && (
+          <p role="alert" className="break-words text-xs text-amber-700 dark:text-amber-400" title={repo.error}>
+            {friendlyRepoError(repo.error)}
+          </p>
+        )}
+        <ErrorText error={connect.error ?? disconnect.error} />
       </Card>
     </li>
   );

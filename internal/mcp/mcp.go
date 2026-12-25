@@ -26,6 +26,7 @@ import (
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/mesh"
 	"github.com/migueel15/dory/internal/runtime"
+	"github.com/migueel15/dory/internal/signals"
 	"github.com/migueel15/dory/internal/terminal"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -131,6 +132,8 @@ type Node struct {
 type Deps struct {
 	// Automations keeps the event rules; nil makes their tools unavailable.
 	Automations *automation.Service
+	// Signals manages GitHub repository webhooks for the personal relay.
+	Signals *signals.Service
 	// Store is read by the thread, link and search tools that have no service yet.
 	Store     *data.Store
 	Node      Node

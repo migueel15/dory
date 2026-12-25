@@ -37,13 +37,15 @@ El relay cifra cada evento para tus nodos antes de guardarlo. Consulta el [ADR-0
 
 ## Repositorios de GitHub
 
-En **Ajustes → Relay → Conectar repositorio de GitHub**, Dory crea el webhook con tu sesión de GitHub. El repositorio debe estar registrado en Dory. Si tu sesión no tiene permiso, muestra la URL, el secreto y los eventos para crearlo a mano.
+En **Ajustes → Relay → Repositorios de GitHub** aparecen los repositorios registrados en Dory. Pulsa **Activar webhook** para que Dory cree el webhook con tu sesión de GitHub. Si tu sesión no tiene permiso, muestra la URL, el secreto y los eventos para crearlo a mano.
 
-Con relay, Dory también consulta GitHub cada pocos minutos por si se pierde una entrega. **Actualizar** lo hace al momento.
+También cuando un agente crea una automatización de GitHub en un repositorio que aún no tiene webhook (y el relay está activo), Dory te pide permiso sobre el composer para activarlo en un clic.
+
+Con relay, Dory también consulta GitHub cada pocos minutos por si se pierde una entrega. **Comprobar ahora** lo hace al momento.
 
 ## Suscripciones y automatizaciones
 
-- Una **suscripción** pertenece a un hilo. Está en **Detalles del hilo → Suscripciones**. Si el hilo tiene una PR, hay un botón para seguir su CI. Al archivar el hilo, termina.
+- Una **suscripción** pertenece a un hilo. Cuando el hilo tiene al menos una, aparece en **Información del hilo → Automatizaciones**. Al archivar el hilo, termina.
 - Una **automatización** no pertenece a ningún hilo. Está en **Ajustes → Automatizaciones**, junto con todas las suscripciones.
 
 Cada regla tiene:

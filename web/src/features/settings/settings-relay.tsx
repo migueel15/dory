@@ -55,7 +55,7 @@ export function RelaySettings(_: SectionProps) {
           {v?.simulated && <StatusPill tone="violet">Simulado</StatusPill>}
         </div>
         <p className="text-sm text-slate-600 dark:text-muted">
-          El relay recibe webhooks aunque tus nodos estén apagados y se los entrega cuando vuelven. Es opcional y se crea en tu propia cuenta de Cloudflare.
+          Recibe avisos de GitHub y webhooks al instante usando tu cuenta de Cloudflare. Es opcional.
         </p>
       </div>
       {relay.isLoading && <Notice loading />}
@@ -172,30 +172,34 @@ function RelayStatus({ view, start, busy }: { view: RelayView; start: Start; bus
   ];
   return (
     <Card className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold">Estado</h3>
-        <StatusPill tone={status.tone}>{status.label}</StatusPill>
-        {view.update_available && <StatusPill tone="amber">Actualización disponible</StatusPill>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusPill tone={status.tone}>{status.label}</StatusPill>
+          {view.account_name && <span className="text-sm font-medium">{view.account_name}</span>}
+          {view.update_available && <StatusPill tone="amber">Actualización disponible</StatusPill>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {view.available && (
+            <Button variant={view.update_available ? "default" : "ghost"} disabled={busy || start.pending} onClick={() => start.run("update")}>Actualizar</Button>
+          )}
+          {off
+            ? <Button variant="ghost" disabled={connect.isPending} onClick={() => connect.mutate()}>Conectar</Button>
+            : !view.is_owner && <Button variant="ghost" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>Desconectar</Button>}
+          {view.available && <Button variant="danger" disabled={busy || start.pending} onClick={() => void remove()}>Eliminar</Button>}
+        </div>
       </div>
       {view.error && <p role="alert" className="break-words text-sm text-red-600 dark:text-red-400">{view.error}</p>}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-        {rows.filter(([, value]) => value).map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-slate-500 dark:text-muted">{label}</dt>
-            <dd className="break-all">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {!view.is_owner && <p className="text-sm text-slate-500 dark:text-muted">Si el nodo propietario está apagado, los cambios de configuración esperan.</p>}
-      <div className="flex flex-wrap gap-2">
-        {view.available && (
-          <Button variant={view.update_available ? "default" : "ghost"} disabled={busy || start.pending} onClick={() => start.run("update")}>Actualizar relay</Button>
-        )}
-        {off
-          ? <Button variant="ghost" disabled={connect.isPending} onClick={() => connect.mutate()}>Conectar este nodo</Button>
-          : <Button variant="ghost" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>Desconectar este nodo</Button>}
-        {view.available && <Button variant="danger" disabled={busy || start.pending} onClick={() => void remove()}>Eliminar relay</Button>}
-      </div>
+      <details className="text-xs text-slate-500 dark:text-muted">
+        <summary className="cursor-pointer py-0.5 font-medium">Detalles</summary>
+        <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
+          {rows.filter(([, value]) => value).map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-slate-500 dark:text-muted">{label}</dt>
+              <dd className="break-all text-slate-700 dark:text-foreground">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
       <ErrorText error={connect.error ?? disconnect.error} />
     </Card>
   );

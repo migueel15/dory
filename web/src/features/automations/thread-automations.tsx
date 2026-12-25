@@ -22,7 +22,10 @@ export function ThreadAutomations({ thread, pulls, onClose }: { thread: FormThre
       thread_id: thread.id,
       node_id: thread.node_id,
       trigger: { source: "github", types: ["ci.finished"], repo: pull.repo.toLowerCase(), number: pull.number },
-      actions: [{ kind: "thread", thread_id: thread.id, instructions: "Revisa el resultado de la CI y, si ha fallado, corrígelo." }],
+      actions: [
+        { kind: "thread", thread_id: thread.id, results: ["failure"], instructions: "Revisa el resultado de la CI y, si ha fallado, corrígelo." },
+        { kind: "notify", results: ["success"], finish: true, instructions: `CI en verde en la PR #${pull.number}.` },
+      ],
       limits: {},
     },
   });

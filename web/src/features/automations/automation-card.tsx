@@ -43,6 +43,7 @@ export function AutomationCard({ a, names, onEdit }: { a: Automation; names: Nam
     a.next_at && `Próxima: ${when(a.next_at)}`,
     a.delivery === "poll" && "Por sondeo",
   ].filter(Boolean);
+  const text = summary(a, names);
   return (
     <Card className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -50,7 +51,7 @@ export function AutomationCard({ a, names, onEdit }: { a: Automation; names: Nam
         <StatusPill tone={status.tone}>{status.label}</StatusPill>
         {a.thread_id && <StatusPill>Suscripción</StatusPill>}
       </div>
-      <p className="break-words text-sm">{summary(a, names)}</p>
+      {text !== a.name && <p className="break-words text-sm">{text}</p>}
       <p className={muted}>
         Creada por {a.created_by === "agent" ? "un agente" : "ti"}
         {origin && <> · <ThreadLink id={origin}>{a.thread_title || names.thread?.(origin) || "ver hilo"}</ThreadLink></>}

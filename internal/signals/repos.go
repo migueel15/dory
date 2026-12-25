@@ -90,6 +90,24 @@ func (s *Service) setRepoError(ctx context.Context, repo, message string) {
 	}
 }
 
+// NeedsWebhook reports whether repo is registered in Dory, a relay is
+// configured, and the repository does not have a GitHub webhook yet.
+func (s *Service) NeedsWebhook(ctx context.Context, repo string) bool {
+	if s.relay == nil || !s.relay.Configured(ctx) || s.opts.GitHub.ReadOnly {
+		return false
+	}
+	repo, err := s.registered(ctx, repo)
+	if err != nil {
+		return false
+	}
+	list, err := s.relay.Webhooks(ctx)
+	if err != nil {
+		return false
+	}
+	_, ok := repoHook(list, repo)
+	return !ok
+}
+
 // ConnectRepo creates the webhook of a repository in the relay and in GitHub.
 // Without permission the user creates the GitHub side by hand.
 func (s *Service) ConnectRepo(ctx context.Context, repo string) (ConnectResult, error) {

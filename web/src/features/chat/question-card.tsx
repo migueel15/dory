@@ -162,6 +162,16 @@ export function QuestionPanel({ stack, quoted, onWrite, onChoose }: {
           }
         }}>
         {group.failed && <p className="text-xs font-medium text-red-600 dark:text-red-400">No enviada</p>}
+        {total === 1 && !multi && q.header === "Webhook de GitHub" && q.options?.length === 2 ? (
+          <div className="flex flex-wrap items-center gap-2 py-1">
+            <span className="min-w-0 flex-1 text-sm font-medium text-slate-900 dark:text-white">{cleanQuestionText(q.question)}</span>
+            <span className="flex shrink-0 items-center gap-1.5">
+              <button type="button" className={ghost} disabled={busy} onClick={() => { stack.choose(q.options![1].label); setTimeout(stack.confirm, 0); }}>No</button>
+              <button type="button" className={primary} disabled={busy} onClick={() => { stack.choose(q.options![0].label); setTimeout(stack.confirm, 0); }}>Permitir</button>
+            </span>
+          </div>
+        ) : (
+        <>
         <div className="mb-1 flex items-start gap-2">
           <p className="min-w-0 flex-1 py-0.5 text-[0.9375rem] font-medium text-slate-900 dark:text-white">{cleanQuestionText(q.question)}</p>
           {total > 1 && (
@@ -191,8 +201,11 @@ export function QuestionPanel({ stack, quoted, onWrite, onChoose }: {
             })}
           </div>
         )}
+        </>
+        )}
       </div>
       {/* Out of the scroll, so a long question never hides where the text goes. */}
+      {!(total === 1 && !multi && q.header === "Webhook de GitHub" && q.options?.length === 2) && (
       <div className="px-4 pb-2">
         <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
           <TargetSwitch stack={stack} quoted={quoted} onWrite={onWrite} />
@@ -212,6 +225,7 @@ export function QuestionPanel({ stack, quoted, onWrite, onChoose }: {
         </div>
         <ErrorText error={stack.error} />
       </div>
+      )}
     </div>
   );
 }

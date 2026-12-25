@@ -557,6 +557,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	auth.RegisterDevices(mux, store.Accounts())
 	mcpDeps := &mcp.Deps{
 		Automations: engine,
+		Signals:     srv.Signals,
 		Store:       store, Node: mcp.Node{ID: srv.Node.ID, Name: srv.Node.Name},
 		Threads: srv.Threads, Tasks: srv.Tasks, Plans: srv.Plans, Artifacts: srv.Artifacts, Memories: srv.Memories, Projects: srv.Projects,
 		Session: &app.Session{Node: srv.Node.ID, Tasks: srv.Tasks, Memories: srv.Memories, Projects: srv.Projects},
