@@ -58,15 +58,15 @@ func addAutomationTools(ts *toolset, s *Deps) {
 		if in.Trigger.Source == "github" && in.Trigger.Repo != "" && s.Signals != nil && s.Runtime != nil && actor.Thread != "" && s.Signals.NeedsWebhook(ctx, in.Trigger.Repo) {
 			answers, askErr := s.Runtime.Ask(ctx, actor.Thread, []runtime.Question{{
 				Header:   "Webhook de GitHub",
-				Question: fmt.Sprintf("¿Activar el webhook de GitHub para %s en tu relay para recibir eventos al instante?", in.Trigger.Repo),
+				Question: fmt.Sprintf("Activar webhook de GitHub para %s", in.Trigger.Repo),
 				Options: []harness.Option{
-					{Label: "Aceptar y activar webhook", Description: "Crea el webhook en GitHub usando tu relay personal"},
-					{Label: "No, usar sondeo", Description: "Crea la automatización sin webhook (comprueba cada pocos minutos)"},
+					{Label: "Permitir"},
+					{Label: "No"},
 				},
 			}})
 			if askErr == nil && len(answers) > 0 && len(answers[0]) > 0 {
 				ans := strings.ToLower(strings.TrimSpace(answers[0][0]))
-				if ans == "a" || strings.HasPrefix(ans, "aceptar") {
+				if ans == "a" || strings.HasPrefix(ans, "permitir") || strings.HasPrefix(ans, "aceptar") {
 					_, _ = s.Signals.ConnectRepo(ctx, in.Trigger.Repo)
 				}
 			}
