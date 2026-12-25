@@ -79,6 +79,9 @@ const usage = `usage: dory <command>
   version                print the version`
 
 func main() {
+	if t, ok := http.DefaultTransport.(*http.Transport); ok {
+		checkConnections(t, 15*time.Second, 5*time.Second)
+	}
 	if err := run(); err != nil {
 		log.Print(err)
 		os.Exit(1)
