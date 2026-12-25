@@ -73,6 +73,9 @@ type Mesh struct {
 	// Connectors serves the connector tools and calls of this node to peers
 	// under /peer/v2/connectors/{id}; nil disables them.
 	Connectors http.Handler
+	// Automations serves the runs this node holds under
+	// /peer/v2/automations/{id}; nil disables them.
+	Automations http.Handler
 	// Web serves the interface and the authenticated API to paired phones.
 	Web http.Handler
 	// IssueDevice creates the token of a phone that showed the pairing code.
@@ -225,6 +228,13 @@ func (m *Mesh) Serve(ctx context.Context) error {
 			return
 		}
 		m.Connectors.ServeHTTP(w, r)
+	}))
+	mux.HandleFunc(peerPrefix+"/automations/", m.members(func(w http.ResponseWriter, r *http.Request, _ string) {
+		if m.Automations == nil {
+			http.NotFound(w, r)
+			return
+		}
+		m.Automations.ServeHTTP(w, r)
 	}))
 	// proxy runs an API call of a peer's client here, for threads this node owns.
 	mux.HandleFunc(proxyPrefix+"/", m.members(func(w http.ResponseWriter, r *http.Request, node string) {

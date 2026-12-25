@@ -72,7 +72,6 @@ type Service struct {
 	force     bool
 	targets   map[string]*target
 	cache     map[string]cached
-	repoErr   map[string]string // ConnectRepo and rotation failures
 	syncErr   map[string]string
 	lastSync  map[string]time.Time
 }
@@ -81,7 +80,7 @@ type Service struct {
 func New(o Options) *Service {
 	s := &Service{opts: o, now: time.Now, wake: make(chan struct{}, 1), force: true,
 		feeds: map[string]time.Time{}, targets: map[string]*target{}, cache: map[string]cached{},
-		repoErr: map[string]string{}, syncErr: map[string]string{}, lastSync: map[string]time.Time{}}
+		syncErr: map[string]string{}, lastSync: map[string]time.Time{}}
 	if o.Relay != nil {
 		s.relay = o.Relay
 	}
@@ -92,7 +91,7 @@ func New(o Options) *Service {
 // ends.
 func (s *Service) Start(ctx context.Context) {
 	if r := s.opts.Relay; r != nil {
-		r.OnEvent, r.OnStatus, r.OnRotate = s.onEvent, s.onStatus, s.onRotate
+		r.OnEvent, r.OnStatus, r.OnRotate, r.OnDelete = s.onEvent, s.onStatus, s.onRotate, s.onDelete
 	}
 	go func() {
 		ticker := time.NewTicker(tick)

@@ -106,13 +106,17 @@ func (s *Service) UpdateWebhook(ctx context.Context, id string, name *string, en
 
 // DeleteWebhook archives an entry; the owner removes it from the Worker.
 func (s *Service) DeleteWebhook(ctx context.Context, id string) error {
-	if _, err := s.webhook(ctx, id); err != nil {
+	h, err := s.webhook(ctx, id)
+	if err != nil {
 		return err
 	}
 	if err := s.opts.Store.RelayWebhooks().Archive(ctx, id); err != nil {
 		return err
 	}
 	s.Changed("relay_webhook")
+	if s.OnDelete != nil && h.ExternalID != "" {
+		s.OnDelete(ctx, h)
+	}
 	return nil
 }
 

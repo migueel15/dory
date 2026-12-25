@@ -40,9 +40,9 @@ func DefaultEndpoints() Endpoints {
 	}
 }
 
-// clientID is the public OAuth client, set at build time with
-// -ldflags "-X github.com/migueel15/dory/internal/cloudflare.clientID=...".
-var clientID string
+// clientID is the OAuth client of Dory. It is public, not a secret; a fork sets
+// its own with -ldflags "-X github.com/migueel15/dory/internal/cloudflare.clientID=...".
+var clientID = "08c19e4656515873e4ef30dbc15804e7"
 
 // ClientID returns the configured OAuth client id, or "" when there is none.
 func ClientID() string {

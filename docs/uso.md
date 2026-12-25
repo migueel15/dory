@@ -144,6 +144,10 @@ Muestra las issues y PRs de los repositorios de tus proyectos.
 - Una PR tiene vista de ficheros y diff, y se puede comentar y revisar.
 - Un chat lateral responde preguntas sobre la PR en un hilo de revisión.
 
+## Automatizaciones
+
+Un hilo puede continuar solo cuando termina la CI de su PR, llega un webhook o toca una hora. Consulta [Relay y automatizaciones](automatizaciones.md).
+
 ## Skills
 
 Un único catálogo editable para todos los nodos. Cada skill indica en qué nodos y para qué agentes se instala. Cada nodo la escribe en `~/.claude/skills`, `~/.codex/skills`, `~/.config/opencode/skills` o `~/.gemini/config/skills` y publica su estado: sincronizada, pendiente, conflicto o error.

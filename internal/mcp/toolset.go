@@ -50,6 +50,7 @@ var groupPurpose = map[string]string{
 	"terminal":    "thread terminals and shells",
 	"browser":     "thread browser tabs and pages",
 	"diagnostics": "Dory client screenshot and node diagnostics",
+	"automations": "subscribe this thread to CI, pull request, webhook or schedule events; automation rules",
 	"devices":     "Android devices and emulators",
 }
 
@@ -57,6 +58,9 @@ var groupPurpose = map[string]string{
 // Deferred exposure leaves them out of the system prompt and tool_search
 // returns the guidance of any group involved in the search results.
 var groupGuidance = map[string]string{
+	"automations": `## Automations
+- Create, change or delete automations only when the user asks for it.
+- To follow CI or a pull request, subscribe this thread and end your turn: Dory sends the result here. Do not leave gh, sleeps or loops waiting.`,
 	"browser": `## Browser
 - The thread's browser is hybrid: a visible native panel shared with the user, and an isolated headless Chromium on the node. Tools that drive a tab accept target: auto (default), native or internal.
 - target "auto" prefers the thread's visible native tab for shared work and falls back to the internal headless Chromium when there is no visible view.
@@ -181,7 +185,7 @@ func runTool[I any](ctx context.Context, name string, in I, fn func(context.Cont
 
 // toolScope returns the scope a tool needs from its name.
 func toolScope(name string) string {
-	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "browser_wait", "dory_diagnostics", "terminal_list", "terminal_read", "html_preview", "render_html", "show_image", "show_video", "generate_image"} {
+	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "automation_list", "automation_runs", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "browser_wait", "dory_diagnostics", "terminal_list", "terminal_read", "html_preview", "render_html", "show_image", "show_video", "generate_image"} {
 		if strings.HasPrefix(name, prefix) {
 			return "read"
 		}
@@ -214,6 +218,7 @@ func buildCatalog(s *Deps, devices, browser bool) *catalog {
 	addDiagnostics(ts, s)
 	addServiceTools(ts, s)
 	addThreadTools(ts, s)
+	addAutomationTools(ts, s)
 	addTerminalTools(ts, s)
 	if browser {
 		addBrowser(ts, s)

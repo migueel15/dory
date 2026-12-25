@@ -4,9 +4,10 @@ import { useRelayAction } from "../../api/queries/relay";
 import { relayApi, type NewRelayWebhook, type RelayView, type RelayWebhook, type RelayWebhookSecret } from "../../api/relay";
 import { askConfirm, askConfirmWithOption } from "../../components/confirm";
 import { Icon } from "../../components/icon";
+import { RelayRepos } from "./settings-relay-repos";
 import { Button, Card, copyText, ErrorText, Input, Label, Modal, Notice, Select, StatusPill } from "../../components/ui";
 
-const AUTH = { github: "firma de GitHub", bearer: "bearer", hmac: "firma HMAC" };
+const AUTH: Record<string, string> = { github: "firma de GitHub", bearer: "bearer", hmac: "firma HMAC" };
 const TEST_STATUS: Record<string, string> = {
   pending: "enviada, pendiente de entrega",
   delivered: "entregada",
@@ -182,6 +183,7 @@ export function RelayWebhooks({ view }: { view: RelayView }) {
       </ul>
       {creating && <NewWebhookModal onClose={() => setCreating(false)} onCreated={(s) => { setCreating(false); setSecret(s); }} />}
       {secret && <SecretModal value={secret} onClose={() => setSecret(null)} />}
+      <RelayRepos copy={(text, label) => <CopyButton text={text} label={label} />} />
     </div>
   );
 }

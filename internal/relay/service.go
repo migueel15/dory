@@ -68,6 +68,8 @@ type Service struct {
 	// OnRotate receives the new secret of a webhook that was also created in
 	// an external service, which must learn it.
 	OnRotate func(ctx context.Context, h data.RelayWebhook, url, secret string)
+	// OnDelete lets the other service drop its side of a deleted webhook.
+	OnDelete func(ctx context.Context, h data.RelayWebhook)
 
 	opts  Options
 	local *local

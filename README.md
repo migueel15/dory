@@ -101,6 +101,6 @@ Cada equipo ejecuta un nodo de Dory. Los nodos [sincronizan los datos](docs/mall
 
 En **Ajustes** puedes cambiar los proveedores, la apariencia, los avisos y los atajos. Por defecto, `Ctrl+N` abre un hilo, `Ctrl+K` abre la paleta de comandos y `Ctrl+Mayús+P` activa la planificación.
 
-[Herramientas MCP](docs/mcp.md) · [Arquitectura](docs/arquitectura.md) · [Decisiones de diseño](docs/adr/README.md)
+[Relay y automatizaciones](docs/automatizaciones.md) · [Herramientas MCP](docs/mcp.md) · [Arquitectura](docs/arquitectura.md) · [Decisiones de diseño](docs/adr/README.md)
 
 *Las capturas usan datos de ejemplo. El diff pertenece a la [PR #590](https://github.com/migueel15/dory/pull/590). La conversación, la salida de los comandos, los estados y las cifras de uso son simulados.*

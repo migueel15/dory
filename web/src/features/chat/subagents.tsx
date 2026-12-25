@@ -1,4 +1,4 @@
-import { Archive,ArrowBendLeftUp,CaretRight,Robot } from "@phosphor-icons/react";
+import { Lightning, Archive,ArrowBendLeftUp,CaretRight,Robot } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -144,8 +144,16 @@ const MARKERS = /[^]*/g;
 
 export type AgentNote = { sender: string; title: string; state: string; body: string };
 
+// A message an automation wrote; its sender is "automation:<id>", not a thread.
+const AUTOMATION_HEADER = /^\[Automatización «(.*)»\]\n/;
+const AUTOMATION_SENDER = "automation:";
+
 // agentNote reads a user message written by another thread's agent, or null.
 export function agentNote(m: Message): AgentNote | null {
+  if (m.sender_thread_id?.startsWith(AUTOMATION_SENDER)) {
+    const header = m.text.match(AUTOMATION_HEADER);
+    return { sender: m.sender_thread_id, title: header?.[1] ?? "", state: "", body: header ? m.text.slice(header[0].length).trim() : m.text };
+  }
   const match = m.text.match(AGENT_HEADER);
   if (!match && !m.sender_thread_id) return null;
   const body = (match ? m.text.slice(match[0].length) : m.text).replace(MARKERS, "").trim();
@@ -160,6 +168,26 @@ const TONE: Record<string, string> = { "terminó": "text-emerald-600 dark:text-e
 // subagent handing over its result: a card folded to one line with its
 // sender and state, so the user's own messages stay easy to find.
 export function AgentMessage({ note }: { note: AgentNote }) {
+  return note.sender.startsWith(AUTOMATION_SENDER) ? <AutomationMessage note={note} /> : <ThreadMessage note={note} />;
+}
+
+function AutomationMessage({ note }: { note: AgentNote }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div data-message className="w-full max-w-full">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full min-w-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-sm dark:border-border dark:bg-raised/40">
+        <Icon icon={Lightning} className="size-4 shrink-0 text-slate-500" />
+        <Icon icon={CaretRight} className={`size-3 shrink-0 text-slate-400 transition-transform ${open ? "rotate-90" : ""}`} />
+        <span className="shrink-0 text-slate-500 dark:text-muted">Automatización</span>
+        <span className="min-w-0 truncate font-medium">{note.title}</span>
+      </button>
+      {/* Plain text: it carries external data. */}
+      {open && <pre className="mt-1 whitespace-pre-wrap break-words border-l-2 border-slate-200 pl-3 font-sans text-sm dark:border-border">{note.body}</pre>}
+    </div>
+  );
+}
+
+function ThreadMessage({ note }: { note: AgentNote }) {
   const [open, setOpen] = useState(false);
   const sender = useThreadSummary(note.sender, { staleTime: 60_000 }).data;
   const openSender = useOpenConversation();

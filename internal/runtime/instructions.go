@@ -25,6 +25,9 @@ var instructionSections = []instructionSection{
 	{needs: []string{"remember", "recall"}, text: `## Memories
 - Before a design decision or when you touch an area with history, recall a few memories by text and project. Do not load memories otherwise.
 - Remember only decisions the user agreed and lessons you verified that the code and git history do not tell, with a kind and a short title. Update an outdated memory by id. Use them instead of your own memory files.`},
+	{needs: []string{"automation_create"}, summary: "- Automations: automation_* to subscribe this thread to CI, PR, webhook or schedule events, only when the user asks; then end your turn instead of waiting.", text: `## Automations
+- Create, change or delete automations only when the user asks for it.
+- To follow CI or a pull request, subscribe this thread with automation_create and end your turn: Dory sends the result here. Do not leave gh, sleeps or loops waiting.`},
 	{needs: []string{"subagent_spawn", "subagent_status", "subagent_cancel"}, summary: "- Subagents: use subagent_spawn instead of native Agent/Task/spawn_agent; don't poll subagent_status.", text: `## Subagents
 - Use subagent_spawn instead of your native subagent tool (Agent, Task, spawn_agent), so the user can follow the child in Dory.
 - Do not poll subagent_status, sleep or loop: the child's end wakes you. Cancel a child you no longer need with subagent_cancel.
