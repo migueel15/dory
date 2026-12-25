@@ -1,0 +1,16 @@
+name: test-automation-ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Esperar y fallar
+        run: |
+          sleep 60
+          exit 1
