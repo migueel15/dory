@@ -39,14 +39,11 @@ export function RelayRepos({ copy }: { copy: (text: string, label: string) => Re
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold">Repositorios de GitHub</h3>
-          <p className="text-xs text-slate-500 dark:text-muted">Activa el webhook en un repositorio para recibir eventos al instante en lugar de por sondeo.</p>
-        </div>
+        <h3 className="text-sm font-semibold">Repositorios de GitHub</h3>
         <div className="flex flex-wrap gap-2">
-          {!!repos.data?.length && <Button variant="ghost" disabled={refresh.isPending} onClick={() => refresh.mutate()}>Comprobar ahora</Button>}
+          {!!repos.data?.length && <Button variant="ghost" disabled={refresh.isPending} onClick={() => refresh.mutate()}>Comprobar</Button>}
           <Button variant="ghost" onClick={() => setConnecting(true)}>
-            <Icon icon={Plus} aria-hidden="true" className="size-4" />Otro repositorio
+            <Icon icon={Plus} aria-hidden="true" className="size-4" />Añadir
           </Button>
         </div>
       </div>

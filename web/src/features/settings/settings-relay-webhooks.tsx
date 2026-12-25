@@ -169,15 +169,12 @@ export function RelayWebhooks({ view }: { view: RelayView }) {
       <RelayRepos copy={(text, label) => <CopyButton text={text} label={label} />} />
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-semibold">Webhooks genéricos</h3>
-            <p className="text-xs text-slate-500 dark:text-muted">Para recibir avisos de otros servicios externos distintos de GitHub.</p>
-          </div>
+          <h3 className="text-sm font-semibold">Webhooks</h3>
           <Button variant="ghost" onClick={() => setCreating(true)}>
-            <Icon icon={Plus} aria-hidden="true" className="size-4" />Nuevo webhook
+            <Icon icon={Plus} aria-hidden="true" className="size-4" />Nuevo
           </Button>
         </div>
-        {hooks.length === 0 && <Notice>Aún no hay webhooks genéricos.</Notice>}
+        {hooks.length === 0 && <Notice>Sin webhooks externos.</Notice>}
         <ul className="space-y-2">
           {hooks.map((h) => <WebhookRow key={h.id} hook={h} onSecret={setSecret} />)}
         </ul>
