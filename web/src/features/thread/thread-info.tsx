@@ -327,11 +327,21 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
             })}
             {stopService.error && <p className="px-1.5 text-xs text-red-600">{stopService.error.message}</p>}
           </div>}
-          <button type="button" onClick={() => setManaging(t.id)} className={`${row} w-full text-left hover:bg-slate-50 dark:hover:bg-raised`}>
-            <Icon icon={ClockClockwise} className="size-4 shrink-0 text-slate-500" />
-            <span className="min-w-0 flex-1 truncate">Suscripciones</span>
-            {activeSubscriptions > 0 && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{activeSubscriptions} activa{activeSubscriptions > 1 ? "s" : ""}</span>}
-          </button>
+          {subscriptions.length > 0 && <div className="px-2.5 py-2">
+            <div className="px-1.5 pb-1 text-xs text-slate-500">Automatizaciones</div>
+            {subscriptions.map((a) => (
+              <button key={a.id} type="button" onClick={() => setManaging(t.id)} className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised">
+                <Icon icon={ClockClockwise} className="size-4 shrink-0 text-slate-500" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium">{a.name}</div>
+                  <div className="truncate text-xs text-slate-500 dark:text-muted">
+                    {a.status === "active" ? "Activa" : a.status === "paused" ? "En pausa" : "Finalizada"}
+                    {a.created_by === "agent" ? " · Agente" : ""}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>}
           {!t.side_of && !t.parent_id && <SideChats threadId={t.id} shown={shown} />}
           <Subagents threadId={t.id} shown={shown} />
           <Related threadId={t.id} shown={shown} />
