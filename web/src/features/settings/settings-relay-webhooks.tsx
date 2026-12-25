@@ -75,37 +75,26 @@ function SecretModal({ value, onClose }: { value: RelayWebhookSecret; onClose: (
 
 function NewWebhookModal({ onClose, onCreated }: { onClose: () => void; onCreated: (s: RelayWebhookSecret) => void }) {
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<RelayWebhook["kind"]>("github");
   const [auth, setAuth] = useState<"bearer" | "hmac">("bearer");
-  const [repo, setRepo] = useState("");
   const create = useRelayAction((body: NewRelayWebhook) => relayApi.createWebhook(body));
-  const ready = !!name.trim() && (kind !== "github" || /^[^/\s]+\/[^/\s]+$/.test(repo.trim()));
+  const ready = !!name.trim();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!ready || create.isPending) return;
     create.mutate(
-      { name: name.trim(), kind, auth: kind === "github" ? "github" : auth, repo: kind === "github" ? repo.trim() : "" },
+      { name: name.trim(), kind: "generic", auth, repo: "" },
       { onSuccess: (s) => { create.reset(); onCreated(s); } },
     );
   };
   return (
-    <Modal title="Nuevo webhook" onClose={onClose}>
+    <Modal title="Nuevo webhook genérico" onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
-        <Label text="Nombre"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" /></Label>
+        <Label text="Nombre"><Input autoFocus value={name} placeholder="Ej. Alertas de despliegue" onChange={(e) => setName(e.target.value)} autoComplete="off" /></Label>
         <div className="space-y-1 text-sm">
-          <span className="text-slate-600 dark:text-text-secondary">Tipo</span>
-          <Select ariaLabel="Tipo" value={kind} onChange={(v) => setKind(v as RelayWebhook["kind"])}
-            options={[{ value: "github", label: "GitHub" }, { value: "generic", label: "Genérico" }]} />
+          <span className="text-slate-600 dark:text-text-secondary">Autenticación</span>
+          <Select ariaLabel="Autenticación" value={auth} onChange={(v) => setAuth(v as "bearer" | "hmac")}
+            options={[{ value: "bearer", label: "Token bearer" }, { value: "hmac", label: "Firma HMAC" }]} />
         </div>
-        {kind === "github" ? (
-          <Label text="Repositorio"><Input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="propietario/repositorio" autoComplete="off" spellCheck={false} /></Label>
-        ) : (
-          <div className="space-y-1 text-sm">
-            <span className="text-slate-600 dark:text-text-secondary">Autenticación</span>
-            <Select ariaLabel="Autenticación" value={auth} onChange={(v) => setAuth(v as "bearer" | "hmac")}
-              options={[{ value: "bearer", label: "Token bearer" }, { value: "hmac", label: "Firma HMAC" }]} />
-          </div>
-        )}
         <ErrorText error={create.error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
@@ -158,7 +147,13 @@ function WebhookRow({ hook, onSecret }: { hook: RelayWebhook; onSecret: (s: Rela
           <Button variant="ghost" disabled={rotate.isPending} onClick={() => void askRotate()}>Rotar secreto</Button>
           <Button variant="danger" disabled={remove.isPending} onClick={() => void askRemove()}>Eliminar</Button>
         </div>
-        {test.data && <p role="status" className="text-sm">Prueba {TEST_STATUS[test.data.status] ?? test.data.status}.</p>}
+        {test.data && (
+          <p role="status" className="text-xs text-slate-600 dark:text-muted">
+            {test.data.status === "pending" && hook.pending === 0
+              ? "Prueba enviada. Mira el historial de entregas."
+              : `Prueba ${TEST_STATUS[test.data.status] ?? test.data.status}.`}
+          </p>
+        )}
         <ErrorText error={toggle.error ?? test.error ?? rotate.error ?? remove.error} />
       </Card>
     </li>
@@ -168,22 +163,27 @@ function WebhookRow({ hook, onSecret }: { hook: RelayWebhook; onSecret: (s: Rela
 export function RelayWebhooks({ view }: { view: RelayView }) {
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState<RelayWebhookSecret | null>(null);
-  const hooks = view.webhooks ?? [];
+  const hooks = (view.webhooks ?? []).filter((h) => h.kind !== "github");
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Webhooks</h3>
-        <Button variant="ghost" onClick={() => setCreating(true)}>
-          <Icon icon={Plus} aria-hidden="true" className="size-4" />Nuevo webhook
-        </Button>
+    <div className="space-y-5">
+      <RelayRepos copy={(text, label) => <CopyButton text={text} label={label} />} />
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold">Webhooks genéricos</h3>
+            <p className="text-xs text-slate-500 dark:text-muted">Para recibir avisos de otros servicios externos distintos de GitHub.</p>
+          </div>
+          <Button variant="ghost" onClick={() => setCreating(true)}>
+            <Icon icon={Plus} aria-hidden="true" className="size-4" />Nuevo webhook
+          </Button>
+        </div>
+        {hooks.length === 0 && <Notice>Aún no hay webhooks genéricos.</Notice>}
+        <ul className="space-y-2">
+          {hooks.map((h) => <WebhookRow key={h.id} hook={h} onSecret={setSecret} />)}
+        </ul>
       </div>
-      {hooks.length === 0 && <Notice>Aún no hay webhooks.</Notice>}
-      <ul className="space-y-2">
-        {hooks.map((h) => <WebhookRow key={h.id} hook={h} onSecret={setSecret} />)}
-      </ul>
       {creating && <NewWebhookModal onClose={() => setCreating(false)} onCreated={(s) => { setCreating(false); setSecret(s); }} />}
       {secret && <SecretModal value={secret} onClose={() => setSecret(null)} />}
-      <RelayRepos copy={(text, label) => <CopyButton text={text} label={label} />} />
     </div>
   );
 }

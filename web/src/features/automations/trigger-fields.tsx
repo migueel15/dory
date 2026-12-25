@@ -8,7 +8,7 @@ import { useRelay } from "../../api/queries/relay";
 import { Icon } from "../../components/icon";
 import { Button, csv, iconButton, Input, Label } from "../../components/ui";
 import { Check, fromLocal, muted, NumberField, Picker, toggle, toLocal } from "./fields";
-import { EVENT_GROUPS, hasCI, OPERATORS, RESULT_LABELS, WEEKDAYS } from "./summary";
+import { EVENT_GROUPS, OPERATORS, RESULT_LABELS, WEEKDAYS } from "./summary";
 
 type Props = { value: Trigger; onChange: (t: Trigger) => void };
 
@@ -40,48 +40,93 @@ function ListField({ label, value, onChange }: { label: string; value?: string[]
   );
 }
 
+const DETAIL_CI = ["workflow.finished", "job.finished", "check.finished", "status.changed"];
+
 function Github({ value, onChange }: Props) {
   const repositories = useRepositories().data ?? [];
-  const known = [...new Set(repositories.map((r) => repoName(r.remote_url)).filter((r) => /^[^/\s:]+\/[^/\s]+$/.test(r)))];
+  const known = [...new Set(repositories.map((r) => repoName(r.remote_url).toLowerCase()).filter((r) => /^[^/\s:]+\/[^/\s]+$/.test(r)))];
+  const currentRepo = (value.repo ?? "").toLowerCase();
+  const [customRepo, setCustomRepo] = useState(() => !!currentRepo && !known.includes(currentRepo));
+  const isOnlyCI = value.types?.length === 1 && value.types[0] === "ci.finished";
+  const isReview = value.types?.length === 2 && value.types.includes("review.submitted") && value.types.includes("comment.created");
+  const [mode, setMode] = useState<"ci" | "review" | "custom">(() => (isOnlyCI || !value.types?.length ? "ci" : isReview ? "review" : "custom"));
   const set = (patch: Partial<Trigger>) => onChange({ ...value, ...patch });
-  const review = value.types?.includes("review.submitted");
-  const results = [...(hasCI(value) ? ["success", "failure", "cancelled"] : []), ...(review ? ["approved", "changes_requested", "commented"] : [])];
+
+  const pickMode = (m: string) => {
+    const next = m as "ci" | "review" | "custom";
+    setMode(next);
+    if (next === "ci") set({ types: ["ci.finished"], results: undefined });
+    else if (next === "review") set({ types: ["review.submitted", "comment.created"], results: undefined });
+  };
+
+  const pickRepo = (v: string) => {
+    if (v === "__custom__") { setCustomRepo(true); return; }
+    setCustomRepo(false);
+    set({ repo: v || undefined });
+  };
+
+  const hasDuplicateCI = !!value.types?.includes("ci.finished") && !!value.types?.some((t) => DETAIL_CI.includes(t));
+  const reviewResults = value.types?.includes("review.submitted") ? ["approved", "changes_requested", "commented"] : [];
+  const hasAdvanced = !!(value.branch || value.workflow || value.labels?.length || value.actors?.length);
+
   return (
     <>
-      <Label text="Repositorio">
-        <Input list="automation-repos" required value={value.repo ?? ""} placeholder="propietario/repositorio" autoComplete="off" spellCheck={false}
-          onChange={(e) => set({ repo: e.target.value || undefined })} />
-      </Label>
-      <datalist id="automation-repos">{known.map((r) => <option key={r} value={r} />)}</datalist>
       <div className="grid gap-2 sm:grid-cols-2">
-        <NumberField label="Número de PR o issue" min={1} value={value.number} onChange={(number) => set({ number })} />
-        <Label text="Rama"><Input value={value.branch ?? ""} autoComplete="off" spellCheck={false} onChange={(e) => set({ branch: e.target.value || undefined })} /></Label>
+        {known.length > 0 && !customRepo ? (
+          <Picker label="Repositorio" value={currentRepo} onChange={pickRepo}
+            options={[{ value: "", label: "Cualquiera" }, ...known.map((r) => ({ value: r, label: r })), { value: "__custom__", label: "Otro repositorio…" }]} />
+        ) : (
+          <Label text="Repositorio">
+            <Input required value={value.repo ?? ""} placeholder="propietario/repositorio" autoComplete="off" spellCheck={false}
+              onChange={(e) => set({ repo: e.target.value || undefined })} />
+          </Label>
+        )}
+        <NumberField label="Número de PR (opcional)" min={1} value={value.number} onChange={(number) => set({ number })} />
       </div>
-      {EVENT_GROUPS.map((g) => (
-        <fieldset key={g.title}>
-          <legend className={muted}>{g.title}</legend>
-          <div className="grid gap-x-3 gap-y-1 sm:grid-cols-2">
-            {g.events.map(([id, label]) => (
-              <Check key={id} checked={!!value.types?.includes(id)} onChange={(on) => set({ types: toggle(value.types, id, on), results: undefined })}>{label}</Check>
-            ))}
-          </div>
-        </fieldset>
-      ))}
-      {results.length > 0 && (
+      <Picker label="Qué observar" value={mode} onChange={pickMode}
+        options={[
+          { value: "ci", label: "Cuando termine la CI" },
+          { value: "review", label: "Revisiones y comentarios" },
+          { value: "custom", label: "Elegir eventos concretos (avanzado)" },
+        ]} />
+      {mode === "custom" && (
+        <div className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-border">
+          {EVENT_GROUPS.map((g) => (
+            <fieldset key={g.title}>
+              <legend className={muted}>{g.title}</legend>
+              <div className="grid gap-x-3 gap-y-1 sm:grid-cols-2">
+                {g.events.map(([id, label]) => (
+                  <Check key={id} checked={!!value.types?.includes(id)} onChange={(on) => set({ types: toggle(value.types, id, on), results: undefined })}>{label}</Check>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+          {hasDuplicateCI && (
+            <p role="alert" className="rounded-md bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+              Marcar «Termina la CI» junto con workflows, jobs o checks puede disparar varias veces por la misma CI.
+            </p>
+          )}
+        </div>
+      )}
+      {reviewResults.length > 0 && (
         <fieldset>
-          <legend className={muted}>Resultado (sin marcar, cualquiera)</legend>
+          <legend className={muted}>Tipo de revisión (sin marcar, cualquiera)</legend>
           <div className="flex flex-wrap gap-x-4">
-            {results.map((r) => (
+            {reviewResults.map((r) => (
               <Check key={r} checked={!!value.results?.includes(r)} onChange={(on) => { const next = toggle(value.results, r, on); set({ results: next.length ? next : undefined }); }}>{RESULT_LABELS[r]}</Check>
             ))}
           </div>
         </fieldset>
       )}
-      <div className="grid gap-2 sm:grid-cols-3">
-        <Label text="Workflow"><Input value={value.workflow ?? ""} autoComplete="off" onChange={(e) => set({ workflow: e.target.value || undefined })} /></Label>
-        <ListField label="Etiquetas" value={value.labels} onChange={(labels) => set({ labels })} />
-        <ListField label="Autores" value={value.actors} onChange={(actors) => set({ actors })} />
-      </div>
+      <details open={hasAdvanced}>
+        <summary className="cursor-pointer py-1 text-xs font-medium text-slate-600 dark:text-muted">Filtros avanzados (rama, workflow, etiquetas, autores)</summary>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <Label text="Rama"><Input value={value.branch ?? ""} autoComplete="off" spellCheck={false} onChange={(e) => set({ branch: e.target.value || undefined })} /></Label>
+          <Label text="Workflow"><Input value={value.workflow ?? ""} autoComplete="off" onChange={(e) => set({ workflow: e.target.value || undefined })} /></Label>
+          <ListField label="Etiquetas" value={value.labels} onChange={(labels) => set({ labels })} />
+          <ListField label="Autores" value={value.actors} onChange={(actors) => set({ actors })} />
+        </div>
+      </details>
     </>
   );
 }

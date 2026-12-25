@@ -55,7 +55,7 @@ export function RelaySettings(_: SectionProps) {
           {v?.simulated && <StatusPill tone="violet">Simulado</StatusPill>}
         </div>
         <p className="text-sm text-slate-600 dark:text-muted">
-          El relay recibe webhooks aunque tus nodos estén apagados y se los entrega cuando vuelven. Es opcional y se crea en tu propia cuenta de Cloudflare.
+          El relay entrega webhooks al instante aunque tus nodos estén apagados, usando tu propia cuenta de Cloudflare. Es opcional: sin él, GitHub y la CI ya funcionan por sondeo cada pocos minutos.
         </p>
       </div>
       {relay.isLoading && <Notice loading />}
@@ -193,7 +193,7 @@ function RelayStatus({ view, start, busy }: { view: RelayView; start: Start; bus
         )}
         {off
           ? <Button variant="ghost" disabled={connect.isPending} onClick={() => connect.mutate()}>Conectar este nodo</Button>
-          : <Button variant="ghost" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>Desconectar este nodo</Button>}
+          : !view.is_owner && <Button variant="ghost" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>Desconectar este nodo</Button>}
         {view.available && <Button variant="danger" disabled={busy || start.pending} onClick={() => void remove()}>Eliminar relay</Button>}
       </div>
       <ErrorText error={connect.error ?? disconnect.error} />
