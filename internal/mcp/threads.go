@@ -512,6 +512,78 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return map[string]any{"thread_id": in.ThreadID, "stopped": true}, nil
 	})
+	add(ts, "thread_migrate", "Migrate a thread (this one by default) to another connected node without creating a new thread, preserving its history, native session and git state. Use list_environments to discover nodes. Clones the repository on the target node if missing by default. Migrating this thread runs after this turn ends.", func(ctx context.Context, in threadMigrateInput) (any, error) {
+		id, err := target(ctx, in.ThreadID)
+		if err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(in.Environment) == "" {
+			return nil, apperr.New(apperr.Invalid, "environment is required")
+		}
+		targetNodeID, err := findEnvironment(ctx, s, in.Environment)
+		if err != nil {
+			return nil, err
+		}
+		t, err := s.Store.Threads().Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		var peers app.MigratePeerClient
+		if s.PeerClient != nil {
+			peers = s.PeerClient
+		}
+		deps := app.MigrateDeps{
+			Store:   s.Store,
+			Runtime: s.Runtime,
+			Peers:   peers,
+			NodeID:  s.Node.ID,
+		}
+		if err := app.ValidateMigrateThread(ctx, deps, t, targetNodeID); err != nil {
+			return nil, err
+		}
+		cloneIfMissing := true
+		if in.CloneIfMissing != nil {
+			cloneIfMissing = *in.CloneIfMissing
+		}
+		req := app.MigrateThreadRequest{
+			ThreadID:       id,
+			TargetNodeID:   targetNodeID,
+			CloneIfMissing: cloneIfMissing,
+			BranchConflict: strings.TrimSpace(in.BranchConflict),
+		}
+		if id == caller(ctx) && t.NodeID == s.Node.ID && m.Running(id) {
+			bg := context.WithoutCancel(ctx)
+			m.DeferAfterTurn(id, func() { migrateAfterTurn(bg, s, deps, req) })
+			return map[string]any{
+				"thread_id":      id,
+				"target_node_id": targetNodeID,
+				"scheduled":      true,
+				"next":           "End your turn now: the migration runs when this turn ends and its reply is saved.",
+			}, nil
+		}
+		res, err := app.MigrateThread(ctx, deps, req)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"thread_id":             res.Thread.ID,
+			"node_id":               res.Thread.NodeID,
+			"branch":                res.Thread.Branch,
+			"worktree_path":         res.WorktreePath,
+			"isolated_due_to_dirty": res.IsolatedDueToDirty,
+			"derived_branch":        res.DerivedBranch,
+			"native_session":        res.NativeSession,
+			"cloned_repo":           res.ClonedRepo,
+			"scheduled":             false,
+		}, nil
+	})
+}
+
+type threadMigrateInput struct {
+	ThreadID       string `json:"thread_id,omitempty" jsonschema:"Thread to migrate; this one by default"`
+	Environment    string `json:"environment" jsonschema:"Target node id or name from list_environments"`
+	CloneIfMissing *bool  `json:"clone_if_missing,omitempty" jsonschema:"Clone the repository on the target node if missing; default true"`
+	BranchConflict string `json:"branch_conflict,omitempty" jsonschema:"How to handle a branch conflict on the target node: new_branch or remove_worktree"`
 }
 
 type threadArchiveInput struct {
@@ -675,6 +747,13 @@ func archiveQuestion(id string, scope app.ArchiveScope, res app.ArchiveGroupResu
 	}
 	return fmt.Sprintf("Archivar %s de %s detendrá %d turno(s) en marcha (%s). ¿Continuar?",
 		what, id, res.ActiveCount, strings.Join(res.ActiveIDs, ", "))
+}
+
+// migrateAfterTurn runs a deferred migration once the calling thread's turn ends.
+func migrateAfterTurn(ctx context.Context, s *Deps, deps app.MigrateDeps, req app.MigrateThreadRequest) {
+	if _, err := app.MigrateThread(ctx, deps, req); err != nil {
+		s.Runtime.Note(ctx, req.ThreadID, fmt.Sprintf("No se pudo migrar el hilo: %v", err))
+	}
 }
 
 // archiveAfterTurn revalidates the group once the calling thread's turn ended.

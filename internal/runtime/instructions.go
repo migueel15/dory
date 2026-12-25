@@ -31,6 +31,7 @@ var instructionSections = []instructionSection{
 - As a subagent, do the work yourself and start no subagents unless your task says to.`},
 	{needs: []string{"thread_create", "list_threads", "thread_send"}, summary: "- Threads: thread_* and list_threads for other chats.", text: `## Threads
 - Create a thread with thread_create only when the user asks for a new thread, a new chat or to continue in another project. To switch projects, pass the target project, mode "code" and a brief handoff in prompt. Leave the original thread, task and working tree intact. "Subagent", "delegate" and "in parallel" mean subagent_spawn.
+- To move an existing thread to another node without creating a new one, use thread_migrate.
 - When the user names another thread, find it with list_threads. Write to it with thread_send.`},
 	{needs: []string{"ask_user", "ask_user_async"}, text: `## Questions
 - Use Dory's ask_user when you need an answer or approval before continuing, and ask_user_async when the user can answer later while you work on independent steps. Prefer them over provider-native questions and plain-text option lists.
