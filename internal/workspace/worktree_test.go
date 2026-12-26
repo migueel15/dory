@@ -363,6 +363,8 @@ func TestListBranchesDefaultNonMain(t *testing.T) {
 }
 
 func TestAddWorktreeCleanupOnCancelAndRetry(t *testing.T) {
+	defer func(old time.Duration) { gitWaitDelay = old }(gitWaitDelay)
+	gitWaitDelay = 200 * time.Millisecond
 	ctx := context.Background()
 	r := repo(t)
 

@@ -11,11 +11,12 @@ import (
 	"testing"
 )
 
-// fakeBin writes a shell script that reads stdin and prints out.
+// fakeBin writes a shell script that reads a request, prints out and, like the
+// real programs, stays alive until its stdin is closed.
 func fakeBin(t *testing.T, out string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "fake")
-	script := "#!/bin/sh\nread line\ncat <<'EOF'\n" + out + "\nEOF\nsleep 5\n"
+	script := "#!/bin/sh\nread line\ncat <<'EOF'\n" + out + "\nEOF\nexec cat >/dev/null\n"
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

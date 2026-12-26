@@ -30,6 +30,7 @@ func fakeLogin(t *testing.T, replies ...string) *Auth {
 	t.Cleanup(srv.Close)
 	a := NewAuth(filepath.Join(t.TempDir(), "github.token"), nil)
 	a.LoginBase = srv.URL
+	a.second = 10 * time.Millisecond
 	return a
 }
 
@@ -40,7 +41,7 @@ func waitDevice(t *testing.T, a *Auth) DeviceStatus {
 		if s := a.Device(); s != nil && s.State != DevicePending {
 			return *s
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal("device flow did not finish")
 	return DeviceStatus{}

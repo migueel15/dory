@@ -329,6 +329,9 @@ func newID() string {
 // LocalDB is for a package’s own local tables. All replicated writes go through data/oplog.
 func (s *Store) LocalDB() *sql.DB { return s.db }
 
+// listAllPage is the page size of ListAll; tests shrink it.
+var listAllPage = 1000
+
 // ListAll reads every matching row from the requested offset in bounded pages.
 // The read transaction keeps the ordering stable across pages.
 func (r Resource[T]) ListAll(ctx context.Context, f Filter) ([]T, error) {
@@ -337,7 +340,7 @@ func (r Resource[T]) ListAll(ctx context.Context, f Filter) ([]T, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	f.Limit = 1000
+	f.Limit = listAllPage
 	out := []T{}
 	for {
 		page, err := r.list(ctx, tx, f, false)
