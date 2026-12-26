@@ -19,7 +19,7 @@ export function DetailSection({ title, count, icon, defaultOpen = false, childre
         <span className="flex-1 truncate font-medium">{title}</span>
         {icon}
         <span className="tabular-nums text-slate-500 dark:text-muted">{count}</span>
-        <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-400 transition-transform duration-200 dark:text-muted ${expanded ? "" : "-rotate-90"}`} />
+        <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-500 transition-transform duration-200 dark:text-muted ${expanded ? "" : "-rotate-90"}`} />
       </button>
       <div inert={!expanded} className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
         <div className="overflow-hidden">{children}</div>

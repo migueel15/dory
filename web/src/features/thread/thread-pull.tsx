@@ -42,7 +42,6 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
   const state = pr.state === "unknown" && full ? (full.draft ? "draft" : full.state.toLowerCase()) : pr.state;
   const merged = state === "merged", closed = state === "closed", draft = state === "draft";
   const Glyph = merged ? GitMerge : GitPullRequest;
-  const tone = merged ? "text-purple-500" : closed ? "text-red-500" : state === "open" ? "text-emerald-500" : "text-slate-400";
   const status = merged ? "Fusionada" : closed ? "Cerrada" : draft ? "Borrador" : state === "open" ? "Abierta" : "Sin estado";
   const ci = pr.ci || full?.ci;
   const conflict = (pr.mergeable || full?.mergeable) === "CONFLICTING";
@@ -76,7 +75,7 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
       setArmed(type);
     }
   };
-  const heading = <><Icon icon={Glyph} aria-label={status} className={`mt-0.5 size-4 shrink-0 ${tone}`} />
+  const heading = <><Icon icon={Glyph} aria-label={status} className="mt-0.5 size-4 shrink-0 text-slate-500 dark:text-muted" />
     <span className="line-clamp-2 min-w-0 break-words text-sm font-medium leading-5">{title}</span></>;
   const link = "flex items-start gap-2.5";
   return <div className="rounded-lg px-1.5 py-1.5 transition-colors hover:bg-slate-100 dark:hover:bg-raised">

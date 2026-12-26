@@ -80,7 +80,7 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
   const time = relativeTime(t.last_activity_at ?? t.created_at);
   return (
     <div className="group flex min-h-10 items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
-      <span className="relative grid size-4 shrink-0 place-items-center [&>span:first-child]:size-4" title={modelTip}>
+      <span className="relative grid size-4 shrink-0 place-items-center [&>span:first-child]:size-4 [&>span:first-child]:text-slate-500 dark:[&>span:first-child]:text-muted" title={modelTip}>
         <ProviderIcon driver={t.provider} model={t.model} />
         <StatusDot status={threadStatus(t)} overlay />
       </span>
@@ -93,7 +93,7 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
             {activePulls.map((pr) => (
               <a key={`${pr.repo}#${pr.number}`} href={pr.url} target="_blank" rel="noreferrer" title={pr.title || `PR #${pr.number}`}
                 className={`inline-flex shrink-0 items-center gap-0.5 font-medium hover:underline ${PR_TONE[pr.state] ?? "text-slate-500"}`}>
-                <Icon icon={GitPullRequest} className="size-3 shrink-0" />
+                <Icon icon={GitPullRequest} className="size-3 shrink-0 text-slate-500 dark:text-muted" />
                 <span>#{pr.number}</span>
               </a>
             ))}
@@ -104,7 +104,7 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
       {g === "working" && <button type="button" aria-label={`Parar ${t.title}`} title="Parar" onClick={onStop} disabled={stopping}
         className={action}><span className="size-2.5 rounded-[2px] bg-red-500" /></button>}
       {!t.archived_at && <button type="button" aria-label={`Archivar ${t.title}`} title="Archivar subagente" onClick={flow.archiveChild} disabled={flow.pending}
-        className={action}><Icon icon={Archive} className="size-3.5 text-slate-500" /></button>}
+        className={action}><Icon icon={Archive} className="size-3.5 text-slate-500 dark:text-muted" /></button>}
     </div>
   );
 }

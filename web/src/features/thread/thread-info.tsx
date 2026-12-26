@@ -194,18 +194,18 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                 <button type="button" onClick={() => { setEnvMenuOpen((v) => !v); setClonePrompt(null); setBranchPrompt(null); setMigrateNotice(null); migrate.reset(); }}
                   aria-expanded={envMenuOpen} title="Cambiar entorno del hilo"
                   className={`${actionRow} min-w-0 flex-1`}>
-                  <span className="flex shrink-0 items-center text-slate-500"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
+                  <span className="flex shrink-0 items-center text-slate-500 dark:text-muted"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
                   <span className="min-w-0 flex-1 truncate">{where}</span>
-                  <Icon icon={CaretDown} className={`size-3 shrink-0 text-slate-400 transition-transform ${envMenuOpen ? "rotate-180" : ""}`} />
+                  <Icon icon={CaretDown} className={`size-3 shrink-0 text-slate-500 dark:text-muted transition-transform ${envMenuOpen ? "rotate-180" : ""}`} />
                 </button>
               ) : (
                 <div className={`${row} min-w-0 flex-1`}>
-                  <span className="flex shrink-0 items-center text-slate-500"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
+                  <span className="flex shrink-0 items-center text-slate-500 dark:text-muted"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
                   <span className="min-w-0 flex-1 truncate">{where}</span>
                 </div>
               )}
               {features.workspace && t.worktree && <button type="button" onClick={() => copyText(t.worktree)} title={`Copiar la carpeta: ${t.worktree}`} aria-label="Copiar la carpeta"
-                className="mr-2.5 grid size-6 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"><Icon icon={Copy} className="size-3.5" /></button>}
+                className="mr-2.5 grid size-6 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"><Icon icon={Copy} className="size-3.5" /></button>}
             </div>
             {envMenuOpen && (
               <div className="border-t border-slate-100 bg-slate-50/70 px-2 py-1.5 dark:border-border dark:bg-raised/40">
@@ -218,7 +218,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                     <button key={n.id} type="button" disabled={disabled}
                       onClick={() => { setClonePrompt(null); setBranchPrompt(null); migrate.mutate({ target_node_id: n.id }); }}
                       className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs ${disabled ? "opacity-60" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
-                      <EnvIcon icon={n.icon} os={n.os} name={n.name} className="size-3.5 shrink-0 text-slate-500" />
+                      <EnvIcon icon={n.icon} os={n.os} name={n.name} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
                       <span className="min-w-0 flex-1 truncate">{n.name}</span>
                       {current ? <Icon icon={Check} className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                         : !n.online ? <span className="shrink-0 text-[11px] text-slate-400">offline</span> : null}
@@ -286,17 +286,17 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                 </button>
               </div>
             )}
-            {features.workspace && project && <div className={row}><ProjectIcon project={project} /><span className="min-w-0 flex-1 truncate">{project.name}</span></div>}
+            {features.workspace && project && <div className={row}><ProjectIcon project={{ ...project, color: "" }} className="size-4 text-slate-500 dark:text-muted" /><span className="min-w-0 flex-1 truncate">{project.name}</span></div>}
           </div>
           {features.git && <div className="flex flex-col pb-1">
-            <div className={row}><Icon icon={GitBranch} className="size-4 shrink-0 text-slate-500" /><span className="min-w-0 flex-1 truncate font-medium">{t.branch || "Sin rama"}</span></div>
+            <div className={row}><Icon icon={GitBranch} className="size-4 shrink-0 text-slate-500 dark:text-muted" /><span className="min-w-0 flex-1 truncate font-medium">{t.branch || "Sin rama"}</span></div>
             {pulls.length > 0 && <div className="px-2.5">
               <DetailList key={t.id} items={pulls} limit={1} renderRow={(pr, visible) => (
                 <ThreadPull key={`${t.id}/${pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={history.includes(pr)} visible={visible} />
               )} />
             </div>}
             {t.local && <button type="button" onClick={toggleDiff} aria-pressed={showingDiff} title={showingDiff ? "Cerrar los cambios" : "Ver los cambios al lado"}
-              className={`${actionRow} ${showingDiff ? "bg-slate-100 dark:bg-raised" : ""}`}><Icon icon={GitDiff} className="size-4 shrink-0 text-slate-500" /><span className="font-medium">Cambios</span>
+              className={`${actionRow} ${showingDiff ? "bg-slate-100 dark:bg-raised" : ""}`}><Icon icon={GitDiff} className="size-4 shrink-0 text-slate-500 dark:text-muted" /><span className="font-medium">Cambios</span>
               {diff.data?.base && diff.data.base !== "HEAD" && <span className="min-w-0 truncate text-xs text-slate-500 dark:text-muted">contra {diff.data.base}</span>}
               <span className="flex-1" />
               {stat ? <span className="shrink-0 font-mono tabular-nums"><span className="text-emerald-600 dark:text-emerald-400">+{stat.add.toLocaleString("es-ES")}</span> <span className="text-red-600 dark:text-red-400">-{stat.del.toLocaleString("es-ES")}</span></span> : <span className="text-xs text-slate-400">…</span>}
@@ -312,7 +312,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                 const ServiceIcon = ["postgresql", "redis", "mysql", "mongodb"].includes(s.kind) ? Database : Globe;
                 const link = local && self?.id === t.node_id && !["postgresql", "redis", "mysql", "mongodb"].includes(s.kind);
                 return <div key={`${s.pid}:${s.address}:${s.port}`} className={`${leaving ? "service-out" : "notif-in"} group flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised`}>
-                  <Icon icon={ServiceIcon} className="size-4 shrink-0 text-slate-500" />
+                  <Icon icon={ServiceIcon} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
                   <div className="flex min-w-0 flex-1 items-baseline gap-2" title={s.command}>
                     {link ? <a href={`http://${address}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold">{address}</a> : <div className="truncate text-sm font-semibold">{address}</div>}
                     <div className="truncate text-xs text-slate-500 dark:text-muted">{name}</div>
