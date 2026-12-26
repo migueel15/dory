@@ -16,7 +16,7 @@ import { useDiffBase } from "../../lib/diff-base";
 import { storage,storageKeys } from "../../lib/storage";
 import { expectedRemaining,windowLabel,windowMinutes,windowReset } from "../../lib/usage-pace";
 import { modeFeatures,threadMode } from "../../thread-mode";
-import { Related,SideChats,Subagents } from "../chat/subagents";
+import { Related,ShowMore,SideChats,Subagents } from "../chat/subagents";
 
 // diffStat counts added and removed lines of a unified diff.
 function diffStat(diff: string) {
@@ -38,6 +38,7 @@ const readOpen = (key: string) => {
   return typeof window === "undefined" || window.matchMedia("(min-width: 640px)").matches;
 };
 
+const actionRow = "mx-2.5 flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left text-sm transition-colors hover:bg-slate-100 dark:hover:bg-raised";
 const row = "flex items-center gap-2.5 px-4 py-2 text-sm";
 
 // headerButton is the look of the thread header buttons that open a card: details and task.
@@ -106,6 +107,8 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const linked = own?.pulls ?? current?.pulls.filter(p => p.thread_ids?.includes(t.id)) ?? [];
   const history = current?.history?.filter(p => p.thread_ids?.includes(t.id)) ?? [];
   const pulls = [...history, ...linked].filter(p => p.repo.includes("/")).reverse();
+  const renderPull = (pr: typeof pulls[number], visible = true) =>
+    <ThreadPull key={`${t.id}/${pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={history.includes(pr)} visible={visible} />;
   const [expandedThread, setExpandedThread] = useState<string>();
   const expanded = expandedThread === t.id;
   useEffect(() => { setExpandedThread(undefined); }, [t.id, shown]);
@@ -194,7 +197,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
               {canSwitchEnv ? (
                 <button type="button" onClick={() => { setEnvMenuOpen((v) => !v); setClonePrompt(null); setBranchPrompt(null); setMigrateNotice(null); migrate.reset(); }}
                   aria-expanded={envMenuOpen} title="Cambiar entorno del hilo"
-                  className={`${row} min-w-0 flex-1 text-left hover:bg-slate-50 dark:hover:bg-raised`}>
+                  className={`${actionRow} min-w-0 flex-1`}>
                   <span className="flex shrink-0 items-center text-slate-500"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
                   <span className="min-w-0 flex-1 truncate">{where}</span>
                   <Icon icon={CaretDown} className={`size-3 shrink-0 text-slate-400 transition-transform ${envMenuOpen ? "rotate-180" : ""}`} />
@@ -206,7 +209,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                 </div>
               )}
               {features.workspace && t.worktree && <button type="button" onClick={() => copyText(t.worktree)} title={`Copiar la carpeta: ${t.worktree}`} aria-label="Copiar la carpeta"
-                className="mr-2 grid size-6 shrink-0 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"><Icon icon={Copy} className="size-3.5" /></button>}
+                className="mr-2.5 grid size-6 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"><Icon icon={Copy} className="size-3.5" /></button>}
             </div>
             {envMenuOpen && (
               <div className="border-t border-slate-100 bg-slate-50/70 px-2 py-1.5 dark:border-border dark:bg-raised/40">
@@ -289,19 +292,19 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
             )}
             {features.workspace && project && <div className={row}><ProjectIcon project={project} /><span className="min-w-0 flex-1 truncate">{project.name}</span></div>}
           </div>
-          {features.git && <div>
+          {features.git && <div className="flex flex-col pb-1">
             <div className={row}><Icon icon={GitBranch} className="size-4 shrink-0 text-slate-500" /><span className="min-w-0 flex-1 truncate font-medium">{t.branch || "Sin rama"}</span></div>
-            {(expanded ? pulls : pulls.slice(0, 1)).map(pr =>
-              <ThreadPull key={`${t.id}/${pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={history.includes(pr)} />)}
-            {pulls.length > 1 && (
-              <button type="button" aria-expanded={expanded} onClick={() => setExpandedThread(expanded ? undefined : t.id)}
-                className="flex w-full items-center gap-2.5 px-4 py-1.5 text-sm text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
-                <Icon icon={CaretDown} aria-hidden className={`size-4 transition-transform ${expanded ? "rotate-180" : ""}`} />
-                {expanded ? "Mostrar menos" : `Mostrar ${pulls.length - 1} más`}
-              </button>
-            )}
+            {pulls[0] && <div className="px-2.5">
+              {renderPull(pulls[0])}
+              {pulls.length > 1 && <>
+                <div inert={!expanded} className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+                  <div className="overflow-hidden">{pulls.slice(1).map(pr => renderPull(pr, expanded))}</div>
+                </div>
+                <ShowMore expanded={expanded} count={pulls.length - 1} onToggle={() => setExpandedThread(expanded ? undefined : t.id)} />
+              </>}
+            </div>}
             {t.local && <button type="button" onClick={toggleDiff} aria-pressed={showingDiff} title={showingDiff ? "Cerrar los cambios" : "Ver los cambios al lado"}
-              className={`${row} w-full text-left hover:bg-slate-50 dark:hover:bg-raised ${showingDiff ? "bg-slate-50 dark:bg-raised" : ""}`}><Icon icon={GitDiff} className="size-4 shrink-0 text-slate-500" /><span className="font-medium">Cambios</span>
+              className={`${actionRow} ${showingDiff ? "bg-slate-100 dark:bg-raised" : ""}`}><Icon icon={GitDiff} className="size-4 shrink-0 text-slate-500" /><span className="font-medium">Cambios</span>
               {diff.data?.base && diff.data.base !== "HEAD" && <span className="min-w-0 truncate text-xs text-slate-500 dark:text-muted">contra {diff.data.base}</span>}
               <span className="flex-1" />
               {stat ? <span className="shrink-0 font-mono tabular-nums"><span className="text-emerald-600 dark:text-emerald-400">+{stat.add.toLocaleString("es-ES")}</span> <span className="text-red-600 dark:text-red-400">-{stat.del.toLocaleString("es-ES")}</span></span> : <span className="text-xs text-slate-400">…</span>}
@@ -318,9 +321,9 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
               const link = local && self?.id === t.node_id && !["postgresql", "redis", "mysql", "mongodb"].includes(s.kind);
               return <div key={`${s.pid}:${s.address}:${s.port}`} className={`${leaving ? "service-out" : "notif-in"} group flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised`}>
                 <Icon icon={ServiceIcon} className="size-4 shrink-0 text-slate-500" />
-                <div className="min-w-0 flex-1" title={s.command}>
+                <div className="flex min-w-0 flex-1 items-baseline gap-2" title={s.command}>
                   {link ? <a href={`http://${address}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold">{address}</a> : <div className="truncate text-sm font-semibold">{address}</div>}
-                  <div className="truncate text-xs text-slate-500">Agente · {name}</div>
+                  <div className="ml-auto truncate text-xs text-slate-500 dark:text-muted">{name}</div>
                 </div>
                 <button type="button" aria-label={`Parar ${address}`} title="Parar" onClick={() => stopService.mutate(s.pid)} disabled={stopService.isPending} className="grid size-6 shrink-0 place-items-center rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100"><span className="size-2.5 rounded-[2px] bg-red-500" /></button>
               </div>;
@@ -328,8 +331,8 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
             {stopService.error && <p className="px-1.5 text-xs text-red-600">{stopService.error.message}</p>}
           </div>}
           {!t.side_of && !t.parent_id && <SideChats threadId={t.id} shown={shown} />}
-          <Subagents threadId={t.id} shown={shown} />
           <Related threadId={t.id} shown={shown} />
+          <Subagents threadId={t.id} shown={shown} />
           {usage.length > 0 && <div className="grid grid-cols-[auto_1fr_auto] gap-y-1 px-2.5 py-2">
             {usage.map((w) => {
               const left = Math.max(0, 100 - Math.round(w.utilization * 100));

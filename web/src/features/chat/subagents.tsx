@@ -1,8 +1,8 @@
-import { Archive,ArrowBendLeftUp,CaretDown,CaretRight,CheckCircle,GitPullRequest,Robot } from "@phosphor-icons/react";
+import { Archive,ArrowBendLeftUp,Clock,WarningCircle,CaretDown,CaretRight,CheckCircle,GitPullRequest,Robot } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode,useState } from "react";
 import { type CardPull,type Message,type Thread } from "../../api/client";
 import { useBoard } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
@@ -129,12 +129,7 @@ export function Subagents({ threadId, shown }: { threadId: string; shown: boolea
         </div>
       )}
       {hasMore && (
-        <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}
-          className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white">
-          <span className="flex-1 truncate font-medium">{expanded ? "Mostrar menos" : "Mostrar más"}</span>
-          {!expanded && <span className="tabular-nums text-slate-400 dark:text-muted">+{tailActive.length}</span>}
-          <Icon icon={CaretDown} className={`size-3.5 shrink-0 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
-        </button>
+        <ShowMore expanded={expanded} count={tailActive.length} onToggle={() => setExpanded(!expanded)} />
       )}
       {done.length > 0 && (
         <div className={headActive.length > 0 ? "mt-1" : undefined}>
@@ -166,8 +161,7 @@ export function Related({ threadId, shown }: { threadId: string; shown: boolean 
   const list = (related.data ?? []).filter((t) => !t.archived_at);
   if (!list.length) return null;
   return (
-    <div className="px-2.5 py-2">
-      <div className="px-1.5 pb-1 text-xs text-slate-500">Hilos creados desde aquí</div>
+    <ConversationGroup key={threadId} title="Hilos creados desde aquí" list={list}>
       {list.map((t) => (
         <Link key={t.id} to="/threads/$threadId" params={{ threadId: t.id }} title={t.title} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
           <ProviderIcon driver={t.provider} model={t.model} compact />
@@ -175,7 +169,7 @@ export function Related({ threadId, shown }: { threadId: string; shown: boolean 
           {t.status === "working" && <span className="size-2.5 shrink-0 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />}
         </Link>
       ))}
-    </div>
+    </ConversationGroup>
   );
 }
 
@@ -186,8 +180,7 @@ export function SideChats({ threadId, shown }: { threadId: string; shown: boolea
   const list = [...(sides.data ?? [])].sort((a, b) => (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at));
   if (!list.length) return null;
   return (
-    <div className="px-2.5 py-2">
-      <div className="px-1.5 pb-1 text-xs text-slate-500">Chats laterales</div>
+    <ConversationGroup key={threadId} title="Chats laterales" list={list}>
       {list.map((t) => (
         <button key={t.id} type="button" {...open(t)} title={t.title} className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised">
           <ProviderIcon driver={t.provider} model={t.model} compact />
@@ -196,7 +189,7 @@ export function SideChats({ threadId, shown }: { threadId: string; shown: boolea
           {(t.status === "waiting" || (t.pending_questions ?? 0) > 0 || t.status === "error") && <span className="shrink-0 text-xs text-amber-600 dark:text-amber-400">{t.status === "error" ? "error" : "te necesita"}</span>}
         </button>
       ))}
-    </div>
+    </ConversationGroup>
   );
 }
 
@@ -268,6 +261,39 @@ export function AgentMessage({ note }: { note: AgentNote }) {
         <button type="button" {...openSender(sender ?? { id: note.sender })} title="Abrir la conversación que lo envió" className="shrink-0 text-xs text-slate-500 hover:underline">Abrir</button>
       </div>
       {open && note.body && <div className="mt-1 border-l-2 border-slate-200 pl-3 text-sm dark:border-border"><Md>{note.body}</Md></div>}
+    </div>
+  );
+}
+
+export function ShowMore({ expanded, count, onToggle }: { expanded: boolean; count: number; onToggle: () => void }) {
+  return (
+    <button type="button" onClick={() => onToggle()} aria-expanded={expanded}
+      className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white">
+      <span className="flex-1 truncate font-medium">{expanded ? "Mostrar menos" : "Mostrar más"}</span>
+      {!expanded && <span className="tabular-nums text-slate-400 dark:text-muted">+{count}</span>}
+      <Icon icon={CaretDown} className={`size-3.5 shrink-0 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
+    </button>
+  );
+}
+
+function ConversationGroup({ title, list, children }: { title: string; list: Thread[]; children: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  const status = list.some(t => t.status === "error") ? { icon: WarningCircle, label: "Error", color: "text-red-500" }
+    : list.some(t => groupOf(t) === "action") ? { icon: WarningCircle, label: "Te necesita", color: "text-amber-500" }
+    : list.some(t => groupOf(t) === "working") ? { icon: Clock, label: "En curso", color: "text-blue-500" }
+    : { icon: CheckCircle, label: "Sin actividad", color: "text-slate-400 dark:text-muted" };
+  return (
+    <div className="px-2.5 py-1">
+      <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}
+        className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-slate-600 transition-colors hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised">
+        <span title={status.label}><Icon icon={status.icon} aria-label={status.label} className={`size-4 ${status.color}`} /></span>
+        <span className="flex-1 truncate font-medium">{title}</span>
+        <span className="tabular-nums text-slate-400 dark:text-muted">{list.length}</span>
+        <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-400 transition-transform duration-200 dark:text-muted ${expanded ? "rotate-180" : ""}`} />
+      </button>
+      <div inert={!expanded} className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+        <div className="overflow-hidden">{children}</div>
+      </div>
     </div>
   );
 }
