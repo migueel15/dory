@@ -772,6 +772,9 @@ func (s *Supervisor) ensureNodeModules(ctx context.Context) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
+	if trySymlinkMainNodeModules(s.Worktree, webDir) {
+		return nil
+	}
 	stdout, stderr, err := s.runner().Run(ctx, Command{
 		Name: "npm",
 		Args: []string{"ci", "--include=dev"},
@@ -782,6 +785,57 @@ func (s *Supervisor) ensureNodeModules(ctx context.Context) error {
 		return fmt.Errorf("instalar node_modules: %s", commandError(err, stdout, stderr))
 	}
 	return nil
+}
+
+// trySymlinkMainNodeModules symlinks web/node_modules from the main git
+// checkout when worktree is a git worktree whose web/package-lock.json matches
+// the main checkout's lockfile byte-for-byte.
+func trySymlinkMainNodeModules(worktree, webDir string) bool {
+	mainRepo := mainCheckoutDir(worktree)
+	if mainRepo == "" || mainRepo == worktree {
+		return false
+	}
+	mainModules := filepath.Join(mainRepo, "web", "node_modules")
+	info, err := os.Stat(mainModules)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	wtLock, err := os.ReadFile(filepath.Join(webDir, "package-lock.json"))
+	if err != nil || len(wtLock) == 0 {
+		return false
+	}
+	mainLock, err := os.ReadFile(filepath.Join(mainRepo, "web", "package-lock.json"))
+	if err != nil || !bytes.Equal(wtLock, mainLock) {
+		return false
+	}
+	return os.Symlink(mainModules, filepath.Join(webDir, "node_modules")) == nil
+}
+
+func mainCheckoutDir(worktree string) string {
+	raw, err := os.ReadFile(filepath.Join(worktree, ".git"))
+	if err != nil {
+		return ""
+	}
+	line := strings.TrimSpace(string(raw))
+	if !strings.HasPrefix(line, "gitdir:") {
+		return ""
+	}
+	gitDir := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(worktree, gitDir)
+	}
+	commonRaw, err := os.ReadFile(filepath.Join(gitDir, "commondir"))
+	if err != nil {
+		return ""
+	}
+	commonDir := strings.TrimSpace(string(commonRaw))
+	if !filepath.IsAbs(commonDir) {
+		commonDir = filepath.Clean(filepath.Join(gitDir, commonDir))
+	}
+	if filepath.Base(commonDir) != ".git" {
+		return ""
+	}
+	return filepath.Dir(commonDir)
 }
 
 func coreCommand(inst Instance) Command {
