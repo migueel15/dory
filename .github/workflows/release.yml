@@ -118,13 +118,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
-        with: { go-version-file: go.mod }
+        with: { go-version-file: go.mod, cache: false }
+      # setup-go keys its cache on go.sum alone, so the build cache froze on the
+      # first run after a dependency change and every later run recompiled the
+      # difference. This key is new on every run and restores the latest one.
+      - id: go-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-test-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.run_id }}
+          restore-keys: |
+            go-test-${{ runner.os }}-${{ hashFiles('go.sum') }}-
+            go-test-${{ runner.os }}-
       # Chromium needs user namespaces for its sandbox; use the runner's
       # Google Chrome instead of any distribution wrapper.
       - run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           echo "DORY_CHROMIUM=$(command -v google-chrome || true)" >> "$GITHUB_ENV"
       - run: go test ./...
+      # Pull requests read the cache of main; they only save when there was none.
+      - uses: actions/cache/save@v4
+        if: github.event_name == 'push' || steps.go-cache.outputs.cache-matched-key == ''
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   macos:
     needs: changes

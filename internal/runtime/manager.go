@@ -1231,12 +1231,15 @@ func (m *Manager) Adopted(ctx context.Context) (map[string]string, error) {
 	return out, rows.Err()
 }
 
+// followInterval is how often Follow looks at the session files; tests shorten it.
+var followInterval = 2 * time.Second
+
 // Follow keeps the threads of this node in step with the session files of
 // their harness: what is written from the harness's own terminal is added to
 // Dory as new events.
 func (m *Manager) Follow(ctx context.Context, p Paths) {
 	seen := map[string]time.Time{}
-	tick := time.NewTicker(2 * time.Second)
+	tick := time.NewTicker(followInterval)
 	defer tick.Stop()
 	for {
 		select {

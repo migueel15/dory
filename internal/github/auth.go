@@ -44,6 +44,9 @@ type Auth struct {
 	// OnChange runs when the resolved token changes.
 	OnChange func()
 
+	// second is the unit of the polling intervals; tests shorten it.
+	second time.Duration
+
 	mu       sync.Mutex
 	token    string
 	source   string
@@ -53,7 +56,7 @@ type Auth struct {
 
 // NewAuth stores the interface token in file.
 func NewAuth(file string, gh func(context.Context) string) *Auth {
-	return &Auth{File: file, Gh: gh, LoginBase: loginBase, HTTP: &http.Client{Timeout: 15 * time.Second}}
+	return &Auth{File: file, Gh: gh, LoginBase: loginBase, HTTP: &http.Client{Timeout: 15 * time.Second}, second: time.Second}
 }
 
 // Token returns the current token and its source, resolving again when the
@@ -203,7 +206,7 @@ func (a *Auth) StartDevice(ctx context.Context) (DeviceCode, error) {
 	}
 	a.device = d
 	a.mu.Unlock()
-	go a.poll(pollCtx, d, code.Device, time.Duration(max(code.Interval, 1))*time.Second)
+	go a.poll(pollCtx, d, code.Device, time.Duration(max(code.Interval, 1))*a.second)
 	return code.DeviceCode, nil
 }
 
@@ -259,9 +262,9 @@ func (a *Auth) poll(ctx context.Context, d *device, code string, interval time.D
 		case res.Error == "authorization_pending":
 		case res.Error == "slow_down":
 			if res.Interval > 0 {
-				interval = time.Duration(res.Interval) * time.Second
+				interval = time.Duration(res.Interval) * a.second
 			} else {
-				interval += 5 * time.Second
+				interval += 5 * a.second
 			}
 		case res.Error == "expired_token":
 			a.finish(d, DeviceExpired, "")
