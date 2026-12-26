@@ -12,14 +12,14 @@ export async function readDocument(thread: string, path: string, signal?: AbortS
 }
 
 const pending = new Set<string>();
-export async function openDocument(thread: string, project: string | null, path: string, markdown?: string) {
-  const key = JSON.stringify([thread, path]);
+export async function openDocument(thread: string, project: string | null, path: string, markdown?: string, sourceThread?: string) {
+  const key = JSON.stringify([thread, sourceThread ?? thread, path]);
   if (pending.has(key)) return;
   pending.add(key);
   try {
     const kind = markdown === undefined ? "app" : "document";
     const title = path.split("/").pop() || path;
-    const body = markdown?.trim() ?? htmlApp(await (await readDocument(thread, path)).text());
+    const body = markdown?.trim() ?? htmlApp(await (await readDocument(sourceThread ?? thread, path)).text());
     const linked = await api.artifacts.ofThread(thread);
     for (const item of linked) {
       if (item.kind !== kind || item.title !== title) continue;
