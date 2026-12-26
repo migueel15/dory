@@ -233,8 +233,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          pids=()
           for platform in linux darwin windows; do
-            rm -rf out
-            cp -r "platform-artifacts/platform-$platform" out
-            PLATFORM="$platform" bash scripts/publish-platform.sh
+            (
+              export PLATFORM="$platform"
+              export RUNNER_TEMP="$RUNNER_TEMP/$platform"
+              mkdir -p "$RUNNER_TEMP"
+              export ASSET_DIR="platform-artifacts/platform-$platform"
+              bash scripts/publish-platform.sh
+            ) &
+            pids+=("$!")
           done
+          status=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || status=1
+          done
+          exit "$status"

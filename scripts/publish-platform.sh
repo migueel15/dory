@@ -22,7 +22,7 @@ else
 fi
 # Assets without a manifest are harmless: no client selects them until the
 # manifest below points to this release.
-gh release upload "$tag" out/* --clobber
+gh release upload "$tag" "${ASSET_DIR:-out}"/* --clobber
 content=$(node -e 'process.stdout.write(Buffer.from(JSON.stringify({tag:process.argv[1],sha:process.argv[2],run:Number(process.argv[3]),attempt:Number(process.argv[4]),version:process.argv[5]})).toString("base64"))' "$tag" "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ATTEMPT" "${GITHUB_REF_NAME#v}")
 args=(-f "message=Actualiza $channel $PLATFORM" -f "content=$content" -f "branch=$branch")
 [ -n "$old_sha" ] && args+=(-f "sha=$old_sha")
