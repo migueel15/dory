@@ -179,6 +179,8 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   });
   const stat = diff.data ? diffStat(diff.data.diff) : undefined;
   const usage = node.data?.usage[t.provider] ?? [];
+  const splitQuota = t.provider === "antigravity" && usage.length === 4 &&
+    antigravityKinds.every(kind => usage.some(w => w.kind === kind));
   // Not positioned: the panel anchors to the thread header, so it opens at its far right edge.
   return (
     <div ref={wrap} className="shrink-0">
@@ -326,7 +328,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
               return (
                 <div key={w.kind} className="grid grid-cols-[4.125rem_minmax(0,1fr)_2.6875rem] items-center rounded-md px-1.5 py-1.5 text-xs transition-colors hover:bg-slate-100 dark:hover:bg-raised"
                   onMouseEnter={(e) => setHover({ el: e.currentTarget, w })} onMouseLeave={() => setHover(null)}>
-                  <UsageLabel window={w} />
+                  <UsageLabel window={w} splitQuota={splitQuota} />
                   <div className="relative h-1 rounded bg-slate-200 dark:bg-hover"><div className="h-full rounded bg-slate-700 dark:bg-slate-200" style={{ width: `${left}%` }} />{pace !== null && <PaceMark pace={pace} className="bg-white" />}</div>
                   <span className="text-right tabular-nums">{left} %</span>
                 </div>
@@ -340,19 +342,21 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   );
 }
 
-// Antigravity's main Gemini limits use the standard labels. Keep the period
-// visible on additional limits even if the group name needs an ellipsis.
-function UsageLabel({ window: w }: { window: UsageWindow }) {
+const antigravityKinds = [
+  "gemini-models-5h", "gemini-models-weekly",
+  "claude-and-gpt-models-5h", "claude-and-gpt-models-weekly",
+];
+
+function UsageLabel({ window: w, splitQuota }: { window: UsageWindow; splitQuota: boolean }) {
   const full = windowLabel(w);
-  const match = /^(.*) · (5 horas|Semanal)$/.exec(full);
-  const group = match?.[1].replace(/ models$/i, "");
-  const primary = group?.toLowerCase() === "gemini";
-  const name = primary && match ? match[2] : group?.replace(/^Claude and GPT$/i, "Claude/GPT") ?? full;
+  const extra = splitQuota && w.kind.startsWith("claude-and-gpt-models-");
+  const minutes = windowMinutes(w);
+  const period = minutes === 300 ? "5 horas" : minutes === 10080 ? "Semanal" : full;
   return (
     <span className="flex min-w-0 items-center gap-0.5 pl-0.5 pr-3.5 text-slate-500 dark:text-muted">
       <span className="sr-only">{full}</span>
-      <span aria-hidden className="truncate">{name}</span>
-      {match && !primary && <span aria-hidden className="shrink-0">{match[2] === "5 horas" ? "5h" : "7d"}</span>}
+      <span aria-hidden className="truncate">{extra ? "Claude/GPT" : period}</span>
+      {extra && <span aria-hidden className="shrink-0">{w.kind.endsWith("-5h") ? "5h" : "7d"}</span>}
     </span>
   );
 }
