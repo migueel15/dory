@@ -349,7 +349,7 @@ function UsageLabel({ window: w }: { window: UsageWindow }) {
   const primary = group?.toLowerCase() === "gemini";
   const name = primary && match ? match[2] : group?.replace(/^Claude and GPT$/i, "Claude/GPT") ?? full;
   return (
-    <span className="flex min-w-0 items-center gap-1 pl-0.5 pr-1 text-slate-500 dark:text-muted">
+    <span className="flex min-w-0 items-center gap-0.5 pl-0.5 pr-3.5 text-slate-500 dark:text-muted">
       <span className="sr-only">{full}</span>
       <span aria-hidden className="truncate">{name}</span>
       {match && !primary && <span aria-hidden className="shrink-0">{match[2] === "5 horas" ? "5h" : "7d"}</span>}
