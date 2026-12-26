@@ -10,12 +10,15 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/domain/threadmode"
+	"github.com/migueel15/dory/internal/workspace"
 )
 
 // prepareMCP uses the same connection and guidance for new and resumed turns.
@@ -57,11 +60,31 @@ func (m *Manager) prepareMCP(ctx context.Context, thread data.Thread, turn *Turn
 	}
 	chat := !threadmode.ProfileFor(threadmode.Of(thread.Mode)).Workspace
 	general := ""
+	repoWorkflow := ""
 	if chat {
 		general = m.userGeneral(ctx)
+	} else {
+		repoWorkflow = readRepoWorkflow(ctx, turn.Dir)
 	}
-	turn.Instructions = buildInstructions(provider, turn.Model, tools, caps.DeferredTools, deferred, chat, general)
+	turn.Instructions = buildInstructions(provider, turn.Model, tools, caps.DeferredTools, deferred, chat, general, repoWorkflow)
 	return m.applyThreadState(ctx, thread, turn), nil
+}
+
+// readRepoWorkflow returns the trimmed contents of .dory/workflow.md in the
+// repository root (or dir when not inside a git repository), or "" if absent.
+func readRepoWorkflow(ctx context.Context, dir string) string {
+	if dir == "" {
+		return ""
+	}
+	root := workspace.RepoRoot(ctx, dir)
+	if root == "" {
+		root = dir
+	}
+	raw, err := os.ReadFile(filepath.Join(root, ".dory", "workflow.md"))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(raw))
 }
 
 const checkMCPMaxAttempts = 3

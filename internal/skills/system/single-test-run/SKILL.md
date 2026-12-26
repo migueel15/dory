@@ -1,7 +1,8 @@
 ---
 name: single-test-run
 description: "Test a finished Dory task exactly once against what the task says should work, and report without fixing anything. Use only when asked for an independent check of a finished task."
-version: 2
+version: 3
+disabled_by_default: true
 ---
 
 # Single test run

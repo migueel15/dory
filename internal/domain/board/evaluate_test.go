@@ -204,26 +204,52 @@ func TestEvaluate(t *testing.T) {
 			wantReason: "external_closed",
 		},
 		{
-			name: "all PRs closed without merge needs you unless moved back to inbox/ready",
+			name: "internal validating task with merged PR is done",
 			in: CardInput{
 				Source: "internal",
+				Stage:  "validating",
 				Pulls: []PullSummary{
-					{Number: 1, State: "closed"},
+					{Number: 704, State: "merged"},
+				},
+			},
+			wantCol: Done,
+		},
+		{
+			name: "open external issue in validating with all PRs merged needs you",
+			in: CardInput{
+				Source:        "github",
+				Stage:         "validating",
+				ExternalState: "open",
+				Pulls: []PullSummary{
+					{Number: 10, State: "merged"},
 				},
 			},
 			wantCol:    NeedsYou,
-			wantReason: "pr_closed_unmerged",
+			wantReason: "issue_open_pulls_merged",
 		},
 		{
-			name: "all PRs closed without merge moved back to inbox stays inbox",
+			name: "all PRs closed without merge is cancelled",
 			in: CardInput{
 				Source: "internal",
-				Stage:  "inbox",
+				Stage:  "ready",
 				Pulls: []PullSummary{
 					{Number: 1, State: "closed"},
 				},
 			},
-			wantCol: Inbox,
+			wantCol:    Cancelled,
+			wantReason: "pr_closed_unmerged",
+		},
+		{
+			name: "validating task with all PRs closed without merge is cancelled",
+			in: CardInput{
+				Source: "internal",
+				Stage:  "validating",
+				Pulls: []PullSummary{
+					{Number: 668, State: "closed"},
+				},
+			},
+			wantCol:    Cancelled,
+			wantReason: "pr_closed_unmerged",
 		},
 		{
 			name: "CI failure on open PR needs you",
