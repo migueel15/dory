@@ -340,17 +340,19 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   );
 }
 
-// Keep the original weekly label and percentage space regardless of the provider.
+// Antigravity's main Gemini limits use the standard labels. Keep the period
+// visible on additional limits even if the group name needs an ellipsis.
 function UsageLabel({ window: w }: { window: UsageWindow }) {
-  const label = windowLabel(w);
-  const match = /^(.*) · (5 horas|Semanal)$/.exec(label);
-  if (!match) return <span className="truncate pl-0.5 pr-1 text-slate-500 dark:text-muted">{label}</span>;
-  const name = match[1].replace(/ models$/i, "").replace(/^Claude and GPT$/i, "Claude/GPT");
+  const full = windowLabel(w);
+  const match = /^(.*) · (5 horas|Semanal)$/.exec(full);
+  const group = match?.[1].replace(/ models$/i, "");
+  const primary = group?.toLowerCase() === "gemini";
+  const name = primary && match ? match[2] : group?.replace(/^Claude and GPT$/i, "Claude/GPT") ?? full;
   return (
-    <span className="min-w-0 pr-1 text-slate-500 dark:text-muted">
-      <span className="sr-only">{label}</span>
-      <span aria-hidden className="block truncate text-[0.625rem] leading-3">{name}</span>
-      <span aria-hidden>{match[2] === "5 horas" ? "5h" : "7d"}</span>
+    <span className="flex min-w-0 items-center gap-1 pl-0.5 pr-1 text-slate-500 dark:text-muted">
+      <span className="sr-only">{full}</span>
+      <span aria-hidden className="truncate">{name}</span>
+      {match && !primary && <span aria-hidden className="shrink-0">{match[2] === "5 horas" ? "5h" : "7d"}</span>}
     </span>
   );
 }
