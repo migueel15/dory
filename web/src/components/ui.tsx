@@ -140,11 +140,17 @@ export function Select({ value, onChange, options, disabled, className, placehol
   );
 }
 
-// SearchInput is the one search box: a text field with the magnifying glass inside.
-export const SearchInput = ({ className, ...p }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) => (
+// SearchInput is the one search box: a text field with the magnifying glass
+// inside and, with onClear, a button to empty it.
+export const SearchInput = ({ className, onClear, ...p }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement>; onClear?: () => void }) => (
   <div className={cx("relative min-w-0", className)}>
     <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-muted" />
-    <Input {...p} className="pl-8" />
+    <Input {...p} className={cx("pl-8", onClear && "pr-9")} />
+    {onClear && p.value && (
+      <button type="button" title="Borrar búsqueda" aria-label="Borrar búsqueda" onClick={onClear} className="absolute right-0.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
+        <Icon icon={X} className="size-4" />
+      </button>
+    )}
   </div>
 );
 
@@ -167,12 +173,12 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
     return () => ro.disconnect();
   }, [value, options.length]);
   return (
-    <div ref={box} role="radiogroup" aria-label={label} className="no-scrollbar relative inline-flex max-w-full overflow-x-auto rounded-md bg-slate-100 p-0.5 dark:bg-raised">
+    <div ref={box} role="radiogroup" aria-label={label} className="no-scrollbar relative inline-flex max-w-full overflow-x-auto rounded-md bg-slate-200/70 p-0.5 dark:bg-raised">
       {mark && <span aria-hidden="true" style={mark} className="absolute inset-y-0.5 rounded bg-white transition-all duration-200 ease-out motion-reduce:transition-none dark:bg-canvas" />}
       {options.map(([id, text]) => (
         <button key={id} type="button" role="radio" aria-checked={value === id} disabled={disabled} onClick={() => onChange(id)}
           className={cx("relative z-10 inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-50",
-            size === "sm" ? "px-2.5 text-xs sm:min-h-6" : "px-3 text-sm sm:min-h-7",
+            size === "sm" ? "px-2.5 text-xs sm:min-h-6" : "px-3 text-sm sm:min-h-7.5",
             value === id ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white")}>
           {text}
         </button>
@@ -191,9 +197,10 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
   );
 }
 
-// FilterBar is the box under the page title that holds its search and filters, in one line when they fit.
-export const FilterBar = ({ children }: { children: ReactNode }) => (
-  <div role="search" className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 dark:border-border dark:bg-surface">{children}</div>
+// FilterBar is the row under the page title with its filters. It has no box of
+// its own: the controls sit on the page and line up with the content.
+export const FilterBar = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <div role="search" className={cx("flex flex-wrap items-center gap-2", className)}>{children}</div>
 );
 
 export const opts = (vs: readonly string[]): Option[] => vs.map((v) => ({ value: v, label: v }));

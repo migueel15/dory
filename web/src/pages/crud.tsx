@@ -13,7 +13,7 @@ import { EnvIconPicker } from "../components/env-icon";
 import { useMeshUpdates } from "../components/mesh-update";
 import { Md } from "../components/markdown";
 import { ProjectIcon } from "../components/project-icon";
-import { Badge,Button,Card,ErrorText,Input,Label,Modal,PageHeader,Select,StatusPill,csv } from "../components/ui";
+import { Badge,Button,Card,ErrorText,FilterBar,Input,Label,Modal,PageHeader,SearchInput,Select,StatusPill,csv } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
 import { useDictationInProgress } from "../features/composer/local-dictation";
 import { useProject } from "../project";
@@ -38,12 +38,12 @@ export function Memories() {
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   const set = (patch: Record<string, string | undefined>) => navigate({ to: "/memories", search: { ...search, ...patch } as never, replace: true });
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <PageHeader title="Memorias" subtitle="Lo que los agentes recuerdan entre sesiones. Se replica entre nodos."><Button onClick={() => setEditing("new")}><Icon icon={Plus} className="size-4" />Nueva</Button></PageHeader>
-      <div className="flex flex-wrap gap-2">
-        <Input className="max-w-xs" value={search.q ?? ""} onChange={(e) => set({ q: e.target.value || undefined })} placeholder="Buscar por texto o label" />
-        <Select value={search.kind ?? ""} onChange={(v) => set({ kind: v || undefined })} options={[{ value: "", label: "Todos los tipos" }, ...Object.entries(KINDS).map(([value, label]) => ({ value, label }))]} />
-      </div>
+      <FilterBar>
+        <SearchInput className="min-w-48 flex-1" value={search.q ?? ""} onChange={(e) => set({ q: e.target.value || undefined })} placeholder="Buscar por texto o etiqueta…" aria-label="Buscar memorias" />
+        <Select ariaLabel="Tipo" className="w-44" value={search.kind ?? ""} onChange={(v) => set({ kind: v || undefined })} options={[{ value: "", label: "Todos los tipos" }, ...Object.entries(KINDS).map(([value, label]) => ({ value, label }))]} />
+      </FilterBar>
       <ErrorText error={memories.error} />
       <div className="space-y-2">
         {shown.map((m) => (

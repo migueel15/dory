@@ -1,7 +1,7 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { api, usable, type UsageReport, type UsageWindow } from "../api/client";
-import { Card, ErrorText, Segmented, Select, iconButton } from "../components/ui";
+import { Card, ErrorText, FilterBar, Segmented, Select, iconButton } from "../components/ui";
 import { AreaChart, StackedBar, compact, percent, providerColor, usd } from "../components/usage-charts";
 import { ProviderIcon, useNodes } from "../features/composer/launch-picker";
 import { expectedRemaining, paceTitle, windowLabel, windowMinutes, windowReset } from "../lib/usage-pace";
@@ -109,21 +109,19 @@ export function Usage() {
   const providers = Object.keys(PROVIDER_NAMES);
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <div className={`flex flex-wrap items-center gap-2 ${windowCloseInset}`}>
-        <h1 className="flex items-center gap-1 text-lg font-semibold">
-          <span>Uso</span><span className="text-slate-400">/</span>
-          <Select plain value={provider} onChange={(v) => set({ provider: v || undefined })}
-            options={[{ value: "", label: "Todos los proveedores" }, ...providers.map((p) => ({ value: p, label: PROVIDER_NAMES[p], icon: <ProviderIcon driver={p} /> }))]} />
-        </h1>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {tab !== "limits" && <Segmented size="sm" label="Periodo" value={range} options={RANGES} onChange={(v) => set({ range: v })} />}
-          <Segmented size="sm" label="Vista" value={tab} options={TABS} onChange={(v) => set({ tab: v })} />
-          <button type="button" className={iconButton} title="Recargar" aria-label="Recargar"
-            onClick={() => qc.invalidateQueries({ queryKey: tab === "limits" ? qk.node() : tab === "breakdown" ? qk.usageBreakdown() : qk.usageHistory() })}>
-            <svg viewBox="0 0 24 24" className={cx("size-4", (history.isFetching || breakdown.some((r) => r.isFetching)) && "animate-spin")} fill="none" stroke="currentColor" strokeWidth={2}><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" /></svg>
-          </button>
-        </div>
+      <div className={`flex items-center justify-between gap-2 ${windowCloseInset}`}>
+        <h1 className="text-xl font-bold">Uso</h1>
+        <button type="button" className={iconButton} title="Recargar" aria-label="Recargar"
+          onClick={() => qc.invalidateQueries({ queryKey: tab === "limits" ? qk.node() : tab === "breakdown" ? qk.usageBreakdown() : qk.usageHistory() })}>
+          <svg viewBox="0 0 24 24" className={cx("size-4", (history.isFetching || breakdown.some((r) => r.isFetching)) && "animate-spin")} fill="none" stroke="currentColor" strokeWidth={2}><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" /></svg>
+        </button>
       </div>
+      <FilterBar>
+        <Segmented label="Vista" value={tab} options={TABS} onChange={(v) => set({ tab: v })} />
+        {tab !== "limits" && <Segmented label="Periodo" value={range} options={RANGES} onChange={(v) => set({ range: v })} />}
+        <Select ariaLabel="Proveedor" className="w-52 sm:ml-auto" value={provider} onChange={(v) => set({ provider: v || undefined })}
+          options={[{ value: "", label: "Todos los proveedores" }, ...providers.map((p) => ({ value: p, label: PROVIDER_NAMES[p], icon: <ProviderIcon driver={p} /> }))]} />
+      </FilterBar>
       {tab !== "limits" && nodes.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="text-slate-500 dark:text-muted">Entornos:</span>

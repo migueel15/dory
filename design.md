@@ -46,17 +46,15 @@ Están en `web/src/components/ui.tsx`, salvo que se indique otro archivo.
 
 ```text
 Título  subtítulo                         [Acción principal]
-┌──────────────────────────────────────────────────────────┐
-│ [Opciones fijas] [Buscar…                 ] [Select]     │
-└──────────────────────────────────────────────────────────┘
+[Opciones fijas] [Buscar…                        ] [Select]
 Contenido
 ```
 
 1. **Cabecera:** `PageHeader` con el título y, a la derecha, las acciones. Solo hay una acción principal por página.
-2. **Filtros:** `FilterBar` debajo, en una sección propia y en una línea si cabe. Si la página no tiene filtros, no hay barra.
+2. **Filtros:** `FilterBar` debajo del título, en una sola línea si cabe y siempre en este orden: opciones fijas, buscador y desplegables. No lleva caja, fondo ni línea divisoria. Todos sus controles tienen la misma altura. Si la página no tiene filtros, no hay fila.
 3. **Contenido:** tarjetas o lista, con `space-y-4` entre bloques.
 
-GitHub y Artefactos son los modelos.
+Artefactos es el modelo.
 
 Elige el control de cada filtro por sus opciones, no por el hueco disponible:
 
@@ -97,7 +95,7 @@ Cada color claro lleva su pareja oscura. Los colores oscuros son los de `@theme`
 | Alto de los controles | 32 px; 24 px dentro de una fila; 44 px en móvil |
 | Iconos | 16 px; 14 px junto a texto pequeño; 20 px en la navegación |
 | Esquinas de controles | 6 px, `rounded-md` |
-| Esquinas de tarjetas, menús y barras | 8 px, `rounded-lg` |
+| Esquinas de tarjetas y menús | 8 px, `rounded-lg` |
 | Esquinas de ventanas y paneles flotantes | 12 px, `rounded-xl` |
 | Círculo completo | Puntos, contadores, pastillas de estado e interruptores |
 

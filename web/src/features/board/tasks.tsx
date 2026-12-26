@@ -9,7 +9,7 @@ import { useKanban } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { useMoveTask } from "../../api/queries/tasks";
 import { askConfirm } from "../../components/confirm";
-import { Button,ErrorText,Segmented } from "../../components/ui";
+import { Button,ErrorText,FilterBar,Segmented } from "../../components/ui";
 import { windowCloseInset } from "../../lib/window-close";
 import { useProject } from "../../project";
 import { IdeaModal } from "../composer/capture";
@@ -83,15 +83,17 @@ export function Tasks() {
     move.mutate({ id, stage });
   };
   return (
-    <div className="flex flex-col gap-3 sm:h-[calc(100dvh-3rem-2px)]">
-      <div className={`flex flex-wrap shrink-0 items-center gap-2 ${windowCloseInset}`}>
+    <div className="flex flex-col gap-4 sm:h-[calc(100dvh-3rem-2px)]">
+      <div className={`flex flex-wrap shrink-0 items-center justify-between gap-2 ${windowCloseInset}`}>
         <h1 className="text-xl font-bold">Kanban</h1>
-        <Segmented size="sm" label="Agrupar por" value={threads ? "threads" : "tasks"} options={[["tasks", "Tareas"], ["threads", "Hilos"]]}
-          onChange={(v) => { setThreads(v === "threads"); setExpanded(undefined); setQuick(undefined); setPanel(undefined); setDrag(undefined); }} />
-        <Segmented size="sm" label="Origen" value={sourceFilter} onChange={setSourceFilter}
-          options={[["all", threads ? "Todos" : "Todas"], ["internal", threads ? "Internos" : "Internas"], ["github", "GitHub"]]} />
-        <Button className="ml-auto" onClick={() => setAdding(true)}><Icon icon={Plus} className="size-4" />Nueva idea</Button>
+        <Button onClick={() => setAdding(true)}><Icon icon={Plus} className="size-4" />Nueva idea</Button>
       </div>
+      <FilterBar className="shrink-0">
+        <Segmented label="Agrupar por" value={threads ? "threads" : "tasks"} options={[["tasks", "Tareas"], ["threads", "Hilos"]]}
+          onChange={(v) => { setThreads(v === "threads"); setExpanded(undefined); setQuick(undefined); setPanel(undefined); setDrag(undefined); }} />
+        <Segmented label="Origen" value={sourceFilter} onChange={setSourceFilter}
+          options={[["all", threads ? "Todos" : "Todas"], ["internal", threads ? "Internos" : "Internas"], ["github", "GitHub"]]} />
+      </FilterBar>
       <ErrorText error={board.error ?? move.error ?? quickError} />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-border-strong/60 dark:bg-canvas">
         <div className="grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-6 sm:overflow-x-auto sm:[&>section]:min-w-44">
