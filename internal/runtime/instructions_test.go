@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -139,4 +141,40 @@ func TestBuildInstructionsDeferredCompaction(t *testing.T) {
 		}
 	}
 	t.Logf("instructions bytes: full=%d doryDeferred=%d nativeDeferred=%d reduction=%.1f%%", len(full), len(doryDeferred), len(nativeDeferred), reduction)
+}
+
+func TestBuildInstructionsRepoWorkflowOverride(t *testing.T) {
+	tools := []string{"search", "ensure_thread_task", "save_task", "plan_write"}
+	custom := "Always keep PRs in draft and under 300 lines."
+
+	got := buildInstructions("codex", "gpt-5", tools, false, true, false, "", custom)
+	if !strings.Contains(got, "## Workflow\n") || !strings.Contains(got, custom) {
+		t.Fatalf("expected custom workflow in instructions, got:\n%s", got)
+	}
+	if strings.Contains(got, "## Tasks and plans") || strings.Contains(got, "Follow `$dory-workflow`") {
+		t.Fatalf("custom workflow must replace default $dory-workflow guidance, got:\n%s", got)
+	}
+
+	// Chat threads ignore repo workflow overrides.
+	chatGot := buildInstructions("codex", "gpt-5", tools, false, true, true, "", custom)
+	if strings.Contains(chatGot, custom) {
+		t.Fatalf("chat thread must not include repo workflow, got:\n%s", chatGot)
+	}
+}
+
+func TestReadRepoWorkflow(t *testing.T) {
+	dir := t.TempDir()
+	if got := readRepoWorkflow(t.Context(), dir); got != "" {
+		t.Fatalf("expected empty workflow when absent, got %q", got)
+	}
+	wfDir := filepath.Join(dir, ".dory")
+	if err := os.MkdirAll(wfDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wfDir, "workflow.md"), []byte("  Custom repo flow  \n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := readRepoWorkflow(t.Context(), dir); got != "Custom repo flow" {
+		t.Fatalf("expected trimmed workflow, got %q", got)
+	}
 }

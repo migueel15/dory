@@ -25,38 +25,56 @@ var systemFS embed.FS
 // SystemPrefix starts the id of every system skill, so all nodes agree on it.
 const SystemPrefix = "system-"
 
+// systemEntry pairs a shipped skill with seeding metadata from its frontmatter.
+type systemEntry struct {
+	skill             data.Skill
+	disabledByDefault bool
+}
+
 // System returns the skills this binary ships.
 func System() ([]data.Skill, error) {
-	dirs, err := fs.ReadDir(systemFS, "system")
+	entries, err := systemEntries()
 	if err != nil {
 		return nil, err
 	}
-	var out []data.Skill
-	for _, d := range dirs {
-		if !d.IsDir() {
-			continue
-		}
-		s, err := readSystem(path.Join("system", d.Name()))
-		if err != nil {
-			return nil, fmt.Errorf("system skill %s: %w", d.Name(), err)
-		}
-		out = append(out, s)
+	out := make([]data.Skill, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, e.skill)
 	}
 	return out, nil
 }
 
-func readSystem(dir string) (data.Skill, error) {
+func systemEntries() ([]systemEntry, error) {
+	dirs, err := fs.ReadDir(systemFS, "system")
+	if err != nil {
+		return nil, err
+	}
+	var out []systemEntry
+	for _, d := range dirs {
+		if !d.IsDir() {
+			continue
+		}
+		e, err := readSystem(path.Join("system", d.Name()))
+		if err != nil {
+			return nil, fmt.Errorf("system skill %s: %w", d.Name(), err)
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+func readSystem(dir string) (systemEntry, error) {
 	raw, err := fs.ReadFile(systemFS, path.Join(dir, "SKILL.md"))
 	if err != nil {
-		return data.Skill{}, err
+		return systemEntry{}, err
 	}
-	s, err := parseSkillMD(string(raw))
+	s, disabledByDefault, err := parseSystemSkillMD(string(raw))
 	if err != nil {
-		return s, err
+		return systemEntry{skill: s}, err
 	}
 	s.Source = "system"
 	if s.Name != path.Base(dir) || s.Version < 1 || s.Description == "" {
-		return s, errors.New("frontmatter needs name (the folder), description and version")
+		return systemEntry{skill: s}, errors.New("frontmatter needs name (the folder), description and version")
 	}
 	s.ID, s.SystemVersion = SystemPrefix+s.Name, s.Version
 	err = fs.WalkDir(systemFS, dir, func(p string, d fs.DirEntry, err error) error {
@@ -67,16 +85,22 @@ func readSystem(dir string) (data.Skill, error) {
 		s.Files[strings.TrimPrefix(p, dir+"/")] = string(content)
 		return err
 	})
-	return s, err
+	return systemEntry{skill: s, disabledByDefault: disabledByDefault}, err
 }
 
 // parseSkillMD splits a SKILL.md into its frontmatter fields and body.
 func parseSkillMD(raw string) (data.Skill, error) {
+	s, _, err := parseSystemSkillMD(raw)
+	return s, err
+}
+
+func parseSystemSkillMD(raw string) (data.Skill, bool, error) {
 	front, body, ok := strings.Cut(strings.TrimPrefix(strings.ReplaceAll(raw, "\r\n", "\n"), "---\n"), "\n---\n")
 	if !ok || !strings.HasPrefix(strings.TrimSpace(raw), "---") {
-		return data.Skill{}, errors.New("missing frontmatter")
+		return data.Skill{}, false, errors.New("missing frontmatter")
 	}
 	s := data.Skill{BodyMD: strings.TrimSpace(body), Files: map[string]string{}}
+	disabledByDefault := false
 	for _, line := range strings.Split(front, "\n") {
 		key, value, _ := strings.Cut(line, ":")
 		value = strings.TrimSpace(value)
@@ -91,12 +115,18 @@ func parseSkillMD(raw string) (data.Skill, error) {
 		case "version":
 			v, err := strconv.ParseInt(value, 10, 64)
 			if err != nil {
-				return s, fmt.Errorf("bad version %q", value)
+				return s, false, fmt.Errorf("bad version %q", value)
 			}
 			s.Version = v
+		case "disabled_by_default":
+			b, err := strconv.ParseBool(value)
+			if err != nil {
+				return s, false, fmt.Errorf("bad disabled_by_default %q", value)
+			}
+			disabledByDefault = b
 		}
 	}
-	return s, nil
+	return s, disabledByDefault, nil
 }
 
 // SeedSystem writes the system skills of this binary into the catalog. It
@@ -106,11 +136,12 @@ func parseSkillMD(raw string) (data.Skill, error) {
 // other content or name: a binary that predates system skills edited it, or
 // a user skill took its name.
 func SeedSystem(ctx context.Context, store *data.Store) error {
-	shipped, err := System()
+	shipped, err := systemEntries()
 	if err != nil {
 		return err
 	}
-	for _, s := range shipped {
+	for _, entry := range shipped {
+		s := entry.skill
 		cur, err := store.Skills().Get(ctx, s.ID)
 		missing := errors.Is(err, data.ErrNotFound)
 		if err != nil && !missing {
@@ -125,7 +156,7 @@ func SeedSystem(ctx context.Context, store *data.Store) error {
 			return err
 		}
 		var disabledAt *string
-		if forkOn && cur.DisabledAt == nil {
+		if (forkOn || entry.disabledByDefault) && cur.DisabledAt == nil {
 			now := time.Now().UTC().Format(time.RFC3339Nano)
 			disabledAt = &now
 		}
