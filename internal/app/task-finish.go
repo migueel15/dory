@@ -25,14 +25,7 @@ func (a *Tasks) CheckDone(ctx context.Context, t data.Task) error {
 	historical := map[pullKey]bool{}
 	// 1. Check all PRs linked via threads of this task (thread_pulls).
 	if t.ID != "" {
-		// Include archived threads and preserve both ListAll orders so the
-		// first blocking PR stays the same. Only archived links are excluded.
-		rows, err := a.Store.LocalDB().QueryContext(ctx, `
-			SELECT th.cycle_started_at, tp.created_at, tp.repository_id, tp.number
-			FROM threads th
-			JOIN thread_pulls tp ON tp.thread_id = th.id
-			WHERE th.task_id = ? AND tp.archived_at IS NULL
-			ORDER BY th.created_at, th.id, tp.created_at, tp.repository_id, tp.number`, t.ID)
+		rows, err := a.Store.ThreadPulls().ForTask(ctx, t.ID)
 		if err != nil {
 			return err
 		}
