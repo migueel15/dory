@@ -28,12 +28,22 @@ const statuses = {
   done: { label: "Terminado", color: "bg-emerald-500" },
 };
 
-function threadStatus(t: Thread) {
+type DetailStatus = keyof typeof statuses | "read";
+const priority: Record<DetailStatus, number> = { error: 0, action: 1, working: 2, done: 3, read: 4 };
+
+function threadStatus(t: Thread): DetailStatus {
   const group = groupOf(t);
+  if (group === "done") return t.unread ? "done" : "read";
   return group === "action" && t.status === "error" ? "error" : group;
 }
 
-function StatusDot({ status, overlay = false }: { status: keyof typeof statuses; overlay?: boolean }) {
+function compareThreads(a: Thread, b: Thread) {
+  return priority[threadStatus(a)] - priority[threadStatus(b)]
+    || (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at);
+}
+
+function StatusDot({ status, overlay = false }: { status: DetailStatus; overlay?: boolean }) {
+  if (status === "read") return null;
   const { label, color } = statuses[status];
   return <span role="img" aria-label={label} title={label}
     className={`size-1.5 shrink-0 rounded-full ${color} ${overlay ? "absolute -right-0.5 -top-0.5" : ""}`} />;
@@ -99,8 +109,6 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
   );
 }
 
-const ACTIVE_ORDER: Record<Group, number> = { working: 0, action: 1, done: 2 };
-
 export function Subagents({ threadId, shown }: { threadId: string; shown: boolean }) {
   const children = useSubagents(threadId, shown);
   const board = useBoard("", { enabled: shown, staleTime: 30_000 }, true);
@@ -108,11 +116,8 @@ export function Subagents({ threadId, shown }: { threadId: string; shown: boolea
   const stop = useInterrupt({ onSettled: () => qc.invalidateQueries({ queryKey: qk.threads() }) });
   const list = children.data ?? [];
   if (!list.length) return null;
-  const byRecent = (a: Thread, b: Thread) => (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at);
-  const active = list
-    .filter((t) => groupOf(t) !== "done")
-    .sort((a, b) => ACTIVE_ORDER[groupOf(a)] - ACTIVE_ORDER[groupOf(b)] || byRecent(a, b));
-  const done = list.filter((t) => groupOf(t) === "done").sort(byRecent);
+  const active = list.filter(t => groupOf(t) !== "done").sort(compareThreads);
+  const done = list.filter(t => groupOf(t) === "done").sort(compareThreads);
   const pullsOf = (id: string) => board.data?.cards.find((c) => c.id === id)?.pulls;
   const row = (t: Thread) => (
     <SubagentRow key={t.id} t={t} g={groupOf(t)} pulls={pullsOf(t.id)} onStop={() => stop.mutate(t.id)} stopping={stop.isPending} />
@@ -126,7 +131,7 @@ export function Subagents({ threadId, shown }: { threadId: string; shown: boolea
         </DetailSection>
       )}
       {done.length > 0 && (
-        <DetailSection title="Subagentes anteriores" count={done.length} icon={<StatusDot status="done" />}>
+        <DetailSection title="Subagentes anteriores" count={done.length} icon={<GroupStatus list={done} />}>
           <DetailList items={done} limit={5} renderRow={row} />
         </DetailSection>
       )}
@@ -141,7 +146,7 @@ export function RelatedConversations({ threadId, shown, includeSides }: { thread
   const conversations = new Map((related.data ?? []).map(t => [t.id, t]));
   if (includeSides) for (const t of sides.data ?? []) conversations.set(t.id, t);
   const list = [...conversations.values()].filter(t => !t.archived_at)
-    .sort((a, b) => (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at));
+    .sort(compareThreads);
   if (!list.length) return null;
   const row = "flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised";
   return (
@@ -239,7 +244,6 @@ export function AgentMessage({ note }: { note: AgentNote }) {
 }
 
 function GroupStatus({ list }: { list: Thread[] }) {
-  const states = new Set(list.map(threadStatus));
-  const priority = ["error", "action", "working"] as const;
-  return <StatusDot status={priority.find(state => states.has(state)) ?? "done"} />;
+  // The first row carries the highest priority, even when the list is collapsed.
+  return list[0] ? <StatusDot status={threadStatus(list[0])} /> : null;
 }
