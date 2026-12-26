@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Desktop, Moon, Sun } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { MAX_SCALE, MIN_SCALE, setScale, useScale } from "../../scale";
-import { Select } from "../../components/ui";
+import { Select, Switch } from "../../components/ui";
 import { DEFAULT_TERMINAL_FONT, DEFAULT_UI_FONT, chosenFont, chooseFont, defaultFontName, chooseSize, fontSize, DEFAULT_SIZE, SIZE_RANGE, useInstalledFonts } from "../../lib/fonts";
 import { useEditorVim } from "../../lib/files/vim";
 import { useSideOpenTarget } from "../../lib/side-chats";
@@ -68,18 +68,13 @@ export function AppearanceSettings() {
       <FontPicker id="terminal-font" label="Fuente de la terminal" kind="terminal" fonts={mono} fallback={DEFAULT_TERMINAL_FONT} />
       <div className="max-w-sm space-y-2">
         <span className="block text-sm font-medium">Editor de archivos</span>
-        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2.5 dark:border-border">
+        <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <span className="block text-sm font-medium">Modo Vim por defecto</span>
             <span className="block text-xs text-slate-500 dark:text-muted">Se aplica en todos los hilos y se sincroniza con el botón VIM del editor.</span>
           </div>
-          <input
-            type="checkbox"
-            checked={editorVim}
-            onChange={(e) => setEditorVim(e.target.checked)}
-            className="size-4 shrink-0 rounded border-slate-300 accent-accent dark:border-border-strong"
-          />
-        </label>
+          <Switch label="Modo Vim por defecto" checked={editorVim} onChange={setEditorVim} />
+        </div>
       </div>
     </div>
   );

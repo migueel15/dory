@@ -67,7 +67,7 @@ export function Threads() {
       if (!(await askConfirm(`¿Archivar los ${label} de "${sectionTitle}"?`, "Archivar todos"))) return;
       await Promise.allSettled(list.map((t) => api.threadAction(t.id, { action: "archive", allow_interrupt: true })));
     } else if (kind === "unarchive") {
-      if (!(await askConfirm(`¿Desarchivar los ${label} de "${sectionTitle}"?`, "Desarchivar todos"))) return;
+      if (!(await askConfirm(`¿Desarchivar los ${label} de "${sectionTitle}"?`, "Desarchivar todos", false))) return;
       await Promise.allSettled(list.map((t) => api.threadAction(t.id, { action: "unarchive" })));
     } else {
       const hasWorktree = list.some((t) => !!t.branch);
@@ -771,7 +771,7 @@ function RowState({ t, state, unread, offline, compact }: { t: Thread; state: Ro
   if (offline) return pill(<span className="size-2 rounded-full bg-slate-400" />, "Sin conexión", "text-slate-500 dark:text-muted");
   if (state === "attention-waiting") return pill(<span className="size-2 rounded-full bg-amber-500 motion-safe:animate-pulse" />, "Te necesita", "text-amber-600 dark:text-amber-400");
   if (state === "attention-error") return pill(<span className="size-2 rounded-full bg-red-500" />, "Error", "text-red-600 dark:text-red-400");
-  if (state === "working") return pill(<span className="size-2.5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />, "Working", "text-blue-600 dark:text-blue-400");
+  if (state === "working") return pill(<span className="size-2.5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />, "En curso", "text-blue-600 dark:text-blue-400");
   if (state === "waiting-subagents") return pill(<span className="size-2 rounded-full bg-blue-400 motion-safe:animate-pulse" />, "Esperando", "text-blue-600/80 dark:text-blue-400/80");
   if (unread) return pill(<span className="size-2 rounded-full bg-emerald-500" />, "Terminado", "text-emerald-600 dark:text-emerald-400");
   return <span className="shrink-0 tabular-nums text-slate-400">{ago(t.last_activity_at ?? t.created_at)}</span>;

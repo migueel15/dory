@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Info } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
-import { Button, ErrorText, Select } from "../../components/ui";
+import { Button, ErrorText, Select, Switch } from "../../components/ui";
 import { storage, storageKeys } from "../../lib/storage";
 import { SettingRow, useNodeSettings, type SectionProps } from "./settings-node";
 
@@ -110,12 +110,10 @@ function CookieSettings() {
             </div>}
         {status && <p className="text-xs text-slate-500 dark:text-muted">{status}</p>}
       </div>
-      <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-1" checked={settings.auto} disabled={!settings.source} onChange={(e) => save({ ...settings, auto: e.target.checked })} />
-        <span>
-          <span className="block font-medium">Importar al iniciar Dory</span>
-        </span>
-      </label>
+      <div className="flex items-center gap-3 text-sm">
+        <span className="min-w-0 flex-1 font-medium">Importar al iniciar Dory</span>
+        <Switch label="Importar al iniciar Dory" checked={settings.auto} disabled={!settings.source} onChange={(auto) => save({ ...settings, auto })} />
+      </div>
     </section>
   );
 }

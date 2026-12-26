@@ -11,6 +11,7 @@ import {
   MagnifyingGlass,
 } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
+import { askConfirm } from "../../components/confirm";
 import { ApiError } from "../../api/http";
 import { qk } from "../../api/queries/keys";
 import type { FsStatusEntry } from "../../api/types.gen";
@@ -176,9 +177,9 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
   }, [threadId, state.active, qc]);
 
   const handleCloseTab = useCallback(
-    (path: string) => {
+    async (path: string) => {
       const f = fileBuffers.get(threadId).files[path];
-      if (f?.dirty && !window.confirm(`"${path}" tiene cambios sin guardar. ¿Cerrar igualmente?`)) {
+      if (f?.dirty && !(await askConfirm(`¿Cerrar "${path}"? Tiene cambios sin guardar.`, "Cerrar sin guardar"))) {
         return;
       }
       fileBuffers.close(threadId, path);

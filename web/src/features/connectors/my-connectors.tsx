@@ -3,9 +3,9 @@ import { useState } from "react";
 import type { ConnectorView } from "../../api/client";
 import type { Mesh, NodeInfo } from "../../api/mesh";
 import { Icon } from "../../components/icon";
-import { Button, Notice, StatusPill, iconButton } from "../../components/ui";
+import { Button, Notice, StatusPill, iconButton, Segmented, Switch } from "../../components/ui";
 import { stdioURL } from "../../lib/connector-import";
-import { ConnectorLogo, NodeBadge, SCOPES, SectionTitle, Segmented, describe, logos, panel, shortUrl, type Result, type Scope } from "./shared";
+import { ConnectorLogo, NodeBadge, SCOPES, SectionTitle, describe, logos, panel, shortUrl, type Result, type Scope } from "./shared";
 
 type RowActions = {
   onConnect: (c: ConnectorView) => void;
@@ -31,7 +31,7 @@ export function MyConnectors({ connectors, total, loading, searching, mesh, self
   return (
     <>
       <SectionTitle title="Tus conectores" count={loading ? undefined : shown.length}>
-        {total > 0 && <Segmented label="Filtrar tus conectores" value={filter} options={filters} onChange={setFilter} />}
+        {total > 0 && <Segmented size="sm" label="Filtrar tus conectores" value={filter} options={filters} onChange={setFilter} />}
       </SectionTitle>
       {shown.length > 0 ? (
         <ul className={`@container divide-y divide-slate-100 dark:divide-border ${panel}`}>
@@ -73,7 +73,7 @@ function ConnectorRow({ connector: c, info, waiting, result, disabled, onConnect
           </div>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 @2xl:w-auto @2xl:flex-nowrap">
-          <Segmented label={`Ámbito de ${c.name}`} value={c.scope as Scope} options={SCOPES} disabled={disabled} onChange={scope => onScope(c, scope)} />
+          <Segmented size="sm" label={`Ámbito de ${c.name}`} value={c.scope as Scope} options={SCOPES} disabled={disabled} onChange={scope => onScope(c, scope)} />
           <div className="ml-auto flex items-center gap-2">
             {waiting ? (
               <span role="status" className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400"><Icon icon={SpinnerGap} className="size-3.5 animate-spin" />Conectando…</span>
@@ -82,11 +82,7 @@ function ConnectorRow({ connector: c, info, waiting, result, disabled, onConnect
             ) : action === "connect" ? (
               <Button className="px-2.5 py-1 text-xs" onClick={() => onConnect(c)}>{remote && !local ? "Autorizar aquí" : "Conectar"}</Button>
             ) : null}
-            <button type="button" role="switch" aria-checked={c.enabled} disabled={disabled} onClick={() => onToggle(c)}
-              aria-label={`${c.enabled ? "Desactivar" : "Activar"} ${c.name}`} title={c.enabled ? "Desactivar conector" : "Activar conector"}
-              className={`relative h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50 ${c.enabled ? "bg-emerald-500" : "bg-slate-300 dark:bg-border-strong"}`}>
-              <span className={`absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow transition-transform ${c.enabled ? "translate-x-4" : ""}`} />
-            </button>
+            <Switch checked={c.enabled} disabled={disabled} onChange={() => onToggle(c)} label={`${c.enabled ? "Desactivar" : "Activar"} ${c.name}`} />
             <button type="button" aria-label={`Acciones de ${c.name}`} className={iconButton} onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
               onMenu(c, r.right, r.bottom + 4);

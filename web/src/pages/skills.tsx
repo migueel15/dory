@@ -1089,7 +1089,7 @@ function ConflictDialog({ skill, node, nodeName, harnesses, onClose }: { skill: 
                 <div className="break-all font-mono text-xs text-slate-500">{c.path}</div>
                 {c.skill_md && <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-mono text-xs">{c.skill_md}</pre>}
                 {c.orphan && <p className="text-xs text-slate-500">Esta skill ya no debe estar en el nodo (está desactivada o el nodo no es su destino), pero su copia se editó a mano.</p>}
-                {c.skill_md && !c.orphan && <Button type="button" variant="ghost" disabled={resolve.isPending} onClick={() => askConfirm(system ? "Se crea un fork con esta versión y la skill del sistema se desactiva en toda la malla." : "Esta versión sustituye a la del catálogo en toda la malla.", "Quedarme con esta").then((ok) => ok && resolve.mutate({ action: "adopt", harness: c.harness }))}>{system ? "Hacer fork con esta versión" : "Quedarme con esta versión"}</Button>}
+                {c.skill_md && !c.orphan && <Button type="button" variant="ghost" disabled={resolve.isPending} onClick={() => askConfirm(system ? "Se crea un fork con esta versión y la skill del sistema se desactiva en toda la malla." : "Esta versión sustituye a la del catálogo en toda la malla.", "Quedarme con esta", false).then((ok) => ok && resolve.mutate({ action: "adopt", harness: c.harness }))}>{system ? "Hacer fork con esta versión" : "Quedarme con esta versión"}</Button>}
               </div>
             ))}
             {conflicts.isSuccess && conflicts.data.length === 0 && <p>Ya no hay conflictos en este nodo.</p>}

@@ -4,7 +4,7 @@ import { api,type NodeStatus,type Provider } from "../../api/client";
 import { useNodeProviders } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { useAddAccount,useJob,useProviderJob,useRemoveAccount,useSetProviderEnabled,useUpdateAccount } from "../../api/queries/settings";
-import { Button,ErrorText,Input,Select } from "../../components/ui";
+import { Button, ErrorText, Input, Select, Switch } from "../../components/ui";
 import { ProviderIcon,useNodes } from "../composer/launch-picker";
 import { ALL_NODES,useNodeDefault,type SectionProps } from "./settings-node";
 
@@ -119,15 +119,6 @@ const summary = (p: Provider) => {
   if (p.logged_in === undefined || !p.capabilities.includes("login")) return "Instalado";
   return p.logged_in ? `Con sesión${p.account ? ` · ${p.account}` : ""}` : "Sin sesión";
 };
-
-function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
-  return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} title={label} disabled={disabled} onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${checked ? "bg-accent" : "bg-slate-300 dark:bg-raised"}`}>
-      <span className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : "translate-x-0.5"}`} />
-    </button>
-  );
-}
 
 // Only remember process IDs when switching providers. Credentials stay out of storage.
 const ProviderLogin = lazy(() => import("./provider-login"));

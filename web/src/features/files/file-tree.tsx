@@ -21,6 +21,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
+import { askConfirm } from "../../components/confirm";
 import { ContextMenu } from "../../components/context-menu";
 import type { FsEntry, FsStatusEntry } from "../../api/types.gen";
 import { qk } from "../../api/queries/keys";
@@ -176,7 +177,7 @@ export const FileTree = memo(function FileTree({
 
   const handleDelete = async (path: string, kind: string) => {
     const label = kind === "dir" ? `la carpeta "${path}" y todo su contenido` : `el archivo "${path}"`;
-    if (!window.confirm(`¿Borrar ${label}?`)) return;
+    if (!(await askConfirm(`¿Borrar ${label}?`, "Borrar"))) return;
     try {
       setActionError(null);
       await filesApi.remove(threadId, path);

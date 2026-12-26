@@ -54,8 +54,8 @@ export const api = {
 };
 
 export const COLUMN_LABELS: Record<Column, string> = {
-  inbox: "Inbox", ready: "Ready", working: "Working", needs_you: "Needs you",
-  in_review: "In review", ready_to_merge: "Ready to merge", done: "Done", cancelled: "Cancelled",
+  inbox: "Entrada", ready: "Por hacer", working: "En curso", needs_you: "Te necesita",
+  in_review: "En revisión", ready_to_merge: "Para fusionar", done: "Terminado", cancelled: "Cancelado",
 };
 
 // repoName extracts owner/name from a GitHub remote.

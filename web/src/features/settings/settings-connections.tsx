@@ -38,6 +38,7 @@ export function ConnectionsSettings(_: SectionProps) {
     const ok = await askConfirm(
       `¿Actualizar ${pending === 1 ? "1 entorno" : `${pending} entornos`} y sus proveedores? Cada uno se reinicia al terminar.`,
       "Actualizar",
+      false,
     );
     if (ok) all.mutate();
   };

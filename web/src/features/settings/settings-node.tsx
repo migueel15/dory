@@ -1,3 +1,4 @@
+import { Switch } from "../../components/ui";
 import { useMemo, type ReactNode } from "react";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { Warning } from "@phosphor-icons/react";
@@ -38,7 +39,7 @@ import { normalizeInput, normalizeNodeSettings } from "./input-normalize";
 //   Use setPath (or the function form) for any field inside a nested group: a
 //   plain patch with a whole group built from get() would overwrite the other
 //   sub-fields of that group on every node with the first node's values.
-// - SettingRow (`field` is a key or a path) draws a checkbox row for a boolean field, or whatever `control`
+// - SettingRow (`field` is a key or a path) draws a switch row for a boolean field, or whatever `control`
 //   returns for other kinds of field, plus the warning icon when nodes differ.
 // - NodeDiff is the icon alone, for rows that SettingRow does not fit.
 // A difference is a notice, never a conflict: nothing is blocked or merged.
@@ -135,9 +136,9 @@ export function SettingRow<K extends SettingField>({ settings, field, title, hel
   const set = (v: FieldValue<K>) => settings.setPath(toPath(field), v);
   return (
     <div className="flex items-start gap-3 text-sm">
-      {control ? control(value, set, disabled) : <input type="checkbox" className="mt-1" aria-label={title} checked={!!value} disabled={disabled} onChange={(e) => set(e.target.checked as FieldValue<K>)} />}
       <span className="min-w-0 flex-1"><strong className="block font-medium">{title}</strong>{help && <span className="text-slate-600 dark:text-muted">{help}</span>}</span>
       <NodeDiff settings={settings} field={field} />
+      {control ? control(value, set, disabled) : <Switch label={title} checked={!!value} disabled={disabled} onChange={(v) => set(v as FieldValue<K>)} />}
     </div>
   );
 }

@@ -8,7 +8,8 @@ import { useGithubWatch } from "../../api/live";
 import { useKanban } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { useMoveTask } from "../../api/queries/tasks";
-import { Button,ErrorText } from "../../components/ui";
+import { askConfirm } from "../../components/confirm";
+import { Button,ErrorText,Segmented } from "../../components/ui";
 import { windowCloseInset } from "../../lib/window-close";
 import { useProject } from "../../project";
 import { IdeaModal } from "../composer/capture";
@@ -73,34 +74,22 @@ export function Tasks() {
     window.addEventListener("mousedown", down);
     return () => { window.removeEventListener("keydown", key); window.removeEventListener("mousedown", down); };
   }, [panel, search.task]);
-  const drop = (col: Column) => {
-    if (drag && MANUAL[col]) {
-      const dragged = board.data?.cards.find((c) => c.id === drag);
-      if (col === "inbox" && dragged?.plan_accepted && !window.confirm("Al mover a Inbox se deshará la aceptación del plan. ¿Continuar?")) {
-        setDrag(undefined);
-        return;
-      }
-      move.mutate({ id: drag, stage: MANUAL[col]! });
-    }
+  const drop = async (col: Column) => {
+    const id = drag, stage = MANUAL[col];
     setDrag(undefined);
+    if (!id || !stage) return;
+    const dragged = board.data?.cards.find((c) => c.id === id);
+    if (col === "inbox" && dragged?.plan_accepted && !(await askConfirm("¿Mover a Entrada? Se deshará la aceptación del plan.", "Mover"))) return;
+    move.mutate({ id, stage });
   };
   return (
     <div className="flex flex-col gap-3 sm:h-[calc(100dvh-3rem-2px)]">
       <div className={`flex flex-wrap shrink-0 items-center gap-2 ${windowCloseInset}`}>
-        <h2 className="font-semibold">Kanban</h2>
-        <div role="group" aria-label="Agrupar por" className="flex rounded-lg border border-slate-200 p-0.5 text-xs dark:border-border">
-          {["Tareas", "Hilos"].map((label, i) => <button key={label} type="button" aria-pressed={threads === !!i}
-            className="rounded-md px-3 py-1 font-medium text-slate-500 hover:bg-slate-100 aria-pressed:bg-slate-900 aria-pressed:text-white dark:text-muted dark:hover:bg-raised dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900"
-            onClick={() => { setThreads(!!i); setExpanded(undefined); setQuick(undefined); setPanel(undefined); setDrag(undefined); }}>{label}</button>)}
-        </div>
-        <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-xs dark:border-border dark:bg-surface">
-          {(["all", "internal", "github"] as const).map((src) => (
-            <button key={src} type="button" onClick={() => setSourceFilter(src)}
-              className={`rounded-md px-2 py-1 font-medium ${sourceFilter === src ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-600 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"}`}>
-              {src === "all" ? (threads ? "Todos" : "Todas") : src === "internal" ? (threads ? "Internos" : "Internas") : "GitHub"}
-            </button>
-          ))}
-        </div>
+        <h1 className="text-xl font-bold">Kanban</h1>
+        <Segmented size="sm" label="Agrupar por" value={threads ? "threads" : "tasks"} options={[["tasks", "Tareas"], ["threads", "Hilos"]]}
+          onChange={(v) => { setThreads(v === "threads"); setExpanded(undefined); setQuick(undefined); setPanel(undefined); setDrag(undefined); }} />
+        <Segmented size="sm" label="Origen" value={sourceFilter} onChange={setSourceFilter}
+          options={[["all", threads ? "Todos" : "Todas"], ["internal", threads ? "Internos" : "Internas"], ["github", "GitHub"]]} />
         <Button className="ml-auto" onClick={() => setAdding(true)}><Icon icon={Plus} className="size-4" />Nueva idea</Button>
       </div>
       <ErrorText error={board.error ?? move.error ?? quickError} />

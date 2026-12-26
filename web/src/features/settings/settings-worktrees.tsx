@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ErrorText } from "../../components/ui";
+import { ErrorText, Select } from "../../components/ui";
 import { NodeDiff, SettingRow, useNodeDefault, useNodeSettings, type NodeSettingsView, type SectionProps } from "./settings-node";
 
 type BranchMode = "simple" | "conventional" | "custom";
@@ -94,19 +94,7 @@ export function WorktreesSettings({ node }: SectionProps) {
         title="Modo de nombres de rama"
         help={`${activeModeHelp} Se usa en worktrees nuevos y al implementar tareas. Si el modelo falla o no hay modelo de títulos, se usa el modo simple.`}
         control={(value, set, disabled) => (
-          <select
-            aria-label="Modo de nombres de rama"
-            className="mt-0.5 rounded border border-slate-300 bg-transparent px-2 py-1 text-sm dark:border-white/15"
-            value={String(value || "conventional")}
-            disabled={disabled}
-            onChange={(e) => set(e.target.value)}
-          >
-            {branchModes.map((m) => (
-              <option key={m.value} value={m.value} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
-                {m.label}
-              </option>
-            ))}
-          </select>
+          <Select ariaLabel="Modo de nombres de rama" className="w-44 shrink-0" value={String(value || "conventional")} disabled={disabled} onChange={set} options={branchModes} />
         )}
       />
 

@@ -4,7 +4,7 @@ import { ApiError } from "../api/client";
 import type { InstructionDoc, InstructionDocData, Instructions } from "../api/instructions";
 import { useInstructions, useSaveInstruction } from "../api/queries/instructions";
 import { qk } from "../api/queries/keys";
-import { Button, Card, ErrorText, Notice, PageHeader } from "../components/ui";
+import { Button, Card, ErrorText, Notice, PageHeader, Segmented } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
 import { useDictationInProgress } from "../features/composer/local-dictation";
 import { instructionsDirty } from "../features/instructions/logic";
@@ -26,24 +26,7 @@ export function Instructions() {
       <PageHeader title="Instrucciones" subtitle="Lo que Dory entrega a tus agentes en todos los nodos." />
       <ErrorText error={docs.error} />
       <Card>
-        <div role="tablist" aria-label="Documento de instrucciones" className="inline-flex rounded-lg bg-slate-100 p-1 dark:bg-raised">
-          {DOCS.map((d) => (
-            <button
-              key={d.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === d.id}
-              onClick={() => setTab(d.id)}
-              className={`relative z-10 min-h-11 rounded-md px-3 py-1.5 text-sm font-medium transition-colors sm:min-h-0 ${
-                tab === d.id
-                  ? "bg-white text-slate-900 shadow-sm dark:bg-canvas dark:text-white"
-                  : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"
-              }`}
-            >
-              {d.label}
-            </button>
-          ))}
-        </div>
+        <Segmented label="Documento de instrucciones" value={tab} onChange={setTab} options={DOCS.map((d) => [d.id, d.label] as const)} />
         <p className="mt-2 text-sm text-slate-600 dark:text-muted">{doc.help}</p>
         {docs.isPending ? (
           <Notice loading />

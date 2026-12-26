@@ -34,7 +34,7 @@ export function TaskQuickMenu({ c, x, y, onClose, onOpen, onError }: { c: BoardC
     case "ready":
       a.push({ label: c.has_plan ? "Revisar plan" : "Definir plan", run: () => onOpen("define") },
         { label: "Implementar", disabled: c.blockers.length > 0, run: () => onOpen("implement") },
-        { label: "Volver a inbox", run: () => stage.mutate("inbox") });
+        { label: "Volver a Entrada", run: () => stage.mutate("inbox") });
       markDone();
       a.push({ label: "Cancelar tarea", run: () => stage.mutate("cancelled") });
       break;

@@ -1,7 +1,7 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { api, usable, type UsageReport, type UsageWindow } from "../api/client";
-import { Card, ErrorText, Select, iconButton } from "../components/ui";
+import { Card, ErrorText, Segmented, Select, iconButton } from "../components/ui";
 import { AreaChart, StackedBar, compact, percent, providerColor, usd } from "../components/usage-charts";
 import { ProviderIcon, useNodes } from "../features/composer/launch-picker";
 import { expectedRemaining, paceTitle, windowLabel, windowMinutes, windowReset } from "../lib/usage-pace";
@@ -12,7 +12,7 @@ import { useNode } from "../api/queries/hooks";
 import { historyGrid, UsageSkeleton } from "./usage-skeleton";
 import "./usage.css";
 import { Breakdown } from "./usage-breakdown";
-import { type Tab, type Search, RANGES, TABS, PROVIDER_NAMES, TYPE_COLORS, TYPE_LABELS, type Kind, KINDS, tokensOf, costOf, cx, date } from "./usage-shared";
+import { type Search, RANGES, TABS, PROVIDER_NAMES, TYPE_COLORS, TYPE_LABELS, type Kind, KINDS, tokensOf, costOf, cx, date } from "./usage-shared";
 
 
 
@@ -52,15 +52,6 @@ function Limits({ only }: { only: string }) {
             : <p className="text-sm text-slate-500 dark:text-muted">{p.capabilities.includes("usage") ? "Sin datos todavía: aparecen tras el primer turno de un agente." : "Este proveedor no informa de su uso."}</p>}
         </Card>
       ))}
-    </div>
-  );
-}
-
-const segment = (active: boolean) => cx("min-h-11 rounded px-2.5 py-1 text-xs font-medium sm:min-h-0", active ? "bg-white text-slate-900 shadow-sm dark:bg-raised dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white");
-function Segmented<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
-  return (
-    <div className="inline-flex rounded-md bg-slate-100 p-0.5 dark:bg-hover">
-      {options.map(([v, l]) => <button key={v} type="button" className={segment(v === value)} onClick={() => onChange(v)}>{l}</button>)}
     </div>
   );
 }
@@ -125,8 +116,8 @@ export function Usage() {
             options={[{ value: "", label: "Todos los proveedores" }, ...providers.map((p) => ({ value: p, label: PROVIDER_NAMES[p], icon: <ProviderIcon driver={p} /> }))]} />
         </h1>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {tab !== "limits" && <Segmented value={range} options={RANGES} onChange={(v) => set({ range: v })} />}
-          <Segmented value={tab} options={TABS} onChange={(v) => set({ tab: v })} />
+          {tab !== "limits" && <Segmented size="sm" label="Periodo" value={range} options={RANGES} onChange={(v) => set({ range: v })} />}
+          <Segmented size="sm" label="Vista" value={tab} options={TABS} onChange={(v) => set({ tab: v })} />
           <button type="button" className={iconButton} title="Recargar" aria-label="Recargar"
             onClick={() => qc.invalidateQueries({ queryKey: tab === "limits" ? qk.node() : tab === "breakdown" ? qk.usageBreakdown() : qk.usageHistory() })}>
             <svg viewBox="0 0 24 24" className={cx("size-4", (history.isFetching || breakdown.some((r) => r.isFetching)) && "animate-spin")} fill="none" stroke="currentColor" strokeWidth={2}><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" /></svg>
@@ -242,7 +233,7 @@ function History({ report, provider, money, by, setBy }: { report: UsageReport; 
       <Card>
         <div className="mb-3 flex items-center gap-2">
           <p className={heading}>Desglose</p>
-          <div className="ml-auto"><Segmented value={by} options={[["model", "Modelo"], ["day", hourly ? "Hora" : "Día"]]} onChange={setBy} /></div>
+          <div className="ml-auto"><Segmented size="sm" label="Agrupar por" value={by} options={[["model", "Modelo"], ["day", hourly ? "Hora" : "Día"]]} onChange={setBy} /></div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

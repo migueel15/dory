@@ -48,7 +48,7 @@ export function status(c: BoardCard): { text: string; cls: string; busy?: boolea
     if (running > 0 || p.ci === "PENDING" || p.ci === "EXPECTED") return { text: total > 0 ? `CI ${passed}/${total}` : "CI en curso", cls: "text-amber-600 dark:text-amber-400", busy: true };
     const approved = p.approved_by?.length ?? 0, waiting = p.review_requests.length;
     if (p.review_decision === "CHANGES_REQUESTED" || (p.changes_by?.length ?? 0) > 0) return { text: "Cambios pedidos", cls: "text-red-600 dark:text-red-400" };
-    if (p.draft) return { text: "Draft", cls: "text-slate-500 dark:text-muted" };
+    if (p.draft) return { text: "Borrador", cls: "text-slate-500 dark:text-muted" };
     if (waiting > 0) return { text: approved > 0 ? `${approved}/${approved + waiting} aprobadas` : "Review pendiente", cls: "text-amber-600 dark:text-amber-400" };
     if (c.column === "ready_to_merge") return { text: approved > 1 ? `${approved}/${approved} aprobadas` : "Lista para merge", cls: "text-emerald-600 dark:text-emerald-400" };
     return { text: slot(c).label, cls: "text-amber-600 dark:text-amber-400" };

@@ -203,7 +203,7 @@ export function Environments() {
             <div key={d.id} className="flex items-center gap-2 py-1 text-sm">
               <span>{d.name}</span>
               <span className="text-xs text-slate-500">desde {new Date(d.created_at).toLocaleDateString()}</span>
-              <Button variant="ghost" className="ml-auto text-xs" onClick={() => confirm(`¿Revocar ${d.name}? Tendrá que emparejarse de nuevo.`) && revokeDevice.mutate(d.id)}>Revocar</Button>
+              <Button variant="ghost" className="ml-auto text-xs" onClick={() => askConfirm(`¿Revocar ${d.name}? Tendrá que emparejarse de nuevo.`, "Revocar").then((ok) => ok && revokeDevice.mutate(d.id))}>Revocar</Button>
             </div>
           ))}
           <ErrorText error={revokeDevice.error} />
