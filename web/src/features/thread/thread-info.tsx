@@ -2,7 +2,7 @@ import { ProjectIcon } from "../../components/project-icon";
 import { CaretDown,Check,Copy,Database,GitBranch,GitDiff,Globe,Info,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
-import { DetailSection } from "./detail-section";
+import { DetailList, DetailSection } from "./detail-section";
 import { ThreadPull } from "./thread-pull";
 import { useEffect,useRef,useState } from "react";
 import { ApiError,type ThreadService,type ThreadView,type UsageWindow } from "../../api/client";
@@ -108,9 +108,6 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const linked = own?.pulls ?? current?.pulls.filter(p => p.thread_ids?.includes(t.id)) ?? [];
   const history = current?.history?.filter(p => p.thread_ids?.includes(t.id)) ?? [];
   const pulls = [...history, ...linked].filter(p => p.repo.includes("/")).reverse();
-  const [expandedThread, setExpandedThread] = useState<string>();
-  const expanded = expandedThread === t.id;
-  useEffect(() => { setExpandedThread(undefined); }, [t.id, shown]);
   const base = useDiffBase(t.id);
   const diff = useThreadDiff(t.id, base, { enabled: shown && t.local && features.git, refetchInterval: shown ? 5000 : false });
   // The environment the thread runs in, which may be a peer of this node.
@@ -293,21 +290,10 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
           </div>
           {features.git && <div className="flex flex-col pb-1">
             <div className={row}><Icon icon={GitBranch} className="size-4 shrink-0 text-slate-500" /><span className="min-w-0 flex-1 truncate font-medium">{t.branch || "Sin rama"}</span></div>
-            {pulls[0] && <div className="px-2.5">
-              <ThreadPull key={`${t.id}/${pulls[0].repo}#${pulls[0].number}/${pulls[0].state}`} pr={pulls[0]} history={history.includes(pulls[0])}>
-                {pulls.length > 1 && <button type="button" aria-expanded={expanded}
-                  title={expanded ? "Ocultar otras PR" : "Mostrar otras PR"} aria-label={`Otras PR (${pulls.length - 1})`}
-                  onClick={() => setExpandedThread(expanded ? undefined : t.id)}
-                  className="flex shrink-0 items-center gap-2 rounded-md pl-1 py-0.5 text-xs tabular-nums text-slate-500 hover:bg-slate-200 dark:text-muted dark:hover:bg-white/10">
-                  +{pulls.length - 1}<Icon icon={CaretDown} className={`size-3.5 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
-                </button>}
-              </ThreadPull>
-              {pulls.length > 1 && (
-                <div inert={!expanded} className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-                  <div className="overflow-hidden">{pulls.slice(1).map(pr =>
-                    <ThreadPull key={`${t.id}/${pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={history.includes(pr)} visible={expanded} />)}</div>
-                </div>
-              )}
+            {pulls.length > 0 && <div className="px-2.5">
+              <DetailList key={t.id} items={pulls} limit={1} renderRow={(pr, visible) => (
+                <ThreadPull key={`${t.id}/${pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={history.includes(pr)} visible={visible} />
+              )} />
             </div>}
             {t.local && <button type="button" onClick={toggleDiff} aria-pressed={showingDiff} title={showingDiff ? "Cerrar los cambios" : "Ver los cambios al lado"}
               className={`${actionRow} ${showingDiff ? "bg-slate-100 dark:bg-raised" : ""}`}><Icon icon={GitDiff} className="size-4 shrink-0 text-slate-500" /><span className="font-medium">Cambios</span>

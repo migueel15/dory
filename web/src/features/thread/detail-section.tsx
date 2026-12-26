@@ -7,27 +7,48 @@ type Props = {
   count: number;
   icon: ReactNode;
   defaultOpen?: boolean;
-  action?: (reveal: () => void) => ReactNode;
   children: ReactNode;
 };
 
-export function DetailSection({ title, count, icon, defaultOpen = false, action, children }: Props) {
+export function DetailSection({ title, count, icon, defaultOpen = false, children }: Props) {
   const [expanded, setExpanded] = useState(defaultOpen);
   return (
     <div className="px-2.5 py-1">
-      <div className="relative flex items-center gap-2 rounded-lg pr-1.5 hover:bg-slate-100 dark:hover:bg-raised">
-        <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg pl-1.5 py-1.5 after:absolute after:inset-0 after:rounded-lg text-left text-xs text-slate-600 dark:text-text-secondary">
-          <span className="flex-1 truncate font-medium">{title}</span>
-          {icon}
-          <span className="tabular-nums text-slate-500 dark:text-muted">{count}</span>
-        </button>
-        {action && <div className="relative">{action(() => setExpanded(true))}</div>}
-        <Icon icon={CaretDown} className={`pointer-events-none size-3.5 shrink-0 text-slate-400 transition-transform duration-200 dark:text-muted ${expanded ? "" : "-rotate-90"}`} />
-      </div>
+      <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}
+        className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised">
+        <span className="flex-1 truncate font-medium">{title}</span>
+        {icon}
+        <span className="tabular-nums text-slate-500 dark:text-muted">{count}</span>
+        <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-400 transition-transform duration-200 dark:text-muted ${expanded ? "" : "-rotate-90"}`} />
+      </button>
       <div inert={!expanded} className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
         <div className="overflow-hidden">{children}</div>
       </div>
     </div>
   );
+}
+
+type ListProps<T> = {
+  items: T[];
+  limit: number;
+  renderRow: (item: T, visible: boolean) => ReactNode;
+};
+
+export function DetailList<T>({ items, limit, renderRow }: ListProps<T>) {
+  const [expanded, setExpanded] = useState(false);
+  const remaining = items.length - limit;
+  return <>
+    {items.slice(0, limit).map(item => renderRow(item, true))}
+    {remaining > 0 && <>
+      <div inert={!expanded} className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+        <div className="overflow-hidden">{items.slice(limit).map(item => renderRow(item, expanded))}</div>
+      </div>
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+        className="ml-[1.625rem] flex w-[calc(100%-1.625rem)] items-center gap-2 rounded-lg px-1.5 py-1.5 text-xs text-slate-500 transition-colors hover:bg-slate-100 dark:text-muted dark:hover:bg-raised">
+        <span>{expanded ? "Mostrar menos" : "Mostrar más"}</span>
+        {!expanded && <span className="tabular-nums">+{remaining}</span>}
+        <Icon icon={CaretDown} className={`ml-auto size-3.5 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
+      </button>
+    </>}
+  </>;
 }

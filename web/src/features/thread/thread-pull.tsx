@@ -2,7 +2,7 @@ import { ArrowCounterClockwise, Check, CheckCircle, Clock, GitMerge, GitPullRequ
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useGithubAct, useGithubDetail } from "../../api/queries/github";
 import { qk } from "../../api/queries/keys";
 import type { CardPull } from "../../api/types.gen";
@@ -23,7 +23,7 @@ const primaryStyles: Record<"ready" | "merge", string> = {
   merge: `${primaryBase} bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-500`,
 };
 
-export function ThreadPull({ pr, history, visible = true, children }: { children?: ReactNode; pr: CardPull; history: boolean; visible?: boolean }) {
+export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; history: boolean; visible?: boolean }) {
   const qc = useQueryClient();
   const [armed, setArmed] = useState<Action>();
   useEffect(() => {
@@ -78,13 +78,10 @@ export function ThreadPull({ pr, history, visible = true, children }: { children
   };
   const heading = <><Icon icon={Glyph} aria-label={status} className={`mt-0.5 size-4 shrink-0 ${tone}`} />
     <span className="line-clamp-2 min-w-0 break-words text-sm font-medium leading-5">{title}</span></>;
-  const link = "flex min-w-0 flex-1 items-start gap-2.5";
+  const link = "flex items-start gap-2.5";
   return <div className="rounded-lg px-1.5 py-1.5 transition-colors hover:bg-slate-100 dark:hover:bg-raised">
-    <div className="flex items-start gap-1">
-      {route ? <Link to="/github/$owner/$repo/$kind/$number" params={route} title={title}
+    {route ? <Link to="/github/$owner/$repo/$kind/$number" params={route} title={title}
       className={`${link} hover:underline`}>{heading}</Link> : <div className={link}>{heading}</div>}
-      {children}
-    </div>
     <div className="ml-[1.625rem] flex min-h-6 items-center gap-2 text-xs text-slate-500 dark:text-muted">
       <span className="tabular-nums" title={`${pr.repo} · ${status}`}>#{pr.number}</span>
       {checks && <span title={checks.label}><Icon icon={checks.Icon} aria-label={checks.label} className={`size-3.5 ${checks.tone}`} /></span>}

@@ -1,5 +1,5 @@
 import { Archive,ArrowBendLeftUp,ChatCircle,SidebarSimple,Clock,WarningCircle,CaretRight,CheckCircle,GitPullRequest,Robot } from "@phosphor-icons/react";
-import { DetailSection } from "../thread/detail-section";
+import { DetailList, DetailSection } from "../thread/detail-section";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -90,12 +90,9 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
 
 const ACTIVE_ORDER: Record<Group, number> = { working: 0, action: 1, done: 2 };
 
-// Subagents is the section of the thread panel with the child threads:
-// active ones (working, waiting, error) flat on top, and a toggle for finished ones.
 export function Subagents({ threadId, shown }: { threadId: string; shown: boolean }) {
   const children = useSubagents(threadId, shown);
   const board = useBoard("", { enabled: shown, staleTime: 30_000 }, true);
-  const [openDone, setOpenDone] = useState(false);
   const qc = useQueryClient();
   const stop = useInterrupt({ onSettled: () => qc.invalidateQueries({ queryKey: qk.threads() }) });
   const list = children.data ?? [];
@@ -105,27 +102,24 @@ export function Subagents({ threadId, shown }: { threadId: string; shown: boolea
     .filter((t) => groupOf(t) !== "done")
     .sort((a, b) => ACTIVE_ORDER[groupOf(a)] - ACTIVE_ORDER[groupOf(b)] || byRecent(a, b));
   const done = list.filter((t) => groupOf(t) === "done").sort(byRecent);
-  const includeDone = openDone || !active.length;
   const pullsOf = (id: string) => board.data?.cards.find((c) => c.id === id)?.pulls;
   const row = (t: Thread) => (
     <SubagentRow key={t.id} t={t} g={groupOf(t)} pulls={pullsOf(t.id)} onStop={() => stop.mutate(t.id)} stopping={stop.isPending} />
   );
   return (
-    <DetailSection title="Subagentes" count={active.length || done.length} defaultOpen icon={<GroupStatus list={active} />}
-      action={active.length && done.length ? reveal => (
-        <button type="button" aria-pressed={openDone} aria-label={`Incluir terminados (${done.length})`}
-          title={openDone ? "Ocultar terminados" : "Incluir terminados"}
-          onClick={() => { setOpenDone(!openDone); reveal(); }}
-          className="flex items-center gap-1 rounded-lg px-1 py-1.5 text-xs tabular-nums text-slate-500 hover:bg-slate-200 aria-pressed:text-emerald-600 dark:text-muted dark:hover:bg-white/10 dark:aria-pressed:text-emerald-400">
-          <Icon icon={CheckCircle} className="size-4" />{done.length}
-        </button>
-      ) : undefined}>
-      <div className="max-h-64 overflow-y-auto">
-        {active.map(row)}
-        {includeDone && done.map(row)}
-      </div>
-      {stop.error && <p className="px-1.5 text-xs text-red-600">{stop.error.message}</p>}
-    </DetailSection>
+    <>
+      {active.length > 0 && (
+        <DetailSection title="Subagentes" count={active.length} defaultOpen icon={<GroupStatus list={active} />}>
+          <DetailList items={active} limit={5} renderRow={row} />
+          {stop.error && <p className="px-1.5 text-xs text-red-600">{stop.error.message}</p>}
+        </DetailSection>
+      )}
+      {done.length > 0 && (
+        <DetailSection title="Subagentes anteriores" count={done.length} icon={<Icon icon={CheckCircle} className="size-3.5 text-slate-400 dark:text-muted" />}>
+          <DetailList items={done} limit={5} renderRow={row} />
+        </DetailSection>
+      )}
+    </>
   );
 }
 
