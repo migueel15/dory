@@ -5,11 +5,22 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$root/tmp/.go"
 bin="$root/tmp/dory-dev"
-tmp="$root/tmp/dory-dev.$$"
-trap 'rm -f "$tmp"' EXIT
 
-(cd "$root" && GOTMPDIR="$root/tmp/.go" go build -p 2 -o "$tmp" ./cmd/dory-dev)
-mv -f "$tmp" "$bin"
-trap - EXIT
+needs_build=0
+if [ "${DORY_DEV_REBUILD:-}" = "1" ] || [ ! -x "$bin" ]; then
+  needs_build=1
+elif [ "$root/go.mod" -nt "$bin" ] || [ "$root/go.sum" -nt "$bin" ]; then
+  needs_build=1
+elif [ -n "$(find "$root/cmd/dory-dev" "$root/internal" -name '*.go' -newer "$bin" -print -quit)" ]; then
+  needs_build=1
+fi
+
+if [ "$needs_build" -eq 1 ]; then
+  tmp="$root/tmp/dory-dev.$$"
+  trap 'rm -f "$tmp"' EXIT
+  (cd "$root" && GOTMPDIR="$root/tmp/.go" go build -p 2 -o "$tmp" ./cmd/dory-dev)
+  mv -f "$tmp" "$bin"
+  trap - EXIT
+fi
 
 DORY_DEV_ROOT="$root" exec "$bin" "$@"
