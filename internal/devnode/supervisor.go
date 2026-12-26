@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -702,6 +703,22 @@ func installReplayAgent(dataDir string) (string, error) {
 	return dest, nil
 }
 
+func buildParallelism() string {
+	if raw := strings.TrimSpace(os.Getenv("DORY_DEV_BUILD_P")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			return strconv.Itoa(n)
+		}
+	}
+	n := runtime.NumCPU()
+	if n > 4 {
+		n = 4
+	}
+	if n < 2 {
+		n = 2
+	}
+	return strconv.Itoa(n)
+}
+
 func (s *Supervisor) build(ctx context.Context, output string) ([]byte, error) {
 	if err := os.MkdirAll(filepath.Dir(output), 0o700); err != nil {
 		return nil, err
@@ -713,7 +730,7 @@ func (s *Supervisor) build(ctx context.Context, output string) ([]byte, error) {
 	_ = os.Chmod(tmpDir, 0o700)
 	stdout, stderr, err := s.runner().Run(ctx, Command{
 		Name: "go",
-		Args: []string{"build", "-p", "2", "-tags", "dorydev", "-o", output, "./cmd/dory"},
+		Args: []string{"build", "-p", buildParallelism(), "-tags", "dorydev", "-o", output, "./cmd/dory"},
 		Dir:  s.Worktree,
 		Env:  withEnv(cleanEnv(os.Environ()), "GOTMPDIR="+tmpDir),
 	})
