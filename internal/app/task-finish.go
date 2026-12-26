@@ -25,32 +25,33 @@ func (a *Tasks) CheckDone(ctx context.Context, t data.Task) error {
 	historical := map[pullKey]bool{}
 	// 1. Check all PRs linked via threads of this task (thread_pulls).
 	if t.ID != "" {
-		threads, err := a.Store.Threads().ListAll(ctx, data.Filter{IncludeArchived: true, Fields: map[string]any{"task_id": t.ID}})
+		rows, err := a.Store.ThreadPulls().ForTask(ctx, t.ID)
 		if err != nil {
 			return err
 		}
-		for _, th := range threads {
-			tps, err := a.Store.ThreadPulls().ListByThread(ctx, th.ID)
-			if err != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var cycleStart *string
+			var linkedAt, repositoryID string
+			var number int64
+			if err := rows.Scan(&cycleStart, &linkedAt, &repositoryID, &number); err != nil {
 				return err
 			}
-			for _, tp := range tps {
-				rName := names[tp.RepositoryID]
-				if rName == "" {
-					rName = repo
-				}
-				if !cycle.Current(th.CycleStartedAt, tp.CreatedAt, "") {
-					historical[pullNumberKey(rName, tp.Number)] = true
-					continue
-				}
-				state := "open"
-				if p, ok := pulls[pullNumberKey(rName, tp.Number)]; ok && p.state != "" {
-					state = p.state
-				}
-				if state == "open" || state == "draft" {
-					return openPullError(tp.Number)
-				}
+			rName := names[repositoryID]
+			if rName == "" {
+				rName = repo
 			}
+			key := pullNumberKey(rName, number)
+			if !cycle.Current(cycleStart, linkedAt, "") {
+				historical[key] = true
+				continue
+			}
+			if state := pulls[key].state; state == "" || state == "open" || state == "draft" {
+				return openPullError(number)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
 		}
 	}
 
