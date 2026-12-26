@@ -2,7 +2,7 @@ import { ProjectIcon } from "../../components/project-icon";
 import { CaretDown,Check,Copy,Database,GitBranch,GitDiff,Globe,Info,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
-import { DetailList, DetailSection } from "./detail-section";
+import { DetailExpansion, DetailList, DetailSection } from "./detail-section";
 import { ThreadPull } from "./thread-pull";
 import { useEffect,useRef,useState } from "react";
 import { ApiError,type ThreadService,type ThreadView,type UsageWindow } from "../../api/client";
@@ -39,7 +39,8 @@ const readOpen = (key: string) => {
   return typeof window === "undefined" || window.matchMedia("(min-width: 640px)").matches;
 };
 
-const actionRow = "mx-2.5 flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left text-sm transition-colors hover:bg-slate-100 dark:hover:bg-raised";
+const interactiveRow = "flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left text-sm transition-colors enabled:hover:bg-slate-100 dark:enabled:hover:bg-raised";
+const actionRow = `mx-2.5 ${interactiveRow}`;
 const row = "flex items-center gap-2.5 px-4 py-2 text-sm";
 
 // headerButton is the look of the thread header buttons that open a card: details and task.
@@ -196,7 +197,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                   className={`${actionRow} min-w-0 flex-1`}>
                   <span className="flex shrink-0 items-center text-slate-500 dark:text-muted"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
                   <span className="min-w-0 flex-1 truncate">{where}</span>
-                  <Icon icon={CaretDown} className={`size-3 shrink-0 text-slate-500 dark:text-muted transition-transform ${envMenuOpen ? "rotate-180" : ""}`} />
+                  <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-500 dark:text-muted transition-transform duration-200 ${envMenuOpen ? "" : "-rotate-90"}`} />
                 </button>
               ) : (
                 <div className={`${row} min-w-0 flex-1`}>
@@ -207,33 +208,34 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
               {features.workspace && t.worktree && <button type="button" onClick={() => copyText(t.worktree)} title={`Copiar la carpeta: ${t.worktree}`} aria-label="Copiar la carpeta"
                 className="mr-2.5 grid size-6 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"><Icon icon={Copy} className="size-3.5" /></button>}
             </div>
-            {envMenuOpen && (
-              <div className="border-t border-slate-100 bg-slate-50/70 px-2 py-1.5 dark:border-border dark:bg-raised/40">
-                <div className="px-2 pb-1 text-[11px] font-medium text-slate-500 dark:text-muted">Migrar hilo a otro entorno</div>
-                {t.running && <p className="px-2 pb-1 text-xs text-amber-600 dark:text-amber-400">Espera a que termine el turno actual para migrar.</p>}
+            <DetailExpansion expanded={envMenuOpen}>
+              <div className="mx-2.5 py-1 [overflow-wrap:anywhere]">
+                <div className="px-1.5 py-1.5 text-xs font-medium text-slate-600 dark:text-text-secondary">Migrar hilo a otro entorno</div>
+                {t.running && <p className="px-1.5 pb-1 text-xs text-amber-600 dark:text-amber-400">Espera a que termine el turno actual para migrar.</p>}
                 {allNodes.map((n) => {
                   const current = n.id === t.node_id;
                   const disabled = current || !n.online || t.running || migrate.isPending;
                   return (
-                    <button key={n.id} type="button" disabled={disabled}
+                    <button key={n.id} type="button" disabled={disabled} aria-current={current}
+                      title={current ? `Entorno actual · ${n.name}` : !n.online ? `${n.name} · Sin conexión` : disabled ? n.name : `Migrar hilo a ${n.name}`}
                       onClick={() => { setClonePrompt(null); setBranchPrompt(null); migrate.mutate({ target_node_id: n.id }); }}
-                      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs ${disabled ? "opacity-60" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
-                      <EnvIcon icon={n.icon} os={n.os} name={n.name} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
+                      className={`${interactiveRow} w-full ${disabled && !current ? "opacity-60" : ""}`}>
+                      <EnvIcon icon={n.icon} os={n.os} name={n.name} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
                       <span className="min-w-0 flex-1 truncate">{n.name}</span>
-                      {current ? <Icon icon={Check} className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                        : !n.online ? <span className="shrink-0 text-[11px] text-slate-400">offline</span> : null}
+                      {current ? <Icon icon={Check} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
+                        : !n.online ? <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Sin conexión</span> : null}
                     </button>
                   );
                 })}
                 {migrate.isPending && (
-                  <p className="px-2 pt-1.5 text-xs text-slate-500 dark:text-muted">
+                  <p className="px-1.5 pt-1.5 text-xs text-slate-500 dark:text-muted">
                     {migrate.variables?.clone_if_missing ? "Clonando repositorio y migrando hilo…" : "Migrando hilo…"}
                   </p>
                 )}
                 {clonePrompt && !migrate.isPending && (
                   <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                     <p><strong>{clonePrompt.nodeName}</strong> no tiene este repositorio clonado. ¿Quieres clonarlo ahora y migrar el hilo?</p>
-                    <div className="mt-2 flex items-center gap-1.5">
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <button type="button" onClick={() => { const id = clonePrompt.nodeId; setClonePrompt(null); migrate.mutate({ target_node_id: id, clone_if_missing: true }); }}
                         className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
                         Clonar y migrar
@@ -273,10 +275,10 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                   </div>
                 )}
                 {migrate.error && !clonePrompt && !branchPrompt && (
-                  <p className="px-2 pt-1.5 text-xs text-red-600 dark:text-red-400">{migrate.error.message}</p>
+                  <p className="px-1.5 pt-1.5 text-xs text-red-600 dark:text-red-400">{migrate.error.message}</p>
                 )}
               </div>
-            )}
+            </DetailExpansion>
             {migrateNotice && (
               <div className={`relative mx-3 mb-2 rounded-lg py-1.5 pl-2.5 pr-7 text-xs ${migrateNotice.tone === "warn" ? "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" : "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200"}`}>
                 {migrateNotice.text}

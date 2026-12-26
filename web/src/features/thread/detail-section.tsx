@@ -2,6 +2,14 @@ import { CaretDown } from "@phosphor-icons/react";
 import { type ReactNode, useState } from "react";
 import { Icon } from "../../components/icon";
 
+export function DetailExpansion({ expanded, children }: { expanded: boolean; children: ReactNode }) {
+  return (
+    <div inert={!expanded} className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+      <div className="overflow-hidden">{children}</div>
+    </div>
+  );
+}
+
 type Props = {
   title: string;
   count: number;
@@ -21,9 +29,7 @@ export function DetailSection({ title, count, icon, defaultOpen = false, childre
         <span className="tabular-nums text-slate-500 dark:text-muted">{count}</span>
         <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-500 transition-transform duration-200 dark:text-muted ${expanded ? "" : "-rotate-90"}`} />
       </button>
-      <div inert={!expanded} className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-        <div className="overflow-hidden">{children}</div>
-      </div>
+      <DetailExpansion expanded={expanded}>{children}</DetailExpansion>
     </div>
   );
 }
@@ -40,9 +46,9 @@ export function DetailList<T>({ items, limit, renderRow }: ListProps<T>) {
   return <>
     {items.slice(0, limit).map(item => renderRow(item, true))}
     {remaining > 0 && <>
-      <div inert={!expanded} className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-        <div className="overflow-hidden">{items.slice(limit).map(item => renderRow(item, expanded))}</div>
-      </div>
+      <DetailExpansion expanded={expanded}>
+        {items.slice(limit).map(item => renderRow(item, expanded))}
+      </DetailExpansion>
       <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
         className="ml-[1.625rem] flex w-[calc(100%-1.625rem)] items-center gap-2 rounded-lg px-1.5 py-1.5 text-xs text-slate-500 transition-colors hover:bg-slate-100 dark:text-muted dark:hover:bg-raised">
         <span>{expanded ? "Mostrar menos" : "Mostrar"}</span>
