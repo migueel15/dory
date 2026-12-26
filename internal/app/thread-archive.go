@@ -129,7 +129,7 @@ func (s *Threads) ArchiveGroup(ctx context.Context, req ArchiveGroupRequest) (Ar
 			res.Skipped = append(res.Skipped, child.ID)
 			continue
 		}
-		if err := s.archiveSubagent(ctx, parent.ID, child.ID); err != nil {
+		if err := s.archiveSubagent(ctx, parent.ID, child.ID, req.KeepWorktree); err != nil {
 			res.Failed = append(res.Failed, ArchiveFailure{ThreadID: child.ID, Title: child.Title, Error: err.Error(), node: child.NodeID, err: err})
 			continue
 		}
@@ -151,12 +151,12 @@ func (s *Threads) ArchiveGroup(ctx context.Context, req ArchiveGroupRequest) (Ar
 }
 
 // archiveSubagent closes the open delegations of the pair and then archives
-// the child, keeping its worktree.
-func (s *Threads) archiveSubagent(ctx context.Context, parentID, childID string) error {
+// the child, removing its own worktree when keepWorktree is false.
+func (s *Threads) archiveSubagent(ctx context.Context, parentID, childID string, keepWorktree bool) error {
 	if err := s.Runtime.CancelOpenDelegations(ctx, parentID, childID); err != nil {
 		return err
 	}
-	return s.Archive(ctx, childID, ArchiveOptions{KeepWorktree: true, StrictInterrupt: true})
+	return s.Archive(ctx, childID, ArchiveOptions{KeepWorktree: keepWorktree, StrictInterrupt: true})
 }
 
 // activeIDs lists the threads with a turn in progress on this node.

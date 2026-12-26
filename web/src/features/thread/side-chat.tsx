@@ -1,4 +1,4 @@
-import { ArrowSquareOut, ChatsCircle, FolderPlus, Quotes, Trash } from "@phosphor-icons/react";
+import { ArrowSquareOut, ChatsCircle, FolderPlus, GitBranch, Quotes, Trash } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -67,6 +67,12 @@ export function SideChat({ hostId, id, onGone }: { hostId: string; id: string; o
       <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 px-3 py-1 text-xs text-slate-500 dark:border-border dark:text-muted">
         <Icon icon={ChatsCircle} className="size-3.5 shrink-0" />
         <span className="min-w-0 flex-1 truncate">{!side ? "Subagente" : t?.mode === "chat" ? "Chat lateral" : "Chat lateral · comparte carpeta y cambios en disco"}</span>
+        {!side && t?.branch && (
+          <span className="inline-flex min-w-0 max-w-[40%] shrink items-center gap-1 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[0.6875rem] font-medium text-slate-600 dark:bg-raised dark:text-text-secondary" title={`Rama ${t.branch}`}>
+            <Icon icon={GitBranch} className="size-3 shrink-0" />
+            <span className="truncate">{t.branch}</span>
+          </span>
+        )}
         {side && <button type="button" onClick={addToHost} disabled={empty} title={empty ? "El chat lateral está vacío" : "Añadir al chat principal como referencia"} aria-label="Añadir al chat" className={iconButton}><Icon icon={Quotes} className="size-4" /></button>}
         {side && t?.mode !== "chat" && <button type="button" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }); }} disabled={empty || !others.length} title="Crear un hilo en otro proyecto con este contexto" aria-label="Continuar en otro proyecto" className={iconButton}><Icon icon={FolderPlus} className="size-4" /></button>}
         {t && <button type="button" {...open(t, "main")} title="Abrir en vista principal" aria-label="Abrir en vista principal" className={iconButton}><Icon icon={ArrowSquareOut} className="size-4" /></button>}

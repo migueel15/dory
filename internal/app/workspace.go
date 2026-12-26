@@ -58,7 +58,7 @@ func (s *Threads) prepareWorkspace(ctx context.Context, t *data.Thread, in Creat
 func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in CreateThread, repo string, defaults ThreadSettings, deferNew bool) (preparedWorkspace, error) {
 	out := preparedWorkspace{dir: repo, base: in.BaseBranch, repo: repo}
 	if in.ParentID != nil && in.Inherit != nil && in.Inherit.ID == *in.ParentID && in.Inherit.NodeID == s.Node &&
-		sameProject(t.ProjectID, in.Inherit.ProjectID) && in.RepositoryID == "" && in.WorktreePath == "" && in.Worktree == nil && in.Branch == "" && in.BaseBranch == "" {
+		sameProject(t.ProjectID, in.Inherit.ProjectID) && in.RepositoryID == "" && in.WorktreePath == "" && in.Worktree != nil && !*in.Worktree && in.Branch == "" && in.BaseBranch == "" {
 		parent, err := s.Store.Thread(ctx, *in.ParentID)
 		if err != nil {
 			return out, err
@@ -82,7 +82,7 @@ func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in C
 	if in.WorktreePath != "" {
 		return out, apperr.New(apperr.UnknownWorktree, "the worktree does not belong to the project's repository")
 	}
-	newWorktree := repo != "" && in.Branch == "" && defaults.DefaultWorkspace == "worktree"
+	newWorktree := repo != "" && in.Branch == "" && (defaults.DefaultWorkspace == "worktree" || in.ParentID != nil)
 	if in.Worktree != nil {
 		newWorktree = *in.Worktree
 	}

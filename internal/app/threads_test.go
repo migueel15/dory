@@ -324,19 +324,39 @@ func TestFallbackRequiresProviderUnavailable(t *testing.T) {
 	}
 }
 
-func TestSpawnInheritsParentSelectionAndWorkspace(t *testing.T) {
-	task := "task"
-	parent := data.Thread{ID: "parent", NodeID: "node", Provider: "codex", Model: "gpt", Effort: "high", RuntimeMode: "approval-required", Branch: "feature", TaskID: &task}
+func TestSpawnInheritsParentSelectionAndSupportsWorkspaceAndTask(t *testing.T) {
+	parentTask := "parent-task"
+	otherTask := "other-task"
+	parent := data.Thread{ID: "parent", NodeID: "node", Provider: "codex", Model: "gpt", Effort: "high", RuntimeMode: "approval-required", Branch: "feature", TaskID: &parentTask}
+
+	// Default spawn: inherits model/provider/effort, does not inherit parent task or parent folder.
 	r := &testRuntime{}
 	s := Threads{Node: parent.NodeID, Store: testStore{parent: parent}, Runtime: r, Settings: testSettings{}}
 	child, delegation, err := s.Spawn(t.Context(), parent.ID, CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{Text: "Primera línea\nSegunda línea"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if child.ParentID == nil || *child.ParentID != parent.ID || child.TaskID == nil || *child.TaskID != task || child.Provider != parent.Provider || child.Model != parent.Model ||
-		child.Effort != parent.Effort || child.RuntimeMode != parent.RuntimeMode || child.Branch != parent.Branch || r.dir != "/parent" ||
+	if child.ParentID == nil || *child.ParentID != parent.ID || child.TaskID != nil || child.Provider != parent.Provider || child.Model != parent.Model ||
+		child.Effort != parent.Effort || child.RuntimeMode != parent.RuntimeMode || r.dir == "/parent" ||
 		delegation.ChildThreadID != child.ID || child.Title != "Primera línea" || !r.delegated {
-		t.Fatalf("child %+v, dir %q, delegation %+v", child, r.dir, delegation)
+		t.Fatalf("default child %+v, dir %q, delegation %+v", child, r.dir, delegation)
+	}
+
+	// Explicit inherit workspace + independent task.
+	r2 := &testRuntime{}
+	s2 := Threads{Node: parent.NodeID, Store: testStore{parent: parent}, Runtime: r2, Settings: testSettings{}}
+	inherit := false
+	child2, _, err := s2.Spawn(t.Context(), parent.ID, CreateThread{CreateThreadRequest: peerapi.CreateThreadRequest{
+		Text:     "Heredar carpeta",
+		Worktree: &inherit,
+		TaskID:   &otherTask,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if child2.ParentID == nil || *child2.ParentID != parent.ID || child2.TaskID == nil || *child2.TaskID != otherTask ||
+		child2.Branch != parent.Branch || r2.dir != "/parent" {
+		t.Fatalf("inherited child %+v, dir %q", child2, r2.dir)
 	}
 }
 
