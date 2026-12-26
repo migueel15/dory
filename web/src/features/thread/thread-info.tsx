@@ -323,7 +323,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                 <Icon icon={ServiceIcon} className="size-4 shrink-0 text-slate-500" />
                 <div className="flex min-w-0 flex-1 items-baseline gap-2" title={s.command}>
                   {link ? <a href={`http://${address}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold">{address}</a> : <div className="truncate text-sm font-semibold">{address}</div>}
-                  <div className="ml-auto truncate text-xs text-slate-500 dark:text-muted">{name}</div>
+                  <div className="truncate text-xs text-slate-500 dark:text-muted">{name}</div>
                 </div>
                 <button type="button" aria-label={`Parar ${address}`} title="Parar" onClick={() => stopService.mutate(s.pid)} disabled={stopService.isPending} className="grid size-6 shrink-0 place-items-center rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100"><span className="size-2.5 rounded-[2px] bg-red-500" /></button>
               </div>;
