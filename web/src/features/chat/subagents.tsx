@@ -21,10 +21,11 @@ export function useSubagents(id: string, enabled = true) {
 type Group = "working" | "action" | "done";
 const groupOf = (t: Thread): Group => t.archived_at ? "done" : (t.status === "waiting" || (t.pending_questions ?? 0) > 0 || t.status === "error") ? "action" : t.status === "working" ? "working" : "done";
 const LABELS: Record<Group, string> = { working: "Trabajando", action: "Requieren acción", done: "Terminados" };
-const DOT: Record<Group, string> = {
-  working: "size-2.5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent",
-  action: "size-2 rounded-full bg-amber-500 motion-safe:animate-pulse",
-  done: "size-2 rounded-full bg-emerald-500",
+const statusDot = (t: Thread, g: Group) => {
+  const ring = "absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-white dark:ring-panel";
+  if (g === "working") return `${ring} bg-blue-500 motion-safe:animate-pulse`;
+  if (g === "action") return t.status === "error" ? `${ring} bg-red-500` : `${ring} bg-amber-500 motion-safe:animate-pulse`;
+  return `${ring} bg-emerald-500`;
 };
 
 const PR_TONE: Record<string, string> = {
@@ -36,27 +37,28 @@ const PR_TONE: Record<string, string> = {
 
 // SubagentRow is one child of the open thread. An unarchived one can be
 // stopped while it works, or archived alone, leaving parent and siblings be.
-function SubagentRow({ t, g, parentBranch, pulls, onStop, stopping }: { t: Thread; g: Group; parentBranch?: string; pulls?: PullRef[]; onStop: () => void; stopping: boolean }) {
+function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; pulls?: PullRef[]; onStop: () => void; stopping: boolean }) {
   const flow = useArchiveFlow(t);
   const open = useOpenConversation();
   const action = "grid size-6 shrink-0 place-items-center rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100";
-  const ownBranch = t.branch && t.branch !== parentBranch ? t.branch : "";
   const activePulls = pulls ?? [];
+  const modelTip = [t.model || t.provider, t.effort && `razonamiento ${t.effort}`].filter(Boolean).join(" · ");
   return (
-    <div className="group flex items-start gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
-      <span className="mt-1 grid size-4 shrink-0 place-items-center"><span className={DOT[g]} /></span>
+    <div className="group flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
+      <span className="relative grid size-6 shrink-0 place-items-center rounded-md bg-slate-100 dark:bg-raised" title={modelTip}>
+        <ProviderIcon driver={t.provider} model={t.model} compact />
+        <span className={statusDot(t, g)} />
+      </span>
       <div className="min-w-0 flex-1">
         <button type="button" {...open(t)} className="block w-full min-w-0 text-left" title={t.title}>
           <div className="truncate text-sm font-semibold">{t.title || "Subagente"}</div>
-          <div className="flex items-center gap-1.5 truncate text-xs text-slate-500"><ProviderIcon driver={t.provider} model={t.model} compact /><span className="truncate">{t.model || t.provider}</span>
-            {g === "action" && <span className="shrink-0 text-amber-600 dark:text-amber-400">{t.status === "error" ? "· error" : "· te necesita"}</span>}</div>
         </button>
-        {(ownBranch || activePulls.length > 0) && (
+        {(t.branch || activePulls.length > 0) && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.6875rem] text-slate-500 dark:text-muted">
-            {ownBranch && (
-              <span className="inline-flex min-w-0 max-w-full items-center gap-1 truncate" title={`Rama ${ownBranch}`}>
+            {t.branch && (
+              <span className="inline-flex min-w-0 max-w-full items-center gap-1 truncate" title={`Rama ${t.branch}`}>
                 <Icon icon={GitBranch} className="size-3 shrink-0" />
-                <span className="truncate">{ownBranch}</span>
+                <span className="truncate">{t.branch}</span>
               </span>
             )}
             {activePulls.map((pr) => (
@@ -79,7 +81,7 @@ function SubagentRow({ t, g, parentBranch, pulls, onStop, stopping }: { t: Threa
 
 // Subagents is the section of the thread panel with the child threads,
 // grouped by what they need: working, waiting for someone, or finished.
-export function Subagents({ threadId, parentBranch, shown }: { threadId: string; parentBranch?: string; shown: boolean }) {
+export function Subagents({ threadId, shown }: { threadId: string; shown: boolean }) {
   const children = useSubagents(threadId, shown);
   const board = useBoard("", { enabled: shown, staleTime: 30_000 }, true);
   const [openDone, setOpenDone] = useState(false);
@@ -90,7 +92,7 @@ export function Subagents({ threadId, parentBranch, shown }: { threadId: string;
   const byGroup = (g: Group) => list.filter((t) => groupOf(t) === g).sort((a, b) => (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at));
   const done = byGroup("done");
   const pullsOf = (id: string) => board.data?.cards.find((c) => c.id === id)?.pulls;
-  const entry = (t: Thread, g: Group) => <SubagentRow key={t.id} t={t} g={g} parentBranch={parentBranch} pulls={pullsOf(t.id)} onStop={() => stop.mutate(t.id)} stopping={stop.isPending} />;
+  const entry = (t: Thread, g: Group) => <SubagentRow key={t.id} t={t} g={g} pulls={pullsOf(t.id)} onStop={() => stop.mutate(t.id)} stopping={stop.isPending} />;
   return (
     <div className="px-2.5 py-2">
       <div className="px-1.5 pb-1 text-xs text-slate-500">Subagentes</div>
