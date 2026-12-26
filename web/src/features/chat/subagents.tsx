@@ -1,4 +1,4 @@
-import { Archive,ArrowBendLeftUp,Clock,WarningCircle,CaretDown,CaretRight,CheckCircle,GitPullRequest,Robot } from "@phosphor-icons/react";
+import { Archive,ArrowBendLeftUp,ChatCircle,SidebarSimple,Clock,WarningCircle,CaretDown,CaretRight,CheckCircle,GitPullRequest,Robot } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -154,41 +154,33 @@ export function Subagents({ threadId, shown }: { threadId: string; shown: boolea
   );
 }
 
-// Related lists the threads this thread's agent created with thread_create:
-// ordinary threads of the list, linked here only by where they came from.
-export function Related({ threadId, shown }: { threadId: string; shown: boolean }) {
+export function RelatedConversations({ threadId, shown, includeSides }: { threadId: string; shown: boolean; includeSides: boolean }) {
   const related = useThreadRelated(threadId, { enabled: shown, refetchInterval: shown ? 5000 : false });
-  const list = (related.data ?? []).filter((t) => !t.archived_at);
-  if (!list.length) return null;
-  return (
-    <ConversationGroup key={threadId} title="Hilos creados desde aquí" list={list}>
-      {list.map((t) => (
-        <Link key={t.id} to="/threads/$threadId" params={{ threadId: t.id }} title={t.title} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
-          <ProviderIcon driver={t.provider} model={t.model} compact />
-          <span className="min-w-0 flex-1 truncate text-sm">{t.title || "Hilo"}</span>
-          {t.status === "working" && <span className="size-2.5 shrink-0 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />}
-        </Link>
-      ))}
-    </ConversationGroup>
-  );
-}
-
-// SideChats lists the side chats opened from a thread.
-export function SideChats({ threadId, shown }: { threadId: string; shown: boolean }) {
-  const sides = useThreadSides(threadId, { enabled: shown, refetchInterval: shown ? 3000 : false });
+  const sides = useThreadSides(threadId, { enabled: shown && includeSides, refetchInterval: shown && includeSides ? 3000 : false });
   const open = useOpenConversation();
-  const list = [...(sides.data ?? [])].sort((a, b) => (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at));
+  const conversations = new Map((related.data ?? []).map(t => [t.id, t]));
+  if (includeSides) for (const t of sides.data ?? []) conversations.set(t.id, t);
+  const list = [...conversations.values()].filter(t => !t.archived_at)
+    .sort((a, b) => (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at));
   if (!list.length) return null;
+  const row = "flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised";
   return (
-    <ConversationGroup key={threadId} title="Chats laterales" list={list}>
-      {list.map((t) => (
-        <button key={t.id} type="button" {...open(t)} title={t.title} className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised">
-          <ProviderIcon driver={t.provider} model={t.model} compact />
-          <span className="min-w-0 flex-1 truncate text-sm">{t.title}</span>
+    <ConversationGroup key={threadId} title="Conversaciones relacionadas" list={list}>
+      {list.map(t => {
+        const side = t.side_of === threadId;
+        const kind = side ? "Chat lateral" : "Hilo independiente";
+        const title = t.title || kind;
+        const content = <>
+          <Icon icon={side ? SidebarSimple : ChatCircle} aria-label={kind} className={`size-4 shrink-0 text-slate-500 dark:text-muted ${side ? "-scale-x-100" : ""}`} />
+          <span className="min-w-0 flex-1 truncate text-sm">{title}</span>
           {t.status === "working" && <span className="size-2.5 shrink-0 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />}
-          {(t.status === "waiting" || (t.pending_questions ?? 0) > 0 || t.status === "error") && <span className="shrink-0 text-xs text-amber-600 dark:text-amber-400">{t.status === "error" ? "error" : "te necesita"}</span>}
-        </button>
-      ))}
+          {groupOf(t) === "action" && <span className="shrink-0 text-xs text-amber-600 dark:text-amber-400">{t.status === "error" ? "error" : "te necesita"}</span>}
+        </>;
+        const label = `${kind} · ${title}`;
+        return side
+          ? <button key={t.id} type="button" {...open(t)} title={label} className={row}>{content}</button>
+          : <Link key={t.id} to="/threads/$threadId" params={{ threadId: t.id }} title={label} className={row}>{content}</Link>;
+      })}
     </ConversationGroup>
   );
 }
