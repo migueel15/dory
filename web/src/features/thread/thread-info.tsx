@@ -1,5 +1,5 @@
 import { ProjectIcon } from "../../components/project-icon";
-import { CaretDown,Check,Copy,Database,GitBranch,GitDiff,Globe,Info,X } from "@phosphor-icons/react";
+import { CaretDown,Copy,Database,GitBranch,GitDiff,Globe,Info,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { DetailExpansion, DetailList, DetailSection } from "./detail-section";
@@ -129,10 +129,12 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
       name: p.info.node?.name ?? p.name,
       icon: p.info.node?.icon,
       os: p.info.node?.os,
-      online: p.connected && !p.disabled && !p.revoked,
+      online: p.connected && !p.disabled && !p.revoked && !p.incompatible,
     })),
   ];
-  const canSwitchEnv = allNodes.length > 1;
+  const destinations = allNodes.filter(n => n.online && n.id !== t.node_id);
+  const canSwitchEnv = destinations.length > 0;
+  useEffect(() => { if (!canSwitchEnv) setEnvMenuOpen(false); }, [canSwitchEnv]);
   const migrate = useMigrateThread(t.id, {
     onSuccess: (res) => {
       setEnvMenuOpen(false);
@@ -212,21 +214,15 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
               <div className="mx-2.5 py-1 [overflow-wrap:anywhere]">
                 <div className="px-1.5 py-1.5 text-xs font-medium text-slate-600 dark:text-text-secondary">Migrar hilo a otro entorno</div>
                 {t.running && <p className="px-1.5 pb-1 text-xs text-amber-600 dark:text-amber-400">Espera a que termine el turno actual para migrar.</p>}
-                {allNodes.map((n) => {
-                  const current = n.id === t.node_id;
-                  const disabled = current || !n.online || t.running || migrate.isPending;
-                  return (
-                    <button key={n.id} type="button" disabled={disabled} aria-current={current}
-                      title={current ? `Entorno actual · ${n.name}` : !n.online ? `${n.name} · Sin conexión` : disabled ? n.name : `Migrar hilo a ${n.name}`}
-                      onClick={() => { setClonePrompt(null); setBranchPrompt(null); migrate.mutate({ target_node_id: n.id }); }}
-                      className={`${interactiveRow} w-full ${disabled && !current ? "opacity-60" : ""}`}>
-                      <EnvIcon icon={n.icon} os={n.os} name={n.name} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
-                      <span className="min-w-0 flex-1 truncate">{n.name}</span>
-                      {current ? <Icon icon={Check} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
-                        : !n.online ? <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Sin conexión</span> : null}
-                    </button>
-                  );
-                })}
+                {destinations.map(n => (
+                  <button key={n.id} type="button" disabled={t.running || migrate.isPending}
+                    title={t.running || migrate.isPending ? n.name : `Migrar hilo a ${n.name}`}
+                    onClick={() => { setClonePrompt(null); setBranchPrompt(null); migrate.mutate({ target_node_id: n.id }); }}
+                    className={`${interactiveRow} w-full disabled:opacity-60`}>
+                    <EnvIcon icon={n.icon} os={n.os} name={n.name} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+                    <span className="min-w-0 flex-1 truncate">{n.name}</span>
+                  </button>
+                ))}
                 {migrate.isPending && (
                   <p className="px-1.5 pt-1.5 text-xs text-slate-500 dark:text-muted">
                     {migrate.variables?.clone_if_missing ? "Clonando repositorio y migrando hilo…" : "Migrando hilo…"}
