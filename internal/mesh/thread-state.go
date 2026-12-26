@@ -3,6 +3,7 @@ package mesh
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/migueel15/dory/internal/data"
@@ -46,28 +47,73 @@ func (m *Mesh) cacheThreadStates(ctx context.Context, tx *sql.Tx, node, at strin
 	if node == m.log.Node() {
 		return changed, nil
 	}
-	for _, s := range states {
-		// Info can arrive before metadata. Prefer the owner in threads when
-		// known, and keep any existing state from other nodes otherwise.
-		res, err := tx.ExecContext(ctx, `INSERT INTO thread_state (thread_id, node_id, status, error, last_activity_at, updated_at)
-			SELECT ?, ?, ?, ?, ?, ?
-			WHERE NOT EXISTS (SELECT 1 FROM threads WHERE id = ? AND node_id <> ?)
-			ON CONFLICT(thread_id) DO UPDATE SET node_id = excluded.node_id, status = excluded.status,
+	const batchSize = 100
+	// Info can arrive before metadata. Prefer the owner in threads when
+	// known, and keep any existing state from other nodes otherwise.
+	const insert = `INSERT INTO thread_state (thread_id, node_id, status, error, last_activity_at, updated_at) `
+	const upsert = ` ON CONFLICT(thread_id) DO UPDATE SET node_id = excluded.node_id, status = excluded.status,
 				error = excluded.error, last_activity_at = excluded.last_activity_at, updated_at = excluded.updated_at
 			WHERE (thread_state.node_id = excluded.node_id OR EXISTS (
 				SELECT 1 FROM threads WHERE id = excluded.thread_id AND node_id = excluded.node_id))
 			AND (thread_state.node_id <> excluded.node_id OR thread_state.status <> excluded.status
-				OR thread_state.error <> excluded.error OR thread_state.last_activity_at IS NOT excluded.last_activity_at)`,
-			s.ID, node, s.Status, s.Error, s.LastActivityAt, at, s.ID, node)
+				OR thread_state.error <> excluded.error OR thread_state.last_activity_at IS NOT excluded.last_activity_at)`
+	for len(states) > 0 {
+		if len(states) == 1 {
+			s := states[0]
+			res, err := tx.ExecContext(ctx, insert+`SELECT ?, ?, ?, ?, ?, ?
+			WHERE NOT EXISTS (SELECT 1 FROM threads WHERE id = ? AND node_id <> ?)`+upsert,
+				s.ID, node, s.Status, s.Error, s.LastActivityAt, at, s.ID, node)
+			if err != nil {
+				return nil, err
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return nil, err
+			}
+			if n > 0 {
+				changed = append(changed, s.ID)
+			}
+			break
+		}
+
+		// A repeated ID must see the previous write and may notify again.
+		limit := min(len(states), batchSize)
+		dirty := make(map[string]bool, limit)
+		args := make([]any, 0, 6*limit)
+		for _, s := range states[:limit] {
+			if _, seen := dirty[s.ID]; seen {
+				break
+			}
+			dirty[s.ID] = false
+			args = append(args, s.ID, node, s.Status, s.Error, s.LastActivityAt, at)
+		}
+		batch := states[:len(dirty)]
+		states = states[len(batch):]
+		const tuple = "(?,?,?,?,?,?)"
+		query := `WITH incoming(id, owner, status, error, activity, stamp) AS (VALUES ` +
+			strings.Repeat(tuple+",", len(batch)-1) + tuple + ") " + insert +
+			`SELECT * FROM incoming
+			WHERE NOT EXISTS (SELECT 1 FROM threads WHERE id = incoming.id AND node_id <> incoming.owner)` + upsert + " RETURNING thread_id"
+		rows, err := tx.QueryContext(ctx, query, args...)
 		if err != nil {
 			return nil, err
 		}
-		n, err := res.RowsAffected()
-		if err != nil {
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			dirty[id] = true
+		}
+		if err := rows.Err(); err != nil {
 			return nil, err
 		}
-		if n > 0 {
-			changed = append(changed, s.ID)
+		// SQLite does not guarantee RETURNING order.
+		for _, s := range batch {
+			if dirty[s.ID] {
+				changed = append(changed, s.ID)
+			}
 		}
 	}
 	return changed, nil
