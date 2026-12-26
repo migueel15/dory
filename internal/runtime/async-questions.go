@@ -146,6 +146,24 @@ func (m *Manager) setQuestion(ctx context.Context, q *asyncQuestion, state, code
 		return
 	}
 	m.save(ctx, q.card())
+	m.syncPendingQuestions(ctx, q.ThreadID)
+}
+
+// syncPendingQuestions updates the open asynchronous question count on thread_state.
+func (m *Manager) syncPendingQuestions(ctx context.Context, thread string) {
+	var count int
+	if err := m.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM thread_questions WHERE thread_id = ? AND state IN (?, ?)`,
+		thread, questionOpen, questionFailed).Scan(&count); err != nil {
+		log.Printf("runtime: pending questions of %s: %v", thread, err)
+		return
+	}
+	if err := m.store.SetThreadPendingQuestions(ctx, thread, count); err != nil {
+		log.Printf("runtime: set pending questions of %s: %v", thread, err)
+		return
+	}
+	if m.OnStateChange != nil {
+		m.OnStateChange(thread)
+	}
 }
 
 func updateQuestion(ctx context.Context, db interface {
@@ -200,7 +218,29 @@ func (r *threadRunner) askAsync(c *command) result {
 		return result{err: apperr.New(apperr.Unavailable, "the question could not be saved")}
 	}
 	m.publish(Update{ThreadID: r.id, Message: &card})
+	m.syncPendingQuestions(c.ctx, r.id)
+	if m.OnQuestionAsked != nil {
+		m.OnQuestionAsked(r.id, q.ID)
+	}
 	return result{req: q.ID}
+}
+
+// cancelAsync dismisses an open or failed asynchronous question without
+// sending anything to the agent.
+func (r *threadRunner) cancelAsync(c *command) result {
+	m := r.m
+	q, err := m.question(c.ctx, r.id, c.req)
+	if err != nil {
+		return result{err: err}
+	}
+	if q.State == questionCancelled {
+		return result{}
+	}
+	if q.State != questionOpen && q.State != questionFailed {
+		return result{err: errAnswered}
+	}
+	m.setQuestion(c.ctx, &q, questionCancelled, "")
+	return result{}
 }
 
 func validAnswers(questions []Question, answers [][]string) bool {
@@ -251,6 +291,7 @@ func (r *threadRunner) answerAsync(c *command) result {
 			return result{err: err}
 		}
 		m.save(c.ctx, q.card())
+		m.syncPendingQuestions(c.ctx, r.id)
 		answer := harness.AsyncAnswer{DeliveryID: q.DeliveryID, Native: q.Source == "native", SourceItemID: q.SourceItemID,
 			ProviderTurnID: q.ProviderTurnID, Questions: q.answered(), Text: q.text()}
 		r.deliveries[q.DeliveryID] = r.interrupts
@@ -278,6 +319,7 @@ func (r *threadRunner) sendAnswer(ctx context.Context, q asyncQuestion) result {
 		return result{err: err}
 	}
 	r.m.save(ctx, q.card())
+	r.m.syncPendingQuestions(ctx, r.id)
 	r.persist()
 	if r.state == stateIdle && len(r.queue) == 1 {
 		if next, ok := r.take(entry.RunID); ok {

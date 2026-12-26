@@ -42,7 +42,7 @@ export function slot(c: BoardCard): { icon: React.ReactNode; label: string } {
     if (pull.draft) return { icon: <Icon icon={GitPullRequest} className="size-4 text-slate-500 dark:text-muted" />, label: "PR en draft" };
     return { icon: <Icon icon={GitPullRequest} className={`size-4 ${TONE.ready}`} weight="fill" />, label: "Lista para mergear" };
   }
-  if (c.threads.some((t) => t.status === "waiting")) return { icon: <span className="size-2.5 rounded-full bg-orange-500" />, label: "Necesita tu respuesta" };
+  if (c.threads.some((t) => t.status === "waiting" || (t.pending_questions ?? 0) > 0)) return { icon: <span className="size-2.5 rounded-full bg-orange-500" />, label: "Necesita tu respuesta" };
   if (c.threads.some((t) => t.status === "error")) return { icon: <span className="size-2.5 rounded-full bg-red-500" />, label: "El hilo falló" };
   return origin(c);
 }

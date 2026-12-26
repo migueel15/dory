@@ -278,6 +278,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 			(*f)()
 		}
 	}
+	rt.OnQuestionAsked = notices.ThreadQuestion
 	go reconciler.Run(ctx)
 	go instructionsReconciler.Run(ctx)
 	go rt.Follow(ctx, rt.Paths(home))

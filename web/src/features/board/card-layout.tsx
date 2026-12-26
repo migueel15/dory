@@ -33,7 +33,7 @@ export function status(c: BoardCard): { text: string; cls: string; busy?: boolea
       ? { text: "Planificando", cls: "text-indigo-600 dark:text-indigo-400" }
       : { text: "Trabajando", cls: "text-blue-600 dark:text-blue-400" };
   }
-  if (c.threads.some((t) => t.status === "waiting")) return { text: "Te necesita", cls: "text-orange-600 dark:text-orange-400" };
+  if (c.threads.some((t) => t.status === "waiting" || (t.pending_questions ?? 0) > 0)) return { text: "Te necesita", cls: "text-orange-600 dark:text-orange-400" };
   if (c.threads.some((t) => t.status === "error")) return { text: "Hilo fallido", cls: "text-red-600 dark:text-red-400" };
   if (c.column === "needs_you" && c.reason === "ready_to_validate") return { text: "Lista para validar", cls: "text-indigo-600 dark:text-indigo-400" };
   if (c.column === "needs_you" && c.reason === "plan_pending") return { text: "Plan pendiente", cls: "text-indigo-600 dark:text-indigo-400" };

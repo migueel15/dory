@@ -213,10 +213,11 @@ func rowProjectionArgs(entity string, spec schema.Entity) (projection, from stri
 		from += ` LEFT JOIN thread_state AS state ON state.thread_id = row.id AND state.node_id = row.node_id
 			LEFT JOIN peers ON peers.node_id = row.node_id`
 		columns["status"] = "COALESCE(state.status, 'idle')"
+		columns["pending_questions"] = "COALESCE(state.pending_questions, 0)"
 		columns["last_activity_at"] = "state.last_activity_at"
 		columns["state_stale"] = `json(CASE WHEN row.node_id = (SELECT node_id FROM node_state WHERE id = 1)
 			OR (` + PeerConnectedSQL + `) THEN 'false' ELSE 'true' END)`
-		all = append(all, "status", "last_activity_at", "state_stale")
+		all = append(all, "status", "pending_questions", "last_activity_at", "state_stale")
 	}
 	pairs := make([]string, 0, len(all))
 	for _, col := range all {

@@ -18,7 +18,7 @@ export function useSubagents(id: string, enabled = true) {
 }
 
 type Group = "working" | "action" | "done";
-const groupOf = (t: Thread): Group => t.archived_at ? "done" : t.status === "working" ? "working" : t.status === "waiting" || t.status === "error" ? "action" : "done";
+const groupOf = (t: Thread): Group => t.archived_at ? "done" : (t.status === "waiting" || (t.pending_questions ?? 0) > 0 || t.status === "error") ? "action" : t.status === "working" ? "working" : "done";
 const LABELS: Record<Group, string> = { working: "Trabajando", action: "Requieren acción", done: "Terminados" };
 const DOT: Record<Group, string> = {
   working: "size-2.5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent",
@@ -116,7 +116,7 @@ export function SideChats({ threadId, shown }: { threadId: string; shown: boolea
           <ProviderIcon driver={t.provider} model={t.model} compact />
           <span className="min-w-0 flex-1 truncate text-sm">{t.title}</span>
           {t.status === "working" && <span className="size-2.5 shrink-0 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />}
-          {(t.status === "waiting" || t.status === "error") && <span className="shrink-0 text-xs text-amber-600 dark:text-amber-400">{t.status === "error" ? "error" : "te necesita"}</span>}
+          {(t.status === "waiting" || (t.pending_questions ?? 0) > 0 || t.status === "error") && <span className="shrink-0 text-xs text-amber-600 dark:text-amber-400">{t.status === "error" ? "error" : "te necesita"}</span>}
         </button>
       ))}
     </div>

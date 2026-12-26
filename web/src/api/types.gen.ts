@@ -1020,6 +1020,7 @@ export type Thread = {
   "kind": ThreadKind;
   "branch": string;
   "status": ThreadStatus;
+  "pending_questions"?: number;
   "state_stale"?: boolean;
   "unread": boolean;
   "pinned_at": string | null;
@@ -1078,6 +1079,7 @@ export type ThreadView = {
   "kind": ThreadKind;
   "branch": string;
   "status": ThreadStatus;
+  "pending_questions"?: number;
   "state_stale"?: boolean;
   "unread": boolean;
   "pinned_at": string | null;

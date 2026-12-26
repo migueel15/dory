@@ -179,8 +179,9 @@ type Thread struct {
 	Title          string  `json:"title"`
 	Kind           string  `json:"kind"`
 	Branch         string  `json:"branch"`
-	Status         string  `json:"status"`
-	StateStale     bool    `json:"state_stale,omitempty"`
+	Status           string  `json:"status"`
+	PendingQuestions int     `json:"pending_questions,omitempty"`
+	StateStale       bool    `json:"state_stale,omitempty"`
 	Unread         bool    `json:"unread"`
 	PinnedAt       *string `json:"pinned_at"`
 	ReadAt         *string `json:"read_at"`
