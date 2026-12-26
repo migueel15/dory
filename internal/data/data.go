@@ -160,7 +160,7 @@ func (r Resource[T]) identity(row map[string]any, key []string) (string, error) 
 		}
 		row["id"] = oplog.RepositoryID(remote)
 	}
-	if len(key) == 1 {
+	if len(key) == 1 && key[0] == "id" {
 		if id, _ := row["id"].(string); id != "" {
 			if strings.Contains(id, "/") {
 				return "", fmt.Errorf("%w: id cannot contain a slash", ErrInvalid)

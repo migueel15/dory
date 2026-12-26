@@ -82,6 +82,9 @@ export const qk = {
   connectors: key<[]>("connectors"),
   connectorPresets: key<[]>("connector-presets"),
 
+  relay: key<[]>("relay"),
+  relayEvents: key<[webhook: string]>("relay-events"),
+
   usageHistory: key<[range: string, node: string]>("usage-history"),
   usageBreakdown: key<[range: string, node: string]>("usage-breakdown"),
   usageTurns: (node: string, thread: string, range: string) => ["usage-breakdown", "turns", node, thread, range],

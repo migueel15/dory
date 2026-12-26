@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import { useRouterState } from "@tanstack/react-router";
-import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, Image, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, Plugs, SquaresFour, TextAa, X, type IconProps } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, MagnifyingGlass, Bell, Browser, Brain, Cpu, ChatsCircle, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, Image, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, Plugs, ShareNetwork, SquaresFour, TextAa, X, type IconProps } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { MaintenanceSettings } from "./settings-maintenance";
 import { ProvidersSettings } from "./settings-providers";
@@ -19,6 +19,7 @@ import { ThreadsSettings } from "./settings-threads";
 import { SourceControlSettings } from "./settings-source-control";
 import { WorktreesSettings } from "./settings-worktrees";
 import { ProjectsSettings } from "./settings-projects";
+import { RelaySettings } from "./settings-relay";
 import { SettingsErrorBoundary } from "./settings-error-boundary";
 import { ALL_NODES, type SectionProps } from "./settings-node";
 import { useNodes } from "../composer/launch-picker";
@@ -43,6 +44,7 @@ const GROUPS: { title: string; sections: Section[] }[] = [
     { id: "notices", label: "Avisos", icon: Bell, component: NoticesSettings },
     { id: "browser", label: "Navegador", icon: Browser, component: BrowserSettings },
     { id: "connections", label: "Conexiones", icon: HardDrives, component: ConnectionsSettings, perNode: false },
+    { id: "relay", label: "Relay", icon: ShareNetwork, component: RelaySettings, perNode: false },
     { id: "maintenance", label: "Mantenimiento", icon: Broom, component: MaintenanceSettings },
   ] },
   { title: "Agentes", sections: [
@@ -77,6 +79,7 @@ const OPTIONS: Record<string, string[]> = {
   dictation: ["Dictado", "Modelos de dictado", "Vista previa en directo", "Transcribe al terminar", "Descargar modelo"],
   notices: ["Avisos", "Notificaciones push", "Siempre push", "Solo en la app", "Automático", "Desactivado"],
   connections: ["Conexiones", "Entornos", "Añadir conexión", "En tu red", "Mostrar código", "Conectar por dirección", "Actualizar todo", "Buscar actualizaciones", "Desactivar", "Eliminar", "Móviles"],
+  relay: ["Relay", "Crear relay", "Cloudflare", "Webhooks", "Nuevo webhook", "Historial de entregas", "Nodos vinculados", "Límites"],
   maintenance: ["Papelera", "Vaciar papelera", "Días en la papelera antes de eliminar", "Base de datos (dory.db)", "Adjuntos de hilos", "Modelos de dictado", "Worktrees", "Disco libre"],
   providers: ["Cuentas", "Añadir cuenta", "Nombre visible", "Carpeta de configuración", "Iniciar sesión", "Claude Code", "Codex", "OpenCode"],
   images: ["Generación de imágenes", "Proveedor por defecto", "Codex CLI", "Google Gemini", "Imagen API", "API key", "generate_image"],

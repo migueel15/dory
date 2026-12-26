@@ -653,6 +653,13 @@ export type ModelChoice = {
   "effort": string;
 };
 
+export type NewRelayWebhook = {
+  "name": string;
+  "kind": string;
+  "auth": string;
+  "repo"?: string;
+};
+
 export type NodeDefaults = {
   "worktrees": string;
   "accounts": string;
@@ -851,6 +858,116 @@ export type Queued = {
   "sender_thread_id"?: string;
   "question_id"?: string;
   "paused"?: boolean;
+};
+
+export type RelayAccount = {
+  "id": string;
+  "name": string;
+};
+
+export type RelayEvent = {
+  "id": string;
+  "webhook_id": string;
+  "kind": string;
+  "repo"?: string;
+  "content_type": string;
+  "headers": Record<string, string>;
+  "test"?: boolean;
+  "received_at": string;
+};
+
+export type RelayHistory = {
+  "events": RelayHistoryItem[];
+};
+
+export type RelayHistoryItem = {
+  "id": string;
+  "webhook_id": string;
+  "event"?: string;
+  "status": string;
+  "reason"?: string;
+  "size": number;
+  "test"?: boolean;
+  "received_at": string;
+};
+
+export type RelayLimits = {
+  "retention_hours": number;
+  "pending_per_webhook": number;
+  "pending_total": number;
+  "max_bytes": number;
+  "rate_per_minute": number;
+  "history_days": number;
+};
+
+export type RelayNode = {
+  "id": string;
+  "name": string;
+  "owner": boolean;
+  "local": boolean;
+  "connected": boolean;
+  "revoked_at"?: string | null;
+};
+
+export type RelaySetup = {
+  "action": string;
+  "state": string;
+  "step"?: string;
+  "auth_url"?: string;
+  "accounts"?: RelayAccount[];
+  "error"?: string;
+};
+
+export type RelaySetupRequest = {
+  "action": string;
+};
+
+export type RelayTestResult = {
+  "id": string;
+  "status": string;
+};
+
+export type RelayView = {
+  "available": boolean;
+  "simulated": boolean;
+  "configured": boolean;
+  "status": string;
+  "error"?: string;
+  "url"?: string;
+  "account_name"?: string;
+  "owner_node"?: string;
+  "is_owner": boolean;
+  "version"?: string;
+  "update_available": boolean;
+  "last_contact_at"?: string | null;
+  "pending": number;
+  "limits": RelayLimits;
+  "setup"?: RelaySetup | null;
+  "nodes": RelayNode[];
+  "webhooks": RelayWebhook[];
+};
+
+export type RelayWebhook = {
+  "id": string;
+  "name": string;
+  "kind": string;
+  "auth": string;
+  "repo"?: string;
+  "url": string;
+  "enabled": boolean;
+  "synced": boolean;
+  "pending": number;
+  "received": number;
+  "rejected": number;
+  "expired": number;
+  "overflowed": number;
+  "last_event_at"?: string | null;
+  "created_at": string;
+};
+
+export type RelayWebhookSecret = {
+  "webhook": RelayWebhook;
+  "secret": string;
 };
 
 export type ReleaseInfo = {
