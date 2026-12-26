@@ -200,8 +200,8 @@ export function QuestionPanel({ stack, quoted, onWrite, onChoose }: {
             <button type="button" className={`${ghost} shrink-0`} disabled={locked} onClick={() => { stack.useMessage(); onWrite(); }}>Usar mi borrador</button>
           )}
           <span className="ml-auto flex shrink-0 items-center gap-1">
-            {!later && <button type="button" className={ghost} disabled={busy} onClick={stack.cancel}>Cancelar</button>}
-            {!later && total > 1 && !stack.hasAnswer && <button type="button" className={ghost} disabled={busy} onClick={stack.skip}>Omitir</button>}
+            <button type="button" className={ghost} disabled={busy} onClick={stack.cancel}>Cancelar</button>
+            {total > 1 && !stack.hasAnswer && <button type="button" className={ghost} disabled={busy} onClick={stack.skip}>Omitir</button>}
             {/* While the box writes the answer, its own button confirms it. */}
             {!answering && (multi || stack.hasAnswer) && (
               <button type="button" className={primary} disabled={busy || !stack.hasAnswer} onClick={stack.confirm}>

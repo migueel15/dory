@@ -88,7 +88,8 @@ export const threadsApi = {
   threadCommands: (id: string) => get<{ commands: Entry[]; skills: Entry[] }>(`/threads/${id}/commands`),
   threadFiles: (id: string, q: string) => get<string[]>(`/threads/${id}/files?q=${encodeURIComponent(q)}`),
   answerSecret: (id: string, request: string, body: { values: Record<string, string> } | { decline: true }) => post<void>(`/threads/${id}/secrets/${encodeURIComponent(request)}`, body),
-  answer: (id: string, request: string, answers: string[][], files: string[][] = []) => post<void>(`/threads/${id}/requests/${encodeURIComponent(request)}`, { answers, files }),
+  answer: (id: string, request: string, answers: string[][], files: string[][] = [], cancel = false) =>
+    post<void>(`/threads/${id}/requests/${encodeURIComponent(request)}`, cancel ? { answers, files, cancel: true } : { answers, files }),
   interrupt: (id: string) => post<void>(`/threads/${id}/interrupt`),
   revert: (id: string, messageId: string) => post<{ text: string; files_restored: boolean }>(`/threads/${id}/revert`, { message_id: messageId }),
   threadDiff: (id: string, base = "") => get<{ diff: string; branch: string; base?: string; branches?: string[] }>(`/threads/${id}/diff${base ? `?base=${encodeURIComponent(base)}` : ""}`),

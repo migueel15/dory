@@ -338,9 +338,18 @@ func (s *Server) mountThreads(mux *http.ServeMux) {
 		var body struct {
 			Answers [][]string `json:"answers"`
 			// Files lists, per question, the attachments sent with its answer.
-			Files [][]string `json:"files"`
+			Files  [][]string `json:"files"`
+			Cancel bool       `json:"cancel"`
 		}
 		if !decode(w, r, &body) {
+			return
+		}
+		if body.Cancel {
+			if err := s.Runtime.CancelQuestion(r.Context(), t.ID, r.PathValue("req"), body.Answers); err != nil {
+				writeErr(w, r, err)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		for i, ids := range body.Files {

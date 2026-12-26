@@ -134,6 +134,7 @@ const (
 	cmdStarted
 	cmdAskAsync
 	cmdAnswerAsync
+	cmdCancelAsync
 	cmdDelivered
 	cmdDropRewound
 	cmdSettle
@@ -259,6 +260,7 @@ func init() {
 	on(cmdStarted, (*threadRunner).started, stateStarting, stateStopping)
 	on(cmdAskAsync, (*threadRunner).askAsync, anyState...)
 	on(cmdAnswerAsync, (*threadRunner).answerAsync, anyState...)
+	on(cmdCancelAsync, (*threadRunner).cancelAsync, anyState...)
 	on(cmdDelivered, (*threadRunner).delivered, anyState...)
 	on(cmdDropRewound, (*threadRunner).dropRewound, anyState...)
 	on(cmdSettle, (*threadRunner).settleStarted, anyState...)
@@ -692,6 +694,7 @@ func (r *threadRunner) cancelAnswers(rest []Queued, redraw bool, ids ...string) 
 		}
 		r.m.save(ctx, q.card())
 	}
+	r.m.syncPendingQuestions(ctx, r.id)
 	return nil
 }
 

@@ -123,7 +123,7 @@ export function rollupThreads(
     }
     flags.count += 1;
     if (needsAttention(t)) {
-      if (t.status === "waiting") flags.waiting = true;
+      if (t.status === "waiting" || (t.pending_questions ?? 0) > 0) flags.waiting = true;
       else if (t.status === "error") flags.error = true;
     }
     if (t.status === "working") flags.working = true;
@@ -134,7 +134,7 @@ export function rollupThreads(
     if (t.parent_id) continue;
     const flags = childrenByRoot.get(t.id);
     let state: RollupState = "idle";
-    if ((needsAttention(t) && t.status === "waiting") || flags?.waiting) {
+    if ((needsAttention(t) && (t.status === "waiting" || (t.pending_questions ?? 0) > 0)) || flags?.waiting) {
       state = "attention-waiting";
     } else if ((needsAttention(t) && t.status === "error") || flags?.error) {
       state = "attention-error";

@@ -132,7 +132,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
     popover.style.left = `${Math.max(12, right - 224)}px`;
   };
   const working = c.threads.find((t) => t.status === "working");
-  const waiting = c.threads.find((t) => t.status === "waiting");
+  const waiting = c.threads.find((t) => t.status === "waiting" || (t.pending_questions ?? 0) > 0);
   const failed = c.threads.find((t) => t.status === "error");
   const merged = c.column === "done" && c.pulls.some(p => p.state === "merged");
   const blockerTitles = c.blockers.map((b) => others.find((o) => o.id === b)?.title ?? b);

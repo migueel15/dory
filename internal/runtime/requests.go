@@ -62,6 +62,18 @@ func (m *Manager) Answer(ctx context.Context, thread, id string, answers [][]str
 	return m.do(thread, &command{kind: kind, ctx: ctx, req: id, answers: answers}).err
 }
 
+// CancelQuestion dismisses an asynchronous question, or cancels a pending
+// blocking request with empty answers.
+func (m *Manager) CancelQuestion(ctx context.Context, thread, id string, emptyAnswers [][]string) error {
+	if _, err := m.local(ctx, thread); err != nil {
+		return err
+	}
+	if _, err := m.question(ctx, thread, id); err == nil {
+		return m.do(thread, &command{kind: cmdCancelAsync, ctx: context.WithoutCancel(ctx), req: id}).err
+	}
+	return m.do(thread, &command{kind: cmdAnswer, ctx: ctx, req: id, answers: emptyAnswers}).err
+}
+
 // resolved forgets an answered request; the turn goes on.
 func (m *Manager) resolved(ctx context.Context, thread, id string) error {
 	if _, err := m.db.ExecContext(ctx, `DELETE FROM thread_requests WHERE id = ?`, id); err != nil {

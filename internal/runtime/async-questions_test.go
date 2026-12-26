@@ -348,3 +348,52 @@ func TestRewoundQuestionsDoNotComeBack(t *testing.T) {
 		}
 	}
 }
+
+func TestCancelAsyncQuestionAndPendingCount(t *testing.T) {
+	ctx := context.Background()
+	h := holder{release: make(chan struct{}, 1)}
+	m, store, thread, q1 := startHolder(t, h)
+	var notifiedThread, notifiedQuestion string
+	m.OnQuestionAsked = func(tid, qid string) {
+		notifiedThread, notifiedQuestion = tid, qid
+	}
+	q2, err := m.AskAsync(ctx, thread, []Question{{Question: "¿Color?"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if notifiedThread != thread || notifiedQuestion != q2 {
+		t.Fatalf("expected OnQuestionAsked(%s, %s), got (%s, %s)", thread, q2, notifiedThread, notifiedQuestion)
+	}
+	th, err := store.Threads().Get(ctx, thread)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th.PendingQuestions != 2 {
+		t.Fatalf("expected 2 pending questions, got %d", th.PendingQuestions)
+	}
+	if err := m.CancelQuestion(ctx, thread, q2, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(t, m, thread, q2); got != questionCancelled {
+		t.Fatalf("expected cancelled, got %s", got)
+	}
+	th, err = store.Threads().Get(ctx, thread)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th.PendingQuestions != 1 {
+		t.Fatalf("expected 1 pending question after cancel, got %d", th.PendingQuestions)
+	}
+	if err := m.CancelQuestion(ctx, thread, q1, nil); err != nil {
+		t.Fatal(err)
+	}
+	th, err = store.Threads().Get(ctx, thread)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th.PendingQuestions != 0 {
+		t.Fatalf("expected 0 pending questions after cancelling all, got %d", th.PendingQuestions)
+	}
+	h.release <- struct{}{}
+	wait(t, store, thread, "idle")
+}

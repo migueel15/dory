@@ -207,7 +207,7 @@ export function ThreadRow({ threads, archived = 0 }: { threads: Thread[]; archiv
   const t = sorted[0];
   const total = threads.length + archived;
   const working = threads.filter(t => t.status === "working").length;
-  const waiting = threads.filter(t => t.status === "waiting" || t.status === "error").length;
+  const waiting = threads.filter(t => t.status === "waiting" || (t.pending_questions ?? 0) > 0 || t.status === "error").length;
   const label = `${working} de ${total} hilos trabajando · Requieren atención: ${waiting} · Archivados: ${archived}`;
   const count = <><Icon icon={Chats} aria-hidden className="size-3.5" />{working}/{total}</>;
   const counter = "inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-medium tabular-nums text-slate-500 dark:text-muted";

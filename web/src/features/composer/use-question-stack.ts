@@ -184,9 +184,9 @@ export function useQuestionStack(t: ThreadView, { box, load, held, dictating, lo
   });
 
   const save = (g: QuestionGroup, next: Progress) => { s.progress.set(g.id, next); redraw(); };
-  const send = (g: QuestionGroup, answers: string[][], files: string[][]) => {
+  const send = (g: QuestionGroup, answers: string[][], files: string[][], cancel?: boolean) => {
     if (g.kind === "request") answered.current.add(questionsKey(g.questions));
-    reply.mutate({ answers, files });
+    reply.mutate({ answers, files, cancel });
   };
   // advance stores the answer of the current question and goes to the next
   // one; the last sends them all. An asynchronous group needs every answer.
@@ -198,9 +198,7 @@ export function useQuestionStack(t: ThreadView, { box, load, held, dictating, lo
     const boxes = group.questions.map((_, i) => (i === step ? nextBox : boxAt(group, i)));
     const files = boxes.map((b) => b.files.flatMap((f) => (f.done ? [f.done.id] : [])));
     const answers = group.questions.map((x, i) => stepAnswer(x, all[i], outgoing(boxes[i].text, boxes[i].tokens), files[i].length > 0));
-    const missing = group.kind === "async" ? answers.findIndex((a) => !a.length) : -1;
-    save(group, { step: missing < 0 ? step : missing, picked: all });
-    if (missing >= 0) return;
+    save(group, { step, picked: all });
     boxes.forEach((b, i) => s.sent.set(boxKey(group.id, i), b.text));
     send(group, answers, files);
   };
@@ -267,7 +265,7 @@ export function useQuestionStack(t: ThreadView, { box, load, held, dictating, lo
       if (!stepAnswer(q, picked, draft, current.files.some((f) => f.done)).length) return;
       advance(picked, { ...current, text: draft });
     },
-    cancel: () => { if (group && !reply.isPending) send(group, group.questions.map(() => []), group.questions.map(() => [])); },
+    cancel: () => { if (group && !reply.isPending) send(group, group.questions.map(() => []), group.questions.map(() => []), true); },
     // The message being written, also while the box holds an answer.
     showsMessage: () => shown.current === MESSAGE,
     message,

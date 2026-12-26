@@ -192,6 +192,23 @@ func (n *Notifier) ThreadState(id string) {
 	}()
 }
 
+// ThreadQuestion notifies the user when a local thread publishes an
+// asynchronous question, even if the agent keeps working.
+func (n *Notifier) ThreadQuestion(id, questionID string) {
+	if id == "" || questionID == "" {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		t, err := n.store.Threads().Get(ctx, id)
+		if err != nil || t.NodeID != n.node {
+			return
+		}
+		n.Emit(ctx, "thread.waiting", t.ID, questionID, t.Title, "/threads/"+t.ID)
+	}()
+}
+
 // planPending says whether the latest plan of the task waits to be accepted.
 func (n *Notifier) planPending(ctx context.Context, task string) bool {
 	plans, err := n.store.Plans().ListAll(ctx, data.Filter{Fields: map[string]any{"task_id": task}})
