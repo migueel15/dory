@@ -261,7 +261,7 @@ func (n *Notifier) deliver(id string) {
 	case ModeOff, ModeApp:
 		return
 	case ModeAuto:
-		if n.Delivery(ctx).Focus {
+		if n.delivery(ctx, true).Focus {
 			return
 		}
 	}

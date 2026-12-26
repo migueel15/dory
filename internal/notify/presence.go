@@ -88,7 +88,17 @@ func (n *Notifier) presenceChanged() {
 // Delivery combines this node with the connected peers. A peer that is not
 // connected counts as closed, like an interface whose heartbeat expired.
 func (n *Notifier) Delivery(ctx context.Context) Delivery {
-	state, push := n.Presence(), n.HasPush(ctx)
+	return n.delivery(ctx, false)
+}
+
+// Automatic notices only need focus, so they can skip subscription counts
+// and avoid reading peers when a local interface already has focus.
+func (n *Notifier) delivery(ctx context.Context, focusOnly bool) Delivery {
+	state := n.Presence()
+	if focusOnly && state == Focus {
+		return Delivery{Focus: true, Open: true}
+	}
+	push := !focusOnly && n.HasPush(ctx)
 	if n.PeerInfo != nil {
 		for _, raw := range n.PeerInfo(ctx) {
 			var info struct {
