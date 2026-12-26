@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "lint": "eslint --quiet src",
-    "lint:icons": "eslint --quiet src",
+    "lint": "eslint --cache --cache-location .cache/.eslintcache --quiet src",
+    "lint:icons": "eslint --cache --cache-location .cache/.eslintcache --quiet src",
     "test": "node scripts/run-tests.mjs && npm run lint",
     "build": "npm run lint && tsc --noEmit && vite build && node -e \"require('node:fs').writeFileSync('dist/.gitkeep', '')\"",
     "gen:types": "cd .. && go run ./cmd/gen-ts",
