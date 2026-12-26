@@ -298,8 +298,8 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                 {pulls.length > 1 && <button type="button" aria-expanded={expanded}
                   title={expanded ? "Ocultar otras PR" : "Mostrar otras PR"} aria-label={`Otras PR (${pulls.length - 1})`}
                   onClick={() => setExpandedThread(expanded ? undefined : t.id)}
-                  className="flex shrink-0 items-center gap-1 rounded-md px-1 py-0.5 text-xs tabular-nums text-slate-500 hover:bg-slate-200 dark:text-muted dark:hover:bg-white/10">
-                  +{pulls.length - 1}<Icon icon={CaretDown} className={`size-3 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
+                  className="flex shrink-0 items-center gap-2 rounded-md pl-1 py-0.5 text-xs tabular-nums text-slate-500 hover:bg-slate-200 dark:text-muted dark:hover:bg-white/10">
+                  +{pulls.length - 1}<Icon icon={CaretDown} className={`size-3.5 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
                 </button>}
               </ThreadPull>
               {pulls.length > 1 && (

@@ -22,7 +22,7 @@ export function useSubagents(id: string, enabled = true) {
 type Group = "working" | "action" | "done";
 const groupOf = (t: Thread): Group => t.archived_at ? "done" : (t.status === "waiting" || (t.pending_questions ?? 0) > 0 || t.status === "error") ? "action" : t.status === "working" ? "working" : "done";
 const statusDot = (t: Thread, g: Group) => {
-  const base = "absolute right-0.5 top-0.5 size-1.5 rounded-full";
+  const base = "absolute -right-0.5 -top-0.5 size-1.5 rounded-full";
   if (g === "working") return `${base} bg-blue-500`;
   if (g === "action") return t.status === "error" ? `${base} bg-red-500` : `${base} bg-amber-500`;
   return `${base} bg-emerald-500`;
@@ -58,8 +58,8 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
   const modelTip = [t.model || t.provider, t.effort && `razonamiento ${t.effort}`].filter(Boolean).join(" · ");
   const time = relativeTime(t.last_activity_at ?? t.created_at);
   return (
-    <div className="group flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
-      <span className="relative grid size-7 shrink-0 place-items-center [&_img]:size-6 [&_svg]:size-6" title={modelTip}>
+    <div className="group flex min-h-10 items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
+      <span className="relative grid size-4 shrink-0 place-items-center [&>span:first-child]:size-4" title={modelTip}>
         <ProviderIcon driver={t.provider} model={t.model} />
         <span className={statusDot(t, g)} />
       </span>
@@ -116,7 +116,7 @@ export function Subagents({ threadId, shown }: { threadId: string; shown: boolea
         <button type="button" aria-pressed={openDone} aria-label={`Incluir terminados (${done.length})`}
           title={openDone ? "Ocultar terminados" : "Incluir terminados"}
           onClick={() => { setOpenDone(!openDone); reveal(); }}
-          className="flex items-center gap-1 rounded-lg px-1.5 py-1.5 text-xs tabular-nums text-slate-500 hover:bg-slate-100 aria-pressed:text-emerald-600 dark:text-muted dark:hover:bg-raised dark:aria-pressed:text-emerald-400">
+          className="flex items-center gap-1 rounded-lg px-1 py-1.5 text-xs tabular-nums text-slate-500 hover:bg-slate-200 aria-pressed:text-emerald-600 dark:text-muted dark:hover:bg-white/10 dark:aria-pressed:text-emerald-400">
           <Icon icon={CheckCircle} className="size-4" />{done.length}
         </button>
       ) : undefined}>
