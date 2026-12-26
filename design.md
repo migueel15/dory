@@ -44,17 +44,17 @@ Están en `web/src/components/ui.tsx`, salvo que se indique otro archivo.
 
 ## Estructura de una página
 
-```text
-Título  subtítulo                         [Acción principal]
-[Opciones fijas] [Buscar…                        ] [Select]
-Contenido
-```
+Una página ocupa todo el marco, de borde a borde. Nada de una columna estrecha flotando sobre el fondo. Hay dos estructuras:
 
-1. **Cabecera:** `PageHeader` con el título y, a la derecha, las acciones. Solo hay una acción principal por página.
-2. **Filtros:** `FilterBar` debajo del título, en una sola línea si cabe y siempre en este orden: opciones fijas, buscador y desplegables. No lleva caja, fondo ni línea divisoria. Todos sus controles tienen la misma altura. Si la página no tiene filtros, no hay fila.
-3. **Contenido:** tarjetas o lista, con `space-y-4` entre bloques.
+- **Lista y detalle**, si se abre algo para leerlo: Artefactos y Memorias. Usa `ListDetail` (`components/list-detail.tsx`).
+  - A la izquierda, título con recuento, acciones de icono, buscador, desplegables y filas de dos líneas (`listRow` y `ListRowText`).
+  - A la derecha, una barra de 56 px con las acciones de lo abierto y el contenido. El texto va centrado, con 45 rem de ancho como máximo.
+  - En escritorio se abre el primer elemento de la lista. En móvil se ve la lista o el detalle, nunca los dos.
+- **De borde a borde**, si es una lista para consultar o comparar: barra con título y acción principal, barra de filtros y tabla, separadas por líneas.
 
-Artefactos es el modelo.
+Una página a pantalla completa se declara en `full`, en `main.tsx`. Las que aún no tienen ninguna de las dos usan `PageHeader`, `FilterBar` y el contenido con `space-y-4`.
+
+Solo hay una acción principal por página. Los filtros van sin caja, en este orden: opciones fijas, buscador y desplegables, todos con la misma altura.
 
 Elige el control de cada filtro por sus opciones, no por el hueco disponible:
 

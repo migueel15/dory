@@ -1,4 +1,4 @@
-import { AppWindow,ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,Plus,Scribble,Trash } from "@phosphor-icons/react";
+import { AppWindow,ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,Plus,Scribble,SidebarSimple,Trash } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
@@ -7,7 +7,8 @@ import { api,type Thread } from "../api/client";
 import { useArtifact,useArtifacts,useArtifactThreads } from "../api/queries/artifacts";
 import { useCall,useProjects } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
-import { Badge, Button, ErrorText, Modal, Notice, PageHeader, Select, iconButton, FilterBar, SearchInput, Segmented } from "../components/ui";
+import { DetailEmpty,ListDetail,ListRowText,listRow } from "../components/list-detail";
+import { Button,ErrorText,Modal,Notice,SearchInput,Select,iconButton } from "../components/ui";
 import { ArtifactApp } from "../features/artifacts/artifact-app";
 import { ArtifactDoc } from "../features/artifacts/artifact-doc";
 import { ArtifactPdf } from "../features/artifacts/artifact-pdf";
@@ -15,6 +16,7 @@ import { ArtifactWhiteboard } from "../features/artifacts/artifact-whiteboard";
 import { FloatingBox,FloatingComposer } from "../features/artifacts/floating-composer";
 import { showPanelTab } from "../features/thread/side-panel";
 import { autoMessage } from "../lib/auto-message";
+import { useMobile } from "../lib/use-mobile";
 import { NewThread } from "./home";
 
 type ArtifactKind = {
@@ -52,84 +54,72 @@ const formatDate = (iso: string) => {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
 };
 
-// Artifacts is the global section: every artifact, general or of a project,
-// with search, filters and the trash.
+// Artifacts is the global section: every artifact, general or of a project, in
+// a list with search, filters and the trash, and the open one beside it. On
+// desktop the first of the list shows until one is chosen.
 export function Artifacts() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const mobile = useMobile();
   const projects = useProjects();
+  const { id } = useParams({ strict: false }) as { id?: string };
   const [q, setQ] = useState("");
   const [where, setWhere] = useState("");
   const [kind, setKind] = useState("");
   const [trash, setTrash] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [folded, setFolded] = useState(false);
   const list = useArtifacts({ q: q.trim(), kind, archived: trash, ...(where === "general" ? { scope: "general" as const } : { project_id: where }) });
   const restore = useCall(api.artifacts.restore, { onSuccess: () => qc.invalidateQueries({ queryKey: qk.artifacts() }) });
   const projectName = (id: string | null) => (id ? projects.data?.find((p) => p.id === id)?.name ?? "Proyecto" : "General");
   const projectOptions = (projects.data ?? []).map((p) => ({ value: p.id, label: p.name }));
   const activeProjectId = where && where !== "general" ? where : null;
+  const shown = id ?? (mobile ? undefined : list.data?.[0]?.id);
 
   return (
-    <div className="space-y-4">
-      <PageHeader title="Artefactos" subtitle="Documentos de Dory, generales o de un proyecto.">
-        <Button onClick={() => setCreating(true)}><Icon icon={Plus} className="size-4" />Nuevo artefacto</Button>
-      </PageHeader>
-      <FilterBar>
-        <Segmented label="Estado" value={trash ? "trash" : "active"} onChange={(v) => setTrash(v === "trash")} options={[["active", "Activos"], ["trash", "Papelera"]]} />
-        <SearchInput className="min-w-48 flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar artefactos…" aria-label="Buscar artefactos" />
-        <Select ariaLabel="Proyecto" className="w-48" value={where} onChange={setWhere} options={[{ value: "", label: "Todos los proyectos" }, { value: "general", label: "Generales" }, ...projectOptions]} />
-        <Select ariaLabel="Tipo" className="w-44" value={kind} onChange={setKind} options={[{ value: "", label: "Todos los tipos" }, ...KINDS.map((k) => ({ value: k.value, label: k.label }))]} />
-      </FilterBar>
-      <ErrorText error={list.error ?? restore.error} />
-      {!list.data ? <Notice loading={list.isPending} /> : list.data.length === 0 ? <Notice>{trash ? "La papelera está vacía." : "No hay artefactos."}</Notice> : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {list.data.map((a) => {
+    <>
+      <ListDetail title={trash ? "Papelera" : "Artefactos"} count={list.data?.length} open={!!id} folded={folded && !!shown}
+        actions={<>
+          <button type="button" className={`${iconButton} ${trash ? "bg-slate-200/70 dark:bg-raised" : ""}`} aria-pressed={trash} title={trash ? "Volver a los artefactos" : "Papelera"} aria-label="Papelera" onClick={() => setTrash(!trash)}><Icon icon={Trash} className="size-4" /></button>
+          <button type="button" className={iconButton} title="Nuevo artefacto" aria-label="Nuevo artefacto" onClick={() => setCreating(true)}><Icon icon={Plus} className="size-4" /></button>
+        </>}
+        filters={<>
+          <SearchInput value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ("")} placeholder="Buscar artefactos…" aria-label="Buscar artefactos" />
+          <div className="grid grid-cols-2 gap-2">
+            <Select ariaLabel="Proyecto" value={where} onChange={setWhere} options={[{ value: "", label: "Proyecto" }, { value: "general", label: "Generales" }, ...projectOptions]} />
+            <Select ariaLabel="Tipo" value={kind} onChange={setKind} options={[{ value: "", label: "Tipo" }, ...KINDS.map((k) => ({ value: k.value, label: k.label }))]} />
+          </div>
+        </>}
+        list={<>
+          <ErrorText error={list.error ?? restore.error} />
+          {!list.data ? <Notice loading={list.isPending} /> : list.data.length === 0 ? <Notice>{trash ? "La papelera está vacía." : "No hay artefactos."}</Notice> : list.data.map((a) => {
             const meta = kindMeta(a.kind);
-            const KindIcon = meta.icon;
             return (
-              <div key={a.id} className="group relative flex flex-col rounded-xl border border-slate-200 bg-white transition-all hover:border-slate-300 hover:shadow-sm dark:border-border dark:bg-surface dark:hover:border-border-strong dark:hover:bg-raised/60">
-                <Link to="/artifacts/$id" params={{ id: a.id }} className="flex flex-1 flex-col gap-3 p-4">
-                  <div className="flex items-start gap-3">
-                    <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-slate-200/80 dark:bg-raised dark:text-text-secondary dark:group-hover:bg-hover dark:group-hover:text-white">
-                      <Icon icon={KindIcon} className="size-4.5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 dark:text-white">{a.title}</h3>
-                      <p className="mt-0.5 text-xs text-slate-500 dark:text-muted">{meta.label}</p>
-                    </div>
-                  </div>
-                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-border/60 dark:text-muted">
-                    <Badge>{projectName(a.project_id)}</Badge>
-                    <div className="flex items-center gap-3">
-                      <span className="inline-flex items-center gap-1" title={`${a.threads} ${a.threads === 1 ? "hilo vinculado" : "hilos vinculados"}`}>
-                        <Icon icon={ChatCircle} className="size-3.5" />
-                        {a.threads}
-                      </span>
-                      <time dateTime={a.updated_at} title={new Date(a.updated_at).toLocaleString()}>{formatDate(a.updated_at)}</time>
-                    </div>
-                  </div>
+              <div key={a.id} className="flex items-center gap-1">
+                <Link to="/artifacts/$id" params={{ id: a.id }} aria-current={a.id === shown ? "page" : undefined} className={listRow(a.id === shown)}>
+                  <ListRowText icon={<Icon icon={meta.icon} className="size-4" />} title={a.title}
+                    date={<time dateTime={a.updated_at} title={new Date(a.updated_at).toLocaleString()}>{formatDate(a.updated_at)}</time>}
+                    meta={[meta.label, projectName(a.project_id), a.threads > 0 && `${a.threads} ${a.threads === 1 ? "hilo" : "hilos"}`].filter(Boolean).join(" · ")} />
                 </Link>
-                {trash && (
-                  <div className="border-t border-slate-100 px-3 py-2 dark:border-border/60">
-                    <Button variant="ghost" className="w-full !py-1 text-xs" disabled={restore.isPending} onClick={() => restore.mutate(a.id)}>
-                      <Icon icon={ArrowCounterClockwise} className="size-3.5" />Restaurar
-                    </Button>
-                  </div>
-                )}
+                {trash && <button type="button" className={iconButton} title="Restaurar" aria-label={`Restaurar ${a.title}`} disabled={restore.isPending} onClick={() => restore.mutate(a.id)}><Icon icon={ArrowCounterClockwise} className="size-4" /></button>}
               </div>
             );
           })}
-        </div>
-      )}
+        </>}>
+        {shown ? <ArtifactView key={shown} id={shown} folded={folded} onFold={() => setFolded(!folded)} />
+          : <DetailEmpty>{list.data?.length === 0 && !trash && !q && !kind && !where
+            ? <div className="space-y-3"><p>Los documentos, pizarras y apps que crees con tus agentes aparecen aquí.</p><Button onClick={() => setCreating(true)}><Icon icon={Plus} className="size-4" />Nuevo artefacto</Button></div>
+            : list.data ? "Ningún artefacto seleccionado." : null}</DetailEmpty>}
+      </ListDetail>
       {creating && (
         <NewArtifactModal
           projectId={activeProjectId}
           projectName={activeProjectId ? projectName(activeProjectId) : undefined}
           onClose={() => setCreating(false)}
-          onCreated={(id) => { setCreating(false); void navigate({ to: "/artifacts/$id", params: { id } }); }}
+          onCreated={(id) => { setCreating(false); setTrash(false); void navigate({ to: "/artifacts/$id", params: { id } }); }}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -181,8 +171,7 @@ const NEW = "new";
 // ArtifactView is an artifact outside any thread. The box writes by default to
 // the linked thread worked on last, or starts a new one, and the view moves
 // there with the artifact in full screen.
-export function ArtifactView() {
-  const { id } = useParams({ strict: false }) as { id: string };
+function ArtifactView({ id, folded, onFold }: { id: string; folded: boolean; onFold: () => void }) {
   const fresh = (useSearch({ strict: false }) as { new?: boolean }).new;
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -198,7 +187,11 @@ export function ArtifactView() {
     showPanelTab(threadId, "artifacts", { artifact: id, full: true });
     void navigate({ to: "/threads/$threadId", params: { threadId } });
   };
-  const lead = <Link to="/artifacts" className={iconButton} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>;
+  const foldLabel = folded ? "Mostrar la lista" : "Ocultar la lista";
+  const lead = <>
+    <Link to="/artifacts" className={`${iconButton} sm:!hidden`} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>
+    <button type="button" className={`${iconButton} max-sm:!hidden`} aria-label={foldLabel} title={foldLabel} onClick={onFold}><Icon icon={SidebarSimple} className="size-4" /></button>
+  </>;
   const actions = <>
     {!!threads.data?.length && (
       <LinkedThreadsMenu
@@ -225,7 +218,7 @@ export function ArtifactView() {
     <ErrorText error={archive.error ?? threads.error} />
   </>;
   return (
-    <div className="fixed inset-0 z-[35] flex flex-col bg-slate-50 sm:left-14 dark:bg-canvas">
+    <div className="flex min-h-0 flex-1 flex-col bg-slate-50 max-sm:fixed max-sm:inset-0 max-sm:z-[35] dark:bg-canvas">
       {a?.kind === "pdf" ? (
         <ArtifactPdf id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
       ) : a?.kind === "whiteboard" ? (

@@ -308,7 +308,7 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <div className={`flex shrink-0 items-center gap-1.5 border-b border-slate-200 px-3 py-2 dark:border-border ${top ? "bg-white dark:bg-surface" : ""} ${top && hasWindowClose ? "sm:pr-28" : ""}`}>
+      <div className={`flex shrink-0 items-center gap-1.5 border-b border-slate-200 px-3 py-2 dark:border-border ${top ? "bg-white dark:bg-surface" : ""} ${top ? "sm:min-h-14" : ""} ${top && hasWindowClose ? "sm:pr-28" : ""}`}>
         {lead}
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{a.title}</h2>
         <button

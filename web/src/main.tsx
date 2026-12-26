@@ -258,6 +258,8 @@ function Layout() {
     );
   }
   if (!me.data) return <Login />;
+  // These pages reach the edges of the frame and scroll inside.
+  const full = path.startsWith("/artifacts") || path === "/memories";
   const ico = "size-[1.125rem] shrink-0";
   const railIco = "size-6 shrink-0";
   const link = "flex min-h-11 shrink-0 items-center gap-2.5 overflow-hidden rounded px-3 text-sm font-medium text-slate-800 dark:text-text hover:bg-slate-200 dark:hover:bg-raised [&.active]:bg-slate-900 dark:[&.active]:bg-accent [&.active]:text-white dark:[&.active]:text-white";
@@ -363,7 +365,7 @@ function Layout() {
           )}
         </div>
       </dialog>
-      <main className={`mx-auto p-2 pb-[calc(0.5rem_+_var(--tabbar))] sm:p-4 ${wide ? "max-w-none" : "max-w-6xl"}`}><Outlet /></main></div>
+      <main className={full ? "" : `mx-auto p-2 pb-[calc(0.5rem_+_var(--tabbar))] sm:p-4 ${wide ? "max-w-none" : "max-w-6xl"}`}><Outlet /></main></div>
       </div>
       <nav aria-label="Navegación móvil" className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] dark:border-border dark:bg-surface sm:hidden">
         <Link to="/tasks" className={tab}><Icon icon={Kanban} className="size-6" aria-hidden="true" />Tareas</Link>
@@ -406,7 +408,6 @@ const Skills = lazyRouteComponent(pages.skills, "Skills");
 const Instructions = lazyRouteComponent(pages.instructions, "Instructions");
 const Connectors = lazyRouteComponent(pages.connectors, "Connectors");
 const Artifacts = lazyRouteComponent(pages.artifacts, "Artifacts");
-const ArtifactView = lazyRouteComponent(pages.artifacts, "ArtifactView");
 const Environments = lazyRouteComponent(pages.crud, "Environments");
 const Memories = lazyRouteComponent(pages.crud, "Memories");
 const memorySearch = (s: Record<string, unknown>) => ({ q: typeof s.q === "string" ? s.q : undefined, kind: typeof s.kind === "string" ? s.kind : undefined });
@@ -422,6 +423,8 @@ if (!skipIdlePrefetch) {
 const root = createRootRoute({ component: Layout });
 // The threads section keeps its list on the left; home and each thread fill the middle.
 const threadsRoute = createRoute({ getParentRoute: () => root, path: "/threads", component: Threads });
+// The artifacts page draws the open one itself, beside its list.
+const artifactsRoute = createRoute({ getParentRoute: () => root, path: "/artifacts", component: Artifacts, validateSearch: (s: Record<string, unknown>): { new?: boolean } => ({ new: s.new === true || undefined }) });
 const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: "/", beforeLoad: () => { throw redirect({ to: "/threads" }); } }),
   createRoute({ getParentRoute: () => root, path: "/inbox", beforeLoad: () => { throw redirect({ to: "/tasks" }); } }),
@@ -429,8 +432,10 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: "/skills", component: Skills, validateSearch: (s: Record<string, unknown>): { skill?: string } => ({ skill: typeof s.skill === "string" ? s.skill : undefined }) }),
   createRoute({ getParentRoute: () => root, path: "/instructions", component: Instructions }),
   createRoute({ getParentRoute: () => root, path: "/connectors", component: Connectors }),
-  createRoute({ getParentRoute: () => root, path: "/artifacts", component: Artifacts }),
-  createRoute({ getParentRoute: () => root, path: "/artifacts/$id", component: ArtifactView, validateSearch: (s: Record<string, unknown>): { new?: boolean } => ({ new: s.new === true || undefined }) }),
+  artifactsRoute.addChildren([
+    createRoute({ getParentRoute: () => artifactsRoute, path: "/" }),
+    createRoute({ getParentRoute: () => artifactsRoute, path: "$id" }),
+  ]),
   createRoute({ getParentRoute: () => root, path: "/github", component: Github }),
   createRoute({ getParentRoute: () => root, path: "/github/$owner/$repo/$kind/$number", component: GithubView }),
   createRoute({ getParentRoute: () => root, path: "/tasks", component: Tasks }),

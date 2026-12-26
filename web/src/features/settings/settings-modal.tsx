@@ -30,8 +30,9 @@ import { Instructions } from "../../pages/instructions";
 import { Connectors } from "../../pages/connectors";
 
 // A section receives the selected node ("all" or a node id). perNode: false
-// hides the selector (device-local or global sections).
-type Section = { id: string; label: string; icon: ComponentType<IconProps>; component: ComponentType<SectionProps>; perNode?: false };
+// hides the selector (device-local or global sections). fill: true gives it the
+// whole body without margins, for sections that scroll inside.
+type Section = { id: string; label: string; icon: ComponentType<IconProps>; component: ComponentType<SectionProps>; perNode?: false; fill?: true };
 
 // GROUPS are the titled blocks of the side bar, in order. To add a section, add
 // a file with its component and one line here.
@@ -52,7 +53,7 @@ const GROUPS: { title: string; sections: Section[] }[] = [
     { id: "skills", label: "Skills", icon: Lightning, component: Skills },
     { id: "instructions", label: "Instrucciones", icon: TextAa, component: Instructions, perNode: false },
     { id: "connectors", label: "Conectores", icon: Plugs, component: Connectors },
-    { id: "memories", label: "Memorias", icon: Brain, component: Memories, perNode: false },
+    { id: "memories", label: "Memorias", icon: Brain, component: () => <Memories embedded />, perNode: false, fill: true },
   ] },
   { title: "Código", sections: [
     { id: "projects", label: "Proyectos", icon: FolderSimple, component: ProjectsSettings },
@@ -300,8 +301,8 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               </div>
             )}
           </header>
-          <div className="min-h-0 flex-1 overflow-auto p-4 md:p-8">
-            <div ref={body} className="mx-auto max-w-4xl">{(!belowMd || active !== null) && <SettingsErrorBoundary key={`${section.id}:${node}`}><Body node={node} /></SettingsErrorBoundary>}</div>
+          <div className={`min-h-0 flex-1 ${section.fill ? "overflow-hidden" : "overflow-auto p-4 md:p-8"}`}>
+            <div ref={body} className={section.fill ? "h-full" : "mx-auto max-w-4xl"}>{(!belowMd || active !== null) && <SettingsErrorBoundary key={`${section.id}:${node}`}><Body node={node} /></SettingsErrorBoundary>}</div>
           </div>
         </div>
       </div>

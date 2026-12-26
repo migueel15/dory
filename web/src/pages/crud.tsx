@@ -1,4 +1,4 @@
-import { ArrowsClockwise,Desktop,Plus } from "@phosphor-icons/react";
+import { ArrowLeft,ArrowsClockwise,Desktop,PencilSimple,Plus } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate,useSearch } from "@tanstack/react-router";
@@ -11,57 +11,95 @@ import { useCheckMeshUpdates,usePair,usePairCode,useRevokeDevice,useRevokePeer,u
 import { askConfirm } from "../components/confirm";
 import { EnvIconPicker } from "../components/env-icon";
 import { useMeshUpdates } from "../components/mesh-update";
+import { DetailEmpty,ListDetail,ListRowText,listRow } from "../components/list-detail";
 import { Md } from "../components/markdown";
 import { ProjectIcon } from "../components/project-icon";
-import { Badge,Button,Card,ErrorText,FilterBar,Input,Label,Modal,PageHeader,SearchInput,Select,StatusPill,csv } from "../components/ui";
+import { Badge,Button,Card,ErrorText,Input,Label,Modal,Notice,PageHeader,SearchInput,Select,StatusPill,csv,iconButton } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
 import { useDictationInProgress } from "../features/composer/local-dictation";
+import { useMobile } from "../lib/use-mobile";
+import { windowCloseInset } from "../lib/window-close";
 import { useProject } from "../project";
 
 export const memorySearch = (s: Record<string, unknown>) => ({ q: typeof s.q === "string" ? s.q : undefined, kind: typeof s.kind === "string" ? s.kind : undefined });
 
 const KINDS = { decision: "Decisión", lesson: "Lección", context: "Contexto" } as const;
 
+const SCOPES = { global: "Global", node: "De nodo", project: "De proyecto" } as const;
+const memoryTitle = (m: Memory) => m.title || m.content.split("\n")[0].slice(0, 80);
+
 // Memories lists the notes agents read and write, filtered by the selected
-// project, kind, label and text (kept in the URL).
-export function Memories() {
+// project, kind, label and text, with the open one beside the list. The page
+// keeps the filters in the URL; inside the settings they are local, as
+// changing the address there would close them.
+export function Memories({ embedded }: { embedded?: boolean }) {
   const project = useProject();
   const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { q?: string; kind?: string };
+  const mobile = useMobile();
+  const url = useSearch({ strict: false }) as { q?: string; kind?: string };
+  const [local, setLocal] = useState<{ q?: string; kind?: string }>({});
+  const search = embedded ? local : url;
   const memories = useMemories();
   const [editing, setEditing] = useState<Memory | "new">();
+  const [selected, setSelected] = useState<string>();
   const q = (search.q ?? "").toLowerCase();
   const shown = (memories.data ?? [])
     .filter((m) => !project || m.scope !== "project" || m.scope_id === project)
     .filter((m) => !search.kind || m.kind === search.kind)
     .filter((m) => !q || m.title.toLowerCase().includes(q) || m.content.toLowerCase().includes(q) || m.labels.some((l) => l.toLowerCase().includes(q)))
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-  const set = (patch: Record<string, string | undefined>) => navigate({ to: "/memories", search: { ...search, ...patch } as never, replace: true });
+  const set = (patch: Record<string, string | undefined>) => embedded ? setLocal({ ...local, ...patch }) : void navigate({ to: "/memories", search: { ...search, ...patch } as never, replace: true });
+  const picked = shown.find((m) => m.id === selected);
+  const current = picked ?? (mobile ? undefined : shown[0]);
   return (
-    <div className="space-y-4">
-      <PageHeader title="Memorias" subtitle="Lo que los agentes recuerdan entre sesiones. Se replica entre nodos."><Button onClick={() => setEditing("new")}><Icon icon={Plus} className="size-4" />Nueva</Button></PageHeader>
-      <FilterBar>
-        <SearchInput className="min-w-48 flex-1" value={search.q ?? ""} onChange={(e) => set({ q: e.target.value || undefined })} placeholder="Buscar por texto o etiqueta…" aria-label="Buscar memorias" />
-        <Select ariaLabel="Tipo" className="w-44" value={search.kind ?? ""} onChange={(v) => set({ kind: v || undefined })} options={[{ value: "", label: "Todos los tipos" }, ...Object.entries(KINDS).map(([value, label]) => ({ value, label }))]} />
-      </FilterBar>
-      <ErrorText error={memories.error} />
-      <div className="space-y-2">
-        {shown.map((m) => (
-          <Card key={m.id}>
-            <button type="button" className="block w-full text-left" onClick={() => setEditing(m)}>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{m.title || m.content.split("\n")[0].slice(0, 80)}</span>
-                <StatusPill tone={m.kind === "decision" ? "blue" : m.kind === "lesson" ? "amber" : "slate"}>{KINDS[m.kind]}</StatusPill>
-                <span className="text-xs text-slate-500">{m.scope === "global" ? "global" : m.scope === "node" ? "de nodo" : "de proyecto"}</span>
-                {m.labels.map((l) => <Badge key={l}>{l}</Badge>)}
-              </div>
-              <div className="mt-1 line-clamp-4 text-sm text-slate-600 dark:text-muted"><Md>{m.content}</Md></div>
+    <>
+      <ListDetail title="Memorias" count={memories.data ? shown.length : undefined} open={!!picked} embedded={embedded}
+        actions={<button type="button" className={iconButton} title="Nueva memoria" aria-label="Nueva memoria" onClick={() => setEditing("new")}><Icon icon={Plus} className="size-4" /></button>}
+        filters={<>
+          <SearchInput value={search.q ?? ""} onChange={(e) => set({ q: e.target.value || undefined })} onClear={() => set({ q: undefined })} placeholder="Buscar por texto o etiqueta…" aria-label="Buscar memorias" />
+          <Select ariaLabel="Tipo" value={search.kind ?? ""} onChange={(v) => set({ kind: v || undefined })} options={[{ value: "", label: "Todos los tipos" }, ...Object.entries(KINDS).map(([value, label]) => ({ value, label }))]} />
+        </>}
+        list={<>
+          <ErrorText error={memories.error} />
+          {!memories.data ? <Notice loading={memories.isPending} /> : shown.length === 0 && <Notice>No hay memorias.</Notice>}
+          {shown.map((m) => (
+            <button key={m.id} type="button" aria-current={m === current ? "true" : undefined} className={listRow(m === current)} onClick={() => setSelected(m.id)}>
+              <ListRowText title={memoryTitle(m)} date={shortDate(m.updated_at)} meta={[KINDS[m.kind], SCOPES[m.scope], ...m.labels].join(" · ")} />
             </button>
-          </Card>
-        ))}
-      </div>
+          ))}
+        </>}>
+        {current ? <MemoryDetail key={current.id} memory={current} inset={!embedded} onBack={() => setSelected(undefined)} onEdit={() => setEditing(current)} />
+          : <DetailEmpty>{memories.data ? "Los agentes guardan aquí lo que recuerdan entre sesiones." : null}</DetailEmpty>}
+      </ListDetail>
       {editing && <MemoryForm memory={editing === "new" ? undefined : editing} onClose={() => setEditing(undefined)} />}
-    </div>
+    </>
+  );
+}
+
+const shortDate = (iso: string) => {
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
+};
+
+function MemoryDetail({ memory: m, inset, onBack, onEdit }: { memory: Memory; inset: boolean; onBack: () => void; onEdit: () => void }) {
+  const projects = useProjects();
+  const scope = m.scope === "project" ? projects.data?.find((p) => p.id === m.scope_id)?.name ?? SCOPES.project : SCOPES[m.scope];
+  return (
+    <>
+      <div className={`flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 px-3 sm:px-5 dark:border-border ${inset ? windowCloseInset : ""}`}>
+        <button type="button" className={`${iconButton} sm:!hidden`} title="Memorias" aria-label="Volver a las memorias" onClick={onBack}><Icon icon={ArrowLeft} className="size-4" /></button>
+        <StatusPill tone={m.kind === "decision" ? "blue" : m.kind === "lesson" ? "amber" : "slate"}>{KINDS[m.kind]}</StatusPill>
+        <span className="min-w-0 flex-1 truncate text-sm text-slate-500 dark:text-muted">{scope} · {shortDate(m.updated_at)}</span>
+        <Button variant="ghost" onClick={onEdit}><Icon icon={PencilSimple} className="size-4" />Editar</Button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <article className="mx-auto max-w-[45rem] space-y-4 px-4 py-6 sm:px-8 sm:py-8">
+          <h2 className="text-xl font-bold">{memoryTitle(m)}</h2>
+          {m.labels.length > 0 && <div className="flex flex-wrap gap-1.5">{m.labels.map((l) => <Badge key={l}>{l}</Badge>)}</div>}
+          <div className="text-sm leading-relaxed"><Md>{m.content}</Md></div>
+        </article>
+      </div>
+    </>
   );
 }
 

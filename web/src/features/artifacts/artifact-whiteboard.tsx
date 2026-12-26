@@ -46,7 +46,7 @@ function Loaded({ a, lead, actions, bottom = "", top, threadId }: Props & { a: A
   const project = projects.data?.find((p) => p.id === a.project_id);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border dark:text-muted ${top && hasWindowClose ? "sm:pr-28" : ""}`}>
+      <div className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border dark:text-muted ${top ? "sm:min-h-14" : ""} ${top && hasWindowClose ? "sm:pr-28" : ""}`}>
         {lead}
         <input key={a.title} defaultValue={a.title} disabled={archived} aria-label="Título del artefacto" placeholder="Sin título"
           onFocus={(e) => { if (e.currentTarget.value === "Sin título") e.currentTarget.select(); }}
