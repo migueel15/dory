@@ -198,9 +198,7 @@ export function useQuestionStack(t: ThreadView, { box, load, held, dictating, lo
     const boxes = group.questions.map((_, i) => (i === step ? nextBox : boxAt(group, i)));
     const files = boxes.map((b) => b.files.flatMap((f) => (f.done ? [f.done.id] : [])));
     const answers = group.questions.map((x, i) => stepAnswer(x, all[i], outgoing(boxes[i].text, boxes[i].tokens), files[i].length > 0));
-    const missing = group.kind === "async" ? answers.findIndex((a) => !a.length) : -1;
-    save(group, { step: missing < 0 ? step : missing, picked: all });
-    if (missing >= 0) return;
+    save(group, { step, picked: all });
     boxes.forEach((b, i) => s.sent.set(boxKey(group.id, i), b.text));
     send(group, answers, files);
   };

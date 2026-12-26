@@ -248,7 +248,10 @@ func validAnswers(questions []Question, answers [][]string) bool {
 		return false
 	}
 	for i, a := range answers {
-		if len(a) == 0 || (!questions[i].MultiSelect && len(a) != 1) || slices.ContainsFunc(a, func(s string) bool { return strings.TrimSpace(s) == "" }) {
+		if len(a) == 0 {
+			continue
+		}
+		if (!questions[i].MultiSelect && len(a) != 1) || slices.ContainsFunc(a, func(s string) bool { return strings.TrimSpace(s) == "" }) {
 			return false
 		}
 	}
