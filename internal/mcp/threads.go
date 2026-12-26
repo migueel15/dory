@@ -352,7 +352,7 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return out, nil
 	})
-	add(ts, "subagent_spawn", "Launch a subagent (\"lanza un subagente…\", \"delega…\"): a hidden child thread whose result comes back here. Use it instead of your native subagent tool (Agent, Task, spawn_agent) so the user can follow the child in Dory. Same folder, project, environment and model by default. Model accepts a fuzzy name or display name without provider (e.g. \"Astra 6.3\", \"Haiku\"); favorites and the current thread's provider break ties. Not for a new chat: use thread_create. As a subagent, do the work yourself and start no subagents unless your task says to.", func(ctx context.Context, in newThreadInput) (any, error) {
+	add(ts, "subagent_spawn", "Launch a subagent (\"lanza un subagente…\", \"delega…\"): a hidden child thread whose result comes back here. Use it instead of your native subagent tool (Agent, Task, spawn_agent) so the user can follow the child in Dory. Runs in its own isolated git worktree by default (pass workspace:\"inherit\" to share the parent's folder and branch). Same project, environment and model by default; task_id is optional and independent from the parent. Model accepts a fuzzy name or display name without provider (e.g. \"Astra 6.3\", \"Haiku\"); favorites and the current thread's provider break ties. Not for a new chat: use thread_create. As a subagent, do the work yourself and start no subagents unless your task says to.", func(ctx context.Context, in newThreadInput) (any, error) {
 		id := caller(ctx)
 		if id == "" {
 			return nil, apperr.New(apperr.Invalid, "subagent_spawn only works inside a Dory thread")
@@ -367,6 +367,18 @@ func addThreadTools(ts *toolset, s *Deps) {
 		req, err := threadInput(ctx, s, in, parent.NodeID, parent.ProjectID, parent.Provider)
 		if err != nil {
 			return nil, err
+		}
+		switch strings.ToLower(strings.TrimSpace(in.Workspace)) {
+		case "":
+			// Default: isolated worktree for code threads with a repo, handled in prepareWorkspaceMode.
+		case "worktree":
+			wt := true
+			req.Worktree = &wt
+		case "inherit":
+			wt := false
+			req.Worktree = &wt
+		default:
+			return nil, apperr.New(apperr.Invalid, "workspace must be \"worktree\" or \"inherit\"")
 		}
 		child, task, err := s.Threads.Spawn(ctx, id, req)
 		if err != nil {
@@ -854,6 +866,7 @@ type newThreadInput struct {
 	Environment string `json:"environment,omitempty" jsonschema:"Node id or name to run on (list_environments); this thread's by default"`
 	TaskID      string `json:"task_id,omitempty" jsonschema:"Task to link the new thread to"`
 	Mode        string `json:"mode,omitempty" jsonschema:"code or chat; inherits this thread's mode by default"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"For subagent_spawn: worktree (default, isolated git worktree) or inherit (share the parent's folder and branch)"`
 }
 
 // modelMatchKey folds a model name or id so display names and slugs compare

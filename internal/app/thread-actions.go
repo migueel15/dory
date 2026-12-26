@@ -38,9 +38,6 @@ func (s *Threads) Spawn(ctx context.Context, parentID string, in CreateThread) (
 	if in.ProjectID == nil {
 		in.ProjectID = parent.ProjectID
 	}
-	if in.TaskID == nil {
-		in.TaskID = parent.TaskID
-	}
 	if in.Title == "" {
 		in.Title = shortTitle(prompt)
 	}
