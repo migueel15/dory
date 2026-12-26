@@ -234,12 +234,17 @@ func (l *Log) SnapshotPage(ctx context.Context, page int) (SnapshotPage, error) 
 		return out, err
 	}
 	defer tx.Rollback()
-	out.Horizon, err = readHorizon(ctx, tx)
-	if err == nil {
-		out.PurgeHorizon, err = readPurgeHorizon(ctx, tx)
-	}
-	if err != nil || page < 0 {
+	out.Horizon = Vector{}
+	var raw, purge string
+	if err := tx.QueryRowContext(ctx, `SELECT compaction_horizon, purge_horizon FROM node_state WHERE id = 1`).Scan(&raw, &purge); err != nil {
 		return out, err
+	}
+	if err := json.Unmarshal([]byte(raw), &out.Horizon); err != nil {
+		return out, err
+	}
+	out.PurgeHorizon = purge
+	if page < 0 {
+		return out, nil
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT entity, entity_id, columns, merge, horizon, hlc
 		FROM row_snapshots ORDER BY entity, entity_id LIMIT ? OFFSET ?`, BatchSize, int64(page)*BatchSize)
