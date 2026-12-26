@@ -7,6 +7,8 @@ description: Use when changing or checking the Dory interface or core in its rep
 
 Use this skill to change or check the Dory interface or core in the Dory repository. Each worktree has its own instance with its own data and ports.
 
+Before changing the interface, read `design.md` at the repository root and follow it.
+
 ## Start
 
 Call `start_service` with command `scripts/dory-dev run`. Then wait for the instance:
