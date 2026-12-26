@@ -155,7 +155,8 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, platform: linux, arches: 'amd64 arm64', bin: dory-linux-amd64, name: dory, flag: --linux }
-          - { os: macos-latest, platform: darwin, arches: 'amd64 arm64', flag: '--mac --x64 --arm64' }
+          - { os: macos-latest, platform: darwin, arches: amd64, electron: x64, native: x86_64, app: mac, flag: '--mac --x64' }
+          - { os: macos-latest, platform: darwin, arches: arm64, electron: arm64, native: arm64, app: mac-arm64, suffix: '-arm64', flag: '--mac --arm64' }
           - { os: windows-latest, platform: windows, arches: 'amd64', bin: dory-windows-amd64.exe, name: dory.exe, flag: --win }
     runs-on: ${{ matrix.os }}
     defaults:
@@ -177,9 +178,8 @@ jobs:
             CGO_ENABLED=0 GOOS=${{ matrix.platform }} GOARCH=$arch go build -trimpath -ldflags "-X github.com/migueel15/dory/internal/version.Channel=$channel" -o "out/dory-${{ matrix.platform }}-$arch$ext" ./cmd/dory
           done
           if [ "${{ matrix.platform }}" = darwin ]; then
-            mkdir -p desktop/bin/x64 desktop/bin/arm64
-            install -m 755 out/dory-darwin-amd64 desktop/bin/x64/dory
-            install -m 755 out/dory-darwin-arm64 desktop/bin/arm64/dory
+            mkdir -p desktop/bin/${{ matrix.electron }}
+            install -m 755 out/dory-darwin-${{ matrix.arches }} desktop/bin/${{ matrix.electron }}/dory
           else
             cp out/${{ matrix.bin }} desktop/bin/${{ matrix.name }}
             chmod +x desktop/bin/${{ matrix.name }}
@@ -196,23 +196,19 @@ jobs:
           case '${{ matrix.platform }}' in
             linux) test -f out/Dory.AppImage && test -f out/latest-linux.yml ;;
             darwin)
-              for arch in x64 arm64; do
-                compgen -G "out/*-$arch-mac.dmg" >/dev/null
-                compgen -G "out/*-$arch-mac.zip" >/dev/null
-                compgen -G "out/*-$arch-mac.zip.blockmap" >/dev/null
-              done
-              test -f out/latest-mac.yml
-              grep -q 'x64-mac\.zip' out/latest-mac.yml
-              grep -q 'arm64-mac\.zip' out/latest-mac.yml
-              test "$(lipo -archs desktop/dist/mac/Dory.app/Contents/MacOS/Dory)" = x86_64
-              test "$(lipo -archs desktop/dist/mac/Dory.app/Contents/Resources/bin/dory)" = x86_64
-              test "$(lipo -archs desktop/dist/mac-arm64/Dory.app/Contents/MacOS/Dory)" = arm64
-              test "$(lipo -archs desktop/dist/mac-arm64/Dory.app/Contents/Resources/bin/dory)" = arm64
+              arch=${{ matrix.electron }}
+              app=desktop/dist/${{ matrix.app }}/Dory.app/Contents
+              compgen -G "out/*-$arch-mac.dmg" >/dev/null
+              compgen -G "out/*-$arch-mac.zip" >/dev/null
+              compgen -G "out/*-$arch-mac.zip.blockmap" >/dev/null
+              grep -Fq "$arch-mac.zip" out/latest-mac.yml
+              test "$(lipo -archs "$app/MacOS/Dory")" = ${{ matrix.native }}
+              test "$(lipo -archs "$app/Resources/bin/dory")" = ${{ matrix.native }}
               ;;
             windows) compgen -G 'out/*Setup*.exe' >/dev/null && compgen -G 'out/*Setup*.exe.blockmap' >/dev/null && test -f out/latest.yml ;;
           esac
       - uses: actions/upload-artifact@v4
-        with: { name: 'platform-${{ matrix.platform }}', path: out/, retention-days: 1 }
+        with: { name: 'platform-${{ matrix.platform }}${{ matrix.suffix }}', path: out/, retention-days: 1 }
 
   publish:
     needs: [changes, ci-ok, platform]
@@ -229,6 +225,18 @@ jobs:
         run: bash scripts/create-release.sh
       - uses: actions/download-artifact@v4
         with: { pattern: 'platform-*', path: platform-artifacts }
+      - name: Combine macOS update metadata
+        working-directory: platform-artifacts
+        run: |
+          ruby -ryaml -e '
+            intel, arm = ARGV.map { |path| YAML.safe_load_file(path) }
+            abort "macOS version mismatch" unless intel.fetch("version") == arm.fetch("version")
+            files = intel.fetch("files") + arm.fetch("files")
+            intel["files"] = files.partition { |f| f.fetch("url").end_with?(".zip") }.flatten
+            File.write(ARGV.first, YAML.dump(intel))
+          ' platform-darwin/latest-mac.yml platform-darwin-arm64/latest-mac.yml
+          rm platform-darwin-arm64/latest-mac.yml
+          mv platform-darwin-arm64/* platform-darwin/
       - name: Publish platform assets
         env:
           GH_TOKEN: ${{ github.token }}
