@@ -3,7 +3,7 @@ import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { type Message,type PullRef,type Thread } from "../../api/client";
+import { type CardPull,type Message,type Thread } from "../../api/client";
 import { useBoard } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { useInterrupt,useThreadChildren,useThreadRelated,useThreadSides,useThreadSummary } from "../../api/queries/threads";
@@ -49,7 +49,7 @@ const PR_TONE: Record<string, string> = {
 
 // SubagentRow is one child of the open thread. An unarchived one can be
 // stopped while it works, or archived alone, leaving parent and siblings be.
-function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; pulls?: PullRef[]; onStop: () => void; stopping: boolean }) {
+function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; pulls?: CardPull[]; onStop: () => void; stopping: boolean }) {
   const flow = useArchiveFlow(t);
   const open = useOpenConversation();
   const action = "grid size-6 shrink-0 place-items-center rounded [@media(hover:hover)]:hidden [@media(hover:hover)]:group-hover:grid focus:grid";
