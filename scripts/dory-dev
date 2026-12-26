@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
-# Compila y ejecuta dory-dev sin cambiar la carpeta actual.
+# Compila (solo si hace falta) y ejecuta dory-dev sin cambiar la carpeta actual.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-mkdir -p "$root/tmp/.go"
 bin="$root/tmp/dory-dev"
-tmp="$root/tmp/dory-dev.$$"
-trap 'rm -f "$tmp"' EXIT
 
-(cd "$root" && GOTMPDIR="$root/tmp/.go" go build -p 2 -o "$tmp" ./cmd/dory-dev)
-mv -f "$tmp" "$bin"
-trap - EXIT
+need_build=0
+if [ ! -x "$bin" ] || [ "${DORY_DEV_REBUILD:-0}" = "1" ]; then
+  need_build=1
+elif [ -n "$(find "$root/cmd/dory-dev" "$root/internal/devnode" "$root/go.mod" "$root/go.sum" -type f -newer "$bin" -print -quit 2>/dev/null)" ]; then
+  need_build=1
+fi
+
+if [ "$need_build" -eq 1 ]; then
+  mkdir -p "$root/tmp/.go"
+  tmp="$root/tmp/dory-dev.$$"
+  trap 'rm -f "$tmp"' EXIT
+  (cd "$root" && GOTMPDIR="$root/tmp/.go" go build -p 2 -o "$tmp" ./cmd/dory-dev)
+  mv -f "$tmp" "$bin"
+  trap - EXIT
+fi
 
 DORY_DEV_ROOT="$root" exec "$bin" "$@"
