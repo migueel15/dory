@@ -2,6 +2,7 @@ import { ProjectIcon } from "../../components/project-icon";
 import { CaretDown,Check,Copy,Database,GitBranch,GitDiff,Globe,Info,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
+import { DetailSection } from "./detail-section";
 import { ThreadPull } from "./thread-pull";
 import { useEffect,useRef,useState } from "react";
 import { ApiError,type ThreadService,type ThreadView,type UsageWindow } from "../../api/client";
@@ -16,7 +17,7 @@ import { useDiffBase } from "../../lib/diff-base";
 import { storage,storageKeys } from "../../lib/storage";
 import { expectedRemaining,windowLabel,windowMinutes,windowReset } from "../../lib/usage-pace";
 import { modeFeatures,threadMode } from "../../thread-mode";
-import { RelatedConversations,ShowMore,Subagents } from "../chat/subagents";
+import { RelatedConversations,Subagents } from "../chat/subagents";
 
 // diffStat counts added and removed lines of a unified diff.
 function diffStat(diff: string) {
@@ -107,8 +108,6 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const linked = own?.pulls ?? current?.pulls.filter(p => p.thread_ids?.includes(t.id)) ?? [];
   const history = current?.history?.filter(p => p.thread_ids?.includes(t.id)) ?? [];
   const pulls = [...history, ...linked].filter(p => p.repo.includes("/")).reverse();
-  const renderPull = (pr: typeof pulls[number], visible = true) =>
-    <ThreadPull key={`${t.id}/${pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={history.includes(pr)} visible={visible} />;
   const [expandedThread, setExpandedThread] = useState<string>();
   const expanded = expandedThread === t.id;
   useEffect(() => { setExpandedThread(undefined); }, [t.id, shown]);
@@ -295,13 +294,20 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
           {features.git && <div className="flex flex-col pb-1">
             <div className={row}><Icon icon={GitBranch} className="size-4 shrink-0 text-slate-500" /><span className="min-w-0 flex-1 truncate font-medium">{t.branch || "Sin rama"}</span></div>
             {pulls[0] && <div className="px-2.5">
-              {renderPull(pulls[0])}
-              {pulls.length > 1 && <>
+              <ThreadPull key={`${t.id}/${pulls[0].repo}#${pulls[0].number}/${pulls[0].state}`} pr={pulls[0]} history={history.includes(pulls[0])}>
+                {pulls.length > 1 && <button type="button" aria-expanded={expanded}
+                  title={expanded ? "Ocultar otras PR" : "Mostrar otras PR"} aria-label={`Otras PR (${pulls.length - 1})`}
+                  onClick={() => setExpandedThread(expanded ? undefined : t.id)}
+                  className="flex shrink-0 items-center gap-1 rounded-md px-1 py-0.5 text-xs tabular-nums text-slate-500 hover:bg-slate-200 dark:text-muted dark:hover:bg-white/10">
+                  +{pulls.length - 1}<Icon icon={CaretDown} className={`size-3 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
+                </button>}
+              </ThreadPull>
+              {pulls.length > 1 && (
                 <div inert={!expanded} className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-                  <div className="overflow-hidden">{pulls.slice(1).map(pr => renderPull(pr, expanded))}</div>
+                  <div className="overflow-hidden">{pulls.slice(1).map(pr =>
+                    <ThreadPull key={`${t.id}/${pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={history.includes(pr)} visible={expanded} />)}</div>
                 </div>
-                <ShowMore expanded={expanded} count={pulls.length - 1} onToggle={() => setExpandedThread(expanded ? undefined : t.id)} />
-              </>}
+              )}
             </div>}
             {t.local && <button type="button" onClick={toggleDiff} aria-pressed={showingDiff} title={showingDiff ? "Cerrar los cambios" : "Ver los cambios al lado"}
               className={`${actionRow} ${showingDiff ? "bg-slate-100 dark:bg-raised" : ""}`}><Icon icon={GitDiff} className="size-4 shrink-0 text-slate-500" /><span className="font-medium">Cambios</span>
@@ -310,28 +316,29 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
               {stat ? <span className="shrink-0 font-mono tabular-nums"><span className="text-emerald-600 dark:text-emerald-400">+{stat.add.toLocaleString("es-ES")}</span> <span className="text-red-600 dark:text-red-400">-{stat.del.toLocaleString("es-ES")}</span></span> : <span className="text-xs text-slate-400">…</span>}
             </button>}
           </div>}
-          {features.terminal && !!serviceRows.length && <div className="px-2.5 py-2">
-            <div className="px-1.5 pb-1 text-xs text-slate-500">Servidores</div>
-            {serviceRows.map(({ service: s, leaving }) => {
-              const names: Record<string, string> = { postgresql: "postgres", redis: "redis", mysql: "mysql", mongodb: "mongodb", vite: "vite", next: "next", docker: "docker" };
-              const local = ["127.0.0.1", "::1", "0.0.0.0", "::"].includes(s.address) || s.address.startsWith("127.");
-              const address = `${local ? "localhost" : s.address.includes(":") ? `[${s.address}]` : s.address}:${s.port}`;
-              const name = names[s.kind] ?? s.command.split(" ")[0]?.split("/").pop()?.replace(/\d+(\.\d+)*$/, "") ?? "proceso";
-              const ServiceIcon = ["postgresql", "redis", "mysql", "mongodb"].includes(s.kind) ? Database : Globe;
-              const link = local && self?.id === t.node_id && !["postgresql", "redis", "mysql", "mongodb"].includes(s.kind);
-              return <div key={`${s.pid}:${s.address}:${s.port}`} className={`${leaving ? "service-out" : "notif-in"} group flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised`}>
-                <Icon icon={ServiceIcon} className="size-4 shrink-0 text-slate-500" />
-                <div className="flex min-w-0 flex-1 items-baseline gap-2" title={s.command}>
-                  {link ? <a href={`http://${address}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold">{address}</a> : <div className="truncate text-sm font-semibold">{address}</div>}
-                  <div className="truncate text-xs text-slate-500 dark:text-muted">{name}</div>
-                </div>
-                <button type="button" aria-label={`Parar ${address}`} title="Parar" onClick={() => stopService.mutate(s.pid)} disabled={stopService.isPending} className="grid size-6 shrink-0 place-items-center rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100"><span className="size-2.5 rounded-[2px] bg-red-500" /></button>
-              </div>;
-            })}
-            {stopService.error && <p className="px-1.5 text-xs text-red-600">{stopService.error.message}</p>}
-          </div>}
-          <RelatedConversations threadId={t.id} shown={shown} includeSides={!t.side_of && !t.parent_id} />
-          <Subagents threadId={t.id} shown={shown} />
+          <div key={t.id} className="empty:hidden">
+            {features.terminal && !!serviceRows.length && <DetailSection title="Servidores" count={serviceRows.length} defaultOpen icon={<Icon icon={Globe} className="size-3.5 text-slate-400 dark:text-muted" />}>
+              {serviceRows.map(({ service: s, leaving }) => {
+                const names: Record<string, string> = { postgresql: "postgres", redis: "redis", mysql: "mysql", mongodb: "mongodb", vite: "vite", next: "next", docker: "docker" };
+                const local = ["127.0.0.1", "::1", "0.0.0.0", "::"].includes(s.address) || s.address.startsWith("127.");
+                const address = `${local ? "localhost" : s.address.includes(":") ? `[${s.address}]` : s.address}:${s.port}`;
+                const name = names[s.kind] ?? s.command.split(" ")[0]?.split("/").pop()?.replace(/\d+(\.\d+)*$/, "") ?? "proceso";
+                const ServiceIcon = ["postgresql", "redis", "mysql", "mongodb"].includes(s.kind) ? Database : Globe;
+                const link = local && self?.id === t.node_id && !["postgresql", "redis", "mysql", "mongodb"].includes(s.kind);
+                return <div key={`${s.pid}:${s.address}:${s.port}`} className={`${leaving ? "service-out" : "notif-in"} group flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised`}>
+                  <Icon icon={ServiceIcon} className="size-4 shrink-0 text-slate-500" />
+                  <div className="flex min-w-0 flex-1 items-baseline gap-2" title={s.command}>
+                    {link ? <a href={`http://${address}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold">{address}</a> : <div className="truncate text-sm font-semibold">{address}</div>}
+                    <div className="truncate text-xs text-slate-500 dark:text-muted">{name}</div>
+                  </div>
+                  <button type="button" aria-label={`Parar ${address}`} title="Parar" onClick={() => stopService.mutate(s.pid)} disabled={stopService.isPending} className="grid size-6 shrink-0 place-items-center rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100"><span className="size-2.5 rounded-[2px] bg-red-500" /></button>
+                </div>;
+              })}
+              {stopService.error && <p className="px-1.5 text-xs text-red-600">{stopService.error.message}</p>}
+            </DetailSection>}
+            <RelatedConversations threadId={t.id} shown={shown} includeSides={!t.side_of && !t.parent_id} />
+            <Subagents threadId={t.id} shown={shown} />
+          </div>
           {usage.length > 0 && <div className="grid grid-cols-[auto_1fr_auto] gap-y-1 px-2.5 py-2">
             {usage.map((w) => {
               const left = Math.max(0, 100 - Math.round(w.utilization * 100));

@@ -1,8 +1,9 @@
-import { Archive,ArrowBendLeftUp,ChatCircle,SidebarSimple,Clock,WarningCircle,CaretDown,CaretRight,CheckCircle,GitPullRequest,Robot } from "@phosphor-icons/react";
+import { Archive,ArrowBendLeftUp,ChatCircle,SidebarSimple,Clock,WarningCircle,CaretRight,CheckCircle,GitPullRequest,Robot } from "@phosphor-icons/react";
+import { DetailSection } from "../thread/detail-section";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode,useState } from "react";
+import { useState } from "react";
 import { type CardPull,type Message,type Thread } from "../../api/client";
 import { useBoard } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
@@ -88,14 +89,12 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
 }
 
 const ACTIVE_ORDER: Record<Group, number> = { working: 0, action: 1, done: 2 };
-const VISIBLE_LIMIT = 5;
 
 // Subagents is the section of the thread panel with the child threads:
 // active ones (working, waiting, error) flat on top, and a toggle for finished ones.
 export function Subagents({ threadId, shown }: { threadId: string; shown: boolean }) {
   const children = useSubagents(threadId, shown);
   const board = useBoard("", { enabled: shown, staleTime: 30_000 }, true);
-  const [expanded, setExpanded] = useState(false);
   const [openDone, setOpenDone] = useState(false);
   const qc = useQueryClient();
   const stop = useInterrupt({ onSettled: () => qc.invalidateQueries({ queryKey: qk.threads() }) });
@@ -106,51 +105,27 @@ export function Subagents({ threadId, shown }: { threadId: string; shown: boolea
     .filter((t) => groupOf(t) !== "done")
     .sort((a, b) => ACTIVE_ORDER[groupOf(a)] - ACTIVE_ORDER[groupOf(b)] || byRecent(a, b));
   const done = list.filter((t) => groupOf(t) === "done").sort(byRecent);
-  const hasMore = active.length > VISIBLE_LIMIT;
-  const headActive = active.slice(0, VISIBLE_LIMIT);
-  const tailActive = active.slice(VISIBLE_LIMIT);
+  const includeDone = openDone || !active.length;
   const pullsOf = (id: string) => board.data?.cards.find((c) => c.id === id)?.pulls;
   const row = (t: Thread) => (
     <SubagentRow key={t.id} t={t} g={groupOf(t)} pulls={pullsOf(t.id)} onStop={() => stop.mutate(t.id)} stopping={stop.isPending} />
   );
   return (
-    <div className="px-2.5 py-2">
-      <div className="px-1.5 pb-1 text-xs text-slate-500">Subagentes</div>
-      {headActive.length > 0 && (
-        <div className={expanded ? "max-h-64 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : undefined}>
-          {headActive.map(row)}
-          {hasMore && (
-            <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-              <div className="overflow-hidden">
-                {tailActive.map(row)}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-      {hasMore && (
-        <ShowMore expanded={expanded} count={tailActive.length} onToggle={() => setExpanded(!expanded)} />
-      )}
-      {done.length > 0 && (
-        <div className={headActive.length > 0 ? "mt-1" : undefined}>
-          <button type="button" onClick={() => setOpenDone(!openDone)} aria-expanded={openDone}
-            className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-slate-600 transition-colors hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised">
-            <Icon icon={CheckCircle} className="size-4 shrink-0 text-slate-400 dark:text-muted" />
-            <span className="flex-1 truncate font-medium">Hilos terminados</span>
-            <span className="tabular-nums text-slate-400 dark:text-muted">{done.length}</span>
-            <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-400 transition-transform duration-200 dark:text-muted ${openDone ? "rotate-180" : ""}`} />
-          </button>
-          <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${openDone ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-            <div className="overflow-hidden">
-              <div className={done.length > VISIBLE_LIMIT ? "max-h-64 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : undefined}>
-                {done.map(row)}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+    <DetailSection title="Subagentes" count={active.length || done.length} defaultOpen icon={<GroupStatus list={active} />}
+      action={active.length && done.length ? reveal => (
+        <button type="button" aria-pressed={openDone} aria-label={`Incluir terminados (${done.length})`}
+          title={openDone ? "Ocultar terminados" : "Incluir terminados"}
+          onClick={() => { setOpenDone(!openDone); reveal(); }}
+          className="flex items-center gap-1 rounded-lg px-1.5 py-1.5 text-xs tabular-nums text-slate-500 hover:bg-slate-100 aria-pressed:text-emerald-600 dark:text-muted dark:hover:bg-raised dark:aria-pressed:text-emerald-400">
+          <Icon icon={CheckCircle} className="size-4" />{done.length}
+        </button>
+      ) : undefined}>
+      <div className="max-h-64 overflow-y-auto">
+        {active.map(row)}
+        {includeDone && done.map(row)}
+      </div>
       {stop.error && <p className="px-1.5 text-xs text-red-600">{stop.error.message}</p>}
-    </div>
+    </DetailSection>
   );
 }
 
@@ -165,7 +140,7 @@ export function RelatedConversations({ threadId, shown, includeSides }: { thread
   if (!list.length) return null;
   const row = "flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised";
   return (
-    <ConversationGroup key={threadId} title="Conversaciones relacionadas" list={list}>
+    <DetailSection key={threadId} title="Conversaciones relacionadas" count={list.length} icon={<GroupStatus list={list} />}>
       {list.map(t => {
         const side = t.side_of === threadId;
         const kind = side ? "Chat lateral" : "Hilo independiente";
@@ -181,7 +156,7 @@ export function RelatedConversations({ threadId, shown, includeSides }: { thread
           ? <button key={t.id} type="button" {...open(t)} title={label} className={row}>{content}</button>
           : <Link key={t.id} to="/threads/$threadId" params={{ threadId: t.id }} title={label} className={row}>{content}</Link>;
       })}
-    </ConversationGroup>
+    </DetailSection>
   );
 }
 
@@ -257,35 +232,10 @@ export function AgentMessage({ note }: { note: AgentNote }) {
   );
 }
 
-export function ShowMore({ expanded, count, onToggle }: { expanded: boolean; count: number; onToggle: () => void }) {
-  return (
-    <button type="button" onClick={() => onToggle()} aria-expanded={expanded}
-      className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white">
-      <span className="flex-1 truncate font-medium">{expanded ? "Mostrar menos" : "Mostrar más"}</span>
-      {!expanded && <span className="tabular-nums text-slate-400 dark:text-muted">+{count}</span>}
-      <Icon icon={CaretDown} className={`size-3.5 shrink-0 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
-    </button>
-  );
-}
-
-function ConversationGroup({ title, list, children }: { title: string; list: Thread[]; children: ReactNode }) {
-  const [expanded, setExpanded] = useState(false);
+function GroupStatus({ list }: { list: Thread[] }) {
   const status = list.some(t => t.status === "error") ? { icon: WarningCircle, label: "Error", color: "text-red-500" }
     : list.some(t => groupOf(t) === "action") ? { icon: WarningCircle, label: "Te necesita", color: "text-amber-500" }
     : list.some(t => groupOf(t) === "working") ? { icon: Clock, label: "En curso", color: "text-blue-500" }
     : { icon: CheckCircle, label: "Sin actividad", color: "text-slate-400 dark:text-muted" };
-  return (
-    <div className="px-2.5 py-1">
-      <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}
-        className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-slate-600 transition-colors hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised">
-        <span title={status.label}><Icon icon={status.icon} aria-label={status.label} className={`size-4 ${status.color}`} /></span>
-        <span className="flex-1 truncate font-medium">{title}</span>
-        <span className="tabular-nums text-slate-400 dark:text-muted">{list.length}</span>
-        <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-400 transition-transform duration-200 dark:text-muted ${expanded ? "rotate-180" : ""}`} />
-      </button>
-      <div inert={!expanded} className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-        <div className="overflow-hidden">{children}</div>
-      </div>
-    </div>
-  );
+  return <span title={status.label}><Icon icon={status.icon} aria-label={status.label} className={`size-3.5 ${status.color}`} /></span>;
 }
