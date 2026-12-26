@@ -29,7 +29,14 @@ function diffStat(diff: string) {
   return { add, del };
 }
 
-const readOpen = (key: string) => { try { return storage.get(key) === "1"; } catch { return false; } };
+const readOpen = (key: string) => {
+  try {
+    const v = storage.get(key);
+    if (v === "0") return false;
+    if (v === "1") return true;
+  } catch { /* per-viewer only */ }
+  return typeof window === "undefined" || window.matchMedia("(min-width: 640px)").matches;
+};
 
 const row = "flex items-center gap-2.5 px-4 py-2 text-sm";
 
@@ -81,7 +88,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
     if (hidden) { onOpen?.(); return popup ? setPop(true) : setOpen(true); }
     return popup ? setPop(!pop) : setOpen(!open);
   };
-  const setOpen = (v: boolean) => { setOpenState(v); try { if (v) storage.set(key, "1"); else storage.remove(key); } catch { /* per-viewer only */ } };
+  const setOpen = (v: boolean) => { setOpenState(v); try { storage.set(key, v ? "1" : "0"); } catch { /* per-viewer only */ } };
   const panel = useRef<HTMLDivElement>(null);
   const [hover, setHoverNow] = useState<{ el: HTMLElement; w: UsageWindow } | null>(null);
   // The card waits for the pointer to rest on a row, so passing over does not flash it.
