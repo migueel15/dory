@@ -319,14 +319,14 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
             <RelatedConversations threadId={t.id} shown={shown} includeSides={!t.side_of && !t.parent_id} />
             <Subagents threadId={t.id} shown={shown} />
           </div>
-          {usage.length > 0 && <div className="grid grid-cols-[auto_1fr_auto] gap-y-1 px-2.5 py-2">
+          {usage.length > 0 && <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-y-1 px-2.5 py-2">
             {usage.map((w) => {
               const left = Math.max(0, 100 - Math.round(w.utilization * 100));
               const pace = expectedRemaining({ resets_at: windowReset(w), window_minutes: windowMinutes(w) || null });
               return (
-                <div key={w.kind} className={`col-span-3 grid grid-cols-subgrid items-center gap-x-3 rounded-md px-1.5 py-1.5 text-xs transition-colors hover:bg-slate-100 dark:hover:bg-raised`}
+                <div key={w.kind} className={`col-span-3 grid grid-cols-subgrid items-center gap-x-2 rounded-md px-1.5 py-1.5 text-xs transition-colors hover:bg-slate-100 dark:hover:bg-raised`}
                   onMouseEnter={(e) => setHover({ el: e.currentTarget, w })} onMouseLeave={() => setHover(null)}>
-                  <span className="truncate pl-0.5 text-slate-500 dark:text-muted">{windowLabel(w)}</span>
+                  <UsageLabel window={w} />
                   <div className="relative h-1 rounded bg-slate-200 dark:bg-hover"><div className="h-full rounded bg-slate-700 dark:bg-slate-200" style={{ width: `${left}%` }} />{pace !== null && <PaceMark pace={pace} className="bg-white" />}</div>
                   <span className="text-right tabular-nums">{left} %</span>
                 </div>
@@ -337,6 +337,20 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
         </div>
       )}
     </div>
+  );
+}
+
+// Keep the period visible even when the provider supplies a long group name.
+function UsageLabel({ window: w }: { window: UsageWindow }) {
+  const label = windowLabel(w);
+  const match = /^(.*) · (5 horas|Semanal)$/.exec(label);
+  const name = match ? match[1].replace(/ models$/i, "").replace(/^Claude and GPT$/i, "Claude/GPT") : label;
+  return (
+    <span className="flex min-w-0 max-w-[13ch] items-baseline gap-1 text-slate-500 dark:text-muted">
+      <span className="sr-only">{label}</span>
+      <span aria-hidden className="truncate">{name}</span>
+      {match && <span aria-hidden className="shrink-0">{match[2] === "5 horas" ? "5h" : "7d"}</span>}
+    </span>
   );
 }
 
@@ -367,7 +381,7 @@ function WindowCard({ w }: { w: UsageWindow }) {
     : left < pace - 5 ? { text: "Sobreusando el modelo", tone: "text-red-400" }
     : { text: "Al ritmo", tone: "" };
   return (
-    <div className="space-y-0.5 text-left">
+    <div className="max-w-[min(20rem,85vw)] space-y-0.5 text-left [overflow-wrap:anywhere]">
       <div className="font-medium">{windowLabel(w)}: queda {left} %</div>
       {reset && <div className="opacity-70">Se reinicia en {reset} · {at}</div>}
       {status && pace !== null && <div><span className={status.tone}>{status.text}</span><span className="opacity-70"> · debería quedar {Math.round(pace)} %</span></div>}
