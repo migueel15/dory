@@ -1,4 +1,3 @@
-import { ProjectIcon } from "../../components/project-icon";
 import { CaretDown,Copy,Database,GitBranch,GitDiff,Globe,Info,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -6,7 +5,7 @@ import { DetailExpansion, DetailList, DetailSection } from "./detail-section";
 import { ThreadPull } from "./thread-pull";
 import { useEffect,useRef,useState } from "react";
 import { ApiError,type ThreadService,type ThreadView,type UsageWindow } from "../../api/client";
-import { useBoard,useCard,useMesh,useNode,useProjects } from "../../api/queries/hooks";
+import { useBoard,useCard,useMesh,useNode } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { useMigrateThread,useStopThreadService,useThreadDiff,useThreadServices } from "../../api/queries/threads";
 import { EnvIcon } from "../../components/env-icon";
@@ -99,8 +98,6 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const setHover = (h: { el: HTMLElement; w: UsageWindow } | null) => { clearTimeout(wait.current); if (h) wait.current = setTimeout(() => setHoverNow(h), 500); else setHoverNow(null); };
   useEffect(() => () => clearTimeout(wait.current), []);
   const node = useNode({ staleTime: 60_000 });
-  const projects = useProjects();
-  const project = t.project_id ? projects.data?.find((p) => p.id === t.project_id) : undefined;
   const card = useCard(t.task_id, { enabled: shown && !!t.task_id, staleTime: 30_000 });
   // The thread projection keeps link order even for PRs shared with other threads.
   const board = useBoard("", { enabled: shown && features.git, staleTime: 30_000 }, true);
@@ -284,7 +281,6 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                 </button>
               </div>
             )}
-            {features.workspace && project && <div className={row}><ProjectIcon project={{ ...project, color: "" }} className="size-4 text-slate-500 dark:text-muted" /><span className="min-w-0 flex-1 truncate">{project.name}</span></div>}
           </div>
           {features.git && <div className="flex flex-col pb-1">
             <div className={row}><Icon icon={GitBranch} className="size-4 shrink-0 text-slate-500 dark:text-muted" /><span className="min-w-0 flex-1 truncate font-medium">{t.branch || "Sin rama"}</span></div>
