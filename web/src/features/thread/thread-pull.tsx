@@ -23,25 +23,25 @@ const primaryStyles: Record<"ready" | "merge", string> = {
   merge: `${primaryBase} bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-500`,
 };
 
-export function ThreadPull({ pr, history }: { pr: CardPull; history: boolean }) {
+export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; history: boolean; visible?: boolean }) {
   const qc = useQueryClient();
   const [armed, setArmed] = useState<Action>();
   useEffect(() => {
+    if (!visible) { setArmed(undefined); return; }
     if (!armed) return;
     const t = setTimeout(() => setArmed(undefined), 3000);
     return () => clearTimeout(t);
-  }, [armed]);
+  }, [armed, visible]);
   const route = githubRoute(`https://github.com/${pr.repo}/pull/${pr.number}`);
   // Terminal PRs can be absent from the open overview. Only load visible rows.
   const detail = useGithubDetail(pr.repo, "pulls", pr.number, {
-    enabled: !!route && !pr.title, staleTime: 60_000, retry: false,
+    enabled: visible && !!route && !pr.title, staleTime: 60_000, retry: false,
   });
   const full = detail.data?.pull;
   const title = pr.title || full?.title || pr.repo;
   const state = pr.state === "unknown" && full ? (full.draft ? "draft" : full.state.toLowerCase()) : pr.state;
   const merged = state === "merged", closed = state === "closed", draft = state === "draft";
   const Glyph = merged ? GitMerge : GitPullRequest;
-  const tone = merged ? "text-purple-500" : closed ? "text-red-500" : state === "open" ? "text-emerald-500" : "text-slate-400";
   const status = merged ? "Fusionada" : closed ? "Cerrada" : draft ? "Borrador" : state === "open" ? "Abierta" : "Sin estado";
   const ci = pr.ci || full?.ci;
   const conflict = (pr.mergeable || full?.mergeable) === "CONFLICTING";
@@ -75,10 +75,10 @@ export function ThreadPull({ pr, history }: { pr: CardPull; history: boolean }) 
       setArmed(type);
     }
   };
-  const heading = <><Icon icon={Glyph} aria-label={status} className={`mt-0.5 size-4 shrink-0 ${tone}`} />
+  const heading = <><Icon icon={Glyph} aria-label={status} className="mt-0.5 size-4 shrink-0 text-slate-500 dark:text-muted" />
     <span className="line-clamp-2 min-w-0 break-words text-sm font-medium leading-5">{title}</span></>;
   const link = "flex items-start gap-2.5";
-  return <div className="px-4 py-1.5 hover:bg-slate-50 dark:hover:bg-raised">
+  return <div className="rounded-lg px-1.5 py-1.5 transition-colors hover:bg-slate-100 dark:hover:bg-raised">
     {route ? <Link to="/github/$owner/$repo/$kind/$number" params={route} title={title}
       className={`${link} hover:underline`}>{heading}</Link> : <div className={link}>{heading}</div>}
     <div className="ml-[1.625rem] flex min-h-6 items-center gap-2 text-xs text-slate-500 dark:text-muted">

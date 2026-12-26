@@ -1,4 +1,5 @@
-import { Archive,ArrowBendLeftUp,CaretDown,CaretRight,CheckCircle,GitPullRequest,Robot } from "@phosphor-icons/react";
+import { Archive,ArrowBendLeftUp,ChatCircle,SidebarSimple,CaretRight,GitPullRequest,Robot } from "@phosphor-icons/react";
+import { DetailList, DetailSection } from "../thread/detail-section";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -20,12 +21,33 @@ export function useSubagents(id: string, enabled = true) {
 
 type Group = "working" | "action" | "done";
 const groupOf = (t: Thread): Group => t.archived_at ? "done" : (t.status === "waiting" || (t.pending_questions ?? 0) > 0 || t.status === "error") ? "action" : t.status === "working" ? "working" : "done";
-const statusDot = (t: Thread, g: Group) => {
-  const base = "absolute right-0.5 top-0.5 size-1.5 rounded-full";
-  if (g === "working") return `${base} bg-blue-500`;
-  if (g === "action") return t.status === "error" ? `${base} bg-red-500` : `${base} bg-amber-500`;
-  return `${base} bg-emerald-500`;
+const statuses = {
+  error: { label: "Error", color: "bg-red-500" },
+  action: { label: "Te necesita", color: "bg-amber-500" },
+  working: { label: "En curso", color: "bg-blue-500" },
+  done: { label: "Terminado", color: "bg-emerald-500" },
 };
+
+type DetailStatus = keyof typeof statuses | "read";
+const priority: Record<DetailStatus, number> = { error: 0, action: 1, working: 2, done: 3, read: 4 };
+
+function threadStatus(t: Thread): DetailStatus {
+  const group = groupOf(t);
+  if (group === "done") return t.unread ? "done" : "read";
+  return group === "action" && t.status === "error" ? "error" : group;
+}
+
+function compareThreads(a: Thread, b: Thread) {
+  return priority[threadStatus(a)] - priority[threadStatus(b)]
+    || (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at);
+}
+
+function StatusDot({ status, overlay = false }: { status: DetailStatus; overlay?: boolean }) {
+  if (status === "read") return null;
+  const { label, color } = statuses[status];
+  return <span role="img" aria-label={label} title={label}
+    className={`size-1.5 shrink-0 rounded-full ${color} ${overlay ? "absolute -right-0.5 -top-0.5" : ""}`} />;
+}
 
 function relativeTime(iso: string | null | undefined) {
   if (!iso) return "";
@@ -57,10 +79,10 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
   const modelTip = [t.model || t.provider, t.effort && `razonamiento ${t.effort}`].filter(Boolean).join(" · ");
   const time = relativeTime(t.last_activity_at ?? t.created_at);
   return (
-    <div className="group flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
-      <span className="relative grid size-7 shrink-0 place-items-center [&_img]:size-6 [&_svg]:size-6" title={modelTip}>
+    <div className="group flex min-h-9 items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
+      <span className="relative grid size-4 shrink-0 place-items-center [&>span:first-child]:size-4 [&>span:first-child]:text-slate-500 dark:[&>span:first-child]:text-muted" title={modelTip}>
         <ProviderIcon driver={t.provider} model={t.model} />
-        <span className={statusDot(t, g)} />
+        <StatusDot status={threadStatus(t)} overlay />
       </span>
       <div className="min-w-0 flex-1">
         <button type="button" {...open(t)} className="block w-full min-w-0 text-left" title={t.title}>
@@ -71,7 +93,7 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
             {activePulls.map((pr) => (
               <a key={`${pr.repo}#${pr.number}`} href={pr.url} target="_blank" rel="noreferrer" title={pr.title || `PR #${pr.number}`}
                 className={`inline-flex shrink-0 items-center gap-0.5 font-medium hover:underline ${PR_TONE[pr.state] ?? "text-slate-500"}`}>
-                <Icon icon={GitPullRequest} className="size-3 shrink-0" />
+                <Icon icon={GitPullRequest} className="size-3 shrink-0 text-slate-500 dark:text-muted" />
                 <span>#{pr.number}</span>
               </a>
             ))}
@@ -82,121 +104,70 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
       {g === "working" && <button type="button" aria-label={`Parar ${t.title}`} title="Parar" onClick={onStop} disabled={stopping}
         className={action}><span className="size-2.5 rounded-[2px] bg-red-500" /></button>}
       {!t.archived_at && <button type="button" aria-label={`Archivar ${t.title}`} title="Archivar subagente" onClick={flow.archiveChild} disabled={flow.pending}
-        className={action}><Icon icon={Archive} className="size-3.5 text-slate-500" /></button>}
+        className={action}><Icon icon={Archive} className="size-3.5 text-slate-500 dark:text-muted" /></button>}
     </div>
   );
 }
 
-const ACTIVE_ORDER: Record<Group, number> = { working: 0, action: 1, done: 2 };
-const VISIBLE_LIMIT = 5;
-
-// Subagents is the section of the thread panel with the child threads:
-// active ones (working, waiting, error) flat on top, and a toggle for finished ones.
 export function Subagents({ threadId, shown }: { threadId: string; shown: boolean }) {
   const children = useSubagents(threadId, shown);
   const board = useBoard("", { enabled: shown, staleTime: 30_000 }, true);
-  const [expanded, setExpanded] = useState(false);
-  const [openDone, setOpenDone] = useState(false);
   const qc = useQueryClient();
   const stop = useInterrupt({ onSettled: () => qc.invalidateQueries({ queryKey: qk.threads() }) });
   const list = children.data ?? [];
   if (!list.length) return null;
-  const byRecent = (a: Thread, b: Thread) => (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at);
-  const active = list
-    .filter((t) => groupOf(t) !== "done")
-    .sort((a, b) => ACTIVE_ORDER[groupOf(a)] - ACTIVE_ORDER[groupOf(b)] || byRecent(a, b));
-  const done = list.filter((t) => groupOf(t) === "done").sort(byRecent);
-  const hasMore = active.length > VISIBLE_LIMIT;
-  const headActive = active.slice(0, VISIBLE_LIMIT);
-  const tailActive = active.slice(VISIBLE_LIMIT);
+  const active = list.filter(t => groupOf(t) !== "done").sort(compareThreads);
+  const done = list.filter(t => groupOf(t) === "done").sort(compareThreads);
   const pullsOf = (id: string) => board.data?.cards.find((c) => c.id === id)?.pulls;
   const row = (t: Thread) => (
     <SubagentRow key={t.id} t={t} g={groupOf(t)} pulls={pullsOf(t.id)} onStop={() => stop.mutate(t.id)} stopping={stop.isPending} />
   );
   return (
-    <div className="px-2.5 py-2">
-      <div className="px-1.5 pb-1 text-xs text-slate-500">Subagentes</div>
-      {headActive.length > 0 && (
-        <div className={expanded ? "max-h-64 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : undefined}>
-          {headActive.map(row)}
-          {hasMore && (
-            <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-              <div className="overflow-hidden">
-                {tailActive.map(row)}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-      {hasMore && (
-        <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}
-          className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white">
-          <span className="flex-1 truncate font-medium">{expanded ? "Mostrar menos" : "Mostrar más"}</span>
-          {!expanded && <span className="tabular-nums text-slate-400 dark:text-muted">+{tailActive.length}</span>}
-          <Icon icon={CaretDown} className={`size-3.5 shrink-0 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
-        </button>
+    <>
+      {active.length > 0 && (
+        <DetailSection title="Subagentes" count={active.length} defaultOpen icon={<GroupStatus list={active} />}>
+          <DetailList items={active} limit={5} renderRow={row} />
+          {stop.error && <p className="px-1.5 text-xs text-red-600">{stop.error.message}</p>}
+        </DetailSection>
       )}
       {done.length > 0 && (
-        <div className={headActive.length > 0 ? "mt-1" : undefined}>
-          <button type="button" onClick={() => setOpenDone(!openDone)} aria-expanded={openDone}
-            className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-slate-600 transition-colors hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised">
-            <Icon icon={CheckCircle} className="size-4 shrink-0 text-slate-400 dark:text-muted" />
-            <span className="flex-1 truncate font-medium">Hilos terminados</span>
-            <span className="tabular-nums text-slate-400 dark:text-muted">{done.length}</span>
-            <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-400 transition-transform duration-200 dark:text-muted ${openDone ? "rotate-180" : ""}`} />
-          </button>
-          <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${openDone ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-            <div className="overflow-hidden">
-              <div className={done.length > VISIBLE_LIMIT ? "max-h-64 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : undefined}>
-                {done.map(row)}
-              </div>
-            </div>
-          </div>
-        </div>
+        <DetailSection title="Subagentes anteriores" count={done.length} icon={<GroupStatus list={done} />}>
+          <DetailList items={done} limit={5} renderRow={row} />
+        </DetailSection>
       )}
-      {stop.error && <p className="px-1.5 text-xs text-red-600">{stop.error.message}</p>}
-    </div>
+    </>
   );
 }
 
-// Related lists the threads this thread's agent created with thread_create:
-// ordinary threads of the list, linked here only by where they came from.
-export function Related({ threadId, shown }: { threadId: string; shown: boolean }) {
+export function RelatedConversations({ threadId, shown, includeSides }: { threadId: string; shown: boolean; includeSides: boolean }) {
   const related = useThreadRelated(threadId, { enabled: shown, refetchInterval: shown ? 5000 : false });
-  const list = (related.data ?? []).filter((t) => !t.archived_at);
-  if (!list.length) return null;
-  return (
-    <div className="px-2.5 py-2">
-      <div className="px-1.5 pb-1 text-xs text-slate-500">Hilos creados desde aquí</div>
-      {list.map((t) => (
-        <Link key={t.id} to="/threads/$threadId" params={{ threadId: t.id }} title={t.title} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
-          <ProviderIcon driver={t.provider} model={t.model} compact />
-          <span className="min-w-0 flex-1 truncate text-sm">{t.title || "Hilo"}</span>
-          {t.status === "working" && <span className="size-2.5 shrink-0 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />}
-        </Link>
-      ))}
-    </div>
-  );
-}
-
-// SideChats lists the side chats opened from a thread.
-export function SideChats({ threadId, shown }: { threadId: string; shown: boolean }) {
-  const sides = useThreadSides(threadId, { enabled: shown, refetchInterval: shown ? 3000 : false });
+  const sides = useThreadSides(threadId, { enabled: shown && includeSides, refetchInterval: shown && includeSides ? 3000 : false });
   const open = useOpenConversation();
-  const list = [...(sides.data ?? [])].sort((a, b) => (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at));
+  const conversations = new Map((related.data ?? []).map(t => [t.id, t]));
+  if (includeSides) for (const t of sides.data ?? []) conversations.set(t.id, t);
+  const list = [...conversations.values()].filter(t => !t.archived_at)
+    .sort(compareThreads);
   if (!list.length) return null;
+  const row = "flex min-h-9 w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised";
   return (
-    <div className="px-2.5 py-2">
-      <div className="px-1.5 pb-1 text-xs text-slate-500">Chats laterales</div>
-      {list.map((t) => (
-        <button key={t.id} type="button" {...open(t)} title={t.title} className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised">
-          <ProviderIcon driver={t.provider} model={t.model} compact />
-          <span className="min-w-0 flex-1 truncate text-sm">{t.title}</span>
-          {t.status === "working" && <span className="size-2.5 shrink-0 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />}
-          {(t.status === "waiting" || (t.pending_questions ?? 0) > 0 || t.status === "error") && <span className="shrink-0 text-xs text-amber-600 dark:text-amber-400">{t.status === "error" ? "error" : "te necesita"}</span>}
-        </button>
-      ))}
-    </div>
+    <DetailSection key={threadId} title="Hilos relacionados" count={list.length} icon={<GroupStatus list={list} />}>
+      {list.map(t => {
+        const side = t.side_of === threadId;
+        const kind = side ? "Chat lateral" : "Hilo independiente";
+        const title = t.title || kind;
+        const content = <>
+          <span className="relative size-4 shrink-0">
+            <Icon icon={side ? SidebarSimple : ChatCircle} aria-label={kind} className={`size-4 text-slate-500 dark:text-muted ${side ? "-scale-x-100" : ""}`} />
+            <StatusDot status={threadStatus(t)} overlay />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-sm">{title}</span>
+        </>;
+        const label = `${kind} · ${title}`;
+        return side
+          ? <button key={t.id} type="button" {...open(t)} title={label} className={row}>{content}</button>
+          : <Link key={t.id} to="/threads/$threadId" params={{ threadId: t.id }} title={label} className={row}>{content}</Link>;
+      })}
+    </DetailSection>
   );
 }
 
@@ -270,4 +241,9 @@ export function AgentMessage({ note }: { note: AgentNote }) {
       {open && note.body && <div className="mt-1 border-l-2 border-slate-200 pl-3 text-sm dark:border-border"><Md>{note.body}</Md></div>}
     </div>
   );
+}
+
+function GroupStatus({ list }: { list: Thread[] }) {
+  // The first row carries the highest priority, even when the list is collapsed.
+  return list[0] ? <StatusDot status={threadStatus(list[0])} /> : null;
 }
