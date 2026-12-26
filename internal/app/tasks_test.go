@@ -376,3 +376,121 @@ func TestCheckDoneRefusesThreadPullsAndValidatingDraftFlow(t *testing.T) {
 		t.Fatalf("open PR ready: cards=%+v err=%v", cards, err)
 	}
 }
+
+func TestRecordPullStatePersistsStageOnFinish(t *testing.T) {
+	ctx := context.Background()
+	a, repo := newTasks(t)
+
+	// 1. Internal task in validating + PR merged -> persists stage="done" and derives done.
+	tMerged, err := a.Store.Tasks().Create(ctx, data.Task{Title: "internal merged", RepositoryID: &repo.ID, Stage: "validating"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	th1, err := a.Store.Threads().Create(ctx, data.Thread{Title: "impl1", Kind: "implement", TaskID: &tMerged.ID, Status: "idle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.ThreadPulls().Link(ctx, th1.ID, repo.ID, 704, "feat/704", "mcp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 704, "draft"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 704, "merged"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.Get(ctx, tMerged.ID)
+	if err != nil || got.Stage != "done" {
+		t.Fatalf("merged internal task stage = %q, want done (err=%v)", got.Stage, err)
+	}
+	card, err := a.Card(ctx, tMerged.ID)
+	if err != nil || card.Column != "done" {
+		t.Fatalf("merged internal task column = %q, want done (err=%v)", card.Column, err)
+	}
+
+	// 2. Internal task with 2 PRs: stays validating while 1 is still open, becomes done when both merge.
+	tMulti, err := a.Store.Tasks().Create(ctx, data.Task{Title: "multi pr", RepositoryID: &repo.ID, Stage: "validating"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	th2, err := a.Store.Threads().Create(ctx, data.Thread{Title: "impl2", Kind: "implement", TaskID: &tMulti.ID, Status: "idle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.ThreadPulls().Link(ctx, th2.ID, repo.ID, 705, "feat/705", "mcp"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.ThreadPulls().Link(ctx, th2.ID, repo.ID, 706, "feat/706", "mcp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 705, "open"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 706, "open"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 705, "merged"); err != nil {
+		t.Fatal(err)
+	}
+	got, err = a.Get(ctx, tMulti.ID)
+	if err != nil || got.Stage != "validating" {
+		t.Fatalf("multi-PR task with 1 open PR stage = %q, want validating (err=%v)", got.Stage, err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 706, "merged"); err != nil {
+		t.Fatal(err)
+	}
+	got, err = a.Get(ctx, tMulti.ID)
+	if err != nil || got.Stage != "done" {
+		t.Fatalf("multi-PR task with all merged stage = %q, want done (err=%v)", got.Stage, err)
+	}
+
+	// 3. Internal task with PR closed without merge -> persists stage="cancelled" and derives cancelled.
+	tClosed, err := a.Store.Tasks().Create(ctx, data.Task{Title: "closed unmerged", RepositoryID: &repo.ID, Stage: "ready"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	th3, err := a.Store.Threads().Create(ctx, data.Thread{Title: "impl3", Kind: "implement", TaskID: &tClosed.ID, Status: "idle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.ThreadPulls().Link(ctx, th3.ID, repo.ID, 668, "feat/668", "mcp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 668, "open"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 668, "closed"); err != nil {
+		t.Fatal(err)
+	}
+	got, err = a.Get(ctx, tClosed.ID)
+	if err != nil || got.Stage != "cancelled" {
+		t.Fatalf("closed-PR internal task stage = %q, want cancelled (err=%v)", got.Stage, err)
+	}
+	card, err = a.Card(ctx, tClosed.ID)
+	if err != nil || card.Column != "cancelled" {
+		t.Fatalf("closed-PR internal task column = %q, want cancelled (err=%v)", card.Column, err)
+	}
+
+	// 4. External task in validating + PR merged -> clears validating to "" without setting done.
+	tExt, err := a.Store.Tasks().Create(ctx, data.Task{Source: "github", ExternalID: "o/r#99", Title: "external issue", RepositoryID: &repo.ID, Stage: "validating"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	th4, err := a.Store.Threads().Create(ctx, data.Thread{Title: "impl4", Kind: "implement", TaskID: &tExt.ID, Status: "idle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.ThreadPulls().Link(ctx, th4.ID, repo.ID, 709, "feat/709", "mcp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 709, "open"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 709, "merged"); err != nil {
+		t.Fatal(err)
+	}
+	got, err = a.Get(ctx, tExt.ID)
+	if err != nil || got.Stage != "" {
+		t.Fatalf("merged external task stage = %q, want empty (err=%v)", got.Stage, err)
+	}
+}

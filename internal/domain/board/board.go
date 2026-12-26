@@ -183,12 +183,7 @@ func Evaluate(in CardInput) Result {
 		return Result{Column: Done}
 	}
 
-	// 9. Explicit handoff without open/draft PR (e.g. local work or task without PR).
-	if in.Stage == "validating" {
-		return Result{Column: NeedsYou, Reason: "ready_to_validate"}
-	}
-
-	// 10. Pulls exist, none open/draft, at least one merged.
+	// 9. Pulls exist, none open/draft, at least one merged.
 	if len(in.Pulls) > 0 && hasMerged {
 		if !isExternal {
 			return Result{Column: Done}
@@ -196,15 +191,14 @@ func Evaluate(in CardInput) Result {
 		return Result{Column: NeedsYou, Reason: "issue_open_pulls_merged"}
 	}
 
-	// 11. All PRs closed without merge (unless user explicitly moved back to ready/inbox).
+	// 10. All PRs closed without merge.
 	if len(in.Pulls) > 0 && hasClosed {
-		if in.Stage == "ready" {
-			return Result{Column: Ready}
-		}
-		if in.Stage == "inbox" {
-			return Result{Column: Inbox}
-		}
-		return Result{Column: NeedsYou, Reason: "pr_closed_unmerged"}
+		return Result{Column: Cancelled, Reason: "pr_closed_unmerged"}
+	}
+
+	// 11. Explicit handoff without open/draft PR (e.g. local work or task without PR).
+	if in.Stage == "validating" {
+		return Result{Column: NeedsYou, Reason: "ready_to_validate"}
 	}
 
 	// 12. Idle implementation thread without PR never jumps back to Ready.
