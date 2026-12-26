@@ -118,7 +118,7 @@ func (p *page) key(ctx context.Context, key string, mods int, kind string) error
 		ev["type"] = kind
 		delete(ev, "text")
 	}
-	_, err = p.target.Call(ctx, "Input.dispatchKeyEvent", ev)
+	err = p.input(ctx, "Input.dispatchKeyEvent", ev)
 	return err
 }
 
@@ -144,7 +144,7 @@ func (p *page) typeText(ctx context.Context, text string, interval time.Duration
 			err = p.stroke(ctx, "Tab", 0)
 		case r > 0xFFFF:
 			// No key writes an emoji.
-			_, err = p.target.Call(ctx, "Input.insertText", map[string]string{"text": string(r)})
+			err = p.input(ctx, "Input.insertText", map[string]string{"text": string(r)})
 		case unicode.IsUpper(r):
 			err = p.stroke(ctx, string(r), modShift)
 		default:

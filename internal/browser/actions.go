@@ -434,7 +434,7 @@ func mouse(ctx context.Context, p *page, kind string, x, y float64, extra map[st
 	if kind == "mouseMoved" || kind == "mouseWheel" {
 		params["button"] = "none"
 	}
-	_, err := p.target.Call(ctx, "Input.dispatchMouseEvent", params)
+	err := p.input(ctx, "Input.dispatchMouseEvent", params)
 	return err
 }
 
@@ -483,7 +483,7 @@ func (m *Manager) TypeWithTarget(ctx context.Context, threadID, tabID, target, t
 			return err
 		}
 	}
-	_, err = p.target.Call(ctx, "Input.insertText", map[string]string{"text": text})
+	err = p.input(ctx, "Input.insertText", map[string]string{"text": text})
 	return err
 }
 

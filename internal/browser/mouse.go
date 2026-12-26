@@ -384,7 +384,7 @@ func (m *Manager) contact(ctx context.Context, p *page, kind int, x, y float64) 
 		m.drawCursor(ctx, p, x, y)
 		points = append(points, map[string]any{"x": x, "y": y, "id": 1, "radiusX": 10, "radiusY": 10, "force": 1})
 	}
-	_, err := p.target.Call(ctx, "Input.dispatchTouchEvent", map[string]any{
+	err := p.input(ctx, "Input.dispatchTouchEvent", map[string]any{
 		"type": [...]string{"touchStart", "touchMove", "touchEnd"}[kind], "touchPoints": points,
 	})
 	return err
