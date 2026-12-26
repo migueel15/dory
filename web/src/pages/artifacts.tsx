@@ -218,7 +218,8 @@ function ArtifactView({ id, folded, onFold }: { id: string; folded: boolean; onF
     <ErrorText error={archive.error ?? threads.error} />
   </>;
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-slate-50 max-sm:fixed max-sm:inset-0 max-sm:z-[35] dark:bg-canvas">
+    // Beside the list the message box reaches the zoom buttons of a whiteboard: they go above it.
+    <div className={`flex min-h-0 flex-1 flex-col bg-slate-50 max-sm:fixed max-sm:inset-0 max-sm:z-[35] dark:bg-canvas ${folded ? "" : "artifact-beside-list"}`}>
       {a?.kind === "pdf" ? (
         <ArtifactPdf id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
       ) : a?.kind === "whiteboard" ? (

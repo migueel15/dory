@@ -493,3 +493,9 @@ details[data-folded] > .thread-group-rows::before {
 @media (hover: none), (pointer: coarse) {
   [data-thread-group] .group-summary { padding-right: 2rem; }
 }
+
+/* Beside the artifact list the message box reaches the zoom buttons of a
+   whiteboard, so they sit above it. */
+@media (min-width: 640px) {
+  .artifact-beside-list .layer-ui__wrapper__footer { transform: translateY(-11rem); }
+}
