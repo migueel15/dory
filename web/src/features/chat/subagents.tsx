@@ -45,8 +45,8 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
   const modelTip = [t.model || t.provider, t.effort && `razonamiento ${t.effort}`].filter(Boolean).join(" · ");
   return (
     <div className="group flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
-      <span className="relative grid size-6 shrink-0 place-items-center rounded-md bg-slate-100 dark:bg-raised" title={modelTip}>
-        <ProviderIcon driver={t.provider} model={t.model} compact />
+      <span className="relative grid size-5 shrink-0 place-items-center" title={modelTip}>
+        <ProviderIcon driver={t.provider} model={t.model} />
         <span className={statusDot(t, g)} />
       </span>
       <div className="min-w-0 flex-1">
