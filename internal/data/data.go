@@ -202,28 +202,10 @@ type querier interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
-// queryRows returns matching rows as JSON objects.
-func queryRows(ctx context.Context, q querier, entity string, f Filter) ([]json.RawMessage, error) {
-	return queryRowsLimit(ctx, q, entity, f, false)
-}
-
-func queryRowsLimit(ctx context.Context, q querier, entity string, f Filter, lookahead bool) ([]json.RawMessage, error) {
-	spec, ok := schema.Lookup(entity)
-	if !ok {
-		return nil, ErrInvalid
-	}
-	if f.Offset < 0 || f.Limit < 0 || f.Limit > 1000 {
-		return nil, ErrInvalid
-	}
-	if f.Limit == 0 {
-		f.Limit = 100
-	}
-	if lookahead {
-		f.Limit++
-	}
+func rowProjectionArgs(entity string, spec schema.Entity) (projection, from string, columns map[string]string) {
 	all := append(append([]string{}, spec.Key...), spec.ColumnNames()...)
-	from := spec.Table + " AS row"
-	columns := make(map[string]string, len(all)+3)
+	from = spec.Table + " AS row"
+	columns = make(map[string]string, len(all)+3)
 	for _, col := range all {
 		columns[col] = "row." + col
 	}
@@ -244,6 +226,29 @@ func queryRowsLimit(ctx context.Context, q querier, entity string, f Filter, loo
 		}
 		pairs = append(pairs, fmt.Sprintf("'%s', %s", col, value))
 	}
+	return strings.Join(pairs, ", "), from, columns
+}
+
+// queryRows returns matching rows as JSON objects.
+func queryRows(ctx context.Context, q querier, entity string, f Filter) ([]json.RawMessage, error) {
+	return queryRowsLimit(ctx, q, entity, f, false)
+}
+
+func queryRowsLimit(ctx context.Context, q querier, entity string, f Filter, lookahead bool) ([]json.RawMessage, error) {
+	spec, ok := schema.Lookup(entity)
+	if !ok {
+		return nil, ErrInvalid
+	}
+	if f.Offset < 0 || f.Limit < 0 || f.Limit > 1000 {
+		return nil, ErrInvalid
+	}
+	if f.Limit == 0 {
+		f.Limit = 100
+	}
+	if lookahead {
+		f.Limit++
+	}
+	projection, from, columns := rowProjectionArgs(entity, spec)
 	where := []string{"1 = 1"}
 	args := []any{}
 	if !f.IncludeArchived {
@@ -257,7 +262,7 @@ func queryRowsLimit(ctx context.Context, q querier, entity string, f Filter, loo
 		args = append(args, v)
 	}
 	query := fmt.Sprintf("SELECT json_object(%s) FROM %s WHERE %s ORDER BY row.created_at, row.%s LIMIT ? OFFSET ?",
-		strings.Join(pairs, ", "), from, strings.Join(where, " AND "), strings.Join(spec.Key, ", row."))
+		projection, from, strings.Join(where, " AND "), strings.Join(spec.Key, ", row."))
 	rows, err := q.QueryContext(ctx, query, append(args, f.Limit, f.Offset)...)
 	if err != nil {
 		return nil, err
