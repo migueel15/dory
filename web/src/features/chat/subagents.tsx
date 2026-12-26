@@ -150,7 +150,7 @@ export function RelatedConversations({ threadId, shown, includeSides }: { thread
   if (!list.length) return null;
   const row = "flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised";
   return (
-    <DetailSection key={threadId} title="Conversaciones relacionadas" count={list.length} icon={<GroupStatus list={list} />}>
+    <DetailSection key={threadId} title="Hilos relacionados" count={list.length} icon={<GroupStatus list={list} />}>
       {list.map(t => {
         const side = t.side_of === threadId;
         const kind = side ? "Chat lateral" : "Hilo independiente";
