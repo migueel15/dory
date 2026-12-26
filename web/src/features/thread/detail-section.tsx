@@ -45,7 +45,7 @@ export function DetailList<T>({ items, limit, renderRow }: ListProps<T>) {
       </div>
       <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
         className="ml-[1.625rem] flex w-[calc(100%-1.625rem)] items-center gap-2 rounded-lg px-1.5 py-1.5 text-xs text-slate-500 transition-colors hover:bg-slate-100 dark:text-muted dark:hover:bg-raised">
-        <span>{expanded ? "Mostrar menos" : "Mostrar más"}</span>
+        <span>{expanded ? "Mostrar menos" : "Mostrar"}</span>
         {!expanded && <span className="tabular-nums">+{remaining}</span>}
         <Icon icon={CaretDown} className={`ml-auto size-3.5 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
       </button>
