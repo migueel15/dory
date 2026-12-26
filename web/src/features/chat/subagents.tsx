@@ -1,4 +1,4 @@
-import { Archive,ArrowBendLeftUp,CaretRight,GitBranch,GitPullRequest,Robot } from "@phosphor-icons/react";
+import { Archive,ArrowBendLeftUp,CaretDown,CaretRight,CheckCircle,GitPullRequest,Robot } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -20,13 +20,25 @@ export function useSubagents(id: string, enabled = true) {
 
 type Group = "working" | "action" | "done";
 const groupOf = (t: Thread): Group => t.archived_at ? "done" : (t.status === "waiting" || (t.pending_questions ?? 0) > 0 || t.status === "error") ? "action" : t.status === "working" ? "working" : "done";
-const LABELS: Record<Group, string> = { working: "Trabajando", action: "Requieren acción", done: "Terminados" };
 const statusDot = (t: Thread, g: Group) => {
-  const ring = "absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-white dark:ring-panel";
-  if (g === "working") return `${ring} bg-blue-500 motion-safe:animate-pulse`;
-  if (g === "action") return t.status === "error" ? `${ring} bg-red-500` : `${ring} bg-amber-500 motion-safe:animate-pulse`;
-  return `${ring} bg-emerald-500`;
+  const base = "absolute right-0.5 top-0.5 size-1.5 rounded-full";
+  if (g === "working") return `${base} bg-blue-500`;
+  if (g === "action") return t.status === "error" ? `${base} bg-red-500` : `${base} bg-amber-500`;
+  return `${base} bg-emerald-500`;
 };
+
+function relativeTime(iso: string | null | undefined) {
+  if (!iso) return "";
+  const ms = Math.max(0, Date.now() - Date.parse(iso));
+  if (!Number.isFinite(ms)) return "";
+  const sec = Math.floor(ms / 1000);
+  if (sec < 60) return `${sec}s`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h}h`;
+  return `${Math.floor(h / 24)}d`;
+}
 
 const PR_TONE: Record<string, string> = {
   open: "text-emerald-600 dark:text-emerald-400",
@@ -40,12 +52,13 @@ const PR_TONE: Record<string, string> = {
 function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; pulls?: PullRef[]; onStop: () => void; stopping: boolean }) {
   const flow = useArchiveFlow(t);
   const open = useOpenConversation();
-  const action = "grid size-6 shrink-0 place-items-center rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100";
+  const action = "grid size-6 shrink-0 place-items-center rounded [@media(hover:hover)]:hidden [@media(hover:hover)]:group-hover:grid focus:grid";
   const activePulls = pulls ?? [];
   const modelTip = [t.model || t.provider, t.effort && `razonamiento ${t.effort}`].filter(Boolean).join(" · ");
+  const time = relativeTime(t.last_activity_at ?? t.created_at);
   return (
-    <div className="group flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
-      <span className="relative grid size-5 shrink-0 place-items-center" title={modelTip}>
+    <div className="group flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
+      <span className="relative grid size-7 shrink-0 place-items-center [&_img]:size-6 [&_svg]:size-6" title={modelTip}>
         <ProviderIcon driver={t.provider} model={t.model} />
         <span className={statusDot(t, g)} />
       </span>
@@ -53,14 +66,8 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
         <button type="button" {...open(t)} className="block w-full min-w-0 text-left" title={t.title}>
           <div className="truncate text-sm font-semibold">{t.title || "Subagente"}</div>
         </button>
-        {(t.branch || activePulls.length > 0) && (
+        {activePulls.length > 0 && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.6875rem] text-slate-500 dark:text-muted">
-            {t.branch && (
-              <span className="inline-flex min-w-0 max-w-full items-center gap-1 truncate" title={`Rama ${t.branch}`}>
-                <Icon icon={GitBranch} className="size-3 shrink-0" />
-                <span className="truncate">{t.branch}</span>
-              </span>
-            )}
             {activePulls.map((pr) => (
               <a key={`${pr.repo}#${pr.number}`} href={pr.url} target="_blank" rel="noreferrer" title={pr.title || `PR #${pr.number}`}
                 className={`inline-flex shrink-0 items-center gap-0.5 font-medium hover:underline ${PR_TONE[pr.state] ?? "text-slate-500"}`}>
@@ -71,6 +78,7 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
           </div>
         )}
       </div>
+      {time && <span className="shrink-0 text-xs tabular-nums text-slate-400 dark:text-muted [@media(hover:hover)]:group-hover:hidden">{time}</span>}
       {g === "working" && <button type="button" aria-label={`Parar ${t.title}`} title="Parar" onClick={onStop} disabled={stopping}
         className={action}><span className="size-2.5 rounded-[2px] bg-red-500" /></button>}
       {!t.archived_at && <button type="button" aria-label={`Archivar ${t.title}`} title="Archivar subagente" onClick={flow.archiveChild} disabled={flow.pending}
@@ -79,37 +87,73 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
   );
 }
 
-// Subagents is the section of the thread panel with the child threads,
-// grouped by what they need: working, waiting for someone, or finished.
+const ACTIVE_ORDER: Record<Group, number> = { working: 0, action: 1, done: 2 };
+const VISIBLE_LIMIT = 5;
+
+// Subagents is the section of the thread panel with the child threads:
+// active ones (working, waiting, error) flat on top, and a toggle for finished ones.
 export function Subagents({ threadId, shown }: { threadId: string; shown: boolean }) {
   const children = useSubagents(threadId, shown);
   const board = useBoard("", { enabled: shown, staleTime: 30_000 }, true);
+  const [expanded, setExpanded] = useState(false);
   const [openDone, setOpenDone] = useState(false);
   const qc = useQueryClient();
   const stop = useInterrupt({ onSettled: () => qc.invalidateQueries({ queryKey: qk.threads() }) });
   const list = children.data ?? [];
   if (!list.length) return null;
-  const byGroup = (g: Group) => list.filter((t) => groupOf(t) === g).sort((a, b) => (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at));
-  const done = byGroup("done");
+  const byRecent = (a: Thread, b: Thread) => (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at);
+  const active = list
+    .filter((t) => groupOf(t) !== "done")
+    .sort((a, b) => ACTIVE_ORDER[groupOf(a)] - ACTIVE_ORDER[groupOf(b)] || byRecent(a, b));
+  const done = list.filter((t) => groupOf(t) === "done").sort(byRecent);
+  const hasMore = active.length > VISIBLE_LIMIT;
+  const headActive = active.slice(0, VISIBLE_LIMIT);
+  const tailActive = active.slice(VISIBLE_LIMIT);
   const pullsOf = (id: string) => board.data?.cards.find((c) => c.id === id)?.pulls;
-  const entry = (t: Thread, g: Group) => <SubagentRow key={t.id} t={t} g={g} pulls={pullsOf(t.id)} onStop={() => stop.mutate(t.id)} stopping={stop.isPending} />;
+  const row = (t: Thread) => (
+    <SubagentRow key={t.id} t={t} g={groupOf(t)} pulls={pullsOf(t.id)} onStop={() => stop.mutate(t.id)} stopping={stop.isPending} />
+  );
   return (
     <div className="px-2.5 py-2">
       <div className="px-1.5 pb-1 text-xs text-slate-500">Subagentes</div>
-      {(["working", "action"] as const).map((g) => {
-        const rows = byGroup(g);
-        return rows.length > 0 && <div key={g}>
-          <div className="px-1.5 pt-1 text-[0.6875rem] font-medium uppercase tracking-wide text-slate-400">{LABELS[g]} · {rows.length}</div>
-          {rows.map((t) => entry(t, g))}
-        </div>;
-      })}
-      {done.length > 0 && <div>
-        <button type="button" onClick={() => setOpenDone(!openDone)} aria-expanded={openDone}
-          className="flex w-full items-center gap-1 px-1.5 pt-1 text-left text-[0.6875rem] font-medium uppercase tracking-wide text-slate-400 hover:text-slate-600">
-          <Icon icon={CaretRight} className={`size-3 transition-transform ${openDone ? "rotate-90" : ""}`} />{LABELS.done} · {done.length}
+      {headActive.length > 0 && (
+        <div className={expanded ? "max-h-64 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : undefined}>
+          {headActive.map(row)}
+          {hasMore && (
+            <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+              <div className="overflow-hidden">
+                {tailActive.map(row)}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {hasMore && (
+        <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}
+          className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white">
+          <span className="flex-1 truncate font-medium">{expanded ? "Mostrar menos" : "Mostrar más"}</span>
+          {!expanded && <span className="tabular-nums text-slate-400 dark:text-muted">+{tailActive.length}</span>}
+          <Icon icon={CaretDown} className={`size-3.5 shrink-0 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
         </button>
-        {openDone && done.map((t) => entry(t, "done"))}
-      </div>}
+      )}
+      {done.length > 0 && (
+        <div className={headActive.length > 0 ? "mt-1" : undefined}>
+          <button type="button" onClick={() => setOpenDone(!openDone)} aria-expanded={openDone}
+            className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-slate-600 transition-colors hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised">
+            <Icon icon={CheckCircle} className="size-4 shrink-0 text-slate-400 dark:text-muted" />
+            <span className="flex-1 truncate font-medium">Hilos terminados</span>
+            <span className="tabular-nums text-slate-400 dark:text-muted">{done.length}</span>
+            <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-400 transition-transform duration-200 dark:text-muted ${openDone ? "rotate-180" : ""}`} />
+          </button>
+          <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${openDone ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+            <div className="overflow-hidden">
+              <div className={done.length > VISIBLE_LIMIT ? "max-h-64 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : undefined}>
+                {done.map(row)}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {stop.error && <p className="px-1.5 text-xs text-red-600">{stop.error.message}</p>}
     </div>
   );
@@ -153,6 +197,19 @@ export function SideChats({ threadId, shown }: { threadId: string; shown: boolea
         </button>
       ))}
     </div>
+  );
+}
+
+// ParentBreadcrumb renders the parent thread as a breadcrumb segment before
+// a subagent's own title in the main view header.
+export function ParentBreadcrumb({ parentId }: { parentId: string }) {
+  const parent = useThreadSummary(parentId, { staleTime: 60_000 });
+  const title = parent.data?.title || "Hilo padre";
+  return (
+    <span className="flex min-w-0 max-w-[30%] shrink items-center gap-2 text-slate-500 dark:text-muted">
+      <Link to="/threads/$threadId" params={{ threadId: parentId }} title={title} className="truncate hover:text-slate-900 dark:hover:text-white">{title}</Link>
+      <span aria-hidden="true">/</span>
+    </span>
   );
 }
 

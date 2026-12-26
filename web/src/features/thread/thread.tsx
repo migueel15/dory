@@ -31,7 +31,7 @@ import { useMessageDetail } from "../chat/message-detail";
 import { ModelChangeDivider } from "../chat/model-change";
 import { QuoteSelection, type ArtifactQuoteRef, type CodeRef } from "../chat/quote-selection";
 import { changeTurns } from "../chat/steps";
-import { ParentLink } from "../chat/subagents";
+import { ParentBreadcrumb,ParentLink } from "../chat/subagents";
 import { setTurnFilter,turnFiles,useTurnFilter } from "../chat/turn-changes";
 import { Composer } from "../composer/composer";
 import { ProviderIcon } from "../composer/launch-picker";
@@ -275,6 +275,7 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
   return (
     <div className={`relative z-20 flex shrink-0 items-center gap-2 pb-2 pl-10 ${hasWindowClose ? "pr-[6.5rem]" : "pr-11"} transition-[padding,margin] ${fold?.folded ? "sm:pl-10" : "sm:pl-2"} duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:-mt-2 ${panel.open ? "lg:!pr-1" : ""} ${panel.open ? "sm:mr-[7px] lg:mr-0" : "sm:mr-[7px]"}`}>
       {features.workspace && project && <span className="flex min-w-0 max-w-[40%] shrink items-center gap-2 text-slate-500 dark:text-muted" onContextMenu={(e) => { e.preventDefault(); setProjectMenu({ x: e.clientX, y: e.clientY }); }}><ProjectIcon project={project} /><span className="truncate">{project.name}</span><span aria-hidden="true">/</span></span>}
+      {t?.parent_id && <ParentBreadcrumb parentId={t.parent_id} />}
       {!t ? (
         <span className="min-w-0 flex-1" />
       ) : editing ? (
@@ -285,7 +286,7 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
         <h1 className="min-w-0 flex-1 cursor-text truncate font-semibold" title={`${t.title} · doble clic para renombrar`} onDoubleClick={() => { setTitle(t.title); setEditing(true); }} onContextMenu={menu.open}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></h1>
       )}
       {chat && <Badge><span className="inline-flex items-center gap-1"><Icon icon={ChatCircle} className="size-3" />Chat</span></Badge>}
-      {t?.side_of ? <SideOrigin id={t.id} hostId={t.side_of} /> : t?.parent_id ? <ParentLink parentId={t.parent_id} /> : t?.origin_id && <ParentLink parentId={t.origin_id} origin />}
+      {t?.side_of ? <SideOrigin id={t.id} hostId={t.side_of} /> : t?.origin_id && !t?.parent_id && <ParentLink parentId={t.origin_id} origin />}
       {features.tasks && t?.task_id && <TaskCard taskId={t.task_id} open={taskOpen} setOpen={setTaskOpen} popup={panel.open} />}
       {t ? (
         <ThreadInfo t={t} popup={panel.open} hidden={!!t.task_id && taskOpen} onOpen={() => setTaskOpen(false)} diff={panel.open && panel.active === "diff"} toggleDiff={() => { if (panel.open && panel.active === "diff") panel.toggle(); else { setTurnFilter(threadId, null); panel.show("diff"); } }} />
