@@ -79,7 +79,7 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
   const modelTip = [t.model || t.provider, t.effort && `razonamiento ${t.effort}`].filter(Boolean).join(" · ");
   const time = relativeTime(t.last_activity_at ?? t.created_at);
   return (
-    <div className="group flex min-h-10 items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
+    <div className="group flex min-h-9 items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
       <span className="relative grid size-4 shrink-0 place-items-center [&>span:first-child]:size-4 [&>span:first-child]:text-slate-500 dark:[&>span:first-child]:text-muted" title={modelTip}>
         <ProviderIcon driver={t.provider} model={t.model} />
         <StatusDot status={threadStatus(t)} overlay />
@@ -148,7 +148,7 @@ export function RelatedConversations({ threadId, shown, includeSides }: { thread
   const list = [...conversations.values()].filter(t => !t.archived_at)
     .sort(compareThreads);
   if (!list.length) return null;
-  const row = "flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised";
+  const row = "flex min-h-9 w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised";
   return (
     <DetailSection key={threadId} title="Hilos relacionados" count={list.length} icon={<GroupStatus list={list} />}>
       {list.map(t => {

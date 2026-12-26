@@ -38,7 +38,7 @@ const readOpen = (key: string) => {
   return typeof window === "undefined" || window.matchMedia("(min-width: 640px)").matches;
 };
 
-const interactiveRow = "flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left text-sm transition-colors enabled:hover:bg-slate-100 dark:enabled:hover:bg-raised";
+const interactiveRow = "flex min-h-9 items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left text-sm transition-colors enabled:hover:bg-slate-100 dark:enabled:hover:bg-raised";
 const actionRow = `mx-2.5 ${interactiveRow}`;
 const row = "flex items-center gap-2.5 px-4 py-2 text-sm";
 
@@ -275,7 +275,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
               </div>
             </DetailExpansion>
             {migrateNotice && (
-              <div className={`relative mx-3 mb-2 rounded-lg py-1.5 pl-2.5 pr-7 text-xs ${migrateNotice.tone === "warn" ? "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" : "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200"}`}>
+              <div className={`relative mx-2.5 mb-1 rounded-lg py-1.5 pl-2.5 pr-7 text-xs ${migrateNotice.tone === "warn" ? "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" : "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200"}`}>
                 {migrateNotice.text}
                 <button type="button" onClick={() => setMigrateNotice(null)} aria-label="Cerrar aviso" title="Cerrar"
                   className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10">
@@ -321,7 +321,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
             <RelatedConversations threadId={t.id} shown={shown} includeSides={!t.side_of && !t.parent_id} />
             <Subagents threadId={t.id} shown={shown} />
           </div>
-          {usage.length > 0 && <div className="grid gap-y-1 px-2.5 py-2">
+          {usage.length > 0 && <div className="grid gap-y-1 px-2.5 py-1">
             {usage.map((w) => {
               const left = Math.max(0, 100 - Math.round(w.utilization * 100));
               const pace = expectedRemaining({ resets_at: windowReset(w), window_minutes: windowMinutes(w) || null });
@@ -353,7 +353,7 @@ function UsageLabel({ window: w, splitQuota }: { window: UsageWindow; splitQuota
   const minutes = windowMinutes(w);
   const period = minutes === 300 ? "5 horas" : minutes === 10080 ? "Semanal" : full;
   return (
-    <span className="flex min-w-0 items-center gap-0.5 pl-0.5 pr-3.5 text-slate-500 dark:text-muted">
+    <span className="flex min-w-0 items-center gap-0.5 pr-3.5 text-slate-500 dark:text-muted">
       <span className="sr-only">{full}</span>
       <span aria-hidden className="truncate">{extra ? "Claude/GPT" : period}</span>
       {extra && <span aria-hidden className="shrink-0">{w.kind.endsWith("-5h") ? "5h" : "7d"}</span>}
