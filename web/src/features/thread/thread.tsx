@@ -88,7 +88,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
   const artifacts = panel.meta.artifacts;
   const fullArtifact = artifacts?.full && panel.tabs.includes("artifacts") ? artifacts.artifact : undefined;
   // The agent opens or closes a device tab; the user watches what it does.
-  const [reference, setReference] = useState<{ path: string; thread: string; key: string }>();
+  const [reference, setReference] = useState<{ path: string; thread: string; sourceThread?: string; key: string }>();
   const latest = useRef(panel);
   latest.current = panel;
   useEffect(() => events.referenceOpened.on((file) => {
@@ -319,12 +319,12 @@ export function StatusDot({ status }: { status: string }) {
 }
 
 // ThreadChat is the conversation and its composer; the PR page embeds it too.
-export function ThreadChat({ threadId, embedded }: { threadId?: string; embedded?: boolean }) {
-  return threadId ? <ThreadConversation key={threadId} threadId={threadId} embedded={embedded} /> : null;
+export function ThreadChat({ threadId, embedded, panelThreadId }: { threadId?: string; embedded?: boolean; panelThreadId?: string }) {
+  return threadId ? <ThreadConversation key={threadId} threadId={threadId} embedded={embedded} panelThreadId={panelThreadId} /> : null;
 }
 
 // embedded is a chat shown in the side panel, next to another one.
-function ThreadConversation({ threadId, embedded = false }: { threadId: string; embedded?: boolean }) {
+function ThreadConversation({ threadId, embedded = false, panelThreadId }: { threadId: string; embedded?: boolean; panelThreadId?: string }) {
   const view = useThread(threadId);
   const t = view.data;
   const features = modeFeatures(threadMode(t));
@@ -385,7 +385,7 @@ function ThreadConversation({ threadId, embedded = false }: { threadId: string; 
         <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-3 sm:px-6">
           {t && t.messages.length === 0 && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
-            <RefOpeners thread={t}>
+            <RefOpeners thread={t} panelThreadId={panelThreadId}>
               <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} preparing={!t.last_turn_model} prepPhase={t.prep_phase} prepBranch={t.prep_branch} hideChanges={!features.git} />
               <UsageLimitRecovery t={t} />
               <SyncFailedRecovery t={t} />
@@ -400,7 +400,7 @@ function ThreadConversation({ threadId, embedded = false }: { threadId: string; 
       {/* The scroller always reserves its 10px scrollbar, so the box leaves the same 10px to line up with the messages. */}
       <div className={`pr-2.5 ${railRoom}`}>
         {pending && <div className="mx-auto w-full max-w-[55.2rem] px-3 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
-        {t && <RefOpeners thread={t}><Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} /></RefOpeners>}
+        {t && <RefOpeners thread={t} panelThreadId={panelThreadId}><Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} /></RefOpeners>}
       </div>
     </section>
   );

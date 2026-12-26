@@ -73,7 +73,7 @@ export function SideChat({ hostId, id, onGone }: { hostId: string; id: string; o
         {side && <button type="button" onClick={() => void remove()} title="Eliminar chat lateral" aria-label="Eliminar chat lateral" className={iconButton}><Icon icon={Trash} className="size-4" /></button>}
       </div>
       <ErrorText error={error} />
-      <ThreadChat threadId={id} embedded />
+      <ThreadChat threadId={id} embedded panelThreadId={hostId} />
       {menu && <ContextMenu x={menu.x} y={menu.y} label="Continuar en otro proyecto" onClose={() => setMenu(null)} actions={others.map((p) => ({ label: p.name, run: () => void continueIn(p.id) }))} />}
     </div>
   );

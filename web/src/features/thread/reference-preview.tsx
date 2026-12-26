@@ -12,14 +12,14 @@ import { openDocument, readDocument } from "./reference-document";
 
 type Reference = { path: string; blob: Blob; thread: string; project: string | null };
 
-export function ReferencePreview({ file, project }: { project: string | null; file?: { thread: string; path: string } }) {
+export function ReferencePreview({ file, project }: { project: string | null; file?: { thread: string; path: string; sourceThread?: string } }) {
   const [blob, setBlob] = useState<Blob>();
   const [error, setError] = useState("");
   useEffect(() => {
     if (!file) return;
-    const { thread, path } = file;
+    const { thread, path, sourceThread } = file;
     const controller = new AbortController();
-    void readDocument(thread, path, controller.signal).then(setBlob).catch((err) => {
+    void readDocument(sourceThread ?? thread, path, controller.signal).then(setBlob).catch((err) => {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Archivo no disponible.");
     });
     return () => controller.abort();
