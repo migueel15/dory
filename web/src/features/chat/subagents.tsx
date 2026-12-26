@@ -1,4 +1,4 @@
-import { Archive,ArrowBendLeftUp,ChatCircle,SidebarSimple,Clock,WarningCircle,CaretRight,CheckCircle,GitPullRequest,Robot } from "@phosphor-icons/react";
+import { Archive,ArrowBendLeftUp,ChatCircle,SidebarSimple,CaretRight,GitPullRequest,Robot } from "@phosphor-icons/react";
 import { DetailList, DetailSection } from "../thread/detail-section";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,12 +21,23 @@ export function useSubagents(id: string, enabled = true) {
 
 type Group = "working" | "action" | "done";
 const groupOf = (t: Thread): Group => t.archived_at ? "done" : (t.status === "waiting" || (t.pending_questions ?? 0) > 0 || t.status === "error") ? "action" : t.status === "working" ? "working" : "done";
-const statusDot = (t: Thread, g: Group) => {
-  const base = "absolute -right-0.5 -top-0.5 size-1.5 rounded-full";
-  if (g === "working") return `${base} bg-blue-500`;
-  if (g === "action") return t.status === "error" ? `${base} bg-red-500` : `${base} bg-amber-500`;
-  return `${base} bg-emerald-500`;
+const statuses = {
+  error: { label: "Error", color: "bg-red-500" },
+  action: { label: "Te necesita", color: "bg-amber-500" },
+  working: { label: "En curso", color: "bg-blue-500" },
+  done: { label: "Terminado", color: "bg-emerald-500" },
 };
+
+function threadStatus(t: Thread) {
+  const group = groupOf(t);
+  return group === "action" && t.status === "error" ? "error" : group;
+}
+
+function StatusDot({ status, overlay = false }: { status: keyof typeof statuses; overlay?: boolean }) {
+  const { label, color } = statuses[status];
+  return <span role="img" aria-label={label} title={label}
+    className={`size-1.5 shrink-0 rounded-full ${color} ${overlay ? "absolute -right-0.5 -top-0.5" : ""}`} />;
+}
 
 function relativeTime(iso: string | null | undefined) {
   if (!iso) return "";
@@ -61,7 +72,7 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
     <div className="group flex min-h-10 items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised">
       <span className="relative grid size-4 shrink-0 place-items-center [&>span:first-child]:size-4" title={modelTip}>
         <ProviderIcon driver={t.provider} model={t.model} />
-        <span className={statusDot(t, g)} />
+        <StatusDot status={threadStatus(t)} overlay />
       </span>
       <div className="min-w-0 flex-1">
         <button type="button" {...open(t)} className="block w-full min-w-0 text-left" title={t.title}>
@@ -115,7 +126,7 @@ export function Subagents({ threadId, shown }: { threadId: string; shown: boolea
         </DetailSection>
       )}
       {done.length > 0 && (
-        <DetailSection title="Subagentes anteriores" count={done.length} icon={<Icon icon={CheckCircle} className="size-3.5 text-slate-400 dark:text-muted" />}>
+        <DetailSection title="Subagentes anteriores" count={done.length} icon={<StatusDot status="done" />}>
           <DetailList items={done} limit={5} renderRow={row} />
         </DetailSection>
       )}
@@ -140,10 +151,11 @@ export function RelatedConversations({ threadId, shown, includeSides }: { thread
         const kind = side ? "Chat lateral" : "Hilo independiente";
         const title = t.title || kind;
         const content = <>
-          <Icon icon={side ? SidebarSimple : ChatCircle} aria-label={kind} className={`size-4 shrink-0 text-slate-500 dark:text-muted ${side ? "-scale-x-100" : ""}`} />
+          <span className="relative size-4 shrink-0">
+            <Icon icon={side ? SidebarSimple : ChatCircle} aria-label={kind} className={`size-4 text-slate-500 dark:text-muted ${side ? "-scale-x-100" : ""}`} />
+            <StatusDot status={threadStatus(t)} overlay />
+          </span>
           <span className="min-w-0 flex-1 truncate text-sm">{title}</span>
-          {t.status === "working" && <span className="size-2.5 shrink-0 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />}
-          {groupOf(t) === "action" && <span className="shrink-0 text-xs text-amber-600 dark:text-amber-400">{t.status === "error" ? "error" : "te necesita"}</span>}
         </>;
         const label = `${kind} · ${title}`;
         return side
@@ -227,9 +239,7 @@ export function AgentMessage({ note }: { note: AgentNote }) {
 }
 
 function GroupStatus({ list }: { list: Thread[] }) {
-  const status = list.some(t => t.status === "error") ? { icon: WarningCircle, label: "Error", color: "text-red-500" }
-    : list.some(t => groupOf(t) === "action") ? { icon: WarningCircle, label: "Te necesita", color: "text-amber-500" }
-    : list.some(t => groupOf(t) === "working") ? { icon: Clock, label: "En curso", color: "text-blue-500" }
-    : { icon: CheckCircle, label: "Sin actividad", color: "text-slate-400 dark:text-muted" };
-  return <span title={status.label}><Icon icon={status.icon} aria-label={status.label} className={`size-3.5 ${status.color}`} /></span>;
+  const states = new Set(list.map(threadStatus));
+  const priority = ["error", "action", "working"] as const;
+  return <StatusDot status={priority.find(state => states.has(state)) ?? "done"} />;
 }

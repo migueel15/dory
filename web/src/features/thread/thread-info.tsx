@@ -303,7 +303,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
             </button>}
           </div>}
           <div key={t.id} className="empty:hidden">
-            {features.terminal && !!serviceRows.length && <DetailSection title="Servidores" count={serviceRows.length} defaultOpen icon={<Icon icon={Globe} className="size-3.5 text-slate-400 dark:text-muted" />}>
+            {features.terminal && !!serviceRows.length && <DetailSection title="Servidores" count={serviceRows.length} defaultOpen>
               {serviceRows.map(({ service: s, leaving }) => {
                 const names: Record<string, string> = { postgresql: "postgres", redis: "redis", mysql: "mysql", mongodb: "mongodb", vite: "vite", next: "next", docker: "docker" };
                 const local = ["127.0.0.1", "::1", "0.0.0.0", "::"].includes(s.address) || s.address.startsWith("127.");

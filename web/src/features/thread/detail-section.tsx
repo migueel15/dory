@@ -5,7 +5,7 @@ import { Icon } from "../../components/icon";
 type Props = {
   title: string;
   count: number;
-  icon: ReactNode;
+  icon?: ReactNode;
   defaultOpen?: boolean;
   children: ReactNode;
 };
