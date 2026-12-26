@@ -328,6 +328,14 @@ export function ThreadChat({ threadId, embedded, panelThreadId }: { threadId?: s
 function ThreadConversation({ threadId, embedded = false, panelThreadId }: { threadId: string; embedded?: boolean; panelThreadId?: string }) {
   const view = useThread(threadId);
   const t = view.data;
+  // Preparation saves the user message before fetching. On sync failure
+  // the same turn returns to the queue, where it remains actionable.
+  const messages = useMemo(() => {
+    if (!t) return [];
+    if (t.blocked_reason !== "sync_failed" || !t.queue.length) return t.messages;
+    const queued = new Set(t.queue.map((q) => q.run_id));
+    return t.messages.filter((m) => m.role !== "user" || !m.run_id || !queued.has(m.run_id));
+  }, [t]);
   const features = modeFeatures(threadMode(t));
   const last = t?.last_turn_model;
   const pending = t?.local && last && (
@@ -336,7 +344,7 @@ function ThreadConversation({ threadId, embedded = false, panelThreadId }: { thr
   ) ? { from: last, to: { provider: t.provider, model: t.model }, handoff: last.provider !== t.provider } : undefined;
   const quotes = useDraftQuotes(threadId);
   const composerInput = useRef<HTMLTextAreaElement>(null);
-  const { scroller, onScroll, follow, jump, away } = useFollow([t?.messages, t?.queue, t?.running, quotes.length]);
+  const { scroller, onScroll, follow, jump, away } = useFollow([messages, t?.queue, t?.running, quotes.length]);
   // Opening another thread starts at its end, wherever the last one was left.
   useLayoutEffect(() => { follow(); }, [threadId, !!t]); // eslint-disable-line react-hooks/exhaustive-deps
   // Opening a thread, as after sending the first message from home, leaves
@@ -384,10 +392,10 @@ function ThreadConversation({ threadId, embedded = false, panelThreadId }: { thr
       <div aria-hidden="true" className="pointer-events-none absolute left-0 right-3 top-0 z-10 h-10 bg-gradient-to-b from-slate-50 to-transparent dark:from-canvas" />
       <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 pb-3 [overflow-anchor:none] [scrollbar-gutter:stable] ${railRoom}`}>
         <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-3 sm:px-6">
-          {t && t.messages.length === 0 && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
+          {t && messages.length === 0 && !t.queue.length && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
             <RefOpeners thread={t} panelThreadId={panelThreadId}>
-              <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} preparing={!t.last_turn_model} prepPhase={t.prep_phase} prepBranch={t.prep_branch} hideChanges={!features.git} />
+              <Messages key={t.id} threadId={t.id} messages={messages} running={t.running} preparing={!t.last_turn_model} prepPhase={t.prep_phase} prepBranch={t.prep_branch} hideChanges={!features.git} />
               <UsageLimitRecovery t={t} />
               <SyncFailedRecovery t={t} />
             </RefOpeners>
@@ -396,7 +404,7 @@ function ThreadConversation({ threadId, embedded = false, panelThreadId }: { thr
           {t && !t.local && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">Este hilo corre en otro nodo.</p>}
         </div>
       </div>
-      {t && !embedded && <ThreadIndex messages={t.messages} scroller={scroller} onJump={jump} />}
+      {t && !embedded && <ThreadIndex messages={messages} scroller={scroller} onJump={jump} />}
       <ToEnd away={away} follow={follow} />
       {/* The scroller always reserves its 10px scrollbar, so the box leaves the same 10px to line up with the messages. */}
       <div className={`pr-2.5 ${railRoom}`}>
