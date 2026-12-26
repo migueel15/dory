@@ -196,7 +196,9 @@ func (ch *chrome) alive() bool {
 // (a window opened by another page).
 func (ch *chrome) newPage(ctx context.Context, url, targetID string, onEvent EventFunc) (*session, error) {
 	if targetID == "" {
-		raw, err := ch.conn.call(ctx, "", "Target.createTarget", map[string]any{"url": "about:blank"})
+		// Each page gets its own window: tabs sharing one hide each other, and a
+		// hidden page paints no frames, so its mouse events never return.
+		raw, err := ch.conn.call(ctx, "", "Target.createTarget", map[string]any{"url": "about:blank", "newWindow": true})
 		if err != nil {
 			return nil, err
 		}
