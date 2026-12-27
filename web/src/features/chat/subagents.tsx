@@ -1,5 +1,5 @@
 import type { ConversationEvent } from "./conversation-event";
-import { Archive,ArrowBendLeftUp,ChatCircle,SidebarSimple,CaretRight,GitPullRequest,Robot } from "@phosphor-icons/react";
+import { Archive,ArrowBendLeftUp,ChatCircle,SidebarSimple,CaretDown,GitPullRequest,Robot } from "@phosphor-icons/react";
 import { DetailList, DetailSection } from "../thread/detail-section";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -216,7 +216,13 @@ export function agentNote(m: Message): AgentNote | null {
   return { sender: m.sender_thread_id!, title: "", state: "", body };
 }
 
-const TONE: Record<string, string> = { "terminó": "text-emerald-600 dark:text-emerald-400", "falló": "text-red-600 dark:text-red-400", "espera una respuesta": "text-amber-600 dark:text-amber-400", "se detuvo": "text-slate-500" };
+const EVENT_LABEL: Record<string, string> = {
+  "terminó": "Respuesta", "falló": "Error", "espera una respuesta": "Pregunta",
+  "se detuvo": "Detenido", "se canceló": "Cancelado",
+};
+const EFFORT_LABEL: Record<string, string> = {
+  minimal: "mínimo", low: "bajo", medium: "medio", high: "alto", xhigh: "muy alto", max: "máximo",
+};
 
 export function AgentMessage({ note, host }: { note: AgentNote; host?: string }) {
   const [expanded, setExpanded] = useState(false);
@@ -227,35 +233,41 @@ export function AgentMessage({ note, host }: { note: AgentNote; host?: string })
   const provider = thread?.provider || note.provider;
   const model = thread?.model || note.model;
   const target = thread ?? { id: note.sender, parent_id: spawn ? host : undefined };
-  const label = spawn ? "Subagente creado" : note.action === "queued" ? "Mensaje en cola"
-    : note.action === "sent" ? "Mensaje enviado" : note.state ? "Subagente" : "Mensaje recibido";
+  const effort = thread?.effort || note.effort;
+  const tip = [model || provider, effort && `Razonamiento ${EFFORT_LABEL[effort] ?? effort}`].filter(Boolean).join(" · ");
+  const label = spawn ? "Creado" : note.action === "queued" ? "En cola" : note.action === "sent" ? "Enviado"
+    : note.state ? EVENT_LABEL[note.state] ?? note.state : "Recibido";
   const panel = spawn || !!target.parent_id || !!thread?.side_of;
+  const muted = "text-slate-500 dark:text-muted";
+  const tone = note.state === "falló" ? "text-red-600 dark:text-red-400"
+    : note.state === "espera una respuesta" ? "text-amber-600 dark:text-amber-400" : "text-slate-600 dark:text-text-secondary";
+  const action = "flex min-h-11 cursor-pointer items-center rounded-full px-3 hover:bg-slate-200 sm:min-h-8 dark:hover:bg-white/10";
   return (
-    <div data-message className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white text-sm dark:border-border dark:bg-surface">
-      <button type="button" {...open(target, panel ? "panel" : undefined)}
-        title={panel ? "Abrir en el panel lateral" : "Abrir conversación"}
-        className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-raised">
-        <span className="grid size-5 shrink-0 place-items-center text-slate-500 dark:text-muted [&>span]:size-5">
-          {provider ? <ProviderIcon driver={provider} model={model} /> : <Icon icon={Robot} className="size-5" />}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{title}</span>
-          <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-muted">
-            <span className="shrink-0">{label}</span>
-            {note.state && <span className={TONE[note.state]}>{note.state}</span>}
-            {model && <span className="truncate">· {model}</span>}
-          </span>
-        </span>
-        <Icon icon={panel ? SidebarSimple : CaretRight} className={`size-4 shrink-0 text-slate-500 dark:text-muted ${panel ? "-scale-x-100" : ""}`} />
-      </button>
-      {note.body && <>
-        <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}
-          className="flex min-h-11 w-full items-center gap-2 border-t border-slate-200 px-3 py-2 text-left text-slate-600 hover:bg-slate-100 sm:min-h-9 dark:border-border dark:text-text-secondary dark:hover:bg-raised">
-          <Icon icon={CaretRight} className={`size-3.5 shrink-0 ${expanded ? "rotate-90" : ""}`} />
-          <span className="truncate">{expanded ? "Ocultar mensaje" : note.body}</span>
+    <div data-message className="min-w-0 text-sm">
+      <div title={tip || undefined} className="inline-flex max-w-full items-center rounded-full bg-slate-100 dark:bg-raised">
+        <button type="button" {...open(target, panel ? "panel" : undefined)}
+          aria-label={`Abrir ${title}${panel ? " en el panel lateral" : ""}`}
+          className={`group min-w-0 gap-2 text-left ${action}`}>
+          {provider ? <ProviderIcon driver={provider} model={model} compact /> : <Icon icon={Robot} className="size-4 shrink-0" />}
+          <span className="truncate font-medium underline-offset-2 group-hover:underline">{title}</span>
+          {panel && <Icon icon={SidebarSimple} className={`size-3.5 shrink-0 -scale-x-100 ${muted}`} />}
         </button>
-        {expanded && <div className="overflow-x-auto px-3 pb-3"><Md>{note.body}</Md></div>}
-      </>}
+        <span className="h-4 w-px shrink-0 bg-slate-300 dark:bg-border-strong" />
+        {note.body ? (
+          <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+            aria-label={`${label} · ${expanded ? "Ocultar" : "Leer"} mensaje · ${title}`}
+            className={`shrink-0 gap-1.5 text-xs ${tone} ${action}`}>
+            {label}
+            <Icon icon={CaretDown} className={`size-3.5 ${expanded ? "rotate-180" : ""}`} />
+          </button>
+        ) : <span className={`shrink-0 px-3 text-xs ${tone}`}>{label}</span>}
+      </div>
+      {expanded && note.body && (
+        <div className="ml-3 mt-2 max-w-prose overflow-x-auto border-l-2 border-slate-200 pl-3 dark:border-border">
+          <Md>{note.body}</Md>
+          {tip && <span className={`text-xs sm:hidden ${muted}`}>{tip}</span>}
+        </div>
+      )}
     </div>
   );
 }

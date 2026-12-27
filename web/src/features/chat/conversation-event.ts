@@ -8,6 +8,7 @@ export type ConversationEvent = {
   action?: "spawn" | "sent" | "queued";
   provider?: string;
   model?: string;
+  effort?: string;
 };
 
 // Only promote successful Dory calls. Keep failures and incomplete results
@@ -25,7 +26,7 @@ export function conversationEvent(m: Message): ConversationEvent | null {
     if (typeof sender !== "string" || !/^[0-9a-f-]{36}$/.test(sender)) return null;
     if (name === "subagent_spawn" && result.task_id && typeof result.title === "string") {
       return { sender, title: result.title, state: "", body: "", action: "spawn",
-        provider: result.provider, model: result.model };
+        provider: result.provider, model: result.model, effort: result.effort };
     }
     if (name === "thread_send" && result.sent === true && typeof args?.text === "string") {
       return { sender, title: "", state: "", body: args.text, action: result.queued ? "queued" : "sent" };
