@@ -14,8 +14,9 @@ import { needsAttention,useThreadsAttention } from "./api/queries/threads";
 import { CommandPalette } from "./components/commands";
 import { SettingsErrorBoundary } from "./features/settings/settings-error-boundary";
 import { MeshUpdateButton } from "./components/mesh-update";
+import { MenuGroup,MenuRow,MenuRowContent,menuRow } from "./components/menu-row";
 import { mobileTab } from "./components/mobile-tab";
-import { NoticeAlerts,NoticeInbox,NoticesToggle } from "./components/notices";
+import { NoticeAlerts,NoticeInbox,NoticesRow } from "./components/notices";
 import { ProjectSwitcher } from "./components/project-switcher";
 import { listenShortcuts,useCommand } from "./components/shortcuts";
 import { TooltipHost } from "./components/tooltip";
@@ -144,14 +145,9 @@ function Login() {
   );
 }
 
-function ThemeToggle() {
+function ThemeRow() {
   const [dark, setTheme] = useTheme();
-  const label = dark ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
-  return (
-    <Button variant="bare" aria-label={label} title={label} onClick={() => setTheme(dark ? "light" : "dark")}>
-      {dark ? <Icon icon={Sun} className="size-5" aria-hidden="true" /> : <Icon icon={Moon} className="size-5" aria-hidden="true" />}
-    </Button>
-  );
+  return <MenuRow icon={dark ? Moon : Sun} label="Tema" value={dark ? "Oscuro" : "Claro"} onClick={() => setTheme(dark ? "light" : "dark")} />;
 }
 
 const SettingsModal = lazy(() => import("./features/settings/settings-modal").then((m) => ({ default: m.SettingsModal })));
@@ -269,9 +265,7 @@ function Layout() {
     );
   }
   if (!me.data) return devPhone ? <BackToNodes /> : <Login />;
-  const ico = "size-[1.125rem] shrink-0";
   const railIco = "size-6 shrink-0";
-  const link = "flex min-h-11 shrink-0 items-center gap-2.5 overflow-hidden rounded px-3 text-sm font-medium text-slate-800 dark:text-text hover:bg-slate-200 dark:hover:bg-raised [&.active]:bg-slate-900 dark:[&.active]:bg-accent [&.active]:text-white dark:[&.active]:text-white";
   // Desktop left rail: always vertical icons, darker muted gray at rest,
   // lighter hover background + whiter border when active.
   const railLink = "outline-none relative grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-zinc-500 dark:hover:bg-raised dark:hover:text-text [&.active]:bg-slate-200/80 [&.active]:text-slate-900 dark:[&.active]:bg-hover dark:[&.active]:text-white";
@@ -288,13 +282,6 @@ function Layout() {
   );
   // Phone tabs, icons only (styles in mobileTab): the main sections are one tap away; the rest sits under "Más".
   const moreActive = path.startsWith("/usage") || path.startsWith("/artifacts") || path.startsWith("/connectors");
-  const moreLinks = (
-    <>
-      <Link to="/artifacts" className={link}><Icon icon={Files} className={ico} aria-hidden="true" />Artefactos</Link>
-      <Link to="/connectors" className={link}><Icon icon={Plugs} className={ico} aria-hidden="true" />Conectores</Link>
-      <Link to="/usage" className={link}><Icon icon={ChartBar} className={ico} aria-hidden="true" />Uso</Link>
-    </>
-  );
   return (
     <div className="min-h-dvh bg-slate-50 dark:bg-canvas text-slate-900 dark:text-text sm:flex sm:h-screen sm:flex-col sm:bg-white sm:dark:bg-surface">
       <div className="min-h-0 flex-1 sm:flex">
@@ -335,43 +322,37 @@ function Layout() {
           if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setMenu(false);
         }}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-border">
-          <div>
-            <h2 id="mobile-navigation-title" className="font-bold">Más</h2>
-          </div>
+        <div className="flex shrink-0 items-center justify-between py-2 pl-5 pr-3">
+          <h2 id="mobile-navigation-title" className="text-lg font-bold">Más</h2>
           <button type="button" autoFocus aria-label="Cerrar menú" onClick={() => setMenu(false)} className="grid size-11 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
             <Icon icon={X} className="size-5" aria-hidden="true" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
-          <nav aria-label="Navegación móvil" className="flex flex-col gap-1" onClick={(event) => {
-            if ((event.target as HTMLElement).closest("a")) setMenu(false);
-          }}>{moreLinks}</nav>
-        </div>
-        <div className="shrink-0 space-y-3 border-t border-slate-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] dark:border-border">
-          {/* Theme, settings and usage live here on phones so the top bar keeps room for the project. */}
-          {!desktop && menu && (
-            <>
-              <div className="flex items-center gap-1 [&>*]:flex [&>*]:flex-1 [&>*]:items-center [&>*]:justify-center">
-                <NoticeInbox />
-                <NoticesToggle />
-                <ThemeToggle />
-                <SettingsLink onOpen={() => { setMenu(false); setSettingsOpen(true); }} />
-              </div>
-              <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 py-1 pl-3 pr-1 dark:border-border">
-                <span className="truncate text-sm text-slate-500 dark:text-muted">{me.data.username}</span>
-                {me.data.id !== "local-dev" && <Button variant="bare" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => logout.mutate()}><Icon icon={SignOut} className="size-5" aria-hidden="true" /></Button>}
-              </div>
+        {!desktop && menu && (
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <nav aria-label="Más secciones" onClick={(event) => {
+              if ((event.target as HTMLElement).closest("a")) setMenu(false);
+            }}>
+              <MenuGroup>
+                <Link to="/artifacts" className={menuRow}><MenuRowContent icon={Files} label="Artefactos" arrow /></Link>
+                <Link to="/connectors" className={menuRow}><MenuRowContent icon={Plugs} label="Conectores" arrow /></Link>
+                <Link to="/usage" className={menuRow}><MenuRowContent icon={ChartBar} label="Uso" arrow /></Link>
+              </MenuGroup>
+            </nav>
+            <MenuGroup>
+              <NoticeInbox row onNavigate={() => setMenu(false)} />
+              <NoticesRow />
+              <ThemeRow />
+              <MenuRow icon={Gear} label="Ajustes" arrow aria-haspopup="dialog" onClick={() => { setMenu(false); setSettingsOpen(true); }} />
+            </MenuGroup>
+            <MenuGroup>
               {/* Inside the Android app, go back to the list of paired nodes. */}
-              {typeof window.DoryAndroid?.showNodes === "function" && (
-                <Button variant="ghost" className="w-full" onClick={() => { setMenu(false); window.DoryAndroid?.showNodes?.(); }}>
-                  <Icon icon={HardDrives} className="size-5" aria-hidden="true" />Cambiar de nodo
-                </Button>
-              )}
-              <VersionBadge />
-            </>
-          )}
-        </div>
+              {typeof window.DoryAndroid?.showNodes === "function" && <MenuRow icon={HardDrives} label="Cambiar de nodo" arrow onClick={() => { setMenu(false); window.DoryAndroid?.showNodes?.(); }} />}
+              {me.data.id !== "local-dev" && <MenuRow icon={SignOut} label="Cerrar sesión" value={me.data.username} onClick={() => logout.mutate()} />}
+            </MenuGroup>
+            <p className="text-center"><VersionBadge /></p>
+          </div>
+        )}
       </dialog>
       <main className={`mx-auto p-2 pb-[calc(0.5rem_+_var(--tabbar))] sm:p-4 ${wide ? "max-w-none" : "max-w-6xl"}`}><Outlet /></main></div>
       </div>
