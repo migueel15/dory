@@ -1,3 +1,4 @@
+import { conversationEvent } from "./conversation-event";
 import { Brain,CaretDown,CaretRight,ChatText,FileText,Globe,MagnifyingGlass,PencilSimple,Question as QuestionIcon,Robot,TerminalWindow,Wrench,XCircle } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { memo, useEffect, useRef, useState } from "react";
@@ -175,7 +176,7 @@ export function layout(ms: Message[], live: boolean): (LayoutMessage | Worked | 
   // Questions, rendered HTML pages, images, videos and errors stay outside the finished fold.
   const isWork = (m: Message) =>
     m.role === "reasoning" ||
-    (m.role === "tool" && !htmlRef(m) && !mcpAppRef(m) && !imageRef(m) && !videoRef(m) && !isQuestion(m)) ||
+    (m.role === "tool" && !conversationEvent(m) && !htmlRef(m) && !mcpAppRef(m) && !imageRef(m) && !videoRef(m) && !isQuestion(m)) ||
     m.role === "assistant";
   const isLiveWork = (m: Message) => isWork(m) || isQuestion(m);
   let start = 0;
