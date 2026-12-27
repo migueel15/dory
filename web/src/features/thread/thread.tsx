@@ -192,9 +192,9 @@ function ThreadContent({ threadId }: { threadId: string }) {
     onSerial={(serial, name) => panel.setMeta(k, serial ? { serial, ...(panel.meta[k]?.name ? {} : { name }) } : { serial: undefined })} />;
   return (
     // The view takes the page's right padding but for one pixel, so the scroll bar runs along the edge.
-    <div {...swipe} className="keyboard-follow relative flex sm:-mr-[15px] max-lg:overflow-x-clip h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
+    <div {...swipe} className="keyboard-follow relative flex sm:-mr-[15px] max-lg:overflow-x-clip h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
       {/* The panel toggle is pinned to the page corner, so opening the panel never moves it. */}
-      <div className={`absolute right-1 top-0 z-30 sm:-top-2 max-sm:group-data-[drawer-open]/threads:hidden ${hasWindowClose ? "sm:right-[4.4375rem]" : "sm:right-[0.6875rem]"}`}><SidePanelToggle panel={panel} /></div>
+      <div className={`absolute right-1 top-1 z-30 sm:-top-2 max-sm:group-data-[drawer-open]/threads:hidden ${hasWindowClose ? "sm:right-[4.4375rem]" : "sm:right-[0.6875rem]"}`}><SidePanelToggle panel={panel} /></div>
       <div onPointerEnter={toComposer} className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Header threadId={threadId} panel={panel} />
         {!fullArtifact && <ThreadChat threadId={threadId} />}
@@ -232,7 +232,7 @@ function TaskCard({ taskId, open, setOpen, popup }: { taskId: string; open: bool
     <div ref={wrap} className="shrink-0">
       <button type="button" onClick={() => setOpen(!open)} title="Ver la tarea" aria-label="Ver la tarea" aria-expanded={open} className={headerButton(open)}><Icon icon={Kanban} className="size-4" /></button>
       {open && (
-        <div className="notif-in absolute right-1 top-11 z-30 max-h-[calc(100dvh-7rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-md dark:border-border dark:bg-surface">
+        <div className="notif-in absolute right-1 top-11 max-sm:top-[3.25rem] z-30 max-h-[calc(100dvh-7rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-md dark:border-border dark:bg-surface">
           <TaskDetail key={taskId} id={taskId} layout="side" onClose={() => setOpen(false)} />
         </div>
       )}
@@ -273,8 +273,8 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
   useEffect(() => setTaskOpenState(readTask()), [taskKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const setTaskOpen = useCallback((v: boolean) => { setTaskOpenState(v); try { if (v) storage.set(taskKey, "1"); else storage.remove(taskKey); } catch { /* per-viewer only */ } }, [taskKey]);
   return (
-    <div className={`relative z-20 flex shrink-0 items-center gap-2 pb-2 pl-10 ${hasWindowClose ? "pr-[6.5rem]" : "pr-11"} transition-[padding,margin] ${fold?.folded ? "sm:pl-10" : "sm:pl-2"} duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:-mt-2 ${panel.open ? "lg:!pr-1" : ""} ${panel.open ? "sm:mr-[7px] lg:mr-0" : "sm:mr-[7px]"}`}>
-      {features.workspace && project && <span className="flex min-w-0 max-w-[40%] shrink items-center gap-2 text-slate-500 dark:text-muted" onContextMenu={(e) => { e.preventDefault(); setProjectMenu({ x: e.clientX, y: e.clientY }); }}><ProjectIcon project={project} /><span className="truncate">{project.name}</span><span aria-hidden="true">/</span></span>}
+    <div className={`relative z-20 flex shrink-0 items-center gap-2 pb-2 pl-10 max-sm:h-12 max-sm:gap-0 max-sm:border-b max-sm:border-slate-200 max-sm:bg-white max-sm:pb-0 max-sm:pl-12 max-sm:dark:border-border max-sm:dark:bg-surface ${hasWindowClose ? "pr-[6.5rem]" : "pr-11"} transition-[padding,margin] ${fold?.folded ? "sm:pl-10" : "sm:pl-2"} duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:-mt-2 ${panel.open ? "lg:!pr-1" : ""} ${panel.open ? "sm:mr-[7px] lg:mr-0" : "sm:mr-[7px]"}`}>
+      {features.workspace && project && <span className="flex min-w-0 max-w-[40%] shrink items-center gap-2 text-slate-500 dark:text-muted max-sm:hidden" onContextMenu={(e) => { e.preventDefault(); setProjectMenu({ x: e.clientX, y: e.clientY }); }}><ProjectIcon project={project} /><span className="truncate">{project.name}</span><span aria-hidden="true">/</span></span>}
       {t?.parent_id && <ParentBreadcrumb parentId={t.parent_id} />}
       {!t ? (
         <span className="min-w-0 flex-1" />
@@ -283,7 +283,11 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
           <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onFocus={(e) => e.currentTarget.select()} onBlur={() => { setEditing(false); const next = title.trim(); if (next && next !== t.title) { suppressTitleAnimation(t.id, next); qc.setQueryData<(typeof t)[]>(qk.threads(), old => old?.map(item => item.id === t.id ? { ...item, title: next } : item)); qc.setQueryData<typeof t>(qk.thread(t.id), old => old ? { ...old, title: next } : old); act.mutate({ action: "rename", title: next }); } }} onKeyDown={(e) => { if (e.key === "Escape") { setTitle(t.title); setEditing(false); } }} className="-mx-1.5 w-full rounded border-0 bg-black/5 px-1.5 py-0.5 font-semibold outline-none ring-0 focus:outline-none focus:ring-0 dark:bg-white/10" />
         </form>
       ) : (
-        <h1 className="min-w-0 flex-1 cursor-text truncate font-semibold" title={`${t.title} · doble clic para renombrar`} onDoubleClick={() => { setTitle(t.title); setEditing(true); }} onContextMenu={menu.open}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></h1>
+        <div className="min-w-0 flex-1">
+        <h1 className="cursor-text truncate font-semibold max-sm:text-[0.9375rem] max-sm:leading-5" title={`${t.title} · doble clic para renombrar`} onDoubleClick={() => { setTitle(t.title); setEditing(true); }} onContextMenu={menu.open}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></h1>
+        {/* Phones have no room for the project beside the title: it goes below. */}
+        {features.workspace && project && <p className="flex items-center gap-1 text-xs text-slate-500 dark:text-muted sm:hidden [&>:first-child]:size-3.5" onContextMenu={(e) => { e.preventDefault(); setProjectMenu({ x: e.clientX, y: e.clientY }); }}><ProjectIcon project={project} /><span className="truncate">{project.name}</span></p>}
+        </div>
       )}
       {chat && <Badge><span className="inline-flex items-center gap-1"><Icon icon={ChatCircle} className="size-3" />Chat</span></Badge>}
       {t?.side_of ? <SideOrigin id={t.id} hostId={t.side_of} /> : t?.origin_id && !t?.parent_id && <ParentLink parentId={t.origin_id} origin />}
@@ -389,8 +393,8 @@ function ThreadConversation({ threadId, embedded = false, panelThreadId }: { thr
     <section data-chat-scope={threadId} className="relative flex min-h-0 flex-1 flex-col" onMouseEnter={takeFocus}>
       {t?.local && <QuoteSelection scope={threadId} embedded={embedded} onAskSide={canAskSide ? askSide : undefined} onQuote={quote} />}
       {/* No divider under the header: the conversation fades out as it scrolls under it. */}
-      <div aria-hidden="true" className="pointer-events-none absolute left-0 right-3 top-0 z-10 h-10 bg-gradient-to-b from-slate-50 to-transparent dark:from-canvas" />
-      <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 pb-3 [overflow-anchor:none] [scrollbar-gutter:stable] ${railRoom}`}>
+      <div aria-hidden="true" className="pointer-events-none absolute left-0 right-3 top-0 z-10 h-10 max-sm:h-5 bg-gradient-to-b from-slate-50 to-transparent dark:from-canvas" />
+      <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 max-sm:pt-6 pb-3 [overflow-anchor:none] sm:[scrollbar-gutter:stable] ${railRoom}`}>
         <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-3 sm:px-6">
           {t && messages.length === 0 && !t.queue.length && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
@@ -407,7 +411,7 @@ function ThreadConversation({ threadId, embedded = false, panelThreadId }: { thr
       {t && !embedded && <ThreadIndex messages={messages} scroller={scroller} onJump={jump} />}
       <ToEnd away={away} follow={follow} />
       {/* The scroller always reserves its 10px scrollbar, so the box leaves the same 10px to line up with the messages. */}
-      <div className={`pr-2.5 ${railRoom}`}>
+      <div className={`pr-2.5 max-sm:pr-0 ${railRoom}`}>
         {pending && <div className="mx-auto w-full max-w-[55.2rem] px-3 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
         {t && <RefOpeners thread={t} panelThreadId={panelThreadId}><Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} /></RefOpeners>}
       </div>

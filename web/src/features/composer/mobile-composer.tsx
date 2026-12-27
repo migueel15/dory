@@ -4,8 +4,8 @@ import { useLayoutEffect,useRef,useState,type FormHTMLAttributes,type ReactNode 
 import { composerFrame } from "./composer-styles";
 import { useOutside } from "./model-picker";
 
-export const mobileSendButton = "grid size-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white transition-colors disabled:bg-slate-200 disabled:text-slate-400 dark:bg-white dark:text-slate-900 dark:disabled:bg-raised dark:disabled:text-muted";
-const plusButton = "pointer-events-auto [-webkit-tap-highlight-color:transparent] grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary";
+export const mobileSendButton = "grid size-9 max-sm:size-10 shrink-0 place-items-center rounded-full bg-slate-900 text-white transition-colors disabled:bg-slate-200 disabled:text-slate-400 dark:bg-white dark:text-slate-900 dark:disabled:bg-raised dark:disabled:text-muted";
+const plusButton = "pointer-events-auto [-webkit-tap-highlight-color:transparent] grid size-10 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary";
 
 // MobileComposer is the phone message box shared by the start screen and the
 // threads: one line pinned to the bottom with +, the field and the actions.
@@ -29,7 +29,7 @@ export function MobileComposer({ form, extras, left, top, field, actions, below,
   const leftRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  const [insets, setInsets] = useState({ left: 38, right: 112, bar: 36 });
+  const [insets, setInsets] = useState({ left: 42, right: 124, bar: 40 });
   // Like a pop-up: a tap anywhere else closes the extras and folds the field.
   // Folding on blur instead would move the buttons under a finger mid-tap.
   const box = useOutside(open || focused, () => { setOpen(false); setFocused(false); });
@@ -43,7 +43,7 @@ export function MobileComposer({ form, extras, left, top, field, actions, below,
     const measure = () => {
       const leftW = Math.ceil(leftEl.getBoundingClientRect().width) + 2;
       const right = Math.ceil(actionsEl.getBoundingClientRect().width) + 2;
-      const barH = Math.ceil(bar.getBoundingClientRect().height) || 36;
+      const barH = Math.ceil(bar.getBoundingClientRect().height) || 40;
       setInsets((prev) => (prev.left === leftW && prev.right === right && prev.bar === barH ? prev : { left: leftW, right, bar: barH }));
     };
     measure();
@@ -61,9 +61,9 @@ export function MobileComposer({ form, extras, left, top, field, actions, below,
           {extras(() => setOpen(false))}
         </div>
       )}
-      <form {...form} className={composerFrame}>
+      <form {...form} className={`${composerFrame} !rounded-[1.8125rem]`}>
         {top}
-        <div className="flex flex-col p-1.5">
+        <div className="flex flex-col p-2">
           {/* Collapsed, a negative bottom margin pulls the button row behind the
               field while left/right margins nestle it between + and the actions.
               Expanding transitions those margins to a full-width row above the
@@ -75,7 +75,7 @@ export function MobileComposer({ form, extras, left, top, field, actions, below,
               marginLeft: expanded ? 0 : insets.left,
               marginRight: expanded ? 0 : insets.right,
             }}
-            className={`flex min-h-9 min-w-0 flex-col justify-center transition-[margin,padding] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${expanded ? "px-2" : "px-0"}`}
+            className={`flex min-h-10 min-w-0 flex-col justify-center transition-[margin,padding] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${expanded ? "px-2" : "px-0"}`}
           >
             <div className="relative min-w-0 w-full">{field}</div>
           </div>

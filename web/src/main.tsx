@@ -3,7 +3,7 @@ import { Icon } from "./components/icon";
 import { QueryClient,useQueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { Link,Outlet,RouterProvider,createRootRoute,createRoute,createRouter,lazyRouteComponent,redirect,useLocation,useNavigate } from "@tanstack/react-router";
-import { StrictMode,Suspense,lazy,useEffect,useRef,useState } from "react";
+import { StrictMode,Suspense,lazy,useEffect,useRef,useState,type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError,api } from "./api/client";
 import { qk } from "./api/queries/keys";
@@ -14,6 +14,7 @@ import { needsAttention,useThreadsAttention } from "./api/queries/threads";
 import { CommandPalette } from "./components/commands";
 import { SettingsErrorBoundary } from "./features/settings/settings-error-boundary";
 import { MeshUpdateButton } from "./components/mesh-update";
+import { mobileTab } from "./components/mobile-tab";
 import { NoticeAlerts,NoticeInbox,NoticesToggle } from "./components/notices";
 import { ProjectSwitcher } from "./components/project-switcher";
 import { listenShortcuts,useCommand } from "./components/shortcuts";
@@ -179,6 +180,8 @@ function Layout() {
   const attention = (threads.data ?? []).filter(needsAttention).length;
 
   const path = useLocation({ select: (l) => l.pathname });
+  // On phones a thread has its own top bar, so the general one steps aside.
+  const ownBar = /^\/threads\/(?!external\/)./.test(path);
   const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -275,8 +278,7 @@ function Layout() {
       <Link to="/usage" className={railLink} aria-label="Uso" title="Uso"><Icon icon={ChartBar} className={railIco} aria-hidden="true" /></Link>
     </>
   );
-  // Phone tabs: the main sections are one tap away; the rest sits under "Más".
-  const tab = "outline-none flex h-14 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium text-slate-500 dark:text-muted [&.active]:text-slate-900 dark:[&.active]:text-white";
+  // Phone tabs, icons only (styles in mobileTab): the main sections are one tap away; the rest sits under "Más".
   const moreActive = path.startsWith("/usage") || path.startsWith("/artifacts") || path.startsWith("/connectors");
   const moreLinks = (
     <>
@@ -286,7 +288,7 @@ function Layout() {
     </>
   );
   return (
-    <div className="min-h-dvh bg-slate-50 dark:bg-canvas text-slate-900 dark:text-text sm:flex sm:h-screen sm:flex-col sm:bg-white sm:dark:bg-surface">
+    <div style={ownBar ? { "--page-chrome": "0px" } as CSSProperties : undefined} className="min-h-dvh bg-slate-50 dark:bg-canvas text-slate-900 dark:text-text sm:flex sm:h-screen sm:flex-col sm:bg-white sm:dark:bg-surface">
       <div className="min-h-0 flex-1 sm:flex">
       {desktop && (
       <aside className="hidden h-full w-14 shrink-0 flex-col items-center overflow-hidden bg-white dark:bg-surface sm:flex">
@@ -305,7 +307,7 @@ function Layout() {
       {/* On desktop the current view is a card framed by the sidebar background. */}
       <div className="relative min-w-0 flex-1 sm:my-2 sm:mr-2 sm:overflow-auto sm:rounded-lg sm:border sm:border-slate-200 sm:bg-slate-50 sm:dark:border-border sm:dark:bg-canvas">
       <div className="absolute right-2 top-2 z-40 hidden sm:block"><WindowClose /></div>
-      <nav className="sticky top-0 z-30 border-b border-slate-200 dark:border-border bg-white dark:bg-surface px-2 sm:hidden">
+      <nav className={`sticky top-0 z-30 border-b border-slate-200 dark:border-border bg-white dark:bg-surface px-2 sm:hidden ${ownBar ? "hidden" : ""}`}>
         <div className="flex h-12 items-center gap-1">
           <Link to="/" className="mr-1 flex shrink-0 items-center gap-2 font-bold">Dory<DevBadge /></Link>
           {/* The project is one tap away on phones, without opening the menu. */}
@@ -363,14 +365,14 @@ function Layout() {
           )}
         </div>
       </dialog>
-      <main className={`mx-auto p-2 pb-[calc(0.5rem_+_var(--tabbar))] sm:p-4 ${wide ? "max-w-none" : "max-w-6xl"}`}><Outlet /></main></div>
+      <main className={`mx-auto ${ownBar ? "pb-[var(--tabbar)]" : "p-2 pb-[calc(0.5rem_+_var(--tabbar))]"} sm:p-4 ${wide ? "max-w-none" : "max-w-6xl"}`}><Outlet /></main></div>
       </div>
-      <nav aria-label="Navegación móvil" className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] dark:border-border dark:bg-surface sm:hidden">
-        <Link to="/tasks" className={tab}><Icon icon={Kanban} className="size-6" aria-hidden="true" />Tareas</Link>
-        <Link to="/github" className={tab}><Icon icon={GitPullRequest} className="size-6" aria-hidden="true" />GitHub</Link>
-        <Link to="/threads" className={`${tab} relative`}><Icon icon={House} className="size-6" aria-hidden="true" />Inicio{attention > 0 && <span className="absolute left-1/2 top-1 ml-2 min-w-4 rounded-full bg-orange-500 px-1 text-center text-[0.625rem] font-semibold leading-4 text-white" aria-label={`${attention} te necesitan`}>{attention}</span>}</Link>
+      <nav aria-label="Navegación móvil" className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 justify-items-center bg-slate-50 px-2 pb-[env(safe-area-inset-bottom)] dark:bg-canvas sm:hidden">
+        <Link to="/tasks" aria-label="Tareas" className={mobileTab}><Icon icon={Kanban} className="size-6" aria-hidden="true" /></Link>
+        <Link to="/github" aria-label="GitHub" className={mobileTab}><Icon icon={GitPullRequest} className="size-6" aria-hidden="true" /></Link>
+        <Link to="/threads" aria-label={attention > 0 ? `Inicio, ${attention} te necesitan` : "Inicio"} className={`${mobileTab} relative`}><Icon icon={House} className="size-6" aria-hidden="true" />{attention > 0 && <span className="absolute left-1/2 top-1 ml-2 min-w-4 rounded-full bg-orange-500 px-1 text-center text-[0.625rem] font-semibold leading-4 text-white" aria-hidden="true">{attention}</span>}</Link>
         <UsageQuick tab />
-        <button type="button" aria-controls="mobile-navigation" aria-expanded={menu} onClick={() => setMenu(!menu)} className={`${tab} ${menu || moreActive ? "text-slate-900 dark:text-white" : ""}`}><Icon icon={DotsThreeCircle} className="size-6" aria-hidden="true" />Más</button>
+        <button type="button" aria-label="Más" aria-controls="mobile-navigation" aria-expanded={menu} onClick={() => setMenu(!menu)} className={`${mobileTab} ${menu || moreActive ? "active" : ""}`}><Icon icon={DotsThreeCircle} className="size-6" aria-hidden="true" /></button>
       </nav><CommandPalette /><TooltipHost /><NoticeAlerts /><DictationHost />
       {settingsOpen && <SettingsErrorBoundary><Suspense fallback={null}><SettingsModal onClose={() => setSettingsOpen(false)} /></Suspense></SettingsErrorBoundary>}
     </div>
