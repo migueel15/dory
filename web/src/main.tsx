@@ -426,7 +426,15 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: "/github/$owner/$repo/$kind/$number", component: GithubView }),
   createRoute({ getParentRoute: () => root, path: "/tasks", component: Tasks }),
   threadsRoute.addChildren([
-    createRoute({ getParentRoute: () => threadsRoute, path: "/", component: ThreadsHome }),
+    createRoute({
+      getParentRoute: () => threadsRoute,
+      path: "/",
+      component: ThreadsHome,
+      validateSearch: (s: Record<string, unknown>): { group?: string; project?: string } => ({
+        group: typeof s.group === "string" ? s.group : undefined,
+        project: typeof s.project === "string" ? s.project : undefined,
+      }),
+    }),
     createRoute({ getParentRoute: () => threadsRoute, path: "$threadId", component: ThreadView }),
     createRoute({ getParentRoute: () => threadsRoute, path: "external/$node/$provider/$id", component: ExternalView }),
   ]),

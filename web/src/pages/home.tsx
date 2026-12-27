@@ -1,12 +1,14 @@
-import { ArrowUp,At,CaretDown,ChatCircle,ClipboardText,Code,Desktop,FolderOpen,FolderPlus,GitBranch,GitFork,Lightning } from "@phosphor-icons/react";
+import { ArrowUp,At,CaretDown,ChatCircle,ClipboardText,Code,Desktop,FolderOpen,FolderPlus,GitBranch,GitFork,Lightning,X } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation,useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api } from "../api/client";
 import { clientSnapshot } from "../api/client-capture";
 import { useProjects } from "../api/queries/hooks";
+import { qk } from "../api/queries/keys";
 import { useProjectWorktrees } from "../api/queries/threads";
+import { assignThreadToGroup,groupColor,GroupIcon,useThreadGroups } from "../features/thread/named-groups";
 import { useCommand,useShortcuts } from "../components/shortcuts";
 import { ErrorText,iconButton } from "../components/ui";
 import { autosizeTextarea,composerArea,composerFrame,mobileArea } from "../features/composer/composer-styles";
@@ -48,22 +50,40 @@ export type ArtifactThread = { project: string; message: (text: string) => strin
 
 const createProjectOption = "action:create-project";
 
-export function NewThread({ onCreated, centered = false, artifact }: { onCreated: (threadId: string) => void; centered?: boolean; artifact?: ArtifactThread }) {
+export function NewThread({ onCreated, centered = false, artifact, initialGroup, initialProject, onClearGroup }: {
+  onCreated: (threadId: string) => void;
+  centered?: boolean;
+  artifact?: ArtifactThread;
+  initialGroup?: string;
+  initialProject?: string;
+  onClearGroup?: () => void;
+}) {
+  const qc = useQueryClient();
   const current = useProject();
   const getShortcut = useShortcuts();
   const initialDraft = useRef(artifact ? undefined : getNewThreadDraft()).current;
-  const [project, setProject] = useState(() => (artifact ? artifact.project : initialDraft ? initialDraft.project : current));
+  const [project, setProject] = useState(() => (artifact ? artifact.project : initialProject !== undefined ? initialProject : initialDraft ? initialDraft.project : current));
   const [creatingProject, setCreatingProject] = useState(false);
   const [createdProject, setCreatedProject] = useState<{ id: string; name: string }>();
   const [text, setText] = useState(() => initialDraft?.text ?? "");
   const [plan, setPlan] = useState(() => initialDraft?.plan ?? false);
   // The last chosen mode is remembered per browser. An artifact thread is
   // always a coding session.
-  const [threadModeChoice, setThreadModeChoice] = useState<ThreadMode>(() => !artifact && storage.get(storageKeys.newThreadMode) === "chat" ? "chat" : "code");
+  const [threadModeChoice, setThreadModeChoice] = useState<ThreadMode>(() => !artifact && !initialProject && storage.get(storageKeys.newThreadMode) === "chat" ? "chat" : "code");
   const chat = !artifact && threadModeChoice === "chat";
   const chooseMode = (next: ThreadMode) => {
     setThreadModeChoice(next);
     storage.set(storageKeys.newThreadMode, next);
+  };
+  const groups = useThreadGroups();
+  const targetGroup = !artifact && initialGroup ? groups.data?.find((g) => g.id === initialGroup) : undefined;
+  const lastGroupRef = useRef(targetGroup);
+  if (targetGroup) lastGroupRef.current = targetGroup;
+  const shownGroup = targetGroup ?? lastGroupRef.current;
+  const assignGroup = async (threadId: string) => {
+    if (artifact || !initialGroup) return;
+    await assignThreadToGroup(initialGroup, threadId).catch(() => undefined);
+    qc.invalidateQueries({ queryKey: qk.threadGroups() });
   };
   const mobile = useMobile();
   // Files wait in the box until the thread exists: then they are uploaded to
@@ -186,6 +206,13 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       flushDraft();
     };
   }, []);
+  useEffect(() => {
+    if (artifact || initialProject === undefined) return;
+    setProject(initialProject);
+    setBase("");
+    if (initialProject) chooseMode("code");
+    box.current?.focus();
+  }, [artifact, initialProject, initialGroup]);
   useLayoutEffect(() => { const el = box.current; if (el && !showingDictation) autosizeTextarea(el, 240); }, [dictation.value, showingDictation, chat]);
   // A chat has no project, repository, worktree or branch.
   const threadPlace = (): Omit<Parameters<typeof api.createThread>[0], "title" | "text"> =>
@@ -212,10 +239,15 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
         thread = { ...thread, task_id: task.id, kind: "plan", title: `Definir: ${task.title}`, text: planMessage({ id: task.id, title: task.title }, body) };
       }
       if (artifact) thread = { ...thread, text: artifact.message(thread.text ?? "") };
-      if (!files.length && !artifact) return api.createThread(thread);
+      if (!files.length && !artifact) {
+        const r = await api.createThread(thread);
+        await assignGroup(r.thread_id);
+        return r;
+      }
       // With files or an artifact, defer the first turn until uploads and links finish
       // while keeping the same title, branch naming and worktree flow.
       const r = await api.createThread({ ...thread, defer_start: true });
+      await assignGroup(r.thread_id);
       await artifact?.link(r.thread_id);
       const pdfFiles = files.flatMap((f) =>
         f.file && (f.file.type === "application/pdf" || f.file.name.toLowerCase().endsWith(".pdf")) ? [f.file] : [],
@@ -247,6 +279,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
     // Sent late, when the box already holds something else: leave it alone.
     if (record.draft?.source !== text) return;
     form.remember();
+    void assignGroup(record.id);
     onStarted(record.id);
   };
   const latestSendDraft = useRef(sendDraft);
@@ -407,6 +440,47 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
         </>}
         actions={<>{modelPicker}<DictationMic round dictation={dictation} disabled={start.isPending} />{sendButton}</>} />
   );
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const projectLabelRef = useRef<HTMLSpanElement>(null);
+  const headingKind = chat ? "chat" : projectName ? "project" : "none";
+  const prevHeading = useRef({ kind: headingKind, project: projectName || "" });
+  useLayoutEffect(() => {
+    const prev = prevHeading.current;
+    const next = { kind: headingKind, project: projectName || "" };
+    prevHeading.current = next;
+    if (prev.kind === next.kind && prev.project === next.project) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const target = prev.kind === "project" && next.kind === "project" ? projectLabelRef.current : headingRef.current;
+    target?.animate(
+      [{ opacity: 0.55, transform: "translateY(3px)" }, { opacity: 1, transform: "translateY(0)" }],
+      { duration: 160, easing: "ease-out" },
+    );
+  }, [headingKind, projectName]);
+  const groupTab = (
+    <div
+      aria-hidden={!targetGroup || undefined}
+      className={`pointer-events-none absolute bottom-full left-0 z-20 -mb-px overflow-hidden pr-5 transition-opacity duration-200 ease-out motion-reduce:transition-none ${targetGroup ? "opacity-100" : "opacity-0"}`}
+    >
+      {shownGroup && (
+        <div className={`relative inline-flex items-center gap-1.5 rounded-tl-3xl rounded-tr-2xl border border-b-0 border-slate-200 bg-white py-2 pl-4 pr-3.5 text-xs font-medium text-slate-700 transition-transform duration-200 ease-out motion-reduce:transition-none dark:border-raised dark:bg-surface dark:text-text-secondary ${targetGroup ? "pointer-events-auto translate-y-0" : "translate-y-full"}`}>
+          <span style={{ color: groupColor(shownGroup.color) }} className="flex shrink-0 items-center">
+            <GroupIcon group={shownGroup} className="size-3.5" />
+          </span>
+          <span className="max-w-48 truncate">{shownGroup.name}</span>
+          {onClearGroup && (
+            <button type="button" tabIndex={targetGroup ? 0 : -1} onClick={onClearGroup} title="Quitar grupo" aria-label="Quitar grupo"
+              className="ml-0.5 rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
+              <Icon icon={X} className="size-3" />
+            </button>
+          )}
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" className="pointer-events-none absolute -right-[16px] bottom-0">
+            <path d="M 0 0 A 16 16 0 0 0 16 16 L 0 16 Z" className="fill-white dark:fill-surface" />
+            <path d="M 0 0 A 16 16 0 0 0 16 15.5" fill="none" strokeWidth="1" className="stroke-slate-200 dark:stroke-raised" />
+          </svg>
+        </div>
+      )}
+    </div>
+  );
   if (phoneBox && artifact) return <>{phoneBox}{recovery}{error}{projectDialog}</>;
   if (phoneBox) {
     // On phones the box is one line pinned to the bottom; the project is
@@ -417,17 +491,27 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       <div className="flex min-h-0 flex-1 flex-col">
         {modeToggle && <div className="flex justify-center pt-3">{modeToggle}</div>}
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-          <h1 className="text-3xl font-light tracking-tight">
+          <h1 ref={headingRef} className="text-3xl font-light tracking-tight">
             {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en {projectSelect("text")}?</> : "¿Qué hacemos hoy?"}
           </h1>
           <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
             {!chat && !projectName && projectSelect("pill")}
             <Chip below variant="pill" title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />
           </div>
-          {!chat && projectName && <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>}
+          <div
+            aria-hidden={chat || !projectName || undefined}
+            className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${!chat && projectName ? "grid-rows-[1fr] opacity-100" : "pointer-events-none grid-rows-[0fr] opacity-0"}`}
+          >
+            <div className="overflow-hidden">
+              <button type="button" tabIndex={!chat && projectName ? 0 : -1} onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>
+            </div>
+          </div>
         </div>
         <div className="px-2 pb-1">
-          {phoneBox}
+          <div className="relative">
+            {groupTab}
+            {phoneBox}
+          </div>
         </div>
         {recovery}
         {error}
@@ -445,18 +529,24 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       )}
       <div className={centered ? "sm:absolute sm:inset-x-0 sm:top-[calc(50%-1.75rem)]" : "space-y-2"}>
       <div className={centered ? "relative" : "space-y-2"}>
-      {!artifact && <div className={`mb-6 space-y-2 text-center ${centered ? "absolute inset-x-0 bottom-full" : ""}`}>
-        <h1 className="text-3xl font-light tracking-tight">
-          {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en <span className="font-semibold">{projectName}</span>?</> : "¿Qué hacemos hoy?"}
+      {!artifact && <div className={`mb-6 text-center ${centered ? "absolute inset-x-0 bottom-full" : ""}`}>
+        <h1 ref={headingRef} className="text-3xl font-light tracking-tight">
+          {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en <span ref={projectLabelRef} className="inline-block font-semibold">{projectName}</span>?</> : "¿Qué hacemos hoy?"}
         </h1>
-        {!chat && projectName && (
-          <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-slate-200">
-            o empieza sin proyecto
-          </button>
-        )}
+        <div
+          aria-hidden={chat || !projectName || undefined}
+          className={`grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out motion-reduce:transition-none ${!chat && projectName ? "mt-2 grid-rows-[1fr] opacity-100" : "pointer-events-none mt-0 grid-rows-[0fr] opacity-0"}`}
+        >
+          <div className="overflow-hidden">
+            <button type="button" tabIndex={!chat && projectName ? 0 : -1} onClick={() => setProject("")} className="text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-slate-200">
+              o empieza sin proyecto
+            </button>
+          </div>
+        </div>
       </div>}
+      {!artifact && groupTab}
       <form data-dictation-panel data-unsaved-draft={!!text.trim() || files.length > 0 || dictation.active}
-        className={`${composerFrame} transition-[border-radius] duration-200 ease-out ${chat ? "!rounded-[28px]" : ""}`}
+        className={`${composerFrame} transition-[border-radius] duration-200 ease-out motion-reduce:transition-none ${chat ? "!rounded-[28px]" : ""} ${targetGroup ? "!rounded-tl-none" : ""}`}
         onSubmit={(e) => { e.preventDefault(); submit(); }}
         {...attach.formProps}>
         {!dictation.active && suggest.menu}

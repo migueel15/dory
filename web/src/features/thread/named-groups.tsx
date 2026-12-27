@@ -7,15 +7,19 @@ import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, CaretRight, FolderMinus, Fol
 import { Icon } from "../../components/icon";
 import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
 import { post } from "../../api/http";
+import { useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { askConfirm, askConfirmWithOption } from "../../components/confirm";
 import { ContextMenu, type ContextAction } from "../../components/context-menu";
 import { suppressTitleAnimation } from "../../components/animated-title";
 
-type Group = { pinned?: boolean; icon?: string; id: string; name: string; thread_ids: string[]; archived: boolean; color: string; collapsed?: boolean };
+export type Group = { pinned?: boolean; icon?: string; id: string; name: string; thread_ids: string[]; archived: boolean; color: string; collapsed?: boolean };
 type Action = { icon?: string; confirmed_ids?: string[]; remove_worktrees?: boolean; color?: string; target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
 const key = qk.threadGroups();
 const send = (body: Action) => post<Group[]>("/thread-groups", body);
+export const assignThreadToGroup = (groupId: string, threadId: string) =>
+  send({ action: "assign", group_id: groupId, thread_id: threadId });
+export const useThreadGroups = () => useQuery({ queryKey: key, queryFn: () => send({ action: "list" }) });
 export const GroupMenu = createContext<(id: string) => ContextAction[]>(() => []);
 
 // Keep the stored hex stable across themes. The two display shades follow
@@ -75,10 +79,11 @@ function GroupColors({ color, choose }: { color: string; choose: (value: string)
   </div>;
 }
 
-export function useNamedGroups(onBulk: (ids: string[]) => void) {
+export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (groupId: string, projectId: string) => void) {
   const qc = useQueryClient();
+  const projects = useProjects();
   const [renaming, edit] = useState<string | null>(null);
-  const query = useQuery({ queryKey: key, queryFn: () => send({ action: "list" }) });
+  const query = useThreadGroups();
   // Keep the latest click visible while earlier writes and live updates arrive.
   type Visibility = { id: string; collapsed: boolean };
   const [pending, setPending] = useState<Record<string, Visibility>>({});
@@ -465,7 +470,19 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       <button title="Acciones del grupo" aria-label={`Acciones de ${g.name}`} className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"
         onClick={e => openGroupMenu(g.id, e)} onContextMenu={e => openGroupMenu(g.id, e)}><Icon icon={DotsThree} className="size-5" /></button>
       {popup?.id === g.id && <ContextMenu x={popup.x} y={popup.y} label="Acciones del grupo" onClose={() => setPopup(null)} actions={[
-        { label: "Renombrar grupo", icon: <Icon icon={TextT} />, run: () => edit(g.id) },
+        ...(onNewThread ? [{
+          label: "Nuevo hilo",
+          icon: <Icon icon={Plus} />,
+          children: [
+            { label: "Sin proyecto", icon: <ProjectIcon />, run: () => onNewThread(g.id, "") },
+            ...(projects.data ?? []).map(p => ({
+              label: p.name,
+              icon: <ProjectIcon project={p} className="size-4" />,
+              run: () => onNewThread(g.id, p.id),
+            })),
+          ],
+        }] : []),
+        { label: "Renombrar grupo", icon: <Icon icon={TextT} />, separated: !!onNewThread, run: () => edit(g.id) },
         { label: g.pinned ? "Desfijar grupo" : "Fijar grupo", icon: g.pinned ? <Icon icon={PushPinSlash} /> : <Icon icon={PushPin} />,
           disabled: mutation.isPending, run: () => run(g.pinned ? "unpin" : "pin") },
         { label: "Editar grupo", icon: <Icon icon={SlidersHorizontal} />, run: () => setDraft(g) },
