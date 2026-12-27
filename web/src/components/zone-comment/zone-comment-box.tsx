@@ -161,7 +161,7 @@ export function ZoneCommentBox({
               : "max-h-36 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm leading-5 text-slate-900 placeholder:text-slate-400 outline-none! focus-visible:outline-none! disabled:opacity-50 dark:text-text dark:placeholder:text-muted"
           }
         />
-        <DictationMic dictation={dictation} disabled={busy} />
+        <DictationMic round="phone" dictation={dictation} disabled={busy} />
       </div>
 
       <div className="mt-2 flex items-center justify-end gap-1 border-t border-slate-100 pt-2 dark:border-border/70">

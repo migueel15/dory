@@ -1,4 +1,4 @@
-import { ArrowUp,CaretDown,ChatCircle,ClipboardText,Code,Desktop,FolderOpen,FolderPlus,GitBranch,GitFork } from "@phosphor-icons/react";
+import { ArrowUp,At,CaretDown,ChatCircle,ClipboardText,Code,Desktop,FolderOpen,FolderPlus,GitBranch,GitFork,Lightning } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -10,6 +10,7 @@ import { useProjectWorktrees } from "../api/queries/threads";
 import { useCommand,useShortcuts } from "../components/shortcuts";
 import { ErrorText,iconButton } from "../components/ui";
 import { autosizeTextarea,composerArea,composerFrame,mobileArea } from "../features/composer/composer-styles";
+import { ComposerMenuItem,ComposerMenuSection } from "../features/composer/composer-menu";
 import { MobileComposer,mobileSendButton } from "../features/composer/mobile-composer";
 import { useComposerFiles } from "../features/composer/composer-files";
 import { uploadPdfArtifact } from "../features/artifacts/pdf-utils";
@@ -309,7 +310,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   );
   const planToggle = !chat && (
     <button type="button" title={`Modo plan (${formatChord(getShortcut("plan"))})`} aria-pressed={plan} onClick={() => setPlan(!plan)}
-      className={mobile ? "inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 aria-pressed:bg-slate-200 dark:border-border dark:text-text-secondary dark:hover:bg-raised dark:aria-pressed:bg-raised" : "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised"}>
+      className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium hover:bg-slate-100 aria-pressed:bg-slate-200 dark:hover:bg-raised dark:aria-pressed:bg-raised">
       <Icon icon={ClipboardText} className="size-4" />Modo plan
     </button>
   );
@@ -346,21 +347,21 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   };
   const workspaceChips = (
     <>
-      {(!mobile || artifact) && <Chip below title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
+      {(!mobile || artifact) && <Chip variant={mobile ? "row" : "chip"} below title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
       {!mobile && !chat && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
       {!mobile && !artifact && !chat && <Chip below title="Proyecto" icon={<ProjectIcon />} value={project} onChange={chooseProject} options={projectOptions} />}
       {!chat && project && !!branchList.data?.branches.length && (
         <>
-          <Chip variant={mobile ? "pill" : "chip"} below={!mobile} title="Espacio de trabajo" icon={mode !== "checkout" ? <Icon icon={GitFork} className="size-4 shrink-0" /> : <Icon icon={FolderOpen} className="size-4 shrink-0" />}
+          <Chip variant={mobile ? "row" : "chip"} below={!mobile} title="Espacio de trabajo" icon={mode !== "checkout" ? <Icon icon={GitFork} className="size-4 shrink-0" /> : <Icon icon={FolderOpen} className="size-4 shrink-0" />}
             value={mode} onChange={(v) => { setMode(v as typeof mode); setBase(""); }}
             options={[{ value: "checkout", label: "Checkout actual" }, { value: "worktree", label: "Nuevo worktree" }, { value: "existing", label: "Worktree existente" }]} />
           {!mobile && <span className="ml-auto" />}
           {mode === "existing" && (worktreeList.data?.length ? (
-            <Chip variant={mobile ? "pill" : "chip"} below={!mobile} align={mobile ? "left" : "right"} title="Worktree" icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={chosen?.path ?? ""} onChange={setExisting}
+            <Chip variant={mobile ? "row" : "chip"} below={!mobile} align={mobile ? "left" : "right"} title="Worktree" icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={chosen?.path ?? ""} onChange={setExisting}
               options={worktreeList.data.map((w) => ({ value: w.path, label: `${w.branch || "(sin rama)"} · ${w.path.split(/[/\\]/).pop()}${w.working ? " · en marcha" : w.threads ? ` · ${w.threads} hilo${w.threads > 1 ? "s" : ""}` : ""}` }))} />
-          ) : worktreeList.isSuccess && <span>No hay worktrees</span>)}
+          ) : worktreeList.isSuccess && <span className="max-sm:block max-sm:px-3 max-sm:py-2 max-sm:text-sm max-sm:text-slate-500 max-sm:dark:text-muted">No hay worktrees</span>)}
           {mode !== "existing" && !!branchList.data?.branches.length && (
-            <Chip variant={mobile ? "pill" : "chip"} below={!mobile} align={mobile ? "left" : "right"} shortcutBranch prefix={worktree ? "Desde" : undefined} title={worktree ? "Rama de la que sale el worktree" : "Rama del checkout"} icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={branch} onChange={setBase}
+            <Chip variant={mobile ? "row" : "chip"} below={!mobile} align={mobile ? "left" : "right"} shortcutBranch prefix={worktree ? "Desde" : undefined} title={worktree ? "Rama de la que sale el worktree" : "Rama del checkout"} icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={branch} onChange={setBase}
               options={branchList.data.branches.map((b) => ({ value: b, label: b }))} />
           )}
         </>
@@ -384,7 +385,30 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
       </div>
     </div>
   ) : <ErrorText error={start.error ?? dictation.error ?? form.error ?? projects.error ?? branchList.error} />;
-  if (mobile && !artifact) {
+  const phoneBox = mobile && (
+      <MobileComposer active={dictation.active || !!text}
+        form={{ "data-dictation-panel": true, "data-unsaved-draft": !!text.trim() || files.length > 0 || dictation.active, onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
+        menu={(close) => <>
+          <ComposerMenuSection>{attach.attachItems(close)}</ComposerMenuSection>
+          <ComposerMenuSection>
+            <ComposerMenuItem icon={Lightning} label="Skills" disabled={dictation.active} onClick={() => { close(); suggest.start("$"); }} />
+            <ComposerMenuItem icon={At} label="Referencias" disabled={dictation.active} onClick={() => { close(); suggest.start("@"); }} />
+            {!chat && !artifact && <ComposerMenuItem icon={ClipboardText} label="Modo plan" checked={plan} onClick={() => setPlan(!plan)} />}
+          </ComposerMenuSection>
+          <ComposerMenuSection>{workspaceChips}</ComposerMenuSection>
+        </>}
+        top={<>{!dictation.active && suggest.menu}{attach.tray}</>}
+        field={<>
+          {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={mobileArea} />}
+          {layer}
+          <textarea ref={box} {...suggest.hover} onClick={suggest.openToken} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
+            placeholder={dictation.active ? "" : plan ? "Describe la tarea…" : "Escribe aquí…"} onKeyDown={onKeyDown}
+            className={areaClass} />
+        </>}
+        actions={<>{modelPicker}<DictationMic round dictation={dictation} disabled={start.isPending} />{sendButton}</>} />
+  );
+  if (phoneBox && artifact) return <>{phoneBox}{recovery}{error}{projectDialog}</>;
+  if (phoneBox) {
     // On phones the box is one line pinned to the bottom; the project is
     // picked from the title and the rest hides behind the + button.
     const projectSelect = (variant: "pill" | "text") => <Chip below variant={variant} title="Proyecto" icon={<ProjectIcon />} value={project} onChange={chooseProject}
@@ -403,19 +427,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           {!chat && projectName && <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>}
         </div>
         <div className="px-2 pb-1">
-        <MobileComposer active={dictation.active || !!text}
-          left={chat ? attach.attachButton : undefined}
-          form={{ "data-dictation-panel": true, "data-unsaved-draft": !!text.trim() || files.length > 0 || dictation.active, onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
-          extras={() => <>{attach.attachButton}{planToggle}{workspaceChips}</>}
-          top={<>{!dictation.active && suggest.menu}{attach.tray}</>}
-          field={<>
-            {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={mobileArea} />}
-            {layer}
-            <textarea ref={box} {...suggest.hover} onClick={suggest.openToken} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
-              placeholder={dictation.active ? "" : plan ? "Describe la tarea…" : "Escribe aquí…"} onKeyDown={onKeyDown}
-              className={areaClass} />
-          </>}
-          actions={<>{modelPicker}<DictationMic round dictation={dictation} disabled={start.isPending} />{sendButton}</>} />
+          {phoneBox}
         </div>
         {recovery}
         {error}

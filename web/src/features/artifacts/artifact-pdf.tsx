@@ -27,6 +27,8 @@ import { useCall } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { ErrorText, iconButton } from "../../components/ui";
 import { ZoneCommentLayer, type ZoneCommentSubmission } from "../../components/zone-comment";
+import { mobileSendButton } from "../composer/mobile-composer";
+import { useMobile } from "../../lib/use-mobile";
 import { DictationMic } from "../composer/dictation-ui";
 import { useLocalDictation } from "../composer/local-dictation";
 import { events, useEmitter } from "../../lib/store";
@@ -838,6 +840,7 @@ export function PdfQuickMessageBox({
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState("");
+  const mobile = useMobile();
   const formRef = useRef<HTMLFormElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -865,7 +868,7 @@ export function PdfQuickMessageBox({
         }
         submit();
       }}
-      className="pointer-events-auto flex w-full max-w-sm items-center gap-1 rounded-2xl border border-slate-200/90 bg-white/95 py-1.5 pl-3 pr-1.5 shadow-xl shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50"
+      className="pointer-events-auto flex w-full max-w-sm items-center gap-1 rounded-2xl max-sm:items-end max-sm:gap-3 max-sm:rounded-[1.75rem] max-sm:p-[9px] max-sm:pl-4 border border-slate-200/90 bg-white/95 py-1.5 pl-3 pr-1.5 shadow-xl shadow-slate-900/10 backdrop-blur-sm dark:border-border-strong dark:bg-surface/95 dark:shadow-black/50"
     >
       <textarea
         ref={area}
@@ -886,14 +889,14 @@ export function PdfQuickMessageBox({
           }
         }}
         placeholder={dictation.active ? "Escuchando…" : placeholder ?? `Mensaje sobre p. ${page}…`}
-        className="min-w-0 flex-1 resize-none border-0 bg-transparent py-1 text-xs leading-5 text-slate-900 placeholder:text-slate-400 !outline-none focus:ring-0 dark:text-text dark:placeholder:text-muted"
+        className="min-w-0 flex-1 resize-none border-0 bg-transparent py-1 text-xs leading-5 max-sm:py-1.5 max-sm:text-[1.0625rem] max-sm:leading-6 text-slate-900 placeholder:text-slate-400 !outline-none focus:ring-0 dark:text-text dark:placeholder:text-muted"
       />
-      <DictationMic dictation={dictation} disabled={busy} />
+      <DictationMic round="phone" dictation={dictation} disabled={busy} />
       <button
         type="submit"
         disabled={(!draft.trim() && !dictation.active) || busy}
         aria-label={placeholder ? "Enviar mensaje" : "Enviar mensaje sobre esta página"}
-        className={iconButton}
+        className={mobile ? mobileSendButton : iconButton}
       >
         {busy ? <Icon icon={CircleNotch} className="size-4 animate-spin" /> : <Icon icon={ArrowUp} className="size-4" />}
       </button>

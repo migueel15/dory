@@ -70,7 +70,7 @@ Un clic en una referencia la abre, tanto en los mensajes como en el cuadro de me
 
 ## Adjuntar imágenes
 
-Pega una imagen o añádela con el botón **Adjuntar**. La miniatura queda junto a tu mensaje en el historial. Pulsa la imagen para ampliarla y pulsa Escape para cerrar la vista.
+Pega una imagen o añádela con el botón **Adjuntar**. En el móvil, el botón **+** del cuadro de mensaje abre un menú con **Cámara**, **Fotos** y **Archivos**, además de las skills, las referencias y las opciones del hilo. La miniatura queda junto a tu mensaje en el historial. Pulsa la imagen para ampliarla y pulsa Escape para cerrar la vista.
 
 ## Proyectos
 

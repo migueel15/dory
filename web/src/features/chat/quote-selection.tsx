@@ -254,7 +254,7 @@ function QuoteReply({ autoDictate, text, code, artifact, onCancel, onAdd }: { au
             }
           }}
           className={showingDictation ? "sr-only" : "max-h-36 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm leading-5 outline-none! focus-visible:outline-none!"} />
-        <DictationMic dictation={dictation} />
+        <DictationMic round="phone" dictation={dictation} />
         <button type="submit" disabled={dictation.phase === "finishing"} className={`${quoteAction} disabled:opacity-40`} title={dictation.active ? "Terminar el dictado y añadir" : "Añadir al mensaje"}>
           <Icon icon={Plus} className="size-4" />Añadir
         </button>
