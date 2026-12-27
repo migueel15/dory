@@ -255,12 +255,13 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
       const layoutLeft = containerRect.left - cont.scrollLeft + d.tabOffsetLeft;
       const visualLeft = Math.min(Math.max(ev.clientX - d.grabOffset, containerRect.left), Math.max(containerRect.left, containerRect.right - d.tabWidth));
       const offset = visualLeft - layoutLeft;
+      const visualRight = visualLeft + d.tabWidth;
       let overIndex = d.fromIndex;
       for (let i = 0; i < d.slots.length; i++) {
         if (i === d.fromIndex) continue;
         const slotMid = containerRect.left - cont.scrollLeft + d.slots[i].offsetLeft + d.slots[i].width / 2;
-        if (i > d.fromIndex && ev.clientX > slotMid) overIndex = Math.max(overIndex, i);
-        else if (i < d.fromIndex && ev.clientX < slotMid) overIndex = Math.min(overIndex, i);
+        if (i > d.fromIndex && visualRight > slotMid) overIndex = Math.max(overIndex, i);
+        else if (i < d.fromIndex && visualLeft < slotMid) overIndex = Math.min(overIndex, i);
       }
       d.overIndex = overIndex;
       setDrag({ tab: d.tab, fromIndex: d.fromIndex, overIndex, offset, shift: d.shift });
