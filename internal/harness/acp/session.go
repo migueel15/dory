@@ -207,11 +207,19 @@ func (s *session) update(raw json.RawMessage) {
 		if len(u.RawInput) > 0 && string(u.RawInput) != "null" {
 			var in struct {
 				Command, Cmd, CommandLine, Path, Query, Pattern, URL string
-				AbsolutePath                                         string `json:"absolute_path"`
+				AbsolutePath                                         string          `json:"absolute_path"`
+				ServerName, ToolName                                 string
+				Arguments                                            json.RawMessage
 			}
 			_ = json.Unmarshal(u.RawInput, &in)
 			msg.InputChars = len(u.RawInput)
 			tool.Input = kit.Clip(string(u.RawInput), 4000)
+			if in.ServerName != "" && in.ToolName != "" {
+				tool.Kind, tool.Server, tool.Tool = "mcp", in.ServerName, in.ToolName
+				if len(in.Arguments) > 0 && string(in.Arguments) != "null" {
+					tool.Input = kit.Clip(string(in.Arguments), 4000)
+				}
+			}
 			tool.Command, tool.Path, tool.Query, tool.Pattern, tool.URL = in.Command, in.Path, in.Query, in.Pattern, in.URL
 			if tool.Command == "" {
 				tool.Command = in.Cmd
