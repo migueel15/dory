@@ -87,6 +87,16 @@ export function useSidePanel(threadId: string) {
       update((s) => ({ ...s, open: true, tabs: s.tabs.includes(tab) ? s.tabs : [...s.tabs, tab], active: tab, meta: meta ? { ...s.meta, [tab]: meta } : s.meta }));
     },
     focus: (tab: string) => update((s) => ({ ...s, active: tab, open: true })),
+    reorder: (from: string, to: string) => update((s) => {
+      if (from === to) return s;
+      const fromIndex = s.tabs.indexOf(from);
+      const toIndex = s.tabs.indexOf(to);
+      if (fromIndex === -1 || toIndex === -1) return s;
+      const tabs = [...s.tabs];
+      tabs.splice(fromIndex, 1);
+      tabs.splice(toIndex, 0, from);
+      return { ...s, tabs };
+    }),
     setMeta: (tab: string, meta: TabMeta) => update((s) => ({ ...s, meta: { ...s.meta, [tab]: { ...s.meta[tab], ...meta } } })),
     label: (tab: string) => s.meta[tab]?.name || TAB_KINDS[kindOf(tab)].label,
     close: (tab: string) => update((s) => {
@@ -164,6 +174,8 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
   const kinds = (Object.keys(TAB_KINDS) as TabKind[]).filter((k) => k !== "reference");
   const pick = (kind: TabKind) => { setMenu(null); if (!onPick?.(kind)) panel.show(kind); };
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [draggingTab, setDraggingTab] = useState<string | null>(null);
+  const draggingTabRef = useRef<string | null>(null);
   const content = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const [tabsScroll, setTabsScroll] = useState({ left: false, right: false });
@@ -234,9 +246,34 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
         <div ref={tabsRef} onScroll={syncTabsScroll} className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {panel.tabs.map((k) => (
           <div key={k}
+            draggable={renaming !== k}
+            onDragStart={(e) => {
+              if (renaming === k) { e.preventDefault(); return; }
+              draggingTabRef.current = k;
+              setDraggingTab(k);
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData("text/plain", k);
+            }}
+            onDragOver={(e) => {
+              const dragged = draggingTabRef.current;
+              if (!dragged) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              if (dragged === k) return;
+              const from = panel.tabs.indexOf(dragged);
+              const to = panel.tabs.indexOf(k);
+              if (from === -1 || to === -1) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const mid = rect.left + rect.width / 2;
+              if (from < to && e.clientX < mid) return;
+              if (from > to && e.clientX > mid) return;
+              panel.reorder(dragged, k);
+            }}
+            onDrop={(e) => { if (draggingTabRef.current) e.preventDefault(); }}
+            onDragEnd={() => { draggingTabRef.current = null; setDraggingTab(null); }}
             onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
             onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onCloseTab?.(k); panel.close(k); } }}
-            className={`group flex shrink-0 items-center rounded-md text-sm ${panel.active === k ? "bg-slate-100 font-medium dark:bg-raised" : "text-slate-500 hover:bg-slate-50 dark:text-muted dark:hover:bg-raised/60"}`}>
+            className={`group flex shrink-0 items-center rounded-md text-sm ${draggingTab === k ? "opacity-50" : ""} ${panel.active === k ? "bg-slate-100 font-medium dark:bg-raised" : "text-slate-500 hover:bg-slate-50 dark:text-muted dark:hover:bg-raised/60"}`}>
             {renaming === k ? (
               <input autoFocus defaultValue={panel.label(k)} aria-label="Nombre de la pestaña" className="mx-1 w-28 rounded bg-white px-1.5 py-0.5 text-sm outline-none ring-1 ring-slate-300 dark:bg-surface dark:ring-border-strong"
                 onBlur={(e) => { const name = e.target.value.trim(); if (name && !onRename?.(k, name)) panel.setMeta(k, { name }); setRenaming(null); }}
