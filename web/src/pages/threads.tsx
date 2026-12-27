@@ -300,7 +300,7 @@ export function Threads() {
     // The open drawer and side panel are marked on this container (not read
     // with :has(), which re-styles the whole view on every keystroke).
     <div ref={frame} {...swipe} data-drawer-open={drawerOpen ? "" : undefined}
-      className="group/threads keyboard-follow relative flex h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 overflow-hidden sm:h-[calc(100dvh-3rem-2px)] sm:overflow-visible"
+      className="group/threads keyboard-follow relative flex h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0 overflow-hidden sm:h-[calc(100dvh-3rem-2px)] sm:overflow-visible"
       style={{ "--list-w": `${effectiveListWidth}px`, "--list-w-panel": `${effectiveListWidthWithPanel}px`, "--mobile-x": mobileTranslate } as CSSProperties}>
       <div className="absolute left-0 top-0 z-40 bg-slate-50 pr-1 dark:bg-canvas sm:-left-4 sm:-top-2 sm:z-30 sm:pl-2">
         <button type="button" onClick={toggleList}

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Same as the surface colour in web/src/index.css (header and bottom nav). -->
+    <!-- Same as the surface colour in web/src/index.css (header). -->
     <color name="systemBars">#17171A</color>
+    <!-- Same as the canvas colour in web/src/index.css (page and bottom bar). -->
+    <color name="canvas">#0F0F11</color>
 </resources>

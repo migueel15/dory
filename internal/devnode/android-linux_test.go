@@ -240,6 +240,32 @@ func TestAPKCacheReuseAndRetention(t *testing.T) {
 	}
 }
 
+func TestAPKFollowsAppKey(t *testing.T) {
+	root, runner, compiles := setupBuildEnv(t)
+	first, err := BuildAPK(context.Background(), root, runner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := EnsureAppKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := EnsureAppKey(); err != nil || again != key {
+		t.Fatalf("the key changed: %v", err)
+	}
+	path, _ := appKeyPath()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	second, err := BuildAPK(context.Background(), root, runner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Fingerprint == first.Fingerprint || *compiles != 2 {
+		t.Fatalf("a new key reused the old APK (%d builds)", *compiles)
+	}
+}
+
 func TestAPKConcurrentSameFingerprintCompilesOnce(t *testing.T) {
 	root, runner, compiles := setupBuildEnv(t)
 	var mu sync.Mutex
@@ -1153,7 +1179,7 @@ func newRunTestSupervisor(t *testing.T, runner *scriptRunner) *Supervisor {
 	return s
 }
 
-func TestRunWithoutAndroidUnchanged(t *testing.T) {
+func TestRunServesPhone(t *testing.T) {
 	runner, children := newRunTestRunner(t)
 	s := newRunTestSupervisor(t, runner)
 	stop := make(chan struct{})
@@ -1162,20 +1188,25 @@ func TestRunWithoutAndroidUnchanged(t *testing.T) {
 	go func() { done <- s.Run() }()
 	inst := waitStatus(t, s, StatusReady)
 	starts := runner.startsCopy()
-	if len(starts) != 2 {
-		t.Fatalf("started %d children, want 2", len(starts))
+	if len(starts) != 3 {
+		t.Fatalf("started %d children, want 3", len(starts))
 	}
-	if inst.Android || inst.MeshPort != 0 || strings.Contains(string(mustInstanceJSON(t, s)), `"android"`) {
+	if inst.Android || inst.MeshPort == 0 || strings.Contains(string(mustInstanceJSON(t, s)), `"android"`) {
 		t.Fatalf("unexpected android fields: %+v", inst)
 	}
-	if !containsEnv(starts[0].Env, "DORY_MESH_PORT=0") {
-		t.Fatalf("core mesh env missing zero: %+v", starts[0].Env)
+	key, err := appKeyPath()
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, env := range starts[0].Env {
-		if strings.HasPrefix(env, "DORY_WEB_DIR=") {
-			t.Fatalf("plain run set DORY_WEB_DIR: %q", env)
+	for _, want := range []string{"DORY_MESH_PORT=" + fmt.Sprint(inst.MeshPort), "DORY_WEB_DIR=" + filepath.Join(s.DataDir, "web"), "DORY_DEV_APP_KEY_FILE=" + key} {
+		if !containsEnv(starts[0].Env, want) {
+			t.Fatalf("core env missing %s: %+v", want, starts[0].Env)
 		}
 	}
+	if st, err := os.Stat(key); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("app key = %v, %v", st, err)
+	}
+	// Ready must not wait for the build of the phone.
 	for _, cmd := range runner.runsCopy() {
 		if strings.Contains(cmd.Name, "vite") {
 			t.Fatalf("plain run started a vite command: %+v", cmd)

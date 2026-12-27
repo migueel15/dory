@@ -176,7 +176,14 @@ public class MainActivity extends BridgeActivity {
         /** Returns from a node's interface to the list of environments. */
         @JavascriptInterface
         public void showNodes() {
-            runOnUiThread(() -> bridge.getWebView().loadUrl(bridge.getLocalUrl()));
+            runOnUiThread(() -> {
+                String page = bridge.getWebView().getUrl();
+                Uri node = page == null ? null : Uri.parse(page);
+                // The page may come back because the node refused its session.
+                if (node != null && node.getHost() != null)
+                    DoryPlugin.dropSession(node.getHost() + ":" + (node.getPort() == -1 ? 443 : node.getPort()));
+                bridge.getWebView().loadUrl(bridge.getLocalUrl());
+            });
         }
     }
 
@@ -410,6 +417,8 @@ public class MainActivity extends BridgeActivity {
         DeviceDictation.INSTANCE.setPage(dictationPage);
         bridge.getWebView().addJavascriptInterface(new PageBridge(), "DoryAndroid");
         followKeyboard();
+        // Posted: Capacitor paints its own background from a posted task too.
+        getWindow().getDecorView().post(this::paintBars);
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
@@ -474,6 +483,21 @@ public class MainActivity extends BridgeActivity {
                 else finish();
             }
         });
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        paintBars();
+    }
+
+    /**
+     * Paints behind the system bars. Capacitor's SystemBars reads the window
+     * background as a plain colour at start and on every configuration change
+     * (split screen, rotation), which turns our drawable black.
+     */
+    private void paintBars() {
+        getWindow().getDecorView().setBackground(ContextCompat.getDrawable(this, R.drawable.window_background));
     }
 
     private int lastIme = -1;

@@ -12,7 +12,7 @@ let current = 0;
 function apply(px: number) {
   const room = (extra: string) => (px > 0 ? `max(var(--tabbar-base), ${px}px)${extra}` : "");
   for (const el of document.querySelectorAll<HTMLElement>(".keyboard-follow")) {
-    el.style.height = px > 0 ? `calc(100dvh - 4rem - 1px - ${room("")})` : "";
+    el.style.height = px > 0 ? `calc(100dvh - var(--page-chrome) - ${room("")})` : "";
   }
   for (const el of document.querySelectorAll<HTMLElement>("[data-keyboard=pad]")) {
     el.style.paddingBottom = px > 0 ? `calc(2rem + ${px}px)` : "";

@@ -148,6 +148,13 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     setIndex(0);
   };
   useEffect(track, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  // start writes the sign at the caret, as if typed, and opens its list.
+  const start = (sigil: Sigil) => {
+    const at = area.current?.selectionStart ?? text.length;
+    const written = `${at > 0 && !/\s/.test(text[at - 1]) ? " " : ""}${sigil}`;
+    pendingCaret.current = at + written.length;
+    setText(text.slice(0, at) + written + text.slice(at));
+  };
   const pick = (s: Suggestion) => {
     if (!word) return;
     const end = word.start + 1 + word.q.length;
@@ -279,6 +286,6 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     </div>
   );
   const card = tip && !mention && <HoverCard key={tip.detail} anchor={tip.el}><p className="max-w-80 whitespace-pre-line break-words font-medium leading-snug">{tip.detail}</p></HoverCard>;
-  return { menu: <>{menu}{card}</>, track, onKeyDown, openToken, hover };
+  return { menu: <>{menu}{card}</>, start, track, onKeyDown, openToken, hover };
 }
 

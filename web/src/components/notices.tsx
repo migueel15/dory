@@ -1,5 +1,6 @@
 import { Bell,BellRinging,Tray,X } from "@phosphor-icons/react";
 import { Icon } from "./icon";
+import { MenuRow,MenuRowContent,menuRow } from "./menu-row";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect,useId,useRef,useState } from "react";
@@ -27,17 +28,18 @@ export async function subscribeNotices() {
   }
 }
 
-// NoticesToggle enables push and system notices on this device.
-export function NoticesToggle() {
+// NoticesRow enables push and system notices on this device, from the phone's
+// "Más" panel. Once allowed, only the system can turn them off.
+export function NoticesRow() {
   const [perm, setPerm] = useState(() => ("Notification" in window ? Notification.permission : "denied"));
   const [error, setError] = useState("");
   const on = perm === "granted";
   return (
-    <button type="button" title={error || (on ? "Avisos activados" : "Activar avisos")} aria-label={on ? "Avisos activados" : "Activar avisos"}
-      onClick={() => { if (!on) subscribeNotices().then(() => setPerm("granted"), (e: Error) => { setError(e.message); setPerm(Notification.permission); }); }}
-      className="grid min-h-11 min-w-11 place-items-center rounded-md hover:bg-slate-200 sm:min-h-0 sm:min-w-0 dark:hover:bg-raised">
-      {on ? <Icon icon={BellRinging} className="size-5" /> : <Icon icon={Bell} className="size-5" />}
-    </button>
+    <>
+      <MenuRow icon={on ? BellRinging : Bell} label="Avisos en este móvil" value={on ? "Activados" : "Activar"} disabled={on}
+        onClick={() => { setError(""); subscribeNotices().then(() => setPerm("granted"), (e: Error) => { setError(e.message); if ("Notification" in window) setPerm(Notification.permission); }); }} />
+      {error && <p role="alert" className="px-4 pb-3 pl-12 text-sm text-red-600 dark:text-red-400">{error}</p>}
+    </>
   );
 }
 
@@ -49,8 +51,9 @@ function useNotices() {
 }
 
 // NoticeInbox shows the inbox with its unread counter. Reading a notice marks
-// it read on every device.
-export function NoticeInbox() {
+// it read on every device. With row it is a line of the phone's "Más" panel,
+// and onNavigate runs when a notice opens its page.
+export function NoticeInbox({ row, onNavigate }: { row?: boolean; onNavigate?: () => void } = {}) {
   const popoverId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -65,13 +68,21 @@ export function NoticeInbox() {
   const go = (n: Notice) => {
     if (!n.read_at) read.mutate([n.id]);
     panel.current?.hidePopover();
-    if (n.url) navigate({ to: n.url as never });
+    if (n.url) {
+      onNavigate?.();
+      navigate({ to: n.url as never });
+    }
   };
   // place opens the panel to the right of the icon, clamped to the viewport.
   const place = () => {
     const t = trigger.current, p = panel.current;
     if (!t || !p) return;
     const r = t.getBoundingClientRect();
+    if (row) {
+      // The row sits low on the screen, so the panel opens above it.
+      Object.assign(p.style, { width: `${window.innerWidth - 24}px`, left: "12px", top: "auto", bottom: `${window.innerHeight - r.top + 8}px`, maxHeight: `${Math.round(r.top - 60)}px` });
+      return;
+    }
     const width = Math.min(360, window.innerWidth - 24);
     const left = r.right + 8 + width <= window.innerWidth - 12 ? r.right + 8 : Math.max(12, window.innerWidth - width - 12);
     // Beside the icon it grows upwards from the icon's bottom edge; below it, downwards.
@@ -95,11 +106,17 @@ export function NoticeInbox() {
   // One wrapper: the sidebar sizes its direct children, and the panel must not be one.
   return (
     <div>
-      <button ref={trigger} type="button" popoverTarget={popoverId} title="Avisos" aria-label={unread.length ? `Avisos, ${unread.length} sin leer` : "Avisos"} onClick={() => requestAnimationFrame(place)}
-        className="relative grid size-full min-h-11 min-w-11 place-items-center rounded-md hover:bg-slate-200 sm:min-h-0 sm:min-w-0 dark:hover:bg-raised">
-        <Icon icon={Tray} className="size-5" />
-        {unread.length > 0 && <span className="absolute right-0.5 top-0.5 grid min-w-4 place-items-center rounded-full bg-blue-600 px-1 text-[10px] font-bold leading-4 text-white">{unread.length > 99 ? "99+" : unread.length}</span>}
-      </button>
+      {row ? (
+        <button ref={trigger} type="button" popoverTarget={popoverId} onClick={() => requestAnimationFrame(place)} className={menuRow}>
+          <MenuRowContent icon={Tray} label="Avisos" value={unread.length > 0 ? `${unread.length > 99 ? "99+" : unread.length} sin leer` : undefined} arrow />
+        </button>
+      ) : (
+        <button ref={trigger} type="button" popoverTarget={popoverId} title="Avisos" aria-label={unread.length ? `Avisos, ${unread.length} sin leer` : "Avisos"} onClick={() => requestAnimationFrame(place)}
+          className="relative grid size-full min-h-11 min-w-11 place-items-center rounded-md hover:bg-slate-200 sm:min-h-0 sm:min-w-0 dark:hover:bg-raised">
+          <Icon icon={Tray} className="size-5" />
+          {unread.length > 0 && <span className="absolute right-0.5 top-0.5 grid min-w-4 place-items-center rounded-full bg-blue-600 px-1 text-[10px] font-bold leading-4 text-white">{unread.length > 99 ? "99+" : unread.length}</span>}
+        </button>
+      )}
       <div ref={panel} id={popoverId} popover="auto" role="dialog" aria-label="Avisos" onToggle={(e) => { if (e.newState === "open") place(); }}
         className="fixed m-0 overflow-auto overscroll-contain [scrollbar-gutter:stable] rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xl dark:border-border dark:bg-surface dark:text-white">
           <h2 className="sticky -top-3 z-10 -mx-3 -mt-3 mb-2 bg-white px-3 pb-2 pt-3 text-base font-semibold dark:bg-surface">Avisos</h2>

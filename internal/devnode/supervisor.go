@@ -210,8 +210,8 @@ func (s *Supervisor) baseInstance(status string) Instance {
 		Core: filepath.Join(s.DataDir, "logs", "core.log"),
 		Web:  filepath.Join(s.DataDir, "logs", "web.log"),
 	}
+	logs.WebBuild = filepath.Join(s.DataDir, "logs", "web-build.log")
 	if s.Android {
-		logs.WebBuild = filepath.Join(s.DataDir, "logs", "web-build.log")
 		logs.Emulator = filepath.Join(s.DataDir, "logs", "emulator.log")
 	}
 	return Instance{
@@ -861,13 +861,13 @@ func coreCommand(inst Instance) Command {
 		"DORY_DATA_DIR=" + inst.DataDir,
 		"DORY_CONFIG=" + filepath.Join(inst.DataDir, "config.toml"),
 		"DORY_LISTEN=127.0.0.1:" + strconv.Itoa(inst.CorePort),
-		"DORY_MESH_PORT=0",
+		"DORY_MESH_PORT=" + strconv.Itoa(inst.MeshPort),
 		"DORY_NODE_NAME=dev-" + inst.Branch,
 		"DORY_DEV_INSTANCE=" + inst.DataDir,
+		"DORY_WEB_DIR=" + filepath.Join(inst.DataDir, "web"),
 	}
-	if inst.Android {
-		pairs[4] = "DORY_MESH_PORT=" + strconv.Itoa(inst.MeshPort)
-		pairs = append(pairs, "DORY_WEB_DIR="+filepath.Join(inst.DataDir, "web"))
+	if key, err := appKeyPath(); err == nil {
+		pairs = append(pairs, "DORY_DEV_APP_KEY_FILE="+key)
 	}
 	env := withEnv(cleanEnv(os.Environ()), pairs...)
 	return Command{
@@ -1455,12 +1455,11 @@ func (s *Supervisor) Run() int {
 		old.WebPort = 0
 	}
 	s.cleanupStaleAndroid(ctx)
-	var corePort, webPort, meshPort int
-	if s.Android {
-		corePort, webPort, meshPort, err = AllocateAndroidPorts(old.CorePort, old.WebPort, old.MeshPort)
-	} else {
-		corePort, webPort, err = AllocatePorts(old.CorePort, old.WebPort)
+	if _, err := EnsureAppKey(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
 	}
+	corePort, webPort, meshPort, err := AllocatePorts(old.CorePort, old.WebPort, old.MeshPort)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -1588,24 +1587,20 @@ func (s *Supervisor) Run() int {
 	}
 	inst.WebPID = web.pid()
 	_ = SaveInstance(s.DataDir, inst)
-	var webBuild *runningProcess
-	var webBuildLog *lineLog
-	if inst.Android {
-		webBuildLog, err = openLineLog(inst.Logs.WebBuild, s.logMaxBytes(), s.Now)
-		if err != nil {
-			return s.finishFailed(&inst, []*runningProcess{core, web}, "log web-build: "+err.Error())
-		}
-		defer webBuildLog.Close()
-		webBuild, err = s.startProcess("web-build", webBuildCommand(inst), webBuildLog)
-		if err != nil {
-			if ctx.Err() != nil {
-				return s.finishStopped(&inst, core, web)
-			}
-			return s.finishFailed(&inst, []*runningProcess{core, web}, "web-build: "+err.Error())
-		}
-		inst.WebBuildPID = webBuild.pid()
-		_ = SaveInstance(s.DataDir, inst)
+	webBuildLog, err := openLineLog(inst.Logs.WebBuild, s.logMaxBytes(), s.Now)
+	if err != nil {
+		return s.finishFailed(&inst, []*runningProcess{core, web}, "log web-build: "+err.Error())
 	}
+	defer webBuildLog.Close()
+	webBuild, err := s.startProcess("web-build", webBuildCommand(inst), webBuildLog)
+	if err != nil {
+		if ctx.Err() != nil {
+			return s.finishStopped(&inst, core, web)
+		}
+		return s.finishFailed(&inst, []*runningProcess{core, web}, "web-build: "+err.Error())
+	}
+	inst.WebBuildPID = webBuild.pid()
+	_ = SaveInstance(s.DataDir, inst)
 	if ctx.Err() != nil {
 		return s.finishStopped(&inst, core, web, webBuild)
 	}
