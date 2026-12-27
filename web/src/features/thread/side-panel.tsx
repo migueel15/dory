@@ -168,7 +168,6 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
   const width = panelMax !== null
     ? Math.min(Math.max(preferredWidth, panelMin), panelMax)
     : Math.max(preferredWidth, panelMin);
-  const panelWidth = panel.expanded && parentWidth > 0 ? parentWidth : width;
   const resizePanel = (next: number) => {
     if (next === width && preferredWidth > width) return;
     setPreferredWidth(next);
@@ -205,7 +204,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
     const observer = new ResizeObserver(syncTabsScroll);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [panel.tabs.length, panelWidth, shown]);
+  }, [panel.tabs.length, width, shown]);
   const hasTabsScroll = tabsScroll.left || tabsScroll.right;
   useLayoutEffect(() => {
     const scrollActiveIntoView = () => {
@@ -316,9 +315,9 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
     // pixel width while the content stays pinned right at full width, so it
     // enters from the right edge and the chat slides aside.
     <aside ref={aside} aria-label="Panel lateral" aria-hidden={!shown} inert={!shown} data-side-panel-open={shown ? "" : undefined}
-      className={`flex min-h-0 overflow-hidden max-lg:absolute max-lg:inset-0 max-lg:z-[25] max-lg:bg-slate-50 max-lg:dark:bg-canvas max-lg:translate-x-[var(--mobile-x)] ${progress !== null ? "max-lg:!transition-none" : "max-lg:transition-transform max-lg:duration-[260ms] max-lg:ease-[cubic-bezier(0.22,1,0.36,1)]"} lg:-mt-2 lg:shrink-0 lg:transition-[width] lg:duration-[260ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${panel.open ? "lg:w-[var(--panel-w)]" : "lg:w-0"}`}
-      style={{ "--panel-w": `${panelWidth}px`, "--mobile-x": mobileX } as CSSProperties}>
-      <div className="ml-auto flex min-h-0 w-full shrink-0 [contain:layout_paint] lg:w-[var(--panel-w)]">
+      className={`flex min-h-0 overflow-hidden max-lg:absolute max-lg:inset-0 max-lg:z-[25] max-lg:bg-slate-50 max-lg:dark:bg-canvas max-lg:translate-x-[var(--mobile-x)] ${progress !== null ? "max-lg:!transition-none" : "max-lg:transition-transform max-lg:duration-[260ms] max-lg:ease-[cubic-bezier(0.22,1,0.36,1)]"} lg:-mt-2 lg:shrink-0 lg:transition-[width] lg:duration-[260ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${panel.open ? (panel.expanded ? "lg:w-full" : "lg:w-[var(--panel-w)]") : "lg:w-0"}`}
+      style={{ "--panel-w": `${width}px`, "--mobile-x": mobileX } as CSSProperties}>
+      <div className={`ml-auto flex min-h-0 w-full shrink-0 [contain:layout_paint] ${panel.expanded ? "lg:w-full" : "lg:w-[var(--panel-w)]"}`}>
       {!panel.expanded && <div className="hidden lg:contents"><ResizeHandle panel={aside} width={width} onResize={resizePanel} min={panelMin} rest={320} max={panelMax ?? undefined} /></div>}
       <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${panel.expanded ? "" : "border-l border-slate-200 dark:border-border"}`}>
       <div role="tablist" className={`flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 dark:border-border ${hasWindowClose ? "pr-28 sm:pr-32 lg:pr-[10.25rem]" : "pr-10 sm:pr-14 lg:pr-[5.75rem]"}`}>
