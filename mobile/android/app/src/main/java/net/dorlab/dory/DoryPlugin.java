@@ -161,21 +161,29 @@ public class DoryPlugin extends Plugin {
 
     private static final long SESSION_FRESH_MS = 6L * 60 * 60 * 1000;
     private static final ConcurrentHashMap<String, Long> sessionAt = new ConcurrentHashMap<>();
+    /** Token each session came from: a recreated node keeps its address but not its sessions. */
+    private static final ConcurrentHashMap<String, String> sessionToken = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Object> sessionLocks = new ConcurrentHashMap<>();
 
-    private static boolean isSessionFresh(String address, String pin) {
-        if (address == null || pin == null) return false;
+    private static boolean isSessionFresh(String address, String pin, String token) {
+        if (address == null || pin == null || token == null) return false;
         Long at = sessionAt.get(address);
         return at != null
             && System.currentTimeMillis() - at < SESSION_FRESH_MS
+            && token.equals(sessionToken.get(address))
             && pin.equals(Pin.byHost.get(address));
+    }
+
+    /** Makes the next opening of a node ask for a new session. */
+    static void dropSession(String address) {
+        sessionAt.remove(address);
     }
 
     /** Trades the device token for a web session cookie and returns the node origin. */
     static String session(String address, String pin, String token) throws Exception {
         Object lock = sessionLocks.computeIfAbsent(address, k -> new Object());
         synchronized (lock) {
-            if (isSessionFresh(address, pin)) return "https://" + address;
+            if (isSessionFresh(address, pin, token)) return "https://" + address;
             HttpsURLConnection c = Pin.open("https://" + address + "/device/v1/session", pin, null);
             try {
                 send(c, "POST", token, "");
@@ -186,6 +194,7 @@ public class DoryPlugin extends Plugin {
                 if (cookies == null) cookies = headers.get("set-cookie");
                 if (cookies != null) for (String v : cookies) cm.setCookie(origin, v);
                 Pin.byHost.put(address, pin);
+                sessionToken.put(address, token);
                 sessionAt.put(address, System.currentTimeMillis());
                 // setCookie is immediately visible to the WebView; persist to disk asynchronously.
                 new Thread(cm::flush, "cookie-flush").start();
@@ -200,7 +209,7 @@ public class DoryPlugin extends Plugin {
     @PluginMethod
     public void warm(PluginCall call) {
         String address = call.getString("address"), pin = call.getString("pin"), token = call.getString("token");
-        if (isSessionFresh(address, pin)) { call.resolve(); return; }
+        if (isSessionFresh(address, pin, token)) { call.resolve(); return; }
         new Thread(() -> {
             try {
                 session(address, pin, token);
@@ -237,7 +246,7 @@ public class DoryPlugin extends Plugin {
         String address = call.getString("address"), pin = call.getString("pin"), token = call.getString("token");
         boolean auto = call.getBoolean("auto", false);
         if (auto && openedFromNotice()) { call.reject("Abierto desde una notificación"); return; }
-        if (isSessionFresh(address, pin)) {
+        if (isSessionFresh(address, pin, token)) {
             String origin = "https://" + address;
             getActivity().runOnUiThread(() -> getBridge().getWebView().loadUrl(origin + "/"));
             call.resolve();

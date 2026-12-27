@@ -176,7 +176,14 @@ public class MainActivity extends BridgeActivity {
         /** Returns from a node's interface to the list of environments. */
         @JavascriptInterface
         public void showNodes() {
-            runOnUiThread(() -> bridge.getWebView().loadUrl(bridge.getLocalUrl()));
+            runOnUiThread(() -> {
+                String page = bridge.getWebView().getUrl();
+                Uri node = page == null ? null : Uri.parse(page);
+                // The page may come back because the node refused its session.
+                if (node != null && node.getHost() != null)
+                    DoryPlugin.dropSession(node.getHost() + ":" + (node.getPort() == -1 ? 443 : node.getPort()));
+                bridge.getWebView().loadUrl(bridge.getLocalUrl());
+            });
         }
     }
 

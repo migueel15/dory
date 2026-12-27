@@ -587,7 +587,8 @@ async function enterDev(f) {
       if (online.get(f.id)) return;
     }
     const env = await Dory.pairDev({ address: f.address });
-    saved = [...saved.filter((s) => s.id !== env.id), env];
+    // An environment created again answers at the same address with another id.
+    saved = [...saved.filter((s) => s.id !== env.id && s.address !== env.address), env];
     store();
     await check(env);
   } catch {
