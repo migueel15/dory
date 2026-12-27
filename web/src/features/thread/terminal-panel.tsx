@@ -104,8 +104,8 @@ export function TerminalPanel({ threadId, tab, id, active, onId }: { threadId: s
     onId(undefined);
   };
   return (
-    <div className="relative h-full" style={{ background }}>
-      <div ref={host} data-no-swipe className="absolute inset-0 px-2 pt-2" />
+    <div className="relative h-full overflow-hidden" style={{ background }}>
+      <div ref={host} data-no-swipe className="absolute inset-0 overflow-hidden px-2 pt-2" />
       {(status === "exited" || status === "gone") && (
         <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/90 px-3 py-2 text-sm backdrop-blur dark:border-border dark:bg-surface/90">
           <span className="text-slate-600 dark:text-text-secondary">{status === "gone" ? "Terminal cerrada" : "La shell ha terminado"}</span>
