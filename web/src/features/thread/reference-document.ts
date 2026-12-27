@@ -19,7 +19,8 @@ export async function openDocument(thread: string, project: string | null, path:
   try {
     const kind = markdown === undefined ? "app" : "document";
     const title = path.split("/").pop() || path;
-    const body = markdown?.trim() ?? htmlApp(await (await readDocument(sourceThread ?? thread, path)).text());
+    const body = markdown === undefined ? htmlApp(await (await readDocument(sourceThread ?? thread, path)).text())
+      : await (await import("./import-images")).importImages(markdown.trim(), sourceThread ?? thread, path);
     const linked = await api.artifacts.ofThread(thread);
     for (const item of linked) {
       if (item.kind !== kind || item.title !== title) continue;

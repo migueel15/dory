@@ -14,6 +14,7 @@ import (
 func (s *Artifacts) Tidy(ctx context.Context) error {
 	return errors.Join(
 		s.TidyVersions(ctx, time.Now()),
+		s.purgeImages(ctx),
 		s.PurgeUnusedPDFBlobs(ctx),
 		s.PurgeOrphanPreviews(ctx),
 	)
@@ -25,6 +26,9 @@ func (s *Artifacts) Purged(ctx context.Context, id string) {
 		log.Printf("app: drop history of purged artifact %s: %v", id, err)
 	}
 	s.removePreview(id)
+	if err := s.purgeImages(ctx); err != nil {
+		log.Printf("purge images: %v", err)
+	}
 	if err := s.PurgeUnusedPDFBlobs(ctx); err != nil {
 		log.Printf("app: purge unused pdf blobs after artifact %s: %v", id, err)
 	}
