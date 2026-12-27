@@ -459,10 +459,10 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const groupTab = (
     <div
       aria-hidden={!targetGroup || undefined}
-      className={`pointer-events-none absolute bottom-full left-0 z-20 -mb-px overflow-hidden pr-4 transition-opacity duration-200 ease-out motion-reduce:transition-none ${targetGroup ? "opacity-100" : "opacity-0"}`}
+      className={`pointer-events-none absolute bottom-full left-0 z-20 -mb-px overflow-hidden pr-5 transition-opacity duration-200 ease-out motion-reduce:transition-none ${targetGroup ? "opacity-100" : "opacity-0"}`}
     >
       {shownGroup && (
-        <div className={`relative inline-flex items-center gap-1.5 rounded-tl-3xl rounded-tr-xl border border-b-0 border-slate-200 bg-white py-1.5 pl-4 pr-3 text-xs font-medium text-slate-700 transition-transform duration-200 ease-out motion-reduce:transition-none dark:border-raised dark:bg-surface dark:text-text-secondary ${targetGroup ? "pointer-events-auto translate-y-0" : "translate-y-full"}`}>
+        <div className={`relative inline-flex items-center gap-1.5 rounded-tl-3xl rounded-tr-2xl border border-b-0 border-slate-200 bg-white py-2 pl-4 pr-3.5 text-xs font-medium text-slate-700 transition-transform duration-200 ease-out motion-reduce:transition-none dark:border-raised dark:bg-surface dark:text-text-secondary ${targetGroup ? "pointer-events-auto translate-y-0" : "translate-y-full"}`}>
           <span style={{ color: groupColor(shownGroup.color) }} className="flex shrink-0 items-center">
             <GroupIcon group={shownGroup} className="size-3.5" />
           </span>
@@ -473,9 +473,9 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
               <Icon icon={X} className="size-3" />
             </button>
           )}
-          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" className="pointer-events-none absolute -right-[14px] bottom-0">
-            <path d="M 0 0 A 14 14 0 0 0 14 14 L 0 14 Z" className="fill-white dark:fill-surface" />
-            <path d="M 0 0 A 14 14 0 0 0 14 13.5" fill="none" strokeWidth="1" className="stroke-slate-200 dark:stroke-raised" />
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" className="pointer-events-none absolute -right-[16px] bottom-0">
+            <path d="M 0 0 A 16 16 0 0 0 16 16 L 0 16 Z" className="fill-white dark:fill-surface" />
+            <path d="M 0 0 A 16 16 0 0 0 16 15.5" fill="none" strokeWidth="1" className="stroke-slate-200 dark:stroke-raised" />
           </svg>
         </div>
       )}
