@@ -440,6 +440,19 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
         </>}
         actions={<>{modelPicker}<DictationMic round dictation={dictation} disabled={start.isPending} />{sendButton}</>} />
   );
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const headingKey = chat ? "chat" : projectName || "none";
+  const prevHeadingKey = useRef(headingKey);
+  useLayoutEffect(() => {
+    if (prevHeadingKey.current === headingKey) return;
+    prevHeadingKey.current = headingKey;
+    const el = headingRef.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    el.animate(
+      [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "translateY(0)" }],
+      { duration: 180, easing: "ease-out" },
+    );
+  }, [headingKey]);
   const groupTab = (
     <div
       aria-hidden={!targetGroup || undefined}
@@ -475,14 +488,21 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       <div className="flex min-h-0 flex-1 flex-col">
         {modeToggle && <div className="flex justify-center pt-3">{modeToggle}</div>}
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-          <h1 className="text-3xl font-light tracking-tight">
+          <h1 ref={headingRef} className="text-3xl font-light tracking-tight">
             {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en {projectSelect("text")}?</> : "¿Qué hacemos hoy?"}
           </h1>
           <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
             {!chat && !projectName && projectSelect("pill")}
             <Chip below variant="pill" title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />
           </div>
-          {!chat && projectName && <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>}
+          <div
+            aria-hidden={chat || !projectName || undefined}
+            className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${!chat && projectName ? "grid-rows-[1fr] opacity-100" : "pointer-events-none grid-rows-[0fr] opacity-0"}`}
+          >
+            <div className="overflow-hidden">
+              <button type="button" tabIndex={!chat && projectName ? 0 : -1} onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>
+            </div>
+          </div>
         </div>
         <div className="px-2 pb-1">
           <div className="relative">
@@ -506,15 +526,20 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       )}
       <div className={centered ? "sm:absolute sm:inset-x-0 sm:top-[calc(50%-1.75rem)]" : "space-y-2"}>
       <div className={centered ? "relative" : "space-y-2"}>
-      {!artifact && <div className={`mb-6 space-y-2 text-center ${centered ? "absolute inset-x-0 bottom-full" : ""}`}>
-        <h1 className="text-3xl font-light tracking-tight">
+      {!artifact && <div className={`mb-6 text-center ${centered ? "absolute inset-x-0 bottom-full" : ""}`}>
+        <h1 ref={headingRef} className="text-3xl font-light tracking-tight">
           {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en <span className="font-semibold">{projectName}</span>?</> : "¿Qué hacemos hoy?"}
         </h1>
-        {!chat && projectName && (
-          <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-slate-200">
-            o empieza sin proyecto
-          </button>
-        )}
+        <div
+          aria-hidden={chat || !projectName || undefined}
+          className={`grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out motion-reduce:transition-none ${!chat && projectName ? "mt-2 grid-rows-[1fr] opacity-100" : "pointer-events-none mt-0 grid-rows-[0fr] opacity-0"}`}
+        >
+          <div className="overflow-hidden">
+            <button type="button" tabIndex={!chat && projectName ? 0 : -1} onClick={() => setProject("")} className="text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-slate-200">
+              o empieza sin proyecto
+            </button>
+          </div>
+        </div>
       </div>}
       {!artifact && groupTab}
       <form data-dictation-panel data-unsaved-draft={!!text.trim() || files.length > 0 || dictation.active}
