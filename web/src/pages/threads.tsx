@@ -318,10 +318,6 @@ export function Threads() {
       <aside inert={!listShown ? true : undefined} data-drawer-open={drawerOpen ? "" : undefined}
         onClick={(e) => { if (mobile && (e.target as HTMLElement).closest("a")) setMobileOpen(false); }}
         className={`flex min-h-0 w-full shrink-0 flex-col overflow-hidden border-slate-200 dark:border-border max-sm:absolute max-sm:inset-0 max-sm:z-30 max-sm:bg-slate-50 max-sm:dark:bg-canvas max-sm:translate-x-[var(--mobile-x)] ${swipeProgress !== null ? "max-sm:!transition-none" : "max-sm:transition-transform max-sm:duration-[260ms] max-sm:ease-[cubic-bezier(0.22,1,0.36,1)]"} sm:relative ${dragging ? "sm:!transition-none" : ""} sm:-mt-4 sm:-mb-4 sm:border-r sm:-ml-4 sm:items-end sm:transition-[width,border-color] sm:duration-[260ms] sm:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${folded ? "sm:w-0 sm:!border-r-0" : "sm:w-[var(--list-w)] lg:group-data-[side-panel-open]/threads:w-[var(--list-w-panel)]"}`}>
-        {!folded && <div role="separator" aria-orientation="vertical" aria-label="Redimensionar lista de hilos" onPointerDown={startDrag} onDoubleClick={() => saveWidth(LIST_W)}
-          className="group absolute inset-y-0 right-0 z-10 hidden w-2 cursor-col-resize sm:flex sm:justify-end">
-          <span className="h-full w-0.5 bg-transparent transition-colors group-hover:bg-slate-400/80 dark:group-hover:bg-border-strong" />
-        </div>}
         {/* The content keeps its width while the list slides open or closed. */}
         <div className="flex min-h-0 w-full flex-1 flex-col sm:w-[var(--list-w)] sm:shrink-0 sm:pt-1.5 lg:group-data-[side-panel-open]/threads:w-[var(--list-w-panel)]">
         <div className="flex items-center gap-1.5 px-2 pb-2 pl-10 sm:pl-11">
@@ -421,6 +417,10 @@ export function Threads() {
         </div>
         </div>
       </aside>
+      {!folded && <div role="separator" aria-orientation="vertical" aria-label="Redimensionar lista de hilos" onPointerDown={startDrag} onDoubleClick={() => saveWidth(LIST_W)}
+        className="group relative z-20 hidden shrink-0 cursor-col-resize sm:-mt-4 sm:-mb-4 sm:-mx-1 sm:flex sm:w-2 sm:justify-center">
+        <span className="h-full w-0.5 bg-transparent transition-colors group-hover:bg-slate-400/80 dark:group-hover:bg-border-strong" />
+      </div>}
       <section className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${folded ? "sm:ml-2" : ""} sm:transition-[margin] sm:duration-[260ms] sm:ease-[cubic-bezier(0.22,1,0.36,1)]`}>
         <ThreadsFold.Provider value={threadId ? { folded, toggle: () => foldList(!folded) } : null}><Outlet /></ThreadsFold.Provider>
       </section>

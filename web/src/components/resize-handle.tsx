@@ -20,7 +20,7 @@ export function ResizeHandle({ panel, width, onResize, min = 320, rest = 420, ma
   };
   return (
     <div ref={handle} role="separator" aria-orientation="vertical" tabIndex={0}
-      className="group flex w-1.5 shrink-0 cursor-col-resize touch-none select-none justify-end bg-transparent"
+      className="group relative z-20 -mr-1 flex w-2 shrink-0 cursor-col-resize touch-none select-none justify-center bg-transparent"
       onPointerDown={(e) => {
         if (drag.current || e.button !== 0) return;
         const el = handle.current;
