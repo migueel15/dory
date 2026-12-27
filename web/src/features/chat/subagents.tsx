@@ -1,4 +1,5 @@
-import { Archive,ArrowBendLeftUp,ChatCircle,SidebarSimple,CaretRight,GitPullRequest,Robot } from "@phosphor-icons/react";
+import type { ConversationEvent } from "./conversation-event";
+import { Archive,ArrowBendLeftUp,ChatCircle,SidebarSimple,CaretDown,GitPullRequest,Robot } from "@phosphor-icons/react";
 import { DetailList, DetailSection } from "../thread/detail-section";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -203,7 +204,7 @@ const AGENT_HEADER = /^\[(?:Subagente «(.*?)» \(([0-9a-f-]{36})\) ([^\]\n]+)|M
 // Harness markers such as codex web citations (U+E200 … U+E201) are not text.
 const MARKERS = /[^]*/g;
 
-export type AgentNote = { sender: string; title: string; state: string; body: string };
+export type AgentNote = ConversationEvent;
 
 // agentNote reads a user message written by another thread's agent, or null.
 export function agentNote(m: Message): AgentNote | null {
@@ -215,30 +216,58 @@ export function agentNote(m: Message): AgentNote | null {
   return { sender: m.sender_thread_id!, title: "", state: "", body };
 }
 
-const TONE: Record<string, string> = { "terminó": "text-emerald-600 dark:text-emerald-400", "falló": "text-red-600 dark:text-red-400", "espera una respuesta": "text-amber-600 dark:text-amber-400", "se detuvo": "text-slate-500" };
+const EVENT_LABEL: Record<string, string> = {
+  "terminó": "Respuesta", "falló": "Error", "espera una respuesta": "Pregunta",
+  "se detuvo": "Detenido", "se canceló": "Cancelado",
+};
+const EFFORT_LABEL: Record<string, string> = {
+  minimal: "mínimo", low: "bajo", medium: "medio", high: "alto", xhigh: "muy alto", max: "máximo",
+};
 
-// AgentMessage is a user turn another thread's agent wrote, such as a
-// subagent handing over its result: a card folded to one line with its
-// sender and state, so the user's own messages stay easy to find.
-export function AgentMessage({ note }: { note: AgentNote }) {
-  const [open, setOpen] = useState(false);
-  const sender = useThreadSummary(note.sender, { staleTime: 60_000 }).data;
-  const openSender = useOpenConversation();
-  const current = sender?.title;
-  const title = current || note.title || "Otro hilo";
+export function AgentMessage({ note, host }: { note: AgentNote; host?: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const thread = useThreadSummary(note.sender, { staleTime: 60_000 }).data;
+  const open = useOpenConversation();
+  const spawn = note.action === "spawn";
+  const title = thread?.title || note.title || (spawn ? "Subagente" : "Otro hilo");
+  const provider = thread?.provider || note.provider;
+  const model = thread?.model || note.model;
+  const target = thread ?? { id: note.sender, parent_id: spawn ? host : undefined };
+  const effort = thread?.effort || note.effort;
+  const tip = [model || provider, effort && `Razonamiento ${EFFORT_LABEL[effort] ?? effort}`].filter(Boolean).join(" · ");
+  const label = spawn ? "Creado" : note.action === "queued" ? "En cola" : note.action === "sent" ? "Enviado"
+    : note.state ? EVENT_LABEL[note.state] ?? note.state : "Recibido";
+  const panel = spawn || !!target.parent_id || !!thread?.side_of;
+  const muted = "text-slate-500 dark:text-muted";
+  const tone = note.state === "falló" ? "text-red-600 dark:text-red-400"
+    : note.state === "espera una respuesta" ? "text-amber-600 dark:text-amber-400" : "text-slate-600 dark:text-text-secondary";
+  const action = "flex min-h-11 cursor-pointer items-center rounded-full px-3 hover:bg-slate-200 sm:min-h-8 dark:hover:bg-white/10";
   return (
-    <div data-message className="w-full max-w-full">
-      <div className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm dark:border-border dark:bg-raised/40">
-        <Icon icon={Robot} className="size-4 shrink-0 text-slate-500" />
-        <button type="button" onClick={() => note.body && setOpen(!open)} aria-expanded={open} disabled={!note.body} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-          {note.body && <Icon icon={CaretRight} className={`size-3 shrink-0 text-slate-400 transition-transform ${open ? "rotate-90" : ""}`} />}
-          <span className="shrink-0 text-slate-500 dark:text-muted">{note.state ? "Subagente" : "Mensaje de"}</span>
-          <span className="min-w-0 truncate font-medium">{title}</span>
-          {note.state && <span className={`shrink-0 ${TONE[note.state] ?? "text-slate-500"}`}>{note.state}</span>}
+    <div data-message className="min-w-0 text-sm">
+      <div title={tip || undefined} className="inline-flex max-w-full items-center rounded-full bg-slate-100 dark:bg-raised">
+        <button type="button" {...open(target, panel ? "panel" : undefined)}
+          aria-label={`Abrir ${title}${panel ? " en el panel lateral" : ""}`}
+          className={`group min-w-0 gap-2 text-left ${action}`}>
+          {provider ? <ProviderIcon driver={provider} model={model} compact /> : <Icon icon={Robot} className="size-4 shrink-0" />}
+          <span className="truncate font-medium underline-offset-2 group-hover:underline">{title}</span>
+          {panel && <Icon icon={SidebarSimple} className={`size-3.5 shrink-0 -scale-x-100 ${muted}`} />}
         </button>
-        <button type="button" {...openSender(sender ?? { id: note.sender })} title="Abrir la conversación que lo envió" className="shrink-0 text-xs text-slate-500 hover:underline">Abrir</button>
+        <span className="h-4 w-px shrink-0 bg-slate-300 dark:bg-border-strong" />
+        {note.body ? (
+          <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+            aria-label={`${label} · ${expanded ? "Ocultar" : "Leer"} mensaje · ${title}`}
+            className={`shrink-0 gap-1.5 text-xs ${tone} ${action}`}>
+            {label}
+            <Icon icon={CaretDown} className={`size-3.5 ${expanded ? "rotate-180" : ""}`} />
+          </button>
+        ) : <span className={`shrink-0 px-3 text-xs ${tone}`}>{label}</span>}
       </div>
-      {open && note.body && <div className="mt-1 border-l-2 border-slate-200 pl-3 text-sm dark:border-border"><Md>{note.body}</Md></div>}
+      {expanded && note.body && (
+        <div className="ml-3 mt-2 max-w-prose overflow-x-auto border-l-2 border-slate-200 pl-3 dark:border-border">
+          <Md>{note.body}</Md>
+          {tip && <span className={`text-xs sm:hidden ${muted}`}>{tip}</span>}
+        </div>
+      )}
     </div>
   );
 }

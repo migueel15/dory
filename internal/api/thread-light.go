@@ -84,6 +84,14 @@ func keepToolWhole(m harness.Message) bool {
 	if isAskTool(m) || isAsyncAskTool(m) || isArtifactToolMsg(m) {
 		return true
 	}
+	// Conversation cards need the destination in the result and the
+	// message or deferred tool name in the input after a reload.
+	if t := m.Tool; t != nil && t.Server == "dory" && strings.Contains(m.Text, "thread_id") {
+		if t.Tool == "subagent_spawn" || t.Tool == "thread_send" ||
+			(t.Tool == "tool_call" && (strings.Contains(t.Input, "subagent_spawn") || strings.Contains(t.Input, "thread_send"))) {
+			return true
+		}
+	}
 	if containsRenderRef(m) {
 		return true
 	}
