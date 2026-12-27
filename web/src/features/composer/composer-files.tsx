@@ -84,7 +84,7 @@ export function useComposerFiles(upload?: (file: File) => Promise<Attachment>, o
     </div>
   );
   const attachClass = options?.round
-    ? "grid size-9 max-sm:size-11 max-sm:[&>svg]:size-[1.375rem] shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:bg-raised dark:text-text-secondary dark:hover:bg-white/10 dark:hover:text-white"
+    ? "grid size-9 max-sm:[&>svg]:size-[1.375rem] shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:bg-raised dark:text-text-secondary dark:hover:bg-white/10 dark:hover:text-white"
     : iconButton;
   const attachButton = <>
     <input ref={picker} type="file" multiple hidden onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = ""; }} />
