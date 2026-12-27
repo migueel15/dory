@@ -378,13 +378,14 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   // While this box is dictating, sending finishes the dictation first and then sends it.
   const canSend = (hasDraft || files.some((file) => file.done) || dictation.active) && readyToSend && (!dictating || dictation.active) && dictation.phase !== "finishing";
   const messageFiles = () => [...files.flatMap((file) => (file.done ? [file.done.id] : [])), ...quotes.flatMap((q) => q.zone?.files ?? [])];
+  const draftSideCommand = (draft: string) => sideCommand(outgoing(draft, tokens).trim());
   // The target is the one the draft had when it was sent, not after a dictation.
   const sendDraft = (draft: string, steer = false, toQuestion = answering) => {
     if (archived) return;
     if (toQuestion) { if (answering) stack.submit(draft); return; }
     // /btw and /side never reach this thread: they open a side chat, and the
     // quotes and files of this box stay where they are.
-    const command = sideCommand(outgoing(draft, tokens).trim());
+    const command = draftSideCommand(draft);
     if (command !== undefined) {
       if (t.side_of || t.parent_id) { setSideError(new Error("Un chat lateral o un subagente no puede abrir otro chat lateral.")); return; }
       setSideError(null);
@@ -409,7 +410,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   // What sends a dictated message without this page: the same request, with a
   // gap for the speech.
   outboundRef.current = (id, draft, steer) => {
-    if (!stack.showsMessage() || !readyToSend || sideCommand(draft.source.trim()) !== undefined) return undefined;
+    if (!stack.showsMessage() || !readyToSend || draftSideCommand(draft.source) !== undefined) return undefined;
     return {
       ...splitMessage(draft, payload), path: `/api/threads/${encodeURIComponent(t.id)}/messages`, url: `/threads/${t.id}`,
       body: { capture_client: clientSnapshot(), files: messageFiles(), steer, message_id: id },
