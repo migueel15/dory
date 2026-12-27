@@ -77,6 +77,9 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   };
   const groups = useThreadGroups();
   const targetGroup = !artifact && initialGroup ? groups.data?.find((g) => g.id === initialGroup) : undefined;
+  const lastGroupRef = useRef(targetGroup);
+  if (targetGroup) lastGroupRef.current = targetGroup;
+  const shownGroup = targetGroup ?? lastGroupRef.current;
   const assignGroup = async (threadId: string) => {
     if (artifact || !initialGroup) return;
     await assignThreadToGroup(initialGroup, threadId).catch(() => undefined);
@@ -437,18 +440,27 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
         </>}
         actions={<>{modelPicker}<DictationMic round dictation={dictation} disabled={start.isPending} />{sendButton}</>} />
   );
-  const groupBadge = targetGroup && (
-    <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 dark:border-border dark:bg-surface dark:text-text-secondary">
-      <span style={{ color: groupColor(targetGroup.color) }} className="flex shrink-0 items-center">
-        <GroupIcon group={targetGroup} className="size-3.5" />
-      </span>
-      <span className="max-w-48 truncate">{targetGroup.name}</span>
-      {onClearGroup && (
-        <button type="button" onClick={onClearGroup} title="Quitar grupo" aria-label="Quitar grupo"
-          className="ml-0.5 rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
-          <Icon icon={X} className="size-3" />
-        </button>
-      )}
+  const groupTab = (
+    <div
+      aria-hidden={!targetGroup || undefined}
+      className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${targetGroup ? "grid-rows-[1fr] opacity-100" : "pointer-events-none grid-rows-[0fr] opacity-0"}`}
+    >
+      <div className="overflow-hidden">
+        {shownGroup && (
+          <div className={`relative z-20 -mb-px inline-flex items-center gap-1.5 rounded-t-2xl border border-b-0 border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 transition-transform duration-200 ease-out motion-reduce:transition-none dark:border-raised dark:bg-surface dark:text-text-secondary ${targetGroup ? "translate-y-0" : "translate-y-2"}`}>
+            <span style={{ color: groupColor(shownGroup.color) }} className="flex shrink-0 items-center">
+              <GroupIcon group={shownGroup} className="size-3.5" />
+            </span>
+            <span className="max-w-48 truncate">{shownGroup.name}</span>
+            {onClearGroup && (
+              <button type="button" tabIndex={targetGroup ? 0 : -1} onClick={onClearGroup} title="Quitar grupo" aria-label="Quitar grupo"
+                className="ml-0.5 rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
+                <Icon icon={X} className="size-3" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
   if (phoneBox && artifact) return <>{phoneBox}{recovery}{error}{projectDialog}</>;
@@ -468,10 +480,10 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
             {!chat && !projectName && projectSelect("pill")}
             <Chip below variant="pill" title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />
           </div>
-          {groupBadge}
           {!chat && projectName && <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>}
         </div>
         <div className="px-2 pb-1">
+          {groupTab}
           {phoneBox}
         </div>
         {recovery}
@@ -494,19 +506,15 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
         <h1 className="text-3xl font-light tracking-tight">
           {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en <span className="font-semibold">{projectName}</span>?</> : "¿Qué hacemos hoy?"}
         </h1>
-        {(groupBadge || (!chat && projectName)) && (
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            {groupBadge}
-            {!chat && projectName && (
-              <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-slate-200">
-                o empieza sin proyecto
-              </button>
-            )}
-          </div>
+        {!chat && projectName && (
+          <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-slate-200">
+            o empieza sin proyecto
+          </button>
         )}
       </div>}
+      {!artifact && groupTab}
       <form data-dictation-panel data-unsaved-draft={!!text.trim() || files.length > 0 || dictation.active}
-        className={`${composerFrame} transition-[border-radius] duration-200 ease-out ${chat ? "!rounded-[28px]" : ""}`}
+        className={`${composerFrame} transition-[border-radius] duration-200 ease-out motion-reduce:transition-none ${chat ? "!rounded-[28px]" : ""} ${targetGroup ? "!rounded-tl-none" : ""}`}
         onSubmit={(e) => { e.preventDefault(); submit(); }}
         {...attach.formProps}>
         {!dictation.active && suggest.menu}
