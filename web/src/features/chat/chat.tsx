@@ -1,4 +1,4 @@
-import { conversationEvent } from "./conversation-event";
+import { conversationEvents } from "./conversation-event";
 import { ImageOrigin } from "../../components/refs";
 import { ArrowCounterClockwise,CaretDown,Check,Copy,ListChecks,Stop,WarningCircle } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
@@ -173,7 +173,11 @@ export const Entry = memo(function Entry({ m, threadId = "", fresh = false, open
     case "reasoning":
       return <Reasoning m={m} />;
     case "tool":
-      { const event = conversationEvent(m); if (event) return <AgentMessage note={event} host={threadId} />; }
+      {
+        const events = conversationEvents(m);
+        if (events.length === 1) return <AgentMessage note={events[0]} host={threadId} />;
+        if (events.length > 1) return <div className="flex flex-col gap-2">{events.map((event, i) => <AgentMessage key={i} note={event} host={threadId} />)}</div>;
+      }
       if (isAsk(m)) return openQuestion ? <QuestionCard m={m} /> : <QuestionStep m={m} />;
       if (htmlRef(m)) return <HtmlCard m={m} threadId={threadId} />;
       if (mcpAppRef(m)) return <McpAppCard m={m} threadId={threadId} />;

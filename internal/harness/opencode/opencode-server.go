@@ -250,7 +250,7 @@ const mcpToolTimeoutMS = 86400000
 func (a *openCodeAPI) registerDory(ctx context.Context, t harness.Turn) error {
 	config := map[string]any{
 		"type": "remote", "url": t.MCPURL, "oauth": false,
-		"timeout": mcpToolTimeoutMS,
+		"timeout": map[string]int{"execution": mcpToolTimeoutMS},
 		"headers": map[string]string{"Authorization": "Bearer " + t.MCPToken},
 	}
 	if err := a.do(ctx, http.MethodPut, "/api/experimental/mcp/dory", map[string]any{"config": config}, nil); err != nil {

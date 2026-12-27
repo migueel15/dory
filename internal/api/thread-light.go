@@ -86,9 +86,10 @@ func keepToolWhole(m harness.Message) bool {
 	}
 	// Conversation cards need the destination in the result and the
 	// message or deferred tool name in the input after a reload.
-	if t := m.Tool; t != nil && t.Server == "dory" && strings.Contains(m.Text, "thread_id") {
-		if t.Tool == "subagent_spawn" || t.Tool == "thread_send" ||
-			(t.Tool == "tool_call" && (strings.Contains(t.Input, "subagent_spawn") || strings.Contains(t.Input, "thread_send"))) {
+	if t := m.Tool; t != nil && (strings.Contains(m.Text, "thread_id") || strings.Contains(m.Detail, "thread_id")) {
+		isDory := t.Server == "dory" || strings.Contains(t.Input, `"ServerName":"dory"`) || t.Name == "execute"
+		if isDory && (t.Tool == "subagent_spawn" || t.Tool == "thread_send" ||
+			strings.Contains(t.Input, "subagent_spawn") || strings.Contains(t.Input, "thread_send")) {
 			return true
 		}
 	}
