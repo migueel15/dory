@@ -873,12 +873,19 @@ type newThreadInput struct {
 }
 
 // modelMatchKey folds a model name or id so display names and slugs compare
-// alike: "Astra 6.3" and "astra-6-3" both become "astra-6-3".
+// alike: "Astra 6.3", "astra-6-3" and "astra-v6.3" all become "astra-6-3".
 func modelMatchKey(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	s = strings.TrimPrefix(s, "claude-")
-	s = strings.NewReplacer(" ", "-", ".", "-", "_", "-").Replace(s)
-	return strings.Trim(s, "-")
+	parts := strings.FieldsFunc(s, func(r rune) bool {
+		return r == ' ' || r == '-' || r == '.' || r == '_'
+	})
+	for i, p := range parts {
+		if len(p) >= 2 && p[0] == 'v' && p[1] >= '0' && p[1] <= '9' {
+			parts[i] = p[1:]
+		}
+	}
+	return strings.Join(parts, "-")
 }
 
 // matchModelScore ranks how a catalog model matches a fuzzy query: 0 exact
@@ -897,7 +904,13 @@ func matchModelScore(model harness.Model, query string) int {
 	want := modelMatchKey(query)
 	if want != "" {
 		for _, field := range fields {
-			if field != "" && modelMatchKey(field) == want {
+			if field == "" {
+				continue
+			}
+			if modelMatchKey(field) == want {
+				return 1
+			}
+			if idx := strings.LastIndex(field, "/"); idx >= 0 && modelMatchKey(field[idx+1:]) == want {
 				return 1
 			}
 		}

@@ -37,6 +37,9 @@ var coreTools = map[string]bool{
 	"start_service":      true,
 	"list_services":      true,
 	"stop_service":       true,
+	"subagent_spawn":     true,
+	"list_threads":       true,
+	"get_thread":         true,
 }
 
 // groupPurpose is the short description of each tool group in the light index
