@@ -395,7 +395,7 @@ function ThreadConversation({ threadId, embedded = false, panelThreadId }: { thr
       {/* No divider under the header: the conversation fades out as it scrolls under it. */}
       <div aria-hidden="true" className="pointer-events-none absolute left-0 right-3 top-0 z-10 h-10 max-sm:h-5 bg-gradient-to-b from-slate-50 to-transparent dark:from-canvas" />
       <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 max-sm:pt-6 pb-3 [overflow-anchor:none] sm:[scrollbar-gutter:stable] ${railRoom}`}>
-        <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-3 sm:px-6">
+        <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-4 sm:px-6">
           {t && messages.length === 0 && !t.queue.length && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
             <RefOpeners thread={t} panelThreadId={panelThreadId}>
@@ -412,7 +412,7 @@ function ThreadConversation({ threadId, embedded = false, panelThreadId }: { thr
       <ToEnd away={away} follow={follow} />
       {/* The scroller always reserves its 10px scrollbar, so the box leaves the same 10px to line up with the messages. */}
       <div className={`pr-2.5 max-sm:pr-0 ${railRoom}`}>
-        {pending && <div className="mx-auto w-full max-w-[55.2rem] px-3 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
+        {pending && <div className="mx-auto w-full max-w-[55.2rem] px-4 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
         {t && <RefOpeners thread={t} panelThreadId={panelThreadId}><Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} /></RefOpeners>}
       </div>
     </section>
@@ -499,7 +499,7 @@ export function ExternalView() {
         <Button onClick={() => adopt.mutate()} disabled={adopt.isPending}>Continuar en Dory</Button>
       </div>
       <div data-scroller className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-3 py-3 sm:px-6">
+        <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-4 py-3 sm:px-6">
           <ErrorText error={view.error ?? adopt.error} />
           <p className="rounded-md bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-raised dark:text-muted">Conversación iniciada en {providerName}. Se muestra en solo lectura; al continuarla en Dory, el agente retoma la misma sesión en su carpeta.</p>
           {view.data && <Messages threadId="" messages={view.data.messages} running={false} />}
