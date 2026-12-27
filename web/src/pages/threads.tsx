@@ -6,7 +6,7 @@ import { askConfirm, askConfirmWithOption } from "../components/confirm";
 import { ProjectIcon } from "../components/project-icon";
 import { Archive,Trash,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
-import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
+import { Link,Outlet,useNavigate,useParams,useSearch } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type MouseEvent,type ReactNode,type PointerEvent as ReactPointerEvent } from "react";
@@ -246,11 +246,17 @@ export function Threads() {
   }, [threads.data, archivedThreads.data, projects.data, repos.data, query, project, drafts, threadId]);
   const listShown = mobile ? mobileOpen : !listFolded;
   const drawerOpen = mobile && (mobileOpen || swipeProgress !== null);
-  const named = useNamedGroups(ids => {
-    if (!threadId) return;
-    const current = [...(threads.data ?? []), ...(archivedThreads.data ?? [])].find(t => t.id === threadId);
-    if (ids.includes(current?.parent_id || threadId)) void navigate({ to: "/threads" });
-  });
+  const named = useNamedGroups(
+    ids => {
+      if (!threadId) return;
+      const current = [...(threads.data ?? []), ...(archivedThreads.data ?? [])].find(t => t.id === threadId);
+      if (ids.includes(current?.parent_id || threadId)) void navigate({ to: "/threads" });
+    },
+    (groupId, projectId) => {
+      setMobileOpen(false);
+      void navigate({ to: "/threads", search: { group: groupId, project: projectId } });
+    },
+  );
   const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, row?: ReturnType<typeof named.previewGroup>["rows"][number], foldedRow?: string) => {
     const t = item.thread;
     // Keep the native drag source mounted as its measured height closes.
@@ -603,11 +609,18 @@ function ago(iso: string) {
 // ThreadsHome fills the right side when no thread is open: a new chat.
 export function ThreadsHome() {
   const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as { group?: string; project?: string };
   // The main frame pads the right edge too: drop it here so the chat sits centred between the list and the window edge.
   return (
     <div className="relative flex h-full flex-col sm:-mr-4 sm:p-4">
       <div className="relative mx-auto flex w-full min-h-0 flex-1 flex-col sm:max-w-3xl">
-        <NewThread centered onCreated={(id) => navigate({ to: "/threads/$threadId", params: { threadId: id } })} />
+        <NewThread
+          centered
+          initialGroup={search.group}
+          initialProject={search.project}
+          onClearGroup={() => navigate({ to: "/threads", search: { project: search.project }, replace: true })}
+          onCreated={(id) => navigate({ to: "/threads/$threadId", params: { threadId: id } })}
+        />
       </div>
     </div>
   );
