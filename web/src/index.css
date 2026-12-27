@@ -54,7 +54,8 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
   --page-chrome: calc(4rem + 1px);
 }
 @media (max-width: 639.98px) {
-  :root { --tabbar-base: calc(3.5rem + env(safe-area-inset-bottom)); --tabbar: var(--tabbar-base); }
+  /* 6 px above the tabs and 18 below: centred between the message box and the gesture bar. */
+  :root { --tabbar-base: calc(4.25rem + env(safe-area-inset-bottom)); --tabbar: var(--tabbar-base); }
   :root.typing { --tabbar: 0px; }
   /* Phones scroll by touch: no scroll bars. */
   * { scrollbar-width: none; }
