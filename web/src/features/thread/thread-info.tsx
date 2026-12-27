@@ -43,7 +43,7 @@ const actionRow = `mx-2.5 ${interactiveRow}`;
 const row = "flex items-center gap-2.5 px-4 py-2 text-sm";
 
 // headerButton is the look of the thread header buttons that open a card: details and task.
-export const headerButton = (active: boolean) => `grid size-8 max-sm:size-10 max-sm:[&_svg]:size-5 place-items-center rounded-md text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised ${active ? "bg-slate-100 dark:bg-raised" : ""}`;
+export const headerButton = (active: boolean) => `grid size-8 place-items-center rounded-md text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised ${active ? "bg-slate-100 dark:bg-raised" : ""}`;
 
 // ThreadInfo is a button that opens a card with where the thread runs, its
 // branch, its changes and the remaining usage of its provider.
@@ -189,7 +189,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
         <Icon icon={Info} className="size-4" />
       </button>
       {shown && (
-        <div ref={panel} role="region" aria-label="Información del hilo" className="notif-in absolute right-1 top-11 max-sm:top-[3.25rem] z-30 max-h-[calc(100dvh-7rem)] w-80 overflow-y-auto overscroll-contain divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white py-1 shadow-md dark:divide-border dark:border-border dark:bg-surface">
+        <div ref={panel} role="region" aria-label="Información del hilo" className="notif-in absolute right-1 top-11 z-30 max-h-[calc(100dvh-7rem)] w-80 overflow-y-auto overscroll-contain divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white py-1 shadow-md dark:divide-border dark:border-border dark:bg-surface">
           <div className="pb-1">
             <div className="flex items-center">
               {canSwitchEnv ? (
