@@ -434,7 +434,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
         field={<>
           {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={mobileArea} />}
           {layer}
-          <textarea ref={box} {...suggest.hover} onClick={suggest.openToken} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
+          <textarea ref={box} spellCheck={false} {...suggest.hover} onClick={suggest.openToken} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
             placeholder={dictation.active ? "" : plan ? "Describe la tarea…" : "Escribe aquí…"} onKeyDown={onKeyDown}
             className={areaClass} />
         </>}
@@ -562,7 +562,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
           >
             {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={chat ? "!px-1.5 !py-1.5" : "!px-2 !py-1.5 min-h-14"} />}
             {layer}
-            <textarea ref={box} {...suggest.hover} onClick={suggest.openToken} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} autoFocus value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
+            <textarea ref={box} spellCheck={false} {...suggest.hover} onClick={suggest.openToken} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} autoFocus value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
               placeholder={dictation.active ? "" : plan ? "Describe la tarea que quieres definir…" : chat ? "Escribe un mensaje…" : "¿En qué trabajamos?"}
               onKeyDown={onKeyDown}
               className={areaClass} />
