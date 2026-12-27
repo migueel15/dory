@@ -666,11 +666,11 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
   </>;
   const archived = !!t.archived_at;
   // Titles stay dimmed so the open, hovered or focused thread stands out.
-  const titleTone = offline ? "text-slate-500 dark:text-muted" : "text-slate-500 transition-colors duration-100 group-hover/row:text-inherit group-focus-visible:text-inherit group-[.active]:text-inherit dark:text-muted dark:group-hover/row:text-inherit dark:group-focus-visible:text-inherit dark:group-[.active]:text-inherit";
+  const titleTone = offline ? "text-slate-500 dark:text-muted" : "text-slate-500 group-hover/row:text-inherit group-focus-visible:text-inherit group-[.active]:text-inherit dark:text-muted dark:group-hover/row:text-inherit dark:group-focus-visible:text-inherit dark:group-[.active]:text-inherit";
   const body = archived ? (
     <span className="flex h-6 min-w-0 items-center gap-2">
       {chat ? <Icon icon={ChatCircle} className="size-4 shrink-0 text-slate-500 dark:text-muted" /> : <ProjectIcon project={project} className="size-4 shrink-0" />}
-      <span className="min-w-0 flex-1 truncate text-sm leading-none text-slate-500 transition-colors duration-100 group-hover/row:text-slate-600 group-focus-visible:text-slate-600 group-[.active]:text-slate-600 dark:text-muted dark:group-hover/row:text-text-secondary dark:group-focus-visible:text-text-secondary dark:group-[.active]:text-text-secondary"><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
+      <span className="min-w-0 flex-1 truncate text-sm leading-none text-slate-500 group-hover/row:text-slate-600 group-focus-visible:text-slate-600 group-[.active]:text-slate-600 dark:text-muted dark:group-hover/row:text-text-secondary dark:group-focus-visible:text-text-secondary dark:group-[.active]:text-text-secondary"><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
       <span className="shrink-0 text-[0.6875rem] leading-none tabular-nums text-slate-400 transition-opacity duration-100 group-hover/row:opacity-0 group-has-[>button:focus-visible]/row:opacity-0">
         {ago(t.last_activity_at ?? t.created_at)}
       </span>
