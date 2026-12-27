@@ -443,24 +443,22 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const groupTab = (
     <div
       aria-hidden={!targetGroup || undefined}
-      className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${targetGroup ? "grid-rows-[1fr] opacity-100" : "pointer-events-none grid-rows-[0fr] opacity-0"}`}
+      className={`pointer-events-none absolute bottom-full left-0 z-20 -mb-px overflow-hidden transition-opacity duration-200 ease-out motion-reduce:transition-none ${targetGroup ? "opacity-100" : "opacity-0"}`}
     >
-      <div className="overflow-hidden">
-        {shownGroup && (
-          <div className={`relative z-20 -mb-px inline-flex items-center gap-1.5 rounded-t-2xl border border-b-0 border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 transition-transform duration-200 ease-out motion-reduce:transition-none dark:border-raised dark:bg-surface dark:text-text-secondary ${targetGroup ? "translate-y-0" : "translate-y-2"}`}>
-            <span style={{ color: groupColor(shownGroup.color) }} className="flex shrink-0 items-center">
-              <GroupIcon group={shownGroup} className="size-3.5" />
-            </span>
-            <span className="max-w-48 truncate">{shownGroup.name}</span>
-            {onClearGroup && (
-              <button type="button" tabIndex={targetGroup ? 0 : -1} onClick={onClearGroup} title="Quitar grupo" aria-label="Quitar grupo"
-                className="ml-0.5 rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
-                <Icon icon={X} className="size-3" />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      {shownGroup && (
+        <div className={`inline-flex items-center gap-1.5 rounded-t-2xl border border-b-0 border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 transition-transform duration-200 ease-out motion-reduce:transition-none dark:border-raised dark:bg-surface dark:text-text-secondary ${targetGroup ? "pointer-events-auto translate-y-0" : "translate-y-full"}`}>
+          <span style={{ color: groupColor(shownGroup.color) }} className="flex shrink-0 items-center">
+            <GroupIcon group={shownGroup} className="size-3.5" />
+          </span>
+          <span className="max-w-48 truncate">{shownGroup.name}</span>
+          {onClearGroup && (
+            <button type="button" tabIndex={targetGroup ? 0 : -1} onClick={onClearGroup} title="Quitar grupo" aria-label="Quitar grupo"
+              className="ml-0.5 rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
+              <Icon icon={X} className="size-3" />
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
   if (phoneBox && artifact) return <>{phoneBox}{recovery}{error}{projectDialog}</>;
@@ -483,8 +481,10 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
           {!chat && projectName && <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>}
         </div>
         <div className="px-2 pb-1">
-          {groupTab}
-          {phoneBox}
+          <div className="relative">
+            {groupTab}
+            {phoneBox}
+          </div>
         </div>
         {recovery}
         {error}
