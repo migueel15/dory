@@ -91,14 +91,25 @@ func (m *Manager) act(ctx context.Context, threadID, tabID string) (*page, error
 	return m.use(ctx, threadID, tabID)
 }
 
-// internalPage returns the hidden page tabID of the thread.
+// internalPage returns the hidden page tabID of the thread, falling back to
+// the thread's most recently used internal page when tabID is empty.
 func (m *Manager) internalPage(threadID, tabID string) (*page, error) {
-	if tabID == "" {
-		return nil, errors.New("el destino internal necesita el id de una página interna")
-	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.init()
+	if tabID == "" {
+		var latest *page
+		for _, cand := range m.internal {
+			if cand != nil && cand.thread == threadID && (latest == nil || cand.used.After(latest.used)) {
+				latest = cand
+			}
+		}
+		if latest == nil {
+			return nil, errors.New("el destino internal necesita el id de una página interna")
+		}
+		latest.used = time.Now()
+		return latest, nil
+	}
 	p := m.internal[tabID]
 	if p == nil || p.thread != threadID {
 		return nil, fmt.Errorf(i18n.Text("browser.no_existe_pestana_este"), tabID)

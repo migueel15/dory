@@ -178,6 +178,9 @@ func addThreadTools(ts *toolset, s *Deps) {
 		if limit <= 0 {
 			limit = 20
 		}
+		if limit > 50 {
+			limit = 50
+		}
 		out := []map[string]any{}
 		for _, t := range threads[:min(limit, len(threads))] {
 			out = append(out, threadSummary(ctx, m, t))

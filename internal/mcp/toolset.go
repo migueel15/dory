@@ -33,6 +33,10 @@ var coreTools = map[string]bool{
 	"ask_user_async":     true,
 	"request_secret":     true,
 	"create_issue":       true,
+	"link_pull":          true,
+	"start_service":      true,
+	"list_services":      true,
+	"stop_service":       true,
 }
 
 // groupPurpose is the short description of each tool group in the light index

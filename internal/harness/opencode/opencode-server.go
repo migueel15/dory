@@ -243,9 +243,14 @@ type openCodeAPI struct {
 	base, password string
 }
 
+// mcpToolTimeoutMS is how long OpenCode lets a Dory MCP tool run (24h, matching
+// Claude Code and Codex so ask_user waits indefinitely for the user).
+const mcpToolTimeoutMS = 86400000
+
 func (a *openCodeAPI) registerDory(ctx context.Context, t harness.Turn) error {
 	config := map[string]any{
 		"type": "remote", "url": t.MCPURL, "oauth": false,
+		"timeout": mcpToolTimeoutMS,
 		"headers": map[string]string{"Authorization": "Bearer " + t.MCPToken},
 	}
 	if err := a.do(ctx, http.MethodPut, "/api/experimental/mcp/dory", map[string]any{"config": config}, nil); err != nil {
