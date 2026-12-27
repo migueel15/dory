@@ -3,7 +3,7 @@ import { useShortcuts } from "../../components/shortcuts";
 import { formatChord } from "../composer/dictation-shortcut";
 import { ContextMenu } from "../../components/context-menu";
 import { ResizeHandle } from "../../components/resize-handle";
-import { Browser, CaretLeft, CaretRight, ChatsCircle, ClipboardText, DeviceMobile, FileText, FolderOpen, GitDiff, Plus, SidebarSimple, TerminalWindow, X } from "@phosphor-icons/react";
+import { ArrowsInSimple, ArrowsOutSimple, Browser, CaretLeft, CaretRight, ChatsCircle, ClipboardText, DeviceMobile, FileText, FolderOpen, GitDiff, Plus, SidebarSimple, TerminalWindow, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useHasUnseen } from "../../lib/terminal/activity";
 import { useHasDirtyFiles } from "../../lib/files/buffers";
@@ -29,8 +29,8 @@ export const TAB_KINDS: Record<TabKind, { label: string; icon: ReactNode }> = {
 // A tab is a kind ("diff", "plan") or, for the kinds that allow several,
 // "kind:<id>"; per-tab data (a custom name, the chosen device) lives in meta.
 export type TabMeta = { name?: string; serial?: string; floating?: boolean; terminal?: string; artifact?: string; full?: boolean; page?: number; visiblePages?: number[] };
-type State = { open: boolean; tabs: string[]; active: string | null; meta: Record<string, TabMeta> };
-const empty: State = { open: false, tabs: [], active: null, meta: {} };
+type State = { open: boolean; expanded?: boolean; tabs: string[]; active: string | null; meta: Record<string, TabMeta> };
+const empty: State = { open: false, expanded: false, tabs: [], active: null, meta: {} };
 export const kindOf = (key: string) => key.split(":")[0] as TabKind;
 const MULTIPLE: TabKind[] = ["device", "terminal"];
 // Kinds whose view stays mounted while another tab is in front: a terminal keeps its screen and files keep their buffers.
@@ -78,8 +78,10 @@ export function useSidePanel(threadId: string) {
   const update = (f: (s: State) => State) => setS((prev) => { const next = f(prev); try { storage.set(key, JSON.stringify(next)); } catch { /* per-viewer only */ } return next; });
   return {
     ...s,
-    toggle: () => update((s) => ({ ...s, open: !s.open })),
-    setOpen: (open: boolean) => update((s) => (s.open === open ? s : { ...s, open })),
+    expanded: !!(s.open && s.expanded),
+    toggle: () => update((s) => ({ ...s, open: !s.open, expanded: s.open ? false : s.expanded })),
+    setOpen: (open: boolean) => update((s) => (s.open === open ? s : { ...s, open, expanded: open ? s.expanded : false })),
+    toggleExpanded: () => update((s) => ({ ...s, expanded: s.open ? !s.expanded : false })),
     // show opens the panel on a tab, adding it when the thread has none of that kind;
     // kinds that allow several always get a new tab.
     show: (kind: TabKind, meta?: TabMeta) => {
@@ -103,7 +105,7 @@ export function useSidePanel(threadId: string) {
       const tabs = s.tabs.filter((k) => k !== tab);
       const { [tab]: _, ...meta } = s.meta;
       // Closing the last tab closes the panel too.
-      return { ...s, open: tabs.length > 0 && s.open, tabs, meta, active: s.active === tab ? tabs[tabs.length - 1] ?? null : s.active };
+      return { ...s, open: tabs.length > 0 && s.open, expanded: tabs.length > 0 && s.open ? s.expanded : false, tabs, meta, active: s.active === tab ? tabs[tabs.length - 1] ?? null : s.active };
     }),
   };
 }
@@ -112,10 +114,18 @@ export type SidePanelState = ReturnType<typeof useSidePanel>;
 export function SidePanelToggle({ panel }: { panel: SidePanelState }) {
   const getShortcut = useShortcuts();
   return (
-    <button type="button" onClick={panel.toggle} title={`${panel.open ? "Cerrar el panel lateral" : "Abrir el panel lateral"} (${formatChord(getShortcut("thread-panel"))})`} aria-label="Panel lateral" aria-pressed={panel.open}
-      className={`grid size-8 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised ${panel.open ? "bg-slate-100 dark:bg-raised" : ""}`}>
-      <Icon icon={SidebarSimple} className="size-4 -scale-x-100" />
-    </button>
+    <div className="flex items-center gap-1">
+      {panel.open && (
+        <button type="button" onClick={panel.toggleExpanded} title={panel.expanded ? "Salir de pantalla completa" : "Pantalla completa"} aria-label={panel.expanded ? "Salir de pantalla completa" : "Pantalla completa"} aria-pressed={panel.expanded}
+          className={`hidden lg:grid size-8 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised ${panel.expanded ? "bg-slate-100 dark:bg-raised" : ""}`}>
+          <Icon icon={panel.expanded ? ArrowsInSimple : ArrowsOutSimple} className="size-4" />
+        </button>
+      )}
+      <button type="button" onClick={panel.toggle} title={`${panel.open ? "Cerrar el panel lateral" : "Abrir el panel lateral"} (${formatChord(getShortcut("thread-panel"))})`} aria-label="Panel lateral" aria-pressed={panel.open}
+        className={`grid size-8 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised ${panel.open ? "bg-slate-100 dark:bg-raised" : ""}`}>
+        <Icon icon={SidebarSimple} className="size-4 -scale-x-100" />
+      </button>
+    </div>
   );
 }
 
@@ -158,6 +168,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
   const width = panelMax !== null
     ? Math.min(Math.max(preferredWidth, panelMin), panelMax)
     : Math.max(preferredWidth, panelMin);
+  const panelWidth = panel.expanded && parentWidth > 0 ? parentWidth : width;
   const resizePanel = (next: number) => {
     if (next === width && preferredWidth > width) return;
     setPreferredWidth(next);
@@ -194,7 +205,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
     const observer = new ResizeObserver(syncTabsScroll);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [panel.tabs.length, width, shown]);
+  }, [panel.tabs.length, panelWidth, shown]);
   const hasTabsScroll = tabsScroll.left || tabsScroll.right;
   useLayoutEffect(() => {
     const scrollActiveIntoView = () => {
@@ -306,11 +317,11 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
     // enters from the right edge and the chat slides aside.
     <aside ref={aside} aria-label="Panel lateral" aria-hidden={!shown} inert={!shown} data-side-panel-open={shown ? "" : undefined}
       className={`flex min-h-0 overflow-hidden max-lg:absolute max-lg:inset-0 max-lg:z-[25] max-lg:bg-slate-50 max-lg:dark:bg-canvas max-lg:translate-x-[var(--mobile-x)] ${progress !== null ? "max-lg:!transition-none" : "max-lg:transition-transform max-lg:duration-[260ms] max-lg:ease-[cubic-bezier(0.22,1,0.36,1)]"} lg:-mt-2 lg:shrink-0 lg:transition-[width] lg:duration-[260ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${panel.open ? "lg:w-[var(--panel-w)]" : "lg:w-0"}`}
-      style={{ "--panel-w": `${width}px`, "--mobile-x": mobileX } as CSSProperties}>
+      style={{ "--panel-w": `${panelWidth}px`, "--mobile-x": mobileX } as CSSProperties}>
       <div className="ml-auto flex min-h-0 w-full shrink-0 [contain:layout_paint] lg:w-[var(--panel-w)]">
-      <div className="hidden lg:contents"><ResizeHandle panel={aside} width={width} onResize={resizePanel} min={panelMin} rest={320} max={panelMax ?? undefined} /></div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-slate-200 dark:border-border">
-      <div role="tablist" className={`flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 dark:border-border ${hasWindowClose ? "pr-28 sm:pr-32" : "pr-10 sm:pr-14"}`}>
+      {!panel.expanded && <div className="hidden lg:contents"><ResizeHandle panel={aside} width={width} onResize={resizePanel} min={panelMin} rest={320} max={panelMax ?? undefined} /></div>}
+      <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${panel.expanded ? "" : "border-l border-slate-200 dark:border-border"}`}>
+      <div role="tablist" className={`flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 dark:border-border ${hasWindowClose ? "pr-28 sm:pr-32 lg:pr-[10.25rem]" : "pr-10 sm:pr-14 lg:pr-[5.75rem]"}`}>
         {/* Many tabs scroll sideways instead of squeezing each other or pushing + out. */}
         {panel.tabs.length > 0 && (
         <div ref={tabsRef} onScroll={syncTabsScroll} className="relative flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
