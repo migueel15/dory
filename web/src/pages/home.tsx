@@ -441,18 +441,21 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
         actions={<>{modelPicker}<DictationMic round dictation={dictation} disabled={start.isPending} />{sendButton}</>} />
   );
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const headingKey = chat ? "chat" : projectName || "none";
-  const prevHeadingKey = useRef(headingKey);
+  const projectLabelRef = useRef<HTMLSpanElement>(null);
+  const headingKind = chat ? "chat" : projectName ? "project" : "none";
+  const prevHeading = useRef({ kind: headingKind, project: projectName || "" });
   useLayoutEffect(() => {
-    if (prevHeadingKey.current === headingKey) return;
-    prevHeadingKey.current = headingKey;
-    const el = headingRef.current;
-    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    el.animate(
-      [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "translateY(0)" }],
-      { duration: 180, easing: "ease-out" },
+    const prev = prevHeading.current;
+    const next = { kind: headingKind, project: projectName || "" };
+    prevHeading.current = next;
+    if (prev.kind === next.kind && prev.project === next.project) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const target = prev.kind === "project" && next.kind === "project" ? projectLabelRef.current : headingRef.current;
+    target?.animate(
+      [{ opacity: 0.55, transform: "translateY(3px)" }, { opacity: 1, transform: "translateY(0)" }],
+      { duration: 160, easing: "ease-out" },
     );
-  }, [headingKey]);
+  }, [headingKind, projectName]);
   const groupTab = (
     <div
       aria-hidden={!targetGroup || undefined}
@@ -528,7 +531,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       <div className={centered ? "relative" : "space-y-2"}>
       {!artifact && <div className={`mb-6 text-center ${centered ? "absolute inset-x-0 bottom-full" : ""}`}>
         <h1 ref={headingRef} className="text-3xl font-light tracking-tight">
-          {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en <span className="font-semibold">{projectName}</span>?</> : "¿Qué hacemos hoy?"}
+          {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en <span ref={projectLabelRef} className="inline-block font-semibold">{projectName}</span>?</> : "¿Qué hacemos hoy?"}
         </h1>
         <div
           aria-hidden={chat || !projectName || undefined}
