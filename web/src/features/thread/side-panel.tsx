@@ -176,6 +176,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
   const [renaming, setRenaming] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ tab: string; offset: number } | null>(null);
   const dragRef = useRef<{ tab: string; startX: number; grabOffset: number; tabWidth: number; lastClientX: number; active: boolean } | null>(null);
+  const prevTabLeftsRef = useRef<Map<string, number>>(new Map());
   const suppressClickRef = useRef(false);
   const tabsOrderRef = useRef(panel.tabs);
   tabsOrderRef.current = panel.tabs;
@@ -229,6 +230,23 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
     return { offset: visualLeft - layoutLeft, visualLeft };
   };
   useLayoutEffect(() => {
+    const container = tabsRef.current;
+    if (container && prevTabLeftsRef.current.size > 0) {
+      for (const [key, prevLeft] of prevTabLeftsRef.current) {
+        const el = container.querySelector<HTMLElement>(`[data-tab-key="${CSS.escape(key)}"]`);
+        if (!el) continue;
+        el.style.transition = "none";
+        el.style.transform = "";
+        const delta = prevLeft - el.getBoundingClientRect().left;
+        if (Math.abs(delta) > 0.5) {
+          el.style.transform = `translateX(${delta}px)`;
+          void el.offsetWidth;
+          el.style.transition = "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)";
+          el.style.transform = "";
+        }
+      }
+      prevTabLeftsRef.current.clear();
+    }
     const d = dragRef.current;
     if (!d?.active) return;
     const next = computeDragOffset(d.tab, d.lastClientX, d.grabOffset, d.tabWidth);
@@ -257,15 +275,21 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
       const order = tabsOrderRef.current;
       const from = order.indexOf(d.tab);
       if (from === -1) return;
-      const dragCenter = pos.visualLeft + d.tabWidth / 2;
+      const containerRect = container.getBoundingClientRect();
       for (let i = 0; i < order.length; i++) {
         const other = order[i];
         if (other === d.tab) continue;
         const otherEl = container.querySelector<HTMLElement>(`[data-tab-key="${CSS.escape(other)}"]`);
         if (!otherEl) continue;
-        const r = otherEl.getBoundingClientRect();
-        const mid = r.left + r.width / 2;
-        if ((from < i && dragCenter > mid) || (from > i && dragCenter < mid)) {
+        const otherLayoutLeft = containerRect.left - container.scrollLeft + otherEl.offsetLeft;
+        const mid = otherLayoutLeft + otherEl.offsetWidth / 2;
+        if ((from < i && ev.clientX > mid) || (from > i && ev.clientX < mid)) {
+          prevTabLeftsRef.current.clear();
+          for (const key of order) {
+            if (key === d.tab) continue;
+            const el = container.querySelector<HTMLElement>(`[data-tab-key="${CSS.escape(key)}"]`);
+            if (el) prevTabLeftsRef.current.set(key, el.getBoundingClientRect().left);
+          }
           panel.reorder(d.tab, other);
           break;
         }
