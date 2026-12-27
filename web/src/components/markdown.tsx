@@ -60,6 +60,26 @@ const CodeBlock = memo(function CodeBlock({ children }: { children?: ReactNode }
   return codeEl;
 });
 
+// Referenced files share the chat typography and visual blocks, but their
+// contents must not become chat actions, navigable links or automatic third-party requests.
+export const ReferenceMarkdown = memo(function ReferenceMarkdown({ children }: { children: string }) {
+  return (
+    <article className={`${prose} ![overflow-wrap:anywhere] [&_table]:[overflow-wrap:normal]`}>
+      <Markdown
+        skipHtml
+        remarkPlugins={[remarkGfm]}
+        components={{
+          pre: CodeBlock,
+          img: RefImg,
+          a: ({ children: label }) => <span>{label}</span>,
+        }}
+      >
+        {children}
+      </Markdown>
+    </article>
+  );
+});
+
 // Formulas load the first time a message has one: remark-math, rehype-katex
 // and KaTeX's styles stay out of the main bundle.
 type MathPlugins = { remark: NonNullable<Options["remarkPlugins"]>[number]; rehype: NonNullable<Options["rehypePlugins"]>[number] };
