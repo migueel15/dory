@@ -1,5 +1,6 @@
-import { Children, createContext, useContext, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes, type ReactNode } from "react";
-import { ArrowSquareOut, CheckCircle, GitMerge, GitPullRequest, Globe, RadioButton, XCircle } from "@phosphor-icons/react";
+import { consent, importImage, readImage, remoteImage } from "../lib/image-source";
+import { Children, createContext, useContext, useEffect, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes, type ReactNode } from "react";
+import { CheckCircle, GitMerge, GitPullRequest, Globe, RadioButton, XCircle } from "@phosphor-icons/react";
 import { Icon } from "./icon";
 import { Link } from "@tanstack/react-router";
 import { useGithubRef } from "../features/github/ref-state";
@@ -226,48 +227,56 @@ export function RefCode({ children, className, node: _n, ...rest }: HTMLAttribut
   return <code className={className} {...rest}>{children}</code>;
 }
 
-// RefImg renders Markdown images clickable to open a centered zoomable lightbox.
-export function RefImg({ src, alt, node: _n, ...rest }: ImgHTMLAttributes<HTMLImageElement> & { node?: unknown }) {
+export const ImageOrigin = createContext<{ thread?: string; document?: string }>({});
+
+export function RefImg({ src, alt, onImport }: Pick<ImgHTMLAttributes<HTMLImageElement>, "src" | "alt"> & { onImport?: (src: string) => void }) {
+  const { thread, document } = useContext(ImageOrigin);
   const url = typeof src === "string" ? src : "";
+  return <ImageView key={JSON.stringify([thread, document, url])} src={url} alt={alt || "Imagen"} thread={thread} document={document} onImport={onImport} />;
+}
+
+function ImageView({ src, alt, thread, document, onImport }: {
+  src: string; alt: string; thread?: string; document?: string; onImport?: (src: string) => void;
+}) {
   const [open, setOpen] = useState(false);
-  const label = alt || "Imagen";
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label={`Ampliar ${label}`}
-        title="Haz clic para ampliar"
-        className="inline-block max-w-full cursor-zoom-in bg-transparent p-0"
-      >
-        <img src={url} alt={alt ?? ""} loading="lazy" {...rest} className="max-h-[32rem] max-w-full rounded-lg border border-slate-200 dark:border-border" />
-      </button>
-      <VisualLightbox
-        open={open}
-        onClose={() => setOpen(false)}
-        title={alt || undefined}
-        actions={
-          url ? (
-            <a
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Abrir en nueva pestaña"
-              title="Abrir en nueva pestaña"
-              className="grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
-            >
-              <Icon icon={ArrowSquareOut} className="size-4" />
-            </a>
-          ) : undefined
-        }
-      >
-        <img
-          src={url}
-          alt={alt ?? ""}
-          draggable={false}
-          className="h-full w-full object-contain"
-        />
-      </VisualLightbox>
-    </>
-  );
+  const [url, setUrl] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [download, setDownload] = useState(false);
+  const remote = remoteImage(src);
+  useEffect(() => {
+    const controller = new AbortController();
+    let objectURL = "";
+    void readImage(src, thread, document, download, controller.signal).then(async blob => {
+      if (controller.signal.aborted) return;
+      objectURL = URL.createObjectURL(blob);
+      const image = new Image();
+      image.src = objectURL;
+      await image.decode();
+      if (controller.signal.aborted) return;
+      if (remoteImage(src) && onImport && download) {
+        const ref = await importImage(blob);
+        if (!controller.signal.aborted) onImport(ref);
+      } else setUrl(objectURL);
+    }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => { controller.abort(); if (objectURL) URL.revokeObjectURL(objectURL); };
+  }, [src, thread, document, download, onImport]);
+  if (!url) return failed && remote && !download ?
+    <button type="button" className="text-sm underline" onClick={async e => {
+      e.preventDefault(); e.stopPropagation();
+      if (await consent(remote.host)) { setFailed(false); setDownload(true); }
+    }}>Descargar imagen de {remote.host} · {alt}</button> :
+    <span title={failed ? "Imagen no disponible" : "Cargando imagen"}>{alt}{failed && " (no disponible)"}</span>;
+  return <>
+    {remote && onImport && <button type="button" className="text-sm underline" onClick={e => {
+      e.preventDefault(); e.stopPropagation();
+      void readImage(src).then(importImage).then(onImport).catch(() => { setUrl(""); setFailed(true); });
+    }}>Guardar imagen de {remote.host} en el artefacto</button>}
+    <button type="button" onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}
+      aria-label={`Ampliar ${alt}`} className="inline-block max-w-full cursor-zoom-in bg-transparent p-0">
+      <img src={url} alt={alt} className="max-h-[32rem] max-w-full rounded-lg border border-slate-200 dark:border-border" />
+    </button>
+    <VisualLightbox open={open} onClose={() => setOpen(false)} title={alt}>
+      <img src={url} alt={alt} draggable={false} className="h-full w-full object-contain" />
+    </VisualLightbox>
+  </>;
 }

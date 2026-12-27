@@ -1,3 +1,6 @@
+import { askPrompt } from "../../components/confirm";
+import { consent, importImage, localImage, readImage, remoteImage } from "../../lib/image-source";
+import { DocumentImage } from "./document-image";
 import { ClockCounterClockwise,MagnifyingGlass,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -12,7 +15,7 @@ import { DocSearchBar,FollowButton,syncLabel,useDocEditor,useDocSearch,useFollow
 import { Button,ErrorText,prose } from "../../components/ui";
 import { hasWindowClose } from "../../lib/window-close";
 
-type Props = { id: string; lead?: ReactNode; actions?: ReactNode; bottom?: string; top?: boolean };
+type Props = { threadId?: string; id: string; lead?: ReactNode; actions?: ReactNode; bottom?: string; top?: boolean };
 
 // ArtifactDoc shows one artifact with its title, project and editor. lead and
 // actions are what the surrounding view adds to the header; bottom leaves room
@@ -24,7 +27,7 @@ export function ArtifactDoc(props: Props) {
   return artifact.data ? <Loaded key={props.id} a={artifact.data} {...props} /> : null;
 }
 
-function Loaded({ a, lead, actions, bottom = "", top }: Props & { a: Artifact }) {
+function Loaded({ threadId, a, lead, actions, bottom = "", top }: Props & { a: Artifact }) {
   const qc = useQueryClient();
   const projects = useProjects();
   const [following, setFollow] = useFollowing();
@@ -39,11 +42,32 @@ function Loaded({ a, lead, actions, bottom = "", top }: Props & { a: Artifact })
   };
   // Saving waits for a longer pause than the plan: each save travels whole to every node.
   const doc = useDocEditor(a, following, {
+    extensions: [DocumentImage],
     delay: 1500,
     save: async (body, revision) => keep(await api.artifacts.save(a.id, body, revision)),
     fetch: () => qc.fetchQuery({ queryKey: qk.artifact(a.id), queryFn: () => api.artifacts.get(a.id), staleTime: 0 }),
   });
   const search = useDocSearch(doc.editor);
+  const [imageError, setImageError] = useState("");
+  const insertImages = async (sources: (File | string)[]) => {
+    const editor = doc.editor;
+    if (!editor?.isEditable || archived) return;
+    setImageError("");
+    try {
+      for (const source of sources) {
+        const remote = typeof source === "string" && remoteImage(source);
+        if (remote && !await consent(remote.host)) return;
+        if (typeof source === "string" && !remote && (!localImage(source) || !threadId)) throw new Error("Indica una ruta del proyecto o una URL HTTPS.");
+        const blob = typeof source === "string" ? await readImage(source, threadId, undefined, !!remote) : source;
+        const src = await importImage(blob);
+        if (editor.isDestroyed || !editor.isEditable) return;
+        const alt = typeof source === "string" ? "Imagen" : source.name;
+        editor.chain().focus().insertContent({ type: "image", attrs: { src, alt } }).run();
+      }
+    } catch (err) {
+      setImageError(err instanceof Error ? err.message : "No se pudo importar la imagen.");
+    }
+  };
   useEffect(() => { doc.editor?.setEditable(!archived, false); }, [doc.editor, archived]);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -77,6 +101,10 @@ function Loaded({ a, lead, actions, bottom = "", top }: Props & { a: Artifact })
           className="flex items-center gap-1 rounded-md px-1.5 py-0.5 tabular-nums hover:bg-slate-200/70 dark:hover:bg-raised">
           <Icon icon={ClockCounterClockwise} className="size-3.5" />v{a.revision}
         </button>
+        {!archived && <button type="button" className="rounded px-2 py-1 hover:bg-slate-100 dark:hover:bg-raised" onClick={async () => {
+          const src = await askPrompt(threadId ? "Ruta de imagen del proyecto o URL HTTPS" : "URL HTTPS de la imagen", "", "Importar");
+          if (src) void insertImages([src]);
+        }}>Insertar imagen</button>}
         <FollowButton following={following} onChange={setFollow} />
         {actions}
       </div>
@@ -94,7 +122,21 @@ function Loaded({ a, lead, actions, bottom = "", top }: Props & { a: Artifact })
         <DocSearchBar search={search} />
         <div className="relative mx-auto w-full max-w-[55.2rem]">
           {doc.empty && <p className="pointer-events-none absolute left-5 top-4 text-sm text-slate-400 dark:text-muted">Documento vacío. Escribe o pide al agente que lo escriba.</p>}
-          <EditorContent editor={doc.editor} data-doc-editor data-artifact-id={a.id} data-artifact-title={a.title} data-panel-focus className={`${prose} plan-editor px-5 py-4`} />
+          {imageError && <p role="alert" className="px-5 text-sm text-red-600">{imageError}</p>}
+          <EditorContent onPasteCapture={e => {
+            const files = Array.from(e.clipboardData.files).filter(f => f.type.startsWith("image/"));
+            if (archived || !files.length) return;
+            e.preventDefault(); e.stopPropagation();
+            void insertImages(files);
+          }} onDragOverCapture={e => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
+          onDropCapture={e => {
+            const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith("image/"));
+            if (!files.length) return;
+            e.preventDefault(); e.stopPropagation();
+            const pos = doc.editor?.view.posAtCoords({ left: e.clientX, top: e.clientY });
+            if (pos && !archived) doc.editor?.commands.setTextSelection(pos.pos);
+            void insertImages(files);
+          }} editor={doc.editor} data-doc-editor data-artifact-id={a.id} data-artifact-title={a.title} data-panel-focus className={`${prose} plan-editor px-5 py-4`} />
         </div>
         <div className="px-5 pb-3"><ErrorText error={doc.error ?? rename.error ?? restore.error} /></div>
       </div>

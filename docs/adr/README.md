@@ -70,3 +70,4 @@
 | [ADR-066](adr-066-chats-laterales.md) | Chats laterales | proposed |
 | [ADR-067](adr-067-instancia-de-desarrollo-por-hilo.md) | Instancia de desarrollo por hilo | parcialmente sustituido por ADR-069 |
 | [ADR-069](adr-069-entornos-de-desarrollo-en-dory-dev.md) | Entornos de desarrollo en Dory Dev sin emparejar | accepted |
+| [ADR-070](adr-070-imagenes-markdown.md) | Imágenes de Markdown y documentos autónomos | proposed |

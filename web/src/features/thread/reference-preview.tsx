@@ -1,3 +1,4 @@
+import { ImageOrigin } from "../../components/refs";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { qk } from "../../api/queries/keys";
@@ -10,20 +11,23 @@ import { fileBuffers } from "../../lib/files/buffers";
 import { showPanelTab } from "./side-panel";
 import { openDocument, readDocument } from "./reference-document";
 
-type Reference = { path: string; blob: Blob; thread: string; project: string | null };
+type Reference = { sourceThread?: string; path: string; blob: Blob; thread: string; project: string | null };
 
 export function ReferencePreview({ file, project }: { project: string | null; file?: { thread: string; path: string; sourceThread?: string } }) {
-  const [blob, setBlob] = useState<Blob>();
+  const [loaded, setLoaded] = useState<{ key: string; blob: Blob }>();
+  const key = JSON.stringify([file?.sourceThread ?? file?.thread, file?.path]);
+  const blob = loaded?.key === key ? loaded.blob : undefined;
   const [error, setError] = useState("");
   useEffect(() => {
     if (!file) return;
     const { thread, path, sourceThread } = file;
+    setError("");
     const controller = new AbortController();
-    void readDocument(sourceThread ?? thread, path, controller.signal).then(setBlob).catch((err) => {
+    void readDocument(sourceThread ?? thread, path, controller.signal).then(blob => { if (!controller.signal.aborted) setLoaded({ key, blob }); }).catch((err) => {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Archivo no disponible.");
     });
     return () => controller.abort();
-  }, [file]);
+  }, [file, key]);
 
   if (!file) return <p className="p-3 text-sm">Abre el archivo desde el chat.</p>;
   if (error) return <p role="alert" className="p-3 text-sm">{error}</p>;
@@ -31,7 +35,7 @@ export function ReferencePreview({ file, project }: { project: string | null; fi
   return (
     <div className="h-full overflow-auto">
       {blob.type.startsWith("image/") ? <div className="p-3"><Picture blob={blob} /></div>
-        : <TextDocument project={project} thread={file.thread} path={file.path} blob={blob} />}
+        : <TextDocument key={key} sourceThread={file.sourceThread} project={project} thread={file.thread} path={file.path} blob={blob} />}
     </div>
   );
 }
@@ -46,7 +50,7 @@ function Picture({ blob }: { blob: Blob }) {
   return url ? <img src={url} alt="Vista previa" className="mx-auto max-w-full" /> : null;
 }
 
-function TextDocument({ path, blob, thread, project }: Reference) {
+function TextDocument({ sourceThread, path, blob, thread, project }: Reference) {
   const qc = useQueryClient();
   const [code, setCode] = useState(false);
   const [error, setError] = useState("");
@@ -60,7 +64,7 @@ function TextDocument({ path, blob, thread, project }: Reference) {
   if (/\.(md|markdown)$/i.test(path)) {
     const convert = async () => {
       try {
-        await openDocument(thread, project, path, text);
+        await openDocument(thread, project, path, text, sourceThread);
         void qc.invalidateQueries({ queryKey: qk.artifacts() });
       } catch {
         setError("No se pudo crear el artefacto.");
@@ -93,7 +97,10 @@ function TextDocument({ path, blob, thread, project }: Reference) {
         </div>
         <div className="min-h-0 min-w-0 flex-1 overflow-auto p-3">
           {error && <p role="alert">{error}</p>}
-          {code ? <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm">{text}</pre> : <ReferenceMarkdown>{text}</ReferenceMarkdown>}
+          {code ? <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm">{text}</pre> :
+            <ImageOrigin.Provider value={{ thread: sourceThread ?? thread, document: path }}>
+              <ReferenceMarkdown>{text}</ReferenceMarkdown>
+            </ImageOrigin.Provider>}
         </div>
       </div>
     );
