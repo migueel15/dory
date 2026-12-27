@@ -402,7 +402,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           </div>
           {!chat && projectName && <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>}
         </div>
-        <div className="px-2 pb-3">
+        <div className="px-2 pb-1">
         <MobileComposer active={dictation.active || !!text}
           left={chat ? attach.attachButton : undefined}
           form={{ "data-dictation-panel": true, "data-unsaved-draft": !!text.trim() || files.length > 0 || dictation.active, onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}

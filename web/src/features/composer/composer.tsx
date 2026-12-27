@@ -516,7 +516,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     </ul>
   );
   return (
-    <div className="relative mx-auto w-full max-w-[55.2rem] px-4 pb-5 pt-2 sm:px-6 sm:pb-4">
+    <div className="relative mx-auto w-full max-w-[55.2rem] px-4 pb-3 pt-2 sm:px-6 sm:pb-4">
       <PdfUploadBanner threadId={t.id} />
       {archivedBanner}
       {mobile ? (
