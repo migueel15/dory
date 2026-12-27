@@ -56,6 +56,12 @@ func fingerprint(ctx context.Context, root string, runner Runner, env []string) 
 	}
 	sort.Strings(paths)
 	h := sha256.New()
+	// The APK carries the key, so another key needs another APK.
+	key, err := EnsureAppKey()
+	if err != nil {
+		return "", err
+	}
+	h.Write([]byte(key))
 	var size [8]byte
 	for _, p := range paths {
 		binary.BigEndian.PutUint64(size[:], uint64(len(p)))
@@ -256,7 +262,12 @@ func (a *androidEnv) compileAPK(ctx context.Context) error {
 	if sdk == "" {
 		return errors.New("no se encontró ANDROID_HOME; define ANDROID_HOME o instala el SDK de Android")
 	}
+	key, err := EnsureAppKey()
+	if err != nil {
+		return err
+	}
 	buildEnv := withEnv(env,
+		"DORY_DEV_APP_KEY="+key,
 		"JAVA_HOME="+javaHome,
 		"ANDROID_HOME="+sdk,
 	)

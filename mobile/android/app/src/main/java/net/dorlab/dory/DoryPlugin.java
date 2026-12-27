@@ -59,10 +59,12 @@ public class DoryPlugin extends Plugin {
                     DatagramPacket p = new DatagramPacket(buf, buf.length);
                     s.receive(p);
                     JSONObject b = new JSONObject(new String(p.getData(), 0, p.getLength(), StandardCharsets.UTF_8));
-                    if (!"dory".equals(b.optString("app"))) continue;
+                    boolean dev = "dory-dev".equals(b.optString("app")) && !devKey().isEmpty();
+                    if (!dev && !"dory".equals(b.optString("app"))) continue;
                     JSObject ev = new JSObject();
                     ev.put("id", b.optString("node"));
                     ev.put("name", b.optString("name"));
+                    ev.put("dev", dev);
                     ev.put("address", p.getAddress().getHostAddress() + ":" + b.optInt("port", 7710));
                     notifyListeners("found", ev);
                 }
@@ -94,6 +96,47 @@ public class DoryPlugin extends Plugin {
                 r.put("address", address);
                 r.put("pin", pin);
                 r.put("token", out.optString("token"));
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(message(e));
+            }
+        }).start();
+    }
+
+    /** The key of the machine that built Dory Dev; the stable app has none. */
+    @android.annotation.SuppressLint("DiscouragedApi") // the resource only exists in devserver
+    private String devKey() {
+        int id = getContext().getResources().getIdentifier("dev_app_key", "string", getContext().getPackageName());
+        return id == 0 ? "" : getContext().getString(id);
+    }
+
+    /**
+     * Enters a development node with the key of the app instead of a code. The
+     * proof is bound to the certificate seen, so a false node cannot reuse it.
+     */
+    @PluginMethod
+    public void pairDev(PluginCall call) {
+        String address = call.getString("address"), key = devKey();
+        if (key.isEmpty()) { call.reject("Esta app no tiene clave de desarrollo."); return; }
+        new Thread(() -> {
+            try {
+                String[] seen = new String[1];
+                String url = "https://" + address;
+                send(Pin.open(url + "/api/health", null, seen), "HEAD", null, null);
+                String pin = seen[0];
+                JSONObject body = new JSONObject().put("name", Build.MODEL).put("proof", proof(key, "app|" + pin));
+                JSONObject out = new JSONObject(send(Pin.open(url + "/device/v1/pair-app", pin, null), "POST", null, body.toString()));
+                if (!out.optString("proof").equals(proof(key, pin + "|device"))) {
+                    call.reject("El entorno no demostró tener la clave de esta app.");
+                    return;
+                }
+                JSObject r = new JSObject();
+                r.put("id", out.optString("node_id"));
+                r.put("name", out.optString("name"));
+                r.put("address", address);
+                r.put("pin", pin);
+                r.put("token", out.optString("token"));
+                r.put("dev", true);
                 call.resolve(r);
             } catch (Exception e) {
                 call.reject(message(e));

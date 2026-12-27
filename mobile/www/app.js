@@ -262,8 +262,10 @@ function el(tag, cls, text) {
 function render() {
   const list = $("saved");
   list.replaceChildren();
-  $("none").hidden = saved.length > 0;
-  for (const env of saved) {
+  // Development nodes enter on their own and come and go: only the live ones show.
+  const visible = saved.filter((env) => !env.dev || online.get(env.id));
+  $("none").hidden = visible.length > 0;
+  for (const env of visible) {
     const li = el("li", openingId === env.id ? "opening" : null);
     li.append(el("span", "dot" + (online.get(env.id) ? " on" : "")));
     const text = el("div", "grow");
@@ -572,6 +574,29 @@ $("pair").onsubmit = async (e) => {
   }
 };
 
+// enterDev adds a development node of the machine that built this app, or
+// renews its token when the node no longer accepts the saved one.
+const entering = new Set();
+async function enterDev(f) {
+  if (entering.has(f.id)) return;
+  entering.add(f.id);
+  try {
+    const known = saved.find((s) => s.id === f.id);
+    if (known) {
+      await check(known);
+      if (online.get(f.id)) return;
+    }
+    const env = await Dory.pairDev({ address: f.address });
+    saved = [...saved.filter((s) => s.id !== env.id), env];
+    store();
+    await check(env);
+  } catch {
+    // The next beacon tries again.
+  } finally {
+    entering.delete(f.id);
+  }
+}
+
 Dory.addListener("found", (f) => {
   const known = saved.find((s) => s.id === f.id);
   if (known) {
@@ -581,9 +606,11 @@ Dory.addListener("found", (f) => {
       store();
       check(known);
     }
+    if (f.dev) { if (!online.get(known.id)) enterDev(f); return; }
     if (!online.get(known.id)) check(known);
     return;
   }
+  if (f.dev) { enterDev(f); return; }
   localFound.set(f.id, { ...f, via: "red local", at: Date.now() });
   render();
 });

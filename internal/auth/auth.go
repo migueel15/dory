@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/migueel15/dory/internal/apperr"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -239,7 +240,7 @@ func Middleware(svc Store, cfg config.Config, agentToken string) func(http.Handl
 				v.scopes = []string{"admin"}
 			} else if !mcp {
 				var c *http.Cookie
-				c, err = r.Cookie("dory_session")
+				c, err = r.Cookie(cookieName(cfg))
 				if err == nil {
 					var s Session
 					s, err = svc.FindSession(r.Context(), digest(c.Value))
@@ -291,8 +292,18 @@ func sameOrigin(r *http.Request, cfg config.Config) bool {
 	}
 	return err == nil && u.Scheme == scheme && u.Host == r.Host
 }
+
+// cookieName is per node in development: browsers share cookies between the
+// ports of a host, and several of these nodes run on the same machine.
+func cookieName(cfg config.Config) string {
+	if _, port, err := net.SplitHostPort(cfg.Listen); err == nil && cfg.Isolated {
+		return "dory_session_" + port
+	}
+	return "dory_session"
+}
+
 func cookie(cfg config.Config, value string, expires time.Time, maxAge int) *http.Cookie {
-	return &http.Cookie{Name: "dory_session", Value: value, Path: "/", HttpOnly: true, Secure: cfg.CookieSecure, SameSite: http.SameSiteLaxMode, Expires: expires, MaxAge: maxAge}
+	return &http.Cookie{Name: cookieName(cfg), Value: value, Path: "/", HttpOnly: true, Secure: cfg.CookieSecure, SameSite: http.SameSiteLaxMode, Expires: expires, MaxAge: maxAge}
 }
 
 // AsPeer marks a request forwarded by a paired node: it acts with the rights
