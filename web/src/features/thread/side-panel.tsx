@@ -182,13 +182,14 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
     observer.observe(el);
     return () => observer.disconnect();
   }, [panel.tabs.length, width, shown]);
+  const hasTabsScroll = tabsScroll.left || tabsScroll.right;
   useLayoutEffect(() => {
     const el = tabsRef.current;
     if (!el || !panel.active) return;
     const activeTab = el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
     activeTab?.parentElement?.scrollIntoView({ inline: "nearest", block: "nearest" });
     syncTabsScroll();
-  }, [panel.active, panel.tabs.length]);
+  }, [panel.active, panel.tabs.length, hasTabsScroll]);
   const scrollTabs = (dir: -1 | 1) => {
     tabsRef.current?.scrollBy({ left: dir * 160, behavior: "smooth" });
   };
