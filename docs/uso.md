@@ -86,16 +86,16 @@ El kanban tiene estas columnas, que se calculan solas a partir de los hilos y de
 
 | Columna | Cuándo |
 |---|---|
-| Inbox | Ideas capturadas, sin decidir |
-| Ready | Lista para lanzar, con o sin plan |
-| Working | Un hilo trabaja o la PR está en draft |
-| Needs you | El hilo te espera o falló, el CI falla o piden cambios |
-| In review | PR lista, con review pendiente |
-| Ready to merge | PR aprobada o sin review pedida; fusionar es decisión tuya |
+| Entrada | Ideas capturadas, sin decidir |
+| Por hacer | Lista para lanzar, con o sin plan |
+| En curso | Un hilo trabaja o la PR está en borrador |
+| Te necesita | El hilo te espera o falló, el CI falla o piden cambios |
+| En revisión | PR lista, con review pendiente |
+| Para fusionar | PR aprobada o sin review pedida; fusionar es decisión tuya |
 | Done | PR fusionada, o tarea marcada como hecha a mano sin PR |
 | Cancelled | PR cerrada sin fusionar, o tarea cancelada |
 
-A mano se mueven tareas entre Inbox, Ready y Cancelled. Con **Marcar como hecha** (menú rápido o menú de la tarea) una tarea pasa a Done cuando su trabajo fue directo a `main` y no tiene PR; si tiene una PR sin fusionar (abierta, en borrador o cerrada) se rechaza, y con una PR fusionada ya está en Done sola. La PR manda: si a una tarea hecha a mano se le asocia después una PR sin fusionar, vuelve al flujo normal. **Reabrir** devuelve las tareas hechas a mano o canceladas a Ready; no desarchiva sus hilos. Cada tarjeta muestra su rama, su PR y un único icono de estado: azul trabajando, naranja te necesita, amarillo CI en curso, ámbar review, verde lista, morado fusionada, rojo fallo y gris inactiva. El tooltip explica el estado.
+A mano se mueven tareas entre Entrada, Por hacer y Cancelado. Con **Marcar como hecha** (menú rápido o menú de la tarea) una tarea pasa a Terminado cuando su trabajo fue directo a `main` y no tiene PR; si tiene una PR sin fusionar (abierta, en borrador o cerrada) se rechaza, y con una PR fusionada ya está en Terminado sola. La PR manda: si a una tarea hecha a mano se le asocia después una PR sin fusionar, vuelve al flujo normal. **Reabrir** devuelve las tareas hechas a mano o canceladas a Por hacer; no desarchiva sus hilos. Cada tarjeta muestra su rama, su PR y un único icono de estado: azul trabajando, naranja te necesita, amarillo CI en curso, ámbar review, verde lista, morado fusionada, rojo fallo y gris inactiva. El tooltip explica el estado.
 
 Al abrir una carta ves su título, estado y descripción. El botón **Abrir PR** y la referencia **PR #…** llevan al detalle de la pull request en Dory. Los enlaces al repositorio y a la issue abren GitHub cuando están disponibles. Los hilos y las tareas de las que depende se abren desde sus nombres. En pantallas anchas, las referencias y dependencias quedan a la derecha.
 
@@ -190,7 +190,7 @@ Con acceso restringido, Dory aprueba las solicitudes de edición dentro del work
 
 La bandeja de avisos (icono de bandeja, junto a la campana) guarda cada aviso con su estado leído o sin leer y un contador. Es la misma en todos los dispositivos: leer un aviso en uno lo marca leído en todos. Los avisos leídos se borran a los 30 días; los no leídos se conservan.
 
-Eventos que generan aviso: el agente terminó, el agente falló, un agente te necesita, plan listo para revisar, plan aceptado (tarea lista para implementar) y tarea lista para mergear (pasa a la columna *Ready to merge*, sin tener en cuenta el CI).
+Eventos que generan aviso: el agente terminó, el agente falló, un agente te necesita, plan listo para revisar, plan aceptado (tarea lista para implementar) y tarea lista para mergear (pasa a la columna *Para fusionar*, sin tener en cuenta el CI).
 
 Con el modo **Automático**:
 

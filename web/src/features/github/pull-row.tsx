@@ -11,7 +11,7 @@ export const ciText: Record<string, [string, string]> = { SUCCESS: ["CI correcta
 
 // Text and color of the merge status; "BLOCKED" is what branch protection reports.
 export function mergeStatus(p: GithubPull): [string, string] {
-  if (p.draft) return ["Draft", wait];
+  if (p.draft) return ["Borrador", wait];
   if (p.mergeable === "CONFLICTING") return ["Con conflictos", bad];
   if (p.merge_state === "BLOCKED") return ["Bloqueada", bad];
   if (p.merge_state === "BEHIND") return ["Rama desactualizada", wait];

@@ -6,10 +6,10 @@ import { post } from "../../api/http";
 import { useUpdateConnector } from "../../api/queries/connectors";
 import { EnvIcon } from "../../components/env-icon";
 import { Icon } from "../../components/icon";
-import { Button, ErrorText, Input, Label, Modal, Select, csv, iconButton } from "../../components/ui";
+import { Button, ErrorText, Input, Label, Modal, Select, csv, iconButton, Segmented } from "../../components/ui";
 import { nameFromCommand, nameFromURL, slugify, splitCommand, stdioURL } from "../../lib/connector-import";
 import { isLocal } from "../../lib/connector-routing";
-import { SCOPES, Segmented, reserveAuthWindow, type NodeRow, type Scope } from "./shared";
+import { SCOPES, reserveAuthWindow, type NodeRow, type Scope } from "./shared";
 
 // Created tells the page what is left to do with a new connector: probe asks
 // it to store the token, if any, and to connect on the given node.
@@ -20,12 +20,12 @@ const TRANSPORTS: [Transport, string][] = [["http", "Por URL"], ["stdio", "Coman
 const Hint = ({ children }: { children: ReactNode }) => <p className="text-xs text-slate-500 dark:text-muted">{children}</p>;
 
 const TransportPicker = ({ value, onChange }: { value: Transport; onChange?: (t: Transport) => void }) =>
-  onChange ? <Segmented label="Tipo de servidor" value={value} options={TRANSPORTS} onChange={onChange} /> : null;
+  onChange ? <Segmented size="sm" label="Tipo de servidor" value={value} options={TRANSPORTS} onChange={onChange} /> : null;
 
 const ScopeField = ({ value, onChange }: { value: string; onChange: (s: Scope) => void }) => (
   <div className="space-y-1.5">
     <span className="block text-sm text-slate-600 dark:text-text-secondary">Disponible en</span>
-    <Segmented label="Ámbito" value={value as Scope} options={SCOPES} onChange={onChange} />
+    <Segmented size="sm" label="Ámbito" value={value as Scope} options={SCOPES} onChange={onChange} />
   </div>
 );
 

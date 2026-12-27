@@ -151,7 +151,7 @@ export const REF_STATE = {
   },
   pulls: {
     open: { label: "Abierta", Icon: GitPullRequest, tone: "text-emerald-600 dark:text-emerald-400" },
-    draft: { label: "Draft", Icon: GitPullRequest, tone: "text-slate-500 dark:text-muted" },
+    draft: { label: "Borrador", Icon: GitPullRequest, tone: "text-slate-500 dark:text-muted" },
     merged: { label: "Fusionada", Icon: GitMerge, tone: "text-purple-500" },
     closed: { label: "Cerrada", Icon: GitPullRequest, tone: "text-red-600 dark:text-red-400" },
     conflict: { label: "Con conflictos", Icon: Warning, tone: "text-red-600 dark:text-red-400" },

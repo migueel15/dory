@@ -20,10 +20,10 @@ import { setProject } from "../project";
 import { FolderPicker,useAllEnvironments } from "./projects";
 
 const TASK_GROUPS = [
-  { label: "Inbox", columns: ["inbox"] },
-  { label: "Listas", columns: ["ready"] },
+  { label: "Entrada", columns: ["inbox"] },
+  { label: "Por hacer", columns: ["ready"] },
   { label: "En curso", columns: ["working", "needs_you", "in_review", "ready_to_merge"] },
-  { label: "Hechas", columns: ["done"] },
+  { label: "Terminado", columns: ["done"] },
 ];
 
 // ProjectDetail shows a project: its look, repositories, the environments that

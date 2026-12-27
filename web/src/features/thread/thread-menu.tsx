@@ -86,7 +86,7 @@ export function useArchiveFlow(t: MenuThread | undefined) {
       refresh();
       const group = res.archive;
       if (group?.failed?.length) {
-        if (await askConfirm(failureMessage(group), "Reintentar")) return run(scope, keepWorktree);
+        if (await askConfirm(failureMessage(group), "Reintentar", false)) return run(scope, keepWorktree);
         return;
       }
       leaveIfArchived(res, scope);

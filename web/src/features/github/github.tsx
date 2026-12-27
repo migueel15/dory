@@ -1,13 +1,13 @@
-import { ArrowClockwise,MagnifyingGlass,type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { ArrowClockwise,type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useLayoutEffect,useMemo,useRef,useState } from "react";
+import { useMemo,useState } from "react";
 import { ApiError,api,type GithubIssue,type GithubPull } from "../../api/client";
 import { useGithubWatch } from "../../api/live";
 import { useGithubClosed,useGithubOverview } from "../../api/queries/github";
 import { qk } from "../../api/queries/keys";
-import { Arrow,Card,ErrorText,Input,Select,pill } from "../../components/ui";
+import { Arrow,Card,ErrorText,FilterBar,SearchInput,Segmented,Select,pill } from "../../components/ui";
 import { storage,storageKeys } from "../../lib/storage";
 import { windowCloseInset } from "../../lib/window-close";
 import { DefineIssueDialog } from "../../pages/define-issue";
@@ -156,33 +156,12 @@ export function Github() {
         </Tip>
       </div>
       <ErrorText error={data.error ?? (state !== "open" ? closed.error : null)} />
-      <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-border dark:bg-surface">
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented role="tablist" active={tab}>
-            {tabs.map(([id, label, n, icon]) => (
-              <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-                className={`flex min-h-9 items-center gap-1.5 relative z-10 rounded-md px-3 text-sm font-medium transition-colors ${tab === id ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-text"}`}>
-                <GhIcon i={icon} className="size-3.5" />{label}
-                <span className={`rounded-full px-1.5 text-xs ${tab === id ? "bg-slate-100 dark:bg-raised" : "bg-slate-200 dark:bg-hover"}`}>{n}</span>
-              </button>
-            ))}
-          </Segmented>
-          <Segmented role="radiogroup" aria-label="Estado" active={state}>
-            {states.map(([id, label]) => (
-              <button key={id} type="button" role="radio" aria-checked={state === id} onClick={() => setState(id)}
-                className={`relative z-10 min-h-9 rounded-md px-3 text-sm font-medium transition-colors ${state === id ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-text"}`}>
-                {label}
-              </button>
-            ))}
-          </Segmented>
-          <label className="relative min-w-48 flex-1">
-            <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-            <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Buscar por título, repo, autor o etiqueta…" aria-label="Buscar"
-              className="min-h-9 pl-8" />
-          </label>
-          <Select value={milestone} onChange={setMilestone} options={milestoneOptions} className="min-w-44" />
-        </div>
-      </div>
+      <FilterBar>
+        <Segmented label="Tipo" value={tab} onChange={setTab} options={tabs.map(([id, label, n, icon]) => [id, <><GhIcon i={icon} className="size-3.5" />{label}<span className="text-xs tabular-nums opacity-70">{n}</span></>] as const)} />
+        <Segmented label="Estado" value={state} onChange={setState} options={states} />
+        <SearchInput className="min-w-48 flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder="Buscar por título, repo, autor o etiqueta…" aria-label="Buscar" />
+        <Select value={milestone} onChange={setMilestone} options={milestoneOptions} className="min-w-44" />
+      </FilterBar>
       <div className="grid items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
         <nav aria-label="Filtros de GitHub" className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-2 dark:border-border dark:bg-surface lg:sticky lg:top-2 lg:flex-col">
           <h2 className="hidden px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-muted lg:block">Bandeja</h2>
@@ -231,28 +210,6 @@ export function Github() {
         )}
         </section>
       </div>
-    </div>
-  );
-}
-
-// Segmented is a pill group whose white background slides to the selected option.
-function Segmented({ active, children, ...rest }: { active: string; children: React.ReactNode; role: string; "aria-label"?: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
-  useLayoutEffect(() => {
-    const place = () => {
-      const el = box.current?.querySelector<HTMLElement>("[aria-selected=true],[aria-checked=true]");
-      setPill(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
-    };
-    place();
-    const ro = new ResizeObserver(place);
-    if (box.current) ro.observe(box.current);
-    return () => ro.disconnect();
-  }, [active]);
-  return (
-    <div ref={box} {...rest} className="relative flex rounded-lg bg-slate-100 p-1 dark:bg-raised">
-      {pill && <span aria-hidden="true" style={{ left: pill.left, width: pill.width }} className="absolute inset-y-1 rounded-md bg-white shadow-sm transition-all duration-200 ease-out motion-reduce:transition-none dark:bg-canvas" />}
-      {children}
     </div>
   );
 }

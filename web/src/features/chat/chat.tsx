@@ -3,6 +3,7 @@ import { Icon } from "../../components/icon";
 import { memo,startTransition,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api,type Message } from "../../api/client";
 import { Md, MdStreaming } from "../../components/markdown";
+import { askConfirm } from "../../components/confirm";
 import { copyText } from "../../components/ui";
 import { messageText,t } from "../../i18n/es";
 import { events } from "../../lib/store";
@@ -250,7 +251,7 @@ export function MessageMeta({ m, threadId = "" }: { m: Message; threadId?: strin
   // Going back to a user message restores the files of that turn, removes it
   // and what came after from the conversation and puts its text back in the box.
   const revert = async () => {
-    if (!confirm("¿Volver a antes de este mensaje? Los ficheros vuelven a como estaban, y este mensaje y los siguientes desaparecen de la conversación.")) return;
+    if (!(await askConfirm("¿Volver a antes de este mensaje? Los ficheros vuelven a como estaban, y este mensaje y los siguientes desaparecen de la conversación.", "Volver atrás"))) return;
     setReverting(true);
     try {
       const r = await api.revert(threadId, m.id);

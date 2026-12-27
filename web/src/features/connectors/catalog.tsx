@@ -4,9 +4,9 @@ import type { ConnectorView } from "../../api/client";
 import type { CatalogEntry, CatalogQuery } from "../../api/connectors";
 import { useConnectorCatalog } from "../../api/queries/connectors";
 import { Icon } from "../../components/icon";
-import { Button, ErrorText, Notice, Select } from "../../components/ui";
+import { Button, ErrorText, Notice, Select, Segmented } from "../../components/ui";
 import { ResultText } from "./my-connectors";
-import { AUTH_LABELS, ConnectorLogo, SectionTitle, Segmented, panel, type Result } from "./shared";
+import { AUTH_LABELS, ConnectorLogo, SectionTitle, panel, type Result } from "./shared";
 
 type TransportFilter = NonNullable<CatalogQuery["transport"]>;
 type AuthFilter = NonNullable<CatalogQuery["auth"]>;
@@ -44,11 +44,11 @@ export function CatalogSection({ query, creating, addError, stateOf, onAdd, onCo
     <>
       <SectionTitle title="Catálogo">
         {catalog.isFetching && !catalog.isFetchingNextPage && <Icon icon={SpinnerGap} aria-label="Buscando" className="size-4 animate-spin text-slate-500 dark:text-muted" />}
-        <Segmented label="Origen del catálogo" value={verified ? "verified" : "all"} onChange={v => setVerified(v === "verified")}
+        <Segmented size="sm" label="Origen del catálogo" value={verified ? "verified" : "all"} onChange={v => setVerified(v === "verified")}
           options={[["verified", "Verificados"], ["all", "Todos"]]} />
       </SectionTitle>
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented label="Tipo de servidor" value={transport} options={TRANSPORT_FILTERS} onChange={setTransport} />
+        <Segmented size="sm" label="Tipo de servidor" value={transport} options={TRANSPORT_FILTERS} onChange={setTransport} />
         <Select ariaLabel="Autenticación" className="w-36" value={auth} onChange={v => setAuth(v as AuthFilter)} options={AUTH_FILTERS} />
         {filtered && <Button type="button" variant="bare" className="px-2 py-1 text-xs" onClick={clear}>Limpiar</Button>}
       </div>

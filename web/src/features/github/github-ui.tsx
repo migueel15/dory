@@ -153,33 +153,6 @@ export function UserPicker({ tip, title, users, note, onPick, disabled, extra }:
   );
 }
 
-type Ask = { title: string; text: string; ok: string; danger?: boolean; run: () => void };
-
-// useConfirm returns a function that asks before running an action and the
-// dialog to render; Escape or a click outside cancels it.
-export function useConfirm(): [(a: Ask) => void, ReactNode] {
-  const [ask, setAsk] = useState<Ask>();
-  useEffect(() => {
-    if (!ask) return;
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setAsk(undefined);
-    document.addEventListener("keydown", esc);
-    return () => document.removeEventListener("keydown", esc);
-  }, [ask]);
-  const dialog = ask && (
-    <div role="dialog" aria-modal="true" aria-label={ask.title} onMouseDown={(e) => e.target === e.currentTarget && setAsk(undefined)} className="fixed inset-0 z-50 grid place-items-center p-4">
-      <div className="notif-in w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-border dark:bg-surface">
-        <h2 className="text-base font-semibold">{ask.title}</h2>
-        <p className="mt-1.5 text-sm text-slate-600 dark:text-text-secondary">{ask.text}</p>
-        <div className="mt-5 flex justify-end gap-2">
-          <button type="button" onClick={() => setAsk(undefined)} className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised">Cancelar</button>
-          <button type="button" autoFocus onClick={() => { ask.run(); setAsk(undefined); }} className={`rounded-lg px-3 py-1.5 text-sm font-medium text-white shadow-sm ${ask.danger ? "bg-red-600 hover:bg-red-700" : "bg-slate-900 hover:bg-slate-700 dark:bg-accent dark:text-white dark:hover:bg-accent-hover"}`}>{ask.ok}</button>
-        </div>
-      </div>
-    </div>
-  );
-  return [setAsk, dialog];
-}
-
 // caretXY measures where the caret of a textarea is, relative to the textarea,
 // by copying its text up to the caret into a hidden element with the same style.
 function caretXY(el: HTMLTextAreaElement, pos: number) {

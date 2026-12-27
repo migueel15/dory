@@ -9,18 +9,19 @@ export const iconButton = "inline-flex h-8 min-w-8 shrink-0 items-center justify
 
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
 
-export function Button({ variant = "default", className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement>; variant?: "default" | "ghost" | "bare" | "danger" }) {
+export function Button({ variant = "default", className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement>; variant?: "default" | "ghost" | "bare" | "danger" | "destructive" }) {
   const v = {
-    default: "bg-slate-900 dark:bg-accent text-white dark:text-white hover:bg-slate-700 dark:hover:bg-accent-hover",
+    default: "bg-accent text-white hover:bg-accent-hover",
     ghost: "border border-slate-300 dark:border-border-strong hover:bg-slate-100 dark:hover:bg-raised",
     bare: "hover:bg-slate-200 dark:hover:bg-raised",
     danger: "border border-red-300 dark:border-red-800 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950",
+    destructive: "bg-red-600 text-white hover:bg-red-700",
   }[variant];
   return <button {...p} className={cx("inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap sm:min-h-0 rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50", v, className)} />;
 }
 
 // pill styles links that act as secondary buttons (navigation, external links).
-export const pill = "inline-flex min-h-11 sm:min-h-0 shrink-0 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:border-border dark:bg-surface dark:text-text-secondary dark:hover:border-border-strong dark:hover:bg-raised dark:hover:text-white";
+export const pill = "inline-flex min-h-11 sm:min-h-0 shrink-0 items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-border-strong dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white";
 export const Arrow = ({ back }: { back?: boolean }) => (
   <Icon icon={ArrowRight} aria-hidden="true" className={cx("size-3.5", back && "rotate-180")} />
 );
@@ -105,7 +106,7 @@ export function Select({ value, onChange, options, disabled, className, placehol
         className={cx(
           borderless ? "group flex min-h-11 w-full items-center justify-between gap-2 rounded-sm bg-transparent py-1 text-left text-sm font-medium text-slate-600 transition-colors enabled:hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50 dark:text-text-secondary dark:enabled:hover:text-white sm:min-h-8"
             : plain ? "flex min-h-11 items-center gap-1 rounded-md px-2 py-1 text-left text-sm hover:bg-slate-200 dark:hover:bg-raised sm:min-h-0"
-            : "flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-left text-sm shadow-sm transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50 dark:border-border-strong dark:bg-surface dark:hover:border-muted dark:hover:bg-raised sm:min-h-0",
+            : "flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-left text-sm transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50 dark:border-border-strong dark:bg-surface dark:hover:border-muted dark:hover:bg-raised sm:min-h-0",
           !borderless && !plain && open && "border-slate-500 bg-slate-50 dark:border-muted dark:bg-raised")}>
         <span className={cx("flex min-w-0 items-center gap-2 truncate", !current && "text-slate-400 dark:text-muted")}>{current?.icon}{current?.label ?? placeholder}</span>
         <Icon icon={CaretUpDown} aria-hidden="true" className={cx("size-4 shrink-0", borderless ? "opacity-70 transition-opacity group-hover:opacity-100" : "text-slate-400")} />
@@ -139,10 +140,73 @@ export function Select({ value, onChange, options, disabled, className, placehol
   );
 }
 
+// SearchInput is the one search box: a text field with the magnifying glass
+// inside and, with onClear, a button to empty it.
+export const SearchInput = ({ className, onClear, ...p }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement>; onClear?: () => void }) => (
+  <div className={cx("relative min-w-0", className)}>
+    <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-muted" />
+    <Input {...p} className={cx("pl-8", onClear && "pr-9")} />
+    {onClear && p.value && (
+      <button type="button" title="Borrar búsqueda" aria-label="Borrar búsqueda" onClick={onClear} className="absolute right-0.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
+        <Icon icon={X} className="size-4" />
+      </button>
+    )}
+  </div>
+);
+
+// Segmented picks one of a few fixed options; the selected one sits on a
+// background that slides. Use Select when the options are many or can grow.
+export function Segmented<T extends string>({ value, options, onChange, label, size = "md", disabled }: {
+  value: T; options: readonly (readonly [T, ReactNode])[]; onChange: (v: T) => void; label: string; size?: "sm" | "md"; disabled?: boolean;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [mark, setMark] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = box.current?.querySelector<HTMLElement>("[aria-checked=true]");
+      setMark(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    // The options are watched too: a counter can change their width while the group keeps its own.
+    if (box.current) for (const el of [box.current, ...box.current.querySelectorAll("button")]) ro.observe(el);
+    return () => ro.disconnect();
+  }, [value, options.length]);
+  return (
+    <div ref={box} role="radiogroup" aria-label={label} className="no-scrollbar relative inline-flex max-w-full overflow-x-auto rounded-md bg-slate-200/70 p-0.5 dark:bg-raised">
+      {mark && <span aria-hidden="true" style={mark} className="absolute inset-y-0.5 rounded bg-white transition-all duration-200 ease-out motion-reduce:transition-none dark:bg-canvas" />}
+      {options.map(([id, text]) => (
+        <button key={id} type="button" role="radio" aria-checked={value === id} disabled={disabled} onClick={() => onChange(id)}
+          className={cx("relative z-10 inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-50",
+            size === "sm" ? "px-2.5 text-xs sm:min-h-6" : "px-3 text-sm sm:min-h-7.5",
+            value === id ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white")}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Switch turns something on or off at once, without a save button.
+export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} title={label} disabled={disabled} onClick={() => onChange(!checked)}
+      className={cx("relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50", checked ? "bg-accent" : "bg-slate-300 dark:bg-border-strong")}>
+      <span className={cx("inline-block size-5 rounded-full bg-white transition-transform", checked ? "translate-x-5.5" : "translate-x-0.5")} />
+    </button>
+  );
+}
+
+// FilterBar is the row under the page title with its filters. It has no box of
+// its own: the controls sit on the page and line up with the content.
+export const FilterBar = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <div role="search" className={cx("flex flex-wrap items-center gap-2", className)}>{children}</div>
+);
+
 export const opts = (vs: readonly string[]): Option[] => vs.map((v) => ({ value: v, label: v }));
 
 export const Card = ({ children, className }: { children: ReactNode; className?: string }) => (
-  <div className={cx("rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-surface p-3 shadow-sm", className)}>{children}</div>
+  <div className={cx("rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-surface p-3", className)}>{children}</div>
 );
 
 export const Label = ({ text, children }: { text: string; children: ReactNode }) => (
@@ -199,7 +263,7 @@ export function Modal({ title, onClose, children, wide = false, className }: { t
       onMouseDown={(e) => { startedOnBackdrop.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (startedOnBackdrop.current && e.target === e.currentTarget) onClose(); }}
     >
-      <div role="dialog" aria-modal="true" aria-label={title} className={`max-h-full w-full max-w-lg space-y-3 overflow-auto rounded-lg bg-white dark:bg-surface p-3 sm:p-4${wide ? " lg:max-w-3xl" : ""} ${className ?? ""}`} onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={`max-h-full w-full max-w-lg space-y-3 overflow-auto rounded-xl bg-white dark:bg-surface p-3 sm:p-4${wide ? " lg:max-w-3xl" : ""} ${className ?? ""}`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-2">
           <h2 className="min-w-0 wrap-break-word text-lg font-semibold">{title}</h2>
           <button type="button" aria-label="Cerrar" onClick={onClose} className="-mr-1 grid size-8 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
