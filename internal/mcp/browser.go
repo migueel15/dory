@@ -25,6 +25,37 @@ type browserTab struct {
 	Target string `json:"target,omitempty" jsonschema:"Target engine: auto (default), native (visible desktop panel), or internal (isolated headless Chromium)"`
 }
 
+type captureAfter struct {
+	Screenshot        bool `json:"screenshot,omitempty" jsonschema:"Capture a PNG screenshot after the action completes and return it directly"`
+	ScreenshotDelayMS int  `json:"screenshot_delay_ms,omitempty" jsonschema:"Milliseconds to wait after the action before taking the screenshot (default 0, max 5000)"`
+	Show              bool `json:"show,omitempty" jsonschema:"When screenshot is true, publish the PNG in the thread instead of returning it privately"`
+}
+
+func captureAfterAction(ctx context.Context, s *Deps, id, tabID, target string, c captureAfter) (any, error) {
+	if c.ScreenshotDelayMS > 0 {
+		delay := min(c.ScreenshotDelayMS, 5000)
+		select {
+		case <-time.After(ms(delay)):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	sctx, cancel := context.WithTimeout(ctx, browserActionTimeout)
+	defer cancel()
+	png, err := s.Browser.ScreenshotWithOptions(sctx, id, browser.ScreenshotOptions{
+		TabID:  tabID,
+		Target: target,
+	})
+	if err != nil || !c.Show {
+		return pngImage(png), err
+	}
+	a, err := s.Runtime.SaveAttachment(id, "captura.png", "image/png", bytes.NewReader(png))
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"status": "shown", "image_render": map[string]any{"attachment_id": a.ID, "name": a.Name, "title": "Captura del navegador"}}, nil
+}
+
 // stepTiming is when a step of browser_act starts and how long it stays.
 type stepTiming struct {
 	AtMS    int       `json:"at_ms,omitempty" jsonschema:"Do not start before this time from the start of the call; max 60000"`
@@ -139,6 +170,7 @@ func addBrowser(ts *toolset, s *Deps) {
 		Target   string `json:"target,omitempty" jsonschema:"Target engine: auto (default), native (visible desktop panel), or internal (isolated headless Chromium)"`
 		Width    int    `json:"width,omitempty" jsonschema:"Viewport width in pixels for the internal engine, 1920 by default"`
 		Height   int    `json:"height,omitempty" jsonschema:"Viewport height in pixels for the internal engine, 1080 by default"`
+		captureAfter
 	}) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
@@ -165,6 +197,9 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		if !revealed && !in.Hidden && target != browser.TargetInternal {
 			reveal(id, in.Floating)
+		}
+		if in.Screenshot {
+			return captureAfterAction(ctx, s, id, tab.ID, target, in.captureAfter)
 		}
 		return tab, nil
 	})
@@ -315,18 +350,27 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return out, nil
 	})
-	add(ts, "browser_click", "Click at x, y or on the element a CSS selector matches. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_click", "Click at x, y or on the element a CSS selector matches. target picks the engine (auto, native, internal). Set screenshot=true (with optional screenshot_delay_ms) to capture right after clicking in the same call.", func(ctx context.Context, in struct {
 		browserTab
 		X        float64 `json:"x,omitempty"`
 		Y        float64 `json:"y,omitempty"`
 		Selector string  `json:"selector,omitempty"`
 		Double   bool    `json:"double,omitempty"`
+		captureAfter
 	}) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return ok(s.Browser.ClickWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.Selector, in.Double))
+		actCtx, cancel := context.WithTimeout(ctx, browserActionTimeout)
+		defer cancel()
+		if err := s.Browser.ClickWithTarget(actCtx, id, in.TabID, in.Target, in.X, in.Y, in.Selector, in.Double); err != nil {
+			return nil, err
+		}
+		if in.Screenshot {
+			return captureAfterAction(ctx, s, id, in.TabID, in.Target, in.captureAfter)
+		}
+		return ok(nil)
 	})
 	add(ts, "browser_type", "Type text into the focus or the element a CSS selector matches. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
@@ -362,22 +406,32 @@ func addBrowser(ts *toolset, s *Deps) {
 		}
 		return ok(s.Browser.ScrollWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.DX, in.DY))
 	})
-	add(ts, "browser_hover", "Move the mouse from where it is to x, y or the element a CSS selector matches, with real events along the way, to reveal menus and tooltips. For several stops use browser_act. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_hover", "Move the mouse from where it is to x, y or the element a CSS selector matches, with real events along the way, to reveal menus and tooltips. For several stops use browser_act. target picks the engine (auto, native, internal). Set screenshot=true (with optional screenshot_delay_ms) to capture right after moving in the same call.", func(ctx context.Context, in struct {
 		browserTab
 		X        float64 `json:"x,omitempty"`
 		Y        float64 `json:"y,omitempty"`
 		Selector string  `json:"selector,omitempty"`
+		captureAfter
 	}) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return ok(s.Browser.HoverWithTarget(ctx, id, in.TabID, in.Target, in.X, in.Y, in.Selector))
+		actCtx, cancel := context.WithTimeout(ctx, browserActionTimeout)
+		defer cancel()
+		if err := s.Browser.HoverWithTarget(actCtx, id, in.TabID, in.Target, in.X, in.Y, in.Selector); err != nil {
+			return nil, err
+		}
+		if in.Screenshot {
+			return captureAfterAction(ctx, s, id, in.TabID, in.Target, in.captureAfter)
+		}
+		return ok(nil)
 	})
-	add(ts, "browser_act", "Use the page as a person would, with the mouse and the keyboard at the same time: two lists of steps that run in parallel in one call, with no waits between steps. Prefer it to separate calls for flows, hovers, animations and recordings. Mouse steps move continuously, so everything they cross gets its hover, enter and leave events; a step goes to x, y or a selector (measured when it begins) or stays in place without them, and can click, press and release later to drag, or scroll. Keyboard steps type text key by key or press key combinations, and down/up hold a key, also for the mouse. A step can start at at_ms or after a step of the other list, and wait_for makes it react to the page: it stays, still pressing if it was, until something appears, disappears, fires or becomes true; prefer it to guessing a pause. Returns when each step ended and how long it waited. If a step fails, both lists stop, a native drag is cancelled and everything is released. On a touch page (browser_resize touch) the mouse is a finger: press with pause_ms is a long press, and releasing on arrival at another point is a swipe with inertia. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
+	add(ts, "browser_act", "Use the page as a person would, with the mouse and the keyboard at the same time: two lists of steps that run in parallel in one call, with no waits between steps. Prefer it to separate calls for flows, hovers, animations and recordings. Mouse steps move continuously, so everything they cross gets its hover, enter and leave events; a step goes to x, y or a selector (measured when it begins) or stays in place without them, and can click, press and release later to drag, or scroll. Keyboard steps type text key by key or press key combinations, and down/up hold a key, also for the mouse. A step can start at at_ms or after a step of the other list, and wait_for makes it react to the page: it stays, still pressing if it was, until something appears, disappears, fires or becomes true; prefer it to guessing a pause. Returns when each step ended and how long it waited. If a step fails, both lists stop, a native drag is cancelled and everything is released. On a touch page (browser_resize touch) the mouse is a finger: press with pause_ms is a long press, and releasing on arrival at another point is a swipe with inertia. target picks the engine (auto, native, internal). Set screenshot=true (with optional screenshot_delay_ms) to capture right after the flow finishes in the same call.", func(ctx context.Context, in struct {
 		browserTab
 		Mouse    []mouseStep `json:"mouse,omitempty" jsonschema:"Mouse steps in order, up to 50"`
 		Keyboard []keyStep   `json:"keyboard,omitempty" jsonschema:"Keyboard steps in order, up to 50, in parallel with the mouse"`
+		captureAfter
 	}) (any, error) {
 		id, err := thread(ctx)
 		if err != nil {
@@ -399,7 +453,14 @@ func addBrowser(ts *toolset, s *Deps) {
 				WaitFor: s.WaitFor.wait(), Pause: ms(s.PauseMS), At: ms(s.AtMS), After: s.After,
 			}
 		}
-		return s.Browser.ActWithTarget(ctx, id, in.TabID, in.Target, mouse, keys)
+		res, err := s.Browser.ActWithTarget(ctx, id, in.TabID, in.Target, mouse, keys)
+		if err != nil {
+			return nil, err
+		}
+		if in.Screenshot {
+			return captureAfterAction(ctx, s, id, in.TabID, in.Target, in.captureAfter)
+		}
+		return res, nil
 	})
 	add(ts, "browser_drag", "Drag with the left button from from_x, from_y or the from selector to to_x, to_y or the to selector. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
 		browserTab
