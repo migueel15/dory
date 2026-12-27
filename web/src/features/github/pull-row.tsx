@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type GithubPull } from "../../api/client";
-import { Card, pill } from "../../components/ui";
+import { iconButton, rowClass } from "../../components/ui";
 import { GithubMark, GhIcon, Tip, icons } from "./github-ui";
 import { type Icon as PhosphorIcon } from "@phosphor-icons/react";
 
@@ -98,7 +98,7 @@ export function Label({ name, color }: { name: string; color?: string }) {
 
 export type CardItem = { repo: string; number: number; title: string; url: string; author: string; created_at: string; updated_at: string; comments: number; assignees: string[]; labels: string[]; label_colors: Record<string, string> };
 
-// Row is the shared card of issues and pull requests: identity, people, activity and labels.
+// Row is the shared row of issues and pull requests: identity, people, activity and labels.
 export function Row({ item, kind, meta, children }: { item: CardItem; kind: "pulls" | "issues"; meta?: React.ReactNode; children?: React.ReactNode }) {
   const [owner, name] = item.repo.split("/");
   const pull = kind === "pulls";
@@ -110,10 +110,10 @@ export function Row({ item, kind, meta, children }: { item: CardItem; kind: "pul
   };
   return (
     <div onClick={open} className="cursor-pointer">
-    <Card className="group space-y-2 transition-colors hover:border-slate-300 hover:bg-slate-50/60 dark:hover:border-border-strong dark:hover:bg-raised/40">
+    <div className={`${rowClass} group space-y-2`}>
       <div className="flex items-start gap-2">
         <Link to="/github/$owner/$repo/$kind/$number" params={{ owner, repo: name, kind, number: String(item.number) }} className="min-w-0 flex-1">
-          <div className="font-medium break-words group-hover:text-blue-700 dark:group-hover:text-accent-text">{item.title}</div>
+          <div className="text-sm font-medium break-words">{item.title}</div>
           <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-muted">
             <span title={pull ? "Pull request" : "Issue"} className={`grid size-4.5 shrink-0 place-items-center rounded-full ${pull ? "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300" : "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300"}`}>
               <GhIcon i={pull ? icons.pull : icons.issue} className="size-3" />
@@ -121,7 +121,7 @@ export function Row({ item, kind, meta, children }: { item: CardItem; kind: "pul
             <span className="truncate font-mono">{item.repo}</span><span className="font-semibold">#{item.number}</span>
           </div>
         </Link>
-        <Tip text="Abrir en GitHub"><a href={item.url} target="_blank" rel="noreferrer" aria-label="Abrir en GitHub" className={pill}><GithubMark className="size-3.5" /></a></Tip>
+        <Tip text="Abrir en GitHub"><a href={item.url} target="_blank" rel="noreferrer" aria-label="Abrir en GitHub" className={iconButton}><GithubMark className="size-3.5" /></a></Tip>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-muted">
         <span className="inline-flex items-center gap-1.5"><Avatar login={item.author} title={`Autor: ${item.author}`} /><span className="font-medium text-slate-700 dark:text-text">{item.author}</span></span>
@@ -138,7 +138,7 @@ export function Row({ item, kind, meta, children }: { item: CardItem; kind: "pul
           {item.labels.map((l) => <Label key={l} name={l} color={item.label_colors[l]} />)}
         </div>
       )}
-    </Card>
+    </div>
     </div>
   );
 }

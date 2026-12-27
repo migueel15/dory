@@ -287,6 +287,13 @@ export const PageHeader = ({ title, subtitle, children }: { title: string; subti
   </div>
 );
 
+// RowList groups the rows of a list in one box, separated by lines, instead of
+// a card per row. Each child is a row; rowClass gives it its spacing.
+export const RowList = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <div className={cx("divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white dark:divide-border dark:border-border dark:bg-surface", className)}>{children}</div>
+);
+export const rowClass = "block w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-raised/60";
+
 // Notice covers the loading and empty states of lists so every page words them the same way.
 export const Notice = ({ loading, children }: { loading?: boolean; children?: ReactNode }) => (
   <p className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500 dark:border-border-strong dark:text-muted">{loading ? "Cargando…" : children}</p>

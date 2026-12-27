@@ -13,7 +13,7 @@ import { EnvIconPicker } from "../components/env-icon";
 import { useMeshUpdates } from "../components/mesh-update";
 import { Md } from "../components/markdown";
 import { ProjectIcon } from "../components/project-icon";
-import { Badge,Button,Card,ErrorText,FilterBar,Input,Label,Modal,PageHeader,SearchInput,Select,StatusPill,csv } from "../components/ui";
+import { Badge,Button,Card,ErrorText,FilterBar,Input,Label,Modal,Notice,PageHeader,RowList,SearchInput,Select,StatusPill,csv,rowClass } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
 import { useDictationInProgress } from "../features/composer/local-dictation";
 import { useProject } from "../project";
@@ -45,21 +45,19 @@ export function Memories() {
         <Select ariaLabel="Tipo" className="w-44" value={search.kind ?? ""} onChange={(v) => set({ kind: v || undefined })} options={[{ value: "", label: "Todos los tipos" }, ...Object.entries(KINDS).map(([value, label]) => ({ value, label }))]} />
       </FilterBar>
       <ErrorText error={memories.error} />
-      <div className="space-y-2">
+      {!memories.data ? <Notice loading={memories.isPending} /> : shown.length === 0 ? <Notice>No hay memorias.</Notice> : <RowList>
         {shown.map((m) => (
-          <Card key={m.id}>
-            <button type="button" className="block w-full text-left" onClick={() => setEditing(m)}>
+            <button key={m.id} type="button" className={rowClass} onClick={() => setEditing(m)}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{m.title || m.content.split("\n")[0].slice(0, 80)}</span>
                 <StatusPill tone={m.kind === "decision" ? "blue" : m.kind === "lesson" ? "amber" : "slate"}>{KINDS[m.kind]}</StatusPill>
                 <span className="text-xs text-slate-500">{m.scope === "global" ? "global" : m.scope === "node" ? "de nodo" : "de proyecto"}</span>
                 {m.labels.map((l) => <Badge key={l}>{l}</Badge>)}
               </div>
-              <div className="mt-1 line-clamp-4 text-sm text-slate-600 dark:text-muted"><Md>{m.content}</Md></div>
+              <div className="mt-1 line-clamp-2 text-sm text-slate-600 dark:text-muted"><Md>{m.content}</Md></div>
             </button>
-          </Card>
         ))}
-      </div>
+      </RowList>}
       {editing && <MemoryForm memory={editing === "new" ? undefined : editing} onClose={() => setEditing(undefined)} />}
     </div>
   );

@@ -10,7 +10,7 @@ import { useMesh,useNode,useNodeSettings,useProjects,useRepositories,useReposito
 import { qk } from "../api/queries/keys";
 import { useFolders,useGithubRepos,useRegisterProject } from "../api/queries/projects";
 import { ProjectIcon } from "../components/project-icon";
-import { Button,ErrorText,Input,Label,Modal,PageHeader,Select } from "../components/ui";
+import { Button,ErrorText,Input,Label,Modal,Notice,PageHeader,RowList,Select,rowClass } from "../components/ui";
 import { prettyFolderPath, splitDrivePath } from "../lib/folder-path";
 import { setProject } from "../project";
 
@@ -398,16 +398,29 @@ export function Projects() {
     <div className="space-y-3">
       <PageHeader title="Proyectos"><Button onClick={() => setAdding(true)}><Icon icon={Plus} className="size-4" />Nuevo proyecto</Button></PageHeader>
       <ErrorText error={projects.error} />
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {(projects.data ?? []).map((p) => (
-          <Link key={p.id} to="/projects/$id" params={{ id: p.id }} className="rounded-lg border border-slate-200 bg-white p-3 hover:border-slate-400 dark:border-border dark:bg-surface">
-            <p className="flex items-center gap-2 font-medium"><ProjectIcon project={p} />{p.name}</p>
-            {p.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500 dark:text-muted">{p.description}</p>}
-            <p className="mt-2 font-mono text-xs text-slate-500">{(repos.data ?? []).filter((r) => r.project_id === p.id).map((r) => repoName(r.remote_url)).join(", ") || folders.data?.find((f) => f.project_id === p.id)?.path || "Sin carpeta"}</p>
-            {(() => { const names = [...new Set((repos.data ?? []).filter((r) => r.project_id === p.id).flatMap((r) => envs(r.id)).concat(envs("", p.id)).map((e) => e.name))]; return names.length > 0 && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><Icon icon={Desktop} className="size-3.5" />{names.join(", ")}</p>; })()}
-          </Link>
-        ))}
-      </div>
+      {projects.isPending && <Notice loading />}
+      {!!projects.data?.length && <RowList>
+        {projects.data.map((p) => {
+          const own = (repos.data ?? []).filter((r) => r.project_id === p.id);
+          const where = own.map((r) => repoName(r.remote_url)).join(", ") || folders.data?.find((f) => f.project_id === p.id)?.path || "Sin carpeta";
+          const names = [...new Set(own.flatMap((r) => envs(r.id)).concat(envs("", p.id)).map((e) => e.name))];
+          return (
+            <Link key={p.id} to="/projects/$id" params={{ id: p.id }} className={`${rowClass} sm:!flex sm:items-center sm:gap-6`}>
+              <span className="flex min-w-0 flex-1 items-start gap-3">
+                <ProjectIcon project={p} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{p.name}</span>
+                  {p.description && <span className="block truncate text-sm text-slate-500 dark:text-muted">{p.description}</span>}
+                </span>
+              </span>
+              <span className="block min-w-0 text-xs text-slate-500 max-sm:mt-1 max-sm:pl-8 sm:w-2/5 sm:text-right dark:text-muted">
+                <span className="block truncate" title={where}>{where}</span>
+                {names.length > 0 && <span className="block truncate">{names.join(", ")}</span>}
+              </span>
+            </Link>
+          );
+        })}
+      </RowList>}
       {projects.isSuccess && projects.data.length === 0 && <p className="text-sm text-slate-500 dark:text-muted">Elige una carpeta o clona un repositorio para crear tu primer proyecto.</p>}
       {adding && <NewProject onClose={() => setAdding(false)} />}
     </div>

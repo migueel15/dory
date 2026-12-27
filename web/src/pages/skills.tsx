@@ -9,7 +9,7 @@ import { useMesh, useNode } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { useArchiveSkill, useForkSkill, useResolveSkill, useSaveSkill, useSetSkillEnabled, useSkillConflicts, useSkillStates, useSkills } from "../api/queries/skills";
 import { askConfirm } from "../components/confirm";
-import { Button, Card, ErrorText, Input, Label, Modal, PageHeader, StatusPill, type Tone } from "../components/ui";
+import { Button, ErrorText, Input, Label, Modal, Notice, PageHeader, RowList, StatusPill, Switch, type Tone } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
 import { useDictationInProgress } from "../features/composer/local-dictation";
 
@@ -281,14 +281,15 @@ export function Skills() {
         </div>
       </PageHeader>
       <ErrorText error={skills.error ?? enable.error} />
-      {list.map((s) => {
+      {skills.isPending && <Notice loading />}
+      {list.length > 0 && <RowList>{list.map((s) => {
         const extraCount = Object.keys(s.files ?? {}).length;
         return (
-          <Card key={s.id} className={s.disabled_at ? "opacity-60" : undefined}>
-            <div className="flex items-start gap-2">
-              <button type="button" className="block min-w-0 flex-1 text-left" onClick={() => setEditing(s)}>
+          <div key={s.id} className="px-4 py-3">
+            <div className="flex items-start gap-4">
+              <button type="button" className={`block min-w-0 flex-1 text-left ${s.disabled_at ? "opacity-60" : ""}`} onClick={() => setEditing(s)}>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-medium">{s.name}</span>
+                  <span className="text-sm font-medium">{s.name}</span>
                   {s.source === "system" && <StatusPill tone="slate">Sistema</StatusPill>}
                   {s.forked_from && <span className="text-xs text-slate-500">fork de {skillName(s.forked_from)}</span>}
                   {s.disabled_at && <StatusPill tone="amber">Desactivada</StatusPill>}
@@ -298,9 +299,9 @@ export function Skills() {
                   </span>
                   <span className="text-xs text-slate-500">{s.targets.harnesses?.length ? s.targets.harnesses.join(", ") : "todos los agentes"} · {s.targets.nodes?.length ? s.targets.nodes.map(name).join(", ") : "todos los nodos"}</span>
                 </div>
-                {s.description && <p className="mt-1 text-sm text-slate-600 dark:text-muted">{s.description}</p>}
+                {s.description && <p className="mt-1 line-clamp-2 text-sm text-slate-600 dark:text-muted">{s.description}</p>}
               </button>
-              <Button type="button" variant="ghost" disabled={enable.isPending} onClick={() => enable.mutate({ id: s.id, on: !!s.disabled_at })}>{s.disabled_at ? "Activar" : "Desactivar"}</Button>
+              <Switch checked={!s.disabled_at} disabled={enable.isPending} label={`${s.disabled_at ? "Activar" : "Desactivar"} ${s.name}`} onChange={() => enable.mutate({ id: s.id, on: !!s.disabled_at })} />
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
               {(states.data ?? []).filter((st) => st.skill_id === s.id && (!s.disabled_at || st.status === "conflict")).map((st) => (
@@ -309,9 +310,9 @@ export function Skills() {
                 </span>
               ))}
             </div>
-          </Card>
+          </div>
         );
-      })}
+      })}</RowList>}
       {skills.isSuccess && skills.data.length === 0 && <p className="text-sm text-slate-500 dark:text-muted">El catálogo está vacío.</p>}
       {conflict && <ConflictDialog skill={conflict.skill} node={conflict.node} nodeName={name(conflict.node)} harnesses={harnesses} onClose={() => setConflict(undefined)} />}
       {editing && (editing !== "new" && "id" in editing && editing.source === "system"

@@ -7,7 +7,7 @@ import { ApiError,api,type GithubIssue,type GithubPull } from "../../api/client"
 import { useGithubWatch } from "../../api/live";
 import { useGithubClosed,useGithubOverview } from "../../api/queries/github";
 import { qk } from "../../api/queries/keys";
-import { Arrow,Card,ErrorText,FilterBar,SearchInput,Segmented,Select,pill } from "../../components/ui";
+import { Arrow,ErrorText,FilterBar,RowList,SearchInput,Segmented,Select,pill } from "../../components/ui";
 import { storage,storageKeys } from "../../lib/storage";
 import { windowCloseInset } from "../../lib/window-close";
 import { DefineIssueDialog } from "../../pages/define-issue";
@@ -59,16 +59,16 @@ const quick: Record<Tab, Quick[]> = {
 const savedTab = (): Tab => { try { return storage.get(storageKeys.githubTab) === "issues" ? "issues" : "pulls"; } catch { return "pulls"; } };
 
 const Skeleton = () => (
-  <Card className="animate-pulse space-y-2.5">
+  <div className="space-y-2.5 px-4 py-3 motion-safe:animate-pulse">
     <div className="h-4 w-2/3 rounded bg-slate-200 dark:bg-hover" />
     <div className="h-3 w-1/3 rounded bg-slate-100 dark:bg-raised" />
     <div className="flex gap-2"><div className="size-5 rounded-full bg-slate-200 dark:bg-hover" /><div className="h-3 w-40 rounded bg-slate-100 dark:bg-raised" /></div>
-  </Card>
+  </div>
 );
 
 function Empty({ filtered, kind, state }: { filtered: boolean; kind: Tab; state: State }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-300 px-4 py-10 text-center dark:border-border">
+    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-slate-300 px-4 py-10 text-center dark:border-border">
       <span className="grid size-10 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-raised dark:text-muted"><GhIcon i={kind === "pulls" ? icons.pull : icons.issue} className="size-5" /></span>
       <p className="font-medium">{filtered ? "Nada coincide con estos filtros" : `No hay ${kind === "pulls" ? "pull requests" : "issues"}${state === "open" ? " abiertas" : state === "closed" ? " cerradas" : ""}`}</p>
       <p className="text-sm text-slate-500 dark:text-muted">{filtered ? "Prueba con otro texto o quita el filtro rápido." : "Cuando haya alguna en los repos del proyecto aparecerá aquí."}</p>
@@ -163,26 +163,25 @@ export function Github() {
         <Select value={milestone} onChange={setMilestone} options={milestoneOptions} className="min-w-44" />
       </FilterBar>
       <div className="grid items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
-        <nav aria-label="Filtros de GitHub" className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-2 dark:border-border dark:bg-surface lg:sticky lg:top-2 lg:flex-col">
-          <h2 className="hidden px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-muted lg:block">Bandeja</h2>
+        <nav aria-label="Filtros de GitHub" className="flex flex-wrap gap-0.5 lg:sticky lg:top-4 lg:flex-col">
           {([{ id: "", label: "Todas", test: () => true }, ...quick[tab]] as Quick[]).map((f) => {
             const on = filter === f.id;
             const needsMe = !!f.me && !me;
             const count = candidates.filter((x) => f.test(x as GithubPull & GithubIssue, me)).length;
             return (
               <button key={f.id} type="button" aria-pressed={on} disabled={needsMe} onClick={() => setFilter(on ? "" : f.id)}
-                className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium disabled:opacity-40 ${on ? "bg-blue-50 text-blue-700 dark:bg-accent-subtle dark:text-accent-text" : "text-slate-600 hover:bg-slate-50 dark:text-text-secondary dark:hover:bg-raised"}`}>
+                className={`flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-left text-sm disabled:opacity-40 ${on ? "bg-slate-200/70 font-medium dark:bg-raised" : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised/60"}`}>
                 {f.label}
-                {!loading && !needsMe && <span className="rounded-md bg-current/5 px-1.5 text-xs tabular-nums">{count}</span>}
+                {!loading && !needsMe && <span className="text-xs tabular-nums text-slate-500 dark:text-muted">{count}</span>}
               </button>
             );
           })}
           {more && <p className="px-3 py-1 text-xs text-slate-500 dark:text-muted">Totales de los resultados cargados</p>}
         </nav>
         <section className="min-w-0 space-y-2">
-        {loading ? [0, 1, 2].map((n) => <Skeleton key={n} />)
-          : tab === "pulls" ? (shownPulls.length === 0 ? <Empty kind="pulls" state={state} filtered={pulls.length > 0} /> : shownPulls.map(({ pull: p, depth, label }) => (
-            <div key={p.url} style={depth ? { marginLeft: `${Math.min(depth, 4) * 1.25}rem` } : undefined} className={depth ? "border-l-2 border-violet-300 pl-2 dark:border-violet-800" : undefined}>
+        {loading ? <RowList>{[0, 1, 2].map((n) => <Skeleton key={n} />)}</RowList>
+          : tab === "pulls" ? (shownPulls.length === 0 ? <Empty kind="pulls" state={state} filtered={pulls.length > 0} /> : <RowList>{shownPulls.map(({ pull: p, depth, label }) => (
+            <div key={p.url} style={depth ? { paddingLeft: `${Math.min(depth, 4) * 1.25}rem` } : undefined}>
             <Row item={p} kind="pulls" meta={<>
               {label && <Tip text="Pull requests encadenadas: la base de cada una es la rama de la anterior"><span className="rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-700 dark:bg-violet-950 dark:text-violet-300">{label}</span></Tip>}
               <Meta icon={icons.branch} title={`${p.head_ref} → ${p.base_ref}`}><span className="max-w-40 truncate font-mono">{p.head_ref}</span></Meta>
@@ -194,13 +193,13 @@ export function Github() {
               {p.state === "OPEN" && p.mergeable === "CONFLICTING" && <button type="button" className={pill} onClick={(e) => { e.stopPropagation(); setResolving(p); }}>Resolver conflictos</button>}
             </Row>
             </div>
-          )))
-          : (shownIssues.length === 0 ? <Empty kind="issues" state={state} filtered={issues.length > 0} /> : shownIssues.map((i) => (
+          ))}</RowList>)
+          : (shownIssues.length === 0 ? <Empty kind="issues" state={state} filtered={issues.length > 0} /> : <RowList>{shownIssues.map((i) => (
             <Row key={i.url} item={i} kind="issues" meta={i.milestone && <Meta icon={icons.flag} title="Milestone">{i.milestone}</Meta>}>
               {i.state !== "OPEN" && <ClosedChip item={i} />}
               {i.pulls.length > 0 && linked(i.repo, "PR", i.pulls)}
             </Row>
-          )))}
+          ))}</RowList>)}
         {more && !loading && (
           <div className="flex justify-center pt-1">
             <button type="button" className={pill} disabled={closed.isFetchingNextPage} onClick={() => closed.fetchNextPage()}>

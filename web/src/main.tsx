@@ -363,7 +363,7 @@ function Layout() {
           )}
         </div>
       </dialog>
-      <main className={`mx-auto p-2 pb-[calc(0.5rem_+_var(--tabbar))] sm:p-4 ${wide ? "max-w-none" : "max-w-6xl"}`}><Outlet /></main></div>
+      <main className={`mx-auto p-2 pb-[calc(0.5rem_+_var(--tabbar))] ${wide ? "max-w-none sm:p-4" : "max-w-6xl sm:px-6 sm:py-8"}`}><Outlet /></main></div>
       </div>
       <nav aria-label="Navegación móvil" className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] dark:border-border dark:bg-surface sm:hidden">
         <Link to="/tasks" className={tab}><Icon icon={Kanban} className="size-6" aria-hidden="true" />Tareas</Link>
