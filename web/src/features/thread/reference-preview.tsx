@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import Markdown from "react-markdown";
 import { useQueryClient } from "@tanstack/react-query";
 import { qk } from "../../api/queries/keys";
 import { Code, FilePlus, PencilSimple, Play, Quotes } from "@phosphor-icons/react";
+import { ReferenceMarkdown } from "../../components/markdown";
 import { Icon } from "../../components/icon";
 import { iconButton, uuid } from "../../components/ui";
 import { addDraftQuote } from "../../lib/draft-quotes";
@@ -91,12 +91,9 @@ function TextDocument({ path, blob, thread, project }: Reference) {
             </button>
           )}
         </div>
-        <div className="min-h-0 flex-1 overflow-auto p-3">
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto p-3">
           {error && <p role="alert">{error}</p>}
-          {code ? <pre className="whitespace-pre-wrap break-words text-sm">{text}</pre> :
-            <article className="prose dark:prose-invert max-w-none break-words">
-              <Markdown skipHtml components={{ img: ({ alt }) => <span>{alt}</span>, a: ({ children }) => <span>{children}</span> }}>{text}</Markdown>
-            </article>}
+          {code ? <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm">{text}</pre> : <ReferenceMarkdown>{text}</ReferenceMarkdown>}
         </div>
       </div>
     );
