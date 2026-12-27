@@ -7,6 +7,8 @@ type Headers = { setHeader(name: string, value: string): void };
 type Incoming = { headers: Record<string, string | undefined> };
 
 export default defineConfig({
+  // True in the pages of a dory-dev instance, also in the ones built for phones.
+  define: { __DORY_DEV_NODE__: JSON.stringify(!!process.env.DORY_DEV_INSTANCE) },
   plugins: [react(), tailwindcss()],
   build: { outDir: "dist", emptyOutDir: true },
   server: {

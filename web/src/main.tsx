@@ -49,6 +49,16 @@ setCacheDefaults(queryClient);
 void queryClient.prefetchQuery({ queryKey: qk.me(), queryFn: api.me, retry: false });
 void queryClient.prefetchQuery({ queryKey: qk.node(), queryFn: api.node, retry: false });
 
+// A development node lets the app in without a password: when its session is
+// gone, the app's list of environments gets a new one, so no form is shown.
+declare const __DORY_DEV_NODE__: boolean;
+const devPhone = __DORY_DEV_NODE__ && typeof window.DoryAndroid?.showNodes === "function";
+
+function BackToNodes() {
+  useEffect(() => { window.DoryAndroid?.showNodes?.(); }, []);
+  return <p role="status" className="grid min-h-dvh place-items-center text-sm text-slate-500 dark:text-muted">Volviendo a los entornos…</p>;
+}
+
 function Login() {
   const qc = useQueryClient();
   const [username, setUsername] = useState("");
@@ -260,7 +270,7 @@ function Layout() {
       </div>
     );
   }
-  if (!me.data) return <Login />;
+  if (!me.data) return devPhone ? <BackToNodes /> : <Login />;
   const ico = "size-[1.125rem] shrink-0";
   const railIco = "size-6 shrink-0";
   const link = "flex min-h-11 shrink-0 items-center gap-2.5 overflow-hidden rounded px-3 text-sm font-medium text-slate-800 dark:text-text hover:bg-slate-200 dark:hover:bg-raised [&.active]:bg-slate-900 dark:[&.active]:bg-accent [&.active]:text-white dark:[&.active]:text-white";
