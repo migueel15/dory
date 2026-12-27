@@ -206,7 +206,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
             ) : (
               <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => MULTIPLE.includes(kindOf(k)) && setRenaming(k)} className="flex min-w-0 items-center gap-1.5 py-1 pl-2.5 pr-1">{TAB_KINDS[kindOf(k)].icon}<span className="max-w-[12rem] truncate">{tabLabel?.(k) ?? panel.label(k)}</span>{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
             )}
-            <button type="button" onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${panel.label(k)}`} className="mr-1 grid size-5 place-items-center opacity-60 hover:opacity-100"><Icon icon={X} className="size-3" /></button>
+            <button type="button" onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${panel.label(k)}`} className="mr-1 grid size-5 place-items-center opacity-60 hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-60 [@media(hover:hover)]:group-focus-within:opacity-60 [@media(hover:hover)]:hover:opacity-100"><Icon icon={X} className="size-3" /></button>
           </div>
         ))}
         </div>
