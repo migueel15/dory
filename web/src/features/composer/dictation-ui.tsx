@@ -1,3 +1,4 @@
+import { useMobile } from "../../lib/use-mobile";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { CircleNotch, Microphone, Play } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
@@ -70,12 +71,14 @@ export function DictationMeter({ meter }: { meter: RefObject<HTMLSpanElement | n
   );
 }
 
-export function DictationMic({ dictation, disabled, round = false }: {
+export function DictationMic({ dictation, disabled, round: shape = false }: {
   dictation: DictationControl;
   disabled?: boolean;
-  // round: the phone box's 44 px circular buttons.
-  round?: boolean;
+  // round: the phone box's 36 px circular buttons; "phone", only on phones.
+  round?: boolean | "phone";
 }) {
+  const mobile = useMobile();
+  const round = shape === "phone" ? mobile : shape;
   const { phase, model } = dictation;
   const shortcut = formatChord(useDictationShortcutSetting());
   const activeElsewhere = useDictationInProgress() && !dictation.active;
@@ -102,7 +105,7 @@ export function DictationMic({ dictation, disabled, round = false }: {
   return (
     <span title={`${hint} (${shortcut})`} style={{ width }} className="inline-flex shrink-0 overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none">
     <button ref={button} type="button" aria-label={label} aria-pressed={recording} disabled={unavailable} onClick={dictation.toggle}
-      className={`${recording ? `${iconButton} gap-1.5 px-2` : iconButton} ${round ? "!h-11 !min-w-11 !rounded-full bg-slate-100 dark:bg-raised" : ""} shrink-0 disabled:pointer-events-none`}>
+      className={`${recording ? `${iconButton} gap-1.5 px-2` : iconButton} ${round ? "!h-9 !min-w-9 !rounded-full bg-slate-100 dark:bg-raised" : ""} shrink-0 disabled:pointer-events-none`}>
       {recording ? (
         <>
           {paused ? <Icon icon={Play} aria-hidden="true" className="size-4" /> : <DictationMeter meter={dictation.meter} />}

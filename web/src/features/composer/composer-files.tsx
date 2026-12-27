@@ -1,7 +1,10 @@
 import { useRef, useState } from "react";
-import { FileText, Paperclip, X } from "@phosphor-icons/react";
+import { Camera, FileText, Image, Paperclip, UploadSimple, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import type { Attachment } from "../../api/client";
+import { Sheet } from "../../components/sheet";
+import { useMobile } from "../../lib/use-mobile";
+import { ComposerMenuItem } from "./composer-menu";
 import { errMsg, iconButton, uuid } from "../../components/ui";
 
 export type DraftFile = { key: string; file?: File; name: string; mime: string; preview: string; done?: Attachment; error?: string };
@@ -83,14 +86,39 @@ export function useComposerFiles(upload?: (file: File) => Promise<Attachment>, o
       ))}
     </div>
   );
-  const attachClass = options?.round
-    ? "grid size-9 max-sm:size-11 max-sm:[&>svg]:size-[1.375rem] shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:bg-raised dark:text-text-secondary dark:hover:bg-white/10 dark:hover:text-white"
-    : iconButton;
-  const attachButton = <>
+  const roundAttach = "grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:bg-raised dark:text-text-secondary dark:hover:bg-white/10 dark:hover:text-white";
+  const attachClass = options?.round ? roundAttach : iconButton;
+  // Phones say where the file comes from. The input lives outside the menu,
+  // which is gone by the time the camera or the picker answers.
+  const mobile = useMobile();
+  const [choosing, setChoosing] = useState(false);
+  const source = useRef<HTMLInputElement>(null);
+  const pickFrom = (from: "camera" | "photos" | "files") => {
+    source.current?.remove();
+    const input = document.createElement("input");
+    input.type = "file";
+    input.hidden = true;
+    input.multiple = from !== "camera";
+    if (from !== "files") input.accept = "image/*";
+    if (from === "camera") input.setAttribute("capture", "environment");
+    input.onchange = () => { if (input.files) add(input.files); input.remove(); };
+    document.body.append(input);
+    source.current = input;
+    input.click();
+  };
+  const attachItems = (close: () => void) => ([
+    ["camera", "Cámara", Camera], ["photos", "Fotos", Image], ["files", "Archivos", UploadSimple],
+  ] as const).map(([from, label, icon]) => <ComposerMenuItem key={from} icon={icon} label={label} onClick={() => { close(); pickFrom(from); }} />);
+  const attachButton = mobile ? <>
+    <button type="button" onClick={() => setChoosing(true)} aria-label="Adjuntar" aria-haspopup="dialog" className={roundAttach}>
+      <Icon icon={Paperclip} className="size-[1.375rem]" />
+    </button>
+    {choosing && <Sheet title="Adjuntar" onClose={() => setChoosing(false)}>{attachItems(() => setChoosing(false))}</Sheet>}
+  </> : <>
     <input ref={picker} type="file" multiple hidden onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = ""; }} />
     <button type="button" onClick={() => picker.current?.click()} title="Adjuntar imágenes o ficheros" aria-label="Adjuntar" className={attachClass}>
       <Icon icon={Paperclip} className="size-4" />
     </button>
   </>;
-  return { files, add, remove, clear, replace: setFiles, uploading, formProps, tray, attachButton };
+  return { files, add, remove, clear, replace: setFiles, uploading, formProps, tray, attachButton, attachItems };
 }

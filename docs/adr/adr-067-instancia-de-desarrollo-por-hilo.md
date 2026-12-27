@@ -1,6 +1,6 @@
 # ADR-067: Instancia de desarrollo por hilo
 
-- Status: accepted
+- Status: parcialmente sustituido por ADR-069
 - Date: 2026-12-24
 
 ## Contexto

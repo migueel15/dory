@@ -84,6 +84,9 @@ type Mesh struct {
 	DeviceSession http.HandlerFunc
 	// DevicesOnly disables pairing and discovery with other nodes.
 	DevicesOnly bool
+	// AppKey, only in development nodes, lets in without a code the Dory Dev
+	// app built on this machine, which carries the same key.
+	AppKey string
 
 	mu         sync.Mutex
 	pairCode   string
@@ -237,6 +240,7 @@ func (m *Mesh) Serve(ctx context.Context) error {
 	// Phones pair with the same code as nodes and then use the interface
 	// over this TLS port; they present no client certificate.
 	mux.HandleFunc("POST /device/v1/pair", m.pairDevice)
+	mux.HandleFunc("POST /device/v1/pair-app", m.pairApp)
 	mux.HandleFunc("POST /device/v1/session", func(w http.ResponseWriter, r *http.Request) {
 		if m.DeviceSession == nil {
 			http.NotFound(w, r)
@@ -530,6 +534,34 @@ func (m *Mesh) pairDevice(w http.ResponseWriter, r *http.Request) {
 	reply(w, map[string]string{"node_id": m.log.Node(), "name": m.name, "pin": m.id.DevicePin, "token": token, "proof": proof(code, m.id.DevicePin, "device")})
 }
 
+// pairApp gives a token to the app that proves it carries AppKey. The key never
+// travels: the app sends a proof bound to the certificate it sees, useless to
+// a false node that receives it, and gets the opposite proof back.
+func (m *Mesh) pairApp(w http.ResponseWriter, r *http.Request) {
+	if m.AppKey == "" || m.IssueDevice == nil {
+		http.NotFound(w, r)
+		return
+	}
+	var req struct {
+		Name  string `json:"name"`
+		Proof string `json:"proof"`
+	}
+	if json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&req) != nil {
+		apperr.WriteHTTP(w, r, apperr.New(apperr.ForStatus(400), "bad request"))
+		return
+	}
+	if !hmac.Equal([]byte(req.Proof), []byte(proof(m.AppKey, "app", m.id.DevicePin))) {
+		apperr.WriteHTTP(w, r, apperr.New(apperr.ForStatus(403), "wrong app key"))
+		return
+	}
+	token, err := m.IssueDevice(r.Context(), req.Name)
+	if err != nil {
+		apperr.WriteHTTP(w, r, err)
+		return
+	}
+	reply(w, map[string]string{"node_id": m.log.Node(), "name": m.name, "pin": m.id.DevicePin, "token": token, "proof": proof(m.AppKey, m.id.DevicePin, "device")})
+}
+
 // --- client side ------------------------------------------------------------
 
 // Run keeps every paired node in sync until ctx ends.
@@ -545,6 +577,8 @@ func (m *Mesh) Run(ctx context.Context) {
 	}
 	if !m.DevicesOnly {
 		go m.discover(ctx)
+	} else if m.AppKey != "" {
+		go m.announce(ctx, devBeacon)
 	}
 	go m.compactHourly(ctx)
 }

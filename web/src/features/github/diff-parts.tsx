@@ -212,7 +212,7 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
           onClick={() => onAttach(empty ? "" : body)}>
           <Icon icon={Quotes} className="size-4" />Citar
         </button>}
-        <DictationMic dictation={dictation} />
+        <DictationMic round="phone" dictation={dictation} />
         {suggest && <button type="button" disabled={mainDisabled} onClick={main} aria-label={steerable ? "Enviar" : "Añadir al mensaje"} className={`${formAction} w-8 justify-center px-0`}
           title={steerable ? "Enviar al hilo (Enter)" : "Añadir al borrador del hilo (Enter)"}>
           <Icon icon={ArrowUp} className="size-4" />

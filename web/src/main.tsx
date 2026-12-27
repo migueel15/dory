@@ -3,7 +3,7 @@ import { Icon } from "./components/icon";
 import { QueryClient,useQueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { Link,Outlet,RouterProvider,createRootRoute,createRoute,createRouter,lazyRouteComponent,redirect,useLocation,useNavigate } from "@tanstack/react-router";
-import { StrictMode,Suspense,lazy,useEffect,useRef,useState,type CSSProperties } from "react";
+import { StrictMode,Suspense,lazy,useEffect,useRef,useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError,api } from "./api/client";
 import { qk } from "./api/queries/keys";
@@ -14,8 +14,9 @@ import { needsAttention,useThreadsAttention } from "./api/queries/threads";
 import { CommandPalette } from "./components/commands";
 import { SettingsErrorBoundary } from "./features/settings/settings-error-boundary";
 import { MeshUpdateButton } from "./components/mesh-update";
+import { MenuGroup,MenuRow,MenuRowContent,menuRow } from "./components/menu-row";
 import { mobileTab } from "./components/mobile-tab";
-import { NoticeAlerts,NoticeInbox,NoticesToggle } from "./components/notices";
+import { NoticeAlerts,NoticeInbox,NoticesRow } from "./components/notices";
 import { ProjectSwitcher } from "./components/project-switcher";
 import { listenShortcuts,useCommand } from "./components/shortcuts";
 import { TooltipHost } from "./components/tooltip";
@@ -48,6 +49,16 @@ setCacheDefaults(queryClient);
 // parallel with the code and the saved cache, instead of one after the other.
 void queryClient.prefetchQuery({ queryKey: qk.me(), queryFn: api.me, retry: false });
 void queryClient.prefetchQuery({ queryKey: qk.node(), queryFn: api.node, retry: false });
+
+// A development node lets the app in without a password: when its session is
+// gone, the app's list of environments gets a new one, so no form is shown.
+declare const __DORY_DEV_NODE__: boolean;
+const devPhone = __DORY_DEV_NODE__ && typeof window.DoryAndroid?.showNodes === "function";
+
+function BackToNodes() {
+  useEffect(() => { window.DoryAndroid?.showNodes?.(); }, []);
+  return <p role="status" className="grid min-h-dvh place-items-center text-sm text-slate-500 dark:text-muted">Volviendo a los entornos…</p>;
+}
 
 function Login() {
   const qc = useQueryClient();
@@ -134,14 +145,9 @@ function Login() {
   );
 }
 
-function ThemeToggle() {
+function ThemeRow() {
   const [dark, setTheme] = useTheme();
-  const label = dark ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
-  return (
-    <Button variant="bare" aria-label={label} title={label} onClick={() => setTheme(dark ? "light" : "dark")}>
-      {dark ? <Icon icon={Sun} className="size-5" aria-hidden="true" /> : <Icon icon={Moon} className="size-5" aria-hidden="true" />}
-    </Button>
-  );
+  return <MenuRow icon={dark ? Moon : Sun} label="Tema" value={dark ? "Oscuro" : "Claro"} onClick={() => setTheme(dark ? "light" : "dark")} />;
 }
 
 const SettingsModal = lazy(() => import("./features/settings/settings-modal").then((m) => ({ default: m.SettingsModal })));
@@ -180,8 +186,6 @@ function Layout() {
   const attention = (threads.data ?? []).filter(needsAttention).length;
 
   const path = useLocation({ select: (l) => l.pathname });
-  // On phones a thread has its own top bar, so the general one steps aside.
-  const ownBar = /^\/threads\/(?!external\/)./.test(path);
   const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -250,7 +254,7 @@ function Layout() {
         <div className="min-w-0 flex-1 sm:my-2 sm:mr-2 sm:rounded-lg sm:border sm:border-slate-200 sm:bg-slate-50 sm:dark:border-border sm:dark:bg-canvas">
           {!desktop && (
             <nav className="sticky top-0 z-30 border-b border-slate-200 dark:border-border bg-white dark:bg-surface px-2">
-              <div className="flex h-12 items-center gap-2 font-bold">Dory<DevBadge /></div>
+              <div className="flex h-12 items-center gap-2 pl-1 font-bold"><DoryLogo className="size-8" /><DevBadge /></div>
             </nav>
           )}
           <div className="grid min-h-[60dvh] place-items-center">
@@ -260,10 +264,8 @@ function Layout() {
       </div>
     );
   }
-  if (!me.data) return <Login />;
-  const ico = "size-[1.125rem] shrink-0";
+  if (!me.data) return devPhone ? <BackToNodes /> : <Login />;
   const railIco = "size-6 shrink-0";
-  const link = "flex min-h-11 shrink-0 items-center gap-2.5 overflow-hidden rounded px-3 text-sm font-medium text-slate-800 dark:text-text hover:bg-slate-200 dark:hover:bg-raised [&.active]:bg-slate-900 dark:[&.active]:bg-accent [&.active]:text-white dark:[&.active]:text-white";
   // Desktop left rail: always vertical icons, darker muted gray at rest,
   // lighter hover background + whiter border when active.
   const railLink = "outline-none relative grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-zinc-500 dark:hover:bg-raised dark:hover:text-text [&.active]:bg-slate-200/80 [&.active]:text-slate-900 dark:[&.active]:bg-hover dark:[&.active]:text-white";
@@ -280,15 +282,8 @@ function Layout() {
   );
   // Phone tabs, icons only (styles in mobileTab): the main sections are one tap away; the rest sits under "Más".
   const moreActive = path.startsWith("/usage") || path.startsWith("/artifacts") || path.startsWith("/connectors");
-  const moreLinks = (
-    <>
-      <Link to="/artifacts" className={link}><Icon icon={Files} className={ico} aria-hidden="true" />Artefactos</Link>
-      <Link to="/connectors" className={link}><Icon icon={Plugs} className={ico} aria-hidden="true" />Conectores</Link>
-      <Link to="/usage" className={link}><Icon icon={ChartBar} className={ico} aria-hidden="true" />Uso</Link>
-    </>
-  );
   return (
-    <div style={ownBar ? { "--page-chrome": "0px" } as CSSProperties : undefined} className="min-h-dvh bg-slate-50 dark:bg-canvas text-slate-900 dark:text-text sm:flex sm:h-screen sm:flex-col sm:bg-white sm:dark:bg-surface">
+    <div className="min-h-dvh bg-slate-50 dark:bg-canvas text-slate-900 dark:text-text sm:flex sm:h-screen sm:flex-col sm:bg-white sm:dark:bg-surface">
       <div className="min-h-0 flex-1 sm:flex">
       {desktop && (
       <aside className="hidden h-full w-14 shrink-0 flex-col items-center overflow-hidden bg-white dark:bg-surface sm:flex">
@@ -307,9 +302,9 @@ function Layout() {
       {/* On desktop the current view is a card framed by the sidebar background. */}
       <div className="relative min-w-0 flex-1 sm:my-2 sm:mr-2 sm:overflow-auto sm:rounded-lg sm:border sm:border-slate-200 sm:bg-slate-50 sm:dark:border-border sm:dark:bg-canvas">
       <div className="absolute right-2 top-2 z-40 hidden sm:block"><WindowClose /></div>
-      <nav className={`sticky top-0 z-30 border-b border-slate-200 dark:border-border bg-white dark:bg-surface px-2 sm:hidden ${ownBar ? "hidden" : ""}`}>
+      <nav className="sticky top-0 z-30 border-b border-slate-200 dark:border-border bg-white dark:bg-surface px-2 sm:hidden">
         <div className="flex h-12 items-center gap-1">
-          <Link to="/" className="mr-1 flex shrink-0 items-center gap-2 font-bold">Dory<DevBadge /></Link>
+          <Link to="/" aria-label="Dory" className="mr-1 flex min-h-11 shrink-0 items-center gap-2 pl-1 font-bold"><DoryLogo className="size-8" /><DevBadge /></Link>
           {/* The project is one tap away on phones, without opening the menu. */}
           <div className="min-w-0 flex-1"><ProjectSwitcher compact /></div>
         </div>
@@ -327,47 +322,41 @@ function Layout() {
           if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setMenu(false);
         }}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-border">
-          <div>
-            <h2 id="mobile-navigation-title" className="font-bold">Más</h2>
-          </div>
+        <div className="flex shrink-0 items-center justify-between py-2 pl-5 pr-3">
+          <h2 id="mobile-navigation-title" className="text-lg font-bold">Más</h2>
           <button type="button" autoFocus aria-label="Cerrar menú" onClick={() => setMenu(false)} className="grid size-11 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
             <Icon icon={X} className="size-5" aria-hidden="true" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
-          <nav aria-label="Navegación móvil" className="flex flex-col gap-1" onClick={(event) => {
-            if ((event.target as HTMLElement).closest("a")) setMenu(false);
-          }}>{moreLinks}</nav>
-        </div>
-        <div className="shrink-0 space-y-3 border-t border-slate-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] dark:border-border">
-          {/* Theme, settings and usage live here on phones so the top bar keeps room for the project. */}
-          {!desktop && menu && (
-            <>
-              <div className="flex items-center gap-1 [&>*]:flex [&>*]:flex-1 [&>*]:items-center [&>*]:justify-center">
-                <NoticeInbox />
-                <NoticesToggle />
-                <ThemeToggle />
-                <SettingsLink onOpen={() => { setMenu(false); setSettingsOpen(true); }} />
-              </div>
-              <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 py-1 pl-3 pr-1 dark:border-border">
-                <span className="truncate text-sm text-slate-500 dark:text-muted">{me.data.username}</span>
-                {me.data.id !== "local-dev" && <Button variant="bare" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={() => logout.mutate()}><Icon icon={SignOut} className="size-5" aria-hidden="true" /></Button>}
-              </div>
+        {!desktop && menu && (
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <nav aria-label="Más secciones" onClick={(event) => {
+              if ((event.target as HTMLElement).closest("a")) setMenu(false);
+            }}>
+              <MenuGroup>
+                <Link to="/artifacts" className={menuRow}><MenuRowContent icon={Files} label="Artefactos" arrow /></Link>
+                <Link to="/connectors" className={menuRow}><MenuRowContent icon={Plugs} label="Conectores" arrow /></Link>
+                <Link to="/usage" className={menuRow}><MenuRowContent icon={ChartBar} label="Uso" arrow /></Link>
+              </MenuGroup>
+            </nav>
+            <MenuGroup>
+              <NoticeInbox row onNavigate={() => setMenu(false)} />
+              <NoticesRow />
+              <ThemeRow />
+              <MenuRow icon={Gear} label="Ajustes" arrow aria-haspopup="dialog" onClick={() => { setMenu(false); setSettingsOpen(true); }} />
+            </MenuGroup>
+            <MenuGroup>
               {/* Inside the Android app, go back to the list of paired nodes. */}
-              {typeof window.DoryAndroid?.showNodes === "function" && (
-                <Button variant="ghost" className="w-full" onClick={() => { setMenu(false); window.DoryAndroid?.showNodes?.(); }}>
-                  <Icon icon={HardDrives} className="size-5" aria-hidden="true" />Cambiar de nodo
-                </Button>
-              )}
-              <VersionBadge />
-            </>
-          )}
-        </div>
+              {typeof window.DoryAndroid?.showNodes === "function" && <MenuRow icon={HardDrives} label="Cambiar de nodo" arrow onClick={() => { setMenu(false); window.DoryAndroid?.showNodes?.(); }} />}
+              {me.data.id !== "local-dev" && <MenuRow icon={SignOut} label="Cerrar sesión" value={me.data.username} onClick={() => logout.mutate()} />}
+            </MenuGroup>
+            <p className="text-center"><VersionBadge /></p>
+          </div>
+        )}
       </dialog>
-      <main className={`mx-auto ${ownBar ? "pb-[var(--tabbar)]" : "p-2 pb-[calc(0.5rem_+_var(--tabbar))]"} sm:p-4 ${wide ? "max-w-none" : "max-w-6xl"}`}><Outlet /></main></div>
+      <main className={`mx-auto p-2 pb-[calc(0.5rem_+_var(--tabbar))] sm:p-4 ${wide ? "max-w-none" : "max-w-6xl"}`}><Outlet /></main></div>
       </div>
-      <nav aria-label="Navegación móvil" className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 justify-items-center bg-slate-50 px-2 pb-[env(safe-area-inset-bottom)] dark:bg-canvas sm:hidden">
+      <nav aria-label="Navegación móvil" className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 justify-items-center bg-slate-50 px-[8.333%] pb-[env(safe-area-inset-bottom)] dark:bg-canvas sm:hidden">
         <Link to="/tasks" aria-label="Tareas" className={mobileTab}><Icon icon={Kanban} className="size-6" aria-hidden="true" /></Link>
         <Link to="/github" aria-label="GitHub" className={mobileTab}><Icon icon={GitPullRequest} className="size-6" aria-hidden="true" /></Link>
         <Link to="/threads" aria-label={attention > 0 ? `Inicio, ${attention} te necesitan` : "Inicio"} className={`${mobileTab} relative`}><Icon icon={House} className="size-6" aria-hidden="true" />{attention > 0 && <span className="absolute left-1/2 top-1 ml-2 min-w-4 rounded-full bg-orange-500 px-1 text-center text-[0.625rem] font-semibold leading-4 text-white" aria-hidden="true">{attention}</span>}</Link>

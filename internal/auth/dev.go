@@ -12,7 +12,9 @@ import (
 // Vite preserves the browser Host. Check it as well as the socket addresses
 // so a hostname resolving to loopback cannot grant access.
 func localDevelopment(r *http.Request, cfg config.Config) bool {
-	if cfg.MeshPort != 0 || cfg.PublicOrigin != "" || !loopback(r) || !sameOrigin(r, cfg) {
+	// An isolated node has its port for phones open, but that listener is TLS:
+	// only the plain loopback one gives this identity.
+	if cfg.MeshPort != 0 && !cfg.Isolated || r.TLS != nil || cfg.PublicOrigin != "" || !loopback(r) || !sameOrigin(r, cfg) {
 		return false
 	}
 	for _, key := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP"} {

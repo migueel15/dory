@@ -151,7 +151,7 @@ function ReviewInput({ text, onChange, sending, actions, children, placeholder =
       <div className="flex flex-wrap items-center gap-1 border-t border-slate-200 pt-2 dark:border-border">
         {actions}
         <div className="ml-auto flex items-center gap-1.5">
-          <DictationMic dictation={dictation} disabled={sending} />
+          <DictationMic round="phone" dictation={dictation} disabled={sending} />
           {children}
         </div>
       </div>

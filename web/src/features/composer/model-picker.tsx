@@ -9,6 +9,7 @@ import { claudeModelName } from "../../components/model-label";
 import { ProviderIcon } from "./launch-picker";
 import { useCommand, useShortcuts } from "../../components/shortcuts";
 import { Sheet } from "../../components/sheet";
+import { composerMenuRow } from "./composer-menu";
 import { useMobile } from "../../lib/use-mobile";
 import { formatChord } from "./dictation-shortcut";
 
@@ -18,12 +19,13 @@ export type MenuOption = { value: string; label: string; group?: string; modelId
 // The trigger styles of every selector: a compact chip, a bordered pill
 // (phones) and inline text (a name inside a sentence). The menu is the same.
 const chipStyles = {
+  row: composerMenuRow,
   chip: "inline-flex h-8 max-w-[11rem] items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white",
   pill: "inline-flex h-8 max-w-[14rem] items-center gap-1.5 rounded-full border border-slate-200 px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:border-border dark:text-text-secondary dark:hover:bg-raised",
   text: "inline-flex max-w-full items-center gap-1 font-semibold underline decoration-slate-300 decoration-2 underline-offset-4 dark:decoration-border",
 };
 
-export function Chip({ value, options, onChange, title, icon, below = false, align = "left", prefix, shortcutBranch = false, variant = "chip", placeholder }: { variant?: "chip" | "pill" | "text"; placeholder?: string; value: string; options: MenuOption[]; onChange: (v: string) => void; title: string; icon?: React.ReactNode; below?: boolean; align?: "left" | "right"; prefix?: string; shortcutBranch?: boolean }) {
+export function Chip({ value, options, onChange, title, icon, below = false, align = "left", prefix, shortcutBranch = false, variant = "chip", placeholder }: { variant?: "chip" | "pill" | "text" | "row"; placeholder?: string; value: string; options: MenuOption[]; onChange: (v: string) => void; title: string; icon?: React.ReactNode; below?: boolean; align?: "left" | "right"; prefix?: string; shortcutBranch?: boolean }) {
   const [open, setOpen] = useState(false);
   const getShortcut = useShortcuts();
   const box = useOutside(open, () => setOpen(false));
@@ -67,10 +69,10 @@ export function Chip({ value, options, onChange, title, icon, below = false, ali
     };
   }, [open, mobile, align, below]);
   return (
-    <div ref={box} onKeyDown={(e) => { if (open && e.key === "Escape") { e.stopPropagation(); close(); } }} className={variant === "text" ? "relative inline-block" : "relative"}>
+    <div ref={box} onKeyDown={(e) => { if (open && e.key === "Escape") { e.stopPropagation(); close(); } }} className={variant === "text" ? "relative inline-block" : variant === "row" ? "relative [&>button>svg:first-child]:size-5" : "relative"}>
       <button ref={trigger} type="button" title={shortcutBranch ? `${title} (${formatChord(getShortcut("branch"))})` : title} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}
         className={chipStyles[variant]}>
-        {variant !== "text" && (current?.icon ?? icon)}<span className="truncate">{prefix && `${prefix} `}{!value && placeholder ? placeholder : current?.label ?? value}</span><Icon icon={CaretDown} className="size-3 shrink-0 opacity-60" />
+        {variant !== "text" && (current?.icon ?? icon)}<span className={variant === "row" ? "min-w-0 flex-1 truncate" : "truncate"}>{prefix && `${prefix} `}{!value && placeholder ? placeholder : current?.label ?? value}</span><Icon icon={CaretDown} className="size-3 shrink-0 opacity-60" />
       </button>
       {open && (mobile ? <Sheet title={title} onClose={close}>
         <ul role="listbox" className="space-y-0.5">
@@ -499,7 +501,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   return (
     <div ref={box} className="relative flex">
       <button ref={trigger} type="button" title={`${settingsLabel}${claude ? ` (${modelId})` : ""} · ${formatChord(getShortcut("model"))}`} aria-label={`Modelo y razonamiento: ${settingsLabel}`} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}
-        className={onDismissMention ? "hidden" : compact ? "grid size-11 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary [&_svg]:size-6" : iconOnly ? "grid size-9 shrink-0 place-items-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white [&_svg]:size-5" : "inline-flex h-8 max-w-[20rem] items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"}>
+        className={onDismissMention ? "hidden" : compact ? "grid size-9 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary [&_svg]:size-6" : iconOnly ? "grid size-9 shrink-0 place-items-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white [&_svg]:size-5" : "inline-flex h-8 max-w-[20rem] items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"}>
         {compact || iconOnly ? current?.icon ?? <Icon icon={CaretDown} className="size-4" /> : <>{current?.icon}<span className="truncate text-slate-900 dark:text-white">{modelLabel}</span>
         {effortLabel && <span className="shrink-0 text-slate-500 dark:text-muted">· {effortLabel}</span>}<Icon icon={CaretDown} className="size-3 shrink-0 opacity-60" /></>}
       </button>

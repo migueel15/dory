@@ -4,7 +4,6 @@ import { AnimatedTitle } from "../components/animated-title";
 import { ContextMenu, type ContextAction } from "../components/context-menu";
 import { askConfirm, askConfirmWithOption } from "../components/confirm";
 import { ProjectIcon } from "../components/project-icon";
-import { ProjectSwitcher } from "../components/project-switcher";
 import { Archive,Trash,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,FolderSimplePlus,MagnifyingGlass,Plus,PushPin,SidebarSimple,X } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
 import { Link,Outlet,useNavigate,useParams } from "@tanstack/react-router";
@@ -45,8 +44,6 @@ const clampList = (w: number, max = LIST_MAX) => Math.round(Math.min(Math.max(w,
 export function Threads() {
   const { threadId, id: externalId } = useParams({ strict: false }) as { threadId?: string; id?: string };
   const isNewThreadRoute = !threadId && !externalId;
-  // An open thread brings its own top bar on phones (see Layout).
-  const ownBar = !!threadId;
   const project = useProject();
   const [query, setQuery] = useState("");
   const [workingOpen, setWorkingOpen] = useState(true);
@@ -305,10 +302,10 @@ export function Threads() {
     <div ref={frame} {...swipe} data-drawer-open={drawerOpen ? "" : undefined}
       className="group/threads keyboard-follow relative flex h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0 overflow-hidden sm:h-[calc(100dvh-3rem-2px)] sm:overflow-visible"
       style={{ "--list-w": `${effectiveListWidth}px`, "--list-w-panel": `${effectiveListWidthWithPanel}px`, "--mobile-x": mobileTranslate } as CSSProperties}>
-      <div className={`absolute left-0 top-0 z-40 sm:bg-slate-50 sm:pr-1 sm:dark:bg-canvas ${ownBar ? "max-sm:left-1 max-sm:top-1" : ""} sm:-left-4 sm:-top-2 sm:z-30 sm:pl-2`}>
+      <div className="absolute left-0 top-0 z-40 bg-slate-50 pr-1 dark:bg-canvas sm:-left-4 sm:-top-2 sm:z-30 sm:pl-2">
         <button type="button" onClick={toggleList}
           aria-label={listShown ? "Ocultar lista de hilos" : "Mostrar lista de hilos"} title={listShown ? "Ocultar lista de hilos" : "Mostrar lista de hilos"}
-          className="grid size-8 max-sm:size-10 max-sm:[&_svg]:size-5 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised">
+          className="grid size-8 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised">
           <Icon icon={SidebarSimple} className="size-4" aria-hidden="true" />
         </button>
       </div>
@@ -319,9 +316,7 @@ export function Threads() {
           className="absolute inset-y-0 right-0 z-10 hidden w-1.5 translate-x-1/2 cursor-col-resize hover:bg-accent/40 sm:block" />}
         {/* The content keeps its width while the list slides open or closed. */}
         <div className="flex min-h-0 w-full flex-1 flex-col sm:w-[var(--list-w)] sm:shrink-0 lg:group-data-[side-panel-open]/threads:w-[var(--list-w-panel)]">
-        {/* Over a thread there is no general top bar, so the list carries the project. */}
-        {mobile && ownBar && <div className="flex h-12 shrink-0 items-center border-b border-slate-200 bg-white pl-12 pr-2 dark:border-border dark:bg-surface"><div className="min-w-0 flex-1"><ProjectSwitcher compact /></div></div>}
-        <div className={`flex items-center gap-1.5 px-2 pb-2 sm:pl-11 ${ownBar ? "max-sm:pt-1" : "pl-11"}`}>
+        <div className="flex items-center gap-1.5 px-2 pb-2 pl-10 sm:pl-11">
           <div className="flex min-w-0 flex-1 items-center gap-2 px-1">
             <Icon icon={MagnifyingGlass} className="size-4 shrink-0" />
             <input ref={searchInput} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar hilo…" aria-label="Buscar hilos"

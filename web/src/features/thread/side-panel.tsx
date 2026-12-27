@@ -103,7 +103,7 @@ export function SidePanelToggle({ panel }: { panel: SidePanelState }) {
   const getShortcut = useShortcuts();
   return (
     <button type="button" onClick={panel.toggle} title={`${panel.open ? "Cerrar el panel lateral" : "Abrir el panel lateral"} (${formatChord(getShortcut("thread-panel"))})`} aria-label="Panel lateral" aria-pressed={panel.open}
-      className={`grid size-8 max-sm:size-10 max-sm:[&_svg]:size-5 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised ${panel.open ? "bg-slate-100 dark:bg-raised" : ""}`}>
+      className={`grid size-8 place-items-center rounded-md text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-95 dark:text-text-secondary dark:hover:bg-raised ${panel.open ? "bg-slate-100 dark:bg-raised" : ""}`}>
       <Icon icon={SidebarSimple} className="size-4 -scale-x-100" />
     </button>
   );
@@ -190,7 +190,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
       <div className="ml-auto flex min-h-0 w-full shrink-0 [contain:layout_paint] lg:w-[var(--panel-w)]">
       <div className="hidden lg:contents"><ResizeHandle panel={aside} width={width} onResize={resizePanel} min={panelMin} rest={320} max={panelMax ?? undefined} /></div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-slate-200 dark:border-border">
-      <div role="tablist" className={`flex h-10 max-sm:h-12 shrink-0 items-center gap-1 border-b border-slate-200 px-2 max-sm:pl-12 pb-2 max-sm:bg-white max-sm:pb-0 max-sm:dark:bg-surface dark:border-border ${hasWindowClose ? "pr-28 sm:pr-32" : "pr-12 sm:pr-14"}`}>
+      <div role="tablist" className={`flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 dark:border-border ${hasWindowClose ? "pr-28 sm:pr-32" : "pr-10 sm:pr-14"}`}>
         {/* Many tabs scroll sideways instead of squeezing each other or pushing + out. */}
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {panel.tabs.map((k) => (

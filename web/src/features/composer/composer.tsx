@@ -1,10 +1,11 @@
-import { ArrowUp,Check,ClipboardText,FileText,ListBullets,Quotes,Stop,X } from "@phosphor-icons/react";
+import { ArrowUp,At,Check,ClipboardText,FileText,Lightning,ListBullets,Quotes,Stop,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { api,usable,type ThreadView } from "../../api/client";
 import { clientSnapshot } from "../../api/client-capture";
 import { useMobile } from "../../lib/use-mobile";
+import { ComposerMenuItem,ComposerMenuSection } from "./composer-menu";
 import { MobileComposer,mobileSendButton } from "./mobile-composer";
 import { autosizeTextarea,composerArea,composerFrame,mobileArea } from "./composer-styles";
 export { composerArea,composerFrame };
@@ -516,11 +517,11 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     </ul>
   );
   return (
-    <div className="relative mx-auto w-full max-w-[55.2rem] px-3 pb-4 pt-2 sm:px-6">
+    <div className="relative mx-auto w-full max-w-[55.2rem] px-2 pb-1 pt-2 sm:px-6 sm:pb-4">
       <PdfUploadBanner threadId={t.id} />
       {archivedBanner}
       {mobile ? (
-        <MobileComposer form={formProps} active={dictation.active || !!text} left={chatMode ? attach.attachButton : undefined} top={<>
+        <MobileComposer form={formProps} active={dictation.active || !!text} top={<>
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
           onSend={(values) => answerSecret.mutate({ values })} onDecline={() => answerSecret.mutate({ decline: true })} />
           : <QuestionPanel stack={stack} quoted={quotes.length > 0} onWrite={focusArea} onChoose={focusAnswer} />}
@@ -594,12 +595,13 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
             </button>
           )}
         </>} below={<>{recovery}{errors}</>}
-          extras={(close) => <>
-            {attach.attachButton}
-            {features.tasks && <button type="button" onClick={() => { close(); planning.mutate(); }} disabled={!canPlan}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised">
-              <Icon icon={ClipboardText} className="size-4" />{planQueued ? "Planificación en cola" : "Planificar"}
-            </button>}
+          menu={(close) => <>
+            <ComposerMenuSection>{attach.attachItems(close)}</ComposerMenuSection>
+            <ComposerMenuSection>
+              <ComposerMenuItem icon={Lightning} label="Skills" disabled={dictation.active || answering} onClick={() => { close(); suggest.start("$"); }} />
+              <ComposerMenuItem icon={At} label="Referencias" disabled={dictation.active || answering} onClick={() => { close(); suggest.start("@"); }} />
+              {!chatMode && features.tasks && <ComposerMenuItem icon={ClipboardText} label={planQueued ? "Plan en cola" : "Planificar"} disabled={!canPlan} onClick={() => { close(); planning.mutate(); }} />}
+            </ComposerMenuSection>
           </>} />
       ) : chatMode ? (
       <form {...formProps} className={`${composerFrame} !rounded-[28px]`}>

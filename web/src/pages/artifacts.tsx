@@ -247,7 +247,7 @@ export function ArtifactView() {
       )}
       {a && !a.archived_at && target && (target === NEW ? (
         <FloatingBox>
-          <div className="rounded-xl bg-slate-50 px-3 pb-3 dark:bg-canvas">
+          <div className="rounded-xl bg-slate-50 px-3 pb-3 max-sm:bg-transparent max-sm:px-2 max-sm:pb-1 dark:bg-canvas max-sm:dark:bg-transparent">
             <NewThread key={a.id} artifact={{
               project: a.project_id ?? "",
               // The message names the artifact too: the link of a thread of
