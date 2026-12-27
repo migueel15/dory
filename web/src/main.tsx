@@ -250,7 +250,7 @@ function Layout() {
         <div className="min-w-0 flex-1 sm:my-2 sm:mr-2 sm:rounded-lg sm:border sm:border-slate-200 sm:bg-slate-50 sm:dark:border-border sm:dark:bg-canvas">
           {!desktop && (
             <nav className="sticky top-0 z-30 border-b border-slate-200 dark:border-border bg-white dark:bg-surface px-2">
-              <div className="flex h-12 items-center gap-2 font-bold">Dory<DevBadge /></div>
+              <div className="flex h-12 items-center gap-2 pl-1 font-bold"><AppIcon /><DevBadge /></div>
             </nav>
           )}
           <div className="grid min-h-[60dvh] place-items-center">
@@ -309,7 +309,7 @@ function Layout() {
       <div className="absolute right-2 top-2 z-40 hidden sm:block"><WindowClose /></div>
       <nav className={`sticky top-0 z-30 border-b border-slate-200 dark:border-border bg-white dark:bg-surface px-2 sm:hidden ${ownBar ? "hidden" : ""}`}>
         <div className="flex h-12 items-center gap-1">
-          <Link to="/" className="mr-1 flex shrink-0 items-center gap-2 font-bold">Dory<DevBadge /></Link>
+          <Link to="/" aria-label="Dory" className="mr-1 flex min-h-11 shrink-0 items-center gap-2 pl-1 font-bold"><AppIcon /><DevBadge /></Link>
           {/* The project is one tap away on phones, without opening the menu. */}
           <div className="min-w-0 flex-1"><ProjectSwitcher compact /></div>
         </div>
@@ -474,6 +474,11 @@ function DoryLogo({ className = "size-7" }: { className?: string }) {
       </g>
     </svg>
   );
+}
+
+// AppIcon looks like the icon of the Android app, in its same indigo.
+function AppIcon() {
+  return <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#5E6AD2] text-white"><DoryLogo className="size-6" /></span>;
 }
 
 function DevBadge() {
