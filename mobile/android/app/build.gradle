@@ -41,6 +41,8 @@ android {
             initWith debug
             applicationIdSuffix ".dev"
             matchingFallbacks = ['debug']
+            // Opens the development nodes of the machine that builds it without a code.
+            resValue "string", "dev_app_key", System.getenv('DORY_DEV_APP_KEY') ?: ""
         }
     }
 }

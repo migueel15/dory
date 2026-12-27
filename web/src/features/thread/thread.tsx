@@ -192,7 +192,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
     onSerial={(serial, name) => panel.setMeta(k, serial ? { serial, ...(panel.meta[k]?.name ? {} : { name }) } : { serial: undefined })} />;
   return (
     // The view takes the page's right padding but for one pixel, so the scroll bar runs along the edge.
-    <div {...swipe} className="keyboard-follow relative flex sm:-mr-[15px] max-lg:overflow-x-clip h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
+    <div {...swipe} className="keyboard-follow relative flex sm:-mr-[15px] max-lg:overflow-x-clip h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
       {/* The panel toggle is pinned to the page corner, so opening the panel never moves it. */}
       <div className={`absolute right-1 top-0 z-30 sm:-top-2 max-sm:group-data-[drawer-open]/threads:hidden ${hasWindowClose ? "sm:right-[4.4375rem]" : "sm:right-[0.6875rem]"}`}><SidePanelToggle panel={panel} /></div>
       <div onPointerEnter={toComposer} className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -390,8 +390,8 @@ function ThreadConversation({ threadId, embedded = false, panelThreadId }: { thr
       {t?.local && <QuoteSelection scope={threadId} embedded={embedded} onAskSide={canAskSide ? askSide : undefined} onQuote={quote} />}
       {/* No divider under the header: the conversation fades out as it scrolls under it. */}
       <div aria-hidden="true" className="pointer-events-none absolute left-0 right-3 top-0 z-10 h-10 bg-gradient-to-b from-slate-50 to-transparent dark:from-canvas" />
-      <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 pb-3 [overflow-anchor:none] [scrollbar-gutter:stable] ${railRoom}`}>
-        <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-3 sm:px-6">
+      <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 pb-3 [overflow-anchor:none] sm:[scrollbar-gutter:stable] ${railRoom}`}>
+        <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-2 sm:px-6">
           {t && messages.length === 0 && !t.queue.length && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
             <RefOpeners thread={t} panelThreadId={panelThreadId}>
@@ -407,8 +407,8 @@ function ThreadConversation({ threadId, embedded = false, panelThreadId }: { thr
       {t && !embedded && <ThreadIndex messages={messages} scroller={scroller} onJump={jump} />}
       <ToEnd away={away} follow={follow} />
       {/* The scroller always reserves its 10px scrollbar, so the box leaves the same 10px to line up with the messages. */}
-      <div className={`pr-2.5 ${railRoom}`}>
-        {pending && <div className="mx-auto w-full max-w-[55.2rem] px-3 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
+      <div className={`pr-2.5 max-sm:pr-0 ${railRoom}`}>
+        {pending && <div className="mx-auto w-full max-w-[55.2rem] px-2 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
         {t && <RefOpeners thread={t} panelThreadId={panelThreadId}><Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} /></RefOpeners>}
       </div>
     </section>
@@ -495,7 +495,7 @@ export function ExternalView() {
         <Button onClick={() => adopt.mutate()} disabled={adopt.isPending}>Continuar en Dory</Button>
       </div>
       <div data-scroller className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-3 py-3 sm:px-6">
+        <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-2 py-3 sm:px-6">
           <ErrorText error={view.error ?? adopt.error} />
           <p className="rounded-md bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-raised dark:text-muted">Conversación iniciada en {providerName}. Se muestra en solo lectura; al continuarla en Dory, el agente retoma la misma sesión en su carpeta.</p>
           {view.data && <Messages threadId="" messages={view.data.messages} running={false} />}

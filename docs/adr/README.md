@@ -59,7 +59,7 @@
 | [ADR-055](adr-055-conectores-mcp-pasarela-centralizada.md) | Conectores MCP y pasarela centralizada | superseded by ADR-064 |
 | [ADR-055](adr-055-carga-diferida-de-herramientas-mcp.md) | Carga diferida de herramientas MCP | accepted |
 | [ADR-057](adr-057-proyectos-por-carpeta.md) | Carpeta del proyecto y raíz de Git | accepted |
-| [ADR-058](adr-058-acceso-local-en-desarrollo.md) | Acceso local en desarrollo | accepted |
+| [ADR-058](adr-058-acceso-local-en-desarrollo.md) | Acceso local en desarrollo | parcialmente sustituido por ADR-069 |
 | [ADR-059](adr-059-administracion-de-proveedores.md) | Administración de proveedores por nodo | accepted |
 | [ADR-060](adr-060-preguntas-asincronas.md) | Preguntas asíncronas con entrega según la sesión | accepted |
 | [ADR-061](adr-061-ciclos-de-hilo.md) | Ciclos de trabajo por hilo | accepted |
@@ -68,4 +68,5 @@
 | [ADR-064](adr-064-transporte-stdio-mcp.md) | Transporte stdio en la pasarela MCP | accepted |
 | [ADR-065](adr-065-vista-de-referencias-externas.md) | Vista de referencias externas | proposed |
 | [ADR-066](adr-066-chats-laterales.md) | Chats laterales | proposed |
-| [ADR-067](adr-067-instancia-de-desarrollo-por-hilo.md) | Instancia de desarrollo por hilo | accepted |
+| [ADR-067](adr-067-instancia-de-desarrollo-por-hilo.md) | Instancia de desarrollo por hilo | parcialmente sustituido por ADR-069 |
+| [ADR-069](adr-069-entornos-de-desarrollo-en-dory-dev.md) | Entornos de desarrollo en Dory Dev sin emparejar | accepted |

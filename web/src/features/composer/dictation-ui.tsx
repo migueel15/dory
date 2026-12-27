@@ -1,3 +1,4 @@
+import { useMobile } from "../../lib/use-mobile";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { CircleNotch, Microphone, Play } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
@@ -70,12 +71,14 @@ export function DictationMeter({ meter }: { meter: RefObject<HTMLSpanElement | n
   );
 }
 
-export function DictationMic({ dictation, disabled, round = false }: {
+export function DictationMic({ dictation, disabled, round: shape = false }: {
   dictation: DictationControl;
   disabled?: boolean;
-  // round: the phone box's 36 px circular buttons.
-  round?: boolean;
+  // round: the phone box's 36 px circular buttons; "phone", only on phones.
+  round?: boolean | "phone";
 }) {
+  const mobile = useMobile();
+  const round = shape === "phone" ? mobile : shape;
   const { phase, model } = dictation;
   const shortcut = formatChord(useDictationShortcutSetting());
   const activeElsewhere = useDictationInProgress() && !dictation.active;
@@ -111,7 +114,7 @@ export function DictationMic({ dictation, disabled, round = false }: {
       ) : busy ? (
         <Icon icon={CircleNotch} aria-hidden="true" className="size-4 animate-spin" />
       ) : (
-        <Icon icon={Microphone} aria-hidden="true" className="size-4" />
+        <Icon icon={Microphone} aria-hidden="true" className={round ? "size-[1.375rem]" : "size-4"} />
       )}
     </button>
     </span>

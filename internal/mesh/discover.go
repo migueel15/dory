@@ -27,7 +27,7 @@ type beacon struct {
 }
 
 func (m *Mesh) discover(ctx context.Context) {
-	go m.announce(ctx)
+	go m.announce(ctx, "dory")
 	go m.hear(ctx)
 	go m.mdns(ctx)
 	for {
@@ -40,14 +40,18 @@ func (m *Mesh) discover(ctx context.Context) {
 	}
 }
 
-func (m *Mesh) announce(ctx context.Context) {
+// devBeacon is the app name of a development node in its beacon. Installed
+// nodes and the stable app only listen for "dory", so they never list it.
+const devBeacon = "dory-dev"
+
+func (m *Mesh) announce(ctx context.Context, app string) {
 	conn, err := net.DialUDP("udp4", nil, beaconAddr)
 	if err != nil {
 		log.Printf("mesh: beacon: %v", err)
 		return
 	}
 	defer conn.Close()
-	msg, _ := json.Marshal(beacon{App: "dory", Node: m.log.Node(), Name: m.name, Port: m.port})
+	msg, _ := json.Marshal(beacon{App: app, Node: m.log.Node(), Name: m.name, Port: m.port})
 	for {
 		conn.Write(msg)
 		select {
