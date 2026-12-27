@@ -3,7 +3,7 @@ import { useShortcuts } from "../../components/shortcuts";
 import { formatChord } from "../composer/dictation-shortcut";
 import { ContextMenu } from "../../components/context-menu";
 import { ResizeHandle } from "../../components/resize-handle";
-import { Browser, ChatsCircle, ClipboardText, DeviceMobile, FileText, FolderOpen, GitDiff, Plus, SidebarSimple, TerminalWindow, X } from "@phosphor-icons/react";
+import { Browser, CaretLeft, CaretRight, ChatsCircle, ClipboardText, DeviceMobile, FileText, FolderOpen, GitDiff, Plus, SidebarSimple, TerminalWindow, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useHasUnseen } from "../../lib/terminal/activity";
 import { useHasDirtyFiles } from "../../lib/files/buffers";
@@ -165,6 +165,26 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
   const pick = (kind: TabKind) => { setMenu(null); if (!onPick?.(kind)) panel.show(kind); };
   const [renaming, setRenaming] = useState<string | null>(null);
   const content = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [tabsScroll, setTabsScroll] = useState({ left: false, right: false });
+  const syncTabsScroll = () => {
+    const el = tabsRef.current;
+    if (!el) { setTabsScroll((s) => (s.left || s.right ? { left: false, right: false } : s)); return; }
+    const left = el.scrollLeft > 1;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setTabsScroll((s) => (s.left === left && s.right === right ? s : { left, right }));
+  };
+  useLayoutEffect(() => {
+    const el = tabsRef.current;
+    syncTabsScroll();
+    if (!el) return;
+    const observer = new ResizeObserver(syncTabsScroll);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [panel.tabs.length, width, shown]);
+  const scrollTabs = (dir: -1 | 1) => {
+    tabsRef.current?.scrollBy({ left: dir * 160, behavior: "smooth" });
+  };
   // The view under the pointer takes the keyboard without a click; each view says what it focuses
   // with data-panel-focus, and one that says nothing gets the container, so keys scroll it.
   // Nothing moves while a menu, a dialog, a field or a text selection is in use.
@@ -193,7 +213,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
       <div role="tablist" className={`flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 dark:border-border ${hasWindowClose ? "pr-28 sm:pr-32" : "pr-10 sm:pr-14"}`}>
         {/* Many tabs scroll sideways instead of squeezing each other or pushing + out. */}
         {panel.tabs.length > 0 && (
-        <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div ref={tabsRef} onScroll={syncTabsScroll} className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {panel.tabs.map((k) => (
           <div key={k}
             onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
@@ -215,6 +235,14 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
           onPointerDown={(e) => { if (menu) e.stopPropagation(); }}
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu(menu ? null : { x: r.left, y: r.bottom + 4 }); }}
           className="grid size-7 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><Icon icon={Plus} className="size-4" /></button>
+        {(tabsScroll.left || tabsScroll.right) && (
+          <div className="flex shrink-0 items-center">
+            <button type="button" disabled={!tabsScroll.left} onClick={() => scrollTabs(-1)} aria-label="Desplazar pestañas a la izquierda" title="Desplazar pestañas a la izquierda"
+              className="grid size-7 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><Icon icon={CaretLeft} className="size-3.5" /></button>
+            <button type="button" disabled={!tabsScroll.right} onClick={() => scrollTabs(1)} aria-label="Desplazar pestañas a la derecha" title="Desplazar pestañas a la derecha"
+              className="grid size-7 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-30 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><Icon icon={CaretRight} className="size-3.5" /></button>
+          </div>
+        )}
       </div>
       <div ref={content} tabIndex={-1} onPointerEnter={focusView} className="min-h-0 flex-1 overflow-auto outline-none">
         {!opened ? null : panel.tabs.filter((k) => KEEP_MOUNTED.includes(kindOf(k))).map((k) => (
