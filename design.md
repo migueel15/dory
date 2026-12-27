@@ -4,6 +4,17 @@ Reglas para la interfaz de `web/`. Léela antes de crear o cambiar una vista. Si
 
 La referencia de acabado es el panel de detalles del hilo (`features/thread/thread-info.tsx`).
 
+## Cómo cambia esta guía
+
+La guía recoge el gusto actual del usuario y cambia con él. Mantenerla al día es parte de cualquier cambio de interfaz.
+
+- **Si el usuario pide algo distinto de la guía, manda el usuario.** Hazlo y no uses la guía para negarte.
+- **Cuando acepte un cambio que sirva para más sitios, actualiza la guía** en la misma rama, sin pedir permiso. Vale también cuando rechaza algo: anota qué no usar.
+- **No la cambies por tu cuenta.** Una propuesta tuya o una prueba que aún no ha aceptado no es una regla.
+- **Si no está claro** si es una regla general o una excepción de esa vista, pregúntalo.
+- **Sustituye la regla antigua**, no añadas otra que la contradiga. Escribe la regla concreta, con su componente, medida o ejemplo, y sin historial: para eso está git.
+- **Al terminar, di qué regla has cambiado** y qué otras vistas dejan de cumplirla. No las cambies sin que lo pida.
+
 ## Principios
 
 1. **Una pieza, un aspecto.** Usa los componentes comunes. No rehagas a mano uno que ya existe ni cambies sus colores, esquinas o altura con `className`.
@@ -151,6 +162,7 @@ Cada color claro lleva su pareja oscura. Los colores oscuros son los de `@theme`
 ## Antes de terminar
 
 - [ ] No hay controles rehechos a mano.
+- [ ] La guía recoge lo que el usuario ha aceptado o rechazado en este cambio.
 - [ ] Se ve bien en claro, en oscuro y a 412 px de ancho.
 - [ ] Las filas y los iconos están alineados.
 - [ ] Se puede usar con el teclado y cada botón de icono tiene `title` y `aria-label`.

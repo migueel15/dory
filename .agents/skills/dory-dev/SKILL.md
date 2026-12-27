@@ -9,6 +9,8 @@ Use this skill to change or check the Dory interface or core in the Dory reposit
 
 Before changing the interface, read `design.md` at the repository root and follow it.
 
+`design.md` is a living guide. When the user asks for something that differs from it, the user wins. When the user accepts or rejects an interface choice that applies beyond one view, update `design.md` in the same branch without asking, and tell the user which rule changed. Never add your own preferences or unaccepted proposals. Follow its section «Cómo cambia esta guía».
+
 ## Start
 
 Call `start_service` with command `scripts/dory-dev run`. Then wait for the instance:
