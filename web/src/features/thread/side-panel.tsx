@@ -174,8 +174,11 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
   const kinds = (Object.keys(TAB_KINDS) as TabKind[]).filter((k) => k !== "reference");
   const pick = (kind: TabKind) => { setMenu(null); if (!onPick?.(kind)) panel.show(kind); };
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [draggingTab, setDraggingTab] = useState<string | null>(null);
-  const draggingTabRef = useRef<string | null>(null);
+  const [drag, setDrag] = useState<{ tab: string; offset: number } | null>(null);
+  const dragRef = useRef<{ tab: string; startX: number; grabOffset: number; tabWidth: number; lastClientX: number; active: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
+  const tabsOrderRef = useRef(panel.tabs);
+  tabsOrderRef.current = panel.tabs;
   const content = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const [tabsScroll, setTabsScroll] = useState({ left: false, right: false });
@@ -215,6 +218,72 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
   const scrollTabs = (dir: -1 | 1) => {
     tabsRef.current?.scrollBy({ left: dir * 160, behavior: "smooth" });
   };
+  const computeDragOffset = (tabKey: string, clientX: number, grabOffset: number, tabWidth: number) => {
+    const container = tabsRef.current;
+    if (!container) return null;
+    const tabEl = container.querySelector<HTMLElement>(`[data-tab-key="${CSS.escape(tabKey)}"]`);
+    if (!tabEl) return null;
+    const containerRect = container.getBoundingClientRect();
+    const layoutLeft = containerRect.left - container.scrollLeft + tabEl.offsetLeft;
+    const visualLeft = Math.min(Math.max(clientX - grabOffset, containerRect.left), Math.max(containerRect.left, containerRect.right - tabWidth));
+    return { offset: visualLeft - layoutLeft, visualLeft };
+  };
+  useLayoutEffect(() => {
+    const d = dragRef.current;
+    if (!d?.active) return;
+    const next = computeDragOffset(d.tab, d.lastClientX, d.grabOffset, d.tabWidth);
+    if (next) setDrag((prev) => (prev && prev.tab === d.tab && Math.abs(prev.offset - next.offset) < 0.5 ? prev : { tab: d.tab, offset: next.offset }));
+  }, [panel.tabs]);
+  const startTabDrag = (k: string, e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || renaming === k) return;
+    if ((e.target as HTMLElement).closest("[data-close-tab]")) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    dragRef.current = { tab: k, startX: e.clientX, grabOffset: e.clientX - rect.left, tabWidth: rect.width, lastClientX: e.clientX, active: false };
+    const onMove = (ev: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      d.lastClientX = ev.clientX;
+      if (!d.active) {
+        if (Math.abs(ev.clientX - d.startX) < 4) return;
+        d.active = true;
+        suppressClickRef.current = true;
+        window.getSelection()?.removeAllRanges();
+      }
+      const pos = computeDragOffset(d.tab, ev.clientX, d.grabOffset, d.tabWidth);
+      if (!pos) return;
+      setDrag({ tab: d.tab, offset: pos.offset });
+      const container = tabsRef.current;
+      if (!container) return;
+      const order = tabsOrderRef.current;
+      const from = order.indexOf(d.tab);
+      if (from === -1) return;
+      const dragCenter = pos.visualLeft + d.tabWidth / 2;
+      for (let i = 0; i < order.length; i++) {
+        const other = order[i];
+        if (other === d.tab) continue;
+        const otherEl = container.querySelector<HTMLElement>(`[data-tab-key="${CSS.escape(other)}"]`);
+        if (!otherEl) continue;
+        const r = otherEl.getBoundingClientRect();
+        const mid = r.left + r.width / 2;
+        if ((from < i && dragCenter > mid) || (from > i && dragCenter < mid)) {
+          panel.reorder(d.tab, other);
+          break;
+        }
+      }
+    };
+    const onUp = () => {
+      const wasActive = dragRef.current?.active ?? false;
+      dragRef.current = null;
+      setDrag(null);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      if (wasActive) window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
   // The view under the pointer takes the keyboard without a click; each view says what it focuses
   // with data-panel-focus, and one that says nothing gets the container, so keys scroll it.
   // Nothing moves while a menu, a dialog, a field or a text selection is in use.
@@ -243,37 +312,15 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
       <div role="tablist" className={`flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 dark:border-border ${hasWindowClose ? "pr-28 sm:pr-32" : "pr-10 sm:pr-14"}`}>
         {/* Many tabs scroll sideways instead of squeezing each other or pushing + out. */}
         {panel.tabs.length > 0 && (
-        <div ref={tabsRef} onScroll={syncTabsScroll} className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div ref={tabsRef} onScroll={syncTabsScroll} className="relative flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {panel.tabs.map((k) => (
-          <div key={k}
-            draggable={renaming !== k}
-            onDragStart={(e) => {
-              if (renaming === k) { e.preventDefault(); return; }
-              draggingTabRef.current = k;
-              setDraggingTab(k);
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData("text/plain", k);
-            }}
-            onDragOver={(e) => {
-              const dragged = draggingTabRef.current;
-              if (!dragged) return;
-              e.preventDefault();
-              e.dataTransfer.dropEffect = "move";
-              if (dragged === k) return;
-              const from = panel.tabs.indexOf(dragged);
-              const to = panel.tabs.indexOf(k);
-              if (from === -1 || to === -1) return;
-              const rect = e.currentTarget.getBoundingClientRect();
-              const mid = rect.left + rect.width / 2;
-              if (from < to && e.clientX < mid) return;
-              if (from > to && e.clientX > mid) return;
-              panel.reorder(dragged, k);
-            }}
-            onDrop={(e) => { if (draggingTabRef.current) e.preventDefault(); }}
-            onDragEnd={() => { draggingTabRef.current = null; setDraggingTab(null); }}
+          <div key={k} data-tab-key={k}
+            onPointerDown={(e) => startTabDrag(k, e)}
+            onClickCapture={(e) => { if (suppressClickRef.current) { e.stopPropagation(); e.preventDefault(); suppressClickRef.current = false; } }}
             onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
             onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onCloseTab?.(k); panel.close(k); } }}
-            className={`group flex shrink-0 items-center rounded-md text-sm ${draggingTab === k ? "opacity-50" : ""} ${panel.active === k ? "bg-slate-100 font-medium dark:bg-raised" : "text-slate-500 hover:bg-slate-50 dark:text-muted dark:hover:bg-raised/60"}`}>
+            style={drag?.tab === k ? { transform: `translateX(${drag.offset}px)` } : undefined}
+            className={`group flex shrink-0 select-none items-center rounded-md text-sm ${drag?.tab === k ? "relative z-10 cursor-grabbing" : ""} ${panel.active === k ? "bg-slate-100 font-medium dark:bg-raised" : "text-slate-500 hover:bg-slate-50 dark:text-muted dark:hover:bg-raised/60"}`}>
             {renaming === k ? (
               <input autoFocus defaultValue={panel.label(k)} aria-label="Nombre de la pestaña" className="mx-1 w-28 rounded bg-white px-1.5 py-0.5 text-sm outline-none ring-1 ring-slate-300 dark:bg-surface dark:ring-border-strong"
                 onBlur={(e) => { const name = e.target.value.trim(); if (name && !onRename?.(k, name)) panel.setMeta(k, { name }); setRenaming(null); }}
@@ -281,7 +328,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
             ) : (
               <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => MULTIPLE.includes(kindOf(k)) && setRenaming(k)} className="flex min-w-0 items-center gap-1.5 py-1 pl-2.5 pr-1">{TAB_KINDS[kindOf(k)].icon}<span className="max-w-[12rem] truncate">{tabLabel?.(k) ?? panel.label(k)}</span>{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
             )}
-            <button type="button" onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${panel.label(k)}`} className="mr-1 grid size-5 place-items-center opacity-60 hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-60 [@media(hover:hover)]:group-focus-within:opacity-60 [@media(hover:hover)]:hover:opacity-100"><Icon icon={X} className="size-3" /></button>
+            <button type="button" data-close-tab onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${panel.label(k)}`} className="mr-1 grid size-5 place-items-center opacity-60 hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-60 [@media(hover:hover)]:group-focus-within:opacity-60 [@media(hover:hover)]:hover:opacity-100"><Icon icon={X} className="size-3" /></button>
           </div>
         ))}
         </div>
