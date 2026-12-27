@@ -21,8 +21,8 @@ export const MdStreaming = createContext(false);
 
 // Md renders GitHub-flavored markdown. With onToggle, task checkboxes can be
 // clicked and report the source line of their item.
-// keepLocal lets file:// image paths through (react-markdown drops unknown schemes)
-// and normalizes Windows paths (\ -> / and file://C:/... -> file:///C:/...).
+// keepLocal preserves file links. RefImg refuses file URLs.
+// Normalize Windows paths (\ -> / and file://C:/... -> file:///C:/...).
 const normalizeFileUrl = (url: string) =>
   url.replace(/\\/g, "/").replace(/^file:\/\/([A-Za-z]:\/)/, "file:///$1");
 const keepLocal = (url: string) => (url.startsWith("file://") ? normalizeFileUrl(url) : defaultUrlTransform(url));

@@ -1,3 +1,4 @@
+import { ImageOrigin } from "../../components/refs";
 import { ArrowCounterClockwise,CaretDown,Check,Copy,ListChecks,Stop,WarningCircle } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { memo,startTransition,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
@@ -122,7 +123,7 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
       if (timerId) window.clearTimeout(timerId);
     };
   }, [start]);
-  return <>{laid.slice(effectiveStart).map((m, idx) => {
+  return <ImageOrigin.Provider value={{ thread: threadId }}>{laid.slice(effectiveStart).map((m, idx) => {
     const i = effectiveStart + idx;
     // MCP Apps use position:fixed for docked/fullscreen modes; content-visibility:auto
     // implies layout/paint containment which traps and clips fixed descendants.
@@ -130,7 +131,7 @@ export const Messages = memo(function Messages({ threadId, messages: all, runnin
     const itemStyle = isMcpApp ? undefined : i >= settledFrom ? offscreen : measuring;
     return <div key={m.id} ref={idx === 0 ? first : undefined} data-anchor={anchors[i]} style={itemStyle}>{"changes" in m ? <TurnChanges threadId={threadId} turn={m.turn} /> : "artifacts" in m ? <ArtifactCards threadId={threadId} items={m.items} /> : "worked" in m ? <WorkedBlock Entry={Entry} initialStatus={m.awaitingActivity ? (prepPhase === "syncing" ? `Sincronizando ${prepBranch || "origin"}…` : preparing ? "Preparando el hilo" : "Esperando respuesta") : undefined} items={m.items} secs={m.secs} live={m.live} since={m.since} endedAt={m.endedAt} stopped={m.stopped} expanded={m.expanded} />
       : <Entry m={m} threadId={threadId} fresh={!initial.current?.has(m.id)} openQuestion={m.id === openQuestion} artifacts={m.attachedArtifacts} />}</div>;
-  })}</>;
+  })}</ImageOrigin.Provider>;
 });
 
 // latestTodos keeps, of a turn's task lists, only the last: each update of the

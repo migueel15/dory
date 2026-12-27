@@ -233,7 +233,7 @@ export function ArtifactView() {
       ) : a?.kind === "app" ? (
         <ArtifactApp id={id} top lead={lead} actions={actions} />
       ) : (
-        <ArtifactDoc id={id} top bottom="pb-64" lead={lead} actions={actions} />
+        <ArtifactDoc id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
       )}
       {a && !a.archived_at && target && (target === NEW ? (
         <FloatingBox>

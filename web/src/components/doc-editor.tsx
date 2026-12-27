@@ -6,7 +6,7 @@ import { Markdown } from "@tiptap/markdown";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin,PluginKey } from "@tiptap/pm/state";
 import { Decoration,DecorationSet } from "@tiptap/pm/view";
-import { Extension,useEditor,type Editor } from "@tiptap/react";
+import { Extension,useEditor,type Editor,type Extensions } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect,useRef,useState } from "react";
 import { ApiError } from "../api/client";
@@ -39,7 +39,7 @@ export const syncLabel = (state: SyncState) => (state === "saving" ? "Guardandoâ
 export type Doc = { revision: number; author: string; body: string };
 // DocSource saves a document against the revision its text came from and reads
 // the stored one again. delay is the typing pause before a save.
-export type DocSource = { save: (body: string, revision: number) => Promise<Doc>; fetch: () => Promise<Doc>; delay: number };
+export type DocSource = { extensions?: Extensions; save: (body: string, revision: number) => Promise<Doc>; fetch: () => Promise<Doc>; delay: number };
 
 export type SyncState = "saved" | "dirty" | "saving";
 
@@ -95,7 +95,7 @@ export function useDocEditor(p: Doc | undefined, following: boolean, source: Doc
   };
 
   const editor = useEditor({
-    extensions: [StarterKit.configure({ link: { openOnClick: false } }), TaskList, TaskItem.configure({ nested: true }), Markdown, Flash, SearchHighlight],
+    extensions: [StarterKit.configure({ link: { openOnClick: false } }), TaskList, TaskItem.configure({ nested: true }), Markdown, Flash, SearchHighlight, ...(source.extensions ?? [])],
     content: "",
     contentType: "markdown",
     onUpdate: ({ editor: ed }) => {

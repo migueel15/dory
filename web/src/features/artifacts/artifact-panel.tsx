@@ -80,7 +80,7 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
     }
     if (knownKind === "whiteboard") return <ArtifactWhiteboard id={selected} threadId={threadId} lead={lead} actions={actions} />;
     if (knownKind === "app") return <ArtifactApp key={selected} id={selected} threadId={threadId} lead={lead} actions={actions} />;
-    return <ArtifactDoc key={selected} id={selected} lead={lead} actions={actions} />;
+    return <ArtifactDoc threadId={threadId} key={selected} id={selected} lead={lead} actions={actions} />;
   }
   return (
     <div className="space-y-3 p-3">
@@ -173,7 +173,7 @@ export function ArtifactFullscreen({ threadId, id, onExit }: { threadId: string;
       ) : a?.kind === "app" ? (
         <ArtifactApp key={id} id={id} top actions={actions} />
       ) : (
-        <ArtifactDoc key={id} id={id} top bottom="pb-52" actions={actions} />
+        <ArtifactDoc threadId={threadId} key={id} id={id} top bottom="pb-52" actions={actions} />
       )}
       <FloatingComposer threadId={threadId} disableQuoteSelection />
     </div>
