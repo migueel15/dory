@@ -9,7 +9,7 @@ import { useProjects } from "../api/queries/hooks";
 import { useProjectWorktrees } from "../api/queries/threads";
 import { useCommand,useShortcuts } from "../components/shortcuts";
 import { ErrorText,iconButton } from "../components/ui";
-import { autosizeTextarea,composerArea,composerFrame } from "../features/composer/composer-styles";
+import { autosizeTextarea,composerArea,composerFrame,mobileArea } from "../features/composer/composer-styles";
 import { MobileComposer,mobileSendButton } from "../features/composer/mobile-composer";
 import { useComposerFiles } from "../features/composer/composer-files";
 import { uploadPdfArtifact } from "../features/artifacts/pdf-utils";
@@ -261,7 +261,7 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
   const paint = useRef<HTMLDivElement>(null);
   const ranges = tokenRanges(text, tokens);
   const { snapSelection, deleteToken } = useTokenCaret(box, text, ranges, setText);
-  const areaStyle = mobile ? "!px-1 !py-1.5 !text-base" : chat ? "min-h-9 !px-1.5 !py-1.5" : "min-h-14 !px-2 !py-1.5";
+  const areaStyle = mobile ? mobileArea : chat ? "min-h-9 !px-1.5 !py-1.5" : "min-h-14 !px-2 !py-1.5";
   const areaClass = showingDictation ? "sr-only" : `${composerArea} ${areaStyle} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`;
   const layer = !showingDictation && ranges.length > 0 && (
     <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${areaStyle}`}>
@@ -402,17 +402,17 @@ export function NewThread({ onCreated, centered = false, artifact }: { onCreated
           </div>
           {!chat && projectName && <button type="button" onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>}
         </div>
-        <div className="px-3 pb-3">
+        <div className="px-1 pb-3">
         <MobileComposer active={dictation.active || !!text}
           left={chat ? attach.attachButton : undefined}
           form={{ "data-dictation-panel": true, "data-unsaved-draft": !!text.trim() || files.length > 0 || dictation.active, onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
           extras={() => <>{attach.attachButton}{planToggle}{workspaceChips}</>}
           top={<>{!dictation.active && suggest.menu}{attach.tray}</>}
           field={<>
-            {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} />}
+            {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={mobileArea} />}
             {layer}
             <textarea ref={box} {...suggest.hover} onClick={suggest.openToken} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
-              placeholder={dictation.active ? "" : plan ? "Describe la tarea…" : chat ? "Escribe un mensaje…" : "¿En qué trabajamos?"} onKeyDown={onKeyDown}
+              placeholder={dictation.active ? "" : plan ? "Describe la tarea…" : "Escribe aquí…"} onKeyDown={onKeyDown}
               className={areaClass} />
           </>}
           actions={<>{modelPicker}<DictationMic round dictation={dictation} disabled={start.isPending} />{sendButton}</>} />

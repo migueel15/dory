@@ -6,7 +6,7 @@ import { api,usable,type ThreadView } from "../../api/client";
 import { clientSnapshot } from "../../api/client-capture";
 import { useMobile } from "../../lib/use-mobile";
 import { MobileComposer,mobileSendButton } from "./mobile-composer";
-import { autosizeTextarea,composerArea,composerFrame } from "./composer-styles";
+import { autosizeTextarea,composerArea,composerFrame,mobileArea } from "./composer-styles";
 export { composerArea,composerFrame };
 import { useNodeProviders } from "../../api/queries/hooks";
 import { useThreadArtifacts } from "../../api/queries/artifacts";
@@ -530,9 +530,9 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
         {attach.tray}
         </>} field={<>
 
-          {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} />}
+          {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className={mobile ? mobileArea : undefined} />}
           {/* Tokens show as objects: this layer paints the text under a see-through textarea, glyph for glyph, so the caret stays aligned. */}
-          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${mobile ? "px-1 py-1.5" : "px-4 pb-1 pt-3.5"}`}>
+          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${mobile ? mobileArea : "px-4 pb-1 pt-3.5"}`}>
             {paintTokens(text, tokens, ranges)}{"\u200b"}
           </div>}
           <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label={boxLabel}
@@ -564,7 +564,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
                 if (!e.repeat) submit(e.ctrlKey || e.metaKey);
               }
             }}
-            className={showingDictation ? "sr-only" : `${composerArea} ${mobile ? "!px-1 !py-1.5 !text-base" : ""} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`} />
+            className={showingDictation ? "sr-only" : `${composerArea} ${mobile ? mobileArea : ""} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`} />
                 </>} actions={<>
             <ModelPicker compact={mobile} models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
               modelId={t.reported_settings?.model ?? selectedModel} reportedEffort={t.reported_settings?.effort}
@@ -675,9 +675,9 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
         {attach.tray}
         <div className="relative">
 
-          {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} />}
+          {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className={mobile ? mobileArea : undefined} />}
           {/* Tokens show as objects: this layer paints the text under a see-through textarea, glyph for glyph, so the caret stays aligned. */}
-          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${mobile ? "px-1 py-1.5" : "px-4 pb-1 pt-3.5"}`}>
+          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${mobile ? mobileArea : "px-4 pb-1 pt-3.5"}`}>
             {paintTokens(text, tokens, ranges)}{"\u200b"}
           </div>}
           <textarea ref={area} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label={boxLabel}
@@ -709,7 +709,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
                 if (!e.repeat) submit(e.ctrlKey || e.metaKey);
               }
             }}
-            className={showingDictation ? "sr-only" : `${composerArea} ${mobile ? "!px-1 !py-1.5 !text-base" : ""} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`} />
+            className={showingDictation ? "sr-only" : `${composerArea} ${mobile ? mobileArea : ""} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`} />
                 </div>
         <div className="flex items-center gap-0.5 px-2 pb-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">

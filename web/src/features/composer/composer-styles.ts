@@ -2,6 +2,10 @@
 export const composerFrame = "relative z-10 rounded-3xl border border-slate-200 bg-white shadow-md dark:border-raised dark:bg-surface";
 export const composerArea = "relative block max-h-60 w-full resize-none break-words bg-transparent px-4 pb-1 pt-3.5 text-[0.9375rem] leading-6 !outline-none placeholder:text-slate-400";
 
+// mobileArea is the text of the phone box, for the field and for the layers
+// painted over it: they must match glyph for glyph.
+export const mobileArea = "!px-1.5 !py-2.5 !text-[1.0625rem] !leading-6 placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap";
+
 // autosizeTextarea resizes a textarea to its content without momentarily
 // collapsing the layout around it: locking the parent's min-height during the
 // temporary height="auto" probe prevents flex siblings (such as the chat

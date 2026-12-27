@@ -73,7 +73,7 @@ export function DictationMeter({ meter }: { meter: RefObject<HTMLSpanElement | n
 export function DictationMic({ dictation, disabled, round = false }: {
   dictation: DictationControl;
   disabled?: boolean;
-  // round: the phone box's 40 px circular buttons.
+  // round: the phone box's 44 px circular buttons.
   round?: boolean;
 }) {
   const { phase, model } = dictation;
@@ -102,7 +102,7 @@ export function DictationMic({ dictation, disabled, round = false }: {
   return (
     <span title={`${hint} (${shortcut})`} style={{ width }} className="inline-flex shrink-0 overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none">
     <button ref={button} type="button" aria-label={label} aria-pressed={recording} disabled={unavailable} onClick={dictation.toggle}
-      className={`${recording ? `${iconButton} gap-1.5 px-2` : iconButton} ${round ? "!h-10 !min-w-10 !rounded-full bg-slate-100 dark:bg-raised" : ""} shrink-0 disabled:pointer-events-none`}>
+      className={`${recording ? `${iconButton} gap-1.5 px-2` : iconButton} ${round ? "!h-11 !min-w-11 !rounded-full bg-slate-100 dark:bg-raised" : ""} shrink-0 disabled:pointer-events-none`}>
       {recording ? (
         <>
           {paused ? <Icon icon={Play} aria-hidden="true" className="size-4" /> : <DictationMeter meter={dictation.meter} />}
@@ -111,7 +111,7 @@ export function DictationMic({ dictation, disabled, round = false }: {
       ) : busy ? (
         <Icon icon={CircleNotch} aria-hidden="true" className="size-4 animate-spin" />
       ) : (
-        <Icon icon={Microphone} aria-hidden="true" className="size-4" />
+        <Icon icon={Microphone} aria-hidden="true" className={round ? "size-[1.375rem]" : "size-4"} />
       )}
     </button>
     </span>
