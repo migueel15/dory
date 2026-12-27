@@ -678,19 +678,20 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
     <ProviderIcon driver={t.provider} model={t.model} compact />
   </>;
   const archived = !!t.archived_at;
-  // Titles stay dimmed so the open, hovered or focused thread stands out.
-  const titleTone = offline ? "text-slate-500 dark:text-muted" : "text-slate-500 group-hover/row:text-inherit group-focus-visible:text-inherit group-[.active]:text-inherit dark:text-muted dark:group-hover/row:text-inherit dark:group-focus-visible:text-inherit dark:group-[.active]:text-inherit";
+  // Titles stay readable at rest while still brightening on hover, focus or selection.
+  const metaTone = "text-slate-500 dark:text-muted/75";
+  const titleTone = offline ? metaTone : "text-slate-700 group-hover/row:text-inherit group-focus-visible:text-inherit group-[.active]:text-inherit dark:text-text-secondary dark:group-hover/row:text-inherit dark:group-focus-visible:text-inherit dark:group-[.active]:text-inherit";
   const body = archived ? (
     <span className="flex h-6 min-w-0 items-center gap-2">
       {chat ? <Icon icon={ChatCircle} className="size-4 shrink-0 text-slate-500 dark:text-muted" /> : <ProjectIcon project={project} className="size-4 shrink-0" />}
       <span className="min-w-0 flex-1 truncate text-sm leading-none text-slate-500 group-hover/row:text-slate-600 group-focus-visible:text-slate-600 group-[.active]:text-slate-600 dark:text-muted dark:group-hover/row:text-text-secondary dark:group-focus-visible:text-text-secondary dark:group-[.active]:text-text-secondary"><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
-      <span className="shrink-0 text-[0.6875rem] leading-none tabular-nums text-slate-400 transition-opacity duration-100 group-hover/row:opacity-0 group-has-[>button:focus-visible]/row:opacity-0">
+      <span className={`shrink-0 text-[0.6875rem] leading-none tabular-nums ${metaTone} transition-opacity duration-100 group-hover/row:opacity-0 group-has-[>button:focus-visible]/row:opacity-0`}>
         {ago(t.last_activity_at ?? t.created_at)}
       </span>
     </span>
   ) : <>
     {/* Project, then the state: a pending action replaces the time. */}
-    <span className={`flex h-5 min-w-0 items-center gap-2 text-[0.6875rem] ${hasDraft ? "pr-6 text-amber-900/75 dark:text-amber-200/80" : "text-slate-500 dark:text-muted"}`}>
+    <span className={`flex h-5 min-w-0 items-center gap-2 text-[0.6875rem] ${hasDraft ? "pr-6 text-amber-900/75 dark:text-amber-200/80" : metaTone}`}>
       {chat ? <Icon icon={ChatCircle} className="-mr-1 size-[1.125rem] shrink-0" /> : <ProjectIcon project={project} className="-mr-1 size-[1.125rem]" />}
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <span className="truncate text-[0.8125rem] font-medium">{chat ? "Chat" : project?.name ?? "Sin proyecto"}</span>
@@ -733,7 +734,7 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
       {!t.branch && icons}
     </span>
     {t.branch && <span className="flex h-4 min-w-0 items-center gap-2">
-      <span className={`min-w-0 flex-1 truncate font-mono text-[0.6875rem] ${hasDraft ? "text-amber-900/70 dark:text-amber-200/70" : "text-slate-500 dark:text-muted"}`}>{t.branch}</span>
+      <span className={`min-w-0 flex-1 truncate font-mono text-[0.6875rem] ${hasDraft ? "text-amber-900/70 dark:text-amber-200/70" : metaTone}`}>{t.branch}</span>
       {icons}
     </span>}
   </>;
@@ -787,5 +788,5 @@ function RowState({ t, state, unread, offline, compact }: { t: Thread; state: Ro
   if (state === "working") return pill(<span className="size-2.5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />, "En curso", "text-blue-600 dark:text-blue-400");
   if (state === "waiting-subagents") return pill(<span className="size-2 rounded-full bg-blue-400 motion-safe:animate-pulse" />, "Esperando", "text-blue-600/80 dark:text-blue-400/80");
   if (unread) return pill(<span className="size-2 rounded-full bg-emerald-500" />, "Terminado", "text-emerald-600 dark:text-emerald-400");
-  return <span className="shrink-0 tabular-nums text-slate-400">{ago(t.last_activity_at ?? t.created_at)}</span>;
+  return <span className="shrink-0 tabular-nums">{ago(t.last_activity_at ?? t.created_at)}</span>;
 }
