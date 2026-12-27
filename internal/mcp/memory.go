@@ -2,8 +2,10 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/migueel15/dory/internal/app"
+	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 )
 
@@ -38,9 +40,31 @@ func addMemoryTools(ts *toolset, s *Deps) {
 	add(ts, "recall", "Find a few memories by text, project, labels or kind, best match first, or read one by id.", func(ctx context.Context, in recallInput) (any, error) {
 		return s.Memories.Recall(ctx, app.RecallInput{ID: in.ID, Query: in.Query, ProjectID: in.ProjectID, Labels: in.Labels, Kind: in.Kind, Limit: in.Limit})
 	})
-	add(ts, "search", "Search tasks and memories by text.", func(ctx context.Context, in struct {
-		Query string `json:"query"`
+	add(ts, "search", "Search tasks and memories by text, optionally narrowed to a project.", func(ctx context.Context, in struct {
+		Query     string `json:"query"`
+		ProjectID string `json:"project_id,omitempty" jsonschema:"Optional project ID to filter tasks and project memories"`
 	}) (any, error) {
-		return s.Store.Search(ctx, in.Query, 20)
+		if in.ProjectID == "" {
+			return s.Store.Search(ctx, in.Query, 20)
+		}
+		hits, err := s.Store.Search(ctx, in.Query, 100)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]data.Hit, 0, min(len(hits), 20))
+		for _, h := range hits {
+			var meta struct {
+				ProjectID string `json:"project_id"`
+				ScopeID   string `json:"scope_id"`
+			}
+			_ = json.Unmarshal(h.Record, &meta)
+			if meta.ProjectID == in.ProjectID || meta.ScopeID == in.ProjectID {
+				out = append(out, h)
+				if len(out) == 20 {
+					break
+				}
+			}
+		}
+		return out, nil
 	})
 }

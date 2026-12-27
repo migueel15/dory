@@ -521,18 +521,23 @@ func (m *Manager) Ask(ctx context.Context, id string, questions []Question) ([][
 	req := w.req
 	m.request(ctx, id, Request{ID: req, Kind: "question", MessageID: msg.ID, Questions: questions})
 	bg := context.WithoutCancel(ctx)
-	cancelled := func() {
+	preserve := func() {
 		msg.Status = "cancelled"
 		m.save(bg, msg)
+		// Keep the question open in thread_questions so provider-side MCP timeouts
+		// (e.g. Antigravity's 3m limit) never discard a question the user has not answered yet.
+		if len(questions) > 0 {
+			m.do(id, &command{kind: cmdAskAsync, ctx: bg, ask: &asyncQuestion{Source: "mcp", Questions: questions}})
+		}
 	}
 	select {
 	case a, ok := <-w.answers:
 		if !ok {
-			// The agent gave up on the call (withdrawAsks); its turn goes on.
+			// The agent gave up on the call (withdrawAsks); preserve the question as async.
 			if err := m.resolved(bg, id, req); err != nil {
 				log.Printf("runtime: withdraw question: %v", err)
 			}
-			cancelled()
+			preserve()
 			return nil, errAskWithdrawn
 		}
 		msg.Tool.Questions = kit.Answered(questions, a)
@@ -543,7 +548,7 @@ func (m *Manager) Ask(ctx context.Context, id string, questions []Question) ([][
 		m.do(id, &command{kind: cmdForgetAsk, ctx: bg, req: req})
 		m.db.ExecContext(bg, `DELETE FROM thread_requests WHERE id = ?`, req)
 		m.emitJSON(bg, id, EventRequestResolved, map[string]string{"id": req, "kind": "question"})
-		cancelled()
+		preserve()
 		return nil, ctx.Err()
 	}
 }

@@ -299,9 +299,10 @@ func TestAskWaitsForTheAnswer(t *testing.T) {
 	assertNoRequests(t, m, th.ID)
 }
 
-// An ask_user call the agent gave up on (its call failed on the client side)
-// takes its question away instead of leaving it open in the composer.
-func TestWithdrawnAskLeavesNoQuestion(t *testing.T) {
+// An ask_user call the agent gave up on (its call timed out on the client side)
+// resolves the synchronous request and preserves the question as an open async
+// question so the user can still answer it later.
+func TestWithdrawnAskPersistsAsAsyncQuestion(t *testing.T) {
 	m, _ := manager(t)
 	ctx := context.Background()
 	th, err := registerTestThread(ctx, m, data.Thread{Provider: "replay", Title: "Pregunta"})
@@ -319,6 +320,13 @@ func TestWithdrawnAskLeavesNoQuestion(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	assertNoRequests(t, m, th.ID)
+	qs, err := m.questionsWhere(ctx, `thread_id = ? AND state = ?`, th.ID, questionOpen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(qs) != 1 || len(qs[0].Questions) != 1 || qs[0].Questions[0].Question != "¿Seguimos?" {
+		t.Fatalf("expected 1 preserved open async question, got %+v", qs)
+	}
 }
 
 func TestIsDoryAsk(t *testing.T) {

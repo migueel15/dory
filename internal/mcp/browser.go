@@ -12,6 +12,11 @@ import (
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 )
 
+const (
+	browserOpenTimeout   = 45 * time.Second
+	browserActionTimeout = 30 * time.Second
+)
+
 // pngImage is a tool result shown to the agent as an image.
 type pngImage []byte
 
@@ -139,6 +144,8 @@ func addBrowser(ts *toolset, s *Deps) {
 		if err != nil {
 			return nil, err
 		}
+		ctx, cancel := context.WithTimeout(ctx, browserOpenTimeout)
+		defer cancel()
 		target := in.Target
 		if in.Hidden && target == "" {
 			target = browser.TargetInternal
@@ -182,6 +189,8 @@ func addBrowser(ts *toolset, s *Deps) {
 		if err != nil {
 			return nil, err
 		}
+		ctx, cancel := context.WithTimeout(ctx, browserActionTimeout)
+		defer cancel()
 		return ok(s.Browser.Close(ctx, id, in.TabID))
 	})
 	add(ts, "browser_navigate", "Go to a URL, back, forward or reload in a tab. target picks the engine (auto, native, internal).", func(ctx context.Context, in struct {
@@ -192,6 +201,8 @@ func addBrowser(ts *toolset, s *Deps) {
 		if err != nil {
 			return nil, err
 		}
+		ctx, cancel := context.WithTimeout(ctx, browserOpenTimeout)
+		defer cancel()
 		return s.Browser.NavigateWithTarget(ctx, id, in.TabID, in.Target, in.To)
 	})
 	add(ts, "browser_screenshot", "Capture a tab as PNG, the viewport or the whole page. target picks the engine (auto, native, internal); width and height set the capture size, 1920x1080 by default on the internal engine, and full_page captures the whole document.", func(ctx context.Context, in struct {
@@ -205,6 +216,8 @@ func addBrowser(ts *toolset, s *Deps) {
 		if err != nil {
 			return nil, err
 		}
+		ctx, cancel := context.WithTimeout(ctx, browserActionTimeout)
+		defer cancel()
 		png, err := s.Browser.ScreenshotWithOptions(ctx, id, browser.ScreenshotOptions{
 			TabID:    in.TabID,
 			Target:   in.Target,

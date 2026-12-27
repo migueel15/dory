@@ -19,8 +19,9 @@ import (
 )
 
 var deferredCore = []string{
-	"ask_user", "ask_user_async", "create_issue", "ensure_thread_task", "get_task", "plan_edit",
-	"plan_read", "plan_write", "recall", "remember", "request_secret", "save_task", "search",
+	"ask_user", "ask_user_async", "create_issue", "ensure_thread_task", "get_task", "link_pull",
+	"list_services", "plan_edit", "plan_read", "plan_write", "recall", "remember",
+	"request_secret", "save_task", "search", "start_service", "stop_service",
 }
 
 func TestDeferredExposureListsCoreAndMeta(t *testing.T) {
