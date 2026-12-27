@@ -314,7 +314,7 @@ func (d *driver) run(s *session) error {
 		}
 		mcp := d.p.MCPConfig
 		if mcp == nil {
-			mcp = standardMCP
+			mcp = StandardMCP
 		}
 		servers, err := mcp(info, s.turn)
 		if err != nil {
@@ -429,9 +429,9 @@ func (d *driver) promptText(info Initialize, t harness.Turn) string {
 	return "<dory_instructions>\n" + t.Instructions + "\n</dory_instructions>\n\n" + t.Text
 }
 
-// standardMCP points the agent at the Dory MCP: over HTTP when the agent
+// StandardMCP points the agent at the Dory MCP: over HTTP when the agent
 // accepts it, through "dory mcp-stdio" otherwise.
-func standardMCP(info Initialize, t harness.Turn) ([]map[string]any, error) {
+func StandardMCP(info Initialize, t harness.Turn) ([]map[string]any, error) {
 	servers := []map[string]any{}
 	if t.MCPURL == "" {
 		return servers, nil
