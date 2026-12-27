@@ -192,7 +192,8 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
       <div className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-slate-200 dark:border-border">
       <div role="tablist" className={`flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 dark:border-border ${hasWindowClose ? "pr-28 sm:pr-32" : "pr-10 sm:pr-14"}`}>
         {/* Many tabs scroll sideways instead of squeezing each other or pushing + out. */}
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {panel.tabs.length > 0 && (
+        <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {panel.tabs.map((k) => (
           <div key={k}
             onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
@@ -209,6 +210,7 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
           </div>
         ))}
         </div>
+        )}
         <button type="button" aria-label="Abrir una pestaña" title="Abrir una pestaña" aria-haspopup="menu" aria-expanded={!!menu}
           onPointerDown={(e) => { if (menu) e.stopPropagation(); }}
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu(menu ? null : { x: r.left, y: r.bottom + 4 }); }}
