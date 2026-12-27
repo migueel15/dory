@@ -184,11 +184,21 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
   }, [panel.tabs.length, width, shown]);
   const hasTabsScroll = tabsScroll.left || tabsScroll.right;
   useLayoutEffect(() => {
-    const el = tabsRef.current;
-    if (!el || !panel.active) return;
-    const activeTab = el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    activeTab?.parentElement?.scrollIntoView({ inline: "nearest", block: "nearest" });
-    syncTabsScroll();
+    const scrollActiveIntoView = () => {
+      const el = tabsRef.current;
+      if (!el || !panel.active) return;
+      const tabEl = el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.parentElement;
+      if (tabEl) {
+        const er = el.getBoundingClientRect();
+        const tr = tabEl.getBoundingClientRect();
+        if (tr.right > er.right) el.scrollLeft += tr.right - er.right;
+        else if (tr.left < er.left) el.scrollLeft -= er.left - tr.left;
+      }
+      syncTabsScroll();
+    };
+    scrollActiveIntoView();
+    const raf = window.requestAnimationFrame(scrollActiveIntoView);
+    return () => window.cancelAnimationFrame(raf);
   }, [panel.active, panel.tabs.length, hasTabsScroll]);
   const scrollTabs = (dir: -1 | 1) => {
     tabsRef.current?.scrollBy({ left: dir * 160, behavior: "smooth" });
