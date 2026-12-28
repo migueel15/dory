@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { MagnifyingGlass, X } from "@phosphor-icons/react";
+import { FileIcon } from "../../components/file-icon";
 import { Icon } from "../../components/icon";
 import type { FsSearchResult } from "../../api/types.gen";
 import { filesApi } from "../../lib/files/client";
@@ -132,8 +133,11 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
             </div>
             {result.files.map((f) => (
               <div key={f.path} className="mb-1">
-                <div className="flex items-center justify-between px-2.5 py-1 font-medium text-slate-700 dark:text-text">
-                  <span className="truncate" title={f.path}>{f.path}</span>
+                <div className="flex items-center justify-between gap-1.5 px-2.5 py-1 font-medium text-slate-700 dark:text-text">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <FileIcon path={f.path} className="size-3.5" />
+                    <span className="truncate" title={f.path}>{f.path}</span>
+                  </span>
                   <span className="ml-2 shrink-0 rounded bg-slate-200/80 px-1.5 text-[10px] text-slate-600 dark:bg-raised dark:text-muted">
                     {f.matches.length}
                   </span>
