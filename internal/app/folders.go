@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/migueel15/dory/internal/apperr"
-	"github.com/migueel15/dory/internal/cmdexec"
+	"github.com/migueel15/dory/internal/shellenv"
 )
 
 // Folder is a directory of a node, as the project picker lists it.
@@ -85,7 +85,7 @@ func OpenFolder(dir string) error {
 // ListGitHubRepos lists the repositories the gh CLI of this node can see, so
 // the project picker can clone one of them.
 func ListGitHubRepos(ctx context.Context) ([]GitHubRepo, error) {
-	cmd := cmdexec.CommandContext(ctx, "gh", "repo", "list", "--limit", "100", "--json", "nameWithOwner,url,isPrivate,defaultBranchRef")
+	cmd := shellenv.CommandContext(ctx, 0, "gh", "repo", "list", "--limit", "100", "--json", "nameWithOwner,url,isPrivate,defaultBranchRef")
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

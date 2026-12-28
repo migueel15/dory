@@ -10,6 +10,7 @@ import (
 	"github.com/migueel15/dory/internal/cmdexec"
 	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/harness/procpool"
+	"github.com/migueel15/dory/internal/shellenv"
 )
 
 type Job = procpool.Job
@@ -45,6 +46,7 @@ func detectAdmin(ctx context.Context, admin harness.Admin, st *Status) {
 }
 
 func (m *Manager) RefreshProviders(ctx context.Context) []Status {
+	shellenv.Refresh(ctx, 0)
 	m.invalidate()
 	return m.Providers(ctx)
 }
@@ -68,8 +70,15 @@ func (m *Manager) StartJob(provider, kind string) (*Job, error) {
 	default:
 		return nil, errors.New("unknown job " + kind)
 	}
+	finished := func() {
+		if kind == "install" || kind == "update" {
+			// Installers may add a new directory to the shell profile.
+			shellenv.Refresh(context.Background(), 0)
+		}
+		m.invalidate()
+	}
 	return m.pool.StartJob(provider, kind, args, accountEnvironment(p.Accounts),
-		kind == "login" && p.Info().Capabilities.LoginCode, kind == "login" && p.Info().Capabilities.InteractiveLogin, m.invalidate)
+		kind == "login" && p.Info().Capabilities.LoginCode, kind == "login" && p.Info().Capabilities.InteractiveLogin, finished)
 }
 
 func (m *Manager) SubmitLoginCode(id, code string) error { return m.pool.SubmitLoginCode(id, code) }

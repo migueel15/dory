@@ -29,7 +29,6 @@ import (
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/browser"
-	"github.com/migueel15/dory/internal/cmdexec"
 	"github.com/migueel15/dory/internal/compress"
 	"github.com/migueel15/dory/internal/config"
 	"github.com/migueel15/dory/internal/connectors"
@@ -109,16 +108,6 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	// The app opened from Finder starts the core with the minimal PATH of
-	// launchd; complete it with the one of the login shell before anything
-	// looks for gh or a harness.
-	if goruntime.GOOS == "darwin" && os.Getenv(update.DesktopEnv) != "" {
-		if added, perr := shellenv.Extend(ctx); perr != nil {
-			log.Printf("dory: PATH of the login shell: %v", perr)
-		} else if len(added) > 0 {
-			log.Printf("dory: PATH completed with %s", strings.Join(added, ":"))
-		}
-	}
 	if err = os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return err
 	}
@@ -153,6 +142,10 @@ func run() error {
 func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplog.Log, reader *sql.DB) error {
 	if cfg.Isolated {
 		os.Setenv("DORY_INSTANCE", cfg.DataDir)
+	} else if goruntime.GOOS == "darwin" {
+		// Electron can reuse an existing core, including a LaunchAgent with
+		// the PATH from when the service was installed.
+		shellenv.Init(ctx)
 	}
 	// shutdown stops the core like a signal does (see shutdownControl).
 	ctx, shutdown := context.WithCancel(ctx)
@@ -582,7 +575,9 @@ func followed(ctx context.Context, store *data.Store) (map[string]string, error)
 func ghToken(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := cmdexec.CommandContext(ctx, "gh", "auth", "token").Output()
+	// Auth retries on every request when there is no token. Avoid starting
+	// a shell each time on a Mac without gh.
+	out, err := shellenv.CommandContext(ctx, 5*time.Minute, "gh", "auth", "token").Output()
 	if err != nil {
 		return ""
 	}

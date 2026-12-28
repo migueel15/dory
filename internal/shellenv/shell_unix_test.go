@@ -22,6 +22,37 @@ func script(t *testing.T, body string) string {
 	return path
 }
 
+func TestCommandRefreshesMissingTool(t *testing.T) {
+	// The core is already running when the shell learns about a new folder.
+	// Build commands without running them so the host's gh is never used.
+	bin := t.TempDir()
+	gh := filepath.Join(bin, "gh")
+	if err := os.WriteFile(gh, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	base := t.TempDir()
+	t.Setenv("PATH", base)
+	t.Setenv("SHELL", script(t, "echo "+begin+"; echo \"$DORY_TEST_BIN\"; echo "+end))
+	t.Setenv("DORY_TEST_BIN", base)
+	old := process
+	t.Cleanup(func() { process = old })
+	Init(t.Context())
+	t.Setenv("DORY_TEST_BIN", bin)
+
+	if cmd := CommandContext(t.Context(), time.Minute, "gh"); cmd.Err == nil {
+		t.Fatal("background lookup ignored the recent probe")
+	}
+	cmd := CommandContext(t.Context(), 0, "gh", "repo", "list")
+	if cmd.Err != nil || cmd.Path != gh || strings.Join(cmd.Args, " ") != "gh repo list" {
+		t.Fatalf("command after refresh = %q %q, err = %v", cmd.Path, cmd.Args, cmd.Err)
+	}
+	t.Setenv("DORY_TEST_BIN", t.TempDir())
+	CommandContext(t.Context(), 0, "gh")
+	if got := os.Getenv("PATH"); got != base+":"+bin {
+		t.Fatalf("resolved command changed PATH to %q", got)
+	}
+}
+
 func TestRunShell(t *testing.T) {
 	ctx := context.Background()
 
