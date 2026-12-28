@@ -16,6 +16,9 @@ const listen = (channel, cb) => {
 
 contextBridge.exposeInMainWorld("doryDesktop", {
   platform: process.platform,
+  idle: () => ipcRenderer.invoke("window:idle"),
+  notice: (id, title, body) => ipcRenderer.invoke("window:notice", id, title, body),
+  onNotice: (cb) => listen("window:notice-open", cb),
   capture: () => ipcRenderer.invoke("window:capture"),
   setZoom: (factor) => webFrame.setZoomFactor(Number(factor) || 1),
   hide: () => ipcRenderer.send("window:hide"),

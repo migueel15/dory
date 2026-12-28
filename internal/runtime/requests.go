@@ -18,6 +18,9 @@ func (m *Manager) request(ctx context.Context, thread string, r Request) {
 		return
 	}
 	m.setStatus(ctx, thread, "waiting", "")
+	if m.OnQuestionAsked != nil {
+		m.OnQuestionAsked(thread, r.ID)
+	}
 	m.emitJSON(ctx, thread, EventRequestOpened, map[string]string{"id": r.ID, "kind": r.Kind})
 }
 
@@ -83,6 +86,8 @@ func (m *Manager) resolved(ctx context.Context, thread, id string) error {
 	m.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM thread_requests WHERE thread_id = ?)`, thread).Scan(&left)
 	if !left {
 		m.setStatus(ctx, thread, "working", "")
+	} else if m.OnStateChange != nil {
+		m.OnStateChange(thread)
 	}
 	m.emitJSON(ctx, thread, EventRequestResolved, map[string]string{"id": id})
 	return nil

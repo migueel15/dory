@@ -64,6 +64,8 @@ type Notifier struct {
 	// PeerInfo returns the descriptions of the connected peers.
 	PeerInfo func(context.Context) []json.RawMessage
 
+	Forward   func(context.Context, string, string, string, any, any) error
+	rounds    map[string]*round
 	mu        sync.Mutex
 	beats     map[string]beat
 	announced string
@@ -167,20 +169,34 @@ func (n *Notifier) ThreadState(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	t, err := n.store.Threads().Get(ctx, id)
-	if err != nil || t.NodeID != n.node || t.LastActivityAt == nil {
+	if err != nil || t.NodeID != n.node {
 		return
 	}
 	n.mu.Lock()
 	prev := n.last[id]
 	n.last[id] = t.Status
 	n.mu.Unlock()
+	// Only the owner knows which individual requests are still open.
+	go n.retireQuestions(id)
+	if t.Status == "waiting" {
+		return // The request callback has its exact ID.
+	}
 	// The node that runs the thread raises the event; the others get the notice replicated.
-	if prev == t.Status || prev != "working" && t.Status != "waiting" {
+	if t.LastActivityAt == nil || prev == t.Status || prev != "working" {
 		return
 	}
 	kind := "thread." + t.Status
 	if titles[kind] == "" {
 		return
+	}
+	// Capture the actual final item before another turn changes the conversation.
+	stamp := *t.LastActivityAt
+	if kind == "thread.idle" || kind == "thread.error" {
+		var item string
+		if n.db.QueryRowContext(ctx, `SELECT id FROM thread_messages WHERE thread_id = ?
+			AND role <> 'changes' ORDER BY seq DESC LIMIT 1`, id).Scan(&item) == nil {
+			stamp += "\x00" + item
+		}
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -188,12 +204,12 @@ func (n *Notifier) ThreadState(id string) {
 		if kind == "thread.idle" && t.TaskID != nil && n.planPending(ctx, *t.TaskID) {
 			kind = "plan.ready"
 		}
-		n.Emit(ctx, kind, t.ID, *t.LastActivityAt, t.Title, "/threads/"+t.ID)
+		n.Emit(ctx, kind, t.ID, stamp, t.Title, "/threads/"+t.ID)
 	}()
 }
 
-// ThreadQuestion notifies the user when a local thread publishes an
-// asynchronous question, even if the agent keeps working.
+// ThreadQuestion notifies the user when a local thread publishes a
+// request, including asynchronous questions while the agent keeps working.
 func (n *Notifier) ThreadQuestion(id, questionID string) {
 	if id == "" || questionID == "" {
 		return
@@ -206,6 +222,8 @@ func (n *Notifier) ThreadQuestion(id, questionID string) {
 			return
 		}
 		n.Emit(ctx, "thread.waiting", t.ID, questionID, t.Title, "/threads/"+t.ID)
+		// The request may have closed while its notice was being inserted.
+		n.retireQuestions(id)
 	}()
 }
 
@@ -242,6 +260,11 @@ func (n *Notifier) checkPlan(id string) {
 	n.Emit(ctx, "plan.accepted", p.ID, *p.AcceptedAt, body, "/tasks")
 }
 
+func eventID(kind, subject, stamp string) string {
+	sum := sha256.Sum256([]byte(kind + "\x00" + subject + "\x00" + stamp))
+	return hex.EncodeToString(sum[:16])
+}
+
 // Emit stores one notice in the inbox. Its id derives from the event, so a
 // node that sees the same event again, or another node that sees it too,
 // finds the notice already there and writes nothing.
@@ -253,8 +276,7 @@ func (n *Notifier) Emit(ctx context.Context, kind, subject, stamp, body, url str
 	if n.Mode(ctx, kind) == ModeOff {
 		return
 	}
-	sum := sha256.Sum256([]byte(kind + "\x00" + subject + "\x00" + stamp))
-	id := hex.EncodeToString(sum[:16])
+	id := eventID(kind, subject, stamp)
 	if _, err := n.store.Notices().Create(ctx, data.Notice{ID: id, Kind: kind, Title: title, Body: body, URL: url}); err != nil && !errors.Is(err, data.ErrConflict) {
 		log.Printf("notify: %v", err)
 	}
@@ -266,21 +288,23 @@ func (n *Notifier) deliver(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	nt, err := n.store.Notices().Get(ctx, id)
-	if err != nil || nt.ReadAt != nil {
+	if err != nil || nt.ReadAt != nil || nt.PresentedAt != nil {
+		n.finish(id)
 		return
 	}
 	if at, err := time.Parse(time.RFC3339Nano, nt.CreatedAt); err != nil || time.Since(at) > fresh {
 		return
 	}
-	// With an interface in focus anywhere in the mesh the user is already at
-	// Dory, so the notice shows there and no device gets a push.
 	switch n.Mode(ctx, nt.Kind) {
 	case ModeOff, ModeApp:
 		return
 	case ModeAuto:
-		if n.delivery(ctx, true).Focus {
-			return
+		if n.HasPush(ctx) && n.claim(ctx, offer{ID: id, Channel: "push"}) && n.send(ctx, nt.Title, nt.Body, nt.URL, id, true) {
+			if err := n.presented(ctx, id); err != nil {
+				log.Printf("notify: presentation: %v", err)
+			}
 		}
+		return
 	}
 	n.mu.Lock()
 	done := n.pushed[id]
@@ -293,10 +317,20 @@ func (n *Notifier) deliver(id string) {
 
 // Send pushes one notice to every subscription; dead ones are dropped.
 func (n *Notifier) Send(ctx context.Context, title, body, url, tag string) {
-	rows, err := n.db.QueryContext(ctx, `SELECT endpoint, subscription FROM push_subscriptions`)
+	n.send(ctx, title, body, url, tag, false)
+}
+
+func (n *Notifier) send(ctx context.Context, title, body, url, tag string, once bool) bool {
+	if once {
+		// One deadline covers all subscriptions, including dead endpoints.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, pushBudget)
+		defer cancel()
+	}
+	rows, err := n.db.QueryContext(ctx, `SELECT endpoint, subscription FROM push_subscriptions ORDER BY created_at DESC`)
 	if err != nil {
 		log.Printf("notify: %v", err)
-		return
+		return false
 	}
 	type target struct{ endpoint, raw string }
 	var targets []target
@@ -308,27 +342,43 @@ func (n *Notifier) Send(ctx context.Context, title, body, url, tag string) {
 	}
 	rows.Close()
 	payload, _ := json.Marshal(map[string]string{"title": title, "body": body, "url": url, "tag": tag})
+	ttl := 86400
+	if once {
+		ttl = int(fresh.Seconds())
+	}
+	sent := false
 	for _, t := range targets {
+		if ctx.Err() != nil || once && !n.pending(ctx, tag, false) {
+			break
+		}
 		var sub webpush.Subscription
 		if json.Unmarshal([]byte(t.raw), &sub) != nil {
 			continue
 		}
 		resp, err := webpush.SendNotificationWithContext(ctx, payload, &sub, &webpush.Options{Subscriber: "https://dorlab.net",
-			VAPIDPrivateKey: n.private, VAPIDPublicKey: n.public, TTL: 86400, HTTPClient: &http.Client{Timeout: 10 * time.Second}})
+			VAPIDPrivateKey: n.private, VAPIDPublicKey: n.public, TTL: ttl, HTTPClient: &http.Client{Timeout: 10 * time.Second}})
 		if err != nil {
 			log.Printf("notify: push: %v", err)
 			continue
 		}
 		resp.Body.Close()
+		if resp.StatusCode/100 == 2 {
+			if once {
+				return true
+			}
+			sent = true
+		}
 		if resp.StatusCode == http.StatusGone || resp.StatusCode == http.StatusNotFound {
 			n.db.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE endpoint = ?`, t.endpoint)
 		}
 	}
+	return sent
 }
 
 // Mount adds the subscription routes.
 func (n *Notifier) Mount(mux *http.ServeMux) {
 	n.mountPresence(mux)
+	n.mountDispatch(mux)
 	n.mountSettings(mux)
 	mux.HandleFunc("GET /api/push/key", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

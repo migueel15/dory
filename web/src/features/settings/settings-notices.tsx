@@ -54,7 +54,8 @@ export function NoticesSettings() {
     <section aria-labelledby="notices-title" className="space-y-3">
       <h2 id="notices-title" className="text-lg font-semibold">Avisos</h2>
       <p className="text-sm text-slate-600 dark:text-muted">
-        Automático: con Dory en primer plano el aviso sale dentro de la app; si no, llega como push al móvil o, sin móvil, como notificación del sistema.
+        En Automático, Dory avisa en el dispositivo que estás usando. Si ves la respuesta en el chat, no añade otro aviso.
+        Con Dory en segundo plano en el ordenador activo, avisa el sistema. Si estás ausente, se da prioridad al móvil.
         «Siempre push» lo envía aunque haya una interfaz con foco, «Solo en la app» nunca lo envía como push y «Desactivado» lo silencia. Se aplica a todos tus dispositivos.
       </p>
       {supported && (

@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
 const sourceFiles = [
+  "src/components/notice-visibility.test.ts",
   "src/lib/connector-routing.ts",
   "src/lib/connector-routing.test.ts",
   "src/lib/connector-import.ts",

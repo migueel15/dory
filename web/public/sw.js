@@ -90,7 +90,7 @@ self.addEventListener("push", (event) => {
   const options = {
     body: data.body || "Abrir en Dory", icon: "/icon-192.png", badge: "/icon-192.png",
     tag: data.tag ? String(data.tag) : undefined, renotify: !!data.tag,
-    data: { url: data.url || "/" },
+    data: { url: data.url || "/", id: data.tag },
   };
   event.waitUntil(
     self.registration.showNotification(title, options)
@@ -101,5 +101,9 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const target = new URL(event.notification.data?.url || "/", self.location.origin);
   if (target.protocol !== "https:" && target.protocol !== "http:") return;
-  event.waitUntil(self.clients.openWindow(target.href));
+  const id = event.notification.data?.id;
+  const read = id && id !== "test" && fetch("/api/notices/read", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [id] }),
+  }).catch(() => {});
+  event.waitUntil(Promise.all([self.clients.openWindow(target.href), read]));
 });

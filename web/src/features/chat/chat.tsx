@@ -160,7 +160,7 @@ export const Entry = memo(function Entry({ m, threadId = "", fresh = false, open
       );
     case "assistant":
       return (
-        <div data-message data-role="assistant" className="group max-w-full sm:pr-6">
+        <div data-message data-role="assistant" data-notice-item={!m.streaming && m.text.trim() ? m.id : undefined} className="group max-w-full sm:pr-6">
           <Answer m={m} />
           {artifacts && artifacts.length > 0 && (
             <div className="mt-2.5">
@@ -203,7 +203,7 @@ export const Entry = memo(function Entry({ m, threadId = "", fresh = false, open
     default:
       // A failed turn reads as an alert, not as fine print.
       if (m.status === "failed") return (
-        <div data-message role="alert" className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
+        <div data-message data-notice-item={m.id} role="alert" className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
           <Icon icon={WarningCircle} weight="fill" className="mt-0.5 size-4 shrink-0" />
           <div className="min-w-0 flex-1 [&_*]:!text-inherit"><p className="font-medium">{m.title || t("turn.failed")}</p><Md>{messageText(m)}</Md></div>
         </div>

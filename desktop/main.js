@@ -1,7 +1,7 @@
 // Dory desktop: a window over the core of this machine. The app runs the core
 // it ships as its child and lives in the tray, so threads keep running with
 // the window closed; quitting from the tray stops both (ADR-029).
-const { app, BrowserWindow, WebContentsView, ipcMain, shell, Menu, Tray, nativeImage, dialog, session, clipboard } = require("electron");
+const { app, powerMonitor, Notification, BrowserWindow, WebContentsView, ipcMain, shell, Menu, Tray, nativeImage, dialog, session, clipboard } = require("electron");
 const net = require("node:net");
 const { execFile, spawn } = require("node:child_process");
 const fs = require("node:fs");
@@ -338,6 +338,34 @@ function open({ show: showWindow = !hidden } = {}) {
 // which the core of the thread's node reaches over the panel channel.
 const views = new Map();
 const fromUI = (e) => hasWin() && e.sender === win.webContents;
+// Only report idle duration. Input in other applications stays private.
+let locked = false;
+ipcMain.handle("window:idle", (e) => {
+  if (!fromUI(e) || locked) return -1;
+  const state = powerMonitor.getSystemIdleState(300);
+  if (state === "locked" || state === "idle") return -1;
+  return state === "unknown" ? null : powerMonitor.getSystemIdleTime() * 1000;
+});
+const systemNotices = new Map();
+ipcMain.handle("window:notice", (e, id, title, body) => {
+  if (!fromUI(e) || typeof id !== "string") return false;
+  systemNotices.get(id)?.close();
+  if (!title || !Notification.isSupported()) return false;
+  const notice = new Notification({ title, body, icon: iconPath });
+  systemNotices.set(id, notice);
+  notice.on("click", () => {
+    show();
+    if (hasWin()) win.webContents.send("window:notice-open", id);
+  });
+  const remove = () => { if (systemNotices.get(id) === notice) systemNotices.delete(id); };
+  notice.on("close", remove);
+  return new Promise((resolve) => {
+    notice.once("show", () => resolve(true));
+    notice.once("failed", () => { remove(); resolve(false); });
+    notice.show();
+  });
+});
+
 
 ipcMain.on("window:hide", (e) => {
   if (fromUI(e)) win.hide();
@@ -613,6 +641,8 @@ if (!app.requestSingleInstanceLock()) {
     coreStopping ??= stopCoreAndWait().then(() => { core = undefined; app.quit(); });
   });
   app.whenReady().then(() => {
+    powerMonitor.on("lock-screen", () => { locked = true; });
+    powerMonitor.on("unlock-screen", () => { locked = false; });
     Menu.setApplicationMenu(applicationMenu());
     if (process.platform === "darwin" && !devURL && app.isPackaged) {
       if (app.getLoginItemSettings().wasOpenedAtLogin) hidden = true;

@@ -442,6 +442,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	notices.Columns = srv.Tasks.Columns
 	notices.InfoChanged = net.Changed
+	notices.Forward = net.Client().Call
 	notices.PeerInfo = func(ctx context.Context) []json.RawMessage {
 		peers, _ := net.Peers(ctx)
 		var out []json.RawMessage
@@ -524,7 +525,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	net.DeviceSession = func(w http.ResponseWriter, r *http.Request) { auth.DeviceSession(w, r, store.Accounts(), cfg) }
 	net.Info = func(ctx context.Context) map[string]any {
-		return map[string]any{"node": srv.Info(), "providers": rt.Providers(ctx), "presence": notices.Presence(), "push": notices.HasPush(ctx)}
+		return map[string]any{"node": srv.Info(), "providers": rt.Providers(ctx), "notice_coordinator": notices.CoordinatorKey(), "presence": notices.Presence(), "push": notices.HasPush(ctx)}
 	}
 	done := make(chan error, 2)
 	go func() { done <- server.ListenAndServe() }()

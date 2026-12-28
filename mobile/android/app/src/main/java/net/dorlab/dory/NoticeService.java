@@ -24,15 +24,16 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
  * Keeps the live stream of a paired node open, like Gotify does with its
- * server, and shows a native notification for every new notice of the mesh,
- * unless the app is on screen, where the interface shows it. Every device
- * notifies on its own, like a messaging app.
+ * server. In automatic mode Android is the fallback candidate. An active
+ * WebView joins independently as a foreground interface.
  */
 public class NoticeService extends Service {
     private static final int ONGOING = 1;
@@ -40,6 +41,10 @@ public class NoticeService extends Service {
     private volatile boolean running;
     private volatile HttpsURLConnection stream;
     private Thread worker;
+    // Keep the event reader free to cancel a pending claim on a remote read.
+    private final ExecutorService deliveries = Executors.newFixedThreadPool(6);
+    private final Set<String> pending = new LinkedHashSet<>();
+    private final Set<String> seen = new LinkedHashSet<>();
 
     /** Starts the service when there is a paired node; safe to call often. */
     static void start(Context context) {
@@ -65,6 +70,7 @@ public class NoticeService extends Service {
         if (Build.VERSION.SDK_INT >= 34) startForeground(ONGOING, ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(ONGOING, ongoing);
         if (worker == null || !worker.isAlive()) {
+            seen.addAll(prefs(this).getStringSet("seen-notices", new LinkedHashSet<>()));
             running = true;
             worker = new Thread(this::loop, "dory-notices");
             worker.start();
@@ -75,6 +81,7 @@ public class NoticeService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        deliveries.shutdownNow();
         HttpsURLConnection c = stream;
         if (c != null) c.disconnect();
         if (worker != null) worker.interrupt();
@@ -101,7 +108,7 @@ public class NoticeService extends Service {
     /** Opens the node that sent the notice on the page it points to. */
     private PendingIntent openNotice(String id, JSONObject node, String url) {
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(MainActivity.NOTICE_NODE, node.toString()).putExtra(MainActivity.NOTICE_URL, url.startsWith("/") ? url : "/");
+            .putExtra("notice-id", id).putExtra(MainActivity.NOTICE_NODE, node.toString()).putExtra(MainActivity.NOTICE_URL, url.startsWith("/") ? url : "/");
         return PendingIntent.getActivity(this, id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
@@ -161,11 +168,15 @@ public class NoticeService extends Service {
     }
 
     private String get(JSONObject node, String path) throws Exception {
+        return request(node, path, null);
+    }
+
+    static String request(JSONObject node, String path, JSONObject body) throws Exception {
         HttpsURLConnection c = Pin.open("https://" + node.getString("address") + path, node.getString("pin"), null);
         c.setConnectTimeout(10_000);
         c.setReadTimeout(15_000);
         try {
-            return DoryPlugin.send(c, "GET", node.getString("token"), null);
+            return DoryPlugin.send(c, body == null ? "GET" : "POST", node.getString("token"), body == null ? null : body.toString());
         } finally {
             c.disconnect();
         }
@@ -174,11 +185,28 @@ public class NoticeService extends Service {
     /** Shows the fresh unread notices not shown yet; on connect it also shows the recent ones missed meanwhile. */
     private void check(JSONObject node) throws Exception {
         JSONArray notices = new JSONArray(get(node, "/api/notices"));
-        Set<String> seen = new LinkedHashSet<>(prefs(this).getStringSet("seen-notices", new LinkedHashSet<>()));
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        Set<Integer> posted = new LinkedHashSet<>();
+        synchronized (this) {
+            for (android.service.notification.StatusBarNotification active : manager.getActiveNotifications()) {
+                if (active.getId() != ONGOING) posted.add(active.getId());
+            }
+        }
         ArrayList<JSONObject> fresh = new ArrayList<>();
         for (int i = 0; i < notices.length(); i++) {
             JSONObject n = notices.getJSONObject(i);
-            if (!n.isNull("read_at") || seen.contains(n.getString("id"))) continue;
+            String id = n.getString("id");
+            synchronized (this) {
+                if (!n.isNull("read_at")) {
+                    if (pending.remove(id) || posted.contains(id.hashCode())) manager.cancel(id.hashCode());
+                    continue;
+                }
+                if (!n.isNull("presented_at")) {
+                    pending.remove(id);
+                    continue;
+                }
+                if (pending.contains(id) || seen.contains(id) || posted.contains(id.hashCode())) continue;
+            }
             if (Build.VERSION.SDK_INT >= 26) try {
                 if (Instant.parse(n.getString("created_at")).isBefore(Instant.now().minus(FRESH))) continue;
             } catch (Exception e) {
@@ -190,34 +218,75 @@ public class NoticeService extends Service {
         Map<String, String> modes = new HashMap<>();
         JSONArray settings = new JSONArray(get(node, "/api/notice-settings"));
         for (int i = 0; i < settings.length(); i++) modes.put(settings.getJSONObject(i).getString("kind"), settings.getJSONObject(i).getString("mode"));
-        // An interface in focus anywhere in the mesh (the desktop, say) means the
-        // user is at Dory already: the notice shows there, not on the phone.
-        boolean focus = MainActivity.visible;
-        if (!focus) try {
-            focus = new JSONObject(get(node, "/api/presence")).optBoolean("focus");
-        } catch (Exception ignored) {
-            // Unknown presence: notify as before.
-        }
+        if (!manager.areNotificationsEnabled()) return;
+        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel("notices").getImportance() == NotificationManager.IMPORTANCE_NONE) return;
         for (JSONObject n : fresh) {
-            seen.add(n.getString("id"));
+            String id = n.getString("id");
             String mode = modes.getOrDefault(n.getString("kind"), "auto");
-            if (mode.equals("off") || mode.equals("app") || (mode.equals("auto") && focus)) continue;
-            show(n, node);
+            if (mode.equals("off") || mode.equals("app")) continue;
+            synchronized (this) {
+                if (!running || seen.contains(id) || !pending.add(id)) continue;
+            }
+            deliveries.execute(() -> deliver(node, n, id, mode));
         }
-        while (seen.size() > 300) seen.remove(seen.iterator().next());
-        prefs(this).edit().putStringSet("seen-notices", seen).apply();
     }
 
-    private void show(JSONObject n, JSONObject node) {
-        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return;
+    private void deliver(JSONObject node, JSONObject n, String id, String mode) {
+        try {
+            boolean coordinated = mode.equals("auto") && n.has("presented_at");
+            if (coordinated) {
+                JSONObject offer = new JSONObject().put("id", id).put("channel", "android");
+                String granted;
+                try {
+                    granted = request(node, "/api/notices/claim", offer);
+                } catch (Exception lost) {
+                    if (!running) return;
+                    granted = request(node, "/api/notices/claim", offer);
+                }
+                if (!Boolean.parseBoolean(granted.trim())) return;
+            } else if (mode.equals("auto") && (MainActivity.visible || new JSONObject(get(node, "/api/presence")).optBoolean("focus"))) {
+                // Older cores still use the focus rule.
+                synchronized (this) { remember(id); }
+                return;
+            }
+            synchronized (this) {
+                if (!running || !pending.contains(id) || !show(n, node)) return;
+                // Save before making another network call. Never repeat notify()
+                // just because the acknowledgement was lost.
+                remember(id);
+            }
+            if (coordinated) {
+                String path = "/api/notices/" + id + "/presented";
+                try {
+                    request(node, path, new JSONObject());
+                } catch (Exception lost) {
+                    if (running) request(node, path, new JSONObject());
+                }
+            }
+        } catch (Exception ignored) {
+            // A failed claim must not drop the stream or block other notices.
+        } finally {
+            synchronized (this) { pending.remove(id); }
+        }
+    }
+
+    private void remember(String id) {
+        seen.add(id);
+        while (seen.size() > 300) seen.remove(seen.iterator().next());
+        prefs(this).edit().putStringSet("seen-notices", new LinkedHashSet<>(seen)).commit();
+    }
+
+    private boolean show(JSONObject n, JSONObject node) {
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return false;
         // Same id as the interface's local notification, so one replaces the other.
         String id = n.optString("id");
         try {
             NotificationManagerCompat.from(this).notify(id.hashCode(), new NotificationCompat.Builder(this, "notices")
                 .setSmallIcon(R.drawable.ic_stat_dory).setContentTitle(n.optString("title")).setContentText(n.optString("body"))
                 .setAutoCancel(true).setContentIntent(openNotice(id, node, n.optString("url"))).build());
+            return true;
         } catch (SecurityException ignored) {
-            // Permission revoked meanwhile.
+            return false;
         }
     }
 }
