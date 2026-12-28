@@ -95,7 +95,7 @@ export function UserMessageBody({ text, threadId = "", detail }: { text: string;
   if (!hasQuotes) {
     return (
       <RefChipContext.Provider value={true}>
-        <div data-bubble className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 leading-6 text-white shadow-sm dark:bg-accent [&>*:not([data-ref])]:text-inherit [&_[data-ref]]:!bg-white dark:[&_[data-ref]]:!bg-surface [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
+        <div data-bubble className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 leading-6 text-white shadow-sm dark:bg-accent [&>*:not([data-ref])]:text-inherit [&_[data-ref]]:!bg-[color-mix(in_srgb,white_90%,currentColor_10%)] dark:[&_[data-ref]]:!bg-[color-mix(in_srgb,var(--color-surface)_88%,currentColor_12%)] [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
           <MessageParts text={visible} threadId={threadId} attachments={attachments} />
         </div>
       </RefChipContext.Provider>
