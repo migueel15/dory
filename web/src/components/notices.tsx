@@ -1,4 +1,5 @@
 import { Bell,BellRinging,Tray,X } from "@phosphor-icons/react";
+import { exposed,visibleNotices } from "./notice-visibility";
 import { Icon } from "./icon";
 import { MenuRow,MenuRowContent,menuRow } from "./menu-row";
 import { useQueryClient } from "@tanstack/react-query";
@@ -160,14 +161,15 @@ function usePresence() {
     // Focus means the user is at this interface now: visible, focused and
     // touched recently. A window left focused (the user walked away, the
     // screen locked) stops counting, so the phone gets the notices again.
-    lastInput = focused() ? Date.now() : 0;
+    lastInput = 0;
     let sent = "";
     const state = () => (focused() && Date.now() - lastInput < idleAfter ? "focus" : "open");
     const beat = () => {
       sent = state();
       send(sent);
     };
-    const active = () => {
+    const active = (event: Event) => {
+      if (!event.isTrusted) return;
       lastInput = Date.now();
       if (sent !== state()) beat();
     };
@@ -175,7 +177,7 @@ function usePresence() {
     const id = setInterval(beat, 15_000);
     const inputs = ["keydown", "pointerdown", "wheel", "touchstart"];
     inputs.forEach((e) => window.addEventListener(e, active, { passive: true }));
-    window.addEventListener("focus", active);
+    window.addEventListener("focus", beat);
     window.addEventListener("blur", beat);
     document.addEventListener("visibilitychange", beat);
     const leave = () => send("closed");
@@ -183,7 +185,7 @@ function usePresence() {
     return () => {
       clearInterval(id);
       inputs.forEach((e) => window.removeEventListener(e, active));
-      window.removeEventListener("focus", active);
+      window.removeEventListener("focus", beat);
       window.removeEventListener("blur", beat);
       document.removeEventListener("visibilitychange", beat);
       window.removeEventListener("pagehide", leave);
@@ -192,19 +194,13 @@ function usePresence() {
   }, []);
 }
 
-// A stale, obscured or scrolled-up chat cannot acknowledge new content.
-function inView(n: Notice) {
-  if (!focused() || !n.url.startsWith("/threads/")) return false;
-  const chat = document.querySelector<HTMLElement>(`[data-chat-scope="${CSS.escape(n.url.slice(9))}"]`);
-  const el = chat?.querySelector<HTMLElement>("[data-scroller]");
-  if (!chat || !el || !el.clientHeight || el.scrollHeight - el.scrollTop - el.clientHeight > 40) return false;
-  const box = el.getBoundingClientRect();
-  if (!el.contains(document.elementFromPoint(box.left + box.width / 2, box.bottom - 12))) return false;
-  const status = chat.dataset.noticeStatus;
-  if (!status) return false;
-  if (n.kind === "thread.waiting") return status === "waiting" || Number(chat.dataset.noticeQuestions) > 0;
-  if (n.kind === "plan.ready") return status === "idle";
-  return n.kind === "thread." + status && !!el.querySelector("[data-anchor]");
+// A transient failure must not permanently consume a newly seen notice.
+// Only retry requests, never the act of displaying an alert.
+async function retry<T>(request: () => Promise<T>): Promise<T> {
+  try { return await request(); } catch {
+    await new Promise(resolve => setTimeout(resolve, 500));
+    return request();
+  }
 }
 
 async function candidate() {
@@ -219,7 +215,7 @@ async function candidate() {
 
 const system = new Map<string, Notification>();
 const desktopAlerts = new Set<string>();
-const presented = (id: string) => req("POST", "/notices/" + id + "/presented");
+const presented = (id: string) => retry(() => req("POST", "/notices/" + id + "/presented"));
 const markRead = (ids: string[]) => req("POST", "/notices/read", { ids });
 
 export function NoticeAlerts() {
@@ -228,19 +224,7 @@ export function NoticeAlerts() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const seen = useRef<Set<string> | undefined>(undefined);
-  const acknowledged = useRef(new Set<string>());
   const [toasts, setToasts] = useState<(Notice & { automatic: boolean })[]>([]);
-  // Only acknowledge alerts that made it into the visible stack.
-  useEffect(() => {
-    if (!focused()) return;
-    for (const id of acknowledged.current) if (!toasts.some(n => n.id === id)) acknowledged.current.delete(id);
-    for (const n of toasts) {
-      if (n.automatic && !n.presented_at && !acknowledged.current.has(n.id)) {
-        acknowledged.current.add(n.id);
-        void presented(n.id).catch(() => acknowledged.current.delete(n.id));
-      }
-    }
-  }, [toasts]);
   const open = (n: Notice) => {
     setToasts(t => t.filter(x => x.id !== n.id));
     if (!n.read_at) void markRead([n.id]).catch(() => {});
@@ -257,13 +241,15 @@ export function NoticeAlerts() {
     let timer: ReturnType<typeof setTimeout>;
     const visit = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => {
+      timer = setTimeout(async () => {
+        if (!focused() || Date.now() - lastInput >= idleAfter) return;
+        const visible = await visibleNotices();
         const ids = (qc.getQueryData<Notice[]>(qk.notices()) ?? [])
-          .filter(n => !n.read_at && Date.parse(n.created_at) <= lastInput && inView(n)).map(n => n.id);
-        if (ids.length) void markRead(ids).catch(() => {});
+          .filter(n => !n.read_at && visible.has(n.id)).map(n => n.id);
+        if (focused() && ids.length) void markRead(ids).catch(() => {});
       }, 350);
     };
-    const inputs = ["focus", "pointerup", "keyup", "wheel", "touchend", "scrollend"];
+    const inputs = ["pointerup", "keyup", "wheel", "touchend"];
     inputs.forEach(e => window.addEventListener(e, visit, { passive: true }));
     return () => { clearTimeout(timer); inputs.forEach(e => window.removeEventListener(e, visit)); };
   }, [qc]);
@@ -287,13 +273,19 @@ export function NoticeAlerts() {
     }
     const fresh = notices.data.filter(n => !n.read_at && !n.presented_at && !known.has(n.id) && Date.now() - Date.parse(n.created_at) < 120_000);
     if (!fresh.length) return;
+    const release = (n: Notice) => seen.current?.delete(n.id);
     const show = async (n: Notice, mode: NoticeSetting["mode"]) => {
       if (mode === "off") return;
       if (mode === "auto") {
-        const entry = await candidate();
-        if (!entry || !await req<boolean>("POST", "/notices/claim", { id: n.id, ...entry })) return;
-        if (!await candidate()) return;
-        if (inView(n)) { await markRead([n.id]); return; }
+        const won = await retry(async () => {
+          const entry = await candidate();
+          return entry && req<boolean>("POST", "/notices/claim", { id: n.id, ...entry });
+        }).catch(() => { release(n); return false; });
+        if (!won || !await candidate()) return;
+        const visible = focused() && (await visibleNotices()).has(n.id);
+        const current = qc.getQueryData<Notice[]>(qk.notices())?.find(x => x.id === n.id);
+        if (!current || current.read_at || current.presented_at) return;
+        if (visible && focused()) { await retry(() => markRead([n.id])); return; }
       }
       if (focused() && mode !== "push") {
         setToasts(t => [{ ...n, automatic: mode === "auto" }, ...t].slice(0, 3));
@@ -313,13 +305,13 @@ export function NoticeAlerts() {
       }
       if (mode === "auto") await presented(n.id);
     };
-    req<NoticeSetting[]>("GET", "/notice-settings").then(settings => {
+    retry(() => req<NoticeSetting[]>("GET", "/notice-settings")).then(settings => {
       for (const n of fresh) void show(n, settings.find(s => s.kind === n.kind)?.mode ?? "auto").catch(() => {});
-    }).catch(() => {});
+    }).catch(() => fresh.forEach(release));
   }, [notices.data]);
   if (toasts.length === 0) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+0.5rem)] z-50 flex flex-col gap-2 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-auto sm:w-80" role="status">
+    <div className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+0.5rem)] z-[60] flex flex-col gap-2 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-auto sm:w-80" role="status">
       {toasts.map((n) => (
         <Toast key={n.id} notice={n} onDismiss={() => setToasts((t) => t.filter((x) => x.id !== n.id))}
           onOpen={() => open(n)} />
@@ -330,22 +322,41 @@ export function NoticeAlerts() {
 
 // Toast is one in-app notice. A sideways swipe or the close button dismisses
 // it, so it never blocks the composer underneath for long.
-function Toast({ notice: n, onOpen, onDismiss }: { notice: Notice; onOpen: () => void; onDismiss: () => void }) {
+function Toast({ notice: n, onOpen, onDismiss }: { notice: Notice & { automatic: boolean }; onOpen: () => void; onDismiss: () => void }) {
+  const card = useRef<HTMLDivElement>(null);
+  const confirmed = useRef(false);
+  const close = () => {
+    if (n.automatic && !confirmed.current) void presented(n.id).catch(() => {});
+    onDismiss();
+  };
+  const dismiss = useRef(onDismiss);
+  useEffect(() => { dismiss.current = onDismiss; }, [onDismiss]);
+  useEffect(() => {
+    if (!n.automatic) return;
+    // Wait for the entrance animation. An obscured card must not silence
+    // Android or reappear later when the covering dialog is dismissed.
+    const timer = setTimeout(() => {
+      if (!focused() || !card.current || !exposed(card.current)) { dismiss.current(); return; }
+      confirmed.current = true;
+      void presented(n.id).catch(() => { confirmed.current = false; });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [n]);
   const [dx, setDx] = useState(0);
   const start = useRef<number | undefined>(undefined);
   const moved = useRef(false);
   return (
-    <div style={{ transform: `translateX(${dx}px)`, opacity: 1 - Math.min(Math.abs(dx) / 160, 0.8), transition: start.current === undefined ? "transform 150ms, opacity 150ms" : "none" }}
+    <div ref={card} style={{ transform: `translateX(${dx}px)`, opacity: 1 - Math.min(Math.abs(dx) / 160, 0.8), transition: start.current === undefined ? "transform 150ms, opacity 150ms" : "none" }}
       className="toast-in pointer-events-auto flex touch-pan-y items-start rounded-lg border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface"
       onPointerDown={(e) => { start.current = e.clientX; moved.current = false; }}
       onPointerMove={(e) => { if (start.current === undefined) return; const d = e.clientX - start.current; if (!moved.current && Math.abs(d) > 6) { moved.current = true; e.currentTarget.setPointerCapture(e.pointerId); } if (moved.current) setDx(d); }}
-      onPointerUp={() => { start.current = undefined; if (Math.abs(dx) > 80) onDismiss(); else setDx(0); }}
+      onPointerUp={() => { start.current = undefined; if (Math.abs(dx) > 80) close(); else setDx(0); }}
       onPointerCancel={() => { start.current = undefined; setDx(0); }}>
       <button type="button" onClick={() => { if (!moved.current) onOpen(); }} className="min-w-0 flex-1 p-3 text-left">
         <span className="block text-sm font-semibold">{n.title}</span>
         {n.body && <span className="block truncate text-sm text-slate-500 dark:text-muted">{n.body}</span>}
       </button>
-      <button type="button" aria-label="Cerrar aviso" onClick={onDismiss}
+      <button type="button" aria-label="Cerrar aviso" onClick={close}
         className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-white">
         <Icon icon={X} aria-hidden="true" className="size-4" />
       </button>

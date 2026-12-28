@@ -163,7 +163,7 @@ export function QuestionPanel({ stack, quoted, onWrite, onChoose }: {
         }}>
         {group.failed && <p className="text-xs font-medium text-red-600 dark:text-red-400">No enviada</p>}
         <div className="mb-1 flex items-start gap-2">
-          <p className="min-w-0 flex-1 py-0.5 text-[0.9375rem] font-medium text-slate-900 dark:text-white">{cleanQuestionText(q.question)}</p>
+          <p data-notice-question={group.id} className="min-w-0 flex-1 py-0.5 text-[0.9375rem] font-medium text-slate-900 dark:text-white">{cleanQuestionText(q.question)}</p>
           {total > 1 && (
             <span className="-mr-1 flex shrink-0 items-center gap-0.5 text-xs font-medium text-slate-500 dark:text-muted">
               <button type="button" className={nav} aria-label="Pregunta anterior" title="Anterior" disabled={step === 0 || busy} onClick={stack.back}><Icon icon={CaretLeft} className="size-4" /></button>
