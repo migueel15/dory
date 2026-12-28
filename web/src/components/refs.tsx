@@ -41,9 +41,10 @@ export const GithubRefsContext = createContext<GithubRefs | undefined>(undefined
 
 export type RefKind = RefTone | "file" | "web" | "pdf" | "model" | "command" | "skill" | "env" | "thread" | "quote";
 
-// References read as inline chips with the real icon of what they name (file type,
-// model logo, GitHub, web, thread) and a soft tint. In the composer, chip is false
-// so the painted layer stays glyph-for-glyph aligned with the textarea above it.
+// References read as text with the real icon of what they name (file type,
+// model logo, GitHub, web, thread) and a soft tint, without a box. In the
+// composer, tokens render as rounded chips using ring-1 (zero layout width) so
+// the painted layer stays glyph-for-glyph aligned with the textarea above it.
 const REF_INK: Record<RefKind, string> = {
   // Issues and pull requests take the color of their state.
   open: "!text-green-700 dark:!text-green-400",
@@ -61,30 +62,27 @@ const REF_INK: Record<RefKind, string> = {
   thread: "!text-indigo-700 dark:!text-indigo-300",
   quote: "!text-slate-600 dark:!text-text-secondary",
 };
-const REF_CHIP: Record<RefKind, string> = {
-  open: "bg-green-500/10 border-green-600/20 ring-green-600/20 dark:bg-green-400/10 dark:border-green-400/25 dark:ring-green-400/25",
-  muted: "bg-slate-500/10 border-slate-400/25 ring-slate-400/25 dark:bg-slate-400/10 dark:border-slate-400/25 dark:ring-slate-400/25",
-  alert: "bg-red-500/10 border-red-600/20 ring-red-600/20 dark:bg-red-400/10 dark:border-red-400/25 dark:ring-red-400/25",
-  done: "bg-purple-500/10 border-purple-600/20 ring-purple-600/20 dark:bg-purple-400/10 dark:border-purple-400/25 dark:ring-purple-400/25",
-  github: "bg-slate-900/[0.06] border-slate-900/15 ring-slate-900/15 dark:bg-white/10 dark:border-white/15 dark:ring-white/15",
-  file: "bg-sky-500/10 border-sky-600/20 ring-sky-600/20 dark:bg-sky-400/10 dark:border-sky-400/25 dark:ring-sky-400/25",
-  web: "bg-blue-500/10 border-blue-600/20 ring-blue-600/20 dark:bg-blue-400/10 dark:border-blue-400/25 dark:ring-blue-400/25",
-  pdf: "bg-slate-900/[0.06] border-slate-900/15 ring-slate-900/15 dark:bg-white/10 dark:border-white/15 dark:ring-white/15",
-  model: "bg-slate-900/[0.06] border-slate-900/15 ring-slate-900/15 dark:bg-white/10 dark:border-white/15 dark:ring-white/15",
-  command: "bg-amber-500/10 border-amber-600/20 ring-amber-600/20 dark:bg-amber-400/10 dark:border-amber-400/25 dark:ring-amber-400/25",
-  skill: "bg-fuchsia-500/10 border-fuchsia-600/20 ring-fuchsia-600/20 dark:bg-fuchsia-400/10 dark:border-fuchsia-400/25 dark:ring-fuchsia-400/25",
-  env: "bg-teal-500/10 border-teal-600/20 ring-teal-600/20 dark:bg-teal-400/10 dark:border-teal-400/25 dark:ring-teal-400/25",
-  thread: "bg-indigo-500/10 border-indigo-600/20 ring-indigo-600/20 dark:bg-indigo-400/10 dark:border-indigo-400/25 dark:ring-indigo-400/25",
-  quote: "bg-slate-500/10 border-slate-400/25 ring-slate-400/25 dark:bg-slate-400/10 dark:border-slate-400/25 dark:ring-slate-400/25",
+const REF_COMPOSER_CHIP: Record<RefKind, string> = {
+  open: "bg-green-500/10 ring-green-600/20 dark:bg-green-400/10 dark:ring-green-400/25",
+  muted: "bg-slate-500/10 ring-slate-400/25 dark:bg-slate-400/10 dark:ring-slate-400/25",
+  alert: "bg-red-500/10 ring-red-600/20 dark:bg-red-400/10 dark:ring-red-400/25",
+  done: "bg-purple-500/10 ring-purple-600/20 dark:bg-purple-400/10 dark:ring-purple-400/25",
+  github: "bg-slate-900/[0.06] ring-slate-900/15 dark:bg-white/10 dark:ring-white/15",
+  file: "bg-sky-500/10 ring-sky-600/20 dark:bg-sky-400/10 dark:ring-sky-400/25",
+  web: "bg-blue-500/10 ring-blue-600/20 dark:bg-blue-400/10 dark:ring-blue-400/25",
+  pdf: "bg-slate-900/[0.06] ring-slate-900/15 dark:bg-white/10 dark:ring-white/15",
+  model: "bg-slate-900/[0.06] ring-slate-900/15 dark:bg-white/10 dark:ring-white/15",
+  command: "bg-amber-500/10 ring-amber-600/20 dark:bg-amber-400/10 dark:ring-amber-400/25",
+  skill: "bg-fuchsia-500/10 ring-fuchsia-600/20 dark:bg-fuchsia-400/10 dark:ring-fuchsia-400/25",
+  env: "bg-teal-500/10 ring-teal-600/20 dark:bg-teal-400/10 dark:ring-teal-400/25",
+  thread: "bg-indigo-500/10 ring-indigo-600/20 dark:bg-indigo-400/10 dark:ring-indigo-400/25",
+  quote: "bg-slate-500/10 ring-slate-400/25 dark:bg-slate-400/10 dark:ring-slate-400/25",
 };
 const REF_HOVER = "cursor-pointer decoration-1 underline-offset-[0.2em] hover:!underline";
-const REF_CHIP_BASE = "rounded-md border px-[0.38em] py-[0.06em] [box-decoration-break:clone]";
-// In the composer, ring-1 adds zero layout width so the painted layer stays
-// glyph-for-glyph aligned with the textarea above it.
-const REF_COMPOSER_BASE = "rounded-md py-[0.06em] ring-1 [box-decoration-break:clone]";
+const REF_COMPOSER_BASE = "rounded-full py-[0.06em] ring-1 [box-decoration-break:clone]";
 
-export const refCls = (kind: RefKind, clickable = true, extra = "", chip = true) =>
-  `${chip ? REF_CHIP_BASE : REF_COMPOSER_BASE} ${REF_CHIP[kind]} font-medium !no-underline ${REF_INK[kind]} ${clickable ? REF_HOVER : ""} ${extra}`;
+export const refCls = (kind: RefKind, clickable = true, extra = "", composerChip = false) =>
+  `${composerChip ? `${REF_COMPOSER_BASE} ${REF_COMPOSER_CHIP[kind]}` : "ml-[0.15em]"} font-medium !no-underline ${REF_INK[kind]} ${clickable ? REF_HOVER : ""} ${extra}`;
 
 // REF_ICON_SIZE is the one size of these icons: messages, composer and menus.
 export const REF_ICON_SIZE = "size-[0.77rem]";
