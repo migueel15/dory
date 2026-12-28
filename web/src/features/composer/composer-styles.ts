@@ -1,6 +1,6 @@
 // Shared classes of the message boxes (start screen, threads and phones).
 export const composerFrame = "relative z-10 rounded-3xl border border-slate-200 bg-white shadow-md data-[thread-drop-over]:border-accent data-[thread-drop-over]:ring-2 data-[thread-drop-over]:ring-accent/30 dark:border-raised dark:bg-surface";
-export const composerArea = "relative block max-h-60 w-full resize-none break-words bg-transparent px-4 pb-1 pt-3.5 text-[0.9375rem] leading-6 !outline-none placeholder:text-slate-400";
+export const composerArea = "relative block max-h-60 w-full resize-none break-words bg-transparent px-4 pb-1 pt-3.5 text-[1rem] leading-6 !outline-none placeholder:text-slate-400";
 
 // mobileArea is the text of the phone box, for the field and for the layers
 // painted over it: they must match glyph for glyph.
