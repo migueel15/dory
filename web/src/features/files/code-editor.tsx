@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Compartment, EditorSelection, EditorState, StateEffect, StateField } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, RangeSet, RangeSetBuilder, StateEffect, StateField, Text } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
+  GutterMarker,
   type DecorationSet,
   drawSelection,
+  gutter,
   highlightActiveLine,
   highlightActiveLineGutter,
   keymap,
   lineNumbers,
 } from "@codemirror/view";
+import { Chunk } from "@codemirror/merge";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import {
@@ -29,18 +32,130 @@ import type { FileCursor } from "../../lib/files/buffers";
 import { useTheme } from "../../theme";
 import { emitCodeSelection, registerCodeSelectionSource, type CodeRef } from "../chat/quote-selection";
 
+export type CursorInfo = {
+  line: number;
+  col: number;
+  selected: number;
+};
+
 export type CodeEditorProps = {
   path: string;
   value: string;
   readOnly?: boolean;
   vimEnabled: boolean;
+  wordWrap?: boolean;
+  gitOriginal?: string;
   cursor?: FileCursor;
   onCursorReached?: (cursor: FileCursor) => void;
+  onCursorInfoChange?: (info: CursorInfo) => void;
   onChange: (next: string) => void;
   onSave: () => void;
   onClose?: () => void;
   onVimModeChange?: (mode: string) => void;
 };
+
+class GitGutterMarker extends GutterMarker {
+  constructor(private readonly kind: "added" | "modified" | "deleted") {
+    super();
+  }
+  eq(other: GitGutterMarker) {
+    return other.kind === this.kind;
+  }
+  toDOM() {
+    const el = document.createElement("div");
+    el.className = `cm-gitGutter-bar cm-gitGutter-${this.kind}`;
+    return el;
+  }
+}
+
+const gitAddedMarker = new GitGutterMarker("added");
+const gitModifiedMarker = new GitGutterMarker("modified");
+const gitDeletedMarker = new GitGutterMarker("deleted");
+
+function computeGitGutterMarkers(originalText: Text, doc: Text): RangeSet<GutterMarker> {
+  const chunks = Chunk.build(originalText, doc);
+  const lineKinds = new Map<number, "added" | "modified" | "deleted">();
+  for (const ch of chunks) {
+    const hasA = ch.fromA < ch.toA;
+    const hasB = ch.fromB < ch.toB;
+    if (!hasA && hasB) {
+      const startLine = doc.lineAt(ch.fromB).number;
+      const endPos = ch.toB > ch.fromB && doc.lineAt(ch.toB).from === ch.toB ? ch.toB - 1 : ch.toB;
+      const endLine = doc.lineAt(endPos).number;
+      for (let n = startLine; n <= endLine; n++) lineKinds.set(n, "added");
+    } else if (hasA && !hasB) {
+      const targetLine = ch.fromB > 0 ? doc.lineAt(ch.fromB - 1).number : 1;
+      if (!lineKinds.has(targetLine)) lineKinds.set(targetLine, "deleted");
+    } else if (hasA && hasB) {
+      const startLine = doc.lineAt(ch.fromB).number;
+      const endPos = ch.toB > ch.fromB && doc.lineAt(ch.toB).from === ch.toB ? ch.toB - 1 : ch.toB;
+      const endLine = doc.lineAt(endPos).number;
+      for (let n = startLine; n <= endLine; n++) lineKinds.set(n, "modified");
+    }
+  }
+  const builder = new RangeSetBuilder<GutterMarker>();
+  const sortedLines = [...lineKinds.keys()].sort((a, b) => a - b);
+  for (const n of sortedLines) {
+    const kind = lineKinds.get(n)!;
+    const marker = kind === "added" ? gitAddedMarker : kind === "modified" ? gitModifiedMarker : gitDeletedMarker;
+    builder.add(doc.line(n).from, doc.line(n).from, marker);
+  }
+  return builder.finish();
+}
+
+function gitGutterExtension(original: string) {
+  const originalText = Text.of(original.split(/\r?\n/));
+  const field = StateField.define<RangeSet<GutterMarker>>({
+    create(state) {
+      return computeGitGutterMarkers(originalText, state.doc);
+    },
+    update(markers, tr) {
+      return tr.docChanged ? computeGitGutterMarkers(originalText, tr.state.doc) : markers;
+    },
+  });
+  return [
+    field,
+    gutter({
+      class: "cm-gitGutter",
+      markers: (view) => view.state.field(field),
+    }),
+    EditorView.baseTheme({
+      ".cm-gitGutter": {
+        width: "4px",
+        marginRight: "0",
+      },
+      ".cm-gitGutter .cm-gutterElement": {
+        position: "relative",
+        padding: "0",
+        display: "flex",
+        alignItems: "stretch",
+        justifyContent: "flex-end",
+      },
+      ".cm-gitGutter-bar": {
+        width: "2px",
+        height: "100%",
+        borderRadius: "0",
+      },
+      ".cm-gitGutter-added": {
+        backgroundColor: "#22c55e",
+      },
+      ".cm-gitGutter-modified": {
+        backgroundColor: "#38bdf8",
+      },
+      ".cm-gitGutter-deleted": {
+        position: "absolute",
+        bottom: "-3px",
+        right: "0",
+        width: "0",
+        height: "0",
+        borderRadius: "0",
+        borderTop: "3px solid transparent",
+        borderBottom: "3px solid transparent",
+        borderLeft: "4px solid #f43f5e",
+      },
+    }),
+  ];
+}
 
 // The lines a reference points to stay marked until the user moves or types.
 // They are not selected: a key would replace them.
@@ -84,6 +199,11 @@ const doryLightTheme = EditorView.theme(
     ".cm-lineNumbers .cm-gutterElement": {
       cursor: "pointer",
       userSelect: "none",
+      padding: "0 4px 0 8px",
+      minWidth: "28px",
+    },
+    ".cm-foldGutter": {
+      width: "12px",
     },
     ".cm-lineNumbers .cm-gutterElement:hover": {
       color: "#0f172a",
@@ -103,6 +223,18 @@ const doryLightTheme = EditorView.theme(
     ".cm-selectionMatch": {
       backgroundColor: "rgba(94, 106, 210, 0.15)",
     },
+    ".cm-searchMatch": {
+      backgroundColor: "rgba(245, 158, 11, 0.25)",
+      outline: "1px solid rgba(217, 119, 6, 0.45)",
+    },
+    ".cm-searchMatch.cm-searchMatch-selected": {
+      backgroundColor: "rgba(245, 158, 11, 0.45)",
+    },
+    ".cm-foldPlaceholder": {
+      backgroundColor: "#f1f5f9",
+      border: "1px solid #cbd5e1",
+      color: "#64748b",
+    },
     ".cm-panels": {
       backgroundColor: "#f8fafc",
       color: "#0f172a",
@@ -113,6 +245,32 @@ const doryLightTheme = EditorView.theme(
     },
     ".cm-panels.cm-panels-bottom": {
       borderTop: "1px solid #e2e8f0",
+    },
+    ".cm-panel input, .cm-panel button, .cm-panel select": {
+      backgroundColor: "#ffffff",
+      color: "#0f172a",
+      border: "1px solid #cbd5e1",
+      borderRadius: "4px",
+    },
+    ".cm-panel button:hover": {
+      backgroundColor: "#f1f5f9",
+    },
+    ".cm-vim-panel": {
+      padding: "2px 8px",
+      fontFamily: "var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace)",
+      fontSize: "12px",
+    },
+    ".cm-vim-panel input": {
+      border: "none",
+      backgroundColor: "transparent",
+      outline: "none",
+      fontFamily: "inherit",
+      fontSize: "inherit",
+    },
+    ".cm-tooltip": {
+      backgroundColor: "#ffffff",
+      border: "1px solid #cbd5e1",
+      color: "#0f172a",
     },
     ".cm-deletedChunk": {
       backgroundColor: "transparent",
@@ -192,6 +350,11 @@ const doryDarkTheme = EditorView.theme(
     ".cm-lineNumbers .cm-gutterElement": {
       cursor: "pointer",
       userSelect: "none",
+      padding: "0 4px 0 8px",
+      minWidth: "28px",
+    },
+    ".cm-foldGutter": {
+      width: "12px",
     },
     ".cm-lineNumbers .cm-gutterElement:hover": {
       color: "var(--color-text, #e6e6e8)",
@@ -243,6 +406,18 @@ const doryDarkTheme = EditorView.theme(
     },
     ".cm-panel button:hover": {
       backgroundColor: "var(--color-hover, #26262b)",
+    },
+    ".cm-vim-panel": {
+      padding: "2px 8px",
+      fontFamily: "var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace)",
+      fontSize: "12px",
+    },
+    ".cm-vim-panel input": {
+      border: "none",
+      backgroundColor: "transparent",
+      outline: "none",
+      fontFamily: "inherit",
+      fontSize: "inherit",
     },
     ".cm-tooltip": {
       backgroundColor: "var(--color-surface, #17171a)",
@@ -337,10 +512,37 @@ const doryDarkHighlightStyle = HighlightStyle.define([
   { tag: [t.invalid], color: "#f43f5e" },
 ]);
 
+const doryLightHighlightStyle = HighlightStyle.define([
+  { tag: [t.keyword, t.modifier, t.operatorKeyword], color: "#af00db" },
+  { tag: [t.controlKeyword, t.moduleKeyword], color: "#af00db" },
+  { tag: [t.definitionKeyword, t.self, t.null, t.bool], color: "#0000ff" },
+  { tag: [t.typeName, t.className, t.namespace], color: "#267f99" },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "#795e26" },
+  { tag: [t.variableName, t.propertyName, t.attributeName], color: "#001080" },
+  { tag: [t.string, t.special(t.string), t.regexp], color: "#a31515" },
+  { tag: [t.number, t.integer, t.float], color: "#098658" },
+  { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: "#008000", fontStyle: "italic" },
+  { tag: [t.operator, t.punctuation, t.bracket], color: "#475569" },
+  { tag: [t.tagName], color: "#800000" },
+  { tag: [t.heading], color: "#4f46e5", fontWeight: "bold" },
+  { tag: [t.link], color: "#4f46e5", textDecoration: "underline" },
+  { tag: [t.invalid], color: "#e11d48" },
+]);
+
+export function readVimMode(view: EditorView): string {
+  const vimState = getCM(view)?.state?.vim;
+  if (!vimState) return "NORMAL";
+  if (vimState.insertMode) return "INSERT";
+  if (vimState.visualBlock) return "V-BLOCK";
+  if (vimState.visualLine) return "V-LINE";
+  if (vimState.visualMode) return "VISUAL";
+  return "NORMAL";
+}
+
 export function doryEditorExtensions(dark: boolean) {
   return dark
     ? [doryDarkTheme, syntaxHighlighting(doryDarkHighlightStyle, { fallback: true })]
-    : [doryLightTheme, syntaxHighlighting(defaultHighlightStyle, { fallback: true })];
+    : [doryLightTheme, syntaxHighlighting(doryLightHighlightStyle, { fallback: true }), syntaxHighlighting(defaultHighlightStyle, { fallback: true })];
 }
 
 export function selectionCodeRef(view: EditorView, path: string): CodeRef | undefined {
@@ -471,8 +673,11 @@ export default function CodeEditor({
   value,
   readOnly = false,
   vimEnabled,
+  wordWrap = false,
+  gitOriginal,
   cursor,
   onCursorReached,
+  onCursorInfoChange,
   onChange,
   onSave,
   onClose,
@@ -483,6 +688,8 @@ export default function CodeEditor({
   const viewRef = useRef<EditorView | null>(null);
   const langComp = useRef(new Compartment());
   const vimComp = useRef(new Compartment());
+  const wrapComp = useRef(new Compartment());
+  const gitComp = useRef(new Compartment());
   const roComp = useRef(new Compartment());
   const themeComp = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
@@ -490,6 +697,8 @@ export default function CodeEditor({
   const onCloseRef = useRef(onClose);
   const onVimModeRef = useRef(onVimModeChange);
   const onCursorReachedRef = useRef(onCursorReached);
+  const onCursorInfoRef = useRef(onCursorInfoChange);
+  const vimEnabledRef = useRef(vimEnabled);
   const lastEmittedRef = useRef(value);
   const viewStateRef = useRef(
     new Map<string, { anchor: number; head: number; scrollTop: number }>(),
@@ -501,6 +710,8 @@ export default function CodeEditor({
   onCloseRef.current = onClose;
   onVimModeRef.current = onVimModeChange;
   onCursorReachedRef.current = onCursorReached;
+  onCursorInfoRef.current = onCursorInfoChange;
+  vimEnabledRef.current = vimEnabled;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -532,6 +743,7 @@ export default function CodeEditor({
       selection: restoredSelection,
       extensions: [
         vimComp.current.of(vimEnabled ? vim() : []),
+        wrapComp.current.of(wordWrap ? EditorView.lineWrapping : []),
         roComp.current.of(EditorState.readOnly.of(readOnly)),
         langComp.current.of([]),
         doryLineNumbers(path),
@@ -540,6 +752,7 @@ export default function CodeEditor({
         markedLines,
         history(),
         foldGutter(),
+        gitComp.current.of(gitOriginal !== undefined ? gitGutterExtension(gitOriginal) : []),
         drawSelection(),
         indentOnInput(),
         bracketMatching(),
@@ -562,14 +775,17 @@ export default function CodeEditor({
             lastEmittedRef.current = next;
             onChangeRef.current(next);
           }
-          if (vimEnabled) {
-            const cm = getCM(u.view);
-            const mode = cm?.state?.vim?.insertMode
-              ? "INSERT"
-              : cm?.state?.vim?.visualMode
-                ? "VISUAL"
-                : "NORMAL";
-            onVimModeRef.current?.(mode);
+          if (u.selectionSet || u.docChanged) {
+            const sel = u.state.selection.main;
+            const line = u.state.doc.lineAt(sel.head);
+            onCursorInfoRef.current?.({
+              line: line.number,
+              col: sel.head - line.from + 1,
+              selected: Math.abs(sel.to - sel.from),
+            });
+          }
+          if (vimEnabledRef.current) {
+            onVimModeRef.current?.(readVimMode(u.view));
           }
         }),
       ],
@@ -578,6 +794,13 @@ export default function CodeEditor({
     const view = new EditorView({ state, parent: host });
     viewRef.current = view;
     lastEmittedRef.current = value;
+    const initSel = view.state.selection.main;
+    const initLine = view.state.doc.lineAt(initSel.head);
+    onCursorInfoRef.current?.({
+      line: initLine.number,
+      col: initSel.head - initLine.from + 1,
+      selected: Math.abs(initSel.to - initSel.from),
+    });
     if (savedViewState) {
       view.scrollDOM.scrollTop = savedViewState.scrollTop;
       // CodeMirror measures on the next frame; reapply after layout to keep it.
@@ -632,6 +855,26 @@ export default function CodeEditor({
     if (!vimEnabled) onVimModeRef.current?.("");
     else onVimModeRef.current?.("NORMAL");
   }, [vimEnabled]);
+
+  // Toggle word wrap dynamically.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: wrapComp.current.reconfigure(wordWrap ? EditorView.lineWrapping : []),
+    });
+  }, [wordWrap]);
+
+  // Update git gutter baseline dynamically.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: gitComp.current.reconfigure(
+        gitOriginal !== undefined ? gitGutterExtension(gitOriginal) : [],
+      ),
+    });
+  }, [gitOriginal]);
 
   // Toggle theme dynamically.
   useEffect(() => {

@@ -195,7 +195,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
     <div {...swipe} className="keyboard-follow relative flex sm:-mr-[15px] max-lg:overflow-x-clip h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
       {/* The panel toggle is pinned to the page corner, so opening the panel never moves it. */}
       <div className={`absolute right-1 top-0 z-30 sm:-top-2 max-sm:group-data-[drawer-open]/threads:hidden ${hasWindowClose ? "sm:right-[4.4375rem]" : "sm:right-[0.6875rem]"}`}><SidePanelToggle panel={panel} /></div>
-      <div onPointerEnter={toComposer} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div onPointerEnter={toComposer} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-clip">
         <Header threadId={threadId} panel={panel} />
         {!fullArtifact && <ThreadChat threadId={threadId} />}
       </div>

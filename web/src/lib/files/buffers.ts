@@ -189,6 +189,23 @@ export const fileBuffers = {
     );
   },
 
+  reorder(threadId: string, fromPath: string, toPath: string) {
+    update(
+      threadId,
+      (prev) => {
+        if (fromPath === toPath) return prev;
+        const fromIdx = prev.tabs.indexOf(fromPath);
+        const toIdx = prev.tabs.indexOf(toPath);
+        if (fromIdx === -1 || toIdx === -1) return prev;
+        const tabs = [...prev.tabs];
+        tabs.splice(fromIdx, 1);
+        tabs.splice(toIdx, 0, fromPath);
+        return { ...prev, tabs };
+      },
+      true,
+    );
+  },
+
   close(threadId: string, path: string) {
     update(
       threadId,

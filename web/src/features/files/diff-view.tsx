@@ -3,18 +3,22 @@ import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { unifiedMergeView } from "@codemirror/merge";
+import { vim } from "@replit/codemirror-vim";
 import { loadLanguageForPath } from "../../lib/files/language";
 import { useTheme } from "../../theme";
 import { registerCodeSelectionSource } from "../chat/quote-selection";
-import { doryEditorExtensions, doryLineNumbers, selectionCodeRef } from "./code-editor";
+import { doryEditorExtensions, doryLineNumbers, readVimMode, selectionCodeRef } from "./code-editor";
 
 export type DiffViewProps = {
   path: string;
   original: string;
   value: string;
   readOnly?: boolean;
+  vimEnabled?: boolean;
+  wordWrap?: boolean;
   onChange: (next: string) => void;
   onSave: () => void;
+  onVimModeChange?: (mode: string) => void;
 };
 
 export default function DiffView({
@@ -22,18 +26,27 @@ export default function DiffView({
   original,
   value,
   readOnly = false,
+  vimEnabled = false,
+  wordWrap = false,
   onChange,
   onSave,
+  onVimModeChange,
 }: DiffViewProps) {
   const [dark] = useTheme();
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const themeComp = useRef(new Compartment());
   const roComp = useRef(new Compartment());
+  const vimComp = useRef(new Compartment());
+  const wrapComp = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   const onSaveRef = useRef(onSave);
+  const onVimModeRef = useRef(onVimModeChange);
+  const vimEnabledRef = useRef(vimEnabled);
   onChangeRef.current = onChange;
   onSaveRef.current = onSave;
+  onVimModeRef.current = onVimModeChange;
+  vimEnabledRef.current = vimEnabled;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -56,6 +69,8 @@ export default function DiffView({
       state: EditorState.create({
         doc: value,
         extensions: [
+          vimComp.current.of(vimEnabled ? vim() : []),
+          wrapComp.current.of(wordWrap ? EditorView.lineWrapping : []),
           langComp.of([]),
           doryLineNumbers(path),
           themeComp.current.of(doryEditorExtensions(dark)),
@@ -66,6 +81,7 @@ export default function DiffView({
           unifiedMergeView({ original }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current(u.state.doc.toString());
+            if (vimEnabledRef.current) onVimModeRef.current?.(readVimMode(u.view));
           }),
         ],
       }),
@@ -105,6 +121,24 @@ export default function DiffView({
       effects: roComp.current.reconfigure(EditorState.readOnly.of(readOnly)),
     });
   }, [readOnly]);
+
+  // Toggle Vim dynamically.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: vimComp.current.reconfigure(vimEnabled ? vim() : []),
+    });
+    if (!vimEnabled) onVimModeRef.current?.("");
+    else onVimModeRef.current?.("NORMAL");
+  }, [vimEnabled]);
+
+  // Toggle word wrap dynamically.
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: wrapComp.current.reconfigure(wordWrap ? EditorView.lineWrapping : []),
+    });
+  }, [wordWrap]);
 
   return (
     <div
