@@ -30,9 +30,8 @@ import org.json.JSONObject;
 
 /**
  * Keeps the live stream of a paired node open, like Gotify does with its
- * server, and shows a native notification for every new notice of the mesh,
- * unless the app is on screen, where the interface shows it. Every device
- * notifies on its own, like a messaging app.
+ * server. In automatic mode Android is the fallback candidate. An active
+ * WebView joins independently as a foreground interface.
  */
 public class NoticeService extends Service {
     private static final int ONGOING = 1;
@@ -101,7 +100,7 @@ public class NoticeService extends Service {
     /** Opens the node that sent the notice on the page it points to. */
     private PendingIntent openNotice(String id, JSONObject node, String url) {
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(MainActivity.NOTICE_NODE, node.toString()).putExtra(MainActivity.NOTICE_URL, url.startsWith("/") ? url : "/");
+            .putExtra("notice-id", id).putExtra(MainActivity.NOTICE_NODE, node.toString()).putExtra(MainActivity.NOTICE_URL, url.startsWith("/") ? url : "/");
         return PendingIntent.getActivity(this, id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
@@ -161,11 +160,15 @@ public class NoticeService extends Service {
     }
 
     private String get(JSONObject node, String path) throws Exception {
+        return request(node, path, null);
+    }
+
+    static String request(JSONObject node, String path, JSONObject body) throws Exception {
         HttpsURLConnection c = Pin.open("https://" + node.getString("address") + path, node.getString("pin"), null);
         c.setConnectTimeout(10_000);
         c.setReadTimeout(15_000);
         try {
-            return DoryPlugin.send(c, "GET", node.getString("token"), null);
+            return DoryPlugin.send(c, body == null ? "GET" : "POST", node.getString("token"), body == null ? null : body.toString());
         } finally {
             c.disconnect();
         }
@@ -175,10 +178,20 @@ public class NoticeService extends Service {
     private void check(JSONObject node) throws Exception {
         JSONArray notices = new JSONArray(get(node, "/api/notices"));
         Set<String> seen = new LinkedHashSet<>(prefs(this).getStringSet("seen-notices", new LinkedHashSet<>()));
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        Set<Integer> posted = new LinkedHashSet<>();
+        for (android.service.notification.StatusBarNotification active : manager.getActiveNotifications()) {
+            if (active.getId() != ONGOING) posted.add(active.getId());
+        }
         ArrayList<JSONObject> fresh = new ArrayList<>();
         for (int i = 0; i < notices.length(); i++) {
             JSONObject n = notices.getJSONObject(i);
-            if (!n.isNull("read_at") || seen.contains(n.getString("id"))) continue;
+            String id = n.getString("id");
+            if (!n.isNull("read_at")) {
+                if (posted.contains(id.hashCode())) manager.cancel(id.hashCode());
+                continue;
+            }
+            if (!n.isNull("presented_at") || seen.contains(id)) continue;
             if (Build.VERSION.SDK_INT >= 26) try {
                 if (Instant.parse(n.getString("created_at")).isBefore(Instant.now().minus(FRESH))) continue;
             } catch (Exception e) {
@@ -190,34 +203,40 @@ public class NoticeService extends Service {
         Map<String, String> modes = new HashMap<>();
         JSONArray settings = new JSONArray(get(node, "/api/notice-settings"));
         for (int i = 0; i < settings.length(); i++) modes.put(settings.getJSONObject(i).getString("kind"), settings.getJSONObject(i).getString("mode"));
-        // An interface in focus anywhere in the mesh (the desktop, say) means the
-        // user is at Dory already: the notice shows there, not on the phone.
-        boolean focus = MainActivity.visible;
-        if (!focus) try {
-            focus = new JSONObject(get(node, "/api/presence")).optBoolean("focus");
-        } catch (Exception ignored) {
-            // Unknown presence: notify as before.
-        }
+        if (!manager.areNotificationsEnabled()) return;
+        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel("notices").getImportance() == NotificationManager.IMPORTANCE_NONE) return;
         for (JSONObject n : fresh) {
-            seen.add(n.getString("id"));
+            String id = n.getString("id");
             String mode = modes.getOrDefault(n.getString("kind"), "auto");
-            if (mode.equals("off") || mode.equals("app") || (mode.equals("auto") && focus)) continue;
-            show(n, node);
+            if (mode.equals("off") || mode.equals("app")) continue;
+            boolean coordinated = mode.equals("auto") && n.has("presented_at");
+            if (coordinated) {
+                JSONObject offer = new JSONObject().put("id", id).put("channel", "android");
+                if (!Boolean.parseBoolean(request(node, "/api/notices/claim", offer).trim())) continue;
+            } else if (mode.equals("auto") && (MainActivity.visible || new JSONObject(get(node, "/api/presence")).optBoolean("focus"))) {
+                // Older cores still use the focus rule.
+                seen.add(id);
+                continue;
+            }
+            if (!show(n, node)) continue;
+            seen.add(id);
+            if (coordinated) request(node, "/api/notices/" + id + "/presented", new JSONObject());
         }
         while (seen.size() > 300) seen.remove(seen.iterator().next());
         prefs(this).edit().putStringSet("seen-notices", seen).apply();
     }
 
-    private void show(JSONObject n, JSONObject node) {
-        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return;
+    private boolean show(JSONObject n, JSONObject node) {
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return false;
         // Same id as the interface's local notification, so one replaces the other.
         String id = n.optString("id");
         try {
             NotificationManagerCompat.from(this).notify(id.hashCode(), new NotificationCompat.Builder(this, "notices")
                 .setSmallIcon(R.drawable.ic_stat_dory).setContentTitle(n.optString("title")).setContentText(n.optString("body"))
                 .setAutoCancel(true).setContentIntent(openNotice(id, node, n.optString("url"))).build());
+            return true;
         } catch (SecurityException ignored) {
-            // Permission revoked meanwhile.
+            return false;
         }
     }
 }

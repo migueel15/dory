@@ -86,7 +86,16 @@ export function useLiveUpdates(enabled: boolean) {
   const qc = useQueryClient();
   const visible = useVisible();
   useEffect(() => {
-    if (!enabled || !visible) return;
+    if (!enabled) return;
+    if (!visible) {
+      // The desktop still receives notices when minimized or in the tray.
+      if (!window.doryDesktop) return;
+      const source = new EventSource("/api/events?scope=notices", { withCredentials: true });
+      const refresh = () => { void qc.invalidateQueries({ queryKey: qk.notices() }); };
+      source.onopen = refresh;
+      source.addEventListener("change", refresh);
+      return () => source.close();
+    }
     const pending = new Map<string, unknown[]>();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const threadBatcher = createThreadStateBatcher({

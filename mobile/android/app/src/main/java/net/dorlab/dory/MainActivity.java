@@ -362,6 +362,16 @@ public class MainActivity extends BridgeActivity {
         intent.removeExtra(NOTICE_NODE);
         // Coming back to a dictation keeps the open page: it moves by itself.
         org.json.JSONObject target = json(raw);
+        String id = intent.getStringExtra("notice-id");
+        if (target != null && id != null && !id.isEmpty()) {
+            new Thread(() -> {
+                try {
+                    NoticeService.request(target, "/api/notices/read", new org.json.JSONObject().put("ids", new org.json.JSONArray().put(id)));
+                } catch (Exception ignored) {
+                    // Opening the conversation can still acknowledge it on reconnect.
+                }
+            }, "notice-read").start();
+        }
         String here = pageNode();
         if (dictated && here != null && target != null && here.equals(target.optString("pin"))) {
             bridge.getWebView().evaluateJavascript("window.__doryOpen?(__doryOpen(" + org.json.JSONObject.quote(path == null ? "/" : path) + "),1):0", done -> {

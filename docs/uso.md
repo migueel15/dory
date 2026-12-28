@@ -192,17 +192,17 @@ La bandeja de avisos (icono de bandeja, junto a la campana) guarda cada aviso co
 
 Eventos que generan aviso: el agente terminó, el agente falló, un agente te necesita, plan listo para revisar, plan aceptado (tarea lista para implementar) y tarea lista para mergear (pasa a la columna *Para fusionar*, sin tener en cuenta el CI).
 
-Con el modo **Automático**:
+En **Automático**, Dory reúne durante 2,5 segundos las respuestas de los dispositivos conectados y elige uno por aviso. Da prioridad al que has usado más recientemente. Puedes enviar desde el móvil y recibir la respuesta en el portátil si has vuelto a trabajar allí. El nodo donde corre el hilo y el servidor al que se conecta Android pueden ser distintos.
 
-1. Si alguna interfaz de la malla tiene el foco (por ejemplo, Dory en el ordenador), el aviso sale solo dentro de esa app: el móvil y los navegadores no reciben notificación. Una interfaz enfocada deja de contar tras 2 minutos sin teclado, ratón ni toques (te fuiste o se bloqueó la pantalla), y el móvil vuelve a avisar.
-2. Si ninguna tiene el foco, llega como notificación del sistema a todos tus dispositivos (otra ventana, el navegador en segundo plano, el móvil con la app cerrada) y por push a los navegadores suscritos.
-3. Con todo cerrado y sin push, el aviso espera en la bandeja.
+- Si Dory tiene el foco y el final del hilo con el resultado está a la vista, basta con el contenido del chat. Si estás en otra vista o leyendo más arriba, aparece un aviso dentro de la app.
+- Si trabajas en otra aplicación, la app de escritorio puede avisarte por el sistema incluso minimizada u oculta en la bandeja. Cuenta la actividad del ordenador durante los últimos cinco minutos. Un servidor sin interfaz solo coordina. En el navegador, Dory solo puede medir tu actividad en la propia página.
+- Si no hay una interfaz activa, tiene prioridad el servicio de Android, seguido de un navegador suscrito a Web Push. Si ninguno está disponible, queda el aviso en la bandeja. Los avisos automáticos de más de dos minutos no vuelven a sonar al reconectar.
 
-Si una interfaz se cierra bruscamente, la malla la da por cerrada a los 45 s.
+Mostrar el aviso silencia las demás copias y lo deja pendiente. Abrirlo o ver el resultado en el chat activo sincroniza la lectura y permite retirar la notificación de Android. Leer una pregunta no la responde. La detección de bloqueo e inactividad depende del sistema operativo. Las desconexiones y las versiones antiguas pueden producir duplicados. Para usar la coordinación, actualiza los nodos, la app de escritorio y Android.
 
 En **Ajustes → Avisos** eliges para cada tipo de evento: Automático, Siempre push (también con foco), Solo en la app (nunca push) o Desactivado (no genera aviso). El ajuste es común a toda la malla.
 
-La app de Android no usa Web Push ni servicios de Google. Igual que Gotify, mantiene un servicio en primer plano conectado al flujo de eventos de un nodo emparejado (prueba los nodos guardados por turnos) y muestra una notificación nativa por cada aviso nuevo sin leer, salvo mientras la propia app está en pantalla, y nada para los tipos en *Solo en la app* o *Desactivado*. El servicio deja fija la notificación «Dory conectado a la malla», que puedes silenciar desde los ajustes del canal. Arranca al abrir la app, al guardar nodos y al encender el móvil. Si el móvil no alcanza ningún nodo (fuera de la red local y sin Tailscale), reintenta cada vez más espaciado hasta que vuelve a tener conexión.
+La app de Android no usa Web Push ni servicios de Google. Igual que Gotify, mantiene un servicio en primer plano conectado al flujo de eventos de un nodo emparejado (prueba los nodos guardados por turnos) y publica los avisos que le corresponden aunque la ventana esté cerrada. El servicio deja fija la notificación «Dory conectado a la malla», que puedes silenciar desde los ajustes del canal. Arranca al abrir la app, al guardar nodos y al encender el móvil. Si el móvil no alcanza ningún nodo (fuera de la red local y sin Tailscale), reintenta cada vez más espaciado hasta que vuelve a tener conexión.
 
 ## Apariencia
 

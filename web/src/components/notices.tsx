@@ -148,7 +148,9 @@ const interfaceId = uuid();
 
 // idleAfter is how long without input before a focused interface counts as
 // unattended.
-const idleAfter = 2 * 60_000;
+const idleAfter = 5 * 60_000;
+const focused = () => document.visibilityState === "visible" && document.hasFocus();
+let lastInput = 0;
 
 // usePresence tells the node whether this interface is open and has the
 // focus. The node expires it if the heartbeat stops (a closed tab, a killed app).
@@ -158,22 +160,22 @@ function usePresence() {
     // Focus means the user is at this interface now: visible, focused and
     // touched recently. A window left focused (the user walked away, the
     // screen locked) stops counting, so the phone gets the notices again.
-    let last = Date.now();
+    lastInput = focused() ? Date.now() : 0;
     let sent = "";
-    const state = () => (document.visibilityState === "visible" && document.hasFocus() && Date.now() - last < idleAfter ? "focus" : "open");
+    const state = () => (focused() && Date.now() - lastInput < idleAfter ? "focus" : "open");
     const beat = () => {
       sent = state();
       send(sent);
     };
     const active = () => {
-      last = Date.now();
+      lastInput = Date.now();
       if (sent !== state()) beat();
     };
     beat();
     const id = setInterval(beat, 15_000);
-    const inputs = ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"];
+    const inputs = ["keydown", "pointerdown", "wheel", "touchstart"];
     inputs.forEach((e) => window.addEventListener(e, active, { passive: true }));
-    window.addEventListener("focus", beat);
+    window.addEventListener("focus", active);
     window.addEventListener("blur", beat);
     document.addEventListener("visibilitychange", beat);
     const leave = () => send("closed");
@@ -181,7 +183,7 @@ function usePresence() {
     return () => {
       clearInterval(id);
       inputs.forEach((e) => window.removeEventListener(e, active));
-      window.removeEventListener("focus", beat);
+      window.removeEventListener("focus", active);
       window.removeEventListener("blur", beat);
       document.removeEventListener("visibilitychange", beat);
       window.removeEventListener("pagehide", leave);
@@ -190,36 +192,129 @@ function usePresence() {
   }, []);
 }
 
-// NoticeAlerts shows each new notice where the user is: inside the app when
-// this interface has the focus; as a system notification when none has the
-// focus, even if push also reaches other devices.
+// A stale, obscured or scrolled-up chat cannot acknowledge new content.
+function inView(n: Notice) {
+  if (!focused() || !n.url.startsWith("/threads/")) return false;
+  const chat = document.querySelector<HTMLElement>(`[data-chat-scope="${CSS.escape(n.url.slice(9))}"]`);
+  const el = chat?.querySelector<HTMLElement>("[data-scroller]");
+  if (!chat || !el || !el.clientHeight || el.scrollHeight - el.scrollTop - el.clientHeight > 40) return false;
+  const box = el.getBoundingClientRect();
+  if (!el.contains(document.elementFromPoint(box.left + box.width / 2, box.bottom - 12))) return false;
+  const status = chat.dataset.noticeStatus;
+  if (!status) return false;
+  if (n.kind === "thread.waiting") return status === "waiting" || Number(chat.dataset.noticeQuestions) > 0;
+  if (n.kind === "plan.ready") return status === "idle";
+  return n.kind === "thread." + status && !!el.querySelector("[data-anchor]");
+}
+
+async function candidate() {
+  const idle = await window.doryDesktop?.idle?.();
+  if (idle === -1) return;
+  const age = Math.max(0, Date.now() - lastInput);
+  const age_ms = idle == null ? age : Math.min(age, idle);
+  if (age_ms >= idleAfter) return;
+  if (focused()) return { channel: "focus", age_ms };
+  if (idle != null && window.doryDesktop?.notice) return { channel: "desktop", age_ms };
+}
+
+const system = new Map<string, Notification>();
+const desktopAlerts = new Set<string>();
+const presented = (id: string) => req("POST", "/notices/" + id + "/presented");
+const markRead = (ids: string[]) => req("POST", "/notices/read", { ids });
+
 export function NoticeAlerts() {
   usePresence();
   const notices = useNotices();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const seen = useRef<Set<string> | undefined>(undefined);
-  const [toasts, setToasts] = useState<Notice[]>([]);
+  const acknowledged = useRef(new Set<string>());
+  const [toasts, setToasts] = useState<(Notice & { automatic: boolean })[]>([]);
+  // Only acknowledge alerts that made it into the visible stack.
+  useEffect(() => {
+    if (!focused()) return;
+    for (const id of acknowledged.current) if (!toasts.some(n => n.id === id)) acknowledged.current.delete(id);
+    for (const n of toasts) {
+      if (n.automatic && !n.presented_at && !acknowledged.current.has(n.id)) {
+        acknowledged.current.add(n.id);
+        void presented(n.id).catch(() => acknowledged.current.delete(n.id));
+      }
+    }
+  }, [toasts]);
+  const open = (n: Notice) => {
+    setToasts(t => t.filter(x => x.id !== n.id));
+    if (!n.read_at) void markRead([n.id]).catch(() => {});
+    if (n.url) navigate({ to: n.url as never });
+  };
+  useEffect(() => window.doryDesktop?.onNotice?.(id => {
+    const n = qc.getQueryData<Notice[]>(qk.notices())?.find(x => x.id === id);
+    if (n) open(n);
+  }), [qc, navigate]);
+
+  // A later deliberate visit also clears a notification on another device.
+  // Never infer that visit from a replicated update in an unattended window.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const visit = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const ids = (qc.getQueryData<Notice[]>(qk.notices()) ?? [])
+          .filter(n => !n.read_at && Date.parse(n.created_at) <= lastInput && inView(n)).map(n => n.id);
+        if (ids.length) void markRead(ids).catch(() => {});
+      }, 350);
+    };
+    const inputs = ["focus", "pointerup", "keyup", "wheel", "touchend", "scrollend"];
+    inputs.forEach(e => window.addEventListener(e, visit, { passive: true }));
+    return () => { clearTimeout(timer); inputs.forEach(e => window.removeEventListener(e, visit)); };
+  }, [qc]);
+
   useEffect(() => {
     if (!notices.data) return;
     const known = seen.current;
-    seen.current = new Set(notices.data.map((n) => n.id));
+    seen.current = new Set(notices.data.map(n => n.id));
     if (!known) return;
-    const fresh = notices.data.filter((n) => !n.read_at && !known.has(n.id) && Date.now() - Date.parse(n.created_at) < 120_000);
-    if (fresh.length === 0) return;
-    const focused = document.visibilityState === "visible" && document.hasFocus();
-    req<NoticeSetting[]>("GET", "/notice-settings").then((settings) => {
-      const mode = (n: Notice) => settings.find((s) => s.kind === n.kind)?.mode ?? "auto";
-      if (focused) {
-        const shown = fresh.filter((n) => mode(n) === "auto" || mode(n) === "app");
-        setToasts((t) => [...shown, ...t].slice(0, 3));
-        for (const n of shown) setTimeout(() => setToasts((t) => t.filter((x) => x.id !== n.id)), 8000);
+    const read = new Set(notices.data.filter(n => n.read_at).map(n => n.id));
+    setToasts(t => t.filter(n => !read.has(n.id)));
+    for (const id of read) {
+      system.get(id)?.close();
+      system.delete(id);
+      if (desktopAlerts.delete(id)) void window.doryDesktop?.notice?.(id);
+    }
+    if (read.size && navigator.serviceWorker?.controller) {
+      void navigator.serviceWorker.getRegistration().then(async reg => {
+        if (reg?.getNotifications) for (const alert of await reg.getNotifications()) if (read.has(alert.tag)) alert.close();
+      }).catch(() => {});
+    }
+    const fresh = notices.data.filter(n => !n.read_at && !n.presented_at && !known.has(n.id) && Date.now() - Date.parse(n.created_at) < 120_000);
+    if (!fresh.length) return;
+    const show = async (n: Notice, mode: NoticeSetting["mode"]) => {
+      if (mode === "off") return;
+      if (mode === "auto") {
+        const entry = await candidate();
+        if (!entry || !await req<boolean>("POST", "/notices/claim", { id: n.id, ...entry })) return;
+        if (!await candidate()) return;
+        if (inView(n)) { await markRead([n.id]); return; }
       }
-      // The Android app's native service notifies on its own.
-      if ((window as unknown as { DoryAndroid?: unknown }).DoryAndroid) return;
-      if (!("Notification" in window) || Notification.permission !== "granted") return;
-      // Same tag as the push of this notice, so a browser with both shows it once.
-      // "Always push" also notifies the focused interface.
-      for (const n of fresh.filter((n) => mode(n) === "push" || (!focused && mode(n) === "auto"))) new Notification(n.title, { body: n.body, tag: n.id, icon: "/icon-192.png" }).onclick = () => { window.focus(); if (n.url) location.assign(n.url); };
+      if (focused() && mode !== "push") {
+        setToasts(t => [{ ...n, automatic: mode === "auto" }, ...t].slice(0, 3));
+        setTimeout(() => setToasts(t => t.filter(x => x.id !== n.id)), 8000);
+        return;
+      }
+      if (mode === "app" || "DoryAndroid" in window) return;
+      if (window.doryDesktop?.notice) {
+        if (!await window.doryDesktop.notice(n.id, n.title, n.body)) return;
+        desktopAlerts.add(n.id);
+      } else {
+        if (!("Notification" in window) || Notification.permission !== "granted") return;
+        const alert = new Notification(n.title, { body: n.body, tag: n.id, icon: "/icon-192.png" });
+        system.set(n.id, alert);
+        alert.onclose = () => system.delete(n.id);
+        alert.onclick = () => { window.focus(); open(n); };
+      }
+      if (mode === "auto") await presented(n.id);
+    };
+    req<NoticeSetting[]>("GET", "/notice-settings").then(settings => {
+      for (const n of fresh) void show(n, settings.find(s => s.kind === n.kind)?.mode ?? "auto").catch(() => {});
     }).catch(() => {});
   }, [notices.data]);
   if (toasts.length === 0) return null;
@@ -227,7 +322,7 @@ export function NoticeAlerts() {
     <div className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+0.5rem)] z-50 flex flex-col gap-2 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-auto sm:w-80" role="status">
       {toasts.map((n) => (
         <Toast key={n.id} notice={n} onDismiss={() => setToasts((t) => t.filter((x) => x.id !== n.id))}
-          onOpen={() => { setToasts((t) => t.filter((x) => x.id !== n.id)); if (n.url) navigate({ to: n.url as never }); }} />
+          onOpen={() => open(n)} />
       ))}
     </div>
   );

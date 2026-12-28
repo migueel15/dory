@@ -386,7 +386,7 @@ function ThreadConversation({ threadId, embedded = false, panelThreadId }: { thr
   // Air between the index and the text when the chat is narrow; the box below lines up with it.
   const railRoom = embedded ? "" : "sm:pl-4";
   return (
-    <section data-chat-scope={threadId} className="relative flex min-h-0 flex-1 flex-col" onMouseEnter={takeFocus}>
+    <section data-chat-scope={threadId} data-notice-status={t?.state_stale ? undefined : t?.status} data-notice-questions={t?.pending_questions} className="relative flex min-h-0 flex-1 flex-col" onMouseEnter={takeFocus}>
       {t?.local && <QuoteSelection scope={threadId} embedded={embedded} onAskSide={canAskSide ? askSide : undefined} onQuote={quote} />}
       {/* No divider under the header: the conversation fades out as it scrolls under it. */}
       <div aria-hidden="true" className="pointer-events-none absolute left-0 right-3 top-0 z-10 h-10 bg-gradient-to-b from-slate-50 to-transparent dark:from-canvas" />
