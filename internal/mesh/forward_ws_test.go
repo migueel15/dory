@@ -19,6 +19,9 @@ func TestForwardWebSocket(t *testing.T) {
 	defer cancel()
 	a, b := start(t, ctx, "a"), start(t, ctx, "b")
 	a.m.API = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Origin"); got != "" {
+			t.Errorf("forwarded request kept browser Origin %q", got)
+		}
 		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 		if err != nil {
 			t.Error("accept", err)
@@ -47,7 +50,9 @@ func TestForwardWebSocket(t *testing.T) {
 	defer front.Close()
 	ioCtx, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
-	ws, resp, err := websocket.Dial(ioCtx, "ws"+strings.TrimPrefix(front.URL, "http")+"/api/x", nil)
+	ws, resp, err := websocket.Dial(ioCtx, "ws"+strings.TrimPrefix(front.URL, "http")+"/api/x", &websocket.DialOptions{
+		HTTPHeader: http.Header{"Origin": {front.URL}},
+	})
 	if err != nil {
 		t.Fatal(err, resp)
 	}

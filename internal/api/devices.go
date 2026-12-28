@@ -22,7 +22,13 @@ func (s *Server) mountDevices(mux *http.ServeMux) {
 		return
 	}
 	mux.HandleFunc("GET /api/nodes/{node}/devices", s.onNode(s.listDevices))
-	mux.HandleFunc("GET /api/nodes/{node}/devices/{serial}/stream", s.onNode(s.streamDevice))
+	mux.HandleFunc("GET /api/nodes/{node}/devices/{serial}/stream", func(w http.ResponseWriter, r *http.Request) {
+		if !sameSite(r) {
+			writeErr(w, r, apperr.New(apperr.Forbidden, "origin not allowed").With("reason", "origin"))
+			return
+		}
+		s.onNode(s.streamDevice)(w, r)
+	})
 	mux.HandleFunc("POST /api/nodes/{node}/devices/avd/{name}/start", s.onNode(func(w http.ResponseWriter, r *http.Request) {
 		s.deviceDone(w, r, nil, s.Devices.StartAVD(r.PathValue("name")))
 	}))

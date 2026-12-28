@@ -30,6 +30,7 @@ func (m *Mesh) Forward(w http.ResponseWriter, r *http.Request, node string) bool
 			}
 			pr.Out.Header.Del("Cookie")
 			pr.Out.Header.Del("Authorization")
+			pr.Out.Header.Del("Origin")
 		},
 		Transport:     peer.transport,
 		FlushInterval: -1,
