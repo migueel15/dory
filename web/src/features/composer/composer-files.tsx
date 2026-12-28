@@ -43,6 +43,7 @@ export function useComposerFiles(upload?: (file: File) => Promise<Attachment>, o
       preview: URL.createObjectURL(file),
     })),
   ]);
+  const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const add = (list: FileList | File[]) => {
     for (const file of Array.from(list)) {
@@ -62,17 +63,25 @@ export function useComposerFiles(upload?: (file: File) => Promise<Attachment>, o
   const remove = (key: string) => setFiles((fs) => fs.filter((f) => { if (f.key === key) revokePreview(f.preview); return f.key !== key; }));
   const clear = () => setFiles((fs) => { fs.forEach((f) => revokePreview(f.preview)); return []; });
   const uploading = !!upload && files.some((f) => !f.done && !f.error);
+  const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
   // Props for the box's form: drop and paste add files.
   const formProps = {
-    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); },
-    onDrop: (e: React.DragEvent) => { if (e.dataTransfer.files.length) { e.preventDefault(); add(e.dataTransfer.files); } },
+    onDragEnter: (e: React.DragEvent) => { if (hasFiles(e)) { e.preventDefault(); setDragging(true); } },
+    onDragOver: (e: React.DragEvent) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setDragging(true); } },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+    },
+    onDrop: (e: React.DragEvent) => {
+      setDragging(false);
+      if (e.dataTransfer.files.length) { e.preventDefault(); add(e.dataTransfer.files); }
+    },
     onPaste: (e: React.ClipboardEvent) => {
       // Screenshots often come only as clipboard items, not in .files.
       const fs = Array.from(e.clipboardData.items).flatMap((i) => { const f = i.kind === "file" ? i.getAsFile() : null; return f ? [f] : []; });
       if (fs.length) { e.preventDefault(); add(fs); }
     },
   };
-  const tray = files.length > 0 && (
+  const tray = (files.length > 0 || dragging) && (
     <div className="flex flex-wrap gap-2 px-3 pt-3">
       {files.map((f) => (
         <div key={f.key} title={f.error ?? f.name} className={`group relative size-14 shrink-0 overflow-hidden rounded-xl border bg-slate-50 dark:bg-raised ${f.error ? "border-red-400" : "border-slate-200 dark:border-border"}`}>
@@ -84,6 +93,14 @@ export function useComposerFiles(upload?: (file: File) => Promise<Attachment>, o
           <button type="button" onClick={() => remove(f.key)} aria-label={`Quitar ${f.name}`} className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-slate-900/70 text-white transition-opacity hover:bg-slate-900 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"><Icon icon={X} className="size-3" /></button>
         </div>
       ))}
+      {dragging && (
+        <div
+          aria-label="Soltar archivos para adjuntar"
+          className="pointer-events-none grid size-14 shrink-0 place-items-center rounded-xl border border-dashed border-accent bg-accent/5 text-accent dark:bg-accent/10"
+        >
+          <Icon icon={UploadSimple} className="size-5" />
+        </div>
+      )}
     </div>
   );
   const roundAttach = "grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:bg-raised dark:text-text-secondary dark:hover:bg-white/10 dark:hover:text-white";
