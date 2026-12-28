@@ -194,11 +194,11 @@ Eventos que generan aviso: el agente terminó, el agente falló, un agente te ne
 
 En **Automático**, Dory reúne durante 2,5 segundos las respuestas de los dispositivos conectados y elige uno por aviso. Da prioridad al que has usado más recientemente. Puedes enviar desde el móvil y recibir la respuesta en el portátil si has vuelto a trabajar allí. El nodo donde corre el hilo y el servidor al que se conecta Android pueden ser distintos.
 
-- Si Dory tiene el foco y el final del hilo con el resultado está a la vista, basta con el contenido del chat. Si estás en otra vista o leyendo más arriba, aparece un aviso dentro de la app.
+- Recuperar el foco por sí solo no cuenta como interacción. Si Dory tiene el foco y puede identificar la respuesta o la pregunta concreta en pantalla al final del hilo, basta con el contenido del chat. Si estás en otra vista, leyendo más arriba o falta esa confirmación, aparece un aviso dentro de la app.
 - Si trabajas en otra aplicación, la app de escritorio puede avisarte por el sistema incluso minimizada u oculta en la bandeja. Cuenta la actividad del ordenador durante los últimos cinco minutos. Un servidor sin interfaz solo coordina. En el navegador, Dory solo puede medir tu actividad en la propia página.
 - Si no hay una interfaz activa, tiene prioridad el servicio de Android, seguido de un navegador suscrito a Web Push. Si ninguno está disponible, queda el aviso en la bandeja. Los avisos automáticos de más de dos minutos no vuelven a sonar al reconectar.
 
-Mostrar el aviso silencia las demás copias y lo deja pendiente. Abrirlo o ver el resultado en el chat activo sincroniza la lectura y permite retirar la notificación de Android. Leer una pregunta no la responde. La detección de bloqueo e inactividad depende del sistema operativo. Las desconexiones y las versiones antiguas pueden producir duplicados. Para usar la coordinación, actualiza los nodos, la app de escritorio y Android.
+Mostrar el aviso silencia las demás copias y lo deja pendiente. Abrirlo o ver el resultado en el chat activo sincroniza la lectura y permite retirar la notificación de Android. Leer una pregunta no la responde. Cuando se resuelve, el nodo del hilo retira su aviso reciente sin afectar a las demás preguntas. La detección de bloqueo e inactividad depende del sistema operativo. Las desconexiones y las versiones antiguas pueden producir duplicados. Para usar la coordinación, actualiza los nodos, la app de escritorio y Android.
 
 En **Ajustes → Avisos** eliges para cada tipo de evento: Automático, Siempre push (también con foco), Solo en la app (nunca push) o Desactivado (no genera aviso). El ajuste es común a toda la malla.
 
