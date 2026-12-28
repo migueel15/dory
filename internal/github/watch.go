@@ -52,10 +52,8 @@ func (c *Client) Kick() {
 	}
 }
 
-// Watch polls the recently updated pull requests of every followed
-// repository with one conditional request each. An unchanged list answers 304
-// and costs no quota. When a pull request changes, it refreshes the caches
-// and calls changed so clients refetch at once.
+// Watch polls pull requests and issues with conditional requests. It
+// publishes each repository on its first successful load and on changes.
 func (c *Client) Watch(ctx context.Context, changed func()) {
 	var wait time.Duration
 	for {
@@ -86,10 +84,18 @@ func (c *Client) watchOnce(ctx context.Context, changed func()) time.Duration {
 		return 0
 	}
 	var backoff time.Duration
-	dirty := map[string]string{}
 	repos := unique(all)
+	c.mu.Lock()
+	for repo := range c.lastWatchFetch {
+		if _, followed := repos[repo]; !followed {
+			delete(c.lastWatchFetch, repo)
+		}
+	}
+	c.mu.Unlock()
+
+	notify := false
 	for repo, project := range repos {
-		ok, wait, err := c.pollRepo(ctx, repo)
+		pullsChanged, wait, err := c.pollRepo(ctx, repo)
 		backoff = max(backoff, wait)
 		if err != nil {
 			log.Printf("github: watch %s: %v", repo, err)
@@ -98,88 +104,45 @@ func (c *Client) watchOnce(ctx context.Context, changed func()) time.Duration {
 			}
 			continue
 		}
-		if ok {
-			dirty[repo] = project
+		issuesChanged, wait, err := c.pollRepoIssues(ctx, repo)
+		backoff = max(backoff, wait)
+		if err != nil {
+			log.Printf("github: watch issues %s: %v", repo, err)
 		}
-		if issOK, issWait, issErr := c.pollRepoIssues(ctx, repo); issErr != nil {
-			log.Printf("github: watch issues %s: %v", repo, issErr)
-			backoff = max(backoff, issWait)
-			if issWait > 0 {
-				break
-			}
-		} else {
-			backoff = max(backoff, issWait)
-			if issOK {
-				dirty[repo] = project
-			}
+
+		// REST has already saved the ETags. Keep the overview pending until
+		// GraphQL succeeds, even if the next polls both return 304.
+		c.mu.Lock()
+		prev, loaded := c.byRepo[repo]
+		if !loaded || pullsChanged || issuesChanged {
+			delete(c.lastWatchFetch, repo)
 		}
-	}
-	notified := len(dirty) > 0
-	for repo, project := range dirty {
-		if data, err := c.fetchRepo(ctx, repo, project); err == nil {
-			c.mu.Lock()
-			c.byRepo[repo] = data
-			c.ciChecked[repo] = time.Now()
-			if c.fetched.IsZero() {
-				c.fetched = time.Now()
-			}
-			c.mu.Unlock()
+		lastFetch := c.lastWatchFetch[repo]
+		c.mu.Unlock()
+		if wait > 0 {
+			break
 		}
-	}
-	// Refresh repos with pending CI checks even when pollRepo returns 304,
-	// because GitHub Actions updates do not bump a pull request's updated_at.
-	for repo, project := range repos {
-		if _, already := dirty[repo]; already {
+		// CI can change without bumping a pull request's updated_at.
+		if !lastFetch.IsZero() && (!hasPendingCI(prev.pulls) || time.Since(lastFetch) < hotTTL) {
+			continue
+		}
+		data, err := c.fetchRepo(ctx, repo, project)
+		if err != nil {
+			log.Printf("github: watch overview %s: %v", repo, err)
 			continue
 		}
 		c.mu.Lock()
-		prev := c.byRepo[repo]
-		lastCheck := c.ciChecked[repo]
+		c.byRepo[repo] = data
+		c.lastWatchFetch[repo] = time.Now()
+		if c.fetched.IsZero() {
+			c.fetched = c.lastWatchFetch[repo]
+		}
 		c.mu.Unlock()
-		if !hasPendingCI(prev.pulls) || time.Since(lastCheck) < hotTTL {
-			continue
-		}
-		if data, err := c.fetchRepo(ctx, repo, project); err == nil {
-			c.mu.Lock()
-			c.byRepo[repo] = data
-			c.ciChecked[repo] = time.Now()
-			c.mu.Unlock()
-			if ciFingerprint(prev.pulls) != ciFingerprint(data.pulls) {
-				notified = true
-			}
+		if lastFetch.IsZero() || ciFingerprint(prev.pulls) != ciFingerprint(data.pulls) {
+			notify = true
 		}
 	}
-	// Run one initial sync after the first poll pass so tasks whose PR was
-	// merged or closed while Dory was offline reconcile immediately.
-	c.mu.Lock()
-	firstSync := !c.initialSynced && len(repos) > 0
-	if firstSync {
-		c.initialSynced = true
-	}
-	c.mu.Unlock()
-	if firstSync {
-		for repo, project := range repos {
-			if _, already := dirty[repo]; already {
-				continue
-			}
-			c.mu.Lock()
-			_, loaded := c.byRepo[repo]
-			c.mu.Unlock()
-			if loaded {
-				continue
-			}
-			if data, err := c.fetchRepo(ctx, repo, project); err == nil {
-				c.mu.Lock()
-				c.byRepo[repo] = data
-				c.ciChecked[repo] = time.Now()
-				if c.fetched.IsZero() {
-					c.fetched = time.Now()
-				}
-				c.mu.Unlock()
-			}
-		}
-	}
-	if notified || firstSync {
+	if notify {
 		changed()
 	}
 	return backoff
