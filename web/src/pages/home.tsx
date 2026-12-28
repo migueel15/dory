@@ -23,7 +23,8 @@ import { homeTarget } from "../features/composer/dictation-store";
 import { DictationMic,DictationPreview } from "../features/composer/dictation-ui";
 import { launchModels,useLaunchBranch,useLaunchForm } from "../features/composer/launch-picker";
 import { useLocalDictation,type DictationOptions } from "../features/composer/local-dictation";
-import { paintTokens, threadText } from "../features/composer/composer-tokens";
+import { paintTokens, threadLabel, threadText } from "../features/composer/composer-tokens";
+import { caretOffsetAtPoint } from "../features/composer/caret-at-point";
 import { outgoing, tokenKey, tokenRanges, type Tokens } from "../features/composer/token-text";
 import { useProjectRefs } from "../features/github/project-refs";
 import { useTokenCaret } from "../features/composer/use-token-caret";
@@ -307,16 +308,20 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     setTokens((prev) => ({ ...prev, [key]: token }));
     return key;
   });
-  const insertThreadRef = useRef<(id: string, title: string) => void>(() => {});
-  insertThreadRef.current = (id: string, title: string) => {
-    const label = title.replace(/[»\s]+/g, " ").trim() || "Sin título";
-    const send = `@${threadText(label, id)}`;
+  const insertThreadRef = useRef<(id: string, title: string, clientX?: number, clientY?: number) => void>(() => {});
+  insertThreadRef.current = (id: string, title: string, clientX?: number, clientY?: number) => {
+    const label = threadLabel(title);
+    const send = `@${threadText(title, id)}`;
     const tk = { kind: "thread" as const, value: id, label, send };
     const k = tokenKey(tokens, send, tk);
     setTokens((prev) => ({ ...prev, [k]: tk }));
     const el = box.current;
-    const pos = el && document.activeElement === el ? (el.selectionStart ?? text.length) : text.length;
-    const end = el && document.activeElement === el ? (el.selectionEnd ?? pos) : pos;
+    const pos = el && clientX !== undefined && clientY !== undefined
+      ? caretOffsetAtPoint(el, clientX, clientY, ranges)
+      : el && document.activeElement === el ? (el.selectionStart ?? text.length) : text.length;
+    const end = el && clientX !== undefined && clientY !== undefined
+      ? pos
+      : el && document.activeElement === el ? (el.selectionEnd ?? pos) : pos;
     const before = text.slice(0, pos);
     const after = text.slice(end);
     const lead = before && !/\s$/.test(before) ? " " : "";
@@ -329,16 +334,36 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       box.current?.setSelectionRange(caret, caret);
     });
   };
+  const dragOverRef = useRef<(clientX: number, clientY: number) => void>(() => {});
+  dragOverRef.current = (clientX: number, clientY: number) => {
+    const el = box.current;
+    if (!el) return;
+    const offset = caretOffsetAtPoint(el, clientX, clientY, ranges);
+    if (document.activeElement !== el) el.focus({ preventScroll: true });
+    if (el.selectionStart !== offset || el.selectionEnd !== offset) {
+      el.setSelectionRange(offset, offset);
+    }
+  };
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
     const el = formRef.current;
     if (!el) return;
-    const onThreadDrop = (e: Event) => {
-      const detail = (e as CustomEvent<{ id?: string; title?: string }>).detail;
-      if (detail?.id) insertThreadRef.current(detail.id, detail.title ?? "");
+    const onThreadDragOver = (e: Event) => {
+      const detail = (e as CustomEvent<{ clientX?: number; clientY?: number }>).detail;
+      if (detail?.clientX !== undefined && detail?.clientY !== undefined) {
+        dragOverRef.current(detail.clientX, detail.clientY);
+      }
     };
+    const onThreadDrop = (e: Event) => {
+      const detail = (e as CustomEvent<{ id?: string; title?: string; clientX?: number; clientY?: number }>).detail;
+      if (detail?.id) insertThreadRef.current(detail.id, detail.title ?? "", detail.clientX, detail.clientY);
+    };
+    el.addEventListener("dory-thread-drag-over", onThreadDragOver);
     el.addEventListener("dory-thread-drop", onThreadDrop);
-    return () => el.removeEventListener("dory-thread-drop", onThreadDrop);
+    return () => {
+      el.removeEventListener("dory-thread-drag-over", onThreadDragOver);
+      el.removeEventListener("dory-thread-drop", onThreadDrop);
+    };
   }, []);
   // A project registered on a peer may arrive after the dialog closes.
   const pendingProject = createdProject && !projects.data?.some((p) => p.id === createdProject.id) ? createdProject : undefined;

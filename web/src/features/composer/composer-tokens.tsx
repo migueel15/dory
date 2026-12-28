@@ -30,6 +30,13 @@ export const envText = (name: string, id: string) => `entorno «${name.replace(/
 // THREAD_TEXT reads a thread reference as a mention is sent: agents read it with get_thread.
 const THREAD_TEXT = /^hilo «(.+)» \(id: ([\w-]+)\)$/;
 export const threadText = (title: string, id: string) => `hilo «${title.replace(/[»\s]+/g, " ").trim() || "Sin título"}» (id: ${id})`;
+export const threadLabel = (title: string, max = 42) => {
+  const flat = title.replace(/[»\s]+/g, " ").trim() || "Sin título";
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.5 ? cut.slice(0, space) : cut).trimEnd()}…`;
+};
 
 const looks: Record<TokenKind, { icon: PhosphorIcon; kind: RefKind }> = {
   model: { icon: Cpu, kind: "model" },
@@ -196,7 +203,7 @@ export function TokenChip({ kind, label, title }: { kind: TokenKind; label: stri
   const env = kind === "env" ? ENV_TEXT.exec(value) : null;
   const thread = kind === "thread" ? THREAD_TEXT.exec(value) : null;
   const target = env ? env[2] : thread ? thread[2] : value;
-  const text = model ? modelName(model[2]) : artifact ? artifact[1] : env ? env[1] : thread ? thread[1] : label;
+  const text = model ? modelName(model[2]) : artifact ? artifact[1] : env ? env[1] : thread ? threadLabel(thread[1]) : label;
   const detail = model ? modelDetail(model[1], model[2], model[3]) : artifact ? `Abrir el artefacto ${artifact[1]}` : env ? `Entorno ${env[1]}\nid ${env[2]}` : thread ? `Abrir el hilo ${thread[1]}\nid ${thread[2]}` : title;
   // A @word that is not a path may be anything: only artifacts open here.
   const open = kind === "path" && !artifact ? undefined : opener({ kind, value: target });

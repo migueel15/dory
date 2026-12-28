@@ -33,7 +33,8 @@ import { revokePreview,useComposerFiles } from "./composer-files";
 import { useQuestionStack,type Box,type QuestionStack } from "./use-question-stack";
 import { PdfComposerActions, PdfUploadBanner, WhiteboardComposerActions, useActiveBoard, useActivePdfContext } from "../artifacts/pdf-page-chip";
 import { formatPdfPageContext, uploadPdfArtifact } from "../artifacts/pdf-utils";
-import { formatDraftQuote,paintTokens,quoteLabel,threadText } from "./composer-tokens";
+import { formatDraftQuote,paintTokens,quoteLabel,threadLabel,threadText } from "./composer-tokens";
+import { caretOffsetAtPoint } from "./caret-at-point";
 import { DictationRecovery } from "./dictation-recovery";
 import { splitMessage } from "./dictation-records";
 import { formatChord } from "./dictation-shortcut";
@@ -199,14 +200,18 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     setTokens((ts) => ({ ...ts, [k]: tk }));
     return k;
   };
-  const insertThreadRef = useRef<(id: string, title: string) => void>(() => {});
-  insertThreadRef.current = (id: string, title: string) => {
-    const label = title.replace(/[»\s]+/g, " ").trim() || "Sin título";
-    const send = `@${threadText(label, id)}`;
+  const insertThreadRef = useRef<(id: string, title: string, clientX?: number, clientY?: number) => void>(() => {});
+  insertThreadRef.current = (id: string, title: string, clientX?: number, clientY?: number) => {
+    const label = threadLabel(title);
+    const send = `@${threadText(title, id)}`;
     const k = addToken(send, { kind: "thread", value: id, label, send });
     const el = area.current;
-    const pos = el && document.activeElement === el ? (el.selectionStart ?? text.length) : text.length;
-    const end = el && document.activeElement === el ? (el.selectionEnd ?? pos) : pos;
+    const pos = el && clientX !== undefined && clientY !== undefined
+      ? caretOffsetAtPoint(el, clientX, clientY, ranges)
+      : el && document.activeElement === el ? (el.selectionStart ?? text.length) : text.length;
+    const end = el && clientX !== undefined && clientY !== undefined
+      ? pos
+      : el && document.activeElement === el ? (el.selectionEnd ?? pos) : pos;
     const before = text.slice(0, pos);
     const after = text.slice(end);
     const lead = before && !/\s$/.test(before) ? " " : "";
@@ -219,16 +224,36 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
       area.current?.setSelectionRange(caret, caret);
     });
   };
+  const dragOverRef = useRef<(clientX: number, clientY: number) => void>(() => {});
+  dragOverRef.current = (clientX: number, clientY: number) => {
+    const el = area.current;
+    if (!el) return;
+    const offset = caretOffsetAtPoint(el, clientX, clientY, ranges);
+    if (document.activeElement !== el) el.focus({ preventScroll: true });
+    if (el.selectionStart !== offset || el.selectionEnd !== offset) {
+      el.setSelectionRange(offset, offset);
+    }
+  };
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
     const el = formRef.current;
     if (!el) return;
-    const onThreadDrop = (e: Event) => {
-      const detail = (e as CustomEvent<{ id?: string; title?: string }>).detail;
-      if (detail?.id) insertThreadRef.current(detail.id, detail.title ?? "");
+    const onThreadDragOver = (e: Event) => {
+      const detail = (e as CustomEvent<{ clientX?: number; clientY?: number }>).detail;
+      if (detail?.clientX !== undefined && detail?.clientY !== undefined) {
+        dragOverRef.current(detail.clientX, detail.clientY);
+      }
     };
+    const onThreadDrop = (e: Event) => {
+      const detail = (e as CustomEvent<{ id?: string; title?: string; clientX?: number; clientY?: number }>).detail;
+      if (detail?.id) insertThreadRef.current(detail.id, detail.title ?? "", detail.clientX, detail.clientY);
+    };
+    el.addEventListener("dory-thread-drag-over", onThreadDragOver);
     el.addEventListener("dory-thread-drop", onThreadDrop);
-    return () => el.removeEventListener("dory-thread-drop", onThreadDrop);
+    return () => {
+      el.removeEventListener("dory-thread-drag-over", onThreadDragOver);
+      el.removeEventListener("dory-thread-drop", onThreadDrop);
+    };
   }, []);
   const ranges = useMemo(() => (Object.keys(tokens).length ? tokenRanges(text, tokens) : []), [text, tokens]);
   // The harness receives full file paths and each quote with its own reply.

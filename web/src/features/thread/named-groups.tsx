@@ -651,6 +651,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
       if (composer) {
         reset();
         setOutside(false);
+        composer.dispatchEvent(new CustomEvent("dory-thread-drag-over", { detail: { clientX: e.clientX, clientY: e.clientY } }));
         return;
       }
       const { id, group, thread } = target(e.target);
@@ -684,7 +685,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
       const composer = (e.target instanceof Element ? e.target : null)?.closest<HTMLElement>("[data-composer-drop]") ?? null;
       if (composer) {
         closeAnimation.current?.cancel();
-        composer.dispatchEvent(new CustomEvent("dory-thread-drop", { detail: { id: source, title: dragTitle.current } }));
+        composer.dispatchEvent(new CustomEvent("dory-thread-drop", { detail: { id: source, title: dragTitle.current, clientX: e.clientX, clientY: e.clientY } }));
         finish();
         return;
       }
