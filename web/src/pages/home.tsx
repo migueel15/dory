@@ -23,7 +23,7 @@ import { homeTarget } from "../features/composer/dictation-store";
 import { DictationMic,DictationPreview } from "../features/composer/dictation-ui";
 import { launchModels,useLaunchBranch,useLaunchForm } from "../features/composer/launch-picker";
 import { useLocalDictation,type DictationOptions } from "../features/composer/local-dictation";
-import { paintTokens } from "../features/composer/composer-tokens";
+import { paintTokens, threadText } from "../features/composer/composer-tokens";
 import { outgoing, tokenKey, tokenRanges, type Tokens } from "../features/composer/token-text";
 import { useProjectRefs } from "../features/github/project-refs";
 import { useTokenCaret } from "../features/composer/use-token-caret";
@@ -307,6 +307,39 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     setTokens((prev) => ({ ...prev, [key]: token }));
     return key;
   });
+  const insertThreadRef = useRef<(id: string, title: string) => void>(() => {});
+  insertThreadRef.current = (id: string, title: string) => {
+    const label = title.replace(/[»\s]+/g, " ").trim() || "Sin título";
+    const send = `@${threadText(label, id)}`;
+    const tk = { kind: "thread" as const, value: id, label, send };
+    const k = tokenKey(tokens, send, tk);
+    setTokens((prev) => ({ ...prev, [k]: tk }));
+    const el = box.current;
+    const pos = el && document.activeElement === el ? (el.selectionStart ?? text.length) : text.length;
+    const end = el && document.activeElement === el ? (el.selectionEnd ?? pos) : pos;
+    const before = text.slice(0, pos);
+    const after = text.slice(end);
+    const lead = before && !/\s$/.test(before) ? " " : "";
+    const trail = !after || !/^\s/.test(after) ? " " : "";
+    const next = `${before}${lead}${k}${trail}${after}`;
+    const caret = before.length + lead.length + k.length + trail.length;
+    setText(next);
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      box.current?.setSelectionRange(caret, caret);
+    });
+  };
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const el = formRef.current;
+    if (!el) return;
+    const onThreadDrop = (e: Event) => {
+      const detail = (e as CustomEvent<{ id?: string; title?: string }>).detail;
+      if (detail?.id) insertThreadRef.current(detail.id, detail.title ?? "");
+    };
+    el.addEventListener("dory-thread-drop", onThreadDrop);
+    return () => el.removeEventListener("dory-thread-drop", onThreadDrop);
+  }, []);
   // A project registered on a peer may arrive after the dialog closes.
   const pendingProject = createdProject && !projects.data?.some((p) => p.id === createdProject.id) ? createdProject : undefined;
   const projectOptions = [
@@ -420,7 +453,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   ) : <ErrorText error={start.error ?? dictation.error ?? form.error ?? projects.error ?? branchList.error} />;
   const phoneBox = mobile && (
       <MobileComposer active={dictation.active || !!text}
-        form={{ "data-dictation-panel": true, "data-unsaved-draft": !!text.trim() || files.length > 0 || dictation.active, onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
+        form={{ "data-composer-drop": true, "data-dictation-panel": true, "data-unsaved-draft": !!text.trim() || files.length > 0 || dictation.active, onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
         menu={(close) => <>
           <ComposerMenuSection>{attach.attachItems(close)}</ComposerMenuSection>
           <ComposerMenuSection>
@@ -545,7 +578,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
         </div>
       </div>}
       {!artifact && groupTab}
-      <form data-dictation-panel data-unsaved-draft={!!text.trim() || files.length > 0 || dictation.active}
+      <form ref={formRef} data-composer-drop data-dictation-panel data-unsaved-draft={!!text.trim() || files.length > 0 || dictation.active}
         className={`${composerFrame} transition-[border-radius] duration-200 ease-out motion-reduce:transition-none ${chat ? "!rounded-[28px]" : ""} ${targetGroup ? "!rounded-tl-none" : ""}`}
         onSubmit={(e) => { e.preventDefault(); submit(); }}
         {...attach.formProps}>
