@@ -104,7 +104,7 @@ function PaintedToken({ start, label, gap, token: t }: { start: number; label: s
   const state = useGithubRef(gh && `${gh.owner}/${gh.repo}`, Number(gh?.number ?? 0))?.state;
   const icons = !gap ? [] : gh ? [<GithubMark />, <GithubGlyph pull={pull} state={state} />] : [<TokenIcon kind={t.kind} value={t.value} />];
   return (
-    <span data-token-start={start} className={refCls(gh ? refTone(pull, state) : looks[t.kind].kind, false, "group/token !ml-0 !font-normal", true)}>
+    <span data-token-start={start} className={refCls(gh ? refTone(pull, state) : looks[t.kind].kind, false, "group/token !font-normal", true)}>
       {gap && (
         <span className="relative">
           {gap}

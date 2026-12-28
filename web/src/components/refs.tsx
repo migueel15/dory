@@ -79,7 +79,7 @@ const REF_COMPOSER_CHIP: Record<RefKind, string> = {
   quote: "bg-slate-500/10 ring-slate-400/25 dark:bg-slate-400/10 dark:ring-slate-400/25",
 };
 const REF_HOVER = "cursor-pointer decoration-1 underline-offset-[0.2em] hover:!underline";
-const REF_COMPOSER_BASE = "rounded-full py-[0.06em] ring-1 [box-decoration-break:clone]";
+const REF_COMPOSER_BASE = "rounded-full py-[0.06em] pr-[0.42em] -mr-[0.42em] ring-1 [box-decoration-break:clone]";
 
 export const refCls = (kind: RefKind, clickable = true, extra = "", composerChip = false) =>
   `${composerChip ? `${REF_COMPOSER_BASE} ${REF_COMPOSER_CHIP[kind]}` : "ml-[0.15em]"} font-medium !no-underline ${REF_INK[kind]} ${clickable ? REF_HOVER : ""} ${extra}`;
