@@ -54,7 +54,9 @@ En macOS, la app deja la CLI en `~/.local/bin/dory` y respeta las instalaciones 
 
 Para usar `dory` por su nombre, añade la carpeta al `PATH` de la terminal actual con `export PATH="$PATH:$HOME/.local/bin"`, o escribe esa misma línea manualmente en tu perfil de zsh si lo prefieres. No hace falta `sudo` ni crear enlaces globales.
 
-Al abrirse desde Finder, la app añade al final de su propio `PATH` las carpetas `~/.local/bin`, `/opt/homebrew/bin`, `/opt/homebrew/sbin`, `/usr/local/bin` y `/usr/local/sbin`, sin ejecutar perfiles de shell.
+Al abrirse desde Finder, la app añade al final de su propio `PATH` las carpetas `~/.local/bin`, `/opt/homebrew/bin`, `/opt/homebrew/sbin`, `/usr/local/bin` y `/usr/local/sbin`. Al arrancar, el núcleo de macOS también consulta la shell de inicio de sesión, incluso si se ejecuta como servicio. Añade las carpetas que existen y faltan en su `PATH`, manteniendo la prioridad de las que ya tenía.
+
+Si instalas un agente con Dory abierto, selecciona el Mac en **Ajustes → Proveedores**, elige el agente y pulsa **Comprobar estado**. El núcleo vuelve a consultar la shell antes de buscar los agentes. También lo hace al terminar una instalación o actualización desde esa pantalla. Si falta `gh`, **Nuevo proyecto → Clonar de GitHub** repite la búsqueda tras consultar la shell. No hace falta crear un hilo ni reiniciar la app.
 
 En la terminal integrada, Option permite escribir símbolos según la distribución del teclado. Para enviar Meta+B o Meta+F, pulsa Esc y después `b` o `f`.
 

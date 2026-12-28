@@ -3,6 +3,7 @@ package shellenv
 import (
 	"context"
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -162,6 +163,24 @@ func fakeEnv(path, out string, err error) (env, *string, *int) {
 		},
 		isDir: func(string) bool { return true },
 	}, &current, &sets
+}
+
+func TestRefreshAfterFailedProbe(t *testing.T) {
+	base, bin := t.TempDir(), t.TempDir()
+	e, path, sets := fakeEnv(base, "", errors.New("profile failed"))
+	r := refresher{env: e}
+	r.refresh(t.Context(), 0)
+	if *sets != 0 || *path != base {
+		t.Fatalf("failed probe changed PATH to %q", *path)
+	}
+	r.env.probe = func(context.Context, string) ([]byte, error) {
+		return []byte(begin + "\n" + bin + "\n" + end), nil
+	}
+	r.refresh(t.Context(), 0)
+	r.refresh(t.Context(), 0)
+	if *sets != 1 || *path != base+string(os.PathListSeparator)+bin {
+		t.Fatalf("PATH = %q after %d writes", *path, *sets)
+	}
 }
 
 func TestExtend(t *testing.T) {
