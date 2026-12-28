@@ -126,7 +126,7 @@ type Manager struct {
 	Outbox *outbox.Outbox
 	// OnStateChange runs after a local thread state change is stored.
 	OnStateChange func(threadID string)
-	// OnQuestionAsked runs after a local thread publishes an asynchronous question.
+	// OnQuestionAsked runs after a local thread publishes a blocking or asynchronous request.
 	OnQuestionAsked func(threadID, questionID string)
 	// detected caches what Providers found.
 	detected []Status

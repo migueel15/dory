@@ -50,46 +50,67 @@ func (n *Notifier) pending(ctx context.Context, id string, remote bool) bool {
 		return remote && errors.Is(err, data.ErrNotFound)
 	}
 	at, err := time.Parse(time.RFC3339Nano, nt.CreatedAt)
-	return err == nil && time.Since(at) < fresh && nt.ReadAt == nil && nt.PresentedAt == nil && n.Mode(ctx, nt.Kind) == ModeAuto
+	return err == nil && time.Since(at) < fresh && nt.ReadAt == nil && nt.PresentedAt == nil && n.Mode(ctx, nt.Kind) == ModeAuto && !n.resolved(ctx, nt)
 }
 
-const claimPath = "/api/notices/claim"
+const (
+	claimPath    = "/api/notices/claim"
+	gather       = 2500 * time.Millisecond
+	reservation  = 3500 * time.Millisecond
+	pushBudget   = reservation - time.Second
+	claimTimeout = 12 * time.Second
+	// A stalled coordinator must leave room for a complete local round.
+	forwardBudget = claimTimeout - gather - time.Second
+)
+
+func (n *Notifier) coordinator(ctx context.Context) string {
+	if n.Forward == nil || n.PeerInfo == nil {
+		return ""
+	}
+	key := n.CoordinatorKey()
+	for _, raw := range n.PeerInfo(ctx) {
+		var peer struct {
+			Key string `json:"notice_coordinator"`
+		}
+		if json.Unmarshal(raw, &peer) == nil && len(peer.Key) > 1 && peer.Key < key {
+			key = peer.Key
+		}
+	}
+	if key == n.CoordinatorKey() {
+		return ""
+	}
+	return key[1:]
+}
 
 func (n *Notifier) claim(ctx context.Context, o offer) bool {
-	if !n.pending(ctx, o.ID, false) {
-		return false
-	}
-	if n.Forward != nil && n.PeerInfo != nil {
-		key := n.CoordinatorKey()
-		for _, raw := range n.PeerInfo(ctx) {
-			var peer struct {
-				Key string `json:"notice_coordinator"`
-			}
-			if json.Unmarshal(raw, &peer) == nil && len(peer.Key) > 1 && peer.Key < key {
-				key = peer.Key
-			}
-		}
-		if key != n.CoordinatorKey() {
-			var won bool
-			if err := n.Forward(ctx, key[1:], http.MethodPost, claimPath, o, &won); err == nil {
-				return won && n.pending(ctx, o.ID, false)
-			}
-		}
-	}
-	return n.compete(ctx, o, false)
+	return n.pending(ctx, o.ID, false) && n.choose(ctx, o) && n.pending(ctx, o.ID, false)
 }
 
-// Hold the winning slot until presentation replicates. If a window closes
-// or loses permission, the next waiting candidate gets a chance.
-func (n *Notifier) compete(ctx context.Context, o offer, remote bool) bool {
-	score := time.Now().UnixMilli() - o.Age
+func (n *Notifier) choose(ctx context.Context, o offer) bool {
+	if node := n.coordinator(ctx); node != "" {
+		var won bool
+		peerCtx, cancel := context.WithTimeout(ctx, forwardBudget)
+		err := n.Forward(peerCtx, node, http.MethodPost, claimPath, o, &won)
+		cancel()
+		if err == nil {
+			return won
+		}
+	}
+	return ctx.Err() == nil && n.reserve(ctx, o)
+}
+
+func (n *Notifier) reserve(ctx context.Context, o offer) bool {
+	// Compare sampled ages, not arrival times: a slow round trip must not
+	// turn an older action into a newer one. Reserve 0 and 1 for fallbacks.
+	const idle = int64(5 * time.Minute / time.Millisecond)
+	score := idle + 1 - o.Age
 	switch o.Channel {
 	case "android":
 		score = 1
 	case "push":
 		score = 0
 	case "focus", "desktop":
-		if o.Age < 0 || o.Age >= (5*time.Minute).Milliseconds() {
+		if o.Age < 0 || o.Age >= idle {
 			return false
 		}
 	default:
@@ -101,11 +122,15 @@ func (n *Notifier) compete(ctx context.Context, o offer, remote bool) bool {
 	if n.rounds == nil {
 		n.rounds = make(map[string]*round)
 	}
-	r := n.rounds[o.ID]
-	if r == nil {
+	r, exists := n.rounds[o.ID]
+	if exists && r == nil { // A direct receipt arrived ahead of replication.
+		n.mu.Unlock()
+		return false
+	}
+	if !exists {
 		r = &round{done: make(chan struct{})}
 		n.rounds[o.ID] = r
-		time.AfterFunc(2500*time.Millisecond, func() { n.grant(o.ID, r) })
+		time.AfterFunc(gather, func() { n.grant(o.ID, r) })
 	}
 	r.candidates = append(r.candidates, c)
 	n.mu.Unlock()
@@ -115,7 +140,7 @@ func (n *Notifier) compete(ctx context.Context, o offer, remote bool) bool {
 	case <-r.done:
 		return false
 	case <-granted:
-		return ctx.Err() == nil && n.pending(ctx, o.ID, remote)
+		return ctx.Err() == nil
 	}
 }
 
@@ -143,7 +168,7 @@ func (n *Notifier) grant(id string, r *round) {
 	}
 	close(best.granted)
 	best.granted = nil
-	time.AfterFunc(3500*time.Millisecond, func() { n.grant(id, r) })
+	time.AfterFunc(reservation, func() { n.grant(id, r) })
 }
 
 func (n *Notifier) finish(id string) {
@@ -155,9 +180,42 @@ func (n *Notifier) finish(id string) {
 	n.mu.Unlock()
 }
 
+// Block late offers until the durable confirmation reaches this node.
+// A nil round retains neither clients nor their contexts.
+func (n *Notifier) receipt(id string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.rounds == nil {
+		n.rounds = make(map[string]*round)
+	}
+	if r, found := n.rounds[id]; found {
+		if r == nil {
+			return
+		}
+		close(r.done)
+	}
+	n.rounds[id] = nil
+	time.AfterFunc(fresh, func() {
+		n.mu.Lock()
+		delete(n.rounds, id)
+		n.mu.Unlock()
+	})
+}
+
 func (n *Notifier) presented(ctx context.Context, id string) error {
 	_, err := n.store.Notices().Patch(ctx, id, data.Fields{"presented_at": time.Now().UTC().Format(time.RFC3339Nano)})
-	return err
+	if err != nil {
+		return err
+	}
+	n.finish(id)
+	// Release the other contenders directly instead of waiting for a full
+	// replication cycle. The original patch remains the durable receipt.
+	if node := n.coordinator(ctx); node != "" {
+		ack, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		_ = n.Forward(ack, node, http.MethodPost, "/api/notices/"+id+"/presented", nil, nil)
+	}
+	return nil
 }
 
 func (n *Notifier) mountDispatch(mux *http.ServeMux) {
@@ -167,11 +225,11 @@ func (n *Notifier) mountDispatch(mux *http.ServeMux) {
 			apperr.WriteHTTP(w, r, apperr.New(apperr.Invalid, "invalid notice offer"))
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), claimTimeout)
 		defer cancel()
 		var won bool
 		if strings.HasPrefix(auth.Actor(ctx), "peer:") {
-			won = n.compete(ctx, o, true)
+			won = n.reserve(ctx, o) && n.pending(ctx, o.ID, true)
 		} else {
 			won = n.claim(ctx, o)
 		}
@@ -179,7 +237,10 @@ func (n *Notifier) mountDispatch(mux *http.ServeMux) {
 		json.NewEncoder(w).Encode(won)
 	})
 	mux.HandleFunc("POST /api/notices/{id}/presented", func(w http.ResponseWriter, r *http.Request) {
-		if err := n.presented(r.Context(), r.PathValue("id")); err != nil {
+		id := r.PathValue("id")
+		if strings.HasPrefix(auth.Actor(r.Context()), "peer:") {
+			n.receipt(id)
+		} else if err := n.presented(r.Context(), id); err != nil {
 			apperr.WriteHTTP(w, r, err)
 			return
 		}

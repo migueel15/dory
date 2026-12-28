@@ -169,20 +169,34 @@ func (n *Notifier) ThreadState(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	t, err := n.store.Threads().Get(ctx, id)
-	if err != nil || t.NodeID != n.node || t.LastActivityAt == nil {
+	if err != nil || t.NodeID != n.node {
 		return
 	}
 	n.mu.Lock()
 	prev := n.last[id]
 	n.last[id] = t.Status
 	n.mu.Unlock()
+	// Only the owner knows which individual requests are still open.
+	go n.retireQuestions(id)
+	if t.Status == "waiting" {
+		return // The request callback has its exact ID.
+	}
 	// The node that runs the thread raises the event; the others get the notice replicated.
-	if prev == t.Status || prev != "working" && t.Status != "waiting" {
+	if t.LastActivityAt == nil || prev == t.Status || prev != "working" {
 		return
 	}
 	kind := "thread." + t.Status
 	if titles[kind] == "" {
 		return
+	}
+	// Capture the actual final item before another turn changes the conversation.
+	stamp := *t.LastActivityAt
+	if kind == "thread.idle" || kind == "thread.error" {
+		var item string
+		if n.db.QueryRowContext(ctx, `SELECT id FROM thread_messages WHERE thread_id = ?
+			AND role <> 'changes' ORDER BY seq DESC LIMIT 1`, id).Scan(&item) == nil {
+			stamp += "\x00" + item
+		}
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -190,12 +204,12 @@ func (n *Notifier) ThreadState(id string) {
 		if kind == "thread.idle" && t.TaskID != nil && n.planPending(ctx, *t.TaskID) {
 			kind = "plan.ready"
 		}
-		n.Emit(ctx, kind, t.ID, *t.LastActivityAt, t.Title, "/threads/"+t.ID)
+		n.Emit(ctx, kind, t.ID, stamp, t.Title, "/threads/"+t.ID)
 	}()
 }
 
-// ThreadQuestion notifies the user when a local thread publishes an
-// asynchronous question, even if the agent keeps working.
+// ThreadQuestion notifies the user when a local thread publishes a
+// request, including asynchronous questions while the agent keeps working.
 func (n *Notifier) ThreadQuestion(id, questionID string) {
 	if id == "" || questionID == "" {
 		return
@@ -208,6 +222,8 @@ func (n *Notifier) ThreadQuestion(id, questionID string) {
 			return
 		}
 		n.Emit(ctx, "thread.waiting", t.ID, questionID, t.Title, "/threads/"+t.ID)
+		// The request may have closed while its notice was being inserted.
+		n.retireQuestions(id)
 	}()
 }
 
@@ -244,6 +260,11 @@ func (n *Notifier) checkPlan(id string) {
 	n.Emit(ctx, "plan.accepted", p.ID, *p.AcceptedAt, body, "/tasks")
 }
 
+func eventID(kind, subject, stamp string) string {
+	sum := sha256.Sum256([]byte(kind + "\x00" + subject + "\x00" + stamp))
+	return hex.EncodeToString(sum[:16])
+}
+
 // Emit stores one notice in the inbox. Its id derives from the event, so a
 // node that sees the same event again, or another node that sees it too,
 // finds the notice already there and writes nothing.
@@ -255,8 +276,7 @@ func (n *Notifier) Emit(ctx context.Context, kind, subject, stamp, body, url str
 	if n.Mode(ctx, kind) == ModeOff {
 		return
 	}
-	sum := sha256.Sum256([]byte(kind + "\x00" + subject + "\x00" + stamp))
-	id := hex.EncodeToString(sum[:16])
+	id := eventID(kind, subject, stamp)
 	if _, err := n.store.Notices().Create(ctx, data.Notice{ID: id, Kind: kind, Title: title, Body: body, URL: url}); err != nil && !errors.Is(err, data.ErrConflict) {
 		log.Printf("notify: %v", err)
 	}
@@ -301,6 +321,12 @@ func (n *Notifier) Send(ctx context.Context, title, body, url, tag string) {
 }
 
 func (n *Notifier) send(ctx context.Context, title, body, url, tag string, once bool) bool {
+	if once {
+		// One deadline covers all subscriptions, including dead endpoints.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, pushBudget)
+		defer cancel()
+	}
 	rows, err := n.db.QueryContext(ctx, `SELECT endpoint, subscription FROM push_subscriptions ORDER BY created_at DESC`)
 	if err != nil {
 		log.Printf("notify: %v", err)
@@ -322,6 +348,9 @@ func (n *Notifier) send(ctx context.Context, title, body, url, tag string, once 
 	}
 	sent := false
 	for _, t := range targets {
+		if ctx.Err() != nil || once && !n.pending(ctx, tag, false) {
+			break
+		}
 		var sub webpush.Subscription
 		if json.Unmarshal([]byte(t.raw), &sub) != nil {
 			continue

@@ -118,6 +118,9 @@ func (m *Manager) RequestSecret(ctx context.Context, thread string, p SecretProm
 		return SecretResult{}, err
 	}
 	m.setStatus(ctx, thread, "waiting", "")
+	if m.OnQuestionAsked != nil {
+		m.OnQuestionAsked(thread, req)
+	}
 	m.emitJSON(ctx, thread, EventRequestOpened, map[string]string{"id": req, "kind": "secret"})
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
