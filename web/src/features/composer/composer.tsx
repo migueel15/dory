@@ -33,7 +33,8 @@ import { revokePreview,useComposerFiles } from "./composer-files";
 import { useQuestionStack,type Box,type QuestionStack } from "./use-question-stack";
 import { PdfComposerActions, PdfUploadBanner, WhiteboardComposerActions, useActiveBoard, useActivePdfContext } from "../artifacts/pdf-page-chip";
 import { formatPdfPageContext, uploadPdfArtifact } from "../artifacts/pdf-utils";
-import { formatDraftQuote,paintTokens,quoteLabel } from "./composer-tokens";
+import { formatDraftQuote,paintTokens,quoteLabel,threadLabel,threadText } from "./composer-tokens";
+import { caretOffsetAtPoint } from "./caret-at-point";
 import { DictationRecovery } from "./dictation-recovery";
 import { splitMessage } from "./dictation-records";
 import { formatChord } from "./dictation-shortcut";
@@ -199,6 +200,61 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     setTokens((ts) => ({ ...ts, [k]: tk }));
     return k;
   };
+  const insertThreadRef = useRef<(id: string, title: string, clientX?: number, clientY?: number) => void>(() => {});
+  insertThreadRef.current = (id: string, title: string, clientX?: number, clientY?: number) => {
+    const label = threadLabel(title);
+    const send = `@${threadText(title, id)}`;
+    const k = addToken(send, { kind: "thread", value: id, label, send });
+    const el = area.current;
+    const pos = el && clientX !== undefined && clientY !== undefined
+      ? caretOffsetAtPoint(el, clientX, clientY, ranges)
+      : el && document.activeElement === el ? (el.selectionStart ?? text.length) : text.length;
+    const end = el && clientX !== undefined && clientY !== undefined
+      ? pos
+      : el && document.activeElement === el ? (el.selectionEnd ?? pos) : pos;
+    const before = text.slice(0, pos);
+    const after = text.slice(end);
+    const lead = before && !/\s$/.test(before) ? " " : "";
+    const trail = !after || !/^\s/.test(after) ? " " : "";
+    const next = `${before}${lead}${k}${trail}${after}`;
+    const caret = before.length + lead.length + k.length + trail.length;
+    setText(next);
+    requestAnimationFrame(() => {
+      area.current?.focus();
+      area.current?.setSelectionRange(caret, caret);
+    });
+  };
+  const dragOverRef = useRef<(clientX: number, clientY: number) => void>(() => {});
+  dragOverRef.current = (clientX: number, clientY: number) => {
+    const el = area.current;
+    if (!el) return;
+    const offset = caretOffsetAtPoint(el, clientX, clientY, ranges);
+    if (document.activeElement !== el) el.focus({ preventScroll: true });
+    if (el.selectionStart !== offset || el.selectionEnd !== offset) {
+      el.setSelectionRange(offset, offset);
+    }
+  };
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const el = formRef.current;
+    if (!el) return;
+    const onThreadDragOver = (e: Event) => {
+      const detail = (e as CustomEvent<{ clientX?: number; clientY?: number }>).detail;
+      if (detail?.clientX !== undefined && detail?.clientY !== undefined) {
+        dragOverRef.current(detail.clientX, detail.clientY);
+      }
+    };
+    const onThreadDrop = (e: Event) => {
+      const detail = (e as CustomEvent<{ id?: string; title?: string; clientX?: number; clientY?: number }>).detail;
+      if (detail?.id) insertThreadRef.current(detail.id, detail.title ?? "", detail.clientX, detail.clientY);
+    };
+    el.addEventListener("dory-thread-drag-over", onThreadDragOver);
+    el.addEventListener("dory-thread-drop", onThreadDrop);
+    return () => {
+      el.removeEventListener("dory-thread-drag-over", onThreadDragOver);
+      el.removeEventListener("dory-thread-drop", onThreadDrop);
+    };
+  }, []);
   const ranges = useMemo(() => (Object.keys(tokens).length ? tokenRanges(text, tokens) : []), [text, tokens]);
   // The harness receives full file paths and each quote with its own reply.
   const payload = (draft: string) => {
@@ -458,6 +514,8 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   // Tapping an option on a phone must not open its keyboard.
   const focusAnswer = () => { if (!mobile) focusArea(); };
   const formProps = {
+    ref: formRef,
+    "data-composer-drop": true,
     "data-quote-ui": true, "data-dictation-panel": true,
     "data-unsaved-draft": !!text.trim() || files.length > 0 || quotes.length > 0 || dictation.active,
     onSubmit: (e: React.FormEvent) => { e.preventDefault(); submit(); },
@@ -534,7 +592,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
 
           {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className={mobile ? mobileArea : undefined} />}
           {/* Tokens show as objects: this layer paints the text under a see-through textarea, glyph for glyph, so the caret stays aligned. */}
-          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${mobile ? mobileArea : "px-4 pb-1 pt-3.5"}`}>
+          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[1rem] leading-6 ${mobile ? mobileArea : "px-4 pb-1 pt-3.5"}`}>
             {paintTokens(text, tokens, ranges)}{"\u200b"}
           </div>}
           <textarea ref={area} spellCheck={false} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label={boxLabel}
@@ -618,7 +676,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           {attach.attachButton}
           <div className="relative min-w-0 flex-1">
             {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className="!px-1.5 !py-1.5" />}
-            {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1.5 py-1.5 text-[0.9375rem] leading-6">
+            {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1.5 py-1.5 text-[1rem] leading-6">
               {paintTokens(text, tokens, ranges)}{"\u200b"}
             </div>}
             <textarea ref={area} spellCheck={false} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label={boxLabel}
@@ -680,7 +738,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
 
           {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className={mobile ? mobileArea : undefined} />}
           {/* Tokens show as objects: this layer paints the text under a see-through textarea, glyph for glyph, so the caret stays aligned. */}
-          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${mobile ? mobileArea : "px-4 pb-1 pt-3.5"}`}>
+          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[1rem] leading-6 ${mobile ? mobileArea : "px-4 pb-1 pt-3.5"}`}>
             {paintTokens(text, tokens, ranges)}{"\u200b"}
           </div>}
           <textarea ref={area} spellCheck={false} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label={boxLabel}

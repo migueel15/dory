@@ -12,7 +12,7 @@ import { VisualLightbox } from "../../components/visual-lightbox";
 import { splitMessageQuotes } from "./message-quotes";
 import { Link } from "@tanstack/react-router";
 import { parseAutoMessage, stripThreadState, type AutoMessage } from "../../lib/auto-message";
-import { RefLink } from "../../components/refs";
+import { RefChipContext, RefLink } from "../../components/refs";
 import { t } from "../../i18n/es";
 import { ArtifactCard, type ArtifactRef } from "./artifact-card";
 import { MessageParts } from "./message-parts";
@@ -94,15 +94,19 @@ export function UserMessageBody({ text, threadId = "", detail }: { text: string;
   const attachments = parseAttachments(detail);
   if (!hasQuotes) {
     return (
-      <div data-bubble className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-white shadow-sm dark:bg-accent [&_*]:!text-inherit [&_[data-tone]]:rounded-[0.2em] [&_[data-tone]]:bg-white [&_[data-tone]]:shadow-[0_0_0_1px_white] [&_[data-tone=open]]:!text-green-700 [&_[data-tone=muted]]:!text-slate-500 [&_[data-tone=alert]]:!text-red-600 [&_[data-tone=done]]:!text-purple-700 [&_[data-tone=github]]:!text-slate-900 [&_[data-ref]_img]:rounded-[0.2em] [&_[data-ref]_img]:bg-white [&_[data-ref]_img]:shadow-[0_0_0_1px_white] [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
-        <MessageParts text={visible} threadId={threadId} attachments={attachments} />
-      </div>
+      <RefChipContext.Provider value={true}>
+        <div data-bubble className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-[1rem] leading-6 text-white shadow-sm dark:bg-accent [&>*:not([data-ref])]:text-inherit [&_[data-ref]]:!bg-[color-mix(in_srgb,white_90%,currentColor_10%)] dark:[&_[data-ref]]:!bg-[color-mix(in_srgb,var(--color-surface)_88%,currentColor_12%)] [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
+          <MessageParts text={visible} threadId={threadId} attachments={attachments} />
+        </div>
+      </RefChipContext.Provider>
     );
   }
   return (
-    <div data-bubble className="flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-br-md bg-slate-100 px-4 py-2.5 dark:bg-raised">
-      <MessageParts text={text} threadId={threadId} attachments={attachments} />
-    </div>
+    <RefChipContext.Provider value={true}>
+      <div data-bubble className="flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-br-md bg-slate-100 px-4 py-2.5 text-[1rem] leading-6 dark:bg-raised">
+        <MessageParts text={text} threadId={threadId} attachments={attachments} />
+      </div>
+    </RefChipContext.Provider>
   );
 }
 

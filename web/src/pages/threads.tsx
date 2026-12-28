@@ -268,7 +268,7 @@ export function Threads() {
       <li key={t.id} inert={foldedRow && t.id !== foldedRow ? true : undefined} data-current-row={row && t.id === (foldedRow ?? selectedRoot) ? true : undefined} ref={measure} data-index={index} data-loose-thread={index !== undefined || undefined}
         style={collapseSource ? { height: 0, paddingBottom: 0, opacity: 0, overflow: "hidden", pointerEvents: "none" }
           : row?.hidden ? { height: row.collapsed ? 0 : named.height, overflow: "hidden" } : undefined}
-        data-group-thread={t.archived_at ? undefined : t.id} className="relative">
+        data-group-thread={t.archived_at ? undefined : t.id} data-thread-title={t.title || "Sin título"} className="relative">
         {row ? (
           <>
             {!row.hidden && <span aria-hidden style={row.style}

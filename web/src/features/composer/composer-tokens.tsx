@@ -2,12 +2,12 @@ import { useCallback, useContext } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useSkills } from "../../api/queries/skills";
 import { EnvIcon } from "../../components/env-icon";
-import { Cpu, Desktop, FileText, GitPullRequest, Lightning, Quotes, Terminal, type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { ChatCircleText, Cpu, Desktop, FileText, GitPullRequest, Lightning, Quotes, Terminal, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { ModelLogo } from "../../components/model-logo";
 import { FileIcon } from "../../components/file-icon";
 import { modelName, providerLabels } from "../../components/model-label";
-import { ArtifactRefContext, FileRefButton, FileRefContext, GithubGlyph, GithubMark, githubRoute, parseFileRef, REF_ICON, REF_ICON_SIZE, refCls, RefIcon, type RefKind } from "../../components/refs";
+import { ArtifactRefContext, FileRefButton, FileRefContext, GithubGlyph, GithubMark, githubRoute, parseFileRef, REF_ICON, REF_ICON_SIZE, RefChipContext, refCls, RefIcon, type RefKind } from "../../components/refs";
 import { formatArtifactQuote } from "../chat/artifact-quote";
 import { codeRefText } from "../chat/code-ref";
 import { formatZoneQuote } from "../chat/zone-quote";
@@ -15,7 +15,7 @@ import type { DraftQuote } from "../chat/quote-selection";
 import { useEnvironments } from "./environments";
 import { useGithubRef } from "../github/ref-state";
 import { refTone } from "../../lib/github-refs";
-import { GAP, gapOf, tokenRanges, type Token, type TokenKind, type TokenRange, type Tokens } from "./token-text";
+import { GAP, TRAIL, gapOf, tokenRanges, type Token, type TokenKind, type TokenRange, type Tokens } from "./token-text";
 
 // MODEL_TEXT reads provider/model (effort), as a mention is sent.
 const MODEL_TEXT = /^([^/]+)\/(\S+)(?:\s*\((.+)\))?$/;
@@ -27,6 +27,17 @@ const ARTIFACT_TEXT = /^artefacto «(.+)» \(id: ([\w-]+)(?:, \w+)?\)$/;
 const ENV_TEXT = /^entorno «(.+)» \(id: ([\w-]+)\)$/;
 export const envText = (name: string, id: string) => `entorno «${name.replace(/[»\s]+/g, " ").trim()}» (id: ${id})`;
 
+// THREAD_TEXT reads a thread reference as a mention is sent: agents read it with get_thread.
+const THREAD_TEXT = /^hilo «(.+)» \(id: ([\w-]+)\)$/;
+export const threadText = (title: string, id: string) => `hilo «${title.replace(/[»\s]+/g, " ").trim() || "Sin título"}» (id: ${id})`;
+export const threadLabel = (title: string, max = 42) => {
+  const flat = title.replace(/[»\s]+/g, " ").trim() || "Sin título";
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.5 ? cut.slice(0, space) : cut).trimEnd()}…`;
+};
+
 const looks: Record<TokenKind, { icon: PhosphorIcon; kind: RefKind }> = {
   model: { icon: Cpu, kind: "model" },
   command: { icon: Terminal, kind: "command" },
@@ -34,6 +45,7 @@ const looks: Record<TokenKind, { icon: PhosphorIcon; kind: RefKind }> = {
   path: { icon: FileText, kind: "file" },
   ref: { icon: GitPullRequest, kind: "github" },
   env: { icon: Desktop, kind: "env" },
+  thread: { icon: ChatCircleText, kind: "thread" },
   quote: { icon: Quotes, kind: "quote" },
 };
 
@@ -98,8 +110,11 @@ function PaintedToken({ start, label, gap, token: t }: { start: number; label: s
   const pull = gh?.kind === "pulls";
   const state = useGithubRef(gh && `${gh.owner}/${gh.repo}`, Number(gh?.number ?? 0))?.state;
   const icons = !gap ? [] : gh ? [<GithubMark />, <GithubGlyph pull={pull} state={state} />] : [<TokenIcon kind={t.kind} value={t.value} />];
+  const trailIdx = label.lastIndexOf(TRAIL);
+  const shown = trailIdx >= 0 ? label.slice(0, trailIdx) : label;
+  const tail = trailIdx >= 0 ? label.slice(trailIdx) : "";
   return (
-    <span data-token-start={start} className={refCls(gh ? refTone(pull, state) : looks[t.kind].kind, false, "group/token !ml-0 !font-normal")}>
+    <span data-token-start={start} className={refCls(gh ? refTone(pull, state) : looks[t.kind].kind, false, "group/token !font-normal", "composer")}>
       {gap && (
         <span className="relative">
           {gap}
@@ -108,7 +123,7 @@ function PaintedToken({ start, label, gap, token: t }: { start: number; label: s
           </span>
         </span>
       )}
-      <span className={TOKEN_LABEL}>{label}</span>
+      <span className={TOKEN_LABEL}>{shown}</span>{tail}
     </span>
   );
 }
@@ -144,6 +159,7 @@ export function tokenDetail(t: Token): string {
     return m ? modelDetail(m[1], m[2], m[3]) : t.value;
   }
   if (t.kind === "env") return `Entorno ${t.label ?? ""}\nid ${t.value}`;
+  if (t.kind === "thread") return `Hilo ${t.label ?? ""}\nid ${t.value}`;
   const gh = t.kind === "ref" ? githubRoute(t.value) : undefined;
   if (gh) return `${gh.kind === "pulls" ? "Pull request" : "Issue"} #${gh.number} · ${gh.owner}/${gh.repo}\n${t.title ?? ""}`.trim();
   return [t.send ?? t.value, t.title].filter(Boolean).join("\n");
@@ -164,6 +180,7 @@ export function useTokenOpener(hasSkills: boolean) {
       return gh && (() => void navigate({ to: "/github/$owner/$repo/$kind/$number", params: gh }));
     }
     if (t.kind === "env") return () => void navigate({ to: "/environments", search: { node: t.value } as never });
+    if (t.kind === "thread") return () => void navigate({ to: "/threads/$threadId", params: { threadId: t.value } });
     if (t.kind === "path") {
       const artifact = ARTIFACT_TEXT.exec(t.value);
       if (artifact) return openArtifact ? () => openArtifact(artifact[2]) : undefined;
@@ -180,26 +197,30 @@ export function useTokenOpener(hasSkills: boolean) {
 // reference on hover, and opens what it names on click.
 export function TokenChip({ kind, label, title }: { kind: TokenKind; label: string; title?: string }) {
   const openRef = useContext(FileRefContext);
+  const asChip = useContext(RefChipContext);
   const value = title || label;
-  const opener = useTokenOpener(kind === "skill" || kind === "command");
-  const file = kind === "path" && openRef ? parseFileRef(value) : undefined;
+  const skills = useSkills({ enabled: kind === "skill" || kind === "command", staleTime: 60_000 }).data;
+  const effectiveKind: TokenKind = kind === "command" && skills?.some((s) => s.name === value) ? "skill" : kind;
+  const opener = useTokenOpener(effectiveKind === "skill" || effectiveKind === "command");
+  const file = effectiveKind === "path" && openRef ? parseFileRef(value) : undefined;
   if (file && openRef) return <FileRefButton file={file} onOpen={openRef} />;
-  const model = kind === "model" ? MODEL_TEXT.exec(value) : null;
-  const artifact = kind === "path" ? ARTIFACT_TEXT.exec(value) : null;
-  const env = kind === "env" ? ENV_TEXT.exec(value) : null;
-  const target = env ? env[2] : value;
-  const text = model ? modelName(model[2]) : artifact ? artifact[1] : env ? env[1] : label;
-  const detail = model ? modelDetail(model[1], model[2], model[3]) : artifact ? `Abrir el artefacto ${artifact[1]}` : env ? `Entorno ${env[1]}\nid ${env[2]}` : title;
+  const model = effectiveKind === "model" ? MODEL_TEXT.exec(value) : null;
+  const artifact = effectiveKind === "path" ? ARTIFACT_TEXT.exec(value) : null;
+  const env = effectiveKind === "env" ? ENV_TEXT.exec(value) : null;
+  const thread = effectiveKind === "thread" ? THREAD_TEXT.exec(value) : null;
+  const target = env ? env[2] : thread ? thread[2] : value;
+  const text = model ? modelName(model[2]) : artifact ? artifact[1] : env ? env[1] : thread ? threadLabel(thread[1]) : label;
+  const detail = model ? modelDetail(model[1], model[2], model[3]) : artifact ? `Abrir el artefacto ${artifact[1]}` : env ? `Entorno ${env[1]}\nid ${env[2]}` : thread ? `Abrir el hilo ${thread[1]}\nid ${thread[2]}` : title;
   // A @word that is not a path may be anything: only artifacts open here.
-  const open = kind === "path" && !artifact ? undefined : opener({ kind, value: target });
+  const open = effectiveKind === "path" && !artifact ? undefined : opener({ kind: effectiveKind, value: target });
   const body = <>
     <span className="whitespace-nowrap">
-      <RefIcon><TokenIcon kind={kind} value={target} /></RefIcon>
+      <RefIcon><TokenIcon kind={effectiveKind} value={target} /></RefIcon>
       {model ? text : text.slice(0, 1)}
     </span>
     {!model && text.slice(1)}
   </>;
-  const className = refCls(looks[kind].kind, !!open, "[overflow-wrap:anywhere]");
+  const className = refCls(looks[effectiveKind].kind, !!open, "[overflow-wrap:anywhere]", asChip);
   return open
     ? <button type="button" data-ref="" onClick={open} title={detail} className={`${className} inline text-left`}>{body}</button>
     : <span data-ref="" title={detail} className={className}>{body}</span>;
@@ -214,6 +235,7 @@ export function tokenize(text: string): string {
   const link = (kind: TokenKind, value: string) => `[${kind}](tok:${kind}:${encodeURIComponent(value).replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29"))})`;
   let t = text.replace(MODEL_MENTION_RE, (_, pre: string, m: string) => pre + link("model", m));
   t = t.replace(/(^|\s)@(entorno «[^\n]+?» \(id: [\w-]+\))/g, (_, pre: string, e: string) => pre + link("env", e));
+  t = t.replace(/(^|\s)@(hilo «[^\n]+?» \(id: [\w-]+\))/g, (_, pre: string, th: string) => pre + link("thread", th));
   t = t.replace(/(^|\s)@(artefacto «[^\n]+?» \(id: [\w-]+(?:, \w+)?\))/g, (_, pre: string, a: string) => pre + link("path", a));
   t = t.replace(/(^|\s)@([^\s`]+[^\s`.,;:])(?=\s|$|[.,;:])/g, (_, pre: string, p: string) => pre + link("path", p));
   t = t.replace(/(^|\s)\$([\w:.-]+)(?=\s|$|[.,;:])/g, (_, pre: string, k: string) => pre + link("skill", k));

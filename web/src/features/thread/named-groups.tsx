@@ -517,8 +517,10 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
   const [over, setOver] = useState("");
   const origin = membership.get(source);
   const { mutate } = mutation;
+  const dragTitle = useRef("");
   function startThread(row: HTMLElement, id: string) {
     setReturning(null);
+    dragTitle.current = row.dataset.threadTitle ?? "";
     // Keep a copy even if virtualization unmounts the source during the drag.
     const card = row.querySelector<HTMLElement>("[data-thread-card]");
     dragCard.current = card ? card.cloneNode(true) as HTMLElement : null;
@@ -571,6 +573,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
       if (!id) return;
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("application/x-dory-thread", id);
+      e.dataTransfer.setData("application/x-dory-thread-title", row.dataset.threadTitle ?? "");
       // Chromium captures the drag image after React has hidden the source.
       // Keep a separate, visible card until that capture finishes.
       const card = row.querySelector<HTMLElement>("[data-thread-card]");
@@ -597,6 +600,13 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
     let pending = "";
     let ready = "";
     let timer: number | undefined;
+    let dropComposer: HTMLElement | null = null;
+    function clearComposer() {
+      if (dropComposer) {
+        dropComposer.removeAttribute("data-thread-drop-over");
+        dropComposer = null;
+      }
+    }
     function reset() {
       window.clearTimeout(timer);
       pending = ready = "";
@@ -604,6 +614,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
       setOver("");
     }
     function finish() {
+      clearComposer();
       if (!dropped) closeAnimation.current?.reverse();
       reset();
       dragCard.current = null;
@@ -625,9 +636,23 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
         : row.nextElementSibling?.getAttribute("data-group-thread") ?? "";
     }
     function hover(e: DragEvent | ListTarget) {
+      const composer = (e.target instanceof Element ? e.target : null)?.closest<HTMLElement>("[data-composer-drop]") ?? null;
+      if (composer !== dropComposer) {
+        clearComposer();
+        if (composer) {
+          composer.setAttribute("data-thread-drop-over", "true");
+          dropComposer = composer;
+        }
+      }
       if ("dataTransfer" in e) {
         e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+        if (e.dataTransfer) e.dataTransfer.dropEffect = composer ? "copy" : "move";
+      }
+      if (composer) {
+        reset();
+        setOutside(false);
+        composer.dispatchEvent(new CustomEvent("dory-thread-drag-over", { detail: { clientX: e.clientX, clientY: e.clientY } }));
+        return;
       }
       const { id, group, thread } = target(e.target);
       setOutside(!!origin && group !== origin);
@@ -656,6 +681,13 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
       if ("dataTransfer" in e) {
         e.preventDefault();
         e.stopPropagation();
+      }
+      const composer = (e.target instanceof Element ? e.target : null)?.closest<HTMLElement>("[data-composer-drop]") ?? null;
+      if (composer) {
+        closeAnimation.current?.cancel();
+        composer.dispatchEvent(new CustomEvent("dory-thread-drop", { detail: { id: source, title: dragTitle.current, clientX: e.clientX, clientY: e.clientY } }));
+        finish();
+        return;
       }
       const { id, thread, group } = target(e.target);
       if (group) {
