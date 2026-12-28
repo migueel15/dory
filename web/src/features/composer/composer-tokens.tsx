@@ -199,26 +199,28 @@ export function TokenChip({ kind, label, title }: { kind: TokenKind; label: stri
   const openRef = useContext(FileRefContext);
   const asChip = useContext(RefChipContext);
   const value = title || label;
-  const opener = useTokenOpener(kind === "skill" || kind === "command");
-  const file = kind === "path" && openRef ? parseFileRef(value) : undefined;
+  const skills = useSkills({ enabled: kind === "skill" || kind === "command", staleTime: 60_000 }).data;
+  const effectiveKind: TokenKind = kind === "command" && skills?.some((s) => s.name === value) ? "skill" : kind;
+  const opener = useTokenOpener(effectiveKind === "skill" || effectiveKind === "command");
+  const file = effectiveKind === "path" && openRef ? parseFileRef(value) : undefined;
   if (file && openRef) return <FileRefButton file={file} onOpen={openRef} />;
-  const model = kind === "model" ? MODEL_TEXT.exec(value) : null;
-  const artifact = kind === "path" ? ARTIFACT_TEXT.exec(value) : null;
-  const env = kind === "env" ? ENV_TEXT.exec(value) : null;
-  const thread = kind === "thread" ? THREAD_TEXT.exec(value) : null;
+  const model = effectiveKind === "model" ? MODEL_TEXT.exec(value) : null;
+  const artifact = effectiveKind === "path" ? ARTIFACT_TEXT.exec(value) : null;
+  const env = effectiveKind === "env" ? ENV_TEXT.exec(value) : null;
+  const thread = effectiveKind === "thread" ? THREAD_TEXT.exec(value) : null;
   const target = env ? env[2] : thread ? thread[2] : value;
   const text = model ? modelName(model[2]) : artifact ? artifact[1] : env ? env[1] : thread ? threadLabel(thread[1]) : label;
   const detail = model ? modelDetail(model[1], model[2], model[3]) : artifact ? `Abrir el artefacto ${artifact[1]}` : env ? `Entorno ${env[1]}\nid ${env[2]}` : thread ? `Abrir el hilo ${thread[1]}\nid ${thread[2]}` : title;
   // A @word that is not a path may be anything: only artifacts open here.
-  const open = kind === "path" && !artifact ? undefined : opener({ kind, value: target });
+  const open = effectiveKind === "path" && !artifact ? undefined : opener({ kind: effectiveKind, value: target });
   const body = <>
     <span className="whitespace-nowrap">
-      <RefIcon><TokenIcon kind={kind} value={target} /></RefIcon>
+      <RefIcon><TokenIcon kind={effectiveKind} value={target} /></RefIcon>
       {model ? text : text.slice(0, 1)}
     </span>
     {!model && text.slice(1)}
   </>;
-  const className = refCls(looks[kind].kind, !!open, "[overflow-wrap:anywhere]", asChip);
+  const className = refCls(looks[effectiveKind].kind, !!open, "[overflow-wrap:anywhere]", asChip);
   return open
     ? <button type="button" data-ref="" onClick={open} title={detail} className={`${className} inline text-left`}>{body}</button>
     : <span data-ref="" title={detail} className={className}>{body}</span>;
