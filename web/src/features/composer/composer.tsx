@@ -592,7 +592,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
 
           {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className={mobile ? mobileArea : undefined} />}
           {/* Tokens show as objects: this layer paints the text under a see-through textarea, glyph for glyph, so the caret stays aligned. */}
-          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[1rem] leading-6 ${mobile ? mobileArea : "px-4 pb-1 pt-3.5"}`}>
+          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${mobile ? mobileArea : "px-4 pb-1 pt-3.5"}`}>
             {paintTokens(text, tokens, ranges)}{"\u200b"}
           </div>}
           <textarea ref={area} spellCheck={false} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label={boxLabel}
@@ -676,7 +676,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           {attach.attachButton}
           <div className="relative min-w-0 flex-1">
             {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className="!px-1.5 !py-1.5" />}
-            {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1.5 py-1.5 text-[1rem] leading-6">
+            {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1.5 py-1.5 text-[0.9375rem] leading-6">
               {paintTokens(text, tokens, ranges)}{"\u200b"}
             </div>}
             <textarea ref={area} spellCheck={false} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label={boxLabel}
@@ -738,7 +738,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
 
           {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className={mobile ? mobileArea : undefined} />}
           {/* Tokens show as objects: this layer paints the text under a see-through textarea, glyph for glyph, so the caret stays aligned. */}
-          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[1rem] leading-6 ${mobile ? mobileArea : "px-4 pb-1 pt-3.5"}`}>
+          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${mobile ? mobileArea : "px-4 pb-1 pt-3.5"}`}>
             {paintTokens(text, tokens, ranges)}{"\u200b"}
           </div>}
           <textarea ref={area} spellCheck={false} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label={boxLabel}

@@ -299,7 +299,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const areaStyle = mobile ? mobileArea : chat ? "min-h-9 !px-1.5 !py-1.5" : "min-h-14 !px-2 !py-1.5";
   const areaClass = showingDictation ? "sr-only" : `${composerArea} ${areaStyle} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`;
   const layer = !showingDictation && ranges.length > 0 && (
-    <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[1rem] leading-6 ${areaStyle}`}>
+    <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[0.9375rem] leading-6 ${areaStyle}`}>
       {paintTokens(text, tokens, ranges)}{"\u200b"}
     </div>
   );
