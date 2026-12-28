@@ -15,7 +15,7 @@ import type { DraftQuote } from "../chat/quote-selection";
 import { useEnvironments } from "./environments";
 import { useGithubRef } from "../github/ref-state";
 import { refTone } from "../../lib/github-refs";
-import { GAP, gapOf, tokenRanges, type Token, type TokenKind, type TokenRange, type Tokens } from "./token-text";
+import { GAP, TRAIL, gapOf, tokenRanges, type Token, type TokenKind, type TokenRange, type Tokens } from "./token-text";
 
 // MODEL_TEXT reads provider/model (effort), as a mention is sent.
 const MODEL_TEXT = /^([^/]+)\/(\S+)(?:\s*\((.+)\))?$/;
@@ -110,6 +110,9 @@ function PaintedToken({ start, label, gap, token: t }: { start: number; label: s
   const pull = gh?.kind === "pulls";
   const state = useGithubRef(gh && `${gh.owner}/${gh.repo}`, Number(gh?.number ?? 0))?.state;
   const icons = !gap ? [] : gh ? [<GithubMark />, <GithubGlyph pull={pull} state={state} />] : [<TokenIcon kind={t.kind} value={t.value} />];
+  const trailIdx = label.lastIndexOf(TRAIL);
+  const shown = trailIdx >= 0 ? label.slice(0, trailIdx) : label;
+  const tail = trailIdx >= 0 ? label.slice(trailIdx) : "";
   return (
     <span data-token-start={start} className={refCls(gh ? refTone(pull, state) : looks[t.kind].kind, false, "group/token !font-normal", true)}>
       {gap && (
@@ -120,7 +123,7 @@ function PaintedToken({ start, label, gap, token: t }: { start: number; label: s
           </span>
         </span>
       )}
-      <span className={TOKEN_LABEL}>{label}</span>
+      <span className={TOKEN_LABEL}>{shown}</span>{tail}
     </span>
   );
 }
