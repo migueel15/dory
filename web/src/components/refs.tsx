@@ -39,6 +39,10 @@ export const ThreadBrowserContext = createContext<((url: string) => void) | null
 export type GithubRefs = { repo?: string; open: Map<string, GithubRefItem> };
 export const GithubRefsContext = createContext<GithubRefs | undefined>(undefined);
 
+// RefChipContext renders inline references as rounded chips (used in sent user
+// messages so they match the composer, while assistant replies stay inline text).
+export const RefChipContext = createContext(false);
+
 export type RefKind = RefTone | "file" | "web" | "pdf" | "model" | "command" | "skill" | "env" | "thread" | "quote";
 
 // References read as text with the real icon of what they name (file type,
@@ -80,9 +84,10 @@ const REF_COMPOSER_CHIP: Record<RefKind, string> = {
 };
 const REF_HOVER = "cursor-pointer decoration-1 underline-offset-[0.2em] hover:!underline";
 const REF_COMPOSER_BASE = "rounded-full py-[0.06em] ring-1 [box-decoration-break:clone]";
+const REF_SENT_CHIP_BASE = "rounded-full px-[0.42em] py-[0.06em] ring-1 [box-decoration-break:clone]";
 
-export const refCls = (kind: RefKind, clickable = true, extra = "", composerChip = false) =>
-  `${composerChip ? `${REF_COMPOSER_BASE} ${REF_COMPOSER_CHIP[kind]}` : "ml-[0.15em]"} font-medium !no-underline ${REF_INK[kind]} ${clickable ? REF_HOVER : ""} ${extra}`;
+export const refCls = (kind: RefKind, clickable = true, extra = "", chip: boolean | "composer" = false) =>
+  `${chip === "composer" ? `${REF_COMPOSER_BASE} ${REF_COMPOSER_CHIP[kind]}` : chip ? `${REF_SENT_CHIP_BASE} ${REF_COMPOSER_CHIP[kind]}` : "ml-[0.15em]"} font-medium !no-underline ${REF_INK[kind]} ${clickable ? REF_HOVER : ""} ${extra}`;
 
 // REF_ICON_SIZE is the one size of these icons: messages, composer and menus.
 export const REF_ICON_SIZE = "size-[0.77rem]";
@@ -127,6 +132,7 @@ type GithubTarget = { owner: string; repo: string; number: string };
 // GithubRefLink opens an issue or pull request inside Dory.
 function GithubRefLink({ kind, className, children, ...to }: GithubTarget & { kind: "pulls" | "issues"; className?: string; children?: ReactNode }) {
   const refs = useContext(GithubRefsContext);
+  const asChip = useContext(RefChipContext);
   const full = `${to.owner}/${to.repo}`;
   const isPull = kind === "pulls";
   const info = useGithubRef(full, Number(to.number));
@@ -135,7 +141,7 @@ function GithubRefLink({ kind, className, children, ...to }: GithubTarget & { ki
   return (
     <Link to="/github/$owner/$repo/$kind/$number" params={{ ...to, kind }} data-ref=""
       title={`${isPull ? "Pull request" : "Issue"} #${to.number}${label ? ` · ${label}` : ""} · ${full}${info?.title ? `\n${info.title}` : ""}`}
-      className={refCls(tone, true, className)}>
+      className={refCls(tone, true, className, asChip)}>
       <RefBody icon={<GithubMark />} mark={<GithubGlyph pull={isPull} state={info?.state} />} tone={tone}>
         {children ?? `${refs?.repo?.toLowerCase() === full.toLowerCase() ? "" : to.repo}#${to.number}`}
       </RefBody>
@@ -146,11 +152,12 @@ function GithubRefLink({ kind, className, children, ...to }: GithubTarget & { ki
 // GithubTextRef is a `#N` written in the text, which does not tell whether it is
 // an issue or a pull request. Until Dory knows, it links to GitHub.
 function GithubTextRef({ children, ...to }: GithubTarget & { children?: ReactNode }) {
+  const asChip = useContext(RefChipContext);
   const full = `${to.owner}/${to.repo}`;
   const info = useGithubRef(full, Number(to.number));
   if (info) return <GithubRefLink {...to} kind={info.pull ? "pulls" : "issues"}>{children}</GithubRefLink>;
   return (
-    <a href={`https://github.com/${full}/issues/${to.number}`} target="_blank" rel="noreferrer" data-ref="" title={`#${to.number} · ${full}`} className={refCls("github", true, "whitespace-nowrap")}>
+    <a href={`https://github.com/${full}/issues/${to.number}`} target="_blank" rel="noreferrer" data-ref="" title={`#${to.number} · ${full}`} className={refCls("github", true, "whitespace-nowrap", asChip)}>
       <RefIcon><GithubMark /></RefIcon>{children}
     </a>
   );
@@ -166,10 +173,11 @@ const shortUrl = (href: string) => {
 // FileRefButton is a file reference: its type's icon, its name and its lines.
 // The full path is in the tooltip.
 export function FileRefButton({ file, children, onOpen }: { file: FileRef; children?: ReactNode; onOpen: (ref: FileRef) => void }) {
+  const asChip = useContext(RefChipContext);
   const lines = file.line ? `:${file.line}${file.end && file.end !== file.line ? `-${file.end}` : ""}` : "";
   return (
     <button type="button" data-ref="" onClick={() => onOpen(file)} title={`Abrir ${file.path}${lines}`}
-      className={refCls("file", true, "inline max-w-full overflow-x-clip text-ellipsis whitespace-nowrap text-left")}>
+      className={refCls("file", true, "inline max-w-full overflow-x-clip text-ellipsis whitespace-nowrap text-left", asChip)}>
       <RefIcon><FileIcon path={file.path} /></RefIcon>{children ?? <>{fileLabel(file.path)}<span className="opacity-65">{lines}</span></>}
     </button>
   );
@@ -182,6 +190,7 @@ export function FileRefButton({ file, children, onOpen }: { file: FileRef; child
 export function RefLink({ href, children, node: _n, onClick, className = "", ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) {
   const openRef = useContext(FileRefContext);
   const openInBrowser = useContext(ThreadBrowserContext);
+  const asChip = useContext(RefChipContext);
   const gh = githubRoute(href);
   if (gh && href) {
     const { kind, ...to } = gh;
@@ -193,7 +202,7 @@ export function RefLink({ href, children, node: _n, onClick, className = "", ...
     const page = Number(href.slice("#pdf-page-".length));
     if (Number.isInteger(page) && page >= 1) {
       return (
-        <button type="button" data-ref="" className={refCls("pdf", true, `inline whitespace-nowrap ${className}`)}
+        <button type="button" data-ref="" className={refCls("pdf", true, `inline whitespace-nowrap ${className}`, asChip)}
           onClick={() => events.pdfGoto.emit({ page })} title={`Ir a la página ${page} del PDF`}>
           <RefIcon><FileIcon path="a.pdf" /></RefIcon>{children}
         </button>
@@ -225,7 +234,7 @@ export function RefLink({ href, children, node: _n, onClick, className = "", ...
     const github = /^https?:\/\/(?:www\.|gist\.)?github\.com(?:[/?#]|$)/i.test(normalizedHref);
     return (
       <a href={normalizedHref} target="_blank" rel="noreferrer" onClick={handleClick} data-ref="" title={normalizedHref}
-        className={refCls(github ? "github" : "web", true, `[overflow-wrap:anywhere] ${className}`)} {...rest}>
+        className={refCls(github ? "github" : "web", true, `[overflow-wrap:anywhere] ${className}`, asChip)} {...rest}>
         <RefBody icon={github ? <GithubMark /> : <Icon icon={Globe} />}>{isBare(children, normalizedHref) || children === href ? shortUrl(normalizedHref) : children}</RefBody>
       </a>
     );
@@ -237,10 +246,11 @@ export function RefLink({ href, children, node: _n, onClick, className = "", ...
 // view handles them, a file (`a/b.go:12`) into a reference.
 export function RefCode({ children, className, node: _n, ...rest }: HTMLAttributes<HTMLElement> & { node?: unknown }) {
   const openRef = useContext(FileRefContext);
+  const asChip = useContext(RefChipContext);
   const text = !className && typeof children === "string" && !children.includes("\n") ? children : "";
   const model = text ? parseModelId(text) : undefined;
   if (model) {
-    return <span data-ref="" title={text} className={refCls("model", false, "whitespace-nowrap")}><RefIcon><ModelLogo driver={model.provider} model={model.id} compact /></RefIcon>{text}</span>;
+    return <span data-ref="" title={text} className={refCls("model", false, "whitespace-nowrap", asChip)}><RefIcon><ModelLogo driver={model.provider} model={model.id} compact /></RefIcon>{text}</span>;
   }
   const file = openRef && text ? parseFileRef(text) : undefined;
   if (file && openRef && looksLikeFile(file.path)) return <FileRefButton file={file} onOpen={openRef} />;

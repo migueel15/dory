@@ -7,7 +7,7 @@ import { Icon } from "../../components/icon";
 import { ModelLogo } from "../../components/model-logo";
 import { FileIcon } from "../../components/file-icon";
 import { modelName, providerLabels } from "../../components/model-label";
-import { ArtifactRefContext, FileRefButton, FileRefContext, GithubGlyph, GithubMark, githubRoute, parseFileRef, REF_ICON, REF_ICON_SIZE, refCls, RefIcon, type RefKind } from "../../components/refs";
+import { ArtifactRefContext, FileRefButton, FileRefContext, GithubGlyph, GithubMark, githubRoute, parseFileRef, REF_ICON, REF_ICON_SIZE, RefChipContext, refCls, RefIcon, type RefKind } from "../../components/refs";
 import { formatArtifactQuote } from "../chat/artifact-quote";
 import { codeRefText } from "../chat/code-ref";
 import { formatZoneQuote } from "../chat/zone-quote";
@@ -114,7 +114,7 @@ function PaintedToken({ start, label, gap, token: t }: { start: number; label: s
   const shown = trailIdx >= 0 ? label.slice(0, trailIdx) : label;
   const tail = trailIdx >= 0 ? label.slice(trailIdx) : "";
   return (
-    <span data-token-start={start} className={refCls(gh ? refTone(pull, state) : looks[t.kind].kind, false, "group/token !font-normal", true)}>
+    <span data-token-start={start} className={refCls(gh ? refTone(pull, state) : looks[t.kind].kind, false, "group/token !font-normal", "composer")}>
       {gap && (
         <span className="relative">
           {gap}
@@ -197,6 +197,7 @@ export function useTokenOpener(hasSkills: boolean) {
 // reference on hover, and opens what it names on click.
 export function TokenChip({ kind, label, title }: { kind: TokenKind; label: string; title?: string }) {
   const openRef = useContext(FileRefContext);
+  const asChip = useContext(RefChipContext);
   const value = title || label;
   const opener = useTokenOpener(kind === "skill" || kind === "command");
   const file = kind === "path" && openRef ? parseFileRef(value) : undefined;
@@ -217,7 +218,7 @@ export function TokenChip({ kind, label, title }: { kind: TokenKind; label: stri
     </span>
     {!model && text.slice(1)}
   </>;
-  const className = refCls(looks[kind].kind, !!open, "[overflow-wrap:anywhere]");
+  const className = refCls(looks[kind].kind, !!open, "[overflow-wrap:anywhere]", asChip);
   return open
     ? <button type="button" data-ref="" onClick={open} title={detail} className={`${className} inline text-left`}>{body}</button>
     : <span data-ref="" title={detail} className={className}>{body}</span>;
