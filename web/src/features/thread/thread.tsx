@@ -407,7 +407,7 @@ function ThreadConversation({ threadId, embedded = false, panelThreadId }: { thr
       {t && !embedded && <ThreadIndex messages={messages} scroller={scroller} onJump={jump} />}
       <ToEnd away={away} follow={follow} />
       {/* The scroller always reserves its 10px scrollbar, so the box leaves the same 10px to line up with the messages. */}
-      <div className={`pr-2.5 max-sm:pr-0 ${railRoom}`}>
+      <div className={`pr-2.5 max-sm:flex max-sm:min-h-0 max-sm:flex-col max-sm:pr-0 ${railRoom}`}>
         {pending && <div className="mx-auto w-full max-w-[55.2rem] px-2 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
         {t && <RefOpeners thread={t} panelThreadId={panelThreadId}><Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} /></RefOpeners>}
       </div>

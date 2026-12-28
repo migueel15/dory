@@ -547,26 +547,30 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       placeholder="Elegir proyecto" options={projectOptions} />;
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        {modeToggle && <div className="flex justify-center pt-3">{modeToggle}</div>}
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-          <h1 ref={headingRef} className="text-3xl font-light tracking-tight">
-            {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en {projectSelect("text")}?</> : "¿Qué hacemos hoy?"}
-          </h1>
-          <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-            {!chat && !projectName && projectSelect("pill")}
-            <Chip below variant="pill" title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />
-          </div>
-          <div
-            aria-hidden={chat || !projectName || undefined}
-            className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${!chat && projectName ? "grid-rows-[1fr] opacity-100" : "pointer-events-none grid-rows-[0fr] opacity-0"}`}
-          >
-            <div className="overflow-hidden">
-              <button type="button" tabIndex={!chat && projectName ? 0 : -1} onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>
+        {/* Leave room for one line, the actions and bottom padding even when
+            the project controls wrap on a short screen. */}
+        <div className="flex max-h-[calc(100%-6.25rem)] shrink-0 grow flex-col overflow-y-auto">
+          {modeToggle && <div className="flex justify-center pt-3">{modeToggle}</div>}
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+            <h1 ref={headingRef} className="text-3xl font-light tracking-tight">
+              {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en {projectSelect("text")}?</> : "¿Qué hacemos hoy?"}
+            </h1>
+            <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
+              {!chat && !projectName && projectSelect("pill")}
+              <Chip below variant="pill" title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />
+            </div>
+            <div
+              aria-hidden={chat || !projectName || undefined}
+              className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${!chat && projectName ? "grid-rows-[1fr] opacity-100" : "pointer-events-none grid-rows-[0fr] opacity-0"}`}
+            >
+              <div className="overflow-hidden">
+                <button type="button" tabIndex={!chat && projectName ? 0 : -1} onClick={() => setProject("")} className="text-sm font-medium text-slate-500 dark:text-muted">o empieza sin proyecto</button>
+              </div>
             </div>
           </div>
         </div>
-        <div className="px-2 pb-1">
-          <div className="relative">
+        <div className="mt-auto flex min-h-0 flex-col px-2 pb-1">
+          <div className="relative flex min-h-0 flex-col">
             {groupTab}
             {phoneBox}
           </div>

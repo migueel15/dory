@@ -61,12 +61,14 @@ export function MobileComposer({ form, menu, top, field, actions, below, active 
     return () => ro.disconnect();
   }, []);
 
+  // The keyboard shrinks the screen frame. Let that constraint reach the
+  // scrollable field through each flex column, keeping the action row intact.
   return (
-    <div ref={box} className="relative">
+    <div ref={box} className="relative flex min-h-0 flex-col">
       {open && <div className={composerMenu}>{menu(() => setOpen(false))}</div>}
-      <form {...form} className={`${composerFrame} !rounded-[1.75rem]`}>
+      <form {...form} className={`${composerFrame} flex min-h-0 flex-col !rounded-[1.75rem]`}>
         {top}
-        <div className="flex flex-col p-[9px]">
+        <div className="flex min-h-0 flex-col p-[9px]">
           {/* Collapsed, a negative bottom margin pulls the button row behind the
               field while left/right margins nestle it between + and the actions.
               Expanding transitions those margins to a full-width row above the
@@ -80,9 +82,9 @@ export function MobileComposer({ form, menu, top, field, actions, below, active 
             }}
             className={`flex min-h-9 min-w-0 flex-col justify-center transition-[margin,padding] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${expanded ? "px-2" : "px-0"}`}
           >
-            <div className="relative min-w-0 w-full">{field}</div>
+            <div className="relative flex min-h-0 w-full min-w-0 flex-col">{field}</div>
           </div>
-          <div ref={barRef} className="pointer-events-none flex items-end justify-between gap-0.5">
+          <div ref={barRef} className="pointer-events-none flex shrink-0 items-end justify-between gap-0.5">
             <div ref={leftRef} className="pointer-events-auto flex shrink-0 items-end">
               <button type="button" aria-label="Más opciones" aria-expanded={open} onClick={toggle} className={plusButton}>
                 <Icon icon={Plus} className={`size-6 transition-transform duration-200 ${open ? "rotate-45" : ""}`} />
