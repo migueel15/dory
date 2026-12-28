@@ -33,7 +33,7 @@ import { revokePreview,useComposerFiles } from "./composer-files";
 import { useQuestionStack,type Box,type QuestionStack } from "./use-question-stack";
 import { PdfComposerActions, PdfUploadBanner, WhiteboardComposerActions, useActiveBoard, useActivePdfContext } from "../artifacts/pdf-page-chip";
 import { formatPdfPageContext, uploadPdfArtifact } from "../artifacts/pdf-utils";
-import { formatDraftQuote,paintTokens,quoteLabel } from "./composer-tokens";
+import { formatDraftQuote,paintTokens,quoteLabel,threadText } from "./composer-tokens";
 import { DictationRecovery } from "./dictation-recovery";
 import { splitMessage } from "./dictation-records";
 import { formatChord } from "./dictation-shortcut";
@@ -199,6 +199,37 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     setTokens((ts) => ({ ...ts, [k]: tk }));
     return k;
   };
+  const insertThreadRef = useRef<(id: string, title: string) => void>(() => {});
+  insertThreadRef.current = (id: string, title: string) => {
+    const label = title.replace(/[»\s]+/g, " ").trim() || "Sin título";
+    const send = `@${threadText(label, id)}`;
+    const k = addToken(send, { kind: "thread", value: id, label, send });
+    const el = area.current;
+    const pos = el && document.activeElement === el ? (el.selectionStart ?? text.length) : text.length;
+    const end = el && document.activeElement === el ? (el.selectionEnd ?? pos) : pos;
+    const before = text.slice(0, pos);
+    const after = text.slice(end);
+    const lead = before && !/\s$/.test(before) ? " " : "";
+    const trail = !after || !/^\s/.test(after) ? " " : "";
+    const next = `${before}${lead}${k}${trail}${after}`;
+    const caret = before.length + lead.length + k.length + trail.length;
+    setText(next);
+    requestAnimationFrame(() => {
+      area.current?.focus();
+      area.current?.setSelectionRange(caret, caret);
+    });
+  };
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const el = formRef.current;
+    if (!el) return;
+    const onThreadDrop = (e: Event) => {
+      const detail = (e as CustomEvent<{ id?: string; title?: string }>).detail;
+      if (detail?.id) insertThreadRef.current(detail.id, detail.title ?? "");
+    };
+    el.addEventListener("dory-thread-drop", onThreadDrop);
+    return () => el.removeEventListener("dory-thread-drop", onThreadDrop);
+  }, []);
   const ranges = useMemo(() => (Object.keys(tokens).length ? tokenRanges(text, tokens) : []), [text, tokens]);
   // The harness receives full file paths and each quote with its own reply.
   const payload = (draft: string) => {
@@ -458,6 +489,8 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   // Tapping an option on a phone must not open its keyboard.
   const focusAnswer = () => { if (!mobile) focusArea(); };
   const formProps = {
+    ref: formRef,
+    "data-composer-drop": true,
     "data-quote-ui": true, "data-dictation-panel": true,
     "data-unsaved-draft": !!text.trim() || files.length > 0 || quotes.length > 0 || dictation.active,
     onSubmit: (e: React.FormEvent) => { e.preventDefault(); submit(); },

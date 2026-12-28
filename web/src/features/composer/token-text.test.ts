@@ -39,3 +39,10 @@ test("los borradores anteriores siguen funcionando", () => {
   assert.equal(tokenRanges("@x.ts y @x.tsx", tokens).length, 1);
   assert.equal(outgoing("mira @x.ts", tokens), "mira @a/x.ts");
 });
+
+test("un hilo arrastrado se ve por su título y envía su id", () => {
+  const t = { kind: "thread", value: "abc-123", label: "Hilo de prueba", send: "@hilo «Hilo de prueba» (id: abc-123)" };
+  const key = tokenKey({}, t.send, t);
+  assert.equal(key, `${GAP}Hilo\u00a0de\u00a0prueba`);
+  assert.equal(outgoing(`Revisa ${key} antes`, { [key]: t }), "Revisa @hilo «Hilo de prueba» (id: abc-123) antes");
+});

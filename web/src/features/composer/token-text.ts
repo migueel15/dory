@@ -1,7 +1,7 @@
 // Composer tokens: a /command, $skill, @file, @model, @environment or #pull request picked
 // from the menu. The draft holds a short label after a blank gap where its icon
 // is painted; what the agent receives travels apart, in the token.
-export type TokenKind = "command" | "skill" | "path" | "ref" | "quote" | "model" | "env";
+export type TokenKind = "command" | "skill" | "path" | "ref" | "quote" | "model" | "env" | "thread";
 export type Token = {
   kind: TokenKind;
   value: string; // the name, the file's path, the URL of a GitHub reference or the id of an environment
