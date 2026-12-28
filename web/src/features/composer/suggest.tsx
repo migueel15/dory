@@ -11,6 +11,7 @@ import { GithubGlyph, REF_ICON_SIZE, refCls } from "../../components/refs";
 import { refStateLabel, refTone } from "../../lib/github-refs";
 import { useRefSearch, type ProjectRefs } from "../github/project-refs";
 import { envText, tokenDetail, useTokenOpener } from "./composer-tokens";
+import { fuzzyFilter, fuzzyScore } from "../../lib/fuzzy";
 import { useEnvironments } from "./environments";
 import { EnvIcon } from "../../components/env-icon";
 import { tokenRanges, type Token, type Tokens } from "./token-text";
@@ -70,11 +71,9 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     return () => window.clearTimeout(timer);
   }, [fileQ]);
   const files = useFileSuggestions(source, debouncedFileQ, { enabled: word?.sigil === "@" && !!source.files && debouncedFileQ !== undefined, staleTime: 30_000 });
-  const q = word?.q.toLowerCase() ?? "";
-  const hit = (e: { name: string; description: string }) => !q || e.name.toLowerCase().includes(q) || e.description.toLowerCase().includes(q);
+  const q = word?.q ?? "";
   const entry = (e: { name: string; description: string; insert: string }, icon: React.ReactNode, kind: "command" | "skill"): Suggestion => ({ key: e.insert, label: e.insert, hint: e.description, insert: e.insert, icon, token: { kind, value: e.name, title: e.description, send: e.insert } });
-  const artifactItems: Suggestion[] = (artifacts ?? [])
-    .filter((a) => !q || a.title.toLowerCase().includes(q))
+  const artifactItems: Suggestion[] = fuzzyFilter(artifacts ?? [], q, (a) => [a.title])
     .map((a) => ({
       key: `artifact:${a.id}`,
       label: a.title,
@@ -83,8 +82,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
       icon: <FileIcon path={a.kind === "pdf" ? "a.pdf" : "a.txt"} />,
       token: { kind: "path", label: a.title, value: `artefacto «${a.title}» (id: ${a.id}${a.kind === "pdf" ? ", pdf" : ""})` },
     }));
-  const sideItems: Suggestion[] = (catalogue.sides ?? [])
-    .filter((s) => !q || s.title.toLowerCase().includes(q))
+  const sideItems: Suggestion[] = fuzzyFilter(catalogue.sides ?? [], q, (s) => [s.title])
     .map((s) => ({
       key: `side:${s.id}`, label: s.title, hint: "Chat lateral", insert: `@${s.title.replace(/\s+/g, "_")}`,
       icon: <Icon icon={ChatsCircle} className="size-4" />,
@@ -93,17 +91,20 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
   const modelItems: Suggestion[] = word?.sigil !== "@" ? [] : !q ? [{
     key: "models", label: "Modelos", hint: "Modelo y razonamiento", icon: <Icon icon={Cpu} className="size-4" />,
     insert: "", token: { kind: "model", value: "" },
-  }] : catalogue.models.filter((model) =>
-    [model.label, model.modelId].some((name) => name?.toLowerCase().includes(q)) &&
-    catalogue.providers.some((p) => p.id === model.provider && !p.disabled)
+  }] : fuzzyFilter(
+    catalogue.models.filter((model) => catalogue.providers.some((p) => p.id === model.provider && !p.disabled)),
+    q,
+    (model) => [model.label, model.modelId, model.provider],
   ).slice(0, 10).map((model) => ({
     key: model.value, label: model.label, hint: model.provider, icon: model.icon,
     insert: "", token: { kind: "model", value: model.value },
   }));
   const environments = useEnvironments();
-  const envItems: Suggestion[] = word?.sigil !== "@" ? [] : environments
-    .filter((e) => !q || e.name.toLowerCase().includes(q) || (q.length > 2 && "entornos".startsWith(q)))
-    .map((e) => ({
+  const envItems: Suggestion[] = word?.sigil !== "@" ? [] : fuzzyFilter(
+    environments,
+    q.length > 2 && fuzzyScore(q, "entornos") !== null ? "" : q,
+    (e) => [e.name],
+  ).map((e) => ({
       key: `env:${e.id}`, label: e.name, hint: `Entorno · ${e.state}`, insert: `@${e.name}`,
       icon: <span className={refCls("env", false, "!ml-0")}><EnvIcon icon={e.icon} os={e.os} name={e.name} /></span>,
       token: { kind: "env", value: e.id, label: e.name, send: `@${envText(e.name, e.id)}` },
@@ -126,9 +127,11 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
         ...sideItems,
         ...(files.data ?? []).map((f) => ({ key: f, label: f.split("/").pop()!, hint: f, insert: `@${f.split("/").pop()}`, icon: <FileIcon path={f} />, token: { kind: "path" as const, value: f } })),
       ]
-    : word.sigil === "/" ? [...(catalog.data?.commands ?? []).filter((e) => hit(e) && (source.files || e.insert !== "/clear")).map((e) => entry(e, <Icon icon={TerminalWindow} className="size-4 shrink-0 text-slate-400" />, "command")),
-      ...(catalog.data?.skills ?? []).filter(hit).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400" />, "skill"))]
-    : (catalog.data?.skills ?? []).filter(hit).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400" />, "skill"));
+    : word.sigil === "/" ? [
+        ...fuzzyFilter((catalog.data?.commands ?? []).filter((e) => source.files || e.insert !== "/clear"), q, (e) => [e.name, e.description]).map((e) => entry(e, <Icon icon={TerminalWindow} className="size-4 shrink-0 text-slate-400" />, "command")),
+        ...fuzzyFilter(catalog.data?.skills ?? [], q, (e) => [e.name, e.description]).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400" />, "skill")),
+      ]
+    : fuzzyFilter(catalog.data?.skills ?? [], q, (e) => [e.name, e.description]).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400" />, "skill"));
   const shown = list.slice(0, 50);
   const track = () => {
     const el = area.current;
