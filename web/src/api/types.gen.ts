@@ -701,6 +701,7 @@ export type Notice = {
   "title": string;
   "body": string;
   "url": string;
+  "presented_at": string | null;
   "read_at": string | null;
   "created_at": string;
   "updated_at": string;

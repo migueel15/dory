@@ -64,6 +64,8 @@ type Notifier struct {
 	// PeerInfo returns the descriptions of the connected peers.
 	PeerInfo func(context.Context) []json.RawMessage
 
+	Forward   func(context.Context, string, string, string, any, any) error
+	rounds    map[string]*round
 	mu        sync.Mutex
 	beats     map[string]beat
 	announced string
@@ -266,21 +268,23 @@ func (n *Notifier) deliver(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	nt, err := n.store.Notices().Get(ctx, id)
-	if err != nil || nt.ReadAt != nil {
+	if err != nil || nt.ReadAt != nil || nt.PresentedAt != nil {
+		n.finish(id)
 		return
 	}
 	if at, err := time.Parse(time.RFC3339Nano, nt.CreatedAt); err != nil || time.Since(at) > fresh {
 		return
 	}
-	// With an interface in focus anywhere in the mesh the user is already at
-	// Dory, so the notice shows there and no device gets a push.
 	switch n.Mode(ctx, nt.Kind) {
 	case ModeOff, ModeApp:
 		return
 	case ModeAuto:
-		if n.delivery(ctx, true).Focus {
-			return
+		if n.HasPush(ctx) && n.claim(ctx, offer{ID: id, Channel: "push"}) && n.send(ctx, nt.Title, nt.Body, nt.URL, id, true) {
+			if err := n.presented(ctx, id); err != nil {
+				log.Printf("notify: presentation: %v", err)
+			}
 		}
+		return
 	}
 	n.mu.Lock()
 	done := n.pushed[id]
@@ -293,10 +297,14 @@ func (n *Notifier) deliver(id string) {
 
 // Send pushes one notice to every subscription; dead ones are dropped.
 func (n *Notifier) Send(ctx context.Context, title, body, url, tag string) {
-	rows, err := n.db.QueryContext(ctx, `SELECT endpoint, subscription FROM push_subscriptions`)
+	n.send(ctx, title, body, url, tag, false)
+}
+
+func (n *Notifier) send(ctx context.Context, title, body, url, tag string, once bool) bool {
+	rows, err := n.db.QueryContext(ctx, `SELECT endpoint, subscription FROM push_subscriptions ORDER BY created_at DESC`)
 	if err != nil {
 		log.Printf("notify: %v", err)
-		return
+		return false
 	}
 	type target struct{ endpoint, raw string }
 	var targets []target
@@ -308,27 +316,40 @@ func (n *Notifier) Send(ctx context.Context, title, body, url, tag string) {
 	}
 	rows.Close()
 	payload, _ := json.Marshal(map[string]string{"title": title, "body": body, "url": url, "tag": tag})
+	ttl := 86400
+	if once {
+		ttl = int(fresh.Seconds())
+	}
+	sent := false
 	for _, t := range targets {
 		var sub webpush.Subscription
 		if json.Unmarshal([]byte(t.raw), &sub) != nil {
 			continue
 		}
 		resp, err := webpush.SendNotificationWithContext(ctx, payload, &sub, &webpush.Options{Subscriber: "https://dorlab.net",
-			VAPIDPrivateKey: n.private, VAPIDPublicKey: n.public, TTL: 86400, HTTPClient: &http.Client{Timeout: 10 * time.Second}})
+			VAPIDPrivateKey: n.private, VAPIDPublicKey: n.public, TTL: ttl, HTTPClient: &http.Client{Timeout: 10 * time.Second}})
 		if err != nil {
 			log.Printf("notify: push: %v", err)
 			continue
 		}
 		resp.Body.Close()
+		if resp.StatusCode/100 == 2 {
+			if once {
+				return true
+			}
+			sent = true
+		}
 		if resp.StatusCode == http.StatusGone || resp.StatusCode == http.StatusNotFound {
 			n.db.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE endpoint = ?`, t.endpoint)
 		}
 	}
+	return sent
 }
 
 // Mount adds the subscription routes.
 func (n *Notifier) Mount(mux *http.ServeMux) {
 	n.mountPresence(mux)
+	n.mountDispatch(mux)
 	n.mountSettings(mux)
 	mux.HandleFunc("GET /api/push/key", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
