@@ -3,7 +3,7 @@ package devnode
 import "testing"
 
 func TestReservedPortsExcluded(t *testing.T) {
-	for _, port := range []int{7700, 7710, 7720, 8080, 8081, 8082, 5173} {
+	for _, port := range []int{7700, 7710, 7720, 7730, 8080, 8081, 8082, 5173} {
 		if !IsReservedPort(port) {
 			t.Errorf("port %d must be reserved", port)
 		}
