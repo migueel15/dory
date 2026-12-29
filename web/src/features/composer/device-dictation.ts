@@ -3,8 +3,8 @@ import type { DictationRecord } from "./dictation-records";
 import { sendDictation, sendErrors } from "./dictation-send";
 import { dictationLevel, dictations, type DictationDetails, type Recorder } from "./dictation-store";
 
-// Dictation on the phone (ADR-049, ADR-063): the Android app records and
-// transcribes, keeps every dictation 24 hours and sends each change back
+// Android records, chooses where to transcribe (ADR-072), keeps each
+// dictation for up to 24 hours and sends each change back
 // through window.__doryDictation. Older apps only have the first methods: then
 // this page keeps the state, and leaving it loses the dictation as before.
 type DeviceBridge = {
@@ -50,9 +50,11 @@ const durable = (): DurableBridge | undefined => {
   return typeof native?.dictationBegin === "function" ? (native as DurableBridge) : undefined;
 };
 
-export const deviceDictationName = "el móvil";
+export const deviceDictationName = "Dory para Android";
 
-let available = false;
+// Do not open the browser microphone while a persistent recorder is
+// answering. Older apps can still decline and fall back to the browser.
+let available: boolean | undefined;
 let checked = false;
 const watchers = new Set<() => void>();
 const mine = new Set<string>();
@@ -141,9 +143,9 @@ function subscribe(notify: () => void) {
   return () => { watchers.delete(notify); };
 }
 
-/** useDeviceDictation reports whether this phone transcribes the dictation itself. */
+/** useDeviceDictation reports whether Android owns the recording. */
 export function useDeviceDictation() {
-  return useSyncExternalStore(subscribe, () => available && !!bridge());
+  return useSyncExternalStore(subscribe, () => (available ?? !!durable()) && !!bridge());
 }
 
 // syncDeviceDictations asks the phone for its dictations: when the page loads

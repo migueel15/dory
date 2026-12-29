@@ -149,11 +149,11 @@ Para probar en el móvil sin esperar a CI ni a una release:
 
 ### Dictar ideas con el asistente de Android
 
-Abre Dory una vez tras actualizar para que el dictado pueda usar los entornos ya emparejados. Si hay varios, elige el «Nodo de captura» en Ajustes de la app. Con un único entorno, Dory lo selecciona automáticamente.
+Abre Dory una vez tras actualizar para que el dictado pueda usar los entornos ya emparejados. Si hay varios, elige el destino en **Ajustes → Captura de ideas → Guardar ideas en**. Con un único entorno, Dory lo selecciona automáticamente.
 
-En **Ajustes → Dictado de ideas** puedes elegir el reconocedor de Android o descargar y activar Moonshine Tiny o Small para español. La selección y los modelos descargados se guardan en el móvil; los pesos no forman parte de la APK. Moonshine requiere Android 8 o posterior y transcribe localmente. El reconocedor de Android puede procesar el audio fuera del móvil.
+En **Ajustes → Captura de ideas → Modelo del asistente** puedes elegir el reconocedor de Android, descargar Moonshine Tiny o Small para español o activar Cohere Nano. El [modelo de transcripción local de los hilos](dictado.md#dictado-en-el-móvil) se elige por separado en **Dictado en Dory**. Si usas Cohere Nano en ambos, solo se descarga una vez. Los modelos se guardan en el móvil y los pesos se descargan después de instalar la APK. Moonshine requiere Android 8 o posterior y transcribe localmente. El reconocedor de Android puede procesar el audio fuera del móvil.
 
-En **Ajustes → Dictado de ideas**, pulsa «Configurar asistente digital» para abrir el selector o los ajustes de aplicaciones predeterminadas de Android y seleccionar Dory. En un móvil configurado para abrirlo con el botón de encendido, prueba el gesto. La captura solicita permiso del micrófono la primera vez. El botón central envía la idea y la X la descarta. Una pausa al hablar no envía el texto; al salir, el borrador se conserva y la escucha se pausa. El nodo de Dory recibe el texto definitivo.
+En **Ajustes → Captura de ideas**, pulsa «Configurar» junto a «Asistente digital» para abrir el selector o los ajustes de aplicaciones predeterminadas de Android y seleccionar Dory. En un móvil configurado para abrirlo con el botón de encendido, prueba el gesto. La captura solicita permiso del micrófono la primera vez. El botón central envía la idea y la X la descarta. Una pausa al hablar no envía el texto; al salir, el borrador se conserva y la escucha se pausa. El nodo de Dory recibe el texto definitivo.
 
 La lista de entornos disponibles muestra anuncios recientes de la red local y nodos que una malla emparejada considera conectados o ha descubierto recientemente. Desliza hacia abajo en el inicio para consultar de nuevo los nodos emparejados; los anuncios locales y el descubrimiento de Tailscale se reciben periódicamente. Estos últimos pueden no ser accesibles directamente desde el móvil.
 
