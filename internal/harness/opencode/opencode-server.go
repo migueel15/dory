@@ -387,6 +387,9 @@ func (s *openCodeSession) run(ctx context.Context, events chan<- harness.Event) 
 		events <- kit.ProcessEnd(ctx.Err(), err, "")
 	}
 	t := s.turn
+	if t.Lightweight && s.runOnce(ctx, events) {
+		return
+	}
 	session := t.Session
 	if session == "" {
 		var res struct {
@@ -399,6 +402,9 @@ func (s *openCodeSession) run(ctx context.Context, events chan<- harness.Event) 
 			return
 		}
 		session = res.Data.ID
+		if t.Lightweight {
+			defer s.api.forget(session)
+		}
 	}
 	s.mu.Lock()
 	s.session, s.forms = session, map[string]openCodeForm{}
@@ -411,11 +417,7 @@ func (s *openCodeSession) run(ctx context.Context, events chan<- harness.Event) 
 			return
 		}
 	}
-	if provider, model, ok := strings.Cut(t.Model, "/"); ok {
-		ref := map[string]string{"providerID": provider, "id": model}
-		if t.Effort != "" {
-			ref["variant"] = t.Effort
-		}
+	if ref := modelRef(t); ref != nil {
 		if err := s.api.do(ctx, "POST", "/api/session/"+session+"/model", map[string]any{"model": ref}, nil); err != nil {
 			fail(err)
 			return

@@ -72,3 +72,10 @@ func (r rich) SkillDir(p harness.Paths) harness.SkillLocation {
 	}
 	return r.p.SkillDir(p)
 }
+
+func (r rich) ForgetStale(ctx context.Context) error {
+	if r.p.ForgetStale == nil {
+		return nil
+	}
+	return r.p.ForgetStale(ctx, r.bin())
+}

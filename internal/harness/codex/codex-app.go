@@ -227,7 +227,8 @@ func (s *codexSession) response(r codexRPC, emit func(harness.Event)) {
 			// Minimal turn: no shell tool and no web search. Codex has no
 			// config key to skip the global $CODEX_HOME/AGENTS.md, and its
 			// configured MCP servers still load, so the prompt keeps the
-			// no-tools request.
+			// no-tools request. An ephemeral thread is not saved.
+			params["ephemeral"] = true
 			params["config"] = map[string]any{
 				"web_search": "disabled",
 				"features":   map[string]any{"shell_tool": false},

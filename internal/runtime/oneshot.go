@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"time"
 
 	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/nodestate"
@@ -38,15 +39,15 @@ func (m *Manager) SetTitleModel(t TitleModel) error {
 	return m.state.Put(context.Background(), nodestate.KeyTitleModel, t)
 }
 
-// OneShot runs a single turn outside any thread: nothing is stored, it runs
-// in an empty temporary directory without the Dory MCP, and it returns the
+// OneShot runs a single turn outside any thread: neither Dory nor the harness
+// keeps it, it runs in an empty temporary directory without the Dory MCP, and it returns the
 // last answer of the agent. Cancelling ctx stops the harness.
 func (m *Manager) OneShot(ctx context.Context, provider, model, prompt string) (string, error) {
 	p, ok := m.provider(provider)
 	if !ok || !m.Enabled(provider) {
 		return "", ErrProvider.Msgf("%s", provider)
 	}
-	dir, err := os.MkdirTemp("", "dory-oneshot-")
+	dir, err := os.MkdirTemp("", harness.OneShotPrefix)
 	if err != nil {
 		return "", err
 	}
@@ -83,4 +84,34 @@ func (m *Manager) OneShot(ctx context.Context, provider, model, prompt string) (
 		return "", errors.New(failure)
 	}
 	return answer, nil
+}
+
+// SweepOneShots deletes the sessions that interrupted one-shot turns left in
+// their harness, now and then every hour until ctx ends.
+func (m *Manager) SweepOneShots(ctx context.Context) {
+	if m.ProvidersLocked {
+		return
+	}
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		m.sweepOneShots(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (m *Manager) sweepOneShots(ctx context.Context) {
+	for _, p := range m.registry.All() {
+		id := p.Info().ID
+		if p.Stale == nil || !m.Enabled(id) {
+			continue
+		}
+		if err := p.Stale.ForgetStale(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("runtime: %s one-shot sessions: %v", id, err)
+		}
+	}
 }

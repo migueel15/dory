@@ -118,8 +118,8 @@ func turnArgs(t harness.Turn) []string {
 	}
 	if t.Lightweight {
 		// One-shot turns avoid the built-in tools, CLAUDE.md, user settings
-		// and Claude Code's full system prompt.
-		args = append(args, "--setting-sources", "", "--tools", "",
+		// and Claude Code's full system prompt, and are not saved.
+		args = append(args, "--no-session-persistence", "--setting-sources", "", "--tools", "",
 			"--system-prompt", "Responde solo con el resultado solicitado, sin explicaciones.")
 	} else if t.Tools.NoShell && t.Tools.NoEdit {
 		// Chat: leave out the user's ~/.claude/CLAUDE.md and user settings,
