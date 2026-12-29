@@ -27,7 +27,9 @@ let settingsPushed = false;
 function showPage() {
   const settings = location.hash === "#settings";
   if (!settings) settingsPushed = false;
-  if (settings) cancelAutoOpen();
+  if (settings) { cancelAutoOpen(); renderDictation(); }
+  else $("voice-models").close();
+  document.body.classList.toggle("settings", settings);
   $("home-view").hidden = settings;
   $("settings-view").hidden = !settings;
   $("open-settings").hidden = settings;
@@ -41,7 +43,6 @@ $("back-home").onclick = () => {
   else { history.replaceState(null, "", location.pathname + location.search); showPage(); }
 };
 window.addEventListener("hashchange", showPage);
-showPage();
 function openPair(environment) {
   cancelAutoOpen();
   $("pair").reset();
@@ -63,7 +64,7 @@ $("pair-dialog").addEventListener("cancel", event => { event.preventDefault(); c
 
 
 let captureNode = localStorage.getItem(CAPTURE_NODE) || "";
-let settingsSaved = Promise.resolve();
+let settingsSaved = Promise.resolve(true);
 
 function saveCaptureSettings() {
   const nodes = saved.map(node => ({ ...node }));
@@ -73,9 +74,11 @@ function saveCaptureSettings() {
     try {
       await Dory.saveCaptureSettings({ nodes, destination });
       error.hidden = true;
+      return true;
     } catch (e) {
       error.textContent = e.message || "No se pudieron guardar los ajustes de dictado.";
       error.hidden = false;
+      return false;
     }
   });
 }
@@ -162,7 +165,7 @@ async function showVersion() {
   let installed;
   try {
     installed = await Dory.appVersion();
-    out.textContent = `Instalada: ${installed.name}`;
+    out.textContent = `${installed.name}`;
   } catch {
     out.textContent = "No se pudo leer la versión instalada.";
     return;
@@ -171,7 +174,7 @@ async function showVersion() {
   try {
     const latest = await latestAndroidRelease();
     if (!latest) return;
-    if (latest.build <= Number(installed.build)) { out.textContent += " · Estás en la última"; return; }
+    if (latest.build <= Number(installed.build)) { out.textContent += " · Al día"; return; }
     update = latest;
     out.textContent += ` · Disponible: android-${latest.build}`;
     $("update-app").hidden = false;
@@ -203,6 +206,58 @@ async function refreshVoiceModels() {
   }
 }
 
+$("open-models").onclick = () => $("voice-models").showModal();
+$("close-models").onclick = () => $("voice-models").close();
+
+async function showNodeModel(node, hint) {
+  const get = async path => JSON.parse((await Dory.get({ address: node.address, pin: node.pin, token: node.token, path })).body);
+  try {
+    const [settings, catalog] = await Promise.all([get("/api/nodes/local/settings"), get("/api/dictation/models")]);
+    if (!node.dictateOnNode) return;
+    const model = catalog.models.find(item => item.id === settings.input?.dictation?.model && item.status === "installed");
+    hint.textContent = !model ? "Sin modelo disponible" : model.origin === "remote" ? "Servidor externo · " + model.name : model.name;
+  } catch {
+    if (node.dictateOnNode) hint.textContent = "No se pudo consultar el modelo";
+  }
+}
+
+function renderDictation() {
+  const local = voiceModels?.selected === "cohere-nano" ? "Cohere Nano" : "ML Kit";
+  $("dictation-hint").textContent = saved.length
+    ? "Con «Nodo», el audio se envía al entorno abierto. Si falla, el móvil transcribe solo ese dictado."
+    : "Empareja un entorno para elegir dónde transcribir.";
+  $("dictation-nodes").replaceChildren(...saved.map(node => {
+    const row = el("div", "row");
+    const name = node.name || node.address;
+    const label = el("div", null, name);
+    const hint = el("small");
+    label.append(hint);
+    const picker = el("div", "picker");
+    picker.setAttribute("role", "group");
+    picker.setAttribute("aria-label", "Transcribir en " + name);
+    const update = () => {
+      hint.textContent = node.dictateOnNode ? "Modelo del nodo" : local;
+      if (node.dictateOnNode && location.hash === "#settings") showNodeModel(node, hint);
+      for (const button of picker.children) {
+        button.setAttribute("aria-pressed", (button.value === "node") === !!node.dictateOnNode);
+      }
+    };
+    for (const [value, text] of [["mobile", "Móvil"], ["node", "Nodo"]]) {
+      const button = el("button", null, text);
+      button.value = value;
+      button.onclick = () => {
+        node.dictateOnNode = value === "node";
+        update();
+        store();
+      };
+      picker.append(button);
+    }
+    update();
+    row.append(label, picker);
+    return row;
+  }));
+}
+
 function renderVoiceModels() {
   if (!voiceModels) return;
   const choices = [
@@ -211,6 +266,9 @@ function renderVoiceModels() {
     { id: "small", name: "Moonshine Small", description: "Modelo local · español", installed: voiceModels.small },
     { id: "cohere-nano", name: "Cohere Transcribe 2 Nano (450M)", description: "Modelo local ONNX · 14 idiomas (asistente y dictado)", installed: voiceModels.cohereNano },
   ];
+  $("selected-model").textContent = voiceModels.selected === "cohere-nano" ? "Cohere Nano"
+    : choices.find(choice => choice.id === voiceModels.selected)?.name || "Android";
+  renderDictation();
   $("voice-model-list").replaceChildren(...choices.filter(choice => choice.id === "android" || voiceModels.supported).map(choice => {
     const row = el("li");
     const text = el("div", "grow");
@@ -288,6 +346,7 @@ function render() {
     };
     list.append(li);
   }
+  if ($("dictation-nodes").childElementCount !== saved.length) renderDictation();
   $("capture-setting").hidden = saved.length < 2;
   const captureSelect = $("capture-node");
   const placeholder = el("option", null, "Elige el nodo");
@@ -345,6 +404,7 @@ async function open(env) {
   $("open-error").textContent = "";
   render();
   try {
+    if (!await settingsSaved) throw new Error($("capture-error").textContent);
     await Dory.open({ address: env.address, pin: env.pin, token: env.token });
   } catch (e) {
     openingId = null;
@@ -409,6 +469,8 @@ async function autoOpen() {
       if (!reachable) continue;
     }
     try {
+      if (!await settingsSaved) break;
+      if (state.cancelled) return;
       await Dory.open({ address: env.address, pin: env.pin, token: env.token, auto: true });
     } catch {
       if (state.cancelled) return;
@@ -616,6 +678,7 @@ Dory.addListener("found", (f) => {
   render();
 });
 
+showPage();
 store();
 render();
 Dory.startDiscovery();

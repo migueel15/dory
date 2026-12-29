@@ -17,7 +17,7 @@
     <button id="open-settings" class="icon-button" type="button" aria-label="Ajustes">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5h1.5l.6 2.2a7.6 7.6 0 0 1 1.8.75l2-1.1 2.1 2.1-1.1 2a7.6 7.6 0 0 1 .75 1.8l2.2.6v3l-2.2.6a7.6 7.6 0 0 1-.75 1.8l1.1 2-2.1 2.1-2-1.1a7.6 7.6 0 0 1-1.8.75l-.6 2.2h-3l-.6-2.2a7.6 7.6 0 0 1-1.8-.75l-2 1.1L4 17.95l1.1-2a7.6 7.6 0 0 1-.75-1.8l-2.2-.6v-3l2.2-.6a7.6 7.6 0 0 1 .75-1.8L4 6.15l2.1-2.1 2 1.1a7.6 7.6 0 0 1 1.8-.75l.6-1.9Z"/></svg>
     </button>
-    <button id="back-home" class="icon-button" type="button" aria-label="Volver" hidden>
+    <button id="back-home" class="icon-button" type="button" aria-label="Volver" title="Volver" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7M8 12h12"/></svg>
     </button>
   </header>
@@ -48,32 +48,51 @@
       <p id="open-error" class="error" role="status"></p>
     </div>
     <div id="settings-view" hidden>
-    <section id="startup-setting" aria-labelledby="startup-heading" hidden>
-      <h2 id="startup-heading">Inicio</h2>
-      <label>Abrir al iniciar
-        <select id="startup-node"></select>
-      </label>
-    </section>
-    <section aria-labelledby="capture-heading">
-      <h2 id="capture-heading">Dictado de ideas</h2>
-      <p class="hint" id="capture-hint">Activa Dory como asistente digital para dictar ideas desde el móvil.</p>
-      <button id="choose-assistant" class="settings-action" type="button">Configurar asistente digital</button>
-      <label id="capture-setting" hidden>Nodo de captura
-        <select id="capture-node"></select>
-      </label>
-      <p id="capture-error" class="error" role="status" hidden></p>
-      <div id="voice-models">
-        <p class="hint">Reconocedor del asistente en este móvil</p>
+      <section id="startup-setting" hidden>
+        <h2>Inicio</h2>
+        <div class="group">
+          <label class="row">Abrir al iniciar<select id="startup-node"></select></label>
+        </div>
+      </section>
+      <section>
+        <h2>Dictado en Dory</h2>
+        <div class="group">
+          <div id="dictation-nodes"></div>
+          <p id="dictation-hint" class="hint"></p>
+        </div>
+        <p id="capture-error" class="error" role="status" hidden></p>
+      </section>
+      <section>
+        <h2>Captura de ideas</h2>
+        <div class="group">
+          <div class="row">
+            <div>Asistente digital<small>Dicta sin abrir Dory</small></div>
+            <button id="choose-assistant" class="link">Configurar</button>
+          </div>
+          <label class="row" id="capture-setting" hidden>Guardar ideas en<select id="capture-node"></select></label>
+          <button class="row" id="open-models" aria-haspopup="dialog">
+            Reconocedor<span class="link" id="selected-model">Elegir</span>
+          </button>
+        </div>
+      </section>
+      <section>
+        <h2>Aplicación</h2>
+        <div class="group">
+          <div class="row">
+            <div>Versión<small id="app-version" role="status">Comprobando versión…</small></div>
+            <button id="update-app" class="model-action" hidden>Actualizar</button>
+          </div>
+          <p class="hint" id="update-status" role="status" hidden></p>
+        </div>
+      </section>
+      <dialog id="voice-models" aria-labelledby="voice-title">
+        <div class="dialog-heading">
+          <h2 id="voice-title">Reconocedor del asistente</h2>
+          <button id="close-models" title="Cerrar" aria-label="Cerrar" class="icon-button">×</button>
+        </div>
         <ul id="voice-model-list"></ul>
         <p id="voice-model-status" class="hint" role="status"></p>
-      </div>
-    </section>
-    <section aria-labelledby="version-heading">
-      <h2 id="version-heading">Versión</h2>
-      <p class="hint" id="app-version" role="status">Comprobando versión…</p>
-      <button id="update-app" class="settings-action" type="button" hidden>Actualizar</button>
-      <p class="hint" id="update-status" role="status" hidden></p>
-    </section>
+      </dialog>
     </div>
   </main>
   <dialog id="pair-dialog" aria-labelledby="pair-title">
