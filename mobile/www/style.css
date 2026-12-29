@@ -85,6 +85,8 @@ body.settings {
 .settings :is(small, .hint, .model-description) { display: block; color: var(--muted); font-size: .75rem; }
 .settings .hint { margin: 0; padding: .625rem .75rem; }
 .settings .hint:empty { display: none; }
+#dictation-nodes:not(:empty) { border-top: 1px solid var(--line); }
+#settings-view .row .link { flex-shrink: 0; }
 #settings-view :is(select, .link) { max-width: 56%; color: var(--muted); text-align: right; text-overflow: ellipsis; }
 .settings select option { background: var(--card); color: var(--fg); }
 .settings .link::after { content: ""; display: inline-block; width: .4rem; height: .4rem; margin: 0 .25rem 0 .6rem; border: solid currentColor; border-width: 1px 1px 0 0; transform: translateY(-1px) rotate(45deg); }

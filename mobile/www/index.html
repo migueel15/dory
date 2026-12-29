@@ -57,6 +57,10 @@
       <section>
         <h2>Dictado en Dory</h2>
         <div class="group">
+          <button class="row" id="open-dictation-models" aria-haspopup="dialog">
+            <span>Modelo de transcripción local<small>En el móvil y si falla el nodo</small></span>
+            <span class="link" id="dictation-model">Elegir</span>
+          </button>
           <div id="dictation-nodes"></div>
           <p id="dictation-hint" class="hint"></p>
         </div>
@@ -71,7 +75,7 @@
           </div>
           <label class="row" id="capture-setting" hidden>Guardar ideas en<select id="capture-node"></select></label>
           <button class="row" id="open-models" aria-haspopup="dialog">
-            Reconocedor<span class="link" id="selected-model">Elegir</span>
+            Modelo del asistente<span class="link" id="selected-model">Elegir</span>
           </button>
         </div>
       </section>
@@ -87,7 +91,7 @@
       </section>
       <dialog id="voice-models" aria-labelledby="voice-title">
         <div class="dialog-heading">
-          <h2 id="voice-title">Reconocedor del asistente</h2>
+          <h2 id="voice-title">Modelo del asistente</h2>
           <button id="close-models" title="Cerrar" aria-label="Cerrar" class="icon-button">×</button>
         </div>
         <ul id="voice-model-list"></ul>

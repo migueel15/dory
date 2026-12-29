@@ -26,7 +26,9 @@ Un tono breve ascendente indica que el micrófono ya está grabando. Un tono des
 
 En la lista de entornos de Android, abre **Ajustes → Dictado en Dory**. Cada entorno emparejado recuerda dónde transcribir los hilos y los campos de texto en este teléfono (ADR-072).
 
-- **Móvil** es la opción inicial. El audio se procesa en el teléfono con ML Kit o con Cohere Nano si lo has activado en **Captura de ideas → Reconocedor**. ML Kit requiere Android 12 o superior, los servicios de voz de Google y una primera descarga. Moonshine solo se usa con el asistente.
+En **Modelo de transcripción local** elige **ML Kit** para ver el texto mientras hablas o descarga y activa **Cohere Nano** para transcribir al terminar. ML Kit requiere Android 12 o superior, los servicios de voz de Google y una primera descarga. La elección se aplica a todos los entornos que usen el móvil y a la recuperación si falla un nodo.
+
+- **Móvil** es la opción inicial. El audio se procesa en el teléfono con el modelo local elegido.
 - **Nodo** envía la grabación al entorno abierto cuando terminas de dictar, incluso si el hilo pertenece a otro nodo. Con Nemotron también verás el texto al terminar. Para este modelo, actualiza tanto la app como el nodo. Elige el modelo dentro de ese entorno en **Ajustes → Dictado**. El nodo gestiona la CPU o GPU y puede tener configurado un servidor externo para Cohere.
 
 Si el nodo no puede transcribir, el teléfono vuelve a procesar la grabación completa con su modelo. La siguiente grabación vuelve al nodo. Si también falla el móvil, el audio queda disponible para reintentar. Si ya hay texto y solo falla el envío, Dory conserva la transcripción.

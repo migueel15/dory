@@ -196,17 +196,33 @@ $("startup-node").onchange = (event) => {
 $("boot-cancel").onclick = cancelAutoOpen;
 let voiceModels = null;
 let voiceModelBusy = false;
+let editingDictation = false;
 
 async function refreshVoiceModels() {
   try {
     voiceModels = await Dory.assistantModels();
+    const local = voiceChoices(true).find(choice => choice.id === voiceModels.dictation);
+    const assistant = voiceChoices(false).find(choice => choice.id === voiceModels.selected);
+    $("selected-model").textContent = assistant?.name || "Android";
+    $("dictation-model").textContent = !local || local.unavailable ? "No disponible" : local.name;
+    renderDictation();
     renderVoiceModels();
   } catch (error) {
     $("voice-model-status").textContent = error.message || "No se pudieron cargar los modelos.";
   }
 }
 
-$("open-models").onclick = () => $("voice-models").showModal();
+function openVoiceModels(dictation) {
+  editingDictation = dictation;
+  $("voice-title").textContent = dictation ? "Modelo de transcripción local" : "Modelo del asistente";
+  if (!voiceModelBusy) $("voice-model-status").textContent = "";
+  if (voiceModels) renderVoiceModels();
+  else refreshVoiceModels();
+  $("voice-models").showModal();
+}
+
+$("open-models").onclick = () => openVoiceModels(false);
+$("open-dictation-models").onclick = () => openVoiceModels(true);
 $("close-models").onclick = () => $("voice-models").close();
 
 async function showNodeModel(node, hint) {
@@ -222,7 +238,7 @@ async function showNodeModel(node, hint) {
 }
 
 function renderDictation() {
-  const local = voiceModels?.selected === "cohere-nano" ? "Cohere Nano" : "ML Kit";
+  const local = $("dictation-model").textContent;
   $("dictation-hint").textContent = saved.length
     ? "Con «Nodo», el audio se envía al entorno abierto. Si falla, el móvil transcribe solo ese dictado."
     : "Empareja un entorno para elegir dónde transcribir.";
@@ -258,32 +274,40 @@ function renderDictation() {
   }));
 }
 
-function renderVoiceModels() {
-  if (!voiceModels) return;
-  const choices = [
+function voiceChoices(dictation) {
+  const choices = dictation ? [{
+    id: "ml-kit", name: "ML Kit", installed: true, unavailable: !voiceModels.mlKitSupported,
+    description: voiceModels.mlKitSupported ? "Texto en directo · Se prepara al dictar por primera vez" : "Requiere Android 12 o posterior",
+  }] : [
     { id: "android", name: "Android", description: "Reconocedor del sistema", installed: true },
+  ];
+  if (!voiceModels.supported) return choices;
+  if (!dictation) choices.push(
     { id: "tiny", name: "Moonshine Tiny", description: "Modelo local ligero · español", installed: voiceModels.tiny },
     { id: "small", name: "Moonshine Small", description: "Modelo local · español", installed: voiceModels.small },
-    { id: "cohere-nano", name: "Cohere Transcribe 2 Nano (450M)", description: "Modelo local ONNX · 14 idiomas (asistente y dictado)", installed: voiceModels.cohereNano },
-  ];
-  $("selected-model").textContent = voiceModels.selected === "cohere-nano" ? "Cohere Nano"
-    : choices.find(choice => choice.id === voiceModels.selected)?.name || "Android";
-  renderDictation();
-  $("voice-model-list").replaceChildren(...choices.filter(choice => choice.id === "android" || voiceModels.supported).map(choice => {
+  );
+  choices.push({ id: "cohere-nano", name: "Cohere Nano", description: "Texto al terminar · 14 idiomas · 450M", installed: voiceModels.cohereNano });
+  return choices;
+}
+
+function renderVoiceModels() {
+  const dictation = editingDictation;
+  const selected = dictation ? voiceModels.dictation : voiceModels.selected;
+  $("voice-model-list").replaceChildren(...voiceChoices(dictation).map(choice => {
     const row = el("li");
     const text = el("div", "grow");
     text.append(el("div", "name", choice.name), el("div", "model-description", choice.description));
     row.append(text);
-    const active = choice.installed && choice.id === voiceModels.selected;
-    const button = el("button", "model-action", active ? "Activo" : choice.installed ? "Activar" : "Descargar");
-    button.disabled = voiceModelBusy || active;
+    const active = choice.installed && choice.id === selected;
+    const button = el("button", "model-action", choice.unavailable ? "No disponible" : active ? "Activo" : choice.installed ? "Activar" : "Descargar");
+    button.disabled = voiceModelBusy || active || choice.unavailable;
     button.onclick = async () => {
       voiceModelBusy = true;
       renderVoiceModels();
       try {
         if (choice.installed) {
-          await Dory.selectAssistantModel({ model: choice.id });
-          $("voice-model-status").textContent = choice.name + " activado.";
+          await Dory.selectAssistantModel({ model: choice.id, dictation });
+          if (dictation === editingDictation) $("voice-model-status").textContent = choice.name + " activado.";
         } else {
           $("voice-model-status").textContent = "Preparando descarga…";
           await Dory.downloadAssistantModel({ model: choice.id });

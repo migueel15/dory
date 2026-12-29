@@ -37,10 +37,9 @@ internal class DictationException(val code: String) : Exception(code)
  * this engine processes only local audio, including a retry after a node failure.
  */
 internal object DictationEngine {
-    // The shared dictation preference decides this once for the composer and the
-    // voice assistant: Cohere Nano only when the user chose it and it is installed.
+    // Direct dictation and recovery after a node failure share this preference.
     fun nano(context: Context): Boolean =
-        AssistantModels.COHERE_NANO == AssistantModels.selected(context) && CohereNanoEngine.isInstalled(context)
+        AssistantModels.COHERE_NANO == AssistantModels.dictationModel(context)
 
     /** The first ML Kit mode whose model is on the phone, downloading it once if needed. */
     suspend fun prepare(downloading: () -> Unit = {}): SpeechRecognizer {
