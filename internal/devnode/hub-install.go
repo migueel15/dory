@@ -4,9 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/migueel15/dory/internal/cmdexec"
 )
 
 const hubServiceName = "dory-dev-hub.service"
@@ -69,10 +70,10 @@ func InstallHubService(repoRoot string) error {
 	if err := writeFileAtomic(unitPath, []byte(unit), 0o644); err != nil {
 		return err
 	}
-	if out, err := exec.Command("systemctl", "--user", "daemon-reload").CombinedOutput(); err != nil {
+	if out, err := cmdexec.Command("systemctl", "--user", "daemon-reload").CombinedOutput(); err != nil {
 		return fmt.Errorf("systemctl daemon-reload: %w: %s", err, strings.TrimSpace(string(out)))
 	}
-	if out, err := exec.Command("systemctl", "--user", "enable", "--now", hubServiceName).CombinedOutput(); err != nil {
+	if out, err := cmdexec.Command("systemctl", "--user", "enable", "--now", hubServiceName).CombinedOutput(); err != nil {
 		return fmt.Errorf("systemctl enable --now %s: %w: %s", hubServiceName, err, strings.TrimSpace(string(out)))
 	}
 	return nil
@@ -84,10 +85,10 @@ func UninstallHubService() error {
 	if err != nil {
 		return err
 	}
-	_ = exec.Command("systemctl", "--user", "disable", "--now", hubServiceName).Run()
+	_ = cmdexec.Command("systemctl", "--user", "disable", "--now", hubServiceName).Run()
 	if err := os.Remove(unitPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	_ = exec.Command("systemctl", "--user", "daemon-reload").Run()
+	_ = cmdexec.Command("systemctl", "--user", "daemon-reload").Run()
 	return nil
 }

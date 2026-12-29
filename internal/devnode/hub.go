@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -18,6 +17,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/migueel15/dory/internal/cmdexec"
 )
 
 const (
@@ -800,7 +801,7 @@ func isWorktreeOutdated(wtPath string) bool {
 }
 
 func listGitWorktrees(ctx context.Context, repoRoot string) ([]worktreeEntry, error) {
-	cmd := exec.CommandContext(ctx, "git", "-C", repoRoot, "worktree", "list", "--porcelain")
+	cmd := cmdexec.CommandContext(ctx, "git", "-C", repoRoot, "worktree", "list", "--porcelain")
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, err
@@ -851,15 +852,15 @@ func parseGitWorktrees(porcelain string) []worktreeEntry {
 func computeWorktreeChanges(ctx context.Context, wtPath string) (HubChanges, error) {
 	var ch HubChanges
 	base := "origin/main"
-	if out, err := exec.CommandContext(ctx, "git", "-C", wtPath, "merge-base", "HEAD", "origin/main").Output(); err == nil {
+	if out, err := cmdexec.CommandContext(ctx, "git", "-C", wtPath, "merge-base", "HEAD", "origin/main").Output(); err == nil {
 		if mb := strings.TrimSpace(string(out)); mb != "" {
 			base = mb
 		}
 	}
-	if out, err := exec.CommandContext(ctx, "git", "-C", wtPath, "diff", "--name-only", base).Output(); err == nil {
+	if out, err := cmdexec.CommandContext(ctx, "git", "-C", wtPath, "diff", "--name-only", base).Output(); err == nil {
 		applyChangedPaths(&ch, string(out))
 	}
-	if out, err := exec.CommandContext(ctx, "git", "-C", wtPath, "ls-files", "--others", "--exclude-standard").Output(); err == nil {
+	if out, err := cmdexec.CommandContext(ctx, "git", "-C", wtPath, "ls-files", "--others", "--exclude-standard").Output(); err == nil {
 		applyChangedPaths(&ch, string(out))
 	}
 	return ch, nil
@@ -906,7 +907,7 @@ func defaultStartEnv(wt worktreeEntry, dataDir string) (<-chan error, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(filepath.Join(wt.Path, "scripts", "dory-dev"), "run")
+	cmd := cmdexec.Command(filepath.Join(wt.Path, "scripts", "dory-dev"), "run")
 	cmd.Dir = wt.Path
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
