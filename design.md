@@ -111,6 +111,7 @@ Cada color claro lleva su pareja oscura. Los colores oscuros son los de `@theme`
 | Círculo completo | Puntos, contadores, pastillas de estado e interruptores |
 
 - Usa `rem`, nunca `px`, en textos y tamaños: la escala de la interfaz depende de ello.
+- Fuente de la interfaz: Inter por defecto, incluida en Dory. Usa `font-sans`, sin fijar otra familia; el usuario puede elegir la suya en Ajustes.
 - Pesos: normal, `medium` para controles y `semibold` para títulos. `bold` solo en el título de página.
 - Sin títulos de sección en mayúsculas.
 - **Sombras:** solo en lo que flota. `shadow-lg` en menús y `shadow-xl` en ventanas.

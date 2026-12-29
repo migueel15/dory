@@ -8,6 +8,7 @@
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2" />
     <title>Dory</title>
     <style>
       html { background: #f8fafc; }
@@ -40,8 +41,8 @@
 
           var family = (localStorage.getItem("dory.ui-font") || "").replace(/["\\]/g, "");
           var stack = family
-            ? '"' + family + '", "Adwaita Sans", Inter, system-ui, ui-sans-serif, sans-serif'
-            : '"Adwaita Sans", Inter, system-ui, ui-sans-serif, sans-serif';
+            ? '"' + family + '", "Inter Variable", Inter, system-ui, ui-sans-serif, sans-serif'
+            : '"Inter Variable", Inter, system-ui, ui-sans-serif, sans-serif';
           root.style.setProperty("--font-sans", stack);
           root.style.setProperty("--font-reading", stack);
         } catch (e) {}
