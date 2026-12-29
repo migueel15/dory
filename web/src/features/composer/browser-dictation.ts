@@ -28,6 +28,7 @@ type Session = {
   paused: boolean;
   finishing: boolean;
   live?: LiveStream;
+  listening?: () => boolean;
   stopCapture?: () => void;
   onFrame?: () => void;
   timeout?: number;
@@ -220,11 +221,32 @@ async function complete(id: string, known?: string) {
   }
 }
 
+// Only the browser recorder needs a web lock. The Android service manages
+// its own window, even when the page that started it has gone away.
+let screenRequest: Promise<WakeLockSentinel> | undefined;
+function updateScreen() {
+  if (!navigator.wakeLock || !(window.DoryAndroid || /Android/i.test(navigator.userAgent))) return;
+  const active = document.visibilityState === "visible" && [...sessions.values()].some(
+    (session) => !session.paused && !session.finishing && session.listening?.(),
+  );
+  if (!active) {
+    // Release even a request that resolves after stop or after a new start.
+    void screenRequest?.then((lock) => lock.release()).catch(() => {});
+    screenRequest = undefined;
+  } else if (!screenRequest) {
+    const request = screenRequest = navigator.wakeLock.request("screen");
+    const forget = () => { if (screenRequest === request) screenRequest = undefined; };
+    void request.then((lock) => lock.addEventListener("release", forget, { once: true }), forget);
+  }
+}
+
 function endCapture(session: Session) {
   window.clearTimeout(session.timeout);
   session.onFrame = undefined;
   const stop = session.stopCapture;
   session.stopCapture = undefined;
+  session.listening = undefined;
+  updateScreen();
   stop?.();
 }
 
@@ -258,6 +280,7 @@ const recorder: Recorder = {
     const session = sessions.get(id);
     if (!session?.stopCapture || session.finishing) return;
     session.finishing = true;
+    updateScreen();
     const end = () => { if (sessions.get(id) === session && session.stopCapture) void commit(id, session); };
     if (session.paused) { end(); return; }
     // Drain the queued frame and the frame still being filled at the stop request.
@@ -284,6 +307,7 @@ const recorder: Recorder = {
     const session = sessions.get(id);
     if (!session || session.finishing || session.paused === paused) return;
     session.paused = paused;
+    updateScreen();
     void save(id, { state: paused ? "paused" : "recording" });
   },
   consume: (id) => { void save(id, { consumed: true }); },
@@ -313,7 +337,10 @@ export async function startBrowserDictation(id: string, details: DictationDetail
     const context = new AudioContext();
     const source = context.createMediaStreamSource(media);
     const processor = context.createScriptProcessor(4096, 1, 1);
+    const track = media.getAudioTracks()[0];
+    const events = new AbortController();
     const stop = () => {
+      events.abort();
       processor.onaudioprocess = null;
       processor.disconnect();
       source.disconnect();
@@ -333,7 +360,7 @@ export async function startBrowserDictation(id: string, details: DictationDetail
     if (session.abort.signal.aborted) return;
     session.stopCapture = stop;
     // Another device or the system can take the microphone away: keep what there is.
-    media.getAudioTracks()[0]?.addEventListener("ended", () => recorder.finish(id));
+    track?.addEventListener("ended", () => recorder.finish(id), { signal: events.signal });
     processor.onaudioprocess = (event) => {
       if (!session.paused) {
         const samples = event.inputBuffer.getChannelData(0);
@@ -350,10 +377,18 @@ export async function startBrowserDictation(id: string, details: DictationDetail
     };
     source.connect(processor);
     processor.connect(context.destination);
+    session.listening = () => context.state === "running" && track?.readyState === "live" && !track.muted;
+    const options = { signal: events.signal };
+    document.addEventListener("visibilitychange", updateScreen, options);
+    context.addEventListener("statechange", updateScreen, options);
+    track?.addEventListener("mute", updateScreen, options);
+    track?.addEventListener("unmute", updateScreen, options);
+    updateScreen();
     session.timeout = window.setInterval(() => { if ((session.samples / rate) * 1000 >= maxDurationMs) recorder.finish(id); }, 1000);
     await save(id, { state: "recording" });
   } catch (failure) {
     if (session.abort.signal.aborted) return;
+    endCapture(session);
     sessions.delete(id);
     stored.delete(id);
     unlock(id);
