@@ -274,8 +274,7 @@ func (h *Hub) handleInfo(w http.ResponseWriter, _ *http.Request) {
 func (h *Hub) handleListWorktrees(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	names := q["name"]
-	branchFilter := q.Get("branch")
-	filtered := len(names) > 0 || branchFilter != ""
+	branches := q["branch"]
 
 	nameSet := make(map[string]bool, len(names))
 	for _, n := range names {
@@ -283,6 +282,15 @@ func (h *Hub) handleListWorktrees(w http.ResponseWriter, r *http.Request) {
 			nameSet[n] = true
 		}
 	}
+
+	branchSet := make(map[string]bool, len(branches))
+	for _, b := range branches {
+		if b != "" {
+			branchSet[b] = true
+		}
+	}
+	// A worktree matches by name or by branch: threads may own either one.
+	filtered := len(nameSet) > 0 || len(branchSet) > 0
 
 	entries, err := h.cfg.ListWorktree(r.Context(), h.cfg.RepoRoot)
 	if err != nil {
@@ -292,10 +300,7 @@ func (h *Hub) handleListWorktrees(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]HubWorktree, 0, len(entries))
 	for _, e := range entries {
-		if len(nameSet) > 0 && !nameSet[e.Name] {
-			continue
-		}
-		if branchFilter != "" && e.Branch != branchFilter {
+		if filtered && !nameSet[e.Name] && !branchSet[e.Branch] {
 			continue
 		}
 		wt := h.buildHubWorktree(r.Context(), e, filtered)

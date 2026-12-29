@@ -2,14 +2,168 @@
 <html lang="es">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Dory Dev</title>
+    <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <main>
-      <h1>Dory Dev</h1>
-      <p>Cargando entornos de desarrollo…</p>
+    <header class="topbar">
+      <div>
+        <h1>Dory Dev</h1>
+      </div>
+      <div class="topbar-actions">
+        <button id="refresh-btn" class="icon-button" type="button" title="Actualizar" aria-label="Actualizar">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.34-5.66" />
+            <path d="M20 4v4h-4" />
+          </svg>
+        </button>
+        <button id="settings-btn" class="icon-button" type="button" title="Ajustes" aria-label="Ajustes">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="update-banner" class="update-banner" hidden>
+      <span>Hay una nueva versión de Dory Dev disponible.</span>
+      <button id="update-btn" type="button">Actualizar</button>
+    </div>
+
+    <div id="progress-banner" class="progress-banner" hidden>
+      <div class="progress-row">
+        <span id="progress-text">Preparando…</span>
+        <span id="progress-pct" class="muted"></span>
+      </div>
+      <div class="progress-track">
+        <div id="progress-bar" class="progress-bar"></div>
+      </div>
+    </div>
+
+    <main id="main-view" hidden>
+      <div id="pull-indicator" class="refresh-indicator" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+        </svg>
+      </div>
+
+      <div class="search-row">
+        <input
+          id="search"
+          type="search"
+          placeholder="Buscar por título, rama, nodo o estado…"
+          autocomplete="off"
+          aria-label="Buscar funcionalidades"
+        />
+      </div>
+
+      <p id="error-msg" class="error" hidden></p>
+      <ul id="list" aria-live="polite"></ul>
+      <p id="empty-msg" class="hint" hidden></p>
     </main>
+
+    <section id="pair-view" class="pair-view" hidden>
+      <h2>Emparejar nodo</h2>
+      <p class="hint">Conecta un nodo de Dory para ver y probar sus funcionalidades en desarrollo.</p>
+      <form id="pair-form">
+        <label>
+          Dirección
+          <input id="pair-address" name="address" type="text" placeholder="100.64.0.10:7720" required />
+        </label>
+        <label>
+          Código
+          <input id="pair-code" name="code" type="text" placeholder="1234-5678" autocomplete="off" required />
+        </label>
+        <p id="pair-error" class="error" hidden></p>
+        <button type="submit">Emparejar</button>
+      </form>
+    </section>
+
+    <dialog id="settings-dialog">
+      <div class="dialog-heading">
+        <h2>Ajustes</h2>
+        <button class="icon-button dialog-close" type="button" data-close="settings-dialog" aria-label="Cerrar" title="Cerrar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <div class="section-heading">
+        <h3>Nodos emparejados</h3>
+      </div>
+      <ul id="nodes-list" class="nodes-list"></ul>
+
+      <form id="settings-pair-form" class="compact-form">
+        <label>
+          Dirección
+          <input id="settings-address" type="text" placeholder="100.64.0.10:7720" required />
+        </label>
+        <label>
+          Código
+          <input id="settings-code" type="text" placeholder="1234-5678" autocomplete="off" required />
+        </label>
+        <p id="settings-pair-error" class="error" hidden></p>
+        <button type="submit">Emparejar otro nodo</button>
+      </form>
+
+      <div id="reset-trial-section" class="dialog-section" hidden>
+        <button id="reset-trial-btn" class="settings-action" type="button">Borrar datos de Dory Prueba</button>
+      </div>
+    </dialog>
+
+    <dialog id="menu-dialog">
+      <div class="dialog-heading">
+        <h2 id="menu-title">Acciones</h2>
+        <button class="icon-button dialog-close" type="button" data-close="menu-dialog" aria-label="Cerrar" title="Cerrar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <p id="menu-sub" class="hint"></p>
+      <div id="menu-actions" class="menu-actions"></div>
+    </dialog>
+
+    <dialog id="seed-dialog">
+      <div class="dialog-heading">
+        <h2>Cambiar datos</h2>
+        <button class="icon-button dialog-close" type="button" data-close="seed-dialog" aria-label="Cerrar" title="Cerrar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <p class="hint">Cambiar los datos borra los actuales de este entorno. El entorno debe estar parado.</p>
+      <div class="menu-actions">
+        <button type="button" class="menu-btn" data-seed="copy">Copia de tus datos</button>
+        <button type="button" class="menu-btn" data-seed="demo">Datos de ejemplo</button>
+        <button type="button" class="menu-btn" data-seed="empty">Vacío</button>
+      </div>
+    </dialog>
+
+    <dialog id="logs-dialog" class="logs-dialog">
+      <div class="dialog-heading">
+        <h2 id="logs-title">Registro</h2>
+        <button class="icon-button dialog-close" type="button" data-close="logs-dialog" aria-label="Cerrar" title="Cerrar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="segmented" role="tablist">
+        <button type="button" data-log-name="core" class="active">Núcleo</button>
+        <button type="button" data-log-name="web">Web</button>
+      </div>
+      <pre id="logs-output" class="logs-output">Cargando…</pre>
+    </dialog>
+
+    <dialog id="memory-dialog">
+      <div class="dialog-heading">
+        <h2>Memoria justa</h2>
+        <button class="icon-button dialog-close" type="button" data-close="memory-dialog" aria-label="Cerrar" title="Cerrar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <p class="hint">Para abrir este entorno, para uno de los que están en marcha y se reintentará automáticamente.</p>
+      <div id="memory-list" class="menu-actions"></div>
+    </dialog>
+
     <script src="./bridge.js"></script>
+    <script type="module" src="./app.js"></script>
   </body>
 </html>
