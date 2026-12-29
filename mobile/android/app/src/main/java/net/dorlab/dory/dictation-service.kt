@@ -178,7 +178,12 @@ class DictationService : Service() {
             } else if (record != null) {
                 val sending = record.optString("state") == DictationStore.SENDING
                 val progress = record.optInt("progress")
-                title = if (sending) "Enviando el dictado" else "Transcribiendo el dictado"
+                title = when {
+                    sending -> "Enviando el dictado"
+                    record.optBoolean("onNode") -> "Transcribiendo en el nodo"
+                    record.optBoolean("fallback") -> "El nodo falló. Transcribiendo en el móvil"
+                    else -> "Transcribiendo en el móvil"
+                }
                 builder.setProgress(100, progress, sending || progress == 0)
                 builder.setShortCriticalText(if (sending) "Envío" else if (progress > 0) "$progress %" else "Texto")
                 if (place.isNotEmpty()) builder.setContentText(place)
