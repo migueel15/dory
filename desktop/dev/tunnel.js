@@ -328,6 +328,50 @@ async function startLocalTunnel({ address, pin, token, threadId, remotePort, loc
   };
 }
 
+function decodeChunkedBody(buf) {
+  const parts = [];
+  let offset = 0;
+  while (offset < buf.length) {
+    const lineEnd = buf.indexOf("\r\n", offset);
+    if (lineEnd === -1) break;
+    const sizeLine = buf.subarray(offset, lineEnd).toString("latin1").split(";")[0].trim();
+    const size = parseInt(sizeLine, 16);
+    if (!Number.isFinite(size) || size < 0) {
+      throw new Error("Respuesta HTTP chunked inválida");
+    }
+    offset = lineEnd + 2;
+    if (size === 0) break;
+    if (offset + size > buf.length) {
+      throw new Error("Respuesta HTTP chunked truncada");
+    }
+    parts.push(buf.subarray(offset, offset + size));
+    offset += size + 2;
+  }
+  return Buffer.concat(parts);
+}
+
+function parseHttpResponse(raw) {
+  const sep = raw.indexOf("\r\n\r\n");
+  if (sep === -1) throw new Error("Respuesta HTTP incompleta del nodo");
+  const headText = raw.subarray(0, sep).toString("latin1");
+  let body = raw.subarray(sep + 4);
+  const lines = headText.split("\r\n");
+  const statusMatch = (lines[0] || "").match(/\s(\d{3})\b/);
+  const status = statusMatch ? Number(statusMatch[1]) : 0;
+  const headers = {};
+  for (let i = 1; i < lines.length; i += 1) {
+    const idx = lines[i].indexOf(":");
+    if (idx === -1) continue;
+    const key = lines[i].slice(0, idx).trim().toLowerCase();
+    const val = lines[i].slice(idx + 1).trim();
+    headers[key] = headers[key] ? `${headers[key]}, ${val}` : val;
+  }
+  if ((headers["transfer-encoding"] || "").toLowerCase().includes("chunked")) {
+    body = decodeChunkedBody(body);
+  }
+  return { status, headers, body };
+}
+
 module.exports = {
   pinOfCert,
   parseAddress,
@@ -337,4 +381,6 @@ module.exports = {
   connectPinnedTls,
   openTunnelWebSocket,
   startLocalTunnel,
+  decodeChunkedBody,
+  parseHttpResponse,
 };

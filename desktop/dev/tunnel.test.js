@@ -7,6 +7,7 @@ const {
   encodeWsFrame,
   pairProof,
   parseAddress,
+  parseHttpResponse,
 } = require("./tunnel");
 
 test("WebSocket frame encode/decode handles masked, unmasked and fragmented frames", () => {
@@ -37,4 +38,27 @@ test("parseAddress and pairProof match expected format", () => {
 
   const expected = crypto.createHmac("sha256", "1234-5678").update("abc|device").digest("hex");
   assert.equal(pairProof("1234-5678", "abc"), expected);
+});
+
+test("parseHttpResponse decodes chunked and plain HTTP responses", () => {
+  const chunked = Buffer.from(
+    "HTTP/1.1 200 OK\r\n" +
+      "Content-Type: application/json\r\n" +
+      "Transfer-Encoding: chunked\r\n\r\n" +
+      "c\r\n{\"threads\":[\r\n" +
+      "2\r\n]}\r\n" +
+      "0\r\n\r\n",
+    "utf8"
+  );
+  const parsedChunked = parseHttpResponse(chunked);
+  assert.equal(parsedChunked.status, 200);
+  assert.deepEqual(JSON.parse(parsedChunked.body.toString("utf8")), { threads: [] });
+
+  const plain = Buffer.from(
+    "HTTP/1.1 201 Created\r\nContent-Length: 9\r\n\r\n{\"ok\":1}\n",
+    "utf8"
+  );
+  const parsedPlain = parseHttpResponse(plain);
+  assert.equal(parsedPlain.status, 201);
+  assert.equal(parsedPlain.body.toString("utf8"), "{\"ok\":1}\n");
 });

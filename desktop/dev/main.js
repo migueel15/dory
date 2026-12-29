@@ -10,7 +10,7 @@ const path = require("node:path");
 
 const { extractTarGzSafe, sha256Hex } = require("./archive");
 const { NodeStore } = require("./store");
-const { connectPinnedTls, pairProof, startLocalTunnel } = require("./tunnel");
+const { connectPinnedTls, pairProof, parseHttpResponse, startLocalTunnel } = require("./tunnel");
 
 const HUB_PORT = 7730;
 const KEEPALIVE_INTERVAL_MS = 60_000;
@@ -60,15 +60,12 @@ function pinnedRequest({ address, pin, token, method = "GET", reqPath, body }) {
         socket.on("data", (c) => chunks.push(c));
         socket.on("error", reject);
         socket.on("end", () => {
-          const raw = Buffer.concat(chunks);
-          const sep = raw.indexOf("\r\n\r\n");
-          if (sep === -1) return reject(new Error("Respuesta HTTP incompleta del nodo"));
-          const headText = raw.subarray(0, sep).toString("latin1");
-          const bodyBuf = raw.subarray(sep + 4);
-          const lines = headText.split("\r\n");
-          const statusMatch = (lines[0] || "").match(/\s(\d{3})\b/);
-          const status = statusMatch ? Number(statusMatch[1]) : 0;
-          resolve({ status, body: bodyBuf, pin: seenPin });
+          try {
+            const { status, body: bodyBuf } = parseHttpResponse(Buffer.concat(chunks));
+            resolve({ status, body: bodyBuf, pin: seenPin });
+          } catch (err) {
+            reject(err);
+          }
         });
       })
       .catch(reject);
