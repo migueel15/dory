@@ -1,10 +1,317 @@
 package net.dorlab.dory
 
+import android.content.Context
+import android.os.Build
+import com.getcapacitor.JSArray
+import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * Capacitor plugin bridge for the Dory Dev shell.
+ * Capacitor plugin for Dory Dev: manages paired nodes in `dory-dev`, proxies
+ * requests to the hub over the core's WebSocket tunnel, and opens worktrees.
  */
 @CapacitorPlugin(name = "DoryDev")
-class DevPlugin : Plugin()
+class DevPlugin : Plugin() {
+    private val store: DevStore get() = DevStore.from(context)
+
+    @PluginMethod
+    fun nodes(call: PluginCall) {
+        val items = JSArray()
+        store.nodes().forEach { items.put(it.toPublicJson()) }
+        call.resolve(JSObject().put("items", items))
+    }
+
+    @PluginMethod
+    fun pair(call: PluginCall) {
+        val address = call.getString("address")?.trim().orEmpty()
+        val code = call.getString("code")?.trim().orEmpty()
+        val name = call.getString("name", Build.MODEL).orEmpty()
+        if (address.isEmpty() || code.isEmpty()) {
+            call.reject("Dirección y código son obligatorios.")
+            return
+        }
+        Thread {
+            try {
+                val seen = arrayOfNulls<String>(1)
+                val body = JSONObject().put("code", code).put("name", name)
+                val conn = Pin.open("https://$address/device/v1/pair", null, seen)
+                val out = JSONObject(DoryPlugin.send(conn, "POST", null, body.toString()))
+                val pin = seen[0] ?: throw IllegalStateException("No se recibió certificado del nodo.")
+                if (out.optString("proof") != proof(code, "$pin|device") || pin != out.optString("pin")) {
+                    call.reject("El nodo no demostró conocer el código: puede haber alguien en medio.")
+                    return@Thread
+                }
+                val saved = store.addOrUpdate(
+                    DevNode(
+                        id = out.optString("node_id"),
+                        name = out.optString("name", address),
+                        address = address,
+                        pin = pin,
+                        token = out.optString("token")
+                    )
+                )
+                call.resolve(JSObject(saved.toPublicJson().toString()))
+            } catch (e: Exception) {
+                call.reject(spanishMessage(e, "No se pudo emparejar el nodo."))
+            }
+        }.start()
+    }
+
+    @PluginMethod
+    fun forget(call: PluginCall) {
+        val id = call.getString("id")?.trim().orEmpty()
+        if (id.isNotEmpty()) {
+            store.forget(id)
+        }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun api(call: PluginCall) {
+        val path = call.getString("path")?.trim().orEmpty()
+        if (path.isEmpty()) {
+            call.reject("Falta la ruta de la API.")
+            return
+        }
+        Thread {
+            try {
+                val raw = NodeSwitcher.callWithFailover(
+                    store = store,
+                    probe = { node ->
+                        DoryPlugin.send(Pin.open("https://${node.address}/api/mesh", node.pin, null), "GET", node.token, null)
+                    },
+                    action = { node ->
+                        DoryPlugin.send(Pin.open("https://${node.address}$path", node.pin, null), "GET", node.token, null)
+                    }
+                )
+                val trimmed = raw.trim()
+                if (trimmed.startsWith("[")) {
+                    call.resolve(JSObject().put("items", JSArray(trimmed)))
+                } else if (trimmed.startsWith("{")) {
+                    call.resolve(JSObject(trimmed))
+                } else {
+                    call.resolve(JSObject().put("value", trimmed))
+                }
+            } catch (e: Exception) {
+                call.reject(spanishMessage(e, "No se pudo consultar el nodo activo."))
+            }
+        }.start()
+    }
+
+    @PluginMethod
+    fun hub(call: PluginCall) {
+        val threadId = call.getString("threadId")?.trim().orEmpty()
+        val method = call.getString("method", "GET")!!.uppercase()
+        val path = call.getString("path")?.trim().orEmpty()
+        val bodyObj = call.data.opt("body")
+        val bodyText = when (bodyObj) {
+            null, JSONObject.NULL -> null
+            is String -> bodyObj
+            else -> bodyObj.toString()
+        }
+        if (threadId.isEmpty() || path.isEmpty()) {
+            call.reject("Faltan parámetros para contactar con el hub.")
+            return
+        }
+        Thread {
+            try {
+                val res = sendHubRequest(context, threadId, method, path, bodyText)
+                val out = JSObject().put("status", res.first)
+                val trimmed = res.second.trim()
+                when {
+                    trimmed.isEmpty() -> out.put("body", JSONObject.NULL)
+                    trimmed.startsWith("{") -> out.put("body", JSONObject(trimmed))
+                    trimmed.startsWith("[") -> out.put("body", JSONArray(trimmed))
+                    else -> out.put("body", trimmed)
+                }
+                call.resolve(out)
+            } catch (e: Exception) {
+                call.reject(spanishMessage(e, "No se pudo contactar con el hub de desarrollo."))
+            }
+        }.start()
+    }
+
+    @PluginMethod
+    fun open(call: PluginCall) {
+        val threadId = call.getString("threadId")?.trim().orEmpty()
+        val worktree = call.getString("worktree")?.trim().orEmpty()
+        if (threadId.isEmpty() || worktree.isEmpty()) {
+            call.reject("Faltan parámetros para abrir el entorno.")
+            return
+        }
+        Thread {
+            try {
+                // The thread's node may not be paired: the active node forwards
+                // over the mesh to whichever node owns the thread.
+                val listRes = sendHubRequest(context, threadId, "GET", "/v1/worktrees", null)
+                val worktrees = JSONObject(listRes.second).optJSONArray("worktrees") ?: JSONArray()
+                var meshPort = 0
+                for (i in 0 until worktrees.length()) {
+                    val w = worktrees.getJSONObject(i)
+                    if (w.optString("id") == worktree) {
+                        meshPort = w.optInt("mesh_port", 0)
+                        break
+                    }
+                }
+                if (meshPort <= 0) {
+                    throw IllegalStateException("El entorno aún no tiene puerto activo.")
+                }
+
+                val node = store.activeNode()
+                    ?: throw IllegalStateException("No hay ningún nodo emparejado.")
+                val localPort = store.portFor(worktree)
+                val address = "127.0.0.1:$localPort"
+                openWorktreeTunnel(node, threadId, meshPort, localPort)
+
+                var session = store.worktreeSession(worktree)
+                var origin: String? = null
+                if (session != null) {
+                    try {
+                        origin = DoryPlugin.session(address, session.pin, session.token)
+                    } catch (_: Exception) {
+                        session = null
+                    }
+                }
+                if (origin == null) {
+                    val pairHubRes = sendHubRequest(context, threadId, "POST", "/v1/worktrees/$worktree/pair", null)
+                    val code = JSONObject(pairHubRes.second).optString("code")
+                    if (code.isEmpty()) {
+                        throw IllegalStateException("El hub no devolvió código de emparejamiento.")
+                    }
+                    val seen = arrayOfNulls<String>(1)
+                    val reqBody = JSONObject().put("code", code).put("name", Build.MODEL).toString()
+                    val pairRes = JSONObject(DoryPlugin.send(Pin.open("https://$address/device/v1/pair", null, seen), "POST", null, reqBody))
+                    val pin = seen[0] ?: throw IllegalStateException("No se recibió certificado del entorno.")
+                    val token = pairRes.optString("token")
+                    if (token.isEmpty()) {
+                        throw IllegalStateException("El entorno no devolvió token de sesión.")
+                    }
+                    session = WorktreeSession(token = token, pin = pin)
+                    store.saveWorktreeSession(worktree, session)
+                    origin = DoryPlugin.session(address, pin, token)
+                }
+
+                TunnelService.start(context, threadId, worktree)
+                val targetUrl = "$origin/"
+                activity.runOnUiThread {
+                    bridge.webView.loadUrl(targetUrl)
+                }
+                call.resolve()
+            } catch (e: Exception) {
+                call.reject(spanishMessage(e, "No se pudo abrir el entorno."))
+            }
+        }.start()
+    }
+
+    @PluginMethod
+    fun install(call: PluginCall) {
+        call.reject("Instalar Dory Prueba todavía no está disponible (P9).")
+    }
+
+    @PluginMethod
+    fun updateSelf(call: PluginCall) {
+        call.reject("Actualizar Dory Dev todavía no está disponible (P9).")
+    }
+
+    @PluginMethod
+    fun installed(call: PluginCall) {
+        call.reject("Consultar versiones instaladas todavía no está disponible (P9).")
+    }
+
+    @PluginMethod
+    fun resetTrial(call: PluginCall) {
+        call.reject("Restablecer Dory Prueba todavía no está disponible (P9).")
+    }
+
+    companion object {
+        const val HUB_PORT = 7730
+
+        @Volatile
+        private var currentWorktreeTunnel: LocalTunnel? = null
+
+        fun openWorktreeTunnel(node: DevNode, threadId: String, remotePort: Int, localPort: Int): LocalTunnel {
+            closeWorktreeTunnel()
+            val url = LocalTunnel.tunnelUrl(node.address, threadId, remotePort)
+            val tunnel = LocalTunnel(localPort = localPort, wsUrl = url, token = node.token, pin = node.pin)
+            tunnel.start()
+            currentWorktreeTunnel = tunnel
+            return tunnel
+        }
+
+        fun closeWorktreeTunnel() {
+            currentWorktreeTunnel?.close()
+            currentWorktreeTunnel = null
+        }
+
+        fun sendHubRequest(
+            context: Context,
+            threadId: String,
+            method: String,
+            path: String,
+            body: String?
+        ): Pair<Int, String> {
+            val node = DevStore.from(context).activeNode()
+                ?: throw IllegalStateException("No hay ningún nodo emparejado.")
+            val url = LocalTunnel.tunnelUrl(node.address, threadId, HUB_PORT)
+            val tunnel = LocalTunnel(localPort = 0, wsUrl = url, token = node.token, pin = node.pin)
+            tunnel.start()
+            try {
+                val conn = URL("http://127.0.0.1:${tunnel.boundPort}$path").openConnection() as HttpURLConnection
+                conn.requestMethod = method
+                conn.connectTimeout = 5000
+                conn.readTimeout = 30000
+                conn.setRequestProperty("Host", "127.0.0.1")
+                conn.setRequestProperty("X-Dory-Dev", "1")
+                if (body != null) {
+                    conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", "application/json")
+                    conn.outputStream.use { os: OutputStream ->
+                        os.write(body.toByteArray(StandardCharsets.UTF_8))
+                    }
+                }
+                val status = conn.responseCode
+                val stream: InputStream? = if (status < 400) conn.inputStream else conn.errorStream
+                val text = if (stream != null) {
+                    stream.use { s ->
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var n: Int
+                        while (s.read(buf).also { n = it } > 0) out.write(buf, 0, n)
+                        out.toString("UTF-8")
+                    }
+                } else {
+                    ""
+                }
+                conn.disconnect()
+                return status to text
+            } finally {
+                tunnel.close()
+            }
+        }
+
+        private fun proof(code: String, msg: String): String {
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(code.toByteArray(StandardCharsets.UTF_8), "HmacSHA256"))
+            return mac.doFinal(msg.toByteArray(StandardCharsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+        }
+
+        private fun spanishMessage(e: Exception, fallback: String): String {
+            val m = e.message
+            return if (m.isNullOrBlank()) fallback else m
+        }
+    }
+}

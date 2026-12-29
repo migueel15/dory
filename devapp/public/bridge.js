@@ -116,7 +116,9 @@
       },
       async api(req) {
         try {
-          return await plugin.api(req);
+          const res = await plugin.api(req);
+          // Android wraps top-level lists as {items: [...]}.
+          return res && Array.isArray(res.items) && Object.keys(res).length === 1 ? res.items : res;
         } catch (err) {
           throw toSpanishError(err, "No se pudo consultar el nodo activo");
         }

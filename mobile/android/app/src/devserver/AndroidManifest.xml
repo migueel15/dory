@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <application android:networkSecurityConfig="@xml/network_security_config">
         <activity android:name="net.dorlab.dory.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -9,5 +11,13 @@
                 <data android:scheme="dorydev" android:host="pair" />
             </intent-filter>
         </activity>
+        <service
+            android:name="net.dorlab.dory.TunnelService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local tunnel to development worktree nodes" />
+        </service>
     </application>
 </manifest>
