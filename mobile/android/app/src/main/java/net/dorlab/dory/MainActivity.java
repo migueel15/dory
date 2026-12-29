@@ -77,11 +77,11 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> showNotice(title, body, tag));
         }
 
-        // Dictation on the phone (ADR-049, ADR-063): events come back through
+        // Android recording (ADR-063, ADR-072): events come back through
         // window.__doryDictation. The page only sees the dictations of its node.
         @JavascriptInterface
         public void dictationCheck() {
-            onDictation(node -> DeviceDictation.INSTANCE.check(MainActivity.this, node));
+            onDictation(DeviceDictation.INSTANCE::check);
         }
 
         /** Pages older than this app start without saying where the text belongs. */

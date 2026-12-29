@@ -303,6 +303,8 @@ public class DoryPlugin extends Plugin {
                 JSObject result = new JSObject();
                 result.put("supported", Build.VERSION.SDK_INT >= 26);
                 result.put("selected", AssistantModels.selected(getContext()));
+                result.put("dictation", AssistantModels.dictationModel(getContext()));
+                result.put("mlKitSupported", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S);
                 result.put("tiny", AssistantModels.installed(getContext(), AssistantModels.TINY));
                 result.put("small", AssistantModels.installed(getContext(), AssistantModels.SMALL));
                 result.put("cohereNano", AssistantModels.installed(getContext(), AssistantModels.COHERE_NANO));
@@ -316,9 +318,11 @@ public class DoryPlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             if (!isLauncher()) { call.reject("Abre el selector de entornos."); return; }
             String id = call.getString("model", "");
+            boolean dictation = call.getBoolean("dictation", false);
             new Thread(() -> {
                 try {
-                    AssistantModels.select(getContext(), id);
+                    if (dictation) AssistantModels.selectDictation(getContext(), id);
+                    else AssistantModels.select(getContext(), id);
                     call.resolve();
                 } catch (Exception e) { call.reject(message(e)); }
             }, "assistant-model-select").start();
