@@ -422,6 +422,7 @@ public class MainActivity extends BridgeActivity {
         if (savedInstanceState == null) storePairLink(getIntent());
         registerPlugin(DoryPlugin.class);
         super.onCreate(savedInstanceState);
+        getLifecycle().addObserver(new DictationScreen(this, true));
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         bridge.getWebView().setBackgroundColor(night ? Color.parseColor("#0f0f11") : Color.parseColor("#f8fafc"));
         DeviceDictation.INSTANCE.setPage(dictationPage);

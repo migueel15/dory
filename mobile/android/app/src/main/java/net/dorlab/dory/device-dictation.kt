@@ -73,6 +73,26 @@ internal object DeviceDictation {
     @Volatile var page: Page? = null
     @Volatile private var visible = false
 
+    // Read the current owner on the main thread: late callbacks from an old
+    // session must never clear the flag of a newer recording.
+    private val screens = mutableSetOf<DictationScreen>()
+
+    fun watchScreen(screen: DictationScreen, resumed: Boolean) {
+        if (resumed) {
+            screens.add(screen)
+            screen.listening(listening())
+        } else screens.remove(screen)
+    }
+
+    private fun listening() = active()?.run { recording && !paused && !silenced && !stopping && !cancelled } == true
+
+    private fun refreshScreens() {
+        scope.launch(Dispatchers.Main.immediate) {
+            val listening = listening()
+            screens.forEach { it.listening(listening) }
+        }
+    }
+
     // ---- what the page and the notification ask for
 
     fun check(context: Context, node: String) {
@@ -124,7 +144,11 @@ internal object DeviceDictation {
     }
 
     /** Ends the recording; the text goes to the draft of its box. */
-    fun finish(id: String) { active(id)?.stopping = true }
+    fun finish(id: String) {
+        val live = active(id) ?: return
+        live.stopping = true
+        refreshScreens()
+    }
 
     /** Ends the recording and sends the message as soon as there is text. */
     fun send(context: Context, id: String) {
@@ -132,7 +156,7 @@ internal object DeviceDictation {
         scope.launch {
             val record = DictationStore.update(app, id) { if (it.has("outbound")) it.put("send", true) } ?: return@launch
             val live = active(id)
-            if (live != null) { live.stopping = true; return@launch }
+            if (live != null) { finish(id); return@launch }
             if (record.optString("state") == DictationStore.DONE && record.optBoolean("send")) retry(app, id)
         }
     }
@@ -141,6 +165,7 @@ internal object DeviceDictation {
         val live = active(id) ?: return
         if (live.stopping || live.paused == paused) return
         live.paused = paused
+        refreshScreens()
         val app = context.applicationContext
         scope.launch {
             // Finishing meanwhile already moved the state on.
@@ -154,6 +179,7 @@ internal object DeviceDictation {
         val live = active(id) ?: return
         live.cancelled = true
         live.stopping = true
+        refreshScreens()
         if (!live.recording) live.job?.cancel()
     }
 
@@ -277,6 +303,7 @@ internal object DeviceDictation {
             if (watch != null && Build.VERSION.SDK_INT >= 29) microphone.registerAudioRecordingCallback(Executor { it.run() }, watch)
             listen(microphone)
             live.recording = true
+            refreshScreens()
             page?.emit(live.node, event(live.id, "recording"))
             emitRecord(app, live.id)
             DictationService.refresh(app)
@@ -310,6 +337,7 @@ internal object DeviceDictation {
             }
         } finally {
             live.recording = false
+            refreshScreens()
             chunks?.close()
             if (watch != null && Build.VERSION.SDK_INT >= 29) runCatching { microphone.unregisterAudioRecordingCallback(watch) }
             runCatching { if (microphone.recordingState == AudioRecord.RECORDSTATE_RECORDING) microphone.stop() }
@@ -331,6 +359,7 @@ internal object DeviceDictation {
                 val silenced = configs.any { it.isClientSilenced }
                 if (silenced == live.silenced) return
                 live.silenced = silenced
+                refreshScreens()
                 emitRecord(app, live.id)
                 DictationService.refresh(app)
             }
