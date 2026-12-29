@@ -1337,7 +1337,7 @@ func (s *Supervisor) supervise(ctx context.Context, usrCh <-chan struct{}, inst 
 	}
 }
 
-func (s *Supervisor) signalContext() (context.Context, context.CancelFunc, <-chan struct{}, func()) {
+func (s *Supervisor) signalContext() (context.Context, context.CancelFunc, chan struct{}, func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	sigCh := make(chan os.Signal, 16)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGUSR1)
@@ -1390,6 +1390,14 @@ func (s *Supervisor) Run() int {
 	ctx, cancel, usrCh, cleanupSignals := s.signalContext()
 	defer cancel()
 	defer cleanupSignals()
+	// Saving a Go source restarts the core just as SIGUSR1 does. Watching from
+	// before the first build keeps the changes made while it compiles.
+	go watchSources(ctx, s.Worktree, time.Second, time.Second, func() {
+		select {
+		case usrCh <- struct{}{}:
+		default:
+		}
+	})
 
 	old, _ := LoadInstance(s.DataDir)
 	seedMode := s.Seed
