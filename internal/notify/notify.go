@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 	"time"
 
@@ -403,12 +402,11 @@ func (n *Notifier) Mount(mux *http.ServeMux) {
 		}
 	})
 	mux.HandleFunc("GET /api/notices", func(w http.ResponseWriter, r *http.Request) {
-		list, err := n.store.Notices().ListAll(r.Context(), data.Filter{})
+		list, err := n.store.RecentNotices(r.Context(), 200)
 		if err != nil {
 			apperr.WriteHTTP(w, r, err)
 			return
 		}
-		slices.Reverse(list)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(list)
 	})

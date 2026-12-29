@@ -9,6 +9,35 @@ import (
 	"github.com/migueel15/dory/internal/schema"
 )
 
+// RecentNotices returns all unread non-archived notices plus up to limit of the
+// most recent non-archived notices, newest first.
+func (s *Store) RecentNotices(ctx context.Context, limit int) ([]Notice, error) {
+	if limit <= 0 {
+		limit = 200
+	}
+	rows, err := s.readDB().QueryContext(ctx, `
+		SELECT id, kind, title, body, url, presented_at, read_at, created_at, updated_at, archived_at
+		FROM notices
+		WHERE archived_at IS NULL
+		  AND (read_at IS NULL OR id IN (
+		    SELECT id FROM notices WHERE archived_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ?
+		  ))
+		ORDER BY created_at DESC, id DESC`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Notice{}
+	for rows.Next() {
+		var n Notice
+		if err := rows.Scan(&n.ID, &n.Kind, &n.Title, &n.Body, &n.URL, &n.PresentedAt, &n.ReadAt, &n.CreatedAt, &n.UpdatedAt, &n.ArchivedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
 // MarkNoticesRead marks the given unread, non-archived notices (or all of them
 // when ids is empty) as read in a single replicated transaction.
 func (s *Store) MarkNoticesRead(ctx context.Context, ids []string) error {

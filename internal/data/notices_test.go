@@ -77,3 +77,31 @@ func TestMarkNoticesRead(t *testing.T) {
 		}
 	}
 }
+
+func TestRecentNoticesIncludesAllUnreadAndLatestRead(t *testing.T) {
+	ctx := t.Context()
+	store := open(t)
+
+	for _, id := range []string{"n1", "n2", "n3", "n4"} {
+		if _, err := store.Notices().Create(ctx, Notice{
+			ID:    id,
+			Kind:  "thread.idle",
+			Title: "Aviso " + id,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Mark n2, n3, n4 as read; leave oldest n1 unread.
+	if err := store.MarkNoticesRead(ctx, []string{"n2", "n3", "n4"}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := store.RecentNotices(ctx, 2)
+	if err != nil {
+		t.Fatalf("RecentNotices: %v", err)
+	}
+	// Expect newest 2 (n4, n3) plus unread n1, newest first.
+	if len(got) != 3 || got[0].ID != "n4" || got[1].ID != "n3" || got[2].ID != "n1" {
+		t.Fatalf("got %v, want [n4 n3 n1]", []string{got[0].ID, got[1].ID, got[2].ID})
+	}
+}
