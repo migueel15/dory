@@ -29,6 +29,7 @@ var subcommands = map[string]subcommand{
 	"logs":         cmdLogs,
 	"clip":         cmdClip,
 	"android":      cmdAndroid,
+	"hub":          cmdHub,
 	"replay-agent": cmdReplayAgent,
 }
 
@@ -74,6 +75,7 @@ func usage() {
   logs core|web|web-build|emulator|android [--since 5m] [--grep REGEXP] [--lines 100]
   clip <vídeo> [--gif]   recorta el vídeo y genera póster y GIF junto a él
   android [--build-only]   instala y abre Dory Dev en el emulador del hilo
+  hub [install|uninstall]  sirve o gestiona el hub local en 127.0.0.1:7730
   replay-agent           habla ACP por stdio con escenarios grabados`)
 }
 
