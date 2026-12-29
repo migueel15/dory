@@ -3,7 +3,7 @@ import { Desktop, Moon, Sun } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { MAX_SCALE, MIN_SCALE, setScale, useScale } from "../../scale";
 import { Select, Switch } from "../../components/ui";
-import { DEFAULT_TERMINAL_FONT, chosenFont, chooseFont, defaultFontName, chooseSize, fontSize, DEFAULT_SIZE, SIZE_RANGE, useInstalledFonts } from "../../lib/fonts";
+import { BUNDLED_FONT, DEFAULT_TERMINAL_FONT, chosenFont, chooseFont, defaultFontName, chooseSize, fontSize, DEFAULT_SIZE, SIZE_RANGE, useInstalledFonts } from "../../lib/fonts";
 import { useEditorVim } from "../../lib/files/vim";
 import { useSideOpenTarget } from "../../lib/side-chats";
 import { useTheme, type Theme } from "../../theme";
@@ -64,7 +64,7 @@ export function AppearanceSettings() {
           Se aplica al soltar. También con Ctrl + / Ctrl − (de 5 en 5) y Ctrl 0 para volver al 100% (Cmd en macOS). Se guarda en este navegador.
         </p>
       </div>
-      <FontPicker id="ui-font" label="Fuente de la interfaz" kind="ui" fonts={ui} fallback="Inter, incluida en Dory, y después la del sistema." />
+      <FontPicker id="ui-font" label="Fuente de la interfaz" kind="ui" fonts={ui} fallback="San Francisco en Mac e Inter, incluida en Dory, en el resto." />
       <FontPicker id="terminal-font" label="Fuente de la terminal" kind="terminal" fonts={mono} fallback={`${DEFAULT_TERMINAL_FONT.replace(/"/g, "").split(",").slice(0, 3).join(", ")}…`} />
       <div className="max-w-sm space-y-2">
         <span className="block text-sm font-medium">Editor de archivos</span>
@@ -96,8 +96,9 @@ function FontPicker({ id, label, kind, fonts, fallback }: { id: string; label: s
   useEffect(() => setDraft(String(size)), [size]);
   const [min, max] = SIZE_RANGE[kind];
   const commit = () => { const n = Number(draft); if (draft.trim() === "" || Number.isNaN(n)) setDraft(String(size)); else { chooseSize(kind, n); setDraft(String(fontSize(kind))); } bump((x) => x + 1); };
-  const names = [...new Set([value, fallbackName, ...(fonts ?? [])])].sort((a, b) => a.localeCompare(b));
-  const options = names.map((f) => ({ value: f, label: f === chosen && f !== fallbackName && !fonts?.includes(f) ? `${f} (no instalada)` : f }));
+  const bundled = kind === "ui" ? [BUNDLED_FONT] : [];
+  const names = [...new Set([value, fallbackName, ...bundled, ...(fonts ?? [])])].sort((a, b) => a.localeCompare(b));
+  const options = names.map((f) => ({ value: f, label: f === chosen && f !== fallbackName && !bundled.includes(f) && !fonts?.includes(f) ? `${f} (no instalada)` : f }));
   return (
     <div className="max-w-md space-y-2">
       <span id={id} className="block text-sm font-medium">{label}</span>

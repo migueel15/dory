@@ -30,7 +30,7 @@ const PALETTES = {
   },
 } as const;
 
-const FONT_SANS = '"Inter Variable", Inter, system-ui, sans-serif';
+const FONT_SANS = '-apple-system, BlinkMacSystemFont, "Inter Variable", Inter, system-ui, sans-serif';
 
 function useDebounced(value: string, delayMs: number, immediate: boolean): string {
   const [debounced, setDebounced] = useState(value);

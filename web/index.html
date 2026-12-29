@@ -41,8 +41,8 @@
 
           var family = (localStorage.getItem("dory.ui-font") || "").replace(/["\\]/g, "");
           var stack = family
-            ? '"' + family + '", "Inter Variable", Inter, system-ui, ui-sans-serif, sans-serif'
-            : '"Inter Variable", Inter, system-ui, ui-sans-serif, sans-serif';
+            ? (family === "Inter" ? '"Inter Variable", ' : "") + '"' + family + '", -apple-system, BlinkMacSystemFont, "Inter Variable", Inter, system-ui, ui-sans-serif, sans-serif'
+            : '-apple-system, BlinkMacSystemFont, "Inter Variable", Inter, system-ui, ui-sans-serif, sans-serif';
           root.style.setProperty("--font-sans", stack);
           root.style.setProperty("--font-reading", stack);
         } catch (e) {}
