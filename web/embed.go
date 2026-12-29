@@ -101,8 +101,12 @@ func acceptsGzip(r *http.Request) bool {
 }
 
 // Handler serves the embedded SPA; unknown paths fall back to index.html.
-// DORY_WEB_DIR serves a build folder from disk instead, for development.
+// With the dorydev build tag, DORY_WEB_PROXY forwards requests to a local Vite
+// server. DORY_WEB_DIR serves a build folder from disk instead.
 func Handler() http.Handler {
+	if h, ok := devProxyHandler(); ok {
+		return h
+	}
 	if dir := os.Getenv("DORY_WEB_DIR"); dir != "" {
 		return diskHandler(os.DirFS(dir))
 	}

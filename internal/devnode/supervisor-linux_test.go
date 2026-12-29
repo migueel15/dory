@@ -343,6 +343,9 @@ func TestSupervisorStartupAndStop(t *testing.T) {
 	go func() { done <- s.Run() }()
 
 	inst := waitStatus(t, s, StatusReady)
+	if inst.Protocol != DevProtocol {
+		t.Fatalf("protocol = %d, want %d", inst.Protocol, DevProtocol)
+	}
 	if inst.Branch != "test" || inst.URL == "" || inst.MCPURL == "" || inst.Seed != "empty" {
 		t.Fatalf("unexpected instance: %+v", inst)
 	}
@@ -424,17 +427,17 @@ func TestSupervisorStartupAndStop(t *testing.T) {
 	}
 
 	starts := runner.startsCopy()
-	if len(starts) != 3 {
-		t.Fatalf("started %d children, want 3", len(starts))
+	if len(starts) != 2 {
+		t.Fatalf("started %d children, want 2", len(starts))
 	}
 	coreCmd, webCmd := starts[0], starts[1]
-	for _, want := range []string{"DORY_ISOLATED=1", "DORY_DATA_DIR=" + s.DataDir, "DORY_CONFIG=" + filepath.Join(s.DataDir, "config.toml"), "DORY_LISTEN=127.0.0.1:" + fmt.Sprint(inst.CorePort), "DORY_MESH_PORT=" + fmt.Sprint(inst.MeshPort), "DORY_WEB_DIR=" + filepath.Join(s.DataDir, "web"), "DORY_NODE_NAME=dev-test", "DORY_DEV_INSTANCE=" + s.DataDir, "DORY_THREAD_ID=thread-1", "DORY_SERVICE=1"} {
+	for _, want := range []string{"DORY_ISOLATED=1", "DORY_DATA_DIR=" + s.DataDir, "DORY_CONFIG=" + filepath.Join(s.DataDir, "config.toml"), "DORY_LISTEN=127.0.0.1:" + fmt.Sprint(inst.CorePort), "DORY_MESH_PORT=" + fmt.Sprint(inst.MeshPort), "DORY_WEB_PROXY=http://127.0.0.1:" + fmt.Sprint(inst.WebPort), "DORY_NODE_NAME=dev-test", "DORY_DEV_INSTANCE=" + s.DataDir, "DORY_THREAD_ID=thread-1", "DORY_SERVICE=1"} {
 		if !containsEnv(coreCmd.Env, want) {
 			t.Errorf("core env missing %q", want)
 		}
 	}
 	for _, env := range coreCmd.Env {
-		for _, stripped := range []string{"DORY_THREAD_TOKEN=", "DORY_API_URL=", "DORY_BIN=", "DORY_MCP_TOKEN=", "DORY_PUBLIC_ORIGIN=", "DORY_INSTANCE="} {
+		for _, stripped := range []string{"DORY_THREAD_TOKEN=", "DORY_API_URL=", "DORY_BIN=", "DORY_MCP_TOKEN=", "DORY_WEB_DIR=", "DORY_PUBLIC_ORIGIN=", "DORY_INSTANCE="} {
 			if strings.HasPrefix(env, stripped) {
 				t.Errorf("core env kept %q", env)
 			}

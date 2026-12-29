@@ -29,6 +29,7 @@ type Logs struct {
 
 // Instance is the state a worktree's development supervisor publishes.
 type Instance struct {
+	Protocol      int    `json:"protocol"`
 	ID            string `json:"id"`
 	Worktree      string `json:"worktree"`
 	Branch        string `json:"branch"`
@@ -151,6 +152,9 @@ func SaveCredentials(dataDir string, creds Credentials) error {
 
 // StatusJSON renders the status output with the credentials path.
 func StatusJSON(inst Instance, dataDir string) ([]byte, error) {
+	if inst.Protocol == 0 {
+		inst.Protocol = DevProtocol
+	}
 	return json.Marshal(StatusReport{Instance: inst, Credentials: CredentialsPath(dataDir)})
 }
 

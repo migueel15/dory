@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -1104,10 +1103,9 @@ func TestPreflightMissingToolsMessages(t *testing.T) {
 }
 
 type runTestChildren struct {
-	mu       sync.Mutex
-	core     *fakeChild
-	web      *fakeChild
-	webBuild *fakeChild
+	mu   sync.Mutex
+	core *fakeChild
+	web  *fakeChild
 }
 
 func newRunTestRunner(t *testing.T) (*scriptRunner, *runTestChildren) {
@@ -1141,11 +1139,6 @@ func newRunTestRunner(t *testing.T) (*scriptRunner, *runTestChildren) {
 	runner.startFn = func(cmd Command, stdout, stderr io.Writer) (Child, error) {
 		children.mu.Lock()
 		defer children.mu.Unlock()
-		if strings.Contains(cmd.Name, "vite") && strings.Contains(strings.Join(cmd.Args, " "), "build") {
-			children.webBuild = newFakeChild(400003)
-			fmt.Fprintln(stdout, "web-build listo")
-			return children.webBuild, nil
-		}
 		if strings.Contains(cmd.Name, "vite") {
 			children.web = newFakeChild(400002)
 			fmt.Fprintln(stdout, "vite listo")
@@ -1188,8 +1181,8 @@ func TestRunServesPhone(t *testing.T) {
 	go func() { done <- s.Run() }()
 	inst := waitStatus(t, s, StatusReady)
 	starts := runner.startsCopy()
-	if len(starts) != 3 {
-		t.Fatalf("started %d children, want 3", len(starts))
+	if len(starts) != 2 {
+		t.Fatalf("started %d children, want 2", len(starts))
 	}
 	if inst.Android || inst.MeshPort == 0 || strings.Contains(string(mustInstanceJSON(t, s)), `"android"`) {
 		t.Fatalf("unexpected android fields: %+v", inst)
@@ -1198,7 +1191,7 @@ func TestRunServesPhone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"DORY_MESH_PORT=" + fmt.Sprint(inst.MeshPort), "DORY_WEB_DIR=" + filepath.Join(s.DataDir, "web"), "DORY_DEV_APP_KEY_FILE=" + key} {
+	for _, want := range []string{"DORY_MESH_PORT=" + fmt.Sprint(inst.MeshPort), "DORY_WEB_PROXY=http://127.0.0.1:" + fmt.Sprint(inst.WebPort), "DORY_DEV_APP_KEY_FILE=" + key} {
 		if !containsEnv(starts[0].Env, want) {
 			t.Fatalf("core env missing %s: %+v", want, starts[0].Env)
 		}
@@ -1219,8 +1212,8 @@ func TestRunServesPhone(t *testing.T) {
 	_ = children
 }
 
-func TestRunAndroidAndWebBuildChild(t *testing.T) {
-	runner, children := newRunTestRunner(t)
+func TestRunAndroidUsesDevProxy(t *testing.T) {
+	runner, _ := newRunTestRunner(t)
 	s := newRunTestSupervisor(t, runner)
 	s.Android = true
 	stop := make(chan struct{})
@@ -1236,75 +1229,23 @@ func TestRunAndroidAndWebBuildChild(t *testing.T) {
 		t.Fatal("instance.json missing android:true")
 	}
 	starts := runner.startsCopy()
-	if len(starts) != 3 {
-		t.Fatalf("started %d children, want 3: %+v", len(starts), starts)
+	if len(starts) != 2 {
+		t.Fatalf("started %d children, want 2: %+v", len(starts), starts)
 	}
-	core, web, build := starts[0], starts[1], starts[2]
+	core := starts[0]
 	if !containsEnv(core.Env, "DORY_MESH_PORT="+fmt.Sprint(inst.MeshPort)) ||
-		!containsEnv(core.Env, "DORY_WEB_DIR="+filepath.Join(s.DataDir, "web")) {
-		t.Fatalf("core env missing mesh/web dir: %+v", core.Env)
+		!containsEnv(core.Env, "DORY_WEB_PROXY=http://127.0.0.1:"+fmt.Sprint(inst.WebPort)) {
+		t.Fatalf("core env missing mesh port or web proxy: %+v", core.Env)
 	}
-	if !containsEnv(web.Env, "DORY_DEV_API=http://127.0.0.1:"+fmt.Sprint(inst.CorePort)) {
-		t.Fatalf("web env changed: %+v", web.Env)
-	}
-	if !containsEnv(build.Env, "DORY_DEV_INSTANCE="+s.DataDir) {
-		t.Fatalf("web-build env missing instance mark: %+v", build.Env)
-	}
-	buildArgs := strings.Join(build.Args, " ")
-	if !strings.Contains(buildArgs, "build --watch") || !strings.Contains(buildArgs, "--outDir "+filepath.Join(s.DataDir, "web")) {
-		t.Fatalf("unexpected web-build args: %q", buildArgs)
-	}
-	buildOnce := false
 	for _, cmd := range runner.runsCopy() {
 		if strings.Contains(cmd.Name, "vite") {
-			args := strings.Join(cmd.Args, " ")
-			want := "build --outDir " + filepath.Join(s.DataDir, "web") + " --emptyOutDir"
-			if args != want {
-				t.Fatalf("vite build args = %q, want %q", args, want)
-			}
-			buildOnce = true
+			t.Fatalf("android run started a vite build: %+v", cmd)
 		}
-	}
-	if !buildOnce {
-		t.Fatal("initial vite build was not run")
 	}
 	close(stop)
 	if code := waitRun(t, done); code != 0 {
 		t.Fatalf("Run returned %d", code)
 	}
-	if signals := children.webBuild.signalList(); len(signals) == 0 || signals[0] != syscall.SIGTERM {
-		t.Fatalf("web-build signals = %v", signals)
-	}
-	stopped, err := LoadInstance(s.DataDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stopped.Status != StatusStopped || stopped.WebBuildPID != 0 {
-		t.Fatalf("stopped instance = %+v", stopped)
-	}
-}
-
-func TestRunAndroidWebBuildDies(t *testing.T) {
-	runner, children := newRunTestRunner(t)
-	s := newRunTestSupervisor(t, runner)
-	s.Android = true
-	stop := make(chan struct{})
-	s.stop = stop
-	done := make(chan int, 1)
-	go func() { done <- s.Run() }()
-	waitStatus(t, s, StatusReady)
-	children.webBuild.crash(errors.New("build roto"))
-	if code := waitRun(t, done); code != 1 {
-		t.Fatalf("Run returned %d, want 1", code)
-	}
-	inst, err := LoadInstance(s.DataDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if inst.Status != StatusFailed || !strings.Contains(inst.Error, "web-build") {
-		t.Fatalf("instance after web-build death: %+v", inst)
-	}
-	close(stop)
 }
 
 func mustInstanceJSON(t *testing.T, s *Supervisor) []byte {
