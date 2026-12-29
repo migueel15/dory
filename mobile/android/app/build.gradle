@@ -54,8 +54,6 @@ android {
             applicationIdSuffix ".dev"
             matchingFallbacks = ['debug']
             signingConfig signingConfigs.dev
-            // Opens the development nodes of the machine that builds it without a code.
-            resValue "string", "dev_app_key", System.getenv('DORY_DEV_APP_KEY') ?: ""
             resValue "string", "dev_fingerprint", System.getenv('DORY_DEV_FINGERPRINT') ?: ""
         }
         // "Dory Prueba": isolated trial app built from the worktree under test.

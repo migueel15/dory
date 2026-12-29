@@ -23,9 +23,6 @@ NODE=(node)
 
 [ -d node_modules ] || npm ci
 "${NODE[@]}" node_modules/@capacitor/cli/bin/capacitor sync android
-# La clave con la que los entornos de desarrollo de este equipo dejan entrar a la app.
-KEY="$HOME/.dory/dev-cache/app.key"
-[ ! -f "$KEY" ] || export DORY_DEV_APP_KEY="$(cat "$KEY")"
 # Clave de firma común para Dory Dev y Dory Prueba.
 KEYSTORE="${DORY_DEV_KEYSTORE:-$HOME/.dory/dev-cache/dev.keystore}"
 if [ ! -f "$KEYSTORE" ]; then

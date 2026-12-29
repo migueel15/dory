@@ -867,9 +867,6 @@ func coreCommand(inst Instance) Command {
 		"DORY_DEV_INSTANCE=" + inst.DataDir,
 		"DORY_WEB_PROXY=http://127.0.0.1:" + strconv.Itoa(inst.WebPort),
 	}
-	if key, err := appKeyPath(); err == nil {
-		pairs = append(pairs, "DORY_DEV_APP_KEY_FILE="+key)
-	}
 	env := withEnv(cleanEnv(os.Environ()), pairs...)
 	return Command{
 		Name: filepath.Join(inst.DataDir, "bin", "dory"),
@@ -1424,10 +1421,6 @@ func (s *Supervisor) Run() int {
 		old.WebPort = 0
 	}
 	s.cleanupStaleAndroid(ctx)
-	if _, err := EnsureAppKey(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
 	corePort, webPort, meshPort, err := AllocatePorts(old.CorePort, old.WebPort, old.MeshPort)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

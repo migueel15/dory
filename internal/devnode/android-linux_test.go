@@ -242,21 +242,11 @@ func TestAPKCacheReuseAndRetention(t *testing.T) {
 	}
 }
 
-func TestAPKFollowsKeystoreAndIgnoresAppKey(t *testing.T) {
+func TestAPKFollowsKeystore(t *testing.T) {
 	root, runner, compiles := setupBuildEnv(t)
 	first, err := BuildAPK(context.Background(), root, VariantDevserver, runner)
 	if err != nil {
 		t.Fatal(err)
-	}
-	// Changing app.key must not change the fingerprint anymore.
-	keyPath, _ := appKeyPath()
-	writeTestFile(t, keyPath, "other-app-key", 0o600)
-	same, err := BuildAPK(context.Background(), root, VariantDevserver, runner)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !same.Cached || same.Fingerprint != first.Fingerprint || *compiles != 1 {
-		t.Fatalf("app.key changed the APK fingerprint (%d builds)", *compiles)
 	}
 	// Changing the keystore must produce a new fingerprint and build.
 	ks := KeystorePathForHome(os.Getenv("HOME"))
@@ -1199,17 +1189,10 @@ func TestRunServesPhone(t *testing.T) {
 	if inst.Android || inst.MeshPort == 0 || strings.Contains(string(mustInstanceJSON(t, s)), `"android"`) {
 		t.Fatalf("unexpected android fields: %+v", inst)
 	}
-	key, err := appKeyPath()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"DORY_MESH_PORT=" + fmt.Sprint(inst.MeshPort), "DORY_WEB_PROXY=http://127.0.0.1:" + fmt.Sprint(inst.WebPort), "DORY_DEV_APP_KEY_FILE=" + key} {
+	for _, want := range []string{"DORY_MESH_PORT=" + fmt.Sprint(inst.MeshPort), "DORY_WEB_PROXY=http://127.0.0.1:" + fmt.Sprint(inst.WebPort)} {
 		if !containsEnv(starts[0].Env, want) {
 			t.Fatalf("core env missing %s: %+v", want, starts[0].Env)
 		}
-	}
-	if st, err := os.Stat(key); err != nil || st.Mode().Perm() != 0o600 {
-		t.Fatalf("app key = %v, %v", st, err)
 	}
 	// Ready must not wait for the build of the phone.
 	for _, cmd := range runner.runsCopy() {
