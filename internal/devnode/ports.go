@@ -12,6 +12,7 @@ var ReservedPorts = map[int]bool{
 	7700: true,
 	7710: true,
 	7720: true,
+	7730: true,
 	8080: true,
 	8081: true,
 	8082: true,

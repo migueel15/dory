@@ -21,32 +21,63 @@ import (
 )
 
 const (
-	androidAPKSource = "mobile/android/app/build/outputs/apk/devserver/app-devserver.apk"
+	VariantDevserver = "devserver"
+	VariantTrial     = "trial"
 	apkCacheKeep     = 5
 )
 
-// APKResult is the APK kept in the development cache for a mobile tree.
+// APKResult is the APK kept in the development cache for a mobile tree and variant.
 type APKResult struct {
 	APK         string `json:"apk"`
 	Fingerprint string `json:"fingerprint"`
 	Cached      bool   `json:"cached"`
 }
 
-// BuildAPK compiles the devserver APK once per mobile tree fingerprint.
-func BuildAPK(ctx context.Context, root string, runner Runner) (APKResult, error) {
-	a := &androidEnv{Worktree: root, Runner: runner}
-	return a.buildAPK(ctx)
+func validateVariant(variant string) error {
+	switch variant {
+	case VariantDevserver, VariantTrial:
+		return nil
+	default:
+		return fmt.Errorf("variante desconocida: %q (usa %q o %q)", variant, VariantDevserver, VariantTrial)
+	}
 }
 
-func fingerprint(ctx context.Context, root string, runner Runner, env []string) (string, error) {
+func androidAPKSource(variant string) string {
+	return "mobile/android/app/build/outputs/apk/" + variant + "/app-" + variant + ".apk"
+}
+
+func gradleAssembleTask(variant string) string {
+	if variant == VariantTrial {
+		return "assembleTrial"
+	}
+	return "assembleDevserver"
+}
+
+// BuildAPK compiles the requested APK variant once per fingerprint.
+func BuildAPK(ctx context.Context, root, variant string, runner Runner) (APKResult, error) {
+	if err := validateVariant(variant); err != nil {
+		return APKResult{}, err
+	}
+	a := &androidEnv{Worktree: root, Runner: runner}
+	return a.buildAPK(ctx, variant)
+}
+
+func fingerprint(ctx context.Context, root, variant, keystorePath string, runner Runner, env []string) (string, error) {
+	if err := validateVariant(variant); err != nil {
+		return "", err
+	}
+	args := []string{"ls-files", "-co", "--exclude-standard", "-z", "mobile"}
+	if variant == VariantDevserver {
+		args = append(args, "devapp")
+	}
 	stdout, stderr, err := runner.Run(ctx, Command{
 		Name: "git",
-		Args: []string{"ls-files", "-co", "--exclude-standard", "-z", "mobile"},
+		Args: args,
 		Dir:  root,
 		Env:  cleanEnv(env),
 	})
 	if err != nil {
-		return "", fmt.Errorf("listar archivos de mobile: %s", commandError(err, stdout, stderr))
+		return "", fmt.Errorf("listar archivos para la huella: %s", commandError(err, stdout, stderr))
 	}
 	var paths []string
 	for _, p := range strings.Split(string(stdout), "\x00") {
@@ -56,13 +87,18 @@ func fingerprint(ctx context.Context, root string, runner Runner, env []string) 
 	}
 	sort.Strings(paths)
 	h := sha256.New()
-	// The APK carries the key, so another key needs another APK.
-	key, err := EnsureAppKey()
-	if err != nil {
-		return "", err
-	}
-	h.Write([]byte(key))
 	var size [8]byte
+	binary.BigEndian.PutUint64(size[:], uint64(len(variant)))
+	h.Write(size[:])
+	h.Write([]byte(variant))
+	// The APK is signed with the shared keystore, so another keystore needs another APK.
+	ksData, err := os.ReadFile(keystorePath)
+	if err != nil {
+		return "", fmt.Errorf("leer clave de firma para la huella: %w", err)
+	}
+	binary.BigEndian.PutUint64(size[:], uint64(len(ksData)))
+	h.Write(size[:])
+	h.Write(ksData)
 	for _, p := range paths {
 		binary.BigEndian.PutUint64(size[:], uint64(len(p)))
 		h.Write(size[:])
@@ -248,26 +284,33 @@ func buildStepError(label string, stdout, stderr []byte, err error) error {
 	return fmt.Errorf("%s: %w\n%s", label, err, lastLines(out, 40))
 }
 
-func (a *androidEnv) compileAPK(ctx context.Context) error {
+// buildPreflight checks JDK 21 and the Android SDK without requiring an emulator.
+func (a *androidEnv) buildPreflight() (javaHome, sdk string, err error) {
+	env := cleanEnv(a.env())
+	home := a.home()
+	javaHome = findJDK21(env, home)
+	if javaHome == "" {
+		return "", "", errors.New("no se encontró un JDK 21; define JAVA_HOME o instala java-21-openjdk")
+	}
+	sdk = findAndroidSDK(env, home)
+	if sdk == "" {
+		return "", "", errors.New("no se encontró ANDROID_HOME; define ANDROID_HOME o instala el SDK de Android")
+	}
+	return javaHome, sdk, nil
+}
+
+func (a *androidEnv) compileAPK(ctx context.Context, variant, keystorePath, fp string) error {
 	worktree := a.Worktree
 	mobileDir := filepath.Join(worktree, "mobile")
 	env := cleanEnv(a.env())
-	home := a.home()
 
-	javaHome := findJDK21(env, home)
-	if javaHome == "" {
-		return errors.New("no se encontró un JDK 21; define JAVA_HOME o instala java-21-openjdk")
-	}
-	sdk := findAndroidSDK(env, home)
-	if sdk == "" {
-		return errors.New("no se encontró ANDROID_HOME; define ANDROID_HOME o instala el SDK de Android")
-	}
-	key, err := EnsureAppKey()
+	javaHome, sdk, err := a.buildPreflight()
 	if err != nil {
 		return err
 	}
 	buildEnv := withEnv(env,
-		"DORY_DEV_APP_KEY="+key,
+		"DORY_DEV_KEYSTORE="+keystorePath,
+		"DORY_DEV_FINGERPRINT="+fp,
 		"JAVA_HOME="+javaHome,
 		"ANDROID_HOME="+sdk,
 	)
@@ -314,16 +357,17 @@ func (a *androidEnv) compileAPK(ctx context.Context) error {
 		return buildStepError("capacitor sync android", stdout, stderr, err)
 	}
 
+	task := gradleAssembleTask(variant)
 	stdout, stderr, err = a.runner().Run(ctx, Command{
 		Name: "./gradlew",
-		Args: []string{"-q", "assembleDevserver"},
+		Args: []string{"-q", task},
 		Dir:  filepath.Join(mobileDir, "android"),
 		Env:  buildEnv,
 	})
 	if err != nil {
-		return buildStepError("./gradlew assembleDevserver", stdout, stderr, err)
+		return buildStepError("./gradlew "+task, stdout, stderr, err)
 	}
-	apk := filepath.Join(worktree, filepath.FromSlash(androidAPKSource))
+	apk := filepath.Join(worktree, filepath.FromSlash(androidAPKSource(variant)))
 	if st, err := os.Stat(apk); err != nil || st.IsDir() {
 		if err == nil {
 			err = errors.New("es un directorio")
@@ -333,28 +377,36 @@ func (a *androidEnv) compileAPK(ctx context.Context) error {
 	return nil
 }
 
-func (a *androidEnv) buildAPK(ctx context.Context) (APKResult, error) {
+func (a *androidEnv) buildAPK(ctx context.Context, variant string) (APKResult, error) {
+	if err := validateVariant(variant); err != nil {
+		return APKResult{}, err
+	}
 	runner := a.runner()
-	fp, err := fingerprint(ctx, a.Worktree, runner, a.env())
+	keystorePath, err := EnsureKeystore(ctx, a.home(), runner, a.env())
+	if err != nil {
+		return APKResult{}, err
+	}
+	fp, err := fingerprint(ctx, a.Worktree, variant, keystorePath, runner, a.env())
 	if err != nil {
 		return APKResult{}, err
 	}
 	cacheDir := a.apkCacheDir()
-	lock, err := lockAPK(filepath.Join(filepath.Dir(cacheDir), "apk-locks", fp+".lock"))
+	key := variant + "-" + fp
+	lock, err := lockAPK(filepath.Join(filepath.Dir(cacheDir), "apk-locks", key+".lock"))
 	if err != nil {
 		return APKResult{}, err
 	}
 	defer unlockAPK(lock)
-	apkPath := filepath.Join(cacheDir, fp+".apk")
+	apkPath := filepath.Join(cacheDir, key+".apk")
 	if st, err := os.Stat(apkPath); err == nil && !st.IsDir() {
 		touchFile(apkPath)
 		pruneAPKCache(cacheDir, apkCacheKeep)
 		return APKResult{APK: apkPath, Fingerprint: fp, Cached: true}, nil
 	}
-	if err := a.compileAPK(ctx); err != nil {
+	if err := a.compileAPK(ctx, variant, keystorePath, fp); err != nil {
 		return APKResult{}, err
 	}
-	src := filepath.Join(a.Worktree, filepath.FromSlash(androidAPKSource))
+	src := filepath.Join(a.Worktree, filepath.FromSlash(androidAPKSource(variant)))
 	if err := copyFileAtomic(src, apkPath); err != nil {
 		return APKResult{}, err
 	}

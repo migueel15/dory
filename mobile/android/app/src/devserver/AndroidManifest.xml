@@ -1,13 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application>
-        <activity android:name="net.dorlab.dory.MainActivity">
+    <permission
+        android:name="net.dorlab.dory.permission.DEV_HANDOFF"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="net.dorlab.dory.permission.DEV_HANDOFF" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <queries>
+        <package android:name="net.dorlab.dory.prueba" />
+    </queries>
+    <application android:networkSecurityConfig="@xml/network_security_config">
+        <service
+            android:name="net.dorlab.dory.TunnelService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local tunnel to development worktree nodes" />
+        </service>
+        <receiver
+            android:name="net.dorlab.dory.ApkInstallReceiver"
+            android:exported="false" />
+        <receiver
+            android:name="net.dorlab.dory.TrialVisibilityReceiver"
+            android:exported="true"
+            android:permission="net.dorlab.dory.permission.DEV_HANDOFF">
             <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="dorydev" android:host="pair" />
+                <action android:name="net.dorlab.dory.action.TRIAL_VISIBLE" />
             </intent-filter>
-        </activity>
+        </receiver>
     </application>
 </manifest>

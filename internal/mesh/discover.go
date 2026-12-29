@@ -40,10 +40,6 @@ func (m *Mesh) discover(ctx context.Context) {
 	}
 }
 
-// devBeacon is the app name of a development node in its beacon. Installed
-// nodes and the stable app only listen for "dory", so they never list it.
-const devBeacon = "dory-dev"
-
 func (m *Mesh) announce(ctx context.Context, app string) {
 	conn, err := net.DialUDP("udp4", nil, beaconAddr)
 	if err != nil {

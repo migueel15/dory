@@ -30,9 +30,12 @@ if (process.platform === "win32") app.setAppUserModelId("net.dorlab.dory");
 // DORY_DESKTOP_URL opens the window over another core, such as the dev
 // server, with its own profile and without touching the installed core.
 const devURL = process.env.DORY_DESKTOP_URL;
+// DORY_DESKTOP_PROFILE and DORY_DESKTOP_NAME are honored only with DORY_DESKTOP_URL.
+const devProfile = devURL && process.env.DORY_DESKTOP_PROFILE ? process.env.DORY_DESKTOP_PROFILE : "";
+const devName = devURL && process.env.DORY_DESKTOP_NAME ? process.env.DORY_DESKTOP_NAME : "";
 // The dev window shows a yellow icon so it is not mistaken for the installed app.
 const iconPath = path.join(__dirname, "build", devURL ? "icon-dev.png" : "icon.png");
-const profile = path.join(os.homedir(), ".dory", devURL ? "desktop-dev" : "desktop");
+const profile = devProfile || path.join(os.homedir(), ".dory", devURL ? "desktop-dev" : "desktop");
 if (devURL || fs.existsSync(profile) || !fs.existsSync(path.join(app.getPath("userData"), "Local State"))) {
   fs.mkdirSync(profile, { recursive: true, mode: 0o700 });
   app.setPath("userData", profile);
@@ -289,7 +292,7 @@ function open({ show: showWindow = !hidden } = {}) {
     if (!devURL) await startCore(url);
     win = new BrowserWindow({
       width: 1400, height: 900, minWidth: 380, minHeight: 500, show: showWindow,
-      title: devURL ? "Dory (dev)" : "Dory", backgroundColor: "#0f0f11", autoHideMenuBar: true,
+      title: devName || (devURL ? "Dory (dev)" : "Dory"), backgroundColor: "#0f0f11", autoHideMenuBar: true,
       icon: iconPath,
       webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
     });
@@ -318,9 +321,9 @@ function open({ show: showWindow = !hidden } = {}) {
         win.webContents.reload();
       }
     });
-    // Closing the window hides it: the app and its core stay in the tray.
+    // Closing the window hides it in normal mode; in dev mode it exits.
     win.on("close", (e) => {
-      if (!quitting) {
+      if (!devURL && !quitting) {
         e.preventDefault();
         if (hasWin()) win.hide();
       }
@@ -647,9 +650,11 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform === "darwin" && !devURL && app.isPackaged) {
       if (app.getLoginItemSettings().wasOpenedAtLogin) hidden = true;
     }
-    createTray();
-    startAtLogin();
-    integrateAppImage();
+    if (!devURL) {
+      createTray();
+      startAtLogin();
+      integrateAppImage();
+    }
     // Auto-import refreshes the browser's sign-ins from the chosen browser.
     if (importSettings().auto) runImport("").catch(() => {});
     open().catch((err) => {
@@ -658,6 +663,8 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
   app.on("activate", show);
-  // The window only hides; the app quits from the tray.
-  app.on("window-all-closed", () => {});
+  // The window only hides in normal mode; in dev mode closing it quits.
+  app.on("window-all-closed", () => {
+    if (devURL) app.quit();
+  });
 }

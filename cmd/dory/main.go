@@ -183,12 +183,6 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	net := mesh.New(store.LocalDB(), log_, id, cfg.NodeName, cfg.MeshPort)
 	net.DevicesOnly = cfg.Isolated
-	if cfg.Isolated {
-		// Without a readable key the node does not announce itself to the app.
-		if key, err := os.ReadFile(os.Getenv("DORY_DEV_APP_KEY_FILE")); err == nil {
-			net.AppKey = strings.TrimSpace(string(key))
-		}
-	}
 	// Connectors: the public catalog replicates, the credentials stay encrypted
 	// in this node, and the gateway proxies the tools of every enabled one.
 	connectorCatalog := connectors.NewCatalog(store)

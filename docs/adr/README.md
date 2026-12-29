@@ -69,7 +69,8 @@
 | [ADR-065](adr-065-vista-de-referencias-externas.md) | Vista de referencias externas | proposed |
 | [ADR-066](adr-066-chats-laterales.md) | Chats laterales | proposed |
 | [ADR-067](adr-067-instancia-de-desarrollo-por-hilo.md) | Instancia de desarrollo por hilo | parcialmente sustituido por ADR-069 |
-| [ADR-069](adr-069-entornos-de-desarrollo-en-dory-dev.md) | Entornos de desarrollo en Dory Dev sin emparejar | accepted |
+| [ADR-069](adr-069-entornos-de-desarrollo-en-dory-dev.md) | Entornos de desarrollo en Dory Dev sin emparejar | superseded by ADR-073 (conserva identidad local y cookie por puerto) |
 | [ADR-070](adr-070-imagenes-markdown.md) | Imágenes de Markdown y documentos autónomos | proposed |
 | [ADR-071](adr-071-avisos-entre-dispositivos.md) | Avisos automáticos entre dispositivos | proposed |
 | [ADR-072](adr-072-dictado-por-nodo-en-android.md) | Destino del dictado por emparejamiento en Android | accepted |
+| [ADR-073](adr-073-flujo-de-desarrollo-con-dory-dev.md) | Flujo de desarrollo con Dory Dev, hub y túnel | accepted |

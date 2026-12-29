@@ -1,0 +1,664 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f8fafc;
+  --fg: #0f172a;
+  --secondary: #475569;
+  --muted: #64748b;
+  --card: #ffffff;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --hover: #f1f5f9;
+  --accent: #5e6ad2;
+  --accent-pressed: #525fc4;
+  --ok: #16a34a;
+  --busy: #2563eb;
+  --warn: #d97706;
+  --err: #dc2626;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f0f11;
+    --fg: #e6e6e8;
+    --secondary: #b4b4bd;
+    --muted: #9898a2;
+    --card: #17171a;
+    --line: #1d1d21;
+    --line-strong: #414149;
+    --hover: #26262b;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 40rem;
+  padding: 0 max(1rem, env(safe-area-inset-right)) calc(5rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))
+    max(1rem, env(safe-area-inset-left));
+  background: var(--bg);
+  color: var(--fg);
+  font: 0.875rem/1.4 "Inter Variable", Inter, system-ui, -apple-system, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Sticky and padded by the status bar, so nothing scrolls underneath it. */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: calc(0.5rem + var(--safe-area-inset-top, env(safe-area-inset-top))) 0 0.5rem;
+  background: var(--bg);
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon-button:active {
+  background: var(--hover);
+}
+
+.icon-button:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.icon-button:focus-visible,
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.icon-button svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.search-row {
+  margin: 0.5rem 0 0.75rem;
+}
+
+input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+}
+
+input::placeholder {
+  color: var(--muted);
+}
+
+.hint {
+  color: var(--muted);
+  margin: 0.5rem 0 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--err);
+  font-size: 0.8125rem;
+  margin: 0.5rem 0;
+}
+
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.card {
+  margin-bottom: 0.625rem;
+  padding: 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+
+.card.enter {
+  animation: rise 0.18s ease-out;
+}
+
+.card.unavailable {
+  padding-block: 0.625rem;
+}
+
+.card.unavailable .card-title {
+  color: var(--secondary);
+  font-weight: 500;
+}
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.card-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.card-menu {
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.75rem -0.625rem 0 0;
+  flex: none;
+}
+
+.card-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.status.ready .dot {
+  background: var(--ok);
+}
+
+.status.starting {
+  color: var(--busy);
+}
+
+.status.failed {
+  color: var(--err);
+}
+
+.status.outdated {
+  color: var(--warn);
+}
+
+.card-error {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 0.5rem;
+  color: var(--err);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.card-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn.primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn.secondary {
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--fg);
+}
+
+.btn.primary:active {
+  background: var(--accent-pressed);
+}
+
+.btn.secondary:active {
+  background: var(--hover);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.btn .spinner {
+  border-color: transparent;
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+}
+
+/* Every button gives a little under the finger. */
+button {
+  touch-action: manipulation;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+button:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+.list-section {
+  margin: 1.25rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+
+.status.outdated .dot,
+.status.failed .dot {
+  background: currentColor;
+}
+
+.spinner {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  flex: none;
+  animation: spin 0.75s linear infinite;
+}
+
+.update-banner,
+.progress-banner {
+  margin-bottom: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  font-size: 0.8125rem;
+}
+
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.update-banner button {
+  padding: 0.375rem 0.75rem;
+  min-height: 2.25rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Floats over the list, so starting an environment never pushes the cards. */
+.progress-banner {
+  position: fixed;
+  inset: auto 1rem calc(1rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
+  z-index: 3;
+  max-width: 38rem;
+  margin: 0 auto;
+  border-color: var(--line-strong);
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 25%);
+  animation: rise 0.18s ease-out;
+}
+
+.progress-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.375rem;
+}
+
+.progress-track {
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.progress-bar {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+/* Floats over the list: showing it must not push the cards down. */
+.refresh-indicator {
+  position: fixed;
+  top: calc(3.75rem + var(--safe-area-inset-top, env(safe-area-inset-top)));
+  left: 0;
+  right: 0;
+  z-index: 1;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  height: 2.25rem;
+  color: var(--accent);
+}
+
+.refresh-indicator svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 36 15;
+}
+
+.refresh-indicator.refreshing svg {
+  animation: spin 0.8s linear infinite;
+}
+
+.pair-view {
+  max-width: 26rem;
+  margin: 2rem auto 0;
+  padding: 1.25rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.pair-view h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+form label {
+  display: grid;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+}
+
+form button[type="submit"] {
+  min-height: 2.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+dialog {
+  width: min(100% - 2rem, 28rem);
+  padding: 1rem 1.25rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--fg);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.dialog-heading h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.section-heading h3 {
+  margin: 0.75rem 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.nodes-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.nodes-list li:last-child {
+  border-bottom: 0;
+}
+
+.node-name {
+  font-weight: 600;
+}
+
+.node-addr {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
+
+.forget-btn,
+.settings-action,
+.menu-btn {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-btn:hover,
+.forget-btn:hover,
+.settings-action:hover {
+  background: var(--hover);
+}
+
+.menu-btn.danger {
+  color: var(--err);
+}
+
+.compact-form {
+  margin-top: 0.75rem;
+}
+
+.dialog-section {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.settings-action {
+  width: 100%;
+  text-align: center;
+}
+
+.menu-actions {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.logs-dialog {
+  width: min(100% - 2rem, 48rem);
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  margin-bottom: 0.5rem;
+}
+
+.segmented button {
+  min-height: 2.25rem;
+  padding: 0.375rem 0.875rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.segmented button.active {
+  background: var(--hover);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.logs-output {
+  margin: 0;
+  padding: 0.75rem;
+  max-height: 22rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: 0.75rem/1.45 ui-monospace, SFMono-Regular, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+dialog[open] {
+  animation: rise 0.18s ease-out;
+}
+
+/* On phones dialogs are bottom sheets, within reach of the thumb. */
+@media (max-width: 639px) {
+  dialog {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    border-radius: 0.75rem 0.75rem 0 0;
+    border-bottom: 0;
+    padding-bottom: calc(1.25rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
+  }
+  .logs-dialog {
+    width: 100%;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .refresh-indicator.refreshing svg {
+    animation-duration: 1.8s;
+  }
+  .progress-bar,
+  button {
+    transition: none;
+  }
+  .card.enter,
+  .progress-banner,
+  dialog[open] {
+    animation: none;
+  }
+}
+
+@media (min-width: 640px) {
+  input {
+    min-height: 2.25rem;
+  }
+  form button[type="submit"],
+  .menu-btn,
+  .forget-btn,
+  .settings-action {
+    min-height: 2rem;
+  }
+}

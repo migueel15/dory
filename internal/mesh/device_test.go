@@ -104,41 +104,14 @@ func TestDeviceHTTP2(t *testing.T) {
 	}
 }
 
-// The app built with the key of a development node enters without a code; the
-// key alone, another key or a proof made for another certificate do not.
-func TestAppPairing(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	a := start(t, ctx, "a")
-	a.m.IssueDevice = func(context.Context, string) (string, error) { return "secret", nil }
-	phone := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	post := func(sent string) (int, map[string]string) {
-		t.Helper()
-		resp, err := phone.Post(fmt.Sprintf("https://127.0.0.1:%d/device/v1/pair-app", a.m.port), "application/json", strings.NewReader(`{"name":"pixel","proof":"`+sent+`"}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		var out map[string]string
-		if resp.StatusCode == http.StatusOK {
-			if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return resp.StatusCode, out
+// Isolated nodes bind their TLS port to 127.0.0.1 only, never the network.
+func TestIsolatedListenAddr(t *testing.T) {
+	m := &Mesh{port: 7710, DevicesOnly: true}
+	if got := m.listenAddr(); got != "127.0.0.1:7710" {
+		t.Fatalf("isolated listenAddr = %q, want 127.0.0.1:7710", got)
 	}
-	pin := a.m.id.DevicePin
-	if status, _ := post(proof("", "app", pin)); status != http.StatusNotFound {
-		t.Fatalf("a node without key answered %d", status)
-	}
-	a.m.AppKey = "key"
-	for name, sent := range map[string]string{"empty": "", "key": "key", "other key": proof("other", "app", pin), "other certificate": proof("key", "app", "x"), "answer of the node": proof("key", pin, "device")} {
-		if status, _ := post(sent); status != http.StatusForbidden {
-			t.Fatalf("%s: got %d, want 403", name, status)
-		}
-	}
-	status, out := post(proof("key", "app", pin))
-	if status != http.StatusOK || out["token"] != "secret" || out["proof"] != proof("key", pin, "device") {
-		t.Fatalf("pair: %d %v", status, out)
+	m.DevicesOnly = false
+	if got := m.listenAddr(); got != ":7710" {
+		t.Fatalf("normal listenAddr = %q, want :7710", got)
 	}
 }

@@ -21,8 +21,8 @@ import (
 )
 
 const (
-	AndroidPackage  = "net.dorlab.dory.dev"
-	androidActivity = "net.dorlab.dory.dev/net.dorlab.dory.MainActivity"
+	AndroidPackage  = "net.dorlab.dory.prueba"
+	androidActivity = "net.dorlab.dory.prueba/net.dorlab.dory.MainActivity"
 )
 
 var androidPairCodePattern = regexp.MustCompile(`^[0-9]{4}-[0-9]{4}$`)
@@ -213,7 +213,7 @@ func (s *Supervisor) AndroidInstall(ctx context.Context) (AndroidResult, error) 
 	if err != nil {
 		return AndroidResult{}, err
 	}
-	apk, err := a.buildAPK(ctx)
+	apk, err := a.buildAPK(ctx, VariantTrial)
 	if err != nil {
 		return AndroidResult{}, err
 	}

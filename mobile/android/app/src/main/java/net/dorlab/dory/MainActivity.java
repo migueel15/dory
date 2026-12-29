@@ -329,26 +329,29 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Keeps a dorydev://pair link for the dev app only, limited to the
+     * Keeps a dorydev://pair link for the trial app only, limited to the
      * emulator's view of the host so a web page cannot pair another node.
      */
     private boolean storePairLink(Intent intent) {
-        if (intent == null || !getPackageName().endsWith(".dev")) return false;
-        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
-        if (!Intent.ACTION_VIEW.equals(intent.getAction())) return false;
-        Uri data = intent.getData();
+        if (intent == null || !isTrialPairLink(getPackageName(), intent.getAction(), intent.getFlags(), intent.getData())) return false;
+        pairLink.set(intent.getData());
+        autoOpen.set(false);
+        intent.setData(null);
+        return true;
+    }
+
+    static boolean isTrialPairLink(String packageName, String action, int flags, Uri data) {
+        if (packageName == null || !packageName.endsWith(".prueba")) return false;
+        if ((flags & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
+        if (!Intent.ACTION_VIEW.equals(action)) return false;
         if (data == null || !data.isHierarchical()) return false;
         if (!"dorydev".equalsIgnoreCase(data.getScheme()) || !"pair".equals(data.getHost())) return false;
         String address = data.getQueryParameter("address"), code = data.getQueryParameter("code");
         if (address == null || address.isEmpty() || code == null || code.isEmpty()) return false;
         Uri target = Uri.parse("http://" + address);
         int port = target.getPort();
-        if (!"10.0.2.2".equals(target.getHost()) || port <= 0 || port > 65535
-            || !address.equals("10.0.2.2:" + port)) return false;
-        pairLink.set(data);
-        autoOpen.set(false);
-        intent.setData(null);
-        return true;
+        return "10.0.2.2".equals(target.getHost()) && port > 0 && port <= 65535
+            && address.equals("10.0.2.2:" + port);
     }
 
     /** A tapped notice opens its node, with a fresh session, on the page it points to. */

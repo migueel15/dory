@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -82,6 +81,8 @@ func TestFingerprintUsesMobilePathsAndContents(t *testing.T) {
 	root := t.TempDir()
 	writeTestFile(t, filepath.Join(root, "mobile", "a.txt"), "uno", 0o600)
 	writeTestFile(t, filepath.Join(root, "web", "a.txt"), "web", 0o600)
+	ks := filepath.Join(t.TempDir(), "dev.keystore")
+	writeTestFile(t, ks, "keystore-1", 0o600)
 	listed := []string{"mobile/a.txt"}
 	runner := &scriptRunner{runFn: func(_ context.Context, cmd Command) ([]byte, []byte, error) {
 		if cmd.Name != "git" {
@@ -94,12 +95,12 @@ func TestFingerprintUsesMobilePathsAndContents(t *testing.T) {
 		return []byte(b.String()), nil, nil
 	}}
 	ctx := context.Background()
-	base, err := fingerprint(ctx, root, runner, os.Environ())
+	base, err := fingerprint(ctx, root, VariantDevserver, ks, runner, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeTestFile(t, filepath.Join(root, "web", "b.txt"), "otro", 0o600)
-	same, err := fingerprint(ctx, root, runner, os.Environ())
+	same, err := fingerprint(ctx, root, VariantDevserver, ks, runner, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +109,7 @@ func TestFingerprintUsesMobilePathsAndContents(t *testing.T) {
 	}
 	writeTestFile(t, filepath.Join(root, "mobile", "b.txt"), "nuevo", 0o600)
 	listed = append(listed, "mobile/b.txt")
-	changed, err := fingerprint(ctx, root, runner, os.Environ())
+	changed, err := fingerprint(ctx, root, VariantDevserver, ks, runner, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +117,7 @@ func TestFingerprintUsesMobilePathsAndContents(t *testing.T) {
 		t.Fatal("new mobile file did not change the fingerprint")
 	}
 	writeTestFile(t, filepath.Join(root, "mobile", "b.txt"), "nuevo2", 0o600)
-	edited, err := fingerprint(ctx, root, runner, os.Environ())
+	edited, err := fingerprint(ctx, root, VariantDevserver, ks, runner, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +125,7 @@ func TestFingerprintUsesMobilePathsAndContents(t *testing.T) {
 		t.Fatal("edited mobile content did not change the fingerprint")
 	}
 	listed = append(listed, "mobile/borrado.txt")
-	missing, err := fingerprint(ctx, root, runner, os.Environ())
+	missing, err := fingerprint(ctx, root, VariantDevserver, ks, runner, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,6 +144,7 @@ func setupBuildEnv(t *testing.T) (root string, runner *scriptRunner, compiles *i
 	}
 	writeTestFile(t, filepath.Join(root, "mobile", "app.txt"), "app", 0o600)
 	writeTestFile(t, filepath.Join(home, "jdk21", "bin", "java"), "", 0o700)
+	writeTestFile(t, KeystorePathForHome(home), "keystore-data", 0o600)
 	if err := os.MkdirAll(filepath.Join(home, "Android", "Sdk"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +161,7 @@ func setupBuildEnv(t *testing.T) (root string, runner *scriptRunner, compiles *i
 			return []byte("22\n"), nil, nil
 		case cmd.Name == "./gradlew":
 			count++
-			apk := filepath.Join(root, filepath.FromSlash(androidAPKSource))
+			apk := filepath.Join(root, filepath.FromSlash(androidAPKSource(VariantDevserver)))
 			if err := os.MkdirAll(filepath.Dir(apk), 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -183,7 +185,7 @@ func TestAPKCacheReuseAndRetention(t *testing.T) {
 	var all []built
 	for i := 0; i < 6; i++ {
 		writeTestFile(t, filepath.Join(root, "mobile", "app.txt"), fmt.Sprintf("app-%d", i), 0o600)
-		res, err := BuildAPK(ctx, root, runner)
+		res, err := BuildAPK(ctx, root, VariantDevserver, runner)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -215,7 +217,7 @@ func TestAPKCacheReuseAndRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTestFile(t, filepath.Join(root, "mobile", "app.txt"), "app-1", 0o600)
-	hit, err := BuildAPK(ctx, root, runner)
+	hit, err := BuildAPK(ctx, root, VariantDevserver, runner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +231,7 @@ func TestAPKCacheReuseAndRetention(t *testing.T) {
 		t.Fatalf("cache hit compiled again: %d", *compiles)
 	}
 	writeTestFile(t, filepath.Join(root, "mobile", "app.txt"), "app-6", 0o600)
-	if _, err := BuildAPK(ctx, root, runner); err != nil {
+	if _, err := BuildAPK(ctx, root, VariantDevserver, runner); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(all[1].res.APK); err != nil {
@@ -240,29 +242,21 @@ func TestAPKCacheReuseAndRetention(t *testing.T) {
 	}
 }
 
-func TestAPKFollowsAppKey(t *testing.T) {
+func TestAPKFollowsKeystore(t *testing.T) {
 	root, runner, compiles := setupBuildEnv(t)
-	first, err := BuildAPK(context.Background(), root, runner)
+	first, err := BuildAPK(context.Background(), root, VariantDevserver, runner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := EnsureAppKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if again, err := EnsureAppKey(); err != nil || again != key {
-		t.Fatalf("the key changed: %v", err)
-	}
-	path, _ := appKeyPath()
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
-	second, err := BuildAPK(context.Background(), root, runner)
+	// Changing the keystore must produce a new fingerprint and build.
+	ks := KeystorePathForHome(os.Getenv("HOME"))
+	writeTestFile(t, ks, "different-keystore", 0o600)
+	second, err := BuildAPK(context.Background(), root, VariantDevserver, runner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if second.Fingerprint == first.Fingerprint || *compiles != 2 {
-		t.Fatalf("a new key reused the old APK (%d builds)", *compiles)
+		t.Fatalf("a new keystore reused the old APK (%d builds)", *compiles)
 	}
 }
 
@@ -280,7 +274,7 @@ func TestAPKConcurrentSameFingerprintCompilesOnce(t *testing.T) {
 			mu.Lock()
 			*compiles++
 			mu.Unlock()
-			apk := filepath.Join(root, filepath.FromSlash(androidAPKSource))
+			apk := filepath.Join(root, filepath.FromSlash(androidAPKSource(VariantDevserver)))
 			if err := os.MkdirAll(filepath.Dir(apk), 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -295,7 +289,7 @@ func TestAPKConcurrentSameFingerprintCompilesOnce(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			results[i], errs[i] = BuildAPK(context.Background(), root, runner)
+			results[i], errs[i] = BuildAPK(context.Background(), root, VariantDevserver, runner)
 		}(i)
 	}
 	wg.Wait()
@@ -332,7 +326,7 @@ func TestBuildAPKErrorShowsLastLines(t *testing.T) {
 		}
 		return nil, nil, nil
 	}
-	_, err := BuildAPK(context.Background(), root, runner)
+	_, err := BuildAPK(context.Background(), root, VariantDevserver, runner)
 	if err == nil {
 		t.Fatal("build did not fail")
 	}
@@ -550,8 +544,15 @@ func newAndroidTestRunner(t *testing.T, root, home string) *scriptRunner {
 			return []byte("mobile/app.txt\x00"), nil, nil
 		case base == "node" && len(cmd.Args) > 0 && cmd.Args[0] == "-p":
 			return []byte("22\n"), nil, nil
+		case base == "keytool":
+			for i := 0; i < len(cmd.Args)-1; i++ {
+				if cmd.Args[i] == "-keystore" {
+					writeTestFile(t, cmd.Args[i+1], "fake-ks", 0o600)
+				}
+			}
+			return nil, nil, nil
 		case cmd.Name == "./gradlew":
-			apk := filepath.Join(root, filepath.FromSlash(androidAPKSource))
+			apk := filepath.Join(root, filepath.FromSlash(androidAPKSource(VariantTrial)))
 			writeTestFile(t, apk, "apk", 0o600)
 			return nil, nil, nil
 		case base == "emulator" && len(cmd.Args) > 0 && cmd.Args[0] == "-list-avds":
@@ -709,7 +710,7 @@ func TestAndroidInstallLogsAndStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Package != "net.dorlab.dory.dev" || res.AVD != AVDOne || !strings.HasPrefix(res.Serial, "emulator-") {
+	if res.Package != "net.dorlab.dory.prueba" || res.AVD != AVDOne || !strings.HasPrefix(res.Serial, "emulator-") {
 		t.Fatalf("unexpected install result: %+v", res)
 	}
 	var emulatorStart *Command
@@ -745,7 +746,7 @@ func TestAndroidInstallLogsAndStop(t *testing.T) {
 		if strings.Contains(joined, "install -r") {
 			foundInstall = true
 		}
-		if strings.Contains(joined, "shell am start -a android.intent.action.VIEW -n net.dorlab.dory.dev/net.dorlab.dory.MainActivity") {
+		if strings.Contains(joined, "shell am start -a android.intent.action.VIEW -n net.dorlab.dory.prueba/net.dorlab.dory.MainActivity") {
 			foundStart = true
 		}
 	}
@@ -1104,10 +1105,9 @@ func TestPreflightMissingToolsMessages(t *testing.T) {
 }
 
 type runTestChildren struct {
-	mu       sync.Mutex
-	core     *fakeChild
-	web      *fakeChild
-	webBuild *fakeChild
+	mu   sync.Mutex
+	core *fakeChild
+	web  *fakeChild
 }
 
 func newRunTestRunner(t *testing.T) (*scriptRunner, *runTestChildren) {
@@ -1141,11 +1141,6 @@ func newRunTestRunner(t *testing.T) (*scriptRunner, *runTestChildren) {
 	runner.startFn = func(cmd Command, stdout, stderr io.Writer) (Child, error) {
 		children.mu.Lock()
 		defer children.mu.Unlock()
-		if strings.Contains(cmd.Name, "vite") && strings.Contains(strings.Join(cmd.Args, " "), "build") {
-			children.webBuild = newFakeChild(400003)
-			fmt.Fprintln(stdout, "web-build listo")
-			return children.webBuild, nil
-		}
 		if strings.Contains(cmd.Name, "vite") {
 			children.web = newFakeChild(400002)
 			fmt.Fprintln(stdout, "vite listo")
@@ -1188,23 +1183,16 @@ func TestRunServesPhone(t *testing.T) {
 	go func() { done <- s.Run() }()
 	inst := waitStatus(t, s, StatusReady)
 	starts := runner.startsCopy()
-	if len(starts) != 3 {
-		t.Fatalf("started %d children, want 3", len(starts))
+	if len(starts) != 2 {
+		t.Fatalf("started %d children, want 2", len(starts))
 	}
 	if inst.Android || inst.MeshPort == 0 || strings.Contains(string(mustInstanceJSON(t, s)), `"android"`) {
 		t.Fatalf("unexpected android fields: %+v", inst)
 	}
-	key, err := appKeyPath()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"DORY_MESH_PORT=" + fmt.Sprint(inst.MeshPort), "DORY_WEB_DIR=" + filepath.Join(s.DataDir, "web"), "DORY_DEV_APP_KEY_FILE=" + key} {
+	for _, want := range []string{"DORY_MESH_PORT=" + fmt.Sprint(inst.MeshPort), "DORY_WEB_PROXY=http://127.0.0.1:" + fmt.Sprint(inst.WebPort)} {
 		if !containsEnv(starts[0].Env, want) {
 			t.Fatalf("core env missing %s: %+v", want, starts[0].Env)
 		}
-	}
-	if st, err := os.Stat(key); err != nil || st.Mode().Perm() != 0o600 {
-		t.Fatalf("app key = %v, %v", st, err)
 	}
 	// Ready must not wait for the build of the phone.
 	for _, cmd := range runner.runsCopy() {
@@ -1219,8 +1207,8 @@ func TestRunServesPhone(t *testing.T) {
 	_ = children
 }
 
-func TestRunAndroidAndWebBuildChild(t *testing.T) {
-	runner, children := newRunTestRunner(t)
+func TestRunAndroidUsesDevProxy(t *testing.T) {
+	runner, _ := newRunTestRunner(t)
 	s := newRunTestSupervisor(t, runner)
 	s.Android = true
 	stop := make(chan struct{})
@@ -1236,75 +1224,23 @@ func TestRunAndroidAndWebBuildChild(t *testing.T) {
 		t.Fatal("instance.json missing android:true")
 	}
 	starts := runner.startsCopy()
-	if len(starts) != 3 {
-		t.Fatalf("started %d children, want 3: %+v", len(starts), starts)
+	if len(starts) != 2 {
+		t.Fatalf("started %d children, want 2: %+v", len(starts), starts)
 	}
-	core, web, build := starts[0], starts[1], starts[2]
+	core := starts[0]
 	if !containsEnv(core.Env, "DORY_MESH_PORT="+fmt.Sprint(inst.MeshPort)) ||
-		!containsEnv(core.Env, "DORY_WEB_DIR="+filepath.Join(s.DataDir, "web")) {
-		t.Fatalf("core env missing mesh/web dir: %+v", core.Env)
+		!containsEnv(core.Env, "DORY_WEB_PROXY=http://127.0.0.1:"+fmt.Sprint(inst.WebPort)) {
+		t.Fatalf("core env missing mesh port or web proxy: %+v", core.Env)
 	}
-	if !containsEnv(web.Env, "DORY_DEV_API=http://127.0.0.1:"+fmt.Sprint(inst.CorePort)) {
-		t.Fatalf("web env changed: %+v", web.Env)
-	}
-	if !containsEnv(build.Env, "DORY_DEV_INSTANCE="+s.DataDir) {
-		t.Fatalf("web-build env missing instance mark: %+v", build.Env)
-	}
-	buildArgs := strings.Join(build.Args, " ")
-	if !strings.Contains(buildArgs, "build --watch") || !strings.Contains(buildArgs, "--outDir "+filepath.Join(s.DataDir, "web")) {
-		t.Fatalf("unexpected web-build args: %q", buildArgs)
-	}
-	buildOnce := false
 	for _, cmd := range runner.runsCopy() {
 		if strings.Contains(cmd.Name, "vite") {
-			args := strings.Join(cmd.Args, " ")
-			want := "build --outDir " + filepath.Join(s.DataDir, "web") + " --emptyOutDir"
-			if args != want {
-				t.Fatalf("vite build args = %q, want %q", args, want)
-			}
-			buildOnce = true
+			t.Fatalf("android run started a vite build: %+v", cmd)
 		}
-	}
-	if !buildOnce {
-		t.Fatal("initial vite build was not run")
 	}
 	close(stop)
 	if code := waitRun(t, done); code != 0 {
 		t.Fatalf("Run returned %d", code)
 	}
-	if signals := children.webBuild.signalList(); len(signals) == 0 || signals[0] != syscall.SIGTERM {
-		t.Fatalf("web-build signals = %v", signals)
-	}
-	stopped, err := LoadInstance(s.DataDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stopped.Status != StatusStopped || stopped.WebBuildPID != 0 {
-		t.Fatalf("stopped instance = %+v", stopped)
-	}
-}
-
-func TestRunAndroidWebBuildDies(t *testing.T) {
-	runner, children := newRunTestRunner(t)
-	s := newRunTestSupervisor(t, runner)
-	s.Android = true
-	stop := make(chan struct{})
-	s.stop = stop
-	done := make(chan int, 1)
-	go func() { done <- s.Run() }()
-	waitStatus(t, s, StatusReady)
-	children.webBuild.crash(errors.New("build roto"))
-	if code := waitRun(t, done); code != 1 {
-		t.Fatalf("Run returned %d, want 1", code)
-	}
-	inst, err := LoadInstance(s.DataDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if inst.Status != StatusFailed || !strings.Contains(inst.Error, "web-build") {
-		t.Fatalf("instance after web-build death: %+v", inst)
-	}
-	close(stop)
 }
 
 func mustInstanceJSON(t *testing.T, s *Supervisor) []byte {
