@@ -58,6 +58,8 @@ const state = {
   logsName: "core",
   // Environment the user tapped, opened or installed as soon as it is ready.
   waiting: null,
+  // Environment whose open or install is in flight, to show it on its button.
+  busy: null,
   updateTarget: null,
 };
 
@@ -82,107 +84,141 @@ function clearProgressSoon(delay = 2500) {
   window.setTimeout(() => showProgress("", null), delay);
 }
 
-function renderList() {
-  const visible = filterItems(state.items, state.query);
-  els.list.innerHTML = "";
+// Cards are kept between polls and rebuilt only when what they show changes, so
+// a refresh never cuts a press or replays an animation.
+const cards = new Map();
 
-  if (visible.length === 0) {
-    els.emptyMsg.textContent = state.query
-      ? "Ninguna funcionalidad coincide con la búsqueda."
-      : "No hay funcionalidades en desarrollo.";
-    els.emptyMsg.hidden = false;
-    return;
-  }
+function isAvailable(item) {
+  return item.connected && Boolean(item.worktree) && !["outdated", "offline", "missing_service"].includes(item.state);
+}
 
-  els.emptyMsg.hidden = true;
+function canInstall(item) {
+  return dev.platform !== "desktop" && Boolean(item.changes && item.changes.mobile);
+}
 
-  for (const item of visible) {
-    const li = document.createElement("li");
-    li.className = "item-row";
+function busyMode(item) {
+  if (state.busy && state.busy.key === item.key) return state.busy.mode;
+  if (state.waiting && state.waiting.key === item.key) return state.waiting.mode;
+  return "";
+}
 
-    const mainBtn = document.createElement("button");
-    mainBtn.type = "button";
-    mainBtn.className = "item-main";
-    mainBtn.addEventListener("click", () => handlePrimaryAction(item));
+function element(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
 
-    const text = document.createElement("div");
-    text.className = "item-text";
+function actionButton(label, className, busy, disabled, onClick) {
+  const btn = element("button", `btn ${className}`);
+  btn.type = "button";
+  btn.disabled = disabled;
+  if (busy) btn.appendChild(element("span", "spinner"));
+  btn.appendChild(document.createTextNode(label));
+  btn.addEventListener("click", onClick);
+  return btn;
+}
 
-    const title = document.createElement("div");
-    title.className = "item-title";
-    title.textContent = item.title;
-    text.appendChild(title);
+function buildCard(item) {
+  const available = isAvailable(item);
+  const busy = busyMode(item);
+  const card = element("li", available ? "card" : "card unavailable");
 
-    const meta = document.createElement("div");
-    meta.className = "item-meta";
+  const head = element("div", "card-head");
+  const text = element("div", "card-text");
+  text.appendChild(element("div", "card-title", item.title));
+  const meta = element("div", "card-meta");
+  const status = element("span", `status ${item.state}`);
+  status.appendChild(element("span", item.state === "starting" ? "spinner" : "dot"));
+  status.appendChild(document.createTextNode(item.stateLabel));
+  meta.appendChild(status);
+  meta.appendChild(element("span", "node", item.nodeName));
+  text.appendChild(meta);
+  head.appendChild(text);
 
-    const nodeSpan = document.createElement("span");
-    nodeSpan.textContent = item.nodeName;
-    meta.appendChild(nodeSpan);
-
-    if (item.branch) {
-      const branchSpan = document.createElement("span");
-      branchSpan.className = "item-branch";
-      branchSpan.textContent = item.branch;
-      meta.appendChild(branchSpan);
-    }
-
-    if (item.threads.length > 1) {
-      const countSpan = document.createElement("span");
-      countSpan.textContent = `${item.threads.length} hilos`;
-      meta.appendChild(countSpan);
-    }
-
-    text.appendChild(meta);
-
-    if (item.state === "failed" && item.error) {
-      const errSpan = document.createElement("div");
-      errSpan.className = "error";
-      errSpan.textContent = item.error;
-      text.appendChild(errSpan);
-    }
-
-    const badge = document.createElement("span");
-    badge.className = `item-badge ${item.state}`;
-    if (item.state === "starting") {
-      const spinner = document.createElement("span");
-      spinner.className = "spinner";
-      badge.appendChild(spinner);
-    } else {
-      const dot = document.createElement("span");
-      dot.className = "dot";
-      badge.appendChild(dot);
-    }
-    badge.appendChild(document.createTextNode(item.stateLabel));
-
-    mainBtn.appendChild(text);
-    mainBtn.appendChild(badge);
-    li.appendChild(mainBtn);
-
-    if (dev.platform === "android" && item.changes && item.changes.mobile && item.connected) {
-      const installBtn = document.createElement("button");
-      installBtn.type = "button";
-      installBtn.className = "item-action";
-      installBtn.textContent = "Instalar y abrir";
-      installBtn.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        startAndRun(item, "install");
-      });
-      li.appendChild(installBtn);
-    }
-
-    const menuBtn = document.createElement("button");
+  if (available) {
+    const menuBtn = element("button", "icon-button card-menu");
     menuBtn.type = "button";
-    menuBtn.className = "icon-button item-menu-btn";
     menuBtn.title = "Más acciones";
     menuBtn.setAttribute("aria-label", `Acciones de ${item.title}`);
     menuBtn.innerHTML =
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>';
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>';
     menuBtn.addEventListener("click", () => openRowMenu(item));
-    li.appendChild(menuBtn);
-
-    els.list.appendChild(li);
+    head.appendChild(menuBtn);
   }
+  card.appendChild(head);
+
+  if (item.state === "failed" && item.error) {
+    card.appendChild(element("div", "card-error", item.error));
+  }
+
+  if (available) {
+    const actions = element("div", "card-actions");
+    const disabled = Boolean(busy);
+    actions.appendChild(
+      actionButton(busy === "open" ? "Abriendo…" : "Abrir", "primary", busy === "open", disabled, () =>
+        startAndRun(item, "open"),
+      ),
+    );
+    if (canInstall(item)) {
+      actions.appendChild(
+        actionButton(busy === "install" ? "Instalando…" : "Instalar app", "secondary", busy === "install", disabled, () =>
+          startAndRun(item, "install"),
+        ),
+      );
+    }
+    card.appendChild(actions);
+  }
+  return card;
+}
+
+function renderList() {
+  const visible = filterItems(state.items, state.query);
+  // Features that can be opened go first; the rest only inform.
+  const ordered = [...visible.filter(isAvailable), ...visible.filter((it) => !isAvailable(it))];
+  const nodes = [];
+  const seen = new Set();
+
+  for (const item of ordered) {
+    const sig = JSON.stringify([
+      item.title,
+      item.nodeName,
+      item.state,
+      item.error,
+      item.worktree && item.worktree.id,
+      item.primaryThread.id,
+      canInstall(item),
+      busyMode(item),
+    ]);
+    let entry = cards.get(item.key);
+    if (!entry || entry.sig !== sig) {
+      const el = buildCard(item);
+      if (!entry) el.classList.add("enter");
+      entry = { sig, el };
+      cards.set(item.key, entry);
+    }
+    seen.add(item.key);
+    nodes.push(entry.el);
+  }
+
+  const firstUnavailable = ordered.findIndex((it) => !isAvailable(it));
+  if (firstUnavailable >= 0) {
+    nodes.splice(firstUnavailable, 0, element("li", "list-section", "No disponibles"));
+  }
+
+  for (const key of cards.keys()) {
+    if (!seen.has(key) && !state.items.some((it) => it.key === key)) cards.delete(key);
+  }
+
+  nodes.forEach((node, index) => {
+    if (els.list.children[index] !== node) els.list.insertBefore(node, els.list.children[index] || null);
+  });
+  while (els.list.children.length > nodes.length) els.list.lastElementChild.remove();
+
+  els.emptyMsg.textContent = state.query
+    ? "Ninguna funcionalidad coincide con la búsqueda."
+    : "No hay funcionalidades en desarrollo.";
+  els.emptyMsg.hidden = visible.length > 0;
 }
 
 function renderNodesList() {
@@ -350,14 +386,6 @@ async function refresh({ silent = false } = {}) {
   }
 }
 
-function wantsInstall(item) {
-  return dev.platform === "android" && Boolean(item.changes && item.changes.mobile);
-}
-
-async function handlePrimaryAction(item) {
-  await startAndRun(item, wantsInstall(item) ? "install" : "open");
-}
-
 async function runWhenReady(item, mode) {
   const request = {
     nodeId: item.nodeId,
@@ -365,6 +393,8 @@ async function runWhenReady(item, mode) {
     worktree: item.worktree.id,
     title: item.title,
   };
+  state.busy = { key: item.key, mode };
+  renderList();
   try {
     showProgress(mode === "install" ? "Instalando Dory Prueba…" : "Abriendo entorno…", null);
     await dev[mode](request);
@@ -372,6 +402,9 @@ async function runWhenReady(item, mode) {
   } catch (err) {
     showProgress("", null);
     showError(err.message);
+  } finally {
+    state.busy = null;
+    renderList();
   }
 }
 
@@ -392,6 +425,8 @@ async function startAndRun(item, mode) {
   }
 
   try {
+    state.busy = { key: item.key, mode };
+    renderList();
     showProgress("Arrancando entorno…", null);
     const res = await dev.hub({
       nodeId: item.nodeId,
@@ -402,10 +437,14 @@ async function startAndRun(item, mode) {
 
     if (res && res.status === 202) {
       state.waiting = { key: item.key, mode };
+      state.busy = null;
+      renderList();
       await refresh({ silent: true });
       return;
     }
 
+    state.busy = null;
+    renderList();
     showProgress("", null);
     const errBody = res && res.body && res.body.error;
     if (errBody && errBody.code === "low_memory") {
@@ -414,6 +453,8 @@ async function startAndRun(item, mode) {
     }
     showError((errBody && errBody.message) || "No se pudo arrancar el entorno.");
   } catch (err) {
+    state.busy = null;
+    renderList();
     showProgress("", null);
     showError(err.message);
   }
@@ -429,6 +470,7 @@ async function resumeWaiting() {
     await runWhenReady(item, mode);
     return;
   }
+  renderList();
   showProgress("", null);
   showError(item.error || "El entorno no llegó a arrancar.");
 }
@@ -471,7 +513,7 @@ function openLowMemoryDialog(targetItem, mode, running) {
 function openRowMenu(item) {
   state.selectedItem = item;
   els.menuTitle.textContent = item.title;
-  els.menuSub.textContent = [item.nodeName, item.branch, item.stateLabel].filter(Boolean).join(" · ");
+  els.menuSub.textContent = [item.branch, item.threads.length > 1 ? `${item.threads.length} hilos` : ""].filter(Boolean).join(" · ");
   els.menuActions.innerHTML = "";
 
   const addAction = (label, handler, cls = "") => {
@@ -485,10 +527,6 @@ function openRowMenu(item) {
     });
     els.menuActions.appendChild(btn);
   };
-
-  if (dev.platform === "android" && item.changes && item.changes.mobile && item.connected) {
-    addAction("Abrir en Dory Dev", () => startAndRun(item, "open"));
-  }
 
   if (item.worktree && item.connected) {
     addAction("Parar", () => hubWorktreeAction(item, "stop"));

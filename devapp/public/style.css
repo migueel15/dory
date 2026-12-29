@@ -2,26 +2,30 @@
   color-scheme: light dark;
   --bg: #f8fafc;
   --fg: #0f172a;
+  --secondary: #475569;
   --muted: #64748b;
   --card: #ffffff;
   --line: #e2e8f0;
   --line-strong: #cbd5e1;
   --hover: #f1f5f9;
-  --accent: #2563eb;
+  --accent: #5e6ad2;
+  --accent-pressed: #525fc4;
   --ok: #16a34a;
+  --busy: #2563eb;
   --warn: #d97706;
   --err: #dc2626;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0b0d10;
-    --fg: #e5e7eb;
-    --muted: #8b949e;
-    --card: #15181d;
-    --line: #262b33;
-    --line-strong: #374151;
-    --hover: #1e232b;
+    --bg: #0f0f11;
+    --fg: #e6e6e8;
+    --secondary: #b4b4bd;
+    --muted: #9898a2;
+    --card: #17171a;
+    --line: #1d1d21;
+    --line-strong: #414149;
+    --hover: #26262b;
   }
 }
 
@@ -35,20 +39,26 @@
 
 body {
   margin: 0 auto;
-  max-width: 960px;
-  padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right))
-    calc(1.5rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  max-width: 40rem;
+  padding: 0 max(1rem, env(safe-area-inset-right)) calc(5rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)))
+    max(1rem, env(safe-area-inset-left));
   background: var(--bg);
   color: var(--fg);
-  font: 0.875rem/1.4 system-ui, -apple-system, sans-serif;
+  font: 0.875rem/1.4 "Inter Variable", Inter, system-ui, -apple-system, sans-serif;
+  -webkit-tap-highlight-color: transparent;
 }
 
+/* Sticky and padded by the status bar, so nothing scrolls underneath it. */
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.75rem 0 0.5rem;
+  padding: calc(0.5rem + var(--safe-area-inset-top, env(safe-area-inset-top))) 0 0.5rem;
+  background: var(--bg);
 }
 
 .topbar h1 {
@@ -70,10 +80,14 @@ body {
   height: 2.75rem;
   padding: 0;
   border: 0;
-  border-radius: 0.5rem;
+  border-radius: 0.375rem;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+}
+
+.icon-button:active {
+  background: var(--hover);
 }
 
 .icon-button:hover {
@@ -139,96 +153,172 @@ ul {
   padding: 0;
 }
 
-.item-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
-  background: var(--card);
+.card {
+  margin-bottom: 0.625rem;
+  padding: 0.875rem;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
-  padding: 0.25rem 0.375rem 0.25rem 0.75rem;
+  background: var(--card);
 }
 
-.item-row:hover {
-  background: var(--hover);
+.card.enter {
+  animation: rise 0.18s ease-out;
 }
 
-.item-main {
+.card.unavailable {
+  padding-block: 0.625rem;
+}
+
+.card.unavailable .card-title {
+  color: var(--secondary);
+  font-weight: 500;
+}
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.card-text {
   flex: 1;
   min-width: 0;
+}
+
+.card-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.card-menu {
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.75rem -0.625rem 0 0;
+  flex: none;
+}
+
+.card-meta {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.625rem 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-}
-
-.item-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.item-title {
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.item-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem 0.625rem;
-  margin-top: 0.125rem;
+  margin-top: 0.25rem;
   color: var(--muted);
   font-size: 0.75rem;
 }
 
-.item-branch {
-  font-family: ui-monospace, SFMono-Regular, monospace;
-}
-
-.item-badge {
+.status {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  padding: 0.1875rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  white-space: nowrap;
-  background: var(--hover);
-  color: var(--muted);
 }
 
-.item-badge.ready {
-  color: var(--ok);
+.status.ready .dot {
+  background: var(--ok);
 }
 
-.item-badge.starting {
-  color: var(--accent);
+.status.starting {
+  color: var(--busy);
 }
 
-.item-badge.failed {
+.status.failed {
   color: var(--err);
 }
 
-.item-badge.outdated {
+.status.outdated {
   color: var(--warn);
+}
+
+.card-error {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 0.5rem;
+  color: var(--err);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.card-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn.primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn.secondary {
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--fg);
+}
+
+.btn.primary:active {
+  background: var(--accent-pressed);
+}
+
+.btn.secondary:active {
+  background: var(--hover);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.btn .spinner {
+  border-color: transparent;
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+}
+
+/* Every button gives a little under the finger. */
+button {
+  touch-action: manipulation;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+button:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+.list-section {
+  margin: 1.25rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .dot {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--muted);
   flex: none;
+}
+
+.status.outdated .dot,
+.status.failed .dot {
+  background: currentColor;
 }
 
 .spinner {
@@ -239,26 +329,6 @@ ul {
   border-top-color: var(--accent);
   flex: none;
   animation: spin 0.75s linear infinite;
-}
-
-.item-action {
-  padding: 0.375rem 0.625rem;
-  min-height: 2.25rem;
-  border: 0;
-  border-radius: 0.375rem;
-  background: var(--accent);
-  color: #fff;
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.item-menu-btn {
-  width: 2.5rem;
-  height: 2.5rem;
-  flex: none;
 }
 
 .update-banner,
@@ -288,6 +358,18 @@ ul {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* Floats over the list, so starting an environment never pushes the cards. */
+.progress-banner {
+  position: fixed;
+  inset: auto 1rem calc(1rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
+  z-index: 3;
+  max-width: 38rem;
+  margin: 0 auto;
+  border-color: var(--line-strong);
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 25%);
+  animation: rise 0.18s ease-out;
 }
 
 .progress-row {
@@ -514,6 +596,32 @@ dialog::backdrop {
   word-break: break-word;
 }
 
+dialog[open] {
+  animation: rise 0.18s ease-out;
+}
+
+/* On phones dialogs are bottom sheets, within reach of the thumb. */
+@media (max-width: 639px) {
+  dialog {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    border-radius: 0.75rem 0.75rem 0 0;
+    border-bottom: 0;
+    padding-bottom: calc(1.25rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
+  }
+  .logs-dialog {
+    width: 100%;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -525,18 +633,18 @@ dialog::backdrop {
   .refresh-indicator.refreshing svg {
     animation-duration: 1.8s;
   }
-  .progress-bar {
+  .progress-bar,
+  button {
     transition: none;
+  }
+  .card.enter,
+  .progress-banner,
+  dialog[open] {
+    animation: none;
   }
 }
 
 @media (min-width: 640px) {
-  .item-main {
-    padding: 0.5rem 0;
-  }
-  .item-action {
-    min-height: 2rem;
-  }
   input {
     min-height: 2.25rem;
   }
