@@ -6,8 +6,12 @@ import { storage, storageKeys } from "./storage";
 // Fonts of the interface and of the terminal, chosen per device among the
 // ones installed. The choice goes first in a stack that keeps the defaults
 // behind it: a font that is missing, or lacks a glyph, falls back to them and
-// finally to the generic family of the system.
-export const DEFAULT_UI_FONT = '"Adwaita Sans", Inter, system-ui, ui-sans-serif, sans-serif';
+// finally to the generic family of the system. The first two
+// names only exist on Apple systems, where they are San Francisco; elsewhere the
+// default is "Inter Variable", the Inter that ships with Dory (see main.tsx).
+export const DEFAULT_UI_FONT = '-apple-system, BlinkMacSystemFont, "Inter Variable", Inter, system-ui, ui-sans-serif, sans-serif';
+export const BUNDLED_FONT = "Inter";
+const apple = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 // Nerd Fonts go first in the terminal so the icons of prompts and tools draw.
 const NERD = ['"CaskaydiaMono Nerd Font"', '"CaskaydiaCove Nerd Font Mono"', '"JetBrainsMono Nerd Font"', '"FiraCode Nerd Font"', '"Hack Nerd Font"', '"MesloLGS NF"', '"Iosevka Nerd Font"', '"Symbols Nerd Font Mono"', '"Symbols Nerd Font"'];
 export const DEFAULT_TERMINAL_FONT = [...NERD, 'ui-monospace', '"SF Mono"', 'Menlo', 'Consolas', '"DejaVu Sans Mono"', 'monospace'].join(", ");
@@ -28,7 +32,9 @@ export function terminalFontStack(): string {
 // applyUiFont sets the font of the interface and of the answers.
 export function applyUiFont() {
   const f = chosenFont("ui");
-  const stack = f ? `${quote(f)}, ${DEFAULT_UI_FONT}` : DEFAULT_UI_FONT;
+  // Inter is offered on every device, also where only the bundled one exists.
+  const first = f === BUNDLED_FONT ? `"Inter Variable", ${quote(f)}` : quote(f);
+  const stack = f ? `${first}, ${DEFAULT_UI_FONT}` : DEFAULT_UI_FONT;
   const root = document.documentElement.style;
   root.setProperty("--font-sans", stack);
   root.setProperty("--font-reading", stack);
@@ -85,14 +91,14 @@ function monoCheck() {
 
 // defaultFontName is the family the default stack really draws with on this device.
 export function defaultFontName(k: Kind): string {
+  if (k === "ui") return apple ? "San Francisco" : BUNDLED_FONT;
   const has = detector();
-  const stack = k === "ui" ? DEFAULT_UI_FONT : DEFAULT_TERMINAL_FONT;
-  for (const raw of stack.split(",")) {
+  for (const raw of DEFAULT_TERMINAL_FONT.split(",")) {
     const family = raw.trim().replace(/^"|"$/g, "");
-    if (/^(system-ui|ui-sans-serif|ui-monospace|sans-serif|monospace|serif)$/.test(family)) continue;
+    if (/^(ui-monospace|monospace)$/.test(family)) continue;
     if (has(family)) return family;
   }
-  return k === "ui" ? "Sans-serif" : "Monospace";
+  return "Monospace";
 }
 
 type LocalFont = { family: string };

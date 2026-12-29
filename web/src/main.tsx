@@ -22,6 +22,8 @@ import { listenShortcuts,useCommand } from "./components/shortcuts";
 import { TooltipHost } from "./components/tooltip";
 import { Button,Input,Label,errMsg } from "./components/ui";
 import { UsageQuick } from "./components/usage-quick";
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource-variable/inter/wght-italic.css";
 import "./index.css";
 import { DictationHost } from "./features/composer/dictation-pill";
 import { events } from "./lib/store";
