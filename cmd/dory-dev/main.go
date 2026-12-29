@@ -31,6 +31,7 @@ var subcommands = map[string]subcommand{
 	"android":      cmdAndroid,
 	"keystore":     cmdKeystore,
 	"hub":          cmdHub,
+	"dev-app":      cmdDevApp,
 	"replay-agent": cmdReplayAgent,
 }
 
@@ -77,6 +78,7 @@ func usage() {
   clip <vídeo> [--gif]   recorta el vídeo y genera póster y GIF junto a él
   android [--build-only]   instala y abre Dory Dev en el emulador del hilo
   hub [install|uninstall]  sirve o gestiona el hub local en 127.0.0.1:7730
+  dev-app                compila Dory Dev y muestra la ruta de la APK
   replay-agent           habla ACP por stdio con escenarios grabados`)
 }
 
