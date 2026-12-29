@@ -17,6 +17,7 @@
       "main.js",
       "preload.js",
       "cookie-import.js",
+      "window-state.js",
       "build/icon.png"
     ],
     "extraResources": [
