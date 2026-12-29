@@ -47,6 +47,10 @@ type ReportedSettings struct {
 	Effort string `json:"effort,omitempty"`
 }
 
+// OneShotPrefix starts the name of the temporary folder of a one-shot turn. It
+// tells the sessions of those turns from the user's.
+const OneShotPrefix = "dory-oneshot-"
+
 // Turn is one message of the user and everything the agent does after it.
 type Turn struct {
 	ThreadID    string
@@ -72,7 +76,8 @@ type Turn struct {
 	Instructions string
 	// Lightweight asks for a minimal one-shot turn: no native tools, no
 	// project or user instructions and a short system prompt, for auxiliary
-	// tasks such as naming a title or a branch.
+	// tasks such as naming a title or a branch. The harness must not keep its
+	// session: nobody can go back to it.
 	Lightweight bool
 	// PromptSuggestions asks the harness to emit a predicted next user prompt
 	// after this turn completes, when the provider supports it.

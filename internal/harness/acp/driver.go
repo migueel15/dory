@@ -75,6 +75,10 @@ type Profile struct {
 	// InstructionsFile is the managed file that receives the user's agent
 	// instructions; nil means the harness has none.
 	InstructionsFile func(p harness.Paths) string
+	// Forget deletes a saved session, for agents that save every one. It runs
+	// after each one-shot turn; ForgetStale deletes those it could not reach.
+	Forget      func(ctx context.Context, bin, session string) error
+	ForgetStale func(ctx context.Context, bin string) error
 }
 
 // Declared is the profile of an agent the user declared in config.toml. It has
@@ -269,6 +273,9 @@ func (d *driver) Start(ctx context.Context, t harness.Turn) (harness.Session, er
 			}
 			lv.Close()
 		}
+		if t.Lightweight {
+			d.forget(lv)
+		}
 		done := harness.TurnEnded{Reason: harness.Completed}
 		if err != nil {
 			done = harness.TurnEnded{Reason: harness.Failed, Error: err.Error()}
@@ -276,6 +283,22 @@ func (d *driver) Start(ctx context.Context, t harness.Turn) (harness.Session, er
 		s.events <- done
 	}()
 	return s, nil
+}
+
+// forget deletes the session of a one-shot turn once its process has ended.
+func (d *driver) forget(lv *liveProc) {
+	lv.mu.Lock()
+	id := lv.id
+	lv.mu.Unlock()
+	if d.p.Forget == nil || id == "" {
+		return
+	}
+	// The context of the turn may be cancelled already.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := d.p.Forget(ctx, d.bin(), id); err != nil {
+		log.Printf("acp: provider=%s delete one-shot session: %v", d.p.ID, err)
+	}
 }
 
 // liveProc is the ACP process of a thread with its session, kept between turns.

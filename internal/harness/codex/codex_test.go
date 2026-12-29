@@ -123,8 +123,9 @@ func TestLightweightConfig(t *testing.T) {
 	}
 	s.handle([]byte(`{"id":1,"result":{}}`), func(harness.Event) {})
 	var params struct {
-		Sandbox string `json:"sandbox"`
-		Config  struct {
+		Ephemeral bool   `json:"ephemeral"`
+		Sandbox   string `json:"sandbox"`
+		Config    struct {
 			WebSearch string `json:"web_search"`
 			Features  struct {
 				ShellTool *bool `json:"shell_tool"`
@@ -137,6 +138,9 @@ func TestLightweightConfig(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+	}
+	if !params.Ephemeral {
+		t.Errorf("lightweight turn would be saved: %s", in.String())
 	}
 	if params.Sandbox != "read-only" {
 		t.Errorf("lightweight turn without read-only sandbox: %s", in.String())

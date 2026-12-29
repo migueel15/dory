@@ -104,6 +104,12 @@ type HistorySource interface {
 	UsageHistory(Paths, time.Time) []UsageEvent
 }
 
+// StaleTurns is implemented by harnesses that save every session, so the ones
+// of one-shot turns may be left behind when Dory stops before deleting them.
+type StaleTurns interface {
+	ForgetStale(context.Context) error
+}
+
 type LatestVersion interface {
 	LatestVersion(context.Context) string
 }
@@ -122,6 +128,7 @@ type EntryPoint struct {
 	Accounts       AccountSupport
 	Versions       LatestVersion
 	History        HistorySource
+	Stale          StaleTurns
 	ProcessNames   []string
 	ControlProcess func(string) bool
 }
@@ -135,6 +142,7 @@ func entry(d Driver) EntryPoint {
 	e.Accounts, _ = d.(AccountSupport)
 	e.Versions, _ = d.(LatestVersion)
 	e.History, _ = d.(HistorySource)
+	e.Stale, _ = d.(StaleTurns)
 	if p, ok := d.(processNames); ok {
 		e.ProcessNames = p.ProcessNames()
 	}

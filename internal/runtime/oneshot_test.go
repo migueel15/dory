@@ -47,3 +47,22 @@ func TestOneShotRunsLightweightAndCleansUp(t *testing.T) {
 		t.Fatalf("temporary directory %q was not removed: %v", turn.Dir, err)
 	}
 }
+
+type listingProvider struct{ oneShotProvider }
+
+func (listingProvider) List(context.Context, harness.Paths) []harness.External {
+	return []harness.External{{ID: "title", Dir: "/tmp/dory-oneshot-123"}, {ID: "mine", Dir: "/home/me/repo"}}
+}
+
+func (listingProvider) Read(context.Context, harness.External) ([]harness.Message, error) {
+	return nil, nil
+}
+
+func (listingProvider) SessionFile(harness.Paths, string) string { return "" }
+
+func TestListExternalHidesOneShots(t *testing.T) {
+	m := NewManager(nil, nil, "n", t.TempDir(), testNodeState(t), nil, listingProvider{})
+	if got := m.ListExternal(t.Context(), harness.Paths{}); len(got) != 1 || got[0].ID != "mine" {
+		t.Fatalf("external sessions = %+v", got)
+	}
+}

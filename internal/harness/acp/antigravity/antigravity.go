@@ -66,6 +66,8 @@ func Profile(bin string) acp.Profile {
 		Commands:         commands,
 		SkillDir:         skillDir,
 		InstructionsFile: instructionsFile,
+		Forget:           forget,
+		ForgetStale:      forgetStale,
 	}
 }
 
