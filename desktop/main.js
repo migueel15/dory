@@ -25,8 +25,6 @@ if (process.platform === "darwin") {
   }
   process.env.PATH = dirs.join(":");
 }
-if (process.platform === "win32") app.setAppUserModelId("net.dorlab.dory");
-
 // DORY_DESKTOP_URL opens the window over another core, such as the dev
 // server, with its own profile and without touching the installed core.
 const devURL = process.env.DORY_DESKTOP_URL;
@@ -35,6 +33,11 @@ const devProfile = devURL && process.env.DORY_DESKTOP_PROFILE ? process.env.DORY
 const devName = devURL && process.env.DORY_DESKTOP_NAME ? process.env.DORY_DESKTOP_NAME : "";
 // The dev window shows a yellow icon so it is not mistaken for the installed app.
 const iconPath = path.join(__dirname, "build", devURL ? "icon-dev.png" : "icon.png");
+if (devURL) {
+  app.setName("Dory Dev");
+  if (process.platform === "linux") app.commandLine.appendSwitch("class", "Dory Dev");
+}
+if (process.platform === "win32") app.setAppUserModelId(devURL ? "net.dorlab.dory.dev" : "net.dorlab.dory");
 const profile = devProfile || path.join(os.homedir(), ".dory", devURL ? "desktop-dev" : "desktop");
 if (devURL || fs.existsSync(profile) || !fs.existsSync(path.join(app.getPath("userData"), "Local State"))) {
   fs.mkdirSync(profile, { recursive: true, mode: 0o700 });
@@ -644,6 +647,7 @@ if (!app.requestSingleInstanceLock()) {
     coreStopping ??= stopCoreAndWait().then(() => { core = undefined; app.quit(); });
   });
   app.whenReady().then(() => {
+    if (devURL && process.platform === "darwin" && app.dock) app.dock.setIcon(iconPath);
     powerMonitor.on("lock-screen", () => { locked = true; });
     powerMonitor.on("unlock-screen", () => { locked = false; });
     Menu.setApplicationMenu(applicationMenu());
