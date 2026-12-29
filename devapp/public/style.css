@@ -393,7 +393,14 @@ button:not(:disabled):active {
   transition: width 0.2s ease;
 }
 
+/* Floats over the list: showing it must not push the cards down. */
 .refresh-indicator {
+  position: fixed;
+  top: calc(3.75rem + var(--safe-area-inset-top, env(safe-area-inset-top)));
+  left: 0;
+  right: 0;
+  z-index: 1;
+  pointer-events: none;
   display: grid;
   place-items: center;
   height: 2.25rem;

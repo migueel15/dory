@@ -87,6 +87,9 @@ function clearProgressSoon(delay = 2500) {
 // Cards are kept between polls and rebuilt only when what they show changes, so
 // a refresh never cuts a press or replays an animation.
 const cards = new Map();
+// Reused: a new node here would shift every card after it on each refresh, and
+// a moved card replays its entry animation.
+let sectionTitle = null;
 
 function isAvailable(item) {
   return item.connected && Boolean(item.worktree) && !["outdated", "offline", "missing_service"].includes(item.state);
@@ -193,7 +196,11 @@ function renderList() {
     let entry = cards.get(item.key);
     if (!entry || entry.sig !== sig) {
       const el = buildCard(item);
-      if (!entry) el.classList.add("enter");
+      if (!entry) {
+        el.classList.add("enter");
+        // Only new cards animate; reordering one later must not replay it.
+        el.addEventListener("animationend", () => el.classList.remove("enter"), { once: true });
+      }
       entry = { sig, el };
       cards.set(item.key, entry);
     }
@@ -203,17 +210,20 @@ function renderList() {
 
   const firstUnavailable = ordered.findIndex((it) => !isAvailable(it));
   if (firstUnavailable >= 0) {
-    nodes.splice(firstUnavailable, 0, element("li", "list-section", "No disponibles"));
+    sectionTitle = sectionTitle || element("li", "list-section", "No disponibles");
+    nodes.splice(firstUnavailable, 0, sectionTitle);
   }
 
   for (const key of cards.keys()) {
     if (!seen.has(key) && !state.items.some((it) => it.key === key)) cards.delete(key);
   }
 
+  for (const child of [...els.list.children]) {
+    if (!nodes.includes(child)) child.remove();
+  }
   nodes.forEach((node, index) => {
     if (els.list.children[index] !== node) els.list.insertBefore(node, els.list.children[index] || null);
   });
-  while (els.list.children.length > nodes.length) els.list.lastElementChild.remove();
 
   els.emptyMsg.textContent = state.query
     ? "Ninguna funcionalidad coincide con la búsqueda."
@@ -659,6 +669,26 @@ function setupEvents() {
     closeBtn.addEventListener("click", () => {
       const dlg = document.getElementById(closeBtn.dataset.close);
       if (dlg) dlg.close();
+    });
+  }
+
+  // Tapping outside a sheet closes it. The backdrop reports the dialog itself as
+  // target, and so does its padding, hence the check against its box.
+  for (const dlg of document.querySelectorAll("dialog")) {
+    const outside = (ev) => {
+      const box = dlg.getBoundingClientRect();
+      return (
+        ev.target === dlg &&
+        (ev.clientX < box.left || ev.clientX > box.right || ev.clientY < box.top || ev.clientY > box.bottom)
+      );
+    };
+    // A drag that starts inside, such as selecting log text, must not close it.
+    let startedOutside = false;
+    dlg.addEventListener("pointerdown", (ev) => {
+      startedOutside = outside(ev);
+    });
+    dlg.addEventListener("click", (ev) => {
+      if (startedOutside && outside(ev)) dlg.close();
     });
   }
 
