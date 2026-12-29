@@ -309,6 +309,7 @@ function Layout() {
           <Link to="/" aria-label="Dory" className="mr-1 flex min-h-11 shrink-0 items-center gap-2 pl-1 font-bold"><DoryLogo className="size-8" /><DevBadge /></Link>
           {/* The project is one tap away on phones, without opening the menu. */}
           <div className="min-w-0 flex-1"><ProjectSwitcher compact /></div>
+          <div className="shrink-0"><NoticeInbox /></div>
         </div>
       </nav>
       <dialog
@@ -342,7 +343,6 @@ function Layout() {
               </MenuGroup>
             </nav>
             <MenuGroup>
-              <NoticeInbox row onNavigate={() => setMenu(false)} />
               <NoticesRow />
               <ThemeRow />
               <MenuRow icon={Gear} label="Ajustes" arrow aria-haspopup="dialog" onClick={() => { setMenu(false); setSettingsOpen(true); }} />
