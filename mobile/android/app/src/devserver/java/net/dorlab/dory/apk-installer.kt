@@ -211,12 +211,20 @@ class ApkInstallReceiver : BroadcastReceiver() {
             }
         }
 
-        fun launchTrialHandoff(context: Context, address: String, code: String) {
+        fun launchTrialHandoff(
+            context: Context,
+            address: String,
+            code: String,
+            hubPort: Int = 0,
+            worktreeId: String = ""
+        ) {
             val intent = Intent()
                 .setComponent(ComponentName(TRIAL_PACKAGE, "net.dorlab.dory.TrialHandoffActivity"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("address", address)
                 .putExtra("code", code)
+                .putExtra("hub_port", hubPort)
+                .putExtra("worktree_id", worktreeId)
             context.startActivity(intent)
         }
     }

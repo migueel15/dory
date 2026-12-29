@@ -20,10 +20,13 @@ class TrialHandoffActivity : Activity() {
         super.onCreate(savedInstanceState)
         val address = intent?.getStringExtra(EXTRA_ADDRESS)?.trim().orEmpty()
         val code = intent?.getStringExtra(EXTRA_CODE)?.trim().orEmpty()
+        val hubPort = intent?.getIntExtra(EXTRA_HUB_PORT, 0) ?: 0
+        val worktreeId = intent?.getStringExtra(EXTRA_WORKTREE_ID)?.trim().orEmpty()
         if (!isLoopbackAddress(address) || code.isEmpty()) {
             finishWithError("Datos de emparejamiento de Dory Prueba no válidos.")
             return
         }
+        TrialApp.configureLiveWww(hubPort, worktreeId)
 
         sendVisibilityPing()
         Thread {
@@ -78,6 +81,8 @@ class TrialHandoffActivity : Activity() {
     companion object {
         const val EXTRA_ADDRESS = "address"
         const val EXTRA_CODE = "code"
+        const val EXTRA_HUB_PORT = "hub_port"
+        const val EXTRA_WORKTREE_ID = "worktree_id"
         const val DEV_PACKAGE = "net.dorlab.dory.dev"
         const val ACTION_TRIAL_VISIBLE = "net.dorlab.dory.action.TRIAL_VISIBLE"
         const val PERMISSION_HANDOFF = "net.dorlab.dory.permission.DEV_HANDOFF"

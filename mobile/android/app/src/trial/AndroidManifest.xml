@@ -4,7 +4,9 @@
         android:name="net.dorlab.dory.permission.DEV_HANDOFF"
         android:protectionLevel="signature" />
     <uses-permission android:name="net.dorlab.dory.permission.DEV_HANDOFF" />
-    <application android:name="net.dorlab.dory.TrialApp">
+    <application
+        android:name="net.dorlab.dory.TrialApp"
+        android:networkSecurityConfig="@xml/network_security_config">
         <activity android:name="net.dorlab.dory.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

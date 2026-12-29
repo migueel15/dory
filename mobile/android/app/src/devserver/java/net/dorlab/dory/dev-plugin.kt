@@ -396,6 +396,9 @@ class DevPlugin : Plugin() {
         @Volatile
         private var currentWorktreeTunnel: LocalTunnel? = null
 
+        @Volatile
+        private var currentHubTunnel: LocalTunnel? = null
+
         fun emitProgress(worktreeId: String, phase: String, percent: Int, message: String) {
             val plugin = activePlugin ?: return
             val data = JSObject()
@@ -430,9 +433,16 @@ class DevPlugin : Plugin() {
                 ?: throw IllegalStateException("No hay ningún nodo emparejado.")
             val localPort = store.portFor(worktreeId)
             openWorktreeTunnel(node, threadId, meshPort, localPort)
+            val hubTunnel = openHubTunnel(node, threadId)
             TunnelService.markTrialVisible()
             TunnelService.start(context, threadId, worktreeId)
-            ApkInstallReceiver.launchTrialHandoff(context, "127.0.0.1:$localPort", code)
+            ApkInstallReceiver.launchTrialHandoff(
+                context,
+                "127.0.0.1:$localPort",
+                code,
+                hubTunnel.boundPort,
+                worktreeId
+            )
         }
 
         fun downloadHubToFile(
@@ -477,9 +487,20 @@ class DevPlugin : Plugin() {
             return tunnel
         }
 
+        fun openHubTunnel(node: DevNode, threadId: String): LocalTunnel {
+            currentHubTunnel?.close()
+            val url = LocalTunnel.tunnelUrl(node.address, threadId, HUB_PORT)
+            val tunnel = LocalTunnel(localPort = 0, wsUrl = url, token = node.token, pin = node.pin)
+            tunnel.start()
+            currentHubTunnel = tunnel
+            return tunnel
+        }
+
         fun closeWorktreeTunnel() {
             currentWorktreeTunnel?.close()
             currentWorktreeTunnel = null
+            currentHubTunnel?.close()
+            currentHubTunnel = null
         }
 
         fun sendHubRequest(
