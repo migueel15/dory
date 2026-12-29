@@ -27,7 +27,7 @@ class TunnelService : Service() {
     private val tick = object : Runnable {
         override fun run() {
             val now = System.currentTimeMillis()
-            if (MainActivity.visible) {
+            if (MainActivity.visible || isTrialVisible(now)) {
                 lastVisibleAt = now
                 sendKeepalive()
             } else if (now - lastVisibleAt >= IDLE_STOP_MS) {
@@ -106,6 +106,18 @@ class TunnelService : Service() {
         const val IDLE_STOP_MS = 10 * 60_000L
         const val EXTRA_THREAD_ID = "thread_id"
         const val EXTRA_WORKTREE_ID = "worktree_id"
+        private const val TRIAL_VISIBLE_GRACE_MS = 2 * 60_000L
+
+        @Volatile
+        private var lastTrialVisibleAt = 0L
+
+        fun markTrialVisible() {
+            lastTrialVisibleAt = System.currentTimeMillis()
+        }
+
+        fun isTrialVisible(now: Long = System.currentTimeMillis()): Boolean {
+            return lastTrialVisibleAt > 0L && (now - lastTrialVisibleAt) < TRIAL_VISIBLE_GRACE_MS
+        }
 
         fun start(context: Context, threadId: String, worktreeId: String) {
             val intent = Intent(context, TunnelService::class.java)

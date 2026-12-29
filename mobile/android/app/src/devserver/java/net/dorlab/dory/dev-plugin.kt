@@ -9,6 +9,7 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
@@ -204,6 +205,7 @@ class DevPlugin : Plugin() {
                     origin = DoryPlugin.session(address, pin, token)
                 }
 
+                session?.let { setNoticeNode(context, address, it.pin, it.token, worktree) }
                 TunnelService.start(context, threadId, worktree)
                 val targetUrl = "$origin/"
                 activity.runOnUiThread {
@@ -218,29 +220,253 @@ class DevPlugin : Plugin() {
 
     @PluginMethod
     fun install(call: PluginCall) {
-        call.reject("Instalar Dory Prueba todavía no está disponible (P9).")
+        val threadId = call.getString("threadId")?.trim().orEmpty()
+        val worktree = call.getString("worktree")?.trim().orEmpty()
+        if (threadId.isEmpty() || worktree.isEmpty()) {
+            call.reject("Faltan parámetros para instalar Dory Prueba.")
+            return
+        }
+        activePlugin = this
+        Thread {
+            try {
+                installOrUpdateApk(
+                    call = call,
+                    threadId = threadId,
+                    worktreeId = worktree,
+                    buildPath = "/v1/worktrees/$worktree/apk",
+                    downloadPathPrefix = "/v1/worktrees/$worktree/apk",
+                    expectedPackage = ApkInstallReceiver.TRIAL_PACKAGE,
+                    launchTrialAfter = true
+                )
+            } catch (e: Exception) {
+                val msg = spanishMessage(e, "No se pudo instalar Dory Prueba.")
+                emitProgress(worktree, "error", 0, msg)
+                call.reject(msg)
+            }
+        }.start()
     }
 
     @PluginMethod
     fun updateSelf(call: PluginCall) {
-        call.reject("Actualizar Dory Dev todavía no está disponible (P9).")
+        val threadId = call.getString("threadId")?.trim().orEmpty()
+        if (threadId.isEmpty()) {
+            call.reject("Faltan parámetros para actualizar Dory Dev.")
+            return
+        }
+        activePlugin = this
+        Thread {
+            try {
+                installOrUpdateApk(
+                    call = call,
+                    threadId = threadId,
+                    worktreeId = "dev-app",
+                    buildPath = "/v1/dev-app",
+                    downloadPathPrefix = "/v1/dev-app",
+                    expectedPackage = ApkInstallReceiver.DEV_PACKAGE,
+                    launchTrialAfter = false
+                )
+            } catch (e: Exception) {
+                val msg = spanishMessage(e, "No se pudo actualizar Dory Dev.")
+                emitProgress("dev-app", "error", 0, msg)
+                call.reject(msg)
+            }
+        }.start()
     }
 
     @PluginMethod
     fun installed(call: PluginCall) {
-        call.reject("Consultar versiones instaladas todavía no está disponible (P9).")
+        val devFp = ApkInstallReceiver.readFingerprint(context, ApkInstallReceiver.DEV_PACKAGE)
+        val trialFp = ApkInstallReceiver.readFingerprint(context, ApkInstallReceiver.TRIAL_PACKAGE)
+        val out = JSObject()
+            .put("dev", devFp ?: JSONObject.NULL)
+            .put("trial", trialFp ?: JSONObject.NULL)
+        call.resolve(out)
     }
 
     @PluginMethod
     fun resetTrial(call: PluginCall) {
-        call.reject("Restablecer Dory Prueba todavía no está disponible (P9).")
+        try {
+            ApkInstallReceiver.openTrialSettings(context)
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject(spanishMessage(e, "No se pudieron abrir los ajustes de Dory Prueba."))
+        }
+    }
+
+    private fun installOrUpdateApk(
+        call: PluginCall,
+        threadId: String,
+        worktreeId: String,
+        buildPath: String,
+        downloadPathPrefix: String,
+        expectedPackage: String,
+        launchTrialAfter: Boolean
+    ) {
+        if (!ApkInstallReceiver.canRequestInstalls(context)) {
+            ApkInstallReceiver.openInstallPermissionSettings(context)
+            val msg = "Activa el permiso para instalar aplicaciones y vuelve a intentarlo."
+            emitProgress(worktreeId, "error", 0, msg)
+            call.reject(msg)
+            return
+        }
+
+        emitProgress(worktreeId, "build", 0, "Preparando la compilación de la APK...")
+        val startedAt = System.currentTimeMillis()
+        var fingerprint = ""
+        var sha256 = ""
+        var size = 0L
+        while (true) {
+            if (System.currentTimeMillis() - startedAt > BUILD_TIMEOUT_MS) {
+                throw IllegalStateException("La compilación tardó demasiado.")
+            }
+            val res = sendHubRequest(context, threadId, "POST", buildPath, null)
+            val json = JSONObject(res.second.ifBlank { "{}" })
+            val error = json.optJSONObject("error")
+            // Only "busy" is worth waiting for: another APK is compiling.
+            if (res.first >= 400 && error?.optString("code") != "busy") {
+                throw IllegalStateException(error?.optString("message")?.ifBlank { null } ?: "El hub devolvió HTTP ${res.first}.")
+            }
+            val state = json.optString("state")
+            when (state) {
+                "ready" -> {
+                    fingerprint = json.optString("fingerprint")
+                    sha256 = json.optString("sha256")
+                    size = json.optLong("size", 0L)
+                    break
+                }
+                "failed" -> {
+                    val err = json.optString("error").ifBlank { "Falló la compilación de la APK." }
+                    throw IllegalStateException(err)
+                }
+                else -> {
+                    emitProgress(worktreeId, "build", 10, "Compilando APK en el servidor...")
+                    Thread.sleep(BUILD_POLL_MS)
+                }
+            }
+        }
+
+        if (fingerprint.isEmpty()) {
+            throw IllegalStateException("El servidor no devolvió la huella de la APK.")
+        }
+
+        val currentFp = ApkInstallReceiver.readFingerprint(context, expectedPackage)
+        if (currentFp != null && currentFp == fingerprint) {
+            if (launchTrialAfter) {
+                emitProgress(worktreeId, "open", 100, "Esta versión ya está instalada. Abriendo Dory Prueba...")
+                pairAndLaunchTrial(context, threadId, worktreeId)
+            }
+            call.resolve(JSObject().put("skipped", true).put("fingerprint", fingerprint))
+            return
+        }
+
+        val apkFile = File(context.cacheDir, "apk-downloads/$expectedPackage-$fingerprint.apk")
+        emitProgress(worktreeId, "download", 0, "Descargando APK...")
+        val actualSha = downloadHubToFile(
+            context = context,
+            threadId = threadId,
+            path = "$downloadPathPrefix/$fingerprint",
+            target = apkFile,
+            expectedBytes = size
+        ) { pct ->
+            emitProgress(worktreeId, "download", pct, "Descargando APK ($pct%)...")
+        }
+
+        if (!ApkDownloadVerifier.verify(actualSha, sha256)) {
+            apkFile.delete()
+            throw IllegalStateException("La descarga no coincide con la suma SHA-256 esperada.")
+        }
+        if (!ApkInstallReceiver.verifyApkPackageName(context, apkFile, expectedPackage)) {
+            apkFile.delete()
+            throw IllegalStateException("El paquete de la APK descargada no es $expectedPackage.")
+        }
+
+        emitProgress(worktreeId, "install", 100, "Abriendo el instalador de Android...")
+        ApkInstallReceiver.installApk(context, apkFile, expectedPackage, worktreeId, threadId)
+        call.resolve(JSObject().put("skipped", false).put("fingerprint", fingerprint))
     }
 
     companion object {
         const val HUB_PORT = 7730
+        private const val BUILD_POLL_MS = 2_000L
+        private const val BUILD_TIMEOUT_MS = 20 * 60_000L
+
+        @Volatile
+        private var activePlugin: DevPlugin? = null
 
         @Volatile
         private var currentWorktreeTunnel: LocalTunnel? = null
+
+        fun emitProgress(worktreeId: String, phase: String, percent: Int, message: String) {
+            val plugin = activePlugin ?: return
+            val data = JSObject()
+                .put("worktreeId", worktreeId)
+                .put("phase", phase)
+                .put("percent", percent)
+                .put("message", message)
+            plugin.notifyListeners("progress", data)
+        }
+
+        fun setNoticeNode(context: Context, address: String, pin: String, token: String, name: String) {
+            val node = JSONObject()
+                .put("address", address)
+                .put("pin", pin)
+                .put("token", token)
+                .put("name", name)
+            val prefs = context.getSharedPreferences("idea-capture", Context.MODE_PRIVATE)
+            prefs.edit().putString("nodes", JSONArray().put(node).toString()).apply()
+            NoticeService.start(context)
+        }
+
+        fun pairAndLaunchTrial(context: Context, threadId: String, worktreeId: String) {
+            val pairRes = sendHubRequest(context, threadId, "POST", "/v1/worktrees/$worktreeId/pair", null)
+            val json = JSONObject(pairRes.second)
+            val code = json.optString("code")
+            val meshPort = json.optInt("mesh_port", 0)
+            if (code.isEmpty() || meshPort <= 0) {
+                throw IllegalStateException("El hub no devolvió código ni puerto para Dory Prueba.")
+            }
+            val store = DevStore.from(context)
+            val node = store.activeNode()
+                ?: throw IllegalStateException("No hay ningún nodo emparejado.")
+            val localPort = store.portFor(worktreeId)
+            openWorktreeTunnel(node, threadId, meshPort, localPort)
+            TunnelService.markTrialVisible()
+            TunnelService.start(context, threadId, worktreeId)
+            ApkInstallReceiver.launchTrialHandoff(context, "127.0.0.1:$localPort", code)
+        }
+
+        fun downloadHubToFile(
+            context: Context,
+            threadId: String,
+            path: String,
+            target: File,
+            expectedBytes: Long,
+            onProgress: (percent: Int) -> Unit
+        ): String {
+            val node = DevStore.from(context).activeNode()
+                ?: throw IllegalStateException("No hay ningún nodo emparejado.")
+            val url = LocalTunnel.tunnelUrl(node.address, threadId, HUB_PORT)
+            val tunnel = LocalTunnel(localPort = 0, wsUrl = url, token = node.token, pin = node.pin)
+            tunnel.start()
+            try {
+                val conn = URL("http://127.0.0.1:${tunnel.boundPort}$path").openConnection() as HttpURLConnection
+                conn.requestMethod = "GET"
+                conn.connectTimeout = 10_000
+                conn.readTimeout = 60_000
+                conn.setRequestProperty("Host", "127.0.0.1")
+                conn.setRequestProperty("X-Dory-Dev", "1")
+                val status = conn.responseCode
+                if (status != 200) {
+                    throw IllegalStateException("El servidor devolvió HTTP $status al descargar la APK.")
+                }
+                val totalBytes = if (expectedBytes > 0) expectedBytes else conn.contentLengthLong
+                return conn.inputStream.use { input ->
+                    ApkDownloadVerifier.copyAndHash(input, target, totalBytes, onProgress)
+                }
+            } finally {
+                tunnel.close()
+            }
+        }
 
         fun openWorktreeTunnel(node: DevNode, threadId: String, remotePort: Int, localPort: Int): LocalTunnel {
             closeWorktreeTunnel()
