@@ -26,6 +26,22 @@ NODE=(node)
 # La clave con la que los entornos de desarrollo de este equipo dejan entrar a la app.
 KEY="$HOME/.dory/dev-cache/app.key"
 [ ! -f "$KEY" ] || export DORY_DEV_APP_KEY="$(cat "$KEY")"
+# Clave de firma común para Dory Dev y Dory Prueba.
+KEYSTORE="${DORY_DEV_KEYSTORE:-$HOME/.dory/dev-cache/dev.keystore}"
+if [ ! -f "$KEYSTORE" ]; then
+  mkdir -p "$(dirname "$KEYSTORE")"
+  chmod 700 "$(dirname "$KEYSTORE")"
+  KEYTOOL=keytool
+  if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/keytool" ]; then
+    KEYTOOL="$JAVA_HOME/bin/keytool"
+  fi
+  "$KEYTOOL" -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 \
+    -alias dorydev -storepass dorydev -keypass dorydev \
+    -keyalg RSA -keysize 2048 -validity 3650 \
+    -dname "CN=Dory Dev,O=Dorlab,C=ES"
+  chmod 600 "$KEYSTORE"
+fi
+export DORY_DEV_KEYSTORE="$KEYSTORE"
 (cd android && ./gradlew -q assembleDevserver)
 
 ADB=(adb ${1:+-s "$1"})

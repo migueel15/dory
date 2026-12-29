@@ -81,6 +81,8 @@ func TestFingerprintUsesMobilePathsAndContents(t *testing.T) {
 	root := t.TempDir()
 	writeTestFile(t, filepath.Join(root, "mobile", "a.txt"), "uno", 0o600)
 	writeTestFile(t, filepath.Join(root, "web", "a.txt"), "web", 0o600)
+	ks := filepath.Join(t.TempDir(), "dev.keystore")
+	writeTestFile(t, ks, "keystore-1", 0o600)
 	listed := []string{"mobile/a.txt"}
 	runner := &scriptRunner{runFn: func(_ context.Context, cmd Command) ([]byte, []byte, error) {
 		if cmd.Name != "git" {
@@ -93,12 +95,12 @@ func TestFingerprintUsesMobilePathsAndContents(t *testing.T) {
 		return []byte(b.String()), nil, nil
 	}}
 	ctx := context.Background()
-	base, err := fingerprint(ctx, root, runner, os.Environ())
+	base, err := fingerprint(ctx, root, VariantDevserver, ks, runner, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeTestFile(t, filepath.Join(root, "web", "b.txt"), "otro", 0o600)
-	same, err := fingerprint(ctx, root, runner, os.Environ())
+	same, err := fingerprint(ctx, root, VariantDevserver, ks, runner, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +109,7 @@ func TestFingerprintUsesMobilePathsAndContents(t *testing.T) {
 	}
 	writeTestFile(t, filepath.Join(root, "mobile", "b.txt"), "nuevo", 0o600)
 	listed = append(listed, "mobile/b.txt")
-	changed, err := fingerprint(ctx, root, runner, os.Environ())
+	changed, err := fingerprint(ctx, root, VariantDevserver, ks, runner, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +117,7 @@ func TestFingerprintUsesMobilePathsAndContents(t *testing.T) {
 		t.Fatal("new mobile file did not change the fingerprint")
 	}
 	writeTestFile(t, filepath.Join(root, "mobile", "b.txt"), "nuevo2", 0o600)
-	edited, err := fingerprint(ctx, root, runner, os.Environ())
+	edited, err := fingerprint(ctx, root, VariantDevserver, ks, runner, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +125,7 @@ func TestFingerprintUsesMobilePathsAndContents(t *testing.T) {
 		t.Fatal("edited mobile content did not change the fingerprint")
 	}
 	listed = append(listed, "mobile/borrado.txt")
-	missing, err := fingerprint(ctx, root, runner, os.Environ())
+	missing, err := fingerprint(ctx, root, VariantDevserver, ks, runner, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,6 +144,7 @@ func setupBuildEnv(t *testing.T) (root string, runner *scriptRunner, compiles *i
 	}
 	writeTestFile(t, filepath.Join(root, "mobile", "app.txt"), "app", 0o600)
 	writeTestFile(t, filepath.Join(home, "jdk21", "bin", "java"), "", 0o700)
+	writeTestFile(t, KeystorePathForHome(home), "keystore-data", 0o600)
 	if err := os.MkdirAll(filepath.Join(home, "Android", "Sdk"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +161,7 @@ func setupBuildEnv(t *testing.T) (root string, runner *scriptRunner, compiles *i
 			return []byte("22\n"), nil, nil
 		case cmd.Name == "./gradlew":
 			count++
-			apk := filepath.Join(root, filepath.FromSlash(androidAPKSource))
+			apk := filepath.Join(root, filepath.FromSlash(androidAPKSource(VariantDevserver)))
 			if err := os.MkdirAll(filepath.Dir(apk), 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -182,7 +185,7 @@ func TestAPKCacheReuseAndRetention(t *testing.T) {
 	var all []built
 	for i := 0; i < 6; i++ {
 		writeTestFile(t, filepath.Join(root, "mobile", "app.txt"), fmt.Sprintf("app-%d", i), 0o600)
-		res, err := BuildAPK(ctx, root, runner)
+		res, err := BuildAPK(ctx, root, VariantDevserver, runner)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -214,7 +217,7 @@ func TestAPKCacheReuseAndRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTestFile(t, filepath.Join(root, "mobile", "app.txt"), "app-1", 0o600)
-	hit, err := BuildAPK(ctx, root, runner)
+	hit, err := BuildAPK(ctx, root, VariantDevserver, runner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +231,7 @@ func TestAPKCacheReuseAndRetention(t *testing.T) {
 		t.Fatalf("cache hit compiled again: %d", *compiles)
 	}
 	writeTestFile(t, filepath.Join(root, "mobile", "app.txt"), "app-6", 0o600)
-	if _, err := BuildAPK(ctx, root, runner); err != nil {
+	if _, err := BuildAPK(ctx, root, VariantDevserver, runner); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(all[1].res.APK); err != nil {
@@ -239,29 +242,31 @@ func TestAPKCacheReuseAndRetention(t *testing.T) {
 	}
 }
 
-func TestAPKFollowsAppKey(t *testing.T) {
+func TestAPKFollowsKeystoreAndIgnoresAppKey(t *testing.T) {
 	root, runner, compiles := setupBuildEnv(t)
-	first, err := BuildAPK(context.Background(), root, runner)
+	first, err := BuildAPK(context.Background(), root, VariantDevserver, runner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := EnsureAppKey()
+	// Changing app.key must not change the fingerprint anymore.
+	keyPath, _ := appKeyPath()
+	writeTestFile(t, keyPath, "other-app-key", 0o600)
+	same, err := BuildAPK(context.Background(), root, VariantDevserver, runner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again, err := EnsureAppKey(); err != nil || again != key {
-		t.Fatalf("the key changed: %v", err)
+	if !same.Cached || same.Fingerprint != first.Fingerprint || *compiles != 1 {
+		t.Fatalf("app.key changed the APK fingerprint (%d builds)", *compiles)
 	}
-	path, _ := appKeyPath()
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
-	second, err := BuildAPK(context.Background(), root, runner)
+	// Changing the keystore must produce a new fingerprint and build.
+	ks := KeystorePathForHome(os.Getenv("HOME"))
+	writeTestFile(t, ks, "different-keystore", 0o600)
+	second, err := BuildAPK(context.Background(), root, VariantDevserver, runner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if second.Fingerprint == first.Fingerprint || *compiles != 2 {
-		t.Fatalf("a new key reused the old APK (%d builds)", *compiles)
+		t.Fatalf("a new keystore reused the old APK (%d builds)", *compiles)
 	}
 }
 
@@ -279,7 +284,7 @@ func TestAPKConcurrentSameFingerprintCompilesOnce(t *testing.T) {
 			mu.Lock()
 			*compiles++
 			mu.Unlock()
-			apk := filepath.Join(root, filepath.FromSlash(androidAPKSource))
+			apk := filepath.Join(root, filepath.FromSlash(androidAPKSource(VariantDevserver)))
 			if err := os.MkdirAll(filepath.Dir(apk), 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -294,7 +299,7 @@ func TestAPKConcurrentSameFingerprintCompilesOnce(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			results[i], errs[i] = BuildAPK(context.Background(), root, runner)
+			results[i], errs[i] = BuildAPK(context.Background(), root, VariantDevserver, runner)
 		}(i)
 	}
 	wg.Wait()
@@ -331,7 +336,7 @@ func TestBuildAPKErrorShowsLastLines(t *testing.T) {
 		}
 		return nil, nil, nil
 	}
-	_, err := BuildAPK(context.Background(), root, runner)
+	_, err := BuildAPK(context.Background(), root, VariantDevserver, runner)
 	if err == nil {
 		t.Fatal("build did not fail")
 	}
@@ -549,8 +554,15 @@ func newAndroidTestRunner(t *testing.T, root, home string) *scriptRunner {
 			return []byte("mobile/app.txt\x00"), nil, nil
 		case base == "node" && len(cmd.Args) > 0 && cmd.Args[0] == "-p":
 			return []byte("22\n"), nil, nil
+		case base == "keytool":
+			for i := 0; i < len(cmd.Args)-1; i++ {
+				if cmd.Args[i] == "-keystore" {
+					writeTestFile(t, cmd.Args[i+1], "fake-ks", 0o600)
+				}
+			}
+			return nil, nil, nil
 		case cmd.Name == "./gradlew":
-			apk := filepath.Join(root, filepath.FromSlash(androidAPKSource))
+			apk := filepath.Join(root, filepath.FromSlash(androidAPKSource(VariantTrial)))
 			writeTestFile(t, apk, "apk", 0o600)
 			return nil, nil, nil
 		case base == "emulator" && len(cmd.Args) > 0 && cmd.Args[0] == "-list-avds":
@@ -708,7 +720,7 @@ func TestAndroidInstallLogsAndStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Package != "net.dorlab.dory.dev" || res.AVD != AVDOne || !strings.HasPrefix(res.Serial, "emulator-") {
+	if res.Package != "net.dorlab.dory.prueba" || res.AVD != AVDOne || !strings.HasPrefix(res.Serial, "emulator-") {
 		t.Fatalf("unexpected install result: %+v", res)
 	}
 	var emulatorStart *Command
@@ -744,7 +756,7 @@ func TestAndroidInstallLogsAndStop(t *testing.T) {
 		if strings.Contains(joined, "install -r") {
 			foundInstall = true
 		}
-		if strings.Contains(joined, "shell am start -a android.intent.action.VIEW -n net.dorlab.dory.dev/net.dorlab.dory.MainActivity") {
+		if strings.Contains(joined, "shell am start -a android.intent.action.VIEW -n net.dorlab.dory.prueba/net.dorlab.dory.MainActivity") {
 			foundStart = true
 		}
 	}

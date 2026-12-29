@@ -29,6 +29,7 @@ var subcommands = map[string]subcommand{
 	"logs":         cmdLogs,
 	"clip":         cmdClip,
 	"android":      cmdAndroid,
+	"keystore":     cmdKeystore,
 	"hub":          cmdHub,
 	"replay-agent": cmdReplayAgent,
 }
@@ -421,7 +422,7 @@ func cmdAndroid(root string, args []string) int {
 		return 2
 	}
 	if *buildOnly {
-		res, err := devnode.BuildAPK(context.Background(), root, nil)
+		res, err := devnode.BuildAPK(context.Background(), root, devnode.VariantTrial, nil)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
