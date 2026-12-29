@@ -72,7 +72,7 @@ scripts/dory-dev logs core --since 5m
 scripts/dory-dev logs web
 ```
 
-After changing Go code, run `scripts/dory-dev restart`. A build error keeps the old core running and is printed. The web reloads by itself.
+Go code rebuilds and restarts automatically; run `scripts/dory-dev restart` only if you want to force a restart. A build error keeps the old core running and is printed. The web forwards directly to Vite (there is no `web-build`) and reloads by itself.
 
 ## How much to check
 

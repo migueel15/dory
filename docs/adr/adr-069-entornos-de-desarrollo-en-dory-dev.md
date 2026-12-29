@@ -1,6 +1,6 @@
 # ADR-069: Entornos de desarrollo en Dory Dev sin emparejar
 
-- Status: accepted
+- Status: superseded by ADR-073 (se conserva la identidad local y la cookie por puerto)
 - Date: 2026-12-27
 
 ## Contexto
