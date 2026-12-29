@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/migueel15/dory/internal/harness"
@@ -14,8 +15,16 @@ func (r rich) Session(ctx context.Context) (bool, string, error) {
 	if !r.p.Sessions {
 		return false, "", nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
+	if r.p.Models != nil {
+		if _, err := r.p.Models(ctx, r.bin()); errors.Is(err, ErrSignedOut) {
+			return false, "", nil
+		} else if err != nil {
+			return false, "", err
+		}
+		return true, r.p.Account, nil
+	}
 	if _, err := r.list(ctx, 1); err != nil {
 		return false, "", err
 	}

@@ -3,13 +3,16 @@ package antigravity
 import (
 	"database/sql"
 	"encoding/binary"
+	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/migueel15/dory/internal/harness"
+	"github.com/migueel15/dory/internal/harness/acp"
 )
 
 func TestAntigravityPaths(t *testing.T) {
@@ -143,5 +146,60 @@ func TestProfile(t *testing.T) {
 	}
 	if _, ok := systemPrompt([]byte(`{"antigravity":{}}`), "rules"); ok {
 		t.Fatal("the prompt must go in the first message when agy cannot append it")
+	}
+}
+
+func TestParseModelsGroupsEfforts(t *testing.T) {
+	got := parseModels("Fetching available models...\n" +
+		"gemini-4-neon-high\tGemini Neon (High)\n" +
+		"gemini-4-neon-xhigh\tGemini Neon (XHigh)\n" +
+		"gemini-4-neon-low\tGemini Neon (Low)\r\n" +
+		"orchestrator\tOrchestrator (Carbon)\n" +
+		"tiny-low\tTiny Low\n")
+	want := []harness.Model{
+		{Slug: "gemini-4-neon", Name: "Gemini Neon", Efforts: []string{"low", "high", "xhigh"}},
+		{Slug: "orchestrator", Name: "Orchestrator (Carbon)"},
+		{Slug: "tiny-low", Name: "Tiny Low"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+// Detecting must never start the ACP server: agy saves each session it opens
+// and session/list opens all the saved ones at once.
+func TestDetectionOpensNoSession(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake agy is a shell script")
+	}
+	for _, tt := range []struct {
+		name, models     string
+		signedIn, failed bool
+		count            int
+	}{
+		{"signed in", `printf 'gemini-x-low\tGemini X (Low)\ngemini-x-high\tGemini X (High)\n'`, true, false, 2},
+		{"signed out", `echo 'Error: Please sign in to view available models.' >&2; exit 1`, false, false, 1},
+		{"broken", `echo 'Error: network' >&2; exit 1`, false, true, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			bin, opened := filepath.Join(dir, "agy"), filepath.Join(dir, "acp-opened")
+			script := "#!/bin/sh\ncase \"$1\" in\n--version) echo 1.6.5;;\nmodels) " + tt.models + ";;\nacp) touch '" + opened + "'; exit 1;;\nesac\n"
+			if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			d := acp.New(Profile(bin), nil)
+			st := d.Detect(t.Context())
+			if !st.Installed || st.Version != "1.6.5" || len(st.Models) != tt.count {
+				t.Fatalf("status %+v", st)
+			}
+			in, account, err := d.(harness.Admin).Session(t.Context())
+			if in != tt.signedIn || (account != "") != tt.signedIn || (err != nil) != tt.failed {
+				t.Fatalf("session = %v %q %v", in, account, err)
+			}
+			if _, err := os.Stat(opened); !os.IsNotExist(err) {
+				t.Fatal("detection started the ACP server")
+			}
+		})
 	}
 }

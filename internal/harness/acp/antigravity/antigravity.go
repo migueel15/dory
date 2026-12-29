@@ -49,7 +49,7 @@ func Profile(bin string) acp.Profile {
 		Update:       []string{"update"},
 		Install:      install(runtime.GOOS),
 		DefaultModel: harness.Model{Slug: "antigravity-default", Name: "Predeterminado de Antigravity"},
-		Catalog:      true,
+		Models:       models,
 		Sessions:     true,
 		Account:      "Google",
 		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, UsageSnapshot: true, LoginCode: true, SystemPrompt: true, ToolPolicy: true},

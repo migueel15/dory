@@ -20,3 +20,5 @@ Cada nodo usa su propia sesión de Google y el binario oficial de su plataforma.
 ## Actualización
 
 La implementación ACP ya no es exclusiva de Antigravity: el paquete `internal/harness/acp` es un adaptador genérico configurado por perfiles y Antigravity (`internal/harness/acp/antigravity`) es el primero. Un arnés ACP adicional se declara con una entrada `[[acp]]` en `config.toml`, sin código nuevo ni cuotas propias.
+
+Dory detecta el catálogo de modelos y si hay sesión iniciada con `agy models`, no con una sesión ACP de prueba ni con `session/list`. `agy` conserva cada sesión que abre, aunque esté vacía y se cierre, y `session/list` abre a la vez todas las guardadas: con más de 10.000 el proceso se cae y escribe un volcado de unos 75 MB. `session/list` queda solo para importar conversaciones. `agy models` repite cada modelo por nivel de razonamiento y Dory los agrupa para conservar los identificadores de ACP.
