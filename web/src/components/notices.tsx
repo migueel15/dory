@@ -1,6 +1,6 @@
-import { Bell,BellRinging,Tray,X } from "@phosphor-icons/react";
+import { Bell,BellRinging,Check,CheckCircle,ClipboardText,GitBranch,GitMerge,Question,WarningCircle,X } from "@phosphor-icons/react";
 import { exposed,visibleNotices } from "./notice-visibility";
-import { Icon } from "./icon";
+import { Icon,type IconComponent } from "./icon";
 import { MenuRow,MenuRowContent,menuRow } from "./menu-row";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -9,7 +9,8 @@ import { req } from "../api/client";
 import { qk } from "../api/queries/keys";
 import { useNotices as useNoticeInbox,useReadNotices } from "../api/queries/settings";
 import type { Notice } from "../api/types.gen";
-import { Button,uuid } from "./ui";
+import { ago } from "../features/board/card-layout";
+import { Button,ErrorText,iconButton,Notice as Empty,Segmented,uuid } from "./ui";
 
 const b64 = (s: string) => {
   const raw = atob((s + "=".repeat((4 - (s.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
@@ -46,6 +47,40 @@ export function NoticesRow() {
 
 type NoticeSetting = { kind: string; title: string; mode: "auto" | "push" | "app" | "off" };
 
+const GOOD = "text-emerald-600 dark:text-emerald-400";
+const WARN = "text-amber-600 dark:text-amber-400";
+const BAD = "text-red-600 dark:text-red-400";
+const NEUTRAL = "text-slate-500 dark:text-muted";
+
+// KINDS gives each event its icon, its state color and the name of what it is about.
+const KINDS: Record<string, { icon: IconComponent; tone: string; label: string }> = {
+  "thread.idle": { icon: CheckCircle, tone: GOOD, label: "Hilo" },
+  "thread.error": { icon: WarningCircle, tone: BAD, label: "Hilo" },
+  "thread.waiting": { icon: Question, tone: WARN, label: "Hilo" },
+  "plan.ready": { icon: ClipboardText, tone: WARN, label: "Plan" },
+  "plan.accepted": { icon: ClipboardText, tone: GOOD, label: "Plan" },
+  "task.ready_to_merge": { icon: GitMerge, tone: GOOD, label: "Tarea" },
+  "branch.not_synced": { icon: GitBranch, tone: WARN, label: "Rama" },
+};
+const kindOf = (kind: string) => KINDS[kind] ?? { icon: Bell, tone: NEUTRAL, label: "Aviso" };
+
+// NoticeContent is what a notice shows, the same in the inbox and in a toast.
+// Its icon size is forced: the sidebar enlarges every svg inside it, and the
+// inbox panel is one of its descendants.
+function NoticeContent({ notice: n, strong, time, date }: { notice: Notice; strong: boolean; time: string; date?: string }) {
+  const kind = kindOf(n.kind);
+  return (
+    <span className="flex items-start gap-2.5">
+      <Icon icon={kind.icon} className={`mt-0.5 !size-4 shrink-0 ${kind.tone}`} />
+      <span className="min-w-0 flex-1">
+        <span className={`block break-words text-sm ${strong ? "font-semibold" : ""}`}>{n.title}</span>
+        {n.body && <span className="line-clamp-2 break-words text-sm text-slate-600 dark:text-text-secondary">{n.body}</span>}
+        <span className="mt-0.5 block text-xs text-slate-500 dark:text-muted">{kind.label} · <span title={date}>{time}</span></span>
+      </span>
+    </span>
+  );
+}
+
 // useNotices lists the inbox, newest first; it is shared by every device of the mesh.
 function useNotices() {
   return useNoticeInbox({ refetchInterval: 60_000 });
@@ -66,6 +101,13 @@ export function NoticeInbox({ row, onNavigate }: { row?: boolean; onNavigate?: (
   });
   const list = notices.data ?? [];
   const unread = list.filter((n) => !n.read_at);
+  const [filter, setFilter] = useState<"all" | "unread">("all");
+  // Rendering again on open also brings the relative times up to date.
+  const [, setOpen] = useState(false);
+  const shown = filter === "unread" ? unread : list;
+  // hold keeps the panel's height while its list gets shorter, so the controls
+  // stay under the pointer. place releases it the next time the panel opens.
+  const hold = () => { if (panel.current) panel.current.style.minHeight = `${panel.current.offsetHeight}px`; };
   const go = (n: Notice) => {
     if (!n.read_at) read.mutate([n.id]);
     panel.current?.hidePopover();
@@ -78,13 +120,14 @@ export function NoticeInbox({ row, onNavigate }: { row?: boolean; onNavigate?: (
   const place = () => {
     const t = trigger.current, p = panel.current;
     if (!t || !p) return;
+    p.style.minHeight = "";
     const r = t.getBoundingClientRect();
     if (row) {
       // The row sits low on the screen, so the panel opens above it.
       Object.assign(p.style, { width: `${window.innerWidth - 24}px`, left: "12px", top: "auto", bottom: `${window.innerHeight - r.top + 8}px`, maxHeight: `${Math.round(r.top - 60)}px` });
       return;
     }
-    const width = Math.min(360, window.innerWidth - 24);
+    const width = Math.min(400, window.innerWidth - 24);
     const left = r.right + 8 + width <= window.innerWidth - 12 ? r.right + 8 : Math.max(12, window.innerWidth - width - 12);
     // Beside the icon it grows upwards from the icon's bottom edge; below it, downwards.
     const beside = left === r.right + 8;
@@ -108,37 +151,52 @@ export function NoticeInbox({ row, onNavigate }: { row?: boolean; onNavigate?: (
   return (
     <div>
       {row ? (
-        <button ref={trigger} type="button" popoverTarget={popoverId} onClick={() => requestAnimationFrame(place)} className={menuRow}>
-          <MenuRowContent icon={Tray} label="Avisos" value={unread.length > 0 ? `${unread.length > 99 ? "99+" : unread.length} sin leer` : undefined} arrow />
+        <button ref={trigger} type="button" popoverTarget={popoverId} onClick={() => requestAnimationFrame(place)} className={`relative ${menuRow}`}>
+          <MenuRowContent icon={Bell} label="Avisos" value={unread.length > 0 ? `${unread.length > 99 ? "99+" : unread.length} sin leer` : undefined} arrow />
+          {unread.length > 0 && <span className="absolute left-7 top-[calc(50%-0.625rem)] size-2 rounded-full bg-blue-600" aria-hidden="true" />}
         </button>
       ) : (
-        <button ref={trigger} type="button" popoverTarget={popoverId} title="Avisos" aria-label={unread.length ? `Avisos, ${unread.length} sin leer` : "Avisos"} onClick={() => requestAnimationFrame(place)}
-          className="relative grid size-full min-h-11 min-w-11 place-items-center rounded-md hover:bg-slate-200 sm:min-h-0 sm:min-w-0 dark:hover:bg-raised">
-          <Icon icon={Tray} className="size-5" />
-          {unread.length > 0 && <span className="absolute right-0.5 top-0.5 grid min-w-4 place-items-center rounded-full bg-blue-600 px-1 text-[10px] font-bold leading-4 text-white">{unread.length > 99 ? "99+" : unread.length}</span>}
+        <button ref={trigger} type="button" popoverTarget={popoverId} title={unread.length ? `Avisos, ${unread.length} sin leer` : "Avisos"} aria-label={unread.length ? `Avisos, ${unread.length} sin leer` : "Avisos"} onClick={() => requestAnimationFrame(place)}
+          className="grid size-full min-h-11 min-w-11 place-items-center rounded-md hover:bg-slate-200 sm:min-h-0 sm:min-w-0 dark:hover:bg-raised">
+          <span className="relative">
+            <Icon icon={Bell} className="size-5" />
+            {unread.length > 0 && <span className="absolute right-0 top-0 size-2 rounded-full bg-blue-600" aria-hidden="true" />}
+          </span>
         </button>
       )}
-      <div ref={panel} id={popoverId} popover="auto" role="dialog" aria-label="Avisos" onToggle={(e) => { if (e.newState === "open") place(); }}
-        className="fixed m-0 overflow-auto overscroll-contain [scrollbar-gutter:stable] rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xl dark:border-border dark:bg-surface dark:text-white">
-          <h2 className="sticky -top-3 z-10 -mx-3 -mt-3 mb-2 bg-white px-3 pb-2 pt-3 text-base font-semibold dark:bg-surface">Avisos</h2>
-          <div className="space-y-2">
-            {unread.length > 0 && <Button variant="ghost" onClick={() => read.mutate([])}>Marcar todos como leídos</Button>}
-            {list.length === 0 && <p className="text-sm text-slate-500 dark:text-muted">No hay avisos.</p>}
-            <ul className="space-y-1">
-              {list.map((n) => (
-                <li key={n.id}>
-                  <button type="button" onClick={() => go(n)} className="flex w-full items-start gap-2 rounded-md px-2 py-2 text-left hover:bg-slate-100 dark:hover:bg-raised">
-                    <span className={`mt-1.5 size-2 shrink-0 rounded-full ${n.read_at ? "bg-transparent" : "bg-blue-600"}`} aria-hidden="true" />
-                    <span className="min-w-0 flex-1">
-                      <span className={`block text-sm ${n.read_at ? "" : "font-semibold"}`}>{n.title}</span>
-                      {n.body && <span className="block truncate text-sm text-slate-500 dark:text-muted">{n.body}</span>}
-                      <span className="block text-xs text-slate-400 dark:text-muted">{new Date(n.created_at).toLocaleString()}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+      <div ref={panel} id={popoverId} popover="auto" role="dialog" aria-label="Avisos"
+        onToggle={(e) => { const open = e.newState === "open"; setOpen(open); if (open) place(); else setFilter("all"); }}
+        className="fixed m-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl open:flex dark:border-border dark:bg-surface dark:text-text">
+        <div className="shrink-0 space-y-2 border-b border-slate-200 px-3 py-2 dark:border-border">
+          <div className="flex min-h-11 items-center gap-2 sm:min-h-8">
+            <h2 className="text-base font-semibold">Avisos</h2>
+            {unread.length > 0 && <span className="text-xs text-slate-500 dark:text-muted">{unread.length} sin leer</span>}
+            {unread.length > 0 && <Button variant="bare" className="-mr-2 ml-auto" onClick={() => { hold(); read.mutate([]); }}>Marcar leídos</Button>}
           </div>
+          {list.length > 0 && <Segmented label="Filtrar avisos" size="sm" value={filter} onChange={(v) => { hold(); setFilter(v); }} options={[["all", "Todos"], ["unread", "Sin leer"]]} />}
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-gutter:stable]">
+          {shown.length === 0 && (notices.isError && !notices.data ? <ErrorText error={notices.error} /> : <Empty loading={notices.isPending}>{filter === "unread" ? "No hay avisos sin leer." : "No hay avisos."}</Empty>)}
+          <ul className="space-y-0.5">
+            {shown.map((n) => (
+              <li key={n.id} className="group relative flex items-start rounded-md hover:bg-slate-100 dark:hover:bg-raised">
+                {!n.read_at && <span className="pointer-events-none absolute left-1.5 top-3.5 size-2 rounded-full bg-blue-600" role="img" aria-label="Sin leer" />}
+                <button type="button" onClick={() => go(n)} className="min-h-11 min-w-0 flex-1 rounded-md py-2 pl-5 pr-1 text-left">
+                  <NoticeContent notice={n} strong={!n.read_at} time={ago(n.created_at)} date={new Date(n.created_at).toLocaleString("es")} />
+                </button>
+                {/* The slot stays when the notice is read, so its text never reflows. */}
+                <span className="size-11 shrink-0 sm:m-1.5 sm:size-6">
+                  {!n.read_at && (
+                    <button type="button" title="Marcar como leído" aria-label={`Marcar como leído: ${n.title}`} onClick={() => { hold(); read.mutate([n.id]); }}
+                      className={`${iconButton} !size-full !min-w-0 focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:opacity-0`}>
+                      <Icon icon={Check} className="!size-4" />
+                    </button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </div>
   );
@@ -347,18 +405,17 @@ function Toast({ notice: n, onOpen, onDismiss }: { notice: Notice & { automatic:
   const moved = useRef(false);
   return (
     <div ref={card} style={{ transform: `translateX(${dx}px)`, opacity: 1 - Math.min(Math.abs(dx) / 160, 0.8), transition: start.current === undefined ? "transform 150ms, opacity 150ms" : "none" }}
-      className="toast-in pointer-events-auto flex touch-pan-y items-start rounded-lg border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface"
+      className="toast-in pointer-events-auto flex touch-pan-y items-start rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface"
       onPointerDown={(e) => { start.current = e.clientX; moved.current = false; }}
       onPointerMove={(e) => { if (start.current === undefined) return; const d = e.clientX - start.current; if (!moved.current && Math.abs(d) > 6) { moved.current = true; e.currentTarget.setPointerCapture(e.pointerId); } if (moved.current) setDx(d); }}
       onPointerUp={() => { start.current = undefined; if (Math.abs(dx) > 80) close(); else setDx(0); }}
       onPointerCancel={() => { start.current = undefined; setDx(0); }}>
-      <button type="button" onClick={() => { if (!moved.current) onOpen(); }} className="min-w-0 flex-1 p-3 text-left">
-        <span className="block text-sm font-semibold">{n.title}</span>
-        {n.body && <span className="block truncate text-sm text-slate-500 dark:text-muted">{n.body}</span>}
+      <button type="button" onClick={() => { if (!moved.current) onOpen(); }} className="min-w-0 flex-1 rounded-xl py-3 pl-3 pr-1 text-left">
+        <NoticeContent notice={n} strong time="Ahora" />
       </button>
-      <button type="button" aria-label="Cerrar aviso" onClick={close}
-        className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-white">
-        <Icon icon={X} aria-hidden="true" className="size-4" />
+      <button type="button" title="Cerrar" aria-label="Cerrar aviso" onClick={close}
+        className={`${iconButton} max-sm:!size-11 sm:m-1.5`}>
+        <Icon icon={X} className="size-4" />
       </button>
     </div>
   );
