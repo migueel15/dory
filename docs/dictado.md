@@ -24,12 +24,14 @@ Un tono breve ascendente indica que el micrófono ya está grabando. Un tono des
 
 ## Dictado en el móvil
 
-En la app de Android, si el móvil admite ML Kit GenAI Speech Recognition en el idioma del sistema, el micrófono de los hilos y de los campos de texto transcribe en el propio teléfono y el audio no llega al nodo (ADR-049). El botón indica «Dictar con el móvil». Si no lo admite, se usa el modelo del nodo como en el escritorio.
+En la lista de entornos de Android, abre **Ajustes → Dictado en Dory**. Cada entorno emparejado recuerda dónde transcribir los hilos y los campos de texto en este teléfono (ADR-072).
 
-- Requiere Android 12 o superior y los servicios de voz de Google.
-- La primera vez descarga el modelo, así que hace falta red. Después funciona sin conexión.
-- Muestra el texto parcial mientras hablas. La grabación sigue con otra app o con la pantalla apagada.
-- También está disponible **Cohere Transcribe 2 Nano (450M)** ejecutado localmente en el teléfono con ONNX Runtime (`onnxruntime-android`), seleccionable desde el lanzador de la app tanto para el asistente de voz / captura de ideas como para el dictado en los hilos (funciona incluso en Android < 12 o sin servicios de voz de Google).
+- **Móvil** es la opción inicial. El audio se procesa en el teléfono con ML Kit o con Cohere Nano si lo has activado en **Captura de ideas → Reconocedor**. ML Kit requiere Android 12 o superior, los servicios de voz de Google y una primera descarga. Moonshine solo se usa con el asistente.
+- **Nodo** envía el audio al entorno abierto, incluso si el hilo pertenece a otro nodo. Elige el modelo dentro de ese entorno en **Ajustes → Dictado**. El nodo gestiona la CPU o GPU y puede tener configurado un servidor externo para Cohere.
+
+Si el nodo no puede transcribir, el teléfono vuelve a procesar la grabación completa con su modelo. La siguiente grabación vuelve al nodo. Si también falla el móvil, el audio queda disponible para reintentar. Si ya hay texto y solo falla el envío, Dory conserva la transcripción.
+
+En ambos modos graba el servicio de Android, incluso con otra aplicación en pantalla o con el teléfono bloqueado. Cambiar la preferencia solo afecta a nuevos dictados. **Captura de ideas → Guardar ideas en** sigue eligiendo por separado el destino de las ideas del asistente.
 
 ## Dictado persistente
 
