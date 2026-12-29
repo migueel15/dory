@@ -20,6 +20,10 @@ const cacheDir = path.join(os.homedir(), ".dory", "desktop-dev-cache");
 const iconPath = path.join(__dirname, "..", "build", "icon-dev.png");
 const listHtmlPath = path.join(__dirname, "..", "..", "devapp", "public", "index.html");
 
+app.setName("Dory Dev");
+if (process.platform === "linux") app.commandLine.appendSwitch("class", "Dory Dev");
+if (process.platform === "win32") app.setAppUserModelId("net.dorlab.dory.dev");
+
 fs.mkdirSync(profileDir, { recursive: true, mode: 0o700 });
 app.setPath("userData", profileDir);
 
@@ -346,7 +350,10 @@ function createWindow() {
   mainWin.on("closed", () => { mainWin = null; });
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  if (process.platform === "darwin" && app.dock) app.dock.setIcon(iconPath);
+  createWindow();
+});
 
 app.on("before-quit", () => {
   for (const entry of openWindows.values()) {
