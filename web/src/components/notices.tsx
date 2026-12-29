@@ -86,6 +86,9 @@ function useNotices() {
   return useNoticeInbox({ refetchInterval: 60_000 });
 }
 
+const PAGE_SIZE = 50;
+const dateFmt = new Intl.DateTimeFormat("es", { dateStyle: "short", timeStyle: "medium" });
+
 // NoticeInbox shows the inbox with its unread counter. Reading a notice marks
 // it read on every device. With row it is a line of the phone's "Más" panel,
 // and onNavigate runs when a notice opens its page.
@@ -102,9 +105,12 @@ export function NoticeInbox({ row, onNavigate }: { row?: boolean; onNavigate?: (
   const list = notices.data ?? [];
   const unread = list.filter((n) => !n.read_at);
   const [filter, setFilter] = useState<"all" | "unread">("all");
-  // Rendering again on open also brings the relative times up to date.
-  const [, setOpen] = useState(false);
+  // Only render the list while the popover is open; rendering again on open
+  // also brings the relative times up to date.
+  const [open, setOpen] = useState(false);
+  const [visible, setVisible] = useState(PAGE_SIZE);
   const shown = filter === "unread" ? unread : list;
+  const displayed = open ? shown.slice(0, visible) : [];
   // hold keeps the panel's height while its list gets shorter, so the controls
   // stay under the pointer. place releases it the next time the panel opens.
   const hold = () => { if (panel.current) panel.current.style.minHeight = `${panel.current.offsetHeight}px`; };
@@ -165,7 +171,7 @@ export function NoticeInbox({ row, onNavigate }: { row?: boolean; onNavigate?: (
         </button>
       )}
       <div ref={panel} id={popoverId} popover="auto" role="dialog" aria-label="Avisos"
-        onToggle={(e) => { const open = e.newState === "open"; setOpen(open); if (open) place(); else setFilter("all"); }}
+        onToggle={(e) => { const next = e.newState === "open"; setOpen(next); if (next) place(); else { setFilter("all"); setVisible(PAGE_SIZE); } }}
         className="fixed m-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl open:flex dark:border-border dark:bg-surface dark:text-text">
         <div className="shrink-0 space-y-2 border-b border-slate-200 px-3 py-2 dark:border-border">
           <div className="flex min-h-11 items-center gap-2 sm:min-h-8">
@@ -173,29 +179,37 @@ export function NoticeInbox({ row, onNavigate }: { row?: boolean; onNavigate?: (
             {unread.length > 0 && <span className="text-xs text-slate-500 dark:text-muted">{unread.length} sin leer</span>}
             {unread.length > 0 && <Button variant="bare" className="-mr-2 ml-auto" onClick={() => { hold(); read.mutate([]); }}>Marcar leídos</Button>}
           </div>
-          {list.length > 0 && <Segmented label="Filtrar avisos" size="sm" value={filter} onChange={(v) => { hold(); setFilter(v); }} options={[["all", "Todos"], ["unread", "Sin leer"]]} />}
+          {list.length > 0 && <Segmented label="Filtrar avisos" size="sm" value={filter} onChange={(v) => { hold(); setFilter(v); setVisible(PAGE_SIZE); }} options={[["all", "Todos"], ["unread", "Sin leer"]]} />}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-gutter:stable]">
-          {shown.length === 0 && (notices.isError && !notices.data ? <ErrorText error={notices.error} /> : <Empty loading={notices.isPending}>{filter === "unread" ? "No hay avisos sin leer." : "No hay avisos."}</Empty>)}
-          <ul className="space-y-0.5">
-            {shown.map((n) => (
-              <li key={n.id} className="group relative flex items-start rounded-md hover:bg-slate-100 dark:hover:bg-raised">
-                {!n.read_at && <span className="pointer-events-none absolute left-1.5 top-3.5 size-2 rounded-full bg-blue-600" role="img" aria-label="Sin leer" />}
-                <button type="button" onClick={() => go(n)} className="min-h-11 min-w-0 flex-1 rounded-md py-2 pl-5 pr-1 text-left">
-                  <NoticeContent notice={n} strong={!n.read_at} time={ago(n.created_at)} date={new Date(n.created_at).toLocaleString("es")} />
-                </button>
-                {/* The slot stays when the notice is read, so its text never reflows. */}
-                <span className="size-11 shrink-0 sm:m-1.5 sm:size-6">
-                  {!n.read_at && (
-                    <button type="button" title="Marcar como leído" aria-label={`Marcar como leído: ${n.title}`} onClick={() => { hold(); read.mutate([n.id]); }}
-                      className={`${iconButton} !size-full !min-w-0 focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:opacity-0`}>
-                      <Icon icon={Check} className="!size-4" />
-                    </button>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
+        <div
+          onScroll={(e) => {
+            if (visible >= shown.length) return;
+            const el = e.currentTarget;
+            if (el.scrollHeight - el.scrollTop - el.clientHeight < 200) setVisible((v) => Math.min(shown.length, v + PAGE_SIZE));
+          }}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-gutter:stable]">
+          {open && shown.length === 0 && (notices.isError && !notices.data ? <ErrorText error={notices.error} /> : <Empty loading={notices.isPending}>{filter === "unread" ? "No hay avisos sin leer." : "No hay avisos."}</Empty>)}
+          {displayed.length > 0 && (
+            <ul className="space-y-0.5">
+              {displayed.map((n) => (
+                <li key={n.id} className="group relative flex items-start rounded-md hover:bg-slate-100 dark:hover:bg-raised">
+                  {!n.read_at && <span className="pointer-events-none absolute left-1.5 top-3.5 size-2 rounded-full bg-blue-600" role="img" aria-label="Sin leer" />}
+                  <button type="button" onClick={() => go(n)} className="min-h-11 min-w-0 flex-1 rounded-md py-2 pl-5 pr-1 text-left">
+                    <NoticeContent notice={n} strong={!n.read_at} time={ago(n.created_at)} date={dateFmt.format(new Date(n.created_at))} />
+                  </button>
+                  {/* The slot stays when the notice is read, so its text never reflows. */}
+                  <span className="size-11 shrink-0 sm:m-1.5 sm:size-6">
+                    {!n.read_at && (
+                      <button type="button" title="Marcar como leído" aria-label={`Marcar como leído: ${n.title}`} onClick={() => { hold(); read.mutate([n.id]); }}
+                        className={`${iconButton} !size-full !min-w-0 focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:opacity-0`}>
+                        <Icon icon={Check} className="!size-4" />
+                      </button>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     </div>
