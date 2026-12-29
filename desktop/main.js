@@ -1,13 +1,14 @@
 // Dory desktop: a window over the core of this machine. The app runs the core
 // it ships as its child and lives in the tray, so threads keep running with
 // the window closed; quitting from the tray stops both (ADR-029).
-const { app, powerMonitor, Notification, BrowserWindow, WebContentsView, ipcMain, shell, Menu, Tray, nativeImage, dialog, session, clipboard } = require("electron");
+const { app, powerMonitor, Notification, BrowserWindow, WebContentsView, ipcMain, shell, Menu, Tray, nativeImage, dialog, session, clipboard, screen } = require("electron");
 const net = require("node:net");
 const { execFile, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { autoUpdater } = require("electron-updater");
+const { DEFAULTS, loadWindowState, trackWindowState } = require("./window-state");
 
 // Chromium names its audio streams "Chromium input" for PulseAudio and
 // PipeWire. The audio service inherits this environment, so the dictation
@@ -204,9 +205,11 @@ function stopCoreAndWait(timeout = 15_000) {
 
 let coreURL;
 let win;
+let windowState;
 let opening;
 let updatesStarted = false;
 const hasWin = () => Boolean(win && !win.isDestroyed());
+const windowStateFile = () => path.join(app.getPath("userData"), "window-state.json");
 
 // The core downloads the desktop release of its channel when the mesh updates
 // (ADR-016); the app installs it from there as soon as it lands and restarts.
@@ -234,6 +237,7 @@ async function followUpdates(url) {
   });
   autoUpdater.on("update-downloaded", async () => {
     sendUpdate({ phase: "restart", percent: 100 });
+    windowState?.flush();
     quitting = true;
     await stopCoreAndWait();
     autoUpdater.quitAndInstall(true, true);
@@ -293,12 +297,14 @@ function open({ show: showWindow = !hidden } = {}) {
     const url = devURL || await run(doryBin(), ["url"]).catch(() => "http://127.0.0.1:7700");
     coreURL = url;
     if (!devURL) await startCore(url);
+    const initialState = loadWindowState(windowStateFile(), screen.getAllDisplays());
     win = new BrowserWindow({
-      width: 1400, height: 900, minWidth: 380, minHeight: 500, show: showWindow,
+      ...initialState.bounds, minWidth: DEFAULTS.minWidth, minHeight: DEFAULTS.minHeight, show: showWindow,
       title: devName || (devURL ? "Dory (dev)" : "Dory"), backgroundColor: "#0f0f11", autoHideMenuBar: true,
       icon: iconPath,
       webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
     });
+    windowState = trackWindowState(win, windowStateFile(), { show: showWindow, initialState });
     attachContextMenu(win.webContents);
     // Links to other sites open in the system browser.
     const appOrigin = new URL(url).origin;
@@ -331,7 +337,7 @@ function open({ show: showWindow = !hidden } = {}) {
         if (hasWin()) win.hide();
       }
     });
-    win.on("closed", () => { win = undefined; });
+    win.on("closed", () => { win = undefined; windowState = undefined; });
     await win.loadURL(url);
     if (!devURL) followUpdates(url);
   })().finally(() => { opening = undefined; });
@@ -530,6 +536,7 @@ function show() {
   }
   if (win.isMinimized()) win.restore();
   win.show();
+  windowState?.applyPending();
   win.focus();
 }
 
@@ -641,6 +648,7 @@ if (!app.requestSingleInstanceLock()) {
   // Windows holds the quit until the core has shut down (see stopCoreAndWait).
   let coreStopping;
   app.on("before-quit", (e) => {
+    windowState?.flush();
     quitting = true;
     if (process.platform !== "win32" || !core) return stopCore();
     e.preventDefault();
