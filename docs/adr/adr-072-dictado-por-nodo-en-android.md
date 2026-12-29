@@ -12,6 +12,8 @@ Un teléfono puede abrir varios nodos con distinta capacidad de cómputo. El usu
 
 El lanzador guarda «Móvil» o «Nodo» por emparejamiento. Al empezar, el servicio de Android fija ese destino para la grabación y conserva el control del micrófono, la notificación, el audio privado y el envío. «Nodo» permite transmitir el audio para transcribirlo con el modelo del entorno abierto. El historial sigue en el teléfono.
 
+En modo «Nodo», Android envía la grabación al terminar. La ruta de transcripción del nodo también acepta WAV para Nemotron y entrega el audio al motor por WebSocket local. Así Android puede dejar suspendida la interfaz sin incorporar otra biblioteca de red. El escritorio y el navegador conservan el dictado en directo.
+
 Si falla el reconocimiento del nodo, Android procesa el audio original con el modelo del móvil solo para ese dictado. Un fallo al entregar el mensaje conserva el texto para reintentar el envío.
 
 ## Consecuencias

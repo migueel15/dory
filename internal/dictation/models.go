@@ -690,7 +690,7 @@ func (m *LocalModels) Transcribe(w http.ResponseWriter, r *http.Request, id stri
 	if err != nil {
 		return err
 	}
-	if model.Streaming != streaming {
+	if streaming && !model.Streaming {
 		return ErrUnavailable
 	}
 	if model.Engine == engineTranscribe {
@@ -701,6 +701,9 @@ func (m *LocalModels) Transcribe(w http.ResponseWriter, r *http.Request, id stri
 		return err
 	}
 	defer m.releaseRequest(worker)
+	if model.Streaming && !streaming {
+		return transcribeRecording(w, r, worker)
+	}
 	endpoint := "/v1/audio/transcriptions"
 	if streaming {
 		endpoint += "/realtime"

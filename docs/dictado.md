@@ -11,7 +11,7 @@ Dory busca el motor en cada uso, en este orden: `DORY_NEMO_SPEECH_BIN` si está 
 En **Ajustes → Dictado**, descarga el modelo y marca **Usar modelo**. La preferencia se guarda en los ajustes del nodo y el navegador mantiene una copia para los atajos. El usuario elige el modelo explícitamente: si el elegido no está instalado en el nodo destino, la interfaz lo indica y no usa otro en su lugar. La sección muestra el destino del audio como «En este dispositivo» o «En el nodo <nombre>». Las descargas se guardan en `dictation-models/` dentro del directorio de datos del nodo.
 
 - **Parakeet TDT 0.6B v3:** inserta el texto al detener la grabación.
-- **Nemotron Streaming 3.5 0.6B:** inserta una vista previa mientras hablas y completa la transcripción al detener la grabación.
+- **Nemotron Streaming 3.5 0.6B:** en el navegador y el escritorio inserta una vista previa mientras hablas y completa la transcripción al detener la grabación.
 - **Cohere Transcribe 2 Nano (450M)** y **Cohere Transcribe 2 (2B):** modelos multilingües Apache 2.0 (14 idiomas incluido español, 0 % alucinaciones en silencio) en modo batch al detener la grabación, con selector de estilo **Limpio (`clean`)** o **Literal (`verbatim`)**.
   - En local con GGUF (`handy-computer/cohere-transcribe-2.0*-gguf`): al descargar el modelo, Dory descarga automáticamente la librería nativa de [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp/releases) v0.6.0 (`libtranscribe.so` / `libtranscribe.dylib` / `transcribe.dll`), verifica su tamaño y SHA-256, la guarda en `dictation-models/runtime/transcribe/` y la carga directamente sin configuración manual. Opcionalmente se puede usar `transcribe-cli` fijando `DORY_TRANSCRIBE_BIN`.
   - Con servidor externo (vLLM, `mlx-audio` u otro endpoint OpenAI-compatible `/v1/audio/transcriptions`): fija `DORY_COHERE_TRANSCRIBE_URL` (p. ej. `http://127.0.0.1:8000`) y ambos modelos aparecen listos sin descargar GGUF.
@@ -27,7 +27,7 @@ Un tono breve ascendente indica que el micrófono ya está grabando. Un tono des
 En la lista de entornos de Android, abre **Ajustes → Dictado en Dory**. Cada entorno emparejado recuerda dónde transcribir los hilos y los campos de texto en este teléfono (ADR-072).
 
 - **Móvil** es la opción inicial. El audio se procesa en el teléfono con ML Kit o con Cohere Nano si lo has activado en **Captura de ideas → Reconocedor**. ML Kit requiere Android 12 o superior, los servicios de voz de Google y una primera descarga. Moonshine solo se usa con el asistente.
-- **Nodo** envía el audio al entorno abierto, incluso si el hilo pertenece a otro nodo. Elige el modelo dentro de ese entorno en **Ajustes → Dictado**. El nodo gestiona la CPU o GPU y puede tener configurado un servidor externo para Cohere.
+- **Nodo** envía la grabación al entorno abierto cuando terminas de dictar, incluso si el hilo pertenece a otro nodo. Con Nemotron también verás el texto al terminar. Para este modelo, actualiza tanto la app como el nodo. Elige el modelo dentro de ese entorno en **Ajustes → Dictado**. El nodo gestiona la CPU o GPU y puede tener configurado un servidor externo para Cohere.
 
 Si el nodo no puede transcribir, el teléfono vuelve a procesar la grabación completa con su modelo. La siguiente grabación vuelve al nodo. Si también falla el móvil, el audio queda disponible para reintentar. Si ya hay texto y solo falla el envío, Dory conserva la transcripción.
 
