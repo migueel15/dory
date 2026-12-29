@@ -46,10 +46,15 @@ type Profile struct {
 	DefaultModel harness.Model
 	// Catalog lists the models of the agent in a probe session when detecting it.
 	Catalog bool
+	// Models lists the models with a command of the agent instead, for agents
+	// that keep every session they open. It also tells whether the user is
+	// signed in: it returns ErrSignedOut when they are not.
+	Models func(ctx context.Context, bin string) ([]harness.Model, error)
 	// Sessions says the agent lists and replays its saved sessions (session/list
 	// and session/load); Dory then offers them as external conversations.
 	Sessions bool
-	// Account is the name shown as the signed-in account when session/list answers.
+	// Account is the name shown as the signed-in account when Models, or
+	// session/list without it, answers.
 	Account      string
 	Capabilities harness.Capabilities
 	ProcessNames []string
@@ -85,6 +90,12 @@ func Declared(id, name, command string, args, env []string, catalog bool) Profil
 		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, ToolPolicy: true},
 	}
 }
+
+// ErrSignedOut is what Profile.Models returns when the agent needs a login.
+var ErrSignedOut = errors.New("acp: the agent is signed out")
+
+// probeTimeout bounds one question to the agent while detecting it.
+const probeTimeout = 8 * time.Second
 
 // probePrefix names the temporary directories of the catalog probe.
 const probePrefix = "dory-acp-models-"
@@ -161,11 +172,17 @@ func (d *driver) open(ctx context.Context, dir string, sandbox bool, threadID st
 func (d *driver) Detect(ctx context.Context) harness.Status {
 	version, installed := kit.Detect(ctx, d.bin())
 	s := harness.Status{ID: d.p.ID, Name: d.p.Name, Installed: installed, Version: version, Models: []harness.Model{d.p.DefaultModel}}
-	if !installed || !d.p.Catalog {
+	if !installed || (!d.p.Catalog && d.p.Models == nil) {
 		return s
 	}
-	probe, cancel := context.WithTimeout(ctx, 8*time.Second)
+	probe, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
+	if d.p.Models != nil {
+		if models, err := d.p.Models(probe, d.bin()); err == nil {
+			s.Models = append(s.Models, models...)
+		}
+		return s
+	}
 	c, err := d.open(probe, "", false, "")
 	if err != nil {
 		return s
