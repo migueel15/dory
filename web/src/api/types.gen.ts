@@ -593,6 +593,9 @@ export type Job = {
 
 export type KeptWorktree = {
   "thread_id": string;
+  "thread_title"?: string;
+  "project_name"?: string;
+  "branch"?: string;
   "path": string;
   "dirty": boolean;
 };
