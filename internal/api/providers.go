@@ -23,6 +23,30 @@ func (s *Server) mountProviders(mux *http.ServeMux) {
 			}
 		}
 	}
+	mux.HandleFunc("POST /api/nodes/{node}/usage/refresh", here(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Provider string }
+		if !decode(w, r, &body) {
+			return
+		}
+		s.Runtime.RefreshUsageFor(r.Context(), body.Provider)
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}))
+	mux.HandleFunc("POST /api/nodes/{node}/providers/{provider}/resets/redeem", here(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Revision string
+			ResetID  string `json:"reset_id"`
+			Key      string `json:"idempotency_key"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		result, err := s.Runtime.RedeemUsage(r.Context(), r.PathValue("provider"), body.Revision, body.ResetID, body.Key)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"outcome": result})
+	}))
 	mux.HandleFunc("PUT /api/nodes/{node}/icon", here(s.setIcon))
 	mux.HandleFunc("POST /api/nodes/{node}/providers/refresh", here(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.Runtime.RefreshProviders(r.Context()))

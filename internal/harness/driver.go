@@ -121,6 +121,8 @@ type pooled interface{ WithPool(*procpool.Pool) Driver }
 
 type EntryPoint struct {
 	Driver
+	Reader         UsageReader
+	Redeemer       ResetRedeemer
 	Usage          Usage
 	Admin          Admin
 	External       ExternalSessions
@@ -135,6 +137,8 @@ type EntryPoint struct {
 
 func entry(d Driver) EntryPoint {
 	e := EntryPoint{Driver: d}
+	e.Reader, _ = d.(UsageReader)
+	e.Redeemer, _ = d.(ResetRedeemer)
 	e.Usage, _ = d.(Usage)
 	e.Admin, _ = d.(Admin)
 	e.External, _ = d.(ExternalSessions)

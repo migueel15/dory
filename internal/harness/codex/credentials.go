@@ -35,7 +35,7 @@ func (c Codex) renew(ctx context.Context) {
 	path := c.authPath()
 	kit.RenewOnce(ctx, path, func() bool { return tokenExpired(path, time.Now()) }, func(ctx context.Context) {
 		// Reading the rate limits needs a valid token, so Codex renews it.
-		_, _ = c.readUsage(ctx)
+		_, _ = c.readUsageReport(ctx)
 	})
 }
 

@@ -67,6 +67,7 @@ type Profile struct {
 	MCPConfig     func(info Initialize, t harness.Turn) ([]map[string]any, error)
 	LatestVersion func(ctx context.Context) string
 	Usage         func(ctx context.Context, bin string) ([]harness.Window, error)
+	UsageReport   func(ctx context.Context, bin string, q harness.UsageQuery) (harness.UsageReport, error)
 	History       func(p harness.Paths, from time.Time) []harness.UsageEvent
 	// TurnUsage reads the token counters of one turn after it ended.
 	TurnUsage func(session string, start, end time.Time) []harness.StepUsage
@@ -128,7 +129,7 @@ func New(p Profile, pool *procpool.Pool) harness.Driver {
 
 func wrap(d *driver) harness.Driver {
 	p := d.p
-	if p.Login != nil || p.Update != nil || p.Install != nil || p.Sessions || p.Usage != nil || p.History != nil ||
+	if p.Login != nil || p.Update != nil || p.Install != nil || p.Sessions || p.Usage != nil || p.UsageReport != nil || p.History != nil ||
 		p.Commands != nil || p.SkillDir != nil || p.LatestVersion != nil {
 		return rich{d}
 	}
