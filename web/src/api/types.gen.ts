@@ -1028,6 +1028,7 @@ export type RelayNode = {
 
 export type RelaySetup = {
   "action": string;
+  "node"?: string;
   "state": string;
   "step"?: string;
   "auth_url"?: string;
@@ -1037,6 +1038,7 @@ export type RelaySetup = {
 
 export type RelaySetupRequest = {
   "action": string;
+  "node"?: string;
 };
 
 export type RelayTestResult = {

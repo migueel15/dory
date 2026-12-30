@@ -111,9 +111,7 @@ func (o *OAuth) Begin(ctx context.Context, done func(token string, err error)) (
 	previous := o.pending
 	if listenErr == nil {
 		s.listener = ln
-		s.server = &http.Server{Handler: o.handler(s), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, MaxHeaderBytes: 16 << 10}
-		s.server.SetKeepAlivesEnabled(false)
-		go func() { _ = s.server.Serve(ln) }()
+		s.server = serveCallback(ln, func(ctx context.Context, q url.Values) error { return o.complete(ctx, s, q) })
 	}
 	o.pending = s
 	s.timer = time.AfterFunc(o.ttl, func() { o.finish(s, "", context.DeadlineExceeded) })
@@ -151,14 +149,7 @@ func (o *OAuth) finish(s *session, token string, err error) bool {
 
 	s.cancel()
 	if s.server != nil {
-		_ = s.listener.Close() // frees the port right away
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			if s.server.Shutdown(ctx) != nil {
-				_ = s.server.Close()
-			}
-		}()
+		closeCallback(s.listener, s.server)
 	}
 	go s.done(token, err)
 	return true
@@ -238,7 +229,44 @@ var page = template.Must(template.New("page").Parse(`<!doctype html>
 <html lang="es"><meta charset="utf-8"><title>Dory</title>
 <body style="font-family:system-ui;margin:3rem"><h1>{{.Title}}</h1><p>{{.Text}}</p></body></html>`))
 
-func (o *OAuth) handler(s *session) http.Handler {
+// Catch listens for the consent return on this machine when the flow runs on
+// another node, and hands the whole return URL to complete. stop frees the port.
+// A busy port is not an error: the user can still paste the URL.
+func Catch(complete func(ctx context.Context, callbackURL string) error) (stop func()) {
+	return catch(listenAddr, complete)
+}
+
+func catch(addr string, complete func(ctx context.Context, callbackURL string) error) (stop func()) {
+	ln, err := net.Listen("tcp4", addr)
+	if err != nil {
+		return func() {}
+	}
+	server := serveCallback(ln, func(ctx context.Context, q url.Values) error {
+		return complete(ctx, RedirectURI+"?"+q.Encode())
+	})
+	return sync.OnceFunc(func() { closeCallback(ln, server) })
+}
+
+func serveCallback(ln net.Listener, complete func(context.Context, url.Values) error) *http.Server {
+	server := &http.Server{Handler: callbackHandler(complete), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, MaxHeaderBytes: 16 << 10}
+	server.SetKeepAlivesEnabled(false)
+	go func() { _ = server.Serve(ln) }()
+	return server
+}
+
+// closeCallback frees the port right away and lets the last answer finish.
+func closeCallback(ln net.Listener, server *http.Server) {
+	_ = ln.Close()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if server.Shutdown(ctx) != nil {
+			_ = server.Close()
+		}
+	}()
+}
+
+func callbackHandler(complete func(context.Context, url.Values) error) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != listenAddr {
 			http.Error(w, "forbidden", http.StatusForbidden)
@@ -255,7 +283,7 @@ func (o *OAuth) handler(s *session) http.Handler {
 		status := http.StatusOK
 		data := struct{ Title, Text string }{"Autorización completada", "Ya puedes cerrar esta ventana y volver a Dory."}
 		// The exchange must survive the browser closing the connection.
-		if err := o.complete(context.WithoutCancel(r.Context()), s, r.URL.Query()); err != nil {
+		if err := complete(context.WithoutCancel(r.Context()), r.URL.Query()); err != nil {
 			status = http.StatusBadRequest
 			data.Title, data.Text = "No se pudo autorizar", "Vuelve a Dory e inténtalo de nuevo."
 			if errors.Is(err, ErrDenied) {

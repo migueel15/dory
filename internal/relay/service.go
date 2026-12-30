@@ -34,6 +34,8 @@ type Options struct {
 	Isolated bool
 	SimURL   string
 	Peers    func(context.Context) []Peer
+	// Call runs an API call on another node of the mesh.
+	Call func(ctx context.Context, node, method, path string, in, out any) error
 	// Changed tells the clients to read the relay again.
 	Changed func()
 }

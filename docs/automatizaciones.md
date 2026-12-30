@@ -21,6 +21,12 @@ El retorno de Cloudflare va a `http://127.0.0.1:8977`, así que lo más cómodo 
 
 Para usar otro cliente OAuth, consulta la [configuración](configuracion.md#relay-de-cloudflare).
 
+### Nodo propietario
+
+El propietario es el nodo que administra el relay: guarda su credencial y le envía los cambios de webhooks, secretos, límites y nodos. Conviene que sea un nodo siempre encendido. Si está apagado, el relay sigue recibiendo y entregando eventos, pero esos cambios esperan a que vuelva. También esperan las revocaciones: el nodo revocado conserva el acceso hasta entonces.
+
+Para cambiarlo desde cualquier nodo, abre **Ajustes → Relay → Nodos vinculados**, pulsa **Hacer propietario** en el nodo que quieras y autoriza en Cloudflare con la cuenta del relay. La operación se ejecuta en el nodo elegido, que tiene que estar encendido y actualizado. El propietario anterior puede estar apagado. Los webhooks y sus URL no cambian.
+
 ### Límites
 
 | Límite | Valor |

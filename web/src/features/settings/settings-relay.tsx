@@ -23,8 +23,8 @@ const STATUS: Record<RelayView["status"], { label: string; tone: Tone }> = {
 // the click so the browser does not block it, and then sent to auth_url.
 function useStartSetup() {
   const [blocked, setBlocked] = useState<unknown>(null);
-  const start = useRelayAction((v: { action: RelaySetup["action"]; win: Window | null }) =>
-    relayApi.setup(v.action).then(
+  const start = useRelayAction((v: { action: RelaySetup["action"]; node?: string; win: Window | null }) =>
+    relayApi.setup(v.action, v.node).then(
       (s) => {
         if (!s?.auth_url) { v.win?.close(); return; }
         try { openAuth(v.win, s.auth_url); } catch { setBlocked("El navegador ha bloqueado la ventana. Usa «Abrir Cloudflare»."); }
@@ -33,7 +33,8 @@ function useStartSetup() {
     ),
   );
   return {
-    run: (action: RelaySetup["action"]) => { setBlocked(null); start.mutate({ action, win: reserveAuthWindow() }); },
+    // node runs an update on that node, which becomes the owner.
+    run: (action: RelaySetup["action"], node?: string) => { setBlocked(null); start.mutate({ action, node, win: reserveAuthWindow() }); },
     pending: start.isPending,
     error: (start.error ?? blocked) as unknown,
   };
@@ -56,7 +57,7 @@ export function RelaySettings(_: SectionProps) {
           <Button variant="ghost" className="sm:h-8" onClick={() => void relay.refetch()}>Reintentar</Button>
         </div>
       )}
-      {v && setup && <SetupCard setup={setup} start={start} />}
+      {v && setup && <SetupCard setup={setup} start={start} node={v.nodes?.find((n) => n.id === setup.node)?.name} />}
       {v && !v.configured && !setup && (
         <SettingGroup title="Relay" action={v.simulated ? <StatusPill tone="violet">Simulado</StatusPill> : undefined}>
           <SettingRow
@@ -75,7 +76,7 @@ export function RelaySettings(_: SectionProps) {
           <RelayStatus view={v} start={start} busy={!!setup} />
           <RelayWebhooks view={v} />
           <RelayHistory webhooks={v.webhooks ?? []} />
-          <RelayNodes nodes={v.nodes ?? []} />
+          <RelayNodes nodes={v.nodes ?? []} busy={!!setup || start.pending} onOwn={v.available ? (node) => start.run("update", node) : undefined} />
           <RelayLimitsForm limits={v.limits} />
         </>
       )}
@@ -90,7 +91,7 @@ const STEPS = [
   { state: "deploying", label: "Aplicar los cambios" },
 ];
 
-function SetupCard({ setup, start }: { setup: RelaySetup; start: Start }) {
+function SetupCard({ setup, start, node }: { setup: RelaySetup; start: Start; node?: string }) {
   const [url, setUrl] = useState("");
   const cancel = useRelayAction(() => relayApi.cancelSetup());
   const account = useRelayAction((id: string) => relayApi.account(id));
@@ -99,7 +100,7 @@ function SetupCard({ setup, start }: { setup: RelaySetup; start: Start }) {
   const current = STEPS.findIndex((s) => s.state === setup.state);
   const submit = (e: FormEvent) => { e.preventDefault(); if (url.trim()) complete.mutate(url.trim(), { onSuccess: () => setUrl("") }); };
   return (
-    <SettingGroup title={TITLES[setup.action]}>
+    <SettingGroup title={node ? `Haciendo propietario a «${node}»` : TITLES[setup.action]}>
       <div className="space-y-3 px-4 py-3">
         {!failed && (
           <ol className="space-y-1 text-sm" aria-label="Progreso">
@@ -132,7 +133,7 @@ function SetupCard({ setup, start }: { setup: RelaySetup; start: Start }) {
               <Icon icon={ArrowSquareOut} aria-hidden="true" className="size-4" />Abrir Cloudflare
             </Button>
           )}
-          {failed && <Button className="sm:h-8" onClick={() => start.run(setup.action)} disabled={start.pending}>Reintentar</Button>}
+          {failed && <Button className="sm:h-8" onClick={() => start.run(setup.action, setup.node)} disabled={start.pending}>Reintentar</Button>}
           <Button variant="ghost" className="sm:h-8" onClick={() => cancel.mutate()} disabled={cancel.isPending}>Cancelar</Button>
         </div>
         {setup.state === "authorizing" && (

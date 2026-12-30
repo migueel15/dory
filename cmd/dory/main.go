@@ -253,6 +253,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		Store: store, DataDir: cfg.DataDir, Node: log_.Node(), NodeName: cfg.NodeName,
 		Isolated: cfg.Isolated, SimURL: os.Getenv("DORY_RELAY_SIM_URL"),
 		Changed: func() { events.Changed("relay", "") },
+		Call:    net.Client().Call,
 		Peers: func(ctx context.Context) []relay.Peer {
 			peers, _ := net.Peers(ctx)
 			out := make([]relay.Peer, 0, len(peers))

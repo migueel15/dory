@@ -37,7 +37,7 @@ func (s *Server) mountRelay(mux *http.ServeMux) {
 		if !decode(w, r, &in) {
 			return handled, nil
 		}
-		return s.Relay.BeginSetup(r.Context(), in.Action)
+		return s.Relay.BeginSetup(r.Context(), in.Action, in.Node)
 	})
 	handle("POST /api/relay/setup/complete", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in struct {
@@ -55,7 +55,7 @@ func (s *Server) mountRelay(mux *http.ServeMux) {
 		if !decode(w, r, &in) {
 			return handled, nil
 		}
-		return nil, s.Relay.SelectAccount(in.AccountID)
+		return nil, s.Relay.SelectAccount(r.Context(), in.AccountID)
 	})
 	handle("DELETE /api/relay/setup", func(http.ResponseWriter, *http.Request) (any, error) {
 		s.Relay.CancelSetup()

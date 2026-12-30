@@ -13,7 +13,7 @@ const id = encodeURIComponent;
 
 export const relayApi = {
   view: () => get<RelayView>("/relay"),
-  setup: (action: RelaySetup["action"]) => post<RelaySetup>("/relay/setup", { action }),
+  setup: (action: RelaySetup["action"], node?: string) => post<RelaySetup>("/relay/setup", { action, node }),
   complete: (callback_url: string) => post<unknown>("/relay/setup/complete", { callback_url }),
   account: (account_id: string) => post<unknown>("/relay/setup/account", { account_id }),
   cancelSetup: () => del("/relay/setup"),

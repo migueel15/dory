@@ -31,7 +31,7 @@ El nombre del script se guarda antes de desplegar y el Worker lleva las etiqueta
 | Nodo | Almacén cifrado de cada nodo. El Worker guarda su SHA-256 | Leer y confirmar sus eventos |
 | Webhook | Cifrada para cada nodo en la malla, y en el Durable Object | Firmar entregas de un webhook |
 
-Un nodo que actualiza el relay con un consentimiento nuevo pasa a ser el propietario.
+Un nodo que actualiza el relay con un consentimiento nuevo pasa a ser el propietario. La actualización se puede pedir desde otro nodo: el elegido inicia el consentimiento, canjea el código, genera la credencial de administración y la guarda. El nodo desde el que se pide recoge el retorno en su `127.0.0.1:8977` y lo reenvía por la malla. Ese retorno no sirve sin el verificador PKCE, que no sale del nodo elegido, y ninguna credencial pasa de un nodo a otro.
 
 ### Protocolo (versión 1)
 

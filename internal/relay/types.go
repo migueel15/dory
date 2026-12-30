@@ -54,6 +54,7 @@ type Account struct {
 // Setup is the operation in progress in the user's Cloudflare account.
 type Setup struct {
 	Action   string    `json:"action"`
+	Node     string    `json:"node,omitempty"` // another node that runs it and becomes the owner
 	State    string    `json:"state"`
 	Step     string    `json:"step,omitempty"`
 	AuthURL  string    `json:"auth_url,omitempty"`
@@ -155,6 +156,7 @@ type History struct {
 // SetupRequest starts an operation in the user's Cloudflare account.
 type SetupRequest struct {
 	Action string `json:"action"`
+	Node   string `json:"node,omitempty"` // node that runs an update; empty is this one
 }
 
 // WebhookInput creates a webhook.

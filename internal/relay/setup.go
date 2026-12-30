@@ -30,8 +30,15 @@ func scriptTags(name string) []string {
 	return []string{"dory-relay", "dory-mesh-" + strings.TrimPrefix(name, scriptPrefix)}
 }
 
-// BeginSetup asks for consent to create, update or delete the relay.
-func (s *Service) BeginSetup(ctx context.Context, action string) (Setup, error) {
+// BeginSetup asks for consent to create, update or delete the relay. An update
+// may run on another node, which becomes the owner.
+func (s *Service) BeginSetup(ctx context.Context, action, node string) (Setup, error) {
+	if node == s.opts.Node {
+		node = ""
+	}
+	if node != "" && action != ActionUpdate {
+		return Setup{}, apperr.New(apperr.Invalid, "Solo se puede actualizar el relay desde otro nodo")
+	}
 	if s.clientID == "" {
 		return Setup{}, apperr.New(apperr.Unavailable, "Esta versión de Dory no puede crear relays: falta el identificador OAuth de Cloudflare")
 	}
@@ -71,8 +78,11 @@ func (s *Service) BeginSetup(ctx context.Context, action string) (Setup, error) 
 	s.cancelSetup = cancel
 	s.choose = make(chan string, 1)
 	choose := s.choose
-	s.setup = &Setup{Action: action, State: SetupAuthorizing}
+	s.setup = &Setup{Action: action, Node: node, State: SetupAuthorizing}
 	s.mu.Unlock()
+	if node != "" {
+		return s.beginRemote(ctx, runCtx, cancel, gen, node)
+	}
 
 	authURL, err := s.oauth.Begin(runCtx, func(token string, err error) {
 		if !s.current(gen) {
@@ -107,6 +117,9 @@ func (s *Service) BeginSetup(ctx context.Context, action string) (Setup, error) 
 
 // CompleteSetup finishes the consent from a pasted return address.
 func (s *Service) CompleteSetup(ctx context.Context, callbackURL string) error {
+	if node := s.remoteNode(); node != "" {
+		return s.completeRemote(ctx, node, callbackURL)
+	}
 	if err := s.oauth.CompleteURL(ctx, callbackURL); err != nil {
 		// The cause is dropped from the message: it may echo the code.
 		return apperr.Wrap(apperr.Invalid, err, "No se pudo completar la autorización: copia la dirección de retorno completa o empieza de nuevo")
@@ -115,7 +128,10 @@ func (s *Service) CompleteSetup(ctx context.Context, callbackURL string) error {
 }
 
 // SelectAccount answers the account state.
-func (s *Service) SelectAccount(id string) error {
+func (s *Service) SelectAccount(ctx context.Context, id string) error {
+	if node := s.remoteNode(); node != "" {
+		return s.opts.Call(ctx, node, http.MethodPost, "/api/relay/setup/account", map[string]string{"account_id": id}, nil)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.setup == nil || s.setup.State != SetupAccount {
@@ -139,6 +155,7 @@ func (s *Service) CancelSetup() {
 }
 
 func (s *Service) stopSetup() {
+	node := s.remoteNode()
 	s.mu.Lock()
 	s.generation++
 	cancel := s.cancelSetup
@@ -147,6 +164,9 @@ func (s *Service) stopSetup() {
 	s.oauth.Cancel()
 	if cancel != nil {
 		cancel()
+	}
+	if node != "" {
+		s.cancelRemote(node)
 	}
 }
 

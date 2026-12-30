@@ -84,14 +84,25 @@ type fakeCloud struct {
 	accounts []cloudflare.Account
 	deployed []string
 	revoked  int
+	manual   bool // wait for CompleteURL
+	done     func(string, error)
 }
 
 func (f *fakeCloud) Begin(_ context.Context, done func(string, error)) (string, error) {
-	go done("token", nil)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.done = done; !f.manual {
+		go done("token", nil)
+	}
 	return "https://example.test/auth", nil
 }
-func (f *fakeCloud) CompleteURL(context.Context, string) error { return nil }
-func (f *fakeCloud) Cancel()                                   {}
+func (f *fakeCloud) CompleteURL(context.Context, string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	go f.done("token", nil)
+	return nil
+}
+func (f *fakeCloud) Cancel() {}
 func (f *fakeCloud) Revoke(context.Context, string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -150,7 +161,7 @@ func (f *fixture) newService(t *testing.T) *Service {
 
 func (f *fixture) setup(t *testing.T, action string) Setup {
 	t.Helper()
-	if _, err := f.service.BeginSetup(t.Context(), action); err != nil {
+	if _, err := f.service.BeginSetup(t.Context(), action, ""); err != nil {
 		t.Fatal(err)
 	}
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
