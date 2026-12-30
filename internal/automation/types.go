@@ -82,6 +82,7 @@ type Action struct {
 	Results      []string   `json:"results,omitempty"`
 	Instructions string     `json:"instructions,omitempty"`
 	ThreadID     string     `json:"thread_id,omitempty"`
+	FreshSession bool       `json:"fresh_session,omitempty"` // clear thread context before sending
 	NewThread    *NewThread `json:"new_thread,omitempty"`
 	Finish       bool       `json:"finish,omitempty"` // finish the automation afterwards
 }

@@ -106,6 +106,13 @@ func (s *Service) send(ctx context.Context, a Automation, r *run, index int, nod
 	if err := s.Threads.AwaitPreparation(ctx, thread); err != nil {
 		return err
 	}
+	if a.Actions[index].FreshSession {
+		if clearer, ok := s.Runtime.(interface{ Clear(context.Context, string) error }); ok {
+			if err := clearer.Clear(ctx, thread); err != nil {
+				return err
+			}
+		}
+	}
 	return s.Runtime.SendFrom(runtime.WithMessageID(ctx, id), thread, sender, text)
 }
 
