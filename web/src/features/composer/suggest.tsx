@@ -11,6 +11,7 @@ import { GithubGlyph, REF_ICON_SIZE, refCls } from "../../components/refs";
 import { refStateLabel, refTone } from "../../lib/github-refs";
 import { useRefSearch, type ProjectRefs } from "../github/project-refs";
 import { envText, tokenDetail, useTokenOpener } from "./composer-tokens";
+import { fuzzyFilter, fuzzyScore } from "../../lib/fuzzy";
 import { useEnvironments } from "./environments";
 import { EnvIcon } from "../../components/env-icon";
 import { tokenRanges, type Token, type Tokens } from "./token-text";
@@ -70,11 +71,9 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     return () => window.clearTimeout(timer);
   }, [fileQ]);
   const files = useFileSuggestions(source, debouncedFileQ, { enabled: word?.sigil === "@" && !!source.files && debouncedFileQ !== undefined, staleTime: 30_000 });
-  const q = word?.q.toLowerCase() ?? "";
-  const hit = (e: { name: string; description: string }) => !q || e.name.toLowerCase().includes(q) || e.description.toLowerCase().includes(q);
+  const q = word?.q ?? "";
   const entry = (e: { name: string; description: string; insert: string }, icon: React.ReactNode, kind: "command" | "skill"): Suggestion => ({ key: e.insert, label: e.insert, hint: e.description, insert: e.insert, icon, token: { kind, value: e.name, title: e.description, send: e.insert } });
-  const artifactItems: Suggestion[] = (artifacts ?? [])
-    .filter((a) => !q || a.title.toLowerCase().includes(q))
+  const artifactItems: Suggestion[] = fuzzyFilter(artifacts ?? [], q, (a) => [a.title])
     .map((a) => ({
       key: `artifact:${a.id}`,
       label: a.title,
@@ -83,8 +82,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
       icon: <FileIcon path={a.kind === "pdf" ? "a.pdf" : "a.txt"} />,
       token: { kind: "path", label: a.title, value: `artefacto «${a.title}» (id: ${a.id}${a.kind === "pdf" ? ", pdf" : ""})` },
     }));
-  const sideItems: Suggestion[] = (catalogue.sides ?? [])
-    .filter((s) => !q || s.title.toLowerCase().includes(q))
+  const sideItems: Suggestion[] = fuzzyFilter(catalogue.sides ?? [], q, (s) => [s.title])
     .map((s) => ({
       key: `side:${s.id}`, label: s.title, hint: "Chat lateral", insert: `@${s.title.replace(/\s+/g, "_")}`,
       icon: <Icon icon={ChatsCircle} className="size-4" />,
@@ -93,17 +91,20 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
   const modelItems: Suggestion[] = word?.sigil !== "@" ? [] : !q ? [{
     key: "models", label: "Modelos", hint: "Modelo y razonamiento", icon: <Icon icon={Cpu} className="size-4" />,
     insert: "", token: { kind: "model", value: "" },
-  }] : catalogue.models.filter((model) =>
-    [model.label, model.modelId].some((name) => name?.toLowerCase().includes(q)) &&
-    catalogue.providers.some((p) => p.id === model.provider && !p.disabled)
+  }] : fuzzyFilter(
+    catalogue.models.filter((model) => catalogue.providers.some((p) => p.id === model.provider && !p.disabled)),
+    q,
+    (model) => [model.label, model.modelId, model.provider],
   ).slice(0, 10).map((model) => ({
     key: model.value, label: model.label, hint: model.provider, icon: model.icon,
     insert: "", token: { kind: "model", value: model.value },
   }));
   const environments = useEnvironments();
-  const envItems: Suggestion[] = word?.sigil !== "@" ? [] : environments
-    .filter((e) => !q || e.name.toLowerCase().includes(q) || (q.length > 2 && "entornos".startsWith(q)))
-    .map((e) => ({
+  const envItems: Suggestion[] = word?.sigil !== "@" ? [] : fuzzyFilter(
+    environments,
+    q.length > 2 && fuzzyScore(q, "entornos") !== null ? "" : q,
+    (e) => [e.name],
+  ).map((e) => ({
       key: `env:${e.id}`, label: e.name, hint: `Entorno · ${e.state}`, insert: `@${e.name}`,
       icon: <span className={refCls("env", false, "!ml-0")}><EnvIcon icon={e.icon} os={e.os} name={e.name} /></span>,
       token: { kind: "env", value: e.id, label: e.name, send: `@${envText(e.name, e.id)}` },
@@ -126,9 +127,11 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
         ...sideItems,
         ...(files.data ?? []).map((f) => ({ key: f, label: f.split("/").pop()!, hint: f, insert: `@${f.split("/").pop()}`, icon: <FileIcon path={f} />, token: { kind: "path" as const, value: f } })),
       ]
-    : word.sigil === "/" ? [...(catalog.data?.commands ?? []).filter((e) => hit(e) && (source.files || e.insert !== "/clear")).map((e) => entry(e, <Icon icon={TerminalWindow} className="size-4 shrink-0 text-slate-400" />, "command")),
-      ...(catalog.data?.skills ?? []).filter(hit).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400" />, "skill"))]
-    : (catalog.data?.skills ?? []).filter(hit).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400" />, "skill"));
+    : word.sigil === "/" ? [
+        ...fuzzyFilter((catalog.data?.commands ?? []).filter((e) => source.files || e.insert !== "/clear"), q, (e) => [e.name, e.description]).map((e) => entry(e, <Icon icon={TerminalWindow} className="size-4 shrink-0 text-slate-400 dark:text-muted" />, "command")),
+        ...fuzzyFilter(catalog.data?.skills ?? [], q, (e) => [e.name, e.description]).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400 dark:text-muted" />, "skill")),
+      ]
+    : fuzzyFilter(catalog.data?.skills ?? [], q, (e) => [e.name, e.description]).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400 dark:text-muted" />, "skill"));
   const shown = list.slice(0, 50);
   const track = () => {
     const el = area.current;
@@ -148,6 +151,13 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     setIndex(0);
   };
   useEffect(track, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  // start writes the sign at the caret, as if typed, and opens its list.
+  const start = (sigil: Sigil) => {
+    const at = area.current?.selectionStart ?? text.length;
+    const written = `${at > 0 && !/\s/.test(text[at - 1]) ? " " : ""}${sigil}`;
+    pendingCaret.current = at + written.length;
+    setText(text.slice(0, at) + written + text.slice(at));
+  };
   const pick = (s: Suggestion) => {
     if (!word) return;
     const end = word.start + 1 + word.q.length;
@@ -261,9 +271,9 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
         }} />
     </div>
   ) : word && !(word.sigil === "#" && !shown.length && /\s/.test(word.q)) && (
-    <div className="absolute bottom-full left-3 z-30 mb-2 w-[min(32rem,calc(100%-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface">
-      <p className="px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400">{titles[word.sigil]}{word.sigil === "#" && refSearch.searching && shown.length > 0 && <span className="font-normal normal-case tracking-normal"> · buscando en las cerradas…</span>}</p>
-      <ul role="listbox" aria-label={titles[word.sigil]} className="max-h-64 overflow-y-auto p-1">
+    <div className="absolute inset-x-5 bottom-full z-30 mb-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface">
+      <p className="px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">{titles[word.sigil]}{word.sigil === "#" && refSearch.searching && shown.length > 0 && <span className="font-normal normal-case tracking-normal"> · buscando en las cerradas…</span>}</p>
+      <ul role="listbox" aria-label={titles[word.sigil]} className="max-h-36 overflow-y-auto p-1 sm:max-h-64">
         {shown.map((s, i) => (
           <li key={s.key}>
             <button type="button" role="option" aria-selected={i === index} onMouseDown={(e) => { e.preventDefault(); pick(s); }} onMouseEnter={() => setIndex(i)}
@@ -274,11 +284,11 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
             </button>
           </li>
         ))}
-        {!shown.length && <li className="px-2 py-1.5 text-xs text-slate-400">{loading ? "Cargando…" : word.sigil === "/" ? "Este harness no tiene comandos." : word.sigil === "@" ? "Sin coincidencias." : word.sigil === "#" ? refSearch.failed ? "No se pudo buscar en GitHub entre las cerradas." : "No hay issues ni pull requests que coincidan." : "No hay skills que coincidan."}</li>}
+        {!shown.length && <li className="px-2 py-1.5 text-xs text-slate-400 dark:text-muted">{loading ? "Cargando…" : word.sigil === "/" ? "Este harness no tiene comandos." : word.sigil === "@" ? "Sin coincidencias." : word.sigil === "#" ? refSearch.failed ? "No se pudo buscar en GitHub entre las cerradas." : "No hay issues ni pull requests que coincidan." : "No hay skills que coincidan."}</li>}
       </ul>
     </div>
   );
   const card = tip && !mention && <HoverCard key={tip.detail} anchor={tip.el}><p className="max-w-80 whitespace-pre-line break-words font-medium leading-snug">{tip.detail}</p></HoverCard>;
-  return { menu: <>{menu}{card}</>, track, onKeyDown, openToken, hover };
+  return { menu: <>{menu}{card}</>, start, track, onKeyDown, openToken, hover };
 }
 

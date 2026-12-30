@@ -1,5 +1,6 @@
+import { useMobile } from "../../lib/use-mobile";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { CircleNotch, Microphone, Play } from "@phosphor-icons/react";
+import { CircleNotch, Microphone, MicrophoneSlash, Play } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { formatChord, isTextInput, useDictationShortcutSetting } from "./dictation-shortcut";
 import { iconButton } from "../../components/ui";
@@ -27,7 +28,7 @@ export function DictationPreview({ value, range, format, className = "" }: {
   const before = value.slice(0, range.start);
   const after = value.slice(range.end);
   return (
-    <div ref={viewport} aria-hidden="true" className={`max-h-60 overflow-y-auto whitespace-pre-wrap break-words px-4 pb-1 pt-3.5 text-[0.9375rem] leading-6 ${className}`}>
+    <div ref={viewport} aria-hidden="true" className={`max-h-60 overflow-y-auto whitespace-pre-wrap break-words px-4 pb-1 pt-3.5 text-[1rem] leading-6 ${className}`}>
       {format ? format(before) : before}
       <span ref={provisional} className="italic text-slate-500 dark:text-muted">{value.slice(range.start, range.end)}</span>
       {format ? format(after) : after}
@@ -70,12 +71,14 @@ export function DictationMeter({ meter }: { meter: RefObject<HTMLSpanElement | n
   );
 }
 
-export function DictationMic({ dictation, disabled, round = false }: {
+export function DictationMic({ dictation, disabled, round: shape = false }: {
   dictation: DictationControl;
   disabled?: boolean;
-  // round: the phone box's 36 px circular buttons.
-  round?: boolean;
+  // round: the phone box's 36 px circular buttons; "phone", only on phones.
+  round?: boolean | "phone";
 }) {
+  const mobile = useMobile();
+  const round = shape === "phone" ? mobile : shape;
   const { phase, model } = dictation;
   const shortcut = formatChord(useDictationShortcutSetting());
   const activeElsewhere = useDictationInProgress() && !dictation.active;
@@ -111,7 +114,7 @@ export function DictationMic({ dictation, disabled, round = false }: {
       ) : busy ? (
         <Icon icon={CircleNotch} aria-hidden="true" className="size-4 animate-spin" />
       ) : (
-        <Icon icon={Microphone} aria-hidden="true" className="size-4" />
+        <Icon icon={unavailable ? MicrophoneSlash : Microphone} aria-hidden="true" className={round ? "size-[1.375rem]" : "size-4"} />
       )}
     </button>
     </span>

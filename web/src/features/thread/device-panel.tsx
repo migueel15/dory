@@ -29,7 +29,7 @@ export function DevicePanel({ node, serial, onSerial, floating = false, onFloat 
 function Notice({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="grid h-full place-items-center p-6"><div className="max-w-sm space-y-2 text-center text-sm">
-      <Icon icon={DeviceMobile} className="mx-auto size-8 text-slate-400" />
+      <Icon icon={DeviceMobile} className="mx-auto size-8 text-slate-400 dark:text-muted" />
       <p className="font-medium">{title}</p><div className="text-slate-500 dark:text-muted">{children}</div>
     </div></div>
   );
@@ -59,7 +59,7 @@ function Picker({ node, list, lost, onPick }: { node: string; list: DeviceList; 
   };
   return (
     <div className="space-y-4 p-4 text-sm">
-      {lost && <p className="text-amber-600 dark:text-amber-400">El dispositivo de esta pestaña no está disponible; se recuperará solo cuando vuelva.</p>}
+      {lost && <p className="text-warning-text">El dispositivo de esta pestaña no está disponible; se recuperará solo cuando vuelva.</p>}
       <div className="space-y-1">
         {list.devices.length === 0 && <p className="text-slate-500 dark:text-muted">No hay dispositivos conectados. Activa la depuración USB o inalámbrica en el móvil, o arranca un emulador.</p>}
         {list.devices.map((d) => (
@@ -82,7 +82,7 @@ function Picker({ node, list, lost, onPick }: { node: string; list: DeviceList; 
             return (
               <div key={a} className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 dark:border-border">
                 <Icon icon={Cpu} className="size-4" /><span className="min-w-0 flex-1 truncate font-medium">{a}</span>
-                {st?.status === "failed" && <span className="max-w-40 truncate text-xs text-red-500" title={st.error}>{t(st.code) ?? st.error}</span>}
+                {st?.status === "failed" && <span className="max-w-40 truncate text-xs text-danger-text" title={st.error}>{t(st.code) ?? st.error}</span>}
                 {busy ? <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-muted"><Icon icon={CircleNotch} className="size-3.5 animate-spin" />{st.status === "starting" ? "Arrancando…" : "Iniciando Android…"}</span>
                   : <Button variant="ghost" onClick={() => run.mutate(() => devicesApi.startAvd(a, node))}>Iniciar</Button>}
               </div>
@@ -90,7 +90,7 @@ function Picker({ node, list, lost, onPick }: { node: string; list: DeviceList; 
           })}
         </div>
       )}
-      {list.tools.emulator && !list.tools.kvm && <p className="text-xs text-amber-600 dark:text-amber-400">KVM no está disponible en este nodo: los emuladores no arrancarán.</p>}
+      {list.tools.emulator && !list.tools.kvm && <p className="text-xs text-warning-text">KVM no está disponible en este nodo: los emuladores no arrancarán.</p>}
       {run.error && <ErrorText error={run.error} />}
       <WifiForm node={node} onDone={refresh} />
     </div>
@@ -120,7 +120,7 @@ function WifiForm({ node, onDone }: { node: string; onDone: () => void }) {
             <Button variant="ghost" disabled={act.isPending || !pairAddr || !code} onClick={() => act.mutate(() => devicesApi.pair(pairAddr.trim(), code.trim(), node))}>Vincular</Button></div>
           <div className="space-y-1"><input className={field} placeholder="IP:puerto de conexión" value={addr} onChange={(e) => setAddr(e.target.value)} />
             <Button variant="ghost" disabled={act.isPending || !addr} onClick={() => act.mutate(() => devicesApi.connect(addr.trim(), node))}>Conectar</Button></div>
-          {note && <p className="text-xs text-emerald-600 dark:text-emerald-400">{note}</p>}
+          {note && <p className="text-xs text-success-text">{note}</p>}
           {act.error && <ErrorText error={act.error} />}
         </div>
       )}
@@ -164,7 +164,7 @@ function Live({ node, device, onBack, floating, onFloat }: { node: string; devic
       <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3 py-1.5 text-xs dark:border-border">
         <button type="button" onClick={onBack} className="text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">Dispositivos</button>
         <span className="min-w-0 flex-1 truncate font-medium">{device.avd || device.model || device.serial}</span>
-        <span className={status === "live" ? "text-emerald-500" : "text-slate-500 dark:text-muted"}>{statusText[status]}</span>
+        <span className={status === "live" ? "text-success-text" : "text-slate-500 dark:text-muted"}>{statusText[status]}</span>
         <Select className="w-24" value={quality} onChange={(v) => pickQuality(v as Quality)} options={(Object.keys(QUALITY) as Quality[]).map((q) => ({ value: q, label: QUALITY[q].label }))} />
         {onFloat && <button type="button" onClick={() => onFloat(!floating)} title={floating ? "Abrir en el panel lateral" : "Flotar sobre el chat"} aria-label={floating ? "Abrir en el panel lateral" : "Flotar sobre el chat"} className="text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">{floating ? <Icon icon={SidebarSimple} className="size-4 -scale-x-100" /> : <Icon icon={PictureInPicture} className="size-4" />}</button>}
       </div>
@@ -325,7 +325,7 @@ function TouchStatus({ node, device }: { node: string; device: Device }) {
   const title = on ? "Control táctil activado" : blocked ? touchHelp : check.isLoading ? "Comprobando el control táctil…" : "No se pudo comprobar el control táctil";
   return (
     <span title={title} aria-label={on ? "Control táctil activado" : "Control táctil desactivado"} role="img"
-      className={`grid size-8 place-items-center rounded-md ${on ? "text-emerald-500" : "cursor-help text-slate-400 opacity-50 dark:text-muted"}`}>
+      className={`grid size-8 place-items-center rounded-md ${on ? "text-success-text" : "cursor-help text-slate-400 opacity-50 dark:text-muted"}`}>
       <Icon icon={HandPointing} className="size-4" weight={on ? "fill" : "regular"} />
     </span>
   );

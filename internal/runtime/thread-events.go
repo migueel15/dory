@@ -178,15 +178,14 @@ func (m *Manager) EventSeq(ctx context.Context, thread string) int {
 func (m *Manager) EventGap(ctx context.Context, thread string, after int) (bool, int, error) {
 	var count, maxSeq int
 	err := m.readDB().QueryRowContext(ctx,
-		`SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM thread_events WHERE thread_id = ? AND seq > ?`,
+		`SELECT COUNT(*), COALESCE(MAX(seq),
+			(SELECT MAX(seq) FROM thread_events WHERE thread_id = ?1), 0)
+		FROM thread_events WHERE thread_id = ?1 AND seq > ?2`,
 		thread, after).Scan(&count, &maxSeq)
 	if err != nil {
 		return false, 0, err
 	}
-	if maxSeq == 0 {
-		return false, m.EventSeq(ctx, thread), nil
-	}
-	return count < maxSeq-after, maxSeq, nil
+	return count > 0 && count < maxSeq-after, maxSeq, nil
 }
 
 // TrimArchivedEvents removes historical thread_events for a locally owned,

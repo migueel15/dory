@@ -88,7 +88,8 @@ func (n *Notifier) presenceChanged() {
 // Delivery combines this node with the connected peers. A peer that is not
 // connected counts as closed, like an interface whose heartbeat expired.
 func (n *Notifier) Delivery(ctx context.Context) Delivery {
-	state, push := n.Presence(), n.HasPush(ctx)
+	state := n.Presence()
+	push := n.HasPush(ctx)
 	if n.PeerInfo != nil {
 		for _, raw := range n.PeerInfo(ctx) {
 			var info struct {

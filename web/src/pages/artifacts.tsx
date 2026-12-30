@@ -1,4 +1,4 @@
-import { AppWindow,ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,MagnifyingGlass,Plus,Scribble,Trash } from "@phosphor-icons/react";
+import { AppWindow,ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,Plus,Scribble,Trash } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
@@ -7,7 +7,7 @@ import { api,type Thread } from "../api/client";
 import { useArtifact,useArtifacts,useArtifactThreads } from "../api/queries/artifacts";
 import { useCall,useProjects } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
-import { Badge,Button,ErrorText,Input,Modal,Notice,PageHeader,Select,iconButton } from "../components/ui";
+import { Badge, Button, ErrorText, Modal, Notice, PageHeader, Select, iconButton, FilterBar, SearchInput, Segmented } from "../components/ui";
 import { ArtifactApp } from "../features/artifacts/artifact-app";
 import { ArtifactDoc } from "../features/artifacts/artifact-doc";
 import { ArtifactPdf } from "../features/artifacts/artifact-pdf";
@@ -74,22 +74,12 @@ export function Artifacts() {
       <PageHeader title="Artefactos" subtitle="Documentos de Dory, generales o de un proyecto.">
         <Button onClick={() => setCreating(true)}><Icon icon={Plus} className="size-4" />Nuevo artefacto</Button>
       </PageHeader>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 sm:max-w-72">
-          <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-muted" />
-          <Input className="pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar artefactos…" aria-label="Buscar artefactos" />
-        </div>
-        <Select className="w-48" value={where} onChange={setWhere} options={[{ value: "", label: "Todos los proyectos" }, { value: "general", label: "Generales" }, ...projectOptions]} />
-        {KINDS.length > 1 && (
-          <div className="flex items-center gap-1" role="group" aria-label="Filtrar por tipo">
-            <button type="button" onClick={() => setKind("")} className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${kind === "" ? "bg-slate-900 text-white dark:bg-accent" : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-raised dark:text-text-secondary dark:hover:text-white"}`}>Todos</button>
-            {KINDS.map((k) => (
-              <button key={k.value} type="button" onClick={() => setKind(k.value)} className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${kind === k.value ? "bg-slate-900 text-white dark:bg-accent" : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-raised dark:text-text-secondary dark:hover:text-white"}`}>{k.label}</button>
-            ))}
-          </div>
-        )}
-        <Button variant={trash ? "default" : "ghost"} className="sm:ml-auto" aria-pressed={trash} onClick={() => setTrash(!trash)}><Icon icon={Trash} className="size-4" />Papelera</Button>
-      </div>
+      <FilterBar>
+        <Segmented label="Estado" value={trash ? "trash" : "active"} onChange={(v) => setTrash(v === "trash")} options={[["active", "Activos"], ["trash", "Papelera"]]} />
+        <SearchInput className="min-w-48 flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar artefactos…" aria-label="Buscar artefactos" />
+        <Select ariaLabel="Proyecto" className="w-48" value={where} onChange={setWhere} options={[{ value: "", label: "Todos los proyectos" }, { value: "general", label: "Generales" }, ...projectOptions]} />
+        <Select ariaLabel="Tipo" className="w-44" value={kind} onChange={setKind} options={[{ value: "", label: "Todos los tipos" }, ...KINDS.map((k) => ({ value: k.value, label: k.label }))]} />
+      </FilterBar>
       <ErrorText error={list.error ?? restore.error} />
       {!list.data ? <Notice loading={list.isPending} /> : list.data.length === 0 ? <Notice>{trash ? "La papelera está vacía." : "No hay artefactos."}</Notice> : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -243,11 +233,11 @@ export function ArtifactView() {
       ) : a?.kind === "app" ? (
         <ArtifactApp id={id} top lead={lead} actions={actions} />
       ) : (
-        <ArtifactDoc id={id} top bottom="pb-64" lead={lead} actions={actions} />
+        <ArtifactDoc id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
       )}
       {a && !a.archived_at && target && (target === NEW ? (
         <FloatingBox>
-          <div className="rounded-xl bg-slate-50 px-3 pb-3 dark:bg-canvas">
+          <div className="rounded-xl bg-slate-50 px-3 pb-3 max-sm:bg-transparent max-sm:px-2 max-sm:pb-1 dark:bg-canvas max-sm:dark:bg-transparent">
             <NewThread key={a.id} artifact={{
               project: a.project_id ?? "",
               // The message names the artifact too: the link of a thread of

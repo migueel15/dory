@@ -1,13 +1,14 @@
 // Dory desktop: a window over the core of this machine. The app runs the core
 // it ships as its child and lives in the tray, so threads keep running with
 // the window closed; quitting from the tray stops both (ADR-029).
-const { app, BrowserWindow, WebContentsView, ipcMain, shell, Menu, Tray, nativeImage, dialog, session, clipboard } = require("electron");
+const { app, powerMonitor, Notification, BrowserWindow, WebContentsView, ipcMain, shell, Menu, Tray, nativeImage, dialog, session, clipboard, screen } = require("electron");
 const net = require("node:net");
 const { execFile, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { autoUpdater } = require("electron-updater");
+const { DEFAULTS, loadWindowState, trackWindowState } = require("./window-state");
 
 // Chromium names its audio streams "Chromium input" for PulseAudio and
 // PipeWire. The audio service inherits this environment, so the dictation
@@ -25,14 +26,20 @@ if (process.platform === "darwin") {
   }
   process.env.PATH = dirs.join(":");
 }
-if (process.platform === "win32") app.setAppUserModelId("net.dorlab.dory");
-
 // DORY_DESKTOP_URL opens the window over another core, such as the dev
 // server, with its own profile and without touching the installed core.
 const devURL = process.env.DORY_DESKTOP_URL;
+// DORY_DESKTOP_PROFILE and DORY_DESKTOP_NAME are honored only with DORY_DESKTOP_URL.
+const devProfile = devURL && process.env.DORY_DESKTOP_PROFILE ? process.env.DORY_DESKTOP_PROFILE : "";
+const devName = devURL && process.env.DORY_DESKTOP_NAME ? process.env.DORY_DESKTOP_NAME : "";
 // The dev window shows a yellow icon so it is not mistaken for the installed app.
 const iconPath = path.join(__dirname, "build", devURL ? "icon-dev.png" : "icon.png");
-const profile = path.join(os.homedir(), ".dory", devURL ? "desktop-dev" : "desktop");
+if (devURL) {
+  app.setName("Dory Dev");
+  if (process.platform === "linux") app.commandLine.appendSwitch("class", "Dory Dev");
+}
+if (process.platform === "win32") app.setAppUserModelId(devURL ? "net.dorlab.dory.dev" : "net.dorlab.dory");
+const profile = devProfile || path.join(os.homedir(), ".dory", devURL ? "desktop-dev" : "desktop");
 if (devURL || fs.existsSync(profile) || !fs.existsSync(path.join(app.getPath("userData"), "Local State"))) {
   fs.mkdirSync(profile, { recursive: true, mode: 0o700 });
   app.setPath("userData", profile);
@@ -198,9 +205,11 @@ function stopCoreAndWait(timeout = 15_000) {
 
 let coreURL;
 let win;
+let windowState;
 let opening;
 let updatesStarted = false;
 const hasWin = () => Boolean(win && !win.isDestroyed());
+const windowStateFile = () => path.join(app.getPath("userData"), "window-state.json");
 
 // The core downloads the desktop release of its channel when the mesh updates
 // (ADR-016); the app installs it from there as soon as it lands and restarts.
@@ -228,6 +237,7 @@ async function followUpdates(url) {
   });
   autoUpdater.on("update-downloaded", async () => {
     sendUpdate({ phase: "restart", percent: 100 });
+    windowState?.flush();
     quitting = true;
     await stopCoreAndWait();
     autoUpdater.quitAndInstall(true, true);
@@ -287,12 +297,14 @@ function open({ show: showWindow = !hidden } = {}) {
     const url = devURL || await run(doryBin(), ["url"]).catch(() => "http://127.0.0.1:7700");
     coreURL = url;
     if (!devURL) await startCore(url);
+    const initialState = loadWindowState(windowStateFile(), screen.getAllDisplays());
     win = new BrowserWindow({
-      width: 1400, height: 900, minWidth: 380, minHeight: 500, show: showWindow,
-      title: devURL ? "Dory (dev)" : "Dory", backgroundColor: "#0f0f11", autoHideMenuBar: true,
+      ...initialState.bounds, minWidth: DEFAULTS.minWidth, minHeight: DEFAULTS.minHeight, show: showWindow,
+      title: devName || (devURL ? "Dory (dev)" : "Dory"), backgroundColor: "#0f0f11", autoHideMenuBar: true,
       icon: iconPath,
       webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
     });
+    windowState = trackWindowState(win, windowStateFile(), { show: showWindow, initialState });
     attachContextMenu(win.webContents);
     // Links to other sites open in the system browser.
     const appOrigin = new URL(url).origin;
@@ -318,14 +330,14 @@ function open({ show: showWindow = !hidden } = {}) {
         win.webContents.reload();
       }
     });
-    // Closing the window hides it: the app and its core stay in the tray.
+    // Closing the window hides it in normal mode; in dev mode it exits.
     win.on("close", (e) => {
-      if (!quitting) {
+      if (!devURL && !quitting) {
         e.preventDefault();
         if (hasWin()) win.hide();
       }
     });
-    win.on("closed", () => { win = undefined; });
+    win.on("closed", () => { win = undefined; windowState = undefined; });
     await win.loadURL(url);
     if (!devURL) followUpdates(url);
   })().finally(() => { opening = undefined; });
@@ -338,6 +350,34 @@ function open({ show: showWindow = !hidden } = {}) {
 // which the core of the thread's node reaches over the panel channel.
 const views = new Map();
 const fromUI = (e) => hasWin() && e.sender === win.webContents;
+// Only report idle duration. Input in other applications stays private.
+let locked = false;
+ipcMain.handle("window:idle", (e) => {
+  if (!fromUI(e) || locked) return -1;
+  const state = powerMonitor.getSystemIdleState(300);
+  if (state === "locked" || state === "idle") return -1;
+  return state === "unknown" ? null : powerMonitor.getSystemIdleTime() * 1000;
+});
+const systemNotices = new Map();
+ipcMain.handle("window:notice", (e, id, title, body) => {
+  if (!fromUI(e) || typeof id !== "string") return false;
+  systemNotices.get(id)?.close();
+  if (!title || !Notification.isSupported()) return false;
+  const notice = new Notification({ title, body, icon: iconPath });
+  systemNotices.set(id, notice);
+  notice.on("click", () => {
+    show();
+    if (hasWin()) win.webContents.send("window:notice-open", id);
+  });
+  const remove = () => { if (systemNotices.get(id) === notice) systemNotices.delete(id); };
+  notice.on("close", remove);
+  return new Promise((resolve) => {
+    notice.once("show", () => resolve(true));
+    notice.once("failed", () => { remove(); resolve(false); });
+    notice.show();
+  });
+});
+
 
 ipcMain.on("window:hide", (e) => {
   if (fromUI(e)) win.hide();
@@ -496,6 +536,7 @@ function show() {
   }
   if (win.isMinimized()) win.restore();
   win.show();
+  windowState?.applyPending();
   win.focus();
 }
 
@@ -607,19 +648,25 @@ if (!app.requestSingleInstanceLock()) {
   // Windows holds the quit until the core has shut down (see stopCoreAndWait).
   let coreStopping;
   app.on("before-quit", (e) => {
+    windowState?.flush();
     quitting = true;
     if (process.platform !== "win32" || !core) return stopCore();
     e.preventDefault();
     coreStopping ??= stopCoreAndWait().then(() => { core = undefined; app.quit(); });
   });
   app.whenReady().then(() => {
+    if (devURL && process.platform === "darwin" && app.dock) app.dock.setIcon(iconPath);
+    powerMonitor.on("lock-screen", () => { locked = true; });
+    powerMonitor.on("unlock-screen", () => { locked = false; });
     Menu.setApplicationMenu(applicationMenu());
     if (process.platform === "darwin" && !devURL && app.isPackaged) {
       if (app.getLoginItemSettings().wasOpenedAtLogin) hidden = true;
     }
-    createTray();
-    startAtLogin();
-    integrateAppImage();
+    if (!devURL) {
+      createTray();
+      startAtLogin();
+      integrateAppImage();
+    }
     // Auto-import refreshes the browser's sign-ins from the chosen browser.
     if (importSettings().auto) runImport("").catch(() => {});
     open().catch((err) => {
@@ -628,6 +675,8 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
   app.on("activate", show);
-  // The window only hides; the app quits from the tray.
-  app.on("window-all-closed", () => {});
+  // The window only hides in normal mode; in dev mode closing it quits.
+  app.on("window-all-closed", () => {
+    if (devURL) app.quit();
+  });
 }

@@ -118,14 +118,18 @@ type Manager struct {
 	runnerIdle time.Duration
 	// deferredMu guards deferred, the callbacks a thread keeps for the end of
 	// its turn, such as an archival that includes the thread itself.
-	deferredMu sync.Mutex
-	deferred   map[string][]func()
-	usage      *nodestate.Value[map[string][]Window]
+	deferredMu  sync.Mutex
+	deferred    map[string][]func()
+	reports     sync.Map
+	UsageNotice func(context.Context, string, string, string, string, string)
+	usage       *nodestate.Value[map[string][]Window]
 	// Outbox carries what this node owes other nodes, such as the outcome of
 	// a subagent turn to its parent; set at start-up.
 	Outbox *outbox.Outbox
 	// OnStateChange runs after a local thread state change is stored.
 	OnStateChange func(threadID string)
+	// OnQuestionAsked runs after a local thread publishes a blocking or asynchronous request.
+	OnQuestionAsked func(threadID, questionID string)
 	// detected caches what Providers found.
 	detected []Status
 	// catalogs keeps the last model list each harness reported, so a slow or
@@ -165,30 +169,6 @@ func (m *Manager) WatchUsage(ctx context.Context, every time.Duration) {
 		case <-time.After(every):
 		}
 	}
-}
-
-// RefreshUsage asks every provider for its usage at once.
-func (m *Manager) RefreshUsage(ctx context.Context) {
-	var wg sync.WaitGroup
-	for _, p := range m.registry.All() {
-		id := p.Info().ID
-		if p.Usage == nil || !p.Info().Capabilities.UsageReport || !m.Enabled(id) {
-			continue
-		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			windows, err := p.Usage.Usage(ctx)
-			switch {
-			case errors.Is(err, ErrNoUsage):
-			case err != nil:
-				log.Printf("runtime: %s usage: %v", id, err)
-			case len(windows) > 0:
-				m.saveUsage(ctx, id, windows)
-			}
-		}()
-	}
-	wg.Wait()
 }
 
 func (m *Manager) saveUsage(ctx context.Context, id string, windows []Window) {
@@ -327,6 +307,9 @@ func (m *Manager) detect(ctx context.Context) []Status {
 			}
 			st := p.Detect(ctx)
 			st.ID, st.Driver, st.DriverName = info.ID, info.Driver, info.Name
+			if custom := m.registry.DisplayName(info.ID); custom != "" {
+				st.Name = custom
+			}
 			st.Models, st.Catalog = m.rememberCatalog(info.ID, st)
 			if st.Models == nil {
 				st.Models = []Model{}
@@ -519,18 +502,23 @@ func (m *Manager) Ask(ctx context.Context, id string, questions []Question) ([][
 	req := w.req
 	m.request(ctx, id, Request{ID: req, Kind: "question", MessageID: msg.ID, Questions: questions})
 	bg := context.WithoutCancel(ctx)
-	cancelled := func() {
+	preserve := func() {
 		msg.Status = "cancelled"
 		m.save(bg, msg)
+		// Keep the question open in thread_questions so provider-side MCP timeouts
+		// (e.g. Antigravity's 3m limit) never discard a question the user has not answered yet.
+		if len(questions) > 0 {
+			m.do(id, &command{kind: cmdAskAsync, ctx: bg, ask: &asyncQuestion{Source: "mcp", Questions: questions}})
+		}
 	}
 	select {
 	case a, ok := <-w.answers:
 		if !ok {
-			// The agent gave up on the call (withdrawAsks); its turn goes on.
+			// The agent gave up on the call (withdrawAsks); preserve the question as async.
 			if err := m.resolved(bg, id, req); err != nil {
 				log.Printf("runtime: withdraw question: %v", err)
 			}
-			cancelled()
+			preserve()
 			return nil, errAskWithdrawn
 		}
 		msg.Tool.Questions = kit.Answered(questions, a)
@@ -541,7 +529,7 @@ func (m *Manager) Ask(ctx context.Context, id string, questions []Question) ([][
 		m.do(id, &command{kind: cmdForgetAsk, ctx: bg, req: req})
 		m.db.ExecContext(bg, `DELETE FROM thread_requests WHERE id = ?`, req)
 		m.emitJSON(bg, id, EventRequestResolved, map[string]string{"id": req, "kind": "question"})
-		cancelled()
+		preserve()
 		return nil, ctx.Err()
 	}
 }
@@ -1111,41 +1099,48 @@ func (m *Manager) WorktreeState(ctx context.Context, id string) (exists, dirty, 
 
 // KeptWorktree is the worktree of an archived thread that was not deleted.
 type KeptWorktree struct {
-	ThreadID string `json:"thread_id"`
-	Path     string `json:"path"`
-	Dirty    bool   `json:"dirty"`
+	ThreadID    string `json:"thread_id"`
+	ThreadTitle string `json:"thread_title,omitempty"`
+	ProjectName string `json:"project_name,omitempty"`
+	Branch      string `json:"branch,omitempty"`
+	Path        string `json:"path"`
+	Dirty       bool   `json:"dirty"`
 }
 
 // KeptWorktrees lists the worktrees of archived threads of this node that
 // still exist and that no active thread uses.
 func (m *Manager) KeptWorktrees(ctx context.Context) ([]KeptWorktree, error) {
-	rows, err := m.db.QueryContext(ctx, `SELECT t.id, COALESCE(NULLIF(r.workspace_root,''),r.worktree_path) FROM threads t JOIN thread_runtime r ON r.thread_id = t.id
+	rows, err := m.db.QueryContext(ctx, `SELECT t.id, t.title, COALESCE(p.name, ''), t.branch, COALESCE(NULLIF(r.workspace_root,''),r.worktree_path)
+		FROM threads t
+		JOIN thread_runtime r ON r.thread_id = t.id
+		LEFT JOIN projects p ON p.id = t.project_id
 		WHERE t.archived_at IS NOT NULL AND t.node_id = ? AND r.worktree_path != ''`, m.node)
 	if err != nil {
 		return nil, err
 	}
-	var ids, paths []string
+	var items []KeptWorktree
 	for rows.Next() {
-		var id, path string
-		if err = rows.Scan(&id, &path); err != nil {
+		var k KeptWorktree
+		if err = rows.Scan(&k.ThreadID, &k.ThreadTitle, &k.ProjectName, &k.Branch, &k.Path); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		ids, paths = append(ids, id), append(paths, path)
+		items = append(items, k)
 	}
 	rows.Close()
 	out := []KeptWorktree{}
 	seen := map[string]bool{}
-	for i, id := range ids {
-		if seen[paths[i]] {
+	for _, k := range items {
+		if seen[k.Path] {
 			continue
 		}
-		exists, dirty, shared, err := m.WorktreeState(ctx, id)
+		exists, dirty, shared, err := m.WorktreeState(ctx, k.ThreadID)
 		if err != nil || !exists || shared {
 			continue
 		}
-		seen[paths[i]] = true
-		out = append(out, KeptWorktree{ThreadID: id, Path: paths[i], Dirty: dirty})
+		seen[k.Path] = true
+		k.Dirty = dirty
+		out = append(out, k)
 	}
 	return out, nil
 }
@@ -1231,12 +1226,15 @@ func (m *Manager) Adopted(ctx context.Context) (map[string]string, error) {
 	return out, rows.Err()
 }
 
+// followInterval is how often Follow looks at the session files; tests shorten it.
+var followInterval = 2 * time.Second
+
 // Follow keeps the threads of this node in step with the session files of
 // their harness: what is written from the harness's own terminal is added to
 // Dory as new events.
 func (m *Manager) Follow(ctx context.Context, p Paths) {
 	seen := map[string]time.Time{}
-	tick := time.NewTicker(2 * time.Second)
+	tick := time.NewTicker(followInterval)
 	defer tick.Stop()
 	for {
 		select {

@@ -37,9 +37,10 @@ func (c Codex) bin() string {
 }
 
 func (c Codex) Detect(ctx context.Context) harness.Status {
-	version, ok := kit.Detect(ctx, c.bin())
+	bin := c.bin()
+	version, ok := kit.Detect(ctx, bin)
 	efforts := []string{"low", "medium", "high", "xhigh"}
-	status := harness.Status{ID: c.ID(), Driver: "codex", Name: kit.AccountName("Codex", c.Label), Home: c.Home, Installed: ok, Version: version,
+	status := harness.Status{ID: c.ID(), Driver: "codex", Name: kit.AccountName("Codex", c.Label), Home: c.Home, Bin: bin, Installed: ok, Version: version,
 		Models: []harness.Model{{Slug: "gpt-6.2-sol", Name: "GPT-6.2-Sol", Efforts: efforts}},
 	}
 	if ok {

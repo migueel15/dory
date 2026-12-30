@@ -103,6 +103,12 @@ func TestLightweightArgs(t *testing.T) {
 			t.Fatalf("missing %s %q in %v", flag, value, args)
 		}
 	}
+	if !slices.Contains(args, "--no-session-persistence") {
+		t.Fatalf("lightweight turn would be saved: %v", args)
+	}
+	if slices.Contains(turnArgs(harness.Turn{}), "--no-session-persistence") {
+		t.Fatal("a normal turn must be saved")
+	}
 	for _, arg := range args {
 		if arg == "--allowedTools" || arg == "project,local" || arg == "WebSearch,WebFetch" {
 			t.Fatalf("lightweight turn kept chat tools: %v", args)

@@ -3,19 +3,23 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ProjectIcon } from "../../components/project-icon";
 import { IconChoices } from "../../components/project-icon-picker";
 import { Button, Input, Modal } from "../../components/ui";
-import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, CaretRight, FolderMinus, Folders, PushPin, PushPinSlash, SlidersHorizontal, TextT, Trash, ListDashes, Check, DotsThree, Plus } from "@phosphor-icons/react";
+import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, FolderMinus, Folders, PushPin, PushPinSlash, SlidersHorizontal, TextT, Trash, ListDashes, Check, DotsThree, Plus } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
 import { post } from "../../api/http";
+import { useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { askConfirm, askConfirmWithOption } from "../../components/confirm";
 import { ContextMenu, type ContextAction } from "../../components/context-menu";
 import { suppressTitleAnimation } from "../../components/animated-title";
 
-type Group = { pinned?: boolean; icon?: string; id: string; name: string; thread_ids: string[]; archived: boolean; color: string; collapsed?: boolean };
+export type Group = { pinned?: boolean; icon?: string; id: string; name: string; thread_ids: string[]; archived: boolean; color: string; collapsed?: boolean };
 type Action = { icon?: string; confirmed_ids?: string[]; remove_worktrees?: boolean; color?: string; target_id?: string; action: string; group_id?: string; thread_id?: string; name?: string };
 const key = qk.threadGroups();
 const send = (body: Action) => post<Group[]>("/thread-groups", body);
+export const assignThreadToGroup = (groupId: string, threadId: string) =>
+  send({ action: "assign", group_id: groupId, thread_id: threadId });
+export const useThreadGroups = () => useQuery({ queryKey: key, queryFn: () => send({ action: "list" }) });
 export const GroupMenu = createContext<(id: string) => ContextAction[]>(() => []);
 
 // Keep the stored hex stable across themes. The two display shades follow
@@ -75,10 +79,11 @@ function GroupColors({ color, choose }: { color: string; choose: (value: string)
   </div>;
 }
 
-export function useNamedGroups(onBulk: (ids: string[]) => void) {
+export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (groupId: string, projectId: string) => void) {
   const qc = useQueryClient();
+  const projects = useProjects();
   const [renaming, edit] = useState<string | null>(null);
-  const query = useQuery({ queryKey: key, queryFn: () => send({ action: "list" }) });
+  const query = useThreadGroups();
   // Keep the latest click visible while earlier writes and live updates arrive.
   type Visibility = { id: string; collapsed: boolean };
   const [pending, setPending] = useState<Record<string, Visibility>>({});
@@ -343,7 +348,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     ] }] : [];
   };
   const rename = (g: Group) => (
-    <div className="absolute top-0 left-14 right-1 flex h-9 items-center text-sm">
+    <div className="absolute top-0 left-9 right-1 flex h-9 items-center text-sm">
       <input autoFocus aria-label="Nuevo nombre del grupo" defaultValue={g.name}
         onFocus={e => e.currentTarget.select()}
         onBlur={e => {
@@ -462,10 +467,22 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   const controls = (g: Group, index: number) => {
     const run = (action: string) => mutation.mutate({ action, group_id: g.id });
     return <>
-      <button title="Acciones del grupo" aria-label={`Acciones de ${g.name}`} className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"
+      <button title="Acciones del grupo" aria-label={`Acciones de ${g.name}`} className="rounded p-1 text-slate-500 dark:text-muted hover:bg-slate-100 dark:hover:bg-raised"
         onClick={e => openGroupMenu(g.id, e)} onContextMenu={e => openGroupMenu(g.id, e)}><Icon icon={DotsThree} className="size-5" /></button>
       {popup?.id === g.id && <ContextMenu x={popup.x} y={popup.y} label="Acciones del grupo" onClose={() => setPopup(null)} actions={[
-        { label: "Renombrar grupo", icon: <Icon icon={TextT} />, run: () => edit(g.id) },
+        ...(onNewThread ? [{
+          label: "Nuevo hilo",
+          icon: <Icon icon={Plus} />,
+          children: [
+            { label: "Sin proyecto", icon: <ProjectIcon />, run: () => onNewThread(g.id, "") },
+            ...(projects.data ?? []).map(p => ({
+              label: p.name,
+              icon: <ProjectIcon project={p} className="size-4" />,
+              run: () => onNewThread(g.id, p.id),
+            })),
+          ],
+        }] : []),
+        { label: "Renombrar grupo", icon: <Icon icon={TextT} />, separated: !!onNewThread, run: () => edit(g.id) },
         { label: g.pinned ? "Desfijar grupo" : "Fijar grupo", icon: g.pinned ? <Icon icon={PushPinSlash} /> : <Icon icon={PushPin} />,
           disabled: mutation.isPending, run: () => run(g.pinned ? "unpin" : "pin") },
         { label: "Editar grupo", icon: <Icon icon={SlidersHorizontal} />, run: () => setDraft(g) },
@@ -500,8 +517,10 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
   const [over, setOver] = useState("");
   const origin = membership.get(source);
   const { mutate } = mutation;
+  const dragTitle = useRef("");
   function startThread(row: HTMLElement, id: string) {
     setReturning(null);
+    dragTitle.current = row.dataset.threadTitle ?? "";
     // Keep a copy even if virtualization unmounts the source during the drag.
     const card = row.querySelector<HTMLElement>("[data-thread-card]");
     dragCard.current = card ? card.cloneNode(true) as HTMLElement : null;
@@ -554,6 +573,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       if (!id) return;
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("application/x-dory-thread", id);
+      e.dataTransfer.setData("application/x-dory-thread-title", row.dataset.threadTitle ?? "");
       // Chromium captures the drag image after React has hidden the source.
       // Keep a separate, visible card until that capture finishes.
       const card = row.querySelector<HTMLElement>("[data-thread-card]");
@@ -580,6 +600,13 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
     let pending = "";
     let ready = "";
     let timer: number | undefined;
+    let dropComposer: HTMLElement | null = null;
+    function clearComposer() {
+      if (dropComposer) {
+        dropComposer.removeAttribute("data-thread-drop-over");
+        dropComposer = null;
+      }
+    }
     function reset() {
       window.clearTimeout(timer);
       pending = ready = "";
@@ -587,6 +614,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       setOver("");
     }
     function finish() {
+      clearComposer();
       if (!dropped) closeAnimation.current?.reverse();
       reset();
       dragCard.current = null;
@@ -608,9 +636,23 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
         : row.nextElementSibling?.getAttribute("data-group-thread") ?? "";
     }
     function hover(e: DragEvent | ListTarget) {
+      const composer = (e.target instanceof Element ? e.target : null)?.closest<HTMLElement>("[data-composer-drop]") ?? null;
+      if (composer !== dropComposer) {
+        clearComposer();
+        if (composer) {
+          composer.setAttribute("data-thread-drop-over", "true");
+          dropComposer = composer;
+        }
+      }
       if ("dataTransfer" in e) {
         e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+        if (e.dataTransfer) e.dataTransfer.dropEffect = composer ? "copy" : "move";
+      }
+      if (composer) {
+        reset();
+        setOutside(false);
+        composer.dispatchEvent(new CustomEvent("dory-thread-drag-over", { detail: { clientX: e.clientX, clientY: e.clientY } }));
+        return;
       }
       const { id, group, thread } = target(e.target);
       setOutside(!!origin && group !== origin);
@@ -639,6 +681,13 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       if ("dataTransfer" in e) {
         e.preventDefault();
         e.stopPropagation();
+      }
+      const composer = (e.target instanceof Element ? e.target : null)?.closest<HTMLElement>("[data-composer-drop]") ?? null;
+      if (composer) {
+        closeAnimation.current?.cancel();
+        composer.dispatchEvent(new CustomEvent("dory-thread-drop", { detail: { id: source, title: dragTitle.current, clientX: e.clientX, clientY: e.clientY } }));
+        finish();
+        return;
       }
       const { id, thread, group } = target(e.target);
       if (group) {
@@ -722,12 +771,11 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       <>
         <span aria-hidden={!active} data-active={active} style={{ color: tone }}
           className="thread-group-target pointer-events-none flex items-center gap-2 overflow-hidden pl-3 pr-2 text-sm font-medium">
-          <Icon icon={CaretRight} className="size-3 shrink-0 rotate-90 text-slate-500" />
           <Icon icon={ListDashes} className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">Nuevo grupo</span>
           <span className="shrink-0 text-xs font-normal tabular-nums text-slate-500 dark:text-muted">2</span>
         </span>
-        <span aria-hidden style={{ color: tone }} className="thread-group-outline pointer-events-none absolute left-[18px] top-9 z-10 w-3.5">
+        <span aria-hidden className="thread-group-outline pointer-events-none absolute left-5 top-9 z-10 w-3.5 text-slate-300 dark:text-border-strong">
           <svg width="14" height="24" fill="none" stroke="currentColor">
             <path d="M.5 0 V14.5 Q.5 22.5 8.5 22.5 H14" />
           </svg>
@@ -735,7 +783,8 @@ export function useNamedGroups(onBulk: (ids: string[]) => void) {
       </>
     );
   };
+  const unpinGroup = (id: string) => mutation.mutate({ action: "unpin", group_id: id });
   const archived = (query.data ?? []).filter(g => g.archived && g.thread_ids.length);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { editor, moving, menuGroup: popup?.id, isOpen, toggleGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename, sessionOrder, setDisplayedOrder };
+  return { editor, moving, menuGroup: popup?.id, isOpen, toggleGroup, unpinGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename, sessionOrder, setDisplayedOrder };
 }

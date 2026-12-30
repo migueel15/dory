@@ -30,7 +30,7 @@ const PALETTES = {
   },
 } as const;
 
-const FONT_SANS = '"Adwaita Sans", Inter, system-ui, sans-serif';
+const FONT_SANS = '-apple-system, BlinkMacSystemFont, "Inter Variable", Inter, system-ui, sans-serif';
 
 function useDebounced(value: string, delayMs: number, immediate: boolean): string {
   const [debounced, setDebounced] = useState(value);
@@ -120,7 +120,7 @@ function VisualError({ message, fallback }: { message: string; fallback: ReactNo
   return (
     <div className="my-4">
       {fallback}
-      <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">
+      <p className="mt-1.5 text-xs text-warning-text">
         No se pudo dibujar el gráfico: {message}
       </p>
     </div>
@@ -628,7 +628,7 @@ export function VegaBlock({
               {controls.map((c) =>
                 c.kind === "range" ? (
                   <label key={c.name} className="flex items-center gap-2.5">
-                    <span className="shrink-0 font-medium text-slate-700 dark:text-slate-300">{c.label}</span>
+                    <span className="shrink-0 font-medium text-slate-700 dark:text-text-secondary">{c.label}</span>
                     <input
                       type="range"
                       min={c.min}
@@ -643,7 +643,7 @@ export function VegaBlock({
                   </label>
                 ) : (
                   <div key={c.name} className="flex items-center gap-2">
-                    <span className="shrink-0 font-medium text-slate-700 dark:text-slate-300">{c.label}</span>
+                    <span className="shrink-0 font-medium text-slate-700 dark:text-text-secondary">{c.label}</span>
                     <Select
                       value={c.value}
                       onChange={(val) => {

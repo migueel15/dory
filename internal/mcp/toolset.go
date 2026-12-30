@@ -33,6 +33,13 @@ var coreTools = map[string]bool{
 	"ask_user_async":     true,
 	"request_secret":     true,
 	"create_issue":       true,
+	"link_pull":          true,
+	"start_service":      true,
+	"list_services":      true,
+	"stop_service":       true,
+	"subagent_spawn":     true,
+	"list_threads":       true,
+	"get_thread":         true,
 }
 
 // groupPurpose is the short description of each tool group in the light index
@@ -89,6 +96,7 @@ var groupGuidance = map[string]string{
 - Start dev servers, databases and watchers with start_service instead of backgrounding them in your shell (&, nohup, setsid, run_in_background). The user sees their ports. Stop them with stop_service.`,
 	"threads": `## Threads
 - Create a thread with thread_create only when the user asks for a new thread, a new chat or to continue in another project. To switch projects, pass the target project, mode "code" and a brief handoff in prompt. Leave the original thread, task and working tree intact. "Subagent", "delegate" and "in parallel" mean subagent_spawn.
+- To move an existing thread to another node without creating a new one, use thread_migrate.
 - When the user names another thread, find it with list_threads. Write to it with thread_send.
 ## Subagents
 - Use subagent_spawn instead of your native subagent tool (Agent, Task, spawn_agent), so the user can follow the child in Dory.

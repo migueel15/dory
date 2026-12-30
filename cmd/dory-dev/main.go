@@ -29,6 +29,9 @@ var subcommands = map[string]subcommand{
 	"logs":         cmdLogs,
 	"clip":         cmdClip,
 	"android":      cmdAndroid,
+	"keystore":     cmdKeystore,
+	"hub":          cmdHub,
+	"dev-app":      cmdDevApp,
 	"replay-agent": cmdReplayAgent,
 }
 
@@ -74,6 +77,8 @@ func usage() {
   logs core|web|web-build|emulator|android [--since 5m] [--grep REGEXP] [--lines 100]
   clip <vídeo> [--gif]   recorta el vídeo y genera póster y GIF junto a él
   android [--build-only]   instala y abre Dory Dev en el emulador del hilo
+  hub [install|uninstall]  sirve o gestiona el hub local en 127.0.0.1:7730
+  dev-app                compila Dory Dev y muestra la ruta de la APK
   replay-agent           habla ACP por stdio con escenarios grabados`)
 }
 
@@ -419,7 +424,7 @@ func cmdAndroid(root string, args []string) int {
 		return 2
 	}
 	if *buildOnly {
-		res, err := devnode.BuildAPK(context.Background(), root, nil)
+		res, err := devnode.BuildAPK(context.Background(), root, devnode.VariantTrial, nil)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1

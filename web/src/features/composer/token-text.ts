@@ -1,7 +1,7 @@
 // Composer tokens: a /command, $skill, @file, @model, @environment or #pull request picked
 // from the menu. The draft holds a short label after a blank gap where its icon
 // is painted; what the agent receives travels apart, in the token.
-export type TokenKind = "command" | "skill" | "path" | "ref" | "quote" | "model" | "env";
+export type TokenKind = "command" | "skill" | "path" | "ref" | "quote" | "model" | "env" | "thread";
 export type Token = {
   kind: TokenKind;
   value: string; // the name, the file's path, the URL of a GitHub reference or the id of an environment
@@ -16,8 +16,10 @@ export type Tokens = Record<string, Token>; // keyed by the exact text in the co
 export type TokenRange = { start: number; end: number; text: string };
 
 // GAP is the room of the icon and its space: two figure spaces, as wide as two
-// digits, that never break from the label.
+// digits, that never break from the label. TRAIL is the matching right padding
+// inside the chip so the caret sits flush on its right edge, never inside it.
 export const GAP = "\u2007\u2007";
+export const TRAIL = "\u202f";
 // A GitHub reference has two icons: the logo, and issue or pull request.
 export const gapOf = (t: Token) => (t.kind === "ref" ? GAP + GAP : GAP);
 const JOINER = "\u2060"; // invisible: tells apart two tokens with the same label
@@ -28,7 +30,7 @@ const sends = (t: Token) => (t.kind === "path" ? `@${t.value}` : t.send);
 // things never share it: a repeated file name is written with its path.
 export function tokenKey(tokens: Tokens, insert: string, token: Token): string {
   const label = token.label || insert.slice(1);
-  const key = (text: string) => gapOf(token) + text.replace(/\s+/g, "\u00a0");
+  const key = (text: string) => gapOf(token) + text.replace(/\s+/g, "\u00a0") + TRAIL;
   const free = (k: string) => !Object.hasOwn(tokens, k) || sends(tokens[k]) === sends(token);
   let k = key(label);
   if (!free(k) && token.kind === "path") k = key(token.value);

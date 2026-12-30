@@ -33,6 +33,7 @@ func reply[T any](w http.ResponseWriter, r *http.Request, status int, v T, err e
 }
 
 func (s *Server) mountArtifacts(mux *http.ServeMux) {
+	s.mountImages(mux)
 	mux.HandleFunc("GET /api/artifacts", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		list, err := s.Artifacts.List(r.Context(), app.ArtifactFilter{
@@ -134,6 +135,12 @@ func (s *Server) mountArtifacts(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/blobs/{sha256}", func(w http.ResponseWriter, r *http.Request) {
 		raw, err := s.Artifacts.ReadLocalPDFBlob(r.PathValue("sha256"))
+		if err != nil {
+			if image, imageErr := s.Artifacts.LocalImage(r.PathValue("sha256"), false); imageErr == nil {
+				sendImage(w, image, nil)
+				return
+			}
+		}
 		if err != nil {
 			writeErr(w, r, err)
 			return

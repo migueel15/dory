@@ -66,6 +66,10 @@ type Admin interface {
 	InstallCommand() []string
 }
 
+type LogoutAdmin interface {
+	LogoutCommand() []string
+}
+
 type ExternalSessions interface {
 	List(context.Context, Paths) []External
 	Read(context.Context, External) ([]Message, error)
@@ -104,6 +108,12 @@ type HistorySource interface {
 	UsageHistory(Paths, time.Time) []UsageEvent
 }
 
+// StaleTurns is implemented by harnesses that save every session, so the ones
+// of one-shot turns may be left behind when Dory stops before deleting them.
+type StaleTurns interface {
+	ForgetStale(context.Context) error
+}
+
 type LatestVersion interface {
 	LatestVersion(context.Context) string
 }
@@ -115,6 +125,8 @@ type pooled interface{ WithPool(*procpool.Pool) Driver }
 
 type EntryPoint struct {
 	Driver
+	Reader         UsageReader
+	Redeemer       ResetRedeemer
 	Usage          Usage
 	Admin          Admin
 	External       ExternalSessions
@@ -122,12 +134,15 @@ type EntryPoint struct {
 	Accounts       AccountSupport
 	Versions       LatestVersion
 	History        HistorySource
+	Stale          StaleTurns
 	ProcessNames   []string
 	ControlProcess func(string) bool
 }
 
 func entry(d Driver) EntryPoint {
 	e := EntryPoint{Driver: d}
+	e.Reader, _ = d.(UsageReader)
+	e.Redeemer, _ = d.(ResetRedeemer)
 	e.Usage, _ = d.(Usage)
 	e.Admin, _ = d.(Admin)
 	e.External, _ = d.(ExternalSessions)
@@ -135,6 +150,7 @@ func entry(d Driver) EntryPoint {
 	e.Accounts, _ = d.(AccountSupport)
 	e.Versions, _ = d.(LatestVersion)
 	e.History, _ = d.(HistorySource)
+	e.Stale, _ = d.(StaleTurns)
 	if p, ok := d.(processNames); ok {
 		e.ProcessNames = p.ProcessNames()
 	}

@@ -12,7 +12,7 @@ import (
 
 // How a kind of notice is delivered. The setting is shared by the mesh.
 const (
-	ModeAuto = "auto" // the delivery rule: in the app with focus, else push or system
+	ModeAuto = "auto" // one presenter across the connected mesh
 	ModePush = "push" // always push, even with an interface in focus
 	ModeApp  = "app"  // only inside the app and the inbox
 	ModeOff  = "off"  // silenced

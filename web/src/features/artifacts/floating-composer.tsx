@@ -36,7 +36,7 @@ export function FloatingComposer({ threadId, onSent, above, disableQuoteSelectio
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-4 py-2 text-left text-xs text-slate-500 hover:bg-slate-50/70 dark:text-muted dark:hover:bg-raised/40">
         {open ? <Icon icon={CaretDown} className="size-3 shrink-0" /> : <Icon icon={CaretRight} className="size-3 shrink-0" />}
         {t.running && <Icon icon={CircleNotch} className="size-3.5 shrink-0 animate-spin text-blue-500" />}
-        <span className="shrink-0 font-medium text-slate-700 dark:text-text-secondary">{t.running ? "Trabajando" : t.status === "waiting" ? "Te necesita" : t.status === "error" ? "Error" : "Inactivo"}</span>
+        <span className="shrink-0 font-medium text-slate-700 dark:text-text-secondary">{(t.status === "waiting" || (t.pending_questions ?? 0) > 0) ? "Te necesita" : t.running ? "Trabajando" : t.status === "error" ? "Error" : "Inactivo"}</span>
         {!open && previewLine && <span className="min-w-0 truncate">{previewLine}</span>}
       </button>
       {open && (
@@ -60,7 +60,7 @@ export function FloatingComposer({ threadId, onSent, above, disableQuoteSelectio
       {above}
       <ErrorText error={view.error} />
       {t && (t.local ? <RefOpeners thread={t} onOpen={onSent}><Composer key={t.id} t={t} header={statusHeader} onSent={onSent ?? (() => {})} area={area} quotes={quotes} onRemoveQuotes={(ids) => removeDraftQuotes(threadId, ids)} /></RefOpeners>
-        : <p className="mx-3 my-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">Este hilo corre en otro nodo.</p>)}
+        : <p className="mx-3 my-3 rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning-text">Este hilo corre en otro nodo.</p>)}
     </FloatingBox>
   );
 }
@@ -68,7 +68,7 @@ export function FloatingComposer({ threadId, onSent, above, disableQuoteSelectio
 // FloatingBox centres its content at the bottom, over the artifact.
 export function FloatingBox({ children }: { children: ReactNode }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col items-center">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col items-center max-sm:px-2 max-sm:pb-2">
       <div className="pointer-events-auto cursor-auto w-full max-w-[55.2rem]">{children}</div>
     </div>
   );

@@ -80,12 +80,12 @@ export function MessageDetail({
   }
   if (error) {
     return (
-      <div className="flex items-center gap-2 text-xs text-red-600 dark:text-red-400">
+      <div className="flex items-center gap-2 text-xs text-danger-text">
         <span>{error instanceof Error ? error.message : "No se pudo cargar el detalle."}</span>
         <button
           type="button"
           onClick={() => void refetch()}
-          className="rounded border border-red-300 px-1.5 py-0.5 font-medium hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-950/40"
+          className="rounded border border-danger-border px-1.5 py-0.5 font-medium hover:bg-danger-subtle dark:hover:bg-red-950/40"
         >
           Reintentar
         </button>

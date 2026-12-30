@@ -20,10 +20,10 @@ import { setProject } from "../project";
 import { FolderPicker,useAllEnvironments } from "./projects";
 
 const TASK_GROUPS = [
-  { label: "Inbox", columns: ["inbox"] },
-  { label: "Listas", columns: ["ready"] },
+  { label: "Entrada", columns: ["inbox"] },
+  { label: "Por hacer", columns: ["ready"] },
   { label: "En curso", columns: ["working", "needs_you", "in_review", "ready_to_merge"] },
-  { label: "Hechas", columns: ["done"] },
+  { label: "Terminado", columns: ["done"] },
 ];
 
 // ProjectDetail shows a project: its look, repositories, the environments that
@@ -65,7 +65,7 @@ export function ProjectDetail() {
             <Button variant="ghost" aria-label="Más acciones" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon icon={DotsThree} className="size-4" /></Button>
             {menu && <div className="notif-in absolute right-0 top-full z-30 mt-1 w-48 rounded-lg border border-slate-200 bg-white p-1 shadow-xl dark:border-border dark:bg-surface">
               <button type="button" className={item} onClick={() => { setProject(p.id); setMenu(false); }}>Seleccionar proyecto</button>
-              <button type="button" className={`${item} text-red-600 dark:text-red-400`} onClick={() => { setMenu(false); askConfirm("¿Archivar el proyecto?", "Archivar").then((ok) => ok && archive.mutate()); }}>Archivar</button>
+              <button type="button" className={`${item} text-danger-text`} onClick={() => { setMenu(false); askConfirm("¿Archivar el proyecto?", "Archivar").then((ok) => ok && archive.mutate()); }}>Archivar</button>
             </div>}
           </div>
         </header>
@@ -161,7 +161,7 @@ function Environments({ project, repo, hideRepo }: { project: string; repo?: Rep
       <ErrorText error={folders.error ?? locations.error ?? paths.error ?? openFolder.error} />
       {linked.map((e) => (
         <div key={e.id} className="flex items-center gap-3 border-t border-slate-200 py-2 first-of-type:border-t-0 dark:border-border">
-          <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${e.online ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"}`} />
+          <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${e.online ? "bg-success" : "bg-slate-300 dark:bg-slate-600"}`} />
           <div className="min-w-0 flex-1">
             <p className="text-sm">{e.name}<span className="text-xs text-slate-500 dark:text-muted">{e.id === "local" ? " · este entorno" : e.online ? " · conectado" : " · desconectado"}</span></p>
             <p className="truncate font-mono text-xs text-slate-500 dark:text-muted" title={pathOf(e)}>{pathOf(e)}</p>

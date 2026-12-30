@@ -59,24 +59,6 @@ export function NodeBadge({ node }: { node: ConnectorNode }) {
   );
 }
 
-// Segmented is a compact group of exclusive options.
-export function Segmented<T extends string>({ value, options, onChange, label, disabled }: {
-  value: T; options: [T, ReactNode][]; onChange: (v: T) => void; label: string; disabled?: boolean;
-}) {
-  return (
-    <div role="group" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-md border border-slate-200 bg-white p-0.5 no-scrollbar dark:border-border-strong dark:bg-surface">
-      {options.map(([id, text]) => (
-        <button key={id} type="button" disabled={disabled} aria-pressed={value === id} onClick={() => onChange(id)}
-          className={`min-h-9 whitespace-nowrap rounded px-2.5 py-0.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 sm:min-h-6 ${value === id
-            ? "bg-slate-900 text-white dark:bg-accent-subtle dark:text-accent-text"
-            : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"}`}>
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function SectionTitle({ title, count, children }: { title: string; count?: number; children?: ReactNode }) {
   return (
     <div className="flex min-h-8 flex-wrap items-center gap-2">

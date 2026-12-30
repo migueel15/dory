@@ -9,7 +9,7 @@ import { useMesh, useNode } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { useArchiveSkill, useForkSkill, useResolveSkill, useSaveSkill, useSetSkillEnabled, useSkillConflicts, useSkillStates, useSkills } from "../api/queries/skills";
 import { askConfirm } from "../components/confirm";
-import { Button, Card, ErrorText, Input, Label, Modal, PageHeader, StatusPill, type Tone } from "../components/ui";
+import { Badge, Button, ErrorText, FilterBar, iconButton, Input, Label, Modal, Notice, optionSelected, SearchInput, Segmented, SettingGroup, StatusPill, Switch, type Tone } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
 import { useDictationInProgress } from "../features/composer/local-dictation";
 
@@ -226,6 +226,8 @@ export function Skills() {
     .map((p) => [p.id, p.driver_name || p.name] as const);
   const [editing, setEditing] = useState<Skill | Partial<Skill> | "new">();
   const [conflict, setConflict] = useState<{ skill: Skill; node: string }>();
+  const [query, setQuery] = useState("");
+  const [sourceFilter, setSourceFilter] = useState<"all" | "custom" | "system">("all");
   // A reference to a skill, as in the chat, opens it here.
   const { skill: wanted } = useSearch({ strict: false }) as { skill?: string };
   const opened = useRef<string>(undefined);
@@ -244,7 +246,14 @@ export function Skills() {
   });
   const skillName = (id: string) => skills.data?.find((s) => s.id === id)?.name ?? id;
   // System skills first; each group keeps the catalog order.
-  const list = [...(skills.data ?? [])].sort((a, b) => Number(b.source === "system") - Number(a.source === "system"));
+  const allSkills = [...(skills.data ?? [])].sort((a, b) => Number(b.source === "system") - Number(a.source === "system"));
+  const q = query.trim().toLowerCase();
+  const list = allSkills.filter((s) => {
+    if (sourceFilter === "system" && s.source !== "system") return false;
+    if (sourceFilter === "custom" && s.source === "system") return false;
+    if (q && !s.name.toLowerCase().includes(q) && !(s.description ?? "").toLowerCase().includes(q)) return false;
+    return true;
+  });
 
   const handleImportFolder = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fl = e.target.files;
@@ -261,58 +270,118 @@ export function Skills() {
   };
 
   return (
-    <div className="space-y-3">
-      <PageHeader title="Skills" subtitle="Un catálogo para todos los nodos. Cada nodo instala las suyas en las carpetas de sus agentes.">
-        <input
-          ref={importDirRef}
-          type="file"
-          className="hidden"
-          multiple
-          {...({ webkitdirectory: "" } as Record<string, string>)}
-          onChange={handleImportFolder}
+    <div className="space-y-4">
+      <input
+        ref={importDirRef}
+        type="file"
+        className="hidden"
+        multiple
+        {...({ webkitdirectory: "" } as Record<string, string>)}
+        onChange={handleImportFolder}
+      />
+      <FilterBar>
+        <Segmented
+          label="Filtrar skills"
+          value={sourceFilter}
+          onChange={setSourceFilter}
+          options={[
+            ["all", "Todas"],
+            ["custom", "Propias"],
+            ["system", "Sistema"],
+          ]}
         />
-        <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" onClick={() => importDirRef.current?.click()}>
-            <Icon icon={FolderPlus} className="size-4" />Importar carpeta
+        <SearchInput
+          className="min-w-0 flex-1 basis-40 [&_input]:sm:h-8"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onClear={() => setQuery("")}
+          placeholder="Buscar skills…"
+          aria-label="Buscar skills"
+        />
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <Button variant="ghost" className="flex-1 sm:h-8 sm:flex-none" onClick={() => importDirRef.current?.click()}>
+            <Icon icon={FolderPlus} className="size-4" aria-hidden="true" />Importar
           </Button>
-          <Button onClick={() => setEditing("new")}>
-            <Icon icon={Plus} className="size-4" />Nueva skill
+          <Button className="flex-1 sm:h-8 sm:flex-none" onClick={() => setEditing("new")}>
+            <Icon icon={Plus} className="size-4" aria-hidden="true" />Nueva skill
           </Button>
         </div>
-      </PageHeader>
+      </FilterBar>
       <ErrorText error={skills.error ?? enable.error} />
-      {list.map((s) => {
-        const extraCount = Object.keys(s.files ?? {}).length;
-        return (
-          <Card key={s.id} className={s.disabled_at ? "opacity-60" : undefined}>
-            <div className="flex items-start gap-2">
-              <button type="button" className="block min-w-0 flex-1 text-left" onClick={() => setEditing(s)}>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-medium">{s.name}</span>
-                  {s.source === "system" && <StatusPill tone="slate">Sistema</StatusPill>}
-                  {s.forked_from && <span className="text-xs text-slate-500">fork de {skillName(s.forked_from)}</span>}
-                  {s.disabled_at && <StatusPill tone="amber">Desactivada</StatusPill>}
-                  <span className="text-xs text-slate-500">v{s.version}</span>
-                  <span className="text-xs text-slate-500">
-                    SKILL.md{extraCount > 0 ? ` · ${extraCount} ${extraCount === 1 ? "archivo" : "archivos"}` : ""}
-                  </span>
-                  <span className="text-xs text-slate-500">{s.targets.harnesses?.length ? s.targets.harnesses.join(", ") : "todos los agentes"} · {s.targets.nodes?.length ? s.targets.nodes.map(name).join(", ") : "todos los nodos"}</span>
+      {skills.isPending ? (
+        <Notice loading />
+      ) : list.length === 0 ? (
+        <Notice>{allSkills.length === 0 ? "No hay skills." : "Ninguna skill coincide con el filtro."}</Notice>
+      ) : (
+        <SettingGroup>
+          {list.map((s) => {
+            const extraCount = Object.keys(s.files ?? {}).length;
+            const skillStates = (states.data ?? []).filter((st) => st.skill_id === s.id && (!s.disabled_at || st.status === "conflict"));
+            const targetSummary = `${s.targets.harnesses?.length ? s.targets.harnesses.join(", ") : "todos los agentes"} · ${s.targets.nodes?.length ? s.targets.nodes.map(name).join(", ") : "todos los nodos"}`;
+            return (
+              <div key={s.id} className={`px-4 py-3 ${s.disabled_at ? "opacity-60" : ""}`}>
+                <div className="flex items-start gap-3 sm:items-center">
+                  <button
+                    type="button"
+                    className="block min-h-11 min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-0"
+                    onClick={() => setEditing(s)}
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-sm font-medium text-slate-900 dark:text-text">{s.name}</span>
+                      {s.source === "system" && <Badge>Sistema</Badge>}
+                      {s.disabled_at && <StatusPill tone="amber">Desactivada</StatusPill>}
+                      <Badge>v{s.version}</Badge>
+                      {extraCount > 0 && <Badge>{extraCount} {extraCount === 1 ? "archivo" : "archivos"}</Badge>}
+                      {s.forked_from && <span className="text-xs text-slate-500 dark:text-muted">fork de {skillName(s.forked_from)}</span>}
+                    </div>
+                    {s.description && <p className="mt-0.5 truncate text-sm text-slate-600 dark:text-text-secondary">{s.description}</p>}
+                    <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-muted">{targetSummary}</p>
+                  </button>
+                  <div className="flex shrink-0 items-center pt-1 sm:pt-0">
+                    <Switch
+                      label={`${s.disabled_at ? "Activar" : "Desactivar"} ${s.name}`}
+                      checked={!s.disabled_at}
+                      disabled={enable.isPending}
+                      onChange={(on) => enable.mutate({ id: s.id, on })}
+                    />
+                  </div>
                 </div>
-                {s.description && <p className="mt-1 text-sm text-slate-600 dark:text-muted">{s.description}</p>}
-              </button>
-              <Button type="button" variant="ghost" disabled={enable.isPending} onClick={() => enable.mutate({ id: s.id, on: !!s.disabled_at })}>{s.disabled_at ? "Activar" : "Desactivar"}</Button>
-            </div>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {(states.data ?? []).filter((st) => st.skill_id === s.id && (!s.disabled_at || st.status === "conflict")).map((st) => (
-                <span key={st.node_id} title={online(st.node_id) ? st.message || undefined : "Último estado conocido: el nodo no está conectado"} className={`flex items-center gap-1 text-xs${online(st.node_id) ? "" : " opacity-60"}`}>
-                  {name(st.node_id)}{online(st.node_id) ? "" : " (desconectado)"}: {st.status === "conflict" && online(st.node_id) ? <button type="button" className="underline decoration-dotted" onClick={() => setConflict({ skill: s, node: st.node_id })}>resolver</button> : null} <StatusPill tone={st.status === "synced" && st.version < s.version ? "amber" : STATE[st.status][1]}>{st.status === "synced" && st.version < s.version ? "pendiente" : STATE[st.status][0]}</StatusPill>
-                </span>
-              ))}
-            </div>
-          </Card>
-        );
-      })}
-      {skills.isSuccess && skills.data.length === 0 && <p className="text-sm text-slate-500 dark:text-muted">El catálogo está vacío.</p>}
+                {skillStates.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {skillStates.map((st) => {
+                      const isOnline = online(st.node_id);
+                      const isOutdated = st.status === "synced" && st.version < s.version;
+                      const pillTone: Tone = isOutdated ? "amber" : STATE[st.status][1];
+                      const pillText = isOutdated ? "pendiente" : STATE[st.status][0];
+                      const canResolve = st.status === "conflict" && isOnline;
+                      return (
+                        <span
+                          key={st.node_id}
+                          title={isOnline ? st.message || undefined : "Último estado conocido: nodo desconectado"}
+                          className={`inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-muted ${isOnline ? "" : "opacity-60"}`}
+                        >
+                          <span>{name(st.node_id)}</span>
+                          {canResolve ? (
+                            <button
+                              type="button"
+                              className="inline-flex min-h-11 items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-0"
+                              onClick={() => setConflict({ skill: s, node: st.node_id })}
+                            >
+                              <StatusPill tone={pillTone}>resolver</StatusPill>
+                            </button>
+                          ) : (
+                            <StatusPill tone={pillTone}>{pillText}</StatusPill>
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </SettingGroup>
+      )}
       {conflict && <ConflictDialog skill={conflict.skill} node={conflict.node} nodeName={name(conflict.node)} harnesses={harnesses} onClose={() => setConflict(undefined)} />}
       {editing && (editing !== "new" && "id" in editing && editing.source === "system"
         ? <SystemSkill skill={editing as Skill} onClose={() => setEditing(undefined)} />
@@ -372,7 +441,7 @@ function FileTreeView({
                   e.stopPropagation();
                   onContextMenu(e, n.path, true);
                 }}
-                className="flex cursor-default items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-slate-400 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
+                className="flex cursor-default items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
                 style={{ paddingLeft: `${depth * 12 + 8}px` }}
               >
                 <Icon icon={FolderOpen} className="size-3.5 shrink-0" />
@@ -414,7 +483,7 @@ function FileTreeView({
                 }}
                 className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs text-slate-900 outline-none dark:border-accent-border dark:bg-canvas dark:text-text"
               />
-              <button type="button" title="Guardar nombre" onClick={onRenameCommit} className="rounded p-0.5 text-green-600 hover:bg-green-100 dark:text-green-400 dark:hover:bg-green-950/60"><Icon icon={Check} className="size-3.5" /></button>
+              <button type="button" title="Guardar nombre" onClick={onRenameCommit} className="rounded p-0.5 text-success-text hover:bg-success-subtle dark:hover:bg-green-950/60"><Icon icon={Check} className="size-3.5" /></button>
               <button type="button" title="Cancelar" onClick={onRenameCancel} className="rounded p-0.5 text-slate-500 hover:bg-slate-200 dark:text-muted dark:hover:bg-hover"><Icon icon={X} className="size-3.5" /></button>
             </div>
           );
@@ -431,16 +500,16 @@ function FileTreeView({
             className={`group flex items-center gap-1 rounded-md px-2 py-1.5 text-xs transition-colors ${cutPath === n.path ? "opacity-50" : ""} ${active ? "bg-slate-200/90 font-medium text-slate-900 dark:bg-hover dark:text-text" : "text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"}`}
             style={{ paddingLeft: `${depth * 12 + 8}px` }}
           >
-            <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => onSelect(n.path)}>
-              {isImg ? <Icon icon={FileImage} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" /> : isScript ? <Icon icon={FileCode} className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> : <Icon icon={File} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />}
+            <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left sm:min-h-0" onClick={() => onSelect(n.path)}>
+              {isImg ? <Icon icon={FileImage} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" /> : isScript ? <Icon icon={FileCode} className="size-3.5 shrink-0 text-success-text" /> : <Icon icon={File} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />}
               <span className="truncate font-mono">{n.name}</span>
             </button>
             {!readOnly && onStartRename && onDelete && (
               <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                <button type="button" title="Renombrar" className="rounded p-0.5 hover:bg-slate-300/60 dark:hover:bg-border-strong" onClick={() => onStartRename(n.path)}>
+                <button type="button" title="Renombrar" aria-label="Renombrar" className="rounded p-0.5 hover:bg-slate-300/60 dark:hover:bg-border-strong" onClick={() => onStartRename(n.path)}>
                   <Icon icon={PencilSimple} className="size-3" />
                 </button>
-                <button type="button" title="Eliminar" className="rounded p-0.5 text-red-600 hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-950/60" onClick={() => onDelete(n.path)}>
+                <button type="button" title="Eliminar" aria-label="Eliminar" className="rounded p-0.5 text-danger-text hover:bg-danger-subtle dark:hover:bg-red-950/60" onClick={() => onDelete(n.path)}>
                   <Icon icon={Trash} className="size-3" />
                 </button>
               </span>
@@ -693,10 +762,10 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
   const allNodes = !(s.targets?.nodes?.length);
   const isGlobal = allHarnesses && allNodes;
   const chip = (active: boolean) =>
-    `inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+    `inline-flex min-h-11 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors sm:min-h-0 ${
       active
-        ? "border-slate-900 bg-slate-900 text-white dark:border-accent-border dark:bg-accent-subtle dark:text-accent-text"
-        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-border-strong dark:bg-canvas dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
+        ? `border-transparent ${optionSelected}`
+        : "border-slate-300 bg-white font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-border-strong dark:bg-canvas dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
     }`;
 
   return (
@@ -714,16 +783,16 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
               <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-text-secondary">
                 <Icon icon={Folder} className="size-3.5" />
                 Carpeta
-                <span className="rounded-full bg-slate-200/80 px-1.5 py-0.2 text-[10px] font-medium text-slate-600 dark:bg-raised dark:text-muted">{extraCount + 1}</span>
+                <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[0.6875rem] font-medium text-slate-600 dark:bg-raised dark:text-muted">{extraCount + 1}</span>
               </span>
               <div className="flex items-center gap-0.5">
-                <button type="button" title="Nuevo archivo" onClick={() => setAddingFile((v) => !v)} className="rounded p-1 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
+                <button type="button" title="Nuevo archivo" aria-label="Nuevo archivo" onClick={() => setAddingFile((v) => !v)} className={`${iconButton} h-7 min-w-7`}>
                   <Icon icon={FilePlus} className="size-4" />
                 </button>
-                <button type="button" title="Subir archivos" onClick={() => uploadFilesRef.current?.click()} className="rounded p-1 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
+                <button type="button" title="Subir archivos" aria-label="Subir archivos" onClick={() => uploadFilesRef.current?.click()} className={`${iconButton} h-7 min-w-7`}>
                   <Icon icon={UploadSimple} className="size-4" />
                 </button>
-                <button type="button" title="Importar carpeta" onClick={() => uploadFolderRef.current?.click()} className="rounded p-1 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text">
+                <button type="button" title="Importar carpeta" aria-label="Importar carpeta" onClick={() => uploadFolderRef.current?.click()} className={`${iconButton} h-7 min-w-7`}>
                   <Icon icon={FolderPlus} className="size-4" />
                 </button>
               </div>
@@ -732,7 +801,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
               <input ref={replaceFileRef} type="file" className="hidden" onChange={handleReplaceCurrent} />
             </div>
 
-            {fileError && <p className="border-b border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-600 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-400">{fileError}</p>}
+            {fileError && <p className="border-b border-danger-border bg-danger-subtle px-3 py-1.5 text-xs text-danger-text">{fileError}</p>}
 
             <div
               className="min-h-0 flex-1 space-y-0.5 overflow-auto p-2"
@@ -770,7 +839,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
               />
               {addingFile && (
                 <div className="flex items-center gap-1.5 rounded-md px-2 py-1">
-                  <Icon icon={File} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
+                  <Icon icon={File} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
                   <input
                     autoFocus
                     value={newPath}
@@ -807,7 +876,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                   <DictationField label="Descripción" rows={1} value={s.description ?? ""} onValue={(description) => setS((current) => ({ ...current, description }))} className="h-10 resize-none border-slate-200 py-2 dark:border-border dark:bg-canvas" />
                 </div>
                 <div className="flex min-h-0 flex-1 flex-col [&_[data-dictation-panel]]:flex [&_[data-dictation-panel]]:min-h-0 [&_[data-dictation-panel]]:flex-1 [&_[data-dictation-panel]]:flex-col [&_.relative]:flex-1">
-                  <DictationField label="Instrucciones (SKILL.md, sin frontmatter)" value={s.body_md ?? ""} onValue={(body_md) => setS((current) => ({ ...current, body_md }))} className="h-full min-h-0 resize-none border-slate-200 font-mono !text-xs dark:border-border dark:bg-canvas" />
+                  <DictationField label="Instrucciones (SKILL.md)" value={s.body_md ?? ""} onValue={(body_md) => setS((current) => ({ ...current, body_md }))} className="h-full min-h-0 resize-none border-slate-200 font-mono !text-xs dark:border-border dark:bg-canvas" />
                 </div>
 
                 <div className="shrink-0 space-y-1">
@@ -824,7 +893,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                       <div className="text-xs font-medium text-slate-700 dark:text-text-secondary">Agentes</div>
                       <div className="flex flex-wrap gap-1.5">
                         <button type="button" onClick={() => setAll("harnesses")} className={chip(allHarnesses)}>
-                          Todos (actuales y futuros)
+                          Todos
                         </button>
                         {harnesses.map(([id, label]) => {
                           const active = !!s.targets?.harnesses?.includes(id);
@@ -840,7 +909,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                       <div className="text-xs font-medium text-slate-700 dark:text-text-secondary">Nodos</div>
                       <div className="flex flex-wrap gap-1.5">
                         <button type="button" onClick={() => setAll("nodes")} className={chip(allNodes)}>
-                          Todos (actuales y futuros)
+                          Todos
                         </button>
                         {nodes.map((n) => {
                           const active = !!s.targets?.nodes?.includes(n.id);
@@ -861,12 +930,12 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="truncate font-mono text-xs font-semibold text-slate-900 dark:text-text">{selected}</span>
                     {isExecutableFile(selected, currentContent) && <StatusPill tone="green">ejecutable (0755)</StatusPill>}
-                    <span className="text-xs text-slate-400 dark:text-muted">{formatBytes(decodedByteLength(currentContent))}</span>
+                    <span className="text-xs text-slate-500 dark:text-muted">{formatBytes(decodedByteLength(currentContent))}</span>
                   </div>
                   <div className="flex items-center gap-1">
-                    <Button type="button" variant="ghost" className="px-2 py-1 text-xs" onClick={() => replaceFileRef.current?.click()}>Reemplazar</Button>
-                    <Button type="button" variant="ghost" className="px-2 py-1 text-xs" onClick={() => startRename(selected)}>Renombrar</Button>
-                    <Button type="button" variant="danger" className="px-2 py-1 text-xs" onClick={() => deleteFile(selected)}>Eliminar</Button>
+                    <Button type="button" variant="ghost" className="px-2 py-1 text-xs sm:h-7" onClick={() => replaceFileRef.current?.click()}>Reemplazar</Button>
+                    <Button type="button" variant="ghost" className="px-2 py-1 text-xs sm:h-7" onClick={() => startRename(selected)}>Renombrar</Button>
+                    <Button type="button" variant="danger" className="px-2 py-1 text-xs sm:h-7" onClick={() => deleteFile(selected)}>Eliminar</Button>
                   </div>
                 </div>
                 <div className="flex min-h-0 flex-1 flex-col p-4">
@@ -911,7 +980,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
         <div
           ref={ctxMenuRef}
           style={{ left: ctxMenu.x, top: ctxMenu.y }}
-          className="fixed z-50 min-w-40 rounded-md border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-border-strong dark:bg-raised"
+          className="fixed z-50 min-w-40 rounded-lg border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-border dark:bg-surface"
           onClick={(e) => e.stopPropagation()}
         >
           {ctxMenu.isDir ? (
@@ -936,7 +1005,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
                   <div className="my-1 border-t border-slate-200 dark:border-border-strong" />
                   <button
                     type="button"
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-danger-text hover:bg-danger-subtle dark:hover:bg-red-950/50"
                     onClick={() => { deleteDir(ctxMenu.path!); setCtxMenu(undefined); }}
                   >
                     <Icon icon={Trash} className="size-3.5" /> Eliminar carpeta
@@ -982,7 +1051,7 @@ function SkillForm({ skill, nodes, harnesses, onClose }: { skill?: Partial<Skill
               </button>
               <button
                 type="button"
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-danger-text hover:bg-danger-subtle dark:hover:bg-red-950/50"
                 onClick={() => { deleteFile(ctxMenu.path!); setCtxMenu(undefined); }}
               >
                 <Icon icon={Trash} className="size-3.5" /> Eliminar
@@ -1013,14 +1082,18 @@ function SystemSkill({ skill, onClose }: { skill: Skill; onClose: () => void }) 
   return (
     <Modal title={`Skill ${skill.name}`} onClose={onClose} wide>
       <div className="space-y-3">
-        <p className="text-sm text-slate-600 dark:text-muted">Skill del sistema, v{skill.version}. Dory la instala en todos los nodos y la actualiza con cada versión. No se puede editar: haz un fork para cambiarla; la original se desactiva y solo se puede reactivar con el fork desactivado.</p>
-        {skill.description && <p className="text-sm">{skill.description}</p>}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge>Sistema</Badge>
+          <Badge>v{skill.version}</Badge>
+        </div>
+        <p className="text-sm text-slate-600 dark:text-muted">Solo lectura. Crea un fork para editarla; la original se desactiva mientras el fork esté activo.</p>
+        {skill.description && <p className="text-sm text-slate-900 dark:text-text">{skill.description}</p>}
         <div className={hasFiles ? "grid gap-3 md:grid-cols-[200px_1fr]" : undefined}>
           {hasFiles && (
-            <div className="max-h-96 space-y-0.5 overflow-auto rounded border border-slate-200 bg-slate-50/60 p-2 dark:border-border-strong dark:bg-surface">
+            <div className="max-h-96 space-y-0.5 overflow-auto rounded-lg border border-slate-200 bg-slate-50/60 p-2 dark:border-border dark:bg-canvas">
               <button
                 type="button"
-                className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left font-mono text-xs ${selected === "SKILL.md" ? "bg-slate-200 font-medium text-slate-900 dark:bg-hover dark:text-text" : "text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"}`}
+                className={`flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1 text-left font-mono text-xs sm:min-h-0 ${selected === "SKILL.md" ? "bg-slate-200 font-medium text-slate-900 dark:bg-hover dark:text-text" : "text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"}`}
                 onClick={() => setSelected("SKILL.md")}
               >
                 <Icon icon={File} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
@@ -1031,15 +1104,15 @@ function SystemSkill({ skill, onClose }: { skill: Skill; onClose: () => void }) 
           )}
           <div className="min-w-0">
             {currentImgUrl ? (
-              <div className="flex justify-center rounded border border-slate-200 bg-slate-50 p-4 dark:border-border-strong dark:bg-surface">
+              <div className="flex justify-center rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-border dark:bg-canvas">
                 <img src={currentImgUrl} alt={selected} className="max-h-80 max-w-full rounded object-contain" />
               </div>
             ) : selected !== "SKILL.md" && isBinaryStored(currentContent) ? (
-              <div className="rounded border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600 dark:border-border-strong dark:bg-surface dark:text-muted">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600 dark:border-border dark:bg-canvas dark:text-muted">
                 Archivo binario ({formatBytes(decodedByteLength(currentContent))})
               </div>
             ) : (
-              <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-900 dark:border-border-strong dark:bg-surface dark:text-text">{currentContent}</pre>
+              <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-900 dark:border-border dark:bg-canvas dark:text-text">{currentContent}</pre>
             )}
           </div>
         </div>
@@ -1081,15 +1154,15 @@ function ConflictDialog({ skill, node, nodeName, harnesses, onClose }: { skill: 
           </>
         ) : (
           <>
-            <p className="text-slate-600 dark:text-muted">Dory no instala esta skill en el nodo porque ya hay una copia que no es la suya. Elige cuál se queda; la del nodo se guarda antes en una copia de seguridad.</p>
+            <p className="text-slate-600 dark:text-muted">Hay una copia previa en el nodo. Elige qué versión conservar; la anterior se guarda en copia de seguridad.</p>
             <ErrorText error={conflicts.error ?? resolve.error} />
             {(conflicts.data ?? []).map((c) => (
-              <div key={c.harness} className="space-y-1 rounded border border-slate-200 p-2 dark:border-line">
+              <div key={c.harness} className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-border">
                 <div><span className="font-medium">{label(c.harness)}</span> · {KIND[c.kind]}</div>
-                <div className="break-all font-mono text-xs text-slate-500">{c.path}</div>
+                <div className="break-all font-mono text-xs text-slate-500 dark:text-muted">{c.path}</div>
                 {c.skill_md && <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-mono text-xs">{c.skill_md}</pre>}
-                {c.orphan && <p className="text-xs text-slate-500">Esta skill ya no debe estar en el nodo (está desactivada o el nodo no es su destino), pero su copia se editó a mano.</p>}
-                {c.skill_md && !c.orphan && <Button type="button" variant="ghost" disabled={resolve.isPending} onClick={() => askConfirm(system ? "Se crea un fork con esta versión y la skill del sistema se desactiva en toda la malla." : "Esta versión sustituye a la del catálogo en toda la malla.", "Quedarme con esta").then((ok) => ok && resolve.mutate({ action: "adopt", harness: c.harness }))}>{system ? "Hacer fork con esta versión" : "Quedarme con esta versión"}</Button>}
+                {c.orphan && <p className="text-xs text-slate-500 dark:text-muted">Esta skill ya no debe estar en el nodo (está desactivada o el nodo no es su destino), pero su copia se editó a mano.</p>}
+                {c.skill_md && !c.orphan && <Button type="button" variant="ghost" disabled={resolve.isPending} onClick={() => askConfirm(system ? "Se crea un fork con esta versión y la skill del sistema se desactiva en toda la malla." : "Esta versión sustituye a la del catálogo en toda la malla.", "Quedarme con esta", false).then((ok) => ok && resolve.mutate({ action: "adopt", harness: c.harness }))}>{system ? "Hacer fork con esta versión" : "Quedarme con esta versión"}</Button>}
               </div>
             ))}
             {conflicts.isSuccess && conflicts.data.length === 0 && <p>Ya no hay conflictos en este nodo.</p>}

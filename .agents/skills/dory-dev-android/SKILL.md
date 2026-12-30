@@ -19,13 +19,13 @@ Call `start_service` with command `scripts/dory-dev run --android --seed demo`. 
 scripts/dory-dev status --wait
 ```
 
-Build and open Dory Dev on this worktree's emulator:
+Build and open Dory Prueba (`net.dorlab.dory.prueba`) on this worktree's emulator:
 
 ```sh
 scripts/dory-dev android
 ```
 
-The JSON output has `serial`. The app pairs with the instance and opens it by itself.
+The JSON output has `serial`. The app pairs with the instance and opens it by itself. The web view forwards to Vite (there is no `web-build`). On a device, `mobile/www` changes reach the external screen of Dory Prueba without reinstalling when it was opened from Dory Dev; the emulator needs a new build.
 
 ## Act
 

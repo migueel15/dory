@@ -179,8 +179,9 @@ type Thread struct {
 	Title          string  `json:"title"`
 	Kind           string  `json:"kind"`
 	Branch         string  `json:"branch"`
-	Status         string  `json:"status"`
-	StateStale     bool    `json:"state_stale,omitempty"`
+	Status           string  `json:"status"`
+	PendingQuestions int     `json:"pending_questions,omitempty"`
+	StateStale       bool    `json:"state_stale,omitempty"`
 	Unread         bool    `json:"unread"`
 	PinnedAt       *string `json:"pinned_at"`
 	ReadAt         *string `json:"read_at"`
@@ -276,15 +277,16 @@ type Hit struct {
 // plan.ready...), Url the place of the app it points to. Its id derives from
 // the event, so every node that sees the event writes the same row.
 type Notice struct {
-	ID         string  `json:"id"`
-	Kind       string  `json:"kind"`
-	Title      string  `json:"title"`
-	Body       string  `json:"body"`
-	URL        string  `json:"url"`
-	ReadAt     *string `json:"read_at"`
-	CreatedAt  string  `json:"created_at"`
-	UpdatedAt  string  `json:"updated_at"`
-	ArchivedAt *string `json:"archived_at"`
+	ID          string  `json:"id"`
+	Kind        string  `json:"kind"`
+	Title       string  `json:"title"`
+	Body        string  `json:"body"`
+	URL         string  `json:"url"`
+	PresentedAt *string `json:"presented_at"`
+	ReadAt      *string `json:"read_at"`
+	CreatedAt   string  `json:"created_at"`
+	UpdatedAt   string  `json:"updated_at"`
+	ArchivedAt  *string `json:"archived_at"`
 }
 
 // Setting is a value shared by the whole mesh; ID is its key.

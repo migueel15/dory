@@ -40,9 +40,8 @@ final class AssetCache {
         if (pin == null) return null;
 
         String path = uri.getPath();
-        if (path == null || !path.startsWith("/assets/")) return null;
-        String name = path.substring("/assets/".length());
-        if (name.isEmpty() || !isSafeName(name)) return null;
+        String name = cacheKey(context.getPackageName(), path, uri.getQueryParameter("v"));
+        if (name == null) return null;
 
         String mime = mimeType(name);
         if (mime == null) return null;
@@ -80,6 +79,23 @@ final class AssetCache {
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    static String cacheKey(String packageName, String path, String version) {
+        if (path == null) return null;
+        if (path.startsWith("/assets/")) {
+            String name = path.substring("/assets/".length());
+            return !name.isEmpty() && isSafeName(name) ? name : null;
+        }
+        boolean isDevApp = packageName != null
+            && (packageName.endsWith(".dev") || packageName.endsWith(".prueba"));
+        if (isDevApp && path.startsWith("/node_modules/.vite/deps/") && version != null && !version.isEmpty()) {
+            String name = path.substring("/node_modules/.vite/deps/".length());
+            if (!name.isEmpty() && isSafeName(name) && isSafeName(version)) {
+                return "vite-deps__" + version + "__" + name;
+            }
+        }
+        return null;
     }
 
     private static boolean isSafeName(String name) {

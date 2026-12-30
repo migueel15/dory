@@ -4,14 +4,14 @@ import { Card, pill } from "../../components/ui";
 import { GithubMark, GhIcon, Tip, icons } from "./github-ui";
 import { type Icon as PhosphorIcon } from "@phosphor-icons/react";
 
-export const ok = "text-green-700 dark:text-green-400";
-export const bad = "text-red-600 dark:text-red-400";
-export const wait = "text-amber-700 dark:text-amber-400";
+export const ok = "text-success-text";
+export const bad = "text-danger-text";
+export const wait = "text-warning-text";
 export const ciText: Record<string, [string, string]> = { SUCCESS: ["CI correcta", ok], FAILURE: ["CI fallida", bad], ERROR: ["CI con error", bad], PENDING: ["CI en curso", wait], EXPECTED: ["CI pendiente", wait], "": ["Sin CI", "text-slate-500 dark:text-muted"] };
 
 // Text and color of the merge status; "BLOCKED" is what branch protection reports.
 export function mergeStatus(p: GithubPull): [string, string] {
-  if (p.draft) return ["Draft", wait];
+  if (p.draft) return ["Borrador", wait];
   if (p.mergeable === "CONFLICTING") return ["Con conflictos", bad];
   if (p.merge_state === "BLOCKED") return ["Bloqueada", bad];
   if (p.merge_state === "BEHIND") return ["Rama desactualizada", wait];
@@ -23,7 +23,7 @@ export function approvalsText(p: GithubPull) {
   return p.required_approvals ? `${p.approvals}/${p.required_approvals} aprobaciones` : `${p.approvals} aprobaciones`;
 }
 
-export const tone = { ok: "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300", bad: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300", wait: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300", none: "bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary" };
+export const tone = { ok: "bg-success-subtle text-success-text", bad: "bg-danger-subtle text-danger-text", wait: "bg-warning-subtle text-warning-text", none: "bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary" };
 export const toneOf = (color: string) => (color === ok ? tone.ok : color === bad ? tone.bad : color === wait ? tone.wait : tone.none);
 export function Chip({ icon, label, color, title }: { icon: PhosphorIcon; label: string; color: string; title: string }) {
   return (
@@ -55,8 +55,8 @@ export function PullStatus({ pull }: { pull: GithubPull }) {
     const p = people.get(l) ?? { title: [], pending: false };
     f(p); people.set(l, p);
   };
-  pull.approved_by.forEach((l) => add(l, (p) => { p.mark = "bg-green-600"; p.title.push("aprobó"); }));
-  pull.changes_by.forEach((l) => add(l, (p) => { p.mark = "bg-red-600"; p.title.push("pidió cambios"); }));
+  pull.approved_by.forEach((l) => add(l, (p) => { p.mark = "bg-success"; p.title.push("aprobó"); }));
+  pull.changes_by.forEach((l) => add(l, (p) => { p.mark = "bg-danger"; p.title.push("pidió cambios"); }));
   pull.review_requests.forEach((l) => add(l, (p) => { p.pending = true; p.title.push(p.mark ? "revisión pedida de nuevo" : "revisión pendiente"); }));
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -66,7 +66,7 @@ export function PullStatus({ pull }: { pull: GithubPull }) {
       {people.size > 0 && (
         <span className="ml-1 flex items-center gap-1.5">
           {[...people].map(([l, p]) => (
-            <Avatar key={l} login={l} mark={p.mark ?? (p.pending ? "bg-amber-500" : undefined)} ring={p.mark && p.pending ? "ring-amber-500" : undefined} title={`${l}: ${p.title.join(" · ")}`} />
+            <Avatar key={l} login={l} mark={p.mark ?? (p.pending ? "bg-warning" : undefined)} ring={p.mark && p.pending ? "ring-warning-border" : undefined} title={`${l}: ${p.title.join(" · ")}`} />
           ))}
         </span>
       )}
@@ -115,7 +115,7 @@ export function Row({ item, kind, meta, children }: { item: CardItem; kind: "pul
         <Link to="/github/$owner/$repo/$kind/$number" params={{ owner, repo: name, kind, number: String(item.number) }} className="min-w-0 flex-1">
           <div className="font-medium break-words group-hover:text-blue-700 dark:group-hover:text-accent-text">{item.title}</div>
           <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-muted">
-            <span title={pull ? "Pull request" : "Issue"} className={`grid size-4.5 shrink-0 place-items-center rounded-full ${pull ? "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300" : "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300"}`}>
+            <span title={pull ? "Pull request" : "Issue"} className={`grid size-4.5 shrink-0 place-items-center rounded-full ${pull ? "bg-merged-subtle text-merged-text" : "bg-success-subtle text-success-text"}`}>
               <GhIcon i={pull ? icons.pull : icons.issue} className="size-3" />
             </span>
             <span className="truncate font-mono">{item.repo}</span><span className="font-semibold">#{item.number}</span>

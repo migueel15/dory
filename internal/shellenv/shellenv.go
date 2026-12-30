@@ -67,14 +67,10 @@ func system() env {
 	}
 }
 
-// Extend appends to the PATH of the process the existing folders of the
+// extend appends to the PATH of the process the existing folders of the
 // user's login shell that it lacks, and returns them. The folders the process
 // already has keep their place and priority. If the shell does not answer,
 // PATH is left as it was and the error says why.
-func Extend(ctx context.Context) ([]string, error) {
-	return extend(ctx, system())
-}
-
 func extend(ctx context.Context, e env) ([]string, error) {
 	shell := e.shell(ctx)
 	out, runErr := e.probe(ctx, shell)

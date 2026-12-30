@@ -54,6 +54,7 @@ export const useTaskDependency = (id: string, o?: MOpts<void, { other: string; a
 export const useLaunchTask = <V = void>(id: string, body: (v: V) => Parameters<typeof api.launch>[1], o?: MOpts<Of<typeof api.launch>, V>) =>
   useCall((v: V) => api.launch(id, body(v)), o);
 export const useAcceptPlan = (task: string, o?: MOpts<Of<typeof api.acceptPlan>, void>) => useCall(() => api.acceptPlan(task), o);
+export const useUnacceptPlan = (task: string, o?: MOpts<Of<typeof api.unacceptPlan>, void>) => useCall(() => api.unacceptPlan(task), o);
 export const useIssueTask = (repo: string, number: number, body: Parameters<typeof api.issueTask>[2], o?: MOpts<Of<typeof api.issueTask>, void>) =>
   useCall(() => api.issueTask(repo, number, body), o);
 export const useCreateIdea = <V extends { id: string; raw: string; files?: File[] }>(project: string, o?: MOpts<Of<typeof api.createIdea>, V>) =>

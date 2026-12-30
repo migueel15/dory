@@ -48,7 +48,7 @@ export function PdfPageChip({
     : "";
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200">
-      <Icon icon={FilePdf} className="size-3.5 shrink-0 text-red-500" />
+      <Icon icon={FilePdf} className="size-3.5 shrink-0 text-danger-text" />
       <span>p. {ctx.page}{range}</span>
       <button
         type="button"
@@ -137,9 +137,9 @@ export function PdfUploadBanner({ threadId }: { threadId: string }) {
           {u.phase === "uploading" || u.phase === "extracting" ? (
             <Icon icon={CircleNotch} className="size-4 shrink-0 animate-spin text-blue-500" />
           ) : (
-            <Icon icon={WarningCircle} className="size-4 shrink-0 text-red-500" />
+            <Icon icon={WarningCircle} className="size-4 shrink-0 text-danger-text" />
           )}
-          <Icon icon={FilePdf} className="size-4 shrink-0 text-red-500" />
+          <Icon icon={FilePdf} className="size-4 shrink-0 text-danger-text" />
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium text-slate-900 dark:text-text">{u.fileName}</div>
             <div className="text-[11px] text-slate-500 dark:text-muted">
@@ -152,7 +152,7 @@ export function PdfUploadBanner({ threadId }: { threadId: string }) {
             type="button"
             onClick={() => setUploads((prev) => prev.filter((x) => x.id !== u.id))}
             aria-label="Cerrar"
-            className="shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+            className="shrink-0 rounded p-0.5 text-slate-400 dark:text-muted hover:text-slate-700 dark:hover:text-white"
           >
             <Icon icon={X} className="size-3.5" />
           </button>

@@ -277,6 +277,8 @@ func TestAddWorktreeSyncTable(t *testing.T) {
 }
 
 func TestSyncOriginIdleTimeout(t *testing.T) {
+	defer func(old time.Duration) { gitWaitDelay = old }(gitWaitDelay)
+	gitWaitDelay = 200 * time.Millisecond
 	ctx := context.Background()
 	_, clone := setupRemoteAndClone(t)
 

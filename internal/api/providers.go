@@ -23,6 +23,30 @@ func (s *Server) mountProviders(mux *http.ServeMux) {
 			}
 		}
 	}
+	mux.HandleFunc("POST /api/nodes/{node}/usage/refresh", here(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Provider string }
+		if !decode(w, r, &body) {
+			return
+		}
+		s.Runtime.RefreshUsageFor(r.Context(), body.Provider)
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}))
+	mux.HandleFunc("POST /api/nodes/{node}/providers/{provider}/resets/redeem", here(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Revision string
+			ResetID  string `json:"reset_id"`
+			Key      string `json:"idempotency_key"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		result, err := s.Runtime.RedeemUsage(r.Context(), r.PathValue("provider"), body.Revision, body.ResetID, body.Key)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"outcome": result})
+	}))
 	mux.HandleFunc("PUT /api/nodes/{node}/icon", here(s.setIcon))
 	mux.HandleFunc("POST /api/nodes/{node}/providers/refresh", here(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.Runtime.RefreshProviders(r.Context()))
@@ -94,6 +118,13 @@ func (s *Server) mountProviders(mux *http.ServeMux) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.HandleFunc("POST /api/nodes/{node}/providers/{id}/logout", here(func(w http.ResponseWriter, r *http.Request) {
+		if err := s.Runtime.LogoutProvider(r.Context(), r.PathValue("id")); err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	mux.HandleFunc("POST /api/nodes/{node}/providers/{id}/{kind}", here(func(w http.ResponseWriter, r *http.Request) {
 		job, err := s.Runtime.StartJob(r.PathValue("id"), r.PathValue("kind"))
 		if err != nil {
@@ -151,5 +182,26 @@ func (s *Server) mountProviders(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, http.StatusOK, favs)
+	})
+	mux.HandleFunc("GET /api/disabled-models", func(w http.ResponseWriter, r *http.Request) {
+		disabled, err := s.Store.DisabledModels(r.Context())
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, disabled)
+	})
+	mux.HandleFunc("PUT /api/disabled-models", func(w http.ResponseWriter, r *http.Request) {
+		var body []data.FavoriteModel
+		r.Body = http.MaxBytesReader(w, r.Body, 65536)
+		if !decode(w, r, &body) {
+			return
+		}
+		disabled, err := s.Store.SetDisabledModels(r.Context(), body)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, disabled)
 	})
 }

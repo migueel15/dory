@@ -12,7 +12,7 @@ import { VisualLightbox } from "../../components/visual-lightbox";
 import { splitMessageQuotes } from "./message-quotes";
 import { Link } from "@tanstack/react-router";
 import { parseAutoMessage, stripThreadState, type AutoMessage } from "../../lib/auto-message";
-import { RefLink } from "../../components/refs";
+import { RefChipContext, RefLink } from "../../components/refs";
 import { t } from "../../i18n/es";
 import { ArtifactCard, type ArtifactRef } from "./artifact-card";
 import { MessageParts } from "./message-parts";
@@ -94,15 +94,19 @@ export function UserMessageBody({ text, threadId = "", detail }: { text: string;
   const attachments = parseAttachments(detail);
   if (!hasQuotes) {
     return (
-      <div data-bubble className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-white shadow-sm dark:bg-accent [&_*]:!text-inherit [&_[data-tone]]:rounded-[0.2em] [&_[data-tone]]:bg-white [&_[data-tone]]:shadow-[0_0_0_1px_white] [&_[data-tone=open]]:!text-green-700 [&_[data-tone=muted]]:!text-slate-500 [&_[data-tone=alert]]:!text-red-600 [&_[data-tone=done]]:!text-purple-700 [&_[data-tone=github]]:!text-slate-900 [&_[data-ref]_img]:rounded-[0.2em] [&_[data-ref]_img]:bg-white [&_[data-ref]_img]:shadow-[0_0_0_1px_white] [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
-        <MessageParts text={visible} threadId={threadId} attachments={attachments} />
-      </div>
+      <RefChipContext.Provider value={true}>
+        <div data-bubble className="max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2.5 text-[1rem] leading-6 text-white shadow-sm dark:bg-accent [&>*:not([data-ref])]:text-inherit [&_[data-ref]]:!bg-[color-mix(in_srgb,white_90%,currentColor_10%)] dark:[&_[data-ref]]:!bg-[color-mix(in_srgb,var(--color-surface)_88%,currentColor_12%)] [&_code]:!bg-white/15 [&_pre]:!border-white/15 [&_pre]:!bg-white/10 [&_pre_code]:!bg-transparent">
+          <MessageParts text={visible} threadId={threadId} attachments={attachments} />
+        </div>
+      </RefChipContext.Provider>
     );
   }
   return (
-    <div data-bubble className="flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-br-md bg-slate-100 px-4 py-2.5 dark:bg-raised">
-      <MessageParts text={text} threadId={threadId} attachments={attachments} />
-    </div>
+    <RefChipContext.Provider value={true}>
+      <div data-bubble className="flex max-w-[85%] flex-col gap-1.5 rounded-2xl rounded-br-md bg-slate-100 px-4 py-2.5 text-[1rem] leading-6 dark:bg-raised">
+        <MessageParts text={text} threadId={threadId} attachments={attachments} />
+      </div>
+    </RefChipContext.Provider>
   );
 }
 
@@ -148,7 +152,7 @@ export function SentFiles({ threadId, detail, text }: { threadId: string; detail
               <img src={url} alt={f.name} className="max-h-48 w-auto max-w-full sm:max-w-64" />
             </button>
             : isPdf
-              ? <button key={f.id} type="button" onClick={() => void openPdfAttachment(f, url)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FilePdf} className="size-4 text-red-500" />{f.name}</button>
+              ? <button key={f.id} type="button" onClick={() => void openPdfAttachment(f, url)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FilePdf} className="size-4 text-danger-text" />{f.name}</button>
               : <a key={f.id} href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FileText} className="size-4" />{f.name}</a>;
         })}
       </div>

@@ -371,7 +371,28 @@ func (s *Artifacts) OfThread(ctx context.Context, threadID string) ([]ArtifactSu
 	if threadID == "" {
 		return []ArtifactSummary{}, nil
 	}
-	return s.List(ctx, ArtifactFilter{ThreadID: threadID})
+	rows, err := s.Store.ThreadArtifactSummaries(ctx, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := []ArtifactSummary{}
+	for rows.Next() {
+		var a ArtifactSummary
+		var metadata []byte
+		if err := rows.Scan(&a.ID, &a.Kind, &a.Title, &a.ProjectID, &a.Revision, &a.Author,
+			&metadata, &a.CreatedAt, &a.UpdatedAt, &a.Threads); err != nil {
+			return nil, err
+		}
+		a.Metadata = metadata
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(out, func(x, y ArtifactSummary) int { return compareTimes(y.UpdatedAt, x.UpdatedAt) })
+	return out, nil
 }
 
 // Threads is the threads linked to an artifact, the latest activity first.

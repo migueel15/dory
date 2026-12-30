@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission
+        android:name="net.dorlab.dory.permission.DEV_HANDOFF"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="net.dorlab.dory.permission.DEV_HANDOFF" />
+    <application
+        android:name="net.dorlab.dory.TrialApp"
+        android:networkSecurityConfig="@xml/network_security_config">
+        <activity android:name="net.dorlab.dory.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dorydev" android:host="pair" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="net.dorlab.dory.TrialHandoffActivity"
+            android:exported="true"
+            android:permission="net.dorlab.dory.permission.DEV_HANDOFF"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+</manifest>

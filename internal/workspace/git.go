@@ -18,11 +18,14 @@ import (
 // helper on Windows, would open its sign-in window on screen.
 var nonInteractive = []string{"GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never"}
 
+// gitWaitDelay is how long to wait for the output of git after it exits: a hook
+// or credential helper can inherit its handles. Tests shorten it.
+var gitWaitDelay = 3 * time.Second
+
 // gitCommand is git in dir without credential prompts.
 func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	cmd := cmdexec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	// A hook or credential helper can inherit the output handles after git exits.
-	cmd.WaitDelay = 3 * time.Second
+	cmd.WaitDelay = gitWaitDelay
 	cmd.Env = append(os.Environ(), nonInteractive...)
 	return cmd
 }

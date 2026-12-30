@@ -1,3 +1,4 @@
+import { conversationEvent } from "./conversation-event";
 import { Brain,CaretDown,CaretRight,ChatText,FileText,Globe,MagnifyingGlass,PencilSimple,Question as QuestionIcon,Robot,TerminalWindow,Wrench,XCircle } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { memo, useEffect, useRef, useState } from "react";
@@ -132,8 +133,8 @@ export function LegacyStep({ run }: { run: Message[] }) {
     <div className={`text-[0.8125rem] leading-relaxed ${kind === "note" ? "text-slate-700 dark:text-text-secondary" : "text-slate-500 dark:text-muted"}`}>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
         className="flex min-h-6 w-full min-w-0 items-center gap-2 text-left hover:text-slate-900 dark:hover:text-white">
-        {bad ? <Icon icon={XCircle} className="size-4 shrink-0 text-red-500" /> : icon}
-        <span className={`min-w-0 flex-1 truncate ${live ? "shimmer-text" : ""} ${bad ? "text-red-600 dark:text-red-400" : ""}`}>{line}</span>
+        {bad ? <Icon icon={XCircle} className="size-4 shrink-0 text-danger-text" /> : icon}
+        <span className={`min-w-0 flex-1 truncate ${live ? "shimmer-text" : ""} ${bad ? "text-danger-text" : ""}`}>{line}</span>
         {run.length > 1 && <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-60">{run.length}</span>}
       </button>
       {open && (
@@ -175,7 +176,7 @@ export function layout(ms: Message[], live: boolean): (LayoutMessage | Worked | 
   // Questions, rendered HTML pages, images, videos and errors stay outside the finished fold.
   const isWork = (m: Message) =>
     m.role === "reasoning" ||
-    (m.role === "tool" && !htmlRef(m) && !mcpAppRef(m) && !imageRef(m) && !videoRef(m) && !isQuestion(m)) ||
+    (m.role === "tool" && !conversationEvent(m) && !htmlRef(m) && !mcpAppRef(m) && !imageRef(m) && !videoRef(m) && !isQuestion(m)) ||
     m.role === "assistant";
   const isLiveWork = (m: Message) => isWork(m) || isQuestion(m);
   let start = 0;
@@ -444,9 +445,9 @@ function ActionGroup({ items, isLive }: { items: Message[]; isLive: boolean }) {
       : groupSummary(items);
   const sameCategory = items.every((m) => actionCategory(m) === actionCategory(items[0]));
   const icon = active
-    ? (failed(lastTool) ? <Icon icon={XCircle} className="size-4 shrink-0 text-red-500" /> : actionIcon(lastTool))
+    ? (failed(lastTool) ? <Icon icon={XCircle} className="size-4 shrink-0 text-danger-text" /> : actionIcon(lastTool))
     : hasError
-      ? <Icon icon={XCircle} className="size-4 shrink-0 text-red-500" />
+      ? <Icon icon={XCircle} className="size-4 shrink-0 text-danger-text" />
       : items.length === 1 || sameCategory
         ? actionIcon(items[0])
         : <Icon icon={Wrench} className="size-4 shrink-0" />;
@@ -456,7 +457,7 @@ function ActionGroup({ items, isLive }: { items: Message[]; isLive: boolean }) {
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
         className="flex min-h-6 w-full min-w-0 items-center gap-2 text-left hover:text-slate-900 dark:hover:text-white">
         {icon}
-        <span className={`min-w-0 flex-1 truncate ${active ? "shimmer-text" : ""} ${!active && hasError ? "text-red-600 dark:text-red-400" : ""}`}>{label}</span>
+        <span className={`min-w-0 flex-1 truncate ${active ? "shimmer-text" : ""} ${!active && hasError ? "text-danger-text" : ""}`}>{label}</span>
         {active && items.length > 1 && (
           <span className="shrink-0 text-[0.6875rem] tabular-nums opacity-60">{items.length}</span>
         )}

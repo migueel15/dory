@@ -74,7 +74,7 @@ function KindIcon({ blocking }: { blocking: boolean }) {
   const label = blocking ? "Bloquea" : "No bloquea";
   return (
     <span role="img" aria-label={label} title={label} className="grid size-4 shrink-0 place-items-center">
-      {blocking ? <Icon icon={Pause} weight="fill" className="size-3.5 text-amber-500" /> : <Icon icon={Clock} className="size-3.5" />}
+      {blocking ? <Icon icon={Pause} weight="fill" className="size-3.5 text-warning-text" /> : <Icon icon={Clock} className="size-3.5" />}
     </span>
   );
 }
@@ -98,7 +98,7 @@ function TargetSwitch({ stack, quoted, onWrite }: { stack: QuestionStack; quoted
         title={kept ? "Tienes un mensaje a medias" : undefined}
         onClick={() => { stack.chat(); onWrite(); }}>
         <Icon icon={ChatCircle} className="size-3.5" />Chat
-        {kept && <span role="img" aria-label="Mensaje a medias" className="size-1.5 rounded-full bg-amber-500" />}
+        {kept && <span role="img" aria-label="Mensaje a medias" className="size-1.5 rounded-full bg-warning" />}
       </button>
     </div>
   );
@@ -161,7 +161,7 @@ export function QuestionPanel({ stack, quoted, onWrite, onChoose }: {
             stack.choose(q.options![n - 1].label);
           }
         }}>
-        {group.failed && <p className="text-xs font-medium text-red-600 dark:text-red-400">No enviada</p>}
+        {group.failed && <p className="text-xs font-medium text-danger-text">No enviada</p>}
         {total === 1 && !multi && q.header === "Webhook de GitHub" && q.options?.length === 2 ? (
           <div className="flex flex-wrap items-center gap-2 py-1">
             <span className="min-w-0 flex-1 text-sm font-medium text-slate-900 dark:text-white">{cleanQuestionText(q.question)}</span>
@@ -173,7 +173,7 @@ export function QuestionPanel({ stack, quoted, onWrite, onChoose }: {
         ) : (
         <>
         <div className="mb-1 flex items-start gap-2">
-          <p className="min-w-0 flex-1 py-0.5 text-[0.9375rem] font-medium text-slate-900 dark:text-white">{cleanQuestionText(q.question)}</p>
+          <p data-notice-question={group.id} className="min-w-0 flex-1 py-0.5 text-[0.9375rem] font-medium text-slate-900 dark:text-white">{cleanQuestionText(q.question)}</p>
           {total > 1 && (
             <span className="-mr-1 flex shrink-0 items-center gap-0.5 text-xs font-medium text-slate-500 dark:text-muted">
               <button type="button" className={nav} aria-label="Pregunta anterior" title="Anterior" disabled={step === 0 || busy} onClick={stack.back}><Icon icon={CaretLeft} className="size-4" /></button>
@@ -213,8 +213,8 @@ export function QuestionPanel({ stack, quoted, onWrite, onChoose }: {
             <button type="button" className={`${ghost} shrink-0`} disabled={locked} onClick={() => { stack.useMessage(); onWrite(); }}>Usar mi borrador</button>
           )}
           <span className="ml-auto flex shrink-0 items-center gap-1">
-            {!later && <button type="button" className={ghost} disabled={busy} onClick={stack.cancel}>Cancelar</button>}
-            {!later && total > 1 && !stack.hasAnswer && <button type="button" className={ghost} disabled={busy} onClick={stack.skip}>Omitir</button>}
+            <button type="button" className={ghost} disabled={busy} onClick={stack.cancel}>Cancelar</button>
+            {total > 1 && !stack.hasAnswer && <button type="button" className={ghost} disabled={busy} onClick={stack.skip}>Omitir</button>}
             {/* While the box writes the answer, its own button confirms it. */}
             {!answering && (multi || stack.hasAnswer) && (
               <button type="button" className={primary} disabled={busy || !stack.hasAnswer} onClick={stack.confirm}>

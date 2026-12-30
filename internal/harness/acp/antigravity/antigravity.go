@@ -40,31 +40,35 @@ func Profile(bin string) acp.Profile {
 	}
 	return acp.Profile{
 		ID: ID, Name: "Antigravity", Order: 3,
-		Bins:         bins,
-		Args:         []string{"acp"},
-		SandboxArgs:  []string{"--sandbox"},
-		Agents:       []string{"antigravity-acp", "Antigravity ACP Server"},
-		RequireLoad:  true,
-		Login:        []string{"acp", "--login"},
-		Update:       []string{"update"},
-		Install:      install(runtime.GOOS),
-		DefaultModel: harness.Model{Slug: "antigravity-default", Name: "Predeterminado de Antigravity"},
-		Catalog:      true,
-		Sessions:     true,
-		Account:      "Google",
-		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, UsageSnapshot: true, LoginCode: true, SystemPrompt: true, ToolPolicy: true},
-		ProcessNames: []string{"agy"},
-		SystemPrompt: systemPrompt,
+		Bins:                 bins,
+		Args:                 []string{"acp"},
+		SandboxArgs:          []string{"--sandbox"},
+		Agents:               []string{"antigravity-acp", "Antigravity ACP Server"},
+		RequireLoad:          true,
+		Login:                []string{"acp", "--login"},
+		Update:               []string{"update"},
+		Install:              install(runtime.GOOS),
+		DefaultModel:         harness.Model{Slug: "antigravity-default", Name: "Predeterminado de Antigravity"},
+		Models:               models,
+		Sessions:             true,
+		Account:              "Google",
+		Capabilities:         harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, UsageSnapshot: true, LoginCode: true, SystemPrompt: true, ToolPolicy: true},
+		ProcessNames:         []string{"agy"},
+		MCPConfig:            mcpConfig,
+		SystemPrompt:         systemPrompt,
 		FirstActivityTimeout: 2 * time.Minute,
 		LatestVersion: func(ctx context.Context) string {
 			return update.ManifestLatest(ctx, "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/")
 		},
 		Usage:            quota,
+		UsageReport:      usageReport,
 		History:          history,
 		TurnUsage:        turnUsage,
 		Commands:         commands,
 		SkillDir:         skillDir,
 		InstructionsFile: instructionsFile,
+		Forget:           forget,
+		ForgetStale:      forgetStale,
 	}
 }
 
@@ -73,6 +77,21 @@ func install(goos string) []string {
 		return []string{"powershell", "-NoProfile", "-Command", `$installer = Join-Path ([System.IO.Path]::GetTempPath()) ("agy-" + [guid]::NewGuid() + ".cmd"); try { Invoke-WebRequest -ErrorAction Stop -UseBasicParsing https://antigravity.google/cli/install.cmd -OutFile $installer; & $installer; exit $LASTEXITCODE } finally { Remove-Item -LiteralPath $installer -ErrorAction SilentlyContinue }`}
 	}
 	return []string{"sh", "-c", `installer=$(mktemp) || exit; trap 'rm -f "$installer"' EXIT; curl -fsSL https://antigravity.google/cli/install.sh -o "$installer" && bash "$installer"`}
+}
+
+// mcpToolTimeoutSec matches Claude Code and Codex (24h) so ask_user does not
+// hit Antigravity's default 3m0s MCP tool timeout.
+const mcpToolTimeoutSec = 86400
+
+func mcpConfig(info acp.Initialize, t harness.Turn) ([]map[string]any, error) {
+	servers, err := acp.StandardMCP(info, t)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range servers {
+		s["timeoutSeconds"] = mcpToolTimeoutSec
+	}
+	return servers, nil
 }
 
 // systemPrompt appends the session instructions through the _meta extension

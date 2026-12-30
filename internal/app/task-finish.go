@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/domain/board"
@@ -25,32 +26,33 @@ func (a *Tasks) CheckDone(ctx context.Context, t data.Task) error {
 	historical := map[pullKey]bool{}
 	// 1. Check all PRs linked via threads of this task (thread_pulls).
 	if t.ID != "" {
-		threads, err := a.Store.Threads().ListAll(ctx, data.Filter{IncludeArchived: true, Fields: map[string]any{"task_id": t.ID}})
+		rows, err := a.Store.ThreadPulls().ForTask(ctx, t.ID)
 		if err != nil {
 			return err
 		}
-		for _, th := range threads {
-			tps, err := a.Store.ThreadPulls().ListByThread(ctx, th.ID)
-			if err != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var cycleStart *string
+			var linkedAt, repositoryID string
+			var number int64
+			if err := rows.Scan(&cycleStart, &linkedAt, &repositoryID, &number); err != nil {
 				return err
 			}
-			for _, tp := range tps {
-				rName := names[tp.RepositoryID]
-				if rName == "" {
-					rName = repo
-				}
-				if !cycle.Current(th.CycleStartedAt, tp.CreatedAt, "") {
-					historical[pullNumberKey(rName, tp.Number)] = true
-					continue
-				}
-				state := "open"
-				if p, ok := pulls[pullNumberKey(rName, tp.Number)]; ok && p.state != "" {
-					state = p.state
-				}
-				if state == "open" || state == "draft" {
-					return openPullError(tp.Number)
-				}
+			rName := names[repositoryID]
+			if rName == "" {
+				rName = repo
 			}
+			key := pullNumberKey(rName, number)
+			if !cycle.Current(cycleStart, linkedAt, "") {
+				historical[key] = true
+				continue
+			}
+			if state := pulls[key].state; state == "" || state == "open" || state == "draft" {
+				return openPullError(number)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
 		}
 	}
 
@@ -128,4 +130,129 @@ func (a *Tasks) ClearValidatingForPull(ctx context.Context, repo string, number 
 // Cards derives the board state of the given tasks.
 func (a *Tasks) Cards(ctx context.Context, tasks []data.Task) ([]Card, error) {
 	return a.cards(ctx, tasks)
+}
+
+type pullNumberRef struct {
+	repo   string
+	number int
+}
+
+// reconcileFinishedPulls updates task stages when linked PRs transition to
+// merged or closed: internal tasks become done (if any PR merged and none are
+// active) or cancelled (if all PRs closed without merge); external tasks clear
+// stage="validating".
+func (a *Tasks) reconcileFinishedPulls(ctx context.Context, finished []pullNumberRef) {
+	if len(finished) == 0 {
+		return
+	}
+	names, err := a.repositoryNames(ctx)
+	if err != nil {
+		return
+	}
+	pulls, err := a.cachedPulls(ctx)
+	if err != nil {
+		return
+	}
+	taskIDs := map[string]bool{}
+	for _, ref := range finished {
+		if ref.repo == "" || ref.number <= 0 {
+			continue
+		}
+		repoIDs := map[string]bool{}
+		for id, name := range names {
+			if strings.EqualFold(name, ref.repo) {
+				repoIDs[id] = true
+			}
+		}
+		if tps, err := a.Store.ThreadPulls().ListAll(ctx, data.Filter{Fields: map[string]any{"number": int64(ref.number)}}); err == nil {
+			for _, tp := range tps {
+				if len(repoIDs) > 0 && !repoIDs[tp.RepositoryID] {
+					continue
+				}
+				if th, err := a.Store.Threads().Get(ctx, tp.ThreadID); err == nil && th.TaskID != nil && *th.TaskID != "" && cycle.Current(th.CycleStartedAt, tp.CreatedAt, "") {
+					taskIDs[*th.TaskID] = true
+				}
+			}
+		}
+		if tasks, err := a.Store.Tasks().ListAll(ctx, data.Filter{Fields: map[string]any{"pr_number": int64(ref.number)}}); err == nil {
+			for _, t := range tasks {
+				if t.RepositoryID == nil || len(repoIDs) == 0 || repoIDs[*t.RepositoryID] {
+					taskIDs[t.ID] = true
+				}
+			}
+		}
+	}
+	for id := range taskIDs {
+		t, err := a.Store.Tasks().Get(ctx, id)
+		if err != nil {
+			continue
+		}
+		isExternal := t.Source != "" && t.Source != "internal"
+		if isExternal {
+			if t.Stage == "validating" {
+				_, _ = a.Store.Tasks().Patch(ctx, t.ID, data.Fields{"stage": ""})
+			}
+			continue
+		}
+		if t.Stage == "done" || t.Stage == "cancelled" {
+			continue
+		}
+		hasActive, hasMerged, hasClosed := a.taskPullStates(ctx, t, names, pulls)
+		if hasActive {
+			continue
+		}
+		if hasMerged {
+			_, _ = a.Store.Tasks().Patch(ctx, t.ID, data.Fields{"stage": "done"})
+		} else if hasClosed {
+			_, _ = a.Store.Tasks().Patch(ctx, t.ID, data.Fields{"stage": "cancelled"})
+		}
+	}
+}
+
+func (a *Tasks) taskPullStates(ctx context.Context, t data.Task, names map[string]string, pulls map[pullKey]cachedPull) (hasActive, hasMerged, hasClosed bool) {
+	repo := taskRepo(t, names)
+	historical := map[pullKey]bool{}
+	classify := func(state string) {
+		switch state {
+		case "merged":
+			hasMerged = true
+		case "closed":
+			hasClosed = true
+		default:
+			hasActive = true
+		}
+	}
+	if rows, err := a.Store.ThreadPulls().ForTask(ctx, t.ID); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var cycleStart *string
+			var linkedAt, repositoryID string
+			var number int64
+			if err := rows.Scan(&cycleStart, &linkedAt, &repositoryID, &number); err != nil {
+				continue
+			}
+			rName := names[repositoryID]
+			if rName == "" {
+				rName = repo
+			}
+			key := pullNumberKey(rName, number)
+			if !cycle.Current(cycleStart, linkedAt, "") {
+				historical[key] = true
+				continue
+			}
+			classify(pulls[key].state)
+		}
+	}
+	if key, ok := taskPullKey(repo, t); ok {
+		p := pulls[key]
+		num := t.PRNumber
+		if num == nil && p.number > 0 {
+			n := int64(p.number)
+			num = &n
+		}
+		if num != nil && !historical[pullNumberKey(repo, *num)] {
+			classify(p.state)
+		}
+	}
+	return hasActive, hasMerged, hasClosed
 }

@@ -1,18 +1,48 @@
-import { ErrorText } from "../../components/ui";
-import { SettingRow, useNodeSettings, type SectionProps } from "./settings-node";
+import { ErrorText, SettingGroup, SettingRow, Switch } from "../../components/ui";
+import { NodeDiff, useNodeSettings, type SectionProps } from "./settings-node";
 
-// TaskSettings holds what the selected node(s) do when a task is done or
-// cancelled.
+// TaskSettings holds what the selected node(s) do when Dory restarts and
+// whether agents may use connected Android devices.
 export function TaskSettings({ node }: SectionProps) {
   const settings = useNodeSettings(node);
-  const row = (field: Parameters<typeof SettingRow>[0]["field"], title: string, help: string) => <SettingRow settings={settings} field={field} title={title} help={help} />;
+  const disabled = !settings.loaded;
+
   return (
-    <section aria-labelledby="tasks-title" className="space-y-4">
-      <h2 id="tasks-title" className="text-lg font-semibold">Tareas e hilos</h2>
-      {row("stop_services_on_shutdown", "Cerrar los servicios de los hilos al reiniciar Dory", "Detiene los servicios al cerrar o reiniciar el núcleo de este entorno.")}
-      <h2 className="pt-2 text-lg font-semibold">Dispositivos</h2>
-      {row("agents_use_devices", "Los agentes pueden usar dispositivos", "Los agentes de este nodo ven y controlan los móviles y emuladores Android (pantalla, toques, texto, apps). Un agente puede enviar mensajes o tocar datos reales del móvil: sus acciones se ven en directo en el panel Dispositivo y quedan en el hilo. Activado por defecto.")}
-      <ErrorText error={settings.error} />
-    </section>
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <SettingGroup title="Tareas e hilos">
+          <SettingRow
+            title="Cerrar servicios al reiniciar"
+            help="Detiene los servicios de los hilos al reiniciar Dory."
+            inline
+          >
+            <NodeDiff settings={settings} field="stop_services_on_shutdown" />
+            <Switch
+              label="Cerrar servicios al reiniciar"
+              checked={!!settings.get("stop_services_on_shutdown")}
+              disabled={disabled}
+              onChange={(v) => settings.set({ stop_services_on_shutdown: v })}
+            />
+          </SettingRow>
+        </SettingGroup>
+        <ErrorText error={settings.error} />
+      </div>
+
+      <SettingGroup title="Dispositivos">
+        <SettingRow
+          title="Permitir que los agentes usen dispositivos"
+          help="Permite a los agentes controlar móviles y emuladores Android conectados a este nodo."
+          inline
+        >
+          <NodeDiff settings={settings} field="agents_use_devices" />
+          <Switch
+            label="Permitir que los agentes usen dispositivos"
+            checked={!!settings.get("agents_use_devices")}
+            disabled={disabled}
+            onChange={(v) => settings.set({ agents_use_devices: v })}
+          />
+        </SettingRow>
+      </SettingGroup>
+    </div>
   );
 }

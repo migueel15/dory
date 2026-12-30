@@ -34,25 +34,12 @@ internal class DictationException(val code: String) : Exception(code)
 /**
  * DictationEngine turns speech into text on the phone, with Cohere Nano when
  * the user chose it and ML Kit GenAI Speech Recognition otherwise (ADR-049):
- * the audio never leaves the phone.
+ * this engine processes only local audio, including a retry after a node failure.
  */
 internal object DictationEngine {
-    // The shared dictation preference decides this once for the composer and the
-    // voice assistant: Cohere Nano only when the user chose it and it is installed.
+    // Direct dictation and recovery after a node failure share this preference.
     fun nano(context: Context): Boolean =
-        AssistantModels.COHERE_NANO == AssistantModels.selected(context) && CohereNanoEngine.isInstalled(context)
-
-    suspend fun available(context: Context): Boolean {
-        if (nano(context)) return true
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
-        for (mode in modes) {
-            val usable = client(mode).use { client ->
-                try { client.checkStatus() != FeatureStatus.UNAVAILABLE } catch (_: GenAiException) { false }
-            }
-            if (usable) return true
-        }
-        return false
-    }
+        AssistantModels.COHERE_NANO == AssistantModels.dictationModel(context)
 
     /** The first ML Kit mode whose model is on the phone, downloading it once if needed. */
     suspend fun prepare(downloading: () -> Unit = {}): SpeechRecognizer {
@@ -190,7 +177,7 @@ internal object DictationEngine {
     }
 
     fun message(code: String) = when (code) {
-        "unavailable" -> "El dictado en el móvil no está disponible para el idioma de este dispositivo."
+        "unavailable" -> "El dictado local no está disponible. Elige un nodo o activa Cohere Nano en los ajustes de la app."
         "permission" -> "Dory necesita permiso de micrófono para dictar."
         "microphone" -> "No se pudo usar el micrófono del móvil."
         "occupied" -> "Ya hay un dictado en marcha. Termínalo antes de empezar otro."

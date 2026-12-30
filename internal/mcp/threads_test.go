@@ -23,7 +23,7 @@ import (
 
 func TestThreadControlTools(t *testing.T) {
 	tools := toolsOf(t, build(&Deps{Devices: devices.NewManager()}, false, true))
-	for _, n := range []string{"list_models", "list_threads", "get_thread", "thread_configure", "thread_send", "thread_stop", "subagent_spawn", "thread_create", "list_environments", "subagent_status", "subagent_cancel", "thread_archive"} {
+	for _, n := range []string{"list_models", "list_threads", "get_thread", "thread_configure", "thread_send", "thread_stop", "subagent_spawn", "thread_create", "list_environments", "subagent_status", "subagent_cancel", "thread_archive", "thread_migrate"} {
 		if tools[n] == nil {
 			t.Errorf("missing %s", n)
 		}
@@ -136,5 +136,25 @@ func TestAPIAndMCPUseSameThreadSelection(t *testing.T) {
 	}
 	if got.Provider != web.Thread.Provider || got.Model != web.Thread.Model || got.Effort != web.Thread.Effort || got.Model != "model" || got.Effort != "high" {
 		t.Fatalf("MCP selection %+v, API selection %+v", got, *web.Thread)
+	}
+}
+
+func TestMatchModelScoreFuzzyVersions(t *testing.T) {
+	md := harness.Model{Slug: "opencode-go/deepseek-v4.1-flash", Name: "DeepSeek v4.1 Flash"}
+	for _, tc := range []struct {
+		query string
+		want  int
+	}{
+		{query: "opencode-go/deepseek-v4.1-flash", want: 0},
+		{query: "DeepSeek v4.1 Flash", want: 0},
+		{query: "DeepSeek 4.1 Flash", want: 1},
+		{query: "deepseek-4.1-flash", want: 1},
+		{query: "deepseek V4.1 flash", want: 0},
+		{query: "4.1 flash", want: 2},
+		{query: "sonnet 4.5", want: -1},
+	} {
+		if got := matchModelScore(md, tc.query); got != tc.want {
+			t.Errorf("matchModelScore(%q) = %d, want %d", tc.query, got, tc.want)
+		}
 	}
 }

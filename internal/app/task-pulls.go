@@ -277,11 +277,20 @@ func (a *Tasks) savePulls(ctx context.Context, updates, existing map[pullKey]cac
 	}
 	defer tx.Rollback()
 	changed := false
+	seenFinished := map[pullNumberRef]bool{}
+	var finished []pullNumberRef
 	for k, p := range updates {
 		old := existing[k]
 		// A stale overview must never undo a confirmed merge.
 		if old.number == p.number && old.state == "merged" && p.state != "merged" {
 			continue
+		}
+		if p.number > 0 && (p.state == "merged" || p.state == "closed") && old.state != p.state {
+			ref := pullNumberRef{repo: k.repo, number: p.number}
+			if !seenFinished[ref] {
+				seenFinished[ref] = true
+				finished = append(finished, ref)
+			}
 		}
 		if old.number != p.number || old.state != p.state || old.raw != p.raw && p.number != 0 {
 			changed = true
@@ -314,6 +323,9 @@ func (a *Tasks) savePulls(ctx context.Context, updates, existing map[pullKey]cac
 	}
 	if err := tx.Commit(); err != nil {
 		return false, err
+	}
+	if len(finished) > 0 {
+		a.reconcileFinishedPulls(ctx, finished)
 	}
 	return changed, nil
 }

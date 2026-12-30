@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"crypto/sha1"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -220,4 +221,16 @@ func (r ThreadPullStore) Unlink(ctx context.Context, threadID, repositoryID stri
 // ListByThread returns all active thread_pull rows for a thread.
 func (r ThreadPullStore) ListByThread(ctx context.Context, threadID string) ([]ThreadPull, error) {
 	return r.ListAll(ctx, Filter{Fields: map[string]any{"thread_id": threadID}})
+}
+
+// ForTask returns cycle start, link time, repository ID and number for active
+// links, including archived threads. Preserve both list orders so the first
+// blocking pull request stays the same. The caller must close the rows.
+func (r ThreadPullStore) ForTask(ctx context.Context, taskID string) (*sql.Rows, error) {
+	return r.s.readDB().QueryContext(ctx, `
+		SELECT th.cycle_started_at, tp.created_at, tp.repository_id, tp.number
+		FROM threads th
+		JOIN thread_pulls tp ON tp.thread_id = th.id
+		WHERE th.task_id = ? AND tp.archived_at IS NULL
+		ORDER BY th.created_at, th.id, tp.created_at, tp.repository_id, tp.number`, taskID)
 }

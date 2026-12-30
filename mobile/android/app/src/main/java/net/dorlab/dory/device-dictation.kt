@@ -38,7 +38,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * DeviceDictation records and transcribes the composer's dictation on the phone.
+ * DeviceDictation records on the phone and routes recognition per pairing.
  * It belongs to the process, not to the activity or the page: the audio is
  * written to [DictationStore] while the user speaks, and [DictationService] keeps
  * the process alive, so leaving the thread or the app loses nothing (ADR-063).
@@ -73,13 +73,32 @@ internal object DeviceDictation {
     @Volatile var page: Page? = null
     @Volatile private var visible = false
 
+    // Read the current owner on the main thread: late callbacks from an old
+    // session must never clear the flag of a newer recording.
+    private val screens = mutableSetOf<DictationScreen>()
+
+    fun watchScreen(screen: DictationScreen, resumed: Boolean) {
+        if (resumed) {
+            screens.add(screen)
+            screen.listening(listening())
+        } else screens.remove(screen)
+    }
+
+    private fun listening() = active()?.run { recording && !paused && !silenced && !stopping && !cancelled } == true
+
+    private fun refreshScreens() {
+        scope.launch(Dispatchers.Main.immediate) {
+            val listening = listening()
+            screens.forEach { it.listening(listening) }
+        }
+    }
+
     // ---- what the page and the notification ask for
 
-    fun check(context: Context, node: String) {
-        val app = context.applicationContext
-        scope.launch {
-            page?.emit(node, JSONObject().put("type", "availability").put("available", DictationEngine.available(app)))
-        }
+    fun check(node: String) {
+        // Even when local speech is unavailable, Android must own the mic.
+        // Deferring to the browser would upload audio in mobile-only mode.
+        page?.emit(node, JSONObject().put("type", "availability").put("available", true))
     }
 
     /** Sends the page every dictation of its node kept on the phone. */
@@ -107,11 +126,13 @@ internal object DeviceDictation {
             try {
                 val record = JSONObject().put("id", id).put("node", node).put("created", System.currentTimeMillis())
                     .put("state", DictationStore.RECORDING).put("legacy", details == null)
+                val onNode = CaptureNodes.byPin(app, node)?.optBoolean("dictateOnNode") == true
+                record.put("onNode", onNode)
                 if (details != null) describe(record, details)
                 DictationStore.purge(app, id)
                 DictationStore.create(app, record)
                 DictationService.refresh(app)
-                record(app, next)
+                record(app, next, onNode)
             } finally {
                 release(app, next)
             }
@@ -124,7 +145,11 @@ internal object DeviceDictation {
     }
 
     /** Ends the recording; the text goes to the draft of its box. */
-    fun finish(id: String) { active(id)?.stopping = true }
+    fun finish(id: String) {
+        val live = active(id) ?: return
+        live.stopping = true
+        refreshScreens()
+    }
 
     /** Ends the recording and sends the message as soon as there is text. */
     fun send(context: Context, id: String) {
@@ -132,7 +157,7 @@ internal object DeviceDictation {
         scope.launch {
             val record = DictationStore.update(app, id) { if (it.has("outbound")) it.put("send", true) } ?: return@launch
             val live = active(id)
-            if (live != null) { live.stopping = true; return@launch }
+            if (live != null) { finish(id); return@launch }
             if (record.optString("state") == DictationStore.DONE && record.optBoolean("send")) retry(app, id)
         }
     }
@@ -141,6 +166,7 @@ internal object DeviceDictation {
         val live = active(id) ?: return
         if (live.stopping || live.paused == paused) return
         live.paused = paused
+        refreshScreens()
         val app = context.applicationContext
         scope.launch {
             // Finishing meanwhile already moved the state on.
@@ -154,6 +180,7 @@ internal object DeviceDictation {
         val live = active(id) ?: return
         live.cancelled = true
         live.stopping = true
+        refreshScreens()
         if (!live.recording) live.job?.cancel()
     }
 
@@ -171,7 +198,18 @@ internal object DeviceDictation {
         val app = context.applicationContext
         scope.launch {
             if (active(id) != null) return@launch
-            save(app, id) { it.put("state", DictationStore.RECORDED).put("attempts", 0); it.remove("wait"); it.remove("error") }
+            save(app, id) {
+                // Both recognizers failed. A manual retry can use the original
+                // node again. Never repeat recognition on a delivery failure.
+                if (it.optBoolean("fallback") && it.optLong("offset") < DictationStore.audio(app, id).length()) {
+                    it.put("onNode", true).put("offset", 0).put("text", "")
+                    it.remove("fallback")
+                    it.remove("speechModel")
+                }
+                it.put("state", DictationStore.RECORDED).put("attempts", 0)
+                it.remove("wait")
+                it.remove("error")
+            }
                 ?: return@launch DictationService.refresh(app)
             process(app, id)
         }
@@ -219,13 +257,12 @@ internal object DeviceDictation {
         DictationService.refresh(app)
     }
 
-    private suspend fun record(app: Context, live: Session) {
+    private suspend fun record(app: Context, live: Session, onNode: Boolean) {
         val id = live.id
         var preview: Deferred<String?>? = null
         try {
-            // The engine is ready before the microphone opens, so it never records
-            // for one this phone cannot run.
-            val recognizer = if (DictationEngine.nano(app)) null
+            // Node mode must work without any speech model installed on Android.
+            val recognizer = if (onNode || DictationEngine.nano(app)) null
                 else DictationEngine.prepare { page?.emit(live.node, event(id, "downloading")) }
             val chunks = recognizer?.let { Channel<ByteArray>(MAX_QUEUED_CHUNKS) }
             if (recognizer != null && chunks != null) preview = scope.async {
@@ -277,6 +314,7 @@ internal object DeviceDictation {
             if (watch != null && Build.VERSION.SDK_INT >= 29) microphone.registerAudioRecordingCallback(Executor { it.run() }, watch)
             listen(microphone)
             live.recording = true
+            refreshScreens()
             page?.emit(live.node, event(live.id, "recording"))
             emitRecord(app, live.id)
             DictationService.refresh(app)
@@ -310,6 +348,7 @@ internal object DeviceDictation {
             }
         } finally {
             live.recording = false
+            refreshScreens()
             chunks?.close()
             if (watch != null && Build.VERSION.SDK_INT >= 29) runCatching { microphone.unregisterAudioRecordingCallback(watch) }
             runCatching { if (microphone.recordingState == AudioRecord.RECORDSTATE_RECORDING) microphone.stop() }
@@ -331,6 +370,7 @@ internal object DeviceDictation {
                 val silenced = configs.any { it.isClientSilenced }
                 if (silenced == live.silenced) return
                 live.silenced = silenced
+                refreshScreens()
                 emitRecord(app, live.id)
                 DictationService.refresh(app)
             }
@@ -363,7 +403,9 @@ internal object DeviceDictation {
             } catch (error: Throwable) {
                 Log.e(TAG, "Transcription failed", error)
                 val code = DictationEngine.code(error)
-                if (!visible && !DictationEngine.nano(app)) hold(app, id)
+                val pending = DictationStore.read(app, id)
+                if (!visible && pending?.optString("state") == DictationStore.TRANSCRIBING &&
+                    !pending.optBoolean("onNode") && !DictationEngine.nano(app)) hold(app, id)
                 else fail(app, id, code)
             } finally {
                 if (awake.isHeld) awake.release()
@@ -387,7 +429,28 @@ internal object DeviceDictation {
             DictationService.refresh(app)
             val pcm = DictationStore.readAudio(app, id, record.optLong("offset"), PIECE_BYTES + PIECE_SEARCH)
             val end = segmentEnd(pcm, PIECE_BYTES, PIECE_SEARCH)
-            val text = DictationEngine.transcribe(app, pcm.copyOf(end))
+            val text = if (record.optBoolean("onNode")) {
+                try {
+                    val node = NodeDictation(app, record.getString("node"))
+                    val model = record.optString("speechModel").ifEmpty {
+                        val modelId = node.selected()
+                        DictationStore.update(app, id) { it.put("speechModel", modelId) } ?: return
+                        modelId
+                    }
+                    node.batch(model, pcm.copyOf(end))
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    // Start again from the original PCM, never mix partial results
+                    // or change the preference of this pairing.
+                    Log.w(TAG, "Node transcription failed (${error.javaClass.simpleName}), using phone for this recording")
+                    record = save(app, id) {
+                        it.put("onNode", false).put("fallback", true).put("text", "").put("offset", 0)
+                            .put("attempts", 0).put("progress", 0)
+                    } ?: return
+                    continue
+                }
+            } else DictationEngine.transcribe(app, pcm.copyOf(end))
             record = DictationStore.update(app, id) {
                 it.put("text", "${it.optString("text")} $text".trim()).put("offset", it.optLong("offset") + end).put("attempts", 0)
             } ?: return
@@ -509,7 +572,7 @@ internal object DeviceDictation {
     /** A record as the page sees it. */
     private fun shown(record: JSONObject): JSONObject {
         val copy = JSONObject(record.toString())
-        for (key in listOf("node", "outbound", "offset", "attempts", "legacy")) copy.remove(key)
+        for (key in listOf("node", "outbound", "offset", "attempts", "legacy", "onNode", "speechModel", "fallback")) copy.remove(key)
         active(record.optString("id"))?.let { copy.put("duration", it.elapsed).put("silenced", it.silenced) }
         return copy
     }

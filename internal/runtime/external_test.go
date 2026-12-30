@@ -128,6 +128,8 @@ func waitForImportedItem(t *testing.T, ctx context.Context, updates <-chan Threa
 }
 
 func TestFollowPicksUpTerminalTurns(t *testing.T) {
+	defer func(old time.Duration) { followInterval = old }(followInterval)
+	followInterval = 20 * time.Millisecond
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	m, _ := manager(t)

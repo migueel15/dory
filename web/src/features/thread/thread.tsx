@@ -1,4 +1,5 @@
 import { AnimatedTitle, suppressTitleAnimation } from "../../components/animated-title";
+import { showToast } from "../../components/notices";
 import { ProjectIcon } from "../../components/project-icon";
 import { ChatCircle,Circle,CircleNotch,ClockCounterClockwise,GitDiff,Info,Kanban,WarningCircle,XCircle } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
@@ -31,7 +32,7 @@ import { useMessageDetail } from "../chat/message-detail";
 import { ModelChangeDivider } from "../chat/model-change";
 import { QuoteSelection, type ArtifactQuoteRef, type CodeRef } from "../chat/quote-selection";
 import { changeTurns } from "../chat/steps";
-import { ParentLink } from "../chat/subagents";
+import { ParentBreadcrumb,ParentLink } from "../chat/subagents";
 import { setTurnFilter,turnFiles,useTurnFilter } from "../chat/turn-changes";
 import { Composer } from "../composer/composer";
 import { ProviderIcon } from "../composer/launch-picker";
@@ -88,7 +89,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
   const artifacts = panel.meta.artifacts;
   const fullArtifact = artifacts?.full && panel.tabs.includes("artifacts") ? artifacts.artifact : undefined;
   // The agent opens or closes a device tab; the user watches what it does.
-  const [reference, setReference] = useState<{ path: string; thread: string; key: string }>();
+  const [reference, setReference] = useState<{ path: string; thread: string; sourceThread?: string; key: string }>();
   const latest = useRef(panel);
   latest.current = panel;
   useEffect(() => events.referenceOpened.on((file) => {
@@ -192,10 +193,10 @@ function ThreadContent({ threadId }: { threadId: string }) {
     onSerial={(serial, name) => panel.setMeta(k, serial ? { serial, ...(panel.meta[k]?.name ? {} : { name }) } : { serial: undefined })} />;
   return (
     // The view takes the page's right padding but for one pixel, so the scroll bar runs along the edge.
-    <div {...swipe} className="keyboard-follow relative flex sm:-mr-[15px] max-lg:overflow-x-clip h-[calc(100dvh_-_4rem_-_1px_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
+    <div {...swipe} className="keyboard-follow relative flex sm:-mr-[15px] max-lg:overflow-x-clip h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0 sm:h-[calc(100dvh-3rem-2px)]">
       {/* The panel toggle is pinned to the page corner, so opening the panel never moves it. */}
-      <div className={`absolute right-1 top-0 z-30 sm:-top-2 max-sm:group-data-[drawer-open]/threads:hidden ${hasWindowClose ? "sm:right-[4.4375rem]" : "sm:right-[0.6875rem]"}`}><SidePanelToggle panel={panel} /></div>
-      <div onPointerEnter={toComposer} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className={`absolute right-0 top-0 bg-slate-50 pl-1 pr-1 dark:bg-canvas sm:-top-2 sm:bg-transparent sm:p-0 sm:dark:bg-transparent ${panel.open || swipeProgress !== null ? "z-[45] sm:z-30" : "z-20 sm:z-30"} ${hasWindowClose ? "sm:right-[4.4375rem]" : "sm:right-[0.6875rem]"}`}><SidePanelToggle panel={panel} /></div>
+      <div onPointerEnter={toComposer} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-clip">
         <Header threadId={threadId} panel={panel} />
         {!fullArtifact && <ThreadChat threadId={threadId} />}
       </div>
@@ -204,7 +205,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
         tabLabel={(k) => kindOf(k) === "side" ? <SideTabLabel id={k.slice("side:".length)} /> : undefined} available={[...(canSide ? ["side" as const] : []), ...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), "browser" as const]}
         render={(k) => (kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} /> : k === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.active === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
-          : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc taskId={taskId} thread={thread} /></Suspense>)} />
+          : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc key={taskId} taskId={taskId} thread={thread} /></Suspense>)} />
       {floatingBrowser && <FloatingBrowser key={threadId} id={`${threadId}:browser`}>{browserView}</FloatingBrowser>}
       {panel.tabs.filter((k) => kindOf(k) === "device" && panel.meta[k]?.floating).map((k) => <FloatingWindow key={k} id={`${threadId}:${k}`}>{deviceView(k, true)}</FloatingWindow>)}
     </div>
@@ -220,11 +221,11 @@ function useThread(threadId?: string) {
 // TaskCard opens the thread's task as a side card in the place of the details
 // card, with the same component the board uses. While the side panel is open it
 // closes on any click outside, like the details card.
-function TaskCard({ taskId, open, setOpen, popup }: { taskId: string; open: boolean; setOpen: (v: boolean) => void; popup: boolean }) {
+function TaskCard({ threadId, taskId, open, setOpen, popup }: { threadId: string; taskId: string; open: boolean; setOpen: (v: boolean) => void; popup: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!popup || !open) return;
-    const close = (e: Event) => { if (!wrap.current?.contains(e.target as Node) && !(e.target instanceof Element && e.target.closest("[data-task-launch], [data-sheet]"))) setOpen(false); };
+    const close = (e: Event) => { if (!wrap.current?.contains(e.target as Node) && !(e.target instanceof Element && e.target.closest("[data-task-launch], [data-sheet], [data-quote-ui], .notif-in:has(> [role=listbox])"))) setOpen(false); };
     document.addEventListener("pointerdown", close, true);
     return () => document.removeEventListener("pointerdown", close, true);
   }, [popup, open, setOpen]);
@@ -233,7 +234,7 @@ function TaskCard({ taskId, open, setOpen, popup }: { taskId: string; open: bool
       <button type="button" onClick={() => setOpen(!open)} title="Ver la tarea" aria-label="Ver la tarea" aria-expanded={open} className={headerButton(open)}><Icon icon={Kanban} className="size-4" /></button>
       {open && (
         <div className="notif-in absolute right-1 top-11 z-30 max-h-[calc(100dvh-7rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-md dark:border-border dark:bg-surface">
-          <TaskDetail key={taskId} id={taskId} layout="side" onClose={() => setOpen(false)} />
+          <TaskDetail key={taskId} id={taskId} threadId={threadId} layout="side" onClose={() => setOpen(false)} />
         </div>
       )}
     </div>
@@ -255,16 +256,29 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
   const menu = useThreadMenu(t, { onRename: () => { if (t) { setTitle(t.title); setEditing(true); } } });
   const navigate = useNavigate();
   const [projectMenu, setProjectMenu] = useState<{ x: number; y: number } | null>(null);
+  const [moveMenu, setMoveMenu] = useState<{ x: number; y: number } | null>(null);
   const features = modeFeatures(threadMode(t));
   const chat = threadMode(t) === "chat";
   const projects = useProjects();
   const project = t?.project_id ? projects.data?.find((p) => p.id === t.project_id) : undefined;
+  const offline = !!t?.state_stale;
+  const canMoveProject = !!t && !t.parent_id && !t.archived_at && !t.project_id && !t.branch && !chat;
+  const moveDisabledReason = !canMoveProject ? undefined
+    : offline ? "El entorno no está conectado"
+    : t.status === "working" ? "Espera a que termine el turno actual para mover el hilo"
+    : !(projects.data?.length) ? "No hay proyectos disponibles"
+    : undefined;
   // Opening a thread marks it as read.
   useEffect(() => {
     if (t?.unread && !t.archived_at && t.status !== "working") act.mutate({ action: "read" });
   }, [t?.id, t?.status, t?.unread, t?.archived_at, t?.last_activity_at]); // eslint-disable-line react-hooks/exhaustive-deps
   // A read already in flight can reach the server after archival.
   const obsoleteRead = t?.archived_at && act.variables?.action === "read" && act.error instanceof ApiError && act.error.status === 404;
+  const headerError = obsoleteRead ? menu.error : act.error ?? menu.error;
+  useEffect(() => {
+    if (!headerError) return;
+    showToast({ kind: "thread.error", title: headerError instanceof Error ? headerError.message : String(headerError) });
+  }, [headerError]);
   const fold = useThreadsFold();
   // Like the details card, each thread remembers whether its task card was left open.
   const taskKey = storageKeys.threadTask(threadId);
@@ -274,7 +288,41 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
   const setTaskOpen = useCallback((v: boolean) => { setTaskOpenState(v); try { if (v) storage.set(taskKey, "1"); else storage.remove(taskKey); } catch { /* per-viewer only */ } }, [taskKey]);
   return (
     <div className={`relative z-20 flex shrink-0 items-center gap-2 pb-2 pl-10 ${hasWindowClose ? "pr-[6.5rem]" : "pr-11"} transition-[padding,margin] ${fold?.folded ? "sm:pl-10" : "sm:pl-2"} duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:-mt-2 ${panel.open ? "lg:!pr-1" : ""} ${panel.open ? "sm:mr-[7px] lg:mr-0" : "sm:mr-[7px]"}`}>
-      {features.workspace && project && <span className="flex min-w-0 max-w-[40%] shrink items-center gap-2 text-slate-500 dark:text-muted" onContextMenu={(e) => { e.preventDefault(); setProjectMenu({ x: e.clientX, y: e.clientY }); }}><ProjectIcon project={project} /><span className="truncate">{project.name}</span><span aria-hidden="true">/</span></span>}
+      {t && features.workspace && (project ? (
+        <span className="flex shrink-0 items-center gap-2 text-slate-500 sm:min-w-0 sm:max-w-[40%] sm:shrink dark:text-muted" title={project.name} onContextMenu={(e) => { e.preventDefault(); setProjectMenu({ x: e.clientX, y: e.clientY }); }}>
+          <ProjectIcon project={project} />
+          <span className="hidden truncate sm:inline">{project.name}</span>
+          <span aria-hidden="true">/</span>
+        </span>
+      ) : !t.project_id && (
+        <span className="flex shrink-0 items-center gap-2 text-slate-500 sm:min-w-0 sm:max-w-[40%] sm:shrink dark:text-muted">
+          {canMoveProject ? (
+            <button
+              type="button"
+              disabled={!!moveDisabledReason}
+              title={moveDisabledReason ?? "Mover a proyecto"}
+              aria-label="Sin proyecto · Mover a proyecto"
+              aria-haspopup="menu"
+              aria-expanded={!!moveMenu}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setMoveMenu({ x: r.left, y: r.bottom + 4 });
+              }}
+              className="-mx-1 flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-slate-500 dark:text-muted dark:hover:bg-raised dark:hover:text-text dark:disabled:hover:bg-transparent dark:disabled:hover:text-muted"
+            >
+              <ProjectIcon />
+              <span className="hidden truncate sm:inline">Sin proyecto</span>
+            </button>
+          ) : (
+            <span className="flex min-w-0 items-center gap-2" title="Sin proyecto">
+              <ProjectIcon />
+              <span className="hidden truncate sm:inline">Sin proyecto</span>
+            </span>
+          )}
+          <span aria-hidden="true">/</span>
+        </span>
+      ))}
+      {t?.parent_id && <ParentBreadcrumb parentId={t.parent_id} />}
       {!t ? (
         <span className="min-w-0 flex-1" />
       ) : editing ? (
@@ -285,16 +333,28 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
         <h1 className="min-w-0 flex-1 cursor-text truncate font-semibold" title={`${t.title} · doble clic para renombrar`} onDoubleClick={() => { setTitle(t.title); setEditing(true); }} onContextMenu={menu.open}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></h1>
       )}
       {chat && <Badge><span className="inline-flex items-center gap-1"><Icon icon={ChatCircle} className="size-3" />Chat</span></Badge>}
-      {t?.side_of ? <SideOrigin id={t.id} hostId={t.side_of} /> : t?.parent_id ? <ParentLink parentId={t.parent_id} /> : t?.origin_id && <ParentLink parentId={t.origin_id} origin />}
-      {features.tasks && t?.task_id && <TaskCard taskId={t.task_id} open={taskOpen} setOpen={setTaskOpen} popup={panel.open} />}
+      {t?.side_of ? <SideOrigin id={t.id} hostId={t.side_of} /> : t?.origin_id && !t?.parent_id && <ParentLink parentId={t.origin_id} origin />}
+      {features.tasks && t?.task_id && <TaskCard threadId={threadId} taskId={t.task_id} open={taskOpen} setOpen={setTaskOpen} popup={panel.open} />}
       {t ? (
         <ThreadInfo t={t} popup={panel.open} hidden={!!t.task_id && taskOpen} onOpen={() => setTaskOpen(false)} diff={panel.open && panel.active === "diff"} toggleDiff={() => { if (panel.open && panel.active === "diff") panel.toggle(); else { setTurnFilter(threadId, null); panel.show("diff"); } }} />
       ) : (
         <button type="button" disabled aria-label="Detalles del hilo" className={`${headerButton(false)} shrink-0`}><Icon icon={Info} className="size-4" /></button>
       )}
-      <ErrorText error={obsoleteRead ? menu.error : act.error ?? menu.error} />
       {menu.menu}
       {projectMenu && project && <ContextMenu x={projectMenu.x} y={projectMenu.y} label="Acciones del proyecto" onClose={() => setProjectMenu(null)} actions={[{ label: "Editar proyecto", run: () => navigate({ to: "/projects/$id", params: { id: project.id } }) }]} />}
+      {moveMenu && canMoveProject && !moveDisabledReason && (
+        <ContextMenu
+          x={moveMenu.x}
+          y={moveMenu.y}
+          label="Mover a proyecto"
+          onClose={() => setMoveMenu(null)}
+          actions={(projects.data ?? []).map((p) => ({
+            label: p.name,
+            icon: <ProjectIcon project={p} className="size-4" />,
+            run: () => act.mutate({ action: "move_project", project_id: p.id }),
+          }))}
+        />
+      )}
     </div>
   );
 }
@@ -313,20 +373,28 @@ function SideOrigin({ id, hostId }: { id: string; hostId: string }) {
 
 export function StatusDot({ status }: { status: string }) {
   if (status === "working") return <Icon icon={CircleNotch} className="size-4 shrink-0 animate-spin text-blue-500" aria-label="Trabajando" />;
-  if (status === "waiting") return <Icon icon={WarningCircle} className="size-4 shrink-0 text-orange-500" weight="fill" aria-label="Te necesita" />;
-  if (status === "error") return <Icon icon={XCircle} className="size-4 shrink-0 text-red-500" weight="fill" aria-label="Error" />;
-  return <Icon icon={Circle} className="size-3 shrink-0 text-slate-400" weight="fill" aria-label="Inactivo" />;
+  if (status === "waiting") return <Icon icon={WarningCircle} className="size-4 shrink-0 text-warning-text" weight="fill" aria-label="Te necesita" />;
+  if (status === "error") return <Icon icon={XCircle} className="size-4 shrink-0 text-danger-text" weight="fill" aria-label="Error" />;
+  return <Icon icon={Circle} className="size-3 shrink-0 text-slate-400 dark:text-muted" weight="fill" aria-label="Inactivo" />;
 }
 
 // ThreadChat is the conversation and its composer; the PR page embeds it too.
-export function ThreadChat({ threadId, embedded }: { threadId?: string; embedded?: boolean }) {
-  return threadId ? <ThreadConversation key={threadId} threadId={threadId} embedded={embedded} /> : null;
+export function ThreadChat({ threadId, embedded, panelThreadId }: { threadId?: string; embedded?: boolean; panelThreadId?: string }) {
+  return threadId ? <ThreadConversation key={threadId} threadId={threadId} embedded={embedded} panelThreadId={panelThreadId} /> : null;
 }
 
 // embedded is a chat shown in the side panel, next to another one.
-function ThreadConversation({ threadId, embedded = false }: { threadId: string; embedded?: boolean }) {
+function ThreadConversation({ threadId, embedded = false, panelThreadId }: { threadId: string; embedded?: boolean; panelThreadId?: string }) {
   const view = useThread(threadId);
   const t = view.data;
+  // Preparation saves the user message before fetching. On sync failure
+  // the same turn returns to the queue, where it remains actionable.
+  const messages = useMemo(() => {
+    if (!t) return [];
+    if (t.blocked_reason !== "sync_failed" || !t.queue.length) return t.messages;
+    const queued = new Set(t.queue.map((q) => q.run_id));
+    return t.messages.filter((m) => m.role !== "user" || !m.run_id || !queued.has(m.run_id));
+  }, [t]);
   const features = modeFeatures(threadMode(t));
   const last = t?.last_turn_model;
   const pending = t?.local && last && (
@@ -335,7 +403,7 @@ function ThreadConversation({ threadId, embedded = false }: { threadId: string; 
   ) ? { from: last, to: { provider: t.provider, model: t.model }, handoff: last.provider !== t.provider } : undefined;
   const quotes = useDraftQuotes(threadId);
   const composerInput = useRef<HTMLTextAreaElement>(null);
-  const { scroller, onScroll, follow, jump, away } = useFollow([t?.messages, t?.queue, t?.running, quotes.length]);
+  const { scroller, onScroll, follow, jump, away } = useFollow([messages, t?.queue, t?.running, quotes.length]);
   // Opening another thread starts at its end, wherever the last one was left.
   useLayoutEffect(() => { follow(); }, [threadId, !!t]); // eslint-disable-line react-hooks/exhaustive-deps
   // Opening a thread, as after sending the first message from home, leaves
@@ -356,7 +424,7 @@ function ThreadConversation({ threadId, embedded = false }: { threadId: string; 
     }
     quoteCount.current = quotes.length;
   }, [quotes.length]);
-  const quote = (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef) => addDraftQuote(threadId, { id: uuid(), text, reply, code, artifact });
+  const quote = (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef, origin?: string) => addDraftQuote(threadId, { id: uuid(), text, reply, code, artifact, origin });
   const canAskSide = !!t && !embedded && !t.side_of && !t.parent_id && !t.archived_at;
   const askSide = (text: string) => {
     openSide(threadId).then((side) => addDraftQuote(side.id, { id: uuid(), text, reply: "", origin: `Respuesta de «${t?.title ?? "hilo principal"}» (${threadId})` }), (error: Error) => window.alert(error.message));
@@ -377,30 +445,34 @@ function ThreadConversation({ threadId, embedded = false }: { threadId: string; 
   // Air between the index and the text when the chat is narrow; the box below lines up with it.
   const railRoom = embedded ? "" : "sm:pl-4";
   return (
-    <section data-chat-scope={threadId} className="relative flex min-h-0 flex-1 flex-col" onMouseEnter={takeFocus}>
+    <section data-chat-scope={threadId} data-notice-status={t?.state_stale ? undefined : t?.status} data-notice-activity={t?.last_activity_at} className="relative flex min-h-0 flex-1 flex-col" onMouseEnter={takeFocus}>
       {t?.local && <QuoteSelection scope={threadId} embedded={embedded} onAskSide={canAskSide ? askSide : undefined} onQuote={quote} />}
       {/* No divider under the header: the conversation fades out as it scrolls under it. */}
-      <div aria-hidden="true" className="pointer-events-none absolute left-0 right-3 top-0 z-10 h-10 bg-gradient-to-b from-slate-50 to-transparent dark:from-canvas" />
-      <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 pb-3 [overflow-anchor:none] [scrollbar-gutter:stable] ${railRoom}`}>
-        <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-3 sm:px-6">
-          {t && t.messages.length === 0 && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-10 bg-gradient-to-b from-slate-50 to-transparent dark:from-canvas sm:right-3" />
+      <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 pb-10 [overflow-anchor:none] sm:[scrollbar-gutter:stable] ${railRoom}`}>
+        <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-2 sm:px-6">
+          {t && messages.length === 0 && !t.queue.length && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
-            <RefOpeners thread={t}>
-              <Messages key={t.id} threadId={t.id} messages={t.messages} running={t.running} preparing={!t.last_turn_model} prepPhase={t.prep_phase} prepBranch={t.prep_branch} hideChanges={!features.git} />
+            <RefOpeners thread={t} panelThreadId={panelThreadId}>
+              <Messages key={t.id} threadId={t.id} messages={messages} running={t.running} preparing={!t.last_turn_model} prepPhase={t.prep_phase} prepBranch={t.prep_branch} hideChanges={!features.git} />
               <UsageLimitRecovery t={t} />
               <SyncFailedRecovery t={t} />
             </RefOpeners>
           )}
           {t && <Queue t={t} />}
-          {t && !t.local && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">Este hilo corre en otro nodo.</p>}
+          {t && !t.local && <p className="rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning-text">Este hilo corre en otro nodo.</p>}
         </div>
       </div>
-      {t && !embedded && <ThreadIndex messages={t.messages} scroller={scroller} onJump={jump} />}
+      {t && !embedded && <ThreadIndex messages={messages} scroller={scroller} onJump={jump} />}
+      {/* Same fade right above the composer so messages do not clip sharply against it. */}
+      <div aria-hidden="true" className="relative h-0">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-10 bg-gradient-to-t from-slate-50 to-transparent dark:from-canvas sm:right-3" />
+      </div>
       <ToEnd away={away} follow={follow} />
       {/* The scroller always reserves its 10px scrollbar, so the box leaves the same 10px to line up with the messages. */}
-      <div className={`pr-2.5 ${railRoom}`}>
-        {pending && <div className="mx-auto w-full max-w-[55.2rem] px-3 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
-        {t && <RefOpeners thread={t}><Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} /></RefOpeners>}
+      <div className={`pr-2.5 max-sm:flex max-sm:min-h-0 max-sm:flex-col max-sm:pr-0 ${railRoom}`}>
+        {pending && <div className="mx-auto w-full max-w-[55.2rem] px-2 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
+        {t && <RefOpeners thread={t} panelThreadId={panelThreadId}><Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} /></RefOpeners>}
       </div>
     </section>
   );
@@ -436,7 +508,7 @@ function Changes({ threadId, messages, active }: { threadId: string; messages?: 
   const diff = useThreadDiff(threadId, base, { refetchInterval: active ? 5000 : false });
   return (
     <>
-      {diff.data?.branch && <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border">
+      {diff.data?.branch && <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:text-muted dark:border-border">
         {turns.length > 0 && <Chip below title="Qué cambios se muestran" icon={<Icon icon={ClockCounterClockwise} className="size-4 shrink-0" />} value={turn ? turn.id : ""} onChange={(v) => setTurnFilter(threadId, v || null)}
           options={[{ value: "", label: "Todo el hilo" }, ...turns.map((x, i) => ({ value: x.id, label: `Turno ${i + 1} · ${x.files.length} ${x.files.length === 1 ? "fichero" : "ficheros"}` }))]} />}
         {!turn && diff.data.base && <Chip below title="Contra qué se comparan los cambios" icon={<Icon icon={GitDiff} className="size-4 shrink-0" />} value={diff.data.base} onChange={(v) => setDiffBase(threadId, v)}
@@ -449,9 +521,9 @@ function Changes({ threadId, messages, active }: { threadId: string; messages?: 
         turnDetail.loading ? (
           <p className="p-4 text-sm text-slate-500 dark:text-muted">Cargando…</p>
         ) : turnDetail.error ? (
-          <div className="flex items-center gap-2 p-4 text-sm text-red-600 dark:text-red-400">
+          <div className="flex items-center gap-2 p-4 text-sm text-danger-text">
             <span>{turnDetail.error instanceof Error ? turnDetail.error.message : "No se pudo cargar el detalle."}</span>
-            <button type="button" onClick={() => void turnDetail.refetch()} className="rounded border border-red-300 px-2 py-0.5 text-xs font-medium hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-950/40">
+            <button type="button" onClick={() => void turnDetail.refetch()} className="rounded border border-danger-border px-2 py-0.5 text-xs font-medium hover:bg-danger-subtle dark:hover:bg-red-950/40">
               Reintentar
             </button>
           </div>
@@ -482,11 +554,11 @@ export function ExternalView() {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 dark:border-border">
         <ProviderIcon driver={provider} />
         <h1 className="min-w-0 flex-1 truncate font-semibold">{s?.title ?? "Conversación"}</h1>
-        {s?.dir && <span className="hidden truncate font-mono text-xs text-slate-500 sm:block">{s.dir}</span>}
+        {s?.dir && <span className="hidden truncate font-mono text-xs text-slate-500 dark:text-muted sm:block">{s.dir}</span>}
         <Button onClick={() => adopt.mutate()} disabled={adopt.isPending}>Continuar en Dory</Button>
       </div>
       <div data-scroller className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-3 py-3 sm:px-6">
+        <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-2 py-3 sm:px-6">
           <ErrorText error={view.error ?? adopt.error} />
           <p className="rounded-md bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-raised dark:text-muted">Conversación iniciada en {providerName}. Se muestra en solo lectura; al continuarla en Dory, el agente retoma la misma sesión en su carpeta.</p>
           {view.data && <Messages threadId="" messages={view.data.messages} running={false} />}

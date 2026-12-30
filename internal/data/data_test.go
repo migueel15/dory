@@ -332,7 +332,9 @@ func TestLinksReplicate(t *testing.T) {
 func TestListAllReadsPastOnePage(t *testing.T) {
 	ctx := t.Context()
 	s := open(t)
-	const n = 1005
+	defer func(old int) { listAllPage = old }(listAllPage)
+	listAllPage = 3
+	const n = 7
 	var last Thread
 	for range n {
 		th, err := s.Threads().Create(ctx, Thread{NodeID: s.log.Node(), Provider: "codex"})

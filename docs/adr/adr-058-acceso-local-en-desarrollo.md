@@ -1,6 +1,6 @@
 # ADR-058: Acceso local en desarrollo
 
-- Status: accepted
+- Status: parcialmente sustituido por ADR-069
 - Date: 2026-12-12
 
 ## Contexto

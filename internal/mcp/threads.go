@@ -178,6 +178,9 @@ func addThreadTools(ts *toolset, s *Deps) {
 		if limit <= 0 {
 			limit = 20
 		}
+		if limit > 50 {
+			limit = 50
+		}
 		out := []map[string]any{}
 		for _, t := range threads[:min(limit, len(threads))] {
 			out = append(out, threadSummary(ctx, m, t))
@@ -352,7 +355,7 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return out, nil
 	})
-	add(ts, "subagent_spawn", "Launch a subagent (\"lanza un subagente…\", \"delega…\"): a hidden child thread whose result comes back here. Use it instead of your native subagent tool (Agent, Task, spawn_agent) so the user can follow the child in Dory. Same folder, project, environment and model by default. Model accepts a fuzzy name or display name without provider (e.g. \"Astra 6.3\", \"Haiku\"); favorites and the current thread's provider break ties. Not for a new chat: use thread_create. As a subagent, do the work yourself and start no subagents unless your task says to.", func(ctx context.Context, in newThreadInput) (any, error) {
+	add(ts, "subagent_spawn", "Launch a subagent (\"lanza un subagente…\", \"delega…\"): a hidden child thread whose result comes back here. Use it instead of your native subagent tool (Agent, Task, spawn_agent) so the user can follow the child in Dory. Runs in its own isolated git worktree by default (pass workspace:\"inherit\" to share the parent's folder and branch). Same project, environment and model by default; task_id is optional and independent from the parent. Model accepts a fuzzy name or display name without provider (e.g. \"Astra 6.3\", \"Haiku\"); favorites and the current thread's provider break ties. Not for a new chat: use thread_create. As a subagent, do the work yourself and start no subagents unless your task says to.", func(ctx context.Context, in newThreadInput) (any, error) {
 		id := caller(ctx)
 		if id == "" {
 			return nil, apperr.New(apperr.Invalid, "subagent_spawn only works inside a Dory thread")
@@ -367,6 +370,18 @@ func addThreadTools(ts *toolset, s *Deps) {
 		req, err := threadInput(ctx, s, in, parent.NodeID, parent.ProjectID, parent.Provider)
 		if err != nil {
 			return nil, err
+		}
+		switch strings.ToLower(strings.TrimSpace(in.Workspace)) {
+		case "":
+			// Default: isolated worktree for code threads with a repo, handled in prepareWorkspaceMode.
+		case "worktree":
+			wt := true
+			req.Worktree = &wt
+		case "inherit":
+			wt := false
+			req.Worktree = &wt
+		default:
+			return nil, apperr.New(apperr.Invalid, "workspace must be \"worktree\" or \"inherit\"")
 		}
 		child, task, err := s.Threads.Spawn(ctx, id, req)
 		if err != nil {
@@ -512,6 +527,78 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return map[string]any{"thread_id": in.ThreadID, "stopped": true}, nil
 	})
+	add(ts, "thread_migrate", "Migrate a thread (this one by default) to another connected node without creating a new thread, preserving its history, native session and git state. Use list_environments to discover nodes. Clones the repository on the target node if missing by default. Migrating this thread runs after this turn ends.", func(ctx context.Context, in threadMigrateInput) (any, error) {
+		id, err := target(ctx, in.ThreadID)
+		if err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(in.Environment) == "" {
+			return nil, apperr.New(apperr.Invalid, "environment is required")
+		}
+		targetNodeID, err := findEnvironment(ctx, s, in.Environment)
+		if err != nil {
+			return nil, err
+		}
+		t, err := s.Store.Threads().Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		var peers app.MigratePeerClient
+		if s.PeerClient != nil {
+			peers = s.PeerClient
+		}
+		deps := app.MigrateDeps{
+			Store:   s.Store,
+			Runtime: s.Runtime,
+			Peers:   peers,
+			NodeID:  s.Node.ID,
+		}
+		if err := app.ValidateMigrateThread(ctx, deps, t, targetNodeID); err != nil {
+			return nil, err
+		}
+		cloneIfMissing := true
+		if in.CloneIfMissing != nil {
+			cloneIfMissing = *in.CloneIfMissing
+		}
+		req := app.MigrateThreadRequest{
+			ThreadID:       id,
+			TargetNodeID:   targetNodeID,
+			CloneIfMissing: cloneIfMissing,
+			BranchConflict: strings.TrimSpace(in.BranchConflict),
+		}
+		if id == caller(ctx) && t.NodeID == s.Node.ID && m.Running(id) {
+			bg := context.WithoutCancel(ctx)
+			m.DeferAfterTurn(id, func() { migrateAfterTurn(bg, s, deps, req) })
+			return map[string]any{
+				"thread_id":      id,
+				"target_node_id": targetNodeID,
+				"scheduled":      true,
+				"next":           "End your turn now: the migration runs when this turn ends and its reply is saved.",
+			}, nil
+		}
+		res, err := app.MigrateThread(ctx, deps, req)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"thread_id":             res.Thread.ID,
+			"node_id":               res.Thread.NodeID,
+			"branch":                res.Thread.Branch,
+			"worktree_path":         res.WorktreePath,
+			"isolated_due_to_dirty": res.IsolatedDueToDirty,
+			"derived_branch":        res.DerivedBranch,
+			"native_session":        res.NativeSession,
+			"cloned_repo":           res.ClonedRepo,
+			"scheduled":             false,
+		}, nil
+	})
+}
+
+type threadMigrateInput struct {
+	ThreadID       string `json:"thread_id,omitempty" jsonschema:"Thread to migrate; this one by default"`
+	Environment    string `json:"environment" jsonschema:"Target node id or name from list_environments"`
+	CloneIfMissing *bool  `json:"clone_if_missing,omitempty" jsonschema:"Clone the repository on the target node if missing; default true"`
+	BranchConflict string `json:"branch_conflict,omitempty" jsonschema:"How to handle a branch conflict on the target node: new_branch or remove_worktree"`
 }
 
 type threadArchiveInput struct {
@@ -677,6 +764,13 @@ func archiveQuestion(id string, scope app.ArchiveScope, res app.ArchiveGroupResu
 		what, id, res.ActiveCount, strings.Join(res.ActiveIDs, ", "))
 }
 
+// migrateAfterTurn runs a deferred migration once the calling thread's turn ends.
+func migrateAfterTurn(ctx context.Context, s *Deps, deps app.MigrateDeps, req app.MigrateThreadRequest) {
+	if _, err := app.MigrateThread(ctx, deps, req); err != nil {
+		s.Runtime.Note(ctx, req.ThreadID, fmt.Sprintf("No se pudo migrar el hilo: %v", err))
+	}
+}
+
 // archiveAfterTurn revalidates the group once the calling thread's turn ended.
 // Work that appeared meanwhile needs a new authorization, so it is never
 // stopped behind the user's back; the failure stays visible in the thread.
@@ -775,15 +869,23 @@ type newThreadInput struct {
 	Environment string `json:"environment,omitempty" jsonschema:"Node id or name to run on (list_environments); this thread's by default"`
 	TaskID      string `json:"task_id,omitempty" jsonschema:"Task to link the new thread to"`
 	Mode        string `json:"mode,omitempty" jsonschema:"code or chat; inherits this thread's mode by default"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"For subagent_spawn: worktree (default, isolated git worktree) or inherit (share the parent's folder and branch)"`
 }
 
 // modelMatchKey folds a model name or id so display names and slugs compare
-// alike: "Astra 6.3" and "astra-6-3" both become "astra-6-3".
+// alike: "Astra 6.3", "astra-6-3" and "astra-v6.3" all become "astra-6-3".
 func modelMatchKey(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	s = strings.TrimPrefix(s, "claude-")
-	s = strings.NewReplacer(" ", "-", ".", "-", "_", "-").Replace(s)
-	return strings.Trim(s, "-")
+	parts := strings.FieldsFunc(s, func(r rune) bool {
+		return r == ' ' || r == '-' || r == '.' || r == '_'
+	})
+	for i, p := range parts {
+		if len(p) >= 2 && p[0] == 'v' && p[1] >= '0' && p[1] <= '9' {
+			parts[i] = p[1:]
+		}
+	}
+	return strings.Join(parts, "-")
 }
 
 // matchModelScore ranks how a catalog model matches a fuzzy query: 0 exact
@@ -802,7 +904,13 @@ func matchModelScore(model harness.Model, query string) int {
 	want := modelMatchKey(query)
 	if want != "" {
 		for _, field := range fields {
-			if field != "" && modelMatchKey(field) == want {
+			if field == "" {
+				continue
+			}
+			if modelMatchKey(field) == want {
+				return 1
+			}
+			if idx := strings.LastIndex(field, "/"); idx >= 0 && modelMatchKey(field[idx+1:]) == want {
 				return 1
 			}
 		}

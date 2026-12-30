@@ -272,17 +272,19 @@ func (m *Manager) StopService(id string, pid int) error {
 	defer unix.Close(fd)
 	p, ok := processes()[pid]
 	if !ok || p.thread != id {
-		return ErrNotFound
+		return apperr.New(apperr.NotFound, fmt.Sprintf("service pid %d not found for this thread", pid))
 	}
-	listening := false
-	for _, s := range m.ThreadServices(id) {
-		if s.PID == pid {
-			listening = true
-			break
+	if !p.service {
+		listening := false
+		for _, s := range m.ThreadServices(id) {
+			if s.PID == pid {
+				listening = true
+				break
+			}
 		}
-	}
-	if !listening {
-		return ErrNotFound
+		if !listening {
+			return apperr.New(apperr.NotFound, fmt.Sprintf("service pid %d not found for this thread", pid))
+		}
 	}
 	if !m.safeProcessGroup(p.group, id) {
 		return ErrSharedProcessGroup

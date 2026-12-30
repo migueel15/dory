@@ -12,6 +12,7 @@ var ReservedPorts = map[int]bool{
 	7700: true,
 	7710: true,
 	7720: true,
+	7730: true,
 	8080: true,
 	8081: true,
 	8082: true,
@@ -50,23 +51,8 @@ func PickPort(saved int, taken map[int]bool) (int, error) {
 	return 0, errors.New("no hay ningún puerto libre para la instancia")
 }
 
-// AllocatePorts chooses the core and web ports, keeping them distinct.
-func AllocatePorts(savedCore, savedWeb int) (int, int, error) {
-	taken := map[int]bool{}
-	core, err := PickPort(savedCore, taken)
-	if err != nil {
-		return 0, 0, err
-	}
-	taken[core] = true
-	web, err := PickPort(savedWeb, taken)
-	if err != nil {
-		return 0, 0, err
-	}
-	return core, web, nil
-}
-
-// AllocateAndroidPorts also reserves the mesh port of an android instance.
-func AllocateAndroidPorts(savedCore, savedWeb, savedMesh int) (int, int, int, error) {
+// AllocatePorts chooses the core, web and phone (mesh) ports, all distinct.
+func AllocatePorts(savedCore, savedWeb, savedMesh int) (int, int, int, error) {
 	taken := map[int]bool{}
 	core, err := PickPort(savedCore, taken)
 	if err != nil {

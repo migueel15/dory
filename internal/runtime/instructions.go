@@ -34,6 +34,7 @@ var instructionSections = []instructionSection{
 - As a subagent, do the work yourself and start no subagents unless your task says to.`},
 	{needs: []string{"thread_create", "list_threads", "thread_send"}, summary: "- Threads: thread_* and list_threads for other chats.", text: `## Threads
 - Create a thread with thread_create only when the user asks for a new thread, a new chat or to continue in another project. To switch projects, pass the target project, mode "code" and a brief handoff in prompt. Leave the original thread, task and working tree intact. "Subagent", "delegate" and "in parallel" mean subagent_spawn.
+- To move an existing thread to another node without creating a new one, use thread_migrate.
 - When the user names another thread, find it with list_threads. Write to it with thread_send.`},
 	{needs: []string{"ask_user", "ask_user_async"}, text: `## Questions
 - Use Dory's ask_user when you need an answer or approval before continuing, and ask_user_async when the user can answer later while you work on independent steps. Prefer them over provider-native questions and plain-text option lists.
@@ -96,7 +97,9 @@ const chatMemories = `## Memories
 // index in the system prompt and their detailed rules travel with the tools.
 // A chat thread gets its own head, persona, memory scope and, when the user
 // configured any, their general instructions. Code threads stay as they were.
-func buildInstructions(provider, model string, tools []string, deferredTools, dorySearch, chat bool, general string) string {
+// When a repository defines .dory/workflow.md, repoWorkflow replaces the
+// default $dory-workflow reference in the Tasks and plans section.
+func buildInstructions(provider, model string, tools []string, deferredTools, dorySearch, chat bool, general string, repoWorkflow ...string) string {
 	have := make(map[string]bool, len(tools))
 	for _, name := range tools {
 		have[name] = true
@@ -126,6 +129,11 @@ func buildInstructions(provider, model string, tools []string, deferredTools, do
 	}
 	deferredGroups := deferredTools || dorySearch
 	var compact []string
+	overrideWorkflow := ""
+	if !chat && len(repoWorkflow) > 0 {
+		overrideWorkflow = strings.TrimSpace(repoWorkflow[0])
+	}
+	workflowInjected := false
 	for _, section := range instructionSections {
 		ok := true
 		for _, name := range section.needs {
@@ -142,7 +150,14 @@ func buildInstructions(provider, model string, tools []string, deferredTools, do
 		if chat && len(section.needs) > 0 && section.needs[0] == "remember" {
 			text = chatMemories
 		}
+		if overrideWorkflow != "" && len(section.needs) > 0 && section.needs[0] == "search" {
+			text = "## Workflow\nThis repository defines its own workflow in `.dory/workflow.md`, which replaces the default `$dory-workflow` skill for this thread:\n\n" + overrideWorkflow
+			workflowInjected = true
+		}
 		parts = append(parts, text)
+	}
+	if overrideWorkflow != "" && !workflowInjected {
+		parts = append(parts, "## Workflow\nThis repository defines its own workflow in `.dory/workflow.md`, which replaces the default `$dory-workflow` skill for this thread:\n\n"+overrideWorkflow)
 	}
 	if len(compact) > 0 {
 		hint := "Loaded on demand: find and load a tool with `tool_search` and run it with `tool_call`."

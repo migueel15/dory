@@ -103,3 +103,15 @@ func TestDeviceHTTP2(t *testing.T) {
 		t.Fatalf("pin mismatch: got %q, want %q", gotPin, a.m.id.DevicePin)
 	}
 }
+
+// Isolated nodes bind their TLS port to 127.0.0.1 only, never the network.
+func TestIsolatedListenAddr(t *testing.T) {
+	m := &Mesh{port: 7710, DevicesOnly: true}
+	if got := m.listenAddr(); got != "127.0.0.1:7710" {
+		t.Fatalf("isolated listenAddr = %q, want 127.0.0.1:7710", got)
+	}
+	m.DevicesOnly = false
+	if got := m.listenAddr(); got != ":7710" {
+		t.Fatalf("normal listenAddr = %q, want :7710", got)
+	}
+}

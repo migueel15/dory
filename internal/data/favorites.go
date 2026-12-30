@@ -7,7 +7,10 @@ import (
 	"strings"
 )
 
-const favoriteModelsSetting = "models.favorites"
+const (
+	favoriteModelsSetting = "models.favorites"
+	disabledModelsSetting = "models.disabled"
+)
 
 // FavoriteModel identifies a model pinned by the user in the model selector.
 type FavoriteModel struct {
@@ -17,10 +20,30 @@ type FavoriteModel struct {
 
 // FavoriteModels returns the user's favorite models in saved order.
 func (s *Store) FavoriteModels(ctx context.Context) ([]FavoriteModel, error) {
+	return s.modelList(ctx, favoriteModelsSetting)
+}
+
+// SetFavoriteModels persists the user's favorite models, deduplicating and
+// dropping invalid entries while preserving order.
+func (s *Store) SetFavoriteModels(ctx context.Context, items []FavoriteModel) ([]FavoriteModel, error) {
+	return s.setModelList(ctx, favoriteModelsSetting, items)
+}
+
+// DisabledModels returns the models hidden by the user from model pickers.
+func (s *Store) DisabledModels(ctx context.Context) ([]FavoriteModel, error) {
+	return s.modelList(ctx, disabledModelsSetting)
+}
+
+// SetDisabledModels persists the models hidden by the user from model pickers.
+func (s *Store) SetDisabledModels(ctx context.Context, items []FavoriteModel) ([]FavoriteModel, error) {
+	return s.setModelList(ctx, disabledModelsSetting, items)
+}
+
+func (s *Store) modelList(ctx context.Context, key string) ([]FavoriteModel, error) {
 	if s == nil {
 		return []FavoriteModel{}, nil
 	}
-	st, err := s.Settings().Get(ctx, favoriteModelsSetting)
+	st, err := s.Settings().Get(ctx, key)
 	if errors.Is(err, ErrNotFound) {
 		return []FavoriteModel{}, nil
 	}
@@ -34,15 +57,13 @@ func (s *Store) FavoriteModels(ctx context.Context) ([]FavoriteModel, error) {
 	return normalizeFavoriteModels(items), nil
 }
 
-// SetFavoriteModels persists the user's favorite models, deduplicating and
-// dropping invalid entries while preserving order.
-func (s *Store) SetFavoriteModels(ctx context.Context, items []FavoriteModel) ([]FavoriteModel, error) {
+func (s *Store) setModelList(ctx context.Context, key string, items []FavoriteModel) ([]FavoriteModel, error) {
 	clean := normalizeFavoriteModels(items)
 	raw, err := json.Marshal(clean)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.Settings().Upsert(ctx, Setting{ID: favoriteModelsSetting, Value: string(raw)}); err != nil {
+	if _, err := s.Settings().Upsert(ctx, Setting{ID: key, Value: string(raw)}); err != nil {
 		return nil, err
 	}
 	return clean, nil

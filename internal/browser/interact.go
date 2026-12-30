@@ -75,7 +75,7 @@ func (m *Manager) DragWithTarget(ctx context.Context, threadID, tabID, target st
 // drag button is held, which HTML5 drag and drop requires.
 func dragMouse(ctx context.Context, p *page, kind string, x, y float64, buttons int) error {
 	params := map[string]any{"type": kind, "x": x, "y": y, "button": "left", "buttons": buttons, "clickCount": 1, "modifiers": p.mods.Load()}
-	_, err := p.target.Call(ctx, "Input.dispatchMouseEvent", params)
+	err := p.input(ctx, "Input.dispatchMouseEvent", params)
 	return err
 }
 

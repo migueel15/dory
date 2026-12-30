@@ -19,7 +19,7 @@ function pullLook(p: CardPull) {
   const ci = p.ci_failed ? "FAILURE" : p.ci_pending ? "PENDING" : p.ci;
   const state = pullState(p.state, ci, p.mergeable);
   if (state === "open" && p.review_decision === "CHANGES_REQUESTED") {
-    return { Icon: Warning, tone: "text-orange-500", label: "Cambios solicitados" };
+    return { Icon: Warning, tone: "text-warning-text", label: "Cambios solicitados" };
   }
   return state && Object.hasOwn(REF_STATE.pulls, state)
     ? REF_STATE.pulls[state as keyof typeof REF_STATE.pulls]

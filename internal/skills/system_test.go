@@ -199,3 +199,29 @@ func TestSeedTakesItsNameFromAUserSkill(t *testing.T) {
 		t.Fatal("the user's skill must stay on and the system one off")
 	}
 }
+
+func TestSeedDisablesRetiredSystemSkill(t *testing.T) {
+	ctx := context.Background()
+	r, home := setup(t)
+	if err := r.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	id := SystemPrefix + "single-test-run"
+	s := getSkill(t, r, id)
+	if s.DisabledAt == nil {
+		t.Fatalf("single-test-run should be seeded disabled by default: %+v", s)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", "single-test-run")); !os.IsNotExist(err) {
+		t.Fatal("disabled system skill should not be installed")
+	}
+	// Simulate an older node that had single-test-run v2 enabled: upgrading to v3 disables it.
+	if _, err := r.Store.Skills().Patch(ctx, id, data.Fields{"system_version": int64(2), "disabled_at": nil}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedSystem(ctx, r.Store); err != nil {
+		t.Fatal(err)
+	}
+	if s = getSkill(t, r, id); s.SystemVersion < 3 || s.DisabledAt == nil {
+		t.Fatalf("upgrading retired skill should disable it: %+v", s)
+	}
+}

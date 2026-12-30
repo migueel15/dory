@@ -1,5 +1,5 @@
 import { ArrowCircleUp, ArrowSquareOut, CaretUp, Check, CircleNotch } from "@phosphor-icons/react";
-import { Icon } from "./icon";
+import { Icon, IconDot } from "./icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type NodeUpdate, type ReleaseInfo, type ReleaseNote } from "../api/client";
@@ -67,11 +67,11 @@ const NOTE_BADGE: Record<string, { label: string; cls: string }> = {
   },
   fix: {
     label: "Corrección",
-    cls: "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/15 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/20",
+    cls: "bg-warning-subtle text-warning-text ring-1 ring-inset ring-warning-border",
   },
   perf: {
     label: "Mejora",
-    cls: "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/20",
+    cls: "bg-success-subtle text-success-text ring-1 ring-inset ring-success-border",
   },
 };
 
@@ -204,9 +204,9 @@ function ProgressRing({ progress, done }: { progress: number; done?: boolean }) 
     return (
       <span className="relative inline-flex size-[26px] items-center justify-center">
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="block">
-          <circle cx={half} cy={half} r={r} fill="none" strokeWidth={stroke} className="stroke-emerald-500" />
+          <circle cx={half} cy={half} r={r} fill="none" strokeWidth={stroke} className="stroke-success" />
         </svg>
-        <Icon icon={Check} className="absolute size-3 text-emerald-500" aria-hidden="true" />
+        <Icon icon={Check} className="absolute size-3 text-success-text" aria-hidden="true" />
       </span>
     );
   }
@@ -402,7 +402,7 @@ export function MeshUpdateButton() {
         ) : (
           <span className="relative inline-flex">
             <Icon icon={ArrowCircleUp} className="size-6" aria-hidden="true" />
-            <span className="absolute right-0 top-0 size-2 rounded-full bg-blue-500 ring-2 ring-slate-100 dark:ring-surface" aria-hidden="true" />
+            <IconDot tone="info" />
           </span>
         )}
       </button>
@@ -430,7 +430,7 @@ export function MeshUpdateButton() {
                           <li key={step.id} className="flex items-start gap-2">
                             <span className="mt-0.5 grid size-3.5 shrink-0 place-items-center">
                               {step.status === "done" ? (
-                                <Icon icon={Check} className="size-3 text-emerald-500" aria-hidden="true" />
+                                <Icon icon={Check} className="size-3 text-success-text" aria-hidden="true" />
                               ) : step.status === "active" ? (
                                 <Icon icon={CircleNotch} className="size-3 animate-spin text-blue-500" aria-hidden="true" />
                               ) : (
@@ -596,9 +596,9 @@ export function MeshUpdateButton() {
                 </div>
               </div>
             )}
-            {run.error && <div className="px-3.5 pb-3 text-red-600 dark:text-red-400">{(run.error as Error).message}</div>}
+            {run.error && <div className="px-3.5 pb-3 text-danger-text">{(run.error as Error).message}</div>}
             {nodeErrors.map((e) => (
-              <div key={e.key} className="px-3.5 pb-3 text-red-600 dark:text-red-400">
+              <div key={e.key} className="px-3.5 pb-3 text-danger-text">
                 <span className="font-medium">{e.name}:</span> {e.message}
               </div>
             ))}

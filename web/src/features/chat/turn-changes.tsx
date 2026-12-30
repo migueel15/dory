@@ -38,9 +38,9 @@ const open = (threadId: string, turn: string, path?: string) => { setTurnFilter(
 // Counts shows only the non-zero sides, so a new file reads "+3", not "+3 −0".
 const Counts = ({ added, removed }: { added: number; removed: number }) => (
   <span className="shrink-0 font-mono text-[0.6875rem] leading-4 tabular-nums">
-    {added > 0 && <span className="text-green-700 dark:text-green-400">+{added}</span>}
+    {added > 0 && <span className="text-success-text">+{added}</span>}
     {added > 0 && removed > 0 && " "}
-    {removed > 0 && <span className="text-red-700 dark:text-red-400">−{removed}</span>}
+    {removed > 0 && <span className="text-danger-text">−{removed}</span>}
   </span>
 );
 
@@ -53,17 +53,17 @@ function Bar({ added, removed, max, className = "self-center" }: { added: number
   return (
     <span aria-hidden="true" className={`flex shrink-0 gap-px ${className}`}>
       {Array.from({ length: 5 }, (_, i) => (
-        <span key={i} className={`size-1.5 rounded-[1px] ${i < green ? "bg-green-600 dark:bg-green-500" : i < lit ? "bg-red-600 dark:bg-red-500" : "bg-slate-200 dark:bg-raised"}`} />
+        <span key={i} className={`size-1.5 rounded-[1px] ${i < green ? "bg-success" : i < lit ? "bg-danger" : "bg-slate-200 dark:bg-raised"}`} />
       ))}
     </span>
   );
 }
 
 const STATUS: Record<string, { letter: string; label: string; cls: string }> = {
-  add: { letter: "A", label: "nuevo", cls: "text-green-700 dark:text-green-400" },
-  delete: { letter: "D", label: "borrado", cls: "text-red-700 dark:text-red-400" },
+  add: { letter: "A", label: "nuevo", cls: "text-success-text" },
+  delete: { letter: "D", label: "borrado", cls: "text-danger-text" },
   rename: { letter: "R", label: "renombrado", cls: "text-sky-700 dark:text-sky-400" },
-  update: { letter: "M", label: "modificado", cls: "text-amber-700 dark:text-amber-400" },
+  update: { letter: "M", label: "modificado", cls: "text-warning-text" },
 };
 const status = (f: TurnFile) => STATUS[f.change ?? "update"] ?? STATUS.update;
 
@@ -109,7 +109,7 @@ function Row({ f, prefix, max, pick }: { f: TurnFile; prefix?: string; max: numb
   return (
     <button type="button" title={`${f.path} (${s.label})`} disabled={!pick} onClick={() => pick?.(f.path)} className="flex w-full min-w-0 items-baseline gap-2 rounded px-1 py-0.5 text-left text-xs leading-4 enabled:hover:bg-slate-100 dark:enabled:hover:bg-raised">
       <span className={`w-3 shrink-0 text-center font-mono text-[0.6875rem] font-semibold leading-4 ${s.cls}`}>{s.letter}</span>
-      <span className={`min-w-0 flex-1 truncate ${f.change === "delete" ? "text-slate-400 line-through" : ""}`}>
+      <span className={`min-w-0 flex-1 truncate ${f.change === "delete" ? "text-slate-400 dark:text-muted line-through" : ""}`}>
         {prefix && <span className="text-slate-400 dark:text-muted">{prefix}/</span>}{f.path.split("/").pop()}
       </span>
       <Counts added={f.added} removed={f.removed} />
@@ -128,9 +128,9 @@ function Node({ dir, max, pick, depth = 0 }: { dir: Dir<TurnFile>; max: number; 
         <li key={d.name}>
           <details className="group">
             <summary title={d.name} className="flex cursor-pointer list-none items-center gap-1 rounded px-1 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised [&::-webkit-details-marker]:hidden">
-              <Icon icon={CaretRight} aria-hidden="true" className="size-3 shrink-0 text-slate-400 transition-transform group-open:rotate-90" />
-              <Icon icon={Folder} aria-hidden="true" className="size-4 shrink-0 text-slate-400 group-open:hidden" />
-              <Icon icon={FolderOpen} aria-hidden="true" className="hidden size-4 shrink-0 text-slate-400 group-open:block" />
+              <Icon icon={CaretRight} aria-hidden="true" className="size-3 shrink-0 text-slate-400 dark:text-muted transition-transform group-open:rotate-90" />
+              <Icon icon={Folder} aria-hidden="true" className="size-4 shrink-0 text-slate-400 dark:text-muted group-open:hidden" />
+              <Icon icon={FolderOpen} aria-hidden="true" className="hidden size-4 shrink-0 text-slate-400 dark:text-muted group-open:block" />
               <span className="min-w-0 truncate">{d.name}/</span>
             </summary>
             <Node dir={d} max={max} pick={pick} depth={depth + 1} />

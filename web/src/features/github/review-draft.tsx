@@ -89,8 +89,8 @@ export function PendingNotes({ busy }: { busy: boolean }) {
                     {n.replacement !== undefined && <textarea disabled={busy} spellCheck={false} rows={Math.min(8, n.replacement.split("\n").length + 1)} aria-label="Código propuesto" value={n.replacement} onChange={(e) => change({ ...n, replacement: e.target.value })} className={field + " font-mono text-xs"} />}
                   </> : <>
                     {n.body && <p className="whitespace-pre-wrap break-words leading-5">{n.body}</p>}
-                    {n.replacement !== undefined && <div className="overflow-hidden rounded border border-green-600/30">
-                      <p className="flex items-center gap-1 bg-green-600/10 px-2 py-0.5 text-[11px] font-medium text-green-700 dark:text-green-400"><Icon icon={PencilSimple} className="size-3" />Cambio sugerido</p>
+                    {n.replacement !== undefined && <div className="overflow-hidden rounded border border-success-border">
+                      <p className="flex items-center gap-1 bg-success-subtle px-2 py-0.5 text-[11px] font-medium text-success-text"><Icon icon={PencilSimple} className="size-3" />Cambio sugerido</p>
                       <pre className="overflow-auto px-2 py-1 font-mono text-xs leading-5">{n.replacement || "Eliminar líneas"}</pre>
                     </div>}
                   </>}
@@ -99,7 +99,7 @@ export function PendingNotes({ busy }: { busy: boolean }) {
                   <button type="button" disabled={busy} className={icon} aria-label="Editar comentario pendiente" title="Editar" onClick={() => setEditing(editing === n.id ? "" : n.id)}>
                     {editing === n.id ? <Icon icon={Check} className="size-3.5" /> : <Icon icon={PencilSimple} className="size-3.5" />}
                   </button>
-                  <button type="button" disabled={busy} className={icon + " hover:!text-red-600"} aria-label="Quitar de la revisión" title="Quitar" onClick={() => draft.update({ notes: draft.notes.filter((item) => item.id !== n.id) })}><Icon icon={Trash} className="size-3.5" /></button>
+                  <button type="button" disabled={busy} className={icon + " hover:!text-danger-text"} aria-label="Quitar de la revisión" title="Quitar" onClick={() => draft.update({ notes: draft.notes.filter((item) => item.id !== n.id) })}><Icon icon={Trash} className="size-3.5" /></button>
                 </div>
               </div>
             ))}</div>

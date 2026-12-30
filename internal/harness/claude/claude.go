@@ -45,8 +45,9 @@ func (c Claude) bin() string {
 }
 
 func (c Claude) Detect(ctx context.Context) harness.Status {
-	version, ok := kit.Detect(ctx, c.bin())
-	status := harness.Status{ID: c.ID(), Driver: "claude", Name: kit.AccountName("Claude Code", c.Label), Home: c.Home, Installed: ok, Version: version,
+	bin := c.bin()
+	version, ok := kit.Detect(ctx, bin)
+	status := harness.Status{ID: c.ID(), Driver: "claude", Name: kit.AccountName("Claude Code", c.Label), Home: c.Home, Bin: bin, Installed: ok, Version: version,
 		Models: []harness.Model{
 			{Slug: "opus", Name: "Opus 5.5", Efforts: []string{"low", "medium", "high", "xhigh", "max"}},
 			{Slug: "sonnet", Name: "Sonnet 5.5", Efforts: []string{"low", "medium", "high", "xhigh", "max"}},
@@ -118,8 +119,8 @@ func turnArgs(t harness.Turn) []string {
 	}
 	if t.Lightweight {
 		// One-shot turns avoid the built-in tools, CLAUDE.md, user settings
-		// and Claude Code's full system prompt.
-		args = append(args, "--setting-sources", "", "--tools", "",
+		// and Claude Code's full system prompt, and are not saved.
+		args = append(args, "--no-session-persistence", "--setting-sources", "", "--tools", "",
 			"--system-prompt", "Responde solo con el resultado solicitado, sin explicaciones.")
 	} else if t.Tools.NoShell && t.Tools.NoEdit {
 		// Chat: leave out the user's ~/.claude/CLAUDE.md and user settings,

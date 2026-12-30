@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compareThreadRollups, orderGroupRollups, rollupPriority, rollupThreads } from "./thread-groups.js";
 
-const needsAttention = (t) => !t.archived_at && !t.settled_at && (t.status === "waiting" || t.status === "error");
+const needsAttention = (t) => !t.archived_at && !t.settled_at && (t.status === "waiting" || t.status === "error" || (t.pending_questions ?? 0) > 0);
 
 test("subagents are excluded from root rows and roll up working state as waiting-subagents", () => {
   const parent = { id: "p", status: "idle" };
@@ -49,6 +49,16 @@ test("idle parent with only idle subagents stays idle", () => {
 
   assert.equal(rollups.get("p")?.state, "idle");
   assert.equal(rollups.get("p")?.hasActiveChildren, true);
+});
+
+test("working or idle thread with pending_questions rolls up as attention-waiting", () => {
+  const working = { id: "w", status: "working", pending_questions: 1 };
+  const idle = { id: "i", status: "idle", pending_questions: 2 };
+  const lookup = new Map([[working.id, working], [idle.id, idle]]);
+  const rollups = rollupThreads([working, idle], lookup, needsAttention);
+
+  assert.equal(rollups.get("w")?.state, "attention-waiting");
+  assert.equal(rollups.get("i")?.state, "attention-waiting");
 });
 
 test("compareThreadRollups orders pinned, drafts, attention, working, unread, then read, tie-breaking by recency", () => {

@@ -699,6 +699,9 @@ export type Job = {
 
 export type KeptWorktree = {
   "thread_id": string;
+  "thread_title"?: string;
+  "project_name"?: string;
+  "branch"?: string;
   "path": string;
   "dirty": boolean;
 };
@@ -814,6 +817,7 @@ export type Notice = {
   "title": string;
   "body": string;
   "url": string;
+  "presented_at": string | null;
   "read_at": string | null;
   "created_at": string;
   "updated_at": string;
@@ -928,6 +932,7 @@ export type Provider = {
   "default_home"?: string;
   "name": string;
   "home"?: string;
+  "bin"?: string;
   "installed": boolean;
   "check_error"?: string;
   "enabled": boolean;
@@ -1288,6 +1293,7 @@ export type Thread = {
   "kind": ThreadKind;
   "branch": string;
   "status": ThreadStatus;
+  "pending_questions"?: number;
   "state_stale"?: boolean;
   "unread": boolean;
   "pinned_at": string | null;
@@ -1346,6 +1352,7 @@ export type ThreadView = {
   "kind": ThreadKind;
   "branch": string;
   "status": ThreadStatus;
+  "pending_questions"?: number;
   "state_stale"?: boolean;
   "unread": boolean;
   "pinned_at": string | null;

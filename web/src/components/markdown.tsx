@@ -21,8 +21,8 @@ export const MdStreaming = createContext(false);
 
 // Md renders GitHub-flavored markdown. With onToggle, task checkboxes can be
 // clicked and report the source line of their item.
-// keepLocal lets file:// image paths through (react-markdown drops unknown schemes)
-// and normalizes Windows paths (\ -> / and file://C:/... -> file:///C:/...).
+// keepLocal preserves file links. RefImg refuses file URLs.
+// Normalize Windows paths (\ -> / and file://C:/... -> file:///C:/...).
 const normalizeFileUrl = (url: string) =>
   url.replace(/\\/g, "/").replace(/^file:\/\/([A-Za-z]:\/)/, "file:///$1");
 const keepLocal = (url: string) => (url.startsWith("file://") ? normalizeFileUrl(url) : defaultUrlTransform(url));
@@ -58,6 +58,29 @@ const CodeBlock = memo(function CodeBlock({ children }: { children?: ReactNode }
   if (visual === "mermaid") return <MermaidBlock code={code} streaming={streaming} fallback={codeEl} />;
   if (visual === "vega-lite") return <VegaBlock code={code} streaming={streaming} fallback={codeEl} />;
   return codeEl;
+});
+
+// Referenced files share the chat typography and visual blocks, but their
+// contents must not become chat actions, navigable links or automatic third-party requests.
+export const ReferenceMarkdown = memo(function ReferenceMarkdown({ children, components, rehypePlugins, urlTransform }: { children: string } & Pick<Options, "components" | "rehypePlugins" | "urlTransform">) {
+  return (
+    <article className={`${prose} ![overflow-wrap:anywhere] [&_table]:[overflow-wrap:normal]`}>
+      <Markdown
+        skipHtml
+        rehypePlugins={rehypePlugins}
+        urlTransform={urlTransform}
+        remarkPlugins={[remarkGfm]}
+        components={{
+          pre: CodeBlock,
+          img: RefImg,
+          a: ({ children: label }) => <span>{label}</span>,
+          ...components,
+        }}
+      >
+        {children}
+      </Markdown>
+    </article>
+  );
 });
 
 // Formulas load the first time a message has one: remark-math, rehype-katex
@@ -127,4 +150,4 @@ export const Md = memo(function Md({ children, components, urlTransform, onToggl
 
 // reading is the look of an answer, as in Claude: a serif at a comfortable
 // size and line height, with sans-serif code.
-const reading = "font-reading !text-[1rem] !leading-[1.7] text-slate-800 dark:text-[#e8e6e3] [&_h1]:!border-0 [&_h2]:!border-0 [&_h1]:!text-[1.5em] [&_h2]:!text-[1.25em] [&_h3]:!text-[1.1em] [&_h1,&_h2,&_h3,&_h4]:!font-semibold [&_li]:!my-1 [&_strong]:font-semibold [&_pre]:!text-[0.8125rem] [&_table]:text-[0.9375rem] [&_.katex-display]:my-3 [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden";
+const reading = "font-reading !text-[1rem] !leading-[1.7] text-slate-800 dark:text-text [&_h1]:!border-0 [&_h2]:!border-0 [&_h1]:!text-[1.5em] [&_h2]:!text-[1.25em] [&_h3]:!text-[1.1em] [&_h1,&_h2,&_h3,&_h4]:!font-semibold [&_li]:!my-1 [&_strong]:font-semibold [&_pre]:!text-[0.8125rem] [&_table]:text-[0.9375rem] [&_.katex-display]:my-3 [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden";

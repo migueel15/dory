@@ -1,4 +1,4 @@
-import { MagnifyingGlass, Plus, X } from "@phosphor-icons/react";
+import { Plus } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { api, type ConnectorView, type Preset } from "../api/client";
 import type { CatalogEntry } from "../api/connectors";
@@ -10,7 +10,7 @@ import { useMesh, useNode } from "../api/queries/hooks";
 import { askConfirm } from "../components/confirm";
 import { ContextMenu } from "../components/context-menu";
 import { Icon } from "../components/icon";
-import { Button, ErrorText, Input, PageHeader, errMsg } from "../components/ui";
+import { Button, ErrorText, FilterBar, SearchInput, errMsg } from "../components/ui";
 import { AddDialog, type AddRequest } from "../features/connectors/add-panel";
 import { CatalogSection, type EntryState } from "../features/connectors/catalog";
 import { BearerDialog, ByoWizard } from "../features/connectors/credentials";
@@ -199,34 +199,33 @@ export function Connectors() {
   const close = () => setDialog(undefined);
 
   return (
-    <div className="space-y-4">
-      <PageHeader title="Conectores MCP" />
-
-      <div className="sticky top-12 z-20 -mx-2 flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-2 py-2 dark:border-border dark:bg-canvas sm:top-0 sm:-mx-4 sm:px-4">
-        <div role="search" className="relative min-w-0 flex-1">
-          <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500 dark:text-muted" />
-          <Input ref={input} value={search} onChange={e => setSearch(e.target.value)} aria-label="Buscar conectores" autoComplete="off" spellCheck={false}
-            placeholder="Buscar conectores y catálogo" className="pl-9 pr-10"
-            onKeyDown={e => {
-              if (e.key === "Enter") setCatalogQuery(query);
-              if (e.key === "Escape" && search) { e.stopPropagation(); setSearch(""); }
-            }} />
-          {search && (
-            <button type="button" aria-label="Borrar búsqueda" onClick={() => { setSearch(""); input.current?.focus(); }}
-              className="absolute right-0.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-text">
-              <Icon icon={X} className="size-4" />
-            </button>
-          )}
-        </div>
-        <Button type="button" onClick={() => setDialog({ kind: "add" })} className="shrink-0">
-          <Icon icon={Plus} className="size-4" />Añadir
+    <div className="space-y-6">
+      <FilterBar>
+        <SearchInput
+          ref={input}
+          className="flex-1 [&_input]:sm:h-8"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          aria-label="Buscar conectores"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="Buscar conectores y catálogo…"
+          onClear={() => { setSearch(""); input.current?.focus(); }}
+          onKeyDown={e => {
+            if (e.key === "Enter") setCatalogQuery(query);
+            if (e.key === "Escape" && search) { e.stopPropagation(); setSearch(""); }
+          }}
+        />
+        <Button type="button" className="w-full sm:h-8 sm:w-auto" onClick={() => setDialog({ kind: "add" })}>
+          <Icon icon={Plus} className="size-4" aria-hidden="true" />
+          Añadir
         </Button>
-      </div>
+      </FilterBar>
 
       <ErrorText error={list.error ?? presets.error ?? update.error ?? enable.error ?? remove.error ?? disconnect.error} />
 
-      <div className="space-y-8">
-        <section aria-label="Tus conectores" className="min-w-0 space-y-3">
+      <div className="space-y-6">
+        <section aria-label="Tus conectores" className="min-w-0 space-y-2">
           <MyConnectors connectors={mine} total={all.length} loading={list.isPending} searching={!!query} mesh={mesh} self={self}
             waiting={waiting} results={results} disabled={enable.isPending || update.isPending}
             onConnect={(c) => void startConnect(c)}
@@ -236,7 +235,7 @@ export function Connectors() {
             onMenu={(connector, x, y) => setMenu({ x, y, connector })} />
         </section>
 
-        <section aria-label="Catálogo" className="min-w-0 space-y-3">
+        <section aria-label="Catálogo" className="min-w-0 space-y-2">
           <CatalogSection query={catalogQuery} creating={create.isPending} addError={create.error} stateOf={stateOf}
             onAdd={(entry, preferStdio) => void addEntry(entry, preferStdio)} onConnect={(c) => void startConnect(c)} />
         </section>

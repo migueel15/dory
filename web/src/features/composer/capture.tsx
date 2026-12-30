@@ -88,7 +88,7 @@ export function IdeaCapture({ onDone, focusOnSlash = false, autoFocus = false, p
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <div className="flex items-center gap-2">
             {attach.attachButton}
-            <DictationMic dictation={dictation} disabled={save.isPending} />
+            <DictationMic round="phone" dictation={dictation} disabled={save.isPending} />
             <Button type="button" disabled={!canSubmit} onClick={() => submit(false)} title="Guardar en inbox">Guardar en inbox<Kbd inverse>Ctrl ↵</Kbd></Button>
           </div>
           <Button type="button" variant="ghost" disabled={!canSubmit} onClick={() => submit(true)} title="Guardar y definir">Guardar y definir<Kbd>Ctrl ⇧ ↵</Kbd></Button>

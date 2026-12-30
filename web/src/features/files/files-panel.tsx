@@ -10,15 +10,19 @@ import {
   GitDiff,
   MagnifyingGlass,
 } from "@phosphor-icons/react";
+import { FileIcon } from "../../components/file-icon";
 import { Icon } from "../../components/icon";
+import { askConfirm } from "../../components/confirm";
 import { ApiError } from "../../api/http";
 import { qk } from "../../api/queries/keys";
 import type { FsStatusEntry } from "../../api/types.gen";
 import { fileBuffers, useThreadBuffers } from "../../lib/files/buffers";
 import { filesApi } from "../../lib/files/client";
 import { FileEventsClient } from "../../lib/files/events";
+import { statusColorClass } from "../../lib/files/tree";
 import { useEditorVim } from "../../lib/files/vim";
 import { merge3 } from "../../lib/merge3";
+import type { CursorInfo } from "./code-editor";
 import { EditorTabs } from "./editor-tabs";
 import { FileTree } from "./file-tree";
 import { SearchView } from "./search-view";
@@ -42,6 +46,8 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
   const [mobileShowEditor, setMobileShowEditor] = useState(false);
   const [vimEnabled, setVimEnabled] = useEditorVim();
   const [vimMode, setVimMode] = useState("");
+  const [wordWrap, setWordWrap] = useState(false);
+  const [cursorInfo, setCursorInfo] = useState<CursorInfo | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
@@ -95,11 +101,16 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
     void loadFile(activeFile.path);
   }, [active, activeFile?.path, activeFile?.loading, loadFile]);
 
-  // Original content for diff view.
+  // Original content for diff view and editor git gutter.
   const originalQuery = useQuery({
     queryKey: qk.fsOriginal(threadId, activeFile?.path ?? "", "HEAD"),
     queryFn: ({ signal }) => filesApi.original(threadId, activeFile!.path, "HEAD", signal),
-    enabled: active && !!activeFile && activeFile.view === "diff" && diskPreviewContent === null,
+    enabled:
+      active &&
+      !!activeFile &&
+      !activeFile.binary &&
+      !activeFile.tooLarge &&
+      diskPreviewContent === null,
   });
 
   // Reset disk-conflict diff preview when switching files.
@@ -176,15 +187,37 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
   }, [threadId, state.active, qc]);
 
   const handleCloseTab = useCallback(
-    (path: string) => {
+    async (path: string) => {
       const f = fileBuffers.get(threadId).files[path];
-      if (f?.dirty && !window.confirm(`"${path}" tiene cambios sin guardar. ¿Cerrar igualmente?`)) {
+      if (f?.dirty && !(await askConfirm(`¿Cerrar "${path}"? Tiene cambios sin guardar.`, "Cerrar sin guardar"))) {
         return;
       }
       fileBuffers.close(threadId, path);
     },
     [threadId],
   );
+
+  const handleCloseOthers = useCallback(
+    async (keepPath: string) => {
+      const current = fileBuffers.get(threadId);
+      const others = current.tabs.filter((p) => p !== keepPath);
+      const hasDirty = others.some((p) => current.files[p]?.dirty);
+      if (hasDirty && !(await askConfirm("Hay otras pestañas con cambios sin guardar. ¿Cerrarlas igualmente?", "Cerrar sin guardar"))) {
+        return;
+      }
+      for (const p of others) fileBuffers.close(threadId, p);
+    },
+    [threadId],
+  );
+
+  const handleCloseAll = useCallback(async () => {
+    const current = fileBuffers.get(threadId);
+    const hasDirty = current.tabs.some((p) => current.files[p]?.dirty);
+    if (hasDirty && !(await askConfirm("Hay pestañas con cambios sin guardar. ¿Cerrar todas igualmente?", "Cerrar sin guardar"))) {
+      return;
+    }
+    for (const p of [...current.tabs]) fileBuffers.close(threadId, p);
+  }, [threadId]);
 
   const handleTreeOpen = useCallback(
     (path: string, preview: boolean) => {
@@ -294,8 +327,9 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
     >
       {/* Left sidebar: Explorer / Search */}
       <div
+        data-quote-ui=""
         style={{ width: sidebarWidth }}
-        className={`flex h-full shrink-0 flex-col border-r border-slate-200 bg-slate-50/50 dark:border-border dark:bg-surface/40 ${
+        className={`flex h-full shrink-0 select-none flex-col border-r border-slate-200 bg-slate-50/50 dark:border-border dark:bg-surface/40 ${
           mobileShowEditor ? "hidden sm:flex" : "flex w-full sm:w-auto"
         }`}
       >
@@ -367,19 +401,50 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
           onSelect={(path) => fileBuffers.setActive(threadId, path)}
           onPin={(path) => fileBuffers.pin(threadId, path)}
           onClose={handleCloseTab}
+          onCloseOthers={handleCloseOthers}
+          onCloseAll={handleCloseAll}
+          onReorder={(from, to) => fileBuffers.reorder(threadId, from, to)}
         />
 
         {!activeFile ? (
-          <div className="grid flex-1 place-items-center p-6 text-center text-xs text-slate-400 dark:text-muted">
-            <div>
+          <div className="flex flex-1 flex-col items-center justify-center p-6 text-xs text-slate-400 dark:text-muted">
+            <div className="w-full max-w-sm text-center">
               <Icon icon={FolderOpen} className="mx-auto mb-2 size-8 opacity-40" />
               <p>Selecciona un archivo del árbol para abrirlo</p>
+              {statusEntries.length > 0 && (
+                <div className="mt-5 text-left">
+                  <div className="mb-1.5 px-1 text-[11px] font-medium text-slate-500 dark:text-muted">
+                    Modificados en este hilo ({statusEntries.length})
+                  </div>
+                  <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/60 py-1 dark:border-border dark:bg-surface/50">
+                    {statusEntries.slice(0, 12).map((entry) => (
+                      <button
+                        key={entry.path}
+                        type="button"
+                        onClick={() => {
+                          fileBuffers.open(threadId, entry.path, { preview: false, view: "diff" });
+                          setMobileShowEditor(true);
+                        }}
+                        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-slate-700 transition-colors hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
+                      >
+                        <FileIcon path={entry.path} className="size-3.5" />
+                        <span className="min-w-0 flex-1 truncate font-mono text-[11px]" title={entry.path}>
+                          {entry.path}
+                        </span>
+                        <span className={`shrink-0 font-mono text-[10px] font-semibold ${statusColorClass(entry.code)}`}>
+                          {entry.code}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         ) : (
           <>
-            {/* File header: path, Editor/Diff toggle, modified nav, Save */}
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-2.5 py-1 text-xs dark:border-border">
+            {/* File header: breadcrumbs, Editor/Diff toggle, modified nav, Save */}
+            <div data-quote-ui="" className="flex select-none items-center justify-between gap-2 border-b border-slate-200 px-2.5 py-1 text-xs dark:border-border">
               <div className="flex min-w-0 items-center gap-1.5">
                 <button
                   type="button"
@@ -389,9 +454,26 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                 >
                   <Icon icon={ArrowLeft} className="size-3.5" />
                 </button>
-                <span className="truncate font-mono text-[11px] text-slate-500 dark:text-muted" title={activeFile.path}>
-                  {activeFile.path}
-                </span>
+                <FileIcon path={activeFile.path} className="size-3.5" />
+                <div className="flex min-w-0 items-center gap-1 truncate font-mono text-[11px]" title={activeFile.path}>
+                  {activeFile.path.split("/").map((part, idx, arr) => {
+                    const isLast = idx === arr.length - 1;
+                    return (
+                      <span key={`${idx}-${part}`} className="flex min-w-0 items-center gap-1">
+                        {idx > 0 && <span className="text-slate-300 dark:text-border-strong">/</span>}
+                        <span
+                          className={
+                            isLast
+                              ? "truncate font-medium text-slate-800 dark:text-text"
+                              : "truncate text-slate-400 dark:text-muted"
+                          }
+                        >
+                          {part}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </div>
                 {activeFile.readOnly && (
                   <span className="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-raised dark:text-muted">
                     Solo lectura
@@ -481,7 +563,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
             )}
 
             {saveError && (
-              <div className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1 text-xs text-rose-600 dark:text-rose-400">
+              <div className="border-b border-danger-border bg-danger-subtle px-3 py-1 text-xs text-danger-text">
                 {saveError}
               </div>
             )}
@@ -493,7 +575,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                   Cargando archivo...
                 </div>
               ) : activeFile.error ? (
-                <div className="grid h-full place-items-center p-6 text-center text-xs text-rose-500">
+                <div className="grid h-full place-items-center p-6 text-center text-xs text-danger-text">
                   {activeFile.error}
                 </div>
               ) : activeFile.binary ? (
@@ -527,8 +609,11 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                         }
                         value={activeFile.text}
                         readOnly={activeFile.readOnly}
+                        vimEnabled={vimEnabled}
+                        wordWrap={wordWrap}
                         onChange={(next) => fileBuffers.edit(threadId, activeFile.path, next)}
                         onSave={() => void handleSave()}
+                        onVimModeChange={setVimMode}
                       />
                     )
                   ) : (
@@ -537,8 +622,11 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                       value={activeFile.text}
                       readOnly={activeFile.readOnly}
                       vimEnabled={vimEnabled}
+                      wordWrap={wordWrap}
+                      gitOriginal={originalQuery.data?.content}
                       cursor={activeFile.cursor}
                       onCursorReached={(reached) => fileBuffers.reached(threadId, activeFile.path, reached)}
+                      onCursorInfoChange={setCursorInfo}
                       onChange={(next) => fileBuffers.edit(threadId, activeFile.path, next)}
                       onSave={() => void handleSave()}
                       onClose={() => handleCloseTab(activeFile.path)}
@@ -550,33 +638,64 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
             </div>
 
             {/* Status bar */}
-            <div className="flex items-center justify-between border-t border-slate-200 px-2.5 py-1 text-[11px] text-slate-500 dark:border-border dark:text-muted">
+            <div data-quote-ui="" className="flex select-none items-center justify-between border-t border-slate-200 bg-slate-50/60 px-2.5 py-0.5 text-[11px] text-slate-500 dark:border-border dark:bg-surface/40 dark:text-muted">
               <div className="flex items-center gap-2">
                 {vimEnabled && vimMode && (
-                  <span className="rounded bg-accent/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent dark:bg-accent-subtle dark:text-accent-text">
+                  <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${vimModeBadgeClass(vimMode)}`}>
                     {vimMode}
                   </span>
                 )}
+                {activeFile.view === "editor" && cursorInfo && (
+                  <span className="font-mono text-[10px]">
+                    Ln {cursorInfo.line}, Col {cursorInfo.col}
+                    {cursorInfo.selected > 0 ? ` (${cursorInfo.selected} sel)` : ""}
+                  </span>
+                )}
                 {polling && (
-                  <span className="text-[10px] text-amber-500">Refresco periódico (5s)</span>
+                  <span className="text-[10px] text-warning-text">Refresco periódico (5s)</span>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={toggleVim}
-                aria-pressed={vimEnabled}
-                className={`rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
-                  vimEnabled
-                    ? "bg-accent/15 text-accent dark:bg-accent-subtle dark:text-accent-text"
-                    : "hover:bg-slate-100 dark:hover:bg-raised"
-                }`}
-              >
-                VIM {vimEnabled ? "ON" : "OFF"}
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setWordWrap((w) => !w)}
+                  aria-pressed={wordWrap}
+                  title="Ajuste de línea"
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                    wordWrap
+                      ? "bg-accent/15 text-accent dark:bg-accent-subtle dark:text-accent-text"
+                      : "hover:bg-slate-100 dark:hover:bg-raised"
+                  }`}
+                >
+                  WRAP
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleVim}
+                  aria-pressed={vimEnabled}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                    vimEnabled
+                      ? "bg-accent/15 text-accent dark:bg-accent-subtle dark:text-accent-text"
+                      : "hover:bg-slate-100 dark:hover:bg-raised"
+                  }`}
+                >
+                  VIM {vimEnabled ? "ON" : "OFF"}
+                </button>
+              </div>
             </div>
           </>
         )}
       </div>
     </div>
   );
+}
+
+function vimModeBadgeClass(mode: string): string {
+  if (mode === "INSERT") {
+    return "bg-success-subtle text-success-text";
+  }
+  if (mode === "VISUAL" || mode === "V-LINE" || mode === "V-BLOCK") {
+    return "bg-warning-subtle text-warning-text";
+  }
+  return "bg-accent/15 text-accent dark:bg-accent-subtle dark:text-accent-text";
 }

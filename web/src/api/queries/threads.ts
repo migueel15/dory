@@ -10,10 +10,13 @@ type ThreadList = Of<typeof api.threads>;
 // snoozed is true while the user asked for this thread to stay quiet.
 export const snoozed = (t: Thread) => !!t.snoozed_until && new Date(t.snoozed_until) > new Date();
 
+export const hasPendingQuestions = (t: Thread) => (t.pending_questions ?? 0) > 0;
+export const needsUser = (t: Thread) => t.status === "waiting" || hasPendingQuestions(t);
+
 // needsAttention is the one rule of the badge and the "Te necesitan" list:
-// a thread that waits for the user or failed, unless it is settled or snoozed.
+// a thread that waits for the user, has pending questions, or failed, unless it is settled or snoozed.
 export const needsAttention = (t: Thread) =>
-  !t.archived_at && !t.settled_at && !snoozed(t) && (t.status === "waiting" || t.status === "error");
+  !t.archived_at && !t.settled_at && !snoozed(t) && (needsUser(t) || t.status === "error");
 
 export const useThreadsAttention = (o?: Opts<ThreadList>) =>
   useQuery({ queryKey: qk.threads("all"), queryFn: ({ signal }) => api.allThreads(false, signal), placeholderData: keepPreviousData, ...o });
@@ -66,8 +69,9 @@ export const useSendMessage = <V extends { message: string; fileIds?: string[]; 
 export const useSendText = (thread: string, text: string, o?: MOpts<void, void>, kind?: "plan" | "implement") => useCall(() => api.send(thread, text, [], false, kind), o);
 // useAnswerQuestion answers a question of the harness, or, for Dory's own
 // ask_user, sends the answers as a message.
-export const useAnswerQuestion = (thread: string, request: string | undefined, asText: (answers: string[][]) => string, o?: MOpts<void, { answers: string[][]; files: string[][] }>) =>
-  useCall(({ answers, files }: { answers: string[][]; files: string[][] }) => (request ? api.answer(thread, request, answers, files) : api.send(thread, asText(answers), files.flat())), o);
+export const useAnswerQuestion = (thread: string, request: string | undefined, asText: (answers: string[][]) => string, o?: MOpts<void, { answers: string[][]; files: string[][]; cancel?: boolean }>) =>
+  useCall(({ answers, files, cancel }: { answers: string[][]; files: string[][]; cancel?: boolean }) =>
+    (request ? api.answer(thread, request, answers, files, cancel) : api.send(thread, asText(answers), files.flat())), o);
 export const useAnswerSecret = (thread: string, request: string | undefined, o?: MOpts<Of<typeof api.answerSecret>, Parameters<typeof api.answerSecret>[2]>) =>
   useCall((body: Parameters<typeof api.answerSecret>[2]) => api.answerSecret(thread, request!, body), o);
 export const useThreadSettings = (thread: string, o?: MOpts<Of<typeof api.threadSettings>, Parameters<typeof api.threadSettings>[1]>) =>

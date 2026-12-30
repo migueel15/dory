@@ -1,13 +1,13 @@
-import { ProjectIcon } from "../../components/project-icon";
-import { CaretDown,Check,ClockClockwise,Copy,Database,GitBranch,GitDiff,Globe,Info,X } from "@phosphor-icons/react";
+import { CaretDown,ClockClockwise,Copy,Database,GitBranch,GitDiff,Globe,Info,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
+import { DetailExpansion, DetailList, DetailSection } from "./detail-section";
 import { ThreadPull } from "./thread-pull";
 import { useAutomations } from "../../api/queries/automations";
 import { ThreadAutomations } from "../automations/thread-automations";
 import { useEffect,useRef,useState } from "react";
 import { ApiError,type ThreadService,type ThreadView,type UsageWindow } from "../../api/client";
-import { useBoard,useCard,useMesh,useNode,useProjects } from "../../api/queries/hooks";
+import { useBoard,useCard,useMesh,useNode } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { useMigrateThread,useStopThreadService,useThreadDiff,useThreadServices } from "../../api/queries/threads";
 import { EnvIcon } from "../../components/env-icon";
@@ -18,7 +18,7 @@ import { useDiffBase } from "../../lib/diff-base";
 import { storage,storageKeys } from "../../lib/storage";
 import { expectedRemaining,windowLabel,windowMinutes,windowReset } from "../../lib/usage-pace";
 import { modeFeatures,threadMode } from "../../thread-mode";
-import { Related,SideChats,Subagents } from "../chat/subagents";
+import { RelatedConversations,Subagents } from "../chat/subagents";
 
 // diffStat counts added and removed lines of a unified diff.
 function diffStat(diff: string) {
@@ -31,8 +31,17 @@ function diffStat(diff: string) {
   return { add, del };
 }
 
-const readOpen = (key: string) => { try { return storage.get(key) === "1"; } catch { return false; } };
+const readOpen = (key: string) => {
+  try {
+    const v = storage.get(key);
+    if (v === "0") return false;
+    if (v === "1") return true;
+  } catch { /* per-viewer only */ }
+  return typeof window === "undefined" || window.matchMedia("(min-width: 640px)").matches;
+};
 
+const interactiveRow = "flex min-h-9 items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left text-sm transition-colors enabled:hover:bg-slate-100 dark:enabled:hover:bg-raised";
+const actionRow = `mx-2.5 ${interactiveRow}`;
 const row = "flex items-center gap-2.5 px-4 py-2 text-sm";
 
 // headerButton is the look of the thread header buttons that open a card: details and task.
@@ -86,7 +95,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
     if (hidden) { onOpen?.(); return popup ? setPop(true) : setOpen(true); }
     return popup ? setPop(!pop) : setOpen(!open);
   };
-  const setOpen = (v: boolean) => { setOpenState(v); try { if (v) storage.set(key, "1"); else storage.remove(key); } catch { /* per-viewer only */ } };
+  const setOpen = (v: boolean) => { setOpenState(v); try { storage.set(key, v ? "1" : "0"); } catch { /* per-viewer only */ } };
   const panel = useRef<HTMLDivElement>(null);
   const [hover, setHoverNow] = useState<{ el: HTMLElement; w: UsageWindow } | null>(null);
   // The card waits for the pointer to rest on a row, so passing over does not flash it.
@@ -94,8 +103,6 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const setHover = (h: { el: HTMLElement; w: UsageWindow } | null) => { clearTimeout(wait.current); if (h) wait.current = setTimeout(() => setHoverNow(h), 500); else setHoverNow(null); };
   useEffect(() => () => clearTimeout(wait.current), []);
   const node = useNode({ staleTime: 60_000 });
-  const projects = useProjects();
-  const project = t.project_id ? projects.data?.find((p) => p.id === t.project_id) : undefined;
   const card = useCard(t.task_id, { enabled: shown && !!t.task_id, staleTime: 30_000 });
   // The thread projection keeps link order even for PRs shared with other threads.
   const board = useBoard("", { enabled: shown && features.git, staleTime: 30_000 }, true);
@@ -104,9 +111,6 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const linked = own?.pulls ?? current?.pulls.filter(p => p.thread_ids?.includes(t.id)) ?? [];
   const history = current?.history?.filter(p => p.thread_ids?.includes(t.id)) ?? [];
   const pulls = [...history, ...linked].filter(p => p.repo.includes("/")).reverse();
-  const [expandedThread, setExpandedThread] = useState<string>();
-  const expanded = expandedThread === t.id;
-  useEffect(() => { setExpandedThread(undefined); }, [t.id, shown]);
   const base = useDiffBase(t.id);
   const diff = useThreadDiff(t.id, base, { enabled: shown && t.local && features.git, refetchInterval: shown ? 5000 : false });
   // The environment the thread runs in, which may be a peer of this node.
@@ -127,10 +131,12 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
       name: p.info.node?.name ?? p.name,
       icon: p.info.node?.icon,
       os: p.info.node?.os,
-      online: p.connected && !p.disabled && !p.revoked,
+      online: p.connected && !p.disabled && !p.revoked && !p.incompatible,
     })),
   ];
-  const canSwitchEnv = allNodes.length > 1;
+  const destinations = allNodes.filter(n => n.online && n.id !== t.node_id);
+  const canSwitchEnv = destinations.length > 0;
+  useEffect(() => { if (!canSwitchEnv) setEnvMenuOpen(false); }, [canSwitchEnv]);
   const migrate = useMigrateThread(t.id, {
     onSuccess: (res) => {
       setEnvMenuOpen(false);
@@ -178,6 +184,8 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   });
   const stat = diff.data ? diffStat(diff.data.diff) : undefined;
   const usage = node.data?.usage[t.provider] ?? [];
+  const splitQuota = t.provider === "antigravity" && usage.length === 4 &&
+    antigravityKinds.every(kind => usage.some(w => w.kind === kind));
   // Not positioned: the panel anchors to the thread header, so it opens at its far right edge.
   return (
     <div ref={wrap} className="shrink-0">
@@ -189,65 +197,60 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
       {managing === t.id && <ThreadAutomations thread={t} pulls={pulls} onClose={() => setManaging(undefined)} />}
       {shown && (
         <div ref={panel} role="region" aria-label="Información del hilo" className="notif-in absolute right-1 top-11 z-30 max-h-[calc(100dvh-7rem)] w-80 overflow-y-auto overscroll-contain divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white py-1 shadow-md dark:divide-border dark:border-border dark:bg-surface">
-          <div>
+          <div className="pb-1">
             <div className="flex items-center">
               {canSwitchEnv ? (
                 <button type="button" onClick={() => { setEnvMenuOpen((v) => !v); setClonePrompt(null); setBranchPrompt(null); setMigrateNotice(null); migrate.reset(); }}
                   aria-expanded={envMenuOpen} title="Cambiar entorno del hilo"
-                  className={`${row} min-w-0 flex-1 text-left hover:bg-slate-50 dark:hover:bg-raised`}>
-                  <span className="flex shrink-0 items-center text-slate-500"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
+                  className={`${actionRow} min-w-0 flex-1`}>
+                  <span className="flex shrink-0 items-center text-slate-500 dark:text-muted"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
                   <span className="min-w-0 flex-1 truncate">{where}</span>
-                  <Icon icon={CaretDown} className={`size-3 shrink-0 text-slate-400 transition-transform ${envMenuOpen ? "rotate-180" : ""}`} />
+                  <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-500 dark:text-muted transition-transform duration-200 ${envMenuOpen ? "" : "-rotate-90"}`} />
                 </button>
               ) : (
                 <div className={`${row} min-w-0 flex-1`}>
-                  <span className="flex shrink-0 items-center text-slate-500"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
+                  <span className="flex shrink-0 items-center text-slate-500 dark:text-muted"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
                   <span className="min-w-0 flex-1 truncate">{where}</span>
                 </div>
               )}
               {features.workspace && t.worktree && <button type="button" onClick={() => copyText(t.worktree)} title={`Copiar la carpeta: ${t.worktree}`} aria-label="Copiar la carpeta"
-                className="mr-2 grid size-6 shrink-0 place-items-center rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"><Icon icon={Copy} className="size-3.5" /></button>}
+                className="mr-2.5 grid size-6 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"><Icon icon={Copy} className="size-3.5" /></button>}
             </div>
-            {envMenuOpen && (
-              <div className="border-t border-slate-100 bg-slate-50/70 px-2 py-1.5 dark:border-border dark:bg-raised/40">
-                <div className="px-2 pb-1 text-[11px] font-medium text-slate-500 dark:text-muted">Migrar hilo a otro entorno</div>
-                {t.running && <p className="px-2 pb-1 text-xs text-amber-600 dark:text-amber-400">Espera a que termine el turno actual para migrar.</p>}
-                {allNodes.map((n) => {
-                  const current = n.id === t.node_id;
-                  const disabled = current || !n.online || t.running || migrate.isPending;
-                  return (
-                    <button key={n.id} type="button" disabled={disabled}
-                      onClick={() => { setClonePrompt(null); setBranchPrompt(null); migrate.mutate({ target_node_id: n.id }); }}
-                      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs ${disabled ? "opacity-60" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
-                      <EnvIcon icon={n.icon} os={n.os} name={n.name} className="size-3.5 shrink-0 text-slate-500" />
-                      <span className="min-w-0 flex-1 truncate">{n.name}</span>
-                      {current ? <Icon icon={Check} className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                        : !n.online ? <span className="shrink-0 text-[11px] text-slate-400">offline</span> : null}
-                    </button>
-                  );
-                })}
+            <DetailExpansion expanded={envMenuOpen}>
+              <div className="mx-2.5 py-1 [overflow-wrap:anywhere]">
+                <div className="px-1.5 py-1.5 text-xs font-medium text-slate-600 dark:text-text-secondary">Migrar hilo a otro entorno</div>
+                {t.running && <p className="px-1.5 pb-1 text-xs text-warning-text">Espera a que termine el turno actual para migrar.</p>}
+                {destinations.map(n => (
+                  <button key={n.id} type="button" disabled={t.running || migrate.isPending}
+                    title={t.running || migrate.isPending ? n.name : `Migrar hilo a ${n.name}`}
+                    onClick={() => { setClonePrompt(null); setBranchPrompt(null); migrate.mutate({ target_node_id: n.id }); }}
+                    className={`${interactiveRow} w-full disabled:opacity-60`}>
+                    <EnvIcon icon={n.icon} os={n.os} name={n.name} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+                    <span className="min-w-0 flex-1 truncate">{n.name}</span>
+                  </button>
+                ))}
                 {migrate.isPending && (
-                  <p className="px-2 pt-1.5 text-xs text-slate-500 dark:text-muted">
+                  <p className="px-1.5 pt-1.5 text-xs text-slate-500 dark:text-muted">
                     {migrate.variables?.clone_if_missing ? "Clonando repositorio y migrando hilo…" : "Migrando hilo…"}
                   </p>
                 )}
                 {clonePrompt && !migrate.isPending && (
-                  <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                  <div className="mt-1.5 rounded-lg border border-warning-border bg-warning-subtle p-2 text-xs text-warning-text">
                     <p><strong>{clonePrompt.nodeName}</strong> no tiene este repositorio clonado. ¿Quieres clonarlo ahora y migrar el hilo?</p>
-                    <div className="mt-2 flex items-center gap-1.5">
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <button type="button" onClick={() => { const id = clonePrompt.nodeId; setClonePrompt(null); migrate.mutate({ target_node_id: id, clone_if_missing: true }); }}
                         className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
                         Clonar y migrar
                       </button>
                       <button type="button" onClick={() => { setClonePrompt(null); migrate.reset(); }}
-                        className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-raised">
+                        className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-text-secondary dark:hover:bg-raised">
                         Cancelar
                       </button>
                     </div>
                   </div>
                 )}
                 {branchPrompt && !migrate.isPending && (
-                  <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                  <div className="mt-1.5 rounded-lg border border-warning-border bg-warning-subtle p-2 text-xs text-warning-text">
                     <p>
                       La rama <strong>{branchPrompt.branch}</strong> ya está abierta en <strong>{branchPrompt.nodeName}</strong>
                       {branchPrompt.existingPath ? ` (${branchPrompt.existingPath})` : ""}
@@ -267,19 +270,19 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                         Crear rama derivada
                       </button>
                       <button type="button" onClick={() => { setBranchPrompt(null); migrate.reset(); }}
-                        className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-raised">
+                        className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-text-secondary dark:hover:bg-raised">
                         Cancelar
                       </button>
                     </div>
                   </div>
                 )}
                 {migrate.error && !clonePrompt && !branchPrompt && (
-                  <p className="px-2 pt-1.5 text-xs text-red-600 dark:text-red-400">{migrate.error.message}</p>
+                  <p className="px-1.5 pt-1.5 text-xs text-danger-text">{migrate.error.message}</p>
                 )}
               </div>
-            )}
+            </DetailExpansion>
             {migrateNotice && (
-              <div className={`relative mx-3 mb-2 rounded-lg py-1.5 pl-2.5 pr-7 text-xs ${migrateNotice.tone === "warn" ? "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" : "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200"}`}>
+              <div className={`relative mx-2.5 mb-1 rounded-lg py-1.5 pl-2.5 pr-7 text-xs ${migrateNotice.tone === "warn" ? "bg-warning-subtle text-warning-text" : "bg-success-subtle text-success-text"}`}>
                 {migrateNotice.text}
                 <button type="button" onClick={() => setMigrateNotice(null)} aria-label="Cerrar aviso" title="Cerrar"
                   className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10">
@@ -287,72 +290,66 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                 </button>
               </div>
             )}
-            {features.workspace && project && <div className={row}><ProjectIcon project={project} /><span className="min-w-0 flex-1 truncate">{project.name}</span></div>}
           </div>
-          {features.git && <div>
-            <div className={row}><Icon icon={GitBranch} className="size-4 shrink-0 text-slate-500" /><span className="min-w-0 flex-1 truncate font-medium">{t.branch || "Sin rama"}</span></div>
-            {(expanded ? pulls : pulls.slice(0, 1)).map(pr =>
-              <ThreadPull key={`${t.id}/${pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={history.includes(pr)} />)}
-            {pulls.length > 1 && (
-              <button type="button" aria-expanded={expanded} onClick={() => setExpandedThread(expanded ? undefined : t.id)}
-                className="flex w-full items-center gap-2.5 px-4 py-1.5 text-sm text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
-                <Icon icon={CaretDown} aria-hidden className={`size-4 transition-transform ${expanded ? "rotate-180" : ""}`} />
-                {expanded ? "Mostrar menos" : `Mostrar ${pulls.length - 1} más`}
-              </button>
-            )}
+          {features.git && <div className="flex flex-col pb-1">
+            <div className={row}><Icon icon={GitBranch} className="size-4 shrink-0 text-slate-500 dark:text-muted" /><span className="min-w-0 flex-1 truncate font-medium">{t.branch || "Sin rama"}</span></div>
+            {pulls.length > 0 && <div className="px-2.5">
+              <DetailList key={t.id} items={pulls} limit={1} renderRow={(pr, visible) => (
+                <ThreadPull key={`${t.id}/${pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={history.includes(pr)} visible={visible} />
+              )} />
+            </div>}
             {t.local && <button type="button" onClick={toggleDiff} aria-pressed={showingDiff} title={showingDiff ? "Cerrar los cambios" : "Ver los cambios al lado"}
-              className={`${row} w-full text-left hover:bg-slate-50 dark:hover:bg-raised ${showingDiff ? "bg-slate-50 dark:bg-raised" : ""}`}><Icon icon={GitDiff} className="size-4 shrink-0 text-slate-500" /><span className="font-medium">Cambios</span>
+              className={`${actionRow} ${showingDiff ? "bg-slate-100 dark:bg-raised" : ""}`}><Icon icon={GitDiff} className="size-4 shrink-0 text-slate-500 dark:text-muted" /><span className="font-medium">Cambios</span>
               {diff.data?.base && diff.data.base !== "HEAD" && <span className="min-w-0 truncate text-xs text-slate-500 dark:text-muted">contra {diff.data.base}</span>}
               <span className="flex-1" />
-              {stat ? <span className="shrink-0 font-mono tabular-nums"><span className="text-emerald-600 dark:text-emerald-400">+{stat.add.toLocaleString("es-ES")}</span> <span className="text-red-600 dark:text-red-400">-{stat.del.toLocaleString("es-ES")}</span></span> : <span className="text-xs text-slate-400">…</span>}
+              {stat ? <span className="shrink-0 font-mono tabular-nums"><span className="text-success-text">+{stat.add.toLocaleString("es-ES")}</span> <span className="text-danger-text">-{stat.del.toLocaleString("es-ES")}</span></span> : <span className="text-xs text-slate-400">…</span>}
             </button>}
           </div>}
-          {features.terminal && !!serviceRows.length && <div className="px-2.5 py-2">
-            <div className="px-1.5 pb-1 text-xs text-slate-500">Servidores</div>
-            {serviceRows.map(({ service: s, leaving }) => {
-              const names: Record<string, string> = { postgresql: "postgres", redis: "redis", mysql: "mysql", mongodb: "mongodb", vite: "vite", next: "next", docker: "docker" };
-              const local = ["127.0.0.1", "::1", "0.0.0.0", "::"].includes(s.address) || s.address.startsWith("127.");
-              const address = `${local ? "localhost" : s.address.includes(":") ? `[${s.address}]` : s.address}:${s.port}`;
-              const name = names[s.kind] ?? s.command.split(" ")[0]?.split("/").pop()?.replace(/\d+(\.\d+)*$/, "") ?? "proceso";
-              const ServiceIcon = ["postgresql", "redis", "mysql", "mongodb"].includes(s.kind) ? Database : Globe;
-              const link = local && self?.id === t.node_id && !["postgresql", "redis", "mysql", "mongodb"].includes(s.kind);
-              return <div key={`${s.pid}:${s.address}:${s.port}`} className={`${leaving ? "service-out" : "notif-in"} group flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised`}>
-                <Icon icon={ServiceIcon} className="size-4 shrink-0 text-slate-500" />
-                <div className="min-w-0 flex-1" title={s.command}>
-                  {link ? <a href={`http://${address}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold">{address}</a> : <div className="truncate text-sm font-semibold">{address}</div>}
-                  <div className="truncate text-xs text-slate-500">Agente · {name}</div>
-                </div>
-                <button type="button" aria-label={`Parar ${address}`} title="Parar" onClick={() => stopService.mutate(s.pid)} disabled={stopService.isPending} className="grid size-6 shrink-0 place-items-center rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100"><span className="size-2.5 rounded-[2px] bg-red-500" /></button>
-              </div>;
-            })}
-            {stopService.error && <p className="px-1.5 text-xs text-red-600">{stopService.error.message}</p>}
-          </div>}
-          {subscriptions.length > 0 && <div className="px-2.5 py-2">
-            <div className="px-1.5 pb-1 text-xs text-slate-500">Automatizaciones</div>
-            {subscriptions.map((a) => (
-              <button key={a.id} type="button" onClick={() => setManaging(t.id)} className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised">
-                <Icon icon={ClockClockwise} className="size-4 shrink-0 text-slate-500" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">{a.name}</div>
-                  <div className="truncate text-xs text-slate-500 dark:text-muted">
-                    {a.status === "active" ? "Activa" : a.status === "paused" ? "En pausa" : "Finalizada"}
-                    {a.created_by === "agent" ? " · Agente" : ""}
+          <div key={t.id} className="empty:hidden">
+            {features.terminal && !!serviceRows.length && <DetailSection title="Servidores" count={serviceRows.length} defaultOpen>
+              {serviceRows.map(({ service: s, leaving }) => {
+                const names: Record<string, string> = { postgresql: "postgres", redis: "redis", mysql: "mysql", mongodb: "mongodb", vite: "vite", next: "next", docker: "docker" };
+                const local = ["127.0.0.1", "::1", "0.0.0.0", "::"].includes(s.address) || s.address.startsWith("127.");
+                const address = `${local ? "localhost" : s.address.includes(":") ? `[${s.address}]` : s.address}:${s.port}`;
+                const name = names[s.kind] ?? s.command.split(" ")[0]?.split("/").pop()?.replace(/\d+(\.\d+)*$/, "") ?? "proceso";
+                const ServiceIcon = ["postgresql", "redis", "mysql", "mongodb"].includes(s.kind) ? Database : Globe;
+                const link = local && self?.id === t.node_id && !["postgresql", "redis", "mysql", "mongodb"].includes(s.kind);
+                return <div key={`${s.pid}:${s.address}:${s.port}`} className={`${leaving ? "service-out" : "notif-in"} group flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-slate-100 dark:hover:bg-raised`}>
+                  <Icon icon={ServiceIcon} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+                  <div className="flex min-w-0 flex-1 items-baseline gap-2" title={s.command}>
+                    {link ? <a href={`http://${address}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold">{address}</a> : <div className="truncate text-sm font-semibold">{address}</div>}
+                    <div className="truncate text-xs text-slate-500 dark:text-muted">{name}</div>
                   </div>
-                </div>
-              </button>
-            ))}
-          </div>}
-          {!t.side_of && !t.parent_id && <SideChats threadId={t.id} shown={shown} />}
-          <Subagents threadId={t.id} shown={shown} />
-          <Related threadId={t.id} shown={shown} />
-          {usage.length > 0 && <div className="grid grid-cols-[auto_1fr_auto] gap-y-1 px-2.5 py-2">
+                  <button type="button" aria-label={`Parar ${address}`} title="Parar" onClick={() => stopService.mutate(s.pid)} disabled={stopService.isPending} className="grid size-6 shrink-0 place-items-center rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100"><span className="size-2.5 rounded-[2px] bg-danger" /></button>
+                </div>;
+              })}
+              {stopService.error && <p className="px-1.5 text-xs text-danger-text">{stopService.error.message}</p>}
+            </DetailSection>}
+            {subscriptions.length > 0 && <DetailSection title="Automatizaciones" count={subscriptions.length} defaultOpen>
+              {subscriptions.map((a) => (
+                <button key={a.id} type="button" onClick={() => setManaging(t.id)} className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-raised">
+                  <Icon icon={ClockClockwise} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">{a.name}</div>
+                    <div className="truncate text-xs text-slate-500 dark:text-muted">
+                      {a.status === "active" ? "Activa" : a.status === "paused" ? "En pausa" : "Finalizada"}
+                      {a.created_by === "agent" ? " · Agente" : ""}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </DetailSection>}
+            <RelatedConversations threadId={t.id} shown={shown} includeSides={!t.side_of && !t.parent_id} />
+            <Subagents threadId={t.id} shown={shown} />
+          </div>
+          {usage.length > 0 && <div className="grid gap-y-1 px-2.5 py-1">
             {usage.map((w) => {
               const left = Math.max(0, 100 - Math.round(w.utilization * 100));
               const pace = expectedRemaining({ resets_at: windowReset(w), window_minutes: windowMinutes(w) || null });
               return (
-                <div key={w.kind} className={`col-span-3 grid grid-cols-subgrid items-center gap-x-3 rounded-md px-1.5 py-1.5 text-xs transition-colors hover:bg-slate-100 dark:hover:bg-raised`}
+                <div key={w.kind} className="grid grid-cols-[4.125rem_minmax(0,1fr)_2.6875rem] items-center rounded-md px-1.5 py-1.5 text-xs transition-colors hover:bg-slate-100 dark:hover:bg-raised"
                   onMouseEnter={(e) => setHover({ el: e.currentTarget, w })} onMouseLeave={() => setHover(null)}>
-                  <span className="truncate pl-0.5 text-slate-500 dark:text-muted">{windowLabel(w)}</span>
+                  <UsageLabel window={w} splitQuota={splitQuota} />
                   <div className="relative h-1 rounded bg-slate-200 dark:bg-hover"><div className="h-full rounded bg-slate-700 dark:bg-slate-200" style={{ width: `${left}%` }} />{pace !== null && <PaceMark pace={pace} className="bg-white" />}</div>
                   <span className="text-right tabular-nums">{left} %</span>
                 </div>
@@ -363,6 +360,25 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
         </div>
       )}
     </div>
+  );
+}
+
+const antigravityKinds = [
+  "gemini-models-5h", "gemini-models-weekly",
+  "claude-and-gpt-models-5h", "claude-and-gpt-models-weekly",
+];
+
+function UsageLabel({ window: w, splitQuota }: { window: UsageWindow; splitQuota: boolean }) {
+  const full = windowLabel(w);
+  const extra = splitQuota && w.kind.startsWith("claude-and-gpt-models-");
+  const minutes = windowMinutes(w);
+  const period = minutes === 300 ? "5 horas" : minutes === 10080 ? "Semanal" : full;
+  return (
+    <span className="flex min-w-0 items-center gap-0.5 pr-3.5 text-slate-500 dark:text-muted">
+      <span className="sr-only">{full}</span>
+      <span aria-hidden className="truncate">{extra ? "Claude/GPT" : period}</span>
+      {extra && <span aria-hidden className="shrink-0">{w.kind.endsWith("-5h") ? "5h" : "7d"}</span>}
+    </span>
   );
 }
 
@@ -393,7 +409,7 @@ function WindowCard({ w }: { w: UsageWindow }) {
     : left < pace - 5 ? { text: "Sobreusando el modelo", tone: "text-red-400" }
     : { text: "Al ritmo", tone: "" };
   return (
-    <div className="space-y-0.5 text-left">
+    <div className="max-w-[min(20rem,85vw)] space-y-0.5 text-left [overflow-wrap:anywhere]">
       <div className="font-medium">{windowLabel(w)}: queda {left} %</div>
       {reset && <div className="opacity-70">Se reinicia en {reset} · {at}</div>}
       {status && pace !== null && <div><span className={status.tone}>{status.text}</span><span className="opacity-70"> · debería quedar {Math.round(pace)} %</span></div>}

@@ -1,13 +1,13 @@
-import { ArrowClockwise,MagnifyingGlass,type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { ArrowClockwise,type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useLayoutEffect,useMemo,useRef,useState } from "react";
+import { useMemo,useState } from "react";
 import { ApiError,api,type GithubIssue,type GithubPull } from "../../api/client";
 import { useGithubWatch } from "../../api/live";
 import { useGithubClosed,useGithubOverview } from "../../api/queries/github";
 import { qk } from "../../api/queries/keys";
-import { Arrow,Card,ErrorText,Input,Select,pill } from "../../components/ui";
+import { Arrow,Card,ErrorText,FilterBar,SearchInput,Segmented,Select,pill } from "../../components/ui";
 import { storage,storageKeys } from "../../lib/storage";
 import { windowCloseInset } from "../../lib/window-close";
 import { DefineIssueDialog } from "../../pages/define-issue";
@@ -28,10 +28,10 @@ type State = "open" | "closed" | "all";
 function ClosedChip({ item }: { item: GithubPull | GithubIssue }) {
   const merged = item.state === "MERGED";
   const planned = "state_reason" in item && item.state_reason === "NOT_PLANNED";
-  const [label, cls] = merged ? ["Mergeada", "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300"]
+  const [label, cls] = merged ? ["Mergeada", "bg-merged-subtle text-merged-text"]
     : planned ? ["No planificada", "bg-slate-200 text-slate-700 dark:bg-raised dark:text-text-secondary"]
-    : "state_reason" in item ? ["Completada", "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300"]
-    : ["Cerrada sin mergear", "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"];
+    : "state_reason" in item ? ["Completada", "bg-merged-subtle text-merged-text"]
+    : ["Cerrada sin mergear", "bg-danger-subtle text-danger-text"];
   return <Tip text={item.closed_at ? `Cerrada ${new Date(item.closed_at).toLocaleString()}` : "Cerrada"}><span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${cls}`}>{label}{item.closed_at && ` · ${ago(item.closed_at)}`}</span></Tip>;
 }
 type Quick = { id: string; label: string; me?: true; test: (x: GithubPull & GithubIssue, me: string) => boolean };
@@ -156,33 +156,12 @@ export function Github() {
         </Tip>
       </div>
       <ErrorText error={data.error ?? (state !== "open" ? closed.error : null)} />
-      <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-border dark:bg-surface">
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented role="tablist" active={tab}>
-            {tabs.map(([id, label, n, icon]) => (
-              <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-                className={`flex min-h-9 items-center gap-1.5 relative z-10 rounded-md px-3 text-sm font-medium transition-colors ${tab === id ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-text"}`}>
-                <GhIcon i={icon} className="size-3.5" />{label}
-                <span className={`rounded-full px-1.5 text-xs ${tab === id ? "bg-slate-100 dark:bg-raised" : "bg-slate-200 dark:bg-hover"}`}>{n}</span>
-              </button>
-            ))}
-          </Segmented>
-          <Segmented role="radiogroup" aria-label="Estado" active={state}>
-            {states.map(([id, label]) => (
-              <button key={id} type="button" role="radio" aria-checked={state === id} onClick={() => setState(id)}
-                className={`relative z-10 min-h-9 rounded-md px-3 text-sm font-medium transition-colors ${state === id ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-800 dark:text-muted dark:hover:text-text"}`}>
-                {label}
-              </button>
-            ))}
-          </Segmented>
-          <label className="relative min-w-48 flex-1">
-            <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-            <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Buscar por título, repo, autor o etiqueta…" aria-label="Buscar"
-              className="min-h-9 pl-8" />
-          </label>
-          <Select value={milestone} onChange={setMilestone} options={milestoneOptions} className="min-w-44" />
-        </div>
-      </div>
+      <FilterBar>
+        <Segmented label="Tipo" value={tab} onChange={setTab} options={tabs.map(([id, label, n, icon]) => [id, <><GhIcon i={icon} className="size-3.5" />{label}<span className="text-xs tabular-nums opacity-70">{n}</span></>] as const)} />
+        <Segmented label="Estado" value={state} onChange={setState} options={states} />
+        <SearchInput className="min-w-48 flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder="Buscar por título, repo, autor o etiqueta…" aria-label="Buscar" />
+        <Select value={milestone} onChange={setMilestone} options={milestoneOptions} className="min-w-44" />
+      </FilterBar>
       <div className="grid items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
         <nav aria-label="Filtros de GitHub" className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-2 dark:border-border dark:bg-surface lg:sticky lg:top-2 lg:flex-col">
           <h2 className="hidden px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-muted lg:block">Bandeja</h2>
@@ -203,12 +182,12 @@ export function Github() {
         <section className="min-w-0 space-y-2">
         {loading ? [0, 1, 2].map((n) => <Skeleton key={n} />)
           : tab === "pulls" ? (shownPulls.length === 0 ? <Empty kind="pulls" state={state} filtered={pulls.length > 0} /> : shownPulls.map(({ pull: p, depth, label }) => (
-            <div key={p.url} style={depth ? { marginLeft: `${Math.min(depth, 4) * 1.25}rem` } : undefined} className={depth ? "border-l-2 border-violet-300 pl-2 dark:border-violet-800" : undefined}>
+            <div key={p.url} style={depth ? { marginLeft: `${Math.min(depth, 4) * 1.25}rem` } : undefined} className={depth ? "border-l-2 border-merged-border pl-2" : undefined}>
             <Row item={p} kind="pulls" meta={<>
-              {label && <Tip text="Pull requests encadenadas: la base de cada una es la rama de la anterior"><span className="rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-700 dark:bg-violet-950 dark:text-violet-300">{label}</span></Tip>}
+              {label && <Tip text="Pull requests encadenadas: la base de cada una es la rama de la anterior"><span className="rounded-full bg-merged-subtle px-2 py-0.5 font-medium text-merged-text">{label}</span></Tip>}
               <Meta icon={icons.branch} title={`${p.head_ref} → ${p.base_ref}`}><span className="max-w-40 truncate font-mono">{p.head_ref}</span></Meta>
               <Meta icon={icons.file} title={`${p.changed_files} ficheros cambiados`}>{p.changed_files}</Meta>
-              <Tip text="Líneas añadidas y borradas"><span className="font-mono"><span className="text-green-700 dark:text-green-400">+{p.additions}</span> <span className="text-red-600 dark:text-red-400">−{p.deletions}</span></span></Tip>
+              <Tip text="Líneas añadidas y borradas"><span className="font-mono"><span className="text-success-text">+{p.additions}</span> <span className="text-danger-text">−{p.deletions}</span></span></Tip>
               {p.milestone && <Meta icon={icons.flag} title="Milestone">{p.milestone}</Meta>}
             </>}>
               {p.state === "OPEN" ? <PullStatus pull={p} /> : <ClosedChip item={p} />}{linked(p.repo, "Issue", p.issues)}
@@ -235,28 +214,6 @@ export function Github() {
   );
 }
 
-// Segmented is a pill group whose white background slides to the selected option.
-function Segmented({ active, children, ...rest }: { active: string; children: React.ReactNode; role: string; "aria-label"?: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
-  useLayoutEffect(() => {
-    const place = () => {
-      const el = box.current?.querySelector<HTMLElement>("[aria-selected=true],[aria-checked=true]");
-      setPill(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
-    };
-    place();
-    const ro = new ResizeObserver(place);
-    if (box.current) ro.observe(box.current);
-    return () => ro.disconnect();
-  }, [active]);
-  return (
-    <div ref={box} {...rest} className="relative flex rounded-lg bg-slate-100 p-1 dark:bg-raised">
-      {pill && <span aria-hidden="true" style={{ left: pill.left, width: pill.width }} className="absolute inset-y-1 rounded-md bg-white shadow-sm transition-all duration-200 ease-out motion-reduce:transition-none dark:bg-canvas" />}
-      {children}
-    </div>
-  );
-}
-
 // StackBar shows the stack a pull request belongs to, from base to top, with
 // arrows to its neighbours. It reads the cached overview, so it appears once that loads.
 export function StackBar({ repo, number }: { repo: string; number: number }) {
@@ -276,7 +233,7 @@ export function StackBar({ repo, number }: { repo: string; number: number }) {
       <span className="mr-1 font-medium text-slate-500 dark:text-muted">Stack</span>
       {stack.nodes.map(({ pull: p }, i) => (
         <span key={p.number} className="inline-flex items-center gap-1">
-          {i > 0 && <span aria-hidden="true" className="text-slate-400"><Arrow /></span>}
+          {i > 0 && <span aria-hidden="true" className="text-slate-400 dark:text-muted"><Arrow /></span>}
           <PrRefChip owner={owner} repo={name} number={p.number} title={p.title} state={p.state} current={i === at} className={i === at ? "bg-slate-100 dark:bg-raised" : ""} />
         </span>
       ))}

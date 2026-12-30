@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { qk } from "../../api/queries/keys";
-import { useNoticeSettings,useSaveNoticeSetting,type NoticeSetting } from "../../api/queries/settings";
+import { useNoticeSettings, useSaveNoticeSetting, type NoticeSetting } from "../../api/queries/settings";
 import { subscribeNotices } from "../../components/notices";
-import { Button,ErrorText,Select } from "../../components/ui";
+import { Button, ErrorText, Notice, Select, SettingGroup, SettingRow, StatusPill } from "../../components/ui";
 
 type Setting = NoticeSetting;
 
@@ -50,33 +50,63 @@ export function NoticesSettings() {
       setBusy(false);
     }
   };
+
+  const items = list.data ?? [];
+  const browserHelp = permError
+    ? <span role="alert" className="text-danger-text">{permError}</span>
+    : perm === "denied"
+      ? "Bloqueadas en este navegador."
+      : undefined;
+
   return (
-    <section aria-labelledby="notices-title" className="space-y-3">
-      <h2 id="notices-title" className="text-lg font-semibold">Avisos</h2>
-      <p className="text-sm text-slate-600 dark:text-muted">
-        Automático: con Dory en primer plano el aviso sale dentro de la app; si no, llega como push al móvil o, sin móvil, como notificación del sistema.
-        «Siempre push» lo envía aunque haya una interfaz con foco, «Solo en la app» nunca lo envía como push y «Desactivado» lo silencia. Se aplica a todos tus dispositivos.
-      </p>
+    <div className="space-y-6">
       {supported && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-border">
-          <span className="min-w-0 font-medium">Notificaciones en este navegador</span>
-          {perm === "granted" ? (
-            <span className="shrink-0 text-xs text-emerald-600 dark:text-emerald-400">Activadas</span>
-          ) : (
-            <Button onClick={activate} disabled={busy}>{busy ? "Activando…" : "Activar avisos"}</Button>
-          )}
-        </div>
+        <SettingGroup title="Este dispositivo">
+          <SettingRow title="Notificaciones del navegador" help={browserHelp} inline>
+            {perm === "granted" ? (
+              <StatusPill tone="green">Activadas</StatusPill>
+            ) : (
+              <Button type="button" className="sm:h-8" onClick={activate} disabled={busy}>
+                {busy ? "Activando…" : "Activar"}
+              </Button>
+            )}
+          </SettingRow>
+        </SettingGroup>
       )}
-      {permError && <p className="text-xs text-red-600 dark:text-red-400">{permError}</p>}
-      <ul className="space-y-2">
-        {(list.data ?? []).map((s) => (
-          <li key={s.kind} className="flex items-center justify-between gap-3">
-            <span className="min-w-0 text-sm">{s.title}</span>
-            <Select className="w-44 shrink-0" value={s.mode} disabled={save.isPending} onChange={(mode) => save.mutate({ kind: s.kind, mode })} options={MODES} />
-          </li>
-        ))}
-      </ul>
-      <ErrorText error={list.error ?? save.error} />
-    </section>
+
+      <div className="space-y-2">
+        {list.isPending ? (
+          <section className="space-y-2">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-text">Eventos</h2>
+            <Notice loading />
+          </section>
+        ) : items.length === 0 ? (
+          <section className="space-y-2">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-text">Eventos</h2>
+            <Notice>No hay eventos configurables.</Notice>
+          </section>
+        ) : (
+          <SettingGroup title="Eventos">
+            {items.map((s) => (
+              <SettingRow key={s.kind} title={s.title}>
+                <Select
+                  ariaLabel={s.title}
+                  className="w-full sm:w-44"
+                  value={s.mode}
+                  disabled={save.isPending}
+                  onChange={(mode) => save.mutate({ kind: s.kind, mode })}
+                  options={MODES}
+                />
+              </SettingRow>
+            ))}
+          </SettingGroup>
+        )}
+        <ErrorText error={list.error ?? save.error} />
+      </div>
+
+      <p className="text-xs text-slate-500 dark:text-muted">
+        En Automático, Dory avisa en el dispositivo activo o en el móvil si estás ausente. Se aplica a todos tus dispositivos.
+      </p>
+    </div>
   );
 }

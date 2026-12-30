@@ -46,10 +46,15 @@ type Profile struct {
 	DefaultModel harness.Model
 	// Catalog lists the models of the agent in a probe session when detecting it.
 	Catalog bool
+	// Models lists the models with a command of the agent instead, for agents
+	// that keep every session they open. It also tells whether the user is
+	// signed in: it returns ErrSignedOut when they are not.
+	Models func(ctx context.Context, bin string) ([]harness.Model, error)
 	// Sessions says the agent lists and replays its saved sessions (session/list
 	// and session/load); Dory then offers them as external conversations.
 	Sessions bool
-	// Account is the name shown as the signed-in account when session/list answers.
+	// Account is the name shown as the signed-in account when Models, or
+	// session/list without it, answers.
 	Account      string
 	Capabilities harness.Capabilities
 	ProcessNames []string
@@ -62,6 +67,7 @@ type Profile struct {
 	MCPConfig     func(info Initialize, t harness.Turn) ([]map[string]any, error)
 	LatestVersion func(ctx context.Context) string
 	Usage         func(ctx context.Context, bin string) ([]harness.Window, error)
+	UsageReport   func(ctx context.Context, bin string, q harness.UsageQuery) (harness.UsageReport, error)
 	History       func(p harness.Paths, from time.Time) []harness.UsageEvent
 	// TurnUsage reads the token counters of one turn after it ended.
 	TurnUsage func(session string, start, end time.Time) []harness.StepUsage
@@ -70,6 +76,10 @@ type Profile struct {
 	// InstructionsFile is the managed file that receives the user's agent
 	// instructions; nil means the harness has none.
 	InstructionsFile func(p harness.Paths) string
+	// Forget deletes a saved session, for agents that save every one. It runs
+	// after each one-shot turn; ForgetStale deletes those it could not reach.
+	Forget      func(ctx context.Context, bin, session string) error
+	ForgetStale func(ctx context.Context, bin string) error
 }
 
 // Declared is the profile of an agent the user declared in config.toml. It has
@@ -85,6 +95,12 @@ func Declared(id, name, command string, args, env []string, catalog bool) Profil
 		Capabilities: harness.Capabilities{Resume: true, MidTurnRequests: true, ToolPolicy: true},
 	}
 }
+
+// ErrSignedOut is what Profile.Models returns when the agent needs a login.
+var ErrSignedOut = errors.New("acp: the agent is signed out")
+
+// probeTimeout bounds one question to the agent while detecting it.
+const probeTimeout = 8 * time.Second
 
 // probePrefix names the temporary directories of the catalog probe.
 const probePrefix = "dory-acp-models-"
@@ -113,7 +129,7 @@ func New(p Profile, pool *procpool.Pool) harness.Driver {
 
 func wrap(d *driver) harness.Driver {
 	p := d.p
-	if p.Login != nil || p.Update != nil || p.Install != nil || p.Sessions || p.Usage != nil || p.History != nil ||
+	if p.Login != nil || p.Update != nil || p.Install != nil || p.Sessions || p.Usage != nil || p.UsageReport != nil || p.History != nil ||
 		p.Commands != nil || p.SkillDir != nil || p.LatestVersion != nil {
 		return rich{d}
 	}
@@ -161,11 +177,17 @@ func (d *driver) open(ctx context.Context, dir string, sandbox bool, threadID st
 func (d *driver) Detect(ctx context.Context) harness.Status {
 	version, installed := kit.Detect(ctx, d.bin())
 	s := harness.Status{ID: d.p.ID, Name: d.p.Name, Installed: installed, Version: version, Models: []harness.Model{d.p.DefaultModel}}
-	if !installed || !d.p.Catalog {
+	if !installed || (!d.p.Catalog && d.p.Models == nil) {
 		return s
 	}
-	probe, cancel := context.WithTimeout(ctx, 8*time.Second)
+	probe, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
+	if d.p.Models != nil {
+		if models, err := d.p.Models(probe, d.bin()); err == nil {
+			s.Models = append(s.Models, models...)
+		}
+		return s
+	}
 	c, err := d.open(probe, "", false, "")
 	if err != nil {
 		return s
@@ -252,6 +274,9 @@ func (d *driver) Start(ctx context.Context, t harness.Turn) (harness.Session, er
 			}
 			lv.Close()
 		}
+		if t.Lightweight {
+			d.forget(lv)
+		}
 		done := harness.TurnEnded{Reason: harness.Completed}
 		if err != nil {
 			done = harness.TurnEnded{Reason: harness.Failed, Error: err.Error()}
@@ -259,6 +284,22 @@ func (d *driver) Start(ctx context.Context, t harness.Turn) (harness.Session, er
 		s.events <- done
 	}()
 	return s, nil
+}
+
+// forget deletes the session of a one-shot turn once its process has ended.
+func (d *driver) forget(lv *liveProc) {
+	lv.mu.Lock()
+	id := lv.id
+	lv.mu.Unlock()
+	if d.p.Forget == nil || id == "" {
+		return
+	}
+	// The context of the turn may be cancelled already.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := d.p.Forget(ctx, d.bin(), id); err != nil {
+		log.Printf("acp: provider=%s delete one-shot session: %v", d.p.ID, err)
+	}
 }
 
 // liveProc is the ACP process of a thread with its session, kept between turns.
@@ -314,7 +355,7 @@ func (d *driver) run(s *session) error {
 		}
 		mcp := d.p.MCPConfig
 		if mcp == nil {
-			mcp = standardMCP
+			mcp = StandardMCP
 		}
 		servers, err := mcp(info, s.turn)
 		if err != nil {
@@ -429,9 +470,9 @@ func (d *driver) promptText(info Initialize, t harness.Turn) string {
 	return "<dory_instructions>\n" + t.Instructions + "\n</dory_instructions>\n\n" + t.Text
 }
 
-// standardMCP points the agent at the Dory MCP: over HTTP when the agent
+// StandardMCP points the agent at the Dory MCP: over HTTP when the agent
 // accepts it, through "dory mcp-stdio" otherwise.
-func standardMCP(info Initialize, t harness.Turn) ([]map[string]any, error) {
+func StandardMCP(info Initialize, t harness.Turn) ([]map[string]any, error) {
 	servers := []map[string]any{}
 	if t.MCPURL == "" {
 		return servers, nil

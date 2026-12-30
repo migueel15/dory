@@ -154,16 +154,28 @@ func (a *Memories) Recall(ctx context.Context, in RecallInput) ([]data.Memory, e
 	}
 	var memories []data.Memory
 	if in.Query != "" {
-		// Labels are filtered here, so ask for more than the limit.
-		hits, err := store.SearchMemories(ctx, in.Query, scope, 200)
-		if err != nil {
-			return nil, err
+		const maxCandidates = 200
+		candidates := limit
+		if len(in.Labels) > 0 {
+			candidates = maxCandidates // Labels are filtered after decoding.
 		}
-		for _, h := range hits {
-			var m data.Memory
-			if json.Unmarshal(h.Record, &m) == nil {
-				memories = append(memories, m)
+		for {
+			hits, err := store.SearchMemories(ctx, in.Query, scope, candidates)
+			if err != nil {
+				return nil, err
 			}
+			memories = nil
+			for _, h := range hits {
+				var m data.Memory
+				if json.Unmarshal(h.Record, &m) == nil {
+					memories = append(memories, m)
+				}
+			}
+			if candidates == maxCandidates || len(memories) == len(hits) {
+				break
+			}
+			// Retry once with the original window to replace invalid records.
+			candidates = maxCandidates
 		}
 	} else {
 		fields := map[string]any{}

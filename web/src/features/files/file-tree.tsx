@@ -3,24 +3,20 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CaretDown,
   CaretRight,
-  File as FileIcon,
-  FileCode,
-  FileCss,
-  FileHtml,
-  FileJs,
-  FileMd,
-  FilePy,
-  FileTs,
-  FileText,
+  Copy,
   Folder,
   FolderOpen,
   FolderPlus,
   FilePlus,
   GitDiff,
   MagnifyingGlass,
+  PencilSimple,
+  Trash,
   X,
 } from "@phosphor-icons/react";
+import { FileIcon } from "../../components/file-icon";
 import { Icon } from "../../components/icon";
+import { askConfirm } from "../../components/confirm";
 import { ContextMenu } from "../../components/context-menu";
 import type { FsEntry, FsStatusEntry } from "../../api/types.gen";
 import { qk } from "../../api/queries/keys";
@@ -49,48 +45,15 @@ type FileTreeProps = {
 type CreateState = { dir: string; kind: "file" | "dir" };
 type ContextState = { x: number; y: number; path: string; kind: "file" | "dir" | "symlink" };
 
-function iconForEntry(name: string, kind: string, open: boolean) {
+function iconForEntry(path: string, kind: string, open: boolean) {
   if (kind === "dir") {
-    return open ? <Icon icon={FolderOpen} className="size-4 shrink-0 text-amber-500/80" /> : <Icon icon={Folder} className="size-4 shrink-0 text-amber-500/80" />;
+    return open ? (
+      <Icon icon={FolderOpen} className="size-4 shrink-0 text-warning-text" />
+    ) : (
+      <Icon icon={Folder} className="size-4 shrink-0 text-warning-text" />
+    );
   }
-  const ext = name.includes(".") ? name.split(".").pop()?.toLowerCase() ?? "" : "";
-  switch (ext) {
-    case "ts":
-    case "tsx":
-      return <Icon icon={FileTs} className="size-4 shrink-0 text-sky-500" />;
-    case "js":
-    case "jsx":
-    case "mjs":
-    case "cjs":
-      return <Icon icon={FileJs} className="size-4 shrink-0 text-amber-500" />;
-    case "py":
-      return <Icon icon={FilePy} className="size-4 shrink-0 text-emerald-500" />;
-    case "css":
-    case "scss":
-      return <Icon icon={FileCss} className="size-4 shrink-0 text-indigo-400" />;
-    case "html":
-      return <Icon icon={FileHtml} className="size-4 shrink-0 text-orange-500" />;
-    case "md":
-    case "mdx":
-      return <Icon icon={FileMd} className="size-4 shrink-0 text-slate-500" />;
-    case "go":
-    case "rs":
-    case "java":
-    case "c":
-    case "cpp":
-    case "h":
-    case "json":
-    case "yaml":
-    case "yml":
-    case "toml":
-    case "sh":
-      return <Icon icon={FileCode} className="size-4 shrink-0 text-cyan-500" />;
-    case "txt":
-    case "log":
-      return <Icon icon={FileText} className="size-4 shrink-0 text-slate-400" />;
-    default:
-      return <Icon icon={FileIcon} className="size-4 shrink-0 text-slate-400" />;
-  }
+  return <FileIcon path={path} className="size-3.5" />;
 }
 
 export const FileTree = memo(function FileTree({
@@ -111,6 +74,68 @@ export const FileTree = memo(function FileTree({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<ContextState | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [dragPath, setDragPath] = useState<string | null>(null);
+  const [dropDir, setDropDir] = useState<string | null>(null);
+  const expandTimerRef = useRef<number | null>(null);
+  const treeScrollRef = useRef<HTMLDivElement>(null);
+  const scrollVelocityRef = useRef(0);
+
+  useEffect(() => {
+    if (!dragPath) {
+      scrollVelocityRef.current = 0;
+      return;
+    }
+    let raf = 0;
+    const step = () => {
+      const el = treeScrollRef.current;
+      if (el && scrollVelocityRef.current !== 0) {
+        el.scrollTop += scrollVelocityRef.current;
+      }
+      raf = window.requestAnimationFrame(step);
+    };
+    raf = window.requestAnimationFrame(step);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      scrollVelocityRef.current = 0;
+    };
+  }, [dragPath]);
+
+  const updateDragScroll = (clientY: number) => {
+    const el = treeScrollRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const edge = 44;
+    const maxSpeed = 12;
+    if (clientY < rect.top + edge) {
+      const ratio = Math.min(1, Math.max(0, (rect.top + edge - clientY) / edge));
+      scrollVelocityRef.current = -Math.max(2, ratio * maxSpeed);
+    } else if (clientY > rect.bottom - edge) {
+      const ratio = Math.min(1, Math.max(0, (clientY - (rect.bottom - edge)) / edge));
+      scrollVelocityRef.current = Math.max(2, ratio * maxSpeed);
+    } else {
+      scrollVelocityRef.current = 0;
+    }
+  };
+
+  const clearExpandTimer = () => {
+    if (expandTimerRef.current !== null) {
+      window.clearTimeout(expandTimerRef.current);
+      expandTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => clearExpandTimer, []);
+
+  const handleDragOverDir = (dir: string | null) => {
+    setDropDir(dir);
+    clearExpandTimer();
+    if (dir && !expanded.includes(dir)) {
+      expandTimerRef.current = window.setTimeout(() => {
+        ensureExpanded(dir);
+        expandTimerRef.current = null;
+      }, 500);
+    }
+  };
 
   useEffect(() => {
     setExpanded(storage.getJSON<string[]>(storageKeys.threadFilesExpanded(threadId), []));
@@ -176,7 +201,7 @@ export const FileTree = memo(function FileTree({
 
   const handleDelete = async (path: string, kind: string) => {
     const label = kind === "dir" ? `la carpeta "${path}" y todo su contenido` : `el archivo "${path}"`;
-    if (!window.confirm(`¿Borrar ${label}?`)) return;
+    if (!(await askConfirm(`¿Borrar ${label}?`, "Borrar"))) return;
     try {
       setActionError(null);
       await filesApi.remove(threadId, path);
@@ -184,6 +209,31 @@ export const FileTree = memo(function FileTree({
       onDeleted(path);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "No se pudo borrar");
+    }
+  };
+
+  const canDropInto = (from: string, targetDir: string) => {
+    if (!from || from === targetDir) return false;
+    if (parentDir(from) === targetDir) return false;
+    if (targetDir.startsWith(`${from}/`)) return false;
+    return true;
+  };
+
+  const handleMove = async (from: string, targetDir: string) => {
+    clearExpandTimer();
+    setDragPath(null);
+    setDropDir(null);
+    if (!canDropInto(from, targetDir)) return;
+    const to = targetDir ? `${targetDir}/${baseName(from)}` : baseName(from);
+    try {
+      setActionError(null);
+      await filesApi.move(threadId, from, to);
+      invalidateDir(parentDir(from));
+      invalidateDir(targetDir);
+      if (targetDir) ensureExpanded(targetDir);
+      onRenamed(from, to);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "No se pudo mover");
     }
   };
 
@@ -202,7 +252,7 @@ export const FileTree = memo(function FileTree({
   const modifiedTree = useMemo(() => buildModifiedTree(filteredStatus), [filteredStatus]);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden text-xs">
+    <div className="flex h-full select-none flex-col overflow-hidden text-xs">
       {/* Toolbar */}
       <div className="flex items-center gap-1 border-b border-slate-200 px-2 py-1.5 dark:border-border">
         <div className="relative flex-1">
@@ -229,9 +279,9 @@ export const FileTree = memo(function FileTree({
           onClick={() => setOnlyModified((v) => !v)}
           title="Solo modificados"
           aria-pressed={onlyModified}
-          className={`grid size-6 place-items-center rounded transition-colors ${
+          className={`grid size-6 place-items-center rounded ${
             onlyModified
-              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+              ? "bg-warning-subtle text-warning-text"
               : "text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
           }`}
         >
@@ -256,14 +306,34 @@ export const FileTree = memo(function FileTree({
       </div>
 
       {actionError && (
-        <div className="flex items-center justify-between gap-2 bg-rose-500/10 px-2 py-1 text-[11px] text-rose-600 dark:text-rose-400">
+        <div className="flex items-center justify-between gap-2 bg-danger-subtle px-2 py-1 text-[11px] text-danger-text">
           <span className="truncate">{actionError}</span>
           <button type="button" onClick={() => setActionError(null)}><Icon icon={X} className="size-3" /></button>
         </div>
       )}
 
       {/* Body */}
-      <div className="flex-1 overflow-y-auto py-1">
+      <div
+        ref={treeScrollRef}
+        className={`flex-1 overflow-y-auto py-1 ${dropDir === "" ? "bg-accent/5 ring-1 ring-inset ring-accent/40" : ""}`}
+        onDragOverCapture={(e) => {
+          if (dragPath) updateDragScroll(e.clientY);
+        }}
+        onDragOver={(e) => {
+          if (onlyModified || !dragPath || !canDropInto(dragPath, "")) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          if (dropDir !== "") handleDragOverDir("");
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target && dropDir === "") handleDragOverDir(null);
+        }}
+        onDrop={(e) => {
+          if (onlyModified || !dragPath) return;
+          e.preventDefault();
+          void handleMove(dragPath, "");
+        }}
+      >
         {onlyModified ? (
           modifiedTree.length === 0 ? (
             <div className="px-3 py-6 text-center text-slate-400 dark:text-muted">
@@ -292,6 +362,17 @@ export const FileTree = memo(function FileTree({
             folderStatus={folderStatus}
             creating={creating}
             renaming={renaming}
+            dragPath={dragPath}
+            dropDir={dropDir}
+            canDropInto={canDropInto}
+            onDragStartPath={setDragPath}
+            onDragOverDir={handleDragOverDir}
+            onDropInto={(from, target) => void handleMove(from, target)}
+            onDragEnd={() => {
+              clearExpandTimer();
+              setDragPath(null);
+              setDropDir(null);
+            }}
             onToggle={toggleDir}
             onOpen={onOpen}
             onContext={(ctx) => setMenu(ctx)}
@@ -314,6 +395,7 @@ export const FileTree = memo(function FileTree({
               ? [
                   {
                     label: "Nuevo archivo",
+                    icon: <Icon icon={FilePlus} className="size-4" />,
                     run: () => {
                       ensureExpanded(menu.path);
                       setCreating({ dir: menu.path, kind: "file" });
@@ -321,6 +403,7 @@ export const FileTree = memo(function FileTree({
                   },
                   {
                     label: "Nueva carpeta",
+                    icon: <Icon icon={FolderPlus} className="size-4" />,
                     run: () => {
                       ensureExpanded(menu.path);
                       setCreating({ dir: menu.path, kind: "dir" });
@@ -330,15 +413,20 @@ export const FileTree = memo(function FileTree({
               : []),
             {
               label: "Renombrar",
+              icon: <Icon icon={PencilSimple} className="size-4" />,
+              separated: menu.kind === "dir",
               run: () => setRenaming(menu.path),
             },
             {
               label: "Copiar ruta",
+              icon: <Icon icon={Copy} className="size-4" />,
               run: () => void navigator.clipboard?.writeText(menu.path),
             },
             {
               label: "Borrar",
+              icon: <Icon icon={Trash} className="size-4" />,
               danger: true,
+              separated: true,
               run: () => void handleDelete(menu.path, menu.kind),
             },
           ]}
@@ -446,16 +534,16 @@ function ModifiedTreeBranch({
                   kind: node.kind,
                 });
               }}
-              className={`group flex w-full items-center gap-1 pr-2 py-1 text-left transition-colors ${
+              className={`group flex w-full items-center gap-1 pr-2 py-1 text-left ${
                 isActive
                   ? "bg-accent/15 text-slate-900 dark:bg-accent-subtle dark:text-text"
                   : "hover:bg-slate-100 dark:hover:bg-raised"
               } text-slate-700 dark:text-text-secondary`}
             >
-              <span className="grid size-3.5 shrink-0 place-items-center text-slate-400">
+              <span className="grid size-3.5 shrink-0 place-items-center text-slate-400 dark:text-muted">
                 {isDir ? (isOpen ? <Icon icon={CaretDown} className="size-3" /> : <Icon icon={CaretRight} className="size-3" />) : null}
               </span>
-              {iconForEntry(node.name, node.kind, isOpen)}
+              {iconForEntry(node.path, node.kind, isOpen)}
               <span className={`min-w-0 flex-1 truncate ${!isDir && node.code === "D" ? "line-through opacity-70" : ""}`}>
                 {node.name}
               </span>
@@ -464,15 +552,22 @@ function ModifiedTreeBranch({
               </span>
             </button>
             {isDir && isOpen && (
-              <ModifiedTreeBranch
-                nodes={node.children}
-                depth={depth + 1}
-                collapsed={collapsed}
-                activePath={activePath}
-                onToggle={onToggle}
-                onOpen={onOpen}
-                onContext={onContext}
-              />
+              <div className="relative">
+                <span
+                  aria-hidden="true"
+                  style={{ left: depth * 12 + 14 }}
+                  className="pointer-events-none absolute inset-y-0 w-px bg-slate-200/80 dark:bg-border/70"
+                />
+                <ModifiedTreeBranch
+                  nodes={node.children}
+                  depth={depth + 1}
+                  collapsed={collapsed}
+                  activePath={activePath}
+                  onToggle={onToggle}
+                  onOpen={onOpen}
+                  onContext={onContext}
+                />
+              </div>
             )}
           </div>
         );
@@ -492,6 +587,13 @@ type TreeBranchProps = {
   folderStatus: Map<string, string>;
   creating: CreateState | null;
   renaming: string | null;
+  dragPath: string | null;
+  dropDir: string | null;
+  canDropInto: (from: string, targetDir: string) => boolean;
+  onDragStartPath: (path: string) => void;
+  onDragOverDir: (dir: string | null) => void;
+  onDropInto: (from: string, targetDir: string) => void;
+  onDragEnd: () => void;
   onToggle: (dir: string) => void;
   onOpen: (path: string, preview: boolean) => void;
   onContext: (ctx: ContextState) => void;
@@ -512,6 +614,13 @@ function TreeBranch({
   folderStatus,
   creating,
   renaming,
+  dragPath,
+  dropDir,
+  canDropInto,
+  onDragStartPath,
+  onDragOverDir,
+  onDropInto,
+  onDragEnd,
   onToggle,
   onOpen,
   onContext,
@@ -573,11 +682,45 @@ function TreeBranch({
           );
         }
 
+        const isDragged = dragPath === entry.path;
+        const targetDir = isDir ? entry.path : parentDir(entry.path);
+        const isDropFolder = isDir && dropDir === entry.path && dragPath !== null && canDropInto(dragPath, entry.path);
+
         return (
-          <div key={entry.path}>
+          <div
+            key={entry.path}
+            className={isDropFolder ? "rounded-sm bg-accent/10 ring-1 ring-inset ring-accent/40" : undefined}
+          >
             <button
               type="button"
+              draggable
               style={{ paddingLeft: depth * 12 + 8 }}
+              onDragStart={(e) => {
+                e.stopPropagation();
+                onDragStartPath(entry.path);
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", entry.path);
+              }}
+              onDragOver={(e) => {
+                if (!dragPath || !canDropInto(dragPath, targetDir)) return;
+                e.preventDefault();
+                e.stopPropagation();
+                e.dataTransfer.dropEffect = "move";
+                if (dropDir !== targetDir) onDragOverDir(targetDir);
+              }}
+              onDragLeave={(e) => {
+                e.stopPropagation();
+                if (isDir && dropDir === entry.path && !e.currentTarget.parentElement?.contains(e.relatedTarget as Node | null)) {
+                  onDragOverDir(null);
+                }
+              }}
+              onDrop={(e) => {
+                if (!dragPath) return;
+                e.preventDefault();
+                e.stopPropagation();
+                onDropInto(dragPath, targetDir);
+              }}
+              onDragEnd={onDragEnd}
               onClick={() => (isDir ? onToggle(entry.path) : onOpen(entry.path, true))}
               onDoubleClick={() => {
                 if (!isDir) onOpen(entry.path, false);
@@ -591,16 +734,18 @@ function TreeBranch({
                   kind: entry.kind as "file" | "dir" | "symlink",
                 });
               }}
-              className={`group flex w-full items-center gap-1 pr-2 py-1 text-left transition-colors ${
-                isActive
+              className={`group flex w-full items-center gap-1 pr-2 py-1 text-left ${
+                isDropFolder
                   ? "bg-accent/15 text-slate-900 dark:bg-accent-subtle dark:text-text"
-                  : "hover:bg-slate-100 dark:hover:bg-raised"
-              } ${muted ? "text-slate-400 dark:text-muted/60" : "text-slate-700 dark:text-text-secondary"}`}
+                  : isActive
+                    ? "bg-accent/15 text-slate-900 dark:bg-accent-subtle dark:text-text"
+                    : "hover:bg-slate-100 dark:hover:bg-raised"
+              } ${isDragged ? "opacity-40" : ""} ${muted ? "text-slate-400 dark:text-muted/60" : "text-slate-700 dark:text-text-secondary"}`}
             >
-              <span className="grid size-3.5 shrink-0 place-items-center text-slate-400">
+              <span className="grid size-3.5 shrink-0 place-items-center text-slate-400 dark:text-muted">
                 {isDir ? (isOpen ? <Icon icon={CaretDown} className="size-3" /> : <Icon icon={CaretRight} className="size-3" />) : null}
               </span>
-              {iconForEntry(entry.name, entry.kind, isOpen)}
+              {iconForEntry(entry.path, entry.kind, isOpen)}
               <span className="min-w-0 flex-1 truncate">{entry.name}</span>
               {code && (
                 <span className={`shrink-0 font-mono text-[10px] font-semibold ${statusColorClass(code)}`}>
@@ -609,25 +754,39 @@ function TreeBranch({
               )}
             </button>
             {isOpen && (
-              <TreeBranch
-                threadId={threadId}
-                dir={entry.path}
-                depth={depth + 1}
-                filter={filter}
-                expanded={expanded}
-                activePath={activePath}
-                statusMap={statusMap}
-                folderStatus={folderStatus}
-                creating={creating}
-                renaming={renaming}
-                onToggle={onToggle}
-                onOpen={onOpen}
-                onContext={onContext}
-                onCreateSubmit={onCreateSubmit}
-                onCreateCancel={onCreateCancel}
-                onRenameSubmit={onRenameSubmit}
-                onRenameCancel={onRenameCancel}
-              />
+              <div className="relative">
+                <span
+                  aria-hidden="true"
+                  style={{ left: depth * 12 + 14 }}
+                  className="pointer-events-none absolute inset-y-0 w-px bg-slate-200/80 dark:bg-border/70"
+                />
+                <TreeBranch
+                  threadId={threadId}
+                  dir={entry.path}
+                  depth={depth + 1}
+                  filter={filter}
+                  expanded={expanded}
+                  activePath={activePath}
+                  statusMap={statusMap}
+                  folderStatus={folderStatus}
+                  creating={creating}
+                  renaming={renaming}
+                  dragPath={dragPath}
+                  dropDir={dropDir}
+                  canDropInto={canDropInto}
+                  onDragStartPath={onDragStartPath}
+                  onDragOverDir={onDragOverDir}
+                  onDropInto={onDropInto}
+                  onDragEnd={onDragEnd}
+                  onToggle={onToggle}
+                  onOpen={onOpen}
+                  onContext={onContext}
+                  onCreateSubmit={onCreateSubmit}
+                  onCreateCancel={onCreateCancel}
+                  onRenameSubmit={onRenameSubmit}
+                  onRenameCancel={onRenameCancel}
+                />
+              </div>
             )}
           </div>
         );

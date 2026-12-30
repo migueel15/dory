@@ -243,9 +243,14 @@ type openCodeAPI struct {
 	base, password string
 }
 
+// mcpToolTimeoutMS is how long OpenCode lets a Dory MCP tool run (24h, matching
+// Claude Code and Codex so ask_user waits indefinitely for the user).
+const mcpToolTimeoutMS = 86400000
+
 func (a *openCodeAPI) registerDory(ctx context.Context, t harness.Turn) error {
 	config := map[string]any{
 		"type": "remote", "url": t.MCPURL, "oauth": false,
+		"timeout": map[string]int{"execution": mcpToolTimeoutMS},
 		"headers": map[string]string{"Authorization": "Bearer " + t.MCPToken},
 	}
 	if err := a.do(ctx, http.MethodPut, "/api/experimental/mcp/dory", map[string]any{"config": config}, nil); err != nil {
@@ -382,6 +387,9 @@ func (s *openCodeSession) run(ctx context.Context, events chan<- harness.Event) 
 		events <- kit.ProcessEnd(ctx.Err(), err, "")
 	}
 	t := s.turn
+	if t.Lightweight && s.runOnce(ctx, events) {
+		return
+	}
 	session := t.Session
 	if session == "" {
 		var res struct {
@@ -394,6 +402,9 @@ func (s *openCodeSession) run(ctx context.Context, events chan<- harness.Event) 
 			return
 		}
 		session = res.Data.ID
+		if t.Lightweight {
+			defer s.api.forget(session)
+		}
 	}
 	s.mu.Lock()
 	s.session, s.forms = session, map[string]openCodeForm{}
@@ -406,11 +417,7 @@ func (s *openCodeSession) run(ctx context.Context, events chan<- harness.Event) 
 			return
 		}
 	}
-	if provider, model, ok := strings.Cut(t.Model, "/"); ok {
-		ref := map[string]string{"providerID": provider, "id": model}
-		if t.Effort != "" {
-			ref["variant"] = t.Effort
-		}
+	if ref := modelRef(t); ref != nil {
 		if err := s.api.do(ctx, "POST", "/api/session/"+session+"/model", map[string]any{"model": ref}, nil); err != nil {
 			fail(err)
 			return

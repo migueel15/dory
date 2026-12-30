@@ -30,7 +30,6 @@ import (
 	"github.com/migueel15/dory/internal/auth"
 	"github.com/migueel15/dory/internal/automation"
 	"github.com/migueel15/dory/internal/browser"
-	"github.com/migueel15/dory/internal/cmdexec"
 	"github.com/migueel15/dory/internal/compress"
 	"github.com/migueel15/dory/internal/config"
 	"github.com/migueel15/dory/internal/connectors"
@@ -115,16 +114,6 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	// The app opened from Finder starts the core with the minimal PATH of
-	// launchd; complete it with the one of the login shell before anything
-	// looks for gh or a harness.
-	if goruntime.GOOS == "darwin" && os.Getenv(update.DesktopEnv) != "" {
-		if added, perr := shellenv.Extend(ctx); perr != nil {
-			log.Printf("dory: PATH of the login shell: %v", perr)
-		} else if len(added) > 0 {
-			log.Printf("dory: PATH completed with %s", strings.Join(added, ":"))
-		}
-	}
 	if err = os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return err
 	}
@@ -159,6 +148,10 @@ func run() error {
 func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplog.Log, reader *sql.DB) error {
 	if cfg.Isolated {
 		os.Setenv("DORY_INSTANCE", cfg.DataDir)
+	} else if goruntime.GOOS == "darwin" {
+		// Electron can reuse an existing core, including a LaunchAgent with
+		// the PATH from when the service was installed.
+		shellenv.Init(ctx)
 	}
 	// shutdown stops the core like a signal does (see shutdownControl).
 	ctx, shutdown := context.WithCancel(ctx)
@@ -186,8 +179,9 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	if err := rt.Recover(ctx); err != nil {
 		return err
 	}
-	go rt.WatchUsage(ctx, 10*time.Minute)
+
 	go rt.SweepSecrets(ctx)
+	go rt.SweepOneShots(ctx)
 	go rt.Providers(ctx)
 	events := api.NewEvents(rt)
 	id, err := mesh.LoadIdentity(cfg.DataDir)
@@ -274,7 +268,14 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	// Recheck cycles after link changes and local agent state transitions.
 	var finishSoon atomic.Pointer[func()]
 	var rules atomic.Pointer[automation.Service]
+	imageChanges := make(chan struct{}, 1)
 	log_.OnChange = func(entity, id string) {
+		if entity == "artifact" {
+			select {
+			case imageChanges <- struct{}{}:
+			default:
+			}
+		}
 		events.Changed(entity, id)
 		net.Changed()
 		reconciler.Changed(entity)
@@ -309,6 +310,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 			(*f)()
 		}
 	}
+	rt.OnQuestionAsked = notices.ThreadQuestion
 	go reconciler.Run(ctx)
 	go instructionsReconciler.Run(ctx)
 	go rt.Follow(ctx, rt.Paths(home))
@@ -379,6 +381,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	srv.Plans = &app.Plans{Store: store}
 	srv.Memories = &app.Memories{Store: store}
 	srv.Artifacts = &app.Artifacts{Store: store, DataDir: cfg.DataDir, FetchBlob: srv.PeerClient.FetchBlob}
+	go srv.Artifacts.SyncImages(ctx, imageChanges)
 	srv.Projects = &app.Projects{Store: store, Settings: srv.Settings, Node: log_.Node()}
 	srv.Ideas = &app.Ideas{Store: store, Titles: rt}
 	srv.Tasks = &app.Tasks{
@@ -503,6 +506,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	notices.Columns = srv.Tasks.Columns
 	notices.InfoChanged = net.Changed
+	notices.Forward = net.Client().Call
 	notices.PeerInfo = func(ctx context.Context) []json.RawMessage {
 		peers, _ := net.Peers(ctx)
 		var out []json.RawMessage
@@ -513,6 +517,8 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		}
 		return out
 	}
+	rt.UsageNotice = notices.Emit
+	go rt.WatchUsage(ctx, 10*time.Minute)
 	go notices.Run(ctx)
 	srv.InfoChanged = net.Changed
 	srv.Updater = &update.Updater{DataDir: cfg.DataDir, Active: rt.Active, Providers: rt.UpdateAll, Restart: func() {
@@ -588,7 +594,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	}
 	net.DeviceSession = func(w http.ResponseWriter, r *http.Request) { auth.DeviceSession(w, r, store.Accounts(), cfg) }
 	net.Info = func(ctx context.Context) map[string]any {
-		return map[string]any{"node": srv.Info(), "providers": rt.Providers(ctx), "presence": notices.Presence(), "push": notices.HasPush(ctx)}
+		return map[string]any{"node": srv.Info(), "providers": rt.Providers(ctx), "notice_coordinator": notices.CoordinatorKey(), "presence": notices.Presence(), "push": notices.HasPush(ctx)}
 	}
 	done := make(chan error, 2)
 	go func() { done <- server.ListenAndServe() }()
@@ -639,7 +645,9 @@ func followed(ctx context.Context, store *data.Store) (map[string]string, error)
 func ghToken(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := cmdexec.CommandContext(ctx, "gh", "auth", "token").Output()
+	// Auth retries on every request when there is no token. Avoid starting
+	// a shell each time on a Mac without gh.
+	out, err := shellenv.CommandContext(ctx, 5*time.Minute, "gh", "auth", "token").Output()
 	if err != nil {
 		return ""
 	}

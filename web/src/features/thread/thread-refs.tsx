@@ -10,20 +10,20 @@ import { HoverCard } from "../../components/tooltip";
 export type GhRef = { kind: "pull" | "issue"; number: number; title: string; state: string; repo?: string };
 
 const LOOK: Record<string, { icon: PhosphorIcon; tone: string; label: string }> = {
-  "pull:failed": { icon: GitPullRequest, tone: "text-red-600 dark:text-red-400", label: "CI fallido" },
-  "pull:conflict": { icon: GitPullRequest, tone: "text-red-600 dark:text-red-400", label: "Conflictos" },
-  "pull:changes": { icon: GitPullRequest, tone: "text-orange-600 dark:text-orange-400", label: "Cambios solicitados" },
-  "pull:pending": { icon: GitPullRequest, tone: "text-amber-500", label: "CI en curso" },
-  "pull:open": { icon: GitPullRequest, tone: "text-green-600 dark:text-green-400", label: "Abierta" },
-  "pull:draft": { icon: GitPullRequest, tone: "text-slate-400", label: "Borrador" },
-  "pull:merged": { icon: GitMerge, tone: "text-purple-600 dark:text-purple-400", label: "Mergeada" },
-  "pull:closed": { icon: GitPullRequest, tone: "text-red-600 dark:text-red-400", label: "Cerrada" },
-  "issue:open": { icon: RadioButton, tone: "text-green-600 dark:text-green-400", label: "Abierta" },
-  "issue:completed": { icon: CheckCircle, tone: "text-purple-600 dark:text-purple-400", label: "Completada" },
-  "issue:not_planned": { icon: XCircle, tone: "text-slate-400", label: "No planificada" },
-  "issue:closed": { icon: CheckCircle, tone: "text-purple-600 dark:text-purple-400", label: "Cerrada" },
+  "pull:failed": { icon: GitPullRequest, tone: "text-danger-text", label: "CI fallido" },
+  "pull:conflict": { icon: GitPullRequest, tone: "text-danger-text", label: "Conflictos" },
+  "pull:changes": { icon: GitPullRequest, tone: "text-warning-text", label: "Cambios solicitados" },
+  "pull:pending": { icon: GitPullRequest, tone: "text-warning-text", label: "CI en curso" },
+  "pull:open": { icon: GitPullRequest, tone: "text-success-text", label: "Abierta" },
+  "pull:draft": { icon: GitPullRequest, tone: "text-slate-400 dark:text-muted", label: "Borrador" },
+  "pull:merged": { icon: GitMerge, tone: "text-merged-text", label: "Mergeada" },
+  "pull:closed": { icon: GitPullRequest, tone: "text-danger-text", label: "Cerrada" },
+  "issue:open": { icon: RadioButton, tone: "text-success-text", label: "Abierta" },
+  "issue:completed": { icon: CheckCircle, tone: "text-merged-text", label: "Completada" },
+  "issue:not_planned": { icon: XCircle, tone: "text-slate-400 dark:text-muted", label: "No planificada" },
+  "issue:closed": { icon: CheckCircle, tone: "text-merged-text", label: "Cerrada" },
 };
-const look = (r: GhRef) => LOOK[`${r.kind}:${r.state}`] ?? { icon: CircleDashed, tone: "text-slate-400", label: "Desconocido" };
+const look = (r: GhRef) => LOOK[`${r.kind}:${r.state}`] ?? { icon: CircleDashed, tone: "text-slate-400 dark:text-muted", label: "Desconocido" };
 
 function pullRef(p: CardPull): GhRef {
   let state = p.state;

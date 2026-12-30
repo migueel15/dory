@@ -285,6 +285,7 @@ var registry = []Entity{
 			{Name: "title", Kind: Text},
 			{Name: "body", Kind: Text},
 			{Name: "url", Kind: Text},
+			{Name: "presented_at", Kind: Time, Nullable: true},
 			{Name: "read_at", Kind: Time, Nullable: true},
 			{Name: "created_at", Kind: Time},
 			{Name: "updated_at", Kind: Time},

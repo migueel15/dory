@@ -22,6 +22,7 @@ export const qk = {
   notices: key<[]>("notices"),
   noticeSettings: key<[]>("notice-settings"),
   favoriteModels: key<[]>("favorite-models"),
+  disabledModels: key<[]>("disabled-models"),
   speechModels: key<[]>("speech-models"),
 
   nodeSettings: key<[node: string]>("node-settings"),
@@ -46,6 +47,7 @@ export const qk = {
   card: key<[id: string | null | undefined]>("card"),
   dependencies: key<[id: string]>("dependencies"),
   plans: key<[taskId: string]>("plans"),
+  planHistory: (id: string, revision: number, latest: string) => ["plans", id, "history", revision, latest],
   planDoc: (taskId: string | null | undefined) => ["plans", taskId, "doc"],
   memories: key<[]>("memories"),
   // Lists of artifacts, the ones of a thread and the threads of one.

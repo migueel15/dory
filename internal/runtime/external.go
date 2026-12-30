@@ -2,7 +2,9 @@ package runtime
 
 import (
 	"context"
+	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/migueel15/dory/internal/harness"
 )
@@ -16,7 +18,12 @@ func (m *Manager) ListExternal(ctx context.Context, p Paths) []External {
 	}
 	for _, d := range m.registry.All() {
 		if d.External != nil && (m.Enabled(d.Info().ID) || d.Info().Capabilities.OfflineHistory) {
-			out = append(out, d.External.List(ctx, p)...)
+			for _, e := range d.External.List(ctx, p) {
+				// Sessions of one-shot turns are not conversations of the user.
+				if !strings.HasPrefix(filepath.Base(e.Dir), harness.OneShotPrefix) {
+					out = append(out, e)
+				}
+			}
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].UpdatedAt > out[j].UpdatedAt })

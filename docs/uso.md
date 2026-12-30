@@ -70,7 +70,7 @@ Un clic en una referencia la abre, tanto en los mensajes como en el cuadro de me
 
 ## Adjuntar imágenes
 
-Pega una imagen o añádela con el botón **Adjuntar**. La miniatura queda junto a tu mensaje en el historial. Pulsa la imagen para ampliarla y pulsa Escape para cerrar la vista.
+Pega una imagen o añádela con el botón **Adjuntar**. En el móvil, el botón **+** del cuadro de mensaje abre un menú con **Cámara**, **Fotos** y **Archivos**, además de las skills, las referencias y las opciones del hilo. La miniatura queda junto a tu mensaje en el historial. Pulsa la imagen para ampliarla y pulsa Escape para cerrar la vista.
 
 ## Proyectos
 
@@ -86,16 +86,16 @@ El kanban tiene estas columnas, que se calculan solas a partir de los hilos y de
 
 | Columna | Cuándo |
 |---|---|
-| Inbox | Ideas capturadas, sin decidir |
-| Ready | Lista para lanzar, con o sin plan |
-| Working | Un hilo trabaja o la PR está en draft |
-| Needs you | El hilo te espera o falló, el CI falla o piden cambios |
-| In review | PR lista, con review pendiente |
-| Ready to merge | PR aprobada o sin review pedida; fusionar es decisión tuya |
+| Entrada | Ideas capturadas, sin decidir |
+| Por hacer | Lista para lanzar, con o sin plan |
+| En curso | Un hilo trabaja o la PR está en borrador |
+| Te necesita | El hilo te espera o falló, el CI falla o piden cambios |
+| En revisión | PR lista, con review pendiente |
+| Para fusionar | PR aprobada o sin review pedida; fusionar es decisión tuya |
 | Done | PR fusionada, o tarea marcada como hecha a mano sin PR |
 | Cancelled | PR cerrada sin fusionar, o tarea cancelada |
 
-A mano se mueven tareas entre Inbox, Ready y Cancelled. Con **Marcar como hecha** (menú rápido o menú de la tarea) una tarea pasa a Done cuando su trabajo fue directo a `main` y no tiene PR; si tiene una PR sin fusionar (abierta, en borrador o cerrada) se rechaza, y con una PR fusionada ya está en Done sola. La PR manda: si a una tarea hecha a mano se le asocia después una PR sin fusionar, vuelve al flujo normal. **Reabrir** devuelve las tareas hechas a mano o canceladas a Ready; no desarchiva sus hilos. Cada tarjeta muestra su rama, su PR y un único icono de estado: azul trabajando, naranja te necesita, amarillo CI en curso, ámbar review, verde lista, morado fusionada, rojo fallo y gris inactiva. El tooltip explica el estado.
+A mano se mueven tareas entre Entrada, Por hacer y Cancelado. Con **Marcar como hecha** (menú rápido o menú de la tarea) una tarea pasa a Terminado cuando su trabajo fue directo a `main` y no tiene PR; si tiene una PR sin fusionar (abierta, en borrador o cerrada) se rechaza, y con una PR fusionada ya está en Terminado sola. La PR manda: si a una tarea hecha a mano se le asocia después una PR sin fusionar, vuelve al flujo normal. **Reabrir** devuelve las tareas hechas a mano o canceladas a Por hacer; no desarchiva sus hilos. Cada tarjeta muestra su rama, su PR y un único icono de estado: azul trabajando, naranja te necesita, amarillo CI en curso, ámbar review, verde lista, morado fusionada, rojo fallo y gris inactiva. El tooltip explica el estado.
 
 Al abrir una carta ves su título, estado y descripción. El botón **Abrir PR** y la referencia **PR #…** llevan al detalle de la pull request en Dory. Los enlaces al repositorio y a la issue abren GitHub cuando están disponibles. Los hilos y las tareas de las que depende se abren desde sus nombres. En pantallas anchas, las referencias y dependencias quedan a la derecha.
 
@@ -135,7 +135,11 @@ La bandeja reúne los hilos de todos los nodos, con filtros (activos, te necesit
 - **Terminal:** shell real del nodo que ejecuta el hilo, varias por hilo y renombrables (doble clic en la pestaña). Arranca en el worktree del hilo; si no lo tiene, en la ruta del proyecto en ese nodo; si no, en tu carpeta personal. La shell sigue viva al salir del hilo, cerrar el panel o recargar: al volver se reconecta y se ve la salida reciente (hasta 256 KB). Muere al cerrar la pestaña o al parar Dory. Con el foco en la terminal, todas las teclas van a la shell (los atajos de Dory no se disparan); copiar y pegar con Ctrl+Shift+C y Ctrl+Shift+V. En Windows necesita 10 1809 o posterior. En el panel lateral, el ratón enfoca la vista bajo el puntero, y al volver al chat el foco regresa al compositor.
 - **Servicios:** en Linux, la información del hilo muestra los puertos TCP de procesos marcados con el identificador del hilo y permite detenerlos cuando no comparten grupo con el agente ni con una shell. Los procesos que no conservan la marca no aparecen. Los enlaces HTTP se abren en el navegador externo cuando el hilo pertenece al nodo consultado. Los puertos de otros entornos se muestran sin enlace local.
 - **Planificar esta conversación:** el botón del compositor solicita un plan al agente del mismo hilo sin enviar el borrador. Si está trabajando, la solicitud se encola. El agente reutiliza la tarea vinculada o crea y vincula una; solo el usuario acepta el plan.
-- **Plan:** si el hilo tiene tarea, el panel lateral muestra su plan. Se actualiza en directo mientras el agente lo escribe y se abre solo cuando lo cambia. Se edita directamente sobre el texto con formato: «# » crea un título, «- » una lista y «[] » una casilla. Se guarda solo al dejar de escribir. Con **Seguir** activado, la vista va a cada cambio del agente antes de mostrarlo. Si el agente cambia el plan mientras escribes, sus cambios se combinan con los tuyos sin moverte el cursor. Si los dos tocáis la misma línea, se quedan las dos versiones, la suya citada debajo de la tuya, para que elijas.
+- **Plan** abre el documento de la tarea en lectura, tanto en el panel del hilo como en la ficha. Muestra tablas, imágenes, diagramas Mermaid, gráficos Vega-Lite y código con botón de copia. Las imágenes locales se resuelven desde el hilo abierto o, en el tablero, desde el único hilo activo de la tarea. Si hay varios, abre el plan desde el hilo que contiene la imagen.
+- **Seguir** desplaza la lectura al primer bloque modificado. Puedes desactivarlo para revisar otra parte mientras el agente escribe. Los cambios siguen resaltándose.
+- **Citar** añade el texto seleccionado al borrador del hilo con la revisión y las líneas del bloque de origen. **Responder** permite añadir un comentario a esa cita. Repite la selección en otros fragmentos y envía el mensaje cuando quieras.
+- Puedes marcar y desmarcar **casillas** directamente en lectura. Como cualquier cambio, esto deja el plan pendiente de aceptación.
+- **Editar**, arriba a la derecha, abre el editor visual. Escribe en las celdas de las tablas y usa Tab o Mayús+Tab para pasar de una a otra. Los diagramas se editan como código. Los cambios se guardan tras una pausa. **Leer** vuelve al documento renderizado. Si dos ediciones afectan a la misma línea, se conservan las dos versiones para que elijas.
 
 ## GitHub
 
@@ -190,23 +194,31 @@ Elige Antigravity al crear un hilo. Los modelos disponibles dependen de la cuent
 
 Con acceso restringido, Dory aprueba las solicitudes de edición dentro del worktree. Con acceso completo, aprueba las solicitudes de permiso del arnés. La página **Uso** incluye los tokens guardados en el nodo y las cuotas de la cuenta de Antigravity por grupo de modelos. Dory consulta los saldos con la sesión de `agy` cada 10 minutos y conserva la última lectura en el nodo. En Linux, accede a Secret Service con `secret-tool` si `agy` guarda allí la sesión.
 
+## Recargas y créditos
+
+En el panel rápido y en **Uso → Límites**, pulsa **Actualizar** para volver a consultar los proveedores sin esperar al siguiente sondeo. En el panel rápido, el billete junto al nombre aparece solo si hay recargas disponibles. Indica el total y se vuelve ámbar si alguna caduca en las próximas 72 horas. Pulsa el billete para ver las recargas. En **Uso → Límites** verás el saldo, el gasto y las tarjetas con sus fechas cuando el proveedor los comunique.
+
+En Codex, **Canjear** pide confirmación y consume la recarga elegida si la cuenta sigue siendo la misma y el proveedor la admite. Después se actualizan los límites. El saldo de créditos de Codex o Antigravity permite consultar el uso adicional disponible. En Claude Code, el gasto y el tope mensual son importes distintos del saldo.
+
+En **Ajustes → Avisos**, configura **Recarga de cuota próxima a caducar**. La bandeja recibe un aviso al quedar 72 horas o menos y el último al quedar una hora o menos. Si se detecta por primera vez durante la última hora, solo se envía el último. Hace falta que un nodo conectado pueda consultar la cuenta y que el proveedor comunique el vencimiento.
+
 ## Avisos
 
 La bandeja de avisos (icono de bandeja, junto a la campana) guarda cada aviso con su estado leído o sin leer y un contador. Es la misma en todos los dispositivos: leer un aviso en uno lo marca leído en todos. Los avisos leídos se borran a los 30 días; los no leídos se conservan.
 
-Eventos que generan aviso: el agente terminó, el agente falló, un agente te necesita, plan listo para revisar, plan aceptado (tarea lista para implementar) y tarea lista para mergear (pasa a la columna *Ready to merge*, sin tener en cuenta el CI).
+Eventos que generan aviso: el agente terminó, el agente falló, un agente te necesita, plan listo para revisar, plan aceptado (tarea lista para implementar) y tarea lista para mergear (pasa a la columna *Para fusionar*, sin tener en cuenta el CI).
 
-Con el modo **Automático**:
+En **Automático**, Dory reúne durante 2,5 segundos las respuestas de los dispositivos conectados y elige uno por aviso. Da prioridad al que has usado más recientemente. Puedes enviar desde el móvil y recibir la respuesta en el portátil si has vuelto a trabajar allí. El nodo donde corre el hilo y el servidor al que se conecta Android pueden ser distintos.
 
-1. Si alguna interfaz de la malla tiene el foco (por ejemplo, Dory en el ordenador), el aviso sale solo dentro de esa app: el móvil y los navegadores no reciben notificación. Una interfaz enfocada deja de contar tras 2 minutos sin teclado, ratón ni toques (te fuiste o se bloqueó la pantalla), y el móvil vuelve a avisar.
-2. Si ninguna tiene el foco, llega como notificación del sistema a todos tus dispositivos (otra ventana, el navegador en segundo plano, el móvil con la app cerrada) y por push a los navegadores suscritos.
-3. Con todo cerrado y sin push, el aviso espera en la bandeja.
+- Recuperar el foco por sí solo no cuenta como interacción. Si Dory tiene el foco y puede identificar la respuesta o la pregunta concreta en pantalla al final del hilo, basta con el contenido del chat. Si estás en otra vista, leyendo más arriba o falta esa confirmación, aparece un aviso dentro de la app.
+- Si trabajas en otra aplicación, la app de escritorio puede avisarte por el sistema incluso minimizada u oculta en la bandeja. Cuenta la actividad del ordenador durante los últimos cinco minutos. Un servidor sin interfaz solo coordina. En el navegador, Dory solo puede medir tu actividad en la propia página.
+- Si no hay una interfaz activa, tiene prioridad el servicio de Android, seguido de un navegador suscrito a Web Push. Si ninguno está disponible, queda el aviso en la bandeja. Los avisos automáticos de más de dos minutos no vuelven a sonar al reconectar.
 
-Si una interfaz se cierra bruscamente, la malla la da por cerrada a los 45 s.
+Mostrar el aviso silencia las demás copias y lo deja pendiente. Abrirlo o ver el resultado en el chat activo sincroniza la lectura y permite retirar la notificación de Android. Leer una pregunta no la responde. Cuando se resuelve, el nodo del hilo retira su aviso reciente sin afectar a las demás preguntas. La detección de bloqueo e inactividad depende del sistema operativo. Las desconexiones y las versiones antiguas pueden producir duplicados. Para usar la coordinación, actualiza los nodos, la app de escritorio y Android.
 
 En **Ajustes → Avisos** eliges para cada tipo de evento: Automático, Siempre push (también con foco), Solo en la app (nunca push) o Desactivado (no genera aviso). El ajuste es común a toda la malla.
 
-La app de Android no usa Web Push ni servicios de Google. Igual que Gotify, mantiene un servicio en primer plano conectado al flujo de eventos de un nodo emparejado (prueba los nodos guardados por turnos) y muestra una notificación nativa por cada aviso nuevo sin leer, salvo mientras la propia app está en pantalla, y nada para los tipos en *Solo en la app* o *Desactivado*. El servicio deja fija la notificación «Dory conectado a la malla», que puedes silenciar desde los ajustes del canal. Arranca al abrir la app, al guardar nodos y al encender el móvil. Si el móvil no alcanza ningún nodo (fuera de la red local y sin Tailscale), reintenta cada vez más espaciado hasta que vuelve a tener conexión.
+La app de Android no usa Web Push ni servicios de Google. Igual que Gotify, mantiene un servicio en primer plano conectado al flujo de eventos de un nodo emparejado (prueba los nodos guardados por turnos) y publica los avisos que le corresponden aunque la ventana esté cerrada. El servicio deja fija la notificación «Dory conectado a la malla», que puedes silenciar desde los ajustes del canal. Arranca al abrir la app, al guardar nodos y al encender el móvil. Si el móvil no alcanza ningún nodo (fuera de la red local y sin Tailscale), reintenta cada vez más espaciado hasta que vuelve a tener conexión.
 
 ## Apariencia
 
@@ -214,7 +226,7 @@ En **Ajustes → Navegador** eliges, por nodo, si los agentes pueden usar el nav
 
 En **Ajustes → Apariencia**, la escala de la interfaz va del 75% al 200%. También cambia con Ctrl + y Ctrl − (Cmd en macOS) y vuelve al 100% con Ctrl 0. Se guarda en cada navegador o app de escritorio.
 
-En la misma sección eliges la **fuente de la interfaz** y la **fuente de la terminal** entre las instaladas en ese equipo (la de la terminal, solo de ancho fijo). La elegida va la primera de una pila que conserva las predeterminadas detrás: si falta o no tiene un símbolo, se usa la siguiente (interfaz: Adwaita Sans, Inter, la del sistema; terminal: Nerd Fonts, luego la monoespaciada del sistema) y al final la genérica. Para ver los iconos de la terminal conviene una Nerd Font. Se guarda en cada navegador o app de escritorio. A la derecha de cada selector está su tamaño en px (interfaz 16, terminal 13 por defecto), con un botón para restablecerlo; el de la interfaz se combina con la escala.
+En la misma sección eliges la **fuente de la interfaz** y la **fuente de la terminal** entre las instaladas en ese equipo (la de la terminal, solo de ancho fijo). La interfaz usa por defecto San Francisco, la del sistema, en Mac, iPhone y iPad, e Inter en el resto; Inter viene incluida en Dory, no hace falta instalarla y también se puede elegir en Mac. La elegida va la primera de una pila que conserva las predeterminadas detrás: si falta o no tiene un símbolo, se usa la siguiente (interfaz: San Francisco en Apple, Inter, la del sistema; terminal: Nerd Fonts, luego la monoespaciada del sistema) y al final la genérica. Para ver los iconos de la terminal conviene una Nerd Font. Se guarda en cada navegador o app de escritorio. A la derecha de cada selector está su tamaño en px (interfaz 16, terminal 13 por defecto), con un botón para restablecerlo; el de la interfaz se combina con la escala.
 
 ## Atajos
 

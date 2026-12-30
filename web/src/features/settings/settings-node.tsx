@@ -1,4 +1,6 @@
-import { useMemo, type ReactNode } from "react";
+import { Switch } from "../../components/ui";
+import { HoverCard } from "../../components/tooltip";
+import { useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { Warning } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
@@ -38,7 +40,7 @@ import { normalizeInput, normalizeNodeSettings } from "./input-normalize";
 //   Use setPath (or the function form) for any field inside a nested group: a
 //   plain patch with a whole group built from get() would overwrite the other
 //   sub-fields of that group on every node with the first node's values.
-// - SettingRow (`field` is a key or a path) draws a checkbox row for a boolean field, or whatever `control`
+// - SettingRow (`field` is a key or a path) draws a switch row for a boolean field, or whatever `control`
 //   returns for other kinds of field, plus the warning icon when nodes differ.
 // - NodeDiff is the icon alone, for rows that SettingRow does not fit.
 // A difference is a notice, never a conflict: nothing is blocked or merged.
@@ -81,13 +83,26 @@ export function useNodeSettings(node: string) {
   const nodes = useNodes();
   const targets = node === ALL_NODES ? nodes : nodes.filter((n) => n.value === node);
   const queries = useQueries({ queries: targets.map((n) => ({ queryKey: qk.nodeSettings(n.value), queryFn: () => api.nodeSettings(n.value).then(normalizeNodeSettings) })) });
+  const queueRef = useRef(Promise.resolve());
+  const inFlightRef = useRef(0);
   const save = useMutation({
-    mutationFn: (patch: Patch) => Promise.all(targets.map((n, i) => {
-      const current = queries[i].data;
-      return current ? api.setNodeSettings(applyPatch(current, patch), n.value).then((data) => qc.setQueryData(["node-settings", n.value], normalizeNodeSettings(data))) : Promise.resolve();
-    })),
-    // Show the change on every target node at once; the network confirms it after.
+    mutationFn: () => {
+      const run = queueRef.current.then(() =>
+        Promise.all(targets.map((n) => {
+          const current = qc.getQueryData<NodeSettings>(qk.nodeSettings(n.value));
+          if (!current) return Promise.resolve();
+          return api.setNodeSettings(current, n.value).then((data) => {
+            if (inFlightRef.current === 1) qc.setQueryData(qk.nodeSettings(n.value), normalizeNodeSettings(data));
+          });
+        })),
+      );
+      queueRef.current = run.then(() => undefined, () => undefined);
+      return run;
+    },
+    // Show the change on every target node at once; queued writes send each
+    // update in order so rapid clicks never overwrite one another.
     onMutate: async (patch: Patch) => {
+      inFlightRef.current += 1;
       await Promise.all(targets.map((n) => qc.cancelQueries({ queryKey: qk.nodeSettings(n.value) })));
       const previous = targets.map((n) => [n.value, qc.getQueryData<NodeSettings>(qk.nodeSettings(n.value))] as const);
       targets.forEach((n) => {
@@ -97,9 +112,14 @@ export function useNodeSettings(node: string) {
       return { previous };
     },
     onError: (_error, _patch, context) => {
-      context?.previous.forEach(([node, data]) => qc.setQueryData(qk.nodeSettings(node), data));
+      if (inFlightRef.current === 1) {
+        context?.previous.forEach(([node, data]) => qc.setQueryData(qk.nodeSettings(node), data));
+      }
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: qk.nodeSettings() }),
+    onSettled: () => {
+      inFlightRef.current = Math.max(0, inFlightRef.current - 1);
+      if (inFlightRef.current === 0) qc.invalidateQueries({ queryKey: qk.nodeSettings() });
+    },
   });
   const loaded = queries.length > 0 && queries.every((q) => q.data);
   // values lists what each target node has for a field (key or path).
@@ -118,12 +138,39 @@ export function useNodeSettings(node: string) {
 
 const show = (v: unknown) => (typeof v === "boolean" ? (v ? "on" : "off") : String(v ?? "—"));
 
-// NodeDiff is the warning icon of a field whose value differs between nodes. Its
-// tooltip lists node → value. It renders nothing when the nodes agree.
+// NodeDiff is the warning icon of a field whose value differs between nodes; on
+// hover it shows each node and its value. It renders nothing when they agree.
 export function NodeDiff({ settings, field, format = show }: { settings: NodeSettingsView; field: SettingField; format?: (v: unknown) => string }) {
-  const tip = useMemo(() => settings.values(field).map((v) => `${v.label}: ${format(v.value)}`).join(" · "), [settings, field, format]);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   if (!settings.differs(field)) return null;
-  return <span title={tip} aria-label={`Difiere entre nodos. ${tip}`} className="shrink-0 text-amber-500"><Icon icon={Warning} weight="fill" className="size-4" aria-hidden="true" /></span>;
+  const items = settings.values(field).map((v) => ({ label: v.label, text: format(v.value) }));
+  const label = `Difiere entre nodos: ${items.map((i) => `${i.label}: ${i.text}`).join(", ")}`;
+  return (
+    <>
+      <span
+        tabIndex={0}
+        aria-label={label}
+        onPointerEnter={(e) => { if (e.pointerType === "mouse") setAnchor(e.currentTarget); }}
+        onPointerLeave={() => setAnchor(null)}
+        onFocus={(e) => setAnchor(e.currentTarget)}
+        onBlur={() => setAnchor(null)}
+        className="shrink-0 text-warning-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <Icon icon={Warning} weight="fill" className="size-4" aria-hidden="true" />
+      </span>
+      <HoverCard anchor={anchor}>
+        <p className="font-semibold text-amber-300 dark:text-warning-text">Difiere entre nodos</p>
+        <div className="mt-1 grid grid-cols-[auto_auto] items-center gap-x-4 gap-y-0.5">
+          {items.map((i) => (
+            <div key={i.label} className="contents">
+              <span className="text-slate-300 dark:text-text-secondary">{i.label}</span>
+              <span className="font-mono font-medium text-white dark:text-text">{i.text}</span>
+            </div>
+          ))}
+        </div>
+      </HoverCard>
+    </>
+  );
 }
 
 export function SettingRow<K extends SettingField>({ settings, field, title, help, control }: {
@@ -131,13 +178,13 @@ export function SettingRow<K extends SettingField>({ settings, field, title, hel
   control?: (value: FieldValue<K> | undefined, set: (v: FieldValue<K>) => void, disabled: boolean) => ReactNode;
 }) {
   const value = settings.get(field);
-  const disabled = !settings.loaded || settings.pending;
+  const disabled = !settings.loaded;
   const set = (v: FieldValue<K>) => settings.setPath(toPath(field), v);
   return (
     <div className="flex items-start gap-3 text-sm">
-      {control ? control(value, set, disabled) : <input type="checkbox" className="mt-1" aria-label={title} checked={!!value} disabled={disabled} onChange={(e) => set(e.target.checked as FieldValue<K>)} />}
       <span className="min-w-0 flex-1"><strong className="block font-medium">{title}</strong>{help && <span className="text-slate-600 dark:text-muted">{help}</span>}</span>
       <NodeDiff settings={settings} field={field} />
+      {control ? control(value, set, disabled) : <Switch label={title} checked={!!value} disabled={disabled} onChange={(v) => set(v as FieldValue<K>)} />}
     </div>
   );
 }

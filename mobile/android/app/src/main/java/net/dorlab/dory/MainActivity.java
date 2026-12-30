@@ -77,11 +77,11 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> showNotice(title, body, tag));
         }
 
-        // Dictation on the phone (ADR-049, ADR-063): events come back through
+        // Android recording (ADR-063, ADR-072): events come back through
         // window.__doryDictation. The page only sees the dictations of its node.
         @JavascriptInterface
         public void dictationCheck() {
-            onDictation(node -> DeviceDictation.INSTANCE.check(MainActivity.this, node));
+            onDictation(DeviceDictation.INSTANCE::check);
         }
 
         /** Pages older than this app start without saying where the text belongs. */
@@ -176,7 +176,14 @@ public class MainActivity extends BridgeActivity {
         /** Returns from a node's interface to the list of environments. */
         @JavascriptInterface
         public void showNodes() {
-            runOnUiThread(() -> bridge.getWebView().loadUrl(bridge.getLocalUrl()));
+            runOnUiThread(() -> {
+                String page = bridge.getWebView().getUrl();
+                Uri node = page == null ? null : Uri.parse(page);
+                // The page may come back because the node refused its session.
+                if (node != null && node.getHost() != null)
+                    DoryPlugin.dropSession(node.getHost() + ":" + (node.getPort() == -1 ? 443 : node.getPort()));
+                bridge.getWebView().loadUrl(bridge.getLocalUrl());
+            });
         }
     }
 
@@ -322,26 +329,29 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Keeps a dorydev://pair link for the dev app only, limited to the
+     * Keeps a dorydev://pair link for the trial app only, limited to the
      * emulator's view of the host so a web page cannot pair another node.
      */
     private boolean storePairLink(Intent intent) {
-        if (intent == null || !getPackageName().endsWith(".dev")) return false;
-        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
-        if (!Intent.ACTION_VIEW.equals(intent.getAction())) return false;
-        Uri data = intent.getData();
+        if (intent == null || !isTrialPairLink(getPackageName(), intent.getAction(), intent.getFlags(), intent.getData())) return false;
+        pairLink.set(intent.getData());
+        autoOpen.set(false);
+        intent.setData(null);
+        return true;
+    }
+
+    static boolean isTrialPairLink(String packageName, String action, int flags, Uri data) {
+        if (packageName == null || !packageName.endsWith(".prueba")) return false;
+        if ((flags & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
+        if (!Intent.ACTION_VIEW.equals(action)) return false;
         if (data == null || !data.isHierarchical()) return false;
         if (!"dorydev".equalsIgnoreCase(data.getScheme()) || !"pair".equals(data.getHost())) return false;
         String address = data.getQueryParameter("address"), code = data.getQueryParameter("code");
         if (address == null || address.isEmpty() || code == null || code.isEmpty()) return false;
         Uri target = Uri.parse("http://" + address);
         int port = target.getPort();
-        if (!"10.0.2.2".equals(target.getHost()) || port <= 0 || port > 65535
-            || !address.equals("10.0.2.2:" + port)) return false;
-        pairLink.set(data);
-        autoOpen.set(false);
-        intent.setData(null);
-        return true;
+        return "10.0.2.2".equals(target.getHost()) && port > 0 && port <= 65535
+            && address.equals("10.0.2.2:" + port);
     }
 
     /** A tapped notice opens its node, with a fresh session, on the page it points to. */
@@ -355,6 +365,16 @@ public class MainActivity extends BridgeActivity {
         intent.removeExtra(NOTICE_NODE);
         // Coming back to a dictation keeps the open page: it moves by itself.
         org.json.JSONObject target = json(raw);
+        String id = intent.getStringExtra("notice-id");
+        if (target != null && id != null && !id.isEmpty()) {
+            new Thread(() -> {
+                try {
+                    NoticeService.request(target, "/api/notices/read", new org.json.JSONObject().put("ids", new org.json.JSONArray().put(id)));
+                } catch (Exception ignored) {
+                    // Opening the conversation can still acknowledge it on reconnect.
+                }
+            }, "notice-read").start();
+        }
         String here = pageNode();
         if (dictated && here != null && target != null && here.equals(target.optString("pin"))) {
             bridge.getWebView().evaluateJavascript("window.__doryOpen?(__doryOpen(" + org.json.JSONObject.quote(path == null ? "/" : path) + "),1):0", done -> {
@@ -405,11 +425,14 @@ public class MainActivity extends BridgeActivity {
         if (savedInstanceState == null) storePairLink(getIntent());
         registerPlugin(DoryPlugin.class);
         super.onCreate(savedInstanceState);
+        getLifecycle().addObserver(new DictationScreen(this, true));
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         bridge.getWebView().setBackgroundColor(night ? Color.parseColor("#0f0f11") : Color.parseColor("#f8fafc"));
         DeviceDictation.INSTANCE.setPage(dictationPage);
         bridge.getWebView().addJavascriptInterface(new PageBridge(), "DoryAndroid");
         followKeyboard();
+        // Posted: Capacitor paints its own background from a posted task too.
+        getWindow().getDecorView().post(this::paintBars);
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
@@ -474,6 +497,21 @@ public class MainActivity extends BridgeActivity {
                 else finish();
             }
         });
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        paintBars();
+    }
+
+    /**
+     * Paints behind the system bars. Capacitor's SystemBars reads the window
+     * background as a plain colour at start and on every configuration change
+     * (split screen, rotation), which turns our drawable black.
+     */
+    private void paintBars() {
+        getWindow().getDecorView().setBackground(ContextCompat.getDrawable(this, R.drawable.window_background));
     }
 
     private int lastIme = -1;

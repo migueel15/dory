@@ -1,6 +1,6 @@
 # ADR-063: Dictado persistente
 
-- Status: accepted
+- Status: parcialmente sustituido por ADR-072
 - Date: 2026-12-22
 - Supersedes: ADR-049 (en parte)
 

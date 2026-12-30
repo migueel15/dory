@@ -71,13 +71,12 @@ func (l *Log) Append(ctx context.Context, tx *sql.Tx, entity, id string, fields 
 		return Op{}, err
 	}
 	op := Op{Node: l.node, HLC: l.clock.Now().String(), Entity: entity, EntityID: id, Fields: raw}
-	err = tx.QueryRowContext(ctx, `SELECT MAX(op_seq_floor, COALESCE((SELECT MAX(seq) FROM ops WHERE node_id = node_state.node_id), 0)) + 1 FROM node_state WHERE id = 1`).Scan(&op.Seq)
-	if err != nil {
-		return Op{}, err
-	}
-	err = tx.QueryRowContext(ctx, `SELECT MAX(
-		COALESCE((SELECT MAX(hlc) FROM ops WHERE entity = ? AND entity_id = ?), ''),
-		COALESCE((SELECT hlc FROM row_snapshots WHERE entity = ? AND entity_id = ?), ''))`, entity, id, entity, id).Scan(&op.Base)
+	err = tx.QueryRowContext(ctx, `SELECT
+		MAX(op_seq_floor, COALESCE((SELECT MAX(seq) FROM ops WHERE node_id = node_state.node_id), 0)) + 1,
+		MAX(
+			COALESCE((SELECT MAX(hlc) FROM ops WHERE entity = ? AND entity_id = ?), ''),
+			COALESCE((SELECT hlc FROM row_snapshots WHERE entity = ? AND entity_id = ?), ''))
+		FROM node_state WHERE id = 1`, entity, id, entity, id).Scan(&op.Seq, &op.Base)
 	if err != nil {
 		return Op{}, err
 	}

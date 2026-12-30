@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "lint": "eslint --quiet src",
-    "lint:icons": "eslint --quiet src",
+    "lint": "eslint --cache --cache-location .cache/.eslintcache --quiet src",
+    "lint:icons": "eslint --cache --cache-location .cache/.eslintcache --quiet src",
     "test": "node scripts/run-tests.mjs && npm run lint",
     "build": "npm run lint && tsc --noEmit && vite build && node -e \"require('node:fs').writeFileSync('dist/.gitkeep', '')\"",
     "gen:types": "cd .. && go run ./cmd/gen-ts",
@@ -23,6 +23,7 @@
     "@codemirror/view": "^6.44.2",
     "@dnd-kit/core": "^6.3.1",
     "@excalidraw/excalidraw": "^0.18.1",
+    "@fontsource-variable/inter": "^6.0.1",
     "@phosphor-icons/react": "^2.1.10",
     "@replit/codemirror-vim": "^6.4.0",
     "@tanstack/react-query": "^5.105.0",

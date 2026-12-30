@@ -100,7 +100,7 @@ export function MergeButton({ pull }: { c?: BoardCard; pull: Pick<Pull,"repo" | 
   return (
     <button type="button" draggable={false} disabled={merge.isPending} title={merge.error ? merge.error.message : "Fusionar pull request"}
       onClick={(e) => { e.stopPropagation(); click(); }}
-      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-50 ${merge.error ? "bg-red-600 hover:bg-red-700" : "bg-emerald-600 hover:bg-emerald-700"}`}>
+      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-50 ${merge.error ? "bg-danger hover:bg-danger" : "bg-success hover:bg-success"}`}>
       <Icon icon={GitMerge} aria-hidden="true" className="size-3.5" />{merge.isPending ? "Fusionando…" : armed ? "¿Confirmar?" : "Merge"}
     </button>
   );
@@ -116,7 +116,7 @@ export function MarkReadyButton({ pull }: { pull: Pick<Pull,"repo" | "number"> }
   return (
     <button type="button" draggable={false} disabled={ready.isPending} title={ready.error ? ready.error.message : "Marcar pull request como lista para revisión"}
       onClick={(e) => { e.stopPropagation(); click(); }}
-      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-50 ${ready.error ? "bg-red-600 hover:bg-red-700" : "bg-indigo-600 hover:bg-indigo-700"}`}>
+      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-50 ${ready.error ? "bg-danger hover:bg-danger" : "bg-indigo-600 hover:bg-indigo-700"}`}>
       <Icon icon={GitPullRequest} aria-hidden="true" className="size-3.5" />{ready.isPending ? "Marcando…" : armed ? "¿Confirmar?" : "Marcar Ready"}
     </button>
   );
@@ -128,7 +128,7 @@ export const linkedAt = (t: Thread) => t.task_linked_at ?? t.created_at;
 // Avatar is a GitHub user's picture with its review state: green approved, amber pending, red changes requested.
 export function Avatar({ login, state }: { login: string; state: "approved" | "pending" | "changes" }) {
   const [failed, setFailed] = useState(false);
-  const dot = state === "approved" ? "bg-emerald-500" : state === "changes" ? "bg-red-500" : "bg-amber-400";
+  const dot = state === "approved" ? "bg-success" : state === "changes" ? "bg-danger" : "bg-amber-400";
   const label = state === "approved" ? "aprobó" : state === "changes" ? "pidió cambios" : "review pendiente";
   return (
     <span className="relative inline-block size-5 shrink-0" title={`${login} · ${label}`}>
@@ -145,18 +145,18 @@ export const PILL = "inline-flex shrink-0 items-center gap-1.5 rounded-full bord
 // REF_STATE is how each state of an issue or pull request looks.
 export const REF_STATE = {
   issues: {
-    open: { label: "Abierta", Icon: CircleDashed, tone: "text-emerald-600 dark:text-emerald-400" },
-    closed: { label: "Cerrada", Icon: CheckCircle, tone: "text-purple-500" },
+    open: { label: "Abierta", Icon: CircleDashed, tone: "text-success-text" },
+    closed: { label: "Cerrada", Icon: CheckCircle, tone: "text-merged-text" },
     cancelled: { label: "Cancelada", Icon: Prohibit, tone: "text-slate-500 dark:text-muted" },
   },
   pulls: {
-    open: { label: "Abierta", Icon: GitPullRequest, tone: "text-emerald-600 dark:text-emerald-400" },
-    draft: { label: "Draft", Icon: GitPullRequest, tone: "text-slate-500 dark:text-muted" },
-    merged: { label: "Fusionada", Icon: GitMerge, tone: "text-purple-500" },
-    closed: { label: "Cerrada", Icon: GitPullRequest, tone: "text-red-600 dark:text-red-400" },
-    conflict: { label: "Con conflictos", Icon: Warning, tone: "text-red-600 dark:text-red-400" },
-    failing: { label: "CI fallido", Icon: XCircle, tone: "text-red-600 dark:text-red-400" },
-    running: { label: "CI en curso", Icon: Clock, tone: "text-amber-500" },
+    open: { label: "Abierta", Icon: GitPullRequest, tone: "text-success-text" },
+    draft: { label: "Borrador", Icon: GitPullRequest, tone: "text-slate-500 dark:text-muted" },
+    merged: { label: "Fusionada", Icon: GitMerge, tone: "text-merged-text" },
+    closed: { label: "Cerrada", Icon: GitPullRequest, tone: "text-danger-text" },
+    conflict: { label: "Con conflictos", Icon: Warning, tone: "text-danger-text" },
+    failing: { label: "CI fallido", Icon: XCircle, tone: "text-danger-text" },
+    running: { label: "CI en curso", Icon: Clock, tone: "text-warning-text" },
   },
 };
 
@@ -207,7 +207,7 @@ export function ThreadRow({ threads, archived = 0 }: { threads: Thread[]; archiv
   const t = sorted[0];
   const total = threads.length + archived;
   const working = threads.filter(t => t.status === "working").length;
-  const waiting = threads.filter(t => t.status === "waiting" || t.status === "error").length;
+  const waiting = threads.filter(t => t.status === "waiting" || (t.pending_questions ?? 0) > 0 || t.status === "error").length;
   const label = `${working} de ${total} hilos trabajando · Requieren atención: ${waiting} · Archivados: ${archived}`;
   const count = <><Icon icon={Chats} aria-hidden className="size-3.5" />{working}/{total}</>;
   const counter = "inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-medium tabular-nums text-slate-500 dark:text-muted";
@@ -274,7 +274,7 @@ export function pullState(state?: string, ci?: string, mergeable?: string) {
 function PlanPill({ accepted }: { accepted: boolean }) {
   const PlanIcon = accepted ? FileText : FileDashed;
   const label = accepted ? "Plan aceptado" : "Plan sin aceptar";
-  return <span title={label} aria-label={label} className={accepted ? `${PILL} !border-emerald-500/40 bg-emerald-500/10 !text-emerald-700 dark:!text-emerald-400` : PILL}><Icon icon={PlanIcon} aria-hidden="true" className="size-3.5 shrink-0" />Plan</span>;
+  return <span title={label} aria-label={label} className={accepted ? `${PILL} !border-success-border bg-success-subtle !text-success-text` : PILL}><Icon icon={PlanIcon} aria-hidden="true" className="size-3.5 shrink-0" />Plan</span>;
 }
 
 // TaskPills are the issue, pull requests and plan of a task, as the card and its detail show them.
@@ -315,7 +315,7 @@ export const TaskCard = memo(function TaskCard({ c, byThread, onOpen, onDrag, on
   const footText = reasonText ?? (working ? (planning ? (activity ? `Planificando · ${activity}` : "Planificando") : activity ?? st.text) : st.text);
   return (
     <div draggable={!byThread} onDragStart={() => onDrag(c)} onClick={() => onOpen(c)} onContextMenu={(e) => { if (byThread) return; e.preventDefault(); onMenu(c, e.clientX, e.clientY); }}
-      className={`flex shrink-0 ${byThread ? "cursor-pointer" : "cursor-grab"} flex-col overflow-hidden rounded-lg border bg-white text-sm shadow-sm dark:bg-raised dark:shadow-black/40 ${failed ? "border-red-400 dark:border-red-500/60" : "border-slate-300 dark:border-white/10"}`}>
+      className={`flex shrink-0 ${byThread ? "cursor-pointer" : "cursor-grab"} flex-col overflow-hidden rounded-lg border bg-white text-sm shadow-sm dark:bg-raised dark:shadow-black/40 ${failed ? "border-danger-border" : "border-slate-300 dark:border-white/10"}`}>
       <div className="flex flex-col gap-2 p-2.5">
         <div className="flex items-start gap-2">
           <span className="mt-0.5 grid size-4 shrink-0 place-items-center" title={s.label} aria-label={s.label}>{s.icon}</span>
@@ -363,10 +363,10 @@ export const TaskCard = memo(function TaskCard({ c, byThread, onOpen, onDrag, on
 export function ThreadDot({ t }: { t: Thread }) {
   const status = t.status;
   const d = t.state_stale ? { label: "Sin conexión", color: "bg-slate-400", pulse: false }
-    : status === "error" ? { label: "Error", color: "bg-red-500", pulse: false }
-    : status === "waiting" ? { label: "Te necesita", color: "bg-amber-500", pulse: true }
+    : status === "error" ? { label: "Error", color: "bg-danger", pulse: false }
+    : status === "waiting" ? { label: "Te necesita", color: "bg-warning", pulse: true }
     : status === "working" ? { label: "Trabajando", color: "bg-blue-500", pulse: true }
-    : t.unread ? { label: "Terminado, sin leer", color: "bg-emerald-500", pulse: false }
+    : t.unread ? { label: "Terminado, sin leer", color: "bg-success", pulse: false }
     : { label: "Inactivo", color: "bg-slate-400", pulse: false };
   return <span role="img" title={d.label} aria-label={d.label} className={`size-2 shrink-0 rounded-full ${d.color} ${d.pulse ? "motion-safe:animate-pulse" : ""}`} />;
 }

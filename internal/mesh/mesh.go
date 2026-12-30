@@ -169,6 +169,15 @@ func (m *Mesh) seen(ctx context.Context, node string) {
 
 // --- server side ------------------------------------------------------------
 
+// listenAddr binds isolated nodes to loopback only so the TLS port is not
+// exposed on the local network.
+func (m *Mesh) listenAddr() string {
+	if m.DevicesOnly {
+		return fmt.Sprintf("127.0.0.1:%d", m.port)
+	}
+	return fmt.Sprintf(":%d", m.port)
+}
+
 // Serve listens for peers on the mesh port until ctx ends.
 func (m *Mesh) Serve(ctx context.Context) error {
 	mux := http.NewServeMux()
@@ -263,7 +272,7 @@ func (m *Mesh) Serve(ctx context.Context) error {
 		m.Web.ServeHTTP(w, r)
 	})
 	srv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", m.port),
+		Addr:              m.listenAddr(),
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
 		// Discovery probes open and drop connections; their errors are noise.

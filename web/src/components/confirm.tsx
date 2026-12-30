@@ -1,16 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { Button } from "./ui";
+import { Button, Input } from "./ui";
 
 // askConfirm replaces window.confirm with a dialog in the app's style. It
-// resolves true when the action is confirmed and false otherwise.
-export function askConfirm(message: string, action = "Aceptar"): Promise<boolean> {
+// resolves true when the action is confirmed and false otherwise. The question
+// is the title and what follows it, the explanation. The button is red unless
+// danger is false.
+export function askConfirm(message: string, action = "Aceptar", danger = true): Promise<boolean> {
   return new Promise((resolve) => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root = createRoot(host);
     const done = (ok: boolean) => { root.unmount(); host.remove(); resolve(ok); };
-    root.render(<ConfirmDialog message={message} action={action} done={done} />);
+    root.render(<ConfirmDialog message={message} action={action} danger={danger} done={done} />);
   });
 }
 
@@ -43,54 +45,57 @@ export function askPrompt(message: string, initialValue = "", action = "Guardar"
   });
 }
 
-function ConfirmDialog({ message, action, done }: { message: string; action: string; done: (ok: boolean) => void }) {
+// split turns "¿Archivar el hilo? Se borra su worktree." into title and
+// explanation. A message without a question is all explanation.
+function split(message: string, action: string) {
+  const [, title, text] = message.match(/^(.*?\?)(?:\s+(.*))?$/s) ?? [, `¿${action}?`, message];
+  return { title, text };
+}
+
+function Dialog({ message, action, danger = true, onCancel, onAccept, children }: {
+  message: string; action: string; danger?: boolean; onCancel: () => void; onAccept: () => void; children?: ReactNode;
+}) {
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     // Capture first so an open modal underneath does not close on the same Escape.
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); done(false); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); onCancel(); } };
     window.addEventListener("keydown", onKey, true);
     return () => { window.removeEventListener("keydown", onKey, true); previous?.focus(); };
-  }, [done]);
+    // The dialog lives for one question: its callbacks never change meaning.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const { title, text } = split(message, action);
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={() => done(false)}>
-      <div role="alertdialog" aria-modal="true" aria-label={message} className="w-full max-w-sm space-y-4 rounded-lg bg-white p-4 shadow-lg dark:bg-surface" onClick={(e) => e.stopPropagation()}>
-        <p className="text-sm">{message}</p>
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={() => done(false)}>Cancelar</Button>
-          <Button autoFocus type="button" variant="danger" onClick={() => done(true)}>{action}</Button>
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={onCancel}>
+      <div role="alertdialog" aria-modal="true" aria-label={title} className="notif-in w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-border dark:bg-surface" onClick={(e) => e.stopPropagation()}>
+        <h2 className="wrap-break-word text-base font-semibold">{title}</h2>
+        {text && <p className="mt-1.5 whitespace-pre-line wrap-break-word text-sm text-slate-600 dark:text-text-secondary">{text}</p>}
+        {children}
+        <div className="mt-5 flex justify-end gap-2">
+          <Button type="button" variant="bare" onClick={onCancel}>Cancelar</Button>
+          <Button autoFocus type="button" variant={danger ? "destructive" : "default"} onClick={onAccept}>{action}</Button>
         </div>
       </div>
     </div>
   );
 }
 
-function ConfirmOptionDialog({
-  message, optionLabel, action, defaultChecked, done,
-}: {
+const ConfirmDialog = ({ message, action, danger, done }: { message: string; action: string; danger: boolean; done: (ok: boolean) => void }) => (
+  <Dialog message={message} action={action} danger={danger} onCancel={() => done(false)} onAccept={() => done(true)} />
+);
+
+function ConfirmOptionDialog({ message, optionLabel, action, defaultChecked, done }: {
   message: string; optionLabel: string; action: string; defaultChecked: boolean;
   done: (res: { checked: boolean } | null) => void;
 }) {
   const [checked, setChecked] = useState(defaultChecked);
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); done(null); } };
-    window.addEventListener("keydown", onKey, true);
-    return () => { window.removeEventListener("keydown", onKey, true); previous?.focus(); };
-  }, [done]);
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={() => done(null)}>
-      <div role="alertdialog" aria-modal="true" aria-label={message} className="w-full max-w-sm space-y-4 rounded-lg bg-white p-4 shadow-lg dark:bg-surface" onClick={(e) => e.stopPropagation()}>
-        <p className="text-sm">{message}</p>
-        <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
-          <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="rounded border-zinc-300 dark:border-zinc-700" />
-          <span>{optionLabel}</span>
-        </label>
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={() => done(null)}>Cancelar</Button>
-          <Button autoFocus type="button" variant="danger" onClick={() => done({ checked })}>{action}</Button>
-        </div>
-      </div>
-    </div>
+    <Dialog message={message} action={action} onCancel={() => done(null)} onAccept={() => done({ checked })}>
+      <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm text-slate-700 dark:text-text-secondary">
+        <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="size-4 accent-accent" />
+        <span>{optionLabel}</span>
+      </label>
+    </Dialog>
   );
 }
 
@@ -113,21 +118,20 @@ function PromptDialog({
         role="dialog"
         aria-modal="true"
         aria-label={message}
-        className="w-full max-w-sm space-y-4 rounded-lg bg-white p-4 shadow-lg dark:bg-surface"
+        className="w-full max-w-sm space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-border dark:bg-surface"
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => { e.preventDefault(); submit(); }}
       >
-        <p className="text-sm font-medium">{message}</p>
-        <input
+        <h2 className="text-base font-semibold">{message}</h2>
+        <Input
           autoFocus
           type="text"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onFocus={(e) => e.currentTarget.select()}
-          className="w-full rounded-md border border-zinc-300 bg-transparent px-3 py-1.5 text-sm outline-none focus:border-accent dark:border-zinc-700"
         />
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={() => done(null)}>Cancelar</Button>
+          <Button type="button" variant="bare" onClick={() => done(null)}>Cancelar</Button>
           <Button type="submit" disabled={!value.trim()}>{action}</Button>
         </div>
       </form>

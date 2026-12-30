@@ -21,7 +21,7 @@ export function SyncFailedRecovery({ t }: { t: ThreadView }) {
     <div
       role="region"
       aria-label="Error de sincronización con origin"
-      className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200"
+      className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-warning-border bg-warning-subtle px-3.5 py-2.5 text-sm text-amber-950 dark:text-amber-200"
     >
       <div className="min-w-0 flex-1 space-y-0.5 text-xs leading-relaxed">
         <p className="font-medium">
@@ -47,7 +47,7 @@ export function SyncFailedRecovery({ t }: { t: ThreadView }) {
           type="button"
           disabled={resume.isPending}
           onClick={() => resume.mutate({ skip_sync: true })}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-300 bg-white/80 px-3 text-xs font-medium text-amber-950 transition-colors hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800/60 dark:bg-transparent dark:text-amber-200 dark:hover:bg-amber-950/50"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-warning-border bg-white/80 px-3 text-xs font-medium text-amber-950 transition-colors hover:bg-warning-subtle disabled:opacity-50 dark:bg-transparent dark:text-amber-200 dark:hover:bg-amber-950/50"
         >
           <Icon icon={Play} className="size-3.5" />
           Continuar sin sincronizar

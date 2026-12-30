@@ -74,7 +74,7 @@ func Document(html string, dark bool) string {
 		scheme = "dark"
 	}
 	head := `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-		`<style>:root{` + palettes[dark] + `;--radius:8px;--font-sans:"Adwaita Sans",Inter,system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,monospace;color-scheme:` + scheme + `}` +
+		`<style>:root{` + palettes[dark] + `;--radius:8px;--font-sans:-apple-system,BlinkMacSystemFont,"Inter Variable",Inter,system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,monospace;color-scheme:` + scheme + `}` +
 		`html{padding:8px}html,body{margin:0;background:transparent;color:var(--foreground);font:14px/1.5 var(--font-sans)}</style>` +
 		`<script>(()=>{const s=()=>parent!==window&&parent.postMessage({doryHtml:Math.ceil(document.documentElement.getBoundingClientRect().height)},"*");addEventListener("load",s);new ResizeObserver(s).observe(document.documentElement);const u=()=>parent!==window&&parent.postMessage({doryUp:1},"*");const c=e=>e.composedPath().some(n=>n instanceof Element&&n.scrollTop>0&&/auto|scroll/.test(getComputedStyle(n).overflowY));addEventListener("wheel",e=>{if(e.deltaY<0&&!c(e))u()},{passive:true});addEventListener("keydown",e=>{if(["ArrowUp","PageUp","Home"].includes(e.key))u()})})()</script>`
 	return head + html

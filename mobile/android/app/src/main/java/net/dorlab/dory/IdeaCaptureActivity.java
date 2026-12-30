@@ -58,6 +58,7 @@ public class IdeaCaptureActivity extends AppCompatActivity {
     private boolean foreground;
     private boolean usingOnDevice;
     private boolean systemFallback;
+    private final DictationScreen screen = new DictationScreen(this, false);
     private State state = State.STARTING;
     private String committed = "";
     private String partial = "";
@@ -89,6 +90,7 @@ public class IdeaCaptureActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getLifecycle().addObserver(screen);
         if (!Intent.ACTION_ASSIST.equals(getIntent().getAction()) || !canAssist()) {
             finish();
             return;
@@ -482,6 +484,7 @@ public class IdeaCaptureActivity extends AppCompatActivity {
 
     private void display(State next, String message, String action, Runnable onAction) {
         state = next;
+        screen.listening(next == State.LISTENING);
         status.setText(message);
         boolean listening = next == State.LISTENING || next == State.STARTING;
         boolean failed = next == State.SPEECH_ERROR || next == State.SAVE_ERROR;

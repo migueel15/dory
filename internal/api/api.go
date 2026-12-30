@@ -173,7 +173,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 }
 
 func (s *Server) node(w http.ResponseWriter, r *http.Request) {
-	out := map[string]any{"node": s.Info(), "providers": s.Runtime.Providers(r.Context()), "usage": s.Runtime.Usage()}
+	out := map[string]any{"node": s.Info(), "providers": s.Runtime.Providers(r.Context()), "usage": s.Runtime.Usage(), "usage_reports": s.Runtime.UsageReports()}
 	if s.Peers != nil {
 		out["peers"] = s.Peers()
 	}

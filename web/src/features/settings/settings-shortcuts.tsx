@@ -1,11 +1,23 @@
 import { useState } from "react";
-import { Button } from "../../components/ui";
+import { ArrowCounterClockwise } from "@phosphor-icons/react";
+import { Icon } from "../../components/icon";
+import { Button, ErrorText, Notice, SearchInput, SettingGroup, SettingRow } from "../../components/ui";
 import { chordFromEvent, formatChord } from "../composer/dictation-shortcut";
-import { available, chordIn, commands, conflictIn, reserved, type CommandId } from "../../components/shortcuts";
+import { chordIn, commands, conflictIn, reserved, sameChord, type CommandId } from "../../components/shortcuts";
 import { ValueDiff } from "./input-settings";
 import { normalizeInput } from "./input-normalize";
 import { useNodeSettings, type SectionProps } from "./settings-node";
 import type { InputChord } from "../../api/client";
+
+const resetButton = "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:invisible dark:text-muted dark:hover:bg-raised dark:hover:text-white";
+
+const GROUPS: readonly { title: string; ids: readonly CommandId[] }[] = [
+  { title: "General", ids: ["palette", "new-thread", "search-threads", "new-idea"] },
+  { title: "Hilo y compositor", ids: ["model", "plan", "branch", "project", "dictation"] },
+  { title: "Paneles", ids: ["thread-list", "thread-panel"] },
+];
+
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 // Shortcuts are a setting of each node; with "Todos los nodos" a change is
 // written to each node on top of its own list.
@@ -20,35 +32,109 @@ export function ShortcutsSettings({ node }: SectionProps) {
   };
   const [editing, setEditing] = useState<CommandId | null>(null);
   const [error, setError] = useState("");
-  return <section className="space-y-4" aria-labelledby="shortcuts-title">
-    <h2 id="shortcuts-title" className="text-lg font-semibold">Atajos</h2>
-    <p className="text-sm text-slate-600 dark:text-muted">Funcionan con Dory enfocado. El navegador o el sistema pueden reservar algunas combinaciones, como Ctrl+N. Algunas combinaciones con Mayús también pueden pertenecer al navegador. Puedes reasignarlas.</p>
-    <Button type="button" variant="ghost" disabled={!settings.loaded || settings.pending} onClick={() => { settings.setPath(["input", "shortcuts"], {}); setError(""); }}>Restaurar todos</Button>
-    {settings.error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{String(settings.error)}</p>}
-    {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
-    <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-border dark:border-border">
-      {commands.map((command) => <li key={command.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
-        <div className="min-w-0 flex-1"><p className="text-sm font-medium">{command.label}</p><p className="text-xs text-slate-500 dark:text-muted">{conflict(command.id, get(command.id)) ? `Conflicto con ${conflict(command.id, get(command.id))!.label}` : command.id === "dictation" ? "Según el editor y la selección" : available(command.id) ? "Disponible ahora" : "Disponible según el contexto"}</p></div>
-        <ValueDiff items={settings.values(["input", "shortcuts"]).map((v) => ({ label: v.label, text: formatChord(chordIn(v.value, command.id)) }))} />
-        <Button type="button" variant="ghost" disabled={!settings.loaded || settings.pending} data-dictation-shortcut-capture aria-pressed={editing === command.id}
-          onClick={(e) => { e.currentTarget.focus(); setEditing(command.id); setError(""); }} onBlur={() => setEditing(null)}
-          onKeyDown={(e) => {
-            if (editing !== command.id || e.nativeEvent.isComposing || e.repeat) return;
-            e.preventDefault(); e.stopPropagation();
-            if (e.key === "Escape") { setEditing(null); return; }
-            const next = chordFromEvent(e.nativeEvent);
-            if (!next || e.getModifierState("AltGraph")) { setError("Pulsa Ctrl, Alt o ⌘ con una letra o un número."); return; }
-            if (reserved(next)) { setError("Esta combinación está reservada para edición o zoom."); return; }
-            const other = conflict(command.id, next);
-            if (other) { setError(`Ya está asignada a ${other.label}.`); return; }
-            save(command.id, next); setEditing(null); setError("");
-          }}>{editing === command.id ? "Pulsa el atajo…" : formatChord(get(command.id))}</Button>
-        <Button type="button" variant="bare" onClick={() => {
-          const other = conflict(command.id, command.default);
-          if (other) { setError(`El valor predeterminado ya está asignado a ${other.label}.`); return; }
-          save(command.id); setError("");
-        }}>Restaurar</Button>
-      </li>)}
-    </ul>
-  </section>;
+  const [query, setQuery] = useState("");
+  const disabled = !settings.loaded || settings.pending;
+  const allShortcuts = settings.values(["input", "shortcuts"]);
+  const isDefaultEverywhere = (id: CommandId, fallback: InputChord) =>
+    allShortcuts.length > 0
+      ? allShortcuts.every((v) => sameChord(chordIn(v.value, id), fallback))
+      : sameChord(get(id), fallback);
+  const hasCustom = commands.some((c) => !isDefaultEverywhere(c.id, c.default));
+
+  const q = fold(query.trim());
+  const byId = new Map(commands.map((c) => [c.id, c]));
+  const visibleGroups = GROUPS.map((g) => ({
+    title: g.title,
+    items: g.ids
+      .map((id) => byId.get(id)!)
+      .filter((c) => !q || fold(c.label).includes(q) || fold(g.title).includes(q) || fold(formatChord(get(c.id))).includes(q)),
+  })).filter((g) => g.items.length > 0);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchInput
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onClear={() => setQuery("")}
+          placeholder="Buscar atajos…"
+          aria-label="Buscar atajos"
+          className="min-w-0 flex-1"
+        />
+        <Button type="button" variant="ghost" disabled={disabled || !hasCustom} onClick={() => { settings.setPath(["input", "shortcuts"], {}); setError(""); }}>
+          Restaurar todos
+        </Button>
+      </div>
+
+      {visibleGroups.length === 0 ? (
+        <Notice>No hay atajos que coincidan.</Notice>
+      ) : (
+        visibleGroups.map((group) => (
+          <SettingGroup key={group.title} title={group.title}>
+            {group.items.map((command) => {
+              const current = get(command.id);
+              const isDefault = isDefaultEverywhere(command.id, command.default);
+              const isEditing = editing === command.id;
+              const other = conflict(command.id, current);
+              return (
+                <SettingRow
+                  key={command.id}
+                  title={command.label}
+                  help={other && <span className="text-danger-text">Conflicto con {other.label}</span>}
+                  inline
+                >
+                  <ValueDiff items={allShortcuts.map((v) => ({ label: v.label, text: formatChord(chordIn(v.value, command.id)) }))} />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={disabled}
+                    data-dictation-shortcut-capture
+                    aria-pressed={isEditing}
+                    className={isEditing ? "sm:h-8 border-accent text-accent dark:border-accent dark:text-accent-text" : "sm:h-8 font-mono text-xs leading-none"}
+                    onClick={(e) => { e.currentTarget.focus(); setEditing(command.id); setError(""); }}
+                    onBlur={() => setEditing(null)}
+                    onKeyDown={(e) => {
+                      if (editing !== command.id || e.nativeEvent.isComposing || e.repeat) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (e.key === "Escape") { setEditing(null); return; }
+                      const next = chordFromEvent(e.nativeEvent);
+                      if (!next || e.getModifierState("AltGraph")) { setError("Pulsa Ctrl, Alt o ⌘ con una letra o un número."); return; }
+                      if (reserved(next)) { setError("Esta combinación está reservada para edición o zoom."); return; }
+                      const hit = conflict(command.id, next);
+                      if (hit) { setError(`Ya está asignada a ${hit.label}.`); return; }
+                      save(command.id, next);
+                      setEditing(null);
+                      setError("");
+                    }}
+                  >
+                    {isEditing ? "Pulsa un atajo…" : formatChord(current)}
+                  </Button>
+                  <button
+                    type="button"
+                    title="Restablecer"
+                    aria-label={`Restablecer ${command.label.toLowerCase()}`}
+                    disabled={disabled || isDefault}
+                    className={resetButton}
+                    onClick={() => {
+                      const hit = conflict(command.id, command.default);
+                      if (hit) { setError(`El valor predeterminado ya está asignado a ${hit.label}.`); return; }
+                      save(command.id);
+                      setError("");
+                    }}
+                  >
+                    <Icon icon={ArrowCounterClockwise} className="size-3.5" aria-hidden="true" />
+                  </button>
+                </SettingRow>
+              );
+            })}
+          </SettingGroup>
+        ))
+      )}
+
+      <p className="text-xs text-slate-500 dark:text-muted">Haz clic en un atajo para reasignarlo. El navegador puede reservar algunas combinaciones.</p>
+      <ErrorText error={settings.error} />
+      {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
+    </div>
+  );
 }

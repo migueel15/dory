@@ -1,5 +1,6 @@
-import { Children, createContext, useContext, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes, type ReactNode } from "react";
-import { ArrowSquareOut, CheckCircle, GitMerge, GitPullRequest, Globe, RadioButton, XCircle } from "@phosphor-icons/react";
+import { consent, importImage, readImage, remoteImage } from "../lib/image-source";
+import { Children, createContext, useContext, useEffect, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes, type ReactNode } from "react";
+import { CheckCircle, GitMerge, GitPullRequest, Globe, RadioButton, XCircle } from "@phosphor-icons/react";
 import { Icon } from "./icon";
 import { Link } from "@tanstack/react-router";
 import { useGithubRef } from "../features/github/ref-state";
@@ -38,30 +39,55 @@ export const ThreadBrowserContext = createContext<((url: string) => void) | null
 export type GithubRefs = { repo?: string; open: Map<string, GithubRefItem> };
 export const GithubRefsContext = createContext<GithubRefs | undefined>(undefined);
 
-export type RefKind = RefTone | "file" | "web" | "pdf" | "model" | "command" | "skill" | "env" | "quote";
+// RefChipContext renders inline references as rounded chips (used in sent user
+// messages so they match the composer, while assistant replies stay inline text).
+export const RefChipContext = createContext(false);
+
+export type RefKind = RefTone | "file" | "web" | "pdf" | "model" | "command" | "skill" | "env" | "thread" | "quote";
 
 // References read as text with the real icon of what they name (file type,
-// model logo, GitHub, web) and a soft tint, without a box.
+// model logo, GitHub, web, thread) and a soft tint, without a box. In the
+// composer, tokens render as rounded chips using ring-1 (zero layout width) so
+// the painted layer stays glyph-for-glyph aligned with the textarea above it.
 const REF_INK: Record<RefKind, string> = {
   // Issues and pull requests take the color of their state.
-  open: "!text-green-700 dark:!text-green-400",
-  muted: "!text-slate-500 dark:!text-slate-400",
-  alert: "!text-red-600 dark:!text-red-400",
-  done: "!text-purple-700 dark:!text-purple-400",
+  open: "!text-success-text",
+  muted: "!text-slate-500 dark:!text-muted",
+  alert: "!text-danger-text",
+  done: "!text-merged-text",
   github: "!text-slate-900 dark:!text-text",
   file: "!text-sky-700 dark:!text-sky-300",
   web: "!text-blue-700 dark:!text-blue-300",
   pdf: "!text-slate-900 dark:!text-text",
   model: "!text-slate-900 dark:!text-text",
-  command: "!text-amber-700 dark:!text-amber-300",
+  command: "!text-warning-text",
   skill: "!text-fuchsia-700 dark:!text-fuchsia-300",
   env: "!text-teal-700 dark:!text-teal-300",
+  thread: "!text-indigo-700 dark:!text-indigo-300",
   quote: "!text-slate-600 dark:!text-text-secondary",
 };
+const REF_COMPOSER_CHIP: Record<RefKind, string> = {
+  open: "bg-success-subtle ring-success-border",
+  muted: "bg-slate-500/10 ring-slate-400/25 dark:bg-slate-400/10 dark:ring-slate-400/25",
+  alert: "bg-danger-subtle ring-danger-border",
+  done: "bg-merged-subtle ring-merged-border",
+  github: "bg-slate-900/[0.06] ring-slate-900/15 dark:bg-white/10 dark:ring-white/15",
+  file: "bg-sky-500/10 ring-sky-600/20 dark:bg-sky-400/10 dark:ring-sky-400/25",
+  web: "bg-blue-500/10 ring-blue-600/20 dark:bg-blue-400/10 dark:ring-blue-400/25",
+  pdf: "bg-slate-900/[0.06] ring-slate-900/15 dark:bg-white/10 dark:ring-white/15",
+  model: "bg-slate-900/[0.06] ring-slate-900/15 dark:bg-white/10 dark:ring-white/15",
+  command: "bg-warning-subtle ring-warning-border",
+  skill: "bg-fuchsia-500/10 ring-fuchsia-600/20 dark:bg-fuchsia-400/10 dark:ring-fuchsia-400/25",
+  env: "bg-teal-500/10 ring-teal-600/20 dark:bg-teal-400/10 dark:ring-teal-400/25",
+  thread: "bg-indigo-500/10 ring-indigo-600/20 dark:bg-indigo-400/10 dark:ring-indigo-400/25",
+  quote: "bg-slate-500/10 ring-slate-400/25 dark:bg-slate-400/10 dark:ring-slate-400/25",
+};
 const REF_HOVER = "cursor-pointer decoration-1 underline-offset-[0.2em] hover:!underline";
+const REF_COMPOSER_BASE = "rounded-full py-[0.06em] ring-1 [box-decoration-break:clone]";
+const REF_SENT_CHIP_BASE = "rounded-full pl-[0.42em] pr-[0.28em] py-[0.08em] leading-[1.2] font-normal ring-1 [box-decoration-break:clone]";
 
-export const refCls = (kind: RefKind, clickable = true, extra = "") =>
-  `ml-[0.15em] font-medium !no-underline ${REF_INK[kind]} ${clickable ? REF_HOVER : ""} ${extra}`;
+export const refCls = (kind: RefKind, clickable = true, extra = "", chip: boolean | "composer" = false) =>
+  `${chip === "composer" ? `${REF_COMPOSER_BASE} ${REF_COMPOSER_CHIP[kind]}` : chip ? `${REF_SENT_CHIP_BASE} ${REF_COMPOSER_CHIP[kind]}` : "ml-[0.15em] font-medium"} !no-underline ${REF_INK[kind]} ${clickable ? REF_HOVER : ""} ${extra}`;
 
 // REF_ICON_SIZE is the one size of these icons: messages, composer and menus.
 export const REF_ICON_SIZE = "size-[0.77rem]";
@@ -106,6 +132,7 @@ type GithubTarget = { owner: string; repo: string; number: string };
 // GithubRefLink opens an issue or pull request inside Dory.
 function GithubRefLink({ kind, className, children, ...to }: GithubTarget & { kind: "pulls" | "issues"; className?: string; children?: ReactNode }) {
   const refs = useContext(GithubRefsContext);
+  const asChip = useContext(RefChipContext);
   const full = `${to.owner}/${to.repo}`;
   const isPull = kind === "pulls";
   const info = useGithubRef(full, Number(to.number));
@@ -114,7 +141,7 @@ function GithubRefLink({ kind, className, children, ...to }: GithubTarget & { ki
   return (
     <Link to="/github/$owner/$repo/$kind/$number" params={{ ...to, kind }} data-ref=""
       title={`${isPull ? "Pull request" : "Issue"} #${to.number}${label ? ` · ${label}` : ""} · ${full}${info?.title ? `\n${info.title}` : ""}`}
-      className={refCls(tone, true, className)}>
+      className={refCls(tone, true, className, asChip)}>
       <RefBody icon={<GithubMark />} mark={<GithubGlyph pull={isPull} state={info?.state} />} tone={tone}>
         {children ?? `${refs?.repo?.toLowerCase() === full.toLowerCase() ? "" : to.repo}#${to.number}`}
       </RefBody>
@@ -125,11 +152,12 @@ function GithubRefLink({ kind, className, children, ...to }: GithubTarget & { ki
 // GithubTextRef is a `#N` written in the text, which does not tell whether it is
 // an issue or a pull request. Until Dory knows, it links to GitHub.
 function GithubTextRef({ children, ...to }: GithubTarget & { children?: ReactNode }) {
+  const asChip = useContext(RefChipContext);
   const full = `${to.owner}/${to.repo}`;
   const info = useGithubRef(full, Number(to.number));
   if (info) return <GithubRefLink {...to} kind={info.pull ? "pulls" : "issues"}>{children}</GithubRefLink>;
   return (
-    <a href={`https://github.com/${full}/issues/${to.number}`} target="_blank" rel="noreferrer" data-ref="" title={`#${to.number} · ${full}`} className={refCls("github", true, "whitespace-nowrap")}>
+    <a href={`https://github.com/${full}/issues/${to.number}`} target="_blank" rel="noreferrer" data-ref="" title={`#${to.number} · ${full}`} className={refCls("github", true, "whitespace-nowrap", asChip)}>
       <RefIcon><GithubMark /></RefIcon>{children}
     </a>
   );
@@ -145,10 +173,11 @@ const shortUrl = (href: string) => {
 // FileRefButton is a file reference: its type's icon, its name and its lines.
 // The full path is in the tooltip.
 export function FileRefButton({ file, children, onOpen }: { file: FileRef; children?: ReactNode; onOpen: (ref: FileRef) => void }) {
+  const asChip = useContext(RefChipContext);
   const lines = file.line ? `:${file.line}${file.end && file.end !== file.line ? `-${file.end}` : ""}` : "";
   return (
     <button type="button" data-ref="" onClick={() => onOpen(file)} title={`Abrir ${file.path}${lines}`}
-      className={refCls("file", true, "inline max-w-full overflow-x-clip text-ellipsis whitespace-nowrap text-left")}>
+      className={refCls("file", true, "inline max-w-full overflow-x-clip text-ellipsis whitespace-nowrap text-left", asChip)}>
       <RefIcon><FileIcon path={file.path} /></RefIcon>{children ?? <>{fileLabel(file.path)}<span className="opacity-65">{lines}</span></>}
     </button>
   );
@@ -161,6 +190,7 @@ export function FileRefButton({ file, children, onOpen }: { file: FileRef; child
 export function RefLink({ href, children, node: _n, onClick, className = "", ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) {
   const openRef = useContext(FileRefContext);
   const openInBrowser = useContext(ThreadBrowserContext);
+  const asChip = useContext(RefChipContext);
   const gh = githubRoute(href);
   if (gh && href) {
     const { kind, ...to } = gh;
@@ -172,7 +202,7 @@ export function RefLink({ href, children, node: _n, onClick, className = "", ...
     const page = Number(href.slice("#pdf-page-".length));
     if (Number.isInteger(page) && page >= 1) {
       return (
-        <button type="button" data-ref="" className={refCls("pdf", true, `inline whitespace-nowrap ${className}`)}
+        <button type="button" data-ref="" className={refCls("pdf", true, `inline whitespace-nowrap ${className}`, asChip)}
           onClick={() => events.pdfGoto.emit({ page })} title={`Ir a la página ${page} del PDF`}>
           <RefIcon><FileIcon path="a.pdf" /></RefIcon>{children}
         </button>
@@ -204,7 +234,7 @@ export function RefLink({ href, children, node: _n, onClick, className = "", ...
     const github = /^https?:\/\/(?:www\.|gist\.)?github\.com(?:[/?#]|$)/i.test(normalizedHref);
     return (
       <a href={normalizedHref} target="_blank" rel="noreferrer" onClick={handleClick} data-ref="" title={normalizedHref}
-        className={refCls(github ? "github" : "web", true, `[overflow-wrap:anywhere] ${className}`)} {...rest}>
+        className={refCls(github ? "github" : "web", true, `[overflow-wrap:anywhere] ${className}`, asChip)} {...rest}>
         <RefBody icon={github ? <GithubMark /> : <Icon icon={Globe} />}>{isBare(children, normalizedHref) || children === href ? shortUrl(normalizedHref) : children}</RefBody>
       </a>
     );
@@ -216,58 +246,67 @@ export function RefLink({ href, children, node: _n, onClick, className = "", ...
 // view handles them, a file (`a/b.go:12`) into a reference.
 export function RefCode({ children, className, node: _n, ...rest }: HTMLAttributes<HTMLElement> & { node?: unknown }) {
   const openRef = useContext(FileRefContext);
+  const asChip = useContext(RefChipContext);
   const text = !className && typeof children === "string" && !children.includes("\n") ? children : "";
   const model = text ? parseModelId(text) : undefined;
   if (model) {
-    return <span data-ref="" title={text} className={refCls("model", false, "whitespace-nowrap")}><RefIcon><ModelLogo driver={model.provider} model={model.id} compact /></RefIcon>{text}</span>;
+    return <span data-ref="" title={text} className={refCls("model", false, "whitespace-nowrap", asChip)}><RefIcon><ModelLogo driver={model.provider} model={model.id} compact /></RefIcon>{text}</span>;
   }
   const file = openRef && text ? parseFileRef(text) : undefined;
   if (file && openRef && looksLikeFile(file.path)) return <FileRefButton file={file} onOpen={openRef} />;
   return <code className={className} {...rest}>{children}</code>;
 }
 
-// RefImg renders Markdown images clickable to open a centered zoomable lightbox.
-export function RefImg({ src, alt, node: _n, ...rest }: ImgHTMLAttributes<HTMLImageElement> & { node?: unknown }) {
+export const ImageOrigin = createContext<{ thread?: string; document?: string }>({});
+
+export function RefImg({ src, alt, onImport }: Pick<ImgHTMLAttributes<HTMLImageElement>, "src" | "alt"> & { onImport?: (src: string) => void }) {
+  const { thread, document } = useContext(ImageOrigin);
   const url = typeof src === "string" ? src : "";
+  return <ImageView key={JSON.stringify([thread, document, url])} src={url} alt={alt || "Imagen"} thread={thread} document={document} onImport={onImport} />;
+}
+
+function ImageView({ src, alt, thread, document, onImport }: {
+  src: string; alt: string; thread?: string; document?: string; onImport?: (src: string) => void;
+}) {
   const [open, setOpen] = useState(false);
-  const label = alt || "Imagen";
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label={`Ampliar ${label}`}
-        title="Haz clic para ampliar"
-        className="inline-block max-w-full cursor-zoom-in bg-transparent p-0"
-      >
-        <img src={url} alt={alt ?? ""} loading="lazy" {...rest} className="max-h-[32rem] max-w-full rounded-lg border border-slate-200 dark:border-border" />
-      </button>
-      <VisualLightbox
-        open={open}
-        onClose={() => setOpen(false)}
-        title={alt || undefined}
-        actions={
-          url ? (
-            <a
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Abrir en nueva pestaña"
-              title="Abrir en nueva pestaña"
-              className="grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
-            >
-              <Icon icon={ArrowSquareOut} className="size-4" />
-            </a>
-          ) : undefined
-        }
-      >
-        <img
-          src={url}
-          alt={alt ?? ""}
-          draggable={false}
-          className="h-full w-full object-contain"
-        />
-      </VisualLightbox>
-    </>
-  );
+  const [url, setUrl] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [download, setDownload] = useState(false);
+  const remote = remoteImage(src);
+  useEffect(() => {
+    const controller = new AbortController();
+    let objectURL = "";
+    void readImage(src, thread, document, download, controller.signal).then(async blob => {
+      if (controller.signal.aborted) return;
+      objectURL = URL.createObjectURL(blob);
+      const image = new Image();
+      image.src = objectURL;
+      await image.decode();
+      if (controller.signal.aborted) return;
+      if (remoteImage(src) && onImport && download) {
+        const ref = await importImage(blob);
+        if (!controller.signal.aborted) onImport(ref);
+      } else setUrl(objectURL);
+    }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => { controller.abort(); if (objectURL) URL.revokeObjectURL(objectURL); };
+  }, [src, thread, document, download, onImport]);
+  if (!url) return failed && remote && !download ?
+    <button type="button" className="text-sm underline" onClick={async e => {
+      e.preventDefault(); e.stopPropagation();
+      if (await consent(remote.host)) { setFailed(false); setDownload(true); }
+    }}>Descargar imagen de {remote.host} · {alt}</button> :
+    <span title={failed ? "Imagen no disponible" : "Cargando imagen"}>{alt}{failed && " (no disponible)"}</span>;
+  return <>
+    {remote && onImport && <button type="button" className="text-sm underline" onClick={e => {
+      e.preventDefault(); e.stopPropagation();
+      void readImage(src).then(importImage).then(onImport).catch(() => { setUrl(""); setFailed(true); });
+    }}>Guardar imagen de {remote.host} en el artefacto</button>}
+    <button type="button" onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}
+      aria-label={`Ampliar ${alt}`} className="inline-block max-w-full cursor-zoom-in bg-transparent p-0">
+      <img src={url} alt={alt} className="max-h-[32rem] max-w-full rounded-lg border border-slate-200 dark:border-border" />
+    </button>
+    <VisualLightbox open={open} onClose={() => setOpen(false)} title={alt}>
+      <img src={url} alt={alt} draggable={false} className="h-full w-full object-contain" />
+    </VisualLightbox>
+  </>;
 }

@@ -20,7 +20,7 @@ export function ResizeHandle({ panel, width, onResize, min = 320, rest = 420, ma
   };
   return (
     <div ref={handle} role="separator" aria-orientation="vertical" tabIndex={0}
-      className="w-1.5 shrink-0 cursor-col-resize touch-none select-none bg-transparent hover:bg-slate-300 dark:hover:bg-border"
+      className="group relative z-20 -mr-1 flex w-2 shrink-0 cursor-col-resize touch-none select-none justify-center bg-transparent"
       onPointerDown={(e) => {
         if (drag.current || e.button !== 0) return;
         const el = handle.current;
@@ -49,6 +49,8 @@ export function ResizeHandle({ panel, width, onResize, min = 320, rest = 420, ma
       }}
       onPointerUp={(e) => { if (drag.current?.pointer === e.pointerId) stop(); }}
       onPointerCancel={(e) => { if (drag.current?.pointer === e.pointerId) stop(); }}
-      onLostPointerCapture={(e) => { if (drag.current?.pointer === e.pointerId) stop(); }} />
+      onLostPointerCapture={(e) => { if (drag.current?.pointer === e.pointerId) stop(); }}>
+      <span className="h-full w-0.5 bg-transparent transition-colors group-hover:bg-slate-400/80 dark:group-hover:bg-border-strong" />
+    </div>
   );
 }

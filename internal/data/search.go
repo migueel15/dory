@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/migueel15/dory/internal/schema"
 )
 
 // Search finds tasks and memories whose title or text contain every word of
@@ -101,14 +103,62 @@ func (s *Store) runSearch(ctx context.Context, query string, args []any) ([]Hit,
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
-	for i := range hits {
-		found, err := queryRows(ctx, s.db, hits[i].Entity, Filter{Fields: map[string]any{"id": hits[i].ID}, Limit: 1})
+	if len(hits) == 0 {
+		return hits, nil
+	}
+	if len(hits) == 1 {
+		h := &hits[0]
+		found, err := queryRows(ctx, s.db, h.Entity, Filter{Fields: map[string]any{"id": h.ID}, Limit: 1})
 		if err != nil || len(found) == 0 {
-			return nil, fmt.Errorf("search: %s %s: %w", hits[i].Entity, hits[i].ID, err)
+			return nil, fmt.Errorf("search: %s %s: %w", h.Entity, h.ID, err)
 		}
-		hits[i].Record = json.RawMessage(found[0])
+		h.Record = found[0]
+		return hits, nil
+	}
+
+	// Only fetch the limited page. IDs can overlap across entities.
+	ids := make(map[string][]any)
+	for i := range hits {
+		h := &hits[i]
+		ids[h.Entity] = append(ids[h.Entity], h.ID)
+	}
+	records := make(map[string]map[string]json.RawMessage)
+	for i := range hits {
+		h := &hits[i]
+		if records[h.Entity] == nil {
+			records[h.Entity], err = s.searchRecords(ctx, h.Entity, ids[h.Entity])
+		}
+		h.Record = records[h.Entity][h.ID]
+		if err != nil || h.Record == nil {
+			return nil, fmt.Errorf("search: %s %s: %w", h.Entity, h.ID, err)
+		}
 	}
 	return hits, nil
+}
+
+func (s *Store) searchRecords(ctx context.Context, entity string, ids []any) (map[string]json.RawMessage, error) {
+	spec, ok := schema.Lookup(entity)
+	if !ok {
+		return nil, ErrInvalid
+	}
+	projection, from, _ := rowProjectionArgs(entity, spec)
+	query := "SELECT row.id, json_object(" + projection + ") FROM " + from +
+		" WHERE row.archived_at IS NULL AND row.id IN (?" + strings.Repeat(",?", len(ids)-1) + ")"
+	rows, err := s.db.QueryContext(ctx, query, ids...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	records := make(map[string]json.RawMessage, len(ids))
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		records[id] = raw
+	}
+	return records, rows.Err()
 }
 
 // Blockers returns the unfinished tasks that task id depends on. A task is

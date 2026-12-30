@@ -1,18 +1,19 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { api, usable, type UsageReport, type UsageWindow } from "../api/client";
-import { Card, ErrorText, Select, iconButton } from "../components/ui";
+import { Card, ErrorText, FilterBar, Segmented, Select, iconButton } from "../components/ui";
 import { AreaChart, StackedBar, compact, percent, providerColor, usd } from "../components/usage-charts";
 import { ProviderIcon, useNodes } from "../features/composer/launch-picker";
 import { expectedRemaining, paceTitle, windowLabel, windowMinutes, windowReset } from "../lib/usage-pace";
 import { windowCloseInset } from "../lib/window-close";
 import { PaceMark } from "../components/pace-mark";
+import { ProviderLimitsResets, ProviderUsageBadges, useNowTick, useRefreshUsage } from "../components/usage-report-controls";
 import { qk } from "../api/queries/keys";
 import { useNode } from "../api/queries/hooks";
 import { historyGrid, UsageSkeleton } from "./usage-skeleton";
 import "./usage.css";
 import { Breakdown } from "./usage-breakdown";
-import { type Tab, type Search, RANGES, TABS, PROVIDER_NAMES, TYPE_COLORS, TYPE_LABELS, type Kind, KINDS, tokensOf, costOf, cx, date } from "./usage-shared";
+import { type Search, RANGES, TABS, PROVIDER_NAMES, TYPE_COLORS, TYPE_LABELS, type Kind, KINDS, tokensOf, costOf, cx, date } from "./usage-shared";
 
 
 
@@ -22,7 +23,7 @@ export function Limit({ w }: { w: UsageWindow }) {
   const resetLabel = reset ? `Se reinicia el ${date(reset)}` : undefined;
   const used = Math.round(w.utilization * 100);
   const pace = expectedRemaining({ resets_at: reset, window_minutes: windowMinutes(w) || null });
-  const tone = used >= 95 ? "bg-red-600" : used >= 80 ? "bg-amber-500" : "bg-emerald-600";
+  const tone = used >= 95 ? "bg-danger" : used >= 80 ? "bg-warning" : "bg-success";
   return (
     <div className="space-y-1 text-sm" title={resetLabel && resetLabel + paceTitle(pace)}>
       <div className="flex justify-between gap-3"><span>{windowLabel(w)}</span><span>Queda {100 - used} %</span></div>
@@ -39,28 +40,33 @@ export function Limit({ w }: { w: UsageWindow }) {
 // The harness reports it while a turn runs, so it updates as the agents work.
 function Limits({ only }: { only: string }) {
   const node = useNode({ refetchInterval: 30_000 });
+  const now = useNowTick(true);
   if (node.isPending) return <UsageSkeleton tab="limits" />;
   const usage = node.data?.usage ?? {};
+  const reports = node.data?.usage_reports ?? {};
   return (
     <div className="space-y-3">
       <ErrorText error={node.error} />
       {(node.data?.providers ?? []).filter(usable).filter((p) => !only || p.id === only).map((p) => (
         <Card key={p.id}>
-          <p className="mb-2 flex items-center gap-2 font-semibold"><ProviderIcon driver={p.id} />{p.name}</p>
+          <div className="mb-2 flex flex-wrap items-center gap-2 font-semibold">
+            <ProviderIcon driver={p.id} />
+            <span>{p.name}</span>
+            <span className="ml-auto">
+              <ProviderUsageBadges
+                provider={p.id}
+                providerName={p.name}
+                report={reports[p.id]}
+                now={now}
+              />
+            </span>
+          </div>
           {usage[p.id]?.length
             ? <div className="space-y-3">{usage[p.id].map((w) => <Limit key={w.kind} w={w} />)}</div>
             : <p className="text-sm text-slate-500 dark:text-muted">{p.capabilities.includes("usage") ? "Sin datos todavía: aparecen tras el primer turno de un agente." : "Este proveedor no informa de su uso."}</p>}
+          <ProviderLimitsResets provider={p.id} providerName={p.name} report={reports[p.id]} now={now} />
         </Card>
       ))}
-    </div>
-  );
-}
-
-const segment = (active: boolean) => cx("min-h-11 rounded px-2.5 py-1 text-xs font-medium sm:min-h-0", active ? "bg-white text-slate-900 shadow-sm dark:bg-raised dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white");
-function Segmented<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
-  return (
-    <div className="inline-flex rounded-md bg-slate-100 p-0.5 dark:bg-hover">
-      {options.map(([v, l]) => <button key={v} type="button" className={segment(v === value)} onClick={() => onChange(v)}>{l}</button>)}
     </div>
   );
 }
@@ -115,24 +121,27 @@ export function Usage() {
   })) });
   const breakdownError = breakdown.find((r) => r.error)?.error;
   const qc = useQueryClient();
+  const refreshUsage = useRefreshUsage();
   const providers = Object.keys(PROVIDER_NAMES);
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <div className={`flex flex-wrap items-center gap-2 ${windowCloseInset}`}>
-        <h1 className="flex items-center gap-1 text-lg font-semibold">
-          <span>Uso</span><span className="text-slate-400">/</span>
-          <Select plain value={provider} onChange={(v) => set({ provider: v || undefined })}
-            options={[{ value: "", label: "Todos los proveedores" }, ...providers.map((p) => ({ value: p, label: PROVIDER_NAMES[p], icon: <ProviderIcon driver={p} /> }))]} />
-        </h1>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {tab !== "limits" && <Segmented value={range} options={RANGES} onChange={(v) => set({ range: v })} />}
-          <Segmented value={tab} options={TABS} onChange={(v) => set({ tab: v })} />
-          <button type="button" className={iconButton} title="Recargar" aria-label="Recargar"
-            onClick={() => qc.invalidateQueries({ queryKey: tab === "limits" ? qk.node() : tab === "breakdown" ? qk.usageBreakdown() : qk.usageHistory() })}>
-            <svg viewBox="0 0 24 24" className={cx("size-4", (history.isFetching || breakdown.some((r) => r.isFetching)) && "animate-spin")} fill="none" stroke="currentColor" strokeWidth={2}><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" /></svg>
-          </button>
-        </div>
+      <div className={`flex items-center justify-between gap-2 ${windowCloseInset}`}>
+        <h1 className="text-xl font-bold">Uso</h1>
+        <button type="button" className={iconButton} title="Recargar" aria-label="Recargar"
+          disabled={tab === "limits" && refreshUsage.isPending}
+          onClick={() => {
+            if (tab === "limits") refreshUsage.mutate(provider || undefined);
+            else qc.invalidateQueries({ queryKey: tab === "breakdown" ? qk.usageBreakdown() : qk.usageHistory() });
+          }}>
+          <svg viewBox="0 0 24 24" className={cx("size-4", (history.isFetching || breakdown.some((r) => r.isFetching) || refreshUsage.isPending) && "animate-spin")} fill="none" stroke="currentColor" strokeWidth={2}><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" /></svg>
+        </button>
       </div>
+      <FilterBar>
+        <Segmented label="Vista" value={tab} options={TABS} onChange={(v) => set({ tab: v })} />
+        {tab !== "limits" && <Segmented label="Periodo" value={range} options={RANGES} onChange={(v) => set({ range: v })} />}
+        <Select ariaLabel="Proveedor" className="w-52 sm:ml-auto" value={provider} onChange={(v) => set({ provider: v || undefined })}
+          options={[{ value: "", label: "Todos los proveedores" }, ...providers.map((p) => ({ value: p, label: PROVIDER_NAMES[p], icon: <ProviderIcon driver={p} /> }))]} />
+      </FilterBar>
       {tab !== "limits" && nodes.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="text-slate-500 dark:text-muted">Entornos:</span>
@@ -242,7 +251,7 @@ function History({ report, provider, money, by, setBy }: { report: UsageReport; 
       <Card>
         <div className="mb-3 flex items-center gap-2">
           <p className={heading}>Desglose</p>
-          <div className="ml-auto"><Segmented value={by} options={[["model", "Modelo"], ["day", hourly ? "Hora" : "Día"]]} onChange={setBy} /></div>
+          <div className="ml-auto"><Segmented size="sm" label="Agrupar por" value={by} options={[["model", "Modelo"], ["day", hourly ? "Hora" : "Día"]]} onChange={setBy} /></div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
