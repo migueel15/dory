@@ -120,7 +120,7 @@ func Evaluate(in CardInput) Result {
 	for _, p := range in.Pulls {
 		switch p.State {
 		case "open", "draft":
-			if p.CI == "FAILURE" || p.CI == "ERROR" || p.CIFailed > 0 {
+			if p.CI == "FAILURE" || p.CI == "ERROR" || p.CI == "CANCELLED" || p.CIFailed > 0 {
 				return Result{Column: NeedsYou, Reason: "ci_failed"}
 			}
 			if p.Mergeable == "CONFLICTING" {
@@ -270,7 +270,7 @@ func (c Card) Column() Column {
 			working = true
 		}
 	}
-	if p := c.Pull; p != nil && (p.CI == "FAILURE" || p.CI == "ERROR" || p.ReviewDecision == "CHANGES_REQUESTED") {
+	if p := c.Pull; p != nil && (p.CI == "FAILURE" || p.CI == "ERROR" || p.CI == "CANCELLED" || p.ReviewDecision == "CHANGES_REQUESTED") {
 		return NeedsYou
 	}
 	if working || c.PRState == "draft" {

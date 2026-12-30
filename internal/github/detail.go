@@ -360,7 +360,7 @@ func (c *Client) Detail(ctx context.Context, repo, kind string, number int) (*De
 		if w == nil {
 			return nil, ErrNotFound
 		}
-		p := w.pull(repo, project)
+		p := c.pull(ctx, w.wirePull, repo, project)
 		c.fillRequired(ctx, &p)
 		return &Detail{Kind: kind, Body: w.Body, Pull: &p, Timeline: timeline(w.Timeline), Threads: threads(w.Threads.Nodes),
 			Viewer: data.Viewer.Login, Assignees: nonNil(w.Assignees.Nodes), Candidates: nonNil(data.Repository.Assignable.Nodes), Links: data.Repository.links(), Milestones: []Milestone{}, SubIssues: []SubIssue{}}, nil

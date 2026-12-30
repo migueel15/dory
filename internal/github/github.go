@@ -67,6 +67,7 @@ type Client struct {
 	fetched    time.Time
 	refreshing bool
 	hot        bool
+	ciChanged  bool // background overview has a change still owed to the board
 	viewer     string
 
 	// watched keeps the pull list ETag and fingerprint of each repository.

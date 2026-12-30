@@ -263,6 +263,7 @@ export type CardPull = {
   "url"?: string;
   "state": string;
   "ci"?: string;
+  "ci_passed"?: number;
   "ci_pending"?: number;
   "ci_failed"?: number;
   "mergeable"?: string;

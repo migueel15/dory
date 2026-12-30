@@ -71,6 +71,7 @@ type Pull struct {
 	RequiredApprovals *int     `json:"required_approvals"`
 	ReviewRequests    []string `json:"review_requests"`
 	CI                string   `json:"ci"`
+	ciRef             string   // commit and active workflow attempts, for watcher notifications
 	// CIPassed, CIFailed and CIPending count the checks of the last commit.
 	CIPassed     int    `json:"ci_passed"`
 	CIFailed     int    `json:"ci_failed"`
@@ -94,7 +95,8 @@ type Overview struct {
 }
 
 type repoData struct {
-	issues []Issue
+	started time.Time
+	issues  []Issue
 	// closed are the most recently closed issues, kept out of the overview.
 	closed []Issue
 	pulls  []Pull
@@ -136,7 +138,9 @@ const pullFields = `id number title url state isDraft updatedAt headRefName base
   closingIssuesReferences(first: 10) { nodes { number title } }
   latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
   reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { name } } } }
-  commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) { checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } }
+  commits(last: 1) { nodes { commit { id checkSuites(first: 100) { ` + suiteFields + ` }
+    statusCheckRollup { state contexts(first: 100) { statusContextCountsByState { state count } ` + contextFields + ` } }
+  } } }
   baseRef { refUpdateRule { requiredApprovingReviewCount } }`
 
 const overviewQuery = `query($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) {
@@ -239,15 +243,7 @@ type wirePull struct {
 	} `json:"reviewRequests"`
 	Commits struct {
 		Nodes []struct {
-			Commit struct {
-				Rollup *struct {
-					State    string `json:"state"`
-					Contexts struct {
-						CheckRuns []stateCount `json:"checkRunCountsByState"`
-						Statuses  []stateCount `json:"statusContextCountsByState"`
-					} `json:"contexts"`
-				} `json:"statusCheckRollup"`
-			} `json:"commit"`
+			Commit wireCI `json:"commit"`
 		} `json:"nodes"`
 	} `json:"commits"`
 	BaseRef *struct {
@@ -283,7 +279,7 @@ func name(l *login) string {
 	return l.Login
 }
 
-func (w wirePull) pull(repo, project string) Pull {
+func (c *Client) pull(ctx context.Context, w wirePull, repo, project string) Pull {
 	p := Pull{Repo: repo, ProjectID: project, Number: w.Number, Title: w.Title, Author: name(w.Author), URL: w.URL, State: w.State, UpdatedAt: w.UpdatedAt, Labels: w.Labels.names(), Issues: w.Closing.Nodes, Draft: w.IsDraft, HeadRef: w.HeadRefName, BaseRef: w.BaseRefName, ReviewDecision: w.ReviewDecision, ApprovedBy: []string{}, ChangesBy: []string{}, ReviewRequests: []string{}, Mergeable: w.Mergeable, MergeState: w.MergeStateStatus, Additions: w.Additions, Deletions: w.Deletions, ChangedFiles: w.ChangedFiles, Meta: w.meta()}
 	for _, r := range w.Reviews.Nodes {
 		switch r.State {
@@ -299,10 +295,9 @@ func (w wirePull) pull(repo, project string) Pull {
 			p.ReviewRequests = append(p.ReviewRequests, r.Reviewer.Login+r.Reviewer.Name)
 		}
 	}
-	if len(w.Commits.Nodes) > 0 && w.Commits.Nodes[0].Commit.Rollup != nil {
-		r := w.Commits.Nodes[0].Commit.Rollup
-		p.CI = r.State
-		p.CIPassed, p.CIFailed, p.CIPending = countChecks(r.Contexts.CheckRuns, r.Contexts.Statuses)
+	if len(w.Commits.Nodes) > 0 {
+		commit := w.Commits.Nodes[0].Commit
+		commit.apply(ctx, c, &p)
 	}
 	if w.BaseRef != nil && w.BaseRef.Rule != nil {
 		p.RequiredApprovals = w.BaseRef.Rule.Required
@@ -458,7 +453,10 @@ func (c *Client) refresh(repos map[string]string) {
 				return
 			}
 			c.mu.Lock()
-			c.byRepo[repo] = data
+			if c.storeRepo(repo, data) {
+				c.ciChanged = true
+				c.Kick()
+			}
 			c.mu.Unlock()
 		}()
 	}
@@ -467,16 +465,27 @@ func (c *Client) refresh(repos map[string]string) {
 	c.refreshing, c.fetched = false, time.Now()
 	c.hot = false
 	for _, d := range c.byRepo {
-		for _, p := range d.pulls {
-			if p.CIPending > 0 || p.CI == "PENDING" || p.CI == "EXPECTED" {
-				c.hot = true
-			}
+		if hasPendingCI(d.pulls) {
+			c.hot = true
+			break
 		}
 	}
 	c.mu.Unlock()
 }
 
+// storeRepo is called under mu from both the watcher and Open. A slower
+// response must not roll back a newer snapshot, even on the same commit.
+func (c *Client) storeRepo(repo string, data repoData) bool {
+	prev := c.byRepo[repo]
+	if prev.started.After(data.started) {
+		return false
+	}
+	c.byRepo[repo] = data
+	return ciFingerprint(prev.pulls) != ciFingerprint(data.pulls)
+}
+
 func (c *Client) fetchRepo(ctx context.Context, repo, project string) (repoData, error) {
+	started := time.Now()
 	owner, short, _ := strings.Cut(repo, "/")
 	var data struct {
 		Viewer     login `json:"viewer"`
@@ -500,12 +509,15 @@ func (c *Client) fetchRepo(ctx context.Context, repo, project string) (repoData,
 		c.viewer = data.Viewer.Login
 		c.mu.Unlock()
 	}
-	out := repoData{pulls: make([]Pull, len(data.Repository.PullRequests.Nodes)), issues: []Issue{}}
+	out := repoData{started: started, pulls: make([]Pull, len(data.Repository.PullRequests.Nodes)), issues: []Issue{}}
 	var wg sync.WaitGroup
 	for i, w := range data.Repository.PullRequests.Nodes {
-		out.pulls[i] = w.pull(repo, project)
 		wg.Add(1)
-		go func() { defer wg.Done(); c.fillRequired(ctx, &out.pulls[i]) }()
+		go func() {
+			defer wg.Done()
+			out.pulls[i] = c.pull(ctx, w, repo, project)
+			c.fillRequired(ctx, &out.pulls[i])
+		}()
 	}
 	wg.Wait()
 	for _, w := range data.Repository.Issues.Nodes {

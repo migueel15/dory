@@ -64,7 +64,7 @@ func TestBoardUsesOnlyTheLocalCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := &fakePulls{open: []github.Pull{{Repo: "o/r", Number: 4, HeadRef: "feat", Draft: true}}}
+	src := &fakePulls{open: []github.Pull{{Repo: "o/r", Number: 4, HeadRef: "feat", Draft: true, CI: "PENDING", CIPassed: 3, CIPending: 6}}}
 	if _, _, err := a.RefreshPulls(ctx, src); err != nil {
 		t.Fatal(err)
 	}
@@ -74,6 +74,9 @@ func TestBoardUsesOnlyTheLocalCache(t *testing.T) {
 	}
 	if c := cards[0]; c.ID != task.ID || c.Column != "working" || c.PRState != "draft" || c.PRNumber == nil || *c.PRNumber != 4 {
 		t.Fatalf("card = %+v", c)
+	}
+	if pulls := cards[0].Pulls; len(pulls) != 1 || pulls[0].CIPassed != 3 || pulls[0].CIPending != 6 {
+		t.Fatalf("missing CI progress: %+v", pulls)
 	}
 	if src.calls != 0 {
 		t.Fatalf("PullState calls = %d", src.calls)

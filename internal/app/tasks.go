@@ -43,6 +43,7 @@ type CardPull struct {
 	URL            string   `json:"url,omitempty"`
 	State          string   `json:"state"` // draft | open | merged | closed | unknown
 	CI             string   `json:"ci,omitempty"`
+	CIPassed       int      `json:"ci_passed,omitempty"`
 	CIPending      int      `json:"ci_pending,omitempty"`
 	CIFailed       int      `json:"ci_failed,omitempty"`
 	Mergeable      string   `json:"mergeable,omitempty"`
@@ -354,6 +355,7 @@ func (a *Tasks) projectCards(ctx context.Context, unified []UnifiedTask, filter 
 						cp.Title = full.Title
 						cp.URL = full.URL
 						cp.CI = full.CI
+						cp.CIPassed = full.CIPassed
 						cp.CIPending = full.CIPending
 						cp.CIFailed = full.CIFailed
 						cp.Mergeable = full.Mergeable
