@@ -203,7 +203,8 @@ function Github({ value, onChange }: Props) {
     set({ repo: v || undefined });
   };
 
-  const hasDuplicateCI = !!value.types?.includes("ci.finished") && !!value.types?.some((t) => DETAIL_CI.includes(t));
+  const hasSummaryCI = !!value.types?.includes("ci.finished");
+  const hasDetailCI = !!value.types?.some((t) => DETAIL_CI.includes(t));
   const showCIResult = hasCI(value) && !value.types?.includes("review.submitted");
   const ciResult = !value.results?.length ? "" : value.results[0] === "failure" || value.results[0] === "success" ? value.results[0] : "";
   const reviewResults = value.types?.includes("review.submitted") ? ["approved", "changes_requested", "commented"] : [];
@@ -231,17 +232,24 @@ function Github({ value, onChange }: Props) {
             <fieldset key={g.title}>
               <legend className={muted}>{g.title}</legend>
               <div className="grid gap-x-3 gap-y-1 sm:grid-cols-2">
-                {g.events.map(([id, label]) => (
-                  <Check key={id} checked={!!value.types?.includes(id)} onChange={(on) => set({ types: toggle(value.types, id, on), results: undefined })}>{label}</Check>
-                ))}
+                {g.events.map(([id, label]) => {
+                  const checked = !!value.types?.includes(id);
+                  const incompatible = !checked && ((id === "ci.finished" && hasDetailCI) || (DETAIL_CI.includes(id) && hasSummaryCI));
+                  const reason = incompatible
+                    ? id === "ci.finished"
+                      ? "Incompatible con eventos detallados de CI ya marcados"
+                      : "Ya cubierto por «Termina la CI»"
+                    : undefined;
+                  return (
+                    <Check key={id} checked={checked} disabled={incompatible} title={reason}
+                      onChange={(on) => set({ types: toggle(value.types, id, on), results: undefined })}>
+                      {label}
+                    </Check>
+                  );
+                })}
               </div>
             </fieldset>
           ))}
-          {hasDuplicateCI && (
-            <p role="alert" className="rounded-md bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-              Marcar «Termina la CI» junto con workflows, jobs o checks puede disparar varias veces por la misma CI.
-            </p>
-          )}
         </div>
       )}
 

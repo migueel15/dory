@@ -11,9 +11,15 @@ export const Picker = ({ label, value, onChange, options, disabled }: { label: s
   </div>
 );
 
-export const Check = ({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) => (
-  <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:min-h-0">
-    <input type="checkbox" className="size-4 shrink-0" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+export const Check = ({ checked, onChange, disabled, title, children }: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+  title?: string;
+  children: ReactNode;
+}) => (
+  <label title={title} className={`flex min-h-11 items-center gap-2 text-sm sm:min-h-0 ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
+    <input type="checkbox" className="size-4 shrink-0 accent-accent" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
     <span className="min-w-0">{children}</span>
   </label>
 );
