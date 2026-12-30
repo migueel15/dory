@@ -225,7 +225,7 @@ function TaskCard({ threadId, taskId, open, setOpen, popup }: { threadId: string
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!popup || !open) return;
-    const close = (e: Event) => { if (!wrap.current?.contains(e.target as Node) && !(e.target instanceof Element && e.target.closest("[data-task-launch], [data-sheet], [data-quote-ui]"))) setOpen(false); };
+    const close = (e: Event) => { if (!wrap.current?.contains(e.target as Node) && !(e.target instanceof Element && e.target.closest("[data-task-launch], [data-sheet], [data-quote-ui], .notif-in:has(> [role=listbox])"))) setOpen(false); };
     document.addEventListener("pointerdown", close, true);
     return () => document.removeEventListener("pointerdown", close, true);
   }, [popup, open, setOpen]);
