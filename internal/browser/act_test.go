@@ -58,8 +58,9 @@ addEventListener("keydown", e => { if (e.key === "Escape") log.push("escape"); }
 	}
 }
 
+// Serial: it expects the mouse to be pressed within a second, which a loaded
+// runner does not always manage with other Chromiums running.
 func TestActStopsBothLanes(t *testing.T) {
-	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	tab := openInternalTestPage(t, m, ctx, "stop", `<!doctype html><input id="i" autofocus>
 <script>window.log = []; addEventListener("keyup", e => log.push("up " + e.key)); addEventListener("mouseup", () => log.push("mouseup"));</script>`)
