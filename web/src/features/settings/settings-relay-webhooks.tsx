@@ -5,7 +5,7 @@ import { relayApi, type NewRelayWebhook, type RelayView, type RelayWebhook, type
 import { askConfirm, askConfirmWithOption } from "../../components/confirm";
 import { Icon } from "../../components/icon";
 import { RelayRepos } from "./settings-relay-repos";
-import { Button, Card, copyText, ErrorText, Input, Label, Modal, Notice, Select, StatusPill } from "../../components/ui";
+import { Button, copyText, ErrorText, Input, Label, Modal, Notice, Select, SettingGroup, StatusPill } from "../../components/ui";
 
 const AUTH: Record<string, string> = { github: "firma de GitHub", bearer: "bearer", hmac: "firma HMAC" };
 const TEST_STATUS: Record<string, string> = {
@@ -19,7 +19,7 @@ const TEST_STATUS: Record<string, string> = {
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
   return (
-    <Button type="button" variant="ghost" className="shrink-0 px-2.5" aria-label={label} title={label}
+    <Button type="button" variant="ghost" className="shrink-0 px-2.5 sm:h-8" aria-label={label} title={label}
       onClick={async () => { if (await copyText(text)) { setDone(true); setTimeout(() => setDone(false), 1500); } }}>
       <Icon icon={done ? Check : Copy} aria-hidden="true" className="size-4" />
     </Button>
@@ -126,37 +126,36 @@ function WebhookRow({ hook, onSecret }: { hook: RelayWebhook; onSecret: (s: Rela
     hook.overflowed > 0 && `Desbordados: ${hook.overflowed}`,
   ].filter(Boolean);
   return (
-    <li>
-      <Card className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="min-w-0 break-all text-sm font-semibold">{hook.name}</span>
+    <div className="space-y-2 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="min-w-0 break-all text-sm font-medium text-slate-900 dark:text-text">{hook.name}</span>
           <StatusPill tone={hook.enabled ? "green" : "slate"}>{hook.enabled ? "Activo" : "En pausa"}</StatusPill>
           {!hook.synced && <StatusPill tone="amber">Sin sincronizar</StatusPill>}
         </div>
-        <p className="break-all text-xs text-slate-500 dark:text-muted">
-          {hook.kind === "github" ? `GitHub · ${hook.repo}` : "Genérico"} · {AUTH[hook.auth]}
-        </p>
-        <div className="flex items-center gap-2">
-          <code className="min-w-0 flex-1 truncate rounded-md bg-slate-100 px-2 py-1.5 text-xs dark:bg-raised" title={hook.url}>{hook.url}</code>
-          <CopyButton text={hook.url} label="Copiar URL" />
-        </div>
-        <p className="text-xs text-slate-600 dark:text-muted">{[`Pendientes: ${hook.pending}`, ...problems].join(" · ")}</p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" disabled={toggle.isPending} onClick={() => toggle.mutate(!hook.enabled)}>{hook.enabled ? "Pausar" : "Activar"}</Button>
-          <Button variant="ghost" disabled={test.isPending || !hook.enabled} onClick={() => test.mutate()}>{test.isPending ? "Probando…" : "Probar"}</Button>
-          <Button variant="ghost" disabled={rotate.isPending} onClick={() => void askRotate()}>Rotar secreto</Button>
-          <Button variant="danger" disabled={remove.isPending} onClick={() => void askRemove()}>Eliminar</Button>
+          <Button variant="ghost" className="sm:h-8" disabled={toggle.isPending} onClick={() => toggle.mutate(!hook.enabled)}>{hook.enabled ? "Pausar" : "Activar"}</Button>
+          <Button variant="ghost" className="sm:h-8" disabled={test.isPending || !hook.enabled} onClick={() => test.mutate()}>{test.isPending ? "Probando…" : "Probar"}</Button>
+          <Button variant="ghost" className="sm:h-8" disabled={rotate.isPending} onClick={() => void askRotate()}>Rotar secreto</Button>
+          <Button variant="danger" className="sm:h-8" disabled={remove.isPending} onClick={() => void askRemove()}>Eliminar</Button>
         </div>
-        {test.data && (
-          <p role="status" className="text-xs text-slate-600 dark:text-muted">
-            {test.data.status === "pending" && hook.pending === 0
-              ? "Prueba enviada. Mira el historial de entregas."
-              : `Prueba ${TEST_STATUS[test.data.status] ?? test.data.status}.`}
-          </p>
-        )}
-        <ErrorText error={toggle.error ?? test.error ?? rotate.error ?? remove.error} />
-      </Card>
-    </li>
+      </div>
+      <div className="flex items-center gap-2">
+        <code className="min-w-0 flex-1 truncate rounded-md bg-slate-100 px-2 py-1 text-xs dark:bg-raised" title={hook.url}>{hook.url}</code>
+        <CopyButton text={hook.url} label="Copiar URL" />
+      </div>
+      <p className="text-xs text-slate-500 dark:text-muted">
+        {[AUTH[hook.auth], `Pendientes: ${hook.pending}`, ...problems].join(" · ")}
+      </p>
+      {test.data && (
+        <p role="status" className="text-xs text-slate-600 dark:text-muted">
+          {test.data.status === "pending" && hook.pending === 0
+            ? "Prueba enviada. Mira el historial de entregas."
+            : `Prueba ${TEST_STATUS[test.data.status] ?? test.data.status}.`}
+        </p>
+      )}
+      <ErrorText error={toggle.error ?? test.error ?? rotate.error ?? remove.error} />
+    </div>
   );
 }
 
@@ -165,20 +164,22 @@ export function RelayWebhooks({ view }: { view: RelayView }) {
   const [secret, setSecret] = useState<RelayWebhookSecret | null>(null);
   const hooks = (view.webhooks ?? []).filter((h) => h.kind !== "github");
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <RelayRepos copy={(text, label) => <CopyButton text={text} label={label} />} />
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">Webhooks</h3>
-          <Button variant="ghost" onClick={() => setCreating(true)}>
-            <Icon icon={Plus} aria-hidden="true" className="size-4" />Nuevo
+      <SettingGroup
+        title="Webhooks externos"
+        action={
+          <Button variant="ghost" className="sm:h-8" onClick={() => setCreating(true)}>
+            <Icon icon={Plus} aria-hidden="true" className="size-3.5" />Nuevo
           </Button>
-        </div>
-        {hooks.length === 0 && <Notice>Sin webhooks externos.</Notice>}
-        <ul className="space-y-2">
-          {hooks.map((h) => <WebhookRow key={h.id} hook={h} onSecret={setSecret} />)}
-        </ul>
-      </div>
+        }
+      >
+        {hooks.length === 0 ? (
+          <div className="px-4 py-3"><Notice>Sin webhooks externos. Úsalos para recibir eventos JSON de otros servicios fuera de GitHub.</Notice></div>
+        ) : (
+          hooks.map((h) => <WebhookRow key={h.id} hook={h} onSecret={setSecret} />)
+        )}
+      </SettingGroup>
       {creating && <NewWebhookModal onClose={() => setCreating(false)} onCreated={(s) => { setCreating(false); setSecret(s); }} />}
       {secret && <SecretModal value={secret} onClose={() => setSecret(null)} />}
     </div>

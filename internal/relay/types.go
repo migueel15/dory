@@ -33,12 +33,13 @@ const (
 )
 
 type Limits struct {
-	RetentionHours    int `json:"retention_hours"`
-	PendingPerWebhook int `json:"pending_per_webhook"`
-	PendingTotal      int `json:"pending_total"`
-	MaxBytes          int `json:"max_bytes"`
-	RatePerMinute     int `json:"rate_per_minute"`
-	HistoryDays       int `json:"history_days"`
+	RetentionHours    int  `json:"retention_hours"`
+	PendingPerWebhook int  `json:"pending_per_webhook"`
+	PendingTotal      int  `json:"pending_total"`
+	MaxBytes          int  `json:"max_bytes"`
+	RatePerMinute     int  `json:"rate_per_minute"`
+	HistoryDays       int  `json:"history_days"`
+	AutoHook          bool `json:"auto_hook,omitempty"`
 }
 
 func DefaultLimits() Limits {

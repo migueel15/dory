@@ -404,7 +404,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		log.Printf("archive imported tasks: %v", err)
 	}
 	srv.PullReviews = &app.PullReviews{Store: store, Threads: srv.Threads}
-	if !cfg.Isolated {
+	if pollGitHub {
 		go gh.Watch(ctx, func() {
 			for {
 				changed, more, err := srv.Tasks.RefreshPulls(ctx, gh)
@@ -437,6 +437,8 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 				}
 			}
 		})
+	}
+	if !cfg.Isolated {
 		srv.Tasks.StartWorktreeMaintenance(ctx)
 	}
 	srv.Maintenance = &app.Maintenance{Store: store, Log: log_, Tasks: srv.Tasks, Artifacts: srv.Artifacts, DataDir: cfg.DataDir, CleanInstances: cleanInstances, TrimArchivedEvents: rt.TrimAllArchivedEvents}

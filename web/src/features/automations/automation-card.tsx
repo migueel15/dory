@@ -27,7 +27,7 @@ const ThreadLink = ({ id, children }: { id: string; children: string }) => (
   <Link to="/threads/$threadId" params={{ threadId: id }} className="text-accent underline-offset-2 hover:underline dark:text-accent-text">{children}</Link>
 );
 
-export function AutomationCard({ a, names, onEdit }: { a: Automation; names: Names; onEdit: () => void }) {
+export function AutomationCard({ a, names, onEdit, bare }: { a: Automation; names: Names; onEdit: () => void; bare?: boolean }) {
   const [history, setHistory] = useState(false);
   const toggle = useAutomationAction(() => (a.status === "active" ? automationsApi.pause(a.id) : automationsApi.resume(a.id)));
   const test = useAutomationAction(() => automationsApi.test(a.id));
@@ -44,33 +44,36 @@ export function AutomationCard({ a, names, onEdit }: { a: Automation; names: Nam
     a.delivery === "poll" && "Por sondeo",
   ].filter(Boolean);
   const text = summary(a, names);
-  return (
-    <Card className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="min-w-0 break-words text-sm font-semibold">{a.name}</h3>
-        <StatusPill tone={status.tone}>{status.label}</StatusPill>
-        {a.thread_id && <StatusPill>Suscripción</StatusPill>}
+  const content = (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h3 className="min-w-0 break-words text-sm font-medium text-slate-900 dark:text-text">{a.name}</h3>
+          <StatusPill tone={status.tone}>{status.label}</StatusPill>
+          {a.thread_id && <StatusPill>Suscripción</StatusPill>}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {a.status !== "finished" && <Button variant="ghost" className="sm:h-8" disabled={toggle.isPending} onClick={() => toggle.mutate()}>{a.status === "active" ? "Pausar" : "Reanudar"}</Button>}
+          <Button variant="ghost" className="sm:h-8" onClick={onEdit}>Editar</Button>
+          <Button variant="ghost" className="sm:h-8" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? "Probando…" : "Probar"}</Button>
+          <Button variant="ghost" className="sm:h-8" aria-expanded={history} onClick={() => setHistory(!history)}>Historial</Button>
+          <Button variant="danger" className="sm:h-8" disabled={remove.isPending} onClick={() => void askRemove()}>Eliminar</Button>
+        </div>
       </div>
-      {text !== a.name && <p className="break-words text-sm">{text}</p>}
+      {text !== a.name && <p className="break-words text-sm text-slate-700 dark:text-text-secondary">{text}</p>}
       <p className={muted}>
         Creada por {a.created_by === "agent" ? "un agente" : "ti"}
         {origin && <> · <ThreadLink id={origin}>{a.thread_title || names.thread?.(origin) || "ver hilo"}</ThreadLink></>}
+        {" · "}{details.join(" · ")}
       </p>
-      <p className={muted}>{details.join(" · ")}</p>
       {a.status_reason && <p className={muted}>{a.status_reason}</p>}
-      {(a.problem || a.delivery === "unavailable") && <p role="alert" className="break-words text-sm text-amber-700 dark:text-amber-400">{a.problem || "Ahora mismo no puede recibir eventos."}</p>}
-      <div className="flex flex-wrap gap-2">
-        {a.status !== "finished" && <Button variant="ghost" disabled={toggle.isPending} onClick={() => toggle.mutate()}>{a.status === "active" ? "Pausar" : "Reanudar"}</Button>}
-        <Button variant="ghost" onClick={onEdit}>Editar</Button>
-        <Button variant="ghost" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? "Probando…" : "Probar"}</Button>
-        <Button variant="ghost" aria-expanded={history} onClick={() => setHistory(!history)}>Historial</Button>
-        <Button variant="danger" disabled={remove.isPending} onClick={() => void askRemove()}>Eliminar</Button>
-      </div>
-      {test.isSuccess && <p role="status" className="text-sm">Prueba lanzada. Mira el historial.</p>}
+      {(a.problem || a.delivery === "unavailable") && <p role="alert" className="break-words text-xs text-amber-700 dark:text-amber-400">{a.problem || "Ahora mismo no puede recibir eventos."}</p>}
+      {test.isSuccess && <p role="status" className="text-xs text-slate-600 dark:text-muted">Prueba lanzada. Mira el historial.</p>}
       <ErrorText error={toggle.error ?? test.error ?? remove.error} />
       {history && <Runs id={a.id} />}
-    </Card>
+    </>
   );
+  return bare ? <div className="space-y-2 px-4 py-3">{content}</div> : <Card className="space-y-2">{content}</Card>;
 }
 
 function Runs({ id }: { id: string }) {

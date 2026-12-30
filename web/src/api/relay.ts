@@ -1,10 +1,12 @@
 // Personal relay API (ADR-069).
 import { del, get, patch, post } from "./http";
 
-import type { RelayHistory, RelayLimits, RelaySetup, RelayTestResult, RelayView, RelayWebhook, RelayWebhookSecret } from "./types.gen";
+import type { RelayHistory, RelayLimits as GenRelayLimits, RelaySetup, RelayTestResult, RelayView as GenRelayView, RelayWebhook, RelayWebhookSecret } from "./types.gen";
 
-export type { RelayHistoryItem, RelayLimits, RelayNode, RelaySetup, RelayView, RelayWebhook, RelayWebhookSecret } from "./types.gen";
+export type { RelayHistoryItem, RelayNode, RelaySetup, RelayWebhook, RelayWebhookSecret } from "./types.gen";
 
+export type RelayLimits = GenRelayLimits & { auto_hook?: boolean };
+export type RelayView = Omit<GenRelayView, "limits"> & { limits: RelayLimits };
 export type NewRelayWebhook = { name: string; kind: RelayWebhook["kind"]; auth: RelayWebhook["auth"]; repo?: string };
 
 const id = encodeURIComponent;
@@ -15,7 +17,7 @@ export const relayApi = {
   complete: (callback_url: string) => post<unknown>("/relay/setup/complete", { callback_url }),
   account: (account_id: string) => post<unknown>("/relay/setup/account", { account_id }),
   cancelSetup: () => del("/relay/setup"),
-  limits: (limits: RelayLimits) => patch<unknown>("/relay/limits", limits),
+  limits: (limits: Partial<RelayLimits>) => patch<unknown>("/relay/limits", limits),
   connect: () => post<unknown>("/relay/connect"),
   disconnect: () => post<unknown>("/relay/disconnect"),
   revokeNode: (node: string) => del(`/relay/nodes/${id(node)}`),

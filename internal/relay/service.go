@@ -464,3 +464,10 @@ func webhookView(r data.Relay, h data.RelayWebhook) WebhookView {
 	return WebhookView{ID: h.ID, Name: h.Name, Kind: h.Kind, Auth: h.Auth, Repo: h.Repo,
 		URL: r.URL + "/h/" + h.ID, Enabled: h.Enabled != 0, CreatedAt: created}
 }
+
+// AutoHook reports whether new GitHub repositories should get a webhook
+// automatically when the relay is configured.
+func (s *Service) AutoHook(ctx context.Context) bool {
+	l, err := s.Limits(ctx)
+	return err == nil && l.AutoHook
+}

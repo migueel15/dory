@@ -123,7 +123,22 @@ type Server struct {
 // Register mounts every /api route; auth owns /api/auth/* on the same mux.
 func (s *Server) Register(mux *http.ServeMux) {
 	mountResource(mux, "projects", s.Store.Projects())
-	mountResource(mux, "repositories", s.Store.Repositories())
+	mountResource(mux, "repositories", s.Store.Repositories(), resourceWrites[data.Repository]{
+		create: func(ctx context.Context, in data.Repository) (data.Repository, error) {
+			out, err := s.Store.Repositories().Create(ctx, in)
+			if err != nil {
+				return out, err
+			}
+			s.maybeAutoHook(out.RemoteURL)
+			return out, nil
+		},
+		patch: func(ctx context.Context, id string, expected *string, fields data.Fields) (data.Repository, error) {
+			if expected != nil {
+				return s.Store.Repositories().PatchIf(ctx, id, *expected, fields)
+			}
+			return s.Store.Repositories().Patch(ctx, id, fields)
+		},
+	})
 	mountResource(mux, "tasks", s.Store.Tasks(), resourceWrites[data.Task]{s.Tasks.Create, s.Tasks.Patch})
 	mountResource(mux, "memories", s.Store.Memories())
 	mux.HandleFunc("GET /api/version", version.Handler())

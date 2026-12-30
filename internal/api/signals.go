@@ -1,7 +1,11 @@
 package api
 
 import (
+	"context"
+	"log"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
 )
@@ -55,4 +59,38 @@ func (s *Server) mountSignals(mux *http.ServeMux) {
 	handle("POST /api/signals/refresh", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, s.Signals.Refresh(r.Context())
 	})
+}
+
+func (s *Server) maybeAutoHook(remoteURL string) {
+	if s.Relay == nil || s.Signals == nil {
+		return
+	}
+	slug := githubSlug(remoteURL)
+	if slug == "" {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if !s.Relay.Configured(ctx) || !s.Relay.AutoHook(ctx) {
+			return
+		}
+		if _, err := s.Signals.ConnectRepo(ctx, slug); err != nil {
+			log.Printf("signals: auto hook %s: %v", slug, err)
+		}
+	}()
+}
+
+func githubSlug(remote string) string {
+	u := strings.TrimSpace(remote)
+	u = strings.TrimSuffix(u, ".git")
+	for _, prefix := range []string{"https://github.com/", "http://github.com/", "git@github.com:", "ssh://git@github.com/"} {
+		if rest, ok := strings.CutPrefix(u, prefix); ok {
+			parts := strings.Split(strings.Trim(rest, "/"), "/")
+			if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+				return strings.ToLower(parts[0] + "/" + parts[1])
+			}
+		}
+	}
+	return ""
 }
