@@ -1,3 +1,4 @@
+import { ciStatus } from "../github/ci";
 import { Plus } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -38,7 +39,7 @@ export function Tasks() {
   useGithubWatch();
   const [threads, setThreads] = useState(false);
   const board = useKanban(project, { // Faster while a pull request has checks running, so CI progress shows up soon.
-    refetchInterval: (q) => (q.state.data?.cards.some((c) => c.pulls.some(p => (p.ci_pending ?? 0) > 0 || p.ci === "PENDING")) ? 15_000 : 30_000) }, threads);
+    refetchInterval: (q) => (q.state.data?.cards.some((c) => c.pulls.some(p => ciStatus(p).running)) ? 15_000 : 30_000) }, threads);
   const [adding, setAdding] = useState(false);
   const [sourceFilter, setSourceFilter] = useState<"all" | "internal" | "github">("all");
   const [drag, setDrag] = useState<string>();

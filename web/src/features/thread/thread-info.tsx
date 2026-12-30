@@ -105,7 +105,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const node = useNode({ staleTime: 60_000 });
   const card = useCard(t.task_id, { enabled: shown && !!t.task_id, staleTime: 30_000 });
   // The thread projection keeps link order even for PRs shared with other threads.
-  const board = useBoard("", { enabled: shown && features.git, staleTime: 30_000 }, true);
+  const board = useBoard("", { enabled: shown && features.git, staleTime: 30_000, refetchInterval: 30_000 }, true);
   const own = board.data?.cards.find(c => c.id === t.id);
   const current = card.data;
   const linked = own?.pulls ?? current?.pulls.filter(p => p.thread_ids?.includes(t.id)) ?? [];

@@ -1,3 +1,4 @@
+import { ciStatus } from "../github/ci";
 import { ArrowSquareOut,CaretDown,Chats,Check,ClipboardText,DotsThree,GitBranch,GitPullRequest,GithubLogo,LinkSimple,PencilSimple,Rocket,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -45,7 +46,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   const side = layout === "side";
   const qc = useQueryClient();
   const dictating = useDictationInProgress();
-  const card = useCard(id);
+  const card = useCard(id, { refetchInterval: q => q.state.data?.pulls.some(p => ciStatus(p).running) ? 15_000 : 30_000 });
   const plans = usePlans(id);
   const planDoc = usePlan(id);
   const deps = useDependencies(id);
@@ -157,6 +158,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   const doneByHand = c.column === "done" && c.stage === "done" && !pullNumber && !c.pulls.length;
   // An external task is closed by its provider; reopening it reopens the item.
   const closedExternal = c.source !== "internal" && (c.column === "done" || c.column === "cancelled");
+  const ci = ciStatus(c.pull);
   const next: Next =
     c.column === "cancelled" ? { tone: tones.idle, title: "Tarea cancelada", detail: "No se trabajará en ella salvo que la reabras.", action: <Button variant="ghost" onClick={() => stage.mutate("ready")}>Reabrir</Button> }
     : waiting ? { tone: tones.warn, title: "Un agente necesita tu respuesta", detail: waiting.title, action: threadLink(waiting, "Responder") }
@@ -169,7 +171,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
     : c.column === "needs_you" && c.reason === "ready_to_validate" ? { tone: tones.info, title: "Lista para validar", detail: c.pull?.draft ? `La implementación terminó con la PR #${pullNumber} en borrador. Revísala y márcala como ready cuando estés conforme.` : "La implementación terminó. Revísala y márcala como hecha o abre una PR.", action: <div className="flex flex-wrap items-center gap-2">{c.pull?.draft && <MarkReadyButton pull={c.pull} />}{prLink ?? (!hasActivePull && <Button onClick={() => stage.mutate("done")}>Marcar como hecha</Button>)}</div> }
     : c.column === "needs_you" && c.reason === "pr_closed_unmerged" ? { tone: tones.warn, title: "Pull request cerrada sin fusionar", detail: "Decide si abrir otra PR, volver a inbox o cancelar la tarea.", action: prLink }
     : !c.pull && c.pulls.length ? {tone:tones.info,title:COLUMN_LABELS[c.column],detail:`PR #${pullNumber}`,action:prLink}
-    : c.pull ? { tone: c.pull.ci === "FAILURE" || c.pull.ci === "ERROR" || c.pull.mergeable === "CONFLICTING" ? tones.bad : c.pull.draft ? tones.info : tones.ok, title: `PR #${pullNumber}: ${slot(c).label}`, detail: c.pull.draft ? "La PR sigue en borrador hasta que la marques como lista." : undefined, action: prLink }
+    : c.pull ? { tone: ci.failed || c.pull.mergeable === "CONFLICTING" ? tones.bad : c.pull.draft || ci.running ? tones.info : tones.ok, title: `PR #${pullNumber}: ${slot(c).label}`, detail: c.pull.draft ? "La PR sigue en borrador hasta que la marques como lista." : undefined, action: prLink }
     : reviewPlan ? { tone: tones.warn, title: `Revisa y acepta el plan${planDoc.data?.revision ? ` V${planDoc.data.revision}` : ""}`, detail: "Hasta aceptarlo no se puede implementar.", action: <Button onClick={openPlan}><Icon icon={ClipboardText} className="size-4" />Revisar plan</Button> }
     : !planAccepted ? { tone: tones.idle, title: "Define el plan o implementa directamente", detail: c.blockers.length ? `El plan es opcional. Para implementar, termina antes: ${blockerTitles.join(", ")}.` : c.description.trim() ? "Se recomienda un plan para tareas complejas; si es sencilla, mándala a implementar." : "Añade una descripción para que el agente sepa qué hacer.", action: <div className="flex flex-wrap gap-2">{launchButton("Implementar directamente", "implement", c.blockers.length > 0, "ghost")}{launchButton("Definir plan", "define")}</div> }
     : c.blockers.length ? { tone: tones.warn, title: `Bloqueada por ${c.blockers.length === 1 ? "una dependencia" : `${c.blockers.length} dependencias`}`, detail: `Termina antes: ${blockerTitles.join(", ")}.`, action: launchButton("Implementar", "implement", true) }

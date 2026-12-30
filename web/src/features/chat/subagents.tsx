@@ -1,3 +1,4 @@
+import { CIIndicator } from "../github/ci";
 import type { ConversationEvent } from "./conversation-event";
 import { Archive, ArrowBendLeftUp, ChatCircle, SidebarSimple, CaretDown, CaretRight, FlowArrow, GitPullRequest, Robot } from "@phosphor-icons/react";
 import { DetailList, DetailSection } from "../thread/detail-section";
@@ -96,7 +97,7 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
               <a key={`${pr.repo}#${pr.number}`} href={pr.url} target="_blank" rel="noreferrer" title={pr.title || `PR #${pr.number}`}
                 className={`inline-flex shrink-0 items-center gap-0.5 font-medium hover:underline ${PR_TONE[pr.state] ?? "text-slate-500 dark:text-muted"}`}>
                 <Icon icon={GitPullRequest} className="size-3 shrink-0 text-slate-500 dark:text-muted" />
-                <span>#{pr.number}</span>
+                <span>#{pr.number}</span><CIIndicator pull={pr} />
               </a>
             ))}
           </div>

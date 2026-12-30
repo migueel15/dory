@@ -1,3 +1,4 @@
+import { ciStatus } from "./ci";
 import { ArrowClockwise,type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,7 +20,7 @@ import { Meta,PullStatus,Row,ago,linked } from "./pull-row";
 
 // The server answers from its cache and refreshes in the background; while it
 // does, poll every second so each repository shows up as soon as it is ready.
-export const useGithubOpen = () => useGithubOverview({ refetchInterval: (q) => (q.state.data?.refreshing ? 1_000 : 60_000), retry: false });
+export const useGithubOpen = () => useGithubOverview({ refetchInterval: (q) => (q.state.data?.refreshing ? 1_000 : q.state.data?.pulls.some(p => ciStatus(p).running) ? 15_000 : 60_000), retry: false });
 
 type Tab = "pulls" | "issues";
 type State = "open" | "closed" | "all";
@@ -42,7 +43,7 @@ const quick: Record<Tab, Quick[]> = {
     { id: "mine", label: "Mías", me: true, test: (p, me) => p.author === me },
     { id: "assigned", label: "Asignadas a mí", me: true, test: (p, me) => p.assignees.includes(me) },
     { id: "review", label: "Para revisar", me: true, test: (p, me) => p.review_requests.includes(me) },
-    { id: "ci", label: "CI fallida", test: (p) => ["FAILURE", "ERROR"].includes(p.ci) },
+    { id: "ci", label: "CI fallida", test: (p) => ciStatus(p).failed },
     { id: "conflicts", label: "Conflictos", test: (p) => p.mergeable === "CONFLICTING" },
     { id: "changes", label: "Cambios solicitados", test: (p) => p.review_decision === "CHANGES_REQUESTED" },
     { id: "draft", label: "Borradores", test: (p) => p.draft },
@@ -92,7 +93,7 @@ export function Github() {
   const refreshing = asking || !!data.data?.refreshing;
   const refresh = async () => {
     setAsking(true);
-    try { qc.setQueryData(["github"], await api.github(true)); } finally { setAsking(false); }
+    try { await api.github(true); await qc.invalidateQueries({ queryKey: qk.github() }); } finally { setAsking(false); }
     qc.invalidateQueries({ queryKey: qk.githubDetail() });
   };
   const setTab = (t: Tab) => { setTabState(t); setFilter(""); setMilestone(""); try { storage.set(storageKeys.githubTab, t); } catch { /* storage unavailable */ } };
