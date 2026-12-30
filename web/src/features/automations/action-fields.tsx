@@ -1,6 +1,6 @@
 // "Qué hacer": one action of the rule.
 import { ArrowDown, ArrowUp, CaretDown, Check as CheckIcon, X } from "@phosphor-icons/react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Action, NewThreadSpec } from "../../api/automations";
 import { useProjects } from "../../api/queries/hooks";
 import { useThreadList } from "../../api/queries/threads";
@@ -11,7 +11,7 @@ import { explicitModels, findModel, modelEffort, modelId } from "../../effort";
 import { useEnvironments } from "../composer/environments";
 import { useProviders } from "../composer/launch-picker";
 import { ModelPicker, type ModelOption, type ModelProvider } from "../composer/model-picker";
-import { Check, muted, Picker } from "./fields";
+import { Check, FloatingMenu, muted, Picker } from "./fields";
 
 const KIND_OPTIONS = [
   ["notify", "Avisarme"],
@@ -66,6 +66,7 @@ function ThreadPicker({ value, threadId, onChange }: { value: string; threadId?:
   const threads = useThreadList("all").data ?? [];
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const anchorRef = useRef<HTMLButtonElement>(null);
   const options = useMemo(() => {
     const list = threads.filter((t) => !t.archived_at && t.id !== threadId).map((t) => ({ id: t.id, title: t.title || "Hilo sin título" }));
     if (threadId) list.unshift({ id: threadId, title: "Este hilo" });
@@ -76,9 +77,10 @@ function ThreadPicker({ value, threadId, onChange }: { value: string; threadId?:
   const filtered = useMemo(() => (q ? options.filter((o) => o.title.toLowerCase().includes(q)) : options).slice(0, 30), [options, q]);
 
   return (
-    <div className="relative space-y-1">
+    <div className="space-y-1">
       <span className="block text-sm text-slate-600 dark:text-text-secondary">Hilo</span>
       <button
+        ref={anchorRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 hover:bg-slate-50 dark:border-border-strong dark:bg-surface dark:text-text dark:hover:bg-raised sm:min-h-8"
@@ -86,42 +88,40 @@ function ThreadPicker({ value, threadId, onChange }: { value: string; threadId?:
         <span className={`truncate ${selected ? "" : "text-slate-500 dark:text-muted"}`}>{selected ? selected.title : "Elegir hilo…"}</span>
         <Icon icon={CaretDown} aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
       </button>
-      {open && (
-        <div className="absolute z-20 mt-1 w-full rounded-lg border border-slate-200 bg-white p-2 shadow-lg dark:border-border dark:bg-surface">
-          <SearchInput
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar hilo…"
-            aria-label="Buscar hilo"
-          />
-          <ul className="mt-1.5 max-h-48 overflow-y-auto">
-            {filtered.length === 0 ? (
-              <li className="px-2 py-2 text-xs text-slate-500 dark:text-muted">Sin resultados.</li>
-            ) : (
-              filtered.map((o) => {
-                const active = o.id === value;
-                return (
-                  <li key={o.id}>
-                    <button
-                      type="button"
-                      onClick={() => { onChange(o.id); setOpen(false); setQuery(""); }}
-                      className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm sm:min-h-8 ${
-                        active
-                          ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white"
-                          : "text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
-                      }`}
-                    >
-                      <span className="truncate">{o.title}</span>
-                      {active && <Icon icon={CheckIcon} aria-hidden="true" className="size-4 shrink-0" />}
-                    </button>
-                  </li>
-                );
-              })
-            )}
-          </ul>
-        </div>
-      )}
+      <FloatingMenu anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} className="p-2">
+        <SearchInput
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Buscar hilo…"
+          aria-label="Buscar hilo"
+        />
+        <ul className="mt-1.5 max-h-48 overflow-y-auto">
+          {filtered.length === 0 ? (
+            <li className="px-2 py-2 text-xs text-slate-500 dark:text-muted">Sin resultados.</li>
+          ) : (
+            filtered.map((o) => {
+              const active = o.id === value;
+              return (
+                <li key={o.id}>
+                  <button
+                    type="button"
+                    onClick={() => { onChange(o.id); setOpen(false); setQuery(""); }}
+                    className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm sm:min-h-8 ${
+                      active
+                        ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white"
+                        : "text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
+                    }`}
+                  >
+                    <span className="truncate">{o.title}</span>
+                    {active && <Icon icon={CheckIcon} aria-hidden="true" className="size-4 shrink-0" />}
+                  </button>
+                </li>
+              );
+            })
+          )}
+        </ul>
+      </FloatingMenu>
     </div>
   );
 }
@@ -130,11 +130,13 @@ function ThreadPicker({ value, threadId, onChange }: { value: string; threadId?:
 function ProjectPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const projects = useProjects().data ?? [];
   const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLButtonElement>(null);
   const selected = projects.find((p) => p.id === value);
   return (
-    <div className="relative space-y-1">
+    <div className="space-y-1">
       <span className="block text-sm text-slate-600 dark:text-text-secondary">Proyecto</span>
       <button
+        ref={anchorRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 hover:bg-slate-50 dark:border-border-strong dark:bg-surface dark:text-text dark:hover:bg-raised sm:min-h-8"
@@ -145,8 +147,8 @@ function ProjectPicker({ value, onChange }: { value: string; onChange: (id: stri
         </span>
         <Icon icon={CaretDown} aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
       </button>
-      {open && (
-        <ul className="absolute z-20 mt-1 max-h-52 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-border dark:bg-surface">
+      <FloatingMenu anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} className="p-1">
+        <ul className="max-h-52 overflow-y-auto">
           <li>
             <button
               type="button"
@@ -184,7 +186,7 @@ function ProjectPicker({ value, onChange }: { value: string; onChange: (id: stri
             );
           })}
         </ul>
-      )}
+      </FloatingMenu>
     </div>
   );
 }

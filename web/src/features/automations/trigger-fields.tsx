@@ -1,6 +1,6 @@
 // "Cuándo": what fires the rule.
 import { Trash } from "@phosphor-icons/react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Filter, Schedule, Trigger } from "../../api/automations";
 import { repoName } from "../../api/client";
 import { useGithubOverview } from "../../api/queries/github";
@@ -8,7 +8,7 @@ import { useRepositories } from "../../api/queries/hooks";
 import { useRelay } from "../../api/queries/relay";
 import { Icon } from "../../components/icon";
 import { Button, csv, iconButton, Input, Label, Segmented, Select } from "../../components/ui";
-import { Check, fromLocal, muted, NumberField, Picker, toggle, toLocal } from "./fields";
+import { Check, FloatingMenu, fromLocal, muted, NumberField, Picker, toggle, toLocal } from "./fields";
 import { EVENT_GROUPS, hasCI, OPERATORS, RESULT_LABELS, scheduleText } from "./summary";
 
 type Props = { value: Trigger; onChange: (t: Trigger) => void };
@@ -55,13 +55,14 @@ function SuggestInput({ label, value, placeholder, suggestions, onChange }: {
   onChange: (v: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
   const query = value.trim().toLowerCase();
   const matches = useMemo(() => {
     if (!query) return [];
     return suggestions.filter((s) => s.value.toLowerCase().includes(query) || s.label.toLowerCase().includes(query)).slice(0, 6);
   }, [query, suggestions]);
   return (
-    <div className="relative">
+    <div ref={anchorRef}>
       <Label text={label}>
         <Input
           value={value}
@@ -69,12 +70,11 @@ function SuggestInput({ label, value, placeholder, suggestions, onChange }: {
           autoComplete="off"
           spellCheck={false}
           onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 120)}
           onChange={(e) => { onChange(e.target.value); setOpen(true); }}
         />
       </Label>
-      {open && matches.length > 0 && (
-        <ul className="absolute z-20 mt-1 max-h-44 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-border dark:bg-surface">
+      <FloatingMenu anchorRef={anchorRef} open={open && matches.length > 0} onClose={() => setOpen(false)} className="py-1">
+        <ul className="max-h-44 overflow-y-auto">
           {matches.map((m) => (
             <li key={m.value}>
               <button
@@ -87,7 +87,7 @@ function SuggestInput({ label, value, placeholder, suggestions, onChange }: {
             </li>
           ))}
         </ul>
-      )}
+      </FloatingMenu>
     </div>
   );
 }
@@ -101,6 +101,7 @@ function ListField({ label, value, suggestions, onChange }: {
 }) {
   const [text, setText] = useState(value?.join(", ") ?? "");
   const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
   const parts = text.split(",");
   const token = (parts[parts.length - 1] ?? "").trim().toLowerCase();
   const already = new Set(parts.slice(0, -1).map((p) => p.trim().toLowerCase()));
@@ -120,19 +121,18 @@ function ListField({ label, value, suggestions, onChange }: {
     setOpen(false);
   };
   return (
-    <div className="relative">
+    <div ref={anchorRef}>
       <Label text={label}>
         <Input
           value={text}
           autoComplete="off"
           spellCheck={false}
           onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 120)}
           onChange={(e) => { apply(e.target.value); setOpen(true); }}
         />
       </Label>
-      {open && matches.length > 0 && (
-        <ul className="absolute z-20 mt-1 max-h-44 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-border dark:bg-surface">
+      <FloatingMenu anchorRef={anchorRef} open={open && matches.length > 0} onClose={() => setOpen(false)} className="py-1">
+        <ul className="max-h-44 overflow-y-auto">
           {matches.map((m) => (
             <li key={m.value}>
               <button
@@ -145,7 +145,7 @@ function ListField({ label, value, suggestions, onChange }: {
             </li>
           ))}
         </ul>
-      )}
+      </FloatingMenu>
     </div>
   );
 }
