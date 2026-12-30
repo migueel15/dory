@@ -1,5 +1,5 @@
 import type { ConversationEvent } from "./conversation-event";
-import { Archive,ArrowBendLeftUp,ChatCircle,SidebarSimple,CaretDown,CaretRight,GitPullRequest,Lightning,Robot } from "@phosphor-icons/react";
+import { Archive, ArrowBendLeftUp, ChatCircle, SidebarSimple, CaretDown, CaretRight, FlowArrow, GitPullRequest, Robot } from "@phosphor-icons/react";
 import { DetailList, DetailSection } from "../thread/detail-section";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,6 +13,7 @@ import { Md } from "../../components/markdown";
 import { ProviderIcon } from "../composer/launch-picker";
 import { useArchiveFlow } from "../thread/thread-menu";
 import { useOpenConversation } from "../../lib/side-chats";
+import { events } from "../../lib/store";
 
 // useSubagents lists the children of a thread, archived ones included: they
 // are the finished subagents.
@@ -240,16 +241,52 @@ export function AgentMessage({ note, host }: { note: AgentNote; host?: string })
 
 function AutomationMessage({ note }: { note: AgentNote }) {
   const [open, setOpen] = useState(false);
+  const lines = note.body.split("\n").filter((l) => l.trim());
+  const preview = lines[0] ?? "";
+  const hasMore = lines.length > 1 || preview.length > 140;
   return (
-    <div data-message className="w-full max-w-full">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full min-w-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-sm dark:border-border dark:bg-raised/40">
-        <Icon icon={Lightning} className="size-4 shrink-0 text-slate-500" />
-        <Icon icon={CaretRight} className={`size-3 shrink-0 text-slate-400 transition-transform ${open ? "rotate-90" : ""}`} />
-        <span className="shrink-0 text-slate-500 dark:text-muted">Automatización</span>
-        <span className="min-w-0 truncate font-medium">{note.title}</span>
-      </button>
-      {/* Plain text: it carries external data. */}
-      {open && <pre className="mt-1 whitespace-pre-wrap break-words border-l-2 border-slate-200 pl-3 font-sans text-sm dark:border-border">{note.body}</pre>}
+    <div data-message className="ml-auto w-full max-w-[90%] sm:max-w-[34rem]">
+      <div className="rounded-xl border border-accent/25 bg-accent/5 px-3.5 py-2.5 dark:border-accent/35 dark:bg-accent-subtle/40">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Icon icon={FlowArrow} aria-hidden="true" className="size-4 shrink-0 text-accent dark:text-accent-text" />
+            <span className="shrink-0 text-xs font-medium text-accent dark:text-accent-text">Automatización</span>
+            {note.title && (
+              <>
+                <span aria-hidden="true" className="text-xs text-slate-400 dark:text-muted">·</span>
+                <span className="min-w-0 truncate text-xs font-semibold text-slate-900 dark:text-text">{note.title}</span>
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => events.openSettings.emit("automations")}
+            className="shrink-0 rounded-md px-2 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
+          >
+            Abrir
+          </button>
+        </div>
+        {note.body && (
+          <div className="mt-1.5">
+            {/* Plain text: it carries external data. */}
+            {open || !hasMore ? (
+              <pre className="whitespace-pre-wrap break-words font-sans text-sm text-slate-800 dark:text-text">{note.body}</pre>
+            ) : (
+              <p className="line-clamp-2 break-words text-sm text-slate-800 dark:text-text">{preview}</p>
+            )}
+            {hasMore && (
+              <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+                className="mt-1 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-text"
+              >
+                {open ? "Ocultar detalle" : "Ver detalle"}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
