@@ -1,16 +1,18 @@
 // "Cuándo": what fires the rule.
 import { Trash } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Filter, Schedule, Trigger } from "../../api/automations";
 import { repoName } from "../../api/client";
+import { useGithubOverview } from "../../api/queries/github";
 import { useRepositories } from "../../api/queries/hooks";
 import { useRelay } from "../../api/queries/relay";
 import { Icon } from "../../components/icon";
 import { Button, csv, iconButton, Input, Label, Segmented } from "../../components/ui";
 import { Check, fromLocal, muted, NumberField, Picker, toggle, toLocal } from "./fields";
-import { EVENT_GROUPS, OPERATORS, RESULT_LABELS, WEEKDAYS } from "./summary";
+import { EVENT_GROUPS, hasCI, OPERATORS, RESULT_LABELS, WEEKDAYS } from "./summary";
 
 type Props = { value: Trigger; onChange: (t: Trigger) => void };
+type Suggestion = { value: string; label: string };
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -44,13 +46,107 @@ export function TriggerFields({ value, onChange }: Props) {
   );
 }
 
-// A comma separated list keeps its own text so typing a comma is not undone.
-function ListField({ label, value, onChange }: { label: string; value?: string[]; onChange: (v: string[] | undefined) => void }) {
-  const [text, setText] = useState(value?.join(", ") ?? "");
+// SuggestInput shows matching suggestions as soon as the user starts typing.
+function SuggestInput({ label, value, placeholder, suggestions, onChange }: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  suggestions: Suggestion[];
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const query = value.trim().toLowerCase();
+  const matches = useMemo(() => {
+    if (!query) return [];
+    return suggestions.filter((s) => s.value.toLowerCase().includes(query) || s.label.toLowerCase().includes(query)).slice(0, 6);
+  }, [query, suggestions]);
   return (
-    <Label text={label}>
-      <Input value={text} autoComplete="off" spellCheck={false} onChange={(e) => { setText(e.target.value); const l = csv(e.target.value); onChange(l.length ? l : undefined); }} />
-    </Label>
+    <div className="relative">
+      <Label text={label}>
+        <Input
+          value={value}
+          placeholder={placeholder}
+          autoComplete="off"
+          spellCheck={false}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 120)}
+          onChange={(e) => { onChange(e.target.value); setOpen(true); }}
+        />
+      </Label>
+      {open && matches.length > 0 && (
+        <ul className="absolute z-20 mt-1 max-h-44 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-border dark:bg-surface">
+          {matches.map((m) => (
+            <li key={m.value}>
+              <button
+                type="button"
+                className="w-full truncate px-3 py-1.5 text-left text-xs text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
+                onMouseDown={(e) => { e.preventDefault(); onChange(m.value); setOpen(false); }}
+              >
+                {m.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// A comma separated list with suggestions for the token currently being typed.
+function ListField({ label, value, suggestions, onChange }: {
+  label: string;
+  value?: string[];
+  suggestions: Suggestion[];
+  onChange: (v: string[] | undefined) => void;
+}) {
+  const [text, setText] = useState(value?.join(", ") ?? "");
+  const [open, setOpen] = useState(false);
+  const parts = text.split(",");
+  const token = (parts[parts.length - 1] ?? "").trim().toLowerCase();
+  const already = new Set(parts.slice(0, -1).map((p) => p.trim().toLowerCase()));
+  const matches = useMemo(() => {
+    if (!token) return [];
+    return suggestions.filter((s) => !already.has(s.value.toLowerCase()) && s.value.toLowerCase().includes(token)).slice(0, 6);
+  }, [token, suggestions, text]);
+
+  const apply = (next: string) => {
+    setText(next);
+    const l = csv(next);
+    onChange(l.length ? l : undefined);
+  };
+  const pick = (v: string) => {
+    const head = parts.slice(0, -1).map((p) => p.trim()).filter(Boolean);
+    apply([...head, v].join(", ") + ", ");
+    setOpen(false);
+  };
+  return (
+    <div className="relative">
+      <Label text={label}>
+        <Input
+          value={text}
+          autoComplete="off"
+          spellCheck={false}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 120)}
+          onChange={(e) => { apply(e.target.value); setOpen(true); }}
+        />
+      </Label>
+      {open && matches.length > 0 && (
+        <ul className="absolute z-20 mt-1 max-h-44 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-border dark:bg-surface">
+          {matches.map((m) => (
+            <li key={m.value}>
+              <button
+                type="button"
+                className="w-full truncate px-3 py-1.5 text-left text-xs text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
+                onMouseDown={(e) => { e.preventDefault(); pick(m.value); }}
+              >
+                {m.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -62,15 +158,37 @@ const MODE_OPTIONS = [
   ["custom", "Avanzado"],
 ] as const;
 
+const CI_RESULT_OPTIONS = [
+  ["", "Cualquier resultado"],
+  ["failure", "Si falla"],
+  ["success", "Si termina bien"],
+] as const;
+
 function Github({ value, onChange }: Props) {
   const repositories = useRepositories().data ?? [];
+  const overview = useGithubOverview().data;
   const known = [...new Set(repositories.map((r) => repoName(r.remote_url).toLowerCase()).filter((r) => /^[^/\s:]+\/[^/\s]+$/.test(r)))];
   const currentRepo = (value.repo ?? "").toLowerCase();
   const [customRepo, setCustomRepo] = useState(() => !!currentRepo && !known.includes(currentRepo));
   const isOnlyCI = value.types?.length === 1 && value.types[0] === "ci.finished";
   const isReview = value.types?.length === 2 && value.types.includes("review.submitted") && value.types.includes("comment.created");
   const [mode, setMode] = useState<"ci" | "review" | "custom">(() => (isOnlyCI || !value.types?.length ? "ci" : isReview ? "review" : "custom"));
+  const [prText, setPrText] = useState(() => (value.number ? String(value.number) : ""));
   const set = (patch: Partial<Trigger>) => onChange({ ...value, ...patch });
+
+  // Build live filter suggestions from loaded GitHub PRs and issues.
+  const { prSuggestions, branchSuggestions, labelSuggestions, authorSuggestions } = useMemo(() => {
+    const pulls = (overview?.pulls ?? []).filter((p) => !currentRepo || p.repo.toLowerCase() === currentRepo);
+    const issues = (overview?.issues ?? []).filter((i) => !currentRepo || i.repo.toLowerCase() === currentRepo);
+    const prs: Suggestion[] = pulls.map((p) => ({ value: String(p.number), label: `#${p.number} · ${p.title}` }));
+    const branches = [...new Set(pulls.flatMap((p) => [p.head_ref, p.base_ref]).filter(Boolean))]
+      .sort().map((b) => ({ value: b, label: b }));
+    const labels = [...new Set([...pulls.flatMap((p) => p.labels ?? []), ...issues.flatMap((i) => i.labels ?? [])].filter(Boolean))]
+      .sort().map((l) => ({ value: l, label: l }));
+    const authors = [...new Set([...pulls.map((p) => p.author), ...issues.map((i) => i.author)].filter(Boolean))]
+      .sort().map((a) => ({ value: a, label: `@${a}` }));
+    return { prSuggestions: prs, branchSuggestions: branches, labelSuggestions: labels, authorSuggestions: authors };
+  }, [overview, currentRepo]);
 
   const pickMode = (next: "ci" | "review" | "custom") => {
     setMode(next);
@@ -85,6 +203,8 @@ function Github({ value, onChange }: Props) {
   };
 
   const hasDuplicateCI = !!value.types?.includes("ci.finished") && !!value.types?.some((t) => DETAIL_CI.includes(t));
+  const showCIResult = hasCI(value) && !value.types?.includes("review.submitted");
+  const ciResult = !value.results?.length ? "" : value.results[0] === "failure" || value.results[0] === "success" ? value.results[0] : "";
   const reviewResults = value.types?.includes("review.submitted") ? ["approved", "changes_requested", "commented"] : [];
   const hasAdvanced = !!(value.number || value.branch || value.workflow || value.labels?.length || value.actors?.length);
 
@@ -104,6 +224,18 @@ function Github({ value, onChange }: Props) {
         <span className="block text-sm text-slate-600 dark:text-text-secondary">Qué observar</span>
         <Segmented label="Qué observar" value={mode} options={MODE_OPTIONS} onChange={pickMode} />
       </div>
+
+      {showCIResult && (
+        <div className="space-y-1.5">
+          <span className="block text-sm text-slate-600 dark:text-text-secondary">Resultado de la CI</span>
+          <Segmented
+            label="Resultado de la CI"
+            value={ciResult as "" | "failure" | "success"}
+            options={CI_RESULT_OPTIONS}
+            onChange={(v) => set({ results: v ? [v] : undefined })}
+          />
+        </div>
+      )}
 
       {mode === "custom" && (
         <div className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-border">
@@ -141,11 +273,27 @@ function Github({ value, onChange }: Props) {
           Filtros opcionales (PR, rama, workflow, etiquetas, autores)
         </summary>
         <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
-          <NumberField label="Número de PR" min={1} value={value.number} onChange={(number) => set({ number })} />
-          <Label text="Rama"><Input value={value.branch ?? ""} autoComplete="off" spellCheck={false} onChange={(e) => set({ branch: e.target.value || undefined })} /></Label>
+          <SuggestInput
+            label="Número de PR"
+            value={prText}
+            placeholder="Ej. 714"
+            suggestions={prSuggestions}
+            onChange={(v) => {
+              setPrText(v);
+              const n = Number(v.replace(/^#/, "").trim());
+              set({ number: Number.isInteger(n) && n > 0 ? n : undefined });
+            }}
+          />
+          <SuggestInput
+            label="Rama"
+            value={value.branch ?? ""}
+            placeholder="Ej. main"
+            suggestions={branchSuggestions}
+            onChange={(v) => set({ branch: v || undefined })}
+          />
           <Label text="Workflow"><Input value={value.workflow ?? ""} autoComplete="off" onChange={(e) => set({ workflow: e.target.value || undefined })} /></Label>
-          <ListField label="Etiquetas" value={value.labels} onChange={(labels) => set({ labels })} />
-          <ListField label="Autores" value={value.actors} onChange={(actors) => set({ actors })} />
+          <ListField label="Etiquetas" value={value.labels} suggestions={labelSuggestions} onChange={(labels) => set({ labels })} />
+          <ListField label="Autores" value={value.actors} suggestions={authorSuggestions} onChange={(actors) => set({ actors })} />
         </div>
       </details>
     </div>

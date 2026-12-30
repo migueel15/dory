@@ -189,7 +189,7 @@ export function AutomationForm({ automation, initial, thread, onClose }: {
                     </button>
                   </div>
                 )}
-                <ActionFields value={a} onChange={(next) => { setProblem(""); setAction(i, next); }} threadId={threadId} conditional={conditional} />
+                <ActionFields value={a} onChange={(next) => { setProblem(""); setAction(i, next); }} threadId={threadId} />
               </div>
             ))}
             <Button

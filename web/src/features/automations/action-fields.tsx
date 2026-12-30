@@ -16,17 +16,9 @@ const KIND_OPTIONS = [
   ["new_thread", "Nuevo hilo"],
 ] as const;
 
-const RESULT_OPTIONS = [
-  ["", "Siempre"],
-  ["failure", "Si falla"],
-  ["success", "Si termina bien"],
-] as const;
-
-export function ActionFields({ value, onChange, threadId, conditional }: { value: Action; onChange: (a: Action) => void; threadId?: string; conditional: boolean }) {
+export function ActionFields({ value, onChange, threadId }: { value: Action; onChange: (a: Action) => void; threadId?: string }) {
   const threads = useThreadList("all").data ?? [];
   const set = (patch: Partial<Action>) => onChange({ ...value, ...patch });
-  const result = !value.results?.length ? "" : value.results.join(",");
-  const customResult = result && result !== "failure" && result !== "success";
   const threadOptions = threads.filter((t) => !t.archived_at && t.id !== threadId).map((t) => ({ value: t.id, label: t.title || "Hilo" }));
   if (threadId) threadOptions.unshift({ value: threadId, label: "Este hilo" });
   const kind = (k: Action["kind"]) => set({
@@ -40,12 +32,6 @@ export function ActionFields({ value, onChange, threadId, conditional }: { value
         <span className="block text-sm text-slate-600 dark:text-text-secondary">Acción</span>
         <Segmented label="Acción" value={value.kind} options={KIND_OPTIONS} onChange={kind} />
       </div>
-      {conditional && !customResult && (
-        <div className="space-y-1.5">
-          <span className="block text-sm text-slate-600 dark:text-text-secondary">Cuándo actuar</span>
-          <Segmented label="Cuándo actuar" value={result as "" | "failure" | "success"} options={RESULT_OPTIONS} onChange={(v) => set({ results: v ? [v] : undefined })} />
-        </div>
-      )}
       {value.kind === "thread" && <Picker label="Hilo" value={value.thread_id ?? ""} onChange={(thread_id) => set({ thread_id })} options={threadOptions} />}
       {value.kind === "new_thread" && <NewThreadFields value={value.new_thread ?? {}} onChange={(new_thread) => set({ new_thread })} />}
       <Label text={value.kind === "notify" ? "Texto del aviso (opcional)" : "Instrucciones para el agente"}>
