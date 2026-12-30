@@ -74,6 +74,8 @@ type NewThread struct {
 	Title       string   `json:"title,omitempty"`
 	Worktree    *bool    `json:"worktree,omitempty"`
 	Nodes       []string `json:"nodes,omitempty"` // in order of preference
+	ReuseThread bool     `json:"reuse_thread,omitempty"`
+	GroupID     string   `json:"group_id,omitempty"`
 }
 
 // Action runs when the result of the event is in Results (empty: always).

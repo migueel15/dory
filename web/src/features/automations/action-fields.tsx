@@ -1,16 +1,19 @@
 // "Qué hacer": one action of the rule.
 import { ArrowDown, ArrowUp, CaretDown, Check as CheckIcon, X } from "@phosphor-icons/react";
-import { useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Action, NewThreadSpec } from "../../api/automations";
+import { post } from "../../api/http";
 import { useProjects } from "../../api/queries/hooks";
+import { qk } from "../../api/queries/keys";
 import { useThreadList } from "../../api/queries/threads";
 import { Icon } from "../../components/icon";
 import { ProjectIcon } from "../../components/project-icon";
-import { iconButton, Input, Label, SearchInput, Segmented, Textarea } from "../../components/ui";
+import { Button, iconButton, Input, Label, SearchInput, Segmented, Textarea } from "../../components/ui";
 import { explicitModels, findModel, modelEffort, modelId } from "../../effort";
 import { useEnvironments } from "../composer/environments";
-import { useProviders } from "../composer/launch-picker";
-import { ModelPicker, type ModelOption, type ModelProvider } from "../composer/model-picker";
+import { ProviderIcon, useProviders } from "../composer/launch-picker";
+import { useThreadGroups } from "../thread/named-groups";
 import { Check, FloatingMenu, muted, Picker } from "./fields";
 
 const KIND_OPTIONS = [
@@ -24,23 +27,59 @@ const CONTEXT_OPTIONS = [
   ["fresh", "Sesión nueva cada vez"],
 ] as const;
 
+const REUSE_NEW = "__new_reuse__";
+
 export function ActionFields({ value, onChange, threadId }: { value: Action; onChange: (a: Action) => void; threadId?: string }) {
   const set = (patch: Partial<Action>) => onChange({ ...value, ...patch });
-  const kind = (k: Action["kind"]) => set({
-    kind: k,
-    thread_id: k === "thread" ? threadId : undefined,
-    fresh_session: k === "thread" ? value.fresh_session : undefined,
-    new_thread: k === "new_thread" ? { runtime_mode: "full-access", worktree: true } : undefined,
-  });
+  const isReuseNew = value.kind === "new_thread" && !!value.new_thread?.reuse_thread;
+  const uiKind: "notify" | "thread" | "new_thread" = isReuseNew ? "thread" : (value.kind as "notify" | "thread" | "new_thread");
+
+  const pickKind = (k: "notify" | "thread" | "new_thread") => {
+    if (k === "notify") {
+      set({ kind: "notify", thread_id: undefined, fresh_session: undefined, new_thread: undefined });
+    } else if (k === "thread") {
+      if (threadId) {
+        set({ kind: "thread", thread_id: threadId, new_thread: undefined });
+      } else {
+        // Default to "create a new thread on first run and reuse it".
+        set({
+          kind: "new_thread",
+          thread_id: undefined,
+          new_thread: { runtime_mode: "full-access", worktree: true, reuse_thread: true },
+        });
+      }
+    } else {
+      set({
+        kind: "new_thread",
+        thread_id: undefined,
+        fresh_session: undefined,
+        new_thread: { ...(value.new_thread ?? {}), runtime_mode: value.new_thread?.runtime_mode ?? "full-access", worktree: value.new_thread?.worktree ?? true, reuse_thread: undefined },
+      });
+    }
+  };
+
+  const pickThread = (id: string) => {
+    if (id === REUSE_NEW) {
+      set({
+        kind: "new_thread",
+        thread_id: undefined,
+        new_thread: { ...(value.new_thread ?? {}), runtime_mode: value.new_thread?.runtime_mode ?? "full-access", worktree: value.new_thread?.worktree ?? true, reuse_thread: true },
+      });
+    } else {
+      set({ kind: "thread", thread_id: id, new_thread: undefined });
+    }
+  };
+
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
         <span className="block text-sm text-slate-600 dark:text-text-secondary">Acción</span>
-        <Segmented label="Acción" value={value.kind} options={KIND_OPTIONS} onChange={kind} />
+        <Segmented label="Acción" value={uiKind} options={KIND_OPTIONS} onChange={pickKind} />
       </div>
-      {value.kind === "thread" && (
+
+      {uiKind === "thread" && (
         <>
-          <ThreadPicker value={value.thread_id ?? ""} threadId={threadId} onChange={(thread_id) => set({ thread_id })} />
+          <ThreadPicker value={isReuseNew ? REUSE_NEW : (value.thread_id ?? "")} threadId={threadId} onChange={pickThread} />
           <div className="space-y-1.5">
             <span className="block text-sm text-slate-600 dark:text-text-secondary">Contexto del hilo</span>
             <Segmented
@@ -50,26 +89,38 @@ export function ActionFields({ value, onChange, threadId }: { value: Action; onC
               onChange={(v) => set({ fresh_session: v === "fresh" || undefined })}
             />
           </div>
+          {isReuseNew && (
+            <NewThreadFields value={value.new_thread ?? { reuse_thread: true }} onChange={(nt) => set({ new_thread: { ...nt, reuse_thread: true } })} />
+          )}
         </>
       )}
-      {value.kind === "new_thread" && <NewThreadFields value={value.new_thread ?? {}} onChange={(new_thread) => set({ new_thread })} />}
-      <Label text={value.kind === "notify" ? "Texto del aviso (opcional)" : "Instrucciones para el agente"}>
-        <Textarea rows={3} required={value.kind !== "notify"} value={value.instructions ?? ""} onChange={(e) => set({ instructions: e.target.value || undefined })} />
+
+      {uiKind === "new_thread" && (
+        <NewThreadFields value={value.new_thread ?? {}} onChange={(nt) => set({ new_thread: { ...nt, reuse_thread: undefined } })} />
+      )}
+
+      <Label text={uiKind === "notify" ? "Texto del aviso (opcional)" : "Instrucciones para el agente"}>
+        <Textarea rows={3} required={uiKind !== "notify"} value={value.instructions ?? ""} onChange={(e) => set({ instructions: e.target.value || undefined })} />
       </Label>
       <Check checked={!!value.finish} onChange={(finish) => set({ finish: finish || undefined })}>Finalizar la automatización después</Check>
     </div>
   );
 }
 
-// ThreadPicker lets the user search and pick a thread without scrolling a huge flat dropdown.
+// ThreadPicker lets the user pick "create new and reuse" or search existing threads.
 function ThreadPicker({ value, threadId, onChange }: { value: string; threadId?: string; onChange: (id: string) => void }) {
   const threads = useThreadList("all").data ?? [];
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const anchorRef = useRef<HTMLButtonElement>(null);
   const options = useMemo(() => {
-    const list = threads.filter((t) => !t.archived_at && t.id !== threadId).map((t) => ({ id: t.id, title: t.title || "Hilo sin título" }));
-    if (threadId) list.unshift({ id: threadId, title: "Este hilo" });
+    const list: { id: string; title: string }[] = [
+      { id: REUSE_NEW, title: "Crear hilo nuevo la primera vez y reutilizarlo" },
+    ];
+    if (threadId) list.push({ id: threadId, title: "Este hilo" });
+    for (const t of threads) {
+      if (!t.archived_at && t.id !== threadId) list.push({ id: t.id, title: t.title || "Hilo sin título" });
+    }
     return list;
   }, [threads, threadId]);
   const selected = options.find((o) => o.id === value);
@@ -191,58 +242,222 @@ function ProjectPicker({ value, onChange }: { value: string; onChange: (id: stri
   );
 }
 
+// PortalModelPicker renders model + reasoning selection in a FloatingMenu so it
+// never clips inside the modal, with provider icons and a default selection.
+function PortalModelPicker({ providers, providerId, modelVal, effort, onChange }: {
+  providers: ReturnType<typeof useProviders>["data"];
+  providerId?: string;
+  modelVal?: string;
+  effort?: string;
+  onChange: (provider: string, model: string, effort?: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const anchorRef = useRef<HTMLButtonElement>(null);
+
+  const list = useMemo(() => (providers ?? []).map((p) => ({ ...p, models: explicitModels(p.models) })).filter((p) => p.models.length), [providers]);
+
+  // Pre-select the first available model if none is set yet.
+  useEffect(() => {
+    if (!providerId && !modelVal && list.length > 0) {
+      const p = list[0];
+      const m = p.models[0];
+      if (m) onChange(p.id, modelId(m), modelEffort(p.id, m) || undefined);
+    }
+  }, [list, providerId, modelVal]);
+
+  const currentProvider = list.find((p) => p.id === providerId);
+  const currentModel = currentProvider && findModel(currentProvider.models, modelVal ?? "");
+  const q = query.trim().toLowerCase();
+
+  return (
+    <div className="space-y-1">
+      <span className="block text-sm text-slate-600 dark:text-text-secondary">Modelo</span>
+      <button
+        ref={anchorRef}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 hover:bg-slate-50 dark:border-border-strong dark:bg-surface dark:text-text dark:hover:bg-raised sm:min-h-8"
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          {providerId && <ProviderIcon driver={providerId} />}
+          <span className="truncate">{currentModel ? currentModel.name : modelVal || "Elegir modelo…"}</span>
+          {effort && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{effort}</span>}
+        </span>
+        <Icon icon={CaretDown} aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+      </button>
+      <FloatingMenu anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} className="p-2">
+        <SearchInput autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar modelo…" aria-label="Buscar modelo" />
+        <div className="mt-1.5 max-h-56 space-y-2 overflow-y-auto">
+          {list.map((p) => {
+            const models = q ? p.models.filter((m) => m.name.toLowerCase().includes(q) || p.name.toLowerCase().includes(q)) : p.models;
+            if (!models.length) return null;
+            return (
+              <div key={p.id}>
+                <div className="px-2 py-1 text-[0.6875rem] font-semibold text-slate-500 dark:text-muted">{p.name}</div>
+                {models.map((m) => {
+                  const id = modelId(m);
+                  const active = p.id === providerId && id === modelVal;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => { onChange(p.id, id, modelEffort(p.id, m) || undefined); if (!m.efforts?.length) setOpen(false); }}
+                      className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm sm:min-h-8 ${
+                        active
+                          ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white"
+                          : "text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <ProviderIcon driver={p.id} />
+                        <span className="truncate">{m.name}</span>
+                      </span>
+                      {active && <Icon icon={CheckIcon} aria-hidden="true" className="size-4 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+        {!!currentModel?.efforts?.length && providerId && modelVal && (
+          <div className="mt-2 border-t border-slate-200 pt-2 dark:border-border">
+            <span className="mb-1 block text-xs text-slate-500 dark:text-muted">Razonamiento</span>
+            <div className="flex flex-wrap gap-1">
+              {currentModel.efforts.map((e) => (
+                <button
+                  key={e}
+                  type="button"
+                  onClick={() => { onChange(providerId, modelVal, e); setOpen(false); }}
+                  className={`rounded-md px-2 py-1 text-xs font-medium ${
+                    effort === e
+                      ? "bg-accent text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-raised dark:text-text-secondary"
+                  }`}
+                >
+                  {e}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </FloatingMenu>
+    </div>
+  );
+}
+
+// GroupPicker lets the user assign the new thread to a thread group or create one.
+function GroupPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const qc = useQueryClient();
+  const groups = useThreadGroups().data ?? [];
+  const [open, setOpen] = useState(false);
+  const [creating, setCreating] = useState("");
+  const [busy, setBusy] = useState(false);
+  const anchorRef = useRef<HTMLButtonElement>(null);
+  const selected = groups.find((g) => g.id === value);
+
+  const createGroup = async () => {
+    const name = creating.trim();
+    if (!name || busy) return;
+    setBusy(true);
+    try {
+      const next = await post<{ id: string; name: string }[]>("/thread-groups", { action: "create", name });
+      qc.setQueryData(qk.threadGroups(), next);
+      const created = next.find((g) => g.name.toLowerCase() === name.toLowerCase());
+      if (created) onChange(created.id);
+      setCreating("");
+      setOpen(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-1">
+      <span className="block text-sm text-slate-600 dark:text-text-secondary">Grupo (opcional)</span>
+      <button
+        ref={anchorRef}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 hover:bg-slate-50 dark:border-border-strong dark:bg-surface dark:text-text dark:hover:bg-raised sm:min-h-8"
+      >
+        <span className={`truncate ${selected ? "" : "text-slate-500 dark:text-muted"}`}>{selected ? selected.name : "Sin grupo"}</span>
+        <Icon icon={CaretDown} aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+      </button>
+      <FloatingMenu anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} className="p-2">
+        <ul className="max-h-40 overflow-y-auto">
+          <li>
+            <button
+              type="button"
+              onClick={() => { onChange(""); setOpen(false); }}
+              className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm sm:min-h-8 ${
+                !value ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
+              }`}
+            >
+              <span>Sin grupo</span>
+              {!value && <Icon icon={CheckIcon} aria-hidden="true" className="size-4 shrink-0" />}
+            </button>
+          </li>
+          {groups.map((g) => {
+            const active = g.id === value;
+            return (
+              <li key={g.id}>
+                <button
+                  type="button"
+                  onClick={() => { onChange(g.id); setOpen(false); }}
+                  className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm sm:min-h-8 ${
+                    active ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
+                  }`}
+                >
+                  <span className="truncate">{g.name}</span>
+                  {active && <Icon icon={CheckIcon} aria-hidden="true" className="size-4 shrink-0" />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="mt-2 flex items-center gap-1.5 border-t border-slate-200 pt-2 dark:border-border">
+          <Input
+            value={creating}
+            onChange={(e) => setCreating(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void createGroup(); } }}
+            placeholder="Nuevo grupo…"
+            aria-label="Nombre del nuevo grupo"
+            className="sm:h-8"
+          />
+          <Button type="button" variant="ghost" className="shrink-0 sm:h-8" disabled={!creating.trim() || busy} onClick={() => void createGroup()}>
+            Crear
+          </Button>
+        </div>
+      </FloatingMenu>
+    </div>
+  );
+}
+
 function NewThreadFields({ value, onChange }: { value: NewThreadSpec; onChange: (v: NewThreadSpec) => void }) {
   const environments = useEnvironments();
   const nodes = value.nodes ?? [];
   // Models come from the preferred node; this one while none is chosen.
   const first = nodes[0] && nodes[0] !== environments[0]?.id ? nodes[0] : "local";
-  const providers = (useProviders(first).data ?? []).map((p) => ({ ...p, models: explicitModels(p.models) })).filter((p) => p.models.length);
+  const providers = useProviders(first).data;
   const set = (patch: Partial<NewThreadSpec>) => onChange({ ...value, ...patch });
+  const [extraOpen, setExtraOpen] = useState(() => !!(value.title || value.runtime_mode === "approval-required" || nodes.length > 0));
 
-  const pickerProviders: ModelProvider[] = providers.map((p) => ({ id: p.id, name: p.name }));
-  const modelOptions: ModelOption[] = providers.flatMap((p) =>
-    p.models.map((m) => ({
-      value: `${p.id}:${modelId(m)}`,
-      label: m.name,
-      provider: p.id,
-      providerName: p.name,
-    })),
-  );
-  const selected = value.provider && value.model ? `${value.provider}:${value.model}` : "";
-  const effortsOf = (val: string) => {
-    const idx = val.indexOf(":");
-    if (idx < 0) return undefined;
-    const pid = val.slice(0, idx);
-    const mid = val.slice(idx + 1);
-    const p = providers.find((x) => x.id === pid);
-    const m = p && findModel(p.models, mid);
-    if (!m?.efforts?.length) return undefined;
-    return { values: m.efforts, initial: modelEffort(pid, m) || m.efforts[0] };
-  };
-  const pickModel = (val: string, effort: string) => {
-    const idx = val.indexOf(":");
-    if (idx < 0) return set({ provider: undefined, model: undefined, effort: undefined });
-    set({ provider: val.slice(0, idx), model: val.slice(idx + 1), effort: effort || undefined });
-  };
-
-  const hasExtra = !!(value.title || value.runtime_mode === "approval-required" || nodes.length > 0);
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <ProjectPicker value={value.project_id ?? ""} onChange={(v) => set({ project_id: v || undefined })} />
-        <div className="space-y-1">
-          <span className="block text-sm text-slate-600 dark:text-text-secondary">Modelo y razonamiento</span>
-          <ModelPicker
-            models={modelOptions}
-            providers={pickerProviders}
-            selected={selected}
-            effort={value.effort ?? ""}
-            effortsOf={effortsOf}
-            onChange={pickModel}
-          />
-        </div>
+        <PortalModelPicker
+          providers={providers}
+          providerId={value.provider}
+          modelVal={value.model}
+          effort={value.effort}
+          onChange={(provider, model, effort) => set({ provider, model, effort })}
+        />
       </div>
-      <details open={hasExtra} className="rounded-lg border border-slate-200 px-3 py-2 dark:border-border">
+      <GroupPicker value={value.group_id ?? ""} onChange={(v) => set({ group_id: v || undefined })} />
+      <details open={extraOpen} onToggle={(e) => setExtraOpen(e.currentTarget.open)} className="rounded-lg border border-slate-200 px-3 py-2 dark:border-border">
         <summary className="cursor-pointer text-xs font-medium text-slate-600 dark:text-text-secondary">
           Opciones del hilo (permisos, título, worktree, nodos)
         </summary>

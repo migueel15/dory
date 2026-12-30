@@ -147,6 +147,18 @@ func (s *Service) spawn(ctx context.Context, a Automation, r *run, index int, ac
 	if nt == nil {
 		return &actionError{reason: "Falta la configuración del hilo nuevo"}
 	}
+	if nt.ReuseThread && r.TargetAction != index {
+		var prev string
+		_ = s.db().QueryRowContext(ctx, `SELECT thread_id FROM automation_runs WHERE automation_id = ? AND thread_id != '' AND id != ? ORDER BY created_at DESC LIMIT 1`, a.ID, r.ID).Scan(&prev)
+		if prev != "" {
+			if t, err := s.Store.ThreadIncludingArchived(ctx, prev); err == nil && t.ArchivedAt == nil {
+				reused := act
+				reused.Kind = ActionThread
+				reused.ThreadID = prev
+				return s.resume(ctx, a, r, index, reused)
+			}
+		}
+	}
 	// The node is chosen once and stored before calling: after an ambiguous
 	// answer only that node may be asked again.
 	if r.TargetAction != index {
