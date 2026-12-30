@@ -173,7 +173,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 	if err := rt.Recover(ctx); err != nil {
 		return err
 	}
-	go rt.WatchUsage(ctx, 10*time.Minute)
+
 	go rt.SweepSecrets(ctx)
 	go rt.SweepOneShots(ctx)
 	go rt.Providers(ctx)
@@ -448,6 +448,8 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		}
 		return out
 	}
+	rt.UsageNotice = notices.Emit
+	go rt.WatchUsage(ctx, 10*time.Minute)
 	go notices.Run(ctx)
 	srv.InfoChanged = net.Changed
 	srv.Updater = &update.Updater{DataDir: cfg.DataDir, Active: rt.Active, Providers: rt.UpdateAll, Restart: func() {

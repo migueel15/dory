@@ -1,4 +1,4 @@
-import { Bell,BellRinging,Check,CheckCircle,ClipboardText,GitBranch,GitMerge,Question,Trash,WarningCircle,X } from "@phosphor-icons/react";
+import { Bell,BellRinging,Check,CheckCircle,ClipboardText,GitBranch,GitMerge,Question,Ticket,Trash,WarningCircle,X } from "@phosphor-icons/react";
 import { exposed,visibleNotices } from "./notice-visibility";
 import { Icon, IconDot, type IconComponent } from "./icon";
 import { MenuRow,MenuRowContent,menuRow } from "./menu-row";
@@ -61,6 +61,7 @@ const KINDS: Record<string, { icon: IconComponent; tone: string; label: string }
   "plan.ready": { icon: ClipboardText, tone: WARN, label: "Plan" },
   "plan.accepted": { icon: ClipboardText, tone: GOOD, label: "Plan" },
   "task.ready_to_merge": { icon: GitMerge, tone: GOOD, label: "Tarea" },
+  "usage.expiring": { icon: Ticket, tone: WARN, label: "Recarga" },
   "branch.not_synced": { icon: GitBranch, tone: WARN, label: "Rama" },
 };
 const kindOf = (kind: string) => KINDS[kind] ?? { icon: Bell, tone: NEUTRAL, label: "Aviso" };

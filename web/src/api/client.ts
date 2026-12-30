@@ -34,7 +34,7 @@ export type {
 } from "./types.gen";
 export { ApiError, apiError, req } from "./http";
 export type { Mesh, NodeInfo, Peer } from "./mesh";
-export type { NodeStatus } from "./node";
+export type { CreditSpending, NodeStatus, ProviderUsageReport, QuotaReset, Reading, ReadingState, ResetInventory, ResetOutcome, UsageAmount } from "./node";
 export type { User } from "./auth";
 export type { UsageRange } from "./usage";
 export type { MemoryInput } from "./memories";

@@ -48,10 +48,25 @@ func (r rich) UpdateCommand() []string {
 func (r rich) InstallCommand() []string { return r.p.Install }
 
 func (r rich) Usage(ctx context.Context) ([]harness.Window, error) {
-	if r.p.Usage == nil {
-		return nil, harness.ErrNoUsage
+	rep, err := r.ReadUsage(ctx, harness.UsageQuery{})
+	return rep.Windows, err
+}
+
+func (r rich) ReadUsage(ctx context.Context, q harness.UsageQuery) (harness.UsageReport, error) {
+	if r.p.UsageReport != nil {
+		return r.p.UsageReport(ctx, r.bin(), q)
 	}
-	return r.p.Usage(ctx, r.bin())
+	if r.p.Usage == nil {
+		return harness.UsageReport{}, harness.ErrNoUsage
+	}
+	windows, err := r.p.Usage(ctx, r.bin())
+	if err != nil {
+		return harness.UsageReport{}, err
+	}
+	return harness.UsageReport{
+		Windows:   windows,
+		CheckedAt: time.Now().UTC(),
+	}, nil
 }
 
 func (r rich) UsageHistory(p harness.Paths, from time.Time) []harness.UsageEvent {

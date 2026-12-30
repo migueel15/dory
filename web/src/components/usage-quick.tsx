@@ -12,6 +12,7 @@ import { mobileTab } from "./mobile-tab";
 import { PaceMark } from "./pace-mark";
 import { HoverCard } from "./tooltip";
 import { Arrow } from "./ui";
+import { ProviderUsageBadges, useNowTick, useRefreshUsage } from "./usage-report-controls";
 
 const pinKey = storageKeys.usageProvider;
 const readPin = () => { try { return storage.get(pinKey) ?? ""; } catch { return ""; } };
@@ -58,6 +59,9 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const node = useNode({ refetchInterval: open ? 30_000 : 5 * 60_000 });
+  const refresh = useRefreshUsage();
+  const now = useNowTick(open);
+  const reports = node.data?.usage_reports ?? {};
   const names = new Map((node.data?.providers ?? []).map((p) => [p.id, p.name]));
   const list = Object.entries(node.data?.usage ?? {}).filter(([, ws]) => ws.length > 0).sort(([a], [b]) => a.localeCompare(b));
   const [pin, setPin] = useState(readPin);
@@ -82,7 +86,7 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
   }, [open]);
   useEffect(() => {
     if (!open) return;
-    const away = (e: MouseEvent) => !trigger.current?.contains(e.target as Node) && !panel.current?.contains(e.target as Node) && setOpen(false);
+    const away = (e: MouseEvent) => !(e.target as Element).closest("[data-usage-detail], [role=alertdialog], dialog") && !trigger.current?.contains(e.target as Node) && !panel.current?.contains(e.target as Node) && setOpen(false);
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", away);
     window.addEventListener("keydown", esc);
@@ -110,9 +114,17 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
           {node.data && list.length === 0 && <p className="text-sm text-slate-400 dark:text-muted">Sin datos de límites: aparecen tras el primer turno de un agente.</p>}
           {list.map(([id, windows]) => (
             <div key={id} className="space-y-1">
-              <div className="flex items-center gap-1.5 text-sm font-medium"><ProviderIcon driver={id} compact />{names.get(id) ?? id}
+              <div className="group/usage flex items-center gap-1.5 text-sm font-medium">
+                <ProviderIcon driver={id} compact />
+                <ProviderUsageBadges
+                  provider={id}
+                  providerName={names.get(id) ?? id}
+                  report={reports[id]}
+                  now={now}
+                  panelRef={panel}
+                />
                 {list.length > 1 && <button type="button" onClick={() => pinProvider(id)} aria-pressed={id === shown?.[0]} title={id === shown?.[0] ? "Se muestra en el icono" : "Mostrar en el icono"}
-                  className={`ml-auto grid size-6 place-items-center rounded hover:bg-slate-100 dark:hover:bg-raised ${id === shown?.[0] ? "text-slate-900 dark:text-white" : "text-slate-300 dark:text-muted"}`}><Icon icon={PushPin} weight={id === shown?.[0] ? "fill" : "regular"} className="size-3.5" /></button>}
+                  className={`ml-auto grid size-11 shrink-0 place-items-center sm:size-6 rounded hover:bg-slate-100 dark:hover:bg-raised ${id === shown?.[0] ? "text-slate-900 dark:text-white" : "text-slate-500 dark:text-muted sm:opacity-0 sm:group-hover/usage:opacity-100 sm:group-focus-within/usage:opacity-100 [@media(hover:none)]:opacity-100"}`}><Icon icon={PushPin} weight={id === shown?.[0] ? "fill" : "regular"} className="size-3.5" /></button>}
               </div>
               {windows.map((w) => {
                 const used = usedOf(w);
@@ -131,9 +143,9 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
           ))}
           <div className="flex items-center border-t border-slate-200 pt-2 dark:border-border">
             <Link to="/usage" onClick={() => setOpen(false)} className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-text">Ver uso completo <Arrow /></Link>
-            <button type="button" onClick={() => node.refetch()} disabled={node.isFetching} title="Actualizar" aria-label="Actualizar"
+            <button type="button" onClick={() => refresh.mutate(undefined)} disabled={refresh.isPending || node.isFetching} title="Actualizar" aria-label="Actualizar"
               className="ml-auto grid size-6 place-items-center rounded text-slate-400 dark:text-muted hover:bg-slate-100 hover:text-slate-900 disabled:hover:bg-transparent dark:hover:bg-raised dark:hover:text-white">
-              <Icon icon={ArrowClockwise} className={`size-3.5 ${node.isFetching ? "animate-spin" : ""}`} />
+              <Icon icon={ArrowClockwise} className={`size-3.5 ${refresh.isPending || node.isFetching ? "animate-spin" : ""}`} />
             </button>
           </div>
         </div>,

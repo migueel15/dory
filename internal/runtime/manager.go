@@ -118,9 +118,11 @@ type Manager struct {
 	runnerIdle time.Duration
 	// deferredMu guards deferred, the callbacks a thread keeps for the end of
 	// its turn, such as an archival that includes the thread itself.
-	deferredMu sync.Mutex
-	deferred   map[string][]func()
-	usage      *nodestate.Value[map[string][]Window]
+	deferredMu  sync.Mutex
+	deferred    map[string][]func()
+	reports     sync.Map
+	UsageNotice func(context.Context, string, string, string, string, string)
+	usage       *nodestate.Value[map[string][]Window]
 	// Outbox carries what this node owes other nodes, such as the outcome of
 	// a subagent turn to its parent; set at start-up.
 	Outbox *outbox.Outbox
@@ -167,30 +169,6 @@ func (m *Manager) WatchUsage(ctx context.Context, every time.Duration) {
 		case <-time.After(every):
 		}
 	}
-}
-
-// RefreshUsage asks every provider for its usage at once.
-func (m *Manager) RefreshUsage(ctx context.Context) {
-	var wg sync.WaitGroup
-	for _, p := range m.registry.All() {
-		id := p.Info().ID
-		if p.Usage == nil || !p.Info().Capabilities.UsageReport || !m.Enabled(id) {
-			continue
-		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			windows, err := p.Usage.Usage(ctx)
-			switch {
-			case errors.Is(err, ErrNoUsage):
-			case err != nil:
-				log.Printf("runtime: %s usage: %v", id, err)
-			case len(windows) > 0:
-				m.saveUsage(ctx, id, windows)
-			}
-		}()
-	}
-	wg.Wait()
 }
 
 func (m *Manager) saveUsage(ctx context.Context, id string, windows []Window) {

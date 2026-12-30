@@ -2,7 +2,60 @@ import { get, post, put, del } from "./http";
 import type { KeptWorktree, NodeDefaults, NodeSettings, TitleModel, ToolStats, UsageWindow, Version, Provider } from "./types.gen";
 import type { NodeInfo, Peer } from "./mesh";
 
-export type NodeStatus = { node: NodeInfo; providers: Provider[]; usage: Record<string, UsageWindow[]>; peers?: Peer[] };
+export type ReadingState = "available" | "unknown" | "stale" | "error";
+
+export type Reading<T> = {
+  value?: T;
+  checked_at: string;
+  state: ReadingState;
+};
+
+export type ResetInventory = {
+  available: number;
+  items?: QuotaReset[];
+};
+
+export type QuotaReset = {
+  id: string;
+  title?: string;
+  description?: string;
+  scope?: string;
+  origin?: string;
+  status: string;
+  expires_at?: string;
+};
+
+export type UsageAmount = {
+  value: string;
+  unit: string;
+  unlimited?: boolean;
+};
+
+export type CreditSpending = {
+  used?: UsageAmount;
+  limit?: UsageAmount;
+};
+
+export type ProviderUsageReport = {
+  resets?: Reading<ResetInventory>;
+  balance?: Reading<UsageAmount>;
+  spending?: Reading<CreditSpending>;
+  manage_url?: string;
+  checked_at: string;
+  revision?: string;
+  can_redeem?: boolean;
+  stale?: boolean;
+};
+
+export type ResetOutcome = "reset" | "alreadyRedeemed" | "noCredit" | "nothingToReset";
+
+export type NodeStatus = {
+  node: NodeInfo;
+  providers: Provider[];
+  usage: Record<string, UsageWindow[]>;
+  usage_reports?: Record<string, ProviderUsageReport>;
+  peers?: Peer[];
+};
 
 export type MigrateThreadResult = {
   thread: { id: string; node_id: string; branch: string };

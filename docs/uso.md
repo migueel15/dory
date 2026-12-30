@@ -186,6 +186,14 @@ Elige Antigravity al crear un hilo. Los modelos disponibles dependen de la cuent
 
 Con acceso restringido, Dory aprueba las solicitudes de edición dentro del worktree. Con acceso completo, aprueba las solicitudes de permiso del arnés. La página **Uso** incluye los tokens guardados en el nodo y las cuotas de la cuenta de Antigravity por grupo de modelos. Dory consulta los saldos con la sesión de `agy` cada 10 minutos y conserva la última lectura en el nodo. En Linux, accede a Secret Service con `secret-tool` si `agy` guarda allí la sesión.
 
+## Recargas y créditos
+
+En el panel rápido y en **Uso → Límites**, pulsa **Actualizar** para volver a consultar los proveedores sin esperar al siguiente sondeo. En el panel rápido, el billete junto al nombre aparece solo si hay recargas disponibles. Indica el total y se vuelve ámbar si alguna caduca en las próximas 72 horas. Pulsa el billete para ver las recargas. En **Uso → Límites** verás el saldo, el gasto y las tarjetas con sus fechas cuando el proveedor los comunique.
+
+En Codex, **Canjear** pide confirmación y consume la recarga elegida si la cuenta sigue siendo la misma y el proveedor la admite. Después se actualizan los límites. El saldo de créditos de Codex o Antigravity permite consultar el uso adicional disponible. En Claude Code, el gasto y el tope mensual son importes distintos del saldo.
+
+En **Ajustes → Avisos**, configura **Recarga de cuota próxima a caducar**. La bandeja recibe un aviso al quedar 72 horas o menos y el último al quedar una hora o menos. Si se detecta por primera vez durante la última hora, solo se envía el último. Hace falta que un nodo conectado pueda consultar la cuenta y que el proveedor comunique el vencimiento.
+
 ## Avisos
 
 La bandeja de avisos (icono de bandeja, junto a la campana) guarda cada aviso con su estado leído o sin leer y un contador. Es la misma en todos los dispositivos: leer un aviso en uno lo marca leído en todos. Los avisos leídos se borran a los 30 días; los no leídos se conservan.
