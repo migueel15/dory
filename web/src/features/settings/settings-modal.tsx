@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import { useRouterState } from "@tanstack/react-router";
-import { CaretLeft, CaretRight, Bell, Browser, Brain, Cpu, ChatsCircle, ClockClockwise, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, Image, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, Plugs, ShareNetwork, SquaresFour, TextAa, X, type IconProps } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, Bell, Browser, Brain, Cpu, ChatsCircle, FlowArrow, FolderSimple, GitBranch, GitFork, GithubLogo, HardDrives, Broom, Image, Keyboard, Lightbulb, Lightning, Microphone, PaintBrush, Plugs, ShareNetwork, SquaresFour, TextAa, X, type IconProps } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { MaintenanceSettings } from "./settings-maintenance";
 import { ProvidersSettings } from "./settings-providers";
@@ -53,7 +53,7 @@ const GROUPS: { title: string; sections: Section[] }[] = [
     { id: "providers", label: "Proveedores", icon: Cpu, component: ProvidersSettings },
     { id: "images", label: "Imágenes", icon: Image, component: ImageGenerationSettings },
     { id: "threads", label: "Hilos", icon: ChatsCircle, component: ThreadsSettings },
-    { id: "automations", label: "Automatizaciones", icon: ClockClockwise, component: AutomationSettings, perNode: false },
+    { id: "automations", label: "Automatizaciones", icon: FlowArrow, component: AutomationSettings, perNode: false },
     { id: "skills", label: "Skills", icon: Lightning, component: Skills },
     { id: "instructions", label: "Instrucciones", icon: TextAa, component: Instructions, perNode: false },
     { id: "connectors", label: "Conectores", icon: Plugs, component: Connectors },
