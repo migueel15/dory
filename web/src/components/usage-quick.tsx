@@ -114,9 +114,8 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
           {node.data && list.length === 0 && <p className="text-sm text-slate-400">Sin datos de límites: aparecen tras el primer turno de un agente.</p>}
           {list.map(([id, windows]) => (
             <div key={id} className="space-y-1">
-              <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+              <div className="group/usage flex items-center gap-1.5 text-sm font-medium">
                 <ProviderIcon driver={id} />
-                <span>{names.get(id) ?? id}</span>
                 <ProviderUsageBadges
                   provider={id}
                   providerName={names.get(id) ?? id}
@@ -125,7 +124,7 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
                   panelRef={panel}
                 />
                 {list.length > 1 && <button type="button" onClick={() => pinProvider(id)} aria-pressed={id === shown?.[0]} title={id === shown?.[0] ? "Se muestra en el icono" : "Mostrar en el icono"}
-                  className={`grid size-6 place-items-center rounded hover:bg-slate-100 dark:hover:bg-raised ${id === shown?.[0] ? "text-slate-900 dark:text-white" : "text-slate-300 dark:text-muted"}`}><Icon icon={PushPin} weight={id === shown?.[0] ? "fill" : "regular"} className="size-3.5" /></button>}
+                  className={`ml-auto grid size-11 shrink-0 place-items-center sm:size-6 rounded hover:bg-slate-100 dark:hover:bg-raised ${id === shown?.[0] ? "text-slate-900 dark:text-white" : "text-slate-500 dark:text-muted sm:opacity-0 sm:group-hover/usage:opacity-100 sm:group-focus-within/usage:opacity-100 [@media(hover:none)]:opacity-100"}`}><Icon icon={PushPin} weight={id === shown?.[0] ? "fill" : "regular"} className="size-3.5" /></button>}
               </div>
               {windows.map((w) => {
                 const used = usedOf(w);

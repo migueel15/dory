@@ -58,7 +58,6 @@ function Limits({ only }: { only: string }) {
                 providerName={p.name}
                 report={reports[p.id]}
                 now={now}
-                interactiveResets={false}
               />
             </span>
           </div>
