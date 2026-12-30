@@ -44,7 +44,7 @@ func addAutomationTools(ts *toolset, s *Deps) {
 		thread, err := threadID(ctx, "")
 		return automation.Actor{Agent: true, Thread: thread}, err
 	}
-	add(ts, "automation_create", "Subscribe this thread to an event (CI, pull request, webhook, schedule), or create a rule that notifies or starts threads. Only when the user asks for it. After subscribing to CI, end your turn: Dory resumes the thread with the result, so never leave gh watch, polling loops or sleeps waiting.", func(ctx context.Context, in automationCreateInput) (any, error) {
+	add(ts, "automation_create", "Subscribe this thread to an event (CI, pull request, webhook, schedule), or create a rule that notifies or starts threads. Use proactively for temporary CI/PR waits needed to complete the user's request (and end your turn instead of leaving gh watch, polling loops or sleeps waiting); create permanent rules only when the user asks.", func(ctx context.Context, in automationCreateInput) (any, error) {
 		actor, err := agent(ctx)
 		if err != nil {
 			return nil, err
