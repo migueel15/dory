@@ -4,32 +4,48 @@ import type { Action, NewThreadSpec } from "../../api/automations";
 import { useProjects } from "../../api/queries/hooks";
 import { useThreadList } from "../../api/queries/threads";
 import { Icon } from "../../components/icon";
-import { iconButton, Input, Label, Textarea } from "../../components/ui";
+import { iconButton, Input, Label, Segmented, Textarea } from "../../components/ui";
 import { explicitModels, findModel, modelEffort, modelId } from "../../effort";
 import { useEnvironments } from "../composer/environments";
 import { useProviders } from "../composer/launch-picker";
 import { Check, muted, Picker } from "./fields";
 
+const KIND_OPTIONS = [
+  ["notify", "Avisarme"],
+  ["thread", "Continuar hilo"],
+  ["new_thread", "Nuevo hilo"],
+] as const;
+
+const RESULT_OPTIONS = [
+  ["", "Siempre"],
+  ["failure", "Si falla"],
+  ["success", "Si termina bien"],
+] as const;
+
 export function ActionFields({ value, onChange, threadId, conditional }: { value: Action; onChange: (a: Action) => void; threadId?: string; conditional: boolean }) {
   const threads = useThreadList("all").data ?? [];
   const set = (patch: Partial<Action>) => onChange({ ...value, ...patch });
   const result = !value.results?.length ? "" : value.results.join(",");
-  const results = [{ value: "", label: "Siempre" }, { value: "failure", label: "Si falla" }, { value: "success", label: "Si termina bien" }];
-  if (!results.some((r) => r.value === result)) results.push({ value: result, label: `Si es: ${result}` });
+  const customResult = result && result !== "failure" && result !== "success";
   const threadOptions = threads.filter((t) => !t.archived_at && t.id !== threadId).map((t) => ({ value: t.id, label: t.title || "Hilo" }));
   if (threadId) threadOptions.unshift({ value: threadId, label: "Este hilo" });
-  const kind = (k: string) => set({
-    kind: k as Action["kind"],
+  const kind = (k: Action["kind"]) => set({
+    kind: k,
     thread_id: k === "thread" ? threadId : undefined,
     new_thread: k === "new_thread" ? { runtime_mode: "approval-required", worktree: true } : undefined,
   });
   return (
     <div className="space-y-3">
-      <div className="grid gap-2 sm:grid-cols-2">
-        {conditional && <Picker label="Cuándo actuar" value={result} onChange={(v) => set({ results: v ? v.split(",") : undefined })} options={results} />}
-        <Picker label="Acción" value={value.kind} onChange={kind}
-          options={[{ value: "notify", label: "Avisarme" }, { value: "thread", label: "Continuar un hilo" }, { value: "new_thread", label: "Crear un hilo" }]} />
+      <div className="space-y-1.5">
+        <span className="block text-sm text-slate-600 dark:text-text-secondary">Acción</span>
+        <Segmented label="Acción" value={value.kind} options={KIND_OPTIONS} onChange={kind} />
       </div>
+      {conditional && !customResult && (
+        <div className="space-y-1.5">
+          <span className="block text-sm text-slate-600 dark:text-text-secondary">Cuándo actuar</span>
+          <Segmented label="Cuándo actuar" value={result as "" | "failure" | "success"} options={RESULT_OPTIONS} onChange={(v) => set({ results: v ? [v] : undefined })} />
+        </div>
+      )}
       {value.kind === "thread" && <Picker label="Hilo" value={value.thread_id ?? ""} onChange={(thread_id) => set({ thread_id })} options={threadOptions} />}
       {value.kind === "new_thread" && <NewThreadFields value={value.new_thread ?? {}} onChange={(new_thread) => set({ new_thread })} />}
       <Label text={value.kind === "notify" ? "Texto del aviso (opcional)" : "Instrucciones para el agente"}>
@@ -59,20 +75,30 @@ function NewThreadFields({ value, onChange }: { value: NewThreadSpec; onChange: 
     const found = findModel(providers.find((p) => p.id === id)?.models ?? [], m);
     set({ provider: id, model: m, effort: found ? modelEffort(id, found) || undefined : undefined });
   };
+  const hasExtra = !!(value.title || value.runtime_mode === "full-access" || nodes.length > 0 || value.effort);
   return (
     <div className="space-y-3">
       <div className="grid gap-2 sm:grid-cols-2">
         <Picker label="Proyecto" value={value.project_id ?? ""} onChange={(v) => set({ project_id: v || undefined })}
           options={[{ value: "", label: "Sin proyecto" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]} />
         <Picker label="Modelo" value={selected} onChange={pickModel} options={[{ value: "", label: "Por defecto" }, ...models]} />
-        {!!model?.efforts?.length && <Picker label="Razonamiento" value={value.effort ?? ""} onChange={(effort) => set({ effort })} options={model.efforts.map((e) => ({ value: e, label: e }))} />}
-        <Picker label="Permisos" value={value.runtime_mode ?? "approval-required"} onChange={(runtime_mode) => set({ runtime_mode })}
-          options={[{ value: "approval-required", label: "Pide aprobación" }, { value: "full-access", label: "Acceso total" }]} />
       </div>
-      <p className={muted}>El agente actuará sin que estés delante.{value.runtime_mode === "full-access" ? " Con acceso total no pedirá permiso para nada." : " Si pide permiso, esperará tu respuesta."}</p>
-      <Label text="Título (opcional)"><Input value={value.title ?? ""} onChange={(e) => set({ title: e.target.value || undefined })} /></Label>
-      <Check checked={value.worktree ?? false} onChange={(worktree) => set({ worktree })}>Usar un worktree nuevo</Check>
-      <NodeOrder value={nodes} onChange={(n) => set({ nodes: n.length ? n : undefined })} />
+      <details open={hasExtra} className="rounded-lg border border-slate-200 px-3 py-2 dark:border-border">
+        <summary className="cursor-pointer text-xs font-medium text-slate-600 dark:text-text-secondary">
+          Opciones del hilo (permisos, título, worktree, nodos)
+        </summary>
+        <div className="mt-2.5 space-y-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {!!model?.efforts?.length && <Picker label="Razonamiento" value={value.effort ?? ""} onChange={(effort) => set({ effort })} options={model.efforts.map((e) => ({ value: e, label: e }))} />}
+            <Picker label="Permisos" value={value.runtime_mode ?? "approval-required"} onChange={(runtime_mode) => set({ runtime_mode })}
+              options={[{ value: "approval-required", label: "Pide aprobación" }, { value: "full-access", label: "Acceso total" }]} />
+          </div>
+          <p className={muted}>El agente actuará sin que estés delante.{value.runtime_mode === "full-access" ? " Con acceso total no pedirá permiso para nada." : " Si pide permiso, esperará tu respuesta."}</p>
+          <Label text="Título (opcional)"><Input value={value.title ?? ""} onChange={(e) => set({ title: e.target.value || undefined })} /></Label>
+          <Check checked={value.worktree ?? false} onChange={(worktree) => set({ worktree })}>Usar un worktree nuevo</Check>
+          <NodeOrder value={nodes} onChange={(n) => set({ nodes: n.length ? n : undefined })} />
+        </div>
+      </details>
     </div>
   );
 }
