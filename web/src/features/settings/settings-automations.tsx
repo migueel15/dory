@@ -1,8 +1,6 @@
-import { Plus } from "@phosphor-icons/react";
 import { useState } from "react";
 import type { Automation } from "../../api/automations";
 import { useAutomations } from "../../api/queries/automations";
-import { Icon } from "../../components/icon";
 import { Button, ErrorText, Notice, Segmented, SettingGroup } from "../../components/ui";
 import { AutomationCard } from "../automations/automation-card";
 import { AutomationForm } from "../automations/automation-form";
@@ -29,9 +27,7 @@ export function AutomationSettings(_: SectionProps) {
   const [form, setForm] = useState<{ automation?: Automation } | null>(null);
   const shown = list.data?.filter(FILTERS[filter]);
   const create = (
-    <Button className="sm:h-8" onClick={() => setForm({})}>
-      <Icon icon={Plus} aria-hidden="true" className="size-3.5" />Nueva automatización
-    </Button>
+    <Button className="sm:h-8" onClick={() => setForm({})}>Nueva automatización</Button>
   );
   return (
     <div className="min-w-0 space-y-6">

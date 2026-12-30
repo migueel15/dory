@@ -1,5 +1,5 @@
 // "Cuándo": what fires the rule.
-import { Plus, Trash } from "@phosphor-icons/react";
+import { Trash } from "@phosphor-icons/react";
 import { useState } from "react";
 import type { Filter, Schedule, Trigger } from "../../api/automations";
 import { repoName } from "../../api/client";
@@ -179,7 +179,7 @@ function Webhook({ value, onChange }: Props) {
         </div>
       ))}
       <Button type="button" variant="ghost" className="sm:h-8" onClick={() => set([...filters, { path: "", op: "eq", value: "" }])}>
-        <Icon icon={Plus} aria-hidden="true" className="size-3.5" />Añadir filtro
+        Añadir filtro
       </Button>
     </div>
   );

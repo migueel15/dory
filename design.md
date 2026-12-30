@@ -133,6 +133,8 @@ Cada color claro lleva su pareja oscura. Los colores oscuros son los de `@theme`
 | `danger` | Abre una acción peligrosa |
 | `destructive` | La confirma dentro del diálogo |
 
+- Los botones de acción llevan **solo texto** o **solo icono** (`iconButton`). No pongas iconos junto al texto en botones de acción, y nunca a la derecha del texto.
+
 ## Confirmaciones
 
 - Confirma solo lo que borra, detiene trabajo o no se puede deshacer fácilmente.
@@ -153,6 +155,7 @@ Cada color claro lleva su pareja oscura. Los colores oscuros son los de `@theme`
 - Las acciones secundarias de una fila aparecen al pasar el ratón sin mover el contenido: reserva su hueco.
 - Anima solo lo que se despliega, se mueve o aparece, entre 150 y 200 ms, y respeta `prefers-reduced-motion`.
 - Nada debe saltar al cargar: reserva la altura.
+- **Ventanas (`Modal`) y pop-ups:** mantén un tamaño fijo entre pasos o vistas para que los botones no se muevan bajo el ratón. Si un pop-up necesita cambiar de tamaño, hazlo de forma animada (150–200 ms).
 - Los campos marcan el foco oscureciendo el borde. Los demás controles muestran el contorno lavanda con el teclado.
 
 ## Móvil

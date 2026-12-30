@@ -1,5 +1,4 @@
 // GitHub repositories followed for the automations (ADR-070).
-import { Plus } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { automationsApi, type ConnectResult, type RepoStatus } from "../../api/automations";
@@ -8,7 +7,6 @@ import { useAutomationAction, useSignalRepos } from "../../api/queries/automatio
 import { useRepositories } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { askConfirm } from "../../components/confirm";
-import { Icon } from "../../components/icon";
 import { Button, ErrorText, Input, Label, Modal, Notice, SettingGroup, StatusPill } from "../../components/ui";
 
 function friendlyRepoError(err: string): string {
@@ -88,9 +86,7 @@ export function RelayRepos({ copy }: { copy: (text: string, label: string) => Re
                 {bulkPending ? "Activando…" : "Activar todos"}
               </Button>
             )}
-            <Button variant="ghost" className="sm:h-8" onClick={() => setConnecting(true)}>
-              <Icon icon={Plus} aria-hidden="true" className="size-3.5" />Añadir
-            </Button>
+            <Button variant="ghost" className="sm:h-8" onClick={() => setConnecting(true)}>Añadir</Button>
           </div>
         }
       >

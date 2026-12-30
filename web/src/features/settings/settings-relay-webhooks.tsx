@@ -1,4 +1,4 @@
-import { Check, Copy, Plus } from "@phosphor-icons/react";
+import { Check, Copy } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
 import { useRelayAction } from "../../api/queries/relay";
 import { relayApi, type NewRelayWebhook, type RelayView, type RelayWebhook, type RelayWebhookSecret } from "../../api/relay";
@@ -169,9 +169,7 @@ export function RelayWebhooks({ view }: { view: RelayView }) {
       <SettingGroup
         title="Webhooks externos"
         action={
-          <Button variant="ghost" className="sm:h-8" onClick={() => setCreating(true)}>
-            <Icon icon={Plus} aria-hidden="true" className="size-3.5" />Nuevo
-          </Button>
+          <Button variant="ghost" className="sm:h-8" onClick={() => setCreating(true)}>Nuevo</Button>
         }
       >
         {hooks.length === 0 ? (

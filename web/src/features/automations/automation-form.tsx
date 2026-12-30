@@ -1,5 +1,5 @@
 // Create or edit a rule: guided 3-step flow (when, what to do, review).
-import { ArrowLeft, ArrowRight, Plus, Trash } from "@phosphor-icons/react";
+import { Trash } from "@phosphor-icons/react";
 import { useRef, useState, type FormEvent } from "react";
 import { automationsApi, type Action, type Automation, type AutomationInput, type Limits } from "../../api/automations";
 import { useAutomationAction } from "../../api/queries/automations";
@@ -119,8 +119,8 @@ export function AutomationForm({ automation, initial, thread, onClose }: {
 
   return (
     <Modal title={title} onClose={() => void close()} wide>
-      <form onSubmit={submit} className="space-y-5">
-        <nav aria-label="Pasos" className="flex items-center gap-2 border-b border-slate-200 pb-3 dark:border-border">
+      <form onSubmit={submit} className="flex flex-col">
+        <nav aria-label="Pasos" className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-3 dark:border-border sm:gap-2">
           {STEPS.map((s, idx) => {
             const active = step === s.id;
             const done = step > s.id;
@@ -155,6 +155,7 @@ export function AutomationForm({ automation, initial, thread, onClose }: {
           })}
         </nav>
 
+        <div className="h-[24rem] overflow-y-auto py-4 pr-0.5 sm:h-[25rem]">
         {step === 0 && (
           <div className="space-y-4">
             <TriggerFields value={draft.trigger} onChange={(trigger) => { setProblem(""); setDraft((d) => ({ ...d, trigger })); }} />
@@ -200,7 +201,7 @@ export function AutomationForm({ automation, initial, thread, onClose }: {
                 setKeys([...keys, Math.max(-1, ...keys) + 1]);
               }}
             >
-              <Icon icon={Plus} aria-hidden="true" className="size-3.5" />Añadir otra acción
+              Añadir otra acción
             </Button>
           </div>
         )}
@@ -246,23 +247,22 @@ export function AutomationForm({ automation, initial, thread, onClose }: {
           </div>
         )}
 
-        {problem && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{problem}</p>}
+        {problem && <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">{problem}</p>}
         <ErrorText error={save.error} />
+        </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-border">
           <div>
             {step > 0 && (
               <Button type="button" variant="ghost" className="sm:h-8" onClick={() => goTo((step - 1) as 0 | 1)}>
-                <Icon icon={ArrowLeft} aria-hidden="true" className="size-3.5" />Atrás
+                Atrás
               </Button>
             )}
           </div>
           <div className="flex items-center gap-2">
             <Button type="button" variant="bare" className="sm:h-8" onClick={() => void close()}>Cancelar</Button>
             {step < 2 ? (
-              <Button type="submit" className="sm:h-8">
-                Siguiente<Icon icon={ArrowRight} aria-hidden="true" className="size-3.5" />
-              </Button>
+              <Button type="submit" className="sm:h-8">Siguiente</Button>
             ) : (
               <Button type="submit" className="sm:h-8" disabled={save.isPending}>
                 {save.isPending ? "Guardando…" : automation ? "Guardar cambios" : "Crear automatización"}
