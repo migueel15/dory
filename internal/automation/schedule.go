@@ -22,8 +22,33 @@ func location(sc Schedule) *time.Location {
 	return time.Local
 }
 
+// daysInMonth returns the number of days in (year, month).
+func daysInMonth(year int, month time.Month) int {
+	return time.Date(year, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
+}
+
+// monthly returns the occurrence for the month offset months from start/t.
+func monthly(sc Schedule, start, t time.Time, offset int) (time.Time, bool) {
+	hm, err := time.Parse("15:04", sc.Daily)
+	if err != nil {
+		return time.Time{}, false
+	}
+	loc := location(sc)
+	y, m, _ := t.In(loc).Date()
+	target := time.Date(y, m+time.Month(offset), 1, 0, 0, 0, 0, loc)
+	if iv := sc.Interval; iv > 1 {
+		sy, sm, _ := start.In(loc).Date()
+		diff := (target.Year()-sy)*12 + int(target.Month()-sm)
+		if diff < 0 || diff%iv != 0 {
+			return time.Time{}, false
+		}
+	}
+	day := min(sc.MonthDay, daysInMonth(target.Year(), target.Month()))
+	return time.Date(target.Year(), target.Month(), day, hm.Hour(), hm.Minute(), 0, 0, loc), true
+}
+
 // daily returns the occurrence of the day offset days from t, if it has one.
-func daily(sc Schedule, t time.Time, offset int) (time.Time, bool) {
+func daily(sc Schedule, start, t time.Time, offset int) (time.Time, bool) {
 	hm, err := time.Parse("15:04", sc.Daily)
 	if err != nil {
 		return time.Time{}, false
@@ -31,8 +56,30 @@ func daily(sc Schedule, t time.Time, offset int) (time.Time, bool) {
 	loc := location(sc)
 	y, m, d := t.In(loc).Date()
 	at := time.Date(y, m, d+offset, hm.Hour(), hm.Minute(), 0, 0, loc)
-	if len(sc.Weekdays) > 0 && !slices.Contains(sc.Weekdays, int(at.Weekday())) {
-		return time.Time{}, false
+	if len(sc.Weekdays) > 0 {
+		if !slices.Contains(sc.Weekdays, int(at.Weekday())) {
+			return time.Time{}, false
+		}
+		if iv := sc.Interval; iv > 1 {
+			sy, sm, sd := start.In(loc).Date()
+			sDay := time.Date(sy, sm, sd, 0, 0, 0, 0, loc)
+			// Anchor to Monday of start's week.
+			sMon := sDay.AddDate(0, 0, -((int(sDay.Weekday()) + 6) % 7))
+			aDay := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, loc)
+			aMon := aDay.AddDate(0, 0, -((int(aDay.Weekday()) + 6) % 7))
+			weeks := int(aMon.Sub(sMon).Hours() / (24 * 7))
+			if weeks < 0 || weeks%iv != 0 {
+				return time.Time{}, false
+			}
+		}
+	} else if iv := sc.Interval; iv > 1 {
+		sy, sm, sd := start.In(loc).Date()
+		sDay := time.Date(sy, sm, sd, 0, 0, 0, 0, loc)
+		aDay := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, loc)
+		days := int(aDay.Sub(sDay).Hours() / 24)
+		if days < 0 || days%iv != 0 {
+			return time.Time{}, false
+		}
 	}
 	return at, true
 }
@@ -48,9 +95,18 @@ func latestDue(sc Schedule, start, since, now time.Time) (time.Time, bool) {
 		if n := now.Sub(start) / every; n > 0 {
 			due = start.Add(n * every)
 		}
+	case sc.MonthDay > 0:
+		span := max(sc.Interval, 1) + 1
+		for offset := 0; offset >= -span; offset-- {
+			if at, ok := monthly(sc, start, now, offset); ok && !at.After(now) {
+				due = at
+				break
+			}
+		}
 	default:
-		for offset := 0; offset >= -8; offset-- {
-			if at, ok := daily(sc, now, offset); ok && !at.After(now) {
+		span := 8 * max(sc.Interval, 1)
+		for offset := 0; offset >= -span; offset-- {
+			if at, ok := daily(sc, start, now, offset); ok && !at.After(now) {
 				due = at
 				break
 			}
@@ -70,9 +126,17 @@ func nextAt(sc Schedule, start, last, now time.Time) *time.Time {
 		every := time.Duration(sc.EveryMinutes) * time.Minute
 		at := start.Add((max(now.Sub(start), 0)/every + 1) * every)
 		return &at
+	case sc.MonthDay > 0:
+		span := max(sc.Interval, 1) + 2
+		for offset := 0; offset <= span; offset++ {
+			if at, ok := monthly(sc, start, now, offset); ok && at.After(now) {
+				return &at
+			}
+		}
 	default:
-		for offset := 0; offset <= 8; offset++ {
-			if at, ok := daily(sc, now, offset); ok && at.After(now) {
+		span := 8 * max(sc.Interval, 1)
+		for offset := 0; offset <= span; offset++ {
+			if at, ok := daily(sc, start, now, offset); ok && at.After(now) {
 				return &at
 			}
 		}

@@ -7,9 +7,9 @@ import { useGithubOverview } from "../../api/queries/github";
 import { useRepositories } from "../../api/queries/hooks";
 import { useRelay } from "../../api/queries/relay";
 import { Icon } from "../../components/icon";
-import { Button, csv, iconButton, Input, Label, Segmented } from "../../components/ui";
+import { Button, csv, iconButton, Input, Label, Segmented, Select } from "../../components/ui";
 import { Check, fromLocal, muted, NumberField, Picker, toggle, toLocal } from "./fields";
-import { EVENT_GROUPS, hasCI, OPERATORS, RESULT_LABELS, WEEKDAYS } from "./summary";
+import { EVENT_GROUPS, hasCI, OPERATORS, RESULT_LABELS, scheduleText } from "./summary";
 
 type Props = { value: Trigger; onChange: (t: Trigger) => void };
 type Suggestion = { value: string; label: string };
@@ -359,51 +359,154 @@ function Webhook({ value, onChange }: Props) {
   );
 }
 
-const FREQ_OPTIONS = [
-  ["daily", "Diario"],
-  ["every", "Cada N min"],
-  ["at", "Una vez"],
+const REPEAT_MODES = [
+  ["repeat", "Repetir"],
+  ["once", "Una vez"],
 ] as const;
 
+type Unit = "minutes" | "hours" | "days" | "weeks" | "months";
+
+const UNIT_OPTIONS: { value: Unit; label: string }[] = [
+  { value: "minutes", label: "minutos" },
+  { value: "hours", label: "horas" },
+  { value: "days", label: "días" },
+  { value: "weeks", label: "semanas" },
+  { value: "months", label: "meses" },
+];
+
+const DAY_PILLS: [number, string, string][] = [
+  [1, "L", "Lunes"],
+  [2, "M", "Martes"],
+  [3, "X", "Miércoles"],
+  [4, "J", "Jueves"],
+  [5, "V", "Viernes"],
+  [6, "S", "Sábado"],
+  [0, "D", "Domingo"],
+];
+
+function detectUnit(s: Schedule): { unit: Unit; count: number } {
+  if (s.every_minutes) {
+    if (s.every_minutes % 60 === 0) return { unit: "hours", count: s.every_minutes / 60 };
+    return { unit: "minutes", count: s.every_minutes };
+  }
+  if (s.month_day) return { unit: "months", count: s.interval || 1 };
+  if (s.weekdays?.length) return { unit: "weeks", count: s.interval || 1 };
+  return { unit: "days", count: s.interval || 1 };
+}
+
 function When({ value, onChange }: { value: Schedule; onChange: (s: Schedule) => void }) {
-  const form = value.at !== undefined ? "at" : value.every_minutes !== undefined ? "every" : "daily";
+  const isOnce = value.at !== undefined;
   const timezone = value.timezone || zone();
-  const pick = (v: "daily" | "every" | "at") => onChange(v === "at" ? { at: "", timezone } : v === "every" ? { every_minutes: 60, timezone } : { daily: "09:00", timezone });
+  const { unit, count } = detectUnit(value);
+  const time = value.daily || "09:00";
+
+  const setMode = (m: "repeat" | "once") => {
+    if (m === "once") onChange({ at: "", timezone });
+    else onChange({ daily: "09:00", timezone });
+  };
+
+  const applyUnit = (nextUnit: Unit, nextCount: number) => {
+    const n = Math.max(1, nextCount || 1);
+    if (nextUnit === "minutes") onChange({ every_minutes: Math.max(5, n), timezone });
+    else if (nextUnit === "hours") onChange({ every_minutes: n * 60, timezone });
+    else if (nextUnit === "days") onChange({ daily: time, interval: n > 1 ? n : undefined, timezone });
+    else if (nextUnit === "weeks") {
+      const days = value.weekdays?.length ? value.weekdays : [1];
+      onChange({ daily: time, weekdays: days, interval: n > 1 ? n : undefined, timezone });
+    } else {
+      onChange({ daily: time, month_day: value.month_day || 1, interval: n > 1 ? n : undefined, timezone });
+    }
+  };
+
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
-        <span className="block text-sm text-slate-600 dark:text-text-secondary">Frecuencia</span>
-        <Segmented label="Frecuencia" value={form} options={FREQ_OPTIONS} onChange={pick} />
+        <span className="block text-sm text-slate-600 dark:text-text-secondary">Tipo</span>
+        <Segmented label="Tipo de horario" value={isOnce ? "once" : "repeat"} options={REPEAT_MODES} onChange={setMode} />
       </div>
-      {form === "at" && <Label text="Fecha y hora"><Input type="datetime-local" required value={toLocal(value.at ?? undefined)} onChange={(e) => onChange({ ...value, at: fromLocal(e.target.value) ?? "" })} /></Label>}
-      {form === "every" && <NumberField label="Minutos" min={1} value={value.every_minutes || undefined} onChange={(v) => onChange({ ...value, every_minutes: v ?? 0 })} />}
-      {form === "daily" && (
+
+      {isOnce ? (
+        <Label text="Fecha y hora">
+          <Input type="datetime-local" required value={toLocal(value.at ?? undefined)} onChange={(e) => onChange({ at: fromLocal(e.target.value) ?? "", timezone })} />
+        </Label>
+      ) : (
         <>
-          <Label text={`Hora (${timezone})`}><Input type="time" required value={value.daily ?? ""} onChange={(e) => onChange({ ...value, daily: e.target.value })} /></Label>
-          <fieldset className="space-y-1.5">
-            <legend className="text-sm text-slate-600 dark:text-text-secondary">Días</legend>
-            <div className="flex flex-wrap gap-x-4">
-              {[1, 2, 3, 4, 5, 6, 0].map((d) => {
-                const allDays = [1, 2, 3, 4, 5, 6, 0];
-                const current = value.weekdays?.length ? value.weekdays : allDays;
-                return (
-                  <Check
-                    key={d}
-                    checked={current.includes(d)}
-                    onChange={(on) => {
-                      const next = toggle(current, d, on);
-                      if (next.length === 0) return;
-                      onChange({ ...value, weekdays: next.length === allDays.length ? undefined : next });
-                    }}
-                  >
-                    {WEEKDAYS[d]}
-                  </Check>
-                );
-              })}
+          <div className="space-y-1.5">
+            <span className="block text-sm text-slate-600 dark:text-text-secondary">Cada</span>
+            <div className="flex items-center gap-2">
+              <Input
+                type="number"
+                min={unit === "minutes" ? 5 : 1}
+                max={unit === "minutes" ? 525600 : 365}
+                step={1}
+                inputMode="numeric"
+                aria-label="Intervalo"
+                className="!w-24 shrink-0 text-center tabular-nums"
+                value={count}
+                onChange={(e) => applyUnit(unit, Number(e.target.value))}
+              />
+              <Select
+                ariaLabel="Unidad"
+                className="min-w-0 flex-1"
+                value={unit}
+                options={UNIT_OPTIONS}
+                onChange={(u) => applyUnit(u as Unit, u === "minutes" ? Math.max(5, count) : 1)}
+              />
             </div>
-          </fieldset>
+          </div>
+
+          {unit === "weeks" && (
+            <div className="space-y-1.5">
+              <span className="block text-sm text-slate-600 dark:text-text-secondary">Días de la semana</span>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Días de la semana">
+                {DAY_PILLS.map(([d, short, full]) => {
+                  const active = (value.weekdays ?? []).includes(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      title={full}
+                      aria-label={full}
+                      aria-pressed={active}
+                      onClick={() => {
+                        const next = toggle(value.weekdays, d, !active);
+                        if (next.length === 0) return;
+                        onChange({ ...value, weekdays: next });
+                      }}
+                      className={`grid size-9 place-items-center rounded-full text-xs font-medium sm:size-8 ${
+                        active
+                          ? "bg-accent text-white"
+                          : "border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-border-strong dark:text-text-secondary dark:hover:bg-raised"
+                      }`}
+                    >
+                      {short}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {unit === "months" && (
+            <NumberField
+              label="Día del mes (1–31)"
+              min={1}
+              value={value.month_day ?? 1}
+              onChange={(d) => onChange({ ...value, month_day: Math.min(31, Math.max(1, d ?? 1)) })}
+            />
+          )}
+
+          {(unit === "days" || unit === "weeks" || unit === "months") && (
+            <Label text={`Hora (${timezone})`}>
+              <Input type="time" required value={time} onChange={(e) => onChange({ ...value, daily: e.target.value })} />
+            </Label>
+          )}
         </>
       )}
+
+      <p className="rounded-md bg-slate-100 px-3 py-2 text-xs text-slate-700 dark:bg-raised dark:text-text-secondary">
+        {scheduleText(value)}
+      </p>
     </div>
   );
 }

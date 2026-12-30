@@ -1,11 +1,15 @@
 // Automations and followed repositories (ADR-070).
 import { del, get, post, put } from "./http";
 import type {
-  AutomationAction as Action, AutomationFilter as Filter, AutomationInput, AutomationLimits as Limits, AutomationNewThread as NewThreadSpec,
-  AutomationRun, AutomationSchedule as Schedule, AutomationTrigger as Trigger, AutomationView as Automation, SignalConnectResult as ConnectResult, SignalRepo as RepoStatus,
+  AutomationAction as Action, AutomationFilter as Filter, AutomationInput as GenAutomationInput, AutomationLimits as Limits, AutomationNewThread as NewThreadSpec,
+  AutomationRun, AutomationSchedule as GenSchedule, AutomationTrigger as GenTrigger, AutomationView as GenAutomation, SignalConnectResult as ConnectResult, SignalRepo as RepoStatus,
 } from "./types.gen";
 
-export type { Action, Automation, AutomationInput, AutomationRun, ConnectResult, Filter, Limits, NewThreadSpec, RepoStatus, Schedule, Trigger };
+export type Schedule = GenSchedule & { interval?: number; month_day?: number };
+export type Trigger = Omit<GenTrigger, "schedule"> & { schedule?: Schedule };
+export type AutomationInput = Omit<GenAutomationInput, "trigger"> & { trigger: Trigger };
+export type Automation = Omit<GenAutomation, "trigger"> & { trigger: Trigger };
+export type { Action, AutomationRun, ConnectResult, Filter, Limits, NewThreadSpec, RepoStatus };
 
 const id = encodeURIComponent;
 

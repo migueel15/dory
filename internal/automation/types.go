@@ -40,8 +40,10 @@ type Filter struct {
 type Schedule struct {
 	At           *time.Time `json:"at,omitempty"`
 	EveryMinutes int        `json:"every_minutes,omitempty"`
-	Daily        string     `json:"daily,omitempty"`    // HH:MM
-	Weekdays     []int      `json:"weekdays,omitempty"` // with daily; 0 is Sunday
+	Daily        string     `json:"daily,omitempty"`     // HH:MM
+	Weekdays     []int      `json:"weekdays,omitempty"`  // with daily; 0 is Sunday
+	Interval     int        `json:"interval,omitempty"`  // repeat every N days/weeks/months (default 1)
+	MonthDay     int        `json:"month_day,omitempty"` // 1..31 with daily (clamped to month length)
 	Timezone     string     `json:"timezone,omitempty"`
 }
 

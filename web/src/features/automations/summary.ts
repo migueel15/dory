@@ -1,5 +1,5 @@
 // Readable Spanish labels and the one-sentence summary of a rule.
-import type { Action, AutomationInput, Trigger } from "../../api/automations";
+import type { Action, AutomationInput, Schedule, Trigger } from "../../api/automations";
 
 export const EVENT_GROUPS: { title: string; events: [string, string][] }[] = [
   { title: "CI", events: [["ci.finished", "Termina la CI"], ["workflow.finished", "Termina un workflow"], ["job.finished", "Termina un job"], ["check.finished", "Termina un check"], ["status.changed", "Cambia un estado de commit"]] },
@@ -25,15 +25,32 @@ export const when = (iso?: string) => (iso ? new Date(iso).toLocaleString("es-ES
 
 export type Names = { thread?: (id: string) => string | undefined; project?: (id: string) => string | undefined; webhook?: (id: string) => string | undefined };
 
+export function scheduleText(s: Schedule): string {
+  if (s.at) return `Una vez el ${when(s.at)}`;
+  if (s.every_minutes) {
+    if (s.every_minutes % 60 === 0) {
+      const h = s.every_minutes / 60;
+      return h === 1 ? "Cada hora" : `Cada ${h} horas`;
+    }
+    return `Cada ${s.every_minutes} min`;
+  }
+  if (s.daily) {
+    const iv = s.interval && s.interval > 1 ? s.interval : 1;
+    if (s.month_day) {
+      return `${iv === 1 ? "Cada mes" : `Cada ${iv} meses`}, el día ${s.month_day} a las ${s.daily}`;
+    }
+    if (s.weekdays?.length) {
+      const days = s.weekdays.map((d) => WEEKDAYS[d]).join(", ");
+      return `${iv === 1 ? "Cada semana" : `Cada ${iv} semanas`} (${days}) a las ${s.daily}`;
+    }
+    return `${iv === 1 ? "Cada día" : `Cada ${iv} días`} a las ${s.daily}`;
+  }
+  return "Según un horario";
+}
+
 function whenText(input: AutomationInput, names: Names) {
   const t = input.trigger;
-  if (t.source === "schedule") {
-    const s = t.schedule ?? {};
-    if (s.at) return `El ${when(s.at)}`;
-    if (s.every_minutes) return `Cada ${s.every_minutes} min`;
-    if (s.daily) return `Cada día a las ${s.daily}${s.weekdays?.length ? ` (${s.weekdays.map((d) => WEEKDAYS[d]).join(", ")})` : ""}`;
-    return "Según un horario";
-  }
+  if (t.source === "schedule") return scheduleText(t.schedule ?? {});
   if (t.source === "webhook") {
     const n = t.filters?.length ?? 0;
     const name = t.webhook_id && names.webhook?.(t.webhook_id);

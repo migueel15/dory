@@ -297,5 +297,11 @@ func checkSchedule(sc *Schedule, now time.Time, fresh bool) error {
 			return invalid("Los días de la semana van de 0 (domingo) a 6")
 		}
 	}
+	if sc.Interval < 0 || sc.Interval > 365 {
+		return invalid("El intervalo de repetición debe estar entre 1 y 365")
+	}
+	if sc.MonthDay < 0 || sc.MonthDay > 31 {
+		return invalid("El día del mes debe estar entre 1 y 31")
+	}
 	return nil
 }
