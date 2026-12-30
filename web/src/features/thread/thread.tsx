@@ -205,7 +205,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
         tabLabel={(k) => kindOf(k) === "side" ? <SideTabLabel id={k.slice("side:".length)} /> : undefined} available={[...(canSide ? ["side" as const] : []), ...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), "browser" as const]}
         render={(k) => (kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} /> : k === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.active === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
-          : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc taskId={taskId} thread={thread} /></Suspense>)} />
+          : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc key={taskId} taskId={taskId} thread={thread} /></Suspense>)} />
       {floatingBrowser && <FloatingBrowser key={threadId} id={`${threadId}:browser`}>{browserView}</FloatingBrowser>}
       {panel.tabs.filter((k) => kindOf(k) === "device" && panel.meta[k]?.floating).map((k) => <FloatingWindow key={k} id={`${threadId}:${k}`}>{deviceView(k, true)}</FloatingWindow>)}
     </div>
@@ -221,11 +221,11 @@ function useThread(threadId?: string) {
 // TaskCard opens the thread's task as a side card in the place of the details
 // card, with the same component the board uses. While the side panel is open it
 // closes on any click outside, like the details card.
-function TaskCard({ taskId, open, setOpen, popup }: { taskId: string; open: boolean; setOpen: (v: boolean) => void; popup: boolean }) {
+function TaskCard({ threadId, taskId, open, setOpen, popup }: { threadId: string; taskId: string; open: boolean; setOpen: (v: boolean) => void; popup: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!popup || !open) return;
-    const close = (e: Event) => { if (!wrap.current?.contains(e.target as Node) && !(e.target instanceof Element && e.target.closest("[data-task-launch], [data-sheet]"))) setOpen(false); };
+    const close = (e: Event) => { if (!wrap.current?.contains(e.target as Node) && !(e.target instanceof Element && e.target.closest("[data-task-launch], [data-sheet], [data-quote-ui]"))) setOpen(false); };
     document.addEventListener("pointerdown", close, true);
     return () => document.removeEventListener("pointerdown", close, true);
   }, [popup, open, setOpen]);
@@ -234,7 +234,7 @@ function TaskCard({ taskId, open, setOpen, popup }: { taskId: string; open: bool
       <button type="button" onClick={() => setOpen(!open)} title="Ver la tarea" aria-label="Ver la tarea" aria-expanded={open} className={headerButton(open)}><Icon icon={Kanban} className="size-4" /></button>
       {open && (
         <div className="notif-in absolute right-1 top-11 z-30 max-h-[calc(100dvh-7rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-md dark:border-border dark:bg-surface">
-          <TaskDetail key={taskId} id={taskId} layout="side" onClose={() => setOpen(false)} />
+          <TaskDetail key={taskId} id={taskId} threadId={threadId} layout="side" onClose={() => setOpen(false)} />
         </div>
       )}
     </div>
@@ -334,7 +334,7 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
       )}
       {chat && <Badge><span className="inline-flex items-center gap-1"><Icon icon={ChatCircle} className="size-3" />Chat</span></Badge>}
       {t?.side_of ? <SideOrigin id={t.id} hostId={t.side_of} /> : t?.origin_id && !t?.parent_id && <ParentLink parentId={t.origin_id} origin />}
-      {features.tasks && t?.task_id && <TaskCard taskId={t.task_id} open={taskOpen} setOpen={setTaskOpen} popup={panel.open} />}
+      {features.tasks && t?.task_id && <TaskCard threadId={threadId} taskId={t.task_id} open={taskOpen} setOpen={setTaskOpen} popup={panel.open} />}
       {t ? (
         <ThreadInfo t={t} popup={panel.open} hidden={!!t.task_id && taskOpen} onOpen={() => setTaskOpen(false)} diff={panel.open && panel.active === "diff"} toggleDiff={() => { if (panel.open && panel.active === "diff") panel.toggle(); else { setTurnFilter(threadId, null); panel.show("diff"); } }} />
       ) : (
@@ -424,7 +424,7 @@ function ThreadConversation({ threadId, embedded = false, panelThreadId }: { thr
     }
     quoteCount.current = quotes.length;
   }, [quotes.length]);
-  const quote = (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef) => addDraftQuote(threadId, { id: uuid(), text, reply, code, artifact });
+  const quote = (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef, origin?: string) => addDraftQuote(threadId, { id: uuid(), text, reply, code, artifact, origin });
   const canAskSide = !!t && !embedded && !t.side_of && !t.parent_id && !t.archived_at;
   const askSide = (text: string) => {
     openSide(threadId).then((side) => addDraftQuote(side.id, { id: uuid(), text, reply: "", origin: `Respuesta de «${t?.title ?? "hilo principal"}» (${threadId})` }), (error: Error) => window.alert(error.message));

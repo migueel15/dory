@@ -20,10 +20,10 @@ export type ZoneQuoteRef = {
   files: string[];
 };
 export type DraftQuote = { id: string; text: string; reply: string; code?: CodeRef; artifact?: ArtifactQuoteRef; zone?: ZoneQuoteRef;
-  // origin names the other conversation the text was taken from; side refers
+  // origin identifies the source plan or conversation; side refers
   // to a whole side chat the agent can read by id.
   origin?: string; side?: { id: string; title: string } };
-type Selection = { answer?: boolean; text: string; code?: CodeRef; artifact?: ArtifactQuoteRef; returnFocus?: HTMLElement | null; getRect: () => DOMRect | null };
+type Selection = { origin?: string; answer?: boolean; text: string; code?: CodeRef; artifact?: ArtifactQuoteRef; returnFocus?: HTMLElement | null; getRect: () => DOMRect | null };
 
 const codeSources = new WeakMap<HTMLElement, () => CodeRef | undefined>();
 
@@ -38,6 +38,30 @@ export function emitCodeSelection(detail: { text: string; code: CodeRef; returnF
 
 const quoteAction = "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised";
 
+// A rendered selection can span several blocks. Keep the range of Markdown
+// lines containing them, even when formatting hides part of the source.
+function planOrigin(host: HTMLElement, range: Range) {
+  function line(node: Node, offset: number, end: boolean) {
+    const element = node instanceof Element ? node : node.parentElement;
+    const block = element?.closest<HTMLElement>("[data-plan-start]");
+    if (!block) return;
+    const pre = element?.closest("pre");
+    if (pre && block.dataset.planCode) {
+      const prefix = document.createRange();
+      prefix.selectNodeContents(pre);
+      prefix.setEnd(node, offset);
+      const text = prefix.toString();
+      return Number(block.dataset.planCode) + (end ? text.trimEnd() : text).split("\n").length - 1;
+    }
+    return Number(end ? block.dataset.planEnd : block.dataset.planStart);
+  }
+  const start = line(range.startContainer, range.startOffset, false);
+  const end = line(range.endContainer, range.endOffset, true);
+  const label = `Plan · revisión ${host.dataset.planRevision}`;
+  if (!start || !end) return label;
+  return label + (start === end ? ` · línea ${start}` : ` · líneas ${start}–${end}`);
+}
+
 // Each chat on screen reads only its own selections; the main one also reads
 // those outside any chat, such as the diff or a file in the side panel.
 function readSelection(scope: string, embedded: boolean): Selection | undefined {
@@ -50,6 +74,8 @@ function readSelection(scope: string, embedded: boolean): Selection | undefined 
   const owner = element.closest<HTMLElement>("[data-chat-scope]")?.dataset.chatScope;
   if (owner ? owner !== scope : embedded) return undefined;
   const cloned = range.cloneRange();
+  const plan = element.closest<HTMLElement>("[data-plan-revision]");
+  const origin = plan ? planOrigin(plan, range) : undefined;
   const fileHost = element.closest<HTMLElement>("[data-file-path]");
   const code = fileHost ? codeSources.get(fileHost)?.() : undefined;
   const artifactHost = element.closest<HTMLElement>("[data-artifact-id]");
@@ -60,10 +86,10 @@ function readSelection(scope: string, embedded: boolean): Selection | undefined 
     ? { id: artifactId, title: artifactPage ? `${baseTitle} · p. ${artifactPage}` : baseTitle }
     : undefined;
   const returnFocus = fileHost ? (fileHost.querySelector<HTMLElement>(".cm-content") ?? fileHost) : null;
-  return { answer: !!element.closest('[data-role="assistant"]'), text, code, artifact, returnFocus, getRect: () => cloned.getBoundingClientRect() };
+  return { origin, answer: !!element.closest('[data-role="assistant"]'), text, code, artifact, returnFocus, getRect: () => cloned.getBoundingClientRect() };
 }
 
-export function QuoteSelection({ scope, embedded = false, onAskSide, onQuote }: { scope: string; embedded?: boolean; onAskSide?: (text: string) => void; onQuote: (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef) => void }) {
+export function QuoteSelection({ scope, embedded = false, onAskSide, onQuote }: { scope: string; embedded?: boolean; onAskSide?: (text: string) => void; onQuote: (text: string, reply: string, code?: CodeRef, artifact?: ArtifactQuoteRef, origin?: string) => void }) {
   const [selection, setSelection] = useState<Selection>();
   const [editing, setEditing] = useState<"manual" | "dictate">();
   const catalog = useSpeechModels();
@@ -81,7 +107,7 @@ export function QuoteSelection({ scope, embedded = false, onAskSide, onQuote }: 
     if (!selection) return;
     const { text, code, artifact } = selection;
     dismiss();
-    onQuote(text, note.trim(), code, artifact);
+    onQuote(text, note.trim(), code, artifact, selection.origin);
   };
 
   useEffect(() => {
@@ -174,7 +200,7 @@ export function QuoteSelection({ scope, embedded = false, onAskSide, onQuote }: 
     <div ref={panel} data-quote-ui role={editing ? "dialog" : "group"} aria-label={editing ? "Responder a la cita" : "Acciones de la selección"}
       className={`fixed z-50 max-w-[calc(100vw-1rem)] rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border-strong dark:bg-surface ${editing ? "w-[min(26rem,calc(100vw-1rem))] p-3" : "flex gap-0.5 p-1"}`}>
       {editing ? (
-        <QuoteReply autoDictate={editing === "dictate"} text={selection.text} code={selection.code} artifact={selection.artifact} onCancel={dismiss} onAdd={append} />
+        <QuoteReply autoDictate={editing === "dictate"} text={selection.text} origin={selection.origin} code={selection.code} artifact={selection.artifact} onCancel={dismiss} onAdd={append} />
       ) : (
         <>
           <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => append("")} className={quoteAction}>
@@ -197,7 +223,7 @@ export function QuoteSelection({ scope, embedded = false, onAskSide, onQuote }: 
 }
 
 
-function QuoteReply({ autoDictate, text, code, artifact, onCancel, onAdd }: { autoDictate: boolean; text: string; code?: CodeRef; artifact?: ArtifactQuoteRef; onCancel: () => void; onAdd: (reply: string) => void }) {
+function QuoteReply({ autoDictate, text, origin, code, artifact, onCancel, onAdd }: { autoDictate: boolean; text: string; origin?: string; code?: CodeRef; artifact?: ArtifactQuoteRef; onCancel: () => void; onAdd: (reply: string) => void }) {
   const [reply, setReply] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const dictation = useLocalDictation(reply, setReply, input);
@@ -226,6 +252,7 @@ function QuoteReply({ autoDictate, text, code, artifact, onCancel, onAdd }: { au
     <form data-dictation-panel onSubmit={(event) => { event.preventDefault(); add(); }}>
       <div className="mb-2 flex items-start gap-2">
         <div className="min-w-0 flex-1">
+          {origin && <div className="mb-1 text-xs text-slate-500 dark:text-muted">{origin}</div>}
           {code && (
             <div className="mb-1 truncate font-mono text-[11px] text-slate-500 dark:text-muted" title={code.path}>
               {code.path}:{code.start === code.end ? code.start : `${code.start}-${code.end}`}

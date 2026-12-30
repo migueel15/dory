@@ -62,16 +62,19 @@ const CodeBlock = memo(function CodeBlock({ children }: { children?: ReactNode }
 
 // Referenced files share the chat typography and visual blocks, but their
 // contents must not become chat actions, navigable links or automatic third-party requests.
-export const ReferenceMarkdown = memo(function ReferenceMarkdown({ children }: { children: string }) {
+export const ReferenceMarkdown = memo(function ReferenceMarkdown({ children, components, rehypePlugins, urlTransform }: { children: string } & Pick<Options, "components" | "rehypePlugins" | "urlTransform">) {
   return (
     <article className={`${prose} ![overflow-wrap:anywhere] [&_table]:[overflow-wrap:normal]`}>
       <Markdown
         skipHtml
+        rehypePlugins={rehypePlugins}
+        urlTransform={urlTransform}
         remarkPlugins={[remarkGfm]}
         components={{
           pre: CodeBlock,
           img: RefImg,
           a: ({ children: label }) => <span>{label}</span>,
+          ...components,
         }}
       >
         {children}

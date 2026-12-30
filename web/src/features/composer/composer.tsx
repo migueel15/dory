@@ -563,6 +563,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
               {quote.reply && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Con respuesta</span>}
             </> : <>
               <Icon icon={Quotes} aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+              {quote.origin && <span className="max-w-[50%] shrink-0 truncate text-xs font-medium text-slate-600 dark:text-text-secondary" title={quote.origin}>{quote.origin}</span>}
               <span className="min-w-0 flex-1 truncate">{quote.text}</span>
               {quote.reply && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Con respuesta</span>}
             </>}
