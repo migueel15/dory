@@ -27,7 +27,8 @@ var instructionSections = []instructionSection{
 - Remember only decisions the user agreed and lessons you verified that the code and git history do not tell, with a kind and a short title. Update an outdated memory by id. Use them instead of your own memory files.`},
 	{needs: []string{"automation_create"}, summary: "- Automations: automation_* to subscribe this thread to CI, PR, webhook or schedule events, only when the user asks; then end your turn instead of waiting.", text: `## Automations
 - Create, change or delete automations only when the user asks for it.
-- To follow CI or a pull request, subscribe this thread with automation_create and end your turn: Dory sends the result here. Do not leave gh, sleeps or loops waiting.`},
+- When the user asks to watch CI, iterate until CI passes, or act after a PR review/CI result (e.g. fix failures or merge on success), subscribe this thread with automation_create and end your turn immediately: Dory resumes this thread with the event (via relay webhooks when configured, or polling otherwise). Never leave gh watch, sleeps or polling loops running.
+- Clean up temporary automations: set finish: true on one-shot actions (e.g. merge or notify once CI passes). For iterative CI-fix loops, keep the failure action active and set finish: true on the success action, or remove the rule with automation_delete once the goal is met or the PR is merged/closed.`},
 	{needs: []string{"subagent_spawn", "subagent_status", "subagent_cancel"}, summary: "- Subagents: use subagent_spawn instead of native Agent/Task/spawn_agent; don't poll subagent_status.", text: `## Subagents
 - Use subagent_spawn instead of your native subagent tool (Agent, Task, spawn_agent), so the user can follow the child in Dory.
 - Do not poll subagent_status, sleep or loop: the child's end wakes you. Cancel a child you no longer need with subagent_cancel.
