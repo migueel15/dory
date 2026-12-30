@@ -16,15 +16,11 @@ import (
 )
 
 const (
-	tick         = 5 * time.Second
-	pollRunning  = 30 * time.Second
-	pollIdle     = time.Minute
-	pollRelayed  = 5 * time.Minute
-	confirmAfter = 20 * time.Second
-	// settled is how old the last check must be to trust a success at once.
-	settled    = time.Minute
-	debounce   = 2 * time.Second
-	maxBackoff = 15 * time.Minute
+	tick        = 5 * time.Second
+	pollRunning = 30 * time.Second
+	pollIdle    = time.Minute
+	pollRelayed = 5 * time.Minute
+	maxBackoff  = 15 * time.Minute
 )
 
 // Options configure the service of one node.
@@ -104,12 +100,7 @@ func (s *Service) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-			case <-s.wake:
-				select {
-				case <-ctx.Done():
-					return
-				case <-time.After(debounce):
-				}
+			case <-s.wake: // the buffered channel already coalesces overlapping deliveries
 			}
 		}
 	}()

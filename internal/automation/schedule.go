@@ -47,6 +47,11 @@ func monthly(sc Schedule, start, t time.Time, offset int) (time.Time, bool) {
 	return time.Date(target.Year(), target.Month(), day, hm.Hour(), hm.Minute(), 0, 0, loc), true
 }
 
+// Civil dates are exactly one day apart even when local clocks change.
+func civilDate(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
 // daily returns the occurrence of the day offset days from t, if it has one.
 func daily(sc Schedule, start, t time.Time, offset int) (time.Time, bool) {
 	hm, err := time.Parse("15:04", sc.Daily)
@@ -61,11 +66,10 @@ func daily(sc Schedule, start, t time.Time, offset int) (time.Time, bool) {
 			return time.Time{}, false
 		}
 		if iv := sc.Interval; iv > 1 {
-			sy, sm, sd := start.In(loc).Date()
-			sDay := time.Date(sy, sm, sd, 0, 0, 0, 0, loc)
+			sDay := civilDate(start.In(loc))
 			// Anchor to Monday of start's week.
 			sMon := sDay.AddDate(0, 0, -((int(sDay.Weekday()) + 6) % 7))
-			aDay := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, loc)
+			aDay := civilDate(at)
 			aMon := aDay.AddDate(0, 0, -((int(aDay.Weekday()) + 6) % 7))
 			weeks := int(aMon.Sub(sMon).Hours() / (24 * 7))
 			if weeks < 0 || weeks%iv != 0 {
@@ -73,9 +77,8 @@ func daily(sc Schedule, start, t time.Time, offset int) (time.Time, bool) {
 			}
 		}
 	} else if iv := sc.Interval; iv > 1 {
-		sy, sm, sd := start.In(loc).Date()
-		sDay := time.Date(sy, sm, sd, 0, 0, 0, 0, loc)
-		aDay := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, loc)
+		sDay := civilDate(start.In(loc))
+		aDay := civilDate(at)
 		days := int(aDay.Sub(sDay).Hours() / 24)
 		if days < 0 || days%iv != 0 {
 			return time.Time{}, false
@@ -91,6 +94,7 @@ func latestDue(sc Schedule, start, since, now time.Time) (time.Time, bool) {
 	case sc.At != nil:
 		due = *sc.At
 	case sc.EveryMinutes > 0:
+		start = start.Truncate(time.Minute)
 		every := time.Duration(sc.EveryMinutes) * time.Minute
 		if n := now.Sub(start) / every; n > 0 {
 			due = start.Add(n * every)
@@ -123,6 +127,7 @@ func nextAt(sc Schedule, start, last, now time.Time) *time.Time {
 			return sc.At
 		}
 	case sc.EveryMinutes > 0:
+		start = start.Truncate(time.Minute)
 		every := time.Duration(sc.EveryMinutes) * time.Minute
 		at := start.Add((max(now.Sub(start), 0)/every + 1) * every)
 		return &at

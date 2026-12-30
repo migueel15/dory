@@ -380,3 +380,96 @@ func TestDelimiterInjection(t *testing.T) {
 		t.Fatalf("message = %s", got)
 	}
 }
+
+func TestIntervalStartsOnMinuteBoundary(t *testing.T) {
+	e := setup(t)
+	e.now = e.now.Add(30*time.Second + 123*time.Millisecond)
+	a := e.create(t, Input{Name: "s", Trigger: Trigger{Source: signals.SourceSchedule, Schedule: &Schedule{EveryMinutes: 5}},
+		Actions: []Action{{Kind: ActionNotify}}})
+	ctx := context.Background()
+	check := func() time.Time {
+		want := e.now.Truncate(time.Minute).Add(5 * time.Minute)
+		if got := e.View(ctx, a).NextAt; got == nil || !got.Equal(want) {
+			t.Fatalf("next = %v, want %v", got, want)
+		}
+		return want
+	}
+	due := check()
+	e.now = due.Add(-time.Millisecond)
+	e.Tick(ctx)
+	if len(e.f.notices) != 0 {
+		t.Fatal("early run")
+	}
+	e.now = due
+	e.Tick(ctx)
+	e.now = due.Add(31 * time.Second)
+	e.Tick(ctx)
+	if len(e.f.notices) != 1 || !e.lastDue(ctx, a.ID).Equal(due) {
+		t.Fatal("missing or duplicate run")
+	}
+	if _, err := e.Pause(ctx, Actor{}, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(2 * time.Minute)
+	var err error
+	if a, err = e.Resume(ctx, Actor{}, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	check()
+}
+
+func TestCalendarIntervalAcrossDST(t *testing.T) {
+	sc := Schedule{Timezone: "Europe/Madrid", Daily: "10:00", Interval: 2}
+	start := time.Date(2026, 3, 28, 12, 0, 0, 0, location(sc))
+	for _, days := range []int{2, 14} {
+		want := start.AddDate(0, 0, days).Add(-2 * time.Hour)
+		if got := nextAt(sc, start, start, start); got == nil || !got.Equal(want) {
+			t.Fatalf("next = %v, want %v", got, want)
+		}
+		sc.Weekdays = []int{int(start.Weekday())}
+	}
+}
+
+func TestBranchWaitFollowsReplacementAndFinishesOnce(t *testing.T) {
+	e := setup(t)
+	in := ciInput(e.thread.ID)
+	in.Trigger.Number, in.Trigger.Branch = 0, "main"
+	in.Trigger.Workflow, in.Trigger.Results = "release", []string{signals.Success}
+	in.Actions[0].Finish = true
+	a := e.create(t, in)
+	old := e.ci("old", "abc", 0)
+	old.Branch, old.Workflow, old.Result = "main", "release", signals.Cancelled
+	pr := old
+	pr.ID, pr.Number, pr.Result = "pr", 7, signals.Success
+	e.emit(t, old, pr)
+	if len(e.runs(t, a.ID)) != 0 {
+		t.Fatal("cancellation or PR consumed the branch wait")
+	}
+	next := pr
+	next.ID, next.Number, next.SHA = "new", 0, "def"
+	e.f.current = []signals.Event{next}
+	e.emit(t, next, next)
+	ctx := context.Background()
+	e.Tick(ctx)
+	got, err := e.get(ctx, a.ID)
+	if err != nil || got.Status != StatusFinished || len(e.f.sent) != 1 || !strings.Contains(e.f.sent[0].text, "def") {
+		t.Fatalf("rule = %+v, sent = %+v, err = %v", got, e.f.sent, err)
+	}
+}
+
+func TestGroupedActionsUseOnlyCurrentAttempt(t *testing.T) {
+	e := setup(t)
+	in := ciInput(e.thread.ID)
+	in.Limits.GroupSeconds = 1
+	in.Actions = []Action{{Kind: ActionNotify, Results: []string{signals.Failure}}, {Kind: ActionThread, Results: []string{signals.Success}}}
+	e.create(t, in)
+	old, next := e.ci("first", "abc", 7), e.ci("second", "abc", 7)
+	next.Result = signals.Success
+	e.f.current = []signals.Event{next}
+	e.emit(t, old, next)
+	e.now = e.now.Add(time.Second)
+	e.Tick(context.Background())
+	if len(e.f.notices) != 0 || len(e.f.sent) != 1 {
+		t.Fatalf("notices = %+v, sent = %+v", e.f.notices, e.f.sent)
+	}
+}

@@ -15,9 +15,12 @@ import (
 
 // ciHint says what to look at after a CI or push delivery.
 type ciHint struct {
-	numbers  []int
-	branches []string
-	sha      string
+	completed bool
+	runID     int64
+	attempt   int
+	numbers   []int
+	branches  []string
+	sha       string
 }
 
 type webhookBody struct {
@@ -176,6 +179,9 @@ func normalize(event, repo string, body []byte, received time.Time) ([]Event, *c
 			e := runEvent(typ, repo, *run)
 			e.OccurredAt = at(e.OccurredAt)
 			hint = &ciHint{branches: []string{e.Branch}, sha: e.SHA}
+			if typ == WorkflowFinished {
+				hint.runID, hint.attempt = run.ID, run.RunAttempt
+			}
 			for _, p := range run.PullRequests {
 				hint.numbers = append(hint.numbers, p.Number)
 			}
@@ -201,6 +207,9 @@ func normalize(event, repo string, body []byte, received time.Time) ([]Event, *c
 		}
 		out = append(out, statusEvent(repo, b.SHA, branch, ghStatus{ID: b.ID, Context: b.Context, State: b.State,
 			Description: b.Description, TargetURL: b.TargetURL, UpdatedAt: at(b.UpdatedAt)}))
+	}
+	if hint != nil {
+		hint.completed = b.Action == "completed" || event == "status" && b.State != "pending"
 	}
 	return out, hint, nil
 }

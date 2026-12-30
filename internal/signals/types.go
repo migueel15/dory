@@ -5,6 +5,7 @@ package signals
 
 import (
 	"context"
+	"slices"
 	"time"
 )
 
@@ -79,6 +80,13 @@ type Event struct {
 	Payload    map[string]any `json:"payload,omitempty"` // generic webhooks
 	Test       bool           `json:"test,omitempty"`
 	OccurredAt time.Time      `json:"occurred_at"`
+	// Membership is needed only for matching, before the event is stored.
+	workflows []string
+}
+
+// IncludesWorkflow also matches a member of an aggregate CI result.
+func (e Event) IncludesWorkflow(name string) bool {
+	return e.Workflow == name || slices.Contains(e.workflows, name)
 }
 
 // Interest is what the active automations of this node wait for.

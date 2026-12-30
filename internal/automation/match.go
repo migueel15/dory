@@ -19,13 +19,18 @@ func matches(t Trigger, e signals.Event) bool {
 	if t.Repo != "" && !strings.EqualFold(t.Repo, e.Repo) {
 		return false
 	}
+	// A PR and its source branch have separate CI results, even on the
+	// same commit. A branch subscription must never consume the PR result.
+	if e.Type == signals.CIFinished && t.Number == 0 && t.Branch != "" && e.Number != 0 {
+		return false
+	}
 	if t.Number != 0 && t.Number != e.Number {
 		return false
 	}
 	if t.Branch != "" && t.Branch != e.Branch {
 		return false
 	}
-	if t.Workflow != "" && t.Workflow != e.Workflow {
+	if t.Workflow != "" && !e.IncludesWorkflow(t.Workflow) {
 		return false
 	}
 	if t.SHA != "" && !strings.HasPrefix(strings.ToLower(e.SHA), strings.ToLower(t.SHA)) {
