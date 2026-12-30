@@ -174,6 +174,7 @@ function Github({ value, onChange }: Props) {
   const isReview = value.types?.length === 2 && value.types.includes("review.submitted") && value.types.includes("comment.created");
   const [mode, setMode] = useState<"ci" | "review" | "custom">(() => (isOnlyCI || !value.types?.length ? "ci" : isReview ? "review" : "custom"));
   const [prText, setPrText] = useState(() => (value.number ? String(value.number) : ""));
+  const [filtersOpen, setFiltersOpen] = useState(() => !!(value.number || value.branch || value.workflow || value.labels?.length || value.actors?.length));
   const set = (patch: Partial<Trigger>) => onChange({ ...value, ...patch });
 
   // Build live filter suggestions from loaded GitHub PRs and issues.
@@ -206,7 +207,6 @@ function Github({ value, onChange }: Props) {
   const showCIResult = hasCI(value) && !value.types?.includes("review.submitted");
   const ciResult = !value.results?.length ? "" : value.results[0] === "failure" || value.results[0] === "success" ? value.results[0] : "";
   const reviewResults = value.types?.includes("review.submitted") ? ["approved", "changes_requested", "commented"] : [];
-  const hasAdvanced = !!(value.number || value.branch || value.workflow || value.labels?.length || value.actors?.length);
 
   return (
     <div className="space-y-3">
@@ -224,18 +224,6 @@ function Github({ value, onChange }: Props) {
         <span className="block text-sm text-slate-600 dark:text-text-secondary">Qué observar</span>
         <Segmented label="Qué observar" value={mode} options={MODE_OPTIONS} onChange={pickMode} />
       </div>
-
-      {showCIResult && (
-        <div className="space-y-1.5">
-          <span className="block text-sm text-slate-600 dark:text-text-secondary">Resultado de la CI</span>
-          <Segmented
-            label="Resultado de la CI"
-            value={ciResult as "" | "failure" | "success"}
-            options={CI_RESULT_OPTIONS}
-            onChange={(v) => set({ results: v ? [v] : undefined })}
-          />
-        </div>
-      )}
 
       {mode === "custom" && (
         <div className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-border">
@@ -257,6 +245,18 @@ function Github({ value, onChange }: Props) {
         </div>
       )}
 
+      {showCIResult && (
+        <div className="space-y-1.5">
+          <span className="block text-sm text-slate-600 dark:text-text-secondary">Resultado de la CI</span>
+          <Segmented
+            label="Resultado de la CI"
+            value={ciResult as "" | "failure" | "success"}
+            options={CI_RESULT_OPTIONS}
+            onChange={(v) => set({ results: v ? [v] : undefined })}
+          />
+        </div>
+      )}
+
       {reviewResults.length > 0 && (
         <fieldset>
           <legend className={muted}>Tipo de revisión (sin marcar, cualquiera)</legend>
@@ -268,7 +268,7 @@ function Github({ value, onChange }: Props) {
         </fieldset>
       )}
 
-      <details open={hasAdvanced} className="rounded-lg border border-slate-200 px-3 py-2 dark:border-border">
+      <details open={filtersOpen} onToggle={(e) => setFiltersOpen(e.currentTarget.open)} className="rounded-lg border border-slate-200 px-3 py-2 dark:border-border">
         <summary className="cursor-pointer text-xs font-medium text-slate-600 dark:text-text-secondary">
           Filtros opcionales (PR, rama, workflow, etiquetas, autores)
         </summary>
