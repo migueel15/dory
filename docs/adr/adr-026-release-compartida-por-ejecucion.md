@@ -1,6 +1,6 @@
 # ADR-026: Release compartida por ejecución
 
-- Status: accepted
+- Status: parcialmente sustituido por ADR-077
 - Date: 2026-11-22
 
 ## Context

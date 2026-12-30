@@ -339,12 +339,11 @@ jobs:
           ' platform-darwin/latest-mac.yml platform-darwin-arm64/latest-mac.yml
           rm platform-darwin-arm64/latest-mac.yml
           mv platform-darwin-arm64/* platform-darwin/
+      - name: Install semver dependency
+        if: github.ref_type == 'tag'
+        working-directory: desktop
+        run: npm ci --ignore-scripts
       - name: Publish platform assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          for platform in linux darwin windows; do
-            rm -rf out
-            cp -r "platform-artifacts/platform-$platform" out
-            PLATFORM="$platform" bash scripts/publish-platform.sh
-          done
+        run: bash scripts/publish-release.sh
