@@ -1099,41 +1099,48 @@ func (m *Manager) WorktreeState(ctx context.Context, id string) (exists, dirty, 
 
 // KeptWorktree is the worktree of an archived thread that was not deleted.
 type KeptWorktree struct {
-	ThreadID string `json:"thread_id"`
-	Path     string `json:"path"`
-	Dirty    bool   `json:"dirty"`
+	ThreadID    string `json:"thread_id"`
+	ThreadTitle string `json:"thread_title,omitempty"`
+	ProjectName string `json:"project_name,omitempty"`
+	Branch      string `json:"branch,omitempty"`
+	Path        string `json:"path"`
+	Dirty       bool   `json:"dirty"`
 }
 
 // KeptWorktrees lists the worktrees of archived threads of this node that
 // still exist and that no active thread uses.
 func (m *Manager) KeptWorktrees(ctx context.Context) ([]KeptWorktree, error) {
-	rows, err := m.db.QueryContext(ctx, `SELECT t.id, COALESCE(NULLIF(r.workspace_root,''),r.worktree_path) FROM threads t JOIN thread_runtime r ON r.thread_id = t.id
+	rows, err := m.db.QueryContext(ctx, `SELECT t.id, t.title, COALESCE(p.name, ''), t.branch, COALESCE(NULLIF(r.workspace_root,''),r.worktree_path)
+		FROM threads t
+		JOIN thread_runtime r ON r.thread_id = t.id
+		LEFT JOIN projects p ON p.id = t.project_id
 		WHERE t.archived_at IS NOT NULL AND t.node_id = ? AND r.worktree_path != ''`, m.node)
 	if err != nil {
 		return nil, err
 	}
-	var ids, paths []string
+	var items []KeptWorktree
 	for rows.Next() {
-		var id, path string
-		if err = rows.Scan(&id, &path); err != nil {
+		var k KeptWorktree
+		if err = rows.Scan(&k.ThreadID, &k.ThreadTitle, &k.ProjectName, &k.Branch, &k.Path); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		ids, paths = append(ids, id), append(paths, path)
+		items = append(items, k)
 	}
 	rows.Close()
 	out := []KeptWorktree{}
 	seen := map[string]bool{}
-	for i, id := range ids {
-		if seen[paths[i]] {
+	for _, k := range items {
+		if seen[k.Path] {
 			continue
 		}
-		exists, dirty, shared, err := m.WorktreeState(ctx, id)
+		exists, dirty, shared, err := m.WorktreeState(ctx, k.ThreadID)
 		if err != nil || !exists || shared {
 			continue
 		}
-		seen[paths[i]] = true
-		out = append(out, KeptWorktree{ThreadID: id, Path: paths[i], Dirty: dirty})
+		seen[k.Path] = true
+		k.Dirty = dirty
+		out = append(out, k)
 	}
 	return out, nil
 }
