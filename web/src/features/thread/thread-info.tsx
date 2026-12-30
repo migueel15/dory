@@ -212,7 +212,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
             <DetailExpansion expanded={envMenuOpen}>
               <div className="mx-2.5 py-1 [overflow-wrap:anywhere]">
                 <div className="px-1.5 py-1.5 text-xs font-medium text-slate-600 dark:text-text-secondary">Migrar hilo a otro entorno</div>
-                {t.running && <p className="px-1.5 pb-1 text-xs text-amber-600 dark:text-amber-400">Espera a que termine el turno actual para migrar.</p>}
+                {t.running && <p className="px-1.5 pb-1 text-xs text-warning-text">Espera a que termine el turno actual para migrar.</p>}
                 {destinations.map(n => (
                   <button key={n.id} type="button" disabled={t.running || migrate.isPending}
                     title={t.running || migrate.isPending ? n.name : `Migrar hilo a ${n.name}`}
@@ -228,7 +228,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                   </p>
                 )}
                 {clonePrompt && !migrate.isPending && (
-                  <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                  <div className="mt-1.5 rounded-lg border border-warning-border bg-warning-subtle p-2 text-xs text-warning-text">
                     <p><strong>{clonePrompt.nodeName}</strong> no tiene este repositorio clonado. ¿Quieres clonarlo ahora y migrar el hilo?</p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <button type="button" onClick={() => { const id = clonePrompt.nodeId; setClonePrompt(null); migrate.mutate({ target_node_id: id, clone_if_missing: true }); }}
@@ -236,14 +236,14 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                         Clonar y migrar
                       </button>
                       <button type="button" onClick={() => { setClonePrompt(null); migrate.reset(); }}
-                        className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-raised">
+                        className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-text-secondary dark:hover:bg-raised">
                         Cancelar
                       </button>
                     </div>
                   </div>
                 )}
                 {branchPrompt && !migrate.isPending && (
-                  <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                  <div className="mt-1.5 rounded-lg border border-warning-border bg-warning-subtle p-2 text-xs text-warning-text">
                     <p>
                       La rama <strong>{branchPrompt.branch}</strong> ya está abierta en <strong>{branchPrompt.nodeName}</strong>
                       {branchPrompt.existingPath ? ` (${branchPrompt.existingPath})` : ""}
@@ -263,19 +263,19 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                         Crear rama derivada
                       </button>
                       <button type="button" onClick={() => { setBranchPrompt(null); migrate.reset(); }}
-                        className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-raised">
+                        className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-text-secondary dark:hover:bg-raised">
                         Cancelar
                       </button>
                     </div>
                   </div>
                 )}
                 {migrate.error && !clonePrompt && !branchPrompt && (
-                  <p className="px-1.5 pt-1.5 text-xs text-red-600 dark:text-red-400">{migrate.error.message}</p>
+                  <p className="px-1.5 pt-1.5 text-xs text-danger-text">{migrate.error.message}</p>
                 )}
               </div>
             </DetailExpansion>
             {migrateNotice && (
-              <div className={`relative mx-2.5 mb-1 rounded-lg py-1.5 pl-2.5 pr-7 text-xs ${migrateNotice.tone === "warn" ? "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" : "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200"}`}>
+              <div className={`relative mx-2.5 mb-1 rounded-lg py-1.5 pl-2.5 pr-7 text-xs ${migrateNotice.tone === "warn" ? "bg-warning-subtle text-warning-text" : "bg-success-subtle text-success-text"}`}>
                 {migrateNotice.text}
                 <button type="button" onClick={() => setMigrateNotice(null)} aria-label="Cerrar aviso" title="Cerrar"
                   className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10">
@@ -295,7 +295,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
               className={`${actionRow} ${showingDiff ? "bg-slate-100 dark:bg-raised" : ""}`}><Icon icon={GitDiff} className="size-4 shrink-0 text-slate-500 dark:text-muted" /><span className="font-medium">Cambios</span>
               {diff.data?.base && diff.data.base !== "HEAD" && <span className="min-w-0 truncate text-xs text-slate-500 dark:text-muted">contra {diff.data.base}</span>}
               <span className="flex-1" />
-              {stat ? <span className="shrink-0 font-mono tabular-nums"><span className="text-emerald-600 dark:text-emerald-400">+{stat.add.toLocaleString("es-ES")}</span> <span className="text-red-600 dark:text-red-400">-{stat.del.toLocaleString("es-ES")}</span></span> : <span className="text-xs text-slate-400">…</span>}
+              {stat ? <span className="shrink-0 font-mono tabular-nums"><span className="text-success-text">+{stat.add.toLocaleString("es-ES")}</span> <span className="text-danger-text">-{stat.del.toLocaleString("es-ES")}</span></span> : <span className="text-xs text-slate-400">…</span>}
             </button>}
           </div>}
           <div key={t.id} className="empty:hidden">
@@ -313,10 +313,10 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                     {link ? <a href={`http://${address}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold">{address}</a> : <div className="truncate text-sm font-semibold">{address}</div>}
                     <div className="truncate text-xs text-slate-500 dark:text-muted">{name}</div>
                   </div>
-                  <button type="button" aria-label={`Parar ${address}`} title="Parar" onClick={() => stopService.mutate(s.pid)} disabled={stopService.isPending} className="grid size-6 shrink-0 place-items-center rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100"><span className="size-2.5 rounded-[2px] bg-red-500" /></button>
+                  <button type="button" aria-label={`Parar ${address}`} title="Parar" onClick={() => stopService.mutate(s.pid)} disabled={stopService.isPending} className="grid size-6 shrink-0 place-items-center rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100"><span className="size-2.5 rounded-[2px] bg-danger" /></button>
                 </div>;
               })}
-              {stopService.error && <p className="px-1.5 text-xs text-red-600">{stopService.error.message}</p>}
+              {stopService.error && <p className="px-1.5 text-xs text-danger-text">{stopService.error.message}</p>}
             </DetailSection>}
             <RelatedConversations threadId={t.id} shown={shown} includeSides={!t.side_of && !t.parent_id} />
             <Subagents threadId={t.id} shown={shown} />

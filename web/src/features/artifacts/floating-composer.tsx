@@ -60,7 +60,7 @@ export function FloatingComposer({ threadId, onSent, above, disableQuoteSelectio
       {above}
       <ErrorText error={view.error} />
       {t && (t.local ? <RefOpeners thread={t} onOpen={onSent}><Composer key={t.id} t={t} header={statusHeader} onSent={onSent ?? (() => {})} area={area} quotes={quotes} onRemoveQuotes={(ids) => removeDraftQuotes(threadId, ids)} /></RefOpeners>
-        : <p className="mx-3 my-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">Este hilo corre en otro nodo.</p>)}
+        : <p className="mx-3 my-3 rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning-text">Este hilo corre en otro nodo.</p>)}
     </FloatingBox>
   );
 }

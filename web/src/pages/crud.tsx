@@ -1,7 +1,7 @@
 import { ArrowsClockwise,Desktop,Plus } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate,useSearch } from "@tanstack/react-router";
+import { useNavigate,useRouterState,useSearch } from "@tanstack/react-router";
 import { useEffect,useRef,useState } from "react";
 import { type Memory,type MemoryInput,type NodeUpdate } from "../api/client";
 import { useMemories,useMesh,useNode,usePairedDevices,useProjects } from "../api/queries/hooks";
@@ -13,7 +13,7 @@ import { EnvIconPicker } from "../components/env-icon";
 import { useMeshUpdates } from "../components/mesh-update";
 import { Md } from "../components/markdown";
 import { ProjectIcon } from "../components/project-icon";
-import { Badge,Button,Card,ErrorText,FilterBar,Input,Label,Modal,PageHeader,SearchInput,Select,StatusPill,csv } from "../components/ui";
+import { Badge,Button,Card,ErrorText,FilterBar,Input,Label,Modal,Notice,PageHeader,SearchInput,Segmented,Select,SettingGroup,StatusPill,csv } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
 import { useDictationInProgress } from "../features/composer/local-dictation";
 import { useProject } from "../project";
@@ -21,45 +21,100 @@ import { useProject } from "../project";
 export const memorySearch = (s: Record<string, unknown>) => ({ q: typeof s.q === "string" ? s.q : undefined, kind: typeof s.kind === "string" ? s.kind : undefined });
 
 const KINDS = { decision: "Decisión", lesson: "Lección", context: "Contexto" } as const;
+const KIND_OPTIONS = [
+  ["", "Todas"],
+  ["decision", "Decisión"],
+  ["lesson", "Lección"],
+  ["context", "Contexto"],
+] as const;
+const SCOPES = { global: "Global", node: "Nodo", project: "Proyecto" } as const;
 
 // Memories lists the notes agents read and write, filtered by the selected
 // project, kind, label and text (kept in the URL).
 export function Memories() {
   const project = useProject();
   const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { q?: string; kind?: string };
+  const pathname = useRouterState({ select: (r) => r.location.pathname });
+  const onRoute = pathname === "/memories";
+  const urlSearch = useSearch({ strict: false }) as { q?: string; kind?: string };
+  const [localSearch, setLocalSearch] = useState<{ q?: string; kind?: string }>({});
+  const search = onRoute ? urlSearch : localSearch;
   const memories = useMemories();
   const [editing, setEditing] = useState<Memory | "new">();
   const q = (search.q ?? "").toLowerCase();
+  const hasFilter = Boolean(search.q || search.kind);
   const shown = (memories.data ?? [])
     .filter((m) => !project || m.scope !== "project" || m.scope_id === project)
     .filter((m) => !search.kind || m.kind === search.kind)
     .filter((m) => !q || m.title.toLowerCase().includes(q) || m.content.toLowerCase().includes(q) || m.labels.some((l) => l.toLowerCase().includes(q)))
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-  const set = (patch: Record<string, string | undefined>) => navigate({ to: "/memories", search: { ...search, ...patch } as never, replace: true });
+  const set = (patch: Record<string, string | undefined>) => {
+    if (onRoute) navigate({ to: "/memories", search: { ...urlSearch, ...patch } as never, replace: true });
+    else setLocalSearch((prev) => ({ ...prev, ...patch }));
+  };
   return (
     <div className="space-y-4">
-      <PageHeader title="Memorias" subtitle="Lo que los agentes recuerdan entre sesiones. Se replica entre nodos."><Button onClick={() => setEditing("new")}><Icon icon={Plus} className="size-4" />Nueva</Button></PageHeader>
+      {onRoute && (
+        <PageHeader title="Memorias">
+          <Button className="sm:h-8" onClick={() => setEditing("new")}>
+            <Icon icon={Plus} className="size-4" aria-hidden="true" />
+            Nueva
+          </Button>
+        </PageHeader>
+      )}
       <FilterBar>
-        <SearchInput className="min-w-48 flex-1" value={search.q ?? ""} onChange={(e) => set({ q: e.target.value || undefined })} placeholder="Buscar por texto o etiqueta…" aria-label="Buscar memorias" />
-        <Select ariaLabel="Tipo" className="w-44" value={search.kind ?? ""} onChange={(v) => set({ kind: v || undefined })} options={[{ value: "", label: "Todos los tipos" }, ...Object.entries(KINDS).map(([value, label]) => ({ value, label }))]} />
+        <Segmented
+          label="Tipo de memoria"
+          value={search.kind ?? ""}
+          onChange={(v) => set({ kind: v || undefined })}
+          options={KIND_OPTIONS}
+        />
+        <SearchInput
+          className="min-w-0 flex-1 basis-48 [&_input]:sm:h-8"
+          value={search.q ?? ""}
+          onChange={(e) => set({ q: e.target.value || undefined })}
+          onClear={() => set({ q: undefined })}
+          placeholder="Buscar por texto o etiqueta…"
+          aria-label="Buscar memorias"
+        />
+        {!onRoute && (
+          <Button className="w-full sm:h-8 sm:w-auto" onClick={() => setEditing("new")}>
+            <Icon icon={Plus} className="size-4" aria-hidden="true" />
+            Nueva
+          </Button>
+        )}
       </FilterBar>
       <ErrorText error={memories.error} />
-      <div className="space-y-2">
-        {shown.map((m) => (
-          <Card key={m.id}>
-            <button type="button" className="block w-full text-left" onClick={() => setEditing(m)}>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{m.title || m.content.split("\n")[0].slice(0, 80)}</span>
-                <StatusPill tone={m.kind === "decision" ? "blue" : m.kind === "lesson" ? "amber" : "slate"}>{KINDS[m.kind]}</StatusPill>
-                <span className="text-xs text-slate-500">{m.scope === "global" ? "global" : m.scope === "node" ? "de nodo" : "de proyecto"}</span>
+      {memories.isLoading ? (
+        <Notice loading />
+      ) : shown.length === 0 ? (
+        <Notice>{hasFilter ? "Ninguna memoria coincide." : "No hay memorias."}</Notice>
+      ) : (
+        <SettingGroup>
+          {shown.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className="block min-h-11 w-full px-4 py-3 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent dark:hover:bg-raised/60 sm:min-h-0"
+              onClick={() => setEditing(m)}
+            >
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="min-w-0 truncate text-sm font-medium text-slate-900 dark:text-text">
+                  {m.title || m.content.split("\n")[0].slice(0, 80)}
+                </span>
+                <StatusPill tone={m.kind === "decision" ? "blue" : m.kind === "lesson" ? "amber" : "slate"}>
+                  {KINDS[m.kind]}
+                </StatusPill>
+                <span className="text-xs text-slate-500 dark:text-muted">{SCOPES[m.scope]}</span>
                 {m.labels.map((l) => <Badge key={l}>{l}</Badge>)}
               </div>
-              <div className="mt-1 line-clamp-4 text-sm text-slate-600 dark:text-muted"><Md>{m.content}</Md></div>
+              <div className="mt-1 line-clamp-3 text-sm text-slate-600 dark:text-text-secondary">
+                <Md>{m.content}</Md>
+              </div>
             </button>
-          </Card>
-        ))}
-      </div>
+          ))}
+        </SettingGroup>
+      )}
       {editing && <MemoryForm memory={editing === "new" ? undefined : editing} onClose={() => setEditing(undefined)} />}
     </div>
   );
@@ -88,11 +143,21 @@ function MemoryForm({ memory, onClose }: { memory?: Memory; onClose: () => void 
           <Label text="Ámbito"><Select value={m.scope ?? "global"} onChange={(v) => setM({ ...m, scope: v as Memory["scope"] })} options={[{ value: "global", label: "Global" }, { value: "project", label: "Proyecto" }]} /></Label>
           {m.scope === "project" && <Label text="Proyecto"><Select value={m.scope_id ?? ""} onChange={(v) => setM({ ...m, scope_id: v })} options={(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} /> }))} /></Label>}
         </div>
-        <Label text="Labels (separadas por comas)"><Input value={labels} onChange={(e) => setLabels(e.target.value)} /></Label>
+        <Label text="Etiquetas"><Input value={labels} onChange={(e) => setLabels(e.target.value)} placeholder="Separadas por comas" /></Label>
         <ErrorText error={save.error ?? archive.error} />
-        <div className="flex gap-2">
-          <Button disabled={dictating || !m.content.trim() || save.isPending}>Guardar</Button>
-          {memory && <Button type="button" variant="ghost" className="ml-auto" onClick={() => askConfirm("¿Archivar la memoria?", "Archivar").then((ok) => ok && archive.mutate())}>Archivar</Button>}
+        <div className="flex items-center gap-2 pt-1">
+          <Button type="submit" disabled={dictating || !m.content.trim() || save.isPending}>Guardar</Button>
+          {memory && (
+            <Button
+              type="button"
+              variant="danger"
+              className="ml-auto"
+              disabled={archive.isPending}
+              onClick={() => askConfirm("¿Archivar la memoria?", "Archivar").then((ok) => ok && archive.mutate())}
+            >
+              Archivar
+            </Button>
+          )}
         </div>
       </form>
     </Modal>
@@ -143,9 +208,9 @@ export function Environments() {
           <div className="flex flex-wrap items-center gap-2">
             <EnvIconPicker node="local" icon={n.node.icon} os={n.node.os} name={n.node.name} />
             <span className="font-semibold">{n.node.name}</span>
-            <span className="font-mono text-xs text-slate-500">{n.node.platform} · {n.node.version} · huella {mesh.data?.fingerprint}</span>
+            <span className="font-mono text-xs text-slate-500 dark:text-muted">{n.node.platform} · {n.node.version} · huella {mesh.data?.fingerprint}</span>
           </div>
-          <p className="mt-1 font-mono text-xs text-slate-500">id {n.node.id} · datos en {n.node.data_dir}</p>
+          <p className="mt-1 font-mono text-xs text-slate-500 dark:text-muted">id {n.node.id} · datos en {n.node.data_dir}</p>
         </Card></div>
       )}
       {(mesh.data?.peers ?? []).filter((p) => !p.revoked).map((p) => {
@@ -155,12 +220,12 @@ export function Environments() {
               <EnvIconPicker node={p.id} icon={p.info.node?.icon} os={p.info.node?.os} name={p.name} />
               <span className="font-semibold">{p.name}</span>
               <StatusPill tone={p.disabled ? "amber" : p.connected ? "green" : "slate"}>{p.disabled ? "desactivado" : p.connected ? "conectado" : "desconectado"}</StatusPill>
-              <span className="font-mono text-xs text-slate-500">{p.address}{p.info.node?.version ? ` · ${p.info.node.version}` : ""} · huella {p.fingerprint}</span>
-              {!p.connected && p.last_seen && <span className="text-xs text-slate-500">visto {new Date(p.last_seen).toLocaleString()}</span>}
+              <span className="font-mono text-xs text-slate-500 dark:text-muted">{p.address}{p.info.node?.version ? ` · ${p.info.node.version}` : ""} · huella {p.fingerprint}</span>
+              {!p.connected && p.last_seen && <span className="text-xs text-slate-500 dark:text-muted">visto {new Date(p.last_seen).toLocaleString()}</span>}
               <Button variant="ghost" className="ml-auto text-xs" disabled={toggle.isPending} onClick={() => toggle.mutate({ id: p.id, enabled: !!p.disabled })}>{p.disabled ? "Activar" : "Desactivar"}</Button>
               <Button variant="ghost" className="text-xs" onClick={() => askConfirm(`¿Eliminar ${p.name}? Dejará de sincronizarse con este nodo y habrá que emparejarlo de nuevo.`, "Eliminar").then((ok) => ok && revoke.mutate(p.id))}>Eliminar</Button>
             </div>
-            {p.incompatible && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">Versión de malla incompatible. Actualiza Dory en {p.name}.</p>}
+            {p.incompatible && <p className="mt-2 text-xs text-warning-text">Versión de malla incompatible. Actualiza Dory en {p.name}.</p>}
           </Card></div>
         );
       })}
@@ -172,7 +237,7 @@ export function Environments() {
             {code ? (
               <div className="rounded-md bg-slate-100 p-3 dark:bg-raised">
                 <p className="font-mono text-2xl tracking-widest">{code.code}</p>
-                <p className="mt-1 text-xs text-slate-500">Puerto {code.port} · huella {code.fingerprint} · caduca a las {new Date(code.expires_at).toLocaleTimeString()}</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-muted">Puerto {code.port} · huella {code.fingerprint} · caduca a las {new Date(code.expires_at).toLocaleTimeString()}</p>
               </div>
             ) : <Button onClick={() => open.mutate()} disabled={open.isPending}>Mostrar código</Button>}
             <ErrorText error={open.error} />
@@ -190,7 +255,7 @@ export function Environments() {
             <p className="mb-1 text-sm font-medium">Nodos encontrados en la red (mDNS)</p>
             {mesh.data.discovered.map((d) => (
               <button key={d.id} type="button" onClick={() => { setAddress(d.address); codeInput.current?.focus(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised">
-                <Icon icon={Desktop} className="size-4" /><span>{d.name}</span><span className="ml-auto font-mono text-xs text-slate-500">{d.address}</span><span className="text-xs text-blue-600">Emparejar</span>
+                <Icon icon={Desktop} className="size-4" /><span>{d.name}</span><span className="ml-auto font-mono text-xs text-slate-500 dark:text-muted">{d.address}</span><span className="text-xs text-blue-600">Emparejar</span>
               </button>
             ))}
           </div>
@@ -202,7 +267,7 @@ export function Environments() {
           {devices.data.map((d) => (
             <div key={d.id} className="flex items-center gap-2 py-1 text-sm">
               <span>{d.name}</span>
-              <span className="text-xs text-slate-500">desde {new Date(d.created_at).toLocaleDateString()}</span>
+              <span className="text-xs text-slate-500 dark:text-muted">desde {new Date(d.created_at).toLocaleDateString()}</span>
               <Button variant="ghost" className="ml-auto text-xs" onClick={() => askConfirm(`¿Revocar ${d.name}? Tendrá que emparejarse de nuevo.`, "Revocar").then((ok) => ok && revokeDevice.mutate(d.id))}>Revocar</Button>
             </div>
           ))}
@@ -243,7 +308,7 @@ function MeshUpdate() {
     <Card>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-semibold">Actualizar la malla</h2>
-        <span className="text-xs text-slate-500">Cada nodo conectado instala la última versión de su canal y, si tiene la app de escritorio, la reinstala.</span>
+        <span className="text-xs text-slate-500 dark:text-muted">Cada nodo conectado instala la última versión de su canal y, si tiene la app de escritorio, la reinstala.</span>
         <button type="button" aria-label="Buscar actualizaciones" title="Buscar actualizaciones" disabled={recheck.isPending} onClick={() => recheck.mutate()}
           className="ml-auto grid size-8 shrink-0 place-items-center rounded-md hover:bg-slate-200 disabled:opacity-70 dark:hover:bg-raised">
           <Icon icon={ArrowsClockwise} className={`size-5 ${recheck.isPending ? "animate-spin" : ""}`} aria-hidden="true" />
@@ -254,10 +319,10 @@ function MeshUpdate() {
         {nodes.map((n) => (
           <div key={n.node} className="flex flex-wrap items-center gap-2 text-sm">
             <span>{n.name}</span>
-            {n.status && <span className="font-mono text-xs text-slate-500">{n.status.channel}{n.status.desktop ? " · escritorio" : ""}{n.status.active_turns ? ` · ${n.status.active_turns} turnos en marcha` : ""}</span>}
+            {n.status && <span className="font-mono text-xs text-slate-500 dark:text-muted">{n.status.channel}{n.status.desktop ? " · escritorio" : ""}{n.status.active_turns ? ` · ${n.status.active_turns} turnos en marcha` : ""}</span>}
             <span className="ml-auto">{label(n)}</span>
             {n.status?.providers.filter((p) => p.available).map((p) => (
-              <span key={p.id} className="basis-full pl-4 text-xs text-slate-500">{p.name} {p.current} → {p.latest}</span>
+              <span key={p.id} className="basis-full pl-4 text-xs text-slate-500 dark:text-muted">{p.name} {p.current} → {p.latest}</span>
             ))}
           </div>
         ))}

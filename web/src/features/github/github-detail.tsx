@@ -55,8 +55,8 @@ function Header({ d, compact, actions, act, busy, people, onDefine }: { onDefine
           className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-raised">
           <span className="font-mono text-xs text-slate-500 dark:text-muted">#{e.number}</span>
           <span className="min-w-0 flex-1 truncate font-semibold" title={e.title}>{collapsed ? e.title : e.repo}</span>
-          <span className="font-mono text-xs text-green-700 dark:text-green-400">+{d.pull.additions}</span>
-          <span className="font-mono text-xs text-red-600 dark:text-red-400">−{d.pull.deletions}</span>
+          <span className="font-mono text-xs text-success-text">+{d.pull.additions}</span>
+          <span className="font-mono text-xs text-danger-text">−{d.pull.deletions}</span>
           <span className="ml-1 flex items-center gap-1 border-l border-slate-200 pl-3 text-xs font-medium dark:border-border">
             <span className="hidden sm:inline">{collapsed ? "Acciones de la PR" : "Ocultar detalles"}</span>
             <GhIcon i={icons.chevron} className={`size-4 transition-transform ${collapsed ? "" : "rotate-180"}`} />
@@ -72,13 +72,13 @@ function Header({ d, compact, actions, act, busy, people, onDefine }: { onDefine
             : <h1 className={`min-w-0 flex-1 break-words text-lg font-bold leading-snug ${onDefine ? "max-sm:order-last max-sm:basis-full" : ""}`}>{e.title}</h1>}
           {(draft ? (
             <span className="flex shrink-0 gap-1">
-              <Tip text="Guardar"><button type="button" aria-label="Guardar" disabled={dictating || busy || !draft.title.trim()} onClick={save} className="grid size-8 place-items-center rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"><GhIcon i={icons.check} /></button></Tip>
-              <Tip text="Cancelar"><button type="button" aria-label="Cancelar" onClick={() => setDraft(undefined)} className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"><GhIcon i={icons.x} /></button></Tip>
+              <Tip text="Guardar"><button type="button" aria-label="Guardar" disabled={dictating || busy || !draft.title.trim()} onClick={save} className="grid size-8 place-items-center rounded-lg bg-success text-white hover:bg-success disabled:opacity-50"><GhIcon i={icons.check} /></button></Tip>
+              <Tip text="Cancelar"><button type="button" aria-label="Cancelar" onClick={() => setDraft(undefined)} className="grid size-8 place-items-center rounded-lg text-slate-500 dark:text-muted hover:bg-slate-100 dark:hover:bg-raised"><GhIcon i={icons.x} /></button></Tip>
             </span>
           ) : (
             <Tip text="Editar título y descripción"><button type="button" aria-label="Editar título y descripción" onClick={() => setDraft({ title: e.title, body: d.body })} className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><GhIcon i={icons.edit} /></button></Tip>
           ))}
-          <AttachReference text={`${e.title} · ${e.url}\n${d.body}`} className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-raised" />
+          <AttachReference text={`${e.title} · ${e.url}\n${d.body}`} className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 dark:text-muted hover:bg-slate-100 dark:hover:bg-raised" />
           <Tip text="Abrir en GitHub"><a href={e.url} target="_blank" rel="noreferrer" aria-label="Abrir en GitHub" className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"><GithubMark /></a></Tip>
           {onDefine && !draft && <Button className="ml-auto shrink-0" onClick={onDefine}>Definir tarea</Button>}
         </div>
@@ -251,7 +251,7 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
         <ReviewInput placeholder={count ? (needsText ? "Explica qué cambios pides…" : "Opcional…") : undefined} text={batch.summary} onChange={(summary) => batch.update({ summary })} sending={sending} actions={<>
           {choices.length > 1 && <Select plain className="min-w-0" value={decision} options={choices} onChange={setDecision} disabled={sending} />}
           {batch.summary && <button type="button" aria-label="Borrar resumen" title="Borrar resumen" disabled={sending || dictating} onClick={() => batch.update({ summary: "" })}
-            className="grid size-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-red-600 disabled:opacity-50 dark:text-muted dark:hover:bg-raised">
+            className="grid size-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-danger-text disabled:opacity-50 dark:text-muted dark:hover:bg-raised">
             <Icon icon={Trash} className="size-4" />
           </button>}
         </>}>
@@ -260,7 +260,7 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
             <GithubMark className="size-4" />{sending ? "Enviando…" : "Publicar"}
           </Button>
         </ReviewInput>
-        {stale && <div className="flex items-center gap-2 rounded-md bg-amber-50 px-2.5 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+        {stale && <div className="flex items-center gap-2 rounded-md bg-warning-subtle px-2.5 py-2 text-sm text-warning-text">
           <span className="flex-1">La PR ha cambiado desde que escribiste los comentarios. Revisa que siguen en su sitio.</span>
           <Button variant="ghost" className="h-7 min-h-0 shrink-0 px-2 text-xs" disabled={refreshing} onClick={() => void refresh()}><Icon icon={ArrowClockwise} className="size-3.5" />{refreshing ? "Actualizando…" : "Actualizar código"}</Button>
         </div>}
@@ -271,7 +271,7 @@ function Composer({ ref, reviewHost, boxRef, people, links, pull, viewer, open, 
   </>;
 }
 
-const stateColor: Record<string, string> = { OPEN: "bg-green-600", CLOSED: "bg-red-600", MERGED: "bg-purple-600" };
+const stateColor: Record<string, string> = { OPEN: "bg-success", CLOSED: "bg-danger", MERGED: "bg-merged" };
 const stateName: Record<string, string> = { OPEN: "Abierta", CLOSED: "Cerrada", MERGED: "Mergeada" };
 
 export function GithubView() {
@@ -393,7 +393,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
             className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${view === id ? "bg-blue-50 text-blue-700 dark:bg-accent-subtle dark:text-accent-text" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white"}`}>
             <GhIcon i={icon} className="hidden size-4 sm:block" />{label}
             {count != null && d && <span title={id === "threads" ? "Hilos sin resolver" : "Archivos modificados"}
-              className={`rounded-md px-1.5 text-xs tabular-nums ${id === "threads" && count ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" : "bg-current/10"}`}>{count}</span>}
+              className={`rounded-md px-1.5 text-xs tabular-nums ${id === "threads" && count ? "bg-warning-subtle text-warning-text" : "bg-current/10"}`}>{count}</span>}
           </button>
         ))}
       </div>
@@ -412,7 +412,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
         className={`${showDiff ? "ml-auto sm:ml-1" : "ml-auto"} flex h-9 shrink-0 items-center gap-2 rounded-lg border px-2.5 transition-colors disabled:opacity-50 ${showChat ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-accent dark:bg-accent-subtle dark:text-accent-text" : "border-slate-200 hover:bg-slate-100 dark:border-border dark:hover:bg-raised"}`}>
         <span className="relative">
           <Icon icon={Robot} className="size-5" />
-          {reviewThread && <Icon icon={Check} className="absolute -bottom-1 -right-1 size-3 rounded-full bg-emerald-600 p-px text-white" />}
+          {reviewThread && <Icon icon={Check} className="absolute -bottom-1 -right-1 size-3 rounded-full bg-success p-px text-white" />}
         </span>
         {unavailable || agent.isPending ? <Icon icon={ArrowClockwise} className={`size-4 ${agent.isPending ? "animate-spin" : ""}`} /> :
           reviewThread ? <Icon icon={SidebarSimple} className="size-5 -scale-x-100" /> : <Icon icon={Plus} className="size-4" />}

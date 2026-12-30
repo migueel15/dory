@@ -59,7 +59,7 @@ function Loaded({ a, lead, actions, bottom = "", top, threadId }: Props & { a: A
         {actions}
       </div>
       {archived && (
-        <p className="m-3 mb-0 flex items-center gap-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+        <p className="m-3 mb-0 flex items-center gap-3 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-text">
           En la papelera.<Button className="text-xs" onClick={() => restore.mutate()} disabled={restore.isPending}>Restaurar</Button>
         </p>
       )}

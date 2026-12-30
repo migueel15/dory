@@ -74,6 +74,50 @@ func (s *Store) MarkNoticesRead(ctx context.Context, ids []string) error {
 	})
 }
 
+// ArchiveNotices archives the given non-archived notices (or all of them when
+// ids is empty) in a single replicated transaction, marking unread ones read.
+func (s *Store) ArchiveNotices(ctx context.Context, ids []string) error {
+	return s.log.Tx(ctx, func(tx *oplog.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id, read_at IS NULL FROM notices WHERE archived_at IS NULL`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		type target struct {
+			id     string
+			unread bool
+		}
+		var targets []target
+		for rows.Next() {
+			var t target
+			if err := rows.Scan(&t.id, &t.unread); err != nil {
+				return err
+			}
+			if len(ids) == 0 || slices.Contains(ids, t.id) {
+				targets = append(targets, t)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(targets) == 0 {
+			return nil
+		}
+		spec, _ := schema.Lookup("notice")
+		now := s.now().UTC().Format(time.RFC3339Nano)
+		for _, t := range targets {
+			fields := Fields{"archived_at": now}
+			if t.unread {
+				fields["read_at"] = now
+			}
+			if _, err := s.Notices().patchTx(ctx, tx, spec, t.id, nil, fields); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // ArchiveReadNotices applies retention through the replicated log.
 func (s *Store) ArchiveReadNotices(ctx context.Context, cutoff time.Time) error {
 	return s.log.Tx(ctx, func(tx *oplog.Tx) error {

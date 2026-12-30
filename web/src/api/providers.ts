@@ -11,9 +11,12 @@ export const providersApi = {
   updateAccount: (node: string, id: string, a: { name: string; home: string }) => put<void>(`/nodes/${node}/accounts/${id}`, a),
   removeAccount: (node: string, id: string) => del(`/nodes/${node}/accounts/${id}`),
   setProviderEnabled: (node: string, provider: string, enabled: boolean) => put<void>(`/nodes/${node}/providers/${provider}`, { enabled }),
+  logoutProvider: (node: string, provider: string) => post<void>(`/nodes/${node}/providers/${provider}/logout`),
   providerJob: (node: string, provider: string, kind: Job["kind"]) => post<Job>(`/nodes/${node}/providers/${provider}/${kind}`),
   job: (node: string, id: string) => get<Job>(`/nodes/${node}/jobs/${id}`),
   submitLoginCode: (node: string, id: string, code: string) => post<void>(`/nodes/${node}/jobs/${id}/code`, { code }),
   favoriteModels: () => get<FavoriteModel[]>("/favorite-models"),
   setFavoriteModels: (favorites: FavoriteModel[]) => put<FavoriteModel[]>("/favorite-models", favorites),
+  disabledModels: () => get<FavoriteModel[]>("/disabled-models"),
+  setDisabledModels: (disabled: FavoriteModel[]) => put<FavoriteModel[]>("/disabled-models", disabled),
 };

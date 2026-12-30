@@ -28,11 +28,11 @@ const PlanDoc = lazy(() => import("../../components/plan-doc").then((m) => ({ de
 export const COLUMN_TONE: Record<Column, string> = {
   inbox: "bg-slate-100 text-slate-700 dark:bg-raised dark:text-text-secondary",
   ready: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300",
-  working: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
-  needs_you: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
-  in_review: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300",
+  working: "bg-warning-subtle text-warning-text",
+  needs_you: "bg-danger-subtle text-danger-text",
+  in_review: "bg-merged-subtle text-merged-text",
   ready_to_merge: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300",
-  done: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
+  done: "bg-success-subtle text-success-text",
   cancelled: "bg-slate-100 text-slate-500 dark:bg-raised dark:text-muted",
 };
 
@@ -140,9 +140,9 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   type Next = { tone: string; title: string; detail?: React.ReactNode; action?: React.ReactNode };
   const tones = {
     info: "border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/40",
-    warn: "border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40",
-    ok: "border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/40",
-    bad: "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/40",
+    warn: "border-warning-border bg-warning-subtle",
+    ok: "border-success-border bg-success-subtle",
+    bad: "border-danger-border bg-danger-subtle",
     idle: "border-slate-200 bg-slate-50 dark:border-border dark:bg-raised/40",
   };
   const threadLink = (t: { id: string }, label: string) => (
@@ -206,7 +206,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
           {!hasActivePull && c.column !== "done" && c.column !== "cancelled" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("done")}>Marcar como hecha</button>}
           {c.stage === "cancelled" || doneByHand || closedExternal ? <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("ready")}>Reabrir</button> : <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("cancelled")}>Cancelar tarea</button>}
           <div className="my-1 border-t border-slate-200 dark:border-border" />
-          <button type="button" role="menuitem" className={`${menuItem} text-red-700 dark:text-red-400`} onClick={() => { menu.current?.hidePopover(); askConfirm("¿Archivar la tarea?", "Archivar").then((ok) => ok && archive.mutate()); }}>Archivar</button>
+          <button type="button" role="menuitem" className={`${menuItem} text-danger-text`} onClick={() => { menu.current?.hidePopover(); askConfirm("¿Archivar la tarea?", "Archivar").then((ok) => ok && archive.mutate()); }}>Archivar</button>
         </div>
       </div>
 
@@ -218,7 +218,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
             <ol className="grid grid-cols-4 gap-1">
               {steps.map((s) => (
                 <li key={s.label} title={s.label} aria-label={`${s.label}: ${s.state === "done" ? "hecho" : s.state === "now" ? "en curso" : "pendiente"}`}
-                  className={`h-1.5 rounded-full ${s.state === "done" ? "bg-emerald-600" : s.state === "now" ? "bg-slate-900 dark:bg-white" : "bg-slate-200 dark:bg-border-strong"}`} />
+                  className={`h-1.5 rounded-full ${s.state === "done" ? "bg-success" : s.state === "now" ? "bg-slate-900 dark:bg-white" : "bg-slate-200 dark:bg-border-strong"}`} />
               ))}
             </ol>
             <p className="text-xs text-slate-500 dark:text-muted">Paso {current + 1} de {steps.length} · <span className="font-medium text-slate-900 dark:text-white">{steps[current].label}</span></p>
@@ -229,8 +229,8 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
         {steps.map((s, i) => (
           <li key={s.label} className="flex items-center gap-2">
             {i > 0 && <span aria-hidden="true" className="h-px w-4 bg-slate-300 dark:bg-border-strong sm:w-8" />}
-            <span aria-current={s.state === "now" ? "step" : undefined} className={`inline-flex items-center gap-1.5 font-medium ${s.state === "done" ? "text-emerald-700 dark:text-emerald-400" : s.state === "now" ? "text-slate-900 dark:text-white" : "text-slate-400 dark:text-muted"}`}>
-              <span className={`grid size-5 place-items-center rounded-full border text-[10px] ${s.state === "done" ? "border-emerald-600 bg-emerald-600 text-white" : s.state === "now" ? "border-slate-900 dark:border-white" : "border-slate-300 dark:border-border-strong"}`}>
+            <span aria-current={s.state === "now" ? "step" : undefined} className={`inline-flex items-center gap-1.5 font-medium ${s.state === "done" ? "text-success-text" : s.state === "now" ? "text-slate-900 dark:text-white" : "text-slate-400 dark:text-muted"}`}>
+              <span className={`grid size-5 place-items-center rounded-full border text-[10px] ${s.state === "done" ? "border-success-border bg-success text-white" : s.state === "now" ? "border-slate-900 dark:border-white" : "border-slate-300 dark:border-border-strong"}`}>
                 {s.state === "done" ? <Icon icon={Check} className="size-3" /> : i + 1}
               </span>
               {s.label}
@@ -291,9 +291,9 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
               </span>
               <span className="ml-auto flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600 dark:text-muted">
                 {planAccepted ? (
-                  <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><Icon icon={Check} aria-hidden="true" className="size-3.5 shrink-0" />Aceptado</span>
+                  <span className="inline-flex items-center gap-1 text-success-text"><Icon icon={Check} aria-hidden="true" className="size-3.5 shrink-0" />Aceptado</span>
                 ) : hasPlanContent ? (
-                  <span className="text-amber-700 dark:text-amber-400">Pendiente de aceptar</span>
+                  <span className="text-warning-text">Pendiente de aceptar</span>
                 ) : planDoc.data ? "Sin plan" : planDoc.isError ? "Estado no disponible" : "Cargando…"}
                 <Icon icon={CaretDown} className="size-4 transition-transform group-open:rotate-180" />
               </span>
@@ -311,7 +311,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
               const open = c.blockers.includes(d.depends_on_id);
               return (
                 <div key={d.depends_on_id} className="flex items-center gap-2 px-2 py-1 text-sm">
-                  <span aria-label={open ? "Pendiente" : "Terminada"} className={`size-2 shrink-0 rounded-full ${open ? "bg-amber-500" : "bg-emerald-500"}`} />
+                  <span aria-label={open ? "Pendiente" : "Terminada"} className={`size-2 shrink-0 rounded-full ${open ? "bg-warning" : "bg-success"}`} />
                   <Link to="/tasks" search={{ task: d.depends_on_id } as never}
                     className={`min-w-0 flex-1 wrap-break-word hover:underline ${open ? "" : "text-slate-500 line-through dark:text-muted"}`}>
                     {o?.title ?? d.depends_on_id}

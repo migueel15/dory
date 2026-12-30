@@ -4,15 +4,15 @@ import { ApiError } from "../api/client";
 import type { InstructionDoc, InstructionDocData, Instructions } from "../api/instructions";
 import { useInstructions, useSaveInstruction } from "../api/queries/instructions";
 import { qk } from "../api/queries/keys";
-import { Button, Card, ErrorText, Notice, PageHeader, Segmented } from "../components/ui";
+import { Button, ErrorText, Notice, Segmented, SettingGroup, StatusPill } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
 import { useDictationInProgress } from "../features/composer/local-dictation";
 import { instructionsDirty } from "../features/instructions/logic";
 import { NodesPanel } from "../features/instructions/nodes";
 
 const DOCS: { id: InstructionDoc; label: string; help: string }[] = [
-  { id: "general", label: "Generales", help: "Se aplican a todos los hilos, también a los de chat." },
-  { id: "code", label: "Código", help: "Se aplican solo a los hilos de código." },
+  { id: "general", label: "Generales", help: "Para todos los hilos, incluido el chat." },
+  { id: "code", label: "Código", help: "Solo para hilos de código." },
 ];
 
 // Instructions edits the two documents Dory keeps for its agents: the general
@@ -20,26 +20,36 @@ const DOCS: { id: InstructionDoc; label: string; help: string }[] = [
 export function Instructions() {
   const docs = useInstructions();
   const [tab, setTab] = useState<InstructionDoc>("general");
-  const doc = DOCS.find((d) => d.id === tab)!;
   return (
-    <div className="space-y-3">
-      <PageHeader title="Instrucciones" subtitle="Lo que Dory entrega a tus agentes en todos los nodos." />
+    <div className="space-y-6">
       <ErrorText error={docs.error} />
-      <Card>
-        <Segmented label="Documento de instrucciones" value={tab} onChange={setTab} options={DOCS.map((d) => [d.id, d.label] as const)} />
-        <p className="mt-2 text-sm text-slate-600 dark:text-muted">{doc.help}</p>
+      <SettingGroup
+        title="Documentos"
+        action={
+          <Segmented
+            label="Documento de instrucciones"
+            value={tab}
+            onChange={setTab}
+            options={DOCS.map((d) => [d.id, d.label] as const)}
+          />
+        }
+      >
         {docs.isPending ? (
-          <Notice loading />
+          <div className="p-4">
+            <Notice loading />
+          </div>
         ) : docs.data ? (
           DOCS.map((d) => (
             <div key={d.id} className={tab === d.id ? undefined : "hidden"}>
-              <DocEditor doc={d.id} data={docs.data[d.id]} />
+              <DocEditor doc={d.id} help={d.help} data={docs.data[d.id]} />
             </div>
           ))
         ) : (
-          <Notice>No se pudieron cargar las instrucciones.</Notice>
+          <div className="p-4">
+            <Notice>No se pudieron cargar las instrucciones.</Notice>
+          </div>
         )}
-      </Card>
+      </SettingGroup>
       <NodesPanel docs={docs.data} />
     </div>
   );
@@ -47,7 +57,7 @@ export function Instructions() {
 
 // DocEditor saves one document against the version it read. A stale version
 // never overwrites: the screen asks to reload instead.
-function DocEditor({ doc, data }: { doc: InstructionDoc; data: InstructionDocData }) {
+function DocEditor({ doc, help, data }: { doc: InstructionDoc; help: string; data: InstructionDocData }) {
   const qc = useQueryClient();
   const dictating = useDictationInProgress();
   const [body, setBody] = useState(data.body_md);
@@ -74,38 +84,40 @@ function DocEditor({ doc, data }: { doc: InstructionDoc; data: InstructionDocDat
   };
   const updated = data.updated_at ? new Date(data.updated_at).toLocaleString("es-ES") : "";
   return (
-    <div className="mt-3 space-y-3">
+    <div className="space-y-3 px-4 py-3">
+      <p className="text-xs text-slate-500 dark:text-muted">{help}</p>
       <DictationField
-        label={`Instrucciones ${doc === "general" ? "generales" : "de código"} (Markdown)`}
+        aria-label={`Instrucciones ${doc === "general" ? "generales" : "de código"} (Markdown)`}
         value={body}
         onValue={setBody}
-        rows={18}
-        className="min-h-[22rem] resize-y border-slate-200 font-mono !text-xs dark:border-border dark:bg-canvas"
+        rows={16}
+        className="min-h-[20rem] resize-y border-slate-200 font-mono !text-xs dark:border-border dark:bg-canvas"
       />
       {stale && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          <span className="min-w-0 flex-1">Otra persona o agente cambió estas instrucciones. No se han guardado las tuyas: copia lo que quieras conservar y recarga para ver la última versión.</span>
-          <Button onClick={reload}>Recargar</Button>
+        <div role="alert" className="flex flex-col gap-2 rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning-text sm:flex-row sm:items-center">
+          <span className="min-w-0 flex-1">Otra persona o agente cambió este documento. Copia tus cambios y recarga.</span>
+          <Button variant="ghost" className="w-full shrink-0 sm:h-8 sm:w-auto" onClick={reload}>Recargar</Button>
         </div>
       )}
       {save.error && !stale && <ErrorText error={save.error} />}
-      <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-border">
-        <span className="text-xs text-slate-500 dark:text-muted">
-          v{data.version}
-          {updated && ` · guardadas el ${updated}`}
-        </span>
-        <span aria-live="polite" className={`text-xs ${dirty ? "text-amber-700 dark:text-amber-300" : "text-slate-400 dark:text-muted"}`}>
-          {dirty ? "Sin guardar" : "Guardado"}
-        </span>
-        <div className="ml-auto flex items-center gap-2">
-          <Button onClick={() => save.mutate({ body_md: body, version: data.version })} disabled={!dirty || save.isPending || dictating}>
-            {save.isPending ? "Guardando…" : "Guardar"}
-          </Button>
+      <div className="flex flex-col gap-3 border-t border-slate-200 pt-3 dark:border-border sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-muted">
+          <span className="tabular-nums">
+            v{data.version}
+            {updated && ` · ${updated}`}
+          </span>
+          <span aria-live="polite">
+            <StatusPill tone={dirty ? "amber" : "slate"}>{dirty ? "Sin guardar" : "Guardado"}</StatusPill>
+          </span>
         </div>
+        <Button
+          className="w-full shrink-0 sm:h-8 sm:w-auto"
+          onClick={() => save.mutate({ body_md: body, version: data.version })}
+          disabled={!dirty || save.isPending || dictating}
+        >
+          {save.isPending ? "Guardando…" : "Guardar"}
+        </Button>
       </div>
-      <p className="text-xs text-slate-500 dark:text-muted">
-        Dory replica estas instrucciones en Claude Code, Codex, OpenCode y Antigravity en cada nodo. Los hilos de chat solo reciben las Generales.
-      </p>
     </div>
   );
 }

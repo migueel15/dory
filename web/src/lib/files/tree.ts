@@ -76,16 +76,16 @@ export function baseName(path: string): string {
 export function statusColorClass(code: string | undefined): string {
   switch (code) {
     case "M":
-      return "text-amber-600 dark:text-amber-400";
+      return "text-warning-text";
     case "A":
     case "?":
-      return "text-emerald-600 dark:text-emerald-400";
+      return "text-success-text";
     case "R":
       return "text-sky-600 dark:text-sky-400";
     case "D":
-      return "text-rose-600 dark:text-rose-400";
+      return "text-danger-text";
     case "U":
-      return "text-red-600 font-bold dark:text-red-400";
+      return "text-danger-text font-bold";
     default:
       return "";
   }

@@ -422,6 +422,18 @@ func (n *Notifier) Mount(mux *http.ServeMux) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// POST /api/notices/clear archives the given ids, or every notice when ids is empty.
+	mux.HandleFunc("POST /api/notices/clear", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			IDs []string `json:"ids"`
+		}
+		json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body)
+		if err := n.store.ArchiveNotices(r.Context(), body.IDs); err != nil {
+			apperr.WriteHTTP(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("POST /api/push/test", func(w http.ResponseWriter, r *http.Request) {
 		n.Send(r.Context(), "Dory", "Los avisos funcionan en este dispositivo.", "/", "test")
 		w.WriteHeader(http.StatusNoContent)

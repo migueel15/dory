@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { ErrorText, Select } from "../../components/ui";
-import { NodeDiff, SettingRow, useNodeDefault, useNodeSettings, type NodeSettingsView, type SectionProps } from "./settings-node";
+import { ErrorText, Input, Segmented, SettingGroup, SettingRow, Switch, Textarea } from "../../components/ui";
+import { NodeDiff, useNodeDefault, useNodeSettings, type NodeSettingsView, type SectionProps } from "./settings-node";
 
 type BranchMode = "simple" | "conventional" | "custom";
 type Worktrees = {
@@ -23,11 +23,20 @@ const empty: Worktrees = {
   include_ignored: true,
 };
 
-const branchModes: { value: BranchMode; label: string; help: string }[] = [
-  { value: "simple", label: "Simple", help: "dory/<slug del título> sin usar el modelo." },
-  { value: "conventional", label: "Convencional", help: "<tipo>/<nombre> (feat, fix, docs, refactor, chore, test) elegido por el modelo de títulos." },
-  { value: "custom", label: "Personalizada", help: "Instrucción libre para el modelo de títulos." },
+const BRANCH_MODES: readonly (readonly [BranchMode, string])[] = [
+  ["simple", "Simple"],
+  ["conventional", "Convencional"],
+  ["custom", "Personalizada"],
 ];
+
+const BRANCH_MODE_HELP: Record<BranchMode, string> = {
+  simple: "Genera ramas tipo dory/<nombre> sin usar ningún modelo de IA.",
+  conventional: "El modelo de títulos elige una rama con formato <tipo>/<nombre>.",
+  custom: "Usa tu propia instrucción para que el modelo de títulos nombre la rama.",
+};
+
+const branchModeLabel = (v: unknown) =>
+  BRANCH_MODES.find(([value]) => value === (v || "conventional"))?.[1] ?? String(v || "Convencional");
 
 // TextSetting saves a text field of the worktrees group when it loses focus.
 function TextSetting({ settings, field, title, help, placeholder, multiline }: {
@@ -41,23 +50,25 @@ function TextSetting({ settings, field, title, help, placeholder, multiline }: {
   const current = { ...empty, ...settings.get("worktrees") };
   const [text, setText] = useState(current[field]);
   useEffect(() => setText(current[field]), [current[field]]); // eslint-disable-line react-hooks/exhaustive-deps
+  const id = `worktrees-${field}`;
   const props = {
-    className: "mt-1 w-full rounded border border-slate-300 bg-transparent px-2 py-1 text-sm dark:border-white/15",
+    id,
     value: text,
     placeholder,
-    "aria-label": title,
     disabled: !settings.loaded || settings.pending,
     onChange: (e: { target: { value: string } }) => setText(e.target.value),
     onBlur: () => text !== current[field] && settings.setPath(["worktrees", field], text.trim()),
   };
   return (
-    <div className="flex items-start gap-3 text-sm">
-      <span className="min-w-0 flex-1">
-        <strong className="block font-medium">{title}</strong>
-        <span className="text-slate-600 dark:text-muted">{help}</span>
-        {multiline ? <textarea rows={3} {...props} /> : <input type="text" {...props} />}
-      </span>
-      <NodeDiff settings={settings} field={["worktrees", field]} />
+    <div className="space-y-2 px-4 py-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <label htmlFor={id} className="block text-sm font-medium text-slate-900 dark:text-text">{title}</label>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-muted">{help}</p>
+        </div>
+        <NodeDiff settings={settings} field={["worktrees", field]} />
+      </div>
+      {multiline ? <Textarea rows={3} {...props} /> : <Input type="text" {...props} className="sm:h-8" />}
     </div>
   );
 }
@@ -65,73 +76,106 @@ function TextSetting({ settings, field, title, help, placeholder, multiline }: {
 // WorktreesSettings is the "Worktrees" section: sync, branch naming, location and cleanup.
 export function WorktreesSettings({ node }: SectionProps) {
   const settings = useNodeSettings(node);
+  const disabled = !settings.loaded;
   const location = useNodeDefault(node, (d) => d.worktrees, "~/.dory/data/worktrees");
   const current = { ...empty, ...settings.get("worktrees") };
   const branchMode = (current.branch_mode || "conventional") as BranchMode;
-  const activeModeHelp = branchModes.find((m) => m.value === branchMode)?.help ?? "";
 
   return (
-    <section aria-labelledby="worktrees-title" className="space-y-4">
-      <h2 id="worktrees-title" className="text-lg font-semibold">Worktrees</h2>
+    <div className="space-y-6">
+      <SettingGroup title="Worktrees">
+        <SettingRow
+          title="Sincronizar la rama origen"
+          help="Actualiza la rama base desde origin antes de crear un worktree nuevo."
+          inline
+        >
+          <NodeDiff settings={settings} field={["worktrees", "sync_base"]} />
+          <Switch
+            label="Sincronizar la rama origen"
+            checked={!!current.sync_base}
+            disabled={disabled}
+            onChange={(v) => settings.setPath(["worktrees", "sync_base"], v)}
+          />
+        </SettingRow>
 
-      <SettingRow
-        settings={settings}
-        field={["worktrees", "sync_base"]}
-        title="Sincronizar la rama origen"
-        help="Sincroniza con origin antes de crear el worktree y espera hasta terminar. Si la sincronización falla, el agente no empieza y puedes reintentar o continuar desde las referencias locales."
-      />
+        <SettingRow
+          title="Copiar archivos ignorados"
+          help="Copia archivos ignorados por Git (como .env) listados en .worktreeinclude."
+          inline
+        >
+          <NodeDiff settings={settings} field={["worktrees", "include_ignored"]} />
+          <Switch
+            label="Copiar archivos ignorados"
+            checked={!!current.include_ignored}
+            disabled={disabled}
+            onChange={(v) => settings.setPath(["worktrees", "include_ignored"], v)}
+          />
+        </SettingRow>
 
-      <SettingRow
-        settings={settings}
-        field={["worktrees", "include_ignored"]}
-        title="Copiar archivos ignorados al crear worktrees"
-        help="Copia en cada worktree nuevo los archivos ignorados por git que coinciden con `.worktreeinclude` en la raíz del repositorio (misma sintaxis que .gitignore), como `.env` o certificados locales. No sobrescribe archivos existentes."
-      />
-
-      <SettingRow
-        settings={settings}
-        field={["worktrees", "branch_mode"]}
-        title="Modo de nombres de rama"
-        help={`${activeModeHelp} Se usa en worktrees nuevos y al implementar tareas. Si el modelo falla o no hay modelo de títulos, se usa el modo simple.`}
-        control={(value, set, disabled) => (
-          <Select ariaLabel="Modo de nombres de rama" className="w-44 shrink-0" value={String(value || "conventional")} disabled={disabled} onChange={set} options={branchModes} />
-        )}
-      />
-
-      {branchMode === "custom" && (
         <TextSetting
           settings={settings}
-          field="branch_naming"
-          title="Instrucción personalizada de nombres de rama"
-          multiline
-          placeholder="p. ej. <tipo>/<id de la issue>-<descripción en kebab-case>; sin issue, <tipo>/<descripción>"
-          help="Instrucción libre para el modelo de títulos. Recibe título, texto del hilo y, en tareas, número de issue y descripción."
+          field="location"
+          title="Ubicación por defecto"
+          placeholder={location}
+          help="Carpeta donde se crean los nuevos worktrees. Si se deja vacía, se usa la ruta por defecto; no mueve los existentes."
         />
-      )}
+      </SettingGroup>
 
-      <TextSetting
-        settings={settings}
-        field="location"
-        title="Ubicación por defecto"
-        placeholder={location}
-        help="Ruta absoluta o que empiece por ~ donde se crean los worktrees nuevos (<ubicación>/<proyecto>/<hilo>). Vacío usa la ruta que se muestra. Los worktrees existentes no se mueven."
-      />
+      <SettingGroup title="Nombres de rama">
+        <SettingRow title="Modo" help={BRANCH_MODE_HELP[branchMode]}>
+          <NodeDiff settings={settings} field={["worktrees", "branch_mode"]} format={branchModeLabel} />
+          <Segmented
+            label="Modo de nombres de rama"
+            value={branchMode}
+            options={BRANCH_MODES}
+            disabled={disabled}
+            onChange={(v) => settings.setPath(["worktrees", "branch_mode"], v)}
+          />
+        </SettingRow>
 
-      <SettingRow
-        settings={settings}
-        field={["worktrees", "remove_on_archive"]}
-        title="Eliminar el worktree al borrar o archivar el hilo"
-        help="Se borra su worktree si está limpio y ningún otro hilo lo usa. Con cambios sin commitear se conserva y el hilo archivado lo avisa."
-      />
+        {branchMode === "custom" && (
+          <TextSetting
+            settings={settings}
+            field="branch_naming"
+            title="Instrucción personalizada"
+            multiline
+            placeholder="p. ej. <tipo>/<id>-<descripción>"
+            help="Indica el formato de rama deseado. El modelo recibe el título y el mensaje del hilo (o la issue en tareas)."
+          />
+        )}
+      </SettingGroup>
 
-      <SettingRow
-        settings={settings}
-        field={["worktrees", "remove_on_merge"]}
-        title="Eliminar el worktree al mergear su rama"
-        help="Al terminar las PRs del ciclo con al menos una fusionada, se elimina el worktree limpio si ningún otro hilo activo lo usa."
-      />
+      <SettingGroup title="Limpieza">
+        <SettingRow
+          title="Eliminar al borrar o archivar"
+          help="Borra la carpeta del worktree si no tiene cambios sin guardar ni otros hilos usándola."
+          inline
+        >
+          <NodeDiff settings={settings} field={["worktrees", "remove_on_archive"]} />
+          <Switch
+            label="Eliminar al borrar o archivar"
+            checked={!!current.remove_on_archive}
+            disabled={disabled}
+            onChange={(v) => settings.setPath(["worktrees", "remove_on_archive"], v)}
+          />
+        </SettingRow>
+
+        <SettingRow
+          title="Eliminar al mergear su rama"
+          help="Borra la carpeta del worktree al fusionar su rama, si no tiene cambios sin guardar ni otros hilos activos."
+          inline
+        >
+          <NodeDiff settings={settings} field={["worktrees", "remove_on_merge"]} />
+          <Switch
+            label="Eliminar al mergear su rama"
+            checked={!!current.remove_on_merge}
+            disabled={disabled}
+            onChange={(v) => settings.setPath(["worktrees", "remove_on_merge"], v)}
+          />
+        </SettingRow>
+      </SettingGroup>
 
       <ErrorText error={settings.error} />
-    </section>
+    </div>
   );
 }

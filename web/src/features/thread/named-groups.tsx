@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ProjectIcon } from "../../components/project-icon";
 import { IconChoices } from "../../components/project-icon-picker";
 import { Button, Input, Modal } from "../../components/ui";
-import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, CaretRight, FolderMinus, Folders, PushPin, PushPinSlash, SlidersHorizontal, TextT, Trash, ListDashes, Check, DotsThree, Plus } from "@phosphor-icons/react";
+import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, FolderMinus, Folders, PushPin, PushPinSlash, SlidersHorizontal, TextT, Trash, ListDashes, Check, DotsThree, Plus } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
 import { post } from "../../api/http";
@@ -348,7 +348,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
     ] }] : [];
   };
   const rename = (g: Group) => (
-    <div className="absolute top-0 left-14 right-1 flex h-9 items-center text-sm">
+    <div className="absolute top-0 left-9 right-1 flex h-9 items-center text-sm">
       <input autoFocus aria-label="Nuevo nombre del grupo" defaultValue={g.name}
         onFocus={e => e.currentTarget.select()}
         onBlur={e => {
@@ -467,7 +467,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
   const controls = (g: Group, index: number) => {
     const run = (action: string) => mutation.mutate({ action, group_id: g.id });
     return <>
-      <button title="Acciones del grupo" aria-label={`Acciones de ${g.name}`} className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-raised"
+      <button title="Acciones del grupo" aria-label={`Acciones de ${g.name}`} className="rounded p-1 text-slate-500 dark:text-muted hover:bg-slate-100 dark:hover:bg-raised"
         onClick={e => openGroupMenu(g.id, e)} onContextMenu={e => openGroupMenu(g.id, e)}><Icon icon={DotsThree} className="size-5" /></button>
       {popup?.id === g.id && <ContextMenu x={popup.x} y={popup.y} label="Acciones del grupo" onClose={() => setPopup(null)} actions={[
         ...(onNewThread ? [{
@@ -771,12 +771,11 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
       <>
         <span aria-hidden={!active} data-active={active} style={{ color: tone }}
           className="thread-group-target pointer-events-none flex items-center gap-2 overflow-hidden pl-3 pr-2 text-sm font-medium">
-          <Icon icon={CaretRight} className="size-3 shrink-0 rotate-90 text-slate-500" />
           <Icon icon={ListDashes} className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">Nuevo grupo</span>
           <span className="shrink-0 text-xs font-normal tabular-nums text-slate-500 dark:text-muted">2</span>
         </span>
-        <span aria-hidden style={{ color: tone }} className="thread-group-outline pointer-events-none absolute left-[18px] top-9 z-10 w-3.5">
+        <span aria-hidden className="thread-group-outline pointer-events-none absolute left-5 top-9 z-10 w-3.5 text-slate-300 dark:text-border-strong">
           <svg width="14" height="24" fill="none" stroke="currentColor">
             <path d="M.5 0 V14.5 Q.5 22.5 8.5 22.5 H14" />
           </svg>
@@ -784,7 +783,8 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
       </>
     );
   };
+  const unpinGroup = (id: string) => mutation.mutate({ action: "unpin", group_id: id });
   const archived = (query.data ?? []).filter(g => g.archived && g.thread_ids.length);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { editor, moving, menuGroup: popup?.id, isOpen, toggleGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename, sessionOrder, setDisplayedOrder };
+  return { editor, moving, menuGroup: popup?.id, isOpen, toggleGroup, unpinGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename, sessionOrder, setDisplayedOrder };
 }

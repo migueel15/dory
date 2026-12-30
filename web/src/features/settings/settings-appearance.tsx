@@ -1,20 +1,27 @@
-import { useEffect, useState } from "react";
-import { Desktop, Moon, Sun } from "@phosphor-icons/react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ArrowCounterClockwise, Desktop, Moon, Sun } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { MAX_SCALE, MIN_SCALE, setScale, useScale } from "../../scale";
-import { Select, Switch } from "../../components/ui";
-import { BUNDLED_FONT, DEFAULT_TERMINAL_FONT, chosenFont, chooseFont, defaultFontName, chooseSize, fontSize, DEFAULT_SIZE, SIZE_RANGE, useInstalledFonts } from "../../lib/fonts";
+import { Input, Segmented, Select, SettingGroup, SettingRow, Slider, Switch } from "../../components/ui";
+import { BUNDLED_FONT, chosenFont, chooseFont, defaultFontName, chooseSize, fontSize, DEFAULT_SIZE, SIZE_RANGE, useInstalledFonts } from "../../lib/fonts";
 import { useEditorVim } from "../../lib/files/vim";
 import { useSideOpenTarget } from "../../lib/side-chats";
 import { useTheme, type Theme } from "../../theme";
 
-const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
-  { value: "light", label: "Claro", icon: Sun },
-  { value: "dark", label: "Oscuro", icon: Moon },
-  { value: "system", label: "Sistema", icon: Desktop },
+const THEMES: readonly (readonly [Theme, ReactNode])[] = [
+  ["light", <><Icon icon={Sun} className="size-4" aria-hidden="true" />Claro</>],
+  ["dark", <><Icon icon={Moon} className="size-4" aria-hidden="true" />Oscuro</>],
+  ["system", <><Icon icon={Desktop} className="size-4" aria-hidden="true" />Sistema</>],
 ];
 
-// AppearanceSettings changes the theme and the scale of the interface on this device.
+const SIDE_TARGETS = [
+  ["panel", "Panel derecho"],
+  ["main", "Vista principal"],
+] as const;
+
+const resetButton = "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:invisible dark:text-muted dark:hover:bg-raised dark:hover:text-white";
+
+// AppearanceSettings changes the theme, scale, fonts and editor preferences on this device.
 export function AppearanceSettings() {
   const [, setTheme, theme] = useTheme();
   const [editorVim, setEditorVim] = useEditorVim();
@@ -27,55 +34,36 @@ export function AppearanceSettings() {
   const ui = useInstalledFonts(false);
   const mono = useInstalledFonts(true);
   const min = MIN_SCALE * 100, max = MAX_SCALE * 100;
-  const fill = ((draft - min) / (max - min)) * 100;
   return (
-    <div className="space-y-6 p-4">
-      <div className="space-y-2">
-        <span className="block text-sm font-medium">Tema</span>
-        <div role="radiogroup" aria-label="Tema" className="inline-flex rounded-lg border border-slate-200 p-0.5 dark:border-border">
-          {THEMES.map(({ value, label, icon: ThemeIcon }) => (
-            <button key={value} type="button" role="radio" aria-checked={theme === value} onClick={() => setTheme(value)}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors ${theme === value ? "bg-slate-900 text-white dark:bg-accent dark:text-white" : "text-slate-600 hover:bg-slate-100 dark:text-muted dark:hover:bg-hover dark:hover:text-white"}`}>
-              <Icon icon={ThemeIcon} className="size-4" aria-hidden="true" />{label}
+    <div className="space-y-6">
+      <SettingGroup title="Interfaz">
+        <SettingRow title="Tema">
+          <Segmented label="Tema" value={theme} options={THEMES} onChange={setTheme} />
+        </SettingRow>
+        <SettingRow title="Escala de la interfaz" htmlFor="ui-scale" help="Ctrl + / − y Ctrl 0 para restablecer.">
+          <div className="flex w-full items-center gap-2.5 sm:w-64">
+            <Slider id="ui-scale" min={min} max={max} step={1} value={draft} defaultValue={100} onChange={setDraft} onCommit={commit} className="flex-1" />
+            <span className="w-10 text-right font-mono text-xs tabular-nums text-slate-600 dark:text-text-secondary">{draft}%</span>
+            <button type="button" title="Restablecer al 100%" aria-label="Restablecer escala al 100%" disabled={draft === 100} onClick={() => setScale(1)} className={resetButton}>
+              <Icon icon={ArrowCounterClockwise} className="size-3.5" aria-hidden="true" />
             </button>
-          ))}
-        </div>
-        <p className="text-xs text-slate-500 dark:text-muted">Sistema sigue la preferencia del sistema operativo. Se guarda en este navegador.</p>
-      </div>
-      <div className="max-w-sm space-y-2">
-        <span className="block text-sm font-medium">Chats laterales y subagentes</span>
-        <Select value={sideTarget} onChange={(v) => setSideTarget(v === "main" ? "main" : "panel")} options={[{ value: "panel", label: "Abrir en el panel derecho" }, { value: "main", label: "Abrir en la vista principal" }]} />
-        <p className="text-xs text-slate-500 dark:text-muted">Ctrl/Cmd+clic o el botón central abren en el otro sitio.</p>
-      </div>
-      <div className="max-w-sm space-y-2">
-        <label htmlFor="ui-scale" className="flex items-center text-sm font-medium">
-          Escala de la interfaz
-          <span className="ml-auto rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-600 dark:bg-raised dark:text-muted">{draft}%</span>
-        </label>
-        <input id="ui-scale" type="range" min={min} max={max} step={1} value={draft} className="ui-range w-full"
-          style={{ "--fill": `${fill}%` } as React.CSSProperties}
-          onChange={(e) => setDraft(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
-        <div className="flex justify-between text-[11px] text-slate-400 dark:text-muted">
-          <span>{min}%</span>
-          <button type="button" className="hover:text-slate-700 dark:hover:text-white" onClick={() => setScale(1)}>100%</button>
-          <span>{max}%</span>
-        </div>
-        <p className="text-xs text-slate-500 dark:text-muted">
-          Se aplica al soltar. También con Ctrl + / Ctrl − (de 5 en 5) y Ctrl 0 para volver al 100% (Cmd en macOS). Se guarda en este navegador.
-        </p>
-      </div>
-      <FontPicker id="ui-font" label="Fuente de la interfaz" kind="ui" fonts={ui} fallback="San Francisco en Mac e Inter, incluida en Dory, en el resto." />
-      <FontPicker id="terminal-font" label="Fuente de la terminal" kind="terminal" fonts={mono} fallback={`${DEFAULT_TERMINAL_FONT.replace(/"/g, "").split(",").slice(0, 3).join(", ")}…`} />
-      <div className="max-w-sm space-y-2">
-        <span className="block text-sm font-medium">Editor de archivos</span>
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <span className="block text-sm font-medium">Modo Vim por defecto</span>
-            <span className="block text-xs text-slate-500 dark:text-muted">Se aplica en todos los hilos y se sincroniza con el botón VIM del editor.</span>
           </div>
+        </SettingRow>
+        <SettingRow title="Chats laterales y subagentes" help="Ctrl/Cmd+clic abre en el otro sitio.">
+          <Segmented label="Chats laterales y subagentes" value={sideTarget} options={SIDE_TARGETS} onChange={(v) => setSideTarget(v)} />
+        </SettingRow>
+      </SettingGroup>
+
+      <SettingGroup title="Tipografía">
+        <FontPicker label="Fuente de la interfaz" kind="ui" fonts={ui} />
+        <FontPicker label="Fuente de la terminal" kind="terminal" fonts={mono} help="Usa una Nerd Font para ver iconos." />
+      </SettingGroup>
+
+      <SettingGroup title="Editor">
+        <SettingRow title="Modo Vim por defecto" help="Sincronizado con el botón VIM del editor." inline>
           <Switch label="Modo Vim por defecto" checked={editorVim} onChange={setEditorVim} />
-        </div>
-      </div>
+        </SettingRow>
+      </SettingGroup>
     </div>
   );
 }
@@ -83,7 +71,7 @@ export function AppearanceSettings() {
 // FontPicker chooses a font among the ones installed on this device. The
 // choice goes first in the stack and the defaults stay behind it, so a font
 // that is missing or lacks a glyph falls back instead of breaking the text.
-function FontPicker({ id, label, kind, fonts, fallback }: { id: string; label: string; kind: "ui" | "terminal"; fonts: string[] | null; fallback: string }) {
+function FontPicker({ label, kind, fonts, help }: { label: string; kind: "ui" | "terminal"; fonts: string[] | null; help?: string }) {
   const [, bump] = useState(0);
   // The picker always shows the family in use: the chosen one or, with no choice, the one the defaults draw with.
   const [fallbackName] = useState(() => defaultFontName(kind));
@@ -99,22 +87,23 @@ function FontPicker({ id, label, kind, fonts, fallback }: { id: string; label: s
   const bundled = kind === "ui" ? [BUNDLED_FONT] : [];
   const names = [...new Set([value, fallbackName, ...bundled, ...(fonts ?? [])])].sort((a, b) => a.localeCompare(b));
   const options = names.map((f) => ({ value: f, label: f === chosen && f !== fallbackName && !bundled.includes(f) && !fonts?.includes(f) ? `${f} (no instalada)` : f }));
+  const rowHelp = fonts && fonts.length === 0 ? "No se pudieron listar las fuentes del equipo." : help;
+  const modified = Boolean(chosen) || size !== DEFAULT_SIZE[kind];
   return (
-    <div className="max-w-md space-y-2">
-      <span id={id} className="block text-sm font-medium">{label}</span>
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1"><Select value={value} options={options} placeholder={value} onChange={(v) => { chooseFont(kind, v === fallbackName ? "" : v); bump((n) => n + 1); }} /></div>
-        <input type="number" aria-label={`Tamaño de ${label.toLowerCase()}`} title="Tamaño en px" min={min} max={max} step={1} value={draft} placeholder={String(DEFAULT_SIZE[kind])}
-          onChange={(e) => { setDraft(e.target.value); const n = Number(e.target.value); if (e.target.value !== "" && n >= min && n <= max) { chooseSize(kind, n); bump((x) => x + 1); } }}
-          onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
-          className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-border-strong dark:bg-surface" />
-        <span className="text-xs text-slate-500 dark:text-muted">px</span>
-        <button type="button" disabled={size === DEFAULT_SIZE[kind]} onClick={() => { chooseSize(kind, DEFAULT_SIZE[kind]); bump((n) => n + 1); }} className="text-xs text-slate-500 hover:text-slate-900 disabled:invisible dark:text-muted dark:hover:text-white">Restablecer</button>
+    <SettingRow title={label} help={rowHelp}>
+      <div className="flex w-full items-center gap-2 sm:w-88">
+        <Select ariaLabel={label} className="min-w-0 flex-1" value={value} options={options} placeholder={value} onChange={(v) => { chooseFont(kind, v === fallbackName ? "" : v); bump((n) => n + 1); }} />
+        <div className="flex shrink-0 items-center gap-1">
+          <Input type="number" aria-label={`Tamaño de ${label.toLowerCase()}`} title="Tamaño en px" min={min} max={max} step={1} value={draft} placeholder={String(DEFAULT_SIZE[kind])}
+            onChange={(e) => { setDraft(e.target.value); const n = Number(e.target.value); if (e.target.value !== "" && n >= min && n <= max) { chooseSize(kind, n); bump((x) => x + 1); } }}
+            onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
+            className="!w-16 shrink-0 text-center tabular-nums" />
+          <span className="text-xs text-slate-500 dark:text-muted">px</span>
+        </div>
+        <button type="button" title="Restablecer" aria-label={`Restablecer ${label.toLowerCase()}`} disabled={!modified} onClick={() => { chooseFont(kind, ""); chooseSize(kind, DEFAULT_SIZE[kind]); bump((n) => n + 1); }} className={resetButton}>
+          <Icon icon={ArrowCounterClockwise} className="size-3.5" aria-hidden="true" />
+        </button>
       </div>
-      <p className="text-xs text-slate-500 dark:text-muted">
-        {fonts && fonts.length === 0 ? "No se han podido listar las fuentes de este equipo; se usa la de siempre. " : ""}
-        Solo se ofrecen {kind === "ui" ? "Inter y " : ""}las fuentes instaladas en este equipo{kind === "terminal" ? " de ancho fijo. Para ver los iconos de la terminal elige una Nerd Font" : ""}. Si falta o no tiene un símbolo, se usa la siguiente: {fallback} Se guarda en este navegador.
-      </p>
-    </div>
+    </SettingRow>
   );
 }

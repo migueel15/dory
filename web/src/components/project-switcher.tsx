@@ -145,7 +145,7 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
       {current ? <ProjectIcon project={current} className={folded ? "size-6" : "mr-2.5 size-[1.125rem]"} /> : <Icon icon={SquaresFour} aria-hidden="true" className={folded ? "size-6 shrink-0" : "mr-2.5 size-[1.125rem] shrink-0 opacity-80"} />}
       {!folded && <>
         <span className="min-w-0 flex-1 truncate">{name}</span>
-        <Icon icon={CaretUpDown} aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
+        <Icon icon={CaretUpDown} aria-hidden="true" className="size-4 shrink-0 text-slate-400 dark:text-muted" />
       </>}
     </button>
   );
@@ -164,7 +164,7 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
         <div ref={panel} style={pos} className="notif-in fixed z-[100] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl dark:border-border dark:bg-surface">
           <div className="flex items-center gap-1 border-b border-slate-200 p-1.5 dark:border-border">
             <div className="relative min-w-0 flex-1">
-              <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-muted" />
               <Input bare autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setHighlight(0); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((i) => Math.min(i + 1, options.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((i) => Math.max(i - 1, 0)); } else if (e.key === "Enter" && options[highlight]) { e.preventDefault(); pick(options[highlight].id); } }} placeholder="Buscar proyecto…" aria-label="Buscar proyecto" className="py-1.5 pl-8 pr-2" />
             </div>
             <button type="button" onClick={() => { setOpen(false); setAdding(true); }} title="Nuevo proyecto" aria-label="Nuevo proyecto"
@@ -177,12 +177,12 @@ export function ProjectSwitcher({ compact = false, folded = false }: { compact?:
               <button key={p.id || "all"} type="button" role="option" aria-selected={p.id === project} onClick={() => pick(p.id)}
                 onContextMenu={!isPhone && p.id ? (e) => openContextMenu(e, p) : undefined}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 sm:min-h-0 dark:hover:bg-raised ${i === highlight ? "bg-slate-100 dark:bg-raised" : ""}`}>
-                {p.id ? <ProjectIcon project={p} /> : <Icon icon={SquaresFour} aria-hidden="true" className="size-4 shrink-0 text-slate-400" />}
+                {p.id ? <ProjectIcon project={p} /> : <Icon icon={SquaresFour} aria-hidden="true" className="size-4 shrink-0 text-slate-400 dark:text-muted" />}
                 <span className={`min-w-0 flex-1 truncate ${p.id === project ? "font-medium text-blue-700 dark:text-accent-text" : ""}`}>{p.name}</span>
                 {p.id === project && <Icon icon={Check} aria-hidden="true" className="size-4 shrink-0 text-blue-700 dark:text-accent-text" />}
               </button>
             ))}
-            {options.length === 0 && <p className="px-2 py-2 text-sm text-slate-400">Ningún proyecto coincide.</p>}
+            {options.length === 0 && <p className="px-2 py-2 text-sm text-slate-400 dark:text-muted">Ningún proyecto coincide.</p>}
           </div>
         </div>,
         document.body,

@@ -341,7 +341,7 @@ export function BrowserPanel({ threadId, remote, keyboard, compact = false, chil
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); send({ t: "close", tab: t.id }); } }}
               className={`group flex max-w-48 shrink-0 items-center rounded-md text-xs ${t.active ? "bg-slate-100 font-medium dark:bg-raised" : "text-slate-500 hover:bg-slate-50 dark:text-muted dark:hover:bg-raised/60"}`}>
               <button type="button" onClick={() => send({ t: "activate", tab: t.id })} title={t.url} className="flex min-w-0 items-center gap-1.5 py-1 pl-2 pr-1 outline-none focus-visible:outline-none">
-                {agentOn(t.id) ? <Icon icon={Robot} weight="fill" className="size-3.5 shrink-0 animate-pulse text-violet-500" aria-label="El agente está usando esta pestaña" /> : <Icon icon={Browser} className="size-3.5 shrink-0" />}
+                {agentOn(t.id) ? <Icon icon={Robot} weight="fill" className="size-3.5 shrink-0 animate-pulse text-merged-text" aria-label="El agente está usando esta pestaña" /> : <Icon icon={Browser} className="size-3.5 shrink-0" />}
                 <span className="truncate">{isBlank(t) ? "Nueva pestaña" : t.title || t.url}</span>
               </button>
               <button type="button" onClick={() => send({ t: "close", tab: t.id })} aria-label="Cerrar la pestaña" className="mr-1 grid size-4 place-items-center opacity-60 outline-none focus-visible:outline-none hover:opacity-100"><Icon icon={X} className="size-3" /></button>
@@ -364,7 +364,7 @@ export function BrowserPanel({ threadId, remote, keyboard, compact = false, chil
           viewWidth={state.view_width}
         />
       )}
-      {error && <p className="shrink-0 bg-amber-50 px-3 py-1 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">{error}</p>}
+      {error && <p className="shrink-0 bg-warning-subtle px-3 py-1 text-xs text-warning-text">{error}</p>}
       <div className={`flex min-h-0 flex-1 ${state.view_width > 0 ? "justify-center bg-slate-100 dark:bg-canvas" : ""}`}>
         <div ref={view} className="relative min-h-0 w-full bg-white dark:bg-[#1a1a1d]"
           style={state.view_width > 0 ? { width: `min(100%, ${state.view_width}px)` } : undefined}>
@@ -461,7 +461,7 @@ function AddressBar({
       <ZoneCommentButton active={zoneComment} disabled={!canZoneComment} onToggle={onToggleZoneComment} />
       <button type="button" onClick={() => send({ t: "control", on: !userControl })}
         title={userControl ? "Devolver el control al agente" : "Tomar el control: el agente podrá leer y capturar, pero no actuar"}
-        className={`flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs ${userControl ? "bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200" : "text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"}`}>
+        className={`flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs ${userControl ? "bg-merged-subtle text-merged-text" : "text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"}`}>
         {userControl ? <><Icon icon={Robot} className="size-3.5" />Devolver</> : <><Icon icon={HandPointing} className="size-3.5" />Tomar el control</>}
       </button>
     </div>

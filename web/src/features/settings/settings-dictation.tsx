@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from "react";
-import { Check,DownloadSimple } from "@phosphor-icons/react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Check, CircleNotch, DownloadSimple, ShieldCheck, Trash, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -8,17 +8,29 @@ import {
   useRemoveSpeechModel,
   useRepairSpeechModel,
   useVerifySpeechModel,
+  type SpeechModel,
 } from "../../api/queries/dictation";
-import { Button,ErrorText } from "../../components/ui";
-import { getTranscriptStyle,selectedSpeechModel,setTranscriptStyle,speechKey,subscribe,useSpeechModels,type TranscriptStyle } from "../composer/speech-models";
-import { catalogSupportsManagement,dictationDestination,formatDownloadProgress } from "../composer/speech-selection";
+import { Button, ErrorText, iconButton, Notice, Segmented, SettingGroup, SettingRow, StatusPill } from "../../components/ui";
+import { getTranscriptStyle, selectedSpeechModel, setTranscriptStyle, speechKey, subscribe, useSpeechModels, type TranscriptStyle } from "../composer/speech-models";
+import { catalogSupportsManagement, dictationDestination } from "../composer/speech-selection";
 import { DictationHistory } from "./dictation-history";
 import { useNodes } from "../composer/launch-picker";
 import { normalizeInput } from "./input-normalize";
 import { ValueDiff } from "./input-settings";
-import { useNodeSettings,type SectionProps } from "./settings-node";
+import { useNodeSettings, type SectionProps } from "./settings-node";
 
 const oldNodeHint = "Actualiza este nodo para cancelar, verificar, reparar o eliminar modelos.";
+
+const TRANSCRIPT_STYLES: readonly (readonly [TranscriptStyle, string])[] = [
+  ["clean", "Limpio"],
+  ["verbatim", "Literal"],
+];
+
+function downloadPercent(model: SpeechModel): number | null {
+  if (model.percent !== undefined) return Math.min(100, Math.max(0, model.percent));
+  if (model.total && model.total > 0) return Math.min(100, Math.round(((model.downloaded ?? 0) * 100) / model.total));
+  return null;
+}
 
 // DictationSettings is the Dictado section of the settings: which speech model
 // each node uses. The models are downloaded on this node, whose list is shown.
@@ -35,13 +47,31 @@ export function DictationSettings({ node }: SectionProps) {
   const destination = dictationDestination(node, nodes, { remoteServer: active?.origin === "remote" });
   const canManage = catalogSupportsManagement(catalog.data);
   const style = useSyncExternalStore(subscribe, getTranscriptStyle);
+  const [verifiedId, setVerifiedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!verifiedId) return;
+    const t = setTimeout(() => setVerifiedId(null), 3000);
+    return () => clearTimeout(t);
+  }, [verifiedId]);
+
   const nameOf = (id?: string) => id ? catalog.data?.models.find((model) => model.id === id)?.name ?? id : "sin elegir";
   const onCatalog = { onSuccess: (data: typeof catalog.data) => { if (data) qc.setQueryData(speechKey, data); } };
   const download = useDownloadSpeechModel(onCatalog);
   const cancel = useCancelSpeechModel(onCatalog);
-  const verify = useVerifySpeechModel(onCatalog);
+  const verify = useVerifySpeechModel({
+    onSuccess: (data, id) => {
+      if (data) qc.setQueryData(speechKey, data);
+      const updated = data?.models.find((m) => m.id === id);
+      if (updated?.status === "installed" && updated.weights !== "corrupt") setVerifiedId(id);
+    },
+  });
   const repair = useRepairSpeechModel(onCatalog);
-  const remove = useRemoveSpeechModel(onCatalog);
+  const remove = useRemoveSpeechModel({
+    onSuccess: (data, id) => {
+      if (data) qc.setQueryData(speechKey, data);
+      if (chosen === id) settings.setPath(["input", "dictation", "model"], "");
+    },
+  });
   const actionError = catalog.error ?? download.error ?? cancel.error ?? verify.error ?? repair.error ?? remove.error ?? settings.error;
   const busyFor = (id: string) =>
     (download.isPending && download.variables === id) ||
@@ -49,90 +79,195 @@ export function DictationSettings({ node }: SectionProps) {
     (verify.isPending && verify.variables === id) ||
     (repair.isPending && repair.variables === id) ||
     (remove.isPending && remove.variables === id);
+
+  const models = catalog.data?.models ?? [];
+  const modelDiff = (
+    <div className="flex items-center gap-2">
+      <ValueDiff items={settings.values(["input", "dictation", "model"]).map((v) => ({ label: v.label, text: nameOf(v.value) }))} />
+      <span className="text-xs text-slate-500 dark:text-muted">{destination}</span>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
-      <section aria-labelledby="dictation-title" className="space-y-3">
-        <div className="flex items-center gap-2"><h2 id="dictation-title" className="text-lg font-semibold">Dictado</h2><ValueDiff items={settings.values(["input", "dictation", "model"]).map((v) => ({ label: v.label, text: nameOf(v.value) }))} /></div>
-        <p className="text-sm text-slate-600 dark:text-muted"><strong>{destination}</strong>. {active?.origin === "remote" ? "El audio se envía al servidor remoto configurado para este modelo." : node === "local" ? "Descarga un modelo y elige cuál usar en el cuadro de mensaje." : "El audio se procesa en el nodo destino y el modelo se elige explícitamente en el cuadro de mensaje."}</p>
-        {node !== "all" && node !== "local" && <p role="status" className="text-sm text-slate-500 dark:text-muted">La lista de modelos y las descargas corresponden a este dispositivo.</p>}
-        <p className="text-sm text-slate-500 dark:text-muted">Configura el atajo de dictado en Ajustes → Atajos.</p>
-        {unavailable && <p role="alert" className="text-sm text-amber-700 dark:text-amber-400">El modelo «{nameOf(chosen)}» no está instalado en este nodo. Descárgalo o elige otro modelo; no se usará otro en su lugar.</p>}
-        {catalog.data && !catalog.data.runtime && <p role="status" className="text-sm text-amber-700 dark:text-amber-400">NeMo-Speech no está disponible en este nodo.</p>}
-        {catalog.isPending && <p className="text-sm text-slate-500 dark:text-muted">Cargando modelos…</p>}
-        <ErrorText error={actionError} />
-        <ul aria-label="Modelos de dictado" className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white dark:divide-border dark:border-border dark:bg-surface">
-          {catalog.data?.models.map((model) => {
-            const busy = busyFor(model.id);
-            const isRemote = model.origin === "remote";
-            const isCorrupt = model.weights === "corrupt";
-            return (
-              <li key={model.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                <div>
-                  <h3 className="text-sm font-medium">{model.name}</h3>
-                  <p className="text-xs text-slate-500 dark:text-muted">
-                    {model.streaming ? "Vista previa en directo" : "Transcribe al terminar"} · {Math.round(model.bytes / 2 ** 20)} MiB
-                    {isRemote ? " · Servidor remoto" : ""}
-                    {model.status === "downloading" ? ` · ${formatDownloadProgress(model)}` : ""}
-                  </p>
-                  {model.error && <p role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">{model.error}</p>}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
+      <div className="space-y-2">
+        {catalog.isPending ? (
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-text">Modelos</h2>
+              {modelDiff}
+            </div>
+            <Notice loading />
+          </section>
+        ) : models.length === 0 ? (
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-text">Modelos</h2>
+              {modelDiff}
+            </div>
+            <Notice>No hay modelos disponibles.</Notice>
+          </section>
+        ) : (
+          <SettingGroup title="Modelos" action={modelDiff}>
+            {models.map((model) => {
+              const busy = busyFor(model.id);
+              const verifying = verify.isPending && verify.variables === model.id;
+              const verified = verifiedId === model.id;
+              const isRemote = model.origin === "remote";
+              const isCorrupt = model.weights === "corrupt";
+              const isActive = active?.id === model.id;
+              const isDownloading = model.status === "downloading";
+              const pct = isDownloading ? downloadPercent(model) : null;
+              const haveMiB = Math.round((model.downloaded ?? 0) / 2 ** 20);
+              const totalMiB = Math.round((model.total || model.bytes) / 2 ** 20);
+
+              return (
+                <SettingRow
+                  key={model.id}
+                  title={model.name}
+                  help={
+                    <>
+                      {model.streaming ? "Vista previa en directo" : "Transcribe al terminar"}
+                      {!isDownloading && ` · ${Math.round(model.bytes / 2 ** 20)} MiB`}
+                      {isRemote && " · Remoto"}
+                      {verified && <span role="status" className="ml-1.5 font-medium text-success-text">· Archivos íntegros</span>}
+                      {model.error && <span role="alert" className="mt-0.5 block text-danger-text">{model.error}</span>}
+                    </>
+                  }
+                >
                   {model.status === "installed" ? (
                     <>
-                      {active?.id === model.id ? <span className="inline-flex items-center gap-1.5 px-2 text-sm"><Icon icon={Check} className="size-4" />En uso</span> :
-                        <Button type="button" variant="ghost" disabled={!catalog.data?.runtime || !settings.loaded || settings.pending} onClick={() => settings.setPath(["input", "dictation", "model"], model.id)}>Usar modelo</Button>}
+                      {isActive ? (
+                        <StatusPill tone="green">En uso</StatusPill>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="sm:h-8"
+                          disabled={!catalog.data?.runtime || !settings.loaded || settings.pending}
+                          onClick={() => settings.setPath(["input", "dictation", "model"], model.id)}
+                        >
+                          Usar
+                        </Button>
+                      )}
                       {!isRemote && (
                         <>
-                          <Button type="button" variant="ghost" disabled={!canManage || busy} title={!canManage ? oldNodeHint : undefined} onClick={() => verify.mutate(model.id)}>Verificar</Button>
-                          <Button type="button" variant="ghost" disabled={!canManage || busy} title={!canManage ? oldNodeHint : undefined} onClick={() => remove.mutate(model.id)}>Eliminar</Button>
+                          <button
+                            type="button"
+                            className={iconButton}
+                            disabled={!canManage || busy}
+                            title={canManage ? "Comprobar integridad de los archivos" : oldNodeHint}
+                            aria-label={`Verificar ${model.name}`}
+                            onClick={() => verify.mutate(model.id)}
+                          >
+                            {verifying ? (
+                              <Icon icon={CircleNotch} className="size-4 animate-spin" aria-hidden="true" />
+                            ) : verified ? (
+                              <Icon icon={Check} className="size-4 text-success-text" aria-hidden="true" />
+                            ) : (
+                              <Icon icon={ShieldCheck} className="size-4" aria-hidden="true" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            className={iconButton}
+                            disabled={!canManage || busy}
+                            title={canManage ? "Eliminar modelo" : oldNodeHint}
+                            aria-label={`Eliminar ${model.name}`}
+                            onClick={() => remove.mutate(model.id)}
+                          >
+                            <Icon icon={Trash} className="size-4" aria-hidden="true" />
+                          </button>
                         </>
                       )}
                     </>
-                  ) : model.status === "downloading" ? (
-                    <>
-                      <span className="px-2 text-xs text-slate-500 dark:text-muted">{formatDownloadProgress(model)}</span>
-                      <Button type="button" variant="ghost" disabled={!canManage || busy} title={!canManage ? oldNodeHint : undefined} onClick={() => cancel.mutate(model.id)}>Cancelar</Button>
-                    </>
+                  ) : isDownloading ? (
+                    <div className="flex w-full items-center gap-2.5 sm:w-auto">
+                      <div className="flex min-w-0 flex-1 flex-col gap-1 sm:w-44 sm:flex-none">
+                        <div className="flex items-center justify-between gap-2 font-mono text-xs tabular-nums text-slate-500 dark:text-muted">
+                          <span>{pct !== null ? `${pct}%` : "Descargando…"}</span>
+                          {totalMiB > 0 && <span>{haveMiB} / {totalMiB} MiB</span>}
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-raised" role="progressbar" aria-valuenow={pct ?? undefined} aria-valuemin={0} aria-valuemax={100} aria-label={`Descargando ${model.name}`}>
+                          <div className={`h-full rounded-full bg-accent transition-[width] duration-200 ${pct === null ? "w-1/3 animate-pulse" : ""}`} style={pct !== null ? { width: `${pct}%` } : undefined} />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={iconButton}
+                        disabled={!canManage || busy}
+                        title={canManage ? "Cancelar descarga" : oldNodeHint}
+                        aria-label={`Cancelar descarga de ${model.name}`}
+                        onClick={() => cancel.mutate(model.id)}
+                      >
+                        <Icon icon={X} className="size-4" aria-hidden="true" />
+                      </button>
+                    </div>
                   ) : isCorrupt || model.status === "failed" ? (
-                    <Button type="button" variant="ghost" disabled={busy}
-                      onClick={() => (canManage ? repair.mutate(model.id) : download.mutate(model.id))}>
-                      <Icon icon={DownloadSimple} className="mr-1.5 size-4" />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="sm:h-8"
+                      disabled={busy}
+                      onClick={() => (canManage ? repair.mutate(model.id) : download.mutate(model.id))}
+                    >
+                      <Icon icon={DownloadSimple} className="size-4" aria-hidden="true" />
                       {canManage ? "Reparar" : "Reintentar"}
                     </Button>
                   ) : (
-                    <Button type="button" variant="ghost" disabled={busy}
-                      onClick={() => download.mutate(model.id)}>
-                      <Icon icon={DownloadSimple} className="mr-1.5 size-4" />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="sm:h-8"
+                      disabled={busy}
+                      onClick={() => download.mutate(model.id)}
+                    >
+                      <Icon icon={DownloadSimple} className="size-4" aria-hidden="true" />
                       Descargar
                     </Button>
                   )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        {active?.styles && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-border dark:bg-surface">
-            <div>
-              <h3 className="text-sm font-medium">Estilo de transcripción</h3>
-              <p className="text-xs text-slate-500 dark:text-muted">Limpio elimina muletillas y repeticiones; literal conserva todo lo dicho.</p>
-            </div>
-            <div className="flex items-center gap-1.5" role="group" aria-label="Estilo de transcripción">
-              {(["clean", "verbatim"] as TranscriptStyle[]).map((option) => (
-                <Button
-                  key={option}
-                  type="button"
-                  variant={style === option ? "default" : "ghost"}
-                  onClick={() => setTranscriptStyle(option)}
-                >
-                  {option === "clean" ? "Limpio (clean)" : "Literal (verbatim)"}
-                </Button>
-              ))}
-            </div>
-          </div>
+                </SettingRow>
+              );
+            })}
+          </SettingGroup>
         )}
-      </section>
+
+        {unavailable && (
+          <p role="alert" className="text-xs text-warning-text">
+            «{nameOf(chosen)}» no está instalado en este nodo. Descárgalo o elige otro.
+          </p>
+        )}
+        {catalog.data && !catalog.data.runtime && (
+          <p role="status" className="text-xs text-warning-text">
+            NeMo-Speech no está disponible en este nodo.
+          </p>
+        )}
+        {node !== "all" && node !== "local" && (
+          <p role="status" className="text-xs text-slate-500 dark:text-muted">
+            Los modelos y descargas corresponden a este dispositivo.
+          </p>
+        )}
+        <ErrorText error={actionError} />
+      </div>
+
+      {active?.styles && (
+        <SettingGroup title="Transcripción">
+          <SettingRow title="Estilo" help="Limpio quita muletillas; literal conserva todo.">
+            <Segmented
+              label="Estilo de transcripción"
+              value={style}
+              options={TRANSCRIPT_STYLES}
+              onChange={setTranscriptStyle}
+            />
+          </SettingRow>
+        </SettingGroup>
+      )}
+
       <DictationHistory />
+
+      <p className="text-xs text-slate-500 dark:text-muted">
+        El atajo de dictado se configura en Atajos.
+      </p>
     </div>
   );
 }

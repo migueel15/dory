@@ -48,7 +48,7 @@ export function Message({ author, verb, at, url, body, canEdit, canDelete, editT
         <span><span className="font-medium text-slate-700 dark:text-text">{author}</span>{verb && ` ${verb}`} · {url ? <a href={url} target="_blank" rel="noreferrer" className="hover:underline">{when}</a> : when}</span>
         {actions.length > 0 && <button type="button" aria-label="Acciones del comentario" aria-haspopup="menu" title="Acciones"
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); open(r.right - 200, r.bottom + 4); }}
-          className="ml-auto grid size-7 place-items-center rounded-md text-slate-400 opacity-60 transition hover:bg-slate-100 hover:text-slate-700 group-hover/msg:opacity-100 dark:hover:bg-raised dark:hover:text-text">
+          className="ml-auto grid size-7 place-items-center rounded-md text-slate-400 dark:text-muted opacity-60 transition hover:bg-slate-100 hover:text-slate-700 group-hover/msg:opacity-100 dark:hover:bg-raised dark:hover:text-text">
           <Icon icon={DotsThree} className="size-4" />
         </button>}
       </div>
@@ -91,8 +91,8 @@ function hunkTail(hunk: string, count: number): HunkLine[] {
   return out.slice(-count);
 }
 
-const rowTone = { add: "bg-green-500/10", del: "bg-red-500/10", ctx: "" };
-const signTone = { add: "text-green-600 dark:text-green-400", del: "text-red-600 dark:text-red-400", ctx: "text-transparent" };
+const rowTone = { add: "bg-success-subtle", del: "bg-danger-subtle", ctx: "" };
+const signTone = { add: "text-success-text", del: "text-danger-text", ctx: "text-transparent" };
 
 function HunkRows({ lines, numbers = true }: { lines: HunkLine[]; numbers?: boolean }) {
   return (
@@ -148,7 +148,7 @@ export function ThreadCard({ t, me, people, links, act, busy }: { t: GithubThrea
     <div className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-border dark:bg-surface">
       <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 dark:border-border dark:bg-raised/60">
         <button type="button" onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-          <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-500 transition-transform ${open ? "" : "-rotate-90"}`} />
+          <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-500 dark:text-muted transition-transform ${open ? "" : "-rotate-90"}`} />
           <span className="truncate font-mono text-xs">{t.path}</span>
           {t.line > 0 && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{t.start_line ? `Líneas ${t.start_line}–${t.line}` : `Línea ${t.line}`}</span>}
         </button>

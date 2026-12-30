@@ -14,8 +14,9 @@ import (
 func (c Claude) Session(ctx context.Context) (bool, string, error) {
 	out, err := kit.WithEnv(cmdexec.CommandContext(ctx, c.bin(), "auth", "status"), c.Environ()).Output()
 	var st struct {
-		LoggedIn   *bool  `json:"loggedIn"`
-		AuthMethod string `json:"authMethod"`
+		LoggedIn         *bool  `json:"loggedIn"`
+		AuthMethod       string `json:"authMethod"`
+		SubscriptionType string `json:"subscriptionType"`
 	}
 	// A signed-out CLI can exit nonzero with a valid JSON status.
 	if json.Unmarshal(out, &st) != nil || st.LoggedIn == nil {
@@ -24,9 +25,29 @@ func (c Claude) Session(ctx context.Context) (bool, string, error) {
 	if *st.LoggedIn && err != nil {
 		return false, "", err
 	}
-	return *st.LoggedIn, st.AuthMethod, nil
+	return *st.LoggedIn, formatSubscription(st.SubscriptionType, st.AuthMethod), nil
+}
+
+func formatSubscription(sub, authMethod string) string {
+	switch sub {
+	case "pro":
+		return "Claude Pro"
+	case "max":
+		return "Claude Max"
+	case "team":
+		return "Claude Team"
+	case "enterprise":
+		return "Claude Enterprise"
+	case "free":
+		return "Claude Free"
+	case "":
+		return authMethod
+	default:
+		return sub
+	}
 }
 func (c Claude) LoginCommand() []string  { return []string{c.bin(), "auth", "login"} }
+func (c Claude) LogoutCommand() []string { return []string{c.bin(), "auth", "logout"} }
 func (c Claude) UpdateCommand() []string { return []string{c.bin(), "update"} }
 
 func (Claude) InstallCommand() []string {

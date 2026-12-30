@@ -131,7 +131,7 @@ async function finished(id: string, text: string) {
   change(id, { state: "sending", text });
   const result = await sendDictation(outbound, text);
   if (result === "sent") change(id, { state: "sent" });
-  else change(id, { state: "done", send: false, error: sendErrors[result] });
+  else change(id, { state: "done", send: false, error: result === "empty" ? undefined : sendErrors[result] });
 }
 
 function subscribe(notify: () => void) {

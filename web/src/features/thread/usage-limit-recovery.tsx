@@ -54,7 +54,7 @@ export function UsageLimitRecovery({ t }: { t: ThreadView }) {
   if (t.blocked_reason !== "usage_limit" || t.running) return null;
 
   return (
-    <div role="region" aria-label="Recuperación por límite de uso" className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+    <div role="region" aria-label="Recuperación por límite de uso" className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-warning-border bg-warning-subtle px-3.5 py-2.5 text-sm text-amber-950 dark:text-amber-200">
       <p className="min-w-0 flex-1 text-xs leading-relaxed">
         Hilo pausado por límite de uso. Cambia de modelo para continuar automáticamente o reintenta con el actual.
       </p>

@@ -40,6 +40,9 @@ func detectAdmin(ctx context.Context, admin harness.Admin, st *Status) {
 	if len(admin.LoginCommand()) > 0 {
 		st.Capabilities = append(st.Capabilities, "login")
 	}
+	if la, ok := admin.(harness.LogoutAdmin); ok && len(la.LogoutCommand()) > 0 {
+		st.Capabilities = append(st.Capabilities, "logout")
+	}
 	if len(admin.UpdateCommand()) > 0 {
 		st.Capabilities = append(st.Capabilities, "update")
 	}
@@ -79,6 +82,38 @@ func (m *Manager) StartJob(provider, kind string) (*Job, error) {
 	}
 	return m.pool.StartJob(provider, kind, args, accountEnvironment(p.Accounts),
 		kind == "login" && p.Info().Capabilities.LoginCode, kind == "login" && p.Info().Capabilities.InteractiveLogin, finished)
+}
+
+func (m *Manager) LogoutProvider(ctx context.Context, provider string) error {
+	if m.ProvidersLocked {
+		return ErrProvidersLocked
+	}
+	p, ok := m.registry.Get(provider)
+	if !ok || p.Admin == nil {
+		return ErrProvider
+	}
+	la, ok := p.Admin.(harness.LogoutAdmin)
+	if !ok {
+		return ErrProvider
+	}
+	args := la.LogoutCommand()
+	if len(args) == 0 {
+		return ErrProvider
+	}
+	run, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := cmdexec.CommandContext(run, args[0], args[1:]...)
+	cmd.Env = accountEnvironment(p.Accounts)
+	out, err := cmd.CombinedOutput()
+	m.invalidate()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg != "" {
+			return errors.New(msg)
+		}
+		return err
+	}
+	return nil
 }
 
 func (m *Manager) SubmitLoginCode(id, code string) error { return m.pool.SubmitLoginCode(id, code) }

@@ -74,7 +74,7 @@ function KindIcon({ blocking }: { blocking: boolean }) {
   const label = blocking ? "Bloquea" : "No bloquea";
   return (
     <span role="img" aria-label={label} title={label} className="grid size-4 shrink-0 place-items-center">
-      {blocking ? <Icon icon={Pause} weight="fill" className="size-3.5 text-amber-500" /> : <Icon icon={Clock} className="size-3.5" />}
+      {blocking ? <Icon icon={Pause} weight="fill" className="size-3.5 text-warning-text" /> : <Icon icon={Clock} className="size-3.5" />}
     </span>
   );
 }
@@ -98,7 +98,7 @@ function TargetSwitch({ stack, quoted, onWrite }: { stack: QuestionStack; quoted
         title={kept ? "Tienes un mensaje a medias" : undefined}
         onClick={() => { stack.chat(); onWrite(); }}>
         <Icon icon={ChatCircle} className="size-3.5" />Chat
-        {kept && <span role="img" aria-label="Mensaje a medias" className="size-1.5 rounded-full bg-amber-500" />}
+        {kept && <span role="img" aria-label="Mensaje a medias" className="size-1.5 rounded-full bg-warning" />}
       </button>
     </div>
   );
@@ -161,7 +161,7 @@ export function QuestionPanel({ stack, quoted, onWrite, onChoose }: {
             stack.choose(q.options![n - 1].label);
           }
         }}>
-        {group.failed && <p className="text-xs font-medium text-red-600 dark:text-red-400">No enviada</p>}
+        {group.failed && <p className="text-xs font-medium text-danger-text">No enviada</p>}
         <div className="mb-1 flex items-start gap-2">
           <p data-notice-question={group.id} className="min-w-0 flex-1 py-0.5 text-[0.9375rem] font-medium text-slate-900 dark:text-white">{cleanQuestionText(q.question)}</p>
           {total > 1 && (

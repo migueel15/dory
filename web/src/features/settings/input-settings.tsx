@@ -1,7 +1,8 @@
 import { Warning } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
+import { HoverCard } from "../../components/tooltip";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { api,type InputSettings } from "../../api/client";
 import { useNodeSettings } from "../../api/queries/hooks";
 import { storage,storageKeys } from "../../lib/storage";
@@ -67,10 +68,36 @@ export function useInputSettingsSync() {
   }, [data, qc]);
 }
 
-// ValueDiff is the warning icon of a value that differs between nodes; the
-// tooltip lists node → value. It renders nothing when they agree.
+// ValueDiff is the warning icon of a value that differs between nodes; on hover
+// it shows each node and its value. It renders nothing when they agree.
 export function ValueDiff({ items }: { items: { label: string; text: string }[] }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   if (new Set(items.map((i) => i.text)).size < 2) return null;
-  const tip = items.map((i) => `${i.label}: ${i.text}`).join(" · ");
-  return <span title={tip} aria-label={`Difiere entre nodos. ${tip}`} className="shrink-0 text-amber-500"><Icon icon={Warning} weight="fill" className="size-4" aria-hidden="true" /></span>;
+  const label = `Difiere entre nodos: ${items.map((i) => `${i.label}: ${i.text}`).join(", ")}`;
+  return (
+    <>
+      <span
+        tabIndex={0}
+        aria-label={label}
+        onPointerEnter={(e) => { if (e.pointerType === "mouse") setAnchor(e.currentTarget); }}
+        onPointerLeave={() => setAnchor(null)}
+        onFocus={(e) => setAnchor(e.currentTarget)}
+        onBlur={() => setAnchor(null)}
+        className="shrink-0 text-warning-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <Icon icon={Warning} weight="fill" className="size-4" aria-hidden="true" />
+      </span>
+      <HoverCard anchor={anchor}>
+        <p className="font-semibold text-amber-300 dark:text-warning-text">Difiere entre nodos</p>
+        <div className="mt-1 grid grid-cols-[auto_auto] items-center gap-x-4 gap-y-0.5">
+          {items.map((i) => (
+            <div key={i.label} className="contents">
+              <span className="text-slate-300 dark:text-text-secondary">{i.label}</span>
+              <span className="font-mono font-medium text-white dark:text-text">{i.text}</span>
+            </div>
+          ))}
+        </div>
+      </HoverCard>
+    </>
+  );
 }

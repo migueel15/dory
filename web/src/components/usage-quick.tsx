@@ -31,7 +31,7 @@ function Dial({ short, long, className = "size-5" }: { short?: number; long?: nu
     return (
       <>
         <path d={path(from, to)} fill="none" strokeWidth="3" className="stroke-current opacity-30" />
-        {span > 0.5 && <path d={fromStart ? path(from, from + span) : path(to - span, to)} fill="none" strokeWidth="3" className={left < 0.25 ? "stroke-red-600 dark:stroke-red-400" : "stroke-current"} />}
+        {span > 0.5 && <path d={fromStart ? path(from, from + span) : path(to - span, to)} fill="none" strokeWidth="3" className={left < 0.25 ? "stroke-danger-text" : "stroke-current"} />}
       </>
     );
   };
@@ -106,11 +106,11 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
       )}
       {open && createPortal(
         <div ref={panel} role="dialog" aria-label="Límites restantes" style={pos} className="notif-in fixed z-[100] space-y-3 rounded-lg border border-slate-200 bg-white p-3 shadow-xl dark:border-border dark:bg-surface">
-          {node.isPending && <p className="text-sm text-slate-400">Cargando…</p>}
-          {node.data && list.length === 0 && <p className="text-sm text-slate-400">Sin datos de límites: aparecen tras el primer turno de un agente.</p>}
+          {node.isPending && <p className="text-sm text-slate-400 dark:text-muted">Cargando…</p>}
+          {node.data && list.length === 0 && <p className="text-sm text-slate-400 dark:text-muted">Sin datos de límites: aparecen tras el primer turno de un agente.</p>}
           {list.map(([id, windows]) => (
             <div key={id} className="space-y-1">
-              <div className="flex items-center gap-1.5 text-sm font-medium"><ProviderIcon driver={id} />{names.get(id) ?? id}
+              <div className="flex items-center gap-1.5 text-sm font-medium"><ProviderIcon driver={id} compact />{names.get(id) ?? id}
                 {list.length > 1 && <button type="button" onClick={() => pinProvider(id)} aria-pressed={id === shown?.[0]} title={id === shown?.[0] ? "Se muestra en el icono" : "Mostrar en el icono"}
                   className={`ml-auto grid size-6 place-items-center rounded hover:bg-slate-100 dark:hover:bg-raised ${id === shown?.[0] ? "text-slate-900 dark:text-white" : "text-slate-300 dark:text-muted"}`}><Icon icon={PushPin} weight={id === shown?.[0] ? "fill" : "regular"} className="size-3.5" /></button>}
               </div>
@@ -118,7 +118,7 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
                 const used = usedOf(w);
                 const reset = windowReset(w);
                 const pace = expectedRemaining({ resets_at: reset, window_minutes: windowMinutes(w) || null });
-                const bar = used >= 95 ? "bg-red-600" : used >= 80 ? "bg-amber-500" : "bg-emerald-600";
+                const bar = used >= 95 ? "bg-danger" : used >= 80 ? "bg-warning" : "bg-success";
                 return (
                   <div key={w.kind} className="grid grid-cols-[minmax(0,6rem)_1fr_2.5rem] items-center gap-2 text-xs" title={reset ? `Se reinicia ${time(reset)}${paceTitle(pace)}` : windowLabel(w)}>
                     <span className="truncate text-slate-600 dark:text-text-secondary">{windowLabel(w)}</span>
@@ -132,7 +132,7 @@ export function UsageQuick({ tab = false }: { tab?: boolean }) {
           <div className="flex items-center border-t border-slate-200 pt-2 dark:border-border">
             <Link to="/usage" onClick={() => setOpen(false)} className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-text">Ver uso completo <Arrow /></Link>
             <button type="button" onClick={() => node.refetch()} disabled={node.isFetching} title="Actualizar" aria-label="Actualizar"
-              className="ml-auto grid size-6 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-900 disabled:hover:bg-transparent dark:hover:bg-raised dark:hover:text-white">
+              className="ml-auto grid size-6 place-items-center rounded text-slate-400 dark:text-muted hover:bg-slate-100 hover:text-slate-900 disabled:hover:bg-transparent dark:hover:bg-raised dark:hover:text-white">
               <Icon icon={ArrowClockwise} className={`size-3.5 ${node.isFetching ? "animate-spin" : ""}`} />
             </button>
           </div>

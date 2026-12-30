@@ -127,3 +127,36 @@ export function Icon({
     />
   );
 }
+
+export type IconDotTone = "info" | "warning" | "danger" | "success";
+export type IconDotPlacement = "spacious" | "compact";
+
+const ICON_DOT_TONES: Record<IconDotTone, string> = {
+  info: "bg-blue-500",
+  warning: "bg-warning",
+  danger: "bg-danger",
+  success: "bg-success",
+};
+
+const ICON_DOT_PLACEMENTS: Record<IconDotPlacement, string> = {
+  // Large icons with surrounding space (e.g. main sidebar rail and footer):
+  // separated top-right with a cutout ring matching the surface.
+  spacious: "-right-0.5 -top-0.5 size-2 ring-2 ring-white dark:ring-surface",
+  // Tighter icons where the dot overlaps the icon's corner.
+  compact: "right-0 top-0 size-1.5 ring-1 ring-white dark:ring-surface",
+};
+
+export interface IconDotProps {
+  tone?: IconDotTone;
+  placement?: IconDotPlacement;
+  className?: string;
+}
+
+export function IconDot({ tone = "info", placement = "spacious", className = "" }: IconDotProps) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`pointer-events-none absolute rounded-full ${ICON_DOT_TONES[tone]} ${ICON_DOT_PLACEMENTS[placement]} ${className}`}
+    />
+  );
+}

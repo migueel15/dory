@@ -15,7 +15,7 @@ export function KeptWorktrees() {
   const dirty = (kept.data ?? []).filter((k) => k.dirty);
   if (!dirty.length) return null;
   return (
-    <div role="status" className="mx-2 mb-2 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+    <div role="status" className="mx-2 mb-2 space-y-2 rounded-lg border border-warning-border bg-warning-subtle p-2 text-xs text-warning-text">
       <p className="font-medium">Worktrees conservados con cambios sin commitear</p>
       {dirty.map((k) => (
         <div key={k.thread_id} className="flex items-center gap-2">

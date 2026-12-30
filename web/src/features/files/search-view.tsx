@@ -118,7 +118,7 @@ export function SearchView({ threadId, onJump }: SearchViewProps) {
           <div className="px-3 py-4 text-center text-slate-400 dark:text-muted">Buscando...</div>
         )}
         {error && (
-          <div className="px-3 py-4 text-center text-rose-500">{error}</div>
+          <div className="px-3 py-4 text-center text-danger-text">{error}</div>
         )}
         {!loading && !error && result && result.files.length === 0 && (
           <div className="px-3 py-6 text-center text-slate-400 dark:text-muted">

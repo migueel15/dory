@@ -29,7 +29,7 @@ export function ZoneCommentButton({
       className={[
         "grid size-7 shrink-0 place-items-center rounded-md outline-none transition-colors focus-visible:outline-none disabled:opacity-40",
         active
-          ? "bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200"
+          ? "bg-merged-subtle text-merged-text"
           : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-white",
         className,
       ]

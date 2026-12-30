@@ -105,3 +105,43 @@ func TestRecentNoticesIncludesAllUnreadAndLatestRead(t *testing.T) {
 		t.Fatalf("got %v, want [n4 n3 n1]", []string{got[0].ID, got[1].ID, got[2].ID})
 	}
 }
+
+func TestArchiveNotices(t *testing.T) {
+	ctx := t.Context()
+	store := open(t)
+
+	for _, id := range []string{"n1", "n2", "n3"} {
+		if _, err := store.Notices().Create(ctx, Notice{
+			ID:    id,
+			Kind:  "thread.idle",
+			Title: "Aviso " + id,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.MarkNoticesRead(ctx, []string{"n2"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.ArchiveNotices(ctx, []string{"n1"}); err != nil {
+		t.Fatalf("ArchiveNotices subset: %v", err)
+	}
+	got, err := store.RecentNotices(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("expected 2 remaining notices, got %d", len(got))
+	}
+
+	if err := store.ArchiveNotices(ctx, nil); err != nil {
+		t.Fatalf("ArchiveNotices all: %v", err)
+	}
+	got, err = store.RecentNotices(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("expected 0 remaining notices, got %d", len(got))
+	}
+}

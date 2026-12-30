@@ -104,7 +104,7 @@ function CatalogCard({ entry, state, transport, creating, onAdd, onConnect }: {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1">
             <h3 className="truncate text-sm font-semibold" title={entry.name}>{entry.name}</h3>
-            {entry.verified && <span role="img" aria-label="Verificado" title="Verificado" className="inline-flex shrink-0 text-emerald-600 dark:text-emerald-400"><Icon icon={SealCheck} className="size-3.5" /></span>}
+            {entry.verified && <span role="img" aria-label="Verificado" title="Verificado" className="inline-flex shrink-0 text-success-text"><Icon icon={SealCheck} className="size-3.5" /></span>}
             {link && (
               <a href={link} target="_blank" rel="noreferrer" title="Abrir documentación" aria-label={`Documentación de ${entry.name}`}
                 className="shrink-0 p-1 text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-text"><Icon icon={ArrowSquareOut} className="size-3.5" /></a>
@@ -117,11 +117,11 @@ function CatalogCard({ entry, state, transport, creating, onAdd, onConnect }: {
             <Icon icon={Plus} className="size-3.5" />Añadir
           </Button>
         ) : state.waiting ? (
-          <span role="status" className="flex shrink-0 items-center gap-1 text-xs text-amber-700 dark:text-amber-400"><Icon icon={SpinnerGap} className="size-3.5 animate-spin" />Conectando…</span>
+          <span role="status" className="flex shrink-0 items-center gap-1 text-xs text-warning-text"><Icon icon={SpinnerGap} className="size-3.5 animate-spin" />Conectando…</span>
         ) : state.canConnect ? (
           <Button type="button" className="px-2.5 py-1 text-xs" onClick={() => onConnect(state.connector)}>Conectar</Button>
         ) : (
-          <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"><Icon icon={Check} className="size-3.5" />Añadido</span>
+          <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-success-text"><Icon icon={Check} className="size-3.5" />Añadido</span>
         )}
       </div>
       {state?.result && !state.result.ok && <ResultText result={state.result} />}

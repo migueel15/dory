@@ -96,7 +96,7 @@ export function FolderPicker({ env, dir, onDir, onBack, onPick, footer = true }:
         {(folders.data?.folders ?? []).map((f) => (
           <div key={f.path} className="flex items-center gap-1 rounded-lg pr-1 hover:bg-slate-50 dark:hover:bg-raised">
             <button type="button" onClick={() => onDir(f.path)} className={`${row} min-w-0 flex-1`}>
-              {f.git ? <Icon icon={GitBranch} className="size-4 shrink-0 text-emerald-600" /> : <Icon icon={FolderSimple} className="size-4 shrink-0 text-slate-400" />}
+              {f.git ? <Icon icon={GitBranch} className="size-4 shrink-0 text-success-text" /> : <Icon icon={FolderSimple} className="size-4 shrink-0 text-slate-400 dark:text-muted" />}
               <span className="truncate">{f.name}</span>
             </button>
             <Button type="button" variant="bare" className="shrink-0 text-xs" onClick={() => onPick(f.path)}>Elegir</Button>
@@ -364,8 +364,8 @@ function PhaseView({ phase, onBack, onCancel, onRetry }: {
 function CenterView({ tone, icon, title, text }: { tone: "accent" | "warning" | "danger" | "neutral"; icon: ReactNode; title: string; text?: string }) {
   const tones = {
     accent: "bg-accent/15 text-accent",
-    warning: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-    danger: "bg-red-500/15 text-red-600 dark:text-red-400",
+    warning: "bg-warning-subtle text-warning-text",
+    danger: "bg-danger-subtle text-danger-text",
     neutral: "bg-slate-100 text-slate-500 dark:bg-raised dark:text-muted",
   };
   return (
@@ -403,8 +403,8 @@ export function Projects() {
           <Link key={p.id} to="/projects/$id" params={{ id: p.id }} className="rounded-lg border border-slate-200 bg-white p-3 hover:border-slate-400 dark:border-border dark:bg-surface">
             <p className="flex items-center gap-2 font-medium"><ProjectIcon project={p} />{p.name}</p>
             {p.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500 dark:text-muted">{p.description}</p>}
-            <p className="mt-2 font-mono text-xs text-slate-500">{(repos.data ?? []).filter((r) => r.project_id === p.id).map((r) => repoName(r.remote_url)).join(", ") || folders.data?.find((f) => f.project_id === p.id)?.path || "Sin carpeta"}</p>
-            {(() => { const names = [...new Set((repos.data ?? []).filter((r) => r.project_id === p.id).flatMap((r) => envs(r.id)).concat(envs("", p.id)).map((e) => e.name))]; return names.length > 0 && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><Icon icon={Desktop} className="size-3.5" />{names.join(", ")}</p>; })()}
+            <p className="mt-2 font-mono text-xs text-slate-500 dark:text-muted">{(repos.data ?? []).filter((r) => r.project_id === p.id).map((r) => repoName(r.remote_url)).join(", ") || folders.data?.find((f) => f.project_id === p.id)?.path || "Sin carpeta"}</p>
+            {(() => { const names = [...new Set((repos.data ?? []).filter((r) => r.project_id === p.id).flatMap((r) => envs(r.id)).concat(envs("", p.id)).map((e) => e.name))]; return names.length > 0 && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500 dark:text-muted"><Icon icon={Desktop} className="size-3.5" />{names.join(", ")}</p>; })()}
           </Link>
         ))}
       </div>

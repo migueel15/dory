@@ -14,8 +14,8 @@ export function Button({ variant = "default", className, ...p }: ButtonHTMLAttri
     default: "bg-accent text-white hover:bg-accent-hover",
     ghost: "border border-slate-300 dark:border-border-strong hover:bg-slate-100 dark:hover:bg-raised",
     bare: "hover:bg-slate-200 dark:hover:bg-raised",
-    danger: "border border-red-300 dark:border-red-800 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950",
-    destructive: "bg-red-600 text-white hover:bg-red-700",
+    danger: "border border-danger-border text-danger-text hover:bg-danger-subtle",
+    destructive: "bg-danger text-white hover:bg-danger",
   }[variant];
   return <button {...p} className={cx("inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap sm:min-h-0 rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50", v, className)} />;
 }
@@ -51,6 +51,9 @@ export const Input = ({ bare, className, ...p }: InputHTMLAttributes<HTMLInputEl
 export const Textarea = ({ bare, className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement> & { bare?: boolean; ref?: Ref<HTMLTextAreaElement> }) => <textarea {...p} className={cx(bare ? bareField : field, !bare && !p.rows && "min-h-24", className)} />;
 
 export type Option = { value: string; label: string; group?: string; icon?: ReactNode; disabled?: boolean };
+
+// optionSelected is the shared style for a selected option in any selector list (desktop and mobile).
+export const optionSelected = "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white";
 
 // Select replaces the native <select>: a button that opens a floating, keyboard-navigable
 // list. Long lists get a search box; groups, icons and disabled options are supported.
@@ -109,23 +112,23 @@ export function Select({ value, onChange, options, disabled, className, placehol
             : "flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-left text-sm transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50 dark:border-border-strong dark:bg-surface dark:hover:border-muted dark:hover:bg-raised sm:min-h-0",
           !borderless && !plain && open && "border-slate-500 bg-slate-50 dark:border-muted dark:bg-raised")}>
         <span className={cx("flex min-w-0 items-center gap-2 truncate", !current && "text-slate-400 dark:text-muted")}>{current?.icon}{current?.label ?? placeholder}</span>
-        <Icon icon={CaretUpDown} aria-hidden="true" className={cx("size-4 shrink-0", borderless ? "opacity-70 transition-opacity group-hover:opacity-100" : "text-slate-400")} />
+        <Icon icon={CaretUpDown} aria-hidden="true" className={cx("size-4 shrink-0", borderless ? "opacity-70 transition-opacity group-hover:opacity-100" : "text-slate-400 dark:text-muted")} />
       </button>
       {open && createPortal(
         <div ref={list} style={pos} className="notif-in fixed z-[100] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl dark:border-border dark:bg-surface">
           {searchable && (
             <div className="relative border-b border-slate-200 p-1.5 dark:border-border">
-              <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-muted" />
               <Input bare autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setHi(0); }} onKeyDown={key} placeholder="Buscar…" aria-label="Buscar opción" className="py-1.5 pl-8 pr-2" />
             </div>
           )}
           <div role="listbox" className="max-h-72 overflow-auto p-1">
-            {shown.length === 0 && <p className="px-2.5 py-2 text-sm text-slate-400">{q ? "Nada coincide" : "Sin opciones"}</p>}
+            {shown.length === 0 && <p className="px-2.5 py-2 text-sm text-slate-400 dark:text-muted">{q ? "Nada coincide" : "Sin opciones"}</p>}
             {shown.map((o, i) => (
               <div key={o.value}>
                 {o.group && o.group !== shown[i - 1]?.group && <p className="px-2.5 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">{o.group}</p>}
                 <button type="button" role="option" data-hi={i === hi} aria-selected={o.value === value} aria-disabled={o.disabled} disabled={o.disabled} onMouseEnter={() => setHi(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(o)}
-                  className={cx("flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm sm:min-h-0", i === hi ? "bg-slate-100 dark:bg-raised" : "", o.value === value ? "font-medium text-slate-900 dark:text-white" : "text-slate-700 dark:text-text-secondary", o.disabled && "cursor-not-allowed opacity-50")}>
+                  className={cx("flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm sm:min-h-0", o.value === value ? optionSelected : cx("text-slate-700 dark:text-text-secondary", i === hi && "bg-slate-100 dark:bg-raised"), o.disabled && "cursor-not-allowed opacity-50")}>
                   <span className="grid size-4 shrink-0 place-items-center">{o.value === value && <Icon icon={Check} aria-hidden="true" className="size-3.5" />}</span>
                   <span className="flex min-w-0 flex-1 items-center gap-2 truncate">{o.icon}{o.label}</span>
                 </button>
@@ -197,6 +200,30 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
   );
 }
 
+// Slider picks a numeric value along a continuous or stepped range.
+export function Slider({ id, value, min, max, step = 1, defaultValue, onChange, onCommit, disabled, label, className }: {
+  id?: string; value: number; min: number; max: number; step?: number; defaultValue?: number;
+  onChange: (v: number) => void; onCommit?: () => void; disabled?: boolean; label?: string; className?: string;
+}) {
+  const pct = Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
+  const mark = defaultValue !== undefined ? Math.min(100, Math.max(0, ((defaultValue - min) / (max - min)) * 100)) : null;
+  return (
+    <div className={cx("group relative flex h-8 min-w-0 items-center select-none sm:h-6", disabled && "opacity-50", className)}>
+      <div className="relative h-1.5 w-full rounded-full bg-slate-200 dark:bg-raised">
+        {mark !== null && (
+          <span aria-hidden="true" style={{ left: `${mark}%` }} className="absolute top-1/2 h-2.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-300 dark:bg-border-strong" />
+        )}
+        <div style={{ width: `${pct}%` }} className="h-full rounded-full bg-accent" />
+        <span aria-hidden="true" style={{ left: `${pct}%` }}
+          className="pointer-events-none absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-white shadow-sm transition-transform group-hover:scale-110 group-focus-within:ring-2 group-focus-within:ring-accent/40 dark:bg-surface" />
+      </div>
+      <input id={id} type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label}
+        onChange={(e) => onChange(Number(e.target.value))} onPointerUp={onCommit} onKeyUp={onCommit} onBlur={onCommit}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
+    </div>
+  );
+}
+
 // FilterBar is the row under the page title with its filters. It has no box of
 // its own: the controls sit on the page and line up with the content.
 export const FilterBar = ({ children, className }: { children: ReactNode; className?: string }) => (
@@ -208,6 +235,40 @@ export const opts = (vs: readonly string[]): Option[] => vs.map((v) => ({ value:
 export const Card = ({ children, className }: { children: ReactNode; className?: string }) => (
   <div className={cx("rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-surface p-3", className)}>{children}</div>
 );
+
+// SettingGroup groups related SettingRows inside a single card, with an optional heading and action.
+export function SettingGroup({ title, action, children, className }: { title?: string; action?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={cx("space-y-2", className)}>
+      {(title || action) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {title && <h2 className="text-base font-semibold text-slate-900 dark:text-text">{title}</h2>}
+          {action}
+        </div>
+      )}
+      <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white dark:divide-border dark:border-border dark:bg-surface">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+// SettingRow is a single setting line: title and optional help on the left, control on the right.
+// Set inline for compact controls (such as Switch) that stay on the right even on narrow screens.
+export function SettingRow({ title, help, htmlFor, inline, children, className }: {
+  title: string; help?: ReactNode; htmlFor?: string; inline?: boolean; children: ReactNode; className?: string;
+}) {
+  const Title = htmlFor ? "label" : "span";
+  return (
+    <div className={cx("flex gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4", inline ? "flex-row items-center justify-between" : "flex-col", className)}>
+      <div className="min-w-0 flex-1">
+        <Title htmlFor={htmlFor} className="block text-sm font-medium text-slate-900 dark:text-text">{title}</Title>
+        {help && <p className="mt-0.5 text-xs text-slate-500 dark:text-muted">{help}</p>}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">{children}</div>
+    </div>
+  );
+}
 
 export const Label = ({ text, children }: { text: string; children: ReactNode }) => (
   <label className="block space-y-1 text-sm">
@@ -231,11 +292,11 @@ export const prose = [
   "space-y-3 break-words text-sm leading-relaxed text-slate-700 dark:text-text",
   "[&_h1]:border-b [&_h1]:border-slate-200 [&_h1]:pb-1 [&_h1]:text-xl [&_h1]:font-bold dark:[&_h1]:border-border",
   "[&_h2]:border-b [&_h2]:border-slate-200 [&_h2]:pb-1 [&_h2]:text-lg [&_h2]:font-semibold dark:[&_h2]:border-border",
-  "[&_h3]:text-base [&_h3]:font-semibold [&_h4]:font-semibold [&_h1,&_h2,&_h3,&_h4]:mt-4 [&_h1,&_h2,&_h3,&_h4]:text-slate-900 dark:[&_h1,&_h2,&_h3,&_h4]:text-white",
+  "[&_h3]:text-base [&_h3]:font-semibold [&_h4]:font-semibold [&_h1,&_h2,&_h3,&_h4]:mt-4 [&_h1,&_h2,&_h3,&_h4]:text-slate-900 dark:[&_h1,&_h2,&_h3,&_h4]:text-text",
   "[&_a]:text-accent [&_a]:underline-offset-2 [&_a:hover]:underline dark:[&_a]:text-accent-text",
   "[&_ul]:ml-5 [&_ul]:list-disc [&_ol]:pl-8 [&_ol]:list-decimal [&_li]:my-0.5 [&_li>ul]:mt-1 [&_li>ol]:mt-1",
   "[&_ul.contains-task-list]:ml-0 [&_ul.contains-task-list]:list-none [&_li.task-list-item]:flex [&_li.task-list-item]:flex-wrap [&_li.task-list-item]:items-baseline [&_li.task-list-item]:gap-2 [&_li.task-list-item>ul]:basis-full [&_li.task-list-item>ul]:ml-6",
-  "[&_input[type=checkbox]]:size-4 [&_input[type=checkbox]]:translate-y-0.5 [&_input[type=checkbox]]:accent-green-600",
+  "[&_input[type=checkbox]]:size-4 [&_input[type=checkbox]]:translate-y-0.5 [&_input[type=checkbox]]:accent-success",
   "[&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-slate-100 [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.85em] dark:[&_:not(pre)>code]:bg-raised",
   "[&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-slate-200 [&_pre]:bg-slate-50 [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-xs dark:[&_pre]:border-border dark:[&_pre]:bg-canvas",
   "[&_blockquote]:rounded-r [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:bg-slate-50 [&_blockquote]:px-3 [&_blockquote]:py-1 [&_blockquote]:text-slate-600 dark:[&_blockquote]:border-border-strong dark:[&_blockquote]:bg-raised/50 dark:[&_blockquote]:text-text-secondary",
@@ -288,8 +349,8 @@ export const PageHeader = ({ title, subtitle, children }: { title: string; subti
 );
 
 // Notice covers the loading and empty states of lists so every page words them the same way.
-export const Notice = ({ loading, children }: { loading?: boolean; children?: ReactNode }) => (
-  <p className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500 dark:border-border-strong dark:text-muted">{loading ? "Cargando…" : children}</p>
+export const Notice = ({ loading, className = "", children }: { loading?: boolean; className?: string; children?: ReactNode }) => (
+  <p className={`rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500 dark:border-border-strong dark:text-muted ${className}`}>{loading ? "Cargando…" : children}</p>
 );
 
 // Tones shared by every status pill (items, jobs, threads, project status).
@@ -297,10 +358,10 @@ export const TONES = {
   slate: "bg-slate-100 text-slate-700 dark:bg-raised dark:text-text-secondary",
   sky: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300",
   indigo: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300",
-  amber: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
-  violet: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300",
-  red: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
-  green: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
+  amber: "bg-warning-subtle text-warning-text",
+  violet: "bg-merged-subtle text-merged-text",
+  red: "bg-danger-subtle text-danger-text",
+  green: "bg-success-subtle text-success-text",
   blue: "bg-blue-100 text-blue-800 dark:bg-accent-subtle dark:text-accent-text",
 } as const;
 export type Tone = keyof typeof TONES;
@@ -316,7 +377,7 @@ export const uuid = () =>
 
 export const csv = (s: string) => s.split(",").map((t) => t.trim()).filter(Boolean);
 export const errMsg = errorText;
-export const ErrorText = ({ error }: { error: unknown }) => (error ? <p className="text-sm text-red-600 dark:text-red-400">{errMsg(error)}</p> : null);
+export const ErrorText = ({ error }: { error: unknown }) => (error ? <p className="text-sm text-danger-text">{errMsg(error)}</p> : null);
 
 // copyText copies to the clipboard. The Clipboard API exists only on HTTPS or
 // localhost, so plain HTTP (the dev preview, LAN access) falls back to execCommand.

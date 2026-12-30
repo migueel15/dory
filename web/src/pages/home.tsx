@@ -462,7 +462,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const recovery = <DictationRecovery dictation={dictation} />;
   const isSyncFailed = start.error && typeof start.error === "object" && "code" in start.error && (start.error as { code?: string }).code === "sync_failed";
   const error = isSyncFailed ? (
-    <div role="region" aria-label="Error de sincronización con origin" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+    <div role="region" aria-label="Error de sincronización con origin" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-subtle px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-200">
       <div className="min-w-0 flex-1">
         <ErrorText error={start.error} />
       </div>
@@ -470,7 +470,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
         <button type="button" disabled={start.isPending} onClick={() => sendDraft(text, false)} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-900 px-3 text-xs font-medium text-white transition-colors hover:bg-amber-800 disabled:opacity-50 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30">
           Reintentar
         </button>
-        <button type="button" disabled={start.isPending} onClick={() => sendDraft(text, true)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-300 bg-white/80 px-3 text-xs font-medium text-amber-950 transition-colors hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800/60 dark:bg-transparent dark:text-amber-200 dark:hover:bg-amber-950/50">
+        <button type="button" disabled={start.isPending} onClick={() => sendDraft(text, true)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-warning-border bg-white/80 px-3 text-xs font-medium text-amber-950 transition-colors hover:bg-warning-subtle disabled:opacity-50 dark:bg-transparent dark:text-amber-200 dark:hover:bg-amber-950/50">
           Continuar sin sincronizar
         </button>
       </div>

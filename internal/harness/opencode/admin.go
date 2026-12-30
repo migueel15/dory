@@ -21,6 +21,7 @@ func (o OpenCode) Session(ctx context.Context) (bool, string, error) {
 	return lines > 0 && err == nil, "", err
 }
 func (o OpenCode) LoginCommand() []string  { return []string{o.bin(), "auth", "login"} }
+func (o OpenCode) LogoutCommand() []string { return []string{o.bin(), "auth", "logout"} }
 func (o OpenCode) UpdateCommand() []string { return []string{o.bin(), "upgrade"} }
 
 //go:embed install.ps1

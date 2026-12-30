@@ -128,10 +128,10 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
         ...(files.data ?? []).map((f) => ({ key: f, label: f.split("/").pop()!, hint: f, insert: `@${f.split("/").pop()}`, icon: <FileIcon path={f} />, token: { kind: "path" as const, value: f } })),
       ]
     : word.sigil === "/" ? [
-        ...fuzzyFilter((catalog.data?.commands ?? []).filter((e) => source.files || e.insert !== "/clear"), q, (e) => [e.name, e.description]).map((e) => entry(e, <Icon icon={TerminalWindow} className="size-4 shrink-0 text-slate-400" />, "command")),
-        ...fuzzyFilter(catalog.data?.skills ?? [], q, (e) => [e.name, e.description]).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400" />, "skill")),
+        ...fuzzyFilter((catalog.data?.commands ?? []).filter((e) => source.files || e.insert !== "/clear"), q, (e) => [e.name, e.description]).map((e) => entry(e, <Icon icon={TerminalWindow} className="size-4 shrink-0 text-slate-400 dark:text-muted" />, "command")),
+        ...fuzzyFilter(catalog.data?.skills ?? [], q, (e) => [e.name, e.description]).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400 dark:text-muted" />, "skill")),
       ]
-    : fuzzyFilter(catalog.data?.skills ?? [], q, (e) => [e.name, e.description]).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400" />, "skill"));
+    : fuzzyFilter(catalog.data?.skills ?? [], q, (e) => [e.name, e.description]).map((e) => entry(e, <Icon icon={Lightning} className="size-4 shrink-0 text-slate-400 dark:text-muted" />, "skill"));
   const shown = list.slice(0, 50);
   const track = () => {
     const el = area.current;
@@ -271,9 +271,9 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
         }} />
     </div>
   ) : word && !(word.sigil === "#" && !shown.length && /\s/.test(word.q)) && (
-    <div className="absolute bottom-full left-3 z-30 mb-2 w-[min(32rem,calc(100%-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface">
-      <p className="px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400">{titles[word.sigil]}{word.sigil === "#" && refSearch.searching && shown.length > 0 && <span className="font-normal normal-case tracking-normal"> · buscando en las cerradas…</span>}</p>
-      <ul role="listbox" aria-label={titles[word.sigil]} className="max-h-64 overflow-y-auto p-1">
+    <div className="absolute inset-x-5 bottom-full z-30 mb-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface">
+      <p className="px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">{titles[word.sigil]}{word.sigil === "#" && refSearch.searching && shown.length > 0 && <span className="font-normal normal-case tracking-normal"> · buscando en las cerradas…</span>}</p>
+      <ul role="listbox" aria-label={titles[word.sigil]} className="max-h-36 overflow-y-auto p-1 sm:max-h-64">
         {shown.map((s, i) => (
           <li key={s.key}>
             <button type="button" role="option" aria-selected={i === index} onMouseDown={(e) => { e.preventDefault(); pick(s); }} onMouseEnter={() => setIndex(i)}
@@ -284,7 +284,7 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
             </button>
           </li>
         ))}
-        {!shown.length && <li className="px-2 py-1.5 text-xs text-slate-400">{loading ? "Cargando…" : word.sigil === "/" ? "Este harness no tiene comandos." : word.sigil === "@" ? "Sin coincidencias." : word.sigil === "#" ? refSearch.failed ? "No se pudo buscar en GitHub entre las cerradas." : "No hay issues ni pull requests que coincidan." : "No hay skills que coincidan."}</li>}
+        {!shown.length && <li className="px-2 py-1.5 text-xs text-slate-400 dark:text-muted">{loading ? "Cargando…" : word.sigil === "/" ? "Este harness no tiene comandos." : word.sigil === "@" ? "Sin coincidencias." : word.sigil === "#" ? refSearch.failed ? "No se pudo buscar en GitHub entre las cerradas." : "No hay issues ni pull requests que coincidan." : "No hay skills que coincidan."}</li>}
       </ul>
     </div>
   );

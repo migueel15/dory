@@ -816,6 +816,7 @@ export type Provider = {
   "default_home"?: string;
   "name": string;
   "home"?: string;
+  "bin"?: string;
   "installed": boolean;
   "check_error"?: string;
   "enabled": boolean;

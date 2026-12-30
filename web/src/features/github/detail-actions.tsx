@@ -19,7 +19,7 @@ export function Assignees({ d, act, busy }: { d: GithubDetail; act: Act; busy: b
   const me = assignable.find((u) => u.login === d.viewer);
   return (
     <div className="flex items-center gap-2">
-      <Tip text="Asignados"><span className="text-slate-400"><GhIcon i={icons.user} /></span></Tip>
+      <Tip text="Asignados"><span className="text-slate-400 dark:text-muted"><GhIcon i={icons.user} /></span></Tip>
       <span className="flex -space-x-1.5">
         {d.assignees.map((a) => (
           <Tip key={a.id} text={`${a.login} · clic para quitar`}>
@@ -50,7 +50,7 @@ export function MilestonePicker({ d, act, busy }: { d: GithubDetail; act: Act; b
   const value = known?.id ?? (current ? "current" : "");
   return (
     <span className="inline-flex items-center gap-1.5">
-      <Tip text="Milestone"><span className="text-slate-400"><GhIcon i={icons.flag} /></span></Tip>
+      <Tip text="Milestone"><span className="text-slate-400 dark:text-muted"><GhIcon i={icons.flag} /></span></Tip>
       <Select value={value} disabled={busy} options={options} className="min-w-40" onChange={(v) => v !== value && v !== "current" && act("set_milestone", { milestone_id: v })} />
     </span>
   );
@@ -68,19 +68,19 @@ export function MergeButton({ pull, act, busy }: { pull: GithubPull; act: Act; b
   const [armed, merge] = useArm(() => act("merge", { method: method.value }));
   return (<>
     <Menu align="right" trigger={(open, toggle) => (
-      <div className="inline-flex overflow-hidden rounded-lg bg-green-600 text-white shadow-sm">
-        <button type="button" disabled={busy} onClick={merge} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium hover:bg-green-700 disabled:opacity-50">
+      <div className="inline-flex overflow-hidden rounded-lg bg-success text-white shadow-sm">
+        <button type="button" disabled={busy} onClick={merge} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium hover:bg-success disabled:opacity-50">
           <GhIcon i={icons.merge} /> {method.name}<span aria-hidden={!armed} className={`overflow-hidden whitespace-nowrap transition-all duration-200 ease-out motion-reduce:transition-none ${armed ? "max-w-28 opacity-100" : "max-w-0 opacity-0"}`}>· ¿Confirmar?</span>
         </button>
-        <button type="button" aria-label="Elegir método de merge" disabled={busy} onClick={toggle} className={`border-l border-green-500 px-2 hover:bg-green-700 ${open ? "bg-green-700" : ""}`}>
+        <button type="button" aria-label="Elegir método de merge" disabled={busy} onClick={toggle} className={`border-l border-success-border px-2 hover:bg-success ${open ? "bg-success" : ""}`}>
           <GhIcon i={icons.chevron} />
         </button>
       </div>
     )}>
       {(close) => methods.map((m) => (
         <MenuItem key={m.value} onClick={() => { setMethod(m); close(); }}>
-          <span className="grid size-5 place-items-center text-green-600">{m.value === method.value && <GhIcon i={icons.check} />}</span>
-          <span><span className="block font-medium">{m.name}</span><span className="block text-xs text-slate-500">{m.hint}</span></span>
+          <span className="grid size-5 place-items-center text-success-text">{m.value === method.value && <GhIcon i={icons.check} />}</span>
+          <span><span className="block font-medium">{m.name}</span><span className="block text-xs text-slate-500 dark:text-muted">{m.hint}</span></span>
         </MenuItem>
       ))}
     </Menu></>

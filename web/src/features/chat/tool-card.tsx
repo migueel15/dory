@@ -17,8 +17,8 @@ const base = (p = "") => p.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || p;
 const mono = "font-mono text-[0.75rem]";
 
 function State({ m }: { m: Message }) {
-  if (isLive(m)) return <Icon icon={CircleNotch} className="size-3.5 shrink-0 animate-spin text-slate-400" aria-label="En curso" />;
-  if (isFailed(m)) return <Icon icon={XCircle} weight="fill" className="size-3.5 shrink-0 text-red-500" aria-label="Falló" />;
+  if (isLive(m)) return <Icon icon={CircleNotch} className="size-3.5 shrink-0 animate-spin text-slate-400 dark:text-muted" aria-label="En curso" />;
+  if (isFailed(m)) return <Icon icon={XCircle} weight="fill" className="size-3.5 shrink-0 text-danger-text" aria-label="Falló" />;
   return null;
 }
 
@@ -26,7 +26,7 @@ function State({ m }: { m: Message }) {
 function Row({ icon, children, body: given, lazyBody, hasBody, m, open: initial = false }: { icon: ReactNode; children: ReactNode; body?: ReactNode; lazyBody?: (full: Message) => ReactNode; hasBody?: boolean; m: Message; open?: boolean }) {
   const [open, setOpen] = useState(initial);
   // A failed call always unfolds to its error, whatever its card shows.
-  const error = isFailed(m) && m.text.trim() ? <pre className={`${mono} max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-red-50 p-2.5 text-red-700 dark:bg-red-950/40 dark:text-red-300`}>{m.text}</pre> : null;
+  const error = isFailed(m) && m.text.trim() ? <pre className={`${mono} max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-danger-subtle p-2.5 text-danger-text`}>{m.text}</pre> : null;
   const canOpen = lazyBody ? (hasBody ?? true) || !!m.trimmed || !!error : !!(given || error);
   const body = open && canOpen
     ? lazyBody
@@ -38,7 +38,7 @@ function Row({ icon, children, body: given, lazyBody, hasBody, m, open: initial 
       <button type="button" disabled={!canOpen} onClick={() => setOpen(!open)} aria-expanded={canOpen ? open : undefined}
         className="flex w-full min-w-0 items-center gap-2 text-left enabled:hover:text-slate-900 dark:enabled:hover:text-white">
         <span className="shrink-0">{icon}</span>
-        <span className={`flex min-w-0 flex-1 items-center gap-1.5 ${isFailed(m) ? "text-red-600 dark:text-red-400" : ""}`}>{children}</span>
+        <span className={`flex min-w-0 flex-1 items-center gap-1.5 ${isFailed(m) ? "text-danger-text" : ""}`}>{children}</span>
         <State m={m} />
         {canOpen && (open ? <Icon icon={CaretDown} className="size-3 shrink-0" /> : <Icon icon={CaretRight} className="size-3 shrink-0" />)}
       </button>
@@ -55,7 +55,7 @@ const Output = ({ text }: { text: string }) => text.trim()
 const Result = ({ text }: { text: string }) => text.trim() ? <Output text={text} /> : <p className="text-xs">Sin resultado.</p>;
 
 const Count = ({ added, removed }: { added: number; removed: number }) => (added || removed)
-  ? <span className={`${mono} shrink-0 tabular-nums`}><span className="text-emerald-600 dark:text-emerald-400">+{added}</span> <span className="text-red-600 dark:text-red-400">-{removed}</span></span>
+  ? <span className={`${mono} shrink-0 tabular-nums`}><span className="text-success-text">+{added}</span> <span className="text-danger-text">-{removed}</span></span>
   : null;
 
 // EditCard is one compact line per edit; the turn's box at its end shows the changes.
@@ -85,12 +85,12 @@ function CommandCard({ m, t }: { m: Message; t: ToolCall }) {
       lazyBody={(full) => {
         const ft = full.tool ?? t;
         const fc = ft.exit_code;
-        return <div className="space-y-1.5"><Output text={`$ ${ft.command ?? ""}`} />{full.text && <Output text={full.text} />}{fc != null && fc !== 0 && <p className="text-xs text-red-600 dark:text-red-400">Código de salida {fc}</p>}</div>;
+        return <div className="space-y-1.5"><Output text={`$ ${ft.command ?? ""}`} />{full.text && <Output text={full.text} />}{fc != null && fc !== 0 && <p className="text-xs text-danger-text">Código de salida {fc}</p>}</div>;
       }}>
       {/* What the agent says the command is for reads first; the command follows. */}
       {t.summary && <span className="min-w-0 shrink truncate text-slate-700 dark:text-text-secondary">{t.summary}</span>}
       <span className={`${mono} min-w-0 truncate ${t.summary ? "flex-1 opacity-70" : "text-slate-700 dark:text-text-secondary"}`}>{t.command || m.detail || "comando"}</span>
-      {code != null && code !== 0 && <span className={`${mono} shrink-0 text-red-600 dark:text-red-400`}>exit {code}</span>}
+      {code != null && code !== 0 && <span className={`${mono} shrink-0 text-danger-text`}>exit {code}</span>}
     </Row>
   );
 }
@@ -105,7 +105,7 @@ export function TodoCard({ m }: { m: Message }) {
       <ul className="space-y-1">
         {todos.map((x, i) => (
           <li key={i} className="flex items-start gap-2 text-[0.8125rem]">
-            {x.status === "completed" ? <Icon icon={CheckCircle} weight="fill" className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            {x.status === "completed" ? <Icon icon={CheckCircle} weight="fill" className="mt-0.5 size-4 shrink-0 text-success-text" />
               : x.status === "in_progress" ? <Icon icon={CircleNotch} className="mt-0.5 size-4 shrink-0 animate-spin text-blue-500" />
               : <Icon icon={Circle} className="mt-0.5 size-4 shrink-0 text-slate-300 dark:text-border-strong" />}
             <span className={x.status === "completed" ? "text-slate-400 line-through" : x.status === "in_progress" ? "font-medium text-slate-900 dark:text-white" : "text-slate-600 dark:text-text-secondary"}>{x.status === "in_progress" && x.active ? x.active : x.text}</span>

@@ -76,7 +76,7 @@ function ConnectorRow({ connector: c, info, waiting, result, disabled, onConnect
           <Segmented size="sm" label={`Ámbito de ${c.name}`} value={c.scope as Scope} options={SCOPES} disabled={disabled} onChange={scope => onScope(c, scope)} />
           <div className="ml-auto flex items-center gap-2">
             {waiting ? (
-              <span role="status" className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400"><Icon icon={SpinnerGap} className="size-3.5 animate-spin" />Conectando…</span>
+              <span role="status" className="flex items-center gap-1 text-xs text-warning-text"><Icon icon={SpinnerGap} className="size-3.5 animate-spin" />Conectando…</span>
             ) : action === "credentials" ? (
               <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => onCredentials(c)}>Credenciales</Button>
             ) : action === "connect" ? (
@@ -101,7 +101,7 @@ function ConnectorRow({ connector: c, info, waiting, result, disabled, onConnect
 const Dot = () => <span aria-hidden="true">·</span>;
 
 export const ResultText = ({ result }: { result: Result }) => (
-  <p role="status" className={`flex items-start gap-1 text-xs ${result.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+  <p role="status" className={`flex items-start gap-1 text-xs ${result.ok ? "text-success-text" : "text-danger-text"}`}>
     <Icon icon={result.ok ? CheckCircle : WarningCircle} className="mt-0.5 size-3.5 shrink-0" />
     <span className="line-clamp-3 min-w-0 break-words" title={result.text}>
       {result.text}

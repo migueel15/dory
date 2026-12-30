@@ -23,10 +23,10 @@ export function useSubagents(id: string, enabled = true) {
 type Group = "working" | "action" | "done";
 const groupOf = (t: Thread): Group => t.archived_at ? "done" : (t.status === "waiting" || (t.pending_questions ?? 0) > 0 || t.status === "error") ? "action" : t.status === "working" ? "working" : "done";
 const statuses = {
-  error: { label: "Error", color: "bg-red-500" },
-  action: { label: "Te necesita", color: "bg-amber-500" },
+  error: { label: "Error", color: "bg-danger" },
+  action: { label: "Te necesita", color: "bg-warning" },
   working: { label: "En curso", color: "bg-blue-500" },
-  done: { label: "Terminado", color: "bg-emerald-500" },
+  done: { label: "Terminado", color: "bg-success" },
 };
 
 type DetailStatus = keyof typeof statuses | "read";
@@ -64,10 +64,10 @@ function relativeTime(iso: string | null | undefined) {
 }
 
 const PR_TONE: Record<string, string> = {
-  open: "text-emerald-600 dark:text-emerald-400",
+  open: "text-success-text",
   draft: "text-slate-500 dark:text-muted",
-  merged: "text-purple-600 dark:text-purple-400",
-  closed: "text-red-600 dark:text-red-400",
+  merged: "text-merged-text",
+  closed: "text-danger-text",
 };
 
 // SubagentRow is one child of the open thread. An unarchived one can be
@@ -93,7 +93,7 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.6875rem] text-slate-500 dark:text-muted">
             {activePulls.map((pr) => (
               <a key={`${pr.repo}#${pr.number}`} href={pr.url} target="_blank" rel="noreferrer" title={pr.title || `PR #${pr.number}`}
-                className={`inline-flex shrink-0 items-center gap-0.5 font-medium hover:underline ${PR_TONE[pr.state] ?? "text-slate-500"}`}>
+                className={`inline-flex shrink-0 items-center gap-0.5 font-medium hover:underline ${PR_TONE[pr.state] ?? "text-slate-500 dark:text-muted"}`}>
                 <Icon icon={GitPullRequest} className="size-3 shrink-0 text-slate-500 dark:text-muted" />
                 <span>#{pr.number}</span>
               </a>
@@ -103,7 +103,7 @@ function SubagentRow({ t, g, pulls, onStop, stopping }: { t: Thread; g: Group; p
       </div>
       {time && <span className="shrink-0 text-xs tabular-nums text-slate-400 dark:text-muted [@media(hover:hover)]:group-hover:hidden">{time}</span>}
       {g === "working" && <button type="button" aria-label={`Parar ${t.title}`} title="Parar" onClick={onStop} disabled={stopping}
-        className={action}><span className="size-2.5 rounded-[2px] bg-red-500" /></button>}
+        className={action}><span className="size-2.5 rounded-[2px] bg-danger" /></button>}
       {!t.archived_at && <button type="button" aria-label={`Archivar ${t.title}`} title="Archivar subagente" onClick={flow.archiveChild} disabled={flow.pending}
         className={action}><Icon icon={Archive} className="size-3.5 text-slate-500 dark:text-muted" /></button>}
     </div>
@@ -128,7 +128,7 @@ export function Subagents({ threadId, shown }: { threadId: string; shown: boolea
       {active.length > 0 && (
         <DetailSection title="Subagentes" count={active.length} defaultOpen icon={<GroupStatus list={active} />}>
           <DetailList items={active} limit={5} renderRow={row} />
-          {stop.error && <p className="px-1.5 text-xs text-red-600">{stop.error.message}</p>}
+          {stop.error && <p className="px-1.5 text-xs text-danger-text">{stop.error.message}</p>}
         </DetailSection>
       )}
       {done.length > 0 && (
@@ -189,10 +189,12 @@ export function ParentBreadcrumb({ parentId }: { parentId: string }) {
 // that launched a subagent, or the thread whose agent created it.
 export function ParentLink({ parentId, origin = false }: { parentId: string; origin?: boolean }) {
   const parent = useThreadSummary(parentId, { staleTime: 60_000 });
+  const label = `${origin ? "Creado desde " : ""}${parent.data?.title || "Hilo padre"}`;
   return (
-    <Link to="/threads/$threadId" params={{ threadId: parentId }} title={origin ? "Hilo desde el que se creó" : "Hilo que lanzó este subagente"}
-      className="flex min-w-0 max-w-[40%] shrink items-center gap-1 truncate rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised">
-      <Icon icon={ArrowBendLeftUp} className="size-3.5 shrink-0" /><span className="truncate">{origin && "Creado desde "}{parent.data?.title || "Hilo padre"}</span>
+    <Link to="/threads/$threadId" params={{ threadId: parentId }} title={origin ? label : "Hilo que lanzó este subagente"}
+      aria-label={label}
+      className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-slate-100 sm:min-w-0 sm:max-w-[40%] sm:shrink dark:text-muted dark:hover:bg-raised">
+      <Icon icon={ArrowBendLeftUp} className="size-3.5 shrink-0" /><span className="hidden truncate sm:inline">{label}</span>
     </Link>
   );
 }
@@ -239,8 +241,8 @@ export function AgentMessage({ note, host }: { note: AgentNote; host?: string })
     : note.state ? EVENT_LABEL[note.state] ?? note.state : "Recibido";
   const panel = spawn || !!target.parent_id || !!thread?.side_of;
   const muted = "text-slate-500 dark:text-muted";
-  const tone = note.state === "falló" ? "text-red-600 dark:text-red-400"
-    : note.state === "espera una respuesta" ? "text-amber-600 dark:text-amber-400" : "text-slate-600 dark:text-text-secondary";
+  const tone = note.state === "falló" ? "text-danger-text"
+    : note.state === "espera una respuesta" ? "text-warning-text" : "text-slate-600 dark:text-text-secondary";
   const action = "flex min-h-11 cursor-pointer items-center rounded-full px-3 hover:bg-slate-200 sm:min-h-8 dark:hover:bg-white/10";
   return (
     <div data-message className="min-w-0 text-sm">
