@@ -54,7 +54,7 @@ type Account struct {
 // Setup is the operation in progress in the user's Cloudflare account.
 type Setup struct {
 	Action   string    `json:"action"`
-	Node     string    `json:"node,omitempty"` // another node that runs it and becomes the owner
+	Node     string    `json:"node,omitempty"` // another node that runs it and becomes or stays the owner
 	State    string    `json:"state"`
 	Step     string    `json:"step,omitempty"`
 	AuthURL  string    `json:"auth_url,omitempty"`
@@ -120,7 +120,7 @@ type View struct {
 	OwnerNode       string        `json:"owner_node,omitempty"`
 	IsOwner         bool          `json:"is_owner"`
 	Version         string        `json:"version,omitempty"`
-	UpdateAvailable bool          `json:"update_available"`
+	UpdateAvailable bool          `json:"update_available"` // the owner brings another version
 	LastContactAt   *time.Time    `json:"last_contact_at,omitempty"`
 	Pending         int           `json:"pending"`
 	Limits          Limits        `json:"limits"`

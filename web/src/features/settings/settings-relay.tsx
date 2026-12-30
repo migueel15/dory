@@ -6,6 +6,7 @@ import { askConfirm } from "../../components/confirm";
 import { Icon } from "../../components/icon";
 import { Button, ErrorText, Input, Notice, SettingGroup, SettingRow, StatusPill, Switch, type Tone } from "../../components/ui";
 import { openAuth, reserveAuthWindow } from "../connectors/shared";
+import { retryNode, takesOwnership } from "./relay-update";
 import type { SectionProps } from "./settings-node";
 import { RelayHistory, RelayLimitsForm, RelayNodes, when } from "./settings-relay-more";
 import { RelayWebhooks } from "./settings-relay-webhooks";
@@ -33,7 +34,7 @@ function useStartSetup() {
     ),
   );
   return {
-    // node runs an update on that node, which becomes the owner.
+    // node runs an update on that node: the owner, or the one that becomes it.
     run: (action: RelaySetup["action"], node?: string) => { setBlocked(null); start.mutate({ action, node, win: reserveAuthWindow() }); },
     pending: start.isPending,
     error: (start.error ?? blocked) as unknown,
@@ -57,7 +58,7 @@ export function RelaySettings(_: SectionProps) {
           <Button variant="ghost" className="sm:h-8" onClick={() => void relay.refetch()}>Reintentar</Button>
         </div>
       )}
-      {v && setup && <SetupCard setup={setup} start={start} node={v.nodes?.find((n) => n.id === setup.node)?.name} />}
+      {v && setup && <SetupCard key={`${setup.action} ${setup.node ?? ""}`} setup={setup} start={start} view={v} />}
       {v && !v.configured && !setup && (
         <SettingGroup title="Relay" action={v.simulated ? <StatusPill tone="violet">Simulado</StatusPill> : undefined}>
           <SettingRow
@@ -91,7 +92,10 @@ const STEPS = [
   { state: "deploying", label: "Aplicar los cambios" },
 ];
 
-function SetupCard({ setup, start, node }: { setup: RelaySetup; start: Start; node?: string }) {
+function SetupCard({ setup, start, view }: { setup: RelaySetup; start: Start; view: RelayView }) {
+  // Decided once: the owner changes just before the operation ends.
+  const [taking] = useState(() => takesOwnership(setup, view));
+  const node = view.nodes?.find((n) => (setup.node ? n.id === setup.node : n.local))?.name;
   const [url, setUrl] = useState("");
   const cancel = useRelayAction(() => relayApi.cancelSetup());
   const account = useRelayAction((id: string) => relayApi.account(id));
@@ -100,7 +104,7 @@ function SetupCard({ setup, start, node }: { setup: RelaySetup; start: Start; no
   const current = STEPS.findIndex((s) => s.state === setup.state);
   const submit = (e: FormEvent) => { e.preventDefault(); if (url.trim()) complete.mutate(url.trim(), { onSuccess: () => setUrl("") }); };
   return (
-    <SettingGroup title={node ? `Haciendo propietario a «${node}»` : TITLES[setup.action]}>
+    <SettingGroup title={taking ? `Haciendo propietario a «${node || "otro nodo"}»` : TITLES[setup.action]}>
       <div className="space-y-3 px-4 py-3">
         {!failed && (
           <ol className="space-y-1 text-sm" aria-label="Progreso">
@@ -133,7 +137,7 @@ function SetupCard({ setup, start, node }: { setup: RelaySetup; start: Start; no
               <Icon icon={ArrowSquareOut} aria-hidden="true" className="size-4" />Abrir Cloudflare
             </Button>
           )}
-          {failed && <Button className="sm:h-8" onClick={() => start.run(setup.action, setup.node)} disabled={start.pending}>Reintentar</Button>}
+          {failed && <Button className="sm:h-8" onClick={() => start.run(setup.action, retryNode(setup, view, taking))} disabled={start.pending}>Reintentar</Button>}
           <Button variant="ghost" className="sm:h-8" onClick={() => cancel.mutate()} disabled={cancel.isPending}>Cancelar</Button>
         </div>
         {setup.state === "authorizing" && (
@@ -178,15 +182,17 @@ function RelayStatus({ view, start, busy }: { view: RelayView; start: Start; bus
           title={view.account_name || "Relay personal"}
           help={view.error ? <span role="alert" className="text-red-600 dark:text-red-400">{view.error}</span> : "Recibe avisos de GitHub y webhooks al instante."}
         >
-          <StatusPill tone={status.tone}>{status.label}</StatusPill>
-          {view.update_available && <StatusPill tone="amber">Actualización disponible</StatusPill>}
-          {view.available && (
-            <Button variant={view.update_available ? "default" : "ghost"} className="sm:h-8" disabled={busy || start.pending} onClick={() => start.run("update")}>Actualizar</Button>
-          )}
-          {off
-            ? <Button variant="ghost" className="sm:h-8" disabled={connect.isPending} onClick={() => connect.mutate()}>Conectar</Button>
-            : !view.is_owner && <Button variant="ghost" className="sm:h-8" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>Desconectar</Button>}
-          {view.available && <Button variant="danger" className="sm:h-8" disabled={busy || start.pending} onClick={() => void remove()}>Eliminar</Button>}
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill tone={status.tone}>{status.label}</StatusPill>
+            {view.update_available && <StatusPill tone="amber">Actualización disponible</StatusPill>}
+            {view.available && view.update_available && (
+              <Button className="sm:h-8" disabled={busy || start.pending} onClick={() => start.run("update", view.owner_node)}>Actualizar</Button>
+            )}
+            {off
+              ? <Button variant="ghost" className="sm:h-8" disabled={connect.isPending} onClick={() => connect.mutate()}>Conectar</Button>
+              : !view.is_owner && <Button variant="ghost" className="sm:h-8" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>Desconectar</Button>}
+            {view.available && <Button variant="danger" className="sm:h-8" disabled={busy || start.pending} onClick={() => void remove()}>Eliminar</Button>}
+          </div>
         </SettingRow>
         <SettingRow
           title="Activar webhook al vincular un repositorio"

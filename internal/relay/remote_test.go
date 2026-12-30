@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/migueel15/dory/internal/apperr"
+	"github.com/migueel15/dory/internal/data"
+	"github.com/migueel15/dory/internal/relay/worker"
 )
 
 const otherNode = "OTHER"
@@ -144,4 +146,42 @@ func TestRemoteOwnerFailures(t *testing.T) {
 	if got := waitSetup(t, f.service, SetupFailed); got.Error == "" || got.Node != otherNode {
 		t.Fatalf("setup = %+v", got)
 	}
+}
+
+// The owner deploys its own version, so only it knows whether there is an update.
+func TestUpdateAvailableFollowsOwner(t *testing.T) {
+	f := newFixture(t)
+	if got := f.setup(t, ActionCreate); got.State != SetupDone {
+		t.Fatalf("state = %s %s", got.State, got.Error)
+	}
+	var owner View
+	var down error
+	f.service.opts.Call = func(_ context.Context, node, _, path string, _, out any) error {
+		if node != otherNode || path != "/api/relay" {
+			return fmt.Errorf("unexpected call %s %s", node, path)
+		}
+		*out.(*View) = owner
+		return down
+	}
+	check := func(step, version string, want bool) {
+		t.Helper()
+		if _, err := f.store.Relays().Patch(t.Context(), data.RelayID, data.Fields{"owner_node": otherNode, "worker_version": version}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.service.reconcile(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if v, err := f.service.View(t.Context()); err != nil || v.UpdateAvailable != want {
+			t.Fatalf("%s: update = %v, %v", step, v.UpdateAvailable, err)
+		}
+	}
+	owner = View{IsOwner: true, Version: "0"}
+	check("this node is newer than the owner", "0", false)
+	owner = View{IsOwner: true, Version: worker.Version, UpdateAvailable: true}
+	check("the owner is newer than this node", worker.Version, true)
+	down = apperr.New(apperr.Unreachable, "unreachable")
+	check("the owner is off", worker.Version, true)
+	check("deployed meanwhile", "2", false)
+	down, owner = nil, View{Version: "2", UpdateAvailable: true}
+	check("it is no longer the owner", "2", false)
 }
