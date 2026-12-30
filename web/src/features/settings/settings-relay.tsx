@@ -182,15 +182,17 @@ function RelayStatus({ view, start, busy }: { view: RelayView; start: Start; bus
           title={view.account_name || "Relay personal"}
           help={view.error ? <span role="alert" className="text-red-600 dark:text-red-400">{view.error}</span> : "Recibe avisos de GitHub y webhooks al instante."}
         >
-          <StatusPill tone={status.tone}>{status.label}</StatusPill>
-          {view.update_available && <StatusPill tone="amber">Actualización disponible</StatusPill>}
-          {view.available && view.update_available && (
-            <Button className="sm:h-8" disabled={busy || start.pending} onClick={() => start.run("update", view.owner_node)}>Actualizar</Button>
-          )}
-          {off
-            ? <Button variant="ghost" className="sm:h-8" disabled={connect.isPending} onClick={() => connect.mutate()}>Conectar</Button>
-            : !view.is_owner && <Button variant="ghost" className="sm:h-8" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>Desconectar</Button>}
-          {view.available && <Button variant="danger" className="sm:h-8" disabled={busy || start.pending} onClick={() => void remove()}>Eliminar</Button>}
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill tone={status.tone}>{status.label}</StatusPill>
+            {view.update_available && <StatusPill tone="amber">Actualización disponible</StatusPill>}
+            {view.available && view.update_available && (
+              <Button className="sm:h-8" disabled={busy || start.pending} onClick={() => start.run("update", view.owner_node)}>Actualizar</Button>
+            )}
+            {off
+              ? <Button variant="ghost" className="sm:h-8" disabled={connect.isPending} onClick={() => connect.mutate()}>Conectar</Button>
+              : !view.is_owner && <Button variant="ghost" className="sm:h-8" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>Desconectar</Button>}
+            {view.available && <Button variant="danger" className="sm:h-8" disabled={busy || start.pending} onClick={() => void remove()}>Eliminar</Button>}
+          </div>
         </SettingRow>
         <SettingRow
           title="Activar webhook al vincular un repositorio"
