@@ -69,6 +69,7 @@ func (s *Service) reconcile(ctx context.Context) error {
 		return nil
 	}
 	if r.OwnerNode != s.opts.Node {
+		s.askOwner(ctx, *r)
 		return s.local.deleteCredential(ctx, credAdmin)
 	}
 	return s.push(ctx, *r)
@@ -203,7 +204,7 @@ func (s *Service) push(ctx context.Context, r data.Relay) error {
 		return err
 	}
 	if !ok || admin.URL != r.URL {
-		return fmt.Errorf("relay: no administration credential; update the relay from this node")
+		return fmt.Errorf("relay: no administration credential; make another node the owner")
 	}
 	nodes, err := s.activeNodes(ctx)
 	if err != nil {

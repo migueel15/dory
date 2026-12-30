@@ -8,9 +8,11 @@ import (
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/cloudflare"
+	"github.com/migueel15/dory/internal/data"
 )
 
-// An update can run on another node, which becomes the owner. That node
+// An update can run on another node: the owner, to deploy a new version, or one
+// that becomes the owner. That node
 // exchanges the consent, creates the administration credential and keeps it;
 // this one only opens the consent, hands over its return and shows the progress.
 
@@ -37,6 +39,34 @@ func (s *Service) remoteNode() string {
 		return ""
 	}
 	return s.setup.Node
+}
+
+// releaseKey identifies what a node deployed.
+func releaseKey(r data.Relay) string { return r.OwnerNode + "\n" + r.WorkerVersion }
+
+// askOwner learns whether the owner brings another version of the Worker. The
+// last answer stays while the owner is unreachable.
+func (s *Service) askOwner(ctx context.Context, r data.Relay) {
+	if s.opts.Call == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, remoteTimeout)
+	defer cancel()
+	var v View
+	if err := s.opts.Call(ctx, r.OwnerNode, http.MethodGet, "/api/relay", nil, &v); err != nil || !v.IsOwner || v.Version != r.WorkerVersion {
+		return
+	}
+	next := ""
+	if v.UpdateAvailable {
+		next = releaseKey(r)
+	}
+	s.mu.Lock()
+	changed := s.ownerUpdate != next
+	s.ownerUpdate = next
+	s.mu.Unlock()
+	if changed {
+		s.notify()
+	}
 }
 
 func (s *Service) beginRemote(ctx, runCtx context.Context, cancel context.CancelFunc, gen int, node string) (Setup, error) {

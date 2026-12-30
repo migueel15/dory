@@ -31,7 +31,7 @@ func scriptTags(name string) []string {
 }
 
 // BeginSetup asks for consent to create, update or delete the relay. An update
-// may run on another node, which becomes the owner.
+// may run on another node; the node that runs it becomes or stays the owner.
 func (s *Service) BeginSetup(ctx context.Context, action, node string) (Setup, error) {
 	if node == s.opts.Node {
 		node = ""

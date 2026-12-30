@@ -25,7 +25,9 @@ Para usar otro cliente OAuth, consulta la [configuración](configuracion.md#rela
 
 El propietario es el nodo que administra el relay: guarda su credencial y le envía los cambios de webhooks, secretos, límites y nodos. Conviene que sea un nodo siempre encendido. Si está apagado, el relay sigue recibiendo y entregando eventos, pero esos cambios esperan a que vuelva. También esperan las revocaciones: el nodo revocado conserva el acceso hasta entonces.
 
-Para cambiarlo desde cualquier nodo, abre **Ajustes → Relay → Nodos vinculados**, pulsa **Hacer propietario** en el nodo que quieras y autoriza en Cloudflare con la cuenta del relay. La operación se ejecuta en el nodo elegido, que tiene que estar encendido y actualizado. El propietario anterior puede estar apagado. Los webhooks y sus URL no cambian.
+Para cambiarlo desde cualquier nodo, abre **Ajustes → Relay → Nodos vinculados**, pulsa **Hacer propietario** en el nodo que quieras y autoriza en Cloudflare con la cuenta del relay. La operación se ejecuta en el nodo elegido, que tiene que estar encendido y actualizado. El propietario anterior puede estar apagado. Los webhooks y sus URL no cambian. Es la única forma de cambiar de propietario.
+
+**Actualizar** aparece en **Ajustes → Relay** cuando el Dory del propietario trae una versión del relay distinta de la desplegada. Puedes pulsarlo desde cualquier nodo: se ejecuta siempre en el propietario, que tiene que estar encendido, y no lo cambia. Si el propietario ya no va a volver, haz propietario a otro nodo, que despliega su versión.
 
 ### Límites
 

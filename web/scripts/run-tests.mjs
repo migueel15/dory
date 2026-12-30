@@ -46,6 +46,8 @@ const sourceFiles = [
   "src/features/instructions/logic.test.ts",
   "src/features/settings/input-normalize.ts",
   "src/features/settings/input-normalize.test.ts",
+  "src/features/settings/relay-update.ts",
+  "src/features/settings/relay-update.test.ts",
   "src/features/composer/speech-selection.ts",
   "src/features/composer/speech-selection.test.ts",
   "src/features/composer/dictation-records.ts",

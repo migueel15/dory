@@ -102,6 +102,7 @@ type Service struct {
 	synced      map[string]string // webhook id -> updated_at accepted by the Worker
 	syncError   string
 	interests   []string
+	ownerUpdate string // releaseKey the owner can update, "" for none
 }
 
 // New prepares the service; Start runs its loops.
@@ -288,7 +289,7 @@ func (s *Service) Disconnect(ctx context.Context) error {
 		return err
 	}
 	if r.OwnerNode == s.opts.Node {
-		return apperr.New(apperr.Conflict, "Este nodo administra el relay: actualízalo desde otro nodo o elimínalo antes de desconectarlo")
+		return apperr.New(apperr.Conflict, "Este nodo administra el relay: haz propietario a otro nodo o elimínalo antes de desconectarlo")
 	}
 	s.write.Lock()
 	defer s.write.Unlock()
@@ -330,7 +331,7 @@ func (s *Service) Revoke(ctx context.Context, node string) error {
 		return err
 	}
 	if r.OwnerNode == node {
-		return apperr.New(apperr.Conflict, "No se puede revocar el nodo que administra el relay: actualízalo antes desde otro nodo")
+		return apperr.New(apperr.Conflict, "No se puede revocar el nodo que administra el relay: haz propietario a otro nodo antes")
 	}
 	return s.setRevoked(ctx, node, now())
 }
@@ -375,7 +376,7 @@ func (s *Service) View(ctx context.Context) (View, error) {
 		v.Setup = &setup
 	}
 	connected, contact, lastError, syncError := s.connected, s.lastContact, s.lastError, s.syncError
-	status := s.status
+	status, ownerUpdate := s.status, s.ownerUpdate
 	synced := make(map[string]string, len(s.synced))
 	for id, at := range s.synced {
 		synced[id] = at
@@ -385,7 +386,13 @@ func (s *Service) View(ctx context.Context) (View, error) {
 		return v, nil
 	}
 	v.Configured, v.URL, v.AccountName, v.OwnerNode = true, r.URL, r.AccountName, r.OwnerNode
-	v.IsOwner, v.Version, v.UpdateAvailable = r.OwnerNode == s.opts.Node, r.WorkerVersion, r.WorkerVersion != worker.Version
+	v.IsOwner, v.Version = r.OwnerNode == s.opts.Node, r.WorkerVersion
+	// An update deploys the version of the owner, which may differ from ours.
+	if v.IsOwner {
+		v.UpdateAvailable = r.WorkerVersion != worker.Version
+	} else {
+		v.UpdateAvailable = ownerUpdate == releaseKey(*r)
+	}
 	v.Limits, v.Error = limitsOf(*r), syncError
 	if v.Error == "" {
 		v.Error = lastError
