@@ -27,7 +27,7 @@ import "@fontsource-variable/inter/wght.css";
 import "@fontsource-variable/inter/wght-italic.css";
 import "./index.css";
 import { DictationHost } from "./features/composer/dictation-pill";
-import { events } from "./lib/store";
+import { events, useEmitter } from "./lib/store";
 import { WindowClose } from "./lib/window-close";
 import { Threads,ThreadsHome } from "./pages/threads";
 import { applyUiFont } from "./lib/fonts";
@@ -192,6 +192,8 @@ function Layout() {
   const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<string>();
+  useEmitter(events.openSettings, (section) => { setSettingsSection(section); setSettingsOpen(true); });
   // Notifications mount once (sidebar on desktop, top bar on phones) so toasts never repeat.
   const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 640px)").matches);
   useEffect(() => {
@@ -368,7 +370,7 @@ function Layout() {
         <UsageQuick tab />
         <button type="button" aria-label="Más" aria-controls="mobile-navigation" aria-expanded={menu} onClick={() => setMenu(!menu)} className={`${mobileTab} ${menu || moreActive ? "active" : ""}`}><Icon icon={DotsThreeCircle} className="size-6" aria-hidden="true" /></button>
       </nav><CommandPalette /><TooltipHost /><NoticeAlerts /><DictationHost />
-      {settingsOpen && <SettingsErrorBoundary><Suspense fallback={null}><SettingsModal onClose={() => setSettingsOpen(false)} /></Suspense></SettingsErrorBoundary>}
+      {settingsOpen && <SettingsErrorBoundary><Suspense fallback={null}><SettingsModal initial={settingsSection} onClose={() => { setSettingsOpen(false); setSettingsSection(undefined); }} /></Suspense></SettingsErrorBoundary>}
     </div>
   );
 }

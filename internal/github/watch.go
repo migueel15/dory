@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 )
 
@@ -117,6 +118,14 @@ func (c *Client) watchOnce(ctx context.Context, changed func()) time.Duration {
 		if !loaded || pullsChanged || issuesChanged {
 			delete(c.lastWatchFetch, repo)
 		}
+		// Deliveries of the relay mark repositories stale; refresh them right
+		// away so PR state, reviews, conflicts and CI update immediately.
+		fromRelay := false
+		if key := strings.ToLower(repo); c.stale[key] {
+			delete(c.stale, key)
+			delete(c.lastWatchFetch, repo)
+			fromRelay = true
+		}
 		lastFetch := c.lastWatchFetch[repo]
 		c.mu.Unlock()
 		if wait > 0 {
@@ -138,7 +147,7 @@ func (c *Client) watchOnce(ctx context.Context, changed func()) time.Duration {
 			c.fetched = c.lastWatchFetch[repo]
 		}
 		c.mu.Unlock()
-		if lastFetch.IsZero() || ciFingerprint(prev.pulls) != ciFingerprint(data.pulls) {
+		if fromRelay || lastFetch.IsZero() || ciFingerprint(prev.pulls) != ciFingerprint(data.pulls) {
 			notify = true
 		}
 	}

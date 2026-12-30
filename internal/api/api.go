@@ -15,6 +15,7 @@ import (
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/auth"
+	"github.com/migueel15/dory/internal/automation"
 	"github.com/migueel15/dory/internal/browser"
 	"github.com/migueel15/dory/internal/connectors"
 	"github.com/migueel15/dory/internal/data"
@@ -25,7 +26,9 @@ import (
 	"github.com/migueel15/dory/internal/mcp/toolindex"
 	"github.com/migueel15/dory/internal/mesh"
 	"github.com/migueel15/dory/internal/nodestate"
+	"github.com/migueel15/dory/internal/relay"
 	"github.com/migueel15/dory/internal/runtime"
+	"github.com/migueel15/dory/internal/signals"
 	"github.com/migueel15/dory/internal/skills"
 	"github.com/migueel15/dory/internal/terminal"
 	"github.com/migueel15/dory/internal/update"
@@ -109,12 +112,33 @@ type Server struct {
 	ConnectorGateway     connectors.Gateway
 	ConnectorRegistry    *connectors.RegistryClient
 	ConnectorRedirectURI string
+	// Relay manages the personal relay of the mesh; nil disables its routes.
+	Relay *relay.Service
+	// Automations keeps the rules and runs the ones of this node, and Signals
+	// follows what they wait for; nil disables their routes.
+	Automations *automation.Service
+	Signals     *signals.Service
 }
 
 // Register mounts every /api route; auth owns /api/auth/* on the same mux.
 func (s *Server) Register(mux *http.ServeMux) {
 	mountResource(mux, "projects", s.Store.Projects())
-	mountResource(mux, "repositories", s.Store.Repositories())
+	mountResource(mux, "repositories", s.Store.Repositories(), resourceWrites[data.Repository]{
+		create: func(ctx context.Context, in data.Repository) (data.Repository, error) {
+			out, err := s.Store.Repositories().Create(ctx, in)
+			if err != nil {
+				return out, err
+			}
+			s.maybeAutoHook(out.RemoteURL)
+			return out, nil
+		},
+		patch: func(ctx context.Context, id string, expected *string, fields data.Fields) (data.Repository, error) {
+			if expected != nil {
+				return s.Store.Repositories().PatchIf(ctx, id, *expected, fields)
+			}
+			return s.Store.Repositories().Patch(ctx, id, fields)
+		},
+	})
 	mountResource(mux, "tasks", s.Store.Tasks(), resourceWrites[data.Task]{s.Tasks.Create, s.Tasks.Patch})
 	mountResource(mux, "memories", s.Store.Memories())
 	mux.HandleFunc("GET /api/version", version.Handler())
@@ -140,6 +164,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	s.mountSkills(mux)
 	s.mountInstructions(mux)
 	s.mountConnectors(mux)
+	s.mountRelay(mux)
+	s.mountAutomations(mux)
+	s.mountSignals(mux)
 	s.mountFolders(mux)
 	s.mountBranches(mux)
 	s.mountNewThreadCommands(mux)

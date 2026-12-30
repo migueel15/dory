@@ -61,6 +61,117 @@ export type Attachment = {
   "path": string;
 };
 
+export type AutomationAction = {
+  "kind": string;
+  "results"?: string[];
+  "instructions"?: string;
+  "thread_id"?: string;
+  "fresh_session"?: boolean;
+  "new_thread"?: AutomationNewThread | null;
+  "finish"?: boolean;
+};
+
+export type AutomationFilter = {
+  "path": string;
+  "op": string;
+  "value"?: unknown;
+};
+
+export type AutomationInput = {
+  "name": string;
+  "thread_id"?: string;
+  "node_id"?: string;
+  "trigger": AutomationTrigger;
+  "actions": AutomationAction[];
+  "limits": AutomationLimits;
+};
+
+export type AutomationLimits = {
+  "max_runs"?: number;
+  "expires_at"?: string | null;
+  "cooldown_seconds"?: number;
+  "group_seconds"?: number;
+  "wait_hours"?: number;
+};
+
+export type AutomationNewThread = {
+  "project_id"?: string;
+  "provider"?: string;
+  "model"?: string;
+  "effort"?: string;
+  "mode"?: string;
+  "runtime_mode"?: string;
+  "title"?: string;
+  "worktree"?: boolean | null;
+  "nodes"?: string[];
+  "reuse_thread"?: boolean;
+  "group_id"?: string;
+};
+
+export type AutomationRun = {
+  "id": string;
+  "automation_id": string;
+  "status": string;
+  "reason"?: string;
+  "events": SignalEvent[];
+  "thread_id"?: string;
+  "node_id"?: string;
+  "test"?: boolean;
+  "created_at": string;
+  "finished_at"?: string | null;
+};
+
+export type AutomationSchedule = {
+  "at"?: string | null;
+  "every_minutes"?: number;
+  "daily"?: string;
+  "weekdays"?: number[];
+  "interval"?: number;
+  "month_day"?: number;
+  "timezone"?: string;
+};
+
+export type AutomationTrigger = {
+  "source": string;
+  "types"?: string[];
+  "repo"?: string;
+  "number"?: number;
+  "branch"?: string;
+  "workflow"?: string;
+  "sha"?: string;
+  "results"?: string[];
+  "labels"?: string[];
+  "actors"?: string[];
+  "webhook_id"?: string;
+  "filters"?: AutomationFilter[];
+  "schedule"?: AutomationSchedule | null;
+};
+
+export type AutomationView = {
+  "id": string;
+  "name": string;
+  "thread_id"?: string;
+  "node_id": string;
+  "status": string;
+  "status_reason"?: string;
+  "trigger": AutomationTrigger;
+  "actions": AutomationAction[];
+  "limits": AutomationLimits;
+  "created_by": string;
+  "created_in"?: string;
+  "runs": number;
+  "last_run_at"?: string | null;
+  "activated_at"?: string | null;
+  "created_at": string;
+  "updated_at": string;
+  "thread_title"?: string;
+  "node_name"?: string;
+  "node_online": boolean;
+  "delivery": string;
+  "problem"?: string;
+  "next_at"?: string | null;
+};
+
 export type BoardCard = {
   "archived_threads_count"?: number;
   "history"?: CardPull[];
@@ -656,6 +767,13 @@ export type ModelChoice = {
   "effort": string;
 };
 
+export type NewRelayWebhook = {
+  "name": string;
+  "kind": string;
+  "auth": string;
+  "repo"?: string;
+};
+
 export type NodeDefaults = {
   "worktrees": string;
   "accounts": string;
@@ -858,6 +976,117 @@ export type Queued = {
   "paused"?: boolean;
 };
 
+export type RelayAccount = {
+  "id": string;
+  "name": string;
+};
+
+export type RelayEvent = {
+  "id": string;
+  "webhook_id": string;
+  "kind": string;
+  "repo"?: string;
+  "content_type": string;
+  "headers": Record<string, string>;
+  "test"?: boolean;
+  "received_at": string;
+};
+
+export type RelayHistory = {
+  "events": RelayHistoryItem[];
+};
+
+export type RelayHistoryItem = {
+  "id": string;
+  "webhook_id": string;
+  "event"?: string;
+  "status": string;
+  "reason"?: string;
+  "size": number;
+  "test"?: boolean;
+  "received_at": string;
+};
+
+export type RelayLimits = {
+  "retention_hours": number;
+  "pending_per_webhook": number;
+  "pending_total": number;
+  "max_bytes": number;
+  "rate_per_minute": number;
+  "history_days": number;
+  "auto_hook"?: boolean;
+};
+
+export type RelayNode = {
+  "id": string;
+  "name": string;
+  "owner": boolean;
+  "local": boolean;
+  "connected": boolean;
+  "revoked_at"?: string | null;
+};
+
+export type RelaySetup = {
+  "action": string;
+  "state": string;
+  "step"?: string;
+  "auth_url"?: string;
+  "accounts"?: RelayAccount[];
+  "error"?: string;
+};
+
+export type RelaySetupRequest = {
+  "action": string;
+};
+
+export type RelayTestResult = {
+  "id": string;
+  "status": string;
+};
+
+export type RelayView = {
+  "available": boolean;
+  "simulated": boolean;
+  "configured": boolean;
+  "status": string;
+  "error"?: string;
+  "url"?: string;
+  "account_name"?: string;
+  "owner_node"?: string;
+  "is_owner": boolean;
+  "version"?: string;
+  "update_available": boolean;
+  "last_contact_at"?: string | null;
+  "pending": number;
+  "limits": RelayLimits;
+  "setup"?: RelaySetup | null;
+  "nodes": RelayNode[];
+  "webhooks": RelayWebhook[];
+};
+
+export type RelayWebhook = {
+  "id": string;
+  "name": string;
+  "kind": string;
+  "auth": string;
+  "repo"?: string;
+  "url": string;
+  "enabled": boolean;
+  "synced": boolean;
+  "pending": number;
+  "received": number;
+  "rejected": number;
+  "expired": number;
+  "overflowed": number;
+  "last_event_at"?: string | null;
+  "created_at": string;
+};
+
+export type RelayWebhookSecret = {
+  "webhook": RelayWebhook;
+  "secret": string;
+};
+
 export type ReleaseInfo = {
   "tag"?: string;
   "title"?: string;
@@ -918,6 +1147,51 @@ export type Setting = {
   "created_at": string;
   "updated_at": string;
   "archived_at": string | null;
+};
+
+export type SignalConnectResult = {
+  "status": SignalRepo;
+  "url"?: string;
+  "secret"?: string;
+  "events"?: string[];
+};
+
+export type SignalEvent = {
+  "id": string;
+  "source": string;
+  "type": string;
+  "via": string;
+  "repo"?: string;
+  "number"?: number;
+  "branch"?: string;
+  "sha"?: string;
+  "workflow"?: string;
+  "result"?: string;
+  "actor"?: string;
+  "label"?: string;
+  "title"?: string;
+  "text"?: string;
+  "url"?: string;
+  "failed"?: SignalFailed[];
+  "webhook_id"?: string;
+  "payload"?: Record<string, unknown>;
+  "test"?: boolean;
+  "occurred_at": string;
+};
+
+export type SignalFailed = {
+  "name": string;
+  "workflow"?: string;
+  "url"?: string;
+};
+
+export type SignalRepo = {
+  "repo": string;
+  "webhook_id"?: string;
+  "hook": string;
+  "mode": string;
+  "error"?: string;
+  "last_sync_at"?: string | null;
 };
 
 export type Skill = {

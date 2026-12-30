@@ -22,6 +22,7 @@ var es = map[string]string{
 	"push.plan.ready":                    "Plan listo para revisar",
 	"push.plan.accepted":                 "Tarea lista para implementar",
 	"push.usage.expiring":                "Recarga de cuota próxima a caducar",
+	"push.automation.run":                "Automatización",
 	"push.branch.not_synced":             "Rama sin sincronizar",
 	"push.branch.not_synced.body":        "%s tiene cambios sin guardar; el hilo parte sin traer lo último del remoto",
 	"push.branch.diverged_base.body":     "La rama local %s y origin/%s han divergido; el worktree parte de origin/%s sin incluir tus commits locales",

@@ -1,0 +1,185 @@
+import { Check, Copy } from "@phosphor-icons/react";
+import { useState, type FormEvent } from "react";
+import { useRelayAction } from "../../api/queries/relay";
+import { relayApi, type NewRelayWebhook, type RelayView, type RelayWebhook, type RelayWebhookSecret } from "../../api/relay";
+import { askConfirm, askConfirmWithOption } from "../../components/confirm";
+import { Icon } from "../../components/icon";
+import { RelayRepos } from "./settings-relay-repos";
+import { Button, copyText, ErrorText, Input, Label, Modal, Notice, Select, SettingGroup, StatusPill } from "../../components/ui";
+
+const AUTH: Record<string, string> = { github: "firma de GitHub", bearer: "bearer", hmac: "firma HMAC" };
+const TEST_STATUS: Record<string, string> = {
+  pending: "enviada, pendiente de entrega",
+  delivered: "entregada",
+  expired: "caducada",
+  rejected: "rechazada",
+  overflow: "descartada: la cola está llena",
+};
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <Button type="button" variant="ghost" className="shrink-0 px-2.5 sm:h-8" aria-label={label} title={label}
+      onClick={async () => { if (await copyText(text)) { setDone(true); setTimeout(() => setDone(false), 1500); } }}>
+      <Icon icon={done ? Check : Copy} aria-hidden="true" className="size-4" />
+    </Button>
+  );
+}
+
+function curlExample(url: string, auth: RelayWebhook["auth"], secret: string) {
+  const body = `'{"hola":"mundo"}'`;
+  if (auth === "bearer") {
+    return `curl -X POST '${url}' \\\n  -H 'Authorization: Bearer ${secret}' \\\n  -H 'Content-Type: application/json' \\\n  -d ${body}`;
+  }
+  return `ts=$(date +%s); body=${body}
+sig=$(printf '%s.%s' "$ts" "$body" | openssl dgst -sha256 -hmac '${secret}' | sed 's/^.* //')
+curl -X POST '${url}' \\
+  -H "X-Dory-Timestamp: $ts" -H "X-Dory-Signature: sha256=$sig" \\
+  -H 'Content-Type: application/json' -d "$body"`;
+}
+
+// The secret lives only in this component's parent state until the dialog closes.
+function SecretModal({ value, onClose }: { value: RelayWebhookSecret; onClose: () => void }) {
+  const { webhook, secret } = value;
+  const curl = webhook.kind === "generic" ? curlExample(webhook.url, webhook.auth, secret) : "";
+  const row = (label: string, text: string) => (
+    <div className="space-y-1">
+      <span className="text-sm text-slate-600 dark:text-text-secondary">{label}</span>
+      <div className="flex items-start gap-2">
+        <code className="min-w-0 flex-1 break-all rounded-md bg-slate-100 px-2 py-1.5 text-xs dark:bg-raised">{text}</code>
+        <CopyButton text={text} label={`Copiar ${label}`} />
+      </div>
+    </div>
+  );
+  return (
+    <Modal title={`Secreto de ${webhook.name}`} onClose={onClose}>
+      <p className="text-sm">Cópialo ahora: no se volverá a mostrar.</p>
+      {row("URL", webhook.url)}
+      {row("Secreto", secret)}
+      {webhook.kind === "github" && (
+        <p className="text-sm text-slate-600 dark:text-muted">En GitHub, añade un webhook al repositorio {webhook.repo} con esta URL y este secreto.</p>
+      )}
+      {curl && (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm text-slate-600 dark:text-text-secondary">Ejemplo</span>
+            <CopyButton text={curl} label="Copiar ejemplo" />
+          </div>
+          <pre className="overflow-x-auto rounded-md bg-slate-100 p-2 text-xs dark:bg-raised">{curl}</pre>
+        </div>
+      )}
+      <div className="flex justify-end"><Button onClick={onClose}>Hecho</Button></div>
+    </Modal>
+  );
+}
+
+function NewWebhookModal({ onClose, onCreated }: { onClose: () => void; onCreated: (s: RelayWebhookSecret) => void }) {
+  const [name, setName] = useState("");
+  const [auth, setAuth] = useState<"bearer" | "hmac">("bearer");
+  const create = useRelayAction((body: NewRelayWebhook) => relayApi.createWebhook(body));
+  const ready = !!name.trim();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!ready || create.isPending) return;
+    create.mutate(
+      { name: name.trim(), kind: "generic", auth, repo: "" },
+      { onSuccess: (s) => { create.reset(); onCreated(s); } },
+    );
+  };
+  return (
+    <Modal title="Nuevo webhook genérico" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
+        <Label text="Nombre"><Input autoFocus value={name} placeholder="Ej. Alertas de despliegue" onChange={(e) => setName(e.target.value)} autoComplete="off" /></Label>
+        <div className="space-y-1 text-sm">
+          <span className="text-slate-600 dark:text-text-secondary">Autenticación</span>
+          <Select ariaLabel="Autenticación" value={auth} onChange={(v) => setAuth(v as "bearer" | "hmac")}
+            options={[{ value: "bearer", label: "Token bearer" }, { value: "hmac", label: "Firma HMAC" }]} />
+        </div>
+        <ErrorText error={create.error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" disabled={!ready || create.isPending}>Crear</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function WebhookRow({ hook, onSecret }: { hook: RelayWebhook; onSecret: (s: RelayWebhookSecret) => void }) {
+  const toggle = useRelayAction((enabled: boolean) => relayApi.updateWebhook(hook.id, { enabled }));
+  const test = useRelayAction(() => relayApi.testWebhook(hook.id));
+  const rotate = useRelayAction((revokeNow: boolean) => relayApi.rotateWebhook(hook.id, revokeNow));
+  const remove = useRelayAction(() => relayApi.deleteWebhook(hook.id));
+  const askRotate = async () => {
+    const r = await askConfirmWithOption(
+      `¿Rotar el secreto de «${hook.name}»? El anterior seguirá valiendo 24 horas.`,
+      "Invalidar el secreto anterior al momento", "Rotar", false,
+    );
+    if (r) rotate.mutate(r.checked, { onSuccess: (s) => { rotate.reset(); onSecret(s); } });
+  };
+  const askRemove = async () => {
+    if (await askConfirm(`¿Eliminar «${hook.name}»? Los servicios que envíen a su URL empezarán a fallar.`, "Eliminar")) remove.mutate();
+  };
+  const problems = [
+    hook.rejected > 0 && `Rechazados: ${hook.rejected}`,
+    hook.expired > 0 && `Caducados: ${hook.expired}`,
+    hook.overflowed > 0 && `Desbordados: ${hook.overflowed}`,
+  ].filter(Boolean);
+  return (
+    <div className="space-y-2 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="min-w-0 break-all text-sm font-medium text-slate-900 dark:text-text">{hook.name}</span>
+          <StatusPill tone={hook.enabled ? "green" : "slate"}>{hook.enabled ? "Activo" : "En pausa"}</StatusPill>
+          {!hook.synced && <StatusPill tone="amber">Sin sincronizar</StatusPill>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" className="sm:h-8" disabled={toggle.isPending} onClick={() => toggle.mutate(!hook.enabled)}>{hook.enabled ? "Pausar" : "Activar"}</Button>
+          <Button variant="ghost" className="sm:h-8" disabled={test.isPending || !hook.enabled} onClick={() => test.mutate()}>{test.isPending ? "Probando…" : "Probar"}</Button>
+          <Button variant="ghost" className="sm:h-8" disabled={rotate.isPending} onClick={() => void askRotate()}>Rotar secreto</Button>
+          <Button variant="danger" className="sm:h-8" disabled={remove.isPending} onClick={() => void askRemove()}>Eliminar</Button>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <code className="min-w-0 flex-1 truncate rounded-md bg-slate-100 px-2 py-1 text-xs dark:bg-raised" title={hook.url}>{hook.url}</code>
+        <CopyButton text={hook.url} label="Copiar URL" />
+      </div>
+      <p className="text-xs text-slate-500 dark:text-muted">
+        {[AUTH[hook.auth], `Pendientes: ${hook.pending}`, ...problems].join(" · ")}
+      </p>
+      {test.data && (
+        <p role="status" className="text-xs text-slate-600 dark:text-muted">
+          {test.data.status === "pending" && hook.pending === 0
+            ? "Prueba enviada. Mira el historial de entregas."
+            : `Prueba ${TEST_STATUS[test.data.status] ?? test.data.status}.`}
+        </p>
+      )}
+      <ErrorText error={toggle.error ?? test.error ?? rotate.error ?? remove.error} />
+    </div>
+  );
+}
+
+export function RelayWebhooks({ view }: { view: RelayView }) {
+  const [creating, setCreating] = useState(false);
+  const [secret, setSecret] = useState<RelayWebhookSecret | null>(null);
+  const hooks = (view.webhooks ?? []).filter((h) => h.kind !== "github");
+  return (
+    <div className="space-y-6">
+      <RelayRepos copy={(text, label) => <CopyButton text={text} label={label} />} />
+      <SettingGroup
+        title="Webhooks externos"
+        action={
+          <Button variant="ghost" className="sm:h-8" onClick={() => setCreating(true)}>Nuevo</Button>
+        }
+      >
+        {hooks.length === 0 ? (
+          <div className="px-4 py-3"><Notice>Sin webhooks externos. Úsalos para recibir eventos JSON de otros servicios fuera de GitHub.</Notice></div>
+        ) : (
+          hooks.map((h) => <WebhookRow key={h.id} hook={h} onSecret={setSecret} />)
+        )}
+      </SettingGroup>
+      {creating && <NewWebhookModal onClose={() => setCreating(false)} onCreated={(s) => { setCreating(false); setSecret(s); }} />}
+      {secret && <SecretModal value={secret} onClose={() => setSecret(null)} />}
+    </div>
+  );
+}

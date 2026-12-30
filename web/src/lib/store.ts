@@ -52,6 +52,8 @@ export type PdfUploadStatus = {
 // events are the typed actions of the interface: who emits them and who
 // listens is explicit in the imports.
 export const events = {
+  /** Open the settings modal at a section. */
+  openSettings: createEmitter<string>(),
   /** An agent opened or closed a device of a thread. */
   deviceChanged: createEmitter<DeviceEvent>(),
   /** An agent opened or closed a terminal of a thread. */

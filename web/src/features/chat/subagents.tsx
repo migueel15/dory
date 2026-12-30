@@ -1,5 +1,5 @@
 import type { ConversationEvent } from "./conversation-event";
-import { Archive,ArrowBendLeftUp,ChatCircle,SidebarSimple,CaretDown,GitPullRequest,Robot } from "@phosphor-icons/react";
+import { Archive, ArrowBendLeftUp, ChatCircle, SidebarSimple, CaretDown, CaretRight, FlowArrow, GitPullRequest, Robot } from "@phosphor-icons/react";
 import { DetailList, DetailSection } from "../thread/detail-section";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,6 +13,7 @@ import { Md } from "../../components/markdown";
 import { ProviderIcon } from "../composer/launch-picker";
 import { useArchiveFlow } from "../thread/thread-menu";
 import { useOpenConversation } from "../../lib/side-chats";
+import { events } from "../../lib/store";
 
 // useSubagents lists the children of a thread, archived ones included: they
 // are the finished subagents.
@@ -208,8 +209,16 @@ const MARKERS = /[^]*/g;
 
 export type AgentNote = ConversationEvent;
 
+// A message an automation wrote; its sender is "automation:<id>", not a thread.
+const AUTOMATION_HEADER = /^\[Automatización «(.*)»\]\n/;
+const AUTOMATION_SENDER = "automation:";
+
 // agentNote reads a user message written by another thread's agent, or null.
 export function agentNote(m: Message): AgentNote | null {
+  if (m.sender_thread_id?.startsWith(AUTOMATION_SENDER)) {
+    const header = m.text.match(AUTOMATION_HEADER);
+    return { sender: m.sender_thread_id, title: header?.[1] ?? "", state: "", body: header ? m.text.slice(header[0].length).trim() : m.text };
+  }
   const match = m.text.match(AGENT_HEADER);
   if (!match && !m.sender_thread_id) return null;
   const body = (match ? m.text.slice(match[0].length) : m.text).replace(MARKERS, "").trim();
@@ -227,6 +236,62 @@ const EFFORT_LABEL: Record<string, string> = {
 };
 
 export function AgentMessage({ note, host }: { note: AgentNote; host?: string }) {
+  return note.sender.startsWith(AUTOMATION_SENDER) ? <AutomationMessage note={note} /> : <ThreadMessage note={note} host={host} />;
+}
+
+function AutomationMessage({ note }: { note: AgentNote }) {
+  const [open, setOpen] = useState(false);
+  const lines = note.body.split("\n").filter((l) => l.trim());
+  const preview = lines[0] ?? "";
+  const hasMore = lines.length > 1 || preview.length > 140;
+  return (
+    <div data-message className="ml-auto w-full max-w-[90%] sm:max-w-[34rem]">
+      <div className="rounded-xl border border-accent/25 bg-accent/5 px-3.5 py-2.5 dark:border-accent/35 dark:bg-accent-subtle/40">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Icon icon={FlowArrow} aria-hidden="true" className="size-4 shrink-0 text-accent dark:text-accent-text" />
+            <span className="shrink-0 text-xs font-medium text-accent dark:text-accent-text">Automatización</span>
+            {note.title && (
+              <>
+                <span aria-hidden="true" className="text-xs text-slate-400 dark:text-muted">·</span>
+                <span className="min-w-0 truncate text-xs font-semibold text-slate-900 dark:text-text">{note.title}</span>
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => events.openSettings.emit("automations")}
+            className="shrink-0 rounded-md px-2 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
+          >
+            Abrir
+          </button>
+        </div>
+        {note.body && (
+          <div className="mt-1.5">
+            {/* Plain text: it carries external data. */}
+            {open || !hasMore ? (
+              <pre className="whitespace-pre-wrap break-words font-sans text-sm text-slate-800 dark:text-text">{note.body}</pre>
+            ) : (
+              <p className="line-clamp-2 break-words text-sm text-slate-800 dark:text-text">{preview}</p>
+            )}
+            {hasMore && (
+              <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+                className="mt-1 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-text"
+              >
+                {open ? "Ocultar detalle" : "Ver detalle"}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ThreadMessage({ note, host }: { note: AgentNote; host?: string }) {
   const [expanded, setExpanded] = useState(false);
   const thread = useThreadSummary(note.sender, { staleTime: 60_000 }).data;
   const open = useOpenConversation();
