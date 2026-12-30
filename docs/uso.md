@@ -188,7 +188,7 @@ Con acceso restringido, Dory aprueba las solicitudes de edición dentro del work
 
 ## Recargas y créditos
 
-En el panel rápido y en **Uso → Límites**, pulsa **Actualizar** para volver a consultar los proveedores sin esperar al siguiente sondeo. En el panel rápido, pulsa el nombre del proveedor para consultar recargas, créditos y acciones disponibles. Un punto gris indica que hay recargas. El punto ámbar avisa de un vencimiento en las próximas 72 horas o de datos sin actualizar. En **Uso → Límites** verás el contador y las tarjetas con sus fechas.
+En el panel rápido y en **Uso → Límites**, pulsa **Actualizar** para volver a consultar los proveedores sin esperar al siguiente sondeo. En el panel rápido, el billete junto al nombre aparece solo si hay recargas disponibles. Indica el total y se vuelve ámbar si alguna caduca en las próximas 72 horas. Pulsa el billete para ver las recargas. En **Uso → Límites** verás el saldo, el gasto y las tarjetas con sus fechas cuando el proveedor los comunique.
 
 En Codex, **Canjear** pide confirmación y consume la recarga elegida si la cuenta sigue siendo la misma y el proveedor la admite. Después se actualizan los límites. El saldo de créditos de Codex o Antigravity permite consultar el uso adicional disponible. En Claude Code, el gasto y el tope mensual son importes distintos del saldo.
 

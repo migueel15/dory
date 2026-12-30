@@ -223,7 +223,7 @@ function UsagePopover({
   now: number;
   onClose: () => void;
 }) {
-  const heading = credits ? "Créditos" : "Uso";
+  const heading = credits ? "Créditos" : "Recargas";
   const popRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<CSSProperties>({});
   const { redeem, isPending, feedback } = useRedeemReset();
@@ -289,7 +289,7 @@ function UsagePopover({
           {feedback.text}
         </p>
       )}
-      {(report.balance || report.spending) && (
+      {credits && (report.balance || report.spending) && (
         <div className="space-y-1 text-sm">
           {report.balance?.value && <p>Saldo disponible · {formatAmount(report.balance.value)}</p>}
           {report.spending?.value?.used && <p>Gasto adicional · {formatAmount(report.spending.value.used)}</p>}
@@ -297,8 +297,6 @@ function UsagePopover({
           {report.balance && !report.balance.value && <p className="text-xs">Saldo sin confirmar</p>}
         </div>
       )}
-      {!credits && report.manage_url && <a className="inline-flex items-center gap-1 text-xs text-slate-500 hover:underline dark:text-muted" href={report.manage_url} target="_blank" rel="noopener noreferrer">Gestionar en el proveedor <Icon icon={ArrowSquareOut} className="size-3.5" /></a>}
-      {!credits && report.resets && <p className="text-xs font-medium">Recargas · {report.resets.value?.available ?? "Sin confirmar"}</p>}
       {!credits && items.length > 0 && (
         <div className="max-h-64 space-y-1.5 overflow-y-auto">
           {items.map((item) => (
@@ -345,22 +343,23 @@ export function ProviderUsageBadges({
   const resets = report.resets?.value;
   const soon = hasExpiringReset(report, now);
   const soonest = earliestExpiring(resets?.items, now);
-  const resetTitle = soonest
-    ? `${resets?.available ?? 0} recargas · próxima caduca en ${formatRemaining(soonest.expires_at, now)}`
-    : `${resets?.available ?? 0} recargas`;
+  const count = resets?.available ?? 0;
+  const resetTitle = (count === 1 ? "1 recarga" : `${count} recargas`) +
+    (soonest ? ` · caduca en ${formatRemaining(soonest.expires_at, now)}` : "");
 
   const balance = report.balance?.value;
   const spending = report.spending?.value;
 
   if (panelRef) {
-    const hint = [providerName, resets && resetTitle, balance && formatAmount(balance), report.stale && "Sin actualizar", "Ver detalles"].filter(Boolean).join(" · ");
-    const warning = soon || report.stale || report.balance?.state === "error";
+    if (!resets || resets.available <= 0) return <span className="truncate">{providerName}</span>;
+    const hint = [providerName, resetTitle, report.stale && "Sin actualizar"].filter(Boolean).join(" · ");
     return <>
+      <span className="truncate">{providerName}</span>
       <button ref={ticketRef} type="button" aria-expanded={open} aria-haspopup="dialog"
         title={hint} aria-label={hint} onClick={() => setOpen(v => !v)}
-        className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded text-left hover:underline sm:min-h-6">
-        <span className="truncate">{providerName}</span>
-        {(warning || !!resets?.available) && <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${warning ? "bg-amber-500 dark:bg-amber-400" : "bg-slate-400 dark:bg-muted"}`} />}
+        className={`inline-flex min-h-11 min-w-11 shrink-0 items-center gap-1 rounded text-xs tabular-nums hover:bg-slate-100 sm:min-h-6 sm:min-w-0 sm:px-1 dark:hover:bg-raised ${soon ? "text-amber-700 dark:text-amber-400" : "text-slate-600 dark:text-text-secondary"}`}>
+        <Icon icon={Ticket} className="size-4" />
+        {resets.available}
       </button>
       {open && <UsagePopover anchor={ticketRef.current} panelRef={panelRef} provider={provider}
         providerName={providerName} report={report} now={now} onClose={() => setOpen(false)} />}
