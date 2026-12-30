@@ -55,6 +55,7 @@ func abs(v float64) float64 {
 }
 
 func TestHoverDragSelectWaitUploadEval(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 90*time.Second)
 
 	t.Run("hover reveals menu", func(t *testing.T) {
@@ -447,6 +448,7 @@ func TestUploadAndEvalRejectSharedTabs(t *testing.T) {
 }
 
 func TestMoveCrossesElements(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	tab := openInternalTestPage(t, m, ctx, "move", `<!doctype html>
 <style>body{margin:0}button{position:absolute;left:100px;width:200px;height:60px}</style>
@@ -491,6 +493,7 @@ for (const b of document.querySelectorAll("button"))
 }
 
 func TestMoveHoldsAcrossSteps(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	tab := openInternalTestPage(t, m, ctx, "hold", `<!doctype html>
 <style>body{margin:0}div{position:absolute;top:50px;width:100px;height:100px}</style>
@@ -533,6 +536,7 @@ b.addEventListener("pointerenter", e => log.push("enter b " + e.buttons));
 }
 
 func TestTouchPage(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	tab := openInternalTestPage(t, m, ctx, "touch", `<!doctype html>
 <meta name="viewport" content="width=device-width">
@@ -609,6 +613,7 @@ for (const k of ["pointerdown", "touchstart", "touchend", "click"])
 }
 
 func TestDragImageIsDrawn(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	tab := openInternalTestPage(t, m, ctx, "ghost", `<!doctype html>
 <style>body{margin:0}div{position:absolute;top:50px;width:100px;height:60px}.card{background:rgb(1,2,3)}</style>
@@ -643,6 +648,7 @@ drop.addEventListener("drop", e => { e.preventDefault(); window.seen.push(window
 }
 
 func TestMoveWaitsWhileHolding(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	tab := openInternalTestPage(t, m, ctx, "react", `<!doctype html>
 <style>body{margin:0}div{position:absolute;top:50px;width:100px;height:60px}#hint{display:none;top:200px}</style>

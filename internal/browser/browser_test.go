@@ -11,16 +11,20 @@ import (
 	"time"
 )
 
+var headlessTestSem = make(chan struct{}, 4)
+
 func newHeadlessTestManager(t *testing.T, timeout time.Duration) (*Manager, context.Context) {
 	t.Helper()
 	if _, err := findChromium(); err != nil {
 		t.Skip(err)
 	}
+	headlessTestSem <- struct{}{}
 	m, ctx := newTestManager(t)
 	profile := filepath.Join(t.TempDir(), "profile")
 	m.Profile = profile
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	t.Cleanup(func() {
+		defer func() { <-headlessTestSem }()
 		cancel()
 		m.mu.Lock()
 		ch := m.chrome
@@ -63,6 +67,7 @@ func newHeadlessTestManager(t *testing.T, timeout time.Duration) (*Manager, cont
 }
 
 func TestHeadlessTab(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	page := `data:text/html,<title>Hola</title><button onclick="document.title='ok'">Pulsa</button><a href="about:blank" target="_blank">nueva</a>`
 	if _, err := m.Open(ctx, "th", page, false); err != nil {
