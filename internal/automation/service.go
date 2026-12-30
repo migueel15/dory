@@ -30,6 +30,7 @@ type Signals interface {
 type Threads interface {
 	Create(context.Context, app.CreateThread) (data.Thread, error)
 	AwaitPreparation(context.Context, string) error
+	ManageGroups(context.Context, *data.Store, app.ThreadGroupAction) ([]app.ThreadGroup, error)
 }
 
 type Runtime interface {

@@ -65,11 +65,11 @@ type Trigger struct {
 }
 
 type NewThread struct {
-	ProjectID   string   `json:"project_id,omitempty"`
+	ProjectID   string   `json:"project_id,omitempty" jsonschema:"Optional project ID. Omit for a normal code thread without a project."`
 	Provider    string   `json:"provider,omitempty"`
 	Model       string   `json:"model,omitempty"`
 	Effort      string   `json:"effort,omitempty"`
-	Mode        string   `json:"mode,omitempty"`
+	Mode        string   `json:"mode,omitempty" jsonschema:"Thread mode: omit or 'code' for a normal thread (with or without a project); use 'chat' only when the user explicitly asks for a chat-only thread without tools or workspace."`
 	RuntimeMode string   `json:"runtime_mode,omitempty"`
 	Title       string   `json:"title,omitempty"`
 	Worktree    *bool    `json:"worktree,omitempty"`
