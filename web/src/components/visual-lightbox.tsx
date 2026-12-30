@@ -306,7 +306,7 @@ export function VisualLightbox({
             aria-label="Cerrar vista ampliada"
             title="Cerrar (Esc)"
             onClick={() => dialogRef.current?.close()}
-            className="grid size-7 place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-raised dark:hover:text-white"
+            className="grid size-7 place-items-center rounded-md text-slate-400 dark:text-muted transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-raised dark:hover:text-white"
           >
             <Icon icon={X} className="size-4" />
           </button>

@@ -7,7 +7,7 @@ import { useNode, useMesh } from "../../api/queries/hooks";
 import { useInstructionStates, useResolveInstruction } from "../../api/queries/instructions";
 import { qk } from "../../api/queries/keys";
 import { askConfirm } from "../../components/confirm";
-import { Button, Card, ErrorText, Modal, StatusPill, type Tone } from "../../components/ui";
+import { Button, ErrorText, Modal, Notice, SettingGroup, StatusPill, iconButton, type Tone } from "../../components/ui";
 import { composeInstructions, sameContent } from "./logic";
 
 type NodeRef = { id: string; name: string; connected: boolean };
@@ -40,19 +40,18 @@ export function NodesPanel({ docs }: { docs?: Instructions }) {
     ...(mesh.data?.peers ?? []).filter((p) => !p.revoked).map((p) => ({ id: p.id, name: p.name, connected: p.connected })),
   ];
   return (
-    <section className="space-y-3">
-      <div>
-        <h2 className="text-base font-semibold">Instalación por nodo</h2>
-        <p className="text-sm text-slate-500 dark:text-muted">
-          Cada nodo escribe un archivo por proveedor con las Generales y el Código. Si un archivo no es de Dory o se editó a mano, aparece como conflicto.
-        </p>
-      </div>
+    <div className="space-y-4">
       <ErrorText error={node.error ?? mesh.error} />
-      {nodes.length === 0 && <p className="text-sm text-slate-500 dark:text-muted">No hay nodos disponibles.</p>}
-      {nodes.map((n) => (
-        <NodeInstructions key={n.id} node={n} docs={docs} labels={labels} />
-      ))}
-    </section>
+      {nodes.length === 0 ? (
+        <Notice>No hay nodos disponibles.</Notice>
+      ) : (
+        <SettingGroup title="Instalación por nodo">
+          {nodes.map((n) => (
+            <NodeInstructions key={n.id} node={n} docs={docs} labels={labels} />
+          ))}
+        </SettingGroup>
+      )}
+    </div>
   );
 }
 
@@ -72,37 +71,44 @@ function NodeInstructions({ node, docs, labels }: { node: NodeRef; docs?: Instru
   const entries = states.data ?? [];
 
   return (
-    <Card>
+    <div className="space-y-2.5 px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="font-medium">{node.name}</span>
+          <span className="text-sm font-medium text-slate-900 dark:text-text">{node.name}</span>
           {node.connected ? <StatusPill tone="green">conectado</StatusPill> : <StatusPill tone="slate">desconectado</StatusPill>}
         </div>
         {node.connected && (
-          <Button variant="ghost" onClick={() => void states.refetch()} disabled={states.isFetching}>
-            <Icon icon={ArrowsClockwise} className="size-4" />Actualizar
-          </Button>
+          <button
+            type="button"
+            title="Actualizar"
+            aria-label={`Actualizar ${node.name}`}
+            className={iconButton}
+            onClick={() => void states.refetch()}
+            disabled={states.isFetching}
+          >
+            <Icon icon={ArrowsClockwise} className={`size-4 ${states.isFetching ? "animate-spin" : ""}`} aria-hidden="true" />
+          </button>
         )}
       </div>
       <ErrorText error={states.error ?? resolve.error} />
       {!node.connected ? (
-        <p className="mt-2 text-sm text-slate-500 dark:text-muted">El nodo no está conectado. Sus archivos se verán cuando vuelva.</p>
+        <p className="text-xs text-slate-500 dark:text-muted">Nodo desconectado.</p>
       ) : states.isPending ? (
-        <p className="mt-2 text-sm text-slate-500 dark:text-muted">Cargando…</p>
+        <p className="text-xs text-slate-500 dark:text-muted">Cargando…</p>
       ) : entries.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-500 dark:text-muted">Ningún proveedor instalado en este nodo.</p>
+        <p className="text-xs text-slate-500 dark:text-muted">Sin proveedores instalados.</p>
       ) : (
-        <ul className="mt-2 space-y-2">
+        <ul className="space-y-2">
           {entries.map((state) => (
-            <li key={`${state.harness}:${state.path}`} className="rounded-md border border-slate-200 p-2 dark:border-border">
+            <li key={`${state.harness}:${state.path}`} className="rounded-md border border-slate-200 p-2.5 dark:border-border">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{label(state.harness)}</span>
+                <span className="text-sm font-medium text-slate-900 dark:text-text">{label(state.harness)}</span>
                 <StatusPill tone={STATUS[state.status][1]}>{STATUS[state.status][0]}</StatusPill>
                 <span className="min-w-0 break-all font-mono text-xs text-slate-500 dark:text-muted">{state.path}</span>
               </div>
               {state.status === "conflict" && (
                 <div className="mt-2 space-y-2 text-sm">
-                  <p className="text-slate-600 dark:text-muted">{state.kind ? KIND[state.kind] : "el archivo no coincide con Dory"}.</p>
+                  <p className="text-xs text-slate-600 dark:text-muted">{state.kind ? KIND[state.kind] : "El archivo no coincide con Dory"}.</p>
                   <details className="rounded-md border border-slate-200 dark:border-border">
                     <summary className="cursor-pointer px-2 py-1.5 text-xs font-medium text-slate-600 dark:text-text-secondary">Ver comparación</summary>
                     <div className="grid gap-2 border-t border-slate-200 p-2 dark:border-border sm:grid-cols-2">
@@ -120,9 +126,10 @@ function NodeInstructions({ node, docs, labels }: { node: NodeRef; docs?: Instru
                     <p className="text-xs text-slate-500 dark:text-muted">El texto coincide con Dory; el conflicto es del archivo (un enlace o un archivo que Dory no escribió).</p>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    <Button onClick={() => setAdopt(state)} disabled={resolve.isPending}>Adoptar…</Button>
+                    <Button className="sm:h-8" onClick={() => setAdopt(state)} disabled={resolve.isPending}>Adoptar…</Button>
                     <Button
                       variant="ghost"
+                      className="sm:h-8"
                       disabled={resolve.isPending}
                       onClick={() =>
                         askConfirm(
@@ -149,7 +156,7 @@ function NodeInstructions({ node, docs, labels }: { node: NodeRef; docs?: Instru
           onClose={() => setAdopt(undefined)}
         />
       )}
-    </Card>
+    </div>
   );
 }
 

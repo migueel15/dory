@@ -4,8 +4,8 @@ import { type BoardCard } from "../../api/client";
 
 // Fixed meaning of each state color (requirement RF-48).
 export const TONE = {
-  working: "text-blue-500", planning: "text-indigo-500", attention: "text-orange-500", ci: "text-yellow-500", review: "text-amber-500",
-  ready: "text-emerald-500", merged: "text-purple-500", failed: "text-red-500", idle: "text-slate-400",
+  working: "text-blue-500", planning: "text-accent", attention: "text-warning-text", ci: "text-warning-text", review: "text-warning-text",
+  ready: "text-success-text", merged: "text-merged-text", failed: "text-danger-text", idle: "text-slate-400 dark:text-muted",
 };
 
 // GithubMark is GitHub's round mark.
@@ -42,8 +42,8 @@ export function slot(c: BoardCard): { icon: React.ReactNode; label: string } {
     if (pull.draft) return { icon: <Icon icon={GitPullRequest} className="size-4 text-slate-500 dark:text-muted" />, label: "PR en draft" };
     return { icon: <Icon icon={GitPullRequest} className={`size-4 ${TONE.ready}`} weight="fill" />, label: "Lista para mergear" };
   }
-  if (c.threads.some((t) => t.status === "waiting" || (t.pending_questions ?? 0) > 0)) return { icon: <span className="size-2.5 rounded-full bg-orange-500" />, label: "Necesita tu respuesta" };
-  if (c.threads.some((t) => t.status === "error")) return { icon: <span className="size-2.5 rounded-full bg-red-500" />, label: "El hilo falló" };
+  if (c.threads.some((t) => t.status === "waiting" || (t.pending_questions ?? 0) > 0)) return { icon: <span className="size-2.5 rounded-full bg-warning" />, label: "Necesita tu respuesta" };
+  if (c.threads.some((t) => t.status === "error")) return { icon: <span className="size-2.5 rounded-full bg-danger" />, label: "El hilo falló" };
   return origin(c);
 }
 

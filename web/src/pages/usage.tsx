@@ -23,7 +23,7 @@ export function Limit({ w }: { w: UsageWindow }) {
   const resetLabel = reset ? `Se reinicia el ${date(reset)}` : undefined;
   const used = Math.round(w.utilization * 100);
   const pace = expectedRemaining({ resets_at: reset, window_minutes: windowMinutes(w) || null });
-  const tone = used >= 95 ? "bg-red-600" : used >= 80 ? "bg-amber-500" : "bg-emerald-600";
+  const tone = used >= 95 ? "bg-danger" : used >= 80 ? "bg-warning" : "bg-success";
   return (
     <div className="space-y-1 text-sm" title={resetLabel && resetLabel + paceTitle(pace)}>
       <div className="flex justify-between gap-3"><span>{windowLabel(w)}</span><span>Queda {100 - used} %</span></div>

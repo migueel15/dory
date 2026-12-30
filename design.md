@@ -35,6 +35,8 @@ Están en `web/src/components/ui.tsx`, salvo que se indique otro archivo.
 | Elegir entre pocas opciones fijas | `Segmented` | Grupos de botones o pastillas |
 | Elegir entre muchas opciones | `Select` | `<select>` nativo |
 | Activar o desactivar al momento | `Switch` | Casillas o botones «Activar» |
+| Elegir un valor en un rango | `Slider` | `<input type="range">` con estilos propios |
+| Agrupar filas de ajustes | `SettingGroup` y `SettingRow` | Tarjetas o filas de ajustes a mano |
 | Marcar en un formulario o una lista | `<input type="checkbox">` con `accent-accent` | `Switch` |
 | Campo de texto | `Input`, `Textarea`, `Label` | |
 | Buscar | `SearchInput` | Lupa e `Input` a mano |
@@ -72,7 +74,7 @@ Elige el control de cada filtro por sus opciones, no por el hueco disponible:
 - **`Segmented`:** hasta 4 opciones que no van a crecer, como Abiertas, Cerradas y Todas.
 - **`Select`:** 5 o más opciones, o una lista que puede crecer, como proyectos o tipos de artefacto.
 
-En Ajustes, cada opción es una fila con título y ayuda a la izquierda y el control a la derecha (`SettingRow`).
+En Ajustes, las opciones se agrupan en bloques con `SettingGroup` (con `action` opcional junto al título) y cada opción es una fila `SettingRow` con título y ayuda a la izquierda y el control a la derecha. Para restablecer un valor dentro de una fila, usa un botón compacto de 24 px (`size-6`) con el icono `ArrowCounterClockwise` de 14 px (`size-3.5`), oculto con `disabled:invisible` cuando coincide con el valor por defecto. Cuando un ajuste difiere entre nodos, `NodeDiff` / `ValueDiff` muestra un icono de aviso ámbar (`Warning` relleno) con un `HoverCard` titulado «Difiere entre nodos» y una rejilla de dos columnas (nombre del nodo y valor alineado en monoespaciada).
 
 ## Color
 
@@ -80,18 +82,23 @@ Cada color claro lleva su pareja oscura. Los colores oscuros son los de `@theme`
 
 | Uso | Claro | Oscuro |
 |---|---|---|
-| Fondo de la página | `slate-50` | `canvas` |
-| Tarjeta, menú, ventana | `white` | `surface` |
-| Hover, selección neutra | `slate-100` | `raised` |
-| Texto principal | `slate-900` | `text` |
-| Texto secundario | `slate-600` | `text-secondary` |
-| Texto de apoyo, iconos | `slate-500` | `muted` |
-| Borde de tarjetas y separadores | `slate-200` | `border` |
-| Borde de campos y botones secundarios | `slate-300` | `border-strong` |
-| Acción principal, interruptor activo | `accent` | `accent` |
+| Fondo de la página | `slate-50` | `canvas` (`#0f0f11`) |
+| Tarjeta, menú, ventana | `white` | `surface` (`#17171a`) |
+| Hover, selección neutra | `slate-100` | `raised` (`#1d1d21`) |
+| Opción seleccionada en selectores | `blue-50` + texto `blue-900` (`font-medium`) | `accent-subtle` (`#24243d`) + texto `white` (`font-medium`) |
+| Texto principal | `slate-900` | `text` (`#d8d8dc`) |
+| Texto secundario | `slate-600` | `text-secondary` (`#aeaeb8`) |
+| Texto de apoyo, iconos | `slate-500` | `muted` (`#8e8e98`) |
+| Borde de tarjetas y separadores | `slate-200` | `border` (`#1d1d21`) |
+| Borde de campos y botones secundarios | `slate-300` | `border-strong` (`#414149`) |
+| Acción principal, interruptor activo | `accent` (`#525fc4`) | `accent` (`#525fc4`) |
 
-- No uses `zinc`, `gray`, `neutral` ni colores hexadecimales.
+- No uses `zinc`, `gray`, `neutral` ni colores hexadecimales sueltos.
+- No bajes la opacidad de `muted` (nada de `dark:text-muted/75`): úsalo directo para mantener contraste WCAG AA (≥ 4.5:1).
+- No uses `text-white` en bloques de lectura ni encabezados de Markdown (solo sobre fondos de acento como botones o burbujas de mensaje enviado); usa `text`.
+- En modo claro, el mínimo para texto legible es `slate-500` (no uses `slate-400`).
 - **Estados:** azul en curso, ámbar requiere atención, verde correcto, rojo error, gris sin actividad.
+- **Opciones seleccionadas en selectores (`Select`, `Chip`, `ModelPicker`):** mismo color en escritorio y móvil (`optionSelected` en `ui.tsx`), con icono `Check` y sin bordeado ni anillo (`ring`) alrededor de la opción.
 - El verde solo rellena un botón en «Merge». El rojo solo lo rellena al confirmar una acción peligrosa.
 
 ## Medidas
@@ -138,6 +145,7 @@ Cada color claro lleva su pareja oscura. Los colores oscuros son los de `@theme`
 - Usa `Icon` sin indicar `weight`: ya elige el trazo de cada icono.
 - Grises, salvo que indiquen un estado. Sin recuadro ni fondo.
 - El mismo concepto lleva siempre el mismo icono.
+- **Puntos de estado sobre iconos (`IconDot`):** en iconos grandes con espacio alrededor (como la barra lateral principal), colócalo arriba a la derecha con separación (`placement="spacious"`, `-right-0.5 -top-0.5`, `size-2`) y un bordeado del color de la superficie (`ring-2 ring-white dark:ring-surface`). En iconos pequeños o ajustados, superpuesto en la esquina (`placement="compact"`).
 
 ## Interacción y movimiento
 

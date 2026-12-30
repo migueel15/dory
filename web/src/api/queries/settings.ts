@@ -26,6 +26,7 @@ export const useNotices = (o?: Opts<Notice[]>) =>
 export const useSaveNoticeSetting = (o?: MOpts<unknown, { kind: string; mode: string }>) =>
   useCall((s: { kind: string; mode: string }) => req("PUT", "/notice-settings", s), o);
 export const useReadNotices = (o?: MOpts<unknown, string[]>) => useCall((ids: string[]) => req("POST", "/notices/read", { ids }), o);
+export const useClearNotices = (o?: MOpts<unknown, string[]>) => useCall((ids: string[]) => req("POST", "/notices/clear", { ids }), o);
 export const useSetTitleModel = (o?: MOpts<Of<typeof api.setTitleModel>, Parameters<typeof api.setTitleModel>[0]>) =>
   useCall((body: Parameters<typeof api.setTitleModel>[0]) => api.setTitleModel(body), o);
 export const useSetProviderEnabled = (node: string, o?: MOpts<void, { id: string; enabled: boolean }>) =>

@@ -160,7 +160,7 @@ export function QueuedRow({ threadId, text, files, canSteer, paused, held, onSte
                     <img src={url} alt={f.name} className="size-10 shrink-0 object-cover" />
                   ) : (
                     <span className="inline-flex items-center gap-1 px-2 py-1.5">
-                      <Icon icon={FileText} className="size-3.5 shrink-0 text-slate-400" />
+                      <Icon icon={FileText} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
                       <span className="max-w-36 truncate">{f.name}</span>
                     </span>
                   )}

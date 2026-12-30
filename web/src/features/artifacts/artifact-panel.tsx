@@ -119,7 +119,7 @@ function Row({ a, onClick, disabled }: { a: ArtifactSummary; onClick: () => void
   const pages = a.kind === "pdf" ? (a as { metadata?: { pages?: number } }).metadata?.pages : undefined;
   return (
     <button type="button" onClick={onClick} disabled={disabled} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-raised">
-      {a.kind === "pdf" ? <Icon icon={FilePdf} className="size-4 shrink-0 text-red-500" /> : a.kind === "whiteboard" ? <Icon icon={Scribble} className="size-4 shrink-0" /> : a.kind === "app" ? <Icon icon={AppWindow} className="size-4 shrink-0 text-indigo-500" /> : <Icon icon={FileText} className="size-4 shrink-0" />}
+      {a.kind === "pdf" ? <Icon icon={FilePdf} className="size-4 shrink-0 text-danger-text" /> : a.kind === "whiteboard" ? <Icon icon={Scribble} className="size-4 shrink-0" /> : a.kind === "app" ? <Icon icon={AppWindow} className="size-4 shrink-0 text-indigo-500" /> : <Icon icon={FileText} className="size-4 shrink-0" />}
       <span className="min-w-0 flex-1 truncate">{a.title}</span>
       {pages ? <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{pages} p.</span> : null}
       <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{a.project_id ? "Proyecto" : "General"}</span>

@@ -454,7 +454,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
       {/* Row 1: Title & panel actions */}
       <div className={`flex items-center gap-1.5 border-b border-slate-200/70 bg-white px-2 py-1.5 dark:border-border/70 dark:bg-surface ${top && hasWindowClose ? "pr-12" : ""}`}>
         {lead}
-        <Icon icon={FilePdf} className="size-4 shrink-0 text-red-500" />
+        <Icon icon={FilePdf} className="size-4 shrink-0 text-danger-text" />
         {renaming ? (
           <form
             className="min-w-0 flex-1"
@@ -613,7 +613,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
       {/* Search bar */}
       {showSearch && (
         <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-border dark:bg-surface">
-          <Icon icon={MagnifyingGlass} className="size-3.5 shrink-0 text-slate-400" />
+          <Icon icon={MagnifyingGlass} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
           <input
             autoFocus
             value={searchQuery}
@@ -674,7 +674,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           )}
 
           {offline && (
-            <div className="mx-auto my-8 max-w-md rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            <div className="mx-auto my-8 max-w-md rounded-xl border border-warning-border bg-warning-subtle p-4 text-sm text-warning-text">
               <p className="font-medium">PDF no disponible sin conexión</p>
               <p className="mt-1 text-xs opacity-80">
                 El binario no está en este nodo y ningún nodo conectado lo tiene disponible ahora. El texto extraído sigue disponible en «Aa Texto» y para el agente.
@@ -913,7 +913,7 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
     <>
       {parts.map((part, i) =>
         part.toLowerCase() === q.toLowerCase() ? (
-          <mark key={i} className="rounded bg-amber-200 px-0.5 text-slate-900 dark:bg-amber-500/40 dark:text-text">
+          <mark key={i} className="rounded bg-warning-subtle px-0.5 text-slate-900 dark:text-text">
             {part}
           </mark>
         ) : (
@@ -1096,7 +1096,7 @@ function PdfThumb({
         active
           ? "bg-blue-50 ring-2 ring-blue-500 dark:bg-blue-950/40"
           : matched
-            ? "bg-amber-50 ring-1 ring-amber-400 dark:bg-amber-950/30"
+            ? "bg-warning-subtle ring-1 ring-warning-border"
             : "hover:bg-slate-200/70 dark:hover:bg-raised"
       }`}
     >

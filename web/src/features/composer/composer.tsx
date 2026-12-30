@@ -524,7 +524,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const errors = Boolean(sideError || send.error || planning.error || settings.error || stop.error || dictation.error || unarchive.error) && <div className="px-4 pb-2"><ErrorText error={sideError ?? send.error ?? planning.error ?? settings.error ?? stop.error ?? dictation.error ?? unarchive.error} /></div>;
   const recovery = <DictationRecovery dictation={dictation} />;
   const archivedBanner = archived && (
-    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-subtle px-3.5 py-2 text-sm text-amber-950 dark:text-amber-100">
       <span>Este hilo está archivado. Restáuralo para volver a enviar; tu borrador se conservará.</span>
       <button type="button" onClick={() => unarchive.mutate({ action: "unarchive" })} disabled={unarchive.isPending}
         className="inline-flex h-7 shrink-0 items-center rounded-lg bg-amber-900 px-3 text-xs font-medium text-white hover:bg-amber-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300">
@@ -588,6 +588,13 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
         {codeTip.card}
         {!answering && quoteTray}
         {attach.tray}
+        {pendingModelLabel && (
+          <div className="flex items-center px-3 pt-2">
+            <span title={`Al terminar el turno cambiará a ${pendingModelLabel}`} className="inline-flex max-w-full items-center truncate rounded-full bg-warning-subtle px-2 py-0.5 text-[11px] font-medium text-warning-text">
+              → {pendingModelLabel}
+            </span>
+          </div>
+        )}
         </>} field={<>
 
           {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className={mobile ? mobileArea : undefined} />}
@@ -631,11 +638,6 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
               effortsOf={modelEffortsOf}
               onSelectClose={focusArea}
               onChange={handleModelChange} />
-            {pendingModelLabel && (
-              <span title={`Al terminar el turno cambiará a ${pendingModelLabel}`} className="inline-flex max-w-[14rem] items-center truncate rounded-full bg-amber-100/80 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
-                → {pendingModelLabel}
-              </span>
-            )}
           {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
           {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
           {!mobile && features.tasks && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
@@ -781,7 +783,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
               onSelectClose={focusArea}
               onChange={handleModelChange} />
             {pendingModelLabel && (
-              <span title={`Al terminar el turno cambiará a ${pendingModelLabel}`} className="inline-flex max-w-[14rem] items-center truncate rounded-full bg-amber-100/80 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+              <span title={`Al terminar el turno cambiará a ${pendingModelLabel}`} className="inline-flex max-w-[14rem] items-center truncate rounded-full bg-warning-subtle px-2 py-0.5 text-[11px] font-medium text-warning-text">
                 → {pendingModelLabel}
               </span>
             )}

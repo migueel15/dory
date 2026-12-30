@@ -30,8 +30,9 @@ func (o OpenCode) bin() string {
 }
 
 func (o OpenCode) Detect(ctx context.Context) harness.Status {
-	version, ok := kit.Detect(ctx, o.bin())
-	st := harness.Status{ID: "opencode", Name: "OpenCode", Installed: ok, Version: version}
+	bin := o.bin()
+	version, ok := kit.Detect(ctx, bin)
+	st := harness.Status{ID: "opencode", Name: "OpenCode", Bin: bin, Installed: ok, Version: version}
 	if !ok {
 		return st
 	}

@@ -19,8 +19,8 @@ const secondaryButton = "inline-flex h-6 min-w-6 shrink-0 items-center justify-c
 const secondaryArmed = "inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-slate-200 px-2 text-xs font-medium text-slate-900 transition-colors hover:bg-slate-300 disabled:opacity-40 dark:bg-white/15 dark:text-white dark:hover:bg-white/25";
 const primaryBase = "inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors disabled:opacity-40";
 const primaryStyles: Record<"ready" | "merge", string> = {
-  ready: `${primaryBase} bg-emerald-600/15 text-emerald-700 ring-1 ring-inset ring-emerald-600/30 hover:bg-emerald-600/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30 dark:hover:bg-emerald-500/25`,
-  merge: `${primaryBase} bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 dark:bg-emerald-600 dark:text-white dark:hover:bg-emerald-500`,
+  ready: `${primaryBase} bg-success-subtle text-success-text ring-1 ring-inset ring-success-border hover:bg-success-subtle dark:hover:bg-success-subtle`,
+  merge: `${primaryBase} bg-success text-white shadow-xs hover:bg-success dark:text-white dark:hover:bg-success`,
 };
 
 export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; history: boolean; visible?: boolean }) {
@@ -48,10 +48,10 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
   const changes = (pr.review_decision || full?.review_decision) === "CHANGES_REQUESTED";
   const failed = pr.ci_failed || full?.ci_failed || ci === "FAILURE" || ci === "ERROR";
   const pending = pr.ci_pending || full?.ci_pending || ci === "PENDING" || ci === "EXPECTED";
-  const checks = conflict || changes ? { Icon: Warning, label: conflict ? "Conflictos" : "Cambios solicitados", tone: "text-orange-500" }
-    : failed ? { Icon: XCircle, label: "CI fallido", tone: "text-red-500" }
-    : pending ? { Icon: Clock, label: "CI en curso", tone: "text-amber-500" }
-    : ci === "SUCCESS" ? { Icon: CheckCircle, label: "CI correcto", tone: "text-emerald-500" } : null;
+  const checks = conflict || changes ? { Icon: Warning, label: conflict ? "Conflictos" : "Cambios solicitados", tone: "text-warning-text" }
+    : failed ? { Icon: XCircle, label: "CI fallido", tone: "text-danger-text" }
+    : pending ? { Icon: Clock, label: "CI en curso", tone: "text-warning-text" }
+    : ci === "SUCCESS" ? { Icon: CheckCircle, label: "CI correcto", tone: "text-success-text" } : null;
   const primary: "ready" | "merge" | undefined = !history && route
     ? (draft ? "ready" : state === "open" && !conflict && !changes ? "merge" : undefined)
     : undefined;
@@ -106,6 +106,6 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
         })()}
       </div>
     </div>
-    {act.error && <p role="alert" className="ml-[1.625rem] break-words text-xs text-red-500">{act.error.message}</p>}
+    {act.error && <p role="alert" className="ml-[1.625rem] break-words text-xs text-danger-text">{act.error.message}</p>}
   </div>;
 }

@@ -221,7 +221,7 @@ function Rows(props: RowsProps) {
     return (
       <div key={n.id}>
         <button type="button" data-row={n.id} style={pad} aria-expanded={open} onPointerEnter={() => onPoint(n.id)} onClick={() => onToggle(n.id)} className={`${look} items-center gap-1.5 py-1.5 text-sm`}>
-          <Icon icon={CaretRight} className={`size-3 shrink-0 text-slate-400 transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
+          <Icon icon={CaretRight} className={`size-3 shrink-0 text-slate-400 dark:text-muted transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
           <span className={`min-w-0 flex-1 truncate ${on ? "font-medium text-accent dark:text-accent-text" : "text-slate-600 dark:text-text-secondary"}`}>{n.label}</span>
           <span className="shrink-0 text-[0.6875rem] tabular-nums text-slate-400 dark:text-muted">{n.turns.length}</span>
         </button>

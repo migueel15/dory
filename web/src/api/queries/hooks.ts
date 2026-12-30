@@ -60,3 +60,5 @@ export const useThreadView = (id: string | undefined, o?: Opts<Of<typeof api.thr
   useQuery({ queryKey: qk.thread(id), queryFn: () => api.thread(id!), enabled: !!id, ...o });
 export const useFavoriteModels = (o?: Opts<Of<typeof api.favoriteModels>>) =>
   useQuery({ queryKey: qk.favoriteModels(), queryFn: api.favoriteModels, ...o });
+export const useDisabledModels = (o?: Opts<Of<typeof api.disabledModels>>) =>
+  useQuery({ queryKey: qk.disabledModels(), queryFn: api.disabledModels, ...o });

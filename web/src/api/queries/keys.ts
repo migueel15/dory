@@ -22,6 +22,7 @@ export const qk = {
   notices: key<[]>("notices"),
   noticeSettings: key<[]>("notice-settings"),
   favoriteModels: key<[]>("favorite-models"),
+  disabledModels: key<[]>("disabled-models"),
   speechModels: key<[]>("speech-models"),
 
   nodeSettings: key<[node: string]>("node-settings"),

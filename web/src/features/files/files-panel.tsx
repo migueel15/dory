@@ -563,7 +563,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
             )}
 
             {saveError && (
-              <div className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-1 text-xs text-rose-600 dark:text-rose-400">
+              <div className="border-b border-danger-border bg-danger-subtle px-3 py-1 text-xs text-danger-text">
                 {saveError}
               </div>
             )}
@@ -575,7 +575,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                   Cargando archivo...
                 </div>
               ) : activeFile.error ? (
-                <div className="grid h-full place-items-center p-6 text-center text-xs text-rose-500">
+                <div className="grid h-full place-items-center p-6 text-center text-xs text-danger-text">
                   {activeFile.error}
                 </div>
               ) : activeFile.binary ? (
@@ -652,7 +652,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                   </span>
                 )}
                 {polling && (
-                  <span className="text-[10px] text-amber-500">Refresco periódico (5s)</span>
+                  <span className="text-[10px] text-warning-text">Refresco periódico (5s)</span>
                 )}
               </div>
               <div className="flex items-center gap-1">
@@ -692,10 +692,10 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
 
 function vimModeBadgeClass(mode: string): string {
   if (mode === "INSERT") {
-    return "bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300";
+    return "bg-success-subtle text-success-text";
   }
   if (mode === "VISUAL" || mode === "V-LINE" || mode === "V-BLOCK") {
-    return "bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300";
+    return "bg-warning-subtle text-warning-text";
   }
   return "bg-accent/15 text-accent dark:bg-accent-subtle dark:text-accent-text";
 }

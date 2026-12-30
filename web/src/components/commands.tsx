@@ -120,27 +120,27 @@ function Palette({ commands, go, onClose }: { commands: Command[]; go: (path: st
     <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/40 p-2 pt-[15vh] sm:p-4 sm:pt-[15vh]" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label="Comandos" className="notif-in w-full max-w-lg overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl dark:border-border dark:bg-surface" onClick={(e) => e.stopPropagation()}>
         <div className="relative border-b border-slate-200 p-1.5 dark:border-border">
-          <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-muted" />
           <Input bare autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={key} placeholder="Buscar comandos y elementos…" aria-label="Buscar comandos y elementos" className="py-2 pl-8 pr-2" />
         </div>
         <div ref={list} role="listbox" className="max-h-80 overflow-auto p-1">
-          {shown.length === 0 && active && !tasks.isFetching && !github.isFetching && <p className="px-2 py-2 text-sm text-slate-400">Ninguna coincidencia.</p>}
-          {q && (!active || tasks.isFetching || github.isFetching) && <p className="px-2 py-1 text-xs text-slate-400">Buscando…</p>}
-          {q && (tasks.isError || projects.isError || node.isError || mesh.isError) && <p className="px-2 py-1 text-xs text-red-500">No se pudieron consultar todos los datos locales.</p>}
-          {active && (github.isError || github.data?.incomplete) && <p className="px-2 py-1 text-xs text-red-500">GitHub no pudo completar la búsqueda.</p>}
+          {shown.length === 0 && active && !tasks.isFetching && !github.isFetching && <p className="px-2 py-2 text-sm text-slate-400 dark:text-muted">Ninguna coincidencia.</p>}
+          {q && (!active || tasks.isFetching || github.isFetching) && <p className="px-2 py-1 text-xs text-slate-400 dark:text-muted">Buscando…</p>}
+          {q && (tasks.isError || projects.isError || node.isError || mesh.isError) && <p className="px-2 py-1 text-xs text-danger-text">No se pudieron consultar todos los datos locales.</p>}
+          {active && (github.isError || github.data?.incomplete) && <p className="px-2 py-1 text-xs text-danger-text">GitHub no pudo completar la búsqueda.</p>}
           {shown.map((c, i) => (
             <div key={c.id}>
               {c.group !== shown[i - 1]?.group && <p className="px-2 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">{c.group}</p>}
               <button type="button" role="option" aria-selected={i === hi} onMouseEnter={() => setSelected(c.id)} onClick={() => run(c)}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm sm:min-h-0 ${i === hi ? "bg-slate-100 dark:bg-raised" : ""}`}>
-                <c.icon weight="duotone" aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
+                <c.icon weight="duotone" aria-hidden="true" className="size-4 shrink-0 text-slate-400 dark:text-muted" />
                 <span className="min-w-0 flex-1 truncate">{c.label}</span>
-                {c.hint && <span className="text-xs text-slate-400">{c.hint}</span>}
+                {c.hint && <span className="text-xs text-slate-400 dark:text-muted">{c.hint}</span>}
               </button>
             </div>
           ))}
         </div>
-        <div className="hidden items-center gap-3 border-t border-slate-200 px-3 py-1.5 text-[0.6875rem] text-slate-400 dark:border-border sm:flex">
+        <div className="hidden items-center gap-3 border-t border-slate-200 px-3 py-1.5 text-[0.6875rem] text-slate-400 dark:text-muted dark:border-border sm:flex">
           <span><kbd className={kbd}>↑↓</kbd> moverse</span><span><kbd className={kbd}>Enter</kbd> ejecutar</span><span><kbd className={kbd}>Esc</kbd> cerrar</span>
         </div>
       </div>

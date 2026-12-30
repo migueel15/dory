@@ -315,12 +315,12 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
     // pixel width while the content stays pinned right at full width, so it
     // enters from the right edge and the chat slides aside.
     <aside ref={aside} aria-label="Panel lateral" aria-hidden={!shown} inert={!shown} data-side-panel-open={shown ? "" : undefined}
-      className={`flex min-h-0 overflow-hidden max-lg:absolute max-lg:inset-0 max-lg:z-[25] max-lg:bg-slate-50 max-lg:dark:bg-canvas max-lg:translate-x-[var(--mobile-x)] ${progress !== null ? "max-lg:!transition-none" : "max-lg:transition-transform max-lg:duration-[260ms] max-lg:ease-[cubic-bezier(0.22,1,0.36,1)]"} lg:-mt-4 lg:-mb-4 lg:shrink-0 lg:transition-[width] lg:duration-[260ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${panel.open ? (panel.expanded ? "lg:w-full" : "lg:w-[var(--panel-w)]") : "lg:w-0"}`}
+      className={`flex min-h-0 overflow-hidden max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:bg-slate-50 max-lg:dark:bg-canvas max-lg:translate-x-[var(--mobile-x)] ${progress !== null ? "max-lg:!transition-none" : "max-lg:transition-transform max-lg:duration-[260ms] max-lg:ease-[cubic-bezier(0.22,1,0.36,1)]"} lg:-mt-4 lg:-mb-4 lg:shrink-0 lg:transition-[width] lg:duration-[260ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${panel.open ? (panel.expanded ? "lg:w-full" : "lg:w-[var(--panel-w)]") : "lg:w-0"}`}
       style={{ "--panel-w": `${width}px`, "--mobile-x": mobileX } as CSSProperties}>
       <div className={`ml-auto flex min-h-0 w-full shrink-0 [contain:layout_paint] ${panel.expanded ? "lg:w-full" : "lg:w-[var(--panel-w)]"}`}>
       {!panel.expanded && <div className="hidden lg:contents"><ResizeHandle panel={aside} width={width} onResize={resizePanel} min={panelMin} rest={320} max={panelMax ?? undefined} /></div>}
-      <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${panel.expanded ? "" : "border-l border-slate-200 dark:border-border"}`}>
-      <div role="tablist" className={`flex h-10 shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 dark:border-border lg:mt-2 ${hasWindowClose ? "pr-28 sm:pr-32 lg:pr-[10.25rem]" : "pr-10 sm:pr-14 lg:pr-[5.75rem]"}`}>
+      <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${panel.expanded ? "" : "lg:border-l lg:border-slate-200 lg:dark:border-border"}`}>
+      <div role="tablist" className={`flex h-[2.5625rem] shrink-0 items-center gap-1 border-b border-slate-200 px-2 pb-2 dark:border-border lg:mt-2 ${hasWindowClose ? "pr-28 sm:pr-32 lg:pr-[10.25rem]" : "pr-10 sm:pr-14 lg:pr-[5.75rem]"}`}>
         {/* Many tabs scroll sideways instead of squeezing each other or pushing + out. */}
         {panel.tabs.length > 0 && (
         <div ref={tabsRef} onScroll={syncTabsScroll} className="relative flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -394,7 +394,7 @@ function Unseen({ threadId, tab }: { threadId: string; tab: string }) {
 
 // DirtyFilesDot is the dot of the Files tab when at least one buffer has unsaved edits.
 function DirtyFilesDot({ threadId }: { threadId: string }) {
-  return useHasDirtyFiles(threadId) ? <span aria-label="Cambios sin guardar" className="size-1.5 rounded-full bg-amber-500" /> : null;
+  return useHasDirtyFiles(threadId) ? <span aria-label="Cambios sin guardar" className="size-1.5 rounded-full bg-warning" /> : null;
 }
 
 // KindRow is one thing the panel can open: its icon and name, dimmed when this thread cannot open it.

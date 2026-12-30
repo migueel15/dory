@@ -32,8 +32,8 @@ import { SentFiles,UserMessageBody } from "./user-message";
 // into one "Worked for…" line.
 
 // msgBtn is a message action: on hover only the icon changes colour, no round background.
-const msgBtn = "grid size-7 place-items-center text-slate-400 hover:text-slate-900 disabled:opacity-30 dark:hover:text-white";
-export const iconBtn = "grid size-7 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-30 dark:hover:bg-raised dark:hover:text-white";
+const msgBtn = "grid size-7 place-items-center text-slate-400 dark:text-muted hover:text-slate-900 disabled:opacity-30 dark:hover:text-white";
+export const iconBtn = "grid size-7 place-items-center rounded-full text-slate-400 dark:text-muted hover:bg-slate-100 hover:text-slate-900 disabled:opacity-30 dark:hover:bg-raised dark:hover:text-white";
 
 export const fullDate = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 export const shortTime = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit" });
@@ -196,14 +196,14 @@ export const Entry = memo(function Entry({ m, threadId = "", fresh = false, open
     case "interrupt":
     case "clear":
       return (
-        <div role="separator" className="flex items-center gap-3 text-[0.6875rem] font-medium uppercase tracking-wide text-slate-400">
+        <div role="separator" className="flex items-center gap-3 text-[0.6875rem] font-medium uppercase tracking-wide text-slate-400 dark:text-muted">
           <span className="h-px flex-1 bg-slate-200 dark:bg-border" />{m.role === "interrupt" && <Icon icon={Stop} weight="fill" className="size-3" />}{messageText(m)}<span className="h-px flex-1 bg-slate-200 dark:bg-border" />
         </div>
       );
     default:
       // A failed turn reads as an alert, not as fine print.
       if (m.status === "failed") return (
-        <div data-message data-notice-item={m.id} role="alert" className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
+        <div data-message data-notice-item={m.id} role="alert" className="flex items-start gap-2.5 rounded-xl border border-danger-border bg-danger-subtle px-3.5 py-2.5 text-sm text-danger-text">
           <Icon icon={WarningCircle} weight="fill" className="mt-0.5 size-4 shrink-0" />
           <div className="min-w-0 flex-1 [&_*]:!text-inherit"><p className="font-medium">{m.title || t("turn.failed")}</p><Md>{messageText(m)}</Md></div>
         </div>
@@ -274,7 +274,7 @@ export function MessageMeta({ m, threadId = "" }: { m: Message; threadId?: strin
     if (await copyText(m.text)) { setCopied(true); setTimeout(() => setCopied(false), 1500); }
   };
   return (
-    <div className="mt-1 flex items-center gap-1 text-[0.6875rem] text-slate-400 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+    <div className="mt-1 flex items-center gap-1 text-[0.6875rem] text-slate-400 dark:text-muted transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
       {valid && <time dateTime={m.created_at} title={fullDate.format(at)} className="cursor-default tabular-nums">{shortTime.format(at)}</time>}
       <button type="button" onClick={copy} title={copied ? "Copiado" : "Copiar mensaje"} aria-label="Copiar mensaje" className={msgBtn}>
         {copied ? <Icon icon={Check} className="size-3.5" /> : <Icon icon={Copy} className="size-3.5" />}
@@ -301,7 +301,7 @@ export function PlanCard({ m }: { m: Message }) {
       <header className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5 dark:border-border dark:bg-raised">
         <Icon icon={ListChecks} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
         <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-muted">Plan propuesto</span>
-        {m.streaming && <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent text-slate-400" />}
+        {m.streaming && <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent text-slate-400 dark:text-muted" />}
         <button type="button" onClick={copy} title={copied ? "Copiado" : "Copiar plan en markdown"} aria-label="Copiar plan" className={`ml-auto ${iconBtn}`}>
           {copied ? <Icon icon={Check} className="size-3.5" /> : <Icon icon={Copy} className="size-3.5" />}
         </button>

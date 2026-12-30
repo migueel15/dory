@@ -121,6 +121,18 @@ func (r *Registry) AddAccount(ctx context.Context, driver, name, home string) (A
 	return a, nil
 }
 
+// DisplayName returns the custom display name saved for a provider, if any.
+func (r *Registry) DisplayName(id string) string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, a := range r.accounts.Get() {
+		if a.ID() == id {
+			return a.Name
+		}
+	}
+	return ""
+}
+
 // UpdateAccount changes the display name and directory of an account, the
 // default one included. An empty home on the default account restores the
 // harness default.
@@ -139,6 +151,20 @@ func (r *Registry) UpdateAccount(ctx context.Context, id, name, home string) err
 		return ErrProvider.Msgf("%s", id)
 	}
 	driver := DriverOf(id)
+	if cur.Accounts == nil {
+		if id != driver {
+			return ErrProvider
+		}
+		a := Account{Driver: driver, Name: strings.TrimSpace(name)}
+		accounts := slices.Clone(r.accounts.Get())
+		i := slices.IndexFunc(accounts, func(a Account) bool { return a.ID() == id })
+		if i < 0 {
+			accounts = append(accounts, a)
+		} else {
+			accounts[i] = a
+		}
+		return r.accounts.Set(ctx, accounts)
+	}
 	if home == "" && id != driver {
 		return ErrAccount.Msgf("the folder is missing").With("reason", "folder_missing")
 	}
@@ -147,9 +173,6 @@ func (r *Registry) UpdateAccount(ctx context.Context, id, name, home string) err
 	}
 	_, slug, _ := strings.Cut(id, "@")
 	a := Account{Driver: driver, Slug: slug, Name: strings.TrimSpace(name), Home: home}
-	if cur.Accounts == nil {
-		return ErrProvider
-	}
 	p := entry(cur.Accounts.WithAccount(a))
 	if home != "" {
 		if err = os.MkdirAll(home, 0o700); err != nil {

@@ -84,11 +84,11 @@ export function useComposerFiles(upload?: (file: File) => Promise<Attachment>, o
   const tray = (files.length > 0 || dragging) && (
     <div className="flex flex-wrap gap-2 px-3 pt-3">
       {files.map((f) => (
-        <div key={f.key} title={f.error ?? f.name} className={`group relative size-14 shrink-0 overflow-hidden rounded-xl border bg-slate-50 dark:bg-raised ${f.error ? "border-red-400" : "border-slate-200 dark:border-border"}`}>
+        <div key={f.key} title={f.error ?? f.name} className={`group relative size-14 shrink-0 overflow-hidden rounded-xl border bg-slate-50 dark:bg-raised ${f.error ? "border-danger-border" : "border-slate-200 dark:border-border"}`}>
           <a href={f.preview} target="_blank" rel="noreferrer" aria-label={`Ver ${f.name}`} className="block size-14 cursor-zoom-in">
-            {f.mime.startsWith("image/") ? <img src={f.preview} alt="" className="size-14 shrink-0 object-cover" /> : <span className="grid size-14 shrink-0 place-items-center text-slate-400"><Icon icon={FileText} className="size-6" /></span>}
+            {f.mime.startsWith("image/") ? <img src={f.preview} alt="" className="size-14 shrink-0 object-cover" /> : <span className="grid size-14 shrink-0 place-items-center text-slate-400 dark:text-muted"><Icon icon={FileText} className="size-6" /></span>}
           </a>
-          {f.error && <span className="absolute inset-x-0 bottom-0 bg-red-500 text-center text-[0.5625rem] font-medium text-white">Error</span>}
+          {f.error && <span className="absolute inset-x-0 bottom-0 bg-danger text-center text-[0.5625rem] font-medium text-white">Error</span>}
           {upload && !f.done && !f.error && <span className="absolute inset-0 grid place-items-center bg-white/60 dark:bg-black/40"><span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /></span>}
           <button type="button" onClick={() => remove(f.key)} aria-label={`Quitar ${f.name}`} className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-slate-900/70 text-white transition-opacity hover:bg-slate-900 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"><Icon icon={X} className="size-3" /></button>
         </div>

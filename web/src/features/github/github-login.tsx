@@ -38,7 +38,7 @@ export function GithubLogin() {
     return (
       <div className="space-y-2">
         <Button onClick={begin} disabled={start.isPending}>{start.isPending ? "Conectando…" : "Iniciar sesión con GitHub"}</Button>
-        {failed && <p className="text-sm text-red-600 dark:text-red-400">{failed}</p>}
+        {failed && <p className="text-sm text-danger-text">{failed}</p>}
         <ErrorText error={start.error} />
       </div>
     );

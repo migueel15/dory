@@ -51,7 +51,7 @@ function IdentityFields({ id, taken }: { id: ReturnType<typeof useIdentity>; tak
         <Label text="Nombre"><Input value={id.name} onChange={e => id.setName(e.target.value)} placeholder="Mi conector" /></Label>
         <Label text="Identificador"><Input value={id.slug} onChange={e => id.setSlug(e.target.value)} placeholder="mi-conector" className="font-mono" aria-invalid={taken} /></Label>
       </div>
-      {taken && <p role="alert" className="text-xs text-red-600 dark:text-red-400">Ya tienes un conector con ese identificador.</p>}
+      {taken && <p role="alert" className="text-xs text-danger-text">Ya tienes un conector con ese identificador.</p>}
     </div>
   );
 }
@@ -212,7 +212,7 @@ export function StdioForm({ entry, pkg, command: initial, name, hint, node, exis
         ) : (
           <div className="space-y-1">
             <Label text="Comando"><Input value={line} onChange={e => setLine(e.target.value)} placeholder="npx -y @empresa/mcp" className="font-mono text-xs" spellCheck={false} autoCapitalize="off" autoFocus={!initial} /></Label>
-            {!words && <p role="alert" className="text-xs text-red-600 dark:text-red-400">Falta cerrar una comilla.</p>}
+            {!words && <p role="alert" className="text-xs text-danger-text">Falta cerrar una comilla.</p>}
           </div>
         )}
         <IdentityFields id={id} taken={taken} />
@@ -238,7 +238,7 @@ export function StdioForm({ entry, pkg, command: initial, name, hint, node, exis
                 <button type="button" className={iconButton} aria-label={`Quitar la variable ${i + 1}`} onClick={() => setExtra(prev => prev.filter((_, j) => j !== i))}><Icon icon={X} className="size-4" /></button>
               </div>
             ))}
-            {badKey && <p role="alert" className="text-xs text-red-600 dark:text-red-400">Usa solo letras, números y guiones bajos en el nombre.</p>}
+            {badKey && <p role="alert" className="text-xs text-danger-text">Usa solo letras, números y guiones bajos en el nombre.</p>}
             <Button type="button" variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => setExtra(prev => [...prev, { key: "", value: "" }])}><Icon icon={Plus} className="size-3.5" />Añadir variable</Button>
           </div>
         )}

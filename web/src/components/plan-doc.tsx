@@ -47,7 +47,7 @@ export function PlanDoc({ taskId, thread, showStatus = true, reader = false, onA
       {!reader && <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-slate-200 bg-slate-50/90 px-4 py-2 text-xs text-slate-500 backdrop-blur dark:border-border dark:bg-canvas/90 dark:text-muted">
         {showStatus && <span>{p.revision > 0 ? `Revisión ${p.revision} · ${p.author === "agent" ? "agente" : "tú"}` : "Sin plan"}</span>}
         <FollowButton following={following} onChange={setFollow} />
-        {showStatus && p.accepted_at && <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400"><Icon icon={Check} aria-hidden="true" className="size-3.5 shrink-0" />Aceptado</span>}
+        {showStatus && p.accepted_at && <span className="flex items-center gap-1 text-success-text"><Icon icon={Check} aria-hidden="true" className="size-3.5 shrink-0" />Aceptado</span>}
         <span className="flex-1" />
         <span aria-live="polite">{syncLabel(doc.state)}</span>
         {thread && p.accepted_at && <Button className="text-xs" disabled={doc.state !== "saved"} onClick={() => setLaunch(true)}>Implementar</Button>}
@@ -55,7 +55,7 @@ export function PlanDoc({ taskId, thread, showStatus = true, reader = false, onA
         {!doc.empty && !p.accepted_at && <Button className="text-xs" onClick={() => accept.mutate()} disabled={accept.isPending || doc.state !== "saved"}>Aceptar plan</Button>}
       </div>}
       {doc.notice && (
-        <p className="m-3 mb-0 flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+        <p className="m-3 mb-0 flex flex-wrap items-center gap-2 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-text">
           {doc.notice}
           <button type="button" className="underline" onClick={doc.dismiss}>Entendido</button>
         </p>

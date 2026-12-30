@@ -199,13 +199,13 @@ async function complete(id: string, known?: string) {
     record = stored.get(id);
     if (!record) return;
     if (!record.send || !record.outbound) {
-      await save(id, { state: "done", wait: undefined, error: record.text ? undefined : sendErrors.empty });
+      await save(id, { state: "done", wait: undefined, error: undefined });
       return;
     }
     await save(id, { state: "sending", error: undefined, wait: undefined });
     const result = await sendDictation(record.outbound, record.text ?? "");
     if (result === "sent") await save(id, { state: "sent" });
-    else if (result === "refused" || result === "empty") await save(id, { state: "done", send: false, error: sendErrors[result] });
+    else if (result === "refused" || result === "empty") await save(id, { state: "done", send: false, error: result === "empty" ? undefined : sendErrors[result] });
     else await save(id, { state: "failed", error: sendErrors[result], wait: result === "network" ? "network" : undefined });
   } catch (failure) {
     const reason = failure instanceof Error ? failure.message : "Falló la transcripción.";

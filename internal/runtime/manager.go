@@ -307,6 +307,9 @@ func (m *Manager) detect(ctx context.Context) []Status {
 			}
 			st := p.Detect(ctx)
 			st.ID, st.Driver, st.DriverName = info.ID, info.Driver, info.Name
+			if custom := m.registry.DisplayName(info.ID); custom != "" {
+				st.Name = custom
+			}
 			st.Models, st.Catalog = m.rememberCatalog(info.ID, st)
 			if st.Models == nil {
 				st.Models = []Model{}

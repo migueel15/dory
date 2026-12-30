@@ -26,8 +26,8 @@ const COLUMNS: Column[] = ["inbox", "ready", "working", "needs_you", "in_review"
 const MAIN: Column[] = ["inbox", "ready", "working", "needs_you", "in_review", "ready_to_merge"];
 const ARCHIVED: Column[] = ["done", "cancelled"];
 const DOT: Record<Column, string> = {
-  inbox: "bg-slate-400", ready: "bg-indigo-500", working: "bg-blue-500", needs_you: "bg-red-500",
-  in_review: "bg-amber-500", ready_to_merge: "bg-emerald-500", done: "bg-emerald-500", cancelled: "bg-slate-400",
+  inbox: "bg-slate-400", ready: "bg-indigo-500", working: "bg-blue-500", needs_you: "bg-danger",
+  in_review: "bg-warning", ready_to_merge: "bg-success", done: "bg-success", cancelled: "bg-slate-400",
 };
 // Tasks is the kanban, the main view (requirement RF-28).
 export function Tasks() {

@@ -66,6 +66,10 @@ type Admin interface {
 	InstallCommand() []string
 }
 
+type LogoutAdmin interface {
+	LogoutCommand() []string
+}
+
 type ExternalSessions interface {
 	List(context.Context, Paths) []External
 	Read(context.Context, External) ([]Message, error)

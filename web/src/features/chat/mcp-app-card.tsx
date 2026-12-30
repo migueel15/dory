@@ -390,16 +390,16 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
   const src = `/api/connectors/${encodeURIComponent(ref.connector_id)}/ui-resource?uri=${encodeURIComponent(ref.resource_uri)}`;
 
   const confirmBanner = pendingConfirm ? (
-    <div className="mb-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-100">
+    <div className="mb-2 rounded-lg border border-warning-border bg-warning-subtle p-3 text-xs text-amber-950 dark:text-amber-100">
       <div className="flex items-start gap-2">
-        <Icon icon={ShieldWarning} className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+        <Icon icon={ShieldWarning} className="mt-0.5 size-4 shrink-0 text-warning-text" />
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="font-medium">
             {pendingConfirm.destructive ? "Acción destructiva: " : "Confirmar acción: "}
             <code className="font-mono">{pendingConfirm.tool}</code>
           </p>
           {Object.keys(pendingConfirm.args).length > 0 && (
-            <pre className="max-h-32 overflow-auto rounded bg-white/70 p-2 font-mono text-[11px] text-slate-800 dark:bg-black/30 dark:text-slate-200">
+            <pre className="max-h-32 overflow-auto rounded bg-white/70 p-2 font-mono text-[11px] text-slate-800 dark:bg-black/30 dark:text-text">
               {JSON.stringify(pendingConfirm.args, null, 2)}
             </pre>
           )}
@@ -410,7 +410,7 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
                 pendingConfirm.resolve(true);
                 setPendingConfirm(null);
               }}
-              className="rounded-md bg-amber-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-700"
+              className="rounded-md bg-warning px-2.5 py-1 text-xs font-medium text-white hover:bg-warning"
             >
               Confirmar
             </button>
@@ -420,7 +420,7 @@ export function McpAppCard({ m, threadId }: { m: Message; threadId?: string }) {
                 pendingConfirm.resolve(false);
                 setPendingConfirm(null);
               }}
-              className="rounded-md border border-amber-300 px-2.5 py-1 text-xs font-medium hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900/40"
+              className="rounded-md border border-warning-border px-2.5 py-1 text-xs font-medium hover:bg-warning-subtle dark:hover:bg-amber-900/40"
             >
               Cancelar
             </button>

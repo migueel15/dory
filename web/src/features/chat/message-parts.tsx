@@ -103,7 +103,7 @@ function ZoneQuoteCard({ data, threadId, crop }: { data: ZoneQuoteData; threadId
         >
           <div className="flex items-center justify-between gap-4 px-3 py-2">
             <span className="min-w-0 truncate text-sm">{data.label}</span>
-            <button type="button" aria-label="Cerrar imagen" onClick={() => dialog.current?.close()} className="grid size-7 shrink-0 place-items-center text-slate-400 hover:text-slate-900 dark:hover:text-white">
+            <button type="button" aria-label="Cerrar imagen" onClick={() => dialog.current?.close()} className="grid size-7 shrink-0 place-items-center text-slate-400 dark:text-muted hover:text-slate-900 dark:hover:text-white">
               <Icon icon={X} className="size-4" />
             </button>
           </div>
@@ -126,7 +126,7 @@ function PdfRefCard({ data, threadId }: { data: PdfRefData; threadId?: string })
       title={data.visible ? `${data.title} · visibles ${data.visible}` : `${data.title} · página ${data.page}`}
       className="inline-flex max-w-full items-center gap-1.5 self-start rounded-lg border border-slate-200/80 bg-white/80 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-white dark:border-border dark:bg-surface/80 dark:text-text-secondary dark:hover:bg-surface"
     >
-      <Icon icon={FilePdf} className="size-3.5 shrink-0 text-red-500" aria-hidden="true" />
+      <Icon icon={FilePdf} className="size-3.5 shrink-0 text-danger-text" aria-hidden="true" />
       <span className="min-w-0 truncate">{data.title}</span>
       <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600 dark:bg-raised dark:text-muted">
         p. {data.page}
@@ -140,10 +140,10 @@ function ArtifactRefCard({ data, threadId }: { data: ArtifactRefData; threadId?:
     if (threadId) showPanelTab(threadId, "artifacts", { artifact: data.id, full: false });
   };
   const icon =
-    data.kind === "pdf" ? <Icon icon={FilePdf} className="size-3.5 shrink-0 text-red-500" aria-hidden="true" />
-      : data.kind === "app" ? <Icon icon={AppWindow} className="size-3.5 shrink-0 text-violet-500" aria-hidden="true" />
-      : data.kind === "whiteboard" ? <Icon icon={PencilSimple} className="size-3.5 shrink-0 text-amber-500" aria-hidden="true" />
-      : <Icon icon={FileText} className="size-3.5 shrink-0 text-slate-400" aria-hidden="true" />;
+    data.kind === "pdf" ? <Icon icon={FilePdf} className="size-3.5 shrink-0 text-danger-text" aria-hidden="true" />
+      : data.kind === "app" ? <Icon icon={AppWindow} className="size-3.5 shrink-0 text-merged-text" aria-hidden="true" />
+      : data.kind === "whiteboard" ? <Icon icon={PencilSimple} className="size-3.5 shrink-0 text-warning-text" aria-hidden="true" />
+      : <Icon icon={FileText} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" aria-hidden="true" />;
   return (
     <button
       type="button"

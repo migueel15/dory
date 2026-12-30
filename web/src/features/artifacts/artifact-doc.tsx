@@ -109,12 +109,12 @@ function Loaded({ threadId, a, lead, actions, bottom = "", top }: Props & { a: A
         {actions}
       </div>
       {archived && (
-        <p className="m-3 mb-0 flex items-center gap-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+        <p className="m-3 mb-0 flex items-center gap-3 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-text">
           En la papelera.<Button className="text-xs" onClick={() => restore.mutate()} disabled={restore.isPending}>Restaurar</Button>
         </p>
       )}
       {doc.notice && (
-        <p className="m-3 mb-0 flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+        <p className="m-3 mb-0 flex flex-wrap items-center gap-2 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-text">
           {doc.notice}<button type="button" className="underline" onClick={doc.dismiss}>Entendido</button>
         </p>
       )}
@@ -122,7 +122,7 @@ function Loaded({ threadId, a, lead, actions, bottom = "", top }: Props & { a: A
         <DocSearchBar search={search} />
         <div className="relative mx-auto w-full max-w-[55.2rem]">
           {doc.empty && <p className="pointer-events-none absolute left-5 top-4 text-sm text-slate-400 dark:text-muted">Documento vacío. Escribe o pide al agente que lo escriba.</p>}
-          {imageError && <p role="alert" className="px-5 text-sm text-red-600">{imageError}</p>}
+          {imageError && <p role="alert" className="px-5 text-sm text-danger-text">{imageError}</p>}
           <EditorContent onPasteCapture={e => {
             const files = Array.from(e.clipboardData.files).filter(f => f.type.startsWith("image/"));
             if (archived || !files.length) return;
@@ -202,8 +202,8 @@ function ArtifactHistoryModal({ id, title, onClose }: { id: string; title: strin
                   <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-muted">
                     <span>{formatVersionTime(v.created_at)}</span>
                     <span className="flex items-center gap-1.5 font-mono tabular-nums">
-                      {v.added > 0 && <span className="text-emerald-600 dark:text-emerald-400">+{v.added}</span>}
-                      {v.removed > 0 && <span className="text-rose-600 dark:text-rose-400">-{v.removed}</span>}
+                      {v.added > 0 && <span className="text-success-text">+{v.added}</span>}
+                      {v.removed > 0 && <span className="text-danger-text">-{v.removed}</span>}
                       {v.added === 0 && v.removed === 0 && <span>0</span>}
                     </span>
                   </div>
@@ -221,8 +221,8 @@ function ArtifactHistoryModal({ id, title, onClose }: { id: string; title: strin
                     {diff.data.from > 0 ? `v${diff.data.from} → v${diff.data.to}` : `v${diff.data.to} (versión inicial)`}
                   </span>
                   <span className="flex items-center gap-2 font-mono tabular-nums">
-                    <span className="text-emerald-600 dark:text-emerald-400">+{diff.data.added}</span>
-                    <span className="text-rose-600 dark:text-rose-400">-{diff.data.removed}</span>
+                    <span className="text-success-text">+{diff.data.added}</span>
+                    <span className="text-danger-text">-{diff.data.removed}</span>
                   </span>
                 </div>
                 {diff.data.title_from && diff.data.title_from !== diff.data.title_to && (
@@ -238,9 +238,9 @@ function ArtifactHistoryModal({ id, title, onClose }: { id: string; title: strin
                       const cls = line.startsWith("@@")
                         ? "bg-slate-100 text-slate-500 dark:bg-raised dark:text-muted"
                         : line.startsWith("+")
-                          ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
+                          ? "bg-success-subtle text-success-text"
                           : line.startsWith("-")
-                            ? "bg-rose-500/15 text-rose-800 dark:text-rose-300"
+                            ? "bg-danger-subtle text-danger-text"
                             : "text-slate-600 dark:text-muted";
                       return (
                         <div key={i} className={`whitespace-pre-wrap break-words px-2 py-0.5 ${cls}`}>

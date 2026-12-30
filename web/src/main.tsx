@@ -1,5 +1,5 @@
 import { ChartBar,DotsThreeCircle,Files,Gear,GitPullRequest,HardDrives,House,Kanban,Moon,Plugs,SignOut,Sun,X } from "@phosphor-icons/react";
-import { Icon } from "./components/icon";
+import { Icon, IconDot } from "./components/icon";
 import { QueryClient,useQueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { Link,Outlet,RouterProvider,createRootRoute,createRoute,createRouter,lazyRouteComponent,redirect,useLocation,useNavigate } from "@tanstack/react-router";
@@ -18,6 +18,7 @@ import { MenuGroup,MenuRow,MenuRowContent,menuRow } from "./components/menu-row"
 import { mobileTab } from "./components/mobile-tab";
 import { NoticeAlerts,NoticeInbox,NoticesRow } from "./components/notices";
 import { ProjectSwitcher } from "./components/project-switcher";
+import { SheetHandle,useSheetDrag } from "./components/sheet";
 import { listenShortcuts,useCommand } from "./components/shortcuts";
 import { TooltipHost } from "./components/tooltip";
 import { Button,Input,Label,errMsg } from "./components/ui";
@@ -104,7 +105,7 @@ function Login() {
         {setup.isPending && <p role="status" className="mt-6 text-sm text-slate-600 dark:text-text-secondary">Preparando el acceso…</p>}
         {setup.isError && (
           <div className="mt-6 space-y-3">
-            <p role="alert" className="text-sm text-red-700 dark:text-red-300">No se pudo comprobar el estado de la cuenta.</p>
+            <p role="alert" className="text-sm text-danger-text">No se pudo comprobar el estado de la cuenta.</p>
             <Button variant="ghost" onClick={() => void setup.refetch()} disabled={setup.isFetching}>Reintentar</Button>
           </div>
         )}
@@ -136,7 +137,7 @@ function Login() {
                   onChange={(e) => { setConfirmation(e.target.value); setValidationError(null); }} />
               </Label>
             )}
-            {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">{error}</p>}
+            {error && <p role="alert" className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger-text">{error}</p>}
             <Button type="submit" className="h-11 w-full" disabled={login.isPending}>
               {login.isPending ? (first ? "Creando cuenta…" : "Iniciando sesión…") : action}
             </Button>
@@ -200,6 +201,7 @@ function Layout() {
     return () => mq.removeEventListener("change", on);
   }, []);
   const drawer = useRef<HTMLDialogElement>(null);
+  useSheetDrag(drawer, () => setMenu(false), menu);
 
   const openThreads = async (search: boolean) => {
     if (search && path.startsWith("/threads")) {
@@ -273,7 +275,7 @@ function Layout() {
   const railLink = "outline-none relative grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-zinc-500 dark:hover:bg-raised dark:hover:text-text [&.active]:bg-slate-200/80 [&.active]:text-slate-900 dark:[&.active]:bg-hover dark:[&.active]:text-white";
   const railLinks = (
     <>
-      <Link to="/threads" className={railLink} aria-label="Inicio" title="Inicio"><Icon icon={House} className={railIco} aria-hidden="true" />{attention > 0 && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-orange-500" />}</Link>
+      <Link to="/threads" className={railLink} aria-label="Inicio" title="Inicio"><span className="relative inline-flex"><Icon icon={House} className={railIco} aria-hidden="true" />{attention > 0 && <IconDot tone="warning" />}</span></Link>
       <Link to="/tasks" className={railLink} aria-label="Tareas" title="Tareas"><Icon icon={Kanban} className={railIco} aria-hidden="true" /></Link>
       <Link to="/github" className={railLink} aria-label="GitHub" title="GitHub"><Icon icon={GitPullRequest} className={railIco} aria-hidden="true" /></Link>
 
@@ -291,7 +293,7 @@ function Layout() {
       <aside className="hidden h-full w-14 shrink-0 flex-col items-center overflow-hidden bg-white dark:bg-surface sm:flex">
         <div className="flex shrink-0 flex-col items-center pt-3 pb-1">
           <Link to="/threads" aria-label="Dory" title={import.meta.env.DEV ? "Dory (dev)" : "Dory"}
-            className={`grid size-10 place-items-center rounded-lg transition-colors hover:bg-slate-200/70 dark:hover:bg-raised ${import.meta.env.DEV ? "text-amber-500 dark:text-amber-400" : "text-slate-900 dark:text-white"}`}>
+            className={`grid size-10 place-items-center rounded-lg transition-colors hover:bg-slate-200/70 dark:hover:bg-raised ${import.meta.env.DEV ? "text-warning-text" : "text-slate-900 dark:text-white"}`}>
             <DoryLogo className="size-7" />
           </Link>
         </div>
@@ -325,6 +327,7 @@ function Layout() {
           if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setMenu(false);
         }}
       >
+        <SheetHandle />
         <div className="flex shrink-0 items-center justify-between py-2 pl-5 pr-3">
           <h2 id="mobile-navigation-title" className="text-lg font-bold">Más</h2>
           <button type="button" autoFocus aria-label="Cerrar menú" onClick={() => setMenu(false)} className="grid size-11 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
@@ -361,7 +364,7 @@ function Layout() {
       <nav aria-label="Navegación móvil" className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 justify-items-center bg-slate-50 px-[8.333%] pb-[env(safe-area-inset-bottom)] dark:bg-canvas sm:hidden">
         <Link to="/tasks" aria-label="Tareas" className={mobileTab}><Icon icon={Kanban} className="size-6" aria-hidden="true" /></Link>
         <Link to="/github" aria-label="GitHub" className={mobileTab}><Icon icon={GitPullRequest} className="size-6" aria-hidden="true" /></Link>
-        <Link to="/threads" aria-label={attention > 0 ? `Inicio, ${attention} te necesitan` : "Inicio"} className={`${mobileTab} relative`}><Icon icon={House} className="size-6" aria-hidden="true" />{attention > 0 && <span className="absolute left-1/2 top-1 ml-2 min-w-4 rounded-full bg-orange-500 px-1 text-center text-[0.625rem] font-semibold leading-4 text-white" aria-hidden="true">{attention}</span>}</Link>
+        <Link to="/threads" aria-label={attention > 0 ? `Inicio, ${attention} te necesitan` : "Inicio"} className={`${mobileTab} relative`}><Icon icon={House} className="size-6" aria-hidden="true" />{attention > 0 && <span className="absolute left-1/2 top-1 ml-2 min-w-4 rounded-full bg-warning px-1 text-center text-[0.625rem] font-semibold leading-4 text-white" aria-hidden="true">{attention}</span>}</Link>
         <UsageQuick tab />
         <button type="button" aria-label="Más" aria-controls="mobile-navigation" aria-expanded={menu} onClick={() => setMenu(!menu)} className={`${mobileTab} ${menu || moreActive ? "active" : ""}`}><Icon icon={DotsThreeCircle} className="size-6" aria-hidden="true" /></button>
       </nav><CommandPalette /><TooltipHost /><NoticeAlerts /><DictationHost />
@@ -477,7 +480,7 @@ function DoryLogo({ className = "size-7" }: { className?: string }) {
 
 function DevBadge() {
   if (!import.meta.env.DEV) return null;
-  return <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">dev</span>;
+  return <span className="rounded bg-warning-subtle px-1.5 py-0.5 text-xs font-semibold text-warning-text">dev</span>;
 }
 
 function SidebarFooter({ username, onLogout, controls, update }: { username: string; onLogout?: () => void; controls: React.ReactElement[]; update: React.ReactElement | null }) {

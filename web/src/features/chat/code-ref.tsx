@@ -59,7 +59,7 @@ export function CodeRefCard({ data }: { data: CodeRefData }) {
         const body = mark ? line.slice(1) : line;
         const html = lang ? highlight(body, lang) : undefined;
         return (
-          <div key={i} className={`flex px-2 ${mark === "+" ? "bg-emerald-500/15" : mark === "-" ? "bg-red-500/15" : ""}`}>
+          <div key={i} className={`flex px-2 ${mark === "+" ? "bg-success-subtle" : mark === "-" ? "bg-danger-subtle" : ""}`}>
             <span aria-hidden="true" className={`w-3 shrink-0 select-none ${mark === "+" ? "text-emerald-400" : mark === "-" ? "text-red-400" : "text-transparent"}`}>{mark || " "}</span>
             {html !== undefined ? <span className="whitespace-pre" dangerouslySetInnerHTML={{ __html: html || " " }} /> : <span className="whitespace-pre">{body || " "}</span>}
           </div>

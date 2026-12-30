@@ -15,9 +15,9 @@ export function Tree({ dir, jump, active, review, depth = 0 }: { dir: Dir; jump:
         <li key={d.name}>
           <details open className="group">
             <summary title={d.name} className="flex cursor-pointer list-none items-center gap-1 rounded px-1 py-0.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-raised [&::-webkit-details-marker]:hidden">
-              <Icon icon={CaretRight} aria-hidden="true" className="size-3 shrink-0 text-slate-400 transition-transform group-open:rotate-90" />
-              <Icon icon={Folder} aria-hidden="true" className="size-4 shrink-0 text-slate-400 group-open:hidden" />
-              <Icon icon={FolderOpen} aria-hidden="true" className="hidden size-4 shrink-0 text-slate-400 group-open:block" />
+              <Icon icon={CaretRight} aria-hidden="true" className="size-3 shrink-0 text-slate-400 dark:text-muted transition-transform group-open:rotate-90" />
+              <Icon icon={Folder} aria-hidden="true" className="size-4 shrink-0 text-slate-400 dark:text-muted group-open:hidden" />
+              <Icon icon={FolderOpen} aria-hidden="true" className="hidden size-4 shrink-0 text-slate-400 dark:text-muted group-open:block" />
               <span className="truncate">{d.name}</span>
             </summary>
             <Tree dir={d} jump={jump} active={active} review={review} depth={depth + 1} />
@@ -28,10 +28,10 @@ export function Tree({ dir, jump, active, review, depth = 0 }: { dir: Dir; jump:
         <li key={f.path} className="flex items-center gap-1">
           {review.toggle && <input type="checkbox" aria-label={`Revisado: ${f.path}`} title="Revisado" checked={review.reviewed.has(f.path)} onChange={() => review.toggle!(f.path)} className="ml-1 shrink-0" />}
           <button type="button" title={f.path} onClick={() => jump(f.path)} className={`flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-raised ${review.reviewed.has(f.path) ? "text-slate-400" : ""} ${active === f.path ? "bg-blue-50 font-medium text-blue-700 dark:bg-raised dark:text-accent-text" : ""}`}>
-            <Icon icon={FileIcon} aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
+            <Icon icon={FileIcon} aria-hidden="true" className="size-4 shrink-0 text-slate-400 dark:text-muted" />
             <span className="min-w-0 flex-1 truncate">{f.path.split("/").pop()}</span>
-            <span className="shrink-0 font-mono text-[0.6875rem] text-green-700 dark:text-green-400">+{f.added}</span>
-            <span className="shrink-0 font-mono text-[0.6875rem] text-red-700 dark:text-red-400">−{f.removed}</span>
+            <span className="shrink-0 font-mono text-[0.6875rem] text-success-text">+{f.added}</span>
+            <span className="shrink-0 font-mono text-[0.6875rem] text-danger-text">−{f.removed}</span>
           </button>
         </li>
       ))}
@@ -42,12 +42,12 @@ export function Tree({ dir, jump, active, review, depth = 0 }: { dir: Dir; jump:
 export const side = (l: Line): Side => (l.kind === "del" ? "LEFT" : "RIGHT");
 export const number = (l: Line) => (l.kind === "del" ? l.old! : l.new!);
 export const color = {
-  add: "bg-green-50 dark:bg-green-950/60",
-  del: "bg-red-50 dark:bg-red-950/60",
+  add: "bg-success-subtle",
+  del: "bg-danger-subtle",
   hunk: "border-y border-blue-100 bg-blue-50 text-blue-700 dark:border-border dark:bg-raised dark:text-muted",
   ctx: "",
 };
-export const gutter = { add: "bg-green-100 dark:bg-green-900/40", del: "bg-red-100 dark:bg-red-900/40", hunk: "", ctx: "bg-slate-50 dark:bg-raised" };
+export const gutter = { add: "bg-success-subtle", del: "bg-danger-subtle", hunk: "", ctx: "bg-slate-50 dark:bg-raised" };
 export const panel = "rounded-lg border border-slate-200 bg-white dark:border-border dark:bg-surface";
 
 export const markClass = "rounded-sm bg-amber-300 text-slate-900 dark:bg-amber-500/70 dark:text-white";
@@ -75,8 +75,8 @@ export type Extend = (file: string, i: number) => void;
 export type Hl = (path: string, i: number, text: string) => string | undefined;
 export type RowProps = { q: string; hl: Hl; choose: Choose; extend: Extend; touch: { current: boolean } };
 
-export const pickedBg = "bg-yellow-100 dark:bg-yellow-900";
-export const ring = "ring-1 ring-inset ring-amber-400/70";
+export const pickedBg = "bg-warning-subtle";
+export const ring = "ring-1 ring-inset ring-warning-border";
 
 // UnifiedRow is one line of the unified view; it only re-renders when its own inputs change.
 export const UnifiedRow = memo(function UnifiedRow({ path, i, l, picked, q, hl, choose, extend, touch }: RowProps & { path: string; i: number; l: Line; picked: boolean }) {
@@ -85,7 +85,7 @@ export const UnifiedRow = memo(function UnifiedRow({ path, i, l, picked, q, hl, 
   return (
     <div data-ref={`${path}:${i}`} onMouseEnter={() => l.kind !== "hunk" && extend(path, i)} className={`flex ${picked ? pickedBg : color[l.kind]} ${hit ? ring : ""}`}>
       {l.kind === "hunk" ? null : (
-        <button type="button" title="Comentar esta línea (en móvil, toca otra para ampliar el rango)" onPointerDown={(e) => { touch.current = e.pointerType !== "mouse"; }} onMouseDown={(e) => { e.preventDefault(); choose(path, i, e.shiftKey || touch.current); }} onMouseEnter={() => extend(path, i)} className={`flex w-24 shrink-0 touch-manipulation select-none whitespace-nowrap border-r border-slate-200 pr-2 text-right tabular-nums leading-5 text-slate-400 hover:text-blue-600 dark:border-border dark:hover:text-accent-text ${picked ? "" : gutter[l.kind]}`}>
+        <button type="button" title="Comentar esta línea (en móvil, toca otra para ampliar el rango)" onPointerDown={(e) => { touch.current = e.pointerType !== "mouse"; }} onMouseDown={(e) => { e.preventDefault(); choose(path, i, e.shiftKey || touch.current); }} onMouseEnter={() => extend(path, i)} className={`flex w-24 shrink-0 touch-manipulation select-none whitespace-nowrap border-r border-slate-200 pr-2 text-right tabular-nums leading-5 text-slate-400 dark:text-muted hover:text-blue-600 dark:border-border dark:hover:text-accent-text ${picked ? "" : gutter[l.kind]}`}>
           <span className="w-1/2">{l.old ?? ""}</span><span className="w-1/2">{l.new ?? ""}</span>
         </button>
       )}
@@ -108,7 +108,7 @@ export const SplitRow = memo(function SplitRow({ path, lines, r, pickedL, picked
     const hit = !!q && l.text.slice(1).toLowerCase().includes(q);
     return (
       <div data-ref={`${path}:${i}`} onMouseEnter={() => extend(path, i)} className={`flex min-w-0 ${picked ? pickedBg : color[l.kind]} ${hit ? ring : ""}`}>
-        <button type="button" title="Comentar esta línea (en móvil, toca otra para ampliar el rango)" onPointerDown={(e) => { touch.current = e.pointerType !== "mouse"; }} onMouseDown={(e) => { e.preventDefault(); choose(path, i, e.shiftKey || touch.current); }} className={`w-10 shrink-0 touch-manipulation select-none border-r border-slate-200 pr-2 text-right text-slate-400 hover:text-blue-600 dark:border-border dark:hover:text-accent-text ${picked ? "" : gutter[l.kind]}`}>{l[at] ?? ""}</button>
+        <button type="button" title="Comentar esta línea (en móvil, toca otra para ampliar el rango)" onPointerDown={(e) => { touch.current = e.pointerType !== "mouse"; }} onMouseDown={(e) => { e.preventDefault(); choose(path, i, e.shiftKey || touch.current); }} className={`w-10 shrink-0 touch-manipulation select-none border-r border-slate-200 pr-2 text-right text-slate-400 dark:text-muted hover:text-blue-600 dark:border-border dark:hover:text-accent-text ${picked ? "" : gutter[l.kind]}`}>{l[at] ?? ""}</button>
         {h !== undefined
           ? <span className="min-w-0 flex-1 whitespace-pre-wrap break-all px-2"><span>{l.text[0]}</span><span dangerouslySetInnerHTML={{ __html: markHtml(h, q) }} /></span>
           : <span className="min-w-0 flex-1 whitespace-pre-wrap break-all px-2">{l.text ? <>{l.text[0]}{markText(l.text.slice(1), q)}</> : " "}</span>}
@@ -128,15 +128,15 @@ export const FileHead = memo(function FileHead({ f, folded, hits, gh, reviewed, 
   return (
     <div className="flex items-center justify-between gap-2 rounded-t-lg border border-slate-200 bg-slate-50 px-3 py-1.5 dark:border-border dark:bg-raised">
       <span className="flex min-w-0 items-center gap-1.5">
-        <button type="button" onClick={() => onFold(f.path)} aria-label={folded ? "Desplegar fichero" : "Plegar fichero"} aria-expanded={!folded} className="shrink-0 rounded text-slate-400 hover:text-blue-600">
+        <button type="button" onClick={() => onFold(f.path)} aria-label={folded ? "Desplegar fichero" : "Plegar fichero"} aria-expanded={!folded} className="shrink-0 rounded text-slate-400 dark:text-muted hover:text-blue-600">
           {folded ? <Icon icon={CaretRight} aria-hidden="true" className="size-3.5" /> : <Icon icon={CaretDown} aria-hidden="true" className="size-3.5" />}
         </button>
         <span className="min-w-0 truncate font-mono text-xs font-semibold" title={f.path}>{f.path}</span>
       </span>
       <span className="flex shrink-0 items-center gap-2 font-mono text-xs">
-        {hits > 0 && <span className="rounded bg-amber-100 px-1.5 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">{hits} coincidencia{hits === 1 ? "" : "s"}</span>}
-        <span className="text-green-700 dark:text-green-400">+{f.added}</span>
-        <span className="text-red-700 dark:text-red-400">−{f.removed}</span>
+        {hits > 0 && <span className="rounded bg-warning-subtle px-1.5 text-warning-text">{hits} coincidencia{hits === 1 ? "" : "s"}</span>}
+        <span className="text-success-text">+{f.added}</span>
+        <span className="text-danger-text">−{f.removed}</span>
         {gh && <label className="flex cursor-pointer items-center gap-1.5 border-l border-slate-200 pl-3 font-sans text-slate-500 dark:border-border dark:text-muted">
           <input type="checkbox" checked={reviewed} onChange={() => onReview(f.path)} />Revisado
         </label>}

@@ -33,6 +33,7 @@ func (c Codex) Session(ctx context.Context) (bool, string, error) {
 	return true, "", nil
 }
 func (c Codex) LoginCommand() []string  { return []string{c.bin(), "login", "--device-auth"} }
+func (c Codex) LogoutCommand() []string { return []string{c.bin(), "logout"} }
 func (c Codex) UpdateCommand() []string { return []string{c.bin(), "update"} }
 
 func (Codex) InstallCommand() []string {

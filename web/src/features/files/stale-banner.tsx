@@ -19,7 +19,7 @@ export function StaleBanner({
   onKeepMine,
 }: StaleBannerProps) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warning-border bg-warning-subtle px-3 py-1.5 text-xs text-warning-text">
       <div className="flex items-center gap-1.5">
         <Icon icon={Warning} className="size-4 shrink-0" />
         <span>
@@ -33,14 +33,14 @@ export function StaleBanner({
           <button
             type="button"
             onClick={onReload}
-            className="rounded bg-amber-500/20 px-2 py-0.5 font-medium hover:bg-amber-500/30"
+            className="rounded bg-warning-subtle px-2 py-0.5 font-medium hover:bg-warning-subtle"
           >
             Recargar
           </button>
           <button
             type="button"
             onClick={onViewDiff}
-            className="rounded bg-amber-500/20 px-2 py-0.5 font-medium hover:bg-amber-500/30"
+            className="rounded bg-warning-subtle px-2 py-0.5 font-medium hover:bg-warning-subtle"
           >
             Ver diff
           </button>
@@ -48,7 +48,7 @@ export function StaleBanner({
             <button
               type="button"
               onClick={onMerge}
-              className="rounded bg-amber-500/20 px-2 py-0.5 font-medium hover:bg-amber-500/30"
+              className="rounded bg-warning-subtle px-2 py-0.5 font-medium hover:bg-warning-subtle"
             >
               Combinar
             </button>
@@ -56,7 +56,7 @@ export function StaleBanner({
           <button
             type="button"
             onClick={onKeepMine}
-            className="rounded px-2 py-0.5 hover:bg-amber-500/20"
+            className="rounded px-2 py-0.5 hover:bg-warning-subtle"
           >
             Mantener lo mío
           </button>

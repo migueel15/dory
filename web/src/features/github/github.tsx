@@ -28,10 +28,10 @@ type State = "open" | "closed" | "all";
 function ClosedChip({ item }: { item: GithubPull | GithubIssue }) {
   const merged = item.state === "MERGED";
   const planned = "state_reason" in item && item.state_reason === "NOT_PLANNED";
-  const [label, cls] = merged ? ["Mergeada", "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300"]
+  const [label, cls] = merged ? ["Mergeada", "bg-merged-subtle text-merged-text"]
     : planned ? ["No planificada", "bg-slate-200 text-slate-700 dark:bg-raised dark:text-text-secondary"]
-    : "state_reason" in item ? ["Completada", "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300"]
-    : ["Cerrada sin mergear", "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"];
+    : "state_reason" in item ? ["Completada", "bg-merged-subtle text-merged-text"]
+    : ["Cerrada sin mergear", "bg-danger-subtle text-danger-text"];
   return <Tip text={item.closed_at ? `Cerrada ${new Date(item.closed_at).toLocaleString()}` : "Cerrada"}><span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${cls}`}>{label}{item.closed_at && ` · ${ago(item.closed_at)}`}</span></Tip>;
 }
 type Quick = { id: string; label: string; me?: true; test: (x: GithubPull & GithubIssue, me: string) => boolean };
@@ -182,12 +182,12 @@ export function Github() {
         <section className="min-w-0 space-y-2">
         {loading ? [0, 1, 2].map((n) => <Skeleton key={n} />)
           : tab === "pulls" ? (shownPulls.length === 0 ? <Empty kind="pulls" state={state} filtered={pulls.length > 0} /> : shownPulls.map(({ pull: p, depth, label }) => (
-            <div key={p.url} style={depth ? { marginLeft: `${Math.min(depth, 4) * 1.25}rem` } : undefined} className={depth ? "border-l-2 border-violet-300 pl-2 dark:border-violet-800" : undefined}>
+            <div key={p.url} style={depth ? { marginLeft: `${Math.min(depth, 4) * 1.25}rem` } : undefined} className={depth ? "border-l-2 border-merged-border pl-2" : undefined}>
             <Row item={p} kind="pulls" meta={<>
-              {label && <Tip text="Pull requests encadenadas: la base de cada una es la rama de la anterior"><span className="rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-700 dark:bg-violet-950 dark:text-violet-300">{label}</span></Tip>}
+              {label && <Tip text="Pull requests encadenadas: la base de cada una es la rama de la anterior"><span className="rounded-full bg-merged-subtle px-2 py-0.5 font-medium text-merged-text">{label}</span></Tip>}
               <Meta icon={icons.branch} title={`${p.head_ref} → ${p.base_ref}`}><span className="max-w-40 truncate font-mono">{p.head_ref}</span></Meta>
               <Meta icon={icons.file} title={`${p.changed_files} ficheros cambiados`}>{p.changed_files}</Meta>
-              <Tip text="Líneas añadidas y borradas"><span className="font-mono"><span className="text-green-700 dark:text-green-400">+{p.additions}</span> <span className="text-red-600 dark:text-red-400">−{p.deletions}</span></span></Tip>
+              <Tip text="Líneas añadidas y borradas"><span className="font-mono"><span className="text-success-text">+{p.additions}</span> <span className="text-danger-text">−{p.deletions}</span></span></Tip>
               {p.milestone && <Meta icon={icons.flag} title="Milestone">{p.milestone}</Meta>}
             </>}>
               {p.state === "OPEN" ? <PullStatus pull={p} /> : <ClosedChip item={p} />}{linked(p.repo, "Issue", p.issues)}
@@ -233,7 +233,7 @@ export function StackBar({ repo, number }: { repo: string; number: number }) {
       <span className="mr-1 font-medium text-slate-500 dark:text-muted">Stack</span>
       {stack.nodes.map(({ pull: p }, i) => (
         <span key={p.number} className="inline-flex items-center gap-1">
-          {i > 0 && <span aria-hidden="true" className="text-slate-400"><Arrow /></span>}
+          {i > 0 && <span aria-hidden="true" className="text-slate-400 dark:text-muted"><Arrow /></span>}
           <PrRefChip owner={owner} repo={name} number={p.number} title={p.title} state={p.state} current={i === at} className={i === at ? "bg-slate-100 dark:bg-raised" : ""} />
         </span>
       ))}

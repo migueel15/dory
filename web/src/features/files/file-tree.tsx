@@ -48,9 +48,9 @@ type ContextState = { x: number; y: number; path: string; kind: "file" | "dir" |
 function iconForEntry(path: string, kind: string, open: boolean) {
   if (kind === "dir") {
     return open ? (
-      <Icon icon={FolderOpen} className="size-4 shrink-0 text-amber-500/80" />
+      <Icon icon={FolderOpen} className="size-4 shrink-0 text-warning-text" />
     ) : (
-      <Icon icon={Folder} className="size-4 shrink-0 text-amber-500/80" />
+      <Icon icon={Folder} className="size-4 shrink-0 text-warning-text" />
     );
   }
   return <FileIcon path={path} className="size-3.5" />;
@@ -281,7 +281,7 @@ export const FileTree = memo(function FileTree({
           aria-pressed={onlyModified}
           className={`grid size-6 place-items-center rounded ${
             onlyModified
-              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+              ? "bg-warning-subtle text-warning-text"
               : "text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
           }`}
         >
@@ -306,7 +306,7 @@ export const FileTree = memo(function FileTree({
       </div>
 
       {actionError && (
-        <div className="flex items-center justify-between gap-2 bg-rose-500/10 px-2 py-1 text-[11px] text-rose-600 dark:text-rose-400">
+        <div className="flex items-center justify-between gap-2 bg-danger-subtle px-2 py-1 text-[11px] text-danger-text">
           <span className="truncate">{actionError}</span>
           <button type="button" onClick={() => setActionError(null)}><Icon icon={X} className="size-3" /></button>
         </div>
@@ -540,7 +540,7 @@ function ModifiedTreeBranch({
                   : "hover:bg-slate-100 dark:hover:bg-raised"
               } text-slate-700 dark:text-text-secondary`}
             >
-              <span className="grid size-3.5 shrink-0 place-items-center text-slate-400">
+              <span className="grid size-3.5 shrink-0 place-items-center text-slate-400 dark:text-muted">
                 {isDir ? (isOpen ? <Icon icon={CaretDown} className="size-3" /> : <Icon icon={CaretRight} className="size-3" />) : null}
               </span>
               {iconForEntry(node.path, node.kind, isOpen)}
@@ -742,7 +742,7 @@ function TreeBranch({
                     : "hover:bg-slate-100 dark:hover:bg-raised"
               } ${isDragged ? "opacity-40" : ""} ${muted ? "text-slate-400 dark:text-muted/60" : "text-slate-700 dark:text-text-secondary"}`}
             >
-              <span className="grid size-3.5 shrink-0 place-items-center text-slate-400">
+              <span className="grid size-3.5 shrink-0 place-items-center text-slate-400 dark:text-muted">
                 {isDir ? (isOpen ? <Icon icon={CaretDown} className="size-3" /> : <Icon icon={CaretRight} className="size-3" />) : null}
               </span>
               {iconForEntry(entry.path, entry.kind, isOpen)}

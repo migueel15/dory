@@ -51,8 +51,8 @@ function SearchGrid<T>({ autoFocus, items, matches, render, placeholder }: { aut
       <div key={q} className="grid h-56 grid-cols-7 content-start gap-1 overflow-y-auto"
         onScroll={(e) => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 80 && limit < found.length) setLimit(limit + PAGE); }}>
         {found.slice(0, limit).map(render)}
-        {items && found.length === 0 && <p className="col-span-full p-2 text-sm text-slate-500">Sin resultados.</p>}
-        {!items && <p className="col-span-full p-2 text-sm text-slate-500">Cargando…</p>}
+        {items && found.length === 0 && <p className="col-span-full p-2 text-sm text-slate-500 dark:text-muted">Sin resultados.</p>}
+        {!items && <p className="col-span-full p-2 text-sm text-slate-500 dark:text-muted">Cargando…</p>}
       </div>
     </>
   );

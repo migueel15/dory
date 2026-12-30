@@ -205,7 +205,7 @@ export function EditorTabs({
             >
               {f?.dirty ? (
                 <>
-                  <span className="size-1.5 rounded-full bg-amber-500 group-hover:hidden" />
+                  <span className="size-1.5 rounded-full bg-warning group-hover:hidden" />
                   <Icon icon={X} className="hidden size-3 group-hover:block" />
                 </>
               ) : (

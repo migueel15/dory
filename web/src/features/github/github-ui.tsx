@@ -48,8 +48,8 @@ export function Tip({ text, children }: { text: string; children: ReactNode }) {
 const tones = {
   plain: "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-border dark:bg-surface dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white",
   active: "border-blue-300 bg-blue-50 text-blue-700 dark:border-accent-border dark:bg-accent-subtle dark:text-accent-text",
-  green: "border-green-300 bg-green-50 text-green-700 hover:bg-green-100 dark:border-green-800 dark:bg-green-950 dark:text-green-300 dark:hover:bg-green-900",
-  red: "border-slate-200 bg-white text-slate-500 hover:border-red-300 hover:bg-red-50 hover:text-red-600 dark:border-border dark:bg-surface dark:hover:border-red-800 dark:hover:bg-red-950 dark:hover:text-red-400",
+  green: "border-success-border bg-success-subtle text-success-text hover:opacity-90",
+  red: "border-slate-200 bg-white text-slate-500 dark:text-muted hover:border-danger-border hover:bg-danger-subtle hover:text-danger-text dark:border-border dark:bg-surface",
 };
 
 // IconButton is a square button whose meaning lives in its icon and tooltip.
@@ -137,16 +137,16 @@ export function UserPicker({ tip, title, users, note, onPick, disabled, extra }:
     >
       {(close) => (
         <>
-          <div className="px-2.5 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">{title}</div>
+          <div className="px-2.5 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">{title}</div>
           {extra?.(close)}
           {users.map((u) => (
             <MenuItem key={u.id} onClick={() => { close(); onPick(u); }}>
               <img src={avatarUrl(u.login)} alt="" className="size-6 rounded-full bg-slate-200 dark:bg-hover" />
               <span className="flex-1">{u.login}</span>
-              {note?.(u) && <span className="text-xs text-slate-400">{note(u)}</span>}
+              {note?.(u) && <span className="text-xs text-slate-400 dark:text-muted">{note(u)}</span>}
             </MenuItem>
           ))}
-          {!users.length && !extra && <div className="px-2.5 py-2 text-sm text-slate-400">No hay nadie más</div>}
+          {!users.length && !extra && <div className="px-2.5 py-2 text-sm text-slate-400 dark:text-muted">No hay nadie más</div>}
         </>
       )}
     </Menu>
@@ -174,7 +174,7 @@ type Link = { number: number; title: string; state: string; pull: boolean };
 type MentionProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> & { value: string; onValue: (v: string) => void; people: string[]; links?: Link[]; boxRef?: Ref<HTMLTextAreaElement> };
 type Option = { key: string; insert: string; node: ReactNode };
 
-const linkColor: Record<string, string> = { OPEN: "text-green-600", MERGED: "text-purple-600", CLOSED: "text-red-600" };
+const linkColor: Record<string, string> = { OPEN: "text-success-text", MERGED: "text-merged-text", CLOSED: "text-danger-text" };
 
 const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -208,8 +208,8 @@ function options(mark: string, query: string, people: string[], links: Link[]): 
   return rank(query, links).slice(0, 8).map((l) => ({
     key: String(l.number), insert: `#${l.number}`,
     node: <>
-      <span className={linkColor[l.state] ?? "text-slate-500"}><GhIcon i={l.pull ? icons.merge : icons.issue} className="size-4" /></span>
-      <span className="font-mono text-xs text-slate-400">#{l.number}</span>
+      <span className={linkColor[l.state] ?? "text-slate-500 dark:text-muted"}><GhIcon i={l.pull ? icons.merge : icons.issue} className="size-4" /></span>
+      <span className="font-mono text-xs text-slate-400 dark:text-muted">#{l.number}</span>
       <span className="min-w-0 flex-1 truncate">{l.title}</span>
     </>,
   }));
@@ -319,7 +319,7 @@ export function PrRefChip({ owner, repo, number, title, state, kind = "pulls", c
   return (
     <Tip text={tip}>
       <RouterLink to="/github/$owner/$repo/$kind/$number" params={{ owner, repo, kind, number: String(number) }} aria-current={current ? "page" : undefined} className={`${refCls} ${className ?? ""}`}>
-        <span className={`size-1.5 rounded-full ${state === "OPEN" ? "bg-green-500" : state === "MERGED" ? "bg-purple-500" : "bg-red-500"}`} />#{number}
+        <span className={`size-1.5 rounded-full ${state === "OPEN" ? "bg-success" : state === "MERGED" ? "bg-merged" : "bg-danger"}`} />#{number}
       </RouterLink>
     </Tip>
   );

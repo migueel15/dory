@@ -242,11 +242,11 @@ export function ZoneCommentLayer({
             width: `${displayRect.w}px`,
             height: `${displayRect.h}px`,
           }}
-          className="pointer-events-none absolute rounded-sm border-2 border-dashed border-violet-600 bg-violet-500/10 shadow-[0_0_0_1px_rgba(255,255,255,0.85)] dark:border-violet-400 dark:bg-violet-400/15"
+          className="pointer-events-none absolute rounded-sm border-2 border-dashed border-merged-border bg-merged-subtle shadow-[0_0_0_1px_rgba(255,255,255,0.85)]"
         >
           <span
             aria-hidden="true"
-            className="absolute -left-1.5 -top-1.5 size-3 rounded-full border-2 border-white bg-violet-600 shadow-sm dark:bg-violet-400"
+            className="absolute -left-1.5 -top-1.5 size-3 rounded-full border-2 border-white bg-merged shadow-sm"
           />
         </div>
       )}
