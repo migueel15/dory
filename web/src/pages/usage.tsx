@@ -7,6 +7,7 @@ import { ProviderIcon, useNodes } from "../features/composer/launch-picker";
 import { expectedRemaining, paceTitle, windowLabel, windowMinutes, windowReset } from "../lib/usage-pace";
 import { windowCloseInset } from "../lib/window-close";
 import { PaceMark } from "../components/pace-mark";
+import { ProviderLimitsResets, ProviderUsageBadges, useNowTick, useRefreshUsage } from "../components/usage-report-controls";
 import { qk } from "../api/queries/keys";
 import { useNode } from "../api/queries/hooks";
 import { historyGrid, UsageSkeleton } from "./usage-skeleton";
@@ -39,17 +40,32 @@ export function Limit({ w }: { w: UsageWindow }) {
 // The harness reports it while a turn runs, so it updates as the agents work.
 function Limits({ only }: { only: string }) {
   const node = useNode({ refetchInterval: 30_000 });
+  const now = useNowTick(true);
   if (node.isPending) return <UsageSkeleton tab="limits" />;
   const usage = node.data?.usage ?? {};
+  const reports = node.data?.usage_reports ?? {};
   return (
     <div className="space-y-3">
       <ErrorText error={node.error} />
       {(node.data?.providers ?? []).filter(usable).filter((p) => !only || p.id === only).map((p) => (
         <Card key={p.id}>
-          <p className="mb-2 flex items-center gap-2 font-semibold"><ProviderIcon driver={p.id} />{p.name}</p>
+          <div className="mb-2 flex flex-wrap items-center gap-2 font-semibold">
+            <ProviderIcon driver={p.id} />
+            <span>{p.name}</span>
+            <span className="ml-auto">
+              <ProviderUsageBadges
+                provider={p.id}
+                providerName={p.name}
+                report={reports[p.id]}
+                now={now}
+                interactiveResets={false}
+              />
+            </span>
+          </div>
           {usage[p.id]?.length
             ? <div className="space-y-3">{usage[p.id].map((w) => <Limit key={w.kind} w={w} />)}</div>
             : <p className="text-sm text-slate-500 dark:text-muted">{p.capabilities.includes("usage") ? "Sin datos todavía: aparecen tras el primer turno de un agente." : "Este proveedor no informa de su uso."}</p>}
+          <ProviderLimitsResets provider={p.id} providerName={p.name} report={reports[p.id]} now={now} />
         </Card>
       ))}
     </div>
@@ -106,14 +122,19 @@ export function Usage() {
   })) });
   const breakdownError = breakdown.find((r) => r.error)?.error;
   const qc = useQueryClient();
+  const refreshUsage = useRefreshUsage();
   const providers = Object.keys(PROVIDER_NAMES);
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <div className={`flex items-center justify-between gap-2 ${windowCloseInset}`}>
         <h1 className="text-xl font-bold">Uso</h1>
         <button type="button" className={iconButton} title="Recargar" aria-label="Recargar"
-          onClick={() => qc.invalidateQueries({ queryKey: tab === "limits" ? qk.node() : tab === "breakdown" ? qk.usageBreakdown() : qk.usageHistory() })}>
-          <svg viewBox="0 0 24 24" className={cx("size-4", (history.isFetching || breakdown.some((r) => r.isFetching)) && "animate-spin")} fill="none" stroke="currentColor" strokeWidth={2}><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" /></svg>
+          disabled={tab === "limits" && refreshUsage.isPending}
+          onClick={() => {
+            if (tab === "limits") refreshUsage.mutate(provider || undefined);
+            else qc.invalidateQueries({ queryKey: tab === "breakdown" ? qk.usageBreakdown() : qk.usageHistory() });
+          }}>
+          <svg viewBox="0 0 24 24" className={cx("size-4", (history.isFetching || breakdown.some((r) => r.isFetching) || refreshUsage.isPending) && "animate-spin")} fill="none" stroke="currentColor" strokeWidth={2}><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" /></svg>
         </button>
       </div>
       <FilterBar>
