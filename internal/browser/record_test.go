@@ -81,6 +81,7 @@ func waitSameTargets(t *testing.T, m *Manager, want []string) {
 }
 
 func TestRecordAnimation(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	tab := openRecordPage(t, m, ctx, "th")
 	before := chromiumTargetIDs(t, m)
@@ -108,6 +109,7 @@ func TestRecordAnimation(t *testing.T) {
 }
 
 func TestRecordTwoThreads(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	tab1 := openRecordPage(t, m, ctx, "th1")
 	tab2 := openRecordPage(t, m, ctx, "th2")
@@ -136,6 +138,7 @@ func TestRecordTwoThreads(t *testing.T) {
 }
 
 func TestRecordRejectsSharedTab(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	tab, err := m.Open(ctx, "th", recordPageURL(), false)
 	if err != nil {
@@ -150,6 +153,7 @@ func TestRecordRejectsSharedTab(t *testing.T) {
 }
 
 func TestRecordRejectsSecondRecording(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	tab := openRecordPage(t, m, ctx, "th")
 	before := chromiumTargetIDs(t, m)
@@ -184,6 +188,7 @@ func waitRecordFinished(t *testing.T, m *Manager, tab string) {
 }
 
 func TestRecordTruncatesByTime(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	tab := openRecordPage(t, m, ctx, "th")
 	before := chromiumTargetIDs(t, m)
@@ -231,6 +236,7 @@ func TestRecordTruncatesByTime(t *testing.T) {
 }
 
 func TestRecordResizeAndNavigation(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	tab := openRecordPage(t, m, ctx, "th")
 	before := chromiumTargetIDs(t, m)
@@ -272,6 +278,7 @@ func TestRecordResizeAndNavigation(t *testing.T) {
 }
 
 func TestRecordCloseTabReleasesAux(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	keep := openRecordPage(t, m, ctx, "keep")
 	_ = keep

@@ -12,6 +12,7 @@ import (
 )
 
 func TestNetworkConsoleEntries(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	closed, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
