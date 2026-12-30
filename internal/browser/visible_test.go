@@ -19,6 +19,7 @@ func checkMouse(t *testing.T, m *Manager, thread, tab string) {
 }
 
 func TestMouseWithAnotherTabInFront(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	first := openRecordPage(t, m, ctx, "t1")
 	second := openRecordPage(t, m, ctx, "t2")

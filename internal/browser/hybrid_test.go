@@ -421,6 +421,7 @@ func TestScreenshotLeavesSharedPagesSize(t *testing.T) {
 }
 
 func TestHeadlessInternalScreenshotRealPNG(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 30*time.Second)
 
 	tab, err := m.OpenWithOptions(ctx, "th", OpenOptions{

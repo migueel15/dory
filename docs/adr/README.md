@@ -27,7 +27,7 @@
 | [ADR-023](adr-023-modelos-del-asistente-android.md) | Modelos del asistente de Android | accepted |
 | [ADR-024](adr-024-navegador-del-hilo.md) | Navegador del hilo con dos motores | accepted |
 | [ADR-025](adr-025-credenciales-mcp-por-hilo.md) | Credenciales MCP por hilo gestionado | accepted |
-| [ADR-026](adr-026-release-compartida-por-ejecucion.md) | Release compartida por ejecución | accepted |
+| [ADR-026](adr-026-release-compartida-por-ejecucion.md) | Release compartida por ejecución | parcialmente sustituido por ADR-077 |
 | [ADR-027](adr-027-registro-local-de-consumo.md) | Registro local de consumo por turno | accepted |
 | [ADR-028](adr-028-skills-del-sistema.md) | Skills del sistema empaquetadas en el binario | accepted |
 | [ADR-029](adr-029-nucleo-dentro-de-la-app.md) | El núcleo vive dentro de la app de escritorio | accepted |
@@ -77,3 +77,4 @@
 | [ADR-074](adr-074-turnos-auxiliares-sin-conversacion.md) | Turnos auxiliares sin conversación guardada | accepted |
 | [ADR-075](adr-075-recargas-de-cuota.md) | Recargas de cuota por cuenta | accepted |
 | [ADR-076](adr-076-lectura-y-citas-del-plan.md) | Lectura y citas del plan | accepted |
+| [ADR-077](adr-077-publicacion-en-paralelo-tras-validar.md) | Publicación en paralelo tras validar | accepted |
