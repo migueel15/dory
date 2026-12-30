@@ -93,7 +93,9 @@ export function RelayHistory({ webhooks }: { webhooks: RelayWebhook[] }) {
   );
 }
 
-function NodeRow({ node }: { node: RelayNode }) {
+type Own = { busy: boolean; onOwn?: (node: string) => void };
+
+function NodeRow({ node, busy, onOwn }: { node: RelayNode } & Own) {
   const revoke = useRelayAction(() => relayApi.revokeNode(node.id));
   const link = useRelayAction(() => relayApi.linkNode(node.id));
   const askRevoke = async () => {
@@ -107,7 +109,10 @@ function NodeRow({ node }: { node: RelayNode }) {
         <StatusPill tone={node.revoked_at ? "red" : node.connected ? "green" : "slate"}>
           {node.revoked_at ? "Revocado" : node.connected ? "Conectado" : "Desconectado"}
         </StatusPill>
-        <span className="ml-auto">
+        <span className="ml-auto flex flex-wrap gap-2">
+          {onOwn && !node.owner && !node.revoked_at && (
+            <Button variant="ghost" className="sm:h-8" disabled={busy} onClick={() => onOwn(node.id)}>Hacer propietario</Button>
+          )}
           {node.revoked_at
             ? <Button variant="ghost" className="sm:h-8" disabled={link.isPending} onClick={() => link.mutate()}>Volver a vincular</Button>
             : !node.owner && <Button variant="danger" className="sm:h-8" disabled={revoke.isPending} onClick={() => void askRevoke()}>Revocar</Button>}
@@ -118,13 +123,16 @@ function NodeRow({ node }: { node: RelayNode }) {
   );
 }
 
-export function RelayNodes({ nodes }: { nodes: RelayNode[] }) {
+export function RelayNodes({ nodes, ...own }: { nodes: RelayNode[] } & Own) {
   return (
     <SettingGroup title="Nodos vinculados">
+      <p className="px-4 py-2.5 text-xs text-slate-500 dark:text-muted">
+        El propietario aplica los cambios del relay, así que conviene que sea un nodo siempre encendido. Si está apagado, los eventos siguen llegando y los cambios esperan.
+      </p>
       {nodes.length === 0 ? (
         <div className="px-4 py-3"><Notice>Ningún nodo vinculado.</Notice></div>
       ) : (
-        nodes.map((n) => <NodeRow key={n.id} node={n} />)
+        nodes.map((n) => <NodeRow key={n.id} node={n} {...own} />)
       )}
     </SettingGroup>
   );

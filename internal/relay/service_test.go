@@ -27,6 +27,9 @@ type fakeRelay struct {
 	acked   []string
 	failAck bool
 	failPut bool
+	// stale is how many administration requests still reach the previous
+	// deployment, which rejects the new credential.
+	stale int
 }
 
 func (f *fakeRelay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +41,14 @@ func (f *fakeRelay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, path, _ = strings.Cut(rest, "/")
 		path = "/" + path
 	}
+	if strings.HasPrefix(path, "/admin/") && f.stale > 0 {
+		f.stale--
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
 	switch path {
+	case "/admin/status":
+		_ = json.NewEncoder(w).Encode(relayStatus{Version: "1"})
 	case "/health":
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "protocol": 1, "version": "1"})
 	case "/admin/config":
@@ -74,14 +84,25 @@ type fakeCloud struct {
 	accounts []cloudflare.Account
 	deployed []string
 	revoked  int
+	manual   bool // wait for CompleteURL
+	done     func(string, error)
 }
 
 func (f *fakeCloud) Begin(_ context.Context, done func(string, error)) (string, error) {
-	go done("token", nil)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.done = done; !f.manual {
+		go done("token", nil)
+	}
 	return "https://example.test/auth", nil
 }
-func (f *fakeCloud) CompleteURL(context.Context, string) error { return nil }
-func (f *fakeCloud) Cancel()                                   {}
+func (f *fakeCloud) CompleteURL(context.Context, string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	go f.done("token", nil)
+	return nil
+}
+func (f *fakeCloud) Cancel() {}
 func (f *fakeCloud) Revoke(context.Context, string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -140,7 +161,7 @@ func (f *fixture) newService(t *testing.T) *Service {
 
 func (f *fixture) setup(t *testing.T, action string) Setup {
 	t.Helper()
-	if _, err := f.service.BeginSetup(t.Context(), action); err != nil {
+	if _, err := f.service.BeginSetup(t.Context(), action, ""); err != nil {
 		t.Fatal(err)
 	}
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
@@ -195,6 +216,24 @@ func TestSetupRetryReusesScript(t *testing.T) {
 	}
 	if f.cloud.revoked != 2 {
 		t.Fatalf("revoked = %d", f.cloud.revoked)
+	}
+}
+
+// An update that keeps the version finds the previous deployment healthy, but
+// that one does not accept the new credential yet.
+func TestUpdateWaitsForNewCredential(t *testing.T) {
+	previous := healthDelay
+	healthDelay = time.Millisecond
+	t.Cleanup(func() { healthDelay = previous })
+	f := newFixture(t)
+	if got := f.setup(t, ActionCreate); got.State != SetupDone {
+		t.Fatalf("state = %s %s", got.State, got.Error)
+	}
+	f.relay.mu.Lock()
+	f.relay.stale = 3
+	f.relay.mu.Unlock()
+	if got := f.setup(t, ActionUpdate); got.State != SetupDone {
+		t.Fatalf("state = %s %s", got.State, got.Error)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -65,5 +66,33 @@ func TestDenied(t *testing.T) {
 	err := o.CompleteURL(context.Background(), RedirectURI+"?error=access_denied&state="+state)
 	if !errors.Is(err, ErrDenied) || !errors.Is(wait(t, results), ErrDenied) {
 		t.Fatal(err)
+	}
+}
+
+func TestCatchForwardsReturn(t *testing.T) {
+	probe, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := probe.Addr().String()
+	probe.Close()
+	got := make(chan string, 1)
+	stop := catch(addr, func(_ context.Context, callbackURL string) error { got <- callbackURL; return nil })
+	defer stop()
+	req, _ := http.NewRequest(http.MethodGet, "http://"+addr+callbackPath+"?code=c&state=s", nil)
+	req.Host = listenAddr
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || <-got != RedirectURI+"?code=c&state=s" {
+		t.Fatal(res.Status)
+	}
+	stop()
+	if ln, err := net.Listen("tcp4", addr); err != nil {
+		t.Fatal("the port is still busy", err)
+	} else {
+		ln.Close()
 	}
 }
