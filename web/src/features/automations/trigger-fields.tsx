@@ -207,7 +207,18 @@ function Github({ value, onChange }: Props) {
   const hasDetailCI = !!value.types?.some((t) => DETAIL_CI.includes(t));
   const showCIResult = hasCI(value);
   const ciResult = value.results?.find((r) => r === "failure" || r === "success") ?? "";
-  const reviewResults = value.types?.includes("review.submitted") ? ["approved", "changes_requested", "commented"] : [];
+  const reviewAll = ["approved", "changes_requested", "commented"] as const;
+  const reviewResults = value.types?.includes("review.submitted") ? reviewAll : [];
+  const selectedReviews = (value.results ?? []).filter((r) => (reviewAll as readonly string[]).includes(r));
+  const toggleReview = (r: string, on: boolean) => {
+    const rest = (value.results ?? []).filter((x) => !(reviewAll as readonly string[]).includes(x));
+    const current = selectedReviews.length ? selectedReviews : [...reviewAll];
+    const nextReviews = toggle(current, r, on);
+    // All checked means "any" (no filter); keep at least one checked.
+    if (nextReviews.length === 0) return;
+    const merged = nextReviews.length === reviewAll.length ? rest : [...rest, ...nextReviews];
+    set({ results: merged.length ? merged : undefined });
+  };
   const setCIResult = (v: string) => {
     const rest = (value.results ?? []).filter((r) => r !== "failure" && r !== "success");
     const next = v ? [...rest, v] : rest;
@@ -271,11 +282,13 @@ function Github({ value, onChange }: Props) {
       )}
 
       {reviewResults.length > 0 && (
-        <fieldset>
-          <legend className={muted}>Tipo de revisión (sin marcar, cualquiera)</legend>
-          <div className="mt-1 flex flex-wrap gap-x-4">
+        <fieldset className="space-y-1.5">
+          <legend className="text-sm text-slate-600 dark:text-text-secondary">Tipo de revisión</legend>
+          <div className="flex flex-wrap gap-x-4">
             {reviewResults.map((r) => (
-              <Check key={r} checked={!!value.results?.includes(r)} onChange={(on) => { const next = toggle(value.results, r, on); set({ results: next.length ? next : undefined }); }}>{RESULT_LABELS[r]}</Check>
+              <Check key={r} checked={selectedReviews.length === 0 || selectedReviews.includes(r)} onChange={(on) => toggleReview(r, on)}>
+                {RESULT_LABELS[r]}
+              </Check>
             ))}
           </div>
         </fieldset>
@@ -367,12 +380,26 @@ function When({ value, onChange }: { value: Schedule; onChange: (s: Schedule) =>
       {form === "daily" && (
         <>
           <Label text={`Hora (${timezone})`}><Input type="time" required value={value.daily ?? ""} onChange={(e) => onChange({ ...value, daily: e.target.value })} /></Label>
-          <fieldset>
-            <legend className={muted}>Días (sin marcar, todos)</legend>
-            <div className="mt-1 flex flex-wrap gap-x-4">
-              {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-                <Check key={d} checked={!!value.weekdays?.includes(d)} onChange={(on) => onChange({ ...value, weekdays: toggle(value.weekdays, d, on) })}>{WEEKDAYS[d]}</Check>
-              ))}
+          <fieldset className="space-y-1.5">
+            <legend className="text-sm text-slate-600 dark:text-text-secondary">Días</legend>
+            <div className="flex flex-wrap gap-x-4">
+              {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+                const allDays = [1, 2, 3, 4, 5, 6, 0];
+                const current = value.weekdays?.length ? value.weekdays : allDays;
+                return (
+                  <Check
+                    key={d}
+                    checked={current.includes(d)}
+                    onChange={(on) => {
+                      const next = toggle(current, d, on);
+                      if (next.length === 0) return;
+                      onChange({ ...value, weekdays: next.length === allDays.length ? undefined : next });
+                    }}
+                  >
+                    {WEEKDAYS[d]}
+                  </Check>
+                );
+              })}
             </div>
           </fieldset>
         </>
