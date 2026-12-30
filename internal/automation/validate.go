@@ -165,18 +165,12 @@ func (s *Service) prepare(ctx context.Context, actor Actor, a *Automation, in In
 				return invalid("Modo de permisos no válido")
 			}
 			if actor.Agent {
-				// The new thread never gets more than the thread that asks.
+				// The new thread never gets more runtime permissions than the thread that asks.
 				if own.RuntimeMode == restrictedMode {
 					if nt.RuntimeMode == "full-access" {
 						return apperr.New(apperr.Forbidden, "El hilo nuevo no puede tener más permisos que este")
 					}
 					nt.RuntimeMode = restrictedMode
-				}
-				if threadmode.Of(own.Mode) == threadmode.Chat {
-					if nt.Mode != "" && threadmode.Of(nt.Mode) != threadmode.Chat {
-						return apperr.New(apperr.Forbidden, "El hilo nuevo no puede tener más permisos que este")
-					}
-					nt.Mode, nt.ProjectID = string(threadmode.Chat), ""
 				}
 			}
 			act.NewThread = &nt

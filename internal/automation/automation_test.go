@@ -24,6 +24,7 @@ type fake struct {
 	mu      sync.Mutex
 	sent    []sent
 	created []app.CreateThread
+	groups  []app.ThreadGroupAction
 	notices []string
 	current []signals.Event
 	nodes   []Node
@@ -34,6 +35,12 @@ type fake struct {
 func (f *fake) InterestsChanged()                               {}
 func (f *fake) Delivery(context.Context, string, string) string { return "poll" }
 func (f *fake) AwaitPreparation(context.Context, string) error  { return nil }
+func (f *fake) ManageGroups(_ context.Context, _ *data.Store, in app.ThreadGroupAction) ([]app.ThreadGroup, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.groups = append(f.groups, in)
+	return nil, nil
+}
 func (f *fake) Emit(_ context.Context, _, _, _, body, _ string) { f.notices = append(f.notices, body) }
 func (f *fake) Call(context.Context, string, string, string, any, any) error {
 	return nil
@@ -335,6 +342,34 @@ func TestAgentPermissions(t *testing.T) {
 	}
 	if _, err := e.Create(ctx, agent, ciInput(data.NewThreadID())); err == nil {
 		t.Fatal("an agent subscribed another thread")
+	}
+}
+
+func TestChatAgentSpawnsNormalThreadAndAssignsGroup(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if _, err := e.Store.Threads().Patch(ctx, e.thread.ID, data.Fields{"mode": "chat"}); err != nil {
+		t.Fatal(err)
+	}
+	agent := Actor{Agent: true, Thread: e.thread.ID}
+	a, err := e.Create(ctx, agent, Input{
+		Name:    "from chat",
+		Trigger: Trigger{Source: signals.SourceSchedule, Schedule: &Schedule{EveryMinutes: 5}},
+		Actions: []Action{{Kind: ActionNewThread, NewThread: &NewThread{GroupID: "grp-1"}}},
+	})
+	if err != nil {
+		t.Fatalf("create from chat: %v", err)
+	}
+	if a.Actions[0].NewThread.Mode == "chat" {
+		t.Fatalf("expected non-chat mode, got %q", a.Actions[0].NewThread.Mode)
+	}
+	e.now = e.now.Add(6 * time.Minute)
+	e.Tick(ctx)
+	if len(e.f.created) != 1 {
+		t.Fatalf("created = %d, want 1", len(e.f.created))
+	}
+	if len(e.f.groups) != 1 || e.f.groups[0].Action != "assign" || e.f.groups[0].GroupID != "grp-1" || e.f.groups[0].ThreadID != e.f.created[0].ThreadID {
+		t.Fatalf("groups = %+v", e.f.groups)
 	}
 }
 

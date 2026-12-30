@@ -3,6 +3,7 @@ package automation
 import (
 	"context"
 	"errors"
+	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -198,6 +199,13 @@ func (s *Service) spawn(ctx context.Context, a Automation, r *run, index int, ac
 	}})
 	if err != nil {
 		return failure(err)
+	}
+	if nt.GroupID != "" {
+		if _, err := s.Threads.ManageGroups(ctx, s.Store, app.ThreadGroupAction{
+			Action: "assign", GroupID: nt.GroupID, ThreadID: r.ThreadID,
+		}); err != nil {
+			log.Printf("automation: assign thread %s to group %s: %v", r.ThreadID, nt.GroupID, err)
+		}
 	}
 	if err := s.send(ctx, a, r, index, r.NodeID, r.ThreadID); err != nil {
 		// The thread may not have replicated or finished preparing yet.
