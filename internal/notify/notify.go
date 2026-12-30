@@ -26,6 +26,7 @@ import (
 
 // Event kinds that produce a notice, with their text.
 var titles = map[string]string{
+	"usage.expiring":      i18n.Text("push.usage.expiring"),
 	"thread.idle":         i18n.Text("push.thread.idle"),
 	"thread.error":        i18n.Text("push.thread.error"),
 	"thread.waiting":      i18n.Text("push.thread.waiting"),
@@ -36,7 +37,7 @@ var titles = map[string]string{
 }
 
 // kinds lists the events in the order the settings show them.
-var kinds = []string{"thread.idle", "thread.error", "thread.waiting", "plan.ready", "plan.accepted", "task.ready_to_merge", "branch.not_synced"}
+var kinds = []string{"thread.idle", "thread.error", "thread.waiting", "plan.ready", "plan.accepted", "task.ready_to_merge", "branch.not_synced", "usage.expiring"}
 
 // fresh is how recent an event must be to notify. Older ones come from
 // replication catching up and are already history.

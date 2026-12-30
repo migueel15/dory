@@ -5,35 +5,137 @@ import (
 	"encoding/json"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/migueel15/dory/internal/cmdexec"
 	"github.com/migueel15/dory/internal/harness"
+	"github.com/migueel15/dory/internal/harness/kit"
 )
 
 // usageTimeout bounds one quota query, process start included.
 const usageTimeout = 45 * time.Second
 
+// minCreditsVersion is the earliest verified agy version supporting /credits JSON output.
+const minCreditsVersion = "1.6.5"
+
 // quota asks the official agy binary for the quota of the signed-in account.
 // Dory never reads Antigravity credentials nor calls Google directly: agy
 // exposes a dedicated "usage --json" subcommand that avoids prompt mode.
 func quota(ctx context.Context, bin string) ([]harness.Window, error) {
+	rep, err := usageReport(ctx, bin, harness.UsageQuery{})
+	return rep.Windows, err
+}
+
+// usageReport reads quota windows via "agy usage --json" and, on compatible
+// versions (>= 1.6.5), reads remaining credits via "agy -p /credits --output-format json".
+// A credits error never discards the quota windows.
+func usageReport(ctx context.Context, bin string, _ harness.UsageQuery) (harness.UsageReport, error) {
 	bin, err := exec.LookPath(bin)
 	if err != nil {
-		return nil, harness.ErrNoUsage
+		return harness.UsageReport{}, harness.ErrNoUsage
 	}
-	ctx, cancel := context.WithTimeout(ctx, usageTimeout)
+	qctx, cancel := context.WithTimeout(ctx, usageTimeout)
 	defer cancel()
-	out, err := cmdexec.CommandContext(ctx, bin, "usage", "--json").Output()
+	out, err := cmdexec.CommandContext(qctx, bin, "usage", "--json").Output()
 	if err != nil {
-		return nil, harness.ErrNoUsage
+		return harness.UsageReport{}, harness.ErrNoUsage
 	}
 	windows := parseAgyQuota(out)
 	if len(windows) == 0 {
-		return nil, harness.ErrNoUsage
+		return harness.UsageReport{}, harness.ErrNoUsage
 	}
-	return windows, nil
+	now := time.Now().UTC()
+	rep := harness.UsageReport{
+		Windows:   windows,
+		CheckedAt: now,
+	}
+	if version, ok := kit.Detect(ctx, bin); ok && versionAtLeast(version, minCreditsVersion) {
+		if bal := queryAgyCredits(ctx, bin); bal != nil {
+			rep.Balance = bal
+		}
+	}
+	return rep, nil
+}
+
+func queryAgyCredits(ctx context.Context, bin string) *harness.Reading[harness.Amount] {
+	cctx, cancel := context.WithTimeout(ctx, usageTimeout)
+	defer cancel()
+	out, err := cmdexec.CommandContext(cctx, bin, "-p", "/credits", "--output-format", "json").Output()
+	if err != nil {
+		return &harness.Reading[harness.Amount]{CheckedAt: time.Now().UTC(), State: "error"}
+	}
+	bal, ok := parseAgyCredits(out)
+	if !ok {
+		return &harness.Reading[harness.Amount]{CheckedAt: time.Now().UTC(), State: "error"}
+	}
+	return harness.AvailableReading(bal)
+}
+
+func parseAgyCredits(raw []byte) (harness.Amount, bool) {
+	var resp struct {
+		Status  string `json:"status"`
+		Command struct {
+			Name string `json:"name"`
+			Data struct {
+				RemainingCredits json.Number `json:"remaining_credits"`
+			} `json:"data"`
+		} `json:"command"`
+		Model  string `json:"model"`
+		Models []any  `json:"models"`
+	}
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		return harness.Amount{}, false
+	}
+	if resp.Status != "" && !strings.EqualFold(resp.Status, "SUCCESS") {
+		return harness.Amount{}, false
+	}
+	if !strings.EqualFold(strings.TrimSpace(resp.Command.Name), "credits") {
+		return harness.Amount{}, false
+	}
+	// Reject responses that unexpectedly invoke a model.
+	if strings.TrimSpace(resp.Model) != "" || len(resp.Models) > 0 {
+		return harness.Amount{}, false
+	}
+	val := strings.TrimSpace(resp.Command.Data.RemainingCredits.String())
+	if val == "" {
+		return harness.Amount{}, false
+	}
+	return harness.Amount{Value: val, Unit: "credits"}, true
+}
+
+func versionAtLeast(got, min string) bool {
+	parse := func(v string) ([3]int, bool) {
+		v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+		if i := strings.IndexAny(v, " -+"); i >= 0 {
+			v = v[:i]
+		}
+		parts := strings.Split(v, ".")
+		if len(parts) < 2 {
+			return [3]int{}, false
+		}
+		var out [3]int
+		for i := 0; i < len(parts) && i < 3; i++ {
+			n, err := strconv.Atoi(parts[i])
+			if err != nil {
+				return [3]int{}, false
+			}
+			out[i] = n
+		}
+		return out, true
+	}
+	g, ok1 := parse(got)
+	m, ok2 := parse(min)
+	if !ok1 || !ok2 {
+		return false
+	}
+	for i := 0; i < 3; i++ {
+		if g[i] != m[i] {
+			return g[i] > m[i]
+		}
+	}
+	return true
 }
 
 type agyUsageResponse struct {

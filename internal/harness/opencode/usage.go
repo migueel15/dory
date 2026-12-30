@@ -77,6 +77,13 @@ type openCodeMeter struct {
 
 // Usage reads the OpenCode Go meters; other plans report no windows.
 func (o OpenCode) Usage(ctx context.Context) ([]harness.Window, error) {
+	rep, err := o.ReadUsage(ctx, harness.UsageQuery{})
+	return rep.Windows, err
+}
+
+// ReadUsage reads the OpenCode Go meters and the validated workspace usage URL
+// in a single CLI request.
+func (o OpenCode) ReadUsage(ctx context.Context, _ harness.UsageQuery) (harness.UsageReport, error) {
 	var res struct {
 		Data *struct {
 			Go *struct {
@@ -84,12 +91,46 @@ func (o OpenCode) Usage(ctx context.Context) ([]harness.Window, error) {
 				Weekly  *openCodeMeter `json:"weekly"`
 				Monthly *openCodeMeter `json:"monthly"`
 			} `json:"go"`
+			Workspace *struct {
+				UsageURL string `json:"usageURL"`
+			} `json:"workspace"`
 		} `json:"data"`
 	}
-	if o.api(ctx, "/api/experimental/usage/limits", &res) != nil || res.Data == nil || res.Data.Go == nil {
-		return nil, harness.ErrNoUsage
+	if o.api(ctx, "/api/experimental/usage/limits", &res) != nil || res.Data == nil {
+		return harness.UsageReport{}, harness.ErrNoUsage
 	}
-	return openCodeWindows(res.Data.Go.Rolling, res.Data.Go.Weekly, res.Data.Go.Monthly), nil
+	var windows []harness.Window
+	if res.Data.Go != nil {
+		windows = openCodeWindows(res.Data.Go.Rolling, res.Data.Go.Weekly, res.Data.Go.Monthly)
+	}
+	var manageURL string
+	if res.Data.Workspace != nil {
+		manageURL = validateOpenCodeURL(res.Data.Workspace.UsageURL)
+	}
+	if len(windows) == 0 && manageURL == "" {
+		return harness.UsageReport{}, harness.ErrNoUsage
+	}
+	return harness.UsageReport{
+		Windows:   windows,
+		ManageURL: manageURL,
+		CheckedAt: time.Now().UTC(),
+	}, nil
+}
+
+func validateOpenCodeURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil {
+		return ""
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "opencode.ai" || strings.HasSuffix(host, ".opencode.ai") {
+		return u.String()
+	}
+	return ""
 }
 
 func openCodeWindows(rolling, weekly, monthly *openCodeMeter) []harness.Window {
