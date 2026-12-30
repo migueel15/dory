@@ -47,6 +47,7 @@ export const qk = {
   card: key<[id: string | null | undefined]>("card"),
   dependencies: key<[id: string]>("dependencies"),
   plans: key<[taskId: string]>("plans"),
+  planHistory: (id: string, revision: number, latest: string) => ["plans", id, "history", revision, latest],
   planDoc: (taskId: string | null | undefined) => ["plans", taskId, "doc"],
   memories: key<[]>("memories"),
   // Lists of artifacts, the ones of a thread and the threads of one.

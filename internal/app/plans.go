@@ -207,6 +207,30 @@ func (s *Plans) Accept(ctx context.Context, taskID string) (data.Task, data.Plan
 	return s.Store.AcceptPlan(ctx, latest)
 }
 
+// Unaccept clears accepted_at on the latest plan so the user can review it again.
+func (s *Plans) Unaccept(ctx context.Context, taskID string) (data.Task, data.Plan, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	latest, ok, err := s.latest(ctx, taskID)
+	if err != nil {
+		return data.Task{}, data.Plan{}, err
+	}
+	if !ok {
+		return data.Task{}, data.Plan{}, data.ErrInvalid.Msgf("the task has no plan")
+	}
+	if latest.AcceptedAt != nil {
+		latest, err = s.Store.Plans().Patch(ctx, latest.ID, data.Fields{"accepted_at": nil})
+		if err != nil {
+			return data.Task{}, data.Plan{}, err
+		}
+	}
+	t, err := s.Store.Tasks().Get(ctx, taskID)
+	if err != nil {
+		return data.Task{}, data.Plan{}, err
+	}
+	return t, latest, nil
+}
+
 // List is every version of the plan of a task.
 func (s *Plans) List(ctx context.Context, taskID string) ([]data.Plan, error) {
 	return s.Store.Plans().ListAll(ctx, data.Filter{Fields: map[string]any{"task_id": taskID}})
@@ -241,4 +265,38 @@ func (s *Plans) EditBatchByAgent(ctx context.Context, taskID string, edits []Tex
 		base = *revision
 	}
 	return s.EditBatch(ctx, taskID, edits, base, "agent")
+}
+
+type PlanHistory struct {
+	Revisions []data.PlanRevision `json:"revisions"`
+	BodyMD    string              `json:"body_md"`
+	From      int64               `json:"from"`
+	Diff      string              `json:"diff"`
+	Added     int                 `json:"added"`
+	Removed   int                 `json:"removed"`
+}
+
+// History compares with the closest earlier revision retained by this node.
+func (s *Plans) History(ctx context.Context, taskID string, revision int64) (PlanHistory, error) {
+	current, err := s.Document(ctx, taskID)
+	if err != nil {
+		return PlanHistory{}, err
+	}
+	versions, err := s.Store.PlanRevisions(ctx, current.ID, revision)
+	if err != nil {
+		return PlanHistory{}, err
+	}
+	for i, v := range versions {
+		if v.Revision != revision {
+			continue
+		}
+		result := PlanHistory{Revisions: versions, BodyMD: v.Body}
+		if i+1 < len(versions) {
+			previous := versions[i+1]
+			result.From = previous.Revision
+			result.Diff, result.Added, result.Removed = unifiedDiff(previous.Body, v.Body, 3)
+		}
+		return result, nil
+	}
+	return PlanHistory{}, data.ErrNotFound.Msgf("plan revision %d is not available", revision)
 }

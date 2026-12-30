@@ -108,6 +108,19 @@ func (s *Server) mountTasks(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, p)
 	})
+	mux.HandleFunc("GET /api/tasks/{id}/plan/history/{revision}", func(w http.ResponseWriter, r *http.Request) {
+		revision, err := strconv.ParseInt(r.PathValue("revision"), 10, 64)
+		if err != nil || revision < 1 {
+			writeErr(w, r, data.ErrInvalid.Msgf("invalid plan revision"))
+			return
+		}
+		history, err := s.Plans.History(r.Context(), r.PathValue("id"), revision)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, history)
+	})
 	mux.HandleFunc("PUT /api/tasks/{id}/plan", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			BodyMD   string `json:"body_md"`
@@ -133,6 +146,14 @@ func (s *Server) mountTasks(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /api/tasks/{id}/plan/accept", func(w http.ResponseWriter, r *http.Request) {
 		t, p, err := s.Plans.Accept(r.Context(), r.PathValue("id"))
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"task": t, "plan": p})
+	})
+	mux.HandleFunc("DELETE /api/tasks/{id}/plan/accept", func(w http.ResponseWriter, r *http.Request) {
+		t, p, err := s.Plans.Unaccept(r.Context(), r.PathValue("id"))
 		if err != nil {
 			writeErr(w, r, err)
 			return

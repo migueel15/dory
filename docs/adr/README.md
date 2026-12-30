@@ -76,3 +76,4 @@
 | [ADR-073](adr-073-flujo-de-desarrollo-con-dory-dev.md) | Flujo de desarrollo con Dory Dev, hub y túnel | accepted |
 | [ADR-074](adr-074-turnos-auxiliares-sin-conversacion.md) | Turnos auxiliares sin conversación guardada | accepted |
 | [ADR-075](adr-075-recargas-de-cuota.md) | Recargas de cuota por cuenta | accepted |
+| [ADR-076](adr-076-lectura-y-citas-del-plan.md) | Lectura y citas del plan | accepted |

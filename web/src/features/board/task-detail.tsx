@@ -41,7 +41,7 @@ export const COLUMN_TONE: Record<Column, string> = {
 // issueOf is the issue of a task: the item of a GitHub task, or the issue noted on an internal one.
 const issueOf = (c: Card) => (c.source === "github" ? c.number : c.issue_number) ?? undefined;
 
-export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal" }: { id: string; launch?: QuickLaunch; onClose: () => void; layout?: "modal" | "side" }) {
+export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal", threadId }: { id: string; launch?: QuickLaunch; onClose: () => void; layout?: "modal" | "side"; threadId?: string }) {
   const side = layout === "side";
   const qc = useQueryClient();
   const dictating = useDictationInProgress();
@@ -287,7 +287,6 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
             <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-4 py-3 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-raised">
               <span className="inline-flex items-center gap-2">
                 <Icon icon={ClipboardText} className="size-4" />Plan
-                {!!planDoc.data?.revision && <span className="text-xs font-medium tabular-nums text-slate-600 dark:text-muted">V{planDoc.data.revision}</span>}
               </span>
               <span className="ml-auto flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600 dark:text-muted">
                 {planAccepted ? (
@@ -298,7 +297,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
                 <Icon icon={CaretDown} className="size-4 transition-transform group-open:rotate-180" />
               </span>
             </summary>
-            <Suspense fallback={null}><PlanDoc taskId={id} showStatus={false} reader onAccepted={() => { if (planSection.current) planSection.current.open = false; }} /></Suspense>
+            <Suspense fallback={null}><PlanDoc taskId={id} imageThread={threadId ?? (c.threads.length === 1 ? c.threads[0].id : undefined)} reader onAccepted={() => { if (planSection.current) planSection.current.open = false; }} /></Suspense>
           </details>
         </div>
 

@@ -26,7 +26,7 @@ import { clearSentMessage,getThreadDraft,onThreadDraftCleared,saveThreadDraft } 
 import { modeFeatures,threadMode } from "../../thread-mode";
 import { QuestionPanel } from "../chat/question-card";
 import { isBlocking,sameAsyncQuestions } from "../chat/question-stack";
-import type { DraftQuote } from "../chat/quote-selection";
+import { cleanQuotePreview, type DraftQuote } from "../chat/quote-selection";
 import { SecretPanel } from "../chat/secret-card";
 import { useProjectRefs } from "../github/project-refs";
 import { revokePreview,useComposerFiles } from "./composer-files";
@@ -562,9 +562,9 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
               <span className="min-w-0 flex-1 truncate text-slate-500 dark:text-muted">{quote.text}</span>
               {quote.reply && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Con respuesta</span>}
             </> : <>
-              <Icon icon={Quotes} aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
-              <span className="min-w-0 flex-1 truncate">{quote.text}</span>
-              {quote.reply && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Con respuesta</span>}
+              <Icon icon={Quotes} aria-hidden="true" className="size-4 shrink-0 text-accent-text" />
+              {quote.origin && <span className="max-w-[45%] shrink-0 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-raised dark:text-text-secondary" title={quote.origin}>{quote.origin}</span>}
+              <span className="min-w-0 flex-1 truncate text-slate-600 dark:text-text-secondary">{quote.reply || cleanQuotePreview(quote.text) || quote.text}</span>
             </>}
           </div>
           <button type="button" onPointerEnter={quote.code ? codeTip.close : undefined} onClick={() => { codeTip.close(); onRemoveQuotes([quote.id]); }} aria-label={quote.code ? `Quitar referencia ${quote.code.path}` : quote.zone ? `Quitar zona de ${quote.zone.label}` : quote.artifact ? `Quitar cita de ${quote.artifact.title}` : `Quitar cita ${quoteLabel(quote.text)}`}
