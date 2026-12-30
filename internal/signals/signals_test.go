@@ -128,26 +128,59 @@ func ciInterest() []Interest {
 	return []Interest{{Repo: "o/r", Types: []string{CIFinished}, Number: 1}}
 }
 
-func TestSuccessWaitsForStableChecks(t *testing.T) {
+func TestWorkflowCompletionWakesCIWithoutDelay(t *testing.T) {
 	f := newFixture(t)
 	f.interests = ciInterest()
 	f.pull("a")
 	f.commit("a", "1", "success")
+	const path = "/repos/o/r/actions/runs"
+	const running = `{"id":2,"name":"release","head_sha":"a","status":"in_progress"}`
+	const done = `{"id":2,"name":"release","head_sha":"a","status":"completed","conclusion":"success","updated_at":"2026-01-01T12:00:00Z"}`
+	// The first job finished; publish does not even have a check yet.
+	f.gh.set(path, `{"workflow_runs":[`+running+`]}`)
 	f.cycle(t, 0)
 	if len(f.events) != 0 {
-		t.Fatal("success emitted on the first reading")
+		t.Fatal("early success between jobs")
 	}
-	// A late check appears before the confirmation.
-	f.commit("a", "2", "")
-	f.cycle(t, confirmAfter)
+	f.gh.set(path, `{"workflow_runs":[`+done+`]}`)
+	ctx := context.Background()
+	for range 2 {
+		if err := f.s.onEvent(ctx, delivery("workflow_run",
+			`{"repository":{"full_name":"o/r"},"action":"completed","workflow_run":`+done+`}`)); err != nil {
+			t.Fatal(err)
+		}
+		f.cycle(t, 0)
+	}
+	// Both raw deliveries, but just one aggregate.
+	if len(f.events) != 3 || f.events[1].Type != CIFinished || f.events[1].Result != Success {
+		t.Fatalf("events = %+v", f.events)
+	}
+	got, err := f.s.Current(ctx, f.interests[0])
+	if err != nil || len(got) != 1 || got[0].ID != f.events[1].ID || !got[0].IncludesWorkflow("release") || got[0].IncludesWorkflow("android") {
+		t.Fatalf("immediate confirmation = %+v, %v", got, err)
+	}
+}
+
+func TestAggregateRequiresAllPhases(t *testing.T) {
+	f := newFixture(t)
+	f.interests = ciInterest()
+	f.pull("a")
+	f.commit("a", "1", "skipped")
+	f.cycle(t, 0)
 	f.commit("a", "2", "success")
+	const path = "/repos/o/r/commits/a/"
+	f.gh.set(path+"check-suites", `{"check_suites":[{"status":"queued","app":{"slug":"github-actions"}}]}`)
+	f.cycle(t, pollIdle)
+	f.gh.set(path+"check-suites", `{"check_suites":[{"status":"queued","app":{"slug":"other"}}]}`)
+	f.gh.set(path+"status", `{"statuses":[{"id":3,"state":"pending"}]}`)
 	f.cycle(t, pollRunning)
 	if len(f.events) != 0 {
-		t.Fatal("success emitted without a second reading")
+		t.Fatalf("premature event = %+v", f.events)
 	}
-	f.cycle(t, confirmAfter)
-	f.cycle(t, pollIdle)
-	if len(f.events) != 1 || f.events[0].Result != Success {
+	f.gh.set(path+"status", `{"statuses":[{"id":4,"state":"success"}]}`)
+	f.gh.set("/repos/o/r/actions/runs", `{"workflow_runs":[{"id":5,"name":"release","status":"completed","conclusion":"success"},{"id":6,"name":"android","status":"completed","conclusion":"failure"}]}`)
+	f.cycle(t, pollRunning)
+	if len(f.events) != 1 || !f.events[0].IncludesWorkflow("release") || f.events[0].Result != Failure {
 		t.Fatalf("events = %+v", f.events)
 	}
 }
@@ -265,5 +298,45 @@ func TestRelayOutageFallsBackToPolling(t *testing.T) {
 	f.s.onStatus(false)
 	if got := f.s.Delivery(ctx, "o/r", ""); got != "poll" {
 		t.Fatal(got)
+	}
+}
+
+func TestFirstPollAfterSubscriptionAndBrokenFeed(t *testing.T) {
+	f := newFixture(t)
+	f.interests = []Interest{{Repo: "o/r", Types: []string{PullMerged}, Number: 1, Since: f.clock}}
+	f.gh.set("/repos/o/r/pulls", `[{"number":1,"merged_at":"2026-01-01T12:00:01Z"}]`)
+	f.cycle(t, time.Second)
+	if len(f.events) != 1 || f.events[0].Type != PullMerged {
+		t.Fatalf("lost merge = %+v", f.events)
+	}
+	f.interests = append(ciInterest(), Interest{Repo: "o/r", Types: []string{IssueOpened}})
+	f.pull("a")
+	f.commit("a", "1", "success")
+	if err := f.s.Refresh(context.Background()); err == nil || len(f.events) != 2 || f.events[1].Type != CIFinished {
+		t.Fatalf("broken issue feed suppressed CI: %+v, %v", f.events, err)
+	}
+}
+
+func TestWebhookAheadOfActionsAPI(t *testing.T) {
+	f := newFixture(t)
+	f.interests = []Interest{{Repo: "o/r", Types: []string{CIFinished}, Branch: "main"}}
+	f.gh.set("/repos/o/r/branches/main", `{"commit":{"sha":"a"}}`)
+	f.commit("a", "1", "")
+	f.cycle(t, 0)
+	f.commit("a", "1", "success")
+	const path = "/repos/o/r/actions/runs"
+	f.gh.set(path, `{"workflow_runs":[{"id":2,"run_attempt":1,"status":"completed","conclusion":"success"}]}`)
+	ctx := context.Background()
+	if err := f.s.onEvent(ctx, delivery("workflow_run", `{"repository":{"full_name":"o/r"},"action":"completed","workflow_run":{"id":2,"run_attempt":2,"head_sha":"a","conclusion":"failure"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	f.cycle(t, 0)
+	if got, err := f.s.Current(ctx, f.interests[0]); err != nil || len(got) > 0 || len(f.events) != 1 {
+		t.Fatalf("previous attempt accepted: %+v, %v", got, err)
+	}
+	f.gh.set(path, `{"workflow_runs":[{"id":2,"run_attempt":2,"status":"completed","conclusion":"failure"}]}`)
+	f.cycle(t, tick)
+	if len(f.events) != 2 || f.events[1].Type != CIFinished || f.events[1].Result != Failure {
+		t.Fatalf("events = %+v", f.events)
 	}
 }

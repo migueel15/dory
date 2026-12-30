@@ -30,10 +30,12 @@ type target struct {
 	running bool
 	next    time.Time // zero means now
 	marks   int       // deliveries seen, to not lose one during a reading
-	// confirm is the success waiting for a second reading.
-	confirm   string
-	confirmAt time.Time
-	emitted   string
+	// Recheck promptly if the API lags behind a completion webhook.
+	retryUntil time.Time
+	// A webhook may announce an attempt before Actions lists it.
+	expectedSHA string
+	expected    map[int64]int
+	emitted     string
 }
 
 func (t *target) key() string {
@@ -66,6 +68,15 @@ func (s *Service) mark(repo string, h ciHint) {
 			branch != "" && slices.Contains(h.branches, branch) {
 			t.next, marked = time.Time{}, true
 			t.marks++
+			if h.runID != 0 && h.sha != "" && (t.sha == "" || t.sha == h.sha) {
+				if h.sha != t.expectedSHA {
+					t.expectedSHA, t.expected = h.sha, map[int64]int{}
+				}
+				t.expected[h.runID] = max(t.expected[h.runID], h.attempt, 1)
+			}
+			if h.completed {
+				t.retryUntil = s.now().Add(pollRunning)
+			}
 		}
 	}
 	s.mu.Unlock()
@@ -174,6 +185,9 @@ func (s *Service) pollCI(ctx context.Context, repo string, own []Interest, relay
 			// One unreadable branch must not hold the others.
 			s.mu.Lock()
 			t.next = now.Add(pollIdle)
+			if now.Before(t.retryUntil) {
+				t.next = now.Add(tick)
+			}
 			s.mu.Unlock()
 			failed = err
 		}
@@ -204,22 +218,27 @@ func (s *Service) head(ctx context.Context, repo string, number int, branch stri
 
 // checks is the state of every check of a commit.
 type checks struct {
-	pending  int
-	total    int
-	result   string
-	failed   []Failed
-	print    string
-	last     time.Time
-	runs     []ghRun
-	statuses []ghStatus
+	pending   int
+	total     int
+	result    string
+	failed    []Failed
+	print     string
+	last      time.Time
+	runs      []ghRun
+	statuses  []ghStatus
+	workflows []string
 }
 
 // pages reads a paginated list.
 func pages[T any](ctx context.Context, s *Service, path string, field func([]byte) ([]T, int, error)) ([]T, error) {
 	var out []T
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
 	for page := 1; page <= 10; page++ {
 		var raw rawJSON
-		if err := s.get(ctx, fmt.Sprintf("%s?per_page=100&page=%d", path, page), &raw); err != nil {
+		if err := s.get(ctx, fmt.Sprintf("%s%sper_page=100&page=%d", path, sep, page), &raw); err != nil {
 			return nil, err
 		}
 		items, total, err := field(raw)
@@ -227,15 +246,23 @@ func pages[T any](ctx context.Context, s *Service, path string, field func([]byt
 			return nil, err
 		}
 		out = append(out, items...)
-		if len(items) == 0 || len(out) >= total {
+		if len(out) >= total {
 			return out, nil
+		}
+		if len(items) == 0 {
+			return nil, errors.New("signals: incomplete GitHub page")
 		}
 	}
 	// Too many to prove that nothing is pending.
 	return nil, errors.New("signals: too many checks in one commit")
 }
 
-func (s *Service) checks(ctx context.Context, repo, sha string) (checks, error) {
+func (s *Service) workflowRuns(ctx context.Context, repo, sha string) ([]ghRun, error) {
+	return pages(ctx, s, "/repos/"+repo+"/actions/runs?head_sha="+url.QueryEscape(sha), list[ghRun]("workflow_runs"))
+}
+
+func (s *Service) checks(ctx context.Context, t *target, sha string) (checks, error) {
+	repo := t.repo
 	var c checks
 	path := "/repos/" + repo + "/commits/" + sha
 	runs, err := pages(ctx, s, path+"/check-runs", list[ghRun]("check_runs"))
@@ -250,21 +277,32 @@ func (s *Service) checks(ctx context.Context, repo, sha string) (checks, error) 
 	if err != nil {
 		return c, err
 	}
-	// Workflow names and attempts; a session without Actions access still works.
-	var actions struct {
-		Runs []ghRun `json:"workflow_runs"`
+	actions, err := s.workflowRuns(ctx, repo, sha)
+	// A session without Actions access can still follow checks and suites.
+	if err != nil && !strings.Contains(err.Error(), "returned 404") {
+		return c, err
 	}
-	if err := s.get(ctx, "/repos/"+repo+"/actions/runs?per_page=100&head_sha="+sha, &actions); err != nil {
-		var l *limited
-		if asLimited(err, &l) {
-			return c, err
+	// Current also uses the live target so that activation and the last
+	// check before delivery cannot race ahead of a known workflow.
+	s.mu.Lock()
+	if live := s.targets[t.key()]; live != nil && live.expectedSHA == sha {
+		// Compare each snapshot independently, including concurrent reads.
+		seen := map[int64]bool{}
+		for _, r := range actions {
+			if attempt := live.expected[r.ID]; attempt > 0 && max(r.RunAttempt, 1) >= attempt {
+				seen[r.ID] = true
+			}
 		}
+		c.pending += len(live.expected) - len(seen)
 	}
+	s.mu.Unlock()
 	workflows := map[int64]string{}
 	marks := []string{}
 	cancelled, failure := false, false
 	add := func(name, workflow, link, conclusionName, mark string, at time.Time) {
-		c.total++
+		if conclusionName != "skipped" && conclusionName != "neutral" {
+			c.total++
+		}
 		marks = append(marks, mark+":"+conclusionName)
 		if at.After(c.last) {
 			c.last = at
@@ -279,21 +317,34 @@ func (s *Service) checks(ctx context.Context, repo, sha string) (checks, error) 
 			}
 		}
 	}
-	for _, r := range actions.Runs {
+	for _, r := range actions {
 		workflows[r.CheckSuiteID] = r.Name
-		if r.Status != "completed" {
+		if r.Status != "completed" || r.Conclusion == "" {
 			c.pending++
 			continue
 		}
 		marks = append(marks, fmt.Sprintf("w%d.%d", r.ID, r.RunAttempt))
-		// A workflow that failed to start has no check runs.
-		if r.Conclusion == "startup_failure" {
-			add(r.Name, r.Name, r.HTMLURL, r.Conclusion, fmt.Sprintf("s%d", r.ID), r.UpdatedAt)
+		// Draft PRs may have a complete set of skipped jobs. This
+		// is not a successful validation of the commit.
+		if r.Conclusion == "skipped" || r.Conclusion == "neutral" {
+			continue
+		}
+		c.workflows = append(c.workflows, r.Name)
+		// A run can fail or be cancelled before it creates any jobs.
+		c.total++
+		if r.UpdatedAt.After(c.last) {
+			c.last = r.UpdatedAt
+		}
+		switch conclusion(r.Conclusion) {
+		case Failure:
+			failure = true
+		case Cancelled:
+			cancelled = true
 		}
 	}
 	slices.SortFunc(runs, func(a, b ghRun) int { return strings.Compare(a.Name, b.Name) })
 	for _, r := range runs {
-		if r.Status != "completed" {
+		if r.Status != "completed" || r.Conclusion == "" {
 			c.pending++
 			continue
 		}
@@ -301,18 +352,19 @@ func (s *Service) checks(ctx context.Context, repo, sha string) (checks, error) 
 	}
 	for _, q := range suites {
 		switch {
-		case q.Status != "completed":
+		case q.Status != "completed" || q.Conclusion == "":
 			// Apps without runs leave empty suites queued forever.
 			if q.Runs > 0 || q.App.Slug == "github-actions" {
 				c.pending++
 			}
-		case q.Runs == 0 && workflows[q.ID] == "" && conclusion(q.Conclusion) == Failure && q.Conclusion != "stale":
+		case q.Conclusion != "stale" && conclusion(q.Conclusion) != Success && workflows[q.ID] == "":
+			// A completed suite can report failure before its checks appear.
 			add(q.App.Name, "", "", q.Conclusion, fmt.Sprintf("q%d", q.ID), q.UpdatedAt)
 		}
 	}
 	for _, st := range statuses {
 		switch st.State {
-		case "pending":
+		case "pending", "":
 			c.pending++
 		default:
 			state := st.State
@@ -320,6 +372,14 @@ func (s *Service) checks(ctx context.Context, repo, sha string) (checks, error) 
 				state = "failure"
 			}
 			add(st.Context, "", st.TargetURL, state, fmt.Sprintf("t%d", st.ID), st.UpdatedAt)
+		}
+	}
+	// Preserve per-job diagnostics and fall back to the failing run itself.
+	if failure && len(c.failed) == 0 {
+		for _, r := range actions {
+			if r.Status == "completed" && conclusion(r.Conclusion) == Failure && len(c.failed) < maxFailed {
+				c.failed = append(c.failed, Failed{Name: clip(r.Name, maxTitle), Workflow: clip(r.Name, maxTitle), URL: r.HTMLURL})
+			}
 		}
 	}
 	slices.Sort(marks)
@@ -346,6 +406,7 @@ func (s *Service) ciEvent(t *target, h head, c checks) Event {
 	e := base(CIFinished, t.repo, factID("ci", t.repo, t.label(), h.sha, c.result, c.print), at)
 	e.Via, e.Number, e.Branch, e.SHA, e.Result = ViaPoll, t.number, h.branch, h.sha, c.result
 	e.Title, e.URL, e.Failed = clip(h.title, maxTitle), h.url, c.failed
+	e.workflows = c.workflows
 	return e
 }
 
@@ -358,7 +419,7 @@ func (s *Service) check(ctx context.Context, t *target, own []Interest, relayed 
 	if err != nil || h.sha == "" {
 		return err
 	}
-	c, err := s.checks(ctx, t.repo, h.sha)
+	c, err := s.checks(ctx, t, h.sha)
 	if err != nil {
 		return err
 	}
@@ -377,22 +438,16 @@ func (s *Service) check(ctx context.Context, t *target, own []Interest, relayed 
 	}
 	s.mu.Lock()
 	t.sha, t.head, t.running, t.next = h.sha, h.branch, c.pending > 0, now.Add(interval)
-	key := h.sha + ":" + c.print
-	emit := c.finished() && wantsType(own, CIFinished)
-	if emit && c.result == Success && t.emitted != key {
-		if t.confirm != key {
-			t.confirm, t.confirmAt = key, now
-		}
-		if now.Sub(t.confirmAt) < confirmAfter {
-			emit, t.next = false, t.confirmAt.Add(confirmAfter)
-		}
+	if t.expectedSHA != h.sha {
+		t.expectedSHA, t.expected = "", nil
 	}
-	if !c.finished() {
-		t.confirm = ""
+	key := h.sha + ":" + c.result + ":" + c.print
+	emit := c.finished() && wantsType(own, CIFinished) && t.emitted != key
+	if !c.finished() && now.Before(t.retryUntil) {
+		t.next = now.Add(tick)
 	}
-	emit = emit && t.emitted != key
 	if t.marks != marks {
-		t.next = time.Time{}
+		t.next, emit = time.Time{}, false
 	}
 	s.mu.Unlock()
 	if !emit {
@@ -407,10 +462,13 @@ func (s *Service) check(ctx context.Context, t *target, own []Interest, relayed 
 	if err != nil {
 		return err
 	}
-	if current.sha != h.sha {
-		s.mu.Lock()
+	s.mu.Lock()
+	stale := current.sha != h.sha || marks != t.marks
+	if stale {
 		t.next = time.Time{}
-		s.mu.Unlock()
+	}
+	s.mu.Unlock()
+	if stale {
 		return nil
 	}
 	if err := s.emit(ctx, e); err != nil {
@@ -430,7 +488,7 @@ func (s *Service) commitEvents(ctx context.Context, t *target, own []Interest, h
 	if wantsType(own, CheckFinished) {
 		events := []Event{}
 		for _, r := range c.runs {
-			if r.Status == "completed" {
+			if r.Status == "completed" && r.Conclusion != "" {
 				e := runEvent(CheckFinished, t.repo, r)
 				e.Number, e.Branch = t.number, h.branch
 				events = append(events, e)
@@ -453,7 +511,7 @@ func (s *Service) commitEvents(ctx context.Context, t *target, own []Interest, h
 }
 
 // Current returns the ci.finished of a pull request or branch, if it has
-// already ended. A success too recent to be trusted is left to the polling.
+// already ended, including immediately after a completion webhook.
 func (s *Service) Current(ctx context.Context, i Interest) ([]Event, error) {
 	if !s.opts.Poll || s.opts.GitHub == nil || i.Repo == "" || i.Number == 0 && i.Branch == "" || !hasType(i, CIFinished) {
 		return nil, nil
@@ -466,8 +524,8 @@ func (s *Service) Current(ctx context.Context, i Interest) ([]Event, error) {
 	if err != nil || h.sha == "" {
 		return nil, err
 	}
-	c, err := s.checks(ctx, t.repo, h.sha)
-	if err != nil || !c.finished() || c.result == Success && s.now().Sub(c.last) < settled {
+	c, err := s.checks(ctx, t, h.sha)
+	if err != nil || !c.finished() {
 		return nil, err
 	}
 	current, err := s.head(ctx, t.repo, t.number, t.branch)

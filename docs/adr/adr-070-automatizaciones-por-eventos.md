@@ -1,6 +1,6 @@
 # ADR-070: Automatizaciones y suscripciones de hilos por eventos
 
-- Status: proposed
+- Status: proposed, parcialmente sustituido por [ADR-078](adr-078-confirmacion-de-ci.md)
 - Date: 2026-12-25
 - Extends: ADR-036, ADR-039, ADR-069
 

@@ -15,7 +15,7 @@ import (
 
 type automationCreateInput struct {
 	Name     string              `json:"name" jsonschema:"Short name the user will see"`
-	Trigger  automation.Trigger  `json:"trigger" jsonschema:"source github, webhook or schedule; types such as ci.finished, pull.merged, review.submitted, comment.created, webhook.received, schedule.due. github needs repo as owner/name; ci.finished also needs number or branch"`
+	Trigger  automation.Trigger  `json:"trigger" jsonschema:"source github, webhook or schedule; types such as ci.finished, pull.merged, review.submitted, comment.created, webhook.received, schedule.due. github needs repo as owner/name; ci.finished waits for all checks of the current commit. Use number for PR validation or branch for post-merge CI. Optional workflow must participate in that CI. Use workflow.finished for a single workflow. Omit sha to follow a moving branch"`
 	Actions  []automation.Action `json:"actions" jsonschema:"In order. kind notify, thread (send instructions to the thread) or new_thread; results limits an action to success, failure, etc.; finish ends the rule afterwards"`
 	Limits   automation.Limits   `json:"limits,omitempty"`
 	ThreadID *string             `json:"thread_id,omitempty" jsonschema:"Omit to subscribe this thread. Empty string creates a rule not bound to a thread (implied when an action is new_thread)"`

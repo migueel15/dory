@@ -25,10 +25,11 @@ const (
 // Start runs the rules of this node until ctx ends.
 func (s *Service) Start(ctx context.Context) {
 	go func() {
-		ticker := time.NewTicker(tickEvery)
-		defer ticker.Stop()
 		var pruned time.Time
 		for {
+			// Wake on wall-clock boundaries, including :00, even after a kick.
+			now := s.now()
+			next := time.After(now.Truncate(tickEvery).Add(tickEvery).Sub(now))
 			s.tick(ctx)
 			if s.now().Sub(pruned) > 24*time.Hour {
 				pruned = s.now()
@@ -37,7 +38,7 @@ func (s *Service) Start(ctx context.Context) {
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
+			case <-next:
 			case <-s.wake:
 			}
 		}
@@ -222,9 +223,8 @@ func (s *Service) waitOrExpire(ctx context.Context, a Automation, r run, reason 
 	s.postpone(ctx, r, RunWaiting, reason, s.now().Add(retryIn))
 }
 
-// current keeps the CI results confirmed for the head commit. An empty answer
-// from the source says nothing (a success may still be settling), so unknown
-// asks to check again; only a different result discards one.
+// An empty reading can mean another phase is running. A different
+// fingerprint supersedes the queued attempt even on the same SHA.
 func (s *Service) current(ctx context.Context, a Automation, events []signals.Event) (out []signals.Event, unknown bool, err error) {
 	for _, e := range events {
 		if e.Type != signals.CIFinished || e.Test || s.Signals == nil {
@@ -242,7 +242,7 @@ func (s *Service) current(ctx context.Context, a Automation, events []signals.Ev
 		}
 		if len(now) == 0 {
 			unknown = true
-		} else if slices.ContainsFunc(now, func(c signals.Event) bool { return c.ID == e.ID || (c.SHA == e.SHA && c.Result == e.Result) }) {
+		} else if slices.ContainsFunc(now, func(c signals.Event) bool { return c.ID == e.ID }) {
 			out = append(out, e)
 		}
 	}
@@ -308,6 +308,24 @@ func (s *Service) advance(ctx context.Context, id string) bool {
 				return false
 			}
 		}
+		if r.ActionIndex >= len(a.Actions) {
+			s.complete(ctx, a, r)
+			return true
+		}
+		// Checked just before acting: a newer commit makes the result obsolete.
+		events, unknown, err := s.current(ctx, a, r.Events)
+		switch {
+		case err != nil:
+			s.waitOrExpire(ctx, a, r, "No se pudo comprobar el commit vigente")
+			return false
+		case unknown:
+			s.waitOrExpire(ctx, a, r, "Todavía no se puede confirmar que el resultado siga vigente")
+			return false
+		case len(events) == 0:
+			s.close(ctx, r, RunCancelled, "El resultado ya no corresponde al commit vigente")
+			return true
+		}
+		r.Events = events
 		result := outcome(r.Events)
 		index := r.ActionIndex
 		for index < len(a.Actions) {
@@ -322,21 +340,6 @@ func (s *Service) advance(ctx context.Context, id string) bool {
 			s.complete(ctx, a, r)
 			return true
 		}
-		// Checked just before acting: a newer commit makes the result obsolete.
-		events, unknown, err := s.current(ctx, a, r.Events)
-		if err == nil && len(events) == 0 {
-			if unknown {
-				s.waitOrExpire(ctx, a, r, "Todavía no se puede confirmar que el resultado siga vigente")
-				return false
-			}
-			s.close(ctx, r, RunCancelled, "El resultado ya no corresponde al commit vigente")
-			return true
-		}
-		if err != nil {
-			s.waitOrExpire(ctx, a, r, "No se pudo comprobar el commit vigente")
-			return false
-		}
-		r.Events = events
 		if _, err := s.db().ExecContext(ctx, `UPDATE automation_runs SET events = ?, action_index = ? WHERE id = ?`, string(mustJSON(events)), index, r.ID); err != nil {
 			log.Printf("automation: save %s: %v", r.ID, err)
 			return false

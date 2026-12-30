@@ -104,7 +104,11 @@ func (s *Service) Handle(ctx context.Context, e signals.Event) error {
 		if old && e.Type != signals.CIFinished && !e.Test {
 			continue
 		}
-		if err := s.store(ctx, a, e); err != nil {
+		matched := e
+		if e.Type == signals.CIFinished {
+			matched.Workflow = a.Trigger.Workflow
+		}
+		if err := s.store(ctx, a, matched); err != nil {
 			return err
 		}
 	}

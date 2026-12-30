@@ -65,11 +65,44 @@ La autonomía la decides tú: puedes pedir solo un aviso o dar instrucciones al 
 
 **Probar** comprueba la regla sin tocar ningún hilo. **Historial** muestra cada ejecución y por qué espera o falló.
 
+### Qué evento elegir
+
+| Qué quieres esperar | Evento y condición |
+|---|---|
+| Toda la CI de una PR | `ci.finished` con `number`. Sigue el último commit de la PR. |
+| Toda la CI después del merge | `ci.finished` con `branch` igual a la rama de destino. Omite `number` y `sha` para seguir nuevos commits. |
+| Un workflow concreto | `workflow.finished` con el nombre exacto en `workflow`. Cada intento tiene su propio resultado. |
+| Un job o un check | `job.finished` o `check.finished`. Puede haber fases pendientes. El nombre del workflow está disponible para los jobs. |
+| Un estado de commit | `status.changed`. Puede estar pendiente. Filtra por resultado si solo te interesa el estado final. |
+| Actividad de una PR | `pull.opened`, `pull.updated` (commits), `pull.ready`, `pull.labeled`, `pull.merged` o `pull.closed` (cierre sin merge). La rama es la de origen. |
+| Revisiones y comentarios | `review.submitted` con el resultado de la revisión o `comment.created` para un comentario en una issue, PR o línea de código. |
+| Issues y ramas | `issue.opened`, `issue.closed`, `issue.reopened`, `issue.labeled` o `push` a una rama. |
+| Webhook externo | `webhook.received` con el identificador del webhook. Todos los filtros JSON deben cumplirse. Una ruta ausente tampoco cumple «distinto de». |
+| Horario | `schedule.due` en la fecha, intervalo o calendario configurado. |
+
+Los filtros exigen que el dato exista en el evento. Por ejemplo, aplicar un filtro de autor o etiqueta a la CI agregada impide que coincida. Para seguir etiquetas usa los eventos de etiquetado.
+
 ### Resultado de la CI
 
-**Termina la CI** se cumple cuando acaban todas las comprobaciones del commit actual de la PR o la rama. Los resultados de commits anteriores y de otras PR no cuentan, y un aviso repetido se procesa una vez.
+Al llegar un webhook, Dory consulta el commit actual, los workflows de Actions, las suites, los checks y los estados de commit. Espera a que terminen las fases conocidas, aunque todavía falten jobs por arrancar dentro de un workflow. Ignora las suites vacías en cola de aplicaciones externas. Si todo se ha omitido o es neutral, sigue esperando. Un fallo tiene prioridad sobre una cancelación y esta sobre un éxito.
 
-Un fallo actúa en segundos. Un éxito espera alrededor de un minuto, porque GitHub registra las comprobaciones poco a poco.
+Con `ci.finished`, el filtro `workflow` exige que ese workflow haya participado en la CI. El resultado sigue siendo el del conjunto. Si `release` termina bien y `android` falla, la CI ha fallado. Si un workflow independiente solo se crea más adelante, GitHub aún no permite saber que llegará. Para esperar esa fase, indica su nombre en el filtro.
+
+Dory también consulta la CI al activar la regla y comprueba el commit y el intento antes de actuar. Una entrega repetida no debe repetir la acción. Un filtro `sha` solo acepta el commit vigente si coincide con ese prefijo. Si la rama avanza, la regla con el SHA anterior puede quedarse esperando.
+
+### Aviso en el chat tras publicar
+
+1. Si la PR sigue abierta, suscribe el hilo a `pull.merged` con el número de la PR. Al reanudarse, comprueba el destino. Si ya está fusionada, pasa directamente al siguiente paso.
+2. En Dory, usa `ci.finished`, repositorio `migueel15/dory`, rama `main`, workflow `release` y resultado `success`. Sin número de PR ni SHA, si un nuevo merge cancela la ejecución anterior, la regla sigue a la nueva.
+3. Elige **Continuar un hilo** para recibir la respuesta en el chat. Pide verificar que el commit validado incluye la fusión y que la versión está publicada en Releases. Para un solo aviso, marca **Finalizar la automatización después**. **Avisarme** genera una notificación.
+
+En este repositorio, `ci-ok` puede terminar antes de `publish`. Algunos cambios, por ejemplo de documentación, pueden pasar la CI sin publicar una versión. El filtro por rama sigue la punta de la rama y por sí solo no comprueba la ascendencia del commit.
+
+### Horarios
+
+Los intervalos de `every_minutes` parten del minuto de activación o reanudación. Una regla de cinco minutos activada a las 12:03:30 vence a las 12:08:00, 12:13:00 y así sucesivamente. El mínimo es de cinco minutos. La entrega puede tardar si el nodo está ocupado o la regla agrupa eventos.
+
+Los calendarios diarios y semanales cuentan fechas locales incluso al cambiar la hora. Si el día mensual no existe se usa el último del mes. Tras una desconexión se recupera como máximo el último vencimiento recurrente si tiene menos de una hora de retraso. Las fechas únicas se recuperan aunque haya pasado más tiempo.
 
 ### Ejemplo
 
@@ -88,4 +121,4 @@ También puedes pedírselo al agente del hilo: «cuando termine la CI de esta PR
 - Una regla que se ejecuta demasiadas veces en una hora se pausa sola.
 - El contenido de los eventos se envía al agente marcado como externo y no confiable.
 
-Consulta el [ADR-070](adr/adr-070-automatizaciones-por-eventos.md).
+Consulta el [ADR-070](adr/adr-070-automatizaciones-por-eventos.md) y el [ADR-078](adr/adr-078-confirmacion-de-ci.md).

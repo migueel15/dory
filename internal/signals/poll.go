@@ -3,6 +3,7 @@ package signals
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -98,19 +99,23 @@ func (s *Service) cycle(ctx context.Context) error {
 		if healthy {
 			interval = pollRelayed
 		}
+		// Read marked commits first. A slow or broken issue/review feed
+		// must not suppress a CI webhook or consume its wake-up.
+		feedDue := force || now.Sub(s.feeds[repo]) >= interval
 		var err error
+		var l *limited
 		ran := false
-		if force || now.Sub(s.feeds[repo]) >= interval {
-			s.feeds[repo], ran = now, true
-			err = s.pollFeeds(ctx, repo, own)
-			if err == nil {
-				err = s.discover(ctx, repo, own)
-			}
+		if feedDue {
+			err = s.discover(ctx, repo, own)
 		}
-		if err == nil {
-			var checked bool
-			checked, err = s.pollCI(ctx, repo, own, healthy, force)
-			ran = ran || checked
+		if !asLimited(err, &l) {
+			var ciErr error
+			ran, ciErr = s.pollCI(ctx, repo, own, healthy, force)
+			err = errors.Join(err, ciErr)
+		}
+		if feedDue && !asLimited(err, &l) {
+			s.feeds[repo], ran = now, true
+			err = errors.Join(err, s.pollFeeds(ctx, repo, own))
 		}
 		s.mu.Lock()
 		if err != nil {
@@ -126,7 +131,6 @@ func (s *Service) cycle(ctx context.Context) error {
 		if first == nil {
 			first = err
 		}
-		var l *limited
 		if asLimited(err, &l) {
 			s.backoff = min(max(s.backoff*2, l.wait), max(maxBackoff, l.wait))
 			s.blocked = now.Add(s.backoff)
@@ -162,8 +166,8 @@ func wantsType(interests []Interest, types ...string) bool {
 	return slices.ContainsFunc(interests, func(i Interest) bool { return hasType(i, types...) })
 }
 
-// feed emits the events not seen before. The first read of a cursor only
-// records what exists.
+// Include events after activation even if they arrived before the first
+// read. Without an activation time, the first page only primes the cursor.
 func (s *Service) feed(ctx context.Context, key string, interests []Interest, events []Event) error {
 	raw, primed, err := s.load(ctx, "seen:"+key)
 	if err != nil {
@@ -176,12 +180,15 @@ func (s *Service) feed(ctx context.Context, key string, interests []Interest, ev
 		known[id] = true
 	}
 	slices.SortStableFunc(events, func(a, b Event) int { return a.OccurredAt.Compare(b.OccurredAt) })
+	if !primed {
+		interests = slices.DeleteFunc(slices.Clone(interests), func(i Interest) bool { return i.Since.IsZero() })
+	}
 	added := false
 	for _, e := range events {
 		if known[e.ID] {
 			continue
 		}
-		if primed && wants(interests, e) {
+		if wants(interests, e) {
 			e.Via = ViaPoll
 			if err := s.emit(ctx, e); err != nil {
 				return err
@@ -448,6 +455,9 @@ func (s *Service) pollRuns(ctx context.Context, repo string, own []Interest) err
 	}
 	events := []Event{}
 	for _, r := range list.Runs {
+		if r.Status != "completed" || r.Conclusion == "" {
+			continue
+		}
 		events = append(events, runEvent(WorkflowFinished, repo, r))
 	}
 	if err := s.feed(ctx, repo+":runs", own, events); err != nil {
