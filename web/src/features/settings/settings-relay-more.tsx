@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useRelayAction, useRelayEvents } from "../../api/queries/relay";
 import { relayApi, type RelayHistoryItem, type RelayLimits, type RelayNode, type RelayWebhook } from "../../api/relay";
 import { askConfirm } from "../../components/confirm";
-import { Button, ErrorText, Input, Label, Notice, Select, SettingGroup, StatusPill, type Tone } from "../../components/ui";
+import { Button, ErrorText, Input, Label, Modal, Notice, Select, SettingGroup, StatusPill, type Tone } from "../../components/ui";
 
 const STATUS: Record<RelayHistoryItem["status"], { label: string; tone: Tone }> = {
   pending: { label: "Pendiente", tone: "sky" },
@@ -25,18 +25,35 @@ const REASONS: Record<string, string> = {
 
 const size = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
 
+const PREVIEW_LIMIT = 5;
+
+function HistoryRow({ e, names }: { e: RelayHistoryItem; names: Map<string, string> }) {
+  return (
+    <div className="space-y-1 px-4 py-2.5 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusPill tone={STATUS[e.status]?.tone}>{STATUS[e.status]?.label ?? e.status}</StatusPill>
+        <span className="min-w-0 break-all">{names.get(e.webhook_id) ?? "Webhook eliminado"}{e.event ? ` · ${e.event}` : ""}{e.test ? " · prueba" : ""}</span>
+        <span className="ml-auto text-xs text-slate-500 dark:text-muted">{when(e.received_at)} · {size(e.size)}</span>
+      </div>
+      {e.reason && <p className="break-words text-xs text-slate-500 dark:text-muted">{REASONS[e.reason] ?? e.reason}</p>}
+    </div>
+  );
+}
+
 export function RelayHistory({ webhooks }: { webhooks: RelayWebhook[] }) {
   const [filter, setFilter] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const events = useRelayEvents(filter);
   const items = events.data?.events ?? [];
+  const preview = items.slice(0, PREVIEW_LIMIT);
   const names = new Map(webhooks.map((w) => [w.id, w.name]));
+  const filterOptions = [{ value: "", label: "Todos los webhooks" }, ...webhooks.map((w) => ({ value: w.id, label: w.name }))];
   return (
     <div className="space-y-2">
       <SettingGroup
         title="Historial de entregas"
         action={
-          <Select ariaLabel="Filtrar por webhook" className="w-full sm:w-52" value={filter} onChange={setFilter}
-            options={[{ value: "", label: "Todos los webhooks" }, ...webhooks.map((w) => ({ value: w.id, label: w.name }))]} />
+          <Select ariaLabel="Filtrar por webhook" className="w-full sm:w-52" value={filter} onChange={setFilter} options={filterOptions} />
         }
       >
         {events.isLoading ? (
@@ -44,21 +61,34 @@ export function RelayHistory({ webhooks }: { webhooks: RelayWebhook[] }) {
         ) : events.data && items.length === 0 ? (
           <div className="px-4 py-3"><Notice>Sin entregas.</Notice></div>
         ) : (
-          <div className="max-h-96 divide-y divide-slate-200 overflow-y-auto dark:divide-border">
-            {items.map((e) => (
-              <div key={e.id} className="space-y-1 px-4 py-2.5 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusPill tone={STATUS[e.status]?.tone}>{STATUS[e.status]?.label ?? e.status}</StatusPill>
-                  <span className="min-w-0 break-all">{names.get(e.webhook_id) ?? "Webhook eliminado"}{e.event ? ` · ${e.event}` : ""}{e.test ? " · prueba" : ""}</span>
-                  <span className="ml-auto text-xs text-slate-500 dark:text-muted">{when(e.received_at)} · {size(e.size)}</span>
-                </div>
-                {e.reason && <p className="break-words text-xs text-slate-500 dark:text-muted">{REASONS[e.reason] ?? e.reason}</p>}
+          <>
+            {preview.map((e) => <HistoryRow key={e.id} e={e} names={names} />)}
+            {items.length > PREVIEW_LIMIT && (
+              <div className="flex justify-center px-4 py-2">
+                <Button type="button" variant="bare" className="sm:h-8" onClick={() => setShowAll(true)}>
+                  Ver más ({items.length})
+                </Button>
               </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
       </SettingGroup>
       <ErrorText error={events.error} />
+      {showAll && (
+        <Modal title="Historial de entregas" onClose={() => setShowAll(false)}>
+          <div className="space-y-3">
+            <Select ariaLabel="Filtrar por webhook" className="w-full" value={filter} onChange={setFilter} options={filterOptions} />
+            <div className="max-h-[60vh] divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 dark:divide-border dark:border-border">
+              {items.length === 0
+                ? <div className="px-4 py-3"><Notice>Sin entregas.</Notice></div>
+                : items.map((e) => <HistoryRow key={e.id} e={e} names={names} />)}
+            </div>
+            <div className="flex justify-end">
+              <Button type="button" variant="ghost" onClick={() => setShowAll(false)}>Cerrar</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
