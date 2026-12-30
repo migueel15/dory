@@ -58,17 +58,16 @@ addEventListener("keydown", e => { if (e.key === "Escape") log.push("escape"); }
 	}
 }
 
-// Serial: it expects the mouse to be pressed within a second, which a loaded
-// runner does not always manage with other Chromiums running.
 func TestActStopsBothLanes(t *testing.T) {
+	t.Parallel()
 	m, ctx := newHeadlessTestManager(t, 60*time.Second)
 	tab := openInternalTestPage(t, m, ctx, "stop", `<!doctype html><input id="i" autofocus>
-<script>window.log = []; addEventListener("keyup", e => log.push("up " + e.key)); addEventListener("mouseup", () => log.push("mouseup"));</script>`)
+<script>window.log = []; addEventListener("keyup", e => log.push("up " + e.key)); addEventListener("mouseup", () => log.push("mouseup")); addEventListener("mousedown", () => window.down = true);</script>`)
 	start := time.Now()
 	_, err := m.ActWithTarget(ctx, "stop", tab.ID, TargetInternal,
 		[]MoveStep{{X: 300, Y: 300, Press: true, Pause: 5 * time.Second}, {Release: true}},
-		[]KeyStep{{Key: "Shift", Down: true}, {At: 800 * time.Millisecond, WaitFor: &MoveWait{Selector: "#never", Timeout: 200 * time.Millisecond}}, {Key: "Shift", Up: true}})
-	if err == nil || !strings.Contains(err.Error(), "paso 2 de keyboard") {
+		[]KeyStep{{Key: "Shift", Down: true}, {WaitFor: &MoveWait{Expression: "window.down === true"}}, {WaitFor: &MoveWait{Selector: "#never", Timeout: 200 * time.Millisecond}}, {Key: "Shift", Up: true}})
+	if err == nil || !strings.Contains(err.Error(), "paso 3 de keyboard") {
 		t.Fatalf("error = %v", err)
 	}
 	if took := time.Since(start); took > 3*time.Second {
