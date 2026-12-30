@@ -66,6 +66,7 @@ export type AutomationAction = {
   "results"?: string[];
   "instructions"?: string;
   "thread_id"?: string;
+  "fresh_session"?: boolean;
   "new_thread"?: AutomationNewThread | null;
   "finish"?: boolean;
 };
@@ -103,6 +104,8 @@ export type AutomationNewThread = {
   "title"?: string;
   "worktree"?: boolean | null;
   "nodes"?: string[];
+  "reuse_thread"?: boolean;
+  "group_id"?: string;
 };
 
 export type AutomationRun = {
@@ -123,6 +126,8 @@ export type AutomationSchedule = {
   "every_minutes"?: number;
   "daily"?: string;
   "weekdays"?: number[];
+  "interval"?: number;
+  "month_day"?: number;
   "timezone"?: string;
 };
 
@@ -1009,6 +1014,7 @@ export type RelayLimits = {
   "max_bytes": number;
   "rate_per_minute": number;
   "history_days": number;
+  "auto_hook"?: boolean;
 };
 
 export type RelayNode = {
