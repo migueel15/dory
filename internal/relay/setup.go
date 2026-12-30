@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -344,7 +345,7 @@ func (s *Service) deploy(ctx context.Context, gen int, action string, cloud clou
 	}
 
 	s.update(gen, func(setup *Setup) { setup.Step = "Esperando a que el relay responda" })
-	if err := s.waitHealth(ctx, client{http: s.http, url: url}); err != nil {
+	if err := s.waitReady(ctx, client{http: s.http, url: url, token: admin}); err != nil {
 		return err
 	}
 	s.update(gen, func(setup *Setup) { setup.Step = "Guardando la configuración" })
@@ -382,12 +383,13 @@ func (s *Service) deploy(ctx context.Context, gen int, action string, cloud clou
 	return nil
 }
 
-// waitHealth retries while the new workers.dev address propagates.
-func (s *Service) waitHealth(ctx context.Context, c client) error {
+// waitReady retries until the new deployment answers and accepts its credential.
+// An update that keeps the version finds the previous one healthy meanwhile.
+func (s *Service) waitReady(ctx context.Context, c client) error {
 	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
 	defer cancel()
 	for delay := healthDelay; ; delay = min(delay*2, 10*time.Second) {
-		if err := c.healthy(ctx, worker.Version); err == nil {
+		if c.healthy(ctx, worker.Version) == nil && c.json(ctx, http.MethodGet, "/admin/status", nil, nil) == nil {
 			return nil
 		}
 		select {

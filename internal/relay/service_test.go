@@ -27,6 +27,9 @@ type fakeRelay struct {
 	acked   []string
 	failAck bool
 	failPut bool
+	// stale is how many administration requests still reach the previous
+	// deployment, which rejects the new credential.
+	stale int
 }
 
 func (f *fakeRelay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +41,14 @@ func (f *fakeRelay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, path, _ = strings.Cut(rest, "/")
 		path = "/" + path
 	}
+	if strings.HasPrefix(path, "/admin/") && f.stale > 0 {
+		f.stale--
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
 	switch path {
+	case "/admin/status":
+		_ = json.NewEncoder(w).Encode(relayStatus{Version: "1"})
 	case "/health":
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "protocol": 1, "version": "1"})
 	case "/admin/config":
@@ -195,6 +205,24 @@ func TestSetupRetryReusesScript(t *testing.T) {
 	}
 	if f.cloud.revoked != 2 {
 		t.Fatalf("revoked = %d", f.cloud.revoked)
+	}
+}
+
+// An update that keeps the version finds the previous deployment healthy, but
+// that one does not accept the new credential yet.
+func TestUpdateWaitsForNewCredential(t *testing.T) {
+	previous := healthDelay
+	healthDelay = time.Millisecond
+	t.Cleanup(func() { healthDelay = previous })
+	f := newFixture(t)
+	if got := f.setup(t, ActionCreate); got.State != SetupDone {
+		t.Fatalf("state = %s %s", got.State, got.Error)
+	}
+	f.relay.mu.Lock()
+	f.relay.stale = 3
+	f.relay.mu.Unlock()
+	if got := f.setup(t, ActionUpdate); got.State != SetupDone {
+		t.Fatalf("state = %s %s", got.State, got.Error)
 	}
 }
 
