@@ -96,20 +96,38 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
-      - name: Test and build web
+      - name: Build web
         working-directory: web
         run: |
           npm ci --include=dev
-          # The build already runs ESLint, which npm test also runs.
-          node scripts/run-tests.mjs &
-          tests=$!
-          status=0
-          npm run build || status=1
-          wait "$tests" || status=1
-          exit "$status"
+          npm run build:dist
       - uses: actions/upload-artifact@v4
         if: needs.changes.outputs.package == 'true'
         with: { name: web-dist, path: web/dist/, retention-days: 1 }
+
+  web-checks:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: Check web
+        working-directory: web
+        run: |
+          npm ci --include=dev
+          node scripts/run-tests.mjs &
+          tests=$!
+          npm run lint &
+          lint=$!
+          npx tsc --noEmit &
+          types=$!
+          status=0
+          wait "$tests" || status=1
+          wait "$lint" || status=1
+          wait "$types" || status=1
+          exit "$status"
 
   go:
     needs: changes
@@ -160,7 +178,7 @@ jobs:
       - run: go test ./internal/config ./internal/files
 
   ci-ok:
-    needs: [changes, web, go, macos]
+    needs: [changes, web, web-checks, go, macos]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     steps:
@@ -168,12 +186,13 @@ jobs:
         env:
           R_CHANGES: ${{ needs.changes.result }}
           R_WEB: ${{ needs.web.result }}
+          R_WEB_CHECKS: ${{ needs.web-checks.result }}
           R_GO: ${{ needs.go.result }}
           R_MACOS: ${{ needs.macos.result }}
         run: |
-          for r in "$R_CHANGES" "$R_WEB" "$R_GO" "$R_MACOS"; do
+          for r in "$R_CHANGES" "$R_WEB" "$R_WEB_CHECKS" "$R_GO" "$R_MACOS"; do
             if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then
-              echo "Check failed or cancelled (changes=$R_CHANGES web=$R_WEB go=$R_GO macos=$R_MACOS)"
+              echo "Check failed or cancelled (changes=$R_CHANGES web=$R_WEB web-checks=$R_WEB_CHECKS go=$R_GO macos=$R_MACOS)"
               exit 1
             fi
           done
@@ -239,7 +258,7 @@ jobs:
             windows) compgen -G 'out/*Setup*.exe' >/dev/null && compgen -G 'out/*Setup*.exe.blockmap' >/dev/null && test -f out/latest.yml ;;
           esac
       - uses: actions/upload-artifact@v4
-        with: { name: 'platform-${{ matrix.platform }}${{ matrix.suffix }}', path: out/, retention-days: 1 }
+        with: { name: 'platform-${{ matrix.platform }}${{ matrix.suffix }}', path: out/, retention-days: 1, compression-level: 0 }
 
   publish:
     needs: [changes, ci-ok, platform]
