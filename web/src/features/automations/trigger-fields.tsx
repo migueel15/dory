@@ -205,9 +205,14 @@ function Github({ value, onChange }: Props) {
 
   const hasSummaryCI = !!value.types?.includes("ci.finished");
   const hasDetailCI = !!value.types?.some((t) => DETAIL_CI.includes(t));
-  const showCIResult = hasCI(value) && !value.types?.includes("review.submitted");
-  const ciResult = !value.results?.length ? "" : value.results[0] === "failure" || value.results[0] === "success" ? value.results[0] : "";
+  const showCIResult = hasCI(value);
+  const ciResult = value.results?.find((r) => r === "failure" || r === "success") ?? "";
   const reviewResults = value.types?.includes("review.submitted") ? ["approved", "changes_requested", "commented"] : [];
+  const setCIResult = (v: string) => {
+    const rest = (value.results ?? []).filter((r) => r !== "failure" && r !== "success");
+    const next = v ? [...rest, v] : rest;
+    set({ results: next.length ? next : undefined });
+  };
 
   return (
     <div className="space-y-3">
@@ -260,7 +265,7 @@ function Github({ value, onChange }: Props) {
             label="Resultado de la CI"
             value={ciResult as "" | "failure" | "success"}
             options={CI_RESULT_OPTIONS}
-            onChange={(v) => set({ results: v ? [v] : undefined })}
+            onChange={setCIResult}
           />
         </div>
       )}
