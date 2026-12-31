@@ -283,7 +283,11 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 	if rearm {
 		fields["activated_at"] = stamp(s.now())
 	}
-	out, err := s.patch(ctx, id, fields)
+	d, err := s.Store.Automations().PatchIf(ctx, id, stamp(a.UpdatedAt), fields)
+	if err != nil {
+		return Automation{}, err
+	}
+	out, err := fromData(d)
 	if err == nil {
 		if rearm && out.NodeID == s.Node {
 			_, _ = s.db().ExecContext(ctx, `DELETE FROM automation_schedules WHERE automation_id = ?`, id)
@@ -350,6 +354,12 @@ func (s *Service) Resume(ctx context.Context, actor Actor, id string) (Automatio
 	if a.Limits.MaxRuns > 0 && a.Runs >= a.Limits.MaxRuns {
 		return a, invalid("La regla ya alcanzó su máximo de ejecuciones; súbelo")
 	}
+	if reason := s.missingResource(ctx, a); reason != "" {
+		return a, invalid(reason)
+	}
+	if !slices.ContainsFunc(s.Nodes(ctx), func(node Node) bool { return node.ID == a.NodeID }) {
+		return a, invalid("Elige una máquina evaluadora que forme parte de la malla")
+	}
 	if a.ThreadID != "" {
 		if _, err := s.Store.Thread(ctx, a.ThreadID); err != nil {
 			return a, invalid("El hilo de esta suscripción está archivado o no existe")
@@ -399,7 +409,7 @@ func (s *Service) Changes(entity string) {
 		if s.Signals != nil {
 			s.Signals.InterestsChanged()
 		}
-	case "thread":
+	case "thread", "project", "relay_webhook":
 	default:
 		return
 	}

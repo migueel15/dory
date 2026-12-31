@@ -14,6 +14,7 @@ import (
 )
 
 type ThreadGroup struct {
+	Retired   bool     `json:"retired,omitempty"` // metadata only, hidden until an automation needs it
 	Pinned    bool     `json:"pinned,omitempty"`
 	Icon      string   `json:"icon,omitempty"`
 	ID        string   `json:"id"`
@@ -37,6 +38,7 @@ func (g *ThreadGroup) detach(id string) {
 }
 
 type ThreadGroupAction struct {
+	Recover  bool   `json:"-"` // internal assignment by a saved automation
 	Icon     string `json:"icon,omitempty" jsonschema:"Group icon for create, pair or edit: ph:Rocket, emoji:🚀, mono:AB, auto (name initials), list (default), folder, shuffle, hammer, chart, fire, code, bug, rocket, star, book, chat"`
 	Color    string `json:"color,omitempty" jsonschema:"Hex #RRGGBB for color, edit, create or pair"`
 	TargetID string `json:"target_id,omitempty" jsonschema:"Ungrouped target for pair, group whose position to take for move, member whose position to take for reorder, or optional member to insert before for assign"`
@@ -132,6 +134,33 @@ func (s *Threads) ApplyGroupMenu(ctx context.Context, store *data.Store, in Grou
 	groups, err := loadThreadGroups(ctx, store)
 	if err != nil {
 		return nil, err
+	}
+	if in.Recover && in.Action == "assign" {
+		i := slices.IndexFunc(groups, func(g ThreadGroup) bool { return g.ID == in.GroupID })
+		switch {
+		case i < 0:
+			// Only a recorded deletion permits recreation. A missing setting
+			// may simply be behind the rule on another node.
+			old, err := storedGroups(ctx, store)
+			if err != nil {
+				return nil, err
+			}
+			for _, g := range old {
+				if g.Retired && g.ID == in.GroupID {
+					g.Retired, g.Threads = false, []string{}
+					groups = append(groups, g)
+					break
+				}
+			}
+		case groups[i].Archived:
+			// Keep the archive separate. All rules still target the original ID.
+			g := groups[i]
+			groups[i].ID = data.NewThreadID()
+			g.Archived, g.Threads = false, []string{}
+			groups = append(groups, g)
+		case slices.Contains(groups[i].Threads, in.ThreadID):
+			return groups, nil
+		}
 	}
 	if in.Action == "list" {
 		return groups, nil
@@ -381,7 +410,7 @@ func (s *Threads) changeGroup(ctx context.Context, store *data.Store, groups []T
 
 // Called with groupsMu held. Repair old empty archives and reconcile purges
 // even when the group setting arrives after the deletion mark.
-func loadThreadGroups(ctx context.Context, store *data.Store) ([]ThreadGroup, error) {
+func storedGroups(ctx context.Context, store *data.Store) ([]ThreadGroup, error) {
 	groups := []ThreadGroup{}
 	st, err := store.Settings().Get(ctx, groupsKey)
 	if err == nil {
@@ -391,10 +420,23 @@ func loadThreadGroups(ctx context.Context, store *data.Store) ([]ThreadGroup, er
 	} else if !errors.Is(err, data.ErrNotFound) {
 		return nil, err
 	}
+	return groups, nil
+}
+
+func loadThreadGroups(ctx context.Context, store *data.Store) ([]ThreadGroup, error) {
+	groups, err := storedGroups(ctx, store)
+	if err != nil {
+		return nil, err
+	}
+	groups = slices.DeleteFunc(groups, func(g ThreadGroup) bool { return g.Retired })
 	if len(groups) == 0 {
 		return groups, nil
 	}
-	purged, err := store.PurgedGroupMembers(ctx, st.Value)
+	raw, err := json.Marshal(groups)
+	if err != nil {
+		return nil, err
+	}
+	purged, err := store.PurgedGroupMembers(ctx, string(raw))
 	if err != nil {
 		return nil, err
 	}
@@ -422,7 +464,35 @@ func saveThreadGroups(ctx context.Context, store *data.Store, groups []ThreadGro
 	groups = slices.DeleteFunc(groups, func(g ThreadGroup) bool {
 		return g.Threads == nil || (g.Archived && len(g.Threads) == 0)
 	})
-	raw, err := json.Marshal(groups)
+	// Preserve only the appearance of deleted automation destinations, in
+	// the same replicated setting as the deletion. Never retain members.
+	old, err := storedGroups(ctx, store)
+	if err != nil {
+		return nil, err
+	}
+	saved := groups
+	present := make(map[string]bool, len(groups))
+	for _, g := range groups {
+		present[g.ID] = true
+	}
+	var destinations []string
+	loaded := false
+	for _, g := range old {
+		if present[g.ID] {
+			continue
+		}
+		if !loaded {
+			loaded = true
+			destinations, err = store.AutomationGroups(ctx)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if slices.Contains(destinations, g.ID) {
+			saved = append(saved, ThreadGroup{ID: g.ID, Name: g.Name, Icon: g.Icon, Color: g.Color, Retired: true})
+		}
+	}
+	raw, err := json.Marshal(saved)
 	if err != nil {
 		return nil, err
 	}

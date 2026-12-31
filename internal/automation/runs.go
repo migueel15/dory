@@ -15,15 +15,16 @@ import (
 	"github.com/migueel15/dory/internal/signals"
 )
 
-const runColumns = `id, automation_id, status, reason, events, test, action_index, target_action, thread_id, node_id, counted_at, finish, created_at, finished_at`
+const runColumns = `id, automation_id, status, reason, events, test, action_index, target_action, thread_id, node_id, counted_at, finish, created_at, finished_at, action_version`
 
 // run is a stored run with what resuming it after a restart needs.
 type run struct {
 	Run
-	ActionIndex  int
-	TargetAction int
-	Counted      bool
-	Finish       bool
+	ActionIndex   int
+	TargetAction  int
+	ActionVersion string
+	Counted       bool
+	Finish        bool
 }
 
 type scanner interface{ Scan(...any) error }
@@ -33,7 +34,7 @@ func scanRun(row scanner) (run, error) {
 	var events, created string
 	var counted, finished *string
 	err := row.Scan(&r.ID, &r.AutomationID, &r.Status, &r.Reason, &events, &r.Test, &r.ActionIndex, &r.TargetAction,
-		&r.ThreadID, &r.NodeID, &counted, &r.Finish, &created, &finished)
+		&r.ThreadID, &r.NodeID, &counted, &r.Finish, &created, &finished, &r.ActionVersion)
 	if err != nil {
 		return r, err
 	}
@@ -140,7 +141,7 @@ func (s *Service) store(ctx context.Context, a Automation, e signals.Event) erro
 		return err
 	}
 	now := s.now()
-	pending, err := queryRuns(ctx, tx, `WHERE automation_id = ? AND finished_at IS NULL AND test = 0 AND action_index = 0 AND target_action < 0 ORDER BY created_at`, a.ID)
+	pending, err := queryRuns(ctx, tx, `WHERE automation_id = ? AND finished_at IS NULL AND test = 0 AND action_index = 0 AND target_action < 0 AND action_version = ? ORDER BY created_at`, a.ID, actionVersion(a.Actions))
 	if err != nil {
 		return err
 	}
@@ -181,8 +182,8 @@ func (s *Service) store(ctx context.Context, a Automation, e signals.Event) erro
 		} else if !e.Test && a.Limits.CooldownSeconds > 0 {
 			status = RunGrouping
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO automation_runs(id, automation_id, event_key, status, events, test, due_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			target, a.ID, e.ID, status, string(mustJSON([]signals.Event{e})), e.Test, stamp(due), stamp(now)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO automation_runs(id, automation_id, event_key, status, events, test, due_at, created_at, action_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			target, a.ID, e.ID, status, string(mustJSON([]signals.Event{e})), e.Test, stamp(due), stamp(now), actionVersion(a.Actions)); err != nil {
 			return err
 		}
 	}

@@ -55,7 +55,13 @@ export function AutomationForm({ automation, initial, thread, onClose }: {
   const threadId = draft.thread_id;
   const node = draft.node_id || environments[0]?.id || "";
   const conditional = hasCI(draft.trigger);
-  const actions = draft.actions.map((a) => (conditional ? a : { ...a, results: undefined }));
+  const actions = draft.actions.map((a) => {
+    const next = conditional ? a : { ...a, results: undefined };
+    if (next.new_thread?.worktree && !next.new_thread.project_id) {
+      return { ...next, new_thread: { ...next.new_thread, worktree: false } };
+    }
+    return next;
+  });
   const text = summary({ ...draft, actions }, names);
   const save = useAutomationAction((body: AutomationInput) => (automation ? automationsApi.update(automation.id, body) : automationsApi.create(body)));
 
@@ -189,7 +195,7 @@ export function AutomationForm({ automation, initial, thread, onClose }: {
                     </button>
                   </div>
                 )}
-                <ActionFields value={a} onChange={(next) => { setProblem(""); setAction(i, next); }} threadId={threadId} />
+                <ActionFields node={node} value={a} onChange={(next) => { setProblem(""); setAction(i, next); }} threadId={threadId} />
               </div>
             ))}
             <Button

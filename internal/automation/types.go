@@ -80,13 +80,16 @@ type NewThread struct {
 
 // Action runs when the result of the event is in Results (empty: always).
 type Action struct {
-	Kind         string     `json:"kind"`
-	Results      []string   `json:"results,omitempty"`
-	Instructions string     `json:"instructions,omitempty"`
-	ThreadID     string     `json:"thread_id,omitempty"`
-	FreshSession bool       `json:"fresh_session,omitempty"` // clear thread context before sending
-	NewThread    *NewThread `json:"new_thread,omitempty"`
-	Finish       bool       `json:"finish,omitempty"` // finish the automation afterwards
+	ID            string     `json:"id,omitempty" jsonschema:"Keep this action ID on update, including when reordering."`
+	BoundThreadID string     `json:"bound_thread_id,omitempty" jsonschema:"Read only. Current reusable thread."`
+	Deleted       bool       `json:"deleted,omitempty" jsonschema:"Read only. Fixed destination was deleted."`
+	Kind          string     `json:"kind"`
+	Results       []string   `json:"results,omitempty"`
+	Instructions  string     `json:"instructions,omitempty"`
+	ThreadID      string     `json:"thread_id,omitempty"`
+	FreshSession  bool       `json:"fresh_session,omitempty"` // clear thread context before sending
+	NewThread     *NewThread `json:"new_thread,omitempty"`
+	Finish        bool       `json:"finish,omitempty"` // finish the automation afterwards
 }
 
 type Limits struct {

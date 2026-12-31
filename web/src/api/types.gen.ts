@@ -62,6 +62,9 @@ export type Attachment = {
 };
 
 export type AutomationAction = {
+  "id"?: string;
+  "bound_thread_id"?: string;
+  "deleted"?: boolean;
   "kind": string;
   "results"?: string[];
   "instructions"?: string;
