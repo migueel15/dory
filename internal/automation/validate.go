@@ -14,7 +14,6 @@ import (
 
 	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
-	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/domain/threadmode"
 	"github.com/migueel15/dory/internal/signals"
 	"github.com/migueel15/dory/internal/workspace"
@@ -67,23 +66,20 @@ func (s *Service) prepare(ctx context.Context, actor Actor, a *Automation, in In
 	if in.Name == "" || utf8.RuneCountInString(in.Name) > 100 || strings.ContainsAny(in.Name, "\r\n") {
 		return invalid("Pon un nombre de una línea de entre 1 y 100 caracteres")
 	}
+	if actor.restricted() {
+		if in.ThreadID != "" && in.ThreadID != actor.Thread {
+			return apperr.New(apperr.Forbidden, "Un agente solo puede suscribir su propio hilo")
+		}
+		if in.NodeID != "" && in.NodeID != a.NodeID {
+			return apperr.New(apperr.Forbidden, "Elegir el nodo evaluador requiere permisos completos")
+		}
+	}
 	a.Name, a.ThreadID = in.Name, in.ThreadID
 	nodes := s.Nodes(ctx)
 	known := func(id string) bool { return slices.ContainsFunc(nodes, func(n Node) bool { return n.ID == id }) }
 	a.NodeID = in.NodeID
 	if a.NodeID == "" || a.NodeID == "local" {
 		a.NodeID = s.Node
-	}
-	var own data.Thread
-	if actor.Agent {
-		t, err := s.Store.Thread(ctx, actor.Thread)
-		if err != nil {
-			return apperr.New(apperr.Forbidden, "Solo un hilo abierto puede crear o cambiar automatizaciones")
-		}
-		own = t
-		if a.ThreadID != "" && a.ThreadID != actor.Thread {
-			return apperr.New(apperr.Forbidden, "Un agente solo puede suscribir su propio hilo")
-		}
 	}
 	if a.ThreadID != "" {
 		t, err := s.Store.Thread(ctx, a.ThreadID)
@@ -120,6 +116,9 @@ func (s *Service) prepare(ctx context.Context, actor Actor, a *Automation, in In
 		}
 		// Never let an API client supply a binding to an arbitrary thread.
 		act.BoundThreadID, act.Deleted = "", false
+		if actor.full && act.Kind != ActionNotify && strings.TrimSpace(act.Instructions) == "" {
+			return invalid("Escribe las instrucciones para el agente")
+		}
 		if utf8.RuneCountInString(act.Instructions) > maxInstructions {
 			return invalid("Las instrucciones admiten como máximo 8000 caracteres")
 		}
@@ -143,7 +142,7 @@ func (s *Service) prepare(ctx context.Context, actor Actor, a *Automation, in In
 				act.ThreadID = a.ThreadID
 				continue
 			}
-			if actor.Agent {
+			if actor.restricted() {
 				if act.ThreadID != "" && act.ThreadID != actor.Thread {
 					return apperr.New(apperr.Forbidden, "Un agente solo puede enviar mensajes a su propio hilo")
 				}
@@ -210,14 +209,11 @@ func (s *Service) prepare(ctx context.Context, actor Actor, a *Automation, in In
 			if nt.RuntimeMode != "" && nt.RuntimeMode != restrictedMode && nt.RuntimeMode != "full-access" {
 				return invalid("Modo de permisos no válido")
 			}
-			if actor.Agent {
-				// The new thread never gets more runtime permissions than the thread that asks.
-				if own.RuntimeMode == restrictedMode {
-					if nt.RuntimeMode == "full-access" {
-						return apperr.New(apperr.Forbidden, "El hilo nuevo no puede tener más permisos que este")
-					}
-					nt.RuntimeMode = restrictedMode
+			if actor.restricted() {
+				if nt.RuntimeMode == "full-access" {
+					return apperr.New(apperr.Forbidden, "El hilo nuevo no puede tener más permisos que este")
 				}
+				nt.RuntimeMode = restrictedMode
 			}
 			if nt.ReuseThread && old.NewThread != nil && compatible(*old.NewThread, nt) {
 				act.BoundThreadID = old.BoundThreadID

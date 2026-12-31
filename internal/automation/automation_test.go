@@ -32,6 +32,7 @@ type fake struct {
 	spawnOn error
 }
 
+func (f *fake) Providers(context.Context) []runtime.Status      { return nil }
 func (f *fake) InterestsChanged()                               {}
 func (f *fake) Delivery(context.Context, string, string) string { return "poll" }
 func (f *fake) AwaitPreparation(context.Context, string) error  { return nil }
@@ -323,7 +324,10 @@ func TestAgentPermissions(t *testing.T) {
 	}
 	other := e.create(t, Input{Name: "user rule", Trigger: Trigger{Source: signals.SourceSchedule, Schedule: &Schedule{EveryMinutes: 5}},
 		Actions: []Action{{Kind: ActionNotify}}})
-	agent := Actor{Agent: true, Thread: e.thread.ID}
+	agent, err := e.Agent(ctx, e.thread.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := e.Get(ctx, agent, other.ID); err == nil {
 		t.Fatal("an agent read a rule of others")
 	}
@@ -356,11 +360,14 @@ func TestChatAgentSpawnsNormalThreadAndAssignsGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	groupID := groups[0].ID
-	agent := Actor{Agent: true, Thread: e.thread.ID}
+	agent, err := e.Agent(ctx, e.thread.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	a, err := e.Create(ctx, agent, Input{
 		Name:    "from chat",
 		Trigger: Trigger{Source: signals.SourceSchedule, Schedule: &Schedule{EveryMinutes: 5}},
-		Actions: []Action{{Kind: ActionNewThread, NewThread: &NewThread{GroupID: groupID}}},
+		Actions: []Action{{Kind: ActionNewThread, Instructions: "revisar", NewThread: &NewThread{GroupID: groupID}}},
 	})
 	if err != nil {
 		t.Fatalf("create from chat: %v", err)
@@ -656,4 +663,126 @@ func TestReuseRetryAfterDeletionAndConfigurationChange(t *testing.T) {
 	if err != nil || edited.Actions[0].BoundThreadID != "" {
 		t.Fatalf("permissions: %+v %v", edited, err)
 	}
+}
+
+func TestAutomationEffectivePermissions(t *testing.T) {
+	e := setup(t)
+	ctx := t.Context()
+	for _, mode := range []string{"", "unknown", restrictedMode} {
+		if e.fullAccess(ctx, data.Thread{RuntimeMode: mode}) {
+			t.Fatalf("unexpected full access for %q", mode)
+		}
+	}
+	side, err := e.Store.Threads().Create(ctx, data.Thread{NodeID: e.Node, RuntimeMode: "full-access", SideOf: &e.thread.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if actor, err := e.Agent(ctx, side.ID); err != nil || actor.restricted() {
+		t.Fatalf("full side chat: %+v %v", actor, err)
+	}
+	if _, err := e.Store.Threads().Patch(ctx, e.thread.ID, data.Fields{"runtime_mode": restrictedMode}); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := e.Agent(ctx, side.ID)
+	if err != nil || !actor.restricted() {
+		t.Fatalf("restricted side chat: %+v %v", actor, err)
+	}
+	foreign := e.create(t, recurring(Action{Kind: ActionNotify}))
+	e.f.nodes = append(e.f.nodes, Node{ID: "remote", Online: true})
+	in := recurring(Action{Kind: ActionThread, ThreadID: e.thread.ID, Instructions: "review"})
+	if _, err := e.Create(ctx, actor, in); err == nil {
+		t.Fatal("targeted another thread")
+	}
+	in = recurring(Action{Kind: ActionNotify})
+	in.NodeID = "remote"
+	if _, err := e.Create(ctx, actor, in); err == nil {
+		t.Fatal("selected another evaluator")
+	}
+	in.NodeID = ""
+	own, err := e.Create(ctx, actor, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.List(ctx, actor, ""); err != nil || len(got) != 1 || got[0].ID != own.ID {
+		t.Fatalf("visible: %+v, %v", got, err)
+	}
+	_, update := e.Update(ctx, actor, foreign.ID, in)
+	_, pause := e.Pause(ctx, actor, foreign.ID)
+	_, resume := e.Resume(ctx, actor, foreign.ID)
+	_, runs := e.Runs(ctx, actor, foreign.ID)
+	for i, err := range []error{update, pause, resume, runs, e.Delete(ctx, actor, foreign.ID), e.Test(ctx, actor, own.ID), e.CancelRun(ctx, actor, own.ID, "any")} {
+		if err == nil {
+			t.Errorf("restricted operation %d succeeded", i)
+		}
+	}
+	if err := e.Store.ArchiveThread(ctx, e.thread.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Agent(ctx, e.thread.ID); err == nil {
+		t.Fatal("accepted archived caller")
+	}
+	if actor, err := e.Agent(ctx, side.ID); err == nil && !actor.restricted() {
+		t.Fatal("archived host granted full access")
+	}
+}
+
+func TestAutomationFullAccessDestinations(t *testing.T) {
+	e := setup(t)
+	ctx := t.Context()
+	actor, err := e.Agent(ctx, e.thread.ID)
+	if err != nil || actor.restricted() {
+		t.Fatalf("caller: %+v %v", actor, err)
+	}
+	e.f.nodes = append(e.f.nodes, Node{ID: "remote", Online: true})
+	project, err := e.Store.Projects().Create(ctx, data.Project{Name: "Other", Slug: "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := e.Store.Threads().Create(ctx, data.Thread{NodeID: "remote", ProjectID: &project.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nt := &NewThread{ProjectID: project.ID, Nodes: []string{"remote", e.Node}, ReuseThread: true, RuntimeMode: "full-access", Provider: "codex", Model: "demo", Effort: "high"}
+	in := recurring(Action{Kind: ActionNewThread, NewThread: nt, Instructions: "review", BoundThreadID: other.ID},
+		Action{Kind: ActionThread, ThreadID: other.ID, Instructions: "continue"})
+	in.NodeID = "remote"
+	a, err := e.Create(ctx, actor, in)
+	if err != nil || a.NodeID != "remote" || a.Actions[0].BoundThreadID != "" || a.Actions[0].NewThread.ProjectID != project.ID || a.Actions[1].ThreadID != other.ID {
+		t.Fatalf("cross-project destinations: %+v, %v", a, err)
+	}
+	userRule := e.create(t, recurring(Action{Kind: ActionNotify}))
+	edited, err := e.Update(ctx, actor, userRule.ID, in)
+	if err != nil || edited.CreatedBy != "user" || edited.CreatedIn != "" {
+		t.Fatalf("user origin: %+v, %v", edited, err)
+	}
+	sub := recurring(Action{Kind: ActionThread, Instructions: "continue"})
+	sub.ThreadID, sub.NodeID = other.ID, e.Node
+	got, err := e.Create(ctx, actor, sub)
+	if err != nil || got.NodeID != "remote" || got.Actions[0].ThreadID != other.ID {
+		t.Fatalf("subscription: %+v, %v", got, err)
+	}
+	sub.ThreadID = e.thread.ID
+	if _, err := e.Update(ctx, actor, got.ID, sub); err == nil {
+		t.Fatal("rebound a subscription")
+	}
+	sub.ThreadID = other.ID
+	sub.Actions[0].ThreadID = e.thread.ID
+	in.ThreadID = other.ID
+	invalidNode := recurring(Action{Kind: ActionNotify})
+	invalidNode.NodeID = "missing"
+	wt := true
+	for i, bad := range []Input{sub, in, invalidNode,
+		recurring(Action{Kind: ActionThread, ThreadID: other.ID, Instructions: " "}),
+		recurring(Action{Kind: ActionNewThread, Instructions: "start", NewThread: &NewThread{Worktree: &wt}}),
+		recurring(Action{Kind: ActionNewThread, Instructions: "start", NewThread: &NewThread{Nodes: []string{"missing"}}}),
+		recurring(Action{Kind: ActionNewThread, Instructions: "start", NewThread: &NewThread{RuntimeMode: "unknown"}}),
+	} {
+		if _, err := e.Create(ctx, actor, bad); err == nil {
+			t.Errorf("accepted invalid input %d", i)
+		}
+	}
+}
+
+func TestIntentionalMainCIFailure(t *testing.T) {
+	t.Fatal("fallo intencionado para probar la automatización de fallos de CI en main")
 }
