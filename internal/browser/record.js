@@ -21,7 +21,7 @@
         total += e.data.size;
       }
     };
-    recorder.start(1000);
+    recorder.start(250);
   };
   rec.push = async (b64) => {
     if (!ctx) return false;
@@ -39,9 +39,14 @@
   rec.size = () => total;
   rec.stop = async () => {
     if (!recorder) return "";
-    // The stream only carries changes: repaint so a still ending keeps its time.
-    ctx.drawImage(canvas, 0, 0);
-    await new Promise(resolve => setTimeout(resolve, 100));
+    // Drawing the first image does not mean the encoder has emitted bytes.
+    // Keep a still canvas producing frames until a nonempty chunk arrives.
+    // Bound the wait and let stop flush any remaining data even on timeout.
+    const deadline = Date.now() + 3000;
+    do {
+      ctx.drawImage(canvas, 0, 0);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    } while (!total && recorder.state === "recording" && Date.now() < deadline);
     return new Promise((resolve, reject) => {
       const finish = () => {
         const blob = new Blob(chunks, {type: mime || "video/webm"});

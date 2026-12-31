@@ -163,8 +163,13 @@ func TestRecordRejectsSecondRecording(t *testing.T) {
 	if err := m.RecordStart(ctx, "th", RecordOptions{TabID: tab, Target: TargetInternal}); err == nil {
 		t.Fatal("a second recording on the same page must fail")
 	}
-	if _, err := m.RecordStop(ctx, "th", tab, TargetInternal); err != nil {
+	// Stop immediately: the rejected start must leave a usable first video.
+	res, err := m.RecordStop(ctx, "th", tab, TargetInternal)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if res.Frames < 1 || !bytes.HasPrefix(res.Video, []byte{0x1a, 0x45, 0xdf, 0xa3}) {
+		t.Fatalf("immediate stop: frames=%d bytes=%d, want a WebM with a frame", res.Frames, len(res.Video))
 	}
 	waitSameTargets(t, m, before)
 }

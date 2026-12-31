@@ -177,9 +177,14 @@ func (m *Manager) RecordStart(ctx context.Context, threadID string, opts RecordO
 	var shot struct {
 		Data string `json:"data"`
 	}
-	_ = json.Unmarshal(raw, &shot)
-	if shot.Data != "" {
-		r.enqueue(shot.Data)
+	if err := json.Unmarshal(raw, &shot); err != nil {
+		abort()
+		return err
+	}
+	// Do not expose a recording that can be stopped before its first draw.
+	if err := r.draw(ctx, shot.Data); err != nil {
+		abort()
+		return err
 	}
 	evaluate(ctx, p.target, `clearTimeout(window.__doryCursor)`, nil)
 	r.startedAt = time.Now()
@@ -255,18 +260,29 @@ func (r *recording) enqueue(data string) {
 	}
 }
 
+func (r *recording) draw(ctx context.Context, data string) error {
+	var ok bool
+	if data != "" {
+		if err := evaluate(ctx, r.aux, fmt.Sprintf("window.__doryRec.push(%q)", data), &ok); err != nil {
+			return err
+		}
+	}
+	if !ok {
+		return errors.New(i18n.Text("browser.grabacion_vacia"))
+	}
+	r.mu.Lock()
+	r.framesDrawn++
+	r.mu.Unlock()
+	return nil
+}
+
 // feed draws frames in the auxiliary page, one at a time.
 func (r *recording) feed() {
 	defer close(r.feedDone)
 	push := func(data string) {
 		ctx, cancel := context.WithTimeout(context.Background(), timeoutShort)
 		defer cancel()
-		var ok bool
-		if evaluate(ctx, r.aux, fmt.Sprintf("window.__doryRec.push(%q)", data), &ok) == nil && ok {
-			r.mu.Lock()
-			r.framesDrawn++
-			r.mu.Unlock()
-		}
+		_ = r.draw(ctx, data)
 	}
 	for {
 		select {
@@ -337,9 +353,6 @@ func (m *Manager) finishRecording(p *page, r *recording) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		p.target.Call(ctx, "Page.stopScreencast", nil)
-		if !closing {
-			time.Sleep(300 * time.Millisecond)
-		}
 		close(r.stopFeed)
 		<-r.feedDone
 		var (
