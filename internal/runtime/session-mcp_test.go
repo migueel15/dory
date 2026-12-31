@@ -672,14 +672,17 @@ func mustQuery(t *testing.T, raw string) url.Values {
 }
 
 func TestBuildInstructions(t *testing.T) {
-	got := buildInstructions("claude", "opus", []string{"subagent_spawn", "subagent_status", "subagent_cancel", "device_list"}, true, false, false, "")
+	got := buildInstructions("claude", "opus", []string{"subagent_spawn", "artifact_read", "artifact_edit", "artifact_create", "device_list"}, true, false, false, "")
 	if !strings.Contains(got, "through claude, as opus") || !strings.Contains(got, "ToolSearch") {
 		t.Fatalf("missing runtime header: %q", got)
 	}
-	if !strings.Contains(got, "- Subagents:") {
+	if !strings.Contains(got, "## Subagents") {
+		t.Fatal("subagents rule must be visible from the start")
+	}
+	if !strings.Contains(got, "- Artifacts:") {
 		t.Fatal("offered deferred group lacks its compact index line")
 	}
-	if strings.Contains(got, "## Subagents") {
+	if strings.Contains(got, "## Artifacts") {
 		t.Fatal("deferred groups must not send their detailed rules")
 	}
 	if strings.Contains(got, "## Devices") || strings.Contains(got, "- Devices:") || strings.Contains(got, "## Threads") || strings.Contains(got, "- Threads:") {
