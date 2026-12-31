@@ -7,7 +7,7 @@ on:
       - 'mobile/**'
       - '.github/workflows/android.yml'
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
     paths:
       - 'mobile/**'
       - '.github/workflows/android.yml'
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   apk:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
