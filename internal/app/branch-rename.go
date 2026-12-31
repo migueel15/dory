@@ -225,12 +225,21 @@ func (s *Threads) clearNamingEntry(threadID string, st *asyncNamingState) {
 	s.namingMu.Unlock()
 }
 
+func (s *Threads) waitPendingNaming(threadID string) {
+	s.namingMu.Lock()
+	st := s.pendingNaming[threadID]
+	s.namingMu.Unlock()
+	if st != nil {
+		<-st.done
+	}
+}
+
 func (s *Threads) applyAsyncTitle(ctx context.Context, threadID, initialTitle, newTitle string) {
 	if newTitle == "" || newTitle == initialTitle {
 		return
 	}
 	current, err := s.Store.Thread(ctx, threadID)
-	if err != nil || current.ArchivedAt != nil || current.NodeID != s.Node {
+	if err != nil || current.ArchivedAt != nil || (current.NodeID != "" && current.NodeID != s.Node) {
 		return
 	}
 	if current.Title != initialTitle {
@@ -335,7 +344,7 @@ func (s *Threads) safeRenameBranch(ctx context.Context, threadID string, st *asy
 	st.mu.Unlock()
 
 	current, err := s.Store.Thread(ctx, threadID)
-	if err != nil || current.ArchivedAt != nil || current.NodeID != s.Node {
+	if err != nil || current.ArchivedAt != nil || (current.NodeID != "" && current.NodeID != s.Node) {
 		return
 	}
 	if expectedCycle != "" && derefStr(current.CycleStartedAt) != expectedCycle {

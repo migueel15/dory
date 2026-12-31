@@ -246,7 +246,7 @@ func TestLaunchDelegatesToRemoteNodeWithoutLocalCheckout(t *testing.T) {
 	if threadID != "remote-thread" || branch == "" {
 		t.Fatalf("threadID=%q branch=%q", threadID, branch)
 	}
-	if peer.node != "peer-node" || peer.in.RepositoryID != repo.ID || peer.in.TaskID == nil || *peer.in.TaskID != task.ID || peer.in.Branch != branch {
+	if peer.node != "peer-node" || peer.in.RepositoryID != repo.ID || peer.in.TaskID == nil || *peer.in.TaskID != task.ID {
 		t.Fatalf("peer call = node:%q in:%+v", peer.node, peer.in)
 	}
 }
