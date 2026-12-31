@@ -6,7 +6,7 @@ import type { Action, NewThreadSpec } from "../../api/automations";
 import { post } from "../../api/http";
 import { useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
-import { useThreadList } from "../../api/queries/threads";
+import { useProjectBranches, useThreadList } from "../../api/queries/threads";
 import { Icon } from "../../components/icon";
 import { ProjectIcon } from "../../components/project-icon";
 import { Button, iconButton, Input, Label, SearchInput, Segmented, Textarea } from "../../components/ui";
@@ -29,8 +29,8 @@ const CONTEXT_OPTIONS = [
 
 const REUSE_NEW = "__new_reuse__";
 
-export function ActionFields({ value, onChange, threadId }: { value: Action; onChange: (a: Action) => void; threadId?: string }) {
-  const set = (patch: Partial<Action>) => onChange({ ...value, ...patch });
+export function ActionFields({ value, onChange, threadId, node }: { node: string; value: Action; onChange: (a: Action) => void; threadId?: string }) {
+  const set = (patch: Partial<Action>) => onChange({ ...value, ...patch, deleted: undefined });
   const isReuseNew = value.kind === "new_thread" && !!value.new_thread?.reuse_thread;
   const uiKind: "notify" | "thread" | "new_thread" = isReuseNew ? "thread" : (value.kind as "notify" | "thread" | "new_thread");
 
@@ -45,7 +45,7 @@ export function ActionFields({ value, onChange, threadId }: { value: Action; onC
         set({
           kind: "new_thread",
           thread_id: undefined,
-          new_thread: { runtime_mode: "full-access", worktree: true, reuse_thread: true },
+          new_thread: { runtime_mode: "full-access", worktree: false, reuse_thread: true },
         });
       }
     } else {
@@ -53,7 +53,7 @@ export function ActionFields({ value, onChange, threadId }: { value: Action; onC
         kind: "new_thread",
         thread_id: undefined,
         fresh_session: undefined,
-        new_thread: { ...(value.new_thread ?? {}), runtime_mode: value.new_thread?.runtime_mode ?? "full-access", worktree: value.new_thread?.worktree ?? true, reuse_thread: undefined },
+        new_thread: { ...(value.new_thread ?? {}), runtime_mode: value.new_thread?.runtime_mode ?? "full-access", worktree: value.new_thread?.worktree ?? false, reuse_thread: undefined },
       });
     }
   };
@@ -63,7 +63,7 @@ export function ActionFields({ value, onChange, threadId }: { value: Action; onC
       set({
         kind: "new_thread",
         thread_id: undefined,
-        new_thread: { ...(value.new_thread ?? {}), runtime_mode: value.new_thread?.runtime_mode ?? "full-access", worktree: value.new_thread?.worktree ?? true, reuse_thread: true },
+        new_thread: { ...(value.new_thread ?? {}), runtime_mode: value.new_thread?.runtime_mode ?? "full-access", worktree: value.new_thread?.worktree ?? false, reuse_thread: true },
       });
     } else {
       set({ kind: "thread", thread_id: id, new_thread: undefined });
@@ -74,12 +74,13 @@ export function ActionFields({ value, onChange, threadId }: { value: Action; onC
     <div className="space-y-3">
       <div className="space-y-1.5">
         <span className="block text-sm text-slate-600 dark:text-text-secondary">Acción</span>
-        <Segmented label="Acción" value={uiKind} options={KIND_OPTIONS} onChange={pickKind} />
+        <Segmented label="Acción" value={uiKind} options={threadId ? KIND_OPTIONS.filter(([kind]) => kind !== "new_thread") : KIND_OPTIONS} onChange={pickKind} />
       </div>
 
+      {value.deleted && <p role="alert" className={muted}>El hilo se eliminó. Esta acción se omite. Puedes quitarla o elegir otro destino.</p>}
       {uiKind === "thread" && (
         <>
-          <ThreadPicker value={isReuseNew ? REUSE_NEW : (value.thread_id ?? "")} threadId={threadId} onChange={pickThread} />
+          {threadId ? <p className={muted}>Esta suscripción continúa su propio hilo.</p> : <ThreadPicker value={isReuseNew ? REUSE_NEW : (value.thread_id ?? "")} onChange={pickThread} />}
           <div className="space-y-1.5">
             <span className="block text-sm text-slate-600 dark:text-text-secondary">Contexto del hilo</span>
             <Segmented
@@ -90,15 +91,16 @@ export function ActionFields({ value, onChange, threadId }: { value: Action; onC
             />
           </div>
           {isReuseNew && (
-            <NewThreadFields value={value.new_thread ?? { reuse_thread: true }} onChange={(nt) => set({ new_thread: { ...nt, reuse_thread: true } })} />
+            <NewThreadFields node={node} value={value.new_thread ?? { reuse_thread: true }} onChange={(nt) => set({ new_thread: { ...nt, reuse_thread: true } })} />
           )}
         </>
       )}
 
       {uiKind === "new_thread" && (
-        <NewThreadFields value={value.new_thread ?? {}} onChange={(nt) => set({ new_thread: { ...nt, reuse_thread: undefined } })} />
+        <NewThreadFields node={node} value={value.new_thread ?? {}} onChange={(nt) => set({ new_thread: { ...nt, reuse_thread: undefined } })} />
       )}
 
+      {isReuseNew && value.bound_thread_id && <p className={muted}>Cambiar el proyecto, modelo, razonamiento, permisos o worktree creará una conversación nueva en la próxima ejecución. El hilo anterior se conservará.</p>}
       <Label text={uiKind === "notify" ? "Texto del aviso (opcional)" : "Instrucciones para el agente"}>
         <Textarea rows={3} required={uiKind !== "notify"} value={value.instructions ?? ""} onChange={(e) => set({ instructions: e.target.value || undefined })} />
       </Label>
@@ -108,7 +110,7 @@ export function ActionFields({ value, onChange, threadId }: { value: Action; onC
 }
 
 // ThreadPicker lets the user pick "create new and reuse" or search existing threads.
-function ThreadPicker({ value, threadId, onChange }: { value: string; threadId?: string; onChange: (id: string) => void }) {
+function ThreadPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const threads = useThreadList("all").data ?? [];
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -117,12 +119,11 @@ function ThreadPicker({ value, threadId, onChange }: { value: string; threadId?:
     const list: { id: string; title: string }[] = [
       { id: REUSE_NEW, title: "Crear hilo nuevo la primera vez y reutilizarlo" },
     ];
-    if (threadId) list.push({ id: threadId, title: "Este hilo" });
     for (const t of threads) {
-      if (!t.archived_at && t.id !== threadId) list.push({ id: t.id, title: t.title || "Hilo sin título" });
+      if (!t.archived_at) list.push({ id: t.id, title: t.title || "Hilo sin título" });
     }
     return list;
-  }, [threads, threadId]);
+  }, [threads]);
   const selected = options.find((o) => o.id === value);
   const q = query.trim().toLowerCase();
   const filtered = useMemo(() => (q ? options.filter((o) => o.title.toLowerCase().includes(q)) : options).slice(0, 30), [options, q]);
@@ -194,7 +195,7 @@ function ProjectPicker({ value, onChange }: { value: string; onChange: (id: stri
       >
         <span className="flex min-w-0 items-center gap-2">
           {selected && <ProjectIcon project={selected} />}
-          <span className="truncate">{selected ? selected.name : "Sin proyecto"}</span>
+          <span className="truncate">{selected ? selected.name : value ? "Proyecto no disponible" : "Sin proyecto"}</span>
         </span>
         <Icon icon={CaretDown} aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
       </button>
@@ -286,6 +287,7 @@ function PortalModelPicker({ providers, providerId, modelVal, effort, onChange }
         </span>
         <Icon icon={CaretDown} aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
       </button>
+      {providers && (providerId || modelVal) && !currentModel && <p role="alert" className={muted}>El proveedor o modelo no está disponible en este nodo. Elige otro.</p>}
       <FloatingMenu anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} className="p-2">
         <SearchInput autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar modelo…" aria-label="Buscar modelo" />
         <div className="mt-1.5 max-h-56 space-y-2 overflow-y-auto">
@@ -350,7 +352,7 @@ function PortalModelPicker({ providers, providerId, modelVal, effort, onChange }
 // GroupPicker lets the user assign the new thread to a thread group or create one.
 function GroupPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const qc = useQueryClient();
-  const groups = useThreadGroups().data ?? [];
+  const groups = (useThreadGroups().data ?? []).filter((g) => !g.archived);
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState("");
   const [busy, setBusy] = useState(false);
@@ -364,7 +366,7 @@ function GroupPicker({ value, onChange }: { value: string; onChange: (id: string
     try {
       const next = await post<{ id: string; name: string }[]>("/thread-groups", { action: "create", name });
       qc.setQueryData(qk.threadGroups(), next);
-      const created = next.find((g) => g.name.toLowerCase() === name.toLowerCase());
+      const created = next.at(-1);
       if (created) onChange(created.id);
       setCreating("");
       setOpen(false);
@@ -376,13 +378,14 @@ function GroupPicker({ value, onChange }: { value: string; onChange: (id: string
   return (
     <div className="space-y-1">
       <span className="block text-sm text-slate-600 dark:text-text-secondary">Grupo (opcional)</span>
+      {value && !selected && <p className={muted}>Si se eliminó o archivó, se recuperará en la próxima ejecución cuando Dory tenga sus datos. Puedes elegir otro grupo.</p>}
       <button
         ref={anchorRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 hover:bg-slate-50 dark:border-border-strong dark:bg-surface dark:text-text dark:hover:bg-raised sm:min-h-8"
       >
-        <span className={`truncate ${selected ? "" : "text-slate-500 dark:text-muted"}`}>{selected ? selected.name : "Sin grupo"}</span>
+        <span className={`truncate ${selected ? "" : "text-slate-500 dark:text-muted"}`}>{selected ? selected.name : value ? "Grupo no disponible" : "Sin grupo"}</span>
         <Icon icon={CaretDown} aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
       </button>
       <FloatingMenu anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} className="p-2">
@@ -435,19 +438,28 @@ function GroupPicker({ value, onChange }: { value: string; onChange: (id: string
   );
 }
 
-function NewThreadFields({ value, onChange }: { value: NewThreadSpec; onChange: (v: NewThreadSpec) => void }) {
+function NewThreadFields({ value, onChange, node }: { node: string; value: NewThreadSpec; onChange: (v: NewThreadSpec) => void }) {
   const environments = useEnvironments();
   const nodes = value.nodes ?? [];
-  // Models come from the preferred node; this one while none is chosen.
-  const first = nodes[0] && nodes[0] !== environments[0]?.id ? nodes[0] : "local";
+  const target = nodes[0] || node;
+  const first = target && target !== environments[0]?.id ? target : "local";
+  const project = value.project_id;
+  const git = useProjectBranches(first, project, { enabled: !!project && value.mode !== "chat", retry: false });
+  const canWorktree = !!project && value.mode !== "chat" && git.isSuccess && !!(git.data.current || git.data.branches.length);
+  const worktreeHelp = !project ? "Elige un proyecto para usar un worktree."
+    : git.isError ? "No se pudo comprobar Git en el nodo elegido."
+    : git.isLoading ? "Comprobando Git…" : "Se necesita un repositorio Git con al menos un commit.";
   const providers = useProviders(first).data;
   const set = (patch: Partial<NewThreadSpec>) => onChange({ ...value, ...patch });
-  const [extraOpen, setExtraOpen] = useState(() => !!(value.title || value.runtime_mode === "approval-required" || nodes.length > 0));
+  useEffect(() => {
+    if (value.worktree && (!project || (git.isSuccess && !canWorktree))) set({ worktree: false });
+  }, [project, git.isSuccess, canWorktree, value.worktree]);
+  const [extraOpen, setExtraOpen] = useState(() => !!(value.worktree || value.title || value.runtime_mode === "approval-required" || nodes.length > 0));
 
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        <ProjectPicker value={value.project_id ?? ""} onChange={(v) => set({ project_id: v || undefined })} />
+        <ProjectPicker value={value.project_id ?? ""} onChange={(v) => set({ project_id: v || undefined, worktree: v === project ? value.worktree : false })} />
         <PortalModelPicker
           providers={providers}
           providerId={value.provider}
@@ -466,7 +478,8 @@ function NewThreadFields({ value, onChange }: { value: NewThreadSpec; onChange: 
             options={[{ value: "full-access", label: "Acceso total" }, { value: "approval-required", label: "Pide aprobación" }]} />
           <p className={muted}>El agente actuará sin que estés delante.{(value.runtime_mode ?? "full-access") === "full-access" ? " Con acceso total no pedirá permiso para nada." : " Si pide permiso, esperará tu respuesta."}</p>
           <Label text="Título (opcional)"><Input value={value.title ?? ""} onChange={(e) => set({ title: e.target.value || undefined })} /></Label>
-          <Check checked={value.worktree ?? false} onChange={(worktree) => set({ worktree })}>Usar un worktree nuevo</Check>
+          <Check disabled={!canWorktree} checked={canWorktree && !!value.worktree} onChange={(worktree) => set({ worktree })}>Usar un worktree nuevo</Check>
+          {!canWorktree && <p className={muted}>{worktreeHelp}</p>}
           <NodeOrder value={nodes} onChange={(n) => set({ nodes: n.length ? n : undefined })} />
         </div>
       </details>

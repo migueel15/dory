@@ -75,6 +75,7 @@ function whenText(input: AutomationInput, names: Names) {
 function actionText(a: Action, input: AutomationInput, names: Names) {
   const prefix = a.results?.length === 1 && a.results[0] === "failure" ? "si falla, "
     : a.results?.length === 1 && a.results[0] === "success" ? "si termina bien, " : "";
+  if (a.deleted) return `${prefix}omitir el hilo eliminado`;
   if (a.kind === "notify") return `${prefix}avisarte`;
   if (a.kind === "new_thread") {
     const project = a.new_thread?.project_id && names.project?.(a.new_thread.project_id);

@@ -53,7 +53,7 @@ export function AutomationCard({ a, names, onEdit, bare }: { a: Automation; name
           {a.thread_id && <StatusPill>Suscripción</StatusPill>}
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {a.status !== "finished" && <Button variant="ghost" className="sm:h-8" disabled={toggle.isPending} onClick={() => toggle.mutate()}>{a.status === "active" ? "Pausar" : "Reanudar"}</Button>}
+          {(a.status !== "finished" || (a.thread_id && a.status_reason === "El hilo se archivó")) && <Button variant="ghost" className="sm:h-8" disabled={toggle.isPending} onClick={() => toggle.mutate()}>{a.status === "active" ? "Pausar" : "Reanudar"}</Button>}
           <Button variant="ghost" className="sm:h-8" onClick={onEdit}>Editar</Button>
           <Button variant="ghost" className="sm:h-8" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? "Probando…" : "Probar"}</Button>
           <Button variant="ghost" className="sm:h-8" aria-expanded={history} onClick={() => setHistory(!history)}>Historial</Button>
