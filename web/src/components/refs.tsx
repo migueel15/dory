@@ -1,3 +1,4 @@
+import { CIIndicator } from "../features/github/ci";
 import { consent, importImage, readImage, remoteImage } from "../lib/image-source";
 import { Children, createContext, useContext, useEffect, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes, type ReactNode } from "react";
 import { CheckCircle, GitMerge, GitPullRequest, Globe, RadioButton, XCircle } from "@phosphor-icons/react";
@@ -145,6 +146,7 @@ function GithubRefLink({ kind, className, children, ...to }: GithubTarget & { ki
       <RefBody icon={<GithubMark />} mark={<GithubGlyph pull={isPull} state={info?.state} />} tone={tone}>
         {children ?? `${refs?.repo?.toLowerCase() === full.toLowerCase() ? "" : to.repo}#${to.number}`}
       </RefBody>
+      {isPull && <CIIndicator pull={info?.checks} />}
     </Link>
   );
 }

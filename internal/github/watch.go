@@ -34,6 +34,7 @@ type watchedPull struct {
 	UpdatedAt string  `json:"updated_at"`
 	Head      struct {
 		Ref string `json:"ref"`
+		SHA string `json:"sha"`
 	} `json:"head"`
 }
 
@@ -127,12 +128,18 @@ func (c *Client) watchOnce(ctx context.Context, changed func()) time.Duration {
 			fromRelay = true
 		}
 		lastFetch := c.lastWatchFetch[repo]
+		visible := time.Since(c.beat) < beatTTL
 		c.mu.Unlock()
 		if wait > 0 {
 			break
 		}
 		// CI can change without bumping a pull request's updated_at.
-		if !lastFetch.IsZero() && (!hasPendingCI(prev.pulls) || time.Since(lastFetch) < hotTTL) {
+		// Also rediscover retries and delayed starts after an idle result.
+		ttl := cacheTTL
+		if visible || hasPendingCI(prev.pulls) {
+			ttl = hotTTL
+		}
+		if !lastFetch.IsZero() && (len(prev.pulls) == 0 || time.Since(lastFetch) < ttl) {
 			continue
 		}
 		data, err := c.fetchRepo(ctx, repo, project)
@@ -141,16 +148,22 @@ func (c *Client) watchOnce(ctx context.Context, changed func()) time.Duration {
 			continue
 		}
 		c.mu.Lock()
-		c.byRepo[repo] = data
+		ciChanged := c.storeRepo(repo, data)
 		c.lastWatchFetch[repo] = time.Now()
 		if c.fetched.IsZero() {
 			c.fetched = c.lastWatchFetch[repo]
 		}
 		c.mu.Unlock()
-		if fromRelay || lastFetch.IsZero() || ciFingerprint(prev.pulls) != ciFingerprint(data.pulls) {
+		if fromRelay || lastFetch.IsZero() || ciChanged {
 			notify = true
 		}
 	}
+	// Open can observe the last check before us. Publish that snapshot even
+	// if every REST poll returned 304 and no further checks are pending.
+	c.mu.Lock()
+	notify = notify || c.ciChanged
+	c.ciChanged = false
+	c.mu.Unlock()
 	if notify {
 		changed()
 	}
@@ -167,11 +180,11 @@ func hasPendingCI(pulls []Pull) bool {
 }
 
 func ciFingerprint(pulls []Pull) string {
-	var b string
+	var b strings.Builder
 	for _, p := range pulls {
-		b += fmt.Sprintf("%d:%s:%d/%d/%d;", p.Number, p.CI, p.CIPassed, p.CIFailed, p.CIPending)
+		fmt.Fprintf(&b, "%d:%s:%s:%d/%d/%d;", p.Number, p.ciRef, p.CI, p.CIPassed, p.CIFailed, p.CIPending)
 	}
-	return b
+	return b.String()
 }
 
 // pollRepo reports whether any listed pull request changed since the last
@@ -193,7 +206,7 @@ func (c *Client) pollRepo(ctx context.Context, repo string) (bool, time.Duration
 	diff := false
 	for _, p := range pulls {
 		state := finalState(p.State, p.Draft, p.MergedAt != nil)
-		next.print[p.Number] = state + "@" + p.UpdatedAt
+		next.print[p.Number] = state + "@" + p.UpdatedAt + "@" + p.Head.SHA
 		if prev.print[p.Number] != next.print[p.Number] {
 			diff = true
 			storeState(repo, p, state)

@@ -102,14 +102,16 @@ func (c *Client) ClosedPage(ctx context.Context, kind, project, cursor string) (
 				log.Printf("github: closed %s of %s: %v", kind, repo, err)
 				return
 			}
+			var pulls []Pull
+			for _, w := range data.Repository.PullRequests.Nodes {
+				pulls = append(pulls, c.pull(ctx, w, repo, p))
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			info := data.Repository.Issues.PageInfo
 			if kind == "pulls" {
 				info = data.Repository.PullRequests.PageInfo
-				for _, w := range data.Repository.PullRequests.Nodes {
-					out.Pulls = append(out.Pulls, w.pull(repo, p))
-				}
+				out.Pulls = append(out.Pulls, pulls...)
 			} else {
 				for _, w := range data.Repository.Issues.Nodes {
 					out.Issues = append(out.Issues, w.issue(repo, p))

@@ -3,17 +3,17 @@ import { Icon } from "../../components/icon";
 import { useEffect,useRef,useState } from "react";
 import type { CardPull } from "../../api/types.gen";
 import { useGithubDetail,useGithubOverview } from "../../api/queries/github";
+import { useGithubWatch } from "../../api/live";
+import { CIIndicator, ciStatus } from "../github/ci";
 import { useBoard } from "../../api/queries/hooks";
 import { HoverCard } from "../../components/tooltip";
 
 // A pull request or issue tied to a thread through its task, with its state.
-export type GhRef = { kind: "pull" | "issue"; number: number; title: string; state: string; repo?: string };
+export type GhRef = { kind: "pull" | "issue"; number: number; title: string; state: string; repo?: string; pull?: CardPull };
 
 const LOOK: Record<string, { icon: PhosphorIcon; tone: string; label: string }> = {
-  "pull:failed": { icon: GitPullRequest, tone: "text-danger-text", label: "CI fallido" },
   "pull:conflict": { icon: GitPullRequest, tone: "text-danger-text", label: "Conflictos" },
   "pull:changes": { icon: GitPullRequest, tone: "text-warning-text", label: "Cambios solicitados" },
-  "pull:pending": { icon: GitPullRequest, tone: "text-warning-text", label: "CI en curso" },
   "pull:open": { icon: GitPullRequest, tone: "text-success-text", label: "Abierta" },
   "pull:draft": { icon: GitPullRequest, tone: "text-slate-400 dark:text-muted", label: "Borrador" },
   "pull:merged": { icon: GitMerge, tone: "text-merged-text", label: "Mergeada" },
@@ -29,15 +29,14 @@ function pullRef(p: CardPull): GhRef {
   let state = p.state;
   if (state === "open" || state === "draft") {
     if (p.mergeable === "CONFLICTING") state = "conflict";
-    else if (p.ci_failed || p.ci === "FAILURE" || p.ci === "ERROR") state = "failed";
     else if (p.review_decision === "CHANGES_REQUESTED") state = "changes";
-    else if (state === "open" && (p.ci_pending || p.ci === "PENDING" || p.ci === "EXPECTED")) state = "pending";
   }
-  return { kind: "pull", number: p.number, repo: p.repo, title: p.title ?? "", state };
+  return { kind: "pull", number: p.number, repo: p.repo, title: p.title ?? "", state, pull: p };
 }
 
 // A task shares its issue. Each thread only shows PRs from its own cycle.
 export function useThreadRefs() {
+  useGithubWatch();
   const board = useBoard("", { refetchInterval: 30_000 });
   const threads = useBoard("", { refetchInterval: 30_000 }, true);
   const gh = useGithubOverview({ staleTime: 60_000, retry: false });
@@ -81,6 +80,7 @@ export function RefChip({ r, listVisible, pulls = [] }: { r: GhRef; listVisible:
   const chip = useRef<HTMLSpanElement>(null);
   const [inView, setInView] = useState(false);
   const { icon: Glyph, tone, label } = look(r);
+  const ci = ciStatus(r.pull);
   const isPull = r.kind === "pull";
   const id = isPull ? r.number : `#${r.number}`;
   const labelKind = isPull ? "PR" : "Issue";
@@ -101,15 +101,17 @@ export function RefChip({ r, listVisible, pulls = [] }: { r: GhRef; listVisible:
   });
   const title = r.title || (isPull ? detail.data?.pull?.title : detail.data?.issue?.title);
   return (
-    <span ref={chip} onPointerEnter={(e) => setAnchor(e.currentTarget)} onPointerLeave={() => setAnchor(null)} aria-label={`${labelKind} ${id} · ${label}${pulls.length > 1 ? ` · ${pulls.length} PRs en total` : ""}`}
+    <span ref={chip} onPointerEnter={(e) => setAnchor(e.currentTarget)} onPointerLeave={() => setAnchor(null)} aria-label={`${labelKind} ${id} · ${label}${ci.visible ? ` · ${ci.label}` : ""}${pulls.length > 1 ? ` · ${pulls.length} PRs en total` : ""}`}
       className={`${refLine} text-[0.6875rem] ${tone}`}>
       <Icon icon={Glyph} className="size-3.5" /><span className={numerals}>{pulls.length > 1 ? `+${pulls.length - 1}` : id}</span>
+      <CIIndicator pull={r.pull} />
       {anchor && (
         <HoverCard key={title ?? ""} anchor={anchor}>
           {/* One line inside the tooltip bubble: state icon, number and title. */}
           <div className="flex max-w-80 items-center justify-center gap-2 leading-[0.875rem]">
             <Icon icon={Glyph} className={`size-3.5 shrink-0 ${tone}`} />
             <span className={`shrink-0 font-semibold tabular-nums ${numerals}`}>{id}</span>
+            {ci.visible && <span className="shrink-0">{ci.progress || ci.label}</span>}
             {title && <span className="min-w-0 truncate">{title}</span>}
           </div>
           {pulls.length > 1 && (
@@ -117,7 +119,7 @@ export function RefChip({ r, listVisible, pulls = [] }: { r: GhRef; listVisible:
               {pulls.slice(0, -1).reverse().map(p => {
                 const { icon: PullGlyph, tone } = look(p);
                 return <span key={`${p.repo}-${p.number}`} className={`${refLine} ${tone}`}>
-                  <Icon icon={PullGlyph} className="size-3.5" /><span className={numerals}>{p.number}</span>
+                  <Icon icon={PullGlyph} className="size-3.5" /><span className={numerals}>{p.number}</span><CIIndicator pull={p.pull} />
                 </span>;
               })}
             </div>

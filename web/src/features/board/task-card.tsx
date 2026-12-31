@@ -1,4 +1,4 @@
-import { Archive,Chats,CheckCircle,CircleDashed,CircleNotch,Clock,FileDashed,FileText,GitMerge,GitPullRequest,Prohibit,Warning,XCircle } from "@phosphor-icons/react";
+import { Archive,Chats,CheckCircle,CircleDashed,CircleNotch,FileDashed,FileText,GitMerge,GitPullRequest,Prohibit,Warning } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -10,6 +10,7 @@ import { useMesh,useNode,useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { EnvIcon } from "../../components/env-icon";
 import { ProjectIcon } from "../../components/project-icon";
+import { CIIndicator, ciStatus, type Checks } from "../github/ci";
 import { Tip,useArm } from "../github/github-ui";
 import { GAP,MORE_H,PAD,ago,archivedThreadsCount,lastActivity,status } from "./card-layout";
 import { slot } from "./card-status";
@@ -155,19 +156,18 @@ export const REF_STATE = {
     merged: { label: "Fusionada", Icon: GitMerge, tone: "text-merged-text" },
     closed: { label: "Cerrada", Icon: GitPullRequest, tone: "text-danger-text" },
     conflict: { label: "Con conflictos", Icon: Warning, tone: "text-danger-text" },
-    failing: { label: "CI fallido", Icon: XCircle, tone: "text-danger-text" },
-    running: { label: "CI en curso", Icon: Clock, tone: "text-warning-text" },
   },
 };
 
 // RefPill goes to the issue or pull request inside Dory's GitHub view; its icon and color show the state, its tooltip names it.
-export function RefPill({ repo, kind, number, state, title }: { repo?: string; kind: "issues" | "pulls"; number: number; state?: string; title?: string }) {
+export function RefPill({ repo, kind, number, state, title, pull }: { pull?: Checks; repo?: string; kind: "issues" | "pulls"; number: number; state?: string; title?: string }) {
   const known = state ? (REF_STATE[kind] as Record<string, (typeof REF_STATE)["issues"]["open"]>)[state] : undefined;
   const RefIcon = known?.Icon ?? (kind === "issues" ? CircleDashed : GitPullRequest);
-  const label = `${kind === "pulls" ? "Pull request" : "Issue"} #${number}${known ? ` · ${known.label}` : ""}`;
+  const ci = ciStatus(pull);
+  const label = `${kind === "pulls" ? "Pull request" : "Issue"} #${number}${known ? ` · ${known.label}` : ""}${ci.visible ? ` · ${ci.label}` : ""}`;
   const tip = title ? `${title}\n${label}` : label;
   const m = repo?.match(/^([\w.-]+)\/([\w.-]+)$/);
-  const body = <><Icon icon={RefIcon} aria-hidden="true" className={`size-3.5 shrink-0 ${known?.tone ?? ""}`} />#{number}</>;
+  const body = <><Icon icon={RefIcon} aria-hidden="true" className={`size-3.5 shrink-0 ${known?.tone ?? ""}`} />#{number}<CIIndicator pull={pull} /></>;
   if (!m) return <span className={PILL} title={tip}>{body}</span>;
   return <Link to="/github/$owner/$repo/$kind/$number" params={{ owner: m[1], repo: m[2], kind, number: String(number) }} draggable={false} title={tip} aria-label={tip} className={`${PILL} no-underline hover:bg-slate-100 dark:hover:bg-white/5`}>{body}</Link>;
 }
@@ -253,7 +253,6 @@ const NEEDS_YOU_REASON: Record<string, string> = {
   ready_to_validate: "Lista para validar",
   plan_pending: "Plan pendiente de aprobar",
   implemented_no_pr: "Implementación sin PR",
-  ci_failed: "CI fallido",
   merge_conflicts: "Conflictos de merge",
   changes_requested: "Cambios pedidos",
   pr_closed_unmerged: "PR cerrada sin mergear",
@@ -261,13 +260,8 @@ const NEEDS_YOU_REASON: Record<string, string> = {
   issue_open_pulls_merged: "Issue abierta con PRs mergeadas",
 };
 
-// pullState adds to an open or draft pull request what is wrong or pending in it.
-export function pullState(state?: string, ci?: string, mergeable?: string) {
-  if (state !== "open" && state !== "draft") return state;
-  if (mergeable === "CONFLICTING") return "conflict";
-  if (ci === "FAILURE" || ci === "ERROR") return "failing";
-  if (state === "open" && (ci === "PENDING" || ci === "EXPECTED")) return "running";
-  return state;
+export function pullState(state?: string, mergeable?: string) {
+  return (state === "open" || state === "draft") && mergeable === "CONFLICTING" ? "conflict" : state;
 }
 
 // PlanPill says the task has a plan: grey while it is only written, green once accepted.
@@ -278,7 +272,7 @@ function PlanPill({ accepted }: { accepted: boolean }) {
 }
 
 // TaskPills are the issue, pull requests and plan of a task, as the card and its detail show them.
-export function TaskPills({ c }: { c: BoardCard }) {
+export function TaskPills({ c, footerCI }: { c: BoardCard; footerCI?: boolean }) {
   const repo = c.pull?.repo ?? c.repo;
   const issueNum = c.number ?? c.issue_number;
   const pulls = c.pulls ?? [];
@@ -290,10 +284,14 @@ export function TaskPills({ c }: { c: BoardCard }) {
   return (
     <>
       {issueNum && <RefPill repo={repo} kind="issues" number={issueNum} state={issueState} title={c.source === "github" && issueNum === c.number ? c.title : undefined} />}
-      {pulls.length > 1 ? <PullSummary c={c} /> : pulls.length > 0 ? (
-        pulls.map((p) => <RefPill key={`${p.repo}#${p.number}`} repo={p.repo || repo} kind="pulls" number={p.number} state={pullState(p.state, p.ci, p.mergeable || full(p.number, p.repo)?.mergeable)} title={p.title || full(p.number, p.repo)?.title} />)
-      ) : number ? (
-        <RefPill repo={repo} kind="pulls" number={number} state={pullState(c.pr_state ?? (c.pull?.draft ? "draft" : undefined), full(number)?.ci, full(number)?.mergeable)} title={full(number)?.title} />
+      {pulls.length > 1 && <PullSummary c={c} />}
+      {pulls.length ? pulls.map(p => {
+        if (pulls.length > 1 && !ciStatus(p).visible) return null;
+        const detail = full(p.number, p.repo);
+        return <RefPill key={`${p.repo}#${p.number}`} repo={p.repo || repo} kind="pulls" number={p.number}
+          state={pullState(p.state, p.mergeable || detail?.mergeable)} title={p.title || detail?.title} pull={footerCI ? undefined : p} />;
+      }) : number ? (
+        <RefPill repo={repo} kind="pulls" number={number} state={pullState(c.pr_state ?? (c.pull?.draft ? "draft" : undefined), full(number)?.mergeable)} title={full(number)?.title} pull={footerCI ? undefined : full(number)} />
       ) : null}
       {(c.has_plan || c.plan_accepted) && <PlanPill accepted={c.plan_accepted} />}
     </>
@@ -310,7 +308,8 @@ export const TaskCard = memo(function TaskCard({ c, byThread, onOpen, onDrag, on
   const planning = !!working && (c.reason === "planning" || c.threads.filter((t) => t.status === "working").every((t) => t.kind === "plan"));
   const merge = c.column === "ready_to_merge" && !!c.pull;
   const markReady = c.column === "needs_you" && c.reason === "ready_to_validate" && !!c.pull?.draft;
-  const failed = c.threads.some((t) => t.status === "error") || c.pull?.ci === "FAILURE" || c.pull?.ci === "ERROR" || c.pull?.mergeable === "CONFLICTING" || (c.pulls ?? []).some((p) => (p.state === "open" || p.state === "draft") && (p.ci === "FAILURE" || p.ci === "ERROR" || (p.ci_failed ?? 0) > 0 || p.mergeable === "CONFLICTING"));
+  const failed = c.threads.some(t => t.status === "error") || ciStatus(c.pull).failed || c.pull?.mergeable === "CONFLICTING" ||
+    c.pulls.some(p => (p.state === "open" || p.state === "draft") && (ciStatus(p).failed || p.mergeable === "CONFLICTING"));
   const reasonText = c.column === "needs_you" && c.reason ? NEEDS_YOU_REASON[c.reason] : undefined;
   const footText = reasonText ?? (working ? (planning ? (activity ? `Planificando · ${activity}` : "Planificando") : activity ?? st.text) : st.text);
   return (
@@ -338,7 +337,7 @@ export const TaskCard = memo(function TaskCard({ c, byThread, onOpen, onDrag, on
         )}
         {(c.number || c.issue_number || c.pr_number || (c.pulls?.length ?? 0) > 0 || c.has_plan || c.plan_accepted) && (
           <div className="flex flex-wrap items-center gap-2 text-xs" onClick={(e) => e.stopPropagation()}>
-            <TaskPills c={c} />
+            <TaskPills c={c} footerCI={st.busy && !reasonText} />
             {c.pull && <Reviewers pull={c.pull} />}
           </div>
         )}
@@ -349,7 +348,7 @@ export const TaskCard = memo(function TaskCard({ c, byThread, onOpen, onDrag, on
             </span>}
       </div>
       <div className={`flex shrink-0 items-center gap-2 border-t border-slate-300 px-2.5 text-xs dark:border-white/10 ${merge || markReady ? "py-2.5" : "py-2"}`}>
-        <span key={footText} className={`notif-in inline-flex min-w-0 flex-1 items-center gap-1.5 font-medium ${st.cls}`} title={footText}>{st.busy && !working && <Icon icon={CircleNotch} aria-hidden="true" className="size-3 shrink-0 animate-spin" />}<span className="truncate">{footText}</span></span>
+        <span key={footText} className={`notif-in inline-flex min-w-0 flex-1 items-center gap-1.5 font-medium ${st.cls}`} title={footText}>{st.busy && !reasonText && !working && <Icon icon={CircleNotch} aria-hidden="true" className="size-3 shrink-0 animate-spin" />}<span className="truncate">{footText}</span></span>
         <span className="shrink-0 text-slate-500 dark:text-muted">{ago(lastActivity(c))}</span>
         {project && <Tip text={project.name}><span aria-label={project.name} className="inline-grid shrink-0 place-items-center"><ProjectIcon project={project} /></span></Tip>}
         {merge && c.pull && <MergeButton c={c} pull={c.pull} />}

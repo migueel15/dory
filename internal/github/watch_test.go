@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestWatchAddedRepository(t *testing.T) {
@@ -160,5 +161,63 @@ func TestHasPendingCIAndFingerprint(t *testing.T) {
 	}
 	if ciFingerprint(idle) == ciFingerprint(running) {
 		t.Fatal("expected different CI fingerprints")
+	}
+}
+
+func TestCITracksLatestSuitesAndVisibleJobs(t *testing.T) {
+	var w wireCI
+	if err := json.Unmarshal([]byte(`{
+		"id":"commit",
+		"checkSuites":{"nodes":[
+			{"id":"empty","status":"QUEUED"},
+			{"id":"ready","workflowRun":{"workflow":{"id":"a"},"runNumber":2,"runAttempt":2},"status":"IN_PROGRESS"},
+			{"id":"draft","workflowRun":{"workflow":{"id":"a"},"runNumber":1},"status":"COMPLETED","conclusion":"SKIPPED"},
+			{"id":"retry","workflowRun":{"workflow":{"id":"a"},"runNumber":2,"runAttempt":1},"status":"COMPLETED","conclusion":"FAILURE"},
+			{"id":"other","workflowRun":{"workflow":{"id":"b"},"runNumber":1},"status":"COMPLETED","conclusion":"SUCCESS"}
+		]},
+		"statusCheckRollup":{"state":"SUCCESS","contexts":{
+			"statusContextCountsByState":[{"state":"SUCCESS","count":1}],
+			"nodes":[
+				{"checkSuite":{"id":"draft"},"status":"COMPLETED","conclusion":"SKIPPED"},
+				{"checkSuite":{"id":"retry"},"status":"COMPLETED","conclusion":"FAILURE"},
+				{"checkSuite":{"id":"ready"},"status":"COMPLETED","conclusion":"SKIPPED"},
+				{"checkSuite":{"id":"other"},"status":"COMPLETED","conclusion":"SUCCESS"},
+				{"checkSuite":{"id":"ready"},"status":"QUEUED"}
+			]
+		}}
+	}`), &w); err != nil {
+		t.Fatal(err)
+	}
+	expect := func(state string, passed, failed, pending int) {
+		t.Helper()
+		var p Pull
+		w.apply(t.Context(), nil, &p)
+		if p.CI != state || p.CIPassed != passed || p.CIFailed != failed || p.CIPending != pending {
+			t.Fatalf("want %s %d/%d/%d, got %+v", state, passed, failed, pending, p)
+		}
+	}
+	expect("PENDING", 3, 0, 1)
+	job := &w.Rollup.Contexts.Nodes[4]
+	job.Status, job.Conclusion = "COMPLETED", "SUCCESS"
+	expect("PENDING", 4, 0, 0) // between phases
+	run := &w.CheckSuites.Nodes[1]
+	run.Status, run.Conclusion = "COMPLETED", "SUCCESS"
+	expect("SUCCESS", 4, 0, 0)
+	job.Conclusion, run.Conclusion = "CANCELLED", "CANCELLED"
+	expect("CANCELLED", 3, 1, 0)
+	job.Conclusion = "FAILURE"
+	expect("FAILURE", 3, 1, 0)
+}
+
+func TestOverviewRejectsLateCI(t *testing.T) {
+	c := New(nil, nil)
+	now := time.Now()
+	c.storeRepo("o/r", repoData{started: now, pulls: []Pull{{Number: 1, CI: "SUCCESS", ciRef: "head"}}})
+	if c.storeRepo("o/r", repoData{started: now.Add(-time.Second), pulls: []Pull{{Number: 1, CI: "PENDING"}}}) ||
+		c.byRepo["o/r"].pulls[0].CI != "SUCCESS" {
+		t.Fatal("late response replaced the completed checks")
+	}
+	if !c.storeRepo("o/r", repoData{started: now.Add(time.Second), pulls: []Pull{{Number: 1, CI: "SUCCESS", ciRef: "next"}}}) {
+		t.Fatal("new head with the same counts must notify the board")
 	}
 }

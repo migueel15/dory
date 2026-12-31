@@ -95,7 +95,7 @@ El kanban tiene estas columnas, que se calculan solas a partir de los hilos y de
 | Done | PR fusionada, o tarea marcada como hecha a mano sin PR |
 | Cancelled | PR cerrada sin fusionar, o tarea cancelada |
 
-A mano se mueven tareas entre Entrada, Por hacer y Cancelado. Con **Marcar como hecha** (menú rápido o menú de la tarea) una tarea pasa a Terminado cuando su trabajo fue directo a `main` y no tiene PR; si tiene una PR sin fusionar (abierta, en borrador o cerrada) se rechaza, y con una PR fusionada ya está en Terminado sola. La PR manda: si a una tarea hecha a mano se le asocia después una PR sin fusionar, vuelve al flujo normal. **Reabrir** devuelve las tareas hechas a mano o canceladas a Por hacer; no desarchiva sus hilos. Cada tarjeta muestra su rama, su PR y un único icono de estado: azul trabajando, naranja te necesita, amarillo CI en curso, ámbar review, verde lista, morado fusionada, rojo fallo y gris inactiva. El tooltip explica el estado.
+A mano se mueven tareas entre Entrada, Por hacer y Cancelado. Con **Marcar como hecha** (menú rápido o menú de la tarea) una tarea pasa a Terminado cuando su trabajo fue directo a `main` y no tiene PR; si tiene una PR sin fusionar (abierta, en borrador o cerrada) se rechaza, y con una PR fusionada ya está en Terminado sola. La PR manda: si a una tarea hecha a mano se le asocia después una PR sin fusionar, vuelve al flujo normal. **Reabrir** devuelve las tareas hechas a mano o canceladas a Por hacer; no desarchiva sus hilos. Cada tarjeta muestra su rama, su PR y un único icono de estado: azul trabajando, naranja te necesita, azul CI en curso, ámbar review, verde lista, morado fusionada, rojo fallo y gris inactiva. El tooltip explica el estado.
 
 Al abrir una carta ves su título, estado y descripción. El botón **Abrir PR** y la referencia **PR #…** llevan al detalle de la pull request en Dory. Los enlaces al repositorio y a la issue abren GitHub cuando están disponibles. Los hilos y las tareas de las que depende se abren desde sus nombres. En pantallas anchas, las referencias y dependencias quedan a la derecha.
 
@@ -147,6 +147,10 @@ Muestra las issues y PRs de los repositorios de tus proyectos.
 - Una issue se convierte en tareas a mano o con un agente que la parte con el MCP.
 - Una PR tiene vista de ficheros y diff, y se puede comentar y revisar.
 - Un chat lateral responde preguntas sobre la PR en un hilo de revisión.
+
+**CI 3/9** indica que terminaron tres de las nueve comprobaciones que GitHub muestra para el último commit. Incluye los jobs omitidos de la ejecución vigente. Los pasos internos de un job quedan fuera del contador. Si aparecen más jobs, el total crece. Entre fases puede verse solo el reloj.
+
+Dory actualiza el indicador con el relay y consulta GitHub periódicamente aunque no haya webhook. Cada workflow conserva su ejecución más reciente por evento. Al pasar de borrador a lista o reintentar, los jobs anteriores no se suman dos veces. El tick verde indica éxito, la cruz roja indica fallo y el círculo tachado indica cancelación.
 
 ## Automatizaciones
 

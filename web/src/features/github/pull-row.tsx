@@ -1,3 +1,4 @@
+import { ciStatus, LinkedCI, runningTone } from "./ci";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type GithubPull } from "../../api/client";
 import { Card, pill } from "../../components/ui";
@@ -7,7 +8,6 @@ import { type Icon as PhosphorIcon } from "@phosphor-icons/react";
 export const ok = "text-success-text";
 export const bad = "text-danger-text";
 export const wait = "text-warning-text";
-export const ciText: Record<string, [string, string]> = { SUCCESS: ["CI correcta", ok], FAILURE: ["CI fallida", bad], ERROR: ["CI con error", bad], PENDING: ["CI en curso", wait], EXPECTED: ["CI pendiente", wait], "": ["Sin CI", "text-slate-500 dark:text-muted"] };
 
 // Text and color of the merge status; "BLOCKED" is what branch protection reports.
 export function mergeStatus(p: GithubPull): [string, string] {
@@ -24,10 +24,10 @@ export function approvalsText(p: GithubPull) {
 }
 
 export const tone = { ok: "bg-success-subtle text-success-text", bad: "bg-danger-subtle text-danger-text", wait: "bg-warning-subtle text-warning-text", none: "bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary" };
-export const toneOf = (color: string) => (color === ok ? tone.ok : color === bad ? tone.bad : color === wait ? tone.wait : tone.none);
+export const toneOf = (color: string) => (color === ok ? tone.ok : color === bad ? tone.bad : color === wait ? tone.wait : color === runningTone ? `bg-blue-50 dark:bg-blue-950 ${color}` : tone.none);
 export function Chip({ icon, label, color, title }: { icon: PhosphorIcon; label: string; color: string; title: string }) {
   return (
-    <Tip text={title}><span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${toneOf(color)}`}>
+    <Tip text={title}><span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 font-medium tabular-nums ${toneOf(color)}`}>
       <GhIcon i={icon} className="size-3.5" /> {label}
     </span></Tip>
   );
@@ -44,7 +44,7 @@ export function Avatar({ login, mark, ring, title }: { login: string; mark?: str
 }
 
 export function PullStatus({ pull }: { pull: GithubPull }) {
-  const [ci, ciColor] = ciText[pull.ci] ?? [pull.ci, wait];
+  const ci = ciStatus(pull);
   const [merge, mergeColor] = mergeStatus(pull);
   const enough = pull.required_approvals ? pull.approvals >= pull.required_approvals : pull.review_decision !== "REVIEW_REQUIRED";
   // One avatar per person. GitHub keeps someone's last review and also lists
@@ -62,7 +62,7 @@ export function PullStatus({ pull }: { pull: GithubPull }) {
     <div className="flex flex-wrap items-center gap-2 text-xs">
       <Chip icon={icons.merge} label={merge} color={mergeColor} title="Estado de merge" />
       <Chip icon={icons.check} label={pull.required_approvals ? `${pull.approvals}/${pull.required_approvals}` : `${pull.approvals}`} color={enough ? ok : wait} title={approvalsText(pull)} />
-      <Chip icon={pull.ci === "SUCCESS" ? icons.check : pull.ci === "FAILURE" || pull.ci === "ERROR" ? icons.x : icons.ci} label="CI" color={ciColor} title={ci} />
+      <Chip icon={ci.icon} label={ci.progress || "CI"} color={ci.tone} title={ci.label} />
       {people.size > 0 && (
         <span className="ml-1 flex items-center gap-1.5">
           {[...people].map(([l, p]) => (
@@ -150,7 +150,7 @@ export const linked = (repo: string, prefix: "PR" | "Issue", refs: { number: num
     <Tip key={r.number} text={r.title}>
       <Link to="/github/$owner/$repo/$kind/$number" params={{ owner, repo: name, kind: prefix === "PR" ? "pulls" : "issues", number: String(r.number) }}
         className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[0.6875rem] font-medium text-slate-700 shadow-sm transition-colors hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 dark:border-border dark:bg-surface dark:text-text dark:hover:border-accent dark:hover:bg-accent-subtle dark:hover:text-accent-text">
-        <GhIcon i={prefix === "PR" ? icons.pull : icons.issue} className="size-3" />{prefix} #{r.number}
+        <GhIcon i={prefix === "PR" ? icons.pull : icons.issue} className="size-3" />{prefix} #{r.number}{prefix === "PR" && <LinkedCI repo={repo} number={r.number} />}
       </Link>
     </Tip>
   ));

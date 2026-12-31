@@ -1,3 +1,4 @@
+import { ciStatus } from "../github/ci";
 import { COLUMN_LABELS, type BoardCard } from "../../api/client";
 import { slot } from "./card-status";
 
@@ -41,11 +42,9 @@ export function status(c: BoardCard): { text: string; cls: string; busy?: boolea
   if (c.column === "needs_you" && c.reason === "pr_closed_unmerged") return { text: "PR cerrada", cls: "text-danger-text" };
   const p = c.pull;
   if (p && c.pr_state !== "merged" && c.pr_state !== "closed") {
-    const passed = p.ci_passed ?? 0, failed = p.ci_failed ?? 0, running = p.ci_pending ?? 0;
-    const total = passed + failed + running;
-    if (failed > 0 || p.ci === "FAILURE" || p.ci === "ERROR") return { text: failed > 0 ? `CI: ${failed} ${failed === 1 ? "falla" : "fallan"}` : "CI fallido", cls: "text-danger-text" };
+    const ci = ciStatus(p);
+    if (ci.running || ci.failed) return { text: ci.progress || ci.label, cls: ci.tone, busy: ci.running };
     if (p.mergeable === "CONFLICTING") return { text: "Conflictos", cls: "text-danger-text" };
-    if (running > 0 || p.ci === "PENDING" || p.ci === "EXPECTED") return { text: total > 0 ? `CI ${passed}/${total}` : "CI en curso", cls: "text-warning-text", busy: true };
     const approved = p.approved_by?.length ?? 0, waiting = p.review_requests.length;
     if (p.review_decision === "CHANGES_REQUESTED" || (p.changes_by?.length ?? 0) > 0) return { text: "Cambios pedidos", cls: "text-danger-text" };
     if (p.draft) return { text: "Borrador", cls: "text-slate-500 dark:text-muted" };

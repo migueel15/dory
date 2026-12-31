@@ -1,3 +1,4 @@
+import { CIIndicator, ciStatus, LinkedCI } from "./ci";
 import { ApiError } from "../../api/http";
 import { parseDiff } from "./diff-parse";
 import { api } from "../../api/client";
@@ -55,6 +56,7 @@ function Header({ d, compact, actions, act, busy, people, onDefine }: { onDefine
           className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-raised">
           <span className="font-mono text-xs text-slate-500 dark:text-muted">#{e.number}</span>
           <span className="min-w-0 flex-1 truncate font-semibold" title={e.title}>{collapsed ? e.title : e.repo}</span>
+          {collapsed && <CIIndicator pull={d.pull} />}
           <span className="font-mono text-xs text-success-text">+{d.pull.additions}</span>
           <span className="font-mono text-xs text-danger-text">−{d.pull.deletions}</span>
           <span className="ml-1 flex items-center gap-1 border-l border-slate-200 pl-3 text-xs font-medium dark:border-border">
@@ -88,12 +90,12 @@ function Header({ d, compact, actions, act, busy, people, onDefine }: { onDefine
           {d.pull && <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono dark:bg-raised">{d.pull.head_ref} → {d.pull.base_ref}</span>}
           {e.labels.map((l) => <Badge key={l}>{l}</Badge>)}
           {d.parent && <span className="inline-flex items-center gap-1">Padre: <SubLink s={d.parent} here={e.repo} /></span>}
-          {refs.map((r) => <Link key={r.number} className="underline" to="/github/$owner/$repo/$kind/$number" params={{ owner, repo, kind: d.pull ? "issues" : "pulls", number: String(r.number) }}>#{r.number} {r.title}</Link>)}
+          {refs.map((r) => <Link key={r.number} className="underline" to="/github/$owner/$repo/$kind/$number" params={{ owner, repo, kind: d.pull ? "issues" : "pulls", number: String(r.number) }}>#{r.number} {r.title}{d.issue && <LinkedCI repo={e.repo} number={r.number} />}</Link>)}
         </div>
       </div>
       {d.pull && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-slate-100 px-4 py-3 dark:border-border">
-          <div className="flex items-center gap-2"><PullStatus pull={d.pull} />{live && <ReviewPicker d={d} act={act} busy={busy} />}</div>
+          <div className="flex min-w-0 flex-wrap items-center gap-2"><PullStatus pull={d.pull} />{live && <ReviewPicker d={d} act={act} busy={busy} />}</div>
           {live && <Assignees d={d} act={act} busy={busy} />}
         </div>
       )}
@@ -307,7 +309,7 @@ function GithubItem({ owner, repo, kind, number }: { owner: string; repo: string
   const [defining, setDefining] = useState(false);
   useGithubWatch();
   const key = qk.githubDetail(full, kind, n);
-  const detail = useGithubDetail(full, kind, n, { refetchInterval: 60_000 });
+  const detail = useGithubDetail(full, kind, n, { refetchInterval: q => ciStatus(q.state.data?.pull).running ? 15_000 : 60_000 });
   // The floating button hides while the composer area is on screen.
   const bottom = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(false);

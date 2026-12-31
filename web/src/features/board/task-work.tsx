@@ -6,6 +6,7 @@ import type { Card, CardPull, Thread } from "../../api/types.gen";
 import { ModelLogo } from "../../components/model-logo";
 import { githubRoute } from "../../components/refs";
 import { Select } from "../../components/ui";
+import { CIIndicator, ciStatus } from "../github/ci";
 import { MarkReadyButton, MergeButton, REF_STATE, ThreadDot, pullState } from "./task-card";
 
 const muted = "text-slate-500 dark:text-muted";
@@ -16,8 +17,7 @@ const labels = { open: "Abiertas", draft: "En borrador", merged: "Fusionadas", c
 const key = (p: CardPull) => p.repo + "#" + p.number;
 
 function pullLook(p: CardPull) {
-  const ci = p.ci_failed ? "FAILURE" : p.ci_pending ? "PENDING" : p.ci;
-  const state = pullState(p.state, ci, p.mergeable);
+  const state = pullState(p.state, p.mergeable);
   if (state === "open" && p.review_decision === "CHANGES_REQUESTED") {
     return { Icon: Warning, tone: "text-warning-text", label: "Cambios solicitados" };
   }
@@ -30,8 +30,8 @@ function PullRow({ p, actions, threads }: { p: CardPull; actions: boolean; threa
   const route = githubRoute(p.url || `https://github.com/${p.repo}/pull/${p.number}`);
   const { Icon: PullIcon, tone, label } = pullLook(p);
   const owners = threads?.filter(t => p.thread_ids?.includes(t.id)).map(t => t.title).join(", ");
-  const canMerge = p.url && p.state === "open" && !p.ci_failed && !p.ci_pending &&
-    !["PENDING", "EXPECTED", "FAILURE", "ERROR"].includes(p.ci ?? "") && p.mergeable !== "CONFLICTING" &&
+  const ci = ciStatus(p);
+  const canMerge = p.url && p.state === "open" && !ci.failed && !ci.running && p.mergeable !== "CONFLICTING" &&
     (p.review_decision === "APPROVED" || (!p.review_decision && !p.review_requests?.length));
   const title = p.title || key(p);
   const body = <>
@@ -43,9 +43,10 @@ function PullRow({ p, actions, threads }: { p: CardPull; actions: boolean; threa
         {owners && <><Icon icon={Chats} aria-hidden className="size-3.5 shrink-0" /><span className="truncate">{owners}</span></>}
       </span>}
     </span>
-    <span className={`shrink-0 text-xs ${tone}`}>{label}</span>
+    <CIIndicator pull={p} />
+    <span className={`shrink-0 text-xs ${tone} ${ci.visible ? "max-sm:sr-only" : ""}`}>{label}</span>
   </>;
-  const row = "flex min-w-0 flex-1 items-center gap-2.5 py-2.5";
+  const row = "flex min-w-0 flex-1 basis-52 items-center gap-2.5 py-2.5";
   return <div className={`flex flex-wrap items-center gap-x-2 px-3 first:rounded-t-xl last:rounded-b-xl ${hover}`}>
     {route ? <Link to="/github/$owner/$repo/$kind/$number" params={route} className={row}
       title={[title, owners].filter(Boolean).join(" · ")}>{body}</Link> : <div className={row}>{body}</div>}

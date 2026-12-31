@@ -1,4 +1,4 @@
-import { ArrowCounterClockwise, Check, CheckCircle, Clock, GitMerge, GitPullRequest, Warning, XCircle } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, Check, CheckCircle, GitMerge, GitPullRequest, Warning } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useGithubAct, useGithubDetail } from "../../api/queries/github";
 import { qk } from "../../api/queries/keys";
 import type { CardPull } from "../../api/types.gen";
+import { CIIndicator } from "../github/ci";
 import { githubRoute } from "../../components/refs";
 
 const actions = {
@@ -37,21 +38,18 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
   const detail = useGithubDetail(pr.repo, "pulls", pr.number, {
     enabled: visible && !!route && !pr.title, staleTime: 60_000, retry: false,
   });
-  const full = detail.data?.pull;
+  const full = pr.title ? undefined : detail.data?.pull;
   const title = pr.title || full?.title || pr.repo;
   const state = pr.state === "unknown" && full ? (full.draft ? "draft" : full.state.toLowerCase()) : pr.state;
   const merged = state === "merged", closed = state === "closed", draft = state === "draft";
   const Glyph = merged ? GitMerge : GitPullRequest;
   const status = merged ? "Fusionada" : closed ? "Cerrada" : draft ? "Borrador" : state === "open" ? "Abierta" : "Sin estado";
-  const ci = pr.ci || full?.ci;
-  const conflict = (pr.mergeable || full?.mergeable) === "CONFLICTING";
-  const changes = (pr.review_decision || full?.review_decision) === "CHANGES_REQUESTED";
-  const failed = pr.ci_failed || full?.ci_failed || ci === "FAILURE" || ci === "ERROR";
-  const pending = pr.ci_pending || full?.ci_pending || ci === "PENDING" || ci === "EXPECTED";
-  const checks = conflict || changes ? { Icon: Warning, label: conflict ? "Conflictos" : "Cambios solicitados", tone: "text-warning-text" }
-    : failed ? { Icon: XCircle, label: "CI fallido", tone: "text-danger-text" }
-    : pending ? { Icon: Clock, label: "CI en curso", tone: "text-warning-text" }
-    : ci === "SUCCESS" ? { Icon: CheckCircle, label: "CI correcto", tone: "text-success-text" } : null;
+  // A disabled query can still return a previous detail. Use one snapshot
+  // for every field, including zero pending checks and a new head without CI.
+  const snapshot = full && pr.ci == null && pr.ci_pending == null && pr.ci_failed == null ? full : pr;
+  const conflict = snapshot?.mergeable === "CONFLICTING";
+  const changes = snapshot?.review_decision === "CHANGES_REQUESTED";
+  const warning = conflict ? "Conflictos" : changes ? "Cambios solicitados" : undefined;
   const primary: "ready" | "merge" | undefined = !history && route
     ? (draft ? "ready" : state === "open" && !conflict && !changes ? "merge" : undefined)
     : undefined;
@@ -81,9 +79,10 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
   return <div className="rounded-lg px-1.5 py-1.5 transition-colors hover:bg-slate-100 dark:hover:bg-raised">
     {route ? <Link to="/github/$owner/$repo/$kind/$number" params={route} title={title}
       className={`${link} hover:underline`}>{heading}</Link> : <div className={link}>{heading}</div>}
-    <div className="ml-[1.625rem] flex min-h-6 items-center gap-2 text-xs text-slate-500 dark:text-muted">
+    <div className="ml-[1.625rem] flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-muted">
       <span className="tabular-nums" title={`${pr.repo} · ${status}`}>#{pr.number}</span>
-      {checks && <span title={checks.label}><Icon icon={checks.Icon} aria-label={checks.label} className={`size-3.5 ${checks.tone}`} /></span>}
+      {warning && <span title={warning}><Icon icon={Warning} aria-label={warning} className="size-3.5 text-warning-text" /></span>}
+      <CIIndicator pull={snapshot} />
       {history && <span>Historial</span>}
       <div className="ml-auto flex items-center gap-1">
         {secondary.map(type => {

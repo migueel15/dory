@@ -1,3 +1,4 @@
+import { LinkedCI } from "./ci";
 import { Link as RouterLink } from "@tanstack/react-router";
 import { ArrowBendUpLeft, ArrowCounterClockwise, CaretDown, ChatCircle, Check, CheckCircle, Clock, Code, Eye, File, Flag, GitBranch, GitMerge, GitPullRequest, GithubLogo, PencilSimple, Plus, RadioButton, User, X, type Icon as PhosphorIcon, type IconWeight } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
@@ -320,6 +321,7 @@ export function PrRefChip({ owner, repo, number, title, state, kind = "pulls", c
     <Tip text={tip}>
       <RouterLink to="/github/$owner/$repo/$kind/$number" params={{ owner, repo, kind, number: String(number) }} aria-current={current ? "page" : undefined} className={`${refCls} ${className ?? ""}`}>
         <span className={`size-1.5 rounded-full ${state === "OPEN" ? "bg-success" : state === "MERGED" ? "bg-merged" : "bg-danger"}`} />#{number}
+        {kind === "pulls" && state === "OPEN" && <LinkedCI repo={`${owner}/${repo}`} number={number} />}
       </RouterLink>
     </Tip>
   );
