@@ -25,13 +25,6 @@ func (s *Server) AutomationPeerHandler() http.Handler {
 	return mux
 }
 
-// automationActor keeps a request made with a thread credential within the
-// limits of an agent.
-func automationActor(r *http.Request) automation.Actor {
-	thread := auth.AgentThread(r.Context())
-	return automation.Actor{Agent: thread != "", Thread: thread}
-}
-
 func (s *Server) mountAutomations(mux *http.ServeMux) {
 	handle := func(pattern string, run func(http.ResponseWriter, *http.Request, automation.Actor) (any, error)) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +32,19 @@ func (s *Server) mountAutomations(mux *http.ServeMux) {
 				writeErr(w, r, apperr.New(apperr.Unavailable, "Las automatizaciones no están disponibles en este nodo"))
 				return
 			}
-			out, err := run(w, r, automationActor(r))
+			var actor automation.Actor
+			if thread := auth.AgentThread(r.Context()); thread != "" {
+				var err error
+				actor, err = s.Automations.Agent(r.Context(), thread)
+				if err == nil {
+					err = actor.RequireFullAccess()
+				}
+				if err != nil {
+					writeErr(w, r, err)
+					return
+				}
+			}
+			out, err := run(w, r, actor)
 			switch {
 			case err != nil:
 				writeErr(w, r, err)
@@ -57,8 +62,20 @@ func (s *Server) mountAutomations(mux *http.ServeMux) {
 		}
 		return s.Automations.View(r.Context(), a), nil
 	}
+	handle("GET /api/automations/options", func(_ http.ResponseWriter, r *http.Request, actor automation.Actor) (any, error) {
+		q := r.URL.Query()
+		return s.Automations.FormOptions(r.Context(), actor, automation.FormQuery{
+			NodeID: q.Get("node_id"), IncludeThreads: q.Get("include_threads") == "true",
+		})
+	})
 	handle("GET /api/automations", func(_ http.ResponseWriter, r *http.Request, actor automation.Actor) (any, error) {
-		items, err := s.Automations.List(r.Context(), actor, r.URL.Query().Get("thread"))
+		// With a thread token, ?thread authenticates the caller. It must
+		// never implicitly restrict the list to its own subscriptions.
+		filter := r.URL.Query().Get("thread")
+		if actor.Agent {
+			filter = r.URL.Query().Get("thread_id")
+		}
+		items, err := s.Automations.List(r.Context(), actor, filter)
 		return map[string]any{"automations": items}, err
 	})
 	handle("POST /api/automations", func(w http.ResponseWriter, r *http.Request, actor automation.Actor) (any, error) {

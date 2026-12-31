@@ -34,6 +34,7 @@ type Threads interface {
 }
 
 type Runtime interface {
+	Providers(context.Context) []runtime.Status
 	SendFrom(ctx context.Context, id, sender, text string, files ...runtime.Attachment) error
 }
 
@@ -44,8 +45,9 @@ type Peers interface {
 
 // Node is a machine of the mesh, this one included.
 type Node struct {
-	ID, Name string
-	Online   bool
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Online bool   `json:"online"`
 }
 
 type Options struct {
@@ -82,10 +84,49 @@ func New(o Options) *Service {
 	return &Service{Options: o, wake: make(chan struct{}, 1), inflight: map[string]bool{}}
 }
 
-// Actor is who asks: the user, or the agent of a thread.
+// Actor identifies the caller independently of what it can do. The zero
+// value is the user. An agent always keeps its thread for attribution.
 type Actor struct {
 	Agent  bool
 	Thread string
+	full   bool
+}
+
+// Agent resolves the authenticated thread on each request. Never pass a
+// destination, a filter or a client-supplied thread id here.
+func (s *Service) Agent(ctx context.Context, thread string) (Actor, error) {
+	a := Actor{Agent: true, Thread: thread}
+	if thread == "" {
+		return a, apperr.New(apperr.Forbidden, "Se necesita una credencial de hilo")
+	}
+	t, err := s.Store.Thread(ctx, thread)
+	if err != nil {
+		return a, apperr.New(apperr.Forbidden, "Se necesita un hilo abierto")
+	}
+	a.full = s.fullAccess(ctx, t)
+	return a, nil
+}
+
+// Only explicit full access counts. A side chat is also limited by its
+// current host, whereas a subagent has its own inherited runtime mode.
+func (s *Service) fullAccess(ctx context.Context, t data.Thread) bool {
+	if t.RuntimeMode != "full-access" {
+		return false
+	}
+	if t.SideOf == nil {
+		return true
+	}
+	host, err := s.Store.Thread(ctx, *t.SideOf)
+	return err == nil && host.RuntimeMode == "full-access"
+}
+
+func (a Actor) restricted() bool { return a.Agent && !a.full }
+
+func (a Actor) RequireFullAccess() error {
+	if a.restricted() {
+		return apperr.New(apperr.Forbidden, "Esta operación requiere permisos completos")
+	}
+	return nil
 }
 
 var errNotFound = apperr.New(apperr.NotFound, "Esa automatización no existe")
@@ -153,9 +194,9 @@ func (s *Service) all(ctx context.Context) ([]Automation, error) {
 	return out, nil
 }
 
-// visible limits an agent to the rules of its thread and the ones it created.
+// visible limits a restricted agent to the rules of its thread and the ones it created.
 func (a Actor) visible(r Automation) bool {
-	return !a.Agent || (a.Thread != "" && (r.ThreadID == a.Thread || r.CreatedIn == a.Thread))
+	return !a.restricted() || (a.Thread != "" && (r.ThreadID == a.Thread || r.CreatedIn == a.Thread))
 }
 
 func (s *Service) Get(ctx context.Context, actor Actor, id string) (Automation, error) {

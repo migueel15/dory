@@ -63,7 +63,7 @@ export function AutomationCard({ a, names, onEdit, bare }: { a: Automation; name
       {text !== a.name && <p className="break-words text-sm text-slate-700 dark:text-text-secondary">{text}</p>}
       <p className={muted}>
         Creada por {a.created_by === "agent" ? "un agente" : "ti"}
-        {origin && <> · <ThreadLink id={origin}>{a.thread_title || names.thread?.(origin) || "ver hilo"}</ThreadLink></>}
+        {origin && <> · <ThreadLink id={origin}>{(origin === a.thread_id && a.thread_title) || names.thread?.(origin) || "ver hilo"}</ThreadLink></>}
         {" · "}{details.join(" · ")}
       </p>
       {a.status_reason && <p className={muted}>{a.status_reason}</p>}

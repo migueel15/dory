@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"time"
 
@@ -257,12 +258,15 @@ func (s *Service) LocalRuns(ctx context.Context, id string) ([]Run, error) {
 
 // CancelRun drops a run that has not finished.
 func (s *Service) CancelRun(ctx context.Context, actor Actor, id, runID string) error {
+	if err := actor.RequireFullAccess(); err != nil {
+		return err
+	}
 	a, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return err
 	}
 	if a.NodeID != s.Node {
-		return s.Peers.Call(ctx, a.NodeID, "POST", "/api/automations/"+a.ID+"/runs/"+runID+"/cancel", nil, nil)
+		return s.Peers.Call(ctx, a.NodeID, "POST", "/api/automations/"+a.ID+"/runs/"+url.PathEscape(runID)+"/cancel", nil, nil)
 	}
 	r, err := s.run(ctx, runID)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && r.AutomationID != id) {
@@ -277,6 +281,9 @@ func (s *Service) CancelRun(ctx context.Context, actor Actor, id, runID string) 
 
 // Test queues a made-up event that only notifies.
 func (s *Service) Test(ctx context.Context, actor Actor, id string) error {
+	if err := actor.RequireFullAccess(); err != nil {
+		return err
+	}
 	a, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return err

@@ -67,6 +67,16 @@ La autonomía la decides tú: puedes pedir solo un aviso o dar instrucciones al 
 
 **Probar** comprueba la regla sin tocar ningún hilo. **Historial** muestra cada ejecución y por qué espera o falló.
 
+### Permisos del agente
+
+Con **Acceso total**, cualquier agente o subagente puede gestionar todas las reglas y suscripciones de la malla, incluidas las creadas por ti o desde otros hilos, proyectos y nodos. Puede elegir el evaluador de una regla independiente, cambiar sus acciones y destinos, pausarla, reanudarla, probarla, consultar el historial, cancelar ejecuciones pendientes y eliminarla. Al editar se conserva la autoría original.
+
+Una suscripción solo puede avisar o continuar el hilo suscrito. Para cambiar de hilo hay que crear otra. El nodo del hilo evalúa la suscripción. En una regla independiente puedes combinar destinos y ordenar los nodos preferidos de cada hilo nuevo.
+
+Con **Pide aprobación**, MCP limita el listado y la gestión a las suscripciones del hilo y a las reglas que creó. El agente solo puede suscribir o continuar su propio hilo y los hilos nuevos requieren aprobación. No puede elegir otro evaluador, consultar el catálogo de opciones, lanzar pruebas ni cancelar ejecuciones individuales. Los permisos desconocidos nunca conceden acceso total. En un chat lateral también se aplica el límite de su anfitrión.
+
+La [guía de MCP](mcp.md#catálogo) detalla las herramientas. Consulta también el [ADR-080](adr/adr-080-permisos-de-automatizaciones.md).
+
 ### Qué ocurre si cambia el destino
 
 - **Suscripción de un hilo.** Al eliminar el hilo también se elimina la suscripción. Si lo archivas, finaliza. Puedes reanudarla manualmente tras restaurar el hilo.

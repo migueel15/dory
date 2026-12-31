@@ -42,11 +42,18 @@ El catálogo de Dory se filtra según el modo del hilo ([ADR-055](adr/adr-055-mo
 | `diagnostics` | `dory_diagnostics`, `dory_screenshot` | sí | sí |
 | `services` | `start_service`, `list_services`, `stop_service` | sí | no |
 | `threads` | `list_models`, `list_threads`, `get_thread`, `thread_configure`, `thread_send`, `thread_create`, `list_environments`, `subagent_*`, `thread_stop`, `thread_archive` | sí | sí |
+| `automations` | `automation_*` según los permisos del hilo | sí | sí |
 | `terminal` | Terminales del hilo | sí | no |
 | `browser` | Navegador del hilo | sí | sí, si el nodo lo permite |
 | `devices` | Dispositivos Android | sí, si el nodo lo permite | no |
 
 `thread_create` y `subagent_spawn` aceptan un `mode` opcional (`code` o `chat`). Sin él, el hilo nuevo hereda el modo de quien lo crea. Un chat no tiene espacio de trabajo: no hay repositorio, rama ni worktree. Para continuar en otro proyecto se crea un hilo con `thread_create`, el proyecto de destino en `project`, `mode: "code"` y un resumen en `prompt`. El hilo original conserva su carpeta, rama y tarea. Un chat puede crear un hilo de código con `mode: "code"` y su `project`.
+
+### Credencial del hilo en Automatizaciones
+
+Las herramientas `automation_*` requieren la credencial vinculada al hilo. El servidor comprueba los [permisos efectivos](automatizaciones.md#permisos-del-agente) en cada llamada. Un token de cuenta con un identificador de hilo en la URL no acredita a ese hilo.
+
+Con acceso total, la misma credencial permite usar las rutas de `/api/automations` con `?thread=<hilo autenticado>`. El listado devuelve toda la malla. Para ver solo las suscripciones de otro hilo añade `&thread_id=<destino>`. La interfaz con sesión sigue usando `?thread=<destino>` como filtro. El cuerpo de creación o sustitución distingue `thread_id` (suscripción), `node_id` (evaluador) y los destinos de cada acción. En HTTP, omitir `thread_id` al crear produce una regla independiente. El recurso `GET /api/automations/options` acepta `node_id` e `include_threads=true`.
 
 ## Carga diferida
 
@@ -118,9 +125,12 @@ El filtrado por modo es el mismo en la exposición completa y en la diferida. Un
 | `show_video` | Muestra un vídeo local (`path`, `title` opcional) en el hilo como tarjeta inline con reproducción, apertura y descarga. Admite solo `.webm` y `.mp4`, comprueba también el contenido (cabecera WebM `1A 45 DF A3` o caja `ftyp` de MP4) y hasta 25 MB; lo guarda como adjunto del hilo en `<datos>/attachments/<hilo>/` y devuelve `{status: "shown", video_render: {attachment_id, name, title}}` |
 | `generate_image` | Genera o edita una imagen a partir de `prompt` (con `title`, `aspect_ratio`, `size`, `reference_image`, `provider` y `model` opcionales) usando el proveedor configurado en Ajustes (`codex` o `gemini`), la guarda como adjunto del hilo y devuelve `{status: "shown", image_render: {attachment_id, name, title}, provider, model}` para mostrarla inline en el chat |
 | `thread_archive` | Archiva un hilo con sus subagentes y conserva sus carpetas. Archiva varios en una sola llamada con `thread_ids`, con `all` o con los filtros `projects`, `environments` y `providers`. Cada filtro es una lista: basta con cumplir uno de sus valores, y hay que cumplir todos los filtros indicados. Los filtros se aplican al hilo principal y sus subagentes van con él. En lote no detiene turnos en marcha, sigue aunque alguno falle y devuelve `archived`, `skipped` (`already_archived` o `active`) y `failed` con el motivo. Si un nodo no es alcanzable, sus hilos restantes fallan sin esperar uno a uno. El hilo que llama solo entra si aparece en `thread_ids`, y se archiva al acabar su turno (`scheduled`); `all` y los filtros lo dejan fuera |
-| `automation_create` | Suscribe el hilo a un evento (CI, PR, webhook u horario) o crea una regla que avisa o abre hilos. Solo cuando el usuario lo pide. Tras suscribirse a la CI, el agente termina su turno y Dory reanuda el hilo con el resultado ([Automatizaciones](automatizaciones.md)) |
-| `automation_list`, `automation_runs` | Las automatizaciones del hilo y las que creó, con su estado, y sus últimas ejecuciones con el motivo de espera o fallo |
-| `automation_update`, `automation_pause`, `automation_resume`, `automation_delete` | Cambian, pausan, reanudan o eliminan una de ellas. Una regla no puede dar a un hilo nuevo más permisos que los del hilo que la crea |
+| `automation_list` | Lista las reglas visibles con su estado y problemas. Admite `thread_id` para filtrar suscripciones, `subscriptions_only` y `active_only` |
+| `automation_options` | Con acceso total, lista nodos, proyectos, grupos y webhooks genéricos. Usa `include_threads: true` para ver hilos y `node_id` para consultar proveedores, modelos y razonamiento del destino |
+| `automation_create` | Sin `thread_id` suscribe el hilo actual, salvo si hay una acción `new_thread`. Usa `thread_id: ""` para una regla independiente y un identificador para suscribir otro hilo con acceso total. Tras suscribirse a la CI, el agente termina el turno |
+| `automation_update` | Conserva los campos omitidos. Al reemplazar `actions`, conserva los identificadores de las acciones que sigan vigentes. Con acceso total, `node_id` elige el evaluador de reglas independientes al crear o editar |
+| `automation_pause`, `automation_resume`, `automation_delete` | Pausan, reanudan o eliminan una regla visible por `id` |
+| `automation_test`, `automation_runs`, `automation_cancel_run` | Prueba de aviso, historial del evaluador y cancelación de una ejecución pendiente por `id` de regla y `run_id`. La prueba y la cancelación individual requieren acceso total |
 | `request_secret` | Pide al usuario contraseñas, tokens u otros datos privados con un formulario en el composer; los valores se guardan en archivos `0600` de `<datos>/secrets/files` (borrados a las 24 h) y el agente solo recibe sus rutas |
 | `tool_search` | Busca en el catálogo MCP que no está cargado, por palabras o con `select:nombre1,nombre2`, y devuelve hasta 5 herramientas con su esquema (`limit`, 20 como máximo). Solo existe en la exposición diferida ([Carga diferida](#carga-diferida)) |
 | `tool_call` | Ejecuta una herramienta encontrada con `tool_search` pasando `{name, arguments}`; respeta los ámbitos y los recibos de la llamada directa y solo admite herramientas visibles en el modo del hilo. Solo existe en la exposición diferida |

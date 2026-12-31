@@ -210,7 +210,10 @@ func Middleware(svc Store, cfg config.Config, agentToken string) func(http.Handl
 				if strings.HasPrefix(fields[1], "dory-agent.") {
 					thread := r.URL.Query().Get("thread")
 					expected := AgentMCPToken(agentToken, thread)
-					if !mcp || !hmac.Equal([]byte(fields[1]), []byte(expected)) {
+					// Only the automation handlers also accept this credential.
+					// They check the live permission of the authenticated thread.
+					automations := path == "/api/automations" || strings.HasPrefix(path, "/api/automations/")
+					if (!mcp && !automations) || !hmac.Equal([]byte(fields[1]), []byte(expected)) {
 						failure(w, 401)
 						return
 					}
