@@ -782,7 +782,3 @@ func TestAutomationFullAccessDestinations(t *testing.T) {
 		}
 	}
 }
-
-func TestIntentionalMainCIFailure(t *testing.T) {
-	t.Fatal("fallo intencionado para probar la automatización de fallos de CI en main")
-}
