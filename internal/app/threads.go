@@ -37,6 +37,9 @@ type Threads struct {
 
 	prepMu      sync.Mutex
 	pendingPrep map[string]*pendingPreparation
+
+	namingMu      sync.Mutex
+	pendingNaming map[string]*asyncNamingState
 }
 
 type pendingPreparation struct {
@@ -108,6 +111,7 @@ func (s *Threads) clearPendingPrep(id string) {
 	}
 	delete(s.pendingPrep, id)
 	s.prepMu.Unlock()
+	s.cancelPendingNaming(id)
 }
 
 func (s *Threads) lockThread(id string) func() {
@@ -312,7 +316,11 @@ func (s *Threads) Create(ctx context.Context, in CreateThread) (data.Thread, err
 	}
 	t, err = s.Runtime.Register(ctx, t, prepared.dir, prepared.base)
 	if err != nil {
+		s.cancelPendingNaming(t.ID)
 		return data.Thread{}, errors.Join(err, s.undoWorkspace(ctx, prepared))
+	}
+	if prepared.naming != nil && prepared.added {
+		s.markWorktreeReady(ctx, t.ID, prepared.naming, prepared.dir, prepared.createdBranch)
 	}
 	if in.Side != nil {
 		if err := s.Runtime.FixSideContext(ctx, *in.Side, t.ID); err != nil {

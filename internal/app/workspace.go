@@ -48,6 +48,7 @@ type preparedWorkspace struct {
 	repo, branch         string
 	added, createdBranch bool
 	combinedTitle        bool
+	naming               *asyncNamingState
 	prepare              func(context.Context) (dir, branch string, err error)
 }
 
@@ -134,52 +135,59 @@ func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in C
 		out.dir = filepath.Join(root, t.ID)
 	}
 	out.root = out.dir
+	exists := func(c context.Context, name string) bool {
+		return s.Workspace.BranchExists(c, repo, name)
+	}
+	var namingState *asyncNamingState
+	wantTitle := strings.TrimSpace(in.Title) == "" && strings.TrimSpace(in.Text) != "" && defaults.TitleModel.Provider != ""
+	mode := strings.TrimSpace(defaults.BranchMode)
+	if mode == "" {
+		mode = BranchModeConventional
+	}
+	if t.Branch == "" {
+		switch {
+		case in.ParentID != nil:
+			// Subagents with isolated worktrees get a local, readable and unique
+			// final branch without calling the auxiliary naming model.
+			t.Branch = uniqueBranch(ctx, exists, ProvisionalBranch(t.Title, in.Text, t.ID))
+		case mode == BranchModeSimple || s.Namer == nil:
+			t.Branch = uniqueBranch(ctx, exists, SimpleBranch(t.Title))
+		default:
+			t.Branch = uniqueBranch(ctx, exists, ProvisionalBranch(t.Title, in.Text, t.ID))
+			var taskID string
+			if t.TaskID != nil {
+				taskID = *t.TaskID
+			}
+			namingState = s.startAsyncNaming(ctx, asyncNamingRequest{
+				threadID:          t.ID,
+				repo:              repo,
+				provisionalBranch: t.Branch,
+				initialTitle:      t.Title,
+				text:              in.Text,
+				taskID:            taskID,
+				wantTitle:         wantTitle,
+				wantBranch:        true,
+				defaults:          defaults,
+			})
+			out.combinedTitle = wantTitle
+			out.naming = namingState
+		}
+	}
 	if deferNew {
-		threadID, provider, title, initialBranch := t.ID, t.Provider, t.Title, t.Branch
+		threadID, provider, initialBranch := t.ID, t.Provider, t.Branch
 		worktreeDir, base := out.dir, out.base
 		out.branch = initialBranch
-		combined := out.branch == "" && canCombineTitleBranch(s.Namer, defaults) &&
-			strings.TrimSpace(in.Title) == "" && strings.TrimSpace(in.Text) != ""
-		out.combinedTitle = combined
 		// If Stop interrupts the copy, the next message resumes it in the
 		// same worktree. Never add a second branch or remove user files.
-		branch, generatedTitle := initialBranch, ""
+		branch := initialBranch
 		var added, createdBranch bool
 		out.prepare = func(pctx context.Context) (string, string, error) {
-			if branch == "" {
-				combinedDone := false
-				if combined {
-					if namer, ok := s.Namer.(ModelBranchNamer); ok {
-						if newTitle, newBranch, ok := namer.Combined(pctx, defaults.BranchMode, defaults.BranchNaming, BranchContext{
-							Title: title,
-							Text:  in.Text,
-						}); ok {
-							branch = uniqueBranch(pctx, func(ctx context.Context, name string) bool {
-								return s.Workspace.BranchExists(ctx, repo, name)
-							}, newBranch)
-							generatedTitle, combinedDone = newTitle, true
-						}
-					}
-				}
-				if pctx.Err() != nil {
-					branch = SimpleBranch(title)
-					return "", "", pctx.Err()
-				}
-				if !combinedDone {
-					if combined {
-						go s.generateTitle(context.WithoutCancel(pctx), data.Thread{ID: threadID, Title: title}, in.Text, defaults.TitleModel)
-					}
-					branch = ResolveBranchName(pctx, s.Namer, defaults.BranchMode, defaults.BranchNaming, BranchContext{
-						Title: title,
-						Text:  in.Text,
-					}, func(ctx context.Context, name string) bool {
-						return s.Workspace.BranchExists(ctx, repo, name)
-					})
-				}
-			}
 			if !added {
 				if err := pctx.Err(); err != nil {
 					return "", "", err
+				}
+				if readyBranch, ok := namingState.consumeReadyBranch(pctx, exists); ok {
+					branch = readyBranch
 				}
 				syncBase := defaults.SyncBase && !in.SkipSync && !runtime.SkipSyncFromContext(pctx)
 				wtCtx := workspace.WithSyncHook(pctx, func(syncBranch string) {
@@ -211,31 +219,18 @@ func (s *Threads) prepareWorkspaceMode(ctx context.Context, t *data.Thread, in C
 				}
 				return "", "", errors.Join(err, s.undoWorkspace(stepCtx, undo))
 			}
-			fields := data.Fields{}
 			if branch != initialBranch {
-				fields["branch"] = branch
-			}
-			if generatedTitle != "" {
-				if current, err := s.Store.Thread(stepCtx, threadID); err == nil && current.Title == title {
-					fields["title"] = generatedTitle
-				}
-			}
-			if len(fields) > 0 {
-				if _, err := s.Store.PatchThread(stepCtx, threadID, fields); err != nil {
+				if _, err := s.Store.PatchThread(stepCtx, threadID, data.Fields{"branch": branch}); err != nil {
 					log.Printf("threads: patch deferred workspace %s: %v", threadID, err)
 				}
 			}
+			s.markWorktreeReady(stepCtx, threadID, namingState, worktreeDir, createdBranch)
 			return worktreeDir, branch, nil
 		}
 		return out, nil
 	}
-	if t.Branch == "" {
-		t.Branch = ResolveBranchName(ctx, s.Namer, defaults.BranchMode, defaults.BranchNaming, BranchContext{
-			Title: t.Title,
-			Text:  in.Text,
-		}, func(ctx context.Context, name string) bool {
-			return s.Workspace.BranchExists(ctx, repo, name)
-		})
+	if readyBranch, ok := namingState.consumeReadyBranch(ctx, exists); ok {
+		t.Branch = readyBranch
 	}
 	out.branch = t.Branch
 	syncBase := defaults.SyncBase && !in.SkipSync

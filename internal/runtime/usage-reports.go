@@ -86,6 +86,7 @@ func (m *Manager) readUsage(ctx context.Context, p harness.EntryPoint, slot *usa
 	r.Revision = newRunID()
 	r.CanRedeem = p.Redeemer != nil && r.AccountRef != "" && r.Resets != nil && r.Resets.State == "available" && r.Resets.Value != nil && r.Resets.Value.Available > 0
 	slot.report.Store(&r)
+	m.clearOneShotQuota(id)
 	if slot.timer != nil {
 		slot.timer.Stop()
 	}

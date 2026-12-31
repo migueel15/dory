@@ -379,6 +379,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		Namer: app.ModelBranchNamer{Runtime: rt}, Node: log_.Node(), DataDir: cfg.DataDir,
 		Notices: notices,
 	}
+	rt.BranchRenamePending = srv.Threads.BranchRenamePending
 	srv.Plans = &app.Plans{Store: store}
 	srv.Memories = &app.Memories{Store: store}
 	srv.Artifacts = &app.Artifacts{Store: store, DataDir: cfg.DataDir, FetchBlob: srv.PeerClient.FetchBlob}

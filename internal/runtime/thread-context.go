@@ -181,7 +181,11 @@ func (m *Manager) dynamicThreadContextForStatic(ctx context.Context, t data.Thre
 	}
 	var lines []string
 	if t.Branch != "" {
-		lines = append(lines, "- Branch "+t.Branch+".")
+		if m.BranchRenamePending != nil && m.BranchRenamePending(t.ID) {
+			lines = append(lines, "- Branch "+t.Branch+" (provisional: automatic rename in progress; check current git branch before pushing or opening a PR).")
+		} else {
+			lines = append(lines, "- Branch "+t.Branch+".")
+		}
 	}
 	if projectID != "" && strings.Contains(static, "No project") {
 		if p, err := m.store.Projects().Get(ctx, projectID); err == nil {

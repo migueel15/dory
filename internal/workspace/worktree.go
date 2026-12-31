@@ -293,7 +293,7 @@ func SyncOrigin(ctx context.Context, dir string) error {
 	return syncOriginWithIdle(ctx, dir, syncIdleTimeout)
 }
 
-func syncOriginWithIdle(ctx context.Context, dir string, idle time.Duration) error {
+func runSyncOriginWithIdle(ctx context.Context, dir string, idle time.Duration) error {
 	cmdCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 

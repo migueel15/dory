@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"time"
@@ -47,6 +48,9 @@ func (m *Manager) OneShot(ctx context.Context, provider, model, prompt string) (
 	if !ok || !m.Enabled(provider) {
 		return "", ErrProvider.Msgf("%s", provider)
 	}
+	if m.oneShotQuotaBlocked(provider, model, time.Now().UTC()) {
+		return "", ErrUsageLimit
+	}
 	dir, err := os.MkdirTemp("", harness.OneShotPrefix)
 	if err != nil {
 		return "", err
@@ -57,6 +61,10 @@ func (m *Manager) OneShot(ctx context.Context, provider, model, prompt string) (
 	turn := Turn{RunID: newRunID(), Dir: dir, Text: prompt, Model: model, Lightweight: true}
 	session, err := p.Start(ctx, turn)
 	if err != nil {
+		if isUsageLimitError(err.Error()) {
+			m.recordOneShotQuotaHit(provider, model, time.Now().UTC())
+			return "", fmt.Errorf("%w: %v", ErrUsageLimit, err)
+		}
 		return "", err
 	}
 	var answer, failure string
@@ -78,11 +86,16 @@ func (m *Manager) OneShot(ctx context.Context, provider, model, prompt string) (
 	}
 
 	if ctx.Err() != nil && failure == "" {
-		failure = ctx.Err().Error()
+		return "", ctx.Err()
 	}
 	if failure != "" {
+		if isUsageLimitError(failure) {
+			m.recordOneShotQuotaHit(provider, model, time.Now().UTC())
+			return "", fmt.Errorf("%w: %s", ErrUsageLimit, failure)
+		}
 		return "", errors.New(failure)
 	}
+	m.clearOneShotQuotaKey(provider, model)
 	return answer, nil
 }
 
