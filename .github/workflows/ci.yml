@@ -1,0 +1,269 @@
+name: ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    if: ${{ !github.event.pull_request.draft && github.event.action != 'closed' }}
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.decide.outputs.web }}
+      go: ${{ steps.decide.outputs.go }}
+      macos: ${{ steps.decide.outputs.macos }}
+      package: ${{ steps.decide.outputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            web:
+              - 'web/**'
+              - '.github/workflows/ci.yml'
+            go:
+              - '**/*.go'
+              - 'go.mod'
+              - 'go.sum'
+              - '.github/workflows/ci.yml'
+            macos:
+              - 'internal/config/**'
+              - 'internal/files/**'
+              - 'go.mod'
+              - 'go.sum'
+              - '.github/workflows/ci.yml'
+            desktop:
+              - 'desktop/**'
+              - 'scripts/**'
+              - '**/*_windows.go'
+              - '**/*_darwin.go'
+              - 'go.mod'
+              - 'go.sum'
+              - '.github/workflows/ci.yml'
+      - id: decide
+        env:
+          WEB: ${{ steps.filter.outputs.web }}
+          GO: ${{ steps.filter.outputs.go }}
+          MACOS: ${{ steps.filter.outputs.macos }}
+          DESKTOP: ${{ steps.filter.outputs.desktop }}
+        run: |
+          web=${WEB:-false}
+          go=${GO:-false}
+          macos=${MACOS:-false}
+          package=${DESKTOP:-false}
+          [ "$package" = true ] && web=true
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: Build web
+        working-directory: web
+        run: |
+          npm ci --include=dev
+          npm run build:dist
+      - uses: actions/upload-artifact@v4
+        if: needs.changes.outputs.package == 'true'
+        with: { name: web-dist, path: web/dist/, retention-days: 1 }
+
+  web-checks:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: Check web
+        working-directory: web
+        run: |
+          npm ci --include=dev
+          node scripts/run-tests.mjs &
+          tests=$!
+          npm run lint &
+          lint=$!
+          npx tsc --noEmit &
+          types=$!
+          status=0
+          wait "$tests" || status=1
+          wait "$lint" || status=1
+          wait "$types" || status=1
+          exit "$status"
+
+  go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache: false }
+      # setup-go keys its cache on go.sum alone, so the build cache froze on the
+      # first run after a dependency change and every later run recompiled the
+      # difference. This key is new on every run and restores the latest one.
+      - id: go-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-test-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.run_id }}
+          restore-keys: |
+            go-test-${{ runner.os }}-${{ hashFiles('go.sum') }}-
+            go-test-${{ runner.os }}-
+      # Chromium needs user namespaces for its sandbox; use the runner's
+      # Google Chrome instead of any distribution wrapper.
+      - run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          echo "DORY_CHROMIUM=$(command -v google-chrome || true)" >> "$GITHUB_ENV"
+      - run: go test ./...
+      - name: Prune Go build cache
+        if: steps.go-cache.outputs.cache-matched-key == ''
+        run: |
+          if [ -d "$HOME/.cache/go-build" ]; then
+            find "$HOME/.cache/go-build" -type f -mmin +2880 -delete
+          fi
+      # Pull requests read the cache of main; they only save when there was none.
+      - uses: actions/cache/save@v4
+        if: steps.go-cache.outputs.cache-matched-key == ''
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
+
+  macos:
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: go test ./internal/config ./internal/files
+
+  ci-ok:
+    needs: [changes, web, web-checks, go, macos]
+    if: ${{ always() && !cancelled() && !github.event.pull_request.draft && github.event.action != 'closed' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify required checks
+        env:
+          R_CHANGES: ${{ needs.changes.result }}
+          R_WEB: ${{ needs.web.result }}
+          R_WEB_CHECKS: ${{ needs.web-checks.result }}
+          R_GO: ${{ needs.go.result }}
+          R_MACOS: ${{ needs.macos.result }}
+        run: |
+          for r in "$R_CHANGES" "$R_WEB" "$R_WEB_CHECKS" "$R_GO" "$R_MACOS"; do
+            if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then
+              echo "Check failed or cancelled (changes=$R_CHANGES web=$R_WEB web-checks=$R_WEB_CHECKS go=$R_GO macos=$R_MACOS)"
+              exit 1
+            fi
+          done
+
+  platform:
+    needs: [changes, web]
+    if: ${{ !cancelled() && needs.changes.outputs.package == 'true' && needs.web.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux, arches: 'amd64 arm64', bin: dory-linux-amd64, name: dory, flag: --linux }
+          - { os: macos-latest, platform: darwin, arches: amd64, electron: x64, native: x86_64, app: mac, flag: '--mac --x64' }
+          - { os: macos-latest, platform: darwin, arches: arm64, electron: arm64, native: arm64, app: mac-arm64, suffix: '-arm64', flag: '--mac --arm64' }
+          - { os: windows-latest, platform: windows, arches: 'amd64', bin: dory-windows-amd64.exe, name: dory.exe, flag: --win }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache: false }
+      - name: Configure Go cache directories
+        run: |
+          echo "GOCACHE=$RUNNER_TEMP/go-build" >> "$GITHUB_ENV"
+          echo "GOMODCACHE=$RUNNER_TEMP/go-mod" >> "$GITHUB_ENV"
+      - id: go-build-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ runner.temp }}/go-build
+            ${{ runner.temp }}/go-mod
+          key: go-build-${{ runner.os }}-${{ matrix.electron || 'x64' }}-${{ hashFiles('go.sum') }}-${{ github.run_id }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ matrix.electron || 'x64' }}-${{ hashFiles('go.sum') }}-
+            go-build-${{ runner.os }}-${{ matrix.electron || 'x64' }}-
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - uses: actions/download-artifact@v4
+        with: { name: web-dist, path: web/dist }
+      - name: Build core
+        run: |
+          mkdir -p out desktop/bin
+          for arch in ${{ matrix.arches }}; do
+            ext=""; [ "${{ matrix.platform }}" = windows ] && ext=.exe
+            CGO_ENABLED=0 GOOS=${{ matrix.platform }} GOARCH=$arch go build -trimpath -ldflags "-X github.com/migueel15/dory/internal/version.Channel=nightly" -o "out/dory-${{ matrix.platform }}-$arch$ext" ./cmd/dory
+          done
+          if [ "${{ matrix.platform }}" = darwin ]; then
+            mkdir -p desktop/bin/${{ matrix.electron }}
+            install -m 755 out/dory-darwin-${{ matrix.arches }} desktop/bin/${{ matrix.electron }}/dory
+          else
+            cp out/${{ matrix.bin }} desktop/bin/${{ matrix.name }}
+            chmod +x desktop/bin/${{ matrix.name }}
+          fi
+      - name: Prune Go build cache
+        if: steps.go-build-cache.outputs.cache-matched-key == ''
+        run: |
+          if [ -d "$GOCACHE" ]; then
+            find_bin=/usr/bin/find
+            [ -x "$find_bin" ] || find_bin=find
+            "$find_bin" "$GOCACHE" -type f -mmin +2880 -delete
+          fi
+      - name: Save Go build cache
+        uses: actions/cache/save@v4
+        if: steps.go-build-cache.outputs.cache-matched-key == ''
+        with:
+          path: |
+            ${{ runner.temp }}/go-build
+            ${{ runner.temp }}/go-mod
+          key: ${{ steps.go-build-cache.outputs.cache-primary-key }}
+      - name: Version desktop
+        run: |
+          v=$(node -p "require('./desktop/package.json').version")-nightly.$GITHUB_RUN_NUMBER
+          cd desktop && npm version --no-git-tag-version --allow-same-version "$v"
+      - run: cd desktop && npm ci && npx electron-builder ${{ matrix.flag }} --publish never
+      - name: Collect assets
+        run: |
+          shopt -s nullglob
+          for f in desktop/dist/*.AppImage desktop/dist/*.dmg desktop/dist/*.exe desktop/dist/*.zip desktop/dist/*.blockmap desktop/dist/latest*.yml; do cp "$f" out/; done
+          case '${{ matrix.platform }}' in
+            linux) test -f out/Dory.AppImage && test -f out/latest-linux.yml ;;
+            darwin)
+              arch=${{ matrix.electron }}
+              app=desktop/dist/${{ matrix.app }}/Dory.app/Contents
+              compgen -G "out/*-$arch-mac.dmg" >/dev/null
+              compgen -G "out/*-$arch-mac.zip" >/dev/null
+              compgen -G "out/*-$arch-mac.zip.blockmap" >/dev/null
+              grep -Fq "$arch-mac.zip" out/latest-mac.yml
+              test "$(lipo -archs "$app/MacOS/Dory")" = ${{ matrix.native }}
+              test "$(lipo -archs "$app/Resources/bin/dory")" = ${{ matrix.native }}
+              ;;
+            windows) compgen -G 'out/*Setup*.exe' >/dev/null && compgen -G 'out/*Setup*.exe.blockmap' >/dev/null && test -f out/latest.yml ;;
+          esac
