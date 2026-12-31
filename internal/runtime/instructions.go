@@ -30,12 +30,11 @@ var instructionSections = []instructionSection{
 - For temporary subscriptions needed to finish the user's request — e.g. "push the PR, mark it ready and fix any CI failure" or "merge when CI passes" — proactively subscribe this thread with automation_create and end your turn immediately: Dory resumes this thread with the event (via relay webhooks when configured, or polling otherwise). Never leave gh watch, sleeps or polling loops running.
 - For CI after merge, wait for pull.merged by PR number if still open, then subscribe to ci.finished on the target branch without number or sha so a superseding push is followed. Use results ["success"] for a green-only wait. A workflow filter requires that workflow within the full CI. To reply in chat use a thread action. Before reporting a release, verify publication and that the validated commit includes the merge.
 - Clean up temporary automations: set finish: true on one-shot actions (e.g. merge or notify once CI passes). For iterative CI-fix loops, keep the failure action active and set finish: true on the success action, or remove the rule with automation_delete once the goal is met or the PR is merged/closed.`},
-	{needs: []string{"subagent_spawn", "subagent_status", "subagent_cancel"}, summary: "- Subagents: use subagent_spawn instead of native Agent/Task/spawn_agent; don't poll subagent_status.", text: `## Subagents
-- Use subagent_spawn instead of your native subagent tool (Agent, Task, spawn_agent), so the user can follow the child in Dory.
-- Do not poll subagent_status, sleep or loop: the child's end wakes you. Cancel a child you no longer need with subagent_cancel.
-- As a subagent, do the work yourself and start no subagents unless your task says to.`},
-	{needs: []string{"thread_create", "list_threads", "thread_send"}, summary: "- Threads: thread_* and list_threads for other chats.", text: `## Threads
-- Create a thread with thread_create only when the user asks for a new thread, a new chat or to continue in another project. To switch projects, pass the target project, mode "code" and a brief handoff in prompt. Leave the original thread, task and working tree intact. "Subagent", "delegate" and "in parallel" mean subagent_spawn.
+	{needs: []string{"subagent_spawn"}, text: `## Subagents
+- Delegate only when the user allows it, using exclusively subagent_spawn from the dory MCP server. If it does not appear directly, search for it with the session's tool discovery mechanism; if it is unavailable, inform the user without falling back to any internal delegation tool.
+- The child's result arrives automatically; do not poll. A child thread never delegates. Use thread_create for an independent chat.`},
+	{needs: []string{"thread_create", "list_threads", "thread_send"}, text: `## Threads
+- Create a thread with thread_create only when the user asks for a new thread, a new chat or to continue in another project. To switch projects, pass the target project, mode "code" and a brief handoff in prompt. Leave the original thread, task and working tree intact.
 - To move an existing thread to another node without creating a new one, use thread_migrate.
 - When the user names another thread, find it with list_threads. Write to it with thread_send.`},
 	{needs: []string{"ask_user", "ask_user_async"}, text: `## Questions
@@ -56,7 +55,7 @@ var instructionSections = []instructionSection{
 - To generate a new image or edit an existing one from a prompt, call generate_image(prompt, title, aspect_ratio, size, reference_image, provider, model); it uses the node's configured provider and shows the result inline automatically.`},
 	{needs: []string{"show_video"}, summary: "- Videos: show_video.", text: `## Videos in the chat
 - For local WebM or MP4 videos, call show_video(path, title) so Dory displays them inline in the chat.`},
-	{needs: []string{"start_service", "list_services", "stop_service"}, summary: "- Services: use start_service, list_services, stop_service instead of shell background processes (&, nohup, setsid, run_in_background).", text: `## Long-running processes
+	{needs: []string{"start_service", "list_services", "stop_service"}, text: `## Long-running processes
 - Start dev servers, databases and watchers with start_service instead of backgrounding them in your shell (&, nohup, setsid, run_in_background). The user sees their ports. Stop them with stop_service.`},
 	{needs: []string{"browser_open", "browser_tabs", "browser_close"}, summary: "- Browser: browser_* for native/internal tabs.", text: `## Browser
 - The thread's browser is hybrid: a visible native panel shared with the user, and an isolated headless Chromium on the node. Tools that drive a tab accept target: auto (default), native or internal.
@@ -118,8 +117,13 @@ func buildInstructions(provider, model string, tools []string, deferredTools, do
 	} else {
 		head += `. The MCP server "dory" lets you manage this thread, its tasks and the user's other threads. When a Dory tool covers what you need, use it instead of your own equivalent: the user follows Dory's tools in its interface.`
 	}
+	isClaude := provider == "claude" || strings.HasPrefix(provider, "claude:")
 	if deferredTools {
-		head += " Dory tools are deferred: load them with ToolSearch (select:mcp__dory__<name>) before you call them."
+		if isClaude {
+			head += " Essential Dory tools are available directly; other Dory and connector tools are deferred and loaded on demand with ToolSearch (select:mcp__dory__<name>)."
+		} else {
+			head += " Essential Dory tools are available directly; other Dory and connector tools are discovered on demand with your session's native tool discovery."
+		}
 	} else if dorySearch {
 		head += " Dory loads only its core tools. Find any other Dory tool with `tool_search` (words or `select:name1,name2`) and run it with `tool_call` {name, arguments}."
 	} else {
@@ -164,7 +168,11 @@ func buildInstructions(provider, model string, tools []string, deferredTools, do
 	if len(compact) > 0 {
 		hint := "Loaded on demand: find and load a tool with `tool_search` and run it with `tool_call`."
 		if deferredTools {
-			hint = "Loaded on demand: load each tool with ToolSearch (select:mcp__dory__<name>)."
+			if isClaude {
+				hint = "Loaded on demand: load each tool with ToolSearch (select:mcp__dory__<name>)."
+			} else {
+				hint = "Loaded on demand: discover and load these tools with your session's native tool discovery."
+			}
 		}
 		parts = append(parts, "## Deferred tool groups\n"+hint+"\n"+strings.Join(compact, "\n"))
 	}

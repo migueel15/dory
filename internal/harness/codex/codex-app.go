@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -19,8 +20,48 @@ import (
 // request_user_input pauses the turn until the user answers. The process
 // stays open for the next turn of the thread (see live.go), which only
 // starts a turn, so what the agent left running survives.
+func mcpURLWithTools(rawURL, tools string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+	q := u.Query()
+	q.Set("tools", tools)
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+func codexMCPArgs(t harness.Turn) []string {
+	if t.MCPURL == "" {
+		return nil
+	}
+	if !t.MCPDeferred {
+		return []string{
+			"-c", fmt.Sprintf("mcp_servers.dory.url=%q", t.MCPURL),
+			"-c", `mcp_servers.dory.bearer_token_env_var="DORY_MCP_TOKEN"`,
+			// ask_user waits for the user, so a call may take long.
+			"-c", "mcp_servers.dory.tool_timeout_sec=86400",
+			"-c", "mcp_servers.dory.enabled=true",
+			"-c", "mcp_servers.dory.required=true",
+		}
+	}
+	return []string{
+		"-c", fmt.Sprintf("mcp_servers.dory.url=%q", mcpURLWithTools(t.MCPURL, "core")),
+		"-c", `mcp_servers.dory.bearer_token_env_var="DORY_MCP_TOKEN"`,
+		"-c", "mcp_servers.dory.tool_timeout_sec=86400",
+		"-c", "mcp_servers.dory.enabled=true",
+		"-c", "mcp_servers.dory.required=true",
+		"-c", `mcp_servers.dory.omit_tools_from=["code_mode","deferred"]`,
+		"-c", fmt.Sprintf("mcp_servers.dory_extra.url=%q", mcpURLWithTools(t.MCPURL, "extra")),
+		"-c", `mcp_servers.dory_extra.bearer_token_env_var="DORY_MCP_TOKEN"`,
+		"-c", "mcp_servers.dory_extra.tool_timeout_sec=86400",
+		"-c", "mcp_servers.dory_extra.enabled=true",
+		"-c", "mcp_servers.dory_extra.required=true",
+	}
+}
+
 func (c Codex) Start(ctx context.Context, t harness.Turn) (harness.Session, error) {
-	key := strings.Join([]string{t.Model, fmt.Sprint(t.FullAccess), fmt.Sprint(t.Tools), fmt.Sprint(t.Lightweight), t.Dir, c.Home, t.MCPURL, c.signedAccount()}, "\x00")
+	key := strings.Join([]string{t.Model, fmt.Sprint(t.FullAccess), fmt.Sprint(t.Tools), fmt.Sprint(t.Lightweight), fmt.Sprint(t.MCPDeferred), t.Dir, c.Home, t.MCPURL, c.signedAccount()}, "\x00")
 	p := kit.ReuseStdio(c.pool, t.ThreadID, c.ID(), key)
 	if p == nil {
 		c.renew(ctx)
@@ -29,13 +70,7 @@ func (c Codex) Start(ctx context.Context, t harness.Turn) (harness.Session, erro
 		cmd.Dir = t.Dir
 		cmd.Env = kit.ThreadEnv(c.Environ(), t.ThreadID)
 		if t.MCPURL != "" {
-			cmd.Args = append(cmd.Args,
-				"-c", fmt.Sprintf("mcp_servers.dory.url=%q", t.MCPURL),
-				"-c", `mcp_servers.dory.bearer_token_env_var="DORY_MCP_TOKEN"`,
-				// ask_user waits for the user, so a call may take long.
-				"-c", "mcp_servers.dory.tool_timeout_sec=86400",
-				"-c", "mcp_servers.dory.enabled=true",
-				"-c", "mcp_servers.dory.required=true")
+			cmd.Args = append(cmd.Args, codexMCPArgs(t)...)
 			cmd.Env = append(cmd.Env, "DORY_MCP_TOKEN="+t.MCPToken)
 		}
 		var err error

@@ -20,18 +20,18 @@ import (
 
 var deferredCore = []string{
 	"ask_user", "ask_user_async", "create_issue", "ensure_thread_task", "get_task", "get_thread",
-	"link_pull", "list_services", "list_threads", "plan_edit", "plan_read", "plan_write",
+	"link_pull", "list_models", "list_services", "list_threads", "plan_edit", "plan_read", "plan_write",
 	"recall", "remember", "request_secret", "save_task", "search", "start_service",
-	"stop_service", "subagent_spawn",
+	"stop_service", "subagent_spawn", "thread_create", "thread_send",
 }
 
 func TestDeferredExposureListsCoreAndMeta(t *testing.T) {
 	cat := buildCatalog(&Deps{}, false, true)
 	for mode, core := range map[toolindex.Mode][]string{
 		toolindex.ModeCode: deferredCore,
-		// A chat thread hides the task, plan and pull groups, so only the core
-		// tools of the groups it exposes stay loaded.
-		toolindex.ModeChat: {"ask_user", "ask_user_async", "get_thread", "list_threads", "recall", "remember", "request_secret", "search", "subagent_spawn"},
+		// A chat thread hides the task, plan, pull and service groups, so only
+		// the 12 core tools of the groups it exposes stay loaded.
+		toolindex.ModeChat: {"ask_user", "ask_user_async", "get_thread", "list_models", "list_threads", "recall", "remember", "request_secret", "search", "subagent_spawn", "thread_create", "thread_send"},
 	} {
 		want := append(append([]string{}, core...), "tool_call", "tool_search")
 		slices.Sort(want)
@@ -42,6 +42,37 @@ func TestDeferredExposureListsCoreAndMeta(t *testing.T) {
 		slices.Sort(got)
 		if !slices.Equal(got, want) {
 			t.Fatalf("%s deferred tools:\n got %v\nwant %v", mode, got, want)
+		}
+	}
+}
+
+func TestCoreAndExtraDisjointAndAlwaysLoadMeta(t *testing.T) {
+	cat := buildCatalog(&Deps{}, false, true)
+	for _, mode := range []toolindex.Mode{toolindex.ModeCode, toolindex.ModeChat} {
+		core := toolsOf(t, cat.coreServer(mode))
+		extra := toolsOf(t, cat.extraServer(mode))
+		full := toolsOf(t, cat.fullServer(mode))
+		if mode == toolindex.ModeCode && len(core) != 23 {
+			t.Fatalf("code core tools = %d, want 23", len(core))
+		}
+		if mode == toolindex.ModeChat && len(core) != 12 {
+			t.Fatalf("chat core tools = %d, want 12", len(core))
+		}
+		if len(core)+len(extra) != len(full) {
+			t.Fatalf("%s core (%d) + extra (%d) != full (%d)", mode, len(core), len(extra), len(full))
+		}
+		for name, tool := range core {
+			if extra[name] != nil {
+				t.Errorf("%s: tool %s appears in both core and extra", mode, name)
+			}
+			if tool.Meta["anthropic/alwaysLoad"] != true || tool.Meta["antigravity/alwaysLoad"] != true {
+				t.Errorf("%s: core tool %s missing alwaysLoad meta: %+v", mode, name, tool.Meta)
+			}
+		}
+		for name, tool := range extra {
+			if tool.Meta != nil && (tool.Meta["anthropic/alwaysLoad"] == true || tool.Meta["antigravity/alwaysLoad"] == true) {
+				t.Errorf("%s: extra tool %s must not set alwaysLoad meta: %+v", mode, name, tool.Meta)
+			}
 		}
 	}
 }
@@ -112,7 +143,7 @@ func TestToolSearchReturnsGroupGuidance(t *testing.T) {
 		{"select:device_list", []string{"adb input", "device_ui", "falling back to adb"}},
 		{"select:dory_screenshot", []string{"Never capture other windows", "private material"}},
 		{"select:start_service", []string{"instead of backgrounding", "stop_service"}},
-		{"select:subagent_spawn,thread_create", []string{"native subagent tool", "subagent_status", "thread_send"}},
+		{"select:subagent_spawn,thread_create", []string{"subagent_spawn", "A child thread never delegates", "thread_send"}},
 	}
 	for _, tc := range cases {
 		text, isErr := callMCP(t, h, "/mcp?tools=deferred", "tool_search", map[string]any{"query": tc.query})

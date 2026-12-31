@@ -111,13 +111,20 @@ func codexTool(name, args string) *harness.ToolCall {
 		}
 		if call != "" {
 			t := kit.ToolCallFromInput(call, nil)
+			if t.Server == "dory_extra" {
+				t.Server = "dory"
+			}
 			if t.Kind == "mcp" || t.Kind == "other" {
 				t.Input = kit.Clip(args, 4000)
 				return t
 			}
 		}
 	}
-	return kit.ToolCallFromInput(name, json.RawMessage(args))
+	t := kit.ToolCallFromInput(name, json.RawMessage(args))
+	if t.Server == "dory_extra" {
+		t.Server = "dory"
+	}
+	return t
 }
 
 // codexAnswers sets on a copy of the questions the answers of a

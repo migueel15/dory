@@ -12,6 +12,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"slices"
@@ -67,7 +68,7 @@ func (o OpenCode) Start(ctx context.Context, t harness.Turn) (harness.Session, e
 }
 
 func openCodeServerKey(t harness.Turn) string {
-	return t.Dir + "\x00" + t.MCPURL + "\x00" + fmt.Sprint(t.Tools) + "\x00" + fmt.Sprint(t.Lightweight)
+	return t.Dir + "\x00" + t.MCPURL + "\x00" + fmt.Sprint(t.MCPDeferred) + "\x00" + fmt.Sprint(t.Tools) + "\x00" + fmt.Sprint(t.Lightweight)
 }
 
 // openCodeConfig builds the OPENCODE_CONFIG_CONTENT that denies the tools a
@@ -247,15 +248,62 @@ type openCodeAPI struct {
 // Claude Code and Codex so ask_user waits indefinitely for the user).
 const mcpToolTimeoutMS = 86400000
 
-func (a *openCodeAPI) registerDory(ctx context.Context, t harness.Turn) error {
-	config := map[string]any{
-		"type": "remote", "url": t.MCPURL, "oauth": false,
-		"timeout": map[string]int{"execution": mcpToolTimeoutMS},
-		"headers": map[string]string{"Authorization": "Bearer " + t.MCPToken},
+func mcpURLWithTools(rawURL, tools string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
 	}
-	if err := a.do(ctx, http.MethodPut, "/api/experimental/mcp/dory", map[string]any{"config": config}, nil); err != nil {
-		// The server may echo configuration when rejecting a request.
-		return errors.New(i18n.Text("opencode.opencode_no_pudo_registrar"))
+	q := u.Query()
+	q.Set("tools", tools)
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+func (a *openCodeAPI) registerDory(ctx context.Context, t harness.Turn) error {
+	type serverReg struct {
+		name   string
+		config map[string]any
+	}
+	var regs []serverReg
+	if t.MCPDeferred {
+		regs = []serverReg{
+			{
+				name: "dory",
+				config: map[string]any{
+					"type": "remote", "url": mcpURLWithTools(t.MCPURL, "core"), "oauth": false,
+					"codemode": false,
+					"timeout":  map[string]int{"execution": mcpToolTimeoutMS},
+					"headers":  map[string]string{"Authorization": "Bearer " + t.MCPToken},
+				},
+			},
+			{
+				name: "dory_extra",
+				config: map[string]any{
+					"type": "remote", "url": mcpURLWithTools(t.MCPURL, "extra"), "oauth": false,
+					"timeout": map[string]int{"execution": mcpToolTimeoutMS},
+					"headers": map[string]string{"Authorization": "Bearer " + t.MCPToken},
+				},
+			},
+		}
+	} else {
+		regs = []serverReg{
+			{
+				name: "dory",
+				config: map[string]any{
+					"type": "remote", "url": t.MCPURL, "oauth": false,
+					"timeout": map[string]int{"execution": mcpToolTimeoutMS},
+					"headers": map[string]string{"Authorization": "Bearer " + t.MCPToken},
+				},
+			},
+		}
+	}
+	want := make(map[string]bool, len(regs))
+	for _, reg := range regs {
+		if err := a.do(ctx, http.MethodPut, "/api/experimental/mcp/"+reg.name, map[string]any{"config": reg.config}, nil); err != nil {
+			// The server may echo configuration when rejecting a request.
+			return errors.New(i18n.Text("opencode.opencode_no_pudo_registrar"))
+		}
+		want[reg.name] = true
 	}
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
@@ -269,17 +317,21 @@ func (a *openCodeAPI) registerDory(ctx context.Context, t harness.Turn) error {
 		if err := a.do(ctx, http.MethodGet, "/api/mcp", nil, &catalog); err != nil {
 			return errors.New(i18n.Text("opencode.opencode_no_pudo_consultar"))
 		}
+		connected := 0
 		for _, server := range catalog.Data {
-			if server.Name != "dory" {
+			if !want[server.Name] {
 				continue
 			}
 			switch server.Status.Status {
 			case "connected":
-				return nil
+				connected++
 			case "pending":
 			default:
 				return errors.New(i18n.Text("opencode.opencode_servidor_mcp_dory"))
 			}
+		}
+		if connected == len(want) {
+			return nil
 		}
 		select {
 		case <-ctx.Done():
@@ -623,8 +675,10 @@ func (p *openCodeEvents) handle(session string, line []byte, emit func(harness.E
 		if m.Tool.Kind == "todo" {
 			m.Role = "plan"
 		}
-		if name, ok := strings.CutPrefix(name, "dory_"); ok && name != "" {
-			m.Tool.Kind, m.Tool.Server, m.Tool.Tool = "mcp", "dory", name
+		if toolName, ok := strings.CutPrefix(name, "dory_extra_"); ok && toolName != "" {
+			m.Tool.Kind, m.Tool.Server, m.Tool.Tool = "mcp", "dory", toolName
+		} else if toolName, ok := strings.CutPrefix(name, "dory_"); ok && toolName != "" {
+			m.Tool.Kind, m.Tool.Server, m.Tool.Tool = "mcp", "dory", toolName
 		}
 		m.InputChars = len(d.Input)
 		p.tools[d.ID] = m

@@ -51,13 +51,16 @@ func (m *Manager) prepareMCP(ctx context.Context, thread data.Thread, turn *Turn
 		return nil, fmt.Errorf("%s: MCP de Dory: %w", provider, err)
 	}
 	caps := m.registry.Capabilities(provider)
-	deferred := !caps.DeferredTools && m.MCPDeferredTools != nil && m.MCPDeferredTools()
+	wantDeferred := m.MCPDeferredTools != nil && m.MCPDeferredTools()
+	turn.MCPDeferred = wantDeferred
+	deferred := !caps.DeferredTools && wantDeferred
 	if deferred {
 		query = endpoint.Query()
 		query.Set("tools", "deferred")
 		endpoint.RawQuery = query.Encode()
 		turn.MCPURL = endpoint.String()
 	}
+	nativeDeferred := caps.DeferredTools && wantDeferred
 	chat := !threadmode.ProfileFor(threadmode.Of(thread.Mode)).Workspace
 	general := ""
 	repoWorkflow := ""
@@ -66,7 +69,7 @@ func (m *Manager) prepareMCP(ctx context.Context, thread data.Thread, turn *Turn
 	} else {
 		repoWorkflow = readRepoWorkflow(ctx, turn.Dir)
 	}
-	turn.Instructions = buildInstructions(provider, turn.Model, tools, caps.DeferredTools, deferred, chat, general, repoWorkflow)
+	turn.Instructions = buildInstructions(provider, turn.Model, tools, nativeDeferred, deferred, chat, general, repoWorkflow)
 	return m.applyThreadState(ctx, thread, turn), nil
 }
 

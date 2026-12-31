@@ -129,11 +129,11 @@ func TestBuildInstructionsDeferredCompaction(t *testing.T) {
 		t.Errorf("ToolSearch deferred hint is missing:\n%s", nativeDeferred)
 	}
 	for _, rule := range []string{
-		"use subagent_spawn instead of native Agent/Task/spawn_agent",
-		"don't poll subagent_status",
+		"subagent_spawn from the dory MCP server",
+		"do not poll",
+		"A child thread never delegates",
 		"use device_* instead of adb input/adb shell",
-		"use start_service",
-		"instead of shell background processes",
+		"start_service",
 		"use dory_screenshot only if the user explicitly asks",
 	} {
 		if !strings.Contains(nativeDeferred, rule) {
