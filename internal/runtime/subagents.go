@@ -55,3 +55,31 @@ func (m *Manager) notifyParent(ctx context.Context, child data.Thread, status st
 	}
 	m.deliver(ctx, parent.NodeID, Outcome{ParentThreadID: parent.ID, ChildThreadID: child.ID, ChildNodeID: m.node, Title: child.Title, Status: outcome, Result: result})
 }
+
+// notifyParentFailure delivers a pre-start failure (such as git sync, worktree
+// creation or provider startup failure) to the parent node even when no
+// assistant message exists, so the delegation never stays stuck in "running".
+func (m *Manager) notifyParentFailure(ctx context.Context, child data.Thread, detail string) {
+	if child.ParentID == nil {
+		return
+	}
+	parent, err := m.store.Threads().Get(ctx, *child.ParentID)
+	if err != nil || parent.ArchivedAt != nil {
+		return
+	}
+	result := strings.TrimSpace(harnessMarkers.ReplaceAllString(detail, ""))
+	if r := []rune(result); len(r) > resultChars {
+		result = string(r[:resultChars]) + "…"
+	}
+	if fresh, err := m.store.Threads().Get(ctx, child.ID); err == nil {
+		child = fresh
+	}
+	m.deliver(ctx, parent.NodeID, Outcome{
+		ParentThreadID: parent.ID,
+		ChildThreadID:  child.ID,
+		ChildNodeID:    m.node,
+		Title:          child.Title,
+		Status:         "failed",
+		Result:         result,
+	})
+}

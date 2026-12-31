@@ -68,8 +68,9 @@ type Queued struct {
 // Manager owns the threads of this node: it starts turns, keeps their
 // messages and tells subscribers what changed.
 type Manager struct {
-	captures sync.Map
-	adoptMu  sync.Mutex
+	captures         sync.Map
+	oneShotCooldowns sync.Map
+	adoptMu          sync.Mutex
 	db       *sql.DB
 	reader   *sql.DB
 	state    *nodestate.Store
@@ -87,6 +88,9 @@ type Manager struct {
 	// MCPDeferredTools reads the node setting that exposes only the core MCP
 	// tools to harnesses without native tool search; nil means off.
 	MCPDeferredTools func() bool
+	// BranchRenamePending reports whether a thread's provisional branch is
+	// still being renamed in the background; nil means false.
+	BranchRenamePending func(threadID string) bool
 	// PromptSuggestionsEnabled reads the node setting that enables next-prompt
 	// suggestions after human turns. Nil means disabled.
 	PromptSuggestionsEnabled func() bool

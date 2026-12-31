@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"regexp"
@@ -93,6 +94,54 @@ func SimpleBranch(title string) string {
 	return "dory/" + slug
 }
 
+// ProvisionalBranch builds a local, readable and unique branch name from the
+// title or first line of text plus a short suffix derived from threadID.
+// When there are no usable words, it uses a readable fallback label.
+func ProvisionalBranch(title, text, threadID string) string {
+	source := strings.TrimSpace(title)
+	if source == "" {
+		source, _, _ = strings.Cut(strings.TrimSpace(text), "\n")
+	}
+	words := strings.Fields(slugPattern.ReplaceAllString(strings.ToLower(asciiFold(source)), " "))
+	if len(words) > 5 {
+		words = words[:5]
+	}
+	slug := strings.Join(words, "-")
+	if slug == "" {
+		slug = "hilo"
+	}
+	suffix := shortBranchSuffix(threadID)
+	name := cleanBranch("dory/" + slug + "-" + suffix)
+	if name == "" {
+		return "dory/hilo-" + suffix
+	}
+	return name
+}
+
+func shortBranchSuffix(threadID string) string {
+	cleaned := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(threadID), "-", ""))
+	var b strings.Builder
+	for _, r := range cleaned {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			if b.Len() == 8 {
+				break
+			}
+		}
+	}
+	if b.Len() >= 6 {
+		return b.String()
+	}
+	return strings.ToLower(rand.Text()[:8])
+}
+
+func isUsageLimitErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	return errors.Is(err, runtime.ErrUsageLimit) || runtime.IsUsageLimitError(err.Error())
+}
+
 func uniqueBranch(ctx context.Context, exists func(context.Context, string) bool, base string) string {
 	if !exists(ctx, base) {
 		return base
@@ -176,20 +225,38 @@ func canCombineTitleBranch(namer BranchNamer, defaults ThreadSettings) bool {
 	return ok
 }
 
+// CombinedResult reports the outcome of a combined title+branch model call,
+// preserving whether the failure was due to a usage/rate limit so callers
+// avoid redundant follow-up calls.
+type CombinedResult struct {
+	Title      string
+	Branch     string
+	OK         bool
+	UsageLimit bool
+	Err        error
+}
+
 // Combined asks the title model once for the thread title and the branch name.
 // It returns ok=false when the answer cannot be parsed as a valid JSON object
 // with both values, so the caller can fall back to the separate generators.
 func (n ModelBranchNamer) Combined(ctx context.Context, mode, instruction string, info BranchContext) (title, branch string, ok bool) {
+	res := n.CombinedDetailed(ctx, mode, instruction, info)
+	return res.Title, res.Branch, res.OK
+}
+
+// CombinedDetailed is like Combined but preserves the error cause and whether
+// the provider hit a usage or rate limit.
+func (n ModelBranchNamer) CombinedDetailed(ctx context.Context, mode, instruction string, info BranchContext) CombinedResult {
 	mode = strings.TrimSpace(mode)
 	if mode == "" {
 		mode = BranchModeConventional
 	}
 	if mode == BranchModeSimple {
-		return "", "", false
+		return CombinedResult{}
 	}
 	m := n.Runtime.TitleModel()
 	if m.Provider == "" {
-		return "", "", false
+		return CombinedResult{}
 	}
 	var conv string
 	switch mode {
@@ -198,11 +265,11 @@ func (n ModelBranchNamer) Combined(ctx context.Context, mode, instruction string
 	case BranchModeCustom:
 		instruction = strings.TrimSpace(instruction)
 		if instruction == "" {
-			return "", "", false
+			return CombinedResult{}
 		}
 		conv = instruction
 	default:
-		return "", "", false
+		return CombinedResult{}
 	}
 	ctx, cancel := context.WithTimeout(ctx, threadTitleTimeout)
 	defer cancel()
@@ -217,31 +284,31 @@ func (n ModelBranchNamer) Combined(ctx context.Context, mode, instruction string
 	answer, err := n.Runtime.OneShot(ctx, m.Provider, m.Model, prompt)
 	if err != nil {
 		log.Printf("worktrees: title and branch name: %v", err)
-		return "", "", false
+		return CombinedResult{Err: err, UsageLimit: isUsageLimitErr(err)}
 	}
 	start, end := strings.IndexByte(answer, '{'), strings.LastIndexByte(answer, '}')
 	if start < 0 || end <= start {
-		return "", "", false
+		return CombinedResult{}
 	}
 	var raw struct {
 		Title  string `json:"title"`
 		Branch string `json:"branch"`
 	}
 	if json.Unmarshal([]byte(answer[start:end+1]), &raw) != nil {
-		return "", "", false
+		return CombinedResult{}
 	}
-	title, ok = validTitle(raw.Title)
+	title, ok := validTitle(raw.Title)
 	if !ok {
-		return "", "", false
+		return CombinedResult{}
 	}
-	branch = cleanBranch(raw.Branch)
+	branch := cleanBranch(raw.Branch)
 	if mode == BranchModeConventional {
 		branch = cleanConventionalBranch(raw.Branch)
 	}
 	if branch == "" {
-		return "", "", false
+		return CombinedResult{}
 	}
-	return title, branch, true
+	return CombinedResult{Title: title, Branch: branch, OK: true}
 }
 
 func formatBranchContext(info BranchContext) string {

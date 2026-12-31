@@ -909,6 +909,13 @@ func (r *threadRunner) started(c *command) result {
 				"prep_phase":     "",
 				"prep_branch":    "",
 			})
+			if c.thread.ParentID != nil {
+				detail := r.blockedDetail
+				if detail == "" {
+					detail = c.startErr.Error()
+				}
+				go r.m.notifyParentFailure(bg, c.thread, detail)
+			}
 			answer(c.startErr)
 			return result{}
 		}
@@ -917,6 +924,9 @@ func (r *threadRunner) started(c *command) result {
 			bg := context.Background()
 			r.m.setStatus(bg, r.id, "error", c.startErr.Error())
 			r.m.save(bg, Message{ID: newRunID(), ThreadID: r.id, Role: "system", Text: c.startErr.Error(), Status: "failed", CreatedAt: now()})
+			if c.thread.ParentID != nil {
+				go r.m.notifyParentFailure(bg, c.thread, c.startErr.Error())
+			}
 		}
 		answer(c.startErr)
 		return result{}

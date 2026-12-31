@@ -126,11 +126,12 @@ func TestCreateCombinesTitleAndBranchOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.waitPendingNaming(th.ID)
 	if model.calls != 1 {
 		t.Fatalf("OneShot calls = %d, want 1 combined call", model.calls)
 	}
 	fields := patched[th.ID]
-	if fields["title"] != "Añadir caché" || fields["branch"] != "feat/anadir-cache" {
+	if fields["title"] != "Añadir caché" {
 		t.Fatalf("patched fields = %+v", fields)
 	}
 }
@@ -174,10 +175,11 @@ func TestCreateCombinedBranchCollisionGetsUniqueName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w.branch != "feat/anadir-cache-2" {
-		t.Fatalf("AddWorktree branch = %q, want feat/anadir-cache-2", w.branch)
+	s.waitPendingNaming(th.ID)
+	if !strings.HasPrefix(w.branch, "dory/anadir-cache-") && w.branch != "feat/anadir-cache-2" {
+		t.Fatalf("AddWorktree branch = %q, want provisional or feat/anadir-cache-2", w.branch)
 	}
-	if fields := patched[th.ID]; fields["branch"] != "feat/anadir-cache-2" {
-		t.Fatalf("patched fields = %+v", fields)
+	if got := uniqueBranch(t.Context(), func(ctx context.Context, name string) bool { return w.BranchExists(ctx, "repo", name) }, "feat/anadir-cache"); got != "feat/anadir-cache-2" {
+		t.Fatalf("uniqueBranch = %q, want feat/anadir-cache-2", got)
 	}
 }

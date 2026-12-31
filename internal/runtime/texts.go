@@ -1,11 +1,22 @@
 package runtime
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/migueel15/dory/internal/harness"
 	"github.com/migueel15/dory/internal/i18n"
 )
+
+// ErrUsageLimit indicates an auxiliary one-shot call was skipped or failed
+// because the provider/model quota is currently exhausted.
+var ErrUsageLimit = errors.New("usage limit reached")
+
+// IsUsageLimitError reports whether an error message indicates the provider's
+// usage quota or rate limit was hit.
+func IsUsageLimitError(text string) bool {
+	return isUsageLimitError(text)
+}
 
 // isUsageLimitError reports whether a turn error indicates the provider's
 // usage quota or rate limit was hit.

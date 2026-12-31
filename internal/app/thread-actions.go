@@ -18,7 +18,9 @@ import (
 	"github.com/migueel15/dory/internal/workspace"
 )
 
-// Spawn registers the delegation on the parent's node before starting the child.
+// Spawn registers the delegation on the parent's node before starting the child
+// and returns as soon as the child thread and its initial message are accepted,
+// without waiting for Git worktree preparation or the provider to start.
 func (s *Threads) Spawn(ctx context.Context, parentID string, in CreateThread) (data.Thread, runtime.Delegation, error) {
 	var delegation runtime.Delegation
 	parent, err := s.Store.Thread(ctx, parentID)
@@ -32,7 +34,7 @@ func (s *Threads) Spawn(ctx context.Context, parentID string, in CreateThread) (
 	if err := s.Runtime.CanSpawn(ctx, parent); err != nil {
 		return data.Thread{}, delegation, err
 	}
-	if in.Node == "" {
+	if in.Node == "" || in.Node == "local" {
 		in.Node = parent.NodeID
 	}
 	if in.ProjectID == nil {
@@ -41,19 +43,27 @@ func (s *Threads) Spawn(ctx context.Context, parentID string, in CreateThread) (
 	if in.Title == "" {
 		in.Title = shortTitle(prompt)
 	}
-	in.ParentID, in.Inherit, in.Text = &parent.ID, &parent, ""
+	childID := in.ThreadID
+	if childID == "" {
+		childID = data.NewThreadID()
+	} else if !data.ValidThreadID(childID) {
+		return data.Thread{}, delegation, apperr.New(apperr.Invalid, "thread_id must be a UUID")
+	}
+	delegation, err = s.Runtime.RecordDelegation(ctx, parent.ID, childID, in.Node, in.Title)
+	if err != nil {
+		return data.Thread{}, delegation, err
+	}
+	in.ThreadID = childID
+	in.ParentID, in.Inherit, in.Text = &parent.ID, &parent, prompt
 	child, err := s.Create(ctx, in)
 	if err != nil {
+		_ = s.Runtime.CancelOpenDelegations(context.WithoutCancel(ctx), parent.ID, childID)
 		return child, delegation, err
 	}
 	if child.Title == "" {
 		child.Title = in.Title
 	}
-	delegation, err = s.Runtime.RecordDelegation(ctx, parent.ID, child.ID, child.NodeID, child.Title)
-	if err != nil {
-		return child, delegation, createdError(child, err)
-	}
-	return child, delegation, s.sendInitial(ctx, child, prompt, nil)
+	return child, delegation, nil
 }
 
 // Adopt registers a conversation already running in an external harness.

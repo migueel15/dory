@@ -21,7 +21,18 @@ type testStore struct {
 	patched map[string]data.Fields
 }
 
-func (s testStore) Thread(context.Context, string) (data.Thread, error) { return s.parent, nil }
+func (s testStore) Thread(_ context.Context, id string) (data.Thread, error) {
+	if s.parent.ID != "" && s.parent.ID != id {
+		return data.Thread{}, data.ErrNotFound
+	}
+	return s.parent, nil
+}
+func (s testStore) ThreadIncludingArchived(_ context.Context, id string) (data.Thread, error) {
+	if s.parent.ID != "" && s.parent.ID == id {
+		return s.parent, nil
+	}
+	return data.Thread{}, data.ErrNotFound
+}
 
 func (testStore) ProjectPath(context.Context, string) (string, error)    { return "", nil }
 func (testStore) RepositoryPath(context.Context, string) (string, error) { return "/repo", nil }
@@ -379,7 +390,11 @@ type testPeer struct {
 
 func (p *testPeer) CreateThread(_ context.Context, node string, in peerapi.CreateThreadRequest) (peerapi.CreateThreadResponse, error) {
 	p.node, p.in = node, in
-	return peerapi.CreateThreadResponse{ThreadID: "remote-thread", Thread: &data.Thread{ID: "remote-thread", NodeID: node, Provider: "claude"}}, nil
+	branch := in.Branch
+	if branch == "" {
+		branch = "dory/remote-task-12345678"
+	}
+	return peerapi.CreateThreadResponse{ThreadID: "remote-thread", Thread: &data.Thread{ID: "remote-thread", NodeID: node, Provider: "claude", Branch: branch}}, nil
 }
 
 func TestCreateChatIgnoresWorkspaceAndUsesChatModel(t *testing.T) {
@@ -505,6 +520,9 @@ func TestCreateDeferStartPreparesWorkspaceWithoutSending(t *testing.T) {
 		t.Fatalf("expected worktree to be created by deferred preparation")
 	}
 	branch, _ := st.patched[th.ID]["branch"].(string)
+	if branch == "" {
+		branch = th.Branch
+	}
 	if branch == "" || branch == "nuevo-hilo" {
 		t.Fatalf("expected branch derived from initial text, got %q", branch)
 	}

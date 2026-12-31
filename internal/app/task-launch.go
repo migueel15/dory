@@ -82,9 +82,8 @@ func (a *Tasks) Launch(ctx context.Context, taskID string, in LaunchInput) (thre
 	if in.Node == "" || in.Node == "local" {
 		in.Node = a.Node
 	}
-	var repoPath string
 	if in.Node == a.Node {
-		if _, repoPath, err = RepositoryCheckout(ctx, a.Store, t.ProjectID, *t.RepositoryID); err != nil {
+		if _, _, err = RepositoryCheckout(ctx, a.Store, t.ProjectID, *t.RepositoryID); err != nil {
 			return "", "", err
 		}
 	}
@@ -103,41 +102,14 @@ func (a *Tasks) Launch(ctx context.Context, taskID string, in LaunchInput) (thre
 		}})
 		return th.ID, th.Branch, err
 	}
-	if t.Branch == "" {
-		issueNum := 0
-		if t.Number != nil {
-			issueNum = int(*t.Number)
-		} else if t.IssueNumber != nil {
-			issueNum = int(*t.IssueNumber)
-		}
-		var mode, naming string
-		var namer BranchNamer
-		var exists func(context.Context, string) bool
-		if a.Threads != nil {
-			if a.Threads.Settings != nil {
-				defaults := a.Threads.Settings.ThreadSettings()
-				mode, naming = defaults.BranchMode, defaults.BranchNaming
-			}
-			namer = a.Threads.Namer
-			if repoPath != "" && a.Threads.Workspace != nil {
-				exists = func(ctx context.Context, name string) bool {
-					return a.Threads.Workspace.BranchExists(ctx, repoPath, name)
-				}
-			}
-		}
-		t.Branch = ResolveBranchName(ctx, namer, mode, naming, BranchContext{
-			Title:       t.Title,
-			IssueNumber: issueNum,
-			Description: t.Description,
-		}, exists)
-		fields["branch"] = t.Branch
-	}
 	if in.BaseBranch == "" {
 		repo, _ := a.Store.Repositories().Get(ctx, *t.RepositoryID)
 		in.BaseBranch = repo.DefaultBranch
 	}
-	if t, err = a.Store.Tasks().PatchIf(ctx, t.ID, t.UpdatedAt, fields); err != nil {
-		return "", "", err
+	if len(fields) > 0 {
+		if t, err = a.Store.Tasks().PatchIf(ctx, t.ID, t.UpdatedAt, fields); err != nil {
+			return "", "", err
+		}
 	}
 	prompt := in.Text
 	if prompt == "" {
@@ -151,7 +123,44 @@ func (a *Tasks) Launch(ctx context.Context, taskID string, in LaunchInput) (thre
 	if err != nil {
 		return "", "", err
 	}
-	return th.ID, t.Branch, nil
+	branch = t.Branch
+	if branch == "" && th.Branch != "" {
+		branch = th.Branch
+		_, _ = a.Store.Tasks().PatchIf(ctx, t.ID, t.UpdatedAt, data.Fields{"branch": branch})
+	}
+	return th.ID, branch, nil
+}
+
+// TaskBranchContext returns the task metadata used by background branch naming.
+func (a *Tasks) TaskBranchContext(ctx context.Context, taskID string) (BranchContext, error) {
+	t, err := a.Store.Tasks().Get(ctx, taskID)
+	if err != nil {
+		return BranchContext{}, err
+	}
+	issueNum := 0
+	if t.Number != nil {
+		issueNum = int(*t.Number)
+	} else if t.IssueNumber != nil {
+		issueNum = int(*t.IssueNumber)
+	}
+	return BranchContext{
+		Title:       t.Title,
+		IssueNumber: issueNum,
+		Description: t.Description,
+	}, nil
+}
+
+// RenameTaskBranch updates the task's branch only if it still references oldBranch.
+func (a *Tasks) RenameTaskBranch(ctx context.Context, taskID, oldBranch, newBranch string) error {
+	if taskID == "" || oldBranch == "" || newBranch == "" || oldBranch == newBranch {
+		return nil
+	}
+	t, err := a.Store.Tasks().Get(ctx, taskID)
+	if err != nil || t.Branch != oldBranch {
+		return err
+	}
+	_, err = a.Store.Tasks().PatchIf(ctx, t.ID, t.UpdatedAt, data.Fields{"branch": newBranch})
+	return err
 }
 
 // Prompt is the first message of an implementation thread.
