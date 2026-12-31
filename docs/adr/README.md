@@ -81,3 +81,4 @@
 | [ADR-076](adr-076-lectura-y-citas-del-plan.md) | Lectura y citas del plan | accepted |
 | [ADR-077](adr-077-publicacion-en-paralelo-tras-validar.md) | Publicación en paralelo tras validar | accepted |
 | [ADR-078](adr-078-confirmacion-de-ci.md) | Confirmación de la CI por commit e intento | proposed |
+| [ADR-079](adr-079-destinos-de-automatizaciones.md) | Destinos persistentes de las automatizaciones | accepted |

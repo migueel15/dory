@@ -67,6 +67,21 @@ La autonomía la decides tú: puedes pedir solo un aviso o dar instrucciones al 
 
 **Probar** comprueba la regla sin tocar ningún hilo. **Historial** muestra cada ejecución y por qué espera o falló.
 
+### Qué ocurre si cambia el destino
+
+- **Suscripción de un hilo.** Al eliminar el hilo también se elimina la suscripción. Si lo archivas, finaliza. Puedes reanudarla manualmente tras restaurar el hilo.
+- **Continuar un hilo existente.** Al borrar todos los destinos fijos se elimina la regla si no queda otra acción. Si quedan avisos u otros destinos, se omite la acción afectada. Si todos los destinos restantes están archivados, la regla se pausa y se reanuda al restaurar alguno. Se respetan las pausas manuales.
+- **Crear hilo nuevo la primera vez y reutilizarlo.** Cada acción recuerda su propia conversación aunque cambie el nodo evaluador o caduque el historial. Si se archiva o elimina, la próxima ejecución crea otra. Cambiar de proyecto, permisos, modelo, razonamiento, modo o worktree también inicia otra conversación y conserva la anterior.
+- **Nuevo hilo.** Cada ejecución crea una conversación independiente.
+
+Si eliges un grupo, Dory comprueba la pertenencia antes de enviar el mensaje, incluso cuando reutiliza un hilo. Si desagrupas los hilos o eliminas el último miembro, la siguiente ejecución recupera el grupo con su nombre, color e icono. Si lo archivas, se conserva el archivo y se crea un grupo activo equivalente. Para evitar que vuelva a agruparse, quita el grupo en la automatización.
+
+Si faltan datos de sincronización, la ejecución espera hasta el límite configurado. Si el grupo desapareció antes de que Dory guardara sus datos de recuperación, selecciona un grupo en la regla. Si modificas o reordenas las acciones, las ejecuciones pendientes con la configuración anterior se cancelan.
+
+**Usar un worktree nuevo** requiere un proyecto con Git y al menos un commit en la máquina elegida. Al quitar el proyecto se desmarca la opción. Las reglas antiguas que pedían un worktree sin proyecto se corrigen al procesarlas en su nodo evaluador.
+
+Consulta el [ADR-079](adr/adr-079-destinos-de-automatizaciones.md).
+
 ### Qué evento elegir
 
 | Qué quieres esperar | Evento y condición |
