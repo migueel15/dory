@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useGithubAct, useGithubDetail } from "../../api/queries/github";
 import { qk } from "../../api/queries/keys";
 import type { CardPull } from "../../api/types.gen";
-import { CIIndicator } from "../github/ci";
+import { CIIndicator, ciStatus, GitPullRequestClosed, GitPullRequestDraft } from "../github/ci";
 import { githubRoute } from "../../components/refs";
 
 const actions = {
@@ -42,13 +42,27 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
   const title = pr.title || full?.title || pr.repo;
   const state = pr.state === "unknown" && full ? (full.draft ? "draft" : full.state.toLowerCase()) : pr.state;
   const merged = state === "merged", closed = state === "closed", draft = state === "draft";
-  const Glyph = merged ? GitMerge : GitPullRequest;
+  const Glyph = merged ? GitMerge : closed ? GitPullRequestClosed : draft ? GitPullRequestDraft : GitPullRequest;
   const status = merged ? "Fusionada" : closed ? "Cerrada" : draft ? "Borrador" : state === "open" ? "Abierta" : "Sin estado";
   // A disabled query can still return a previous detail. Use one snapshot
   // for every field, including zero pending checks and a new head without CI.
   const snapshot = full && pr.ci == null && pr.ci_pending == null && pr.ci_failed == null ? full : pr;
+  const ci = ciStatus(snapshot);
   const conflict = snapshot?.mergeable === "CONFLICTING";
   const changes = snapshot?.review_decision === "CHANGES_REQUESTED";
+  const reviewRequired = snapshot?.review_decision === "REVIEW_REQUIRED";
+  const pending = state === "open" && (changes || reviewRequired || ci.running || ci.failed);
+  const glyphTone = merged
+    ? "text-merged-text"
+    : closed || conflict
+      ? "text-danger-text"
+      : draft
+        ? "text-slate-500 dark:text-muted"
+        : pending
+          ? "text-warning-text"
+          : state === "open"
+            ? "text-success-text"
+            : "text-slate-500 dark:text-muted";
   const warning = conflict ? "Conflictos" : changes ? "Cambios solicitados" : undefined;
   const primary: "ready" | "merge" | undefined = !history && route
     ? (draft ? "ready" : state === "open" && !conflict && !changes ? "merge" : undefined)
@@ -73,7 +87,7 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
       setArmed(type);
     }
   };
-  const heading = <><Icon icon={Glyph} aria-label={status} className="mt-0.5 size-4 shrink-0 text-slate-500 dark:text-muted" />
+  const heading = <><Icon icon={Glyph} aria-label={status} className={`mt-0.5 size-4 shrink-0 ${glyphTone}`} />
     <span className="line-clamp-2 min-w-0 break-words text-sm font-medium leading-5">{title}</span></>;
   const link = "flex items-start gap-2.5";
   return <div className="rounded-lg px-1.5 py-1.5 transition-colors hover:bg-slate-100 dark:hover:bg-raised">
@@ -82,7 +96,7 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
     <div className="ml-[1.625rem] flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-muted">
       <span className="tabular-nums" title={`${pr.repo} · ${status}`}>#{pr.number}</span>
       {warning && <span title={warning}><Icon icon={Warning} aria-label={warning} className="size-3.5 text-warning-text" /></span>}
-      <CIIndicator pull={snapshot} />
+      <CIIndicator pull={snapshot} showCount />
       {history && <span>Historial</span>}
       <div className="ml-auto flex items-center gap-1">
         {secondary.map(type => {
