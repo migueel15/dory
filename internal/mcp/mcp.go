@@ -182,7 +182,7 @@ type Deps struct {
 type exposure struct {
 	devices      bool
 	browser      bool
-	deferred     bool
+	tools        string // "", "deferred", "core", "extra"
 	noConnectors bool
 	mode         toolindex.Mode
 }
@@ -190,11 +190,16 @@ type exposure struct {
 // exposureFor reads the variant from the node settings and the request query.
 func (s *Deps) exposureFor(r *http.Request) exposure {
 	q := r.URL.Query()
+	tools := ""
+	switch q.Get("tools") {
+	case "deferred", "core", "extra":
+		tools = q.Get("tools")
+	}
 	exp := exposure{
 		devices:      s.Devices != nil && s.AgentsUseDevices != nil && s.AgentsUseDevices(),
 		browser:      s.AgentsUseBrowser == nil || s.AgentsUseBrowser(),
-		deferred:     q.Get("tools") == "deferred",
-		noConnectors: q.Get("connectors") == "none",
+		tools:        tools,
+		noConnectors: q.Get("connectors") == "none" || tools == "core",
 	}
 	id := q.Get("thread")
 	if id == "" {
@@ -240,7 +245,7 @@ func Handler(s *Deps) http.Handler {
 	type serverKey struct {
 		devices      bool
 		browser      bool
-		deferred     bool
+		tools        string
 		noConnectors bool
 		mode         toolindex.Mode
 		scope        connectors.Scope
@@ -252,7 +257,7 @@ func Handler(s *Deps) http.Handler {
 		key := serverKey{
 			devices:      exp.devices,
 			browser:      exp.browser,
-			deferred:     exp.deferred,
+			tools:        exp.tools,
 			noConnectors: exp.noConnectors,
 			mode:         exp.mode,
 		}
@@ -266,10 +271,22 @@ func Handler(s *Deps) http.Handler {
 		}
 		cat := catalogOf(exp.devices, exp.browser)
 		var srv *sdk.Server
-		if exp.deferred && useConnectors {
-			srv = cat.withConnectorTools(s, key.scope).deferredServer(exp.mode)
-		} else {
-			srv = cat.server(exp.mode, exp.deferred)
+		switch exp.tools {
+		case "core":
+			srv = cat.coreServer(exp.mode)
+		case "extra":
+			srv = cat.extraServer(exp.mode)
+			if useConnectors {
+				addConnectorTools(srv, s, key.scope)
+			}
+		case "deferred":
+			if useConnectors {
+				srv = cat.withConnectorTools(s, key.scope).deferredServer(exp.mode)
+			} else {
+				srv = cat.deferredServer(exp.mode)
+			}
+		default:
+			srv = cat.fullServer(exp.mode)
 			if useConnectors {
 				addConnectorTools(srv, s, key.scope)
 			}

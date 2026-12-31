@@ -65,20 +65,26 @@ func TestPrepareMCPDeferredExposure(t *testing.T) {
 	if _, err := m.prepareMCP(t.Context(), data.Thread{ID: "one", Provider: "codex"}, &codex); err != nil {
 		t.Fatal(err)
 	}
-	if q := mustQuery(t, codex.MCPURL); q.Get("tools") != "deferred" || q.Get("existing") != "1" || q.Get("thread") != "one" {
-		t.Fatalf("codex must get the deferred exposure, got %q", codex.MCPURL)
+	if q := mustQuery(t, codex.MCPURL); q.Has("tools") || q.Get("existing") != "1" || q.Get("thread") != "one" {
+		t.Fatalf("codex uses native deferred loading without tools=deferred, got %q", codex.MCPURL)
 	}
-	if !strings.Contains(codex.Instructions, "tool_search") {
-		t.Fatal("deferred instructions must explain tool_search")
+	if !codex.MCPDeferred {
+		t.Fatal("codex must enable native MCPDeferred when the setting is on")
+	}
+	if strings.Contains(codex.Instructions, "tool_search") {
+		t.Fatal("native deferred instructions must not explain tool_search")
 	}
 
-	// Claude Code defers tools natively, so it keeps the full catalog.
+	// Claude Code defers tools natively, so it keeps the full catalog URL.
 	claudeTurn := Turn{ThreadID: "one"}
 	if _, err := m.prepareMCP(t.Context(), data.Thread{ID: "one", Provider: "claude"}, &claudeTurn); err != nil {
 		t.Fatal(err)
 	}
 	if q := mustQuery(t, claudeTurn.MCPURL); q.Has("tools") {
 		t.Fatalf("claude must keep the full catalog, got %q", claudeTurn.MCPURL)
+	}
+	if !claudeTurn.MCPDeferred {
+		t.Fatal("claude must enable native MCPDeferred when the setting is on")
 	}
 
 	// The setting off gives every harness the full catalog.
@@ -87,8 +93,8 @@ func TestPrepareMCPDeferredExposure(t *testing.T) {
 	if _, err := m.prepareMCP(t.Context(), data.Thread{ID: "one", Provider: "codex"}, &off); err != nil {
 		t.Fatal(err)
 	}
-	if q := mustQuery(t, off.MCPURL); q.Has("tools") {
-		t.Fatalf("deferred exposure must follow the setting, got %q", off.MCPURL)
+	if q := mustQuery(t, off.MCPURL); q.Has("tools") || off.MCPDeferred {
+		t.Fatalf("deferred exposure must follow the setting, got %q deferred=%v", off.MCPURL, off.MCPDeferred)
 	}
 	if strings.Contains(off.Instructions, "tool_search") {
 		t.Fatal("full catalog instructions must not explain tool_search")
@@ -666,14 +672,17 @@ func mustQuery(t *testing.T, raw string) url.Values {
 }
 
 func TestBuildInstructions(t *testing.T) {
-	got := buildInstructions("claude", "opus", []string{"subagent_spawn", "subagent_status", "subagent_cancel", "device_list"}, true, false, false, "")
+	got := buildInstructions("claude", "opus", []string{"subagent_spawn", "artifact_read", "artifact_edit", "artifact_create", "device_list"}, true, false, false, "")
 	if !strings.Contains(got, "through claude, as opus") || !strings.Contains(got, "ToolSearch") {
 		t.Fatalf("missing runtime header: %q", got)
 	}
-	if !strings.Contains(got, "- Subagents:") {
+	if !strings.Contains(got, "## Subagents") {
+		t.Fatal("subagents rule must be visible from the start")
+	}
+	if !strings.Contains(got, "- Artifacts:") {
 		t.Fatal("offered deferred group lacks its compact index line")
 	}
-	if strings.Contains(got, "## Subagents") {
+	if strings.Contains(got, "## Artifacts") {
 		t.Fatal("deferred groups must not send their detailed rules")
 	}
 	if strings.Contains(got, "## Devices") || strings.Contains(got, "- Devices:") || strings.Contains(got, "## Threads") || strings.Contains(got, "- Threads:") {

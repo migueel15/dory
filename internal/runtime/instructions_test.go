@@ -8,7 +8,7 @@ import (
 )
 
 func TestBuildInstructionsDorySearch(t *testing.T) {
-	tools := []string{"get_task", "save_task", "subagent_spawn", "subagent_status", "subagent_cancel"}
+	tools := []string{"get_task", "save_task", "subagent_spawn", "artifact_read", "artifact_edit", "artifact_create"}
 	got := buildInstructions("codex", "gpt-5", tools, false, true, false, "")
 	want := "Dory loads only its core tools. Find any other Dory tool with `tool_search` (words or `select:name1,name2`) and run it with `tool_call` {name, arguments}."
 	if !strings.Contains(got, want) {
@@ -17,10 +17,13 @@ func TestBuildInstructionsDorySearch(t *testing.T) {
 	if strings.Contains(got, "ToolSearch") {
 		t.Fatalf("Dory search guidance is not the native ToolSearch hint:\n%s", got)
 	}
-	if !strings.Contains(got, "- Subagents:") {
+	if !strings.Contains(got, "## Subagents") {
+		t.Fatalf("subagents rule must stay visible from the start:\n%s", got)
+	}
+	if !strings.Contains(got, "- Artifacts:") {
 		t.Fatalf("offered deferred group must have a compact index line:\n%s", got)
 	}
-	if strings.Contains(got, "## Subagents") || strings.Contains(got, "Do not poll subagent_status") {
+	if strings.Contains(got, "## Artifacts") {
 		t.Fatalf("deferred groups must not keep their detailed rules in the system prompt:\n%s", got)
 	}
 	if plain := buildInstructions("codex", "gpt-5", tools, false, false, false, ""); strings.Contains(plain, "tool_search") {
@@ -89,14 +92,14 @@ func TestBuildInstructionsDeferredCompaction(t *testing.T) {
 	nativeDeferred := buildInstructions("claude", "opus", allTools, true, false, false, "")
 
 	reduction := 100 * (1 - float64(len(doryDeferred))/float64(len(full)))
-	if reduction < 50 {
+	if reduction < 45 {
 		t.Fatalf("deferred instructions reduce only %.1f%% (full %d, deferred %d)", reduction, len(full), len(doryDeferred))
 	}
 	if len(nativeDeferred) >= len(full) {
 		t.Fatalf("ToolSearch deferred instructions must be smaller: full %d, deferred %d", len(full), len(nativeDeferred))
 	}
 
-	for _, essential := range []string{"## Tasks and plans", "## Memories", "## Questions", "## Secrets", "## Visuals in replies"} {
+	for _, essential := range []string{"## Tasks and plans", "## Memories", "## Subagents", "## Threads", "## Questions", "## Secrets", "## Visuals in replies", "## Long-running processes"} {
 		if !strings.Contains(doryDeferred, essential) {
 			t.Errorf("deferred instructions lost essential section %q:\n%s", essential, doryDeferred)
 		}
@@ -105,16 +108,16 @@ func TestBuildInstructionsDeferredCompaction(t *testing.T) {
 		}
 	}
 	for _, summary := range []string{
-		"- Diagnostics:", "- Artifacts:", "- Subagents:", "- Threads:",
-		"- HTML:", "- Images:", "- Services:", "- Browser:", "- Devices:",
+		"- Diagnostics:", "- Artifacts:",
+		"- HTML:", "- Images:", "- Browser:", "- Devices:",
 	} {
 		if !strings.Contains(doryDeferred, summary) {
 			t.Errorf("deferred instructions missing compact summary %q:\n%s", summary, doryDeferred)
 		}
 	}
 	for _, detailed := range []string{
-		"## Dory diagnostics", "## Artifacts", "## Subagents", "## Threads",
-		"## HTML in the chat", "## Images in the chat", "## Long-running processes",
+		"## Dory diagnostics", "## Artifacts",
+		"## HTML in the chat", "## Images in the chat",
 		"## Browser", "## Devices",
 		"For PDF artifacts", "hidden=true", "The thread's browser is hybrid",
 	} {
@@ -129,11 +132,11 @@ func TestBuildInstructionsDeferredCompaction(t *testing.T) {
 		t.Errorf("ToolSearch deferred hint is missing:\n%s", nativeDeferred)
 	}
 	for _, rule := range []string{
-		"use subagent_spawn instead of native Agent/Task/spawn_agent",
-		"don't poll subagent_status",
+		"subagent_spawn from the dory MCP server",
+		"do not poll",
+		"A child thread never delegates",
 		"use device_* instead of adb input/adb shell",
-		"use start_service",
-		"instead of shell background processes",
+		"start_service",
 		"use dory_screenshot only if the user explicitly asks",
 	} {
 		if !strings.Contains(nativeDeferred, rule) {

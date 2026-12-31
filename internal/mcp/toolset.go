@@ -17,29 +17,33 @@ import (
 // will add their own sources.
 const toolSource = "dory"
 
-// coreTools are always registered in deferred exposure, whatever the mode:
-// the tools almost every turn of dory-workflow needs.
+// coreTools is the single source of truth for Dory's essential tools:
+// 23 in code mode and the 12 compatible ones in chat mode. Every other tool
+// remains deferred unless explicitly added here.
 var coreTools = map[string]bool{
+	"ask_user":           true,
+	"ask_user_async":     true,
+	"request_secret":     true,
+	"recall":             true,
+	"remember":           true,
+	"search":             true,
+	"subagent_spawn":     true,
+	"list_threads":       true,
+	"get_thread":         true,
+	"thread_send":        true,
+	"list_models":        true,
+	"thread_create":      true,
 	"get_task":           true,
 	"ensure_thread_task": true,
 	"save_task":          true,
 	"plan_read":          true,
 	"plan_write":         true,
 	"plan_edit":          true,
-	"recall":             true,
-	"remember":           true,
-	"search":             true,
-	"ask_user":           true,
-	"ask_user_async":     true,
-	"request_secret":     true,
 	"create_issue":       true,
 	"link_pull":          true,
 	"start_service":      true,
 	"list_services":      true,
 	"stop_service":       true,
-	"subagent_spawn":     true,
-	"list_threads":       true,
-	"get_thread":         true,
 }
 
 // groupPurpose is the short description of each tool group in the light index
@@ -95,13 +99,12 @@ var groupGuidance = map[string]string{
 	"services": `## Long-running processes
 - Start dev servers, databases and watchers with start_service instead of backgrounding them in your shell (&, nohup, setsid, run_in_background). The user sees their ports. Stop them with stop_service.`,
 	"threads": `## Threads
-- Create a thread with thread_create only when the user asks for a new thread, a new chat or to continue in another project. To switch projects, pass the target project, mode "code" and a brief handoff in prompt. Leave the original thread, task and working tree intact. "Subagent", "delegate" and "in parallel" mean subagent_spawn.
+- Create a thread with thread_create only when the user asks for a new thread, a new chat or to continue in another project. To switch projects, pass the target project, mode "code" and a brief handoff in prompt. Leave the original thread, task and working tree intact.
 - To move an existing thread to another node without creating a new one, use thread_migrate.
 - When the user names another thread, find it with list_threads. Write to it with thread_send.
 ## Subagents
-- Use subagent_spawn instead of your native subagent tool (Agent, Task, spawn_agent), so the user can follow the child in Dory.
-- Do not poll subagent_status, sleep or loop: the child's end wakes you. Cancel a child you no longer need with subagent_cancel.
-- As a subagent, do the work yourself and start no subagents unless your task says to.`,
+- Delegate only when the user allows it, using exclusively subagent_spawn from the dory MCP server. If it does not appear directly, search for it with the session's tool discovery mechanism; if it is unavailable, inform the user without falling back to any internal delegation tool.
+- The child's result arrives automatically; do not poll. A child thread never delegates. Use thread_create for an independent chat.`,
 	"diagnostics": `## Dory diagnostics
 - Use dory_diagnostics to investigate Dory itself. Only use dory_screenshot when the user explicitly asks to capture their real Dory window. It can include private material. Never capture other windows or substitute a browser tab for a missing client.`,
 }
@@ -142,7 +145,14 @@ func add[I any](ts *toolset, name, description string, fn func(context.Context, 
 		description: description,
 	}
 	def.register = func(server *sdk.Server) {
-		sdk.AddTool(server, &sdk.Tool{Name: name, Description: description}, func(ctx context.Context, _ *sdk.CallToolRequest, in I) (*sdk.CallToolResult, any, error) {
+		tool := &sdk.Tool{Name: name, Description: description}
+		if def.core {
+			tool.Meta = sdk.Meta{
+				"anthropic/alwaysLoad":   true,
+				"antigravity/alwaysLoad": true,
+			}
+		}
+		sdk.AddTool(server, tool, func(ctx context.Context, _ *sdk.CallToolRequest, in I) (*sdk.CallToolResult, any, error) {
 			res, err := runTool(ctx, name, in, fn)
 			if err != nil {
 				return nil, nil, err
@@ -260,6 +270,31 @@ func (c *catalog) fullServer(mode toolindex.Mode) *sdk.Server {
 	srv := newServer()
 	for _, def := range c.ts.defs {
 		if def.scopes.Allows(mode) {
+			def.register(srv)
+		}
+	}
+	return srv
+}
+
+// coreServer exposes only the essential tools allowed in mode, without
+// tool_search/tool_call or external connectors.
+func (c *catalog) coreServer(mode toolindex.Mode) *sdk.Server {
+	srv := newServer()
+	for _, def := range c.ts.defs {
+		if def.core && def.scopes.Allows(mode) {
+			def.register(srv)
+		}
+	}
+	return srv
+}
+
+// extraServer exposes only the non-essential Dory tools allowed in mode
+// (disjoint from coreServer), for providers that register deferred tools on a
+// separate logical server.
+func (c *catalog) extraServer(mode toolindex.Mode) *sdk.Server {
+	srv := newServer()
+	for _, def := range c.ts.defs {
+		if !def.core && def.scopes.Allows(mode) {
 			def.register(srv)
 		}
 	}

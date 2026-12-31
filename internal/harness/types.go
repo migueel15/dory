@@ -70,6 +70,9 @@ type Turn struct {
 	Tools ToolPolicy
 	// MCPURL and MCPToken point the agent at the Dory MCP of this node.
 	MCPURL, MCPToken string
+	// MCPDeferred enables native deferred loading for non-essential Dory and
+	// connector tools when the provider supports it.
+	MCPDeferred bool
 	// Instructions is session guidance for the model's system prompt. It is
 	// never part of Text; see promptWithInstructions for harnesses without a
 	// system channel.

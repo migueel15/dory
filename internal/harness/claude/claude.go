@@ -124,10 +124,10 @@ func turnArgs(t harness.Turn) []string {
 			"--system-prompt", "Responde solo con el resultado solicitado, sin explicaciones.")
 	} else if t.Tools.NoShell && t.Tools.NoEdit {
 		// Chat: leave out the user's ~/.claude/CLAUDE.md and user settings,
-		// keep MCP, and offer only the built-in web tools, pre-approved so
-		// they run without a prompt that no one is there to answer.
+		// keep MCP, and offer only the built-in web tools plus ToolSearch so
+		// deferred Dory and connector tools remain discoverable.
 		args = append(args, "--setting-sources", "project,local",
-			"--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch")
+			"--tools", "WebSearch,WebFetch,ToolSearch", "--allowedTools", "WebSearch,WebFetch,ToolSearch")
 	}
 	return args
 }

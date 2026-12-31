@@ -52,7 +52,7 @@ func Profile(bin string) acp.Profile {
 		Models:               models,
 		Sessions:             true,
 		Account:              "Google",
-		Capabilities:         harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, UsageSnapshot: true, LoginCode: true, SystemPrompt: true, ToolPolicy: true},
+		Capabilities:         harness.Capabilities{Resume: true, MidTurnRequests: true, UsageReport: true, UsageSnapshot: true, LoginCode: true, SystemPrompt: true, DeferredTools: true, ToolPolicy: true},
 		ProcessNames:         []string{"agy"},
 		MCPConfig:            mcpConfig,
 		SystemPrompt:         systemPrompt,

@@ -63,8 +63,8 @@ func TestChatArgs(t *testing.T) {
 	args := turnArgs(harness.Turn{Tools: harness.ToolPolicy{NoShell: true, NoEdit: true}})
 	want := map[string]string{
 		"--setting-sources": "project,local",
-		"--tools":           "WebSearch,WebFetch",
-		"--allowedTools":    "WebSearch,WebFetch",
+		"--tools":           "WebSearch,WebFetch,ToolSearch",
+		"--allowedTools":    "WebSearch,WebFetch,ToolSearch",
 	}
 	for flag, value := range want {
 		found := false
