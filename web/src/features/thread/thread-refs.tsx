@@ -1,35 +1,40 @@
-import { CheckCircle,CircleDashed,GitMerge,GitPullRequest,RadioButton,XCircle,type Icon as PhosphorIcon } from "@phosphor-icons/react";
-import { Icon } from "../../components/icon";
+import { CheckCircle,CircleDashed,GitMerge,GitPullRequest,RadioButton,XCircle } from "@phosphor-icons/react";
+import { Icon, type IconComponent } from "../../components/icon";
 import { useEffect,useRef,useState } from "react";
 import type { CardPull } from "../../api/types.gen";
 import { useGithubDetail,useGithubOverview } from "../../api/queries/github";
 import { useGithubWatch } from "../../api/live";
-import { CIIndicator, ciStatus } from "../github/ci";
+import { CIIndicator, ciStatus, GitPullRequestClosed, GitPullRequestDraft } from "../github/ci";
 import { useBoard } from "../../api/queries/hooks";
 import { HoverCard } from "../../components/tooltip";
 
 // A pull request or issue tied to a thread through its task, with its state.
 export type GhRef = { kind: "pull" | "issue"; number: number; title: string; state: string; repo?: string; pull?: CardPull };
 
-const LOOK: Record<string, { icon: PhosphorIcon; tone: string; label: string }> = {
+const LOOK: Record<string, { icon: IconComponent; tone: string; label: string }> = {
   "pull:conflict": { icon: GitPullRequest, tone: "text-danger-text", label: "Conflictos" },
   "pull:changes": { icon: GitPullRequest, tone: "text-warning-text", label: "Cambios solicitados" },
-  "pull:open": { icon: GitPullRequest, tone: "text-success-text", label: "Abierta" },
-  "pull:draft": { icon: GitPullRequest, tone: "text-slate-400 dark:text-muted", label: "Borrador" },
+  "pull:pending": { icon: GitPullRequest, tone: "text-warning-text", label: "Pendiente" },
+  "pull:open": { icon: GitPullRequest, tone: "text-success-text", label: "Lista" },
+  "pull:draft": { icon: GitPullRequestDraft, tone: "text-slate-500 dark:text-muted", label: "Borrador" },
   "pull:merged": { icon: GitMerge, tone: "text-merged-text", label: "Mergeada" },
-  "pull:closed": { icon: GitPullRequest, tone: "text-danger-text", label: "Cerrada" },
+  "pull:closed": { icon: GitPullRequestClosed, tone: "text-danger-text", label: "Cerrada" },
   "issue:open": { icon: RadioButton, tone: "text-success-text", label: "Abierta" },
   "issue:completed": { icon: CheckCircle, tone: "text-merged-text", label: "Completada" },
-  "issue:not_planned": { icon: XCircle, tone: "text-slate-400 dark:text-muted", label: "No planificada" },
+  "issue:not_planned": { icon: XCircle, tone: "text-slate-500 dark:text-muted", label: "No planificada" },
   "issue:closed": { icon: CheckCircle, tone: "text-merged-text", label: "Cerrada" },
 };
-const look = (r: GhRef) => LOOK[`${r.kind}:${r.state}`] ?? { icon: CircleDashed, tone: "text-slate-400 dark:text-muted", label: "Desconocido" };
+const look = (r: GhRef) => LOOK[`${r.kind}:${r.state}`] ?? { icon: CircleDashed, tone: "text-slate-500 dark:text-muted", label: "Desconocido" };
 
 function pullRef(p: CardPull): GhRef {
   let state = p.state;
   if (state === "open" || state === "draft") {
     if (p.mergeable === "CONFLICTING") state = "conflict";
-    else if (p.review_decision === "CHANGES_REQUESTED") state = "changes";
+    else if (state === "open") {
+      const ci = ciStatus(p);
+      if (p.review_decision === "CHANGES_REQUESTED") state = "changes";
+      else if (p.review_decision === "REVIEW_REQUIRED" || ci.running || ci.failed) state = "pending";
+    }
   }
   return { kind: "pull", number: p.number, repo: p.repo, title: p.title ?? "", state, pull: p };
 }

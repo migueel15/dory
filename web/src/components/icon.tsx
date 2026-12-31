@@ -76,6 +76,7 @@ export const REGULAR_ICONS: ReadonlySet<string> = new Set([
   "Scribble",
   "SidebarSimple",
   "SignOut",
+  "Spinner",
   "SpinnerGap",
   "TextAa",
   "TextIndent",

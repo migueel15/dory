@@ -98,6 +98,9 @@ Cada color claro lleva su pareja oscura. Los colores oscuros son los de `@theme`
 - No uses `text-white` en bloques de lectura ni encabezados de Markdown (solo sobre fondos de acento como botones o burbujas de mensaje enviado); usa `text`.
 - En modo claro, el mínimo para texto legible es `slate-500` (no uses `slate-400`).
 - **Estados:** azul en curso, ámbar requiere atención, verde correcto, rojo error, gris sin actividad.
+- **Estados de Pull Request y CI:**
+  - **PR:** verde (`text-success-text`, `GitPullRequest`) solo cuando está lista para mergear (sin conflictos, sin aprobaciones pendientes ni cambios solicitados, y con CI pasada o sin CI); ámbar (`text-warning-text`, `GitPullRequest`) si está abierta pero falta CI o revisión; rojo (`text-danger-text`) en conflictos (`GitPullRequest`) o cerrada (`GitPullRequestClosed`); morado (`text-merged-text`, `GitMerge`) si está mergeada; gris (`text-slate-500 dark:text-muted`, `GitPullRequestDraft`) en borrador.
+  - **CI (`CIIndicator`):** `Spinner` girando en ámbar (`text-warning-text`) en curso, `CheckCircle` verde completada, `Prohibit` ámbar cancelada, `XCircle` rojo con error, `MinusCircle` gris omitida. Por defecto muestra solo el icono (progreso en tooltip); en el panel de detalles del hilo (`ThreadPull`) muestra icono + contador (`3/4`, sin la palabra «CI») cuando hay comprobaciones.
 - **Opciones seleccionadas en selectores (`Select`, `Chip`, `ModelPicker`):** mismo color en escritorio y móvil (`optionSelected` en `ui.tsx`), con icono `Check` y sin bordeado ni anillo (`ring`) alrededor de la opción.
 - El verde solo rellena un botón en «Merge». El rojo solo lo rellena al confirmar una acción peligrosa.
 

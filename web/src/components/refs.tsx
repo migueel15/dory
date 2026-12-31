@@ -1,4 +1,4 @@
-import { CIIndicator } from "../features/github/ci";
+import { CIIndicator, GitPullRequestClosed, GitPullRequestDraft } from "../features/github/ci";
 import { consent, importImage, readImage, remoteImage } from "../lib/image-source";
 import { Children, createContext, useContext, useEffect, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes, type ReactNode } from "react";
 import { CheckCircle, GitMerge, GitPullRequest, Globe, RadioButton, XCircle } from "@phosphor-icons/react";
@@ -53,6 +53,7 @@ export type RefKind = RefTone | "file" | "web" | "pdf" | "model" | "command" | "
 const REF_INK: Record<RefKind, string> = {
   // Issues and pull requests take the color of their state.
   open: "!text-success-text",
+  warning: "!text-warning-text",
   muted: "!text-slate-500 dark:!text-muted",
   alert: "!text-danger-text",
   done: "!text-merged-text",
@@ -69,6 +70,7 @@ const REF_INK: Record<RefKind, string> = {
 };
 const REF_COMPOSER_CHIP: Record<RefKind, string> = {
   open: "bg-success-subtle ring-success-border",
+  warning: "bg-warning-subtle ring-warning-border",
   muted: "bg-slate-500/10 ring-slate-400/25 dark:bg-slate-400/10 dark:ring-slate-400/25",
   alert: "bg-danger-subtle ring-danger-border",
   done: "bg-merged-subtle ring-merged-border",
@@ -124,7 +126,9 @@ function RefBody({ icon, mark, tone, children }: { icon: ReactNode; mark?: React
 
 // GithubGlyph tells an issue from a pull request, and how it ended.
 export function GithubGlyph({ pull, state }: { pull: boolean; state?: GithubRefState }) {
-  const Glyph = pull ? (state === "merged" ? GitMerge : GitPullRequest) : state === "closed" ? CheckCircle : state === "not_planned" ? XCircle : RadioButton;
+  const Glyph = pull
+    ? (state === "merged" ? GitMerge : state === "draft" ? GitPullRequestDraft : state === "closed" ? GitPullRequestClosed : GitPullRequest)
+    : state === "closed" ? CheckCircle : state === "not_planned" ? XCircle : RadioButton;
   return <Icon icon={Glyph} />;
 }
 
@@ -146,7 +150,7 @@ function GithubRefLink({ kind, className, children, ...to }: GithubTarget & { ki
       <RefBody icon={<GithubMark />} mark={<GithubGlyph pull={isPull} state={info?.state} />} tone={tone}>
         {children ?? `${refs?.repo?.toLowerCase() === full.toLowerCase() ? "" : to.repo}#${to.number}`}
       </RefBody>
-      {isPull && <CIIndicator pull={info?.checks} />}
+      {isPull && <CIIndicator pull={info?.checks} className="ml-1" />}
     </Link>
   );
 }
