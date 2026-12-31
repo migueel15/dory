@@ -1,6 +1,9 @@
 package data
 
-import "encoding/json"
+import (
+	"context"
+	"encoding/json"
+)
 
 // Automation is the stored form of a rule; internal/automation gives its JSON
 // columns their types.
@@ -25,3 +28,10 @@ type Automation struct {
 }
 
 func (s *Store) Automations() Resource[Automation] { return Resource[Automation]{s, "automation"} }
+
+// AutomationGroups includes destinations of paused rules that can be resumed.
+func (s *Store) AutomationGroups(ctx context.Context) ([]string, error) {
+	return s.ids(ctx, `SELECT DISTINCT json_extract(act.value, ?1) AS group_id
+		FROM automations a, json_each(a.actions) act
+		WHERE a.archived_at IS NULL AND group_id IS NOT NULL`, "$.new_thread.group_id")
+}

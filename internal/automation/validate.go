@@ -2,6 +2,8 @@ package automation
 
 import (
 	"context"
+	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -10,10 +12,12 @@ import (
 	_ "time/tzdata" // Windows nodes have no zone database
 	"unicode/utf8"
 
+	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/domain/threadmode"
 	"github.com/migueel15/dory/internal/signals"
+	"github.com/migueel15/dory/internal/workspace"
 )
 
 const (
@@ -100,8 +104,22 @@ func (s *Service) prepare(ctx context.Context, actor Actor, a *Automation, in In
 		return invalid("Añade entre 1 y 8 acciones")
 	}
 	in.Actions = slices.Clone(in.Actions)
+	previous := make(map[string]Action)
+	for _, action := range a.Actions {
+		if action.ID != "" {
+			previous[action.ID] = action
+		}
+	}
 	for i := range in.Actions {
 		act := &in.Actions[i]
+		old, found := previous[act.ID]
+		if !found {
+			act.ID = newID()
+		} else {
+			delete(previous, act.ID)
+		}
+		// Never let an API client supply a binding to an arbitrary thread.
+		act.BoundThreadID, act.Deleted = "", false
 		if utf8.RuneCountInString(act.Instructions) > maxInstructions {
 			return invalid("Las instrucciones admiten como máximo 8000 caracteres")
 		}
@@ -131,6 +149,10 @@ func (s *Service) prepare(ctx context.Context, actor Actor, a *Automation, in In
 				}
 				act.ThreadID = actor.Thread
 			}
+			if old.Deleted && old.ThreadID == act.ThreadID {
+				act.Deleted = true
+				continue
+			}
 			if _, err := s.Store.Thread(ctx, act.ThreadID); err != nil {
 				return invalid("El hilo de destino está archivado o no existe")
 			}
@@ -156,6 +178,30 @@ func (s *Service) prepare(ctx context.Context, actor Actor, a *Automation, in In
 					return invalid("El proyecto elegido no existe")
 				}
 			}
+			if nt.Worktree != nil && *nt.Worktree {
+				if nt.ProjectID == "" || nt.Mode == "chat" {
+					return invalid("Para usar un worktree elige un proyecto con Git en un hilo de código")
+				}
+				node := a.NodeID
+				if len(nt.Nodes) > 0 {
+					node = nt.Nodes[0]
+				}
+				if err := s.checkWorktree(ctx, node, nt.ProjectID); err != nil {
+					return err
+				}
+			}
+			if nt.GroupID != "" && (old.NewThread == nil || nt.GroupID != old.NewThread.GroupID) {
+				groups, err := s.Threads.ManageGroups(ctx, s.Store, app.ThreadGroupAction{Action: "list"})
+				if err != nil {
+					return err
+				}
+				if !slices.ContainsFunc(groups, func(g app.ThreadGroup) bool { return g.ID == nt.GroupID && !g.Archived }) {
+					return invalid("El grupo ya no está activo. Elige otro grupo o quita la asignación")
+				}
+			}
+			if nt.Mode == "chat" {
+				nt.Worktree = nil
+			}
 			if nt.Mode != "" {
 				if _, err := threadmode.Parse(nt.Mode); err != nil {
 					return invalid("Modo de hilo no válido")
@@ -172,6 +218,9 @@ func (s *Service) prepare(ctx context.Context, actor Actor, a *Automation, in In
 					}
 					nt.RuntimeMode = restrictedMode
 				}
+			}
+			if nt.ReuseThread && old.NewThread != nil && compatible(*old.NewThread, nt) {
+				act.BoundThreadID = old.BoundThreadID
 			}
 			act.NewThread = &nt
 		default:
@@ -298,4 +347,31 @@ func checkSchedule(sc *Schedule, now time.Time, fresh bool) error {
 		return invalid("El día del mes debe estar entre 1 y 31")
 	}
 	return nil
+}
+
+// A change of title, group or node preference does not replace the conversation.
+func compatible(old, next NewThread) bool {
+	old.Title, old.GroupID, old.Nodes = next.Title, next.GroupID, next.Nodes
+	return reflect.DeepEqual(old, next)
+}
+
+func (s *Service) checkWorktree(ctx context.Context, node, project string) error {
+	if node == s.Node {
+		_, path, err := app.RepositoryCheckout(ctx, s.Store, &project, "")
+		if err != nil {
+			return err
+		}
+		if path != "" && workspace.HasCommit(ctx, path) {
+			return nil
+		}
+	} else {
+		var branches workspace.Branches
+		if err := s.Peers.Call(ctx, node, "GET", "/api/nodes/local/projects/"+url.PathEscape(project)+"/branches", nil, &branches); err != nil {
+			return err
+		}
+		if branches.Current != "" || len(branches.Branches) > 0 {
+			return nil
+		}
+	}
+	return invalid("El proyecto necesita un repositorio Git con al menos un commit para crear un worktree")
 }

@@ -24,7 +24,7 @@ type fake struct {
 	mu      sync.Mutex
 	sent    []sent
 	created []app.CreateThread
-	groups  []app.ThreadGroupAction
+	store   *data.Store
 	notices []string
 	current []signals.Event
 	nodes   []Node
@@ -35,11 +35,8 @@ type fake struct {
 func (f *fake) InterestsChanged()                               {}
 func (f *fake) Delivery(context.Context, string, string) string { return "poll" }
 func (f *fake) AwaitPreparation(context.Context, string) error  { return nil }
-func (f *fake) ManageGroups(_ context.Context, _ *data.Store, in app.ThreadGroupAction) ([]app.ThreadGroup, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.groups = append(f.groups, in)
-	return nil, nil
+func (f *fake) ManageGroups(ctx context.Context, store *data.Store, in app.ThreadGroupAction) ([]app.ThreadGroup, error) {
+	return (&app.Threads{}).ManageGroups(ctx, store, in)
 }
 func (f *fake) Emit(_ context.Context, _, _, _, body, _ string) { f.notices = append(f.notices, body) }
 func (f *fake) Call(context.Context, string, string, string, any, any) error {
@@ -65,11 +62,14 @@ func (f *fake) SendMessage(_ context.Context, node, thread string, in peerapi.Se
 	f.sent = append(f.sent, sent{node, thread, in.SenderThreadID, in.Text, in.MessageID})
 	return nil
 }
-func (f *fake) Create(_ context.Context, in app.CreateThread) (data.Thread, error) {
+func (f *fake) Create(ctx context.Context, in app.CreateThread) (data.Thread, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.created = append(f.created, in)
-	return data.Thread{ID: in.ThreadID, NodeID: in.Node}, f.spawnOn
+	if f.spawnOn != nil {
+		return data.Thread{}, f.spawnOn
+	}
+	return f.store.Threads().Create(ctx, data.Thread{ID: in.ThreadID, NodeID: in.Node, Title: in.Title, ProjectID: in.ProjectID})
 }
 
 type env struct {
@@ -92,7 +92,7 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	store := data.New(db, log)
-	e := &env{f: &fake{}, now: time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC)}
+	e := &env{f: &fake{store: store}, now: time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC)}
 	e.f.nodes = []Node{{ID: log.Node(), Name: "here", Online: true}}
 	e.thread, err = store.Threads().Create(ctx, data.Thread{ID: data.NewThreadID(), NodeID: log.Node(), Title: "t"})
 	if err != nil {
@@ -351,11 +351,16 @@ func TestChatAgentSpawnsNormalThreadAndAssignsGroup(t *testing.T) {
 	if _, err := e.Store.Threads().Patch(ctx, e.thread.ID, data.Fields{"mode": "chat"}); err != nil {
 		t.Fatal(err)
 	}
+	groups, err := e.f.ManageGroups(ctx, e.Store, app.ThreadGroupAction{Action: "create", Name: "Revisiones"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	groupID := groups[0].ID
 	agent := Actor{Agent: true, Thread: e.thread.ID}
 	a, err := e.Create(ctx, agent, Input{
 		Name:    "from chat",
 		Trigger: Trigger{Source: signals.SourceSchedule, Schedule: &Schedule{EveryMinutes: 5}},
-		Actions: []Action{{Kind: ActionNewThread, NewThread: &NewThread{GroupID: "grp-1"}}},
+		Actions: []Action{{Kind: ActionNewThread, NewThread: &NewThread{GroupID: groupID}}},
 	})
 	if err != nil {
 		t.Fatalf("create from chat: %v", err)
@@ -368,8 +373,9 @@ func TestChatAgentSpawnsNormalThreadAndAssignsGroup(t *testing.T) {
 	if len(e.f.created) != 1 {
 		t.Fatalf("created = %d, want 1", len(e.f.created))
 	}
-	if len(e.f.groups) != 1 || e.f.groups[0].Action != "assign" || e.f.groups[0].GroupID != "grp-1" || e.f.groups[0].ThreadID != e.f.created[0].ThreadID {
-		t.Fatalf("groups = %+v", e.f.groups)
+	groups, err = e.f.ManageGroups(ctx, e.Store, app.ThreadGroupAction{Action: "list"})
+	if err != nil || len(groups) != 1 || groups[0].ID != groupID || len(groups[0].Threads) != 1 || groups[0].Threads[0] != e.f.created[0].ThreadID {
+		t.Fatalf("groups = %+v, %v", groups, err)
 	}
 }
 
@@ -471,5 +477,183 @@ func TestGroupedActionsUseOnlyCurrentAttempt(t *testing.T) {
 	e.Tick(context.Background())
 	if len(e.f.notices) != 0 || len(e.f.sent) != 1 {
 		t.Fatalf("notices = %+v, sent = %+v", e.f.notices, e.f.sent)
+	}
+}
+
+func recurring(actions ...Action) Input {
+	return Input{Name: "revisión", Trigger: Trigger{Source: signals.SourceSchedule, Schedule: &Schedule{EveryMinutes: 5}}, Actions: actions}
+}
+
+func TestFixedDestinations(t *testing.T) {
+	ctx := t.Context()
+	e := setup(t)
+	fixed := Action{Kind: ActionThread, ThreadID: e.thread.ID}
+	only := e.create(t, recurring(fixed, fixed))
+	manual := e.create(t, recurring(fixed))
+	mixed := e.create(t, recurring(fixed, Action{Kind: ActionNotify}))
+	if _, err := e.Pause(ctx, Actor{}, manual.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Store.ArchiveThread(ctx, e.thread.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.Tick(ctx)
+	if a, err := e.get(ctx, only.ID); err != nil || a.Status != StatusPaused {
+		t.Fatalf("archived: %+v %v", a, err)
+	}
+	if _, err := e.Store.PatchThread(ctx, e.thread.ID, data.Fields{"archived_at": nil}); err != nil {
+		t.Fatal(err)
+	}
+	e.Tick(ctx)
+	if a, err := e.get(ctx, only.ID); err != nil || a.Status != StatusActive {
+		t.Fatalf("restored: %+v %v", a, err)
+	}
+	if a, err := e.get(ctx, manual.ID); err != nil || a.Status != StatusPaused {
+		t.Fatalf("manual: %+v %v", a, err)
+	}
+	if err := e.Store.PurgeThreads(ctx, []string{e.thread.ID}); err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(5 * time.Minute)
+	e.Tick(ctx)
+	for _, id := range []string{only.ID, manual.ID} {
+		if _, err := e.get(ctx, id); err != errNotFound {
+			t.Fatalf("orphan %s: %v", id, err)
+		}
+	}
+	if a, err := e.get(ctx, mixed.ID); err != nil || !a.Actions[0].Deleted || a.Runs != 1 || len(e.f.sent) != 0 {
+		t.Fatalf("mixed: %+v %v", a, err)
+	}
+}
+
+func TestReusableActionsKeepSeparateThreadsAndRecoverGroup(t *testing.T) {
+	ctx := t.Context()
+	e := setup(t)
+	groups := func(in app.ThreadGroupAction) []app.ThreadGroup {
+		g, err := e.f.ManageGroups(ctx, e.Store, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	g := groups(app.ThreadGroupAction{Action: "create", Name: "CI", Icon: "bug", Color: "#112233"})[0]
+	action := Action{Kind: ActionNewThread, NewThread: &NewThread{ReuseThread: true, GroupID: g.ID}}
+	a := e.create(t, recurring(action, action))
+	fire := func() {
+		e.now = e.now.Add(5 * time.Minute)
+		e.Tick(ctx)
+		if runs := e.runs(t, a.ID); len(runs) == 0 || runs[0].Status != RunDone {
+			t.Fatalf("runs: %+v", runs)
+		}
+	}
+	fire()
+	if len(e.f.created) != 2 {
+		t.Fatalf("created: %+v", e.f.created)
+	}
+	first, second := e.f.created[0].ThreadID, e.f.created[1].ThreadID
+	groups(app.ThreadGroupAction{Action: "rename", GroupID: g.ID, Name: "Nueva CI"})
+	if visible := groups(app.ThreadGroupAction{Action: "ungroup", GroupID: g.ID}); len(visible) != 0 {
+		t.Fatal(visible)
+	}
+	e.now = e.now.Add(runRetention + time.Hour)
+	e.prune(ctx)
+	fire()
+	recovered := groups(app.ThreadGroupAction{Action: "list"})
+	if len(recovered) != 1 || recovered[0].ID != g.ID || recovered[0].Name != "Nueva CI" || recovered[0].Color != g.Color || recovered[0].Icon != g.Icon || len(recovered[0].Threads) != 2 {
+		t.Fatalf("group: %+v", recovered)
+	}
+	if len(e.f.created) != 2 || len(e.f.sent) != 4 || e.f.sent[2].thread != first || e.f.sent[3].thread != second {
+		t.Fatalf("sent: %+v", e.f.sent)
+	}
+	if err := e.Store.PurgeThreads(ctx, []string{first}); err != nil {
+		t.Fatal(err)
+	}
+	fire()
+	if len(e.f.created) != 3 || e.f.sent[4].thread == first || e.f.sent[5].thread != second {
+		t.Fatalf("replacement: %+v", e.f.sent)
+	}
+}
+
+func TestRejectInvalidDestinationsAndRepairLegacyWorktree(t *testing.T) {
+	ctx := t.Context()
+	e := setup(t)
+	want := true
+	for _, nt := range []NewThread{{Worktree: &want}, {Worktree: &want, ReuseThread: true}, {GroupID: "unknown"}} {
+		if _, err := e.Create(ctx, Actor{}, recurring(Action{Kind: ActionNewThread, NewThread: &nt})); err == nil {
+			t.Fatalf("accepted %+v", nt)
+		}
+	}
+	a := e.create(t, recurring(Action{Kind: ActionNotify}))
+	if _, err := e.patch(ctx, a.ID, data.Fields{"actions": mustJSON([]Action{{Kind: ActionNewThread, NewThread: &NewThread{Worktree: &want}}})}); err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(5 * time.Minute)
+	e.Tick(ctx)
+	if len(e.f.created) != 1 || e.f.created[0].Worktree != nil {
+		t.Fatalf("legacy: %+v", e.f.created)
+	}
+}
+
+func TestMissingReplicaAndEditedQueue(t *testing.T) {
+	ctx := t.Context()
+	e := setup(t)
+	in := recurring(Action{Kind: ActionNewThread, NewThread: &NewThread{ReuseThread: true}, BoundThreadID: e.thread.ID})
+	a := e.create(t, in)
+	if a.Actions[0].BoundThreadID != "" {
+		t.Fatal("client supplied binding")
+	}
+	a.Actions[0].BoundThreadID = data.NewThreadID()
+	if _, err := e.saveActions(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(5 * time.Minute)
+	e.Tick(ctx)
+	if len(e.f.created) != 0 || e.runs(t, a.ID)[0].Status != RunWaiting {
+		t.Fatal("expected to wait for replication")
+	}
+	if _, err := e.Update(ctx, Actor{}, a.ID, recurring(Action{Kind: ActionNotify})); err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(time.Minute)
+	e.Tick(ctx)
+	if len(e.f.notices) != 0 || e.runs(t, a.ID)[0].Status != RunCancelled {
+		t.Fatal("executed edited action")
+	}
+}
+
+func TestReuseRetryAfterDeletionAndConfigurationChange(t *testing.T) {
+	ctx := t.Context()
+	e := setup(t)
+	a := e.create(t, recurring(Action{Kind: ActionNewThread, NewThread: &NewThread{ReuseThread: true}}))
+	e.f.sendErr = runtime.ErrBusy
+	e.now = e.now.Add(5 * time.Minute)
+	e.Tick(ctx)
+	if len(e.f.created) != 1 || e.runs(t, a.ID)[0].Status != RunWaiting {
+		t.Fatal("missing pending creation")
+	}
+	before := e.f.created[0].ThreadID
+	if err := e.Store.PurgeThreads(ctx, []string{before}); err != nil {
+		t.Fatal(err)
+	}
+	e.f.sendErr = nil
+	e.now = e.now.Add(time.Minute)
+	e.Tick(ctx)
+	if len(e.f.sent) != 1 || e.f.sent[0].thread == before {
+		t.Fatalf("sent: %+v", e.f.sent)
+	}
+	a, err := e.get(ctx, a.ID)
+	if err != nil || a.Actions[0].BoundThreadID != e.f.sent[0].thread {
+		t.Fatalf("binding: %+v %v", a, err)
+	}
+	act := a.Actions[0]
+	act.Instructions = "revisa"
+	edited, err := e.Update(ctx, Actor{}, a.ID, recurring(act))
+	if err != nil || edited.Actions[0].BoundThreadID != act.BoundThreadID {
+		t.Fatalf("edit: %+v %v", edited, err)
+	}
+	act.NewThread.RuntimeMode = restrictedMode
+	edited, err = e.Update(ctx, Actor{}, a.ID, recurring(act))
+	if err != nil || edited.Actions[0].BoundThreadID != "" {
+		t.Fatalf("permissions: %+v %v", edited, err)
 	}
 }

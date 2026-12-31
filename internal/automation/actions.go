@@ -3,7 +3,6 @@ package automation
 import (
 	"context"
 	"errors"
-	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,7 +20,9 @@ const SenderPrefix = "automation:"
 // actionError says what to do with a run whose action did not happen.
 type actionError struct {
 	reason string
-	wait   bool   // retry later
+	wait   bool // retry later
+	skip   bool
+	pause  bool
 	finish string // end the subscription with this reason
 }
 
@@ -40,7 +41,9 @@ func failure(err error) error {
 	}
 	if e := apperr.As(err); e != nil {
 		switch e.Code {
-		case apperr.Invalid, apperr.NotFound, apperr.Forbidden, apperr.ProviderUnavailable:
+		case apperr.ProviderUnavailable:
+			return &actionError{reason: e.Error(), pause: true}
+		case apperr.Invalid, apperr.NotFound, apperr.Forbidden:
 			return &actionError{reason: e.Error()}
 		}
 		return &actionError{reason: e.Error(), wait: true}
@@ -108,7 +111,9 @@ func (s *Service) send(ctx context.Context, a Automation, r *run, index int, nod
 		return err
 	}
 	if a.Actions[index].FreshSession {
-		if clearer, ok := s.Runtime.(interface{ Clear(context.Context, string) error }); ok {
+		if clearer, ok := s.Runtime.(interface {
+			Clear(context.Context, string) error
+		}); ok {
 			if err := clearer.Clear(ctx, thread); err != nil {
 				return err
 			}
@@ -118,21 +123,15 @@ func (s *Service) send(ctx context.Context, a Automation, r *run, index int, nod
 }
 
 func (s *Service) resume(ctx context.Context, a Automation, r *run, index int, act Action) error {
-	t, err := s.Store.ThreadIncludingArchived(ctx, act.ThreadID)
-	gone := ""
-	switch {
-	case isNotFound(err):
-		gone = "El hilo ya no existe"
-	case err != nil:
+	t, gone, err := s.threadState(ctx, act.ThreadID)
+	if err != nil {
 		return err
-	case t.ArchivedAt != nil:
-		gone = "El hilo está archivado"
 	}
-	if gone != "" {
+	if gone || t.ArchivedAt != nil {
 		if a.ThreadID != "" {
-			return &actionError{finish: gone}
+			return &actionError{finish: "El hilo ya no está activo"}
 		}
-		return &actionError{reason: gone}
+		return &actionError{skip: true, reason: "Se omitió un destino eliminado o archivado"}
 	}
 	if err := s.target(ctx, r, index, t.NodeID, t.ID); err != nil {
 		return err
@@ -148,16 +147,40 @@ func (s *Service) spawn(ctx context.Context, a Automation, r *run, index int, ac
 	if nt == nil {
 		return &actionError{reason: "Falta la configuración del hilo nuevo"}
 	}
-	if nt.ReuseThread && r.TargetAction != index {
-		var prev string
-		_ = s.db().QueryRowContext(ctx, `SELECT thread_id FROM automation_runs WHERE automation_id = ? AND thread_id != '' AND id != ? ORDER BY created_at DESC LIMIT 1`, a.ID, r.ID).Scan(&prev)
-		if prev != "" {
-			if t, err := s.Store.ThreadIncludingArchived(ctx, prev); err == nil && t.ArchivedAt == nil {
-				reused := act
-				reused.Kind = ActionThread
-				reused.ThreadID = prev
-				return s.resume(ctx, a, r, index, reused)
+	if nt.ProjectID != "" {
+		if _, err := s.Store.Projects().Get(ctx, nt.ProjectID); err != nil {
+			return &actionError{wait: true, reason: "Esperando la sincronización del proyecto"}
+		}
+	}
+	// A stored target may be a retry of an ambiguous Create. Only retry
+	// creation with the same ID on the same node, never for a missing replica
+	// of a conversation we previously confirmed.
+	id := derived("thread", r.ID, strconv.Itoa(index))
+	if nt.ReuseThread && act.BoundThreadID != "" {
+		t, gone, err := s.threadState(ctx, act.BoundThreadID)
+		if err != nil {
+			return err
+		}
+		if !gone && t.ArchivedAt == nil && sameProject(t, nt.ProjectID) {
+			if err := s.target(ctx, r, index, t.NodeID, t.ID); err != nil {
+				return err
 			}
+			return s.deliver(ctx, a, r, index, nt.GroupID)
+		}
+		if r.TargetAction == index && r.ThreadID == act.BoundThreadID {
+			id = derived("replacement", r.ID, r.ThreadID)
+			r.TargetAction = -1
+		}
+	}
+	if r.TargetAction == index {
+		t, gone, err := s.threadState(ctx, r.ThreadID)
+		if gone || (err == nil && (t.ArchivedAt != nil || !sameProject(t, nt.ProjectID))) {
+			id = derived("replacement", r.ID, r.ThreadID)
+			r.TargetAction = -1
+		} else if err == nil {
+			return s.bindAndDeliver(ctx, a, r, index)
+		} else if _, ok := err.(*actionError); !ok {
+			return err
 		}
 	}
 	// The node is chosen once and stored before calling: after an ambiguous
@@ -178,8 +201,16 @@ func (s *Service) spawn(ctx context.Context, a Automation, r *run, index int, ac
 		if node == "" {
 			return &actionError{reason: "Ninguna de las máquinas elegidas está conectada", wait: true}
 		}
-		if err := s.target(ctx, r, index, node, derived("thread", r.ID, strconv.Itoa(index))); err != nil {
+		if err := s.target(ctx, r, index, node, id); err != nil {
 			return err
+		}
+	}
+	if r.NodeID == s.Node && nt.Worktree != nil && *nt.Worktree {
+		if err := s.checkWorktree(ctx, r.NodeID, nt.ProjectID); err != nil {
+			if e := apperr.As(err); e != nil && e.Code == apperr.Invalid {
+				return &actionError{reason: e.Error(), pause: true}
+			}
+			return failure(err)
 		}
 	}
 	title := nt.Title
@@ -198,17 +229,42 @@ func (s *Service) spawn(ctx context.Context, a Automation, r *run, index int, ac
 		Text: message(a, act, r.Events), DeferStart: true,
 	}})
 	if err != nil {
+		if e := apperr.As(err); e != nil && e.Code == apperr.Invalid {
+			return &actionError{reason: "Revisa la configuración del hilo. " + e.Error(), pause: true}
+		}
 		return failure(err)
 	}
-	if nt.GroupID != "" {
+	return s.bindAndDeliver(ctx, a, r, index)
+}
+
+func sameProject(t data.Thread, project string) bool {
+	return (t.ProjectID == nil && project == "") || (t.ProjectID != nil && *t.ProjectID == project)
+}
+
+func (s *Service) bindAndDeliver(ctx context.Context, a Automation, r *run, index int) error {
+	nt := a.Actions[index].NewThread
+	if nt.ReuseThread && a.Actions[index].BoundThreadID != r.ThreadID {
+		a.Actions[index].BoundThreadID = r.ThreadID
+		if _, err := s.saveActions(ctx, a); err != nil {
+			return err
+		}
+	}
+	return s.deliver(ctx, a, r, index, nt.GroupID)
+}
+
+func (s *Service) deliver(ctx context.Context, a Automation, r *run, index int, group string) error {
+	if group != "" {
 		if _, err := s.Threads.ManageGroups(ctx, s.Store, app.ThreadGroupAction{
-			Action: "assign", GroupID: nt.GroupID, ThreadID: r.ThreadID,
+			Action: "assign", GroupID: group, ThreadID: r.ThreadID, Recover: true,
 		}); err != nil {
-			log.Printf("automation: assign thread %s to group %s: %v", r.ThreadID, nt.GroupID, err)
+			return &actionError{wait: true, reason: "No se pudo asignar el hilo al grupo. Se reintentará. " + err.Error()}
 		}
 	}
 	if err := s.send(ctx, a, r, index, r.NodeID, r.ThreadID); err != nil {
 		// The thread may not have replicated or finished preparing yet.
+		if e := apperr.As(err); e != nil && e.Code == apperr.ProviderUnavailable {
+			return failure(err)
+		}
 		if r.NodeID != s.Node {
 			return &actionError{reason: err.Error(), wait: true}
 		}

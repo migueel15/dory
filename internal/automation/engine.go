@@ -70,19 +70,39 @@ func (s *Service) reconcile(ctx context.Context) (map[string]Automation, error) 
 	out := map[string]Automation{}
 	for _, a := range rules {
 		if a.NodeID != s.Node {
+			var revoked bool
+			if a.Status == StatusActive && s.db().QueryRowContext(ctx, "SELECT revoked_at IS NOT NULL FROM peers WHERE node_id=?", a.NodeID).Scan(&revoked) == nil && revoked {
+				s.pause(ctx, a, "Se revocó la máquina evaluadora. Elige otra antes de reanudar.")
+			}
 			continue
 		}
 		if a.ThreadID != "" {
-			t, err := s.Store.ThreadIncludingArchived(ctx, a.ThreadID)
-			if isNotFound(err) {
-				if err := s.Store.Automations().Archive(ctx, a.ID); err != nil {
-					log.Printf("automation: archive %s: %v", a.ID, err)
+			t, gone, err := s.threadState(ctx, a.ThreadID)
+			if gone {
+				if err := s.retire(ctx, a); err != nil {
+					return nil, err
 				}
-				s.cancelRuns(ctx, a.ID, "El hilo se eliminó")
 				continue
 			}
 			if err == nil && t.ArchivedAt != nil && a.Status != StatusFinished {
 				a = s.finish(ctx, a, "El hilo se archivó")
+			}
+		}
+		updated, err := s.reconcileDestinations(ctx, a)
+		if err != nil {
+			log.Printf("automation: reconcile %s: %v", a.ID, err)
+			// Leave its open runs untouched until the next successful read.
+			out[a.ID] = Automation{}
+			continue
+		}
+		a = updated
+		if a.ID == "" {
+			continue
+		}
+		if a.Status == StatusActive {
+			if reason := s.missingResource(ctx, a); reason != "" {
+				s.pause(ctx, a, reason)
+				a.Status = StatusPaused
 			}
 		}
 		if a.Status == StatusActive && a.Limits.ExpiresAt != nil && !a.Limits.ExpiresAt.After(s.now()) {
@@ -156,15 +176,26 @@ func (s *Service) tick(ctx context.Context) *sync.WaitGroup {
 	}
 	rows.Close()
 	next := map[string]string{}
+	reserved := map[string]bool{}
 	for _, r := range open {
 		a, ok := rules[r.AutomationID]
 		switch {
 		case !ok:
 			s.close(ctx, r, RunCancelled, "La regla se eliminó o cambió de máquina")
+		case a.ID == "":
+			continue
 		case !r.Test && a.Status != StatusActive:
 			s.close(ctx, r, RunCancelled, "La regla ya no está activa")
-		case due[r.ID] && next[r.AutomationID] == "":
+		case r.ActionVersion != "" && r.ActionVersion != actionVersion(a.Actions):
+			s.close(ctx, r, RunCancelled, "Las acciones cambiaron mientras la ejecución estaba pendiente")
+		case due[r.ID] && next[r.AutomationID] == "" && !reserved[a.ID]:
 			next[r.AutomationID] = r.ID
+		case r.TargetAction >= 0 && r.TargetAction < len(a.Actions):
+			// A later event must not create another reusable thread while
+			// the result of the first creation is still unknown.
+			if nt := a.Actions[r.TargetAction].NewThread; nt != nil && nt.ReuseThread {
+				reserved[a.ID] = true
+			}
 		}
 	}
 	for automation, id := range next {
@@ -288,6 +319,21 @@ func (s *Service) advance(ctx context.Context, id string) bool {
 			s.close(ctx, r, RunCancelled, "La regla ya no está activa")
 			return true
 		}
+		if r.ActionVersion != "" && r.ActionVersion != actionVersion(a.Actions) {
+			s.close(ctx, r, RunCancelled, "Las acciones cambiaron mientras la ejecución estaba pendiente")
+			return true
+		}
+		if a.ThreadID != "" && !r.Test {
+			t, gone, err := s.threadState(ctx, a.ThreadID)
+			if err != nil {
+				s.waitOrExpire(ctx, a, r, "Esperando la sincronización del hilo")
+				return false
+			}
+			if gone || t.ArchivedAt != nil {
+				s.close(ctx, r, RunCancelled, "El hilo de la suscripción ya no está activo")
+				return true
+			}
+		}
 		if !r.Test && a.Limits.ExpiresAt != nil && !a.Limits.ExpiresAt.After(s.now()) {
 			s.close(ctx, r, RunExpired, "La regla caducó")
 			s.finish(ctx, a, "Caducada")
@@ -330,7 +376,7 @@ func (s *Service) advance(ctx context.Context, id string) bool {
 		index := r.ActionIndex
 		for index < len(a.Actions) {
 			act := a.Actions[index]
-			if (len(act.Results) == 0 || slices.Contains(act.Results, result)) && (!r.Test || act.Kind == ActionNotify) {
+			if !act.Deleted && (len(act.Results) == 0 || slices.Contains(act.Results, result)) && (!r.Test || act.Kind == ActionNotify) {
 				break
 			}
 			index++
@@ -347,6 +393,15 @@ func (s *Service) advance(ctx context.Context, id string) bool {
 		if err := s.act(ctx, a, &r, index); err != nil {
 			if stop, ok := err.(*actionError); ok {
 				switch {
+				case stop.skip:
+					r.ActionIndex = index + 1
+					if _, err := s.db().ExecContext(ctx, "UPDATE automation_runs SET action_index=? WHERE id=?", r.ActionIndex, r.ID); err != nil {
+						return false
+					}
+					continue
+				case stop.pause:
+					s.close(ctx, r, RunFailed, stop.reason)
+					s.pause(ctx, a, stop.reason)
 				case stop.finish != "":
 					s.close(ctx, r, RunCancelled, stop.finish)
 					s.finish(ctx, a, stop.finish)
