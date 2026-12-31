@@ -15,7 +15,7 @@ permissions:
 # The final publish job has its own non-cancellable concurrency group so a
 # release is never left half-published or empty.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || (github.ref_type == 'tag' && github.run_id || github.ref) }}
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.ref_type == 'tag' && github.run_id || github.ref) }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
