@@ -40,6 +40,12 @@ test("its height is cut to the larger room", () => {
   assert.deepEqual([r.place, r.maxHeight, r.top], ["top", 486, 8]);
 });
 
+test("it stays in the view when a keyboard covers what opens it", () => {
+  const short = { ...view, bottom: 400 };
+  const r = placeByTrigger(box(8, 700), { width: 200, height: 500 }, short, "top-right", 6);
+  assert.deepEqual([r.place, r.top, r.maxHeight], ["top-right", 8, 392]);
+});
+
 test("once settled it keeps its side", () => {
   const r = placeByTrigger(box(450, 700), { width: 200, height: 20 }, view, "top-right", 6, 0, true);
   assert.deepEqual([r.place, r.top], ["top-right", 674]);

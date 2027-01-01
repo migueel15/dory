@@ -8,6 +8,8 @@
 // rise only while the field being written is inside them (data-writing). In a
 // browser the keyboard shrinks the page instead, and index.css gives the panels
 // that height back (--keyboard, set in main.tsx).
+import { keyboardCovers } from "./anchor";
+
 declare global {
   interface Window { __doryKeyboard?: (px: number) => void }
 }
@@ -38,6 +40,7 @@ window.__doryKeyboard = (px) => {
   if (px === current) return;
   current = px;
   apply(px);
+  keyboardCovers(px);
 };
 
 document.addEventListener("focusin", (e) => {

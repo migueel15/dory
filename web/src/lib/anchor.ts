@@ -31,7 +31,8 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 export function placeByTrigger(trigger: Box, size: Size, view: Box, place: Place, gap: number, nudge = 0, settled = false): Placed {
   let [side, toward] = place.split("-") as [Side, string | undefined];
   const room: Record<Side, number> = {
-    top: trigger.top - gap - view.top, bottom: view.bottom - trigger.bottom - gap,
+    // What opens it may be behind the phone keyboard, out of the view.
+    top: Math.min(trigger.top - gap, view.bottom) - view.top, bottom: view.bottom - trigger.bottom - gap,
     left: trigger.left - gap - view.left, right: view.right - trigger.right - gap,
   };
   const fits = (s: Side) => (s === "top" || s === "bottom" ? size.height : size.width) <= room[s];
@@ -73,6 +74,15 @@ export function placeInArea(area: Box, size: Size, view: Box, spot: Spot): Omit<
   };
 }
 
+// In the Android app the keyboard lies over the page and the window keeps its
+// size: native-keyboard.ts tells here how much it covers, in CSS px.
+let covered = 0;
+const placers = new Set<() => void>();
+export function keyboardCovers(px: number) {
+  covered = px;
+  for (const place of placers) place();
+}
+
 // The visible part of the window: on phones the keyboard shrinks it and the
 // system bars cover its edges (--safe-* in index.css).
 function viewBox(): Box {
@@ -82,7 +92,7 @@ function viewBox(): Box {
   const safe = (side: string) => parseFloat(root.getPropertyValue(`--safe-${side}`)) || 0;
   return {
     left: Math.max(left, safe("left")) + MARGIN, top: Math.max(top, safe("top")) + MARGIN,
-    right: Math.min(right, window.innerWidth - safe("right")) - MARGIN, bottom: Math.min(bottom, window.innerHeight - safe("bottom")) - MARGIN,
+    right: Math.min(right, window.innerWidth - safe("right")) - MARGIN, bottom: Math.min(bottom, window.innerHeight - Math.max(safe("bottom"), covered)) - MARGIN,
   };
 }
 
@@ -172,12 +182,14 @@ export function useAnchor({ open, trigger, panel, at, gap = 6, nudge = 0, minWid
       const r = source.getBoundingClientRect();
       if (`${r.left},${r.top}` !== seen) place(true);
     };
+    placers.add(whole);
     window.addEventListener("resize", whole);
     window.addEventListener("scroll", scroll, true);
     window.visualViewport?.addEventListener("resize", whole);
     window.visualViewport?.addEventListener("scroll", whole);
     return () => {
       resized.disconnect();
+      placers.delete(whole);
       window.removeEventListener("resize", whole);
       window.removeEventListener("scroll", scroll, true);
       window.visualViewport?.removeEventListener("resize", whole);
