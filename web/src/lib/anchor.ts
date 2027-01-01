@@ -85,7 +85,7 @@ export function keyboardCovers(px: number) {
 
 // The visible part of the window: on phones the keyboard shrinks it and the
 // system bars cover its edges (--safe-* in index.css).
-function viewBox(): Box {
+export function viewBox(): Box {
   const v = window.visualViewport, root = getComputedStyle(document.documentElement);
   const left = v?.offsetLeft ?? 0, top = v?.offsetTop ?? 0;
   const right = left + (v?.width ?? window.innerWidth), bottom = top + (v?.height ?? window.innerHeight);
@@ -93,6 +93,20 @@ function viewBox(): Box {
   return {
     left: Math.max(left, safe("left")) + MARGIN, top: Math.max(top, safe("top")) + MARGIN,
     right: Math.min(right, window.innerWidth - safe("right")) - MARGIN, bottom: Math.min(bottom, window.innerHeight - Math.max(safe("bottom"), covered)) - MARGIN,
+  };
+}
+
+// Both anchored pop-ups and selection comments track the visible viewport.
+export function watchViewport(place: () => void) {
+  placers.add(place);
+  window.addEventListener("resize", place);
+  window.visualViewport?.addEventListener("resize", place);
+  window.visualViewport?.addEventListener("scroll", place);
+  return () => {
+    placers.delete(place);
+    window.removeEventListener("resize", place);
+    window.visualViewport?.removeEventListener("resize", place);
+    window.visualViewport?.removeEventListener("scroll", place);
   };
 }
 
@@ -182,18 +196,12 @@ export function useAnchor({ open, trigger, panel, at, gap = 6, nudge = 0, minWid
       const r = source.getBoundingClientRect();
       if (`${r.left},${r.top}` !== seen) place(true);
     };
-    placers.add(whole);
-    window.addEventListener("resize", whole);
+    const unwatch = watchViewport(whole);
     window.addEventListener("scroll", scroll, true);
-    window.visualViewport?.addEventListener("resize", whole);
-    window.visualViewport?.addEventListener("scroll", whole);
     return () => {
       resized.disconnect();
-      placers.delete(whole);
-      window.removeEventListener("resize", whole);
+      unwatch();
       window.removeEventListener("scroll", scroll, true);
-      window.visualViewport?.removeEventListener("resize", whole);
-      window.visualViewport?.removeEventListener("scroll", whole);
     };
   }, [open, at, gap, nudge, minWidth, panel]);
 }

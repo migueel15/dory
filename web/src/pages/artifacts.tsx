@@ -199,7 +199,7 @@ export function ArtifactScreen({ id, threadId, fresh }: { id: string; threadId?:
     disabled: archive.isPending, run: () => archive.mutate(),
   });
   return (
-    <div className={`keyboard-follow flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-0 max-sm:z-[35] ${threadId ? "sm:relative sm:flex-1" : "sm:full-section"}`}>
+    <div className={`flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:bottom-[calc(0px_-_var(--keyboard-resize,0px))] max-sm:z-[35] ${threadId ? "sm:relative sm:flex-1" : "sm:full-section"}`}>
       <ErrorText error={archive.error ?? threads.error} />
       <ArtifactBody id={id} threadId={linked} top lead={lead} actions={actions} more={more} />
       {live && target && (

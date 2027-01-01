@@ -227,18 +227,26 @@ function Layout() {
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    let tallest = vv.height, width = vv.width;
+    let tallest = vv.height, layout = window.innerHeight, width = vv.width;
     const check = () => {
       // Rotating changes the width: start measuring again.
-      if (vv.width !== width) { width = vv.width; tallest = vv.height; }
+      if (vv.width !== width) { width = vv.width; tallest = vv.height; layout = window.innerHeight; }
       tallest = Math.max(tallest, vv.height);
       const typing = vv.height < tallest - 150;
+      if (!typing) layout = window.innerHeight;
       document.documentElement.classList.toggle("typing", typing);
       // What the keyboard takes from the page, for the side panels that stay whole behind it.
       document.documentElement.style.setProperty("--keyboard", typing ? `${Math.round(tallest - vv.height)}px` : "0px");
+      // Some browsers only cover the layout viewport, others resize it.
+      document.documentElement.style.setProperty("--keyboard-resize", `${Math.max(0, layout - window.innerHeight)}px`);
     };
     vv.addEventListener("resize", check);
-    return () => { vv.removeEventListener("resize", check); document.documentElement.classList.remove("typing"); document.documentElement.style.removeProperty("--keyboard"); };
+    return () => {
+      vv.removeEventListener("resize", check);
+      document.documentElement.classList.remove("typing");
+      document.documentElement.style.removeProperty("--keyboard");
+      document.documentElement.style.removeProperty("--keyboard-resize");
+    };
   }, []);
   useEffect(() => {
     if (!menu || !me.data) return;

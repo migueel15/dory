@@ -218,6 +218,7 @@ export function ZoneCommentLayer({
     <div
       ref={layerRef}
       data-zone-comment-layer
+      data-no-swipe
       style={{ cursor: speechCursor() }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

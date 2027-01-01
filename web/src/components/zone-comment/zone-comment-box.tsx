@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUp, Plus, X } from "@phosphor-icons/react";
+import { viewBox, watchViewport } from "../../lib/anchor";
 import { Icon } from "../icon";
 import { autosizeTextarea } from "../../features/composer/composer-styles";
 import { DictationMic, DictationPreview } from "../../features/composer/dictation-ui";
@@ -20,7 +21,7 @@ export type ZoneCommentBoxProps = {
 };
 
 const actionBtn =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-text-secondary dark:hover:bg-raised";
+  "inline-flex h-8 max-sm:h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-text-secondary dark:hover:bg-raised";
 
 export function ZoneCommentBox({
   anchor,
@@ -46,45 +47,38 @@ export function ZoneCommentBox({
     const box = boxRef.current;
     if (!box) return;
     const place = () => {
-      const margin = 8;
-      const vw = document.documentElement.clientWidth;
-      const vh = document.documentElement.clientHeight;
+      const view = viewBox();
+      box.style.maxHeight = `${Math.max(0, view.bottom - view.top)}px`;
       const w = box.offsetWidth;
       const h = box.offsetHeight;
-
-      // Prefer anchored to the bottom-right corner of the selection, falling back
-      // inside the viewport if it would overflow.
-      let left = anchor.right + margin;
-      if (left + w + margin > vw) {
-        left = anchor.right - w;
+      // Dock to the visible bottom on phones. On desktop keep the comment
+      // next to the selection, switching sides when it would leave the view.
+      const dock = window.innerWidth < 640 || view.bottom < window.innerHeight - 150;
+      let left = (view.left + view.right - w) / 2;
+      let top = view.bottom - h;
+      if (!dock) {
+        left = anchor.right + 8;
+        if (left + w > view.right) left = anchor.right - w;
+        if (left < view.left) left = Math.max(view.left, Math.min(anchor.left, view.right - w));
+        top = anchor.bottom + 8;
+        if (top + h > view.bottom) top = anchor.top - h - 8;
+        if (top < view.top) top = view.bottom - h;
       }
-      if (left < margin) {
-        left = Math.max(margin, Math.min(anchor.left, vw - w - margin));
-      }
-
-      let top = anchor.bottom + margin;
-      if (top + h + margin > vh) {
-        top = anchor.top - h - margin;
-      }
-      if (top < margin) {
-        top = Math.max(margin, vh - h - margin);
-      }
-
       box.style.left = `${Math.round(left)}px`;
       box.style.top = `${Math.round(top)}px`;
     };
     place();
     const ro = new ResizeObserver(place);
     ro.observe(box);
-    window.addEventListener("resize", place);
+    const unwatch = watchViewport(place);
     return () => {
       ro.disconnect();
-      window.removeEventListener("resize", place);
+      unwatch();
     };
   }, [anchor]);
 
   useEffect(() => {
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
   }, []);
 
   const canSubmit = !busy && dictation.phase !== "finishing";
@@ -114,9 +108,9 @@ export function ZoneCommentBox({
           onCancel();
         }
       }}
-      className="popup fixed z-50 w-[min(24rem,calc(100vw-1rem))] p-3"
+      className="popup fixed z-50 w-[min(24rem,calc(100vw-1rem))] overflow-y-auto overscroll-contain p-3 max-sm:p-1.5"
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2">
+      <div className="mb-1.5 flex items-center justify-between gap-2 max-sm:mb-0 max-sm:pl-2">
         <span className="min-w-0 truncate text-[11px] font-medium text-slate-500 dark:text-muted" title={contextLine}>
           {contextLine}
         </span>
@@ -126,13 +120,13 @@ export function ZoneCommentBox({
           disabled={busy}
           title="Cancelar (Esc)"
           aria-label="Cancelar comentario de zona"
-          className="grid size-6 shrink-0 place-items-center rounded-md text-slate-500 hover:text-slate-900 disabled:opacity-40 dark:text-muted dark:hover:text-white"
+          className="grid size-6 max-sm:size-11 shrink-0 place-items-center rounded-md text-slate-500 hover:text-slate-900 disabled:opacity-40 dark:text-muted dark:hover:text-white"
         >
           <Icon icon={X} className="size-3.5" />
         </button>
       </div>
 
-      <div className="flex items-end gap-1.5">
+      <div className="flex items-end gap-1.5 max-sm:items-center max-sm:[&>span>button]:!h-11 max-sm:[&>span>button]:!min-w-11">
         {dictation.preview && (
           <DictationPreview
             value={dictation.value}
@@ -158,13 +152,13 @@ export function ZoneCommentBox({
           className={
             showingDictation
               ? "sr-only"
-              : "max-h-36 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm leading-5 text-slate-900 placeholder:text-slate-400 outline-none! focus-visible:outline-none! disabled:opacity-50 dark:text-text dark:placeholder:text-muted"
+              : "max-h-36 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm leading-5 max-sm:text-base max-sm:px-2 max-sm:py-2.5 text-slate-900 placeholder:text-slate-400 outline-none! focus-visible:outline-none! disabled:opacity-50 dark:text-text dark:placeholder:text-muted"
           }
         />
         <DictationMic round="phone" dictation={dictation} disabled={busy} />
       </div>
 
-      <div className="mt-2 flex items-center justify-end gap-1 border-t border-slate-100 pt-2 dark:border-border/70">
+      <div className="mt-2 flex items-center justify-end gap-1 border-t border-slate-100 pt-2 max-sm:mt-1 max-sm:pt-1 dark:border-border/70">
         <button
           type="button"
           disabled={!canSubmit}
@@ -179,7 +173,7 @@ export function ZoneCommentBox({
           type="button"
           disabled={!canSubmit}
           onClick={submitSend}
-          className={`${iconButton} !bg-slate-900 !text-white hover:!bg-slate-700 dark:!bg-accent dark:hover:!bg-accent-hover`}
+          className={`${iconButton} max-sm:!size-11 !bg-slate-900 !text-white hover:!bg-slate-700 dark:!bg-accent dark:hover:!bg-accent-hover`}
           title="Enviar ahora (⌘/Ctrl+↵)"
           aria-label="Enviar comentario"
         >

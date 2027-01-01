@@ -381,6 +381,7 @@ export function DocSearchBar({ search }: { search: ReturnType<typeof useDocSearc
     <div role="search" className="sticky top-2 z-20 ml-auto mr-3 mt-2 flex w-fit items-center gap-1 rounded-lg border border-slate-200 bg-white/95 px-2 py-1 text-xs shadow-md backdrop-blur dark:border-border dark:bg-surface/95">
       <input
         ref={search.inputRef}
+        data-keyboard="static"
         type="text"
         value={search.query}
         onChange={(e) => search.setQuery(e.target.value)}

@@ -395,6 +395,12 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
   /* The side panels keep their whole height behind the keyboard, unless it writes in them. */
   :root.typing [data-keyboard="panel"]:not([data-writing]) { margin-bottom: min(0px, calc(var(--panel-below, 0px) - var(--keyboard, 0px))); }
 }
+/* The artifact keeps its height. Only its active writing surface clears the keyboard. */
+[data-keyboard="dock"][data-writing] {
+  --lift: max(0px, calc(var(--keyboard, 0px) - var(--safe-bottom)));
+  margin-bottom: var(--lift);
+  max-height: calc(100% - var(--lift));
+}
 .mobile-drawer::backdrop { background: color-mix(in srgb, var(--color-black) 50%, transparent); }
 .mobile-drawer[open] { animation: drawer-enter 200ms ease-out; }
 @keyframes drawer-enter {

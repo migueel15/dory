@@ -344,11 +344,12 @@ export function ArtifactApp({ a, id, threadId, lead, actions, more, top }: Artif
         )}
         {commentMode && view === "preview" && (
           <div
+            data-no-swipe
             onPointerDown={onOverlayDown}
             onPointerMove={onOverlayMove}
             onPointerUp={() => void onOverlayUp()}
             style={{ cursor: speechCursor() }}
-            className="absolute inset-0 z-20 select-none bg-slate-900/5 dark:bg-black/10"
+            className="absolute inset-0 z-20 touch-none select-none bg-slate-900/5 dark:bg-black/10"
           >
             {selBox && selBox.width > 2 && selBox.height > 2 && (
               <div

@@ -99,7 +99,7 @@ export function ArtifactDoc({ threadId, a, lead, actions, more, top }: ArtifactV
           {doc.notice}<button type="button" className="underline" onClick={doc.dismiss}>Entendido</button>
         </p>
       )}
-      <div data-scroller className={`relative min-h-0 flex-1 overflow-y-auto ${top ? floatingRoom : ""}`}>
+      <div data-scroller data-keyboard={top ? "dock" : undefined} className={`relative min-h-0 flex-1 overflow-y-auto ${top ? floatingRoom : ""}`}>
         <DocSearchBar search={search} />
         <div className="relative mx-auto w-full max-w-[55.2rem]">
           {doc.empty && <p className="pointer-events-none absolute left-5 top-4 text-sm text-slate-400 dark:text-muted">Documento vacío. Escribe o pide al agente que lo escriba.</p>}

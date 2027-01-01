@@ -571,6 +571,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           <Icon icon={MagnifyingGlass} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
           <input
             autoFocus
+            data-keyboard="static"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
