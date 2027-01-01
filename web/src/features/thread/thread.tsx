@@ -42,7 +42,7 @@ import { Queue } from "../composer/queue";
 import { UsageLimitRecovery } from "./usage-limit-recovery";
 import { SyncFailedRecovery } from "./sync-failed-recovery";
 import { type Suggestion } from "../github/diff-parts";
-import { Diff, FullscreenHost } from "../github/github-diff";
+import { Diff } from "../github/github-diff";
 import { BrowserPanel } from "./browser-panel";
 import { ReferencePreview } from "./reference-preview";
 import { RefOpeners } from "./ref-openers";
@@ -87,9 +87,6 @@ function ThreadContent({ threadId }: { threadId: string }) {
       if ((kind === "diff" && !f.git) || (kind === "files" && !f.files) || (kind === "terminal" && !f.terminal) || (kind === "plan" && !f.tasks)) panel.close(tab);
     }
   }, [thread?.mode, threadId]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The section of the page, which a diff in full screen fills.
-  const [section, setSection] = useState<HTMLElement | null>(null);
-  const root = useCallback((el: HTMLElement | null) => setSection(el?.closest<HTMLElement>("[data-area=\"main\"]") ?? null), []);
   const artifacts = panel.meta.artifacts;
   const fullArtifact = artifacts?.full && panel.tabs.includes("artifacts") ? artifacts.artifact : undefined;
   // The agent opens or closes a device tab; the user watches what it does.
@@ -197,7 +194,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
     onSerial={(serial, name) => panel.setMeta(k, serial ? { serial, ...(panel.meta[k]?.name ? {} : { name }) } : { serial: undefined })} />;
   return (
     // The view takes the page's right padding but for one pixel, so the scroll bar runs along the edge.
-    <div ref={root} {...(fullArtifact ? {} : swipe)} className={`relative flex max-sm:-mx-2 max-lg:overflow-x-clip h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0 ${fullArtifact ? "sm:full-section" : "sm:-mr-[15px]"}`}>
+    <div {...(fullArtifact ? {} : swipe)} className={`relative flex max-sm:-mx-2 max-lg:overflow-x-clip h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0 ${fullArtifact ? "sm:full-section" : "sm:-mr-[15px]"}`}>
       {/* The panel toggle is pinned to the page corner, so opening the panel never moves it. */}
       {!fullArtifact && <div className={`absolute right-2 -top-1 z-30 sm:-top-2 ${panel.open || swipeProgress !== null ? "max-sm:z-[45]" : ""} ${hasWindowClose ? "sm:right-[4.4375rem]" : "sm:right-[0.6875rem]"}`}><SidePanelToggle panel={panel} /></div>}
       {/* Only the chat rises with the phone keyboard; the side panel next to it stays whole (native-keyboard.ts). */}
@@ -207,13 +204,11 @@ function ThreadContent({ threadId }: { threadId: string }) {
       </div>
       {fullArtifact && <Suspense fallback={null}><ArtifactFullscreen key={fullArtifact} threadId={threadId} id={fullArtifact} onExit={() => panel.setMeta("artifacts", { full: false })} /></Suspense>}
       {/* A full screen artifact takes the room of the panel, which folds away but keeps its tabs running. */}
-      <FullscreenHost.Provider value={section}>
       <SidePanel panel={fullArtifact ? { ...panel, open: false, expanded: false } : panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} onPick={pickTab} hints={{ side: sideHint }}
         tabLabel={(k) => kindOf(k) === "side" ? <SideTabLabel id={k.slice("side:".length)} /> : undefined} available={[...(canSide ? ["side" as const] : []), ...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), "browser" as const]}
         render={(k) => (kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} /> : k === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.active === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
           : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc key={taskId} taskId={taskId} thread={thread} /></Suspense>)} />
-      </FullscreenHost.Provider>
       {floatingBrowser && <FloatingBrowser key={threadId} id={`${threadId}:browser`}>{browserView}</FloatingBrowser>}
       {panel.tabs.filter((k) => kindOf(k) === "device" && panel.meta[k]?.floating).map((k) => <FloatingWindow key={k} id={`${threadId}:${k}`}>{deviceView(k, true)}</FloatingWindow>)}
     </div>
@@ -544,7 +539,7 @@ function Changes({ threadId, messages, active }: { threadId: string; messages?: 
     return turnDiff(turnFiles(turnDetail.messages));
   }, [turn, turnDetail.messages]);
   const focus = useMemo(() => (filter.path ? { path: filter.path, seq: filter.seq } : undefined), [filter]);
-  // The diff's buttons (files, view, full screen) go in this header, beside the choice of base.
+  // The diff's buttons (files, view) go in this header, beside the choice of base.
   const [tools, setTools] = useState<HTMLElement | null>(null);
   // A comment on selected lines is added to the thread's message box as a
   // reference to that code; it goes with the next message the user sends.

@@ -79,7 +79,7 @@ Elige el control de cada filtro por sus opciones, no por el hueco disponible:
 
 En Ajustes, las opciones se agrupan en bloques con `SettingGroup` (con `action` opcional junto al título) y cada opción es una fila `SettingRow` con título y ayuda a la izquierda y el control a la derecha. Para restablecer un valor dentro de una fila, usa un botón compacto de 24 px (`size-6`) con el icono `ArrowCounterClockwise` de 14 px (`size-3.5`), oculto con `disabled:invisible` cuando coincide con el valor por defecto. Cuando un ajuste difiere entre nodos, `NodeDiff` / `ValueDiff` muestra un icono de aviso ámbar (`Warning` relleno) con un `HoverCard` titulado «Difiere entre nodos» y una rejilla de dos columnas (nombre del nodo y valor).
 
-**Pantalla completa:** la vista ocupa toda su sección, al lado de la barra lateral, y crece o encoge con ella al abrirla o plegarla. Forma parte de la página (`full-section` en `index.css`): sin fondo oscurecido, márgenes, sombra ni medidas fijas de la barra lateral, y nunca la tapa. En el móvil, donde la barra es un cajón, ocupa toda la pantalla. Ampliar una imagen o un diagrama es otra cosa: abre un visor encima.
+**Pantalla completa:** la vista ocupa toda su sección, al lado de la barra lateral, y crece o encoge con ella al abrirla o plegarla. Forma parte de la página (`full-section` en `index.css`): sin fondo oscurecido, márgenes, sombra ni medidas fijas de la barra lateral, y nunca la tapa. En el móvil, donde la barra es un cajón, ocupa toda la pantalla. En un hilo, el único botón de pantalla completa es el del panel lateral, que lo expande con la pestaña que tenga delante; lo que va dentro (artefactos, cambios) no lleva el suyo. Ampliar una imagen o un diagrama es otra cosa: abre un visor encima.
 
 ## Color
 

@@ -30,7 +30,7 @@ const estimate = { head: 36, end: 12, line: 20, pair: 20, form: 150 };
 
 // Diff shows a pull request diff, or the given diff text when onSuggest sends
 // selections to a chat; GitHub reviews and comments only apply to the first.
-// FullscreenHost is the element a diff fills in full screen, instead of the window.
+// FullscreenHost is the element the diff of a pull request fills in full screen, instead of the window.
 export const FullscreenHost = createContext<HTMLElement | null>(null);
 
 // fill makes the diff take its container's height instead of 80vh.
@@ -349,11 +349,11 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
   ));
 
   const host = useContext(FullscreenHost);
-  // The PR navigation stays above the fullscreen column. Thread toolbars do not.
+  // The PR navigation stays above the fullscreen column.
   useEffect(() => {
-    if (gh && host && !toolsHost) setFull(false);
-  }, [gh, host, toolsHost]);
-  const toolbar = !full || (gh && host) ? toolsHost : null;
+    if (host && !toolsHost) setFull(false);
+  }, [host, toolsHost]);
+  const toolbar = !full || host ? toolsHost : null;
   const toolBtn = toolbar && gh
     ? "grid size-8 shrink-0 place-items-center rounded-md text-slate-600 hover:bg-slate-100 aria-expanded:bg-accent-subtle aria-expanded:text-accent-text dark:text-text-secondary dark:hover:bg-raised"
     : "grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-300 bg-white hover:bg-slate-100 dark:border-border dark:bg-surface dark:hover:bg-raised";
@@ -365,14 +365,15 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
       <button type="button" onClick={() => setSplit((v) => !v)} title={split ? "Vista unificada" : "Vista dividida"} aria-label={split ? "Vista unificada" : "Vista dividida"} aria-pressed={split} className={toolBtn}>
         {split ? <Icon icon={Rows} aria-hidden="true" className="size-4" /> : <Icon icon={Columns} aria-hidden="true" className="size-4" />}
       </button>
-      <button type="button" onClick={() => setFull((v) => !v)} title={full ? "Salir de pantalla completa (Esc)" : "Pantalla completa"} aria-label={full ? "Salir de pantalla completa" : "Pantalla completa"} className={toolBtn}>
+      {/* In a thread, the side panel is what expands. */}
+      {gh && <button type="button" onClick={() => setFull((v) => !v)} title={full ? "Salir de pantalla completa (Esc)" : "Pantalla completa"} aria-label={full ? "Salir de pantalla completa" : "Pantalla completa"} className={toolBtn}>
         {full ? <Icon icon={ArrowsIn} aria-hidden="true" className="size-4" /> : <Icon icon={ArrowsOut} aria-hidden="true" className="size-4" />}
-      </button>
+      </button>}
     </>
   );
 
   const view = (
-    <div className={full ? `${gh && host ? "absolute" : host ? "max-sm:safe-area max-sm:fixed max-sm:h-dvh sm:absolute" : "safe-area fixed h-dvh"} inset-0 z-50 overflow-hidden overscroll-none bg-slate-50 p-3 dark:bg-canvas` : fill ? "h-full min-h-0" : ""}>
+    <div className={full ? `${host ? "absolute" : "safe-area fixed h-dvh"} inset-0 z-50 overflow-hidden overscroll-none bg-slate-50 p-3 dark:bg-canvas` : fill ? "h-full min-h-0" : ""}>
     {toolbar && createPortal(tools, toolbar)}
     <div className={`grid gap-3 ${panelOpen ? "md:grid-cols-[16rem_1fr]" : toolbar ? "grid-cols-1" : fill && !full ? "md:grid-cols-[3rem_1fr]" : "md:grid-cols-[2.25rem_1fr]"} ${full || fill ? (toolbar && !panelOpen ? "h-full grid-rows-1" : "h-full grid-rows-[auto_minmax(0,1fr)] md:grid-rows-1") : ""}`}>
       {panelOpen ? (

@@ -1,4 +1,4 @@
-import { AppWindow,ArrowLeft,ArrowsIn,ArrowsOut,ChatCircleDots,FilePdf,FileText,LinkBreak,Plus,Scribble,UploadSimple } from "@phosphor-icons/react";
+import { AppWindow,ArrowLeft,ArrowsIn,ChatCircleDots,FilePdf,FileText,LinkBreak,Plus,Scribble,UploadSimple } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -60,7 +60,6 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
     const knownKind = selectedArtifact.data?.kind ?? linked.data?.find((a) => a.id === selected)?.kind;
     const lead = <button type="button" className={iconButton} title="Artefactos del hilo" aria-label="Artefactos del hilo" onClick={() => open()}><Icon icon={ArrowLeft} className="size-4" /></button>;
     const actions = <>
-      <button type="button" className={iconButton} title="Pantalla completa" aria-label="Pantalla completa" onClick={() => panel.setMeta(TAB, { full: true })}><Icon icon={ArrowsOut} className="size-4" /></button>
       <NewThreadWithArtifact id={selected} />
       {linked.data?.some((a) => a.id === selected) && <button type="button" className={iconButton} title="Desvincular del hilo" aria-label="Desvincular del hilo" onClick={() => unlink.mutate(selected)}><Icon icon={LinkBreak} className="size-4" /></button>}
       <ErrorText error={unlink.error} />
@@ -156,9 +155,10 @@ function AddArtifact({ threadId, projectId, linked, onAdded }: { threadId: strin
   );
 }
 
-// ArtifactFullscreen takes the place of the chat and the panel in the page, so it
-// follows the sidebar; the box of the thread floats over the artifact. On phones
-// it covers the screen.
+// ArtifactFullscreen is where the Artefactos section leads after writing to a
+// thread; inside a thread, the side panel is what expands. It takes the place of
+// the chat and the panel in the page, so it follows the sidebar; the box of the
+// thread floats over the artifact. On phones it covers the screen.
 export function ArtifactFullscreen({ threadId, id, onExit }: { threadId: string; id: string; onExit: () => void }) {
   const a = useArtifact(id).data;
   const actions = <>
