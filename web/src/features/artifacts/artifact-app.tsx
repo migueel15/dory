@@ -7,7 +7,8 @@ import { EditorView, lineNumbers } from "@codemirror/view";
 import { useEffect, useRef, useState } from "react";
 import { api, type Artifact } from "../../api/client";
 import { ErrorText, Notice, iconButton } from "../../components/ui";
-import { ArtifactTextComments } from "./artifact-text-comments";
+import { ArtifactAppComments, ArtifactCommentPill } from "./artifact-comments";
+import captureScript from "./app-capture.js?raw";
 import { useTerminalFont, useUiFont } from "../../lib/fonts";
 import { ArtifactHeader, type ArtifactViewProps } from "./artifact-header";
 
@@ -115,7 +116,8 @@ export function ArtifactApp({ a, id, threadId, lead, actions, more, top }: Artif
       .then((html) => {
         if (cancelled) return;
         const base = `<base href="${window.location.origin}/"><style>:root:root{--font-sans:${sans};--font-mono:${mono}}</style>`;
-        setRendered({ key: nextKey, html: html.replace(/^<!doctype html>/i, `<!doctype html>${base}`) });
+        // A function: the script may hold "$&", special in a replacement text.
+        setRendered({ key: nextKey, html: html.replace(/^<!doctype html>/i, () => `<!doctype html>${base}<script>${captureScript}</script>`) });
       })
       .catch((err) => {
         if (!cancelled) setLoadErr(err instanceof Error ? err.message : String(err));
@@ -200,6 +202,26 @@ export function ArtifactApp({ a, id, threadId, lead, actions, more, top }: Artif
     });
   };
 
+  // The picture of the preview as it is now, or null when it cannot be drawn.
+  const capture = (): Promise<Blob | null> => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const reqId = ++inspectSeq.current;
+      const done = (image: Blob | null) => {
+        window.clearTimeout(timer);
+        window.removeEventListener("message", onMessage);
+        resolve(image);
+      };
+      const onMessage = ({ source, data }: MessageEvent) => {
+        if (source === win && data?.doryCaptureRes === reqId) done(data.image instanceof Blob ? data.image : null);
+      };
+      const timer = window.setTimeout(() => done(null), 8000);
+      window.addEventListener("message", onMessage);
+      win.postMessage({ doryCaptureReq: reqId }, "*");
+    });
+  };
+
   const reload = { label: "Recargar", icon: <Icon icon={ArrowClockwise} className="size-4" />, run: () => setReloadKey((k) => k + 1) };
   const changeView = {
     label: view === "preview" ? "Ver código" : "Ver vista previa",
@@ -245,8 +267,9 @@ export function ArtifactApp({ a, id, threadId, lead, actions, more, top }: Artif
             className="absolute inset-0 h-full w-full border-0 bg-transparent"
           />
         )}
-        <ArtifactTextComments key={view} artifact={a} threadId={threadId} top={top} stage={stageRef}
-          inspect={view === "preview" ? inspectRect : undefined} />
+        <ArtifactAppComments key={view} artifact={a} stage={stageRef}
+          preview={view === "preview" ? { inspect: inspectRect, capture } : undefined} />
+        {!top && threadId && <ArtifactCommentPill artifact={a} threadId={threadId} />}
       </div>
     </div>
   );

@@ -5,20 +5,22 @@ import { ClockCounterClockwise,Crosshair,Image,MagnifyingGlass,X } from "@phosph
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { EditorContent } from "@tiptap/react";
-import { useEffect,useRef,useState } from "react";
+import { useEffect,useState } from "react";
 import { api,type Artifact } from "../../api/client";
 import type { ArtifactVersionSummary } from "../../api/types.gen";
 import { useArtifactDiff,useArtifactVersions } from "../../api/queries/artifacts";
 import { qk } from "../../api/queries/keys";
 import { DocSearchBar,FollowButton,syncLabel,useDocEditor,useDocSearch,useFollowing } from "../../components/doc-editor";
 import { ErrorText,iconButton,prose } from "../../components/ui";
-import { ArtifactTextComments } from "./artifact-text-comments";
+import { useArtifactActions } from "./artifact-actions";
+import { ArtifactCommentPill } from "./artifact-comments";
+import { ArtifactDocComments } from "./artifact-doc-comments";
 import { ArtifactHeader,floatingRoom,type ArtifactViewProps } from "./artifact-header";
 
 // ArtifactDoc shows a Markdown document: its header and the editor.
 export function ArtifactDoc({ threadId, a, lead, actions, more, top }: ArtifactViewProps & { a: Artifact }) {
   const qc = useQueryClient();
-  const stage = useRef<HTMLDivElement>(null);
+  const { active: commenting } = useArtifactActions();
   const [following, setFollow] = useFollowing();
   const [historyOpen, setHistoryOpen] = useState(false);
   const archived = !!a.archived_at;
@@ -101,7 +103,7 @@ export function ArtifactDoc({ threadId, a, lead, actions, more, top }: ArtifactV
           {doc.notice}<button type="button" className="underline" onClick={doc.dismiss}>Entendido</button>
         </p>
       )}
-      <div ref={stage} data-keyboard={top ? "dock" : undefined} className="relative min-h-0 flex-1">
+      <div data-keyboard={top ? "dock" : undefined} className="relative min-h-0 flex-1">
         <div data-scroller className={`relative h-full overflow-y-auto ${top ? floatingRoom : "pb-16"}`}>
           <DocSearchBar search={search} />
           <div className="relative mx-auto w-full max-w-[55.2rem]">
@@ -121,10 +123,11 @@ export function ArtifactDoc({ threadId, a, lead, actions, more, top }: ArtifactV
               if (pos && !archived) doc.editor?.commands.setTextSelection(pos.pos);
               void insertImages(files);
             }} editor={doc.editor} data-doc-editor data-artifact-id={a.id} data-artifact-title={a.title} data-panel-focus className={`${prose} plan-editor px-5 py-4`} />
+            {commenting && !archived && doc.editor && <ArtifactDocComments artifact={a} editor={doc.editor} />}
           </div>
           <div className="px-5 pb-3"><ErrorText error={doc.error} /></div>
         </div>
-        <ArtifactTextComments artifact={a} threadId={threadId} top={top} stage={stage} />
+        {!top && threadId && <ArtifactCommentPill artifact={a} threadId={threadId} />}
       </div>
       {historyOpen && <ArtifactHistoryModal id={a.id} title={a.title} onClose={() => setHistoryOpen(false)} />}
     </div>

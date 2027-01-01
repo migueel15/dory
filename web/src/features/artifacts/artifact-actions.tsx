@@ -47,7 +47,8 @@ export function ArtifactActionScope({ threadId, children }: { threadId?: string;
     if (!threadId) await start(mode, { label: reply || text, message, files: [] });
     else if (mode === "send") await api.send(threadId, message);
     else addDraftQuote(threadId, { id: uuid(), text, reply, artifact: { id, title } });
-    setActive(false);
+    // Adding text goes on, to gather comments on several parts.
+    if (mode === "send") setActive(false);
   };
   return <Context.Provider value={{ active, setActive, zone, quote, first }}>{children}</Context.Provider>;
 }

@@ -36,10 +36,10 @@ export type ZoneCommentLayerProps = {
 
 const MIN_SELECTION_PX = 16;
 
-// A document can describe a selection with its text instead of images.
+// An app describes a selection with its text, and captures it if it can.
 type TextLayerProps = Omit<ZoneCommentLayerProps, "capture" | "onSubmit"> & {
   describe: (rect: NormalizedRect, bounds: DOMRect) => string | Promise<string>;
-  onQuote: (mode: "send" | "add", text: string, reply: string) => Promise<void>;
+  onQuote: (mode: "send" | "add", text: string, reply: string, rect: NormalizedRect) => Promise<void>;
 };
 
 export function ZoneCommentLayer(props: ZoneCommentLayerProps | TextLayerProps) {
@@ -217,7 +217,7 @@ export function ZoneCommentLayer(props: ZoneCommentLayerProps | TextLayerProps) 
         const result = await props.capture(selection);
         await props.onSubmit({ mode, comment, rect: selection, capture: result });
       } else if (excerpt?.text) {
-        await props.onQuote(mode, excerpt.text, comment);
+        await props.onQuote(mode, excerpt.text, comment, selection);
       }
       setSelection(null);
       setAnchor(null);
