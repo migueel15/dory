@@ -384,7 +384,7 @@ export const uuid = () =>
 
 export const csv = (s: string) => s.split(",").map((t) => t.trim()).filter(Boolean);
 export const errMsg = errorText;
-export const ErrorText = ({ error }: { error: unknown }) => (error ? <p className="text-sm text-danger-text">{errMsg(error)}</p> : null);
+export const ErrorText = ({ error }: { error: unknown }) => (error ? <p className="text-sm text-danger-text">{typeof error === "string" ? error : errMsg(error)}</p> : null);
 
 // copyText copies to the clipboard. The Clipboard API exists only on HTTPS or
 // localhost, so plain HTTP (the dev preview, LAN access) falls back to execCommand.
