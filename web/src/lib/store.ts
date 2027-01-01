@@ -36,6 +36,8 @@ export type ComposerInsertEvent = {
   reply?: string;
 };
 
+export type SettingsTarget = { section: string; option?: string };
+
 export type PdfGotoEvent = { thread?: string; artifact?: string; page: number };
 
 export type PdfUploadStatus = {
@@ -52,8 +54,10 @@ export type PdfUploadStatus = {
 // events are the typed actions of the interface: who emits them and who
 // listens is explicit in the imports.
 export const events = {
-  /** Open the settings modal at a section. */
-  openSettings: createEmitter<string>(),
+  /** Open the settings modal at a section, pointing at one of its options. */
+  openSettings: createEmitter<SettingsTarget>(),
+  /** Write in the box of a new thread, which is on screen. */
+  newThreadText: createEmitter<string>(),
   /** An agent opened or closed a device of a thread. */
   deviceChanged: createEmitter<DeviceEvent>(),
   /** An agent opened or closed a terminal of a thread. */

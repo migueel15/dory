@@ -31,7 +31,8 @@ import { useTokenCaret } from "../features/composer/use-token-caret";
 import { Chip,ModelPicker } from "../features/composer/model-picker";
 import { useSuggest } from "../features/composer/suggest";
 import { planMessage } from "../lib/auto-message";
-import { clearNewThreadDraft,getNewThreadDraft,onNewThreadDraftCleared,saveNewThreadDraft } from "../lib/thread-drafts";
+import { events,useEmitter } from "../lib/store";
+import { clearNewThreadDraft,getNewThreadDraft,joinDraft,onNewThreadDraftCleared,saveNewThreadDraft } from "../lib/thread-drafts";
 import { ProjectChip } from "../features/composer/project-chip";
 import { storage,storageKeys } from "../lib/storage";
 import { useProject,useProjectList } from "../project";
@@ -88,6 +89,12 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const rawFiles = useMemo(() => files.flatMap((f) => (f.file ? [f.file] : [])), [files]);
   const box = useRef<HTMLTextAreaElement>(null);
   useCommand("plan", () => { if (!box.current?.getClientRects().length) return false; setPlan((value) => !value); });
+  // What the command palette sends goes after what was already written.
+  useEmitter(events.newThreadText, (more) => {
+    if (artifact) return;
+    setText((now) => joinDraft(now, more));
+    requestAnimationFrame(() => box.current?.focus());
+  });
   const outboundRef = useRef<DictationOptions["outbound"]>(undefined);
   const deliveredRef = useRef<DictationOptions["onSent"]>(undefined);
   const dictation = useLocalDictation(text, setText, box, {
@@ -451,7 +458,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   ) : <ErrorText error={start.error ?? dictation.error ?? form.error ?? projects.error ?? branchList.error} />;
   const phoneBox = mobile && (
       <MobileComposer active={dictation.active || !!text}
-        form={{ "data-composer-drop": true, "data-dictation-panel": true, "data-unsaved-draft": !!text.trim() || files.length > 0 || dictation.active, onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
+        form={{ "data-composer-drop": true, "data-dictation-panel": true, "data-unsaved-draft": !!artifact && (!!text.trim() || files.length > 0 || dictation.active), onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
         menu={(close) => <>
           <ComposerMenuSection>{attach.attachItems(close)}</ComposerMenuSection>
           <ComposerMenuSection>
@@ -577,7 +584,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
         </div>
       </div>}
       {!artifact && groupTab}
-      <form ref={formRef} data-composer-drop data-dictation-panel data-unsaved-draft={!!text.trim() || files.length > 0 || dictation.active}
+      <form ref={formRef} data-composer-drop data-dictation-panel data-unsaved-draft={!!artifact && (!!text.trim() || files.length > 0 || dictation.active)}
         className={`${composerFrame} transition-[border-radius] duration-200 ease-out motion-reduce:transition-none ${chat ? "!rounded-[28px]" : ""} ${targetGroup ? "!rounded-tl-none" : ""}`}
         onSubmit={(e) => { e.preventDefault(); submit(); }}
         {...attach.formProps}>

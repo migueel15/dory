@@ -261,7 +261,7 @@ function AutomationMessage({ note }: { note: AgentNote }) {
           </div>
           <button
             type="button"
-            onClick={() => events.openSettings.emit("automations")}
+            onClick={() => events.openSettings.emit({ section: "automations" })}
             className="shrink-0 rounded-md px-2 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
           >
             Abrir

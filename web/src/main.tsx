@@ -12,7 +12,7 @@ import { useLiveUpdates } from "./api/live";
 import { useLogin,useLogout,useMe,useSetupNeeded,useVersion } from "./api/queries/session";
 import { needsAttention,useThreadsAttention } from "./api/queries/threads";
 import { ContextMenu } from "./components/context-menu";
-import { CommandPalette } from "./components/commands";
+import { CommandPalette } from "./features/palette/command-palette";
 import { SettingsErrorBoundary } from "./features/settings/settings-error-boundary";
 import { MeshUpdateButton } from "./components/mesh-update";
 import { MenuGroup,MenuRow,MenuRowContent,menuRow } from "./components/menu-row";
@@ -28,7 +28,7 @@ import "@fontsource-variable/inter/wght.css";
 import "@fontsource-variable/inter/wght-italic.css";
 import "./index.css";
 import { DictationHost } from "./features/composer/dictation-pill";
-import { events, useEmitter } from "./lib/store";
+import { events, useEmitter, type SettingsTarget } from "./lib/store";
 import { useSlide } from "./lib/slide";
 import { useSwipeDrawer } from "./lib/swipe";
 import { useMobile } from "./lib/use-mobile";
@@ -197,7 +197,7 @@ function Layout() {
   const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<string>();
+  const [settingsSection, setSettingsSection] = useState<SettingsTarget>();
   useEmitter(events.openSettings, (section) => { setSettingsSection(section); setSettingsOpen(true); });
   const mobile = useMobile();
   // The sidebar is the same everywhere. On desktop it stays beside every section

@@ -517,7 +517,6 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     ref: formRef,
     "data-composer-drop": true,
     "data-quote-ui": true, "data-dictation-panel": true,
-    "data-unsaved-draft": !!text.trim() || files.length > 0 || quotes.length > 0 || dictation.active,
     onSubmit: (e: React.FormEvent) => { e.preventDefault(); submit(); },
     ...attach.formProps,
   };

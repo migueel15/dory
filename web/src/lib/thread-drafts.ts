@@ -347,6 +347,9 @@ export function saveNewThreadDraft(patch: Partial<NewThreadDraftFields>) {
   emitNewThread();
 }
 
+// joinDraft adds text to a draft without losing what it had.
+export const joinDraft = (draft: string, more: string) => (!more ? draft : draft.trim() ? `${draft.trimEnd()}\n\n${more}` : more);
+
 export function clearNewThreadDraft() {
   const had = newThreadDraftCache !== null;
   newThreadDraftCache = null;

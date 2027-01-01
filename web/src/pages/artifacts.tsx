@@ -134,7 +134,7 @@ export function Artifacts() {
   );
 }
 
-function NewArtifactModal({ projectId, projectName, onClose, onCreated }: { projectId: string | null; projectName?: string; onClose: () => void; onCreated: (id: string) => void }) {
+export function NewArtifactModal({ projectId, projectName, onClose, onCreated }: { projectId: string | null; projectName?: string; onClose: () => void; onCreated: (id: string) => void }) {
   const qc = useQueryClient();
   const create = useCall(
     (kind: string) => {

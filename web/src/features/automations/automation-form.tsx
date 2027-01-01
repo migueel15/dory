@@ -168,7 +168,7 @@ export function AutomationForm({ automation, initial, thread, onClose }: {
             {relay.data && !relay.data.configured && draft.trigger.source !== "schedule" && (
               <p className="rounded-lg bg-warning-subtle px-3 py-2 text-xs text-warning-text">
                 Sin relay, GitHub funciona por sondeo y los webhooks externos no llegan.{" "}
-                <button type="button" className="font-medium underline" onClick={() => { onClose(); events.openSettings.emit("relay"); }}>Ajustes → Relay</button>
+                <button type="button" className="font-medium underline" onClick={() => { onClose(); events.openSettings.emit({ section: "relay" }); }}>Ajustes → Relay</button>
               </p>
             )}
           </div>

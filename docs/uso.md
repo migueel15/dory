@@ -239,7 +239,7 @@ En **Ajustes → Atajos** puedes consultar y cambiar las combinaciones, cancelar
 | Acción | Combinación inicial |
 |---|---|
 | Nuevo hilo | Ctrl+N |
-| Buscar hilos (abre la paleta) | Ctrl+Mayús+F |
+| Buscar hilos (abre la paleta en Hilos) | Ctrl+Mayús+F |
 | Paleta de comandos | Ctrl+K |
 | Modelo | Ctrl+Mayús+M |
 | Modo plan o planificar conversación | Ctrl+Mayús+P |
@@ -250,6 +250,17 @@ En **Ajustes → Atajos** puedes consultar y cambiar las combinaciones, cancelar
 | Panel lateral | Ctrl+Mayús+J |
 | Dictado | Ctrl+D |
 
-La paleta es el único buscador de la aplicación: se abre también con el botón ⌘ de la barra lateral, que en el móvil es una lupa. Además de comandos, encuentra hilos, activos y archivados, por su título, proyecto, repositorio o rama, y busca tareas, proyectos, entornos y PR e issues de los repositorios seguidos. Seleccionar una tarea abre su detalle sin cambiar su estado. La búsqueda de GitHub puede indicar resultados incompletos si alguna consulta falla.
+La paleta es el único buscador de la aplicación: se abre también con el botón ⌘ de la barra lateral, que en el móvil es una lupa. Sin escribir nada muestra los últimos hilos y las acciones. Al escribir encuentra:
 
-Para evitar perder un borrador, Dory impide que los comandos de navegación abandonen su vista mientras haya texto, citas o adjuntos pendientes. Abrir un hilo desde la paleta sí se permite, porque cada hilo conserva su borrador.
+- **Hilos**, activos y archivados, por su título, proyecto, repositorio o rama.
+- **Tareas**, también por su descripción.
+- **Proyectos**, **automatizaciones**, **artefactos** y **entornos**.
+- **Pull requests** e **issues** de los repositorios seguidos, por su título o su número (`#123`).
+- **Ajustes**, con cada una de sus opciones, **skills**, **conectores** y **memorias**.
+- **Acciones**: crear un hilo, una idea, un artefacto, una automatización o un proyecto, cambiar el tema e ir a cualquier sección. Con un hilo abierto, también renombrarlo, fijarlo, archivarlo o detener su turno.
+
+Con ↑ y ↓ eliges un resultado, con Enter lo abres y con ← y → cambias de categoría. Tab abre un hilo nuevo con lo que hayas escrito, sin enviarlo; si ya tenías un borrador, lo añade al final.
+
+Lo que Dory ya tiene cargado aparece mientras escribes. Las tareas que lo mencionan en su descripción y el resto de GitHub llegan después, debajo. GitHub limita las búsquedas por minuto: si alguna falla, la paleta lo indica.
+
+Cambiar de vista desde la paleta conserva los borradores de los hilos. Solo la caja de mensaje de un artefacto no guarda el suyo: si tiene texto, Dory pregunta antes de salir.
