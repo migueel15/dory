@@ -412,7 +412,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const workspaceChips = (
     <>
       {(!mobile || artifact) && <Chip variant={mobile ? "row" : "chip"} at="bottom-right" title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
-      {!mobile && !chat && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
+      {!mobile && !chat && (!artifact || (project && !!branchList.data?.branches.length)) && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
       {!mobile && !artifact && !chat && projectChip()}
       {!chat && project && !!branchList.data?.branches.length && (
         <>
@@ -620,7 +620,8 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       <div className={centered ? "absolute inset-x-0 top-full space-y-2 pt-2" : "space-y-2"}>
       <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${chat ? "pointer-events-none grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"}`}>
         <div className={chat ? "overflow-hidden" : ""}>
-          <div className="flex flex-wrap items-center gap-1 px-2 text-xs text-slate-500 dark:text-muted">
+          {/* Over an artifact, whose colours are its own, the row needs a background. */}
+          <div className={`flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-muted ${artifact ? "popup w-fit max-w-full p-0.5" : "px-2"}`}>
             {workspaceChips}
           </div>
         </div>

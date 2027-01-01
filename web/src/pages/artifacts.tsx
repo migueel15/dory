@@ -1,4 +1,4 @@
-import { AppWindow,ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,Plus,Scribble,Trash } from "@phosphor-icons/react";
+import { AppWindow,ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FilePdf,FileText,LinkSimple,Plus,Scribble,Trash } from "@phosphor-icons/react";
 import { useAnchor } from "../lib/anchor";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -46,7 +46,10 @@ const KINDS: ArtifactKind[] = [
   },
 ];
 
-const kindMeta = (kind: string) => KINDS.find((k) => k.value === kind) ?? KINDS[0];
+// A PDF is uploaded, not created, so it is listed but not offered as new.
+const LISTED: Pick<ArtifactKind, "value" | "label" | "icon">[] = [...KINDS, { value: "pdf", label: "PDF", icon: FilePdf }];
+
+const kindMeta = (kind: string) => LISTED.find((k) => k.value === kind) ?? LISTED[0];
 
 const formatDate = (iso: string) => {
   const d = new Date(iso);
@@ -79,7 +82,7 @@ export function Artifacts() {
         <Segmented label="Estado" value={trash ? "trash" : "active"} onChange={(v) => setTrash(v === "trash")} options={[["active", "Activos"], ["trash", "Papelera"]]} />
         <SearchInput className="min-w-48 flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar artefactos…" aria-label="Buscar artefactos" />
         <Select ariaLabel="Proyecto" className="w-48" value={where} onChange={setWhere} options={[{ value: "", label: "Todos los proyectos" }, { value: "general", label: "Generales" }, ...projectOptions]} />
-        <Select ariaLabel="Tipo" className="w-44" value={kind} onChange={setKind} options={[{ value: "", label: "Todos los tipos" }, ...KINDS.map((k) => ({ value: k.value, label: k.label }))]} />
+        <Select ariaLabel="Tipo" className="w-44" value={kind} onChange={setKind} options={[{ value: "", label: "Todos los tipos" }, ...LISTED.map((k) => ({ value: k.value, label: k.label }))]} />
       </FilterBar>
       <ErrorText error={list.error ?? restore.error} />
       {!list.data ? <Notice loading={list.isPending} /> : list.data.length === 0 ? <Notice>{trash ? "La papelera está vacía." : "No hay artefactos."}</Notice> : (
@@ -238,7 +241,7 @@ export function ArtifactView() {
       )}
       {a && !a.archived_at && target && (target === NEW ? (
         <FloatingBox>
-          <div className="rounded-xl bg-slate-50 px-3 pb-3 max-sm:bg-transparent max-sm:px-2 max-sm:pb-1 dark:bg-canvas max-sm:dark:bg-transparent">
+          <div className="px-3 pb-3 max-sm:px-2 max-sm:pb-1">
             <NewThread key={a.id} artifact={{
               project: a.project_id ?? "",
               // The message names the artifact too: the link of a thread of
