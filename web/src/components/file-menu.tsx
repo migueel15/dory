@@ -1,7 +1,7 @@
 import { ArrowSquareOut, Copy, DownloadSimple, ShareNetwork } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type TouchEvent } from "react";
 import { createPortal } from "react-dom";
-import { canCopyImage, canDownload, canOpenTab, canShare, copyImage, download, openTab, share, type ShownFile } from "../lib/file-actions";
+import { canCopyImage, canDownload, canOpenTab, canShare, copyImage, download, inApp, openTab, share, type ShownFile } from "../lib/file-actions";
 import { ContextMenu, type ContextAction } from "./context-menu";
 import { Icon } from "./icon";
 
@@ -9,7 +9,7 @@ import { Icon } from "./icon";
 function fileActions(file: ShownFile, run: (work: () => Promise<unknown>, done: string, failed: string) => void): ContextAction[] {
   const icon = "size-4";
   return [
-    ...(canCopyImage(file) ? [{ label: "Copiar imagen", icon: <Icon icon={Copy} className={icon} />, run: () => run(() => copyImage(file), "Imagen copiada", "No se pudo copiar la imagen") }] : []),
+    ...(canCopyImage(file) ? [{ label: "Copiar imagen", icon: <Icon icon={Copy} className={icon} />, run: () => run(() => copyImage(file), inApp() ? "" : "Imagen copiada", "No se pudo copiar la imagen") }] : []),
     ...(canDownload() ? [{ label: "Descargar", icon: <Icon icon={DownloadSimple} className={icon} />, run: () => run(() => download(file), "", "No se pudo descargar") }] : []),
     ...(canShare() ? [{ label: "Compartir", icon: <Icon icon={ShareNetwork} className={icon} />, run: () => run(() => share(file), "", "No se pudo compartir") }] : []),
     ...(canOpenTab(file) ? [{ label: "Abrir en nueva pestaña", icon: <Icon icon={ArrowSquareOut} className={icon} />, run: () => openTab(file) }] : []),

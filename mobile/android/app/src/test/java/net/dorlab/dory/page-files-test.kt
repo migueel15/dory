@@ -25,4 +25,11 @@ class PageFilesTest {
         assertTrue(name.length <= 120)
         assertTrue(name.endsWith(".png"))
     }
+
+    @Test
+    fun knowsOnlyItsOwnUses() {
+        assertEquals(FileUse.COPY, FileUse.of("copy"))
+        assertEquals(null, FileUse.of("delete"))
+        assertEquals(null, FileUse.of(null))
+    }
 }

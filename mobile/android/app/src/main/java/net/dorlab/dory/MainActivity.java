@@ -86,10 +86,11 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> showNotice(title, body, tag));
         }
 
-        /** Saves in Downloads, or shares, the file the page offers (PageFiles). */
+        /** Does "save", "share" or "copy" with the file the page offers (PageFiles). */
         @JavascriptInterface
-        public void takeFile(boolean share) {
-            runOnUiThread(() -> pageFiles.take(share));
+        public void takeFile(String use) {
+            FileUse known = FileUse.Companion.of(use);
+            if (known != null) runOnUiThread(() -> pageFiles.take(known));
         }
 
         // Android recording (ADR-063, ADR-072): events come back through
