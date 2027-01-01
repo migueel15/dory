@@ -1,5 +1,6 @@
 import { CaretDown,CaretUp,Crosshair,X } from "@phosphor-icons/react";
 import { Icon } from "./icon";
+import { iconButton } from "./ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { TaskItem,TaskList } from "@tiptap/extension-list";
 import { Markdown } from "@tiptap/markdown";
@@ -24,12 +25,13 @@ export function useFollowing() {
   return [following, setFollow] as const;
 }
 
-export function FollowButton({ following, onChange }: { following: boolean; onChange: (v: boolean) => void }) {
+// icon leaves only the icon, for a row of icon buttons.
+export function FollowButton({ following, onChange, icon }: { following: boolean; onChange: (v: boolean) => void; icon?: boolean }) {
   return (
-    <button type="button" onClick={() => onChange(!following)} aria-pressed={following}
+    <button type="button" onClick={() => onChange(!following)} aria-pressed={following} aria-label="Seguir al agente"
       title={following ? "Siguiendo al agente: la vista va a cada cambio. Pulsa para dejar de seguirlo" : "Seguir al agente: llevar la vista a cada cambio"}
-      className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 ${following ? "bg-accent-mark/15 text-accent-text" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
-      <Icon icon={Crosshair} weight={following ? "bold" : "regular"} className="size-3.5" />Seguir
+      className={icon ? `${iconButton} ${following ? "!bg-accent-subtle !text-accent-text" : ""}` : `flex items-center gap-1 rounded-md px-1.5 py-0.5 ${following ? "bg-accent-mark/15 text-accent-text" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
+      <Icon icon={Crosshair} weight={following ? "bold" : "regular"} className={icon ? "size-4" : "size-3.5"} />{!icon && "Seguir"}
     </button>
   );
 }

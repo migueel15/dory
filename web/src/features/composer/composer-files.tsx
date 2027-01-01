@@ -121,9 +121,10 @@ export function useComposerFiles(upload?: (file: File) => Promise<Attachment>, o
     source.current = input;
     input.click();
   };
-  const attachItems = (close: () => void) => ([
-    ["camera", "Cámara", Camera], ["photos", "Fotos", Image], ["files", "Archivos", UploadSimple],
-  ] as const).map(([from, label, icon]) => <ComposerMenuItem key={from} icon={icon} label={label} onClick={() => { close(); pickFrom(from); }} />);
+  const sources = mobile
+    ? [["camera", "Cámara", Camera], ["photos", "Fotos", Image], ["files", "Archivos", UploadSimple]] as const
+    : [["files", "Adjuntar archivos", Paperclip]] as const;
+  const attachItems = (close: () => void) => sources.map(([from, label, icon]) => <ComposerMenuItem key={from} icon={icon} label={label} onClick={() => { close(); pickFrom(from); }} />);
   const attachButton = mobile ? <>
     <button type="button" onClick={() => setChoosing(true)} aria-label="Adjuntar" aria-haspopup="dialog" className={roundAttach}>
       <Icon icon={Paperclip} className="size-[1.375rem]" />

@@ -10,10 +10,7 @@ import { useArtifact,useArtifacts,useArtifactThreads } from "../api/queries/arti
 import { useCall,useProjects } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { Badge, Button, ErrorText, Modal, Notice, PageHeader, popupRow, Select, iconButton, FilterBar, SearchInput, Segmented } from "../components/ui";
-import { ArtifactApp } from "../features/artifacts/artifact-app";
-import { ArtifactDoc } from "../features/artifacts/artifact-doc";
-import { ArtifactPdf } from "../features/artifacts/artifact-pdf";
-import { ArtifactWhiteboard } from "../features/artifacts/artifact-whiteboard";
+import { ArtifactBody } from "../features/artifacts/artifact-body";
 import { FloatingBox,FloatingComposer } from "../features/artifacts/floating-composer";
 import { showPanelTab } from "../features/thread/side-panel";
 import { autoMessage } from "../lib/auto-message";
@@ -156,60 +153,59 @@ const NEW = "new";
 export function ArtifactView() {
   const { id } = useParams({ strict: false }) as { id: string };
   const fresh = (useSearch({ strict: false }) as { new?: boolean }).new;
+  return <ArtifactScreen key={id} id={id} fresh={fresh} />;
+}
+
+// The same screen before and after sending a message. Inside a thread the
+// destination is fixed. In Artefactos it defaults to the last linked thread.
+export function ArtifactScreen({ id, threadId, fresh }: { id: string; threadId?: string; fresh?: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const artifact = useArtifact(id);
+  const a = useArtifact(id).data;
   const threads = useArtifactThreads(id);
-  const [picked, setPicked] = useState<string | undefined>(fresh ? NEW : undefined);
-  const target = picked ?? (threads.data ? threads.data[0]?.id ?? NEW : undefined);
-  const a = artifact.data;
+  const [newThread, setNewThread] = useState(false);
+  const target = threadId ?? (fresh || newThread ? NEW : threads.data ? threads.data[0]?.id ?? NEW : undefined);
+  const linked = target === NEW ? undefined : target;
+  const live = !!a && !a.archived_at;
+  const toPanel = (thread: string) => showPanelTab(thread, "artifacts", { artifact: id, full: false });
   const archive = useCall(() => api.artifacts.archive(id), {
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: qk.artifacts() }); await navigate({ to: "/artifacts" }); },
+    onSuccess: async () => {
+      if (threadId) toPanel(threadId);
+      await qc.invalidateQueries({ queryKey: qk.artifacts() });
+      await navigate({ to: "/artifacts" });
+    },
   });
+  const onNew = () => {
+    if (threadId) void navigate({ to: "/artifacts/$id", params: { id }, search: { new: true } });
+    else setNewThread(true);
+  };
   const goTo = (threadId: string) => {
     showPanelTab(threadId, "artifacts", { artifact: id, full: true });
     void navigate({ to: "/threads/$threadId", params: { threadId } });
   };
   const lead = <Link to="/artifacts" className={iconButton} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>;
   const actions = <>
-    {!!threads.data?.length && (
-      <LinkedThreadsMenu
-        threads={threads.data}
-        onSelect={goTo}
-        onNew={a && !a.archived_at ? () => setPicked(NEW) : undefined}
-      />
-    )}
-    {target && target !== NEW && (
-      <button
-        type="button"
-        className={iconButton}
-        title="Abrir chat con el artefacto en el panel lateral"
-        aria-label="Abrir chat con el artefacto en el panel lateral"
+    {!!threads.data?.length && <LinkedThreadsMenu threads={threads.data} onSelect={goTo} onNew={live ? onNew : undefined} />}
+    {linked && (
+      <button type="button" className={iconButton} title="Abrir en el panel lateral del hilo" aria-label="Abrir en el panel lateral del hilo"
         onClick={() => {
-          showPanelTab(target, "artifacts", { artifact: id, full: false });
-          void navigate({ to: "/threads/$threadId", params: { threadId: target } });
-        }}
-      >
+          toPanel(linked);
+          if (!threadId) void navigate({ to: "/threads/$threadId", params: { threadId: linked } });
+        }}>
         <Icon icon={ArrowsIn} className="size-4" />
       </button>
     )}
-    {a && !a.archived_at && <button type="button" className={iconButton} title="Enviar a la papelera" aria-label="Enviar a la papelera" onClick={() => archive.mutate()} disabled={archive.isPending}><Icon icon={Trash} className="size-4" /></button>}
+    {live && <button type="button" className={iconButton} title="Enviar a la papelera" aria-label="Enviar a la papelera" onClick={() => archive.mutate()} disabled={archive.isPending}><Icon icon={Trash} className="size-4" /></button>}
     <ErrorText error={archive.error ?? threads.error} />
   </>;
   return (
-    <div className="flex flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-0 max-sm:z-[35] sm:full-section">
-      {a?.kind === "pdf" ? (
-        <ArtifactPdf id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
-      ) : a?.kind === "whiteboard" ? (
-        <ArtifactWhiteboard id={id} threadId={target && target !== NEW ? target : undefined} top lead={lead} actions={actions} />
-      ) : a?.kind === "app" ? (
-        <ArtifactApp id={id} top lead={lead} actions={actions} />
-      ) : (
-        <ArtifactDoc id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
-      )}
-      {a && !a.archived_at && target && (target === NEW ? (
+    <div className={`keyboard-follow flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-0 max-sm:z-[35] ${threadId ? "sm:relative sm:flex-1" : "sm:full-section"}`}>
+      <ArtifactBody id={id} threadId={linked} top lead={lead} actions={actions} />
+      {live && target && (
         <FloatingBox>
-          <div className="px-3 pb-3 max-sm:px-2 max-sm:pb-1">
+          {linked ? (
+            <FloatingComposer key={linked} threadId={linked} artifact={a} onSent={threadId ? undefined : () => goTo(linked)} />
+          ) : (
             <NewThread key={a.id} artifact={{
               project: a.project_id ?? "",
               // The message names the artifact too: the link of a thread of
@@ -221,9 +217,9 @@ export function ArtifactView() {
               },
               link: (thread) => linkWhenKnown(thread, a.id),
             }} onCreated={goTo} />
-          </div>
+          )}
         </FloatingBox>
-      ) : <FloatingComposer key={target} threadId={target} onSent={() => goTo(target)} />)}
+      )}
     </div>
   );
 }
@@ -270,7 +266,7 @@ function LinkedThreadsMenu({ threads, onSelect, onNew }: { threads: Thread[]; on
           aria-label="Hilos vinculados"
           className="popup fixed z-30 w-64 overflow-hidden p-1"
         >
-          <div className="px-2 py-1.5 text-[11px] font-medium text-slate-400 dark:text-muted">Hilos vinculados</div>
+          <div className="px-2 py-1.5 text-[0.6875rem] font-medium text-slate-500 dark:text-muted">Hilos vinculados</div>
           <div className="max-h-60 overflow-y-auto">
             {threads.map((t) => (
               <button
@@ -280,7 +276,7 @@ function LinkedThreadsMenu({ threads, onSelect, onNew }: { threads: Thread[]; on
                 onClick={() => { setOpen(false); onSelect(t.id); }}
                 className={popupRow}
               >
-                <Icon icon={ChatCircle} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
+                <Icon icon={ChatCircle} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
                 <span className="min-w-0 flex-1 truncate">{t.title || "Hilo"}</span>
               </button>
             ))}

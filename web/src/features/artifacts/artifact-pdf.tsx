@@ -7,7 +7,6 @@ import {
   CaretUp,
   ChatCircle,
   CircleNotch,
-  FilePdf,
   MagnifyingGlass,
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
@@ -19,13 +18,9 @@ import {
 } from "@phosphor-icons/react";
 import { useAnchor } from "../../lib/anchor";
 import { Icon } from "../../components/icon";
-import { useQueryClient } from "@tanstack/react-query";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api } from "../../api/client";
-import { useArtifact } from "../../api/queries/artifacts";
-import { useCall } from "../../api/queries/hooks";
-import { qk } from "../../api/queries/keys";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, type Artifact } from "../../api/client";
 import { ErrorText, iconButton, popupRow } from "../../components/ui";
 import { ZoneCommentLayer, type ZoneCommentSubmission } from "../../components/zone-comment";
 import { mobileSendButton } from "../composer/mobile-composer";
@@ -34,36 +29,27 @@ import { DictationMic } from "../composer/dictation-ui";
 import { useLocalDictation } from "../composer/local-dictation";
 import { events, useEmitter } from "../../lib/store";
 import { paletteColor } from "../../lib/palette";
-import { hasWindowClose } from "../../lib/window-close";
 import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
+import { ArtifactHeader, floatingRoom, type ArtifactViewProps } from "./artifact-header";
 import { submitZoneComment } from "../chat/zone-comment-submit";
 import { formatPdfPageContext, loadPdfJs, openPdfDocument, parsePdfPageBody, renderPdfPageToPng } from "./pdf-utils";
 
-export type ArtifactPdfProps = {
-  id: string;
-  threadId?: string;
-  lead?: ReactNode;
-  actions?: ReactNode;
-  top?: boolean;
-  bottom?: string;
+export type ArtifactPdfProps = ArtifactViewProps & {
+  a?: Artifact;
   initialPage?: number;
   onPageChange?: (page: number, visiblePages: number[]) => void;
 };
 
 export function ArtifactPdf({
+  a,
   id,
   threadId,
   lead,
   actions,
   top,
-  bottom,
   initialPage = 1,
   onPageChange,
 }: ArtifactPdfProps) {
-  const qc = useQueryClient();
-  const artifact = useArtifact(id);
-  const a = artifact.data;
-
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [loadingPdf, setLoadingPdf] = useState(true);
   const [offline, setOffline] = useState(false);
@@ -113,15 +99,6 @@ export function ArtifactPdf({
   const [msgOpen, setMsgOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-
-  const [renaming, setRenaming] = useState(false);
-  const [titleDraft, setTitleDraft] = useState("");
-  const rename = useCall((title: string) => api.artifacts.rename(id, title), {
-    onSuccess: () => {
-      setRenaming(false);
-      return qc.invalidateQueries({ queryKey: qk.artifacts() });
-    },
-  });
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
@@ -456,44 +433,9 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-slate-50 dark:bg-canvas">
-      {/* Row 1: Title & panel actions */}
-      <div className={`flex items-center gap-1.5 border-b border-slate-200/70 bg-white px-2 py-1.5 dark:border-border/70 dark:bg-surface ${top && hasWindowClose ? "pr-12" : ""}`}>
-        {lead}
-        <Icon icon={FilePdf} className="size-4 shrink-0 text-artifact-pdf" />
-        {renaming ? (
-          <form
-            className="min-w-0 flex-1"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (titleDraft.trim()) rename.mutate(titleDraft.trim());
-            }}
-          >
-            <input
-              autoFocus
-              value={titleDraft}
-              onChange={(e) => setTitleDraft(e.target.value)}
-              onBlur={() => setRenaming(false)}
-              className="w-full rounded border border-slate-300 bg-transparent px-1.5 py-0.5 text-sm font-medium focus:outline-none dark:border-border"
-            />
-          </form>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              if (!a) return;
-              setTitleDraft(a.title);
-              setRenaming(true);
-            }}
-            className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline"
-            title={a?.title}
-          >
-            {a?.title ?? "Cargando…"}
-          </button>
-        )}
-        <div className="flex shrink-0 items-center gap-0.5">{actions}</div>
-      </div>
+      <ArtifactHeader a={a} lead={lead} actions={actions} top={top} />
 
-      {/* Row 2: Chrome/Firefox-style PDF controls */}
+      {/* Chrome/Firefox-style PDF controls */}
       <div className="flex flex-wrap items-center justify-between gap-1 border-b border-slate-200 bg-slate-50/90 px-2 py-1 dark:border-border dark:bg-surface/80">
         {/* Left: Thumbnails + Page nav */}
         <div className="flex items-center gap-0.5">
@@ -647,9 +589,9 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
         </div>
       )}
 
-      {(actionError || pdfError || artifact.error) && (
+      {(actionError || pdfError) && (
         <div className="px-3 py-1.5">
-          <ErrorText error={actionError ?? pdfError ?? artifact.error} />
+          <ErrorText error={actionError ?? pdfError} />
         </div>
       )}
 
@@ -670,7 +612,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           </div>
         )}
 
-        <div ref={scrollRef} className={`min-w-0 flex-1 overflow-y-auto ${zoomMode === "fit-width" ? "overflow-x-hidden py-3" : "p-4"} ${bottom ?? (!top && threadId ? "pb-16" : "")}`}>
+        <div ref={scrollRef} className={`min-w-0 flex-1 overflow-y-auto ${zoomMode === "fit-width" ? "overflow-x-hidden py-3" : "p-4"} ${top ? floatingRoom : threadId ? "pb-16" : ""}`}>
           {loadingPdf && (
             <div className="flex h-40 items-center justify-center gap-2 text-sm text-slate-500 dark:text-muted">
               <Icon icon={CircleNotch} className="size-4 animate-spin" />
@@ -732,7 +674,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
         {/* Split text view ("Aa Texto") */}
         {showText && (
           <div
-            className={`w-72 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-3 text-sm dark:border-border dark:bg-surface lg:w-80 ${bottom ?? ""}`}
+            className={`w-72 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-3 text-sm dark:border-border dark:bg-surface lg:w-80 ${top ? floatingRoom : ""}`}
             data-artifact-id={a?.id}
             data-artifact-title={a?.title}
             data-artifact-page={page}

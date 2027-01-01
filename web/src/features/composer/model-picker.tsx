@@ -53,7 +53,7 @@ export function Chip({ value, options, onChange, title, icon, at = "top-right", 
   useCommand("branch", () => { if (!trigger.current?.getClientRects().length) return false; setQuery(""); setHighlight(0); setOpen(true); }, shortcutBranch);
   useAnchor({ open: open && !mobile, trigger, panel: menu, at, gap: 8 });
   return (
-    <div ref={box} onKeyDown={onKeyDown} className={variant === "text" ? "relative inline-block" : variant === "row" ? "relative [&>button>svg:first-child]:size-5" : "relative"}>
+    <div ref={box} onKeyDown={onKeyDown} className={variant === "text" ? "relative inline-block" : variant === "row" ? "relative [&>button>svg:first-child]:size-5 sm:[&>button>svg:first-child]:size-4" : "relative"}>
       <button ref={trigger} type="button" title={shortcutBranch || hint ? `${title} (${hint ?? formatChord(getShortcut("branch"))})` : title} aria-haspopup="listbox" aria-expanded={open} onClick={() => (open ? setOpen(false) : show())}
         className={chipStyles[variant]}>
         {variant !== "text" && (current?.icon ?? icon)}<span className={variant === "row" ? "min-w-0 flex-1 truncate" : "truncate"}>{prefix && `${prefix} `}{!value && placeholder ? placeholder : current?.label ?? value}</span><Icon icon={CaretDown} className="size-3 shrink-0 opacity-60" />

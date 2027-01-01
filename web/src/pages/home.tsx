@@ -11,9 +11,9 @@ import { useProjectWorktrees } from "../api/queries/threads";
 import { assignThreadToGroup,groupColor,GroupIcon,useThreadGroups } from "../features/thread/named-groups";
 import { useCommand,useShortcuts } from "../components/shortcuts";
 import { ErrorText,iconButton } from "../components/ui";
-import { autosizeTextarea,composerArea,composerFrame,mobileArea } from "../features/composer/composer-styles";
+import { autosizeTextarea,composerArea,composerFrame,compactArea } from "../features/composer/composer-styles";
 import { ComposerMenuItem,ComposerMenuSection } from "../features/composer/composer-menu";
-import { MobileComposer,mobileSendButton } from "../features/composer/mobile-composer";
+import { artifactPlaceholder,CompactComposer,mobileSendButton } from "../features/composer/mobile-composer";
 import { useComposerFiles } from "../features/composer/composer-files";
 import { DictationRecovery } from "../features/composer/dictation-recovery";
 import { splitMessage } from "../features/composer/dictation-records";
@@ -81,6 +81,8 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     qc.invalidateQueries({ queryKey: qk.threadGroups() });
   };
   const mobile = useMobile();
+  // Phones and full screen artifacts have the one-line box.
+  const line = mobile || !!artifact;
   // Files wait in the box until the thread exists: then they are uploaded to
   // it and go out with the first message.
   const attach = useComposerFiles(undefined, { initialFiles: initialDraft?.files, round: chat });
@@ -291,7 +293,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const paint = useRef<HTMLDivElement>(null);
   const ranges = tokenRanges(text, tokens);
   const { snapSelection, deleteToken } = useTokenCaret(box, text, ranges, setText);
-  const areaStyle = mobile ? mobileArea : chat ? "min-h-9 !px-1.5 !py-1.5" : "min-h-14 !px-2 !py-1.5";
+  const areaStyle = line ? compactArea : chat ? "min-h-9 !px-1.5 !py-1.5" : "min-h-14 !px-2 !py-1.5";
   const areaClass = showingDictation ? "sr-only" : `${composerArea} ${areaStyle} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`;
   const layer = !showingDictation && ranges.length > 0 && (
     <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[1rem] leading-6 ${areaStyle}`}>
@@ -364,7 +366,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const projectChip = (variant?: "pill" | "text") => <ProjectChip variant={variant} value={project} initialNode={form.value.node}
     onChange={(id, node) => { if (node) form.setNode(node); setProject(id); setBase(""); }} />;
   const modelPicker = (
-    <ModelPicker compact={mobile} iconOnly={chat && !mobile} at={chat ? "top-left" : "top-right"} models={models} providers={form.providers} modelId={form.value.model} selected={form.value.provider ? JSON.stringify([form.value.provider, form.value.model]) : ""} effort={form.value.effort}
+    <ModelPicker compact={mobile} iconOnly={(chat || line) && !mobile} at={chat || line ? "top-left" : "top-right"} models={models} providers={form.providers} modelId={form.value.model} selected={form.value.provider ? JSON.stringify([form.value.provider, form.value.model]) : ""} effort={form.value.effort}
       effortsOf={effortsOf}
       onSelectClose={() => box.current?.focus()}
       onChange={(value, effort) => {
@@ -378,7 +380,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       <Icon icon={ClipboardText} className="size-4" />Modo plan
     </button>
   );
-  const modeToggle = artifact ? null : (
+  const modeToggle = (
     <div role="tablist" aria-label="Modo del hilo" className="relative inline-grid grid-cols-2 items-center rounded-full border border-slate-200 bg-white p-1 text-sm shadow-sm dark:border-border dark:bg-surface">
       <span
         aria-hidden="true"
@@ -396,8 +398,8 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     </div>
   );
   const sendButton = (
-    <button type="submit" className={mobile || chat ? mobileSendButton : iconButton} title="Enviar" aria-label="Enviar" disabled={(!dictation.active && !dictation.value.trim() && !files.length) || dictation.phase === "finishing" || !form.ready || start.isPending}>
-      {start.isPending ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon icon={ArrowUp} className="size-4" weight={mobile || chat ? "bold" : "regular"} />}
+    <button type="submit" className={line || chat ? mobileSendButton : iconButton} title="Enviar" aria-label="Enviar" disabled={(!dictation.active && !dictation.value.trim() && !files.length) || dictation.phase === "finishing" || !form.ready || start.isPending}>
+      {start.isPending ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon icon={ArrowUp} className="size-4" weight={line || chat ? "bold" : "regular"} />}
     </button>
   );
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -409,23 +411,26 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       submit();
     }
   };
+  const branchTrigger = useRef<HTMLButtonElement>(null);
+  const chipVariant = line ? "row" : "chip";
+  const chipAt = line ? "right-up" : "bottom-right";
   const workspaceChips = (
     <>
-      {(!mobile || artifact) && <Chip variant={mobile ? "row" : "chip"} at="bottom-right" title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
-      {!mobile && !chat && (!artifact || (project && !!branchList.data?.branches.length)) && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
-      {!mobile && !artifact && !chat && projectChip()}
+      {(!mobile || artifact) && <Chip variant={chipVariant} at={chipAt} title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
+      {!line && !chat && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
+      {!line && !chat && projectChip()}
       {!chat && project && !!branchList.data?.branches.length && (
         <>
-          <Chip variant={mobile ? "row" : "chip"} at="bottom-right" title="Espacio de trabajo" icon={mode !== "checkout" ? <Icon icon={GitFork} className="size-4 shrink-0" /> : <Icon icon={FolderOpen} className="size-4 shrink-0" />}
+          <Chip variant={chipVariant} at={chipAt} title="Espacio de trabajo" icon={mode !== "checkout" ? <Icon icon={GitFork} className="size-4 shrink-0" /> : <Icon icon={FolderOpen} className="size-4 shrink-0" />}
             value={mode} onChange={(v) => { setMode(v as typeof mode); setBase(""); }}
             options={[{ value: "checkout", label: "Checkout actual" }, { value: "worktree", label: "Nuevo worktree" }, { value: "existing", label: "Worktree existente" }]} />
-          {!mobile && <span className="ml-auto" />}
+          {!line && <span className="ml-auto" />}
           {mode === "existing" && (worktreeList.data?.length ? (
-            <Chip variant={mobile ? "row" : "chip"} at="bottom-left" title="Worktree" icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={chosen?.path ?? ""} onChange={setExisting}
+            <Chip variant={chipVariant} at={line ? chipAt : "bottom-left"} title="Worktree" icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={chosen?.path ?? ""} onChange={setExisting}
               options={worktreeList.data.map((w) => ({ value: w.path, label: `${w.branch || "(sin rama)"} · ${w.path.split(/[/\\]/).pop()}${w.working ? " · en marcha" : w.threads ? ` · ${w.threads} hilo${w.threads > 1 ? "s" : ""}` : ""}` }))} />
-          ) : worktreeList.isSuccess && <span className="max-sm:block max-sm:px-3 max-sm:py-2 max-sm:text-sm max-sm:text-slate-500 max-sm:dark:text-muted">No hay worktrees</span>)}
+          ) : worktreeList.isSuccess && <span className={line ? "block px-3 py-2 text-sm text-slate-500 sm:px-2 sm:py-1.5 dark:text-muted" : undefined}>No hay worktrees</span>)}
           {mode !== "existing" && !!branchList.data?.branches.length && (
-            <Chip variant={mobile ? "row" : "chip"} at="bottom-left" shortcutBranch prefix={worktree ? "Desde" : undefined} title={worktree ? "Rama de la que sale el worktree" : "Rama del checkout"} icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={branch} onChange={setBase}
+            <Chip variant={chipVariant} at={line ? chipAt : "bottom-left"} shortcutBranch triggerRef={branchTrigger} prefix={worktree ? "Desde" : undefined} title={worktree ? "Rama de la que sale el worktree" : "Rama del checkout"} icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={branch} onChange={setBase}
               options={branchList.data.branches.map((b) => ({ value: b, label: b }))} />
           )}
         </>
@@ -449,9 +454,10 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       </div>
     </div>
   ) : <ErrorText error={start.error ?? dictation.error ?? form.error ?? projects.error ?? branchList.error} />;
-  const phoneBox = mobile && (
-      <MobileComposer active={dictation.active || !!text}
-        form={{ "data-composer-drop": true, "data-dictation-panel": true, "data-unsaved-draft": !!artifact && (!!text.trim() || files.length > 0 || dictation.active), onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
+  const lineBox = line && (
+      <CompactComposer inline={!mobile} active={dictation.active || !!text}
+        branchTrigger={artifact && project && mode !== "existing" && branchList.data?.branches.length ? branchTrigger : undefined}
+        form={{ ref: formRef, "data-composer-drop": true, "data-dictation-panel": true, "data-unsaved-draft": !!artifact && (!!text.trim() || files.length > 0 || dictation.active), onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
         menu={(close) => <>
           <ComposerMenuSection>{attach.attachItems(close)}</ComposerMenuSection>
           <ComposerMenuSection>
@@ -463,13 +469,15 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
         </>}
         top={<>{!dictation.active && suggest.menu}{attach.tray}</>}
         field={<>
-          {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={mobileArea} />}
+          {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={compactArea} />}
           {layer}
           <textarea ref={box} spellCheck={false} {...suggest.hover} onClick={suggest.openToken} onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }} data-dictation-disabled={start.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} aria-label="Mensaje"
-            placeholder={dictation.active ? "" : plan ? "Describe la tarea…" : "Escribe aquí…"} onKeyDown={onKeyDown}
+            autoFocus={!mobile}
+            placeholder={dictation.active ? "" : artifact ? artifactPlaceholder : plan ? "Describe la tarea…" : "Escribe aquí…"} onKeyDown={onKeyDown}
             className={areaClass} />
         </>}
-        actions={<>{modelPicker}<DictationMic round dictation={dictation} disabled={start.isPending} />{sendButton}</>} />
+        actions={<>{modelPicker}<DictationMic round="phone" dictation={dictation} disabled={start.isPending} />{sendButton}</>}
+        below={artifact && <div className="space-y-2 px-4 pb-2 empty:hidden">{recovery}{error}</div>} />
   );
   const headingRef = useRef<HTMLHeadingElement>(null);
   const projectLabelRef = useRef<HTMLSpanElement>(null);
@@ -512,8 +520,8 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       )}
     </div>
   );
-  if (phoneBox && artifact) return <>{phoneBox}{recovery}{error}</>;
-  if (phoneBox) {
+  if (artifact) return lineBox;
+  if (lineBox) {
     // On phones the box is one line pinned to the bottom; the project is
     // picked from the title and the rest hides behind the + button.
     return (
@@ -522,7 +530,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
             the project controls wrap on a short screen. Raised 1px so the
             mode toggle is centred with the sidebar button. */}
         <div className="-mt-px flex max-h-[calc(100%-6.25rem)] shrink-0 grow flex-col overflow-y-auto">
-          {modeToggle && <div className="flex justify-center">{modeToggle}</div>}
+          <div className="flex justify-center">{modeToggle}</div>
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
             <h1 ref={headingRef} className="text-3xl font-light tracking-tight">
               {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en {projectChip("text")}?</> : "¿Qué hacemos hoy?"}
@@ -544,7 +552,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
         <div className="mt-auto flex min-h-0 flex-col px-2 pb-1">
           <div className="relative flex min-h-0 flex-col">
             {groupTab}
-            {phoneBox}
+            {lineBox}
           </div>
         </div>
         {recovery}
@@ -554,14 +562,12 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   }
   return (
     <>
-      {modeToggle && (
-        <div className={centered ? "absolute inset-x-0 top-4 flex justify-center" : "mb-4 flex justify-center"}>
-          {modeToggle}
-        </div>
-      )}
+      <div className={centered ? "absolute inset-x-0 top-4 flex justify-center" : "mb-4 flex justify-center"}>
+        {modeToggle}
+      </div>
       <div className={centered ? "sm:absolute sm:inset-x-0 sm:top-[calc(50%-1.75rem)]" : "space-y-2"}>
       <div className={centered ? "relative" : "space-y-2"}>
-      {!artifact && <div className={`mb-6 text-center ${centered ? "absolute inset-x-0 bottom-full" : ""}`}>
+      <div className={`mb-6 text-center ${centered ? "absolute inset-x-0 bottom-full" : ""}`}>
         <h1 ref={headingRef} className="text-3xl font-light tracking-tight">
           {chat ? "¿En qué te ayudo?" : projectName ? <>¿Qué construimos en <span ref={projectLabelRef} className="inline-block font-semibold">{projectName}</span>?</> : "¿Qué hacemos hoy?"}
         </h1>
@@ -575,9 +581,9 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
             </button>
           </div>
         </div>
-      </div>}
-      {!artifact && groupTab}
-      <form ref={formRef} data-composer-drop data-dictation-panel data-unsaved-draft={!!artifact && (!!text.trim() || files.length > 0 || dictation.active)}
+      </div>
+      {groupTab}
+      <form ref={formRef} data-composer-drop data-dictation-panel
         className={`${composerFrame} transition-[border-radius] duration-200 ease-out motion-reduce:transition-none ${chat ? "!rounded-[28px]" : ""} ${targetGroup ? "!rounded-tl-none" : ""}`}
         onSubmit={(e) => { e.preventDefault(); submit(); }}
         {...attach.formProps}>
@@ -604,7 +610,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
               {attach.attachButton}
               <div className={`flex items-center gap-0.5 transition-opacity duration-200 ease-out ${chat ? "pointer-events-none opacity-0" : "opacity-100"}`}>
                 {!chat && modelPicker}
-                {!artifact && planToggle}
+                {planToggle}
               </div>
             </div>
             <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-1">
@@ -620,8 +626,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       <div className={centered ? "absolute inset-x-0 top-full space-y-2 pt-2" : "space-y-2"}>
       <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${chat ? "pointer-events-none grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"}`}>
         <div className={chat ? "overflow-hidden" : ""}>
-          {/* Over an artifact, whose colours are its own, the row needs a background. */}
-          <div className={`flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-muted ${artifact ? "popup w-fit max-w-full p-0.5" : "px-2"}`}>
+          <div className="flex flex-wrap items-center gap-1 px-2 text-xs text-slate-500 dark:text-muted">
             {workspaceChips}
           </div>
         </div>

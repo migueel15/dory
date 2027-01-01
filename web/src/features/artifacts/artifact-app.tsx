@@ -5,14 +5,13 @@ import { Icon } from "../../components/icon";
 import { Compartment, EditorState } from "@codemirror/state";
 import { languages } from "@codemirror/language-data";
 import { EditorView, lineNumbers } from "@codemirror/view";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { api } from "../../api/client";
-import { useArtifact } from "../../api/queries/artifacts";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { api, type Artifact } from "../../api/client";
 import { ErrorText, Notice, iconButton, uuid } from "../../components/ui";
 import { ZoneCommentBox } from "../../components/zone-comment";
 import { useTerminalFont, useUiFont } from "../../lib/fonts";
 import { addDraftQuote } from "../../lib/draft-quotes";
-import { hasWindowClose } from "../../lib/window-close";
+import { ArtifactHeader, type ArtifactViewProps } from "./artifact-header";
 import {
   ArtifactSidePill,
   artifactRefLine,
@@ -93,8 +92,7 @@ function ReadOnlyCode({ code }: { code: string }) {
 // ArtifactApp renders an `app` (React TSX) artifact inside a sandboxed
 // iframe with a read-only CodeMirror code view, runtime error banner, and the
 // window.dory.storage postMessage bridge.
-export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; threadId?: string; lead?: ReactNode; actions?: ReactNode; top?: boolean }) {
-  const artifact = useArtifact(id);
+export function ArtifactApp({ a, id, threadId, lead, actions, top }: ArtifactViewProps & { a: Artifact }) {
   const dark = useIsDark();
   const sans = useUiFont();
   const mono = useTerminalFont();
@@ -113,12 +111,9 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
   const inspectSeq = useRef(0);
   const inspectPending = useRef(new Map<number, (summary: string) => void>());
 
-  const a = artifact.data;
-
   // Fetch the rendered HTML with session credentials, then mount it in a
   // sandboxed srcDoc iframe with <base href> so /api/artifact-libs/* resolves.
   useEffect(() => {
-    if (!a) return;
     let cancelled = false;
     setRuntimeErr(null);
     setLoadErr(null);
@@ -139,7 +134,7 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
         if (!cancelled) setLoadErr(err instanceof Error ? err.message : String(err));
       });
     return () => { cancelled = true; };
-  }, [id, a?.revision, dark, reloadKey, sans, mono]);
+  }, [id, a.revision, dark, reloadKey, sans, mono]);
 
   // Listen for runtime errors and storage RPC requests from this iframe.
   useEffect(() => {
@@ -200,9 +195,6 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [id]);
-
-  if (artifact.isPending) return <Notice loading />;
-  if (artifact.error || !a) return <div className="p-4"><ErrorText error={artifact.error ?? "No se pudo cargar el artefacto."} /></div>;
 
   const inspectRect = (rect: { x: number; y: number; w: number; h: number }): Promise<string> => {
     const win = iframeRef.current?.contentWindow;
@@ -307,31 +299,17 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <div className={`flex shrink-0 items-center gap-1.5 border-b border-slate-200 px-3 py-2 dark:border-border ${top ? "bg-white dark:bg-surface" : ""} ${top && hasWindowClose ? "sm:pr-28" : ""}`}>
-        {lead}
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{a.title}</h2>
-        <button
-          type="button"
-          className={iconButton}
-          title={view === "preview" ? "Ver código" : "Ver vista previa"}
-          aria-label={view === "preview" ? "Ver código" : "Ver vista previa"}
-          onClick={() => setView(view === "preview" ? "code" : "preview")}
-        >
-          {view === "preview" ? <Icon icon={Code} className="size-4" /> : <Icon icon={Play} className="size-4" />}
-        </button>
+      <ArtifactHeader a={a} lead={lead} actions={actions} top={top} tools={<>
         {view === "preview" && (
-          <button
-            type="button"
-            className={iconButton}
-            title="Recargar"
-            aria-label="Recargar"
-            onClick={() => setReloadKey((k) => k + 1)}
-          >
+          <button type="button" className={iconButton} title="Recargar" aria-label="Recargar" onClick={() => setReloadKey((k) => k + 1)}>
             <Icon icon={ArrowClockwise} className="size-4" />
           </button>
         )}
-        {actions}
-      </div>
+        <button type="button" className={iconButton} title={view === "preview" ? "Ver código" : "Ver vista previa"} aria-label={view === "preview" ? "Ver código" : "Ver vista previa"}
+          onClick={() => setView(view === "preview" ? "code" : "preview")}>
+          <Icon icon={view === "preview" ? Code : Play} className="size-4" />
+        </button>
+      </>} />
       {runtimeErr && view === "preview" && (
         <div className="flex shrink-0 items-start gap-2 border-b border-danger-border bg-danger-subtle px-3 py-2 text-xs text-danger-text">
           <Icon icon={WarningCircle} className="mt-0.5 size-4 shrink-0 text-danger-text" />

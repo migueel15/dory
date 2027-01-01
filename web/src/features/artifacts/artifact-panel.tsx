@@ -1,20 +1,16 @@
-import { ArrowLeft,ArrowsIn,ChatCircleDots,LinkBreak,Plus,UploadSimple } from "@phosphor-icons/react";
+import { ArrowLeft,ChatCircleDots,LinkBreak,Plus,UploadSimple } from "@phosphor-icons/react";
 import { ArtifactIcon } from "../../components/artifact-kind";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef,useState } from "react";
 import { api,type ArtifactSummary } from "../../api/client";
-import { useArtifact,useArtifacts,useThreadArtifacts } from "../../api/queries/artifacts";
+import { useArtifacts,useThreadArtifacts } from "../../api/queries/artifacts";
 import { useCall } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { Button,ErrorText,Input,iconButton } from "../../components/ui";
 import type { SidePanelState } from "../thread/side-panel";
-import { ArtifactApp } from "./artifact-app";
-import { ArtifactDoc } from "./artifact-doc";
-import { ArtifactPdf } from "./artifact-pdf";
-import { ArtifactWhiteboard } from "./artifact-whiteboard";
-import { FloatingComposer } from "./floating-composer";
+import { ArtifactBody } from "./artifact-body";
 import { uploadPdfArtifact } from "./pdf-utils";
 
 const TAB = "artifacts";
@@ -37,7 +33,6 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
   const [uploadErr, setUploadErr] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const selected = panel.meta[TAB]?.artifact;
-  const selectedArtifact = useArtifact(selected ?? "");
   const open = (artifact?: string) => panel.setMeta(TAB, { artifact, full: false });
   const refresh = () => qc.invalidateQueries({ queryKey: qk.artifacts() });
   const unlink = useCall((id: string) => api.artifacts.unlink(threadId, id), { onSuccess: () => { open(); return refresh(); } });
@@ -58,29 +53,15 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
   };
 
   if (selected) {
-    const knownKind = selectedArtifact.data?.kind ?? linked.data?.find((a) => a.id === selected)?.kind;
+    const knownKind = linked.data?.find((a) => a.id === selected)?.kind;
     const lead = <button type="button" className={iconButton} title="Artefactos del hilo" aria-label="Artefactos del hilo" onClick={() => open()}><Icon icon={ArrowLeft} className="size-4" /></button>;
     const actions = <>
       <NewThreadWithArtifact id={selected} />
       {linked.data?.some((a) => a.id === selected) && <button type="button" className={iconButton} title="Desvincular del hilo" aria-label="Desvincular del hilo" onClick={() => unlink.mutate(selected)}><Icon icon={LinkBreak} className="size-4" /></button>}
       <ErrorText error={unlink.error} />
     </>;
-    if (knownKind === "pdf") {
-      return (
-        <ArtifactPdf
-          key={selected}
-          id={selected}
-          threadId={threadId}
-          lead={lead}
-          actions={actions}
-          initialPage={panel.meta[TAB]?.page ?? 1}
-          onPageChange={(page, visiblePages) => panel.setMeta(TAB, { page, visiblePages })}
-        />
-      );
-    }
-    if (knownKind === "whiteboard") return <ArtifactWhiteboard id={selected} threadId={threadId} lead={lead} actions={actions} />;
-    if (knownKind === "app") return <ArtifactApp key={selected} id={selected} threadId={threadId} lead={lead} actions={actions} />;
-    return <ArtifactDoc threadId={threadId} key={selected} id={selected} lead={lead} actions={actions} />;
+    return <ArtifactBody id={selected} kind={knownKind} threadId={threadId} lead={lead} actions={actions}
+      initialPage={panel.meta[TAB]?.page ?? 1} onPageChange={(page, visiblePages) => panel.setMeta(TAB, { page, visiblePages })} />;
   }
   return (
     <div className="space-y-3 p-3">
@@ -152,32 +133,6 @@ function AddArtifact({ threadId, projectId, linked, onAdded }: { threadId: strin
       </div>
       <ErrorText error={found.error ?? link.error ?? create.error} />
       <ul className="space-y-1">{options.map((a) => <li key={a.id}><Row a={a} onClick={() => link.mutate(a.id)} disabled={busy} /></li>)}</ul>
-    </div>
-  );
-}
-
-// ArtifactFullscreen is where the Artefactos section leads after writing to a
-// thread; inside a thread, the side panel is what expands. It takes the place of
-// the chat and the panel in the page, so it follows the sidebar; the box of the
-// thread floats over the artifact. On phones it covers the screen.
-export function ArtifactFullscreen({ threadId, id, onExit }: { threadId: string; id: string; onExit: () => void }) {
-  const a = useArtifact(id).data;
-  const actions = <>
-    <NewThreadWithArtifact id={id} />
-    <button type="button" className={iconButton} title="Volver a la vista normal" aria-label="Volver a la vista normal" onClick={onExit}><Icon icon={ArrowsIn} className="size-4" /></button>
-  </>;
-  return (
-    <div className="flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-0 max-sm:z-[35] sm:relative sm:flex-1">
-      {a?.kind === "pdf" ? (
-        <ArtifactPdf key={id} id={id} threadId={threadId} top bottom="pb-52" actions={actions} />
-      ) : a?.kind === "whiteboard" ? (
-        <ArtifactWhiteboard id={id} threadId={threadId} top actions={actions} />
-      ) : a?.kind === "app" ? (
-        <ArtifactApp key={id} id={id} top actions={actions} />
-      ) : (
-        <ArtifactDoc threadId={threadId} key={id} id={id} top bottom="pb-52" actions={actions} />
-      )}
-      <FloatingComposer threadId={threadId} disableQuoteSelection />
     </div>
   );
 }

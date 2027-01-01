@@ -81,6 +81,8 @@ En Ajustes, las opciones se agrupan en bloques con `SettingGroup` (con `action` 
 
 **Pantalla completa:** la vista ocupa toda su sección, al lado de la barra lateral, y crece o encoge con ella al abrirla o plegarla. Forma parte de la página (`full-section` en `index.css`): sin fondo oscurecido, márgenes, sombra ni medidas fijas de la barra lateral, y nunca la tapa. En el móvil, donde la barra es un cajón, ocupa toda la pantalla. En un hilo, el único botón de pantalla completa es el del panel lateral, que lo expande con la pestaña que tenga delante; lo que va dentro (artefactos, cambios) no lleva el suyo. Ampliar una imagen o un diagrama es otra cosa: abre un visor encima.
 
+**Artefactos a pantalla completa.** Los documentos, PDF, pizarras y apps de React comparten `ArtifactScreen`, la cabecera y la caja flotante. Cada tipo aporta su contenido y sus herramientas. La caja usa `CompactComposer` tanto para empezar un hilo como para continuar uno. En escritorio ocupa una línea en reposo, con iconos de escritorio y el entorno dentro de «+». El espacio alrededor de la caja es transparente.
+
 ## Color
 
 Cada color claro lleva su pareja oscura. Todos los colores se definen en `web/src/index.css` y las vistas usan solo sus nombres.

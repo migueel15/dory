@@ -2,10 +2,11 @@ import { ChatCircle, CircleNotch, FilePdf, Sparkle, WarningCircle, X } from "@ph
 import { useAnchor } from "../../lib/anchor";
 import { Icon } from "../../components/icon";
 import { useEffect, useState, useRef } from "react";
-import { useArtifact } from "../../api/queries/artifacts";
-import { iconButton, popupRow } from "../../components/ui";
+import type { Artifact } from "../../api/client";
+import { popupRow } from "../../components/ui";
+import { useOutside } from "../composer/model-picker";
+import { lineButton } from "../composer/composer-styles";
 import { events, openBoards, useEmitter, type PdfUploadStatus } from "../../lib/store";
-import { useSidePanel } from "../thread/side-panel";
 import { formatVisibleRange } from "./pdf-utils";
 
 export type ActivePdfContext = {
@@ -16,23 +17,19 @@ export type ActivePdfContext = {
   zoneMode?: boolean;
 };
 
-export function useActivePdfContext(threadId: string): ActivePdfContext | null {
-  const panel = useSidePanel(threadId);
-  const meta = panel.meta.artifacts;
-  const isOpen = (panel.open && panel.active === "artifacts") || !!meta?.full;
-  const artifactId = isOpen ? meta?.artifact : undefined;
-  const artifact = useArtifact(artifactId ?? "");
+// The screen may show a different artifact from the one left in the thread panel.
+export function useActivePdfContext(artifact: Artifact): ActivePdfContext | null {
   const [live, setLive] = useState<{ artifact: string; page: number; visiblePages: number[]; zoneMode: boolean } | null>(null);
   useEmitter(events.pdfState, (st) => {
-    if (st.artifact === artifactId) setLive(st);
+    if (st.artifact === artifact.id) setLive(st);
   });
-  if (!artifactId || artifact.data?.kind !== "pdf") return null;
-  const matching = live?.artifact === artifactId ? live : null;
+  if (artifact.kind !== "pdf") return null;
+  const matching = live?.artifact === artifact.id ? live : null;
   return {
-    id: artifactId,
-    title: artifact.data.title,
-    page: matching?.page ?? meta?.page ?? 1,
-    visiblePages: matching?.visiblePages ?? meta?.visiblePages,
+    id: artifact.id,
+    title: artifact.title,
+    page: matching?.page ?? 1,
+    visiblePages: matching?.visiblePages,
     zoneMode: matching?.zoneMode ?? false,
   };
 }
@@ -66,7 +63,7 @@ export function PdfPageChip({
 
 export function PdfComposerActions({ activePdf }: { activePdf: ActivePdfContext }) {
   const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
+  const box = useOutside(open, () => setOpen(false));
   const panel = useRef<HTMLDivElement>(null);
   useAnchor({ open, trigger: box, panel, at: "top-left" });
   const fire = (action: "zone" | "explain" | "summarize-page" | "summarize-doc") => {
@@ -74,14 +71,14 @@ export function PdfComposerActions({ activePdf }: { activePdf: ActivePdfContext 
     events.pdfAction.emit({ artifact: activePdf.id, action });
   };
   return (
-    <div ref={box} className="flex items-center gap-0.5">
+    <div ref={box} className="hidden items-center gap-0.5 sm:flex" onKeyDown={(e) => { if (open && e.key === "Escape") { e.stopPropagation(); setOpen(false); } }}>
       <button
         type="button"
         onClick={() => fire("zone")}
         title={activePdf.zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
         aria-label={activePdf.zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
         aria-pressed={!!activePdf.zoneMode}
-        className={`${iconButton} ${activePdf.zoneMode ? "!bg-accent-subtle !text-accent-text" : ""}`}
+        className={`${lineButton} ${activePdf.zoneMode ? "!bg-accent-subtle !text-accent-text" : ""}`}
       >
         <Icon icon={ChatCircle} weight={activePdf.zoneMode ? "fill" : "regular"} className="size-4" />
       </button>
@@ -89,8 +86,8 @@ export function PdfComposerActions({ activePdf }: { activePdf: ActivePdfContext 
         type="button"
         onClick={() => setOpen((v) => !v)}
         title={`Acciones rápidas del PDF (p. ${activePdf.page})`}
-        aria-label="Acciones rápidas del PDF"
-        className={iconButton}
+        aria-label="Acciones rápidas del PDF" aria-expanded={open}
+        className={lineButton}
       >
         <Icon icon={Sparkle} className="size-4 text-info" />
       </button>
@@ -189,7 +186,7 @@ export function WhiteboardComposerActions({ board }: { board: { artifact: string
       title={board.picking ? "Dejar de comentar" : "Comentar: después arrastra o pulsa sobre lo que quieres comentar"}
       aria-label={board.picking ? "Dejar de comentar" : "Comentar elementos de la pizarra"}
       aria-pressed={board.picking}
-      className={`${iconButton} ${board.picking ? "!bg-accent-subtle !text-accent-text" : ""}`}
+      className={`${lineButton} ${board.picking ? "!bg-accent-subtle !text-accent-text" : ""}`}
     >
       <Icon icon={ChatCircle} weight={board.picking ? "fill" : "regular"} className="size-4" />
     </button>

@@ -58,7 +58,7 @@ import { useThreadMenu } from "./thread-menu";
 // tiptap and xterm load only when a plan or a terminal tab is shown.
 const PlanDoc = lazy(() => import("../../components/plan-doc").then((m) => ({ default: m.PlanDoc })));
 const ArtifactsPanel = lazy(() => import("../artifacts/artifact-panel").then((m) => ({ default: m.ArtifactsPanel })));
-const ArtifactFullscreen = lazy(() => import("../artifacts/artifact-panel").then((m) => ({ default: m.ArtifactFullscreen })));
+const ArtifactScreen = lazy(() => import("../../pages/artifacts").then((m) => ({ default: m.ArtifactScreen })));
 const TerminalPanel = lazy(() => import("./terminal-panel").then((m) => ({ default: m.TerminalPanel })));
 
 // ThreadView is a whole thread page: header, chat and, on demand, its changes
@@ -202,7 +202,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
         <Header threadId={threadId} panel={panel} />
         {!fullArtifact && <ThreadChat threadId={threadId} underHeader />}
       </div>
-      {fullArtifact && <Suspense fallback={null}><ArtifactFullscreen key={fullArtifact} threadId={threadId} id={fullArtifact} onExit={() => panel.setMeta("artifacts", { full: false })} /></Suspense>}
+      {fullArtifact && <Suspense fallback={null}><ArtifactScreen key={fullArtifact} threadId={threadId} id={fullArtifact} /></Suspense>}
       {/* A full screen artifact takes the room of the panel, which folds away but keeps its tabs running. */}
       <SidePanel panel={fullArtifact ? { ...panel, open: false, expanded: false } : panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} onPick={pickTab} hints={{ side: sideHint }}
         tabLabel={(k) => kindOf(k) === "side" ? <SideTabLabel id={k.slice("side:".length)} /> : undefined} available={[...(canSide ? ["side" as const] : []), ...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), "browser" as const]}

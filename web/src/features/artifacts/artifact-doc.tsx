@@ -1,35 +1,22 @@
 import { askPrompt } from "../../components/confirm";
 import { consent, importImage, localImage, readImage, remoteImage } from "../../lib/image-source";
 import { DocumentImage } from "./document-image";
-import { ClockCounterClockwise,MagnifyingGlass,X } from "@phosphor-icons/react";
+import { ClockCounterClockwise,Image,MagnifyingGlass,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { EditorContent } from "@tiptap/react";
-import { useEffect,useState,type ReactNode } from "react";
+import { useEffect,useState } from "react";
 import { api,type Artifact } from "../../api/client";
 import type { ArtifactVersionSummary } from "../../api/types.gen";
-import { useArtifact,useArtifactDiff,useArtifactVersions } from "../../api/queries/artifacts";
-import { useCall,useProjects } from "../../api/queries/hooks";
+import { useArtifactDiff,useArtifactVersions } from "../../api/queries/artifacts";
 import { qk } from "../../api/queries/keys";
 import { DocSearchBar,FollowButton,syncLabel,useDocEditor,useDocSearch,useFollowing } from "../../components/doc-editor";
-import { Button,ErrorText,prose } from "../../components/ui";
-import { hasWindowClose } from "../../lib/window-close";
+import { ErrorText,iconButton,prose } from "../../components/ui";
+import { ArtifactHeader,floatingRoom,type ArtifactViewProps } from "./artifact-header";
 
-type Props = { threadId?: string; id: string; lead?: ReactNode; actions?: ReactNode; bottom?: string; top?: boolean };
-
-// ArtifactDoc shows one artifact with its title, project and editor. lead and
-// actions are what the surrounding view adds to the header; bottom leaves room
-// under the text for what floats over it; top says the header sits at the top of
-// the window, where its buttons go.
-export function ArtifactDoc(props: Props) {
-  const artifact = useArtifact(props.id);
-  if (artifact.error) return <div className="space-y-2 p-4">{props.lead}<ErrorText error={artifact.error} /></div>;
-  return artifact.data ? <Loaded key={props.id} a={artifact.data} {...props} /> : null;
-}
-
-function Loaded({ threadId, a, lead, actions, bottom = "", top }: Props & { a: Artifact }) {
+// ArtifactDoc shows a Markdown document: its header and the editor.
+export function ArtifactDoc({ threadId, a, lead, actions, top }: ArtifactViewProps & { a: Artifact }) {
   const qc = useQueryClient();
-  const projects = useProjects();
   const [following, setFollow] = useFollowing();
   const [historyOpen, setHistoryOpen] = useState(false);
   const archived = !!a.archived_at;
@@ -79,46 +66,29 @@ function Loaded({ threadId, a, lead, actions, bottom = "", top }: Props & { a: A
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [search]);
-  const rename = useCall(async (title: string) => keep(await api.artifacts.rename(a.id, title)));
-  const restore = useCall(async () => keep(await api.artifacts.restore(a.id)));
-  const project = projects.data?.find((p) => p.id === a.project_id);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border dark:text-muted ${top && hasWindowClose ? "sm:pr-28" : ""}`}>
-        {lead}
-        <input key={a.title} defaultValue={a.title} disabled={archived} aria-label="Título del artefacto" placeholder="Sin título"
-          onFocus={(e) => { if (e.currentTarget.value === "Sin título") e.currentTarget.select(); }}
-          onBlur={(e) => { const title = e.target.value.trim(); if (title && title !== a.title) rename.mutate(title); else e.target.value = a.title; }}
-          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-          className="min-w-32 flex-1 truncate rounded bg-transparent px-1.5 py-0.5 text-sm font-semibold text-slate-900 outline-none transition-colors hover:bg-slate-100 focus:bg-slate-100 focus:ring-1 focus:ring-slate-300 dark:text-text dark:hover:bg-raised dark:focus:bg-raised dark:focus:ring-border-strong" />
-        <span>{project?.name ?? (a.project_id ? "Proyecto" : "General")}</span>
-        <span aria-live="polite">{syncLabel(doc.state)}</span>
-        <button type="button" onClick={search.openSearch} title="Buscar en el documento (Ctrl+F)" aria-label="Buscar en el documento"
-          className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 ${search.open ? "bg-accent-mark/15 text-accent-text" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
-          <Icon icon={MagnifyingGlass} className="size-3.5" />
+      <ArtifactHeader a={a} lead={lead} actions={actions} top={top} state={syncLabel(doc.state)} tools={<>
+        <button type="button" onClick={search.openSearch} title="Buscar en el documento (Ctrl+F)" aria-label="Buscar en el documento" aria-pressed={search.open}
+          className={`${iconButton} ${search.open ? "!bg-accent-subtle !text-accent-text" : ""}`}>
+          <Icon icon={MagnifyingGlass} className="size-4" />
         </button>
-        <button type="button" onClick={() => setHistoryOpen(true)} title="Historial de versiones" aria-label="Historial de versiones"
-          className="flex items-center gap-1 rounded-md px-1.5 py-0.5 tabular-nums hover:bg-slate-200/70 dark:hover:bg-raised">
-          <Icon icon={ClockCounterClockwise} className="size-3.5" />v{a.revision}
-        </button>
-        {!archived && <button type="button" className="rounded px-2 py-1 hover:bg-slate-100 dark:hover:bg-raised" onClick={async () => {
+        {!archived && <button type="button" title="Insertar imagen" aria-label="Insertar imagen" className={iconButton} onClick={async () => {
           const src = await askPrompt(threadId ? "Ruta de imagen del proyecto o URL HTTPS" : "URL HTTPS de la imagen", "", "Importar");
           if (src) void insertImages([src]);
-        }}>Insertar imagen</button>}
-        <FollowButton following={following} onChange={setFollow} />
-        {actions}
-      </div>
-      {archived && (
-        <p className="m-3 mb-0 flex items-center gap-3 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-text">
-          En la papelera.<Button className="text-xs" onClick={() => restore.mutate()} disabled={restore.isPending}>Restaurar</Button>
-        </p>
-      )}
+        }}><Icon icon={Image} className="size-4" /></button>}
+        <FollowButton following={following} onChange={setFollow} icon />
+        <button type="button" onClick={() => setHistoryOpen(true)} title="Historial de versiones" aria-label={`Historial de versiones, v${a.revision}`}
+          className={`${iconButton} gap-1 px-1.5 text-xs tabular-nums`}>
+          <Icon icon={ClockCounterClockwise} className="size-4" />v{a.revision}
+        </button>
+      </>} />
       {doc.notice && (
         <p className="m-3 mb-0 flex flex-wrap items-center gap-2 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-text">
           {doc.notice}<button type="button" className="underline" onClick={doc.dismiss}>Entendido</button>
         </p>
       )}
-      <div data-scroller className={`relative min-h-0 flex-1 overflow-y-auto ${bottom}`}>
+      <div data-scroller className={`relative min-h-0 flex-1 overflow-y-auto ${top ? floatingRoom : ""}`}>
         <DocSearchBar search={search} />
         <div className="relative mx-auto w-full max-w-[55.2rem]">
           {doc.empty && <p className="pointer-events-none absolute left-5 top-4 text-sm text-slate-400 dark:text-muted">Documento vacío. Escribe o pide al agente que lo escriba.</p>}
@@ -138,7 +108,7 @@ function Loaded({ threadId, a, lead, actions, bottom = "", top }: Props & { a: A
             void insertImages(files);
           }} editor={doc.editor} data-doc-editor data-artifact-id={a.id} data-artifact-title={a.title} data-panel-focus className={`${prose} plan-editor px-5 py-4`} />
         </div>
-        <div className="px-5 pb-3"><ErrorText error={doc.error ?? rename.error ?? restore.error} /></div>
+        <div className="px-5 pb-3"><ErrorText error={doc.error} /></div>
       </div>
       {historyOpen && <ArtifactHistoryModal id={a.id} title={a.title} onClose={() => setHistoryOpen(false)} />}
     </div>

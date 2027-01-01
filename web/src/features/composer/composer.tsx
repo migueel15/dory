@@ -6,8 +6,8 @@ import { api,usable,type ThreadView } from "../../api/client";
 import { clientSnapshot } from "../../api/client-capture";
 import { useMobile } from "../../lib/use-mobile";
 import { ComposerMenuItem,ComposerMenuSection } from "./composer-menu";
-import { MobileComposer,mobileSendButton } from "./mobile-composer";
-import { autosizeTextarea,composerArea,composerFrame,mobileArea } from "./composer-styles";
+import { artifactPlaceholder,CompactComposer,mobileSendButton } from "./mobile-composer";
+import { autosizeTextarea,composerArea,composerFrame,compactArea } from "./composer-styles";
 export { composerArea,composerFrame };
 import { useNodeProviders } from "../../api/queries/hooks";
 import { useThreadArtifacts } from "../../api/queries/artifacts";
@@ -31,7 +31,7 @@ import { SecretPanel } from "../chat/secret-card";
 import { useProjectRefs } from "../github/project-refs";
 import { revokePreview,useComposerFiles } from "./composer-files";
 import { useQuestionStack,type Box,type QuestionStack } from "./use-question-stack";
-import { PdfComposerActions, PdfUploadBanner, WhiteboardComposerActions, useActiveBoard, useActivePdfContext } from "../artifacts/pdf-page-chip";
+import { PdfUploadBanner, type ActivePdfContext } from "../artifacts/pdf-page-chip";
 import { formatPdfPageContext } from "../artifacts/pdf-utils";
 import { useOpenPdfAttachment } from "../artifacts/use-open-pdf";
 import { formatDraftQuote,paintTokens,quoteLabel,threadLabel,threadText } from "./composer-tokens";
@@ -54,13 +54,14 @@ import { useTokenCaret } from "./use-token-caret";
 // files, model, effort and permissions, and send, queue or stop.
 
 
-function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
+function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
   t: ThreadView;
   onSent: () => void;
   area: React.RefObject<HTMLTextAreaElement | null>;
   quotes: DraftQuote[];
   onRemoveQuotes: (ids: string[]) => void;
-  header?: React.ReactNode;
+  // Only a full-screen artifact adds its controls to the one-line box.
+  artifact?: { status: React.ReactNode; actions: React.ReactNode; pdf: ActivePdfContext | null };
 }) {
   const qc = useQueryClient();
   const getShortcut = useShortcuts();
@@ -68,6 +69,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const providers = useNodeProviders(t.node_id);
   const [text, setText] = useState(() => getThreadDraft(t.id)?.text ?? "");
   const mobile = useMobile();
+  const line = mobile || !!artifact;
   const stackRef = useRef<QuestionStack | null>(null);
   useEmitter(events.fillComposer, (d) => {
     if (d.threadId !== t.id) return;
@@ -111,8 +113,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const features = modeFeatures(threadMode(t));
   const chatMode = !features.workspace;
   const threadArtifacts = useThreadArtifacts(t.id).data;
-  const activePdf = useActivePdfContext(t.id);
-  const activeBoard = useActiveBoard(t.id);
+  const activePdf = artifact?.pdf;
   const openPdf = useOpenPdfAttachment(t.id);
   // Each file uploads as soon as it is added; the message carries the results.
   // While a question is on the box, its files are the answer's.
@@ -257,14 +258,14 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     const outgoingText = outgoing(draft, tokens).trim();
     const hasPdfQuote = activePdf && quotes.some((q) => q.artifact?.id === activePdf.id || q.zone?.source === `pdf:${activePdf.id}`);
     return [
-      !!header && activePdf && !hasPdfQuote ? formatPdfPageContext(activePdf) : "",
+      activePdf && !hasPdfQuote ? formatPdfPageContext(activePdf) : "",
       ...quotes.map(formatDraftQuote),
       outgoingText,
     ].filter(Boolean).join("\n\n");
   };
   // Cheap emptiness check for the send controls: payload() rebuilds the full
   // message and is only computed when actually sending.
-  const hasDraft = text.trim().length > 0 || quotes.length > 0 || (!!header && !!activePdf);
+  const hasDraft = text.trim().length > 0 || quotes.length > 0 || !!activePdf;
   const paint = useRef<HTMLDivElement>(null);
   const { snapSelection, deleteToken } = useTokenCaret(area, text, ranges, setText);
   const availableProviders = useMemo(() => (providers.data ?? []).filter(usable), [providers.data]);
@@ -503,7 +504,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const placeholderFor = (fallback: string) => {
     if (dictation.active) return "";
     if (answering) return stack.q?.options?.length ? "Escribe otra respuesta…" : "Tu respuesta…";
-    if (activeSuggestion && (mobile || !chatMode)) return `${activeSuggestion} (Tab)`;
+    if (activeSuggestion && (line || !chatMode)) return `${activeSuggestion} (Tab)`;
     return asked ? (busy ? "Mensaje al chat, irá a la cola…" : "Mensaje al chat…") : fallback;
   };
   // Tapping an option on a phone must not open its keyboard.
@@ -570,11 +571,11 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     </ul>
   );
   return (
-    <div className="relative mx-auto w-full max-w-[55.2rem] px-2 pb-1 pt-2 max-sm:flex max-sm:min-h-0 max-sm:flex-col sm:px-6 sm:pb-4">
+    <div className={`relative mx-auto w-full max-sm:flex max-sm:min-h-0 max-sm:flex-col ${artifact ? "" : "max-w-[55.2rem] px-2 pb-1 pt-2 sm:px-6 sm:pb-4"}`}>
       <PdfUploadBanner threadId={t.id} />
       {archivedBanner}
-      {mobile ? (
-        <MobileComposer form={formProps} active={dictation.active || !!text} top={<>
+      {line ? (
+        <CompactComposer inline={!mobile} status={artifact?.status} form={formProps} active={dictation.active || !!text} top={<>
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
           onSend={(values) => answerSecret.mutate({ values })} onDecline={() => answerSecret.mutate({ decline: true })} />
           : <QuestionPanel stack={stack} quoted={quotes.length > 0} onWrite={focusArea} onChoose={focusAnswer} />}
@@ -591,14 +592,14 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
         )}
         </>} field={<>
 
-          {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className={mobile ? mobileArea : undefined} />}
+          {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className={compactArea} />}
           {/* Tokens show as objects: this layer paints the text under a see-through textarea, glyph for glyph, so the caret stays aligned. */}
-          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[1rem] leading-6 ${mobile ? mobileArea : "px-4 pb-1 pt-3.5"}`}>
+          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[1rem] leading-6 ${compactArea}`}>
             {paintTokens(text, tokens, ranges)}{"\u200b"}
           </div>}
           <textarea ref={area} spellCheck={false} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label={boxLabel}
             onScroll={(e) => { if (paint.current) paint.current.scrollTop = e.currentTarget.scrollTop; }}
-            placeholder={placeholderFor("Escribe al hilo…")}
+            placeholder={placeholderFor(artifact ? artifactPlaceholder : "Escribe al hilo…")}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
               if (dictation.active) {
@@ -625,27 +626,23 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
                 if (!e.repeat) submit(e.ctrlKey || e.metaKey);
               }
             }}
-            className={showingDictation ? "sr-only" : `${composerArea} ${mobile ? mobileArea : ""} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`} />
+            className={showingDictation ? "sr-only" : `${composerArea} ${compactArea} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`} />
                 </>} actions={<>
-            <ModelPicker compact={mobile} models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
+            <ModelPicker compact={mobile} iconOnly={!mobile} at="top-left" models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
               modelId={t.reported_settings?.model ?? selectedModel} reportedEffort={t.reported_settings?.effort}
               effortsOf={modelEffortsOf}
               onSelectClose={focusArea}
               onChange={handleModelChange} />
-          {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
-          {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
-          {!mobile && features.tasks && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
-            <Icon icon={ClipboardText} className="size-4" />
-          </button>}
-          <DictationMic round={mobile} dictation={dictation} disabled={send.isPending} />
+          {artifact?.actions}
+          <DictationMic round="phone" dictation={dictation} disabled={send.isPending} />
           {busy && boxEmpty ? (
             <button type="button" onClick={() => stop.mutate()} disabled={stop.isPending} title="Parar el turno en curso" aria-label="Parar"
-              className={mobile ? mobileSendButton : iconButton}>
+              className={mobileSendButton}>
               <Icon icon={Stop} weight="fill" className="size-3.5" />
             </button>
           ) : (
             <button type="submit" disabled={submitDisabled} title={submitTitle} aria-label={submitLabel}
-              className={mobile ? mobileSendButton : iconButton}>
+              className={mobileSendButton}>
               {send.isPending || (answering && stack.sending) ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : answering ? <Icon icon={Check} className="block size-4" /> : busy ? <Icon icon={ListBullets} className="block size-4" /> : <Icon icon={ArrowUp} className="block size-4" />}
             </button>
           )}
@@ -660,7 +657,6 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           </>} />
       ) : chatMode ? (
       <form {...formProps} className={`${composerFrame} !rounded-[28px]`}>
-        {header}
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
           onSend={(values) => answerSecret.mutate({ values })} onDecline={() => answerSecret.mutate({ decline: true })} />
           : <QuestionPanel stack={stack} quoted={quotes.length > 0} onWrite={focusArea} onChoose={focusAnswer} />}
@@ -696,8 +692,6 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
               className={showingDictation ? "sr-only" : `${composerArea} !px-1.5 !py-1.5 ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`} />
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {!!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
-            {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
             <ModelPicker iconOnly at="top-left" models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
               modelId={t.reported_settings?.model ?? selectedModel} reportedEffort={t.reported_settings?.effort}
               effortsOf={modelEffortsOf}
@@ -722,7 +716,6 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
       </form>
       ) : (
       <form {...formProps} className={composerFrame}>
-        {header}
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
           onSend={(values) => answerSecret.mutate({ values })} onDecline={() => answerSecret.mutate({ decline: true })} />
           : <QuestionPanel stack={stack} quoted={quotes.length > 0} onWrite={focusArea} onChoose={focusAnswer} />}
@@ -732,9 +725,9 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
         {attach.tray}
         <div className="relative">
 
-          {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} className={mobile ? mobileArea : undefined} />}
+          {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} format={(part) => paintTokens(part, tokens)} />}
           {/* Tokens show as objects: this layer paints the text under a see-through textarea, glyph for glyph, so the caret stays aligned. */}
-          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[1rem] leading-6 ${mobile ? mobileArea : "px-4 pb-1 pt-3.5"}`}>
+          {!showingDictation && ranges.length > 0 && <div ref={paint} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-[1rem] leading-6 px-4 pb-1 pt-3.5`}>
             {paintTokens(text, tokens, ranges)}{"\u200b"}
           </div>}
           <textarea ref={area} spellCheck={false} data-dictation-disabled={send.isPending || undefined} rows={1} value={dictation.value} readOnly={dictation.active} onChange={(e) => setText(e.target.value)} onSelect={() => { if (!dictation.active) { snapSelection(); suggest.track(); } }} {...suggest.hover} onClick={(e) => { if (!dictation.active && !suggest.openToken(e)) suggest.track(); }} aria-label={boxLabel}
@@ -766,12 +759,12 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
                 if (!e.repeat) submit(e.ctrlKey || e.metaKey);
               }
             }}
-            className={showingDictation ? "sr-only" : `${composerArea} ${mobile ? mobileArea : ""} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`} />
+            className={showingDictation ? "sr-only" : `${composerArea} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`} />
                 </div>
         <div className="flex items-center gap-0.5 px-2 pb-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
             {attach.attachButton}
-            <ModelPicker compact={mobile} models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
+            <ModelPicker models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
               modelId={t.reported_settings?.model ?? selectedModel} reportedEffort={t.reported_settings?.effort}
               effortsOf={modelEffortsOf}
               onSelectClose={focusArea}
@@ -782,20 +775,18 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
               </span>
             )}
           </div>
-          {!mobile && !!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
-          {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
-          {!mobile && features.tasks && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
+          {features.tasks && <button type="button" onClick={() => planning.mutate()} disabled={!canPlan} title={planQueued ? "Planificación en cola" : `Planificar esta conversación (${formatChord(getShortcut("plan"))})`} aria-label="Planificar esta conversación" className={iconButton}>
             <Icon icon={ClipboardText} className="size-4" />
           </button>}
-          <DictationMic round={mobile} dictation={dictation} disabled={send.isPending} />
+          <DictationMic dictation={dictation} disabled={send.isPending} />
           {busy && boxEmpty ? (
             <button type="button" onClick={() => stop.mutate()} disabled={stop.isPending} title="Parar el turno en curso" aria-label="Parar"
-              className={mobile ? mobileSendButton : iconButton}>
+              className={iconButton}>
               <Icon icon={Stop} weight="fill" className="size-3.5" />
             </button>
           ) : (
             <button type="submit" disabled={submitDisabled} title={submitTitle} aria-label={submitLabel}
-              className={mobile ? mobileSendButton : iconButton}>
+              className={iconButton}>
               {send.isPending || (answering && stack.sending) ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : answering ? <Icon icon={Check} className="block size-4" /> : busy ? <Icon icon={ListBullets} className="block size-4" /> : <Icon icon={ArrowUp} className="block size-4" />}
             </button>
           )}
@@ -837,5 +828,5 @@ export const Composer = memo(ComposerBase, (prev, next) =>
   prev.area === next.area &&
   prev.quotes === next.quotes &&
   prev.onRemoveQuotes === next.onRemoveQuotes &&
-  prev.header === next.header,
+  prev.artifact === next.artifact,
 );
