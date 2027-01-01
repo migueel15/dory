@@ -180,7 +180,7 @@ export function MessageParts({ text, threadId, attachments }: { text: string; th
     </blockquote>
   ) : (
     // Same size and line height as the answers.
-    <div key={index} className="[&>div]:!text-[1rem] [&>div]:!leading-6"><Md urlTransform={keepToken} components={tokenLinks}>{tokenize(part.text)}</Md></div>
+    <div key={index} className="[&>div]:!text-[1rem] [&>div]:!leading-6 [&>div]:!text-inherit"><Md urlTransform={keepToken} components={tokenLinks}>{tokenize(part.text)}</Md></div>
   ))}</>;
 }
 

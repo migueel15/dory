@@ -97,7 +97,9 @@ export function ContextMenu({ x = 0, y = 0, actions, onClose, label = "Acciones 
   }, [sub]);
 
   const large = size === "lg";
-  const panelClass = `popup ${large ? "w-52" : "w-64"} fixed z-[100] max-h-[calc(100vh-8px)] max-w-[calc(100vw-8px)] overflow-auto p-1 text-sm`;
+  // It may hang from a dark window, and open under the finger that held the file:
+  // it has its own text colour, and Android must not select its text.
+  const panelClass = `popup ${large ? "w-52" : "w-64"} fixed z-[100] max-h-[calc(100vh-8px)] max-w-[calc(100vw-8px)] overflow-auto p-1 text-sm text-slate-900 select-none dark:text-text`;
   const itemClass = (action: ContextAction, active = false) =>
     `${large ? "flex h-10 w-full items-center gap-1 rounded-lg pr-3 text-left text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text dark:focus-visible:text-text" : popupRow} focus-visible:bg-slate-100 focus-visible:outline-none disabled:cursor-not-allowed dark:focus-visible:bg-raised ${active ? "bg-slate-100 dark:bg-raised" : ""} ${action.danger ? "text-danger-text" : ""}`;
 
