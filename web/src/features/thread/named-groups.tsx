@@ -1,4 +1,5 @@
 import { createContext, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { useAnchor } from "../../lib/anchor";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ProjectIcon } from "../../components/project-icon";
 import { IconChoices } from "../../components/project-icon-picker";
@@ -6,6 +7,7 @@ import { Button, Input, Modal } from "../../components/ui";
 import { Archive, ArrowUp, ArrowDown, ArrowsDownUp, FolderMinus, Folders, PushPin, PushPinSlash, SlidersHorizontal, TextT, Trash, ListDashes, Check, DotsThree, Plus } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useListMouseDrag, type ListTarget } from "./list-mouse-drag";
+import { captureDrop, currentDrop, endDrop, fly, lift, release } from "./drag-flight";
 import { post } from "../../api/http";
 import { useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
@@ -22,26 +24,26 @@ export const assignThreadToGroup = (groupId: string, threadId: string) =>
 export const useThreadGroups = () => useQuery({ queryKey: key, queryFn: () => send({ action: "list" }) });
 export const GroupMenu = createContext<(id: string) => ContextAction[]>(() => []);
 
-// Keep the stored hex stable across themes. The two display shades follow
-// Dory's chart palette, with darker light-mode shades for small labels.
+// Name, stored value and tint. The hex is only the identifier saved on the
+// server; the color drawn is the tint of index.css, which follows the theme.
 const colors = [
-  ["Azul", "#3b82f6", "#525fc4", "#929bef"],
-  ["Celeste", "#0ea5e9", "#036b99", "#5cbce8"],
-  ["Turquesa", "#14b8a6", "#08776e", "#5eead4"],
-  ["Esmeralda", "#10b981", "#047857", "#52cda5"],
-  ["Lima", "#84cc16", "#507512", "#a3e635"],
-  ["Amarillo", "#eab308", "#886a08", "#fde047"],
-  ["Ámbar", "#f59e0b", "#a05b08", "#edb85a"],
-  ["Naranja", "#f97316", "#c2410c", "#fb923c"],
-  ["Rojo", "#ef4444", "#c13945", "#f18487"],
-  ["Rosa", "#ec4899", "#be185d", "#f9a8d4"],
-  ["Fucsia", "#d946ef", "#a21caf", "#e879f9"],
-  ["Violeta", "#8b5cf6", "#7942bd", "#bd91ef"],
+  ["Azul", "#3b82f6", "blue"],
+  ["Celeste", "#0ea5e9", "sky"],
+  ["Turquesa", "#14b8a6", "teal"],
+  ["Esmeralda", "#10b981", "emerald"],
+  ["Lima", "#84cc16", "lime"],
+  ["Amarillo", "#eab308", "yellow"],
+  ["Ámbar", "#f59e0b", "amber"],
+  ["Naranja", "#f97316", "orange"],
+  ["Rojo", "#ef4444", "red"],
+  ["Rosa", "#ec4899", "pink"],
+  ["Fucsia", "#d946ef", "fuchsia"],
+  ["Violeta", "#8b5cf6", "violet"],
 ] as const;
 
 export function groupColor(color: string) {
   const preset = colors.find(([, value]) => value === color);
-  return preset ? `light-dark(${preset[2]}, ${preset[3]})` : color;
+  return preset ? `var(--dory-tint-${preset[2]})` : color;
 }
 
 const legacyIcons: Record<string, string> = {
@@ -77,6 +79,19 @@ function GroupColors({ color, choose }: { color: string; choose: (value: string)
         className="absolute inset-0 size-full cursor-pointer opacity-0" />
     </label>
   </div>;
+}
+
+// assign puts a thread in a group, before another one or at the end, and drops
+// the group it leaves empty.
+function assign(groups: Group[], id: string, group: string, targetID?: string): Group[] {
+  return groups.flatMap(g => {
+    const ids = g.thread_ids.filter(member => member !== id);
+    if (g.id === group) {
+      const at = targetID ? ids.indexOf(targetID) : -1;
+      ids.splice(at < 0 ? ids.length : at, 0, id);
+    }
+    return g.thread_ids.length && !ids.length ? [] : [{ ...g, thread_ids: ids }];
+  });
 }
 
 export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (groupId: string, projectId: string) => void) {
@@ -134,27 +149,29 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
         }));
         return;
       }
-      if (input.action === "assign" && input.thread_id) {
-        const id = input.thread_id;
-        qc.setQueryData<Group[]>(key, old => old?.flatMap(g => {
-          const ids = g.thread_ids.filter(member => member !== id);
-          if (g.id === input.group_id) {
-            const at = input.target_id ? ids.indexOf(input.target_id) : -1;
-            ids.splice(at < 0 ? ids.length : at, 0, id);
-          }
-          return g.thread_ids.length && !ids.length ? [] : [{ ...g, thread_ids: ids }];
-        }));
+      if (input.action === "assign" && input.thread_id && input.group_id) {
+        const { thread_id, group_id, target_id } = input;
+        qc.setQueryData<Group[]>(key, old => old && assign(old, thread_id, group_id, target_id));
         return;
       }
     },
     onSuccess: (groups, input) => {
       const previous = qc.getQueryData<Group[]>(key);
       const next = qc.setQueryData<Group[]>(key, groups);
-      if ((input.action === "move" || input.action === "remove") && previous && next) setDropOrder({ previous, next });
+      if ((input.action === "move" || input.action === "remove" || input.action === "pair") && previous && next) setDropOrder({ previous, next });
+      if (input.action === "pair") landPair();
       if (input.confirmed_ids) onBulk(input.confirmed_ids);
     },
     onSettled: (_, __, input) => {
-      if (input.action === "move") setPendingOrder(null);
+      if (input.action === "move" || input.action === "assign") setPendingOrder(null);
+      // Still in the air: the new group could not be created.
+      if (input.action === "pair" && paired.current) {
+        const { id, ghost } = paired.current;
+        paired.current = null;
+        captureDrop(id);
+        sendHome(id, ghost);
+        clearDrag();
+      }
       if (input.action === "remove" && input.thread_id) {
         const id = input.thread_id;
         setLeaving(current => {
@@ -214,7 +231,28 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
   }, [displayed, pendingOrder, leaving]);
   const [moving, setMoving] = useState<{ id: string; to: number; height: number } | null>(null);
   const draggedDetails = useRef<HTMLDetailsElement | null>(null);
-  function finishGroupDrag() {
+  // What is in the hand: a copy of the card, its width, where it is held and the last point.
+  const hand = useRef<{ card: HTMLElement; width: number; x: number; y: number; at: { clientX: number; clientY: number } } | null>(null);
+  function take(card: HTMLElement | null, point: { clientX: number; clientY: number }) {
+    if (!card) { hand.current = null; return; }
+    const rect = card.getBoundingClientRect();
+    hand.current = { card: card.cloneNode(true) as HTMLElement, width: rect.width, x: point.clientX - rect.left, y: point.clientY - rect.top, at: point };
+  }
+  // letGo leaves the card where the hand is, and remembers the list as it is seen now.
+  function letGo(id: string, point = hand.current?.at) {
+    const held = hand.current;
+    hand.current = null;
+    captureDrop(id);
+    return held && point ? release(held.card, { left: point.clientX - held.x, top: point.clientY - held.y, width: held.width }) : null;
+  }
+  // Cards in the air that land with the next render, once their new place exists.
+  type Landing = { id: string; ghost: HTMLElement | null; group?: boolean };
+  const landings = useRef<Landing[]>([]);
+  // A new group is created by the server: its preview and its card wait for it.
+  const paired = useRef<{ id: string; target: string; ghost: HTMLElement | null } | null>(null);
+  function cancelGroupDrag() {
+    if (!moving) return;
+    landings.current = [{ id: moving.id, ghost: letGo(moving.id), group: true }];
     setMoving(null);
   }
   useLayoutEffect(() => {
@@ -230,7 +268,24 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
     details.removeAttribute("data-reset-collapse");
     details.open = true;
   }, [moving]);
-  function startGroup(header: HTMLElement, id: string, index: number) {
+  useLayoutEffect(() => {
+    const landing = landings.current;
+    landings.current = [];
+    const bounds = groupList.current?.closest<HTMLElement>(".overflow-y-auto")?.getBoundingClientRect();
+    for (const { id, ghost, group } of landing) {
+      if (!ghost) continue;
+      const row = document.querySelector<HTMLElement>(group ? `[data-thread-group="${CSS.escape(id)}"]` : `[data-thread-group] li[data-group-thread="${CSS.escape(id)}"]`);
+      const details = row?.closest("details");
+      const folded = !group && (!details?.open || row?.inert);
+      const place = group ? row?.querySelector<HTMLElement>("summary") : folded ? details?.querySelector<HTMLElement>("summary") : row?.querySelector<HTMLElement>("[data-thread-card]");
+      if (place && bounds) fly(ghost, place.getBoundingClientRect(), bounds, folded ? null : place, !!folded);
+      else ghost.remove();
+    }
+    // The lists read it in this same commit.
+    if (currentDrop() && !paired.current) queueMicrotask(endDrop);
+  });
+  function startGroup(header: HTMLElement, id: string, index: number, point: { clientX: number; clientY: number }) {
+    take(header, point);
     draggedDetails.current = header.closest("details");
     setMoving({ id, to: index, height: header.offsetHeight });
   }
@@ -253,9 +308,9 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
         document.body.appendChild(ghost);
         event.dataTransfer.setDragImage(ghost, event.clientX - rect.left, event.clientY - rect.top);
         requestAnimationFrame(() => ghost.remove());
-        startGroup(header, id, index);
+        startGroup(header, id, index, { clientX: event.clientX, clientY: event.clientY });
       },
-      onDragEnd: finishGroupDrag,
+      onDragEnd: cancelGroupDrag,
     };
   }
   const from = groups.findIndex(g => g.id === moving?.id);
@@ -286,14 +341,16 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
     }
     return to;
   }
-  function hoverGroup(clientY: number) {
+  function hoverGroup({ clientX, clientY }: { clientX: number; clientY: number }) {
+    if (hand.current) hand.current.at = { clientX, clientY };
     const to = groupDestination(clientY);
     if (moving && to >= 0 && moving.to !== to) setMoving({ ...moving, to });
   }
-  function dropGroup(clientY: number) {
+  function dropGroup({ clientX, clientY }: { clientX: number; clientY: number }) {
     if (!moving) return;
     const to = groupDestination(clientY);
-    finishGroupDrag();
+    landings.current = [{ id: moving.id, ghost: letGo(moving.id, { clientX, clientY }), group: true }];
+    setMoving(null);
     const target = groups[to];
     if (!target || from < 0 || from === to) return;
     // Keep the drop position through the expansion, even if a stale list arrives.
@@ -307,18 +364,16 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
       if (!moving) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
-      hoverGroup(event.clientY);
+      hoverGroup(event);
     },
     onDrop(event: ReactDragEvent) {
       if (!moving) return;
       event.preventDefault();
-      dropGroup(event.clientY);
+      dropGroup(event);
     },
   };
   const membership = useMemo(() => new Map(groups.flatMap(g => g.thread_ids.map(id => [id, g.id] as const))), [groups]);
-  const grip = useRef({ x: 0, y: 0 });
-  const dragCard = useRef<HTMLElement | null>(null);
-  const [returning, setReturning] = useState<{ id: string; left: number; top: number; card: HTMLElement | null } | null>(null);
+  const [returning, setReturning] = useState<{ id: string; ghost: HTMLElement } | null>(null);
   const closeAnimation = useRef<Animation | null>(null);
   // Only animate actual returns from a group, not rows mounted while scrolling.
   const previousMembers = useRef(membership);
@@ -397,25 +452,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
   const picker = useRef<HTMLDivElement>(null);
   const iconButton = useRef<HTMLButtonElement>(null);
   const [choosingIcon, setChoosingIcon] = useState(false);
-  useLayoutEffect(() => {
-    const panel = picker.current, trigger = iconButton.current;
-    if (!choosingIcon || !panel || !trigger) return;
-    const place = () => {
-      const rect = trigger.getBoundingClientRect();
-      const left = Math.min(rect.left, window.innerWidth - panel.offsetWidth - 8);
-      const top = Math.min(rect.bottom + 6, window.innerHeight - panel.offsetHeight - 8);
-      panel.style.left = `${Math.max(8, left)}px`;
-      panel.style.top = `${Math.max(8, top)}px`;
-    };
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(panel);
-    window.addEventListener("resize", place);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", place);
-    };
-  }, [choosingIcon]);
+  useAnchor({ open: choosingIcon, trigger: iconButton, panel: picker, at: "bottom-right" });
   const closeEditor = () => {
     if (picker.current?.matches(":popover-open")) {
       picker.current.hidePopover();
@@ -424,15 +461,15 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
     setDraft(null);
     setChoosingIcon(false);
   };
-  const editor = draft && <Modal title="Editar grupo" onClose={closeEditor} className="border border-slate-200 dark:border-border">
+  const editor = draft && <Modal title={draft.id ? "Editar grupo" : "Nuevo grupo"} onClose={closeEditor}>
     <form id="edit-group" className="flex items-center gap-3" onSubmit={e => {
       e.preventDefault();
       picker.current?.hidePopover();
       setChoosingIcon(false);
       const name = draft.name.trim();
       if (!name || mutation.isPending) return;
-      suppressTitleAnimation(draft.id, name);
-      mutation.mutate({ action: "edit", group_id: draft.id, name, icon: draft.icon, color: draft.color },
+      if (draft.id) suppressTitleAnimation(draft.id, name);
+      mutation.mutate({ ...(draft.id ? { action: "edit", group_id: draft.id } : { action: "create" }), name, icon: draft.icon, color: draft.color },
         { onSuccess: () => setDraft(current => current === draft ? null : current) });
     }}>
       <button type="button" aria-label="Cambiar icono" title="Cambiar icono" ref={iconButton} popoverTarget={pickerId}
@@ -444,9 +481,9 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
         value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
     </form>
     <div id={pickerId} ref={picker} popover="auto" role="dialog" aria-label="Icono del grupo"
-      className="fixed inset-auto m-0 max-h-[calc(100dvh-1rem)] w-80 max-w-[calc(100vw-1rem)] space-y-2 overflow-auto overscroll-contain rounded-lg border border-slate-200 bg-white p-2.5 shadow-xl dark:border-border dark:bg-surface"
+      className="popup fixed m-0 max-h-[calc(100dvh-1rem)] w-80 max-w-[calc(100vw-1rem)] space-y-2 overflow-auto overscroll-contain p-2.5"
       style={{ color: groupColor(draft.color) }}
-      onToggle={e => setChoosingIcon(e.newState === "open")}>
+      onBeforeToggle={e => setChoosingIcon(e.newState === "open")}>
       {choosingIcon && <IconChoices shown={groupLook(draft)} disabled={mutation.isPending} pick={icon => {
         setDraft({ ...draft, icon: icon || "auto" });
         picker.current?.hidePopover();
@@ -457,10 +494,10 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
         <legend>Color</legend>
         <GroupColors color={draft.color} choose={color => setDraft({ ...draft, color })} />
       </fieldset>
-      {mutation.isError && <p role="alert" className="text-red-600 dark:text-red-400">{mutation.error.message}</p>}
+      {mutation.isError && <p role="alert" className="text-danger-text">{mutation.error.message}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={closeEditor}>Cancelar</Button>
-        <Button type="submit" form="edit-group" disabled={!draft.name.trim() || mutation.isPending}>Guardar</Button>
+        <Button type="submit" form="edit-group" disabled={!draft.name.trim() || mutation.isPending}>{draft.id ? "Guardar" : "Crear"}</Button>
       </div>
     </div>
   </Modal>;
@@ -499,18 +536,6 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
     </>;
   };
   const [height, setHeight] = useState(0);
-  const landing = useRef<{ id: string; group: string; y: number } | null>(null);
-  useLayoutEffect(() => {
-    const point = landing.current;
-    if (!point) return;
-    landing.current = null;
-    const row = document.querySelector<HTMLElement>(`[data-thread-group="${CSS.escape(point.group)}"] [data-group-thread="${CSS.escape(point.id)}"] .group-member`);
-    if (!row || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const rect = row.getBoundingClientRect();
-    const dy = point.y - rect.top - rect.height / 2;
-    row.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
-      { duration: 180, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" });
-  }, [displayed]);
   const [outside, setOutside] = useState(false);
   const [slot, setSlot] = useState("");
   const [source, setSource] = useState("");
@@ -518,12 +543,35 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
   const origin = membership.get(source);
   const { mutate } = mutation;
   const dragTitle = useRef("");
-  function startThread(row: HTMLElement, id: string) {
+  // sendHome takes a card back to the group it is in, or to the loose threads.
+  function sendHome(id: string, ghost: HTMLElement | null, leavesGroup = false) {
+    if (membership.has(id) && !leavesGroup) { landings.current = [{ id, ghost }]; return; }
+    closeAnimation.current?.cancel();
+    if (ghost) setReturning({ id, ghost });
+  }
+  function clearDrag() {
+    setSlot("");
+    setOver("");
+    setSource("");
+  }
+  // landPair puts both cards in the group the server has just created.
+  function landPair() {
+    const pair = paired.current;
+    if (!pair) return;
+    paired.current = null;
+    captureDrop(pair.id);
+    const card = document.querySelector<HTMLElement>(`[data-loose-thread][data-group-thread="${CSS.escape(pair.target)}"] [data-thread-card]`);
+    landings.current = [
+      { id: pair.target, ghost: card && lift(card, card.getBoundingClientRect(), "1") },
+      { id: pair.id, ghost: pair.ghost },
+    ];
+    clearDrag();
+  }
+  function startThread(row: HTMLElement, id: string, point: { clientX: number; clientY: number }) {
     setReturning(null);
     dragTitle.current = row.dataset.threadTitle ?? "";
     // Keep a copy even if virtualization unmounts the source during the drag.
-    const card = row.querySelector<HTMLElement>("[data-thread-card]");
-    dragCard.current = card ? card.cloneNode(true) as HTMLElement : null;
+    take(row.querySelector<HTMLElement>("[data-thread-card]"), point);
     closeAnimation.current = null;
     const measured = row.getBoundingClientRect().height;
     setHeight(measured);
@@ -543,31 +591,31 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
     start(handle, point) {
       if (handle.matches("summary")) {
         const group = handle.closest<HTMLElement>("[data-thread-group]")!;
-        startGroup(handle, group.dataset.threadGroup!, Number(group.dataset.groupIndex));
+        startGroup(handle, group.dataset.threadGroup!, Number(group.dataset.groupIndex), point);
         return;
       }
       const row = handle.closest<HTMLElement>("[data-group-thread]")!;
-      const rect = (handle.querySelector("[data-thread-card]") ?? handle).getBoundingClientRect();
-      grip.current = { x: point.clientX - rect.left, y: point.clientY - rect.top };
-      startThread(row, row.dataset.groupThread!);
+      startThread(row, row.dataset.groupThread!, point);
     },
     hover(point) {
-      if (moving) hoverGroup(point.clientY);
+      if (moving) hoverGroup(point);
       else mouseThread.current?.hover(point);
     },
     drop(point) {
-      if (moving) dropGroup(point.clientY);
+      if (moving) dropGroup(point);
       else mouseThread.current?.drop(point);
     },
     cancel() {
-      if (moving) finishGroupDrag();
+      if (moving) cancelGroupDrag();
       else mouseThread.current?.finish();
     },
   });
   const drag = {
-    onPointerDown,
+    // While a new group is being created, its two cards are not in any list yet.
+    onPointerDown: (e: Parameters<typeof onPointerDown>[0]) => { if (!paired.current) onPointerDown(e); },
     ...groupDrag,
     onDragStart(e: ReactDragEvent) {
+      if (paired.current) { e.preventDefault(); return; }
       const row = (e.target as Element).closest<HTMLElement>("[data-group-thread]");
       const id = row?.dataset.groupThread;
       if (!id) return;
@@ -581,19 +629,20 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
         const rect = card.getBoundingClientRect();
         const ghost = card.cloneNode(true) as HTMLElement;
         ghost.setAttribute("aria-hidden", "true");
-        ghost.className = "fixed pointer-events-none z-50 rounded-lg bg-white dark:bg-raised";
+        ghost.className = "contrast-aaa fixed pointer-events-none z-50 rounded-lg bg-white dark:bg-raised";
         Object.assign(ghost.style, {
           left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`,
         });
         document.body.appendChild(ghost);
-        const x = e.clientX - rect.left, y = e.clientY - rect.top;
-        grip.current = { x, y };
-        e.dataTransfer.setDragImage(ghost, x, y);
+        e.dataTransfer.setDragImage(ghost, e.clientX - rect.left, e.clientY - rect.top);
         requestAnimationFrame(() => ghost.remove());
       }
-      startThread(row, id);
+      startThread(row, id, { clientX: e.clientX, clientY: e.clientY });
     },
   };
+  // The listeners of a drag outlive the render that installed them.
+  const actions = useRef({ letGo, sendHome, groups });
+  useLayoutEffect(() => { actions.current = { letGo, sendHome, groups }; });
   useLayoutEffect(() => {
     if (!source) return;
     let dropped = false;
@@ -614,10 +663,11 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
       setOver("");
     }
     function finish() {
+      if (paired.current) return;
       clearComposer();
-      if (!dropped) closeAnimation.current?.reverse();
+      if (!dropped) actions.current.sendHome(source, actions.current.letGo(source));
+      hand.current = null;
       reset();
-      dragCard.current = null;
       setSource("");
     }
     function target(node: EventTarget | null) {
@@ -636,6 +686,8 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
         : row.nextElementSibling?.getAttribute("data-group-thread") ?? "";
     }
     function hover(e: DragEvent | ListTarget) {
+      if (paired.current) return;
+      if (hand.current) hand.current.at = { clientX: e.clientX, clientY: e.clientY };
       const composer = (e.target instanceof Element ? e.target : null)?.closest<HTMLElement>("[data-composer-drop]") ?? null;
       if (composer !== dropComposer) {
         clearComposer();
@@ -673,10 +725,12 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
       }, 650);
     }
     function leave(e: DragEvent) {
+      if (paired.current) return;
       if (target(e.relatedTarget).id !== pending) reset();
       if (origin && !e.relatedTarget) setOutside(true);
     }
     function drop(e: DragEvent | ListTarget) {
+      if (paired.current) return;
       dropped = true;
       if ("dataTransfer" in e) {
         e.preventDefault();
@@ -690,14 +744,16 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
         return;
       }
       const { id, thread, group } = target(e.target);
+      const targetID = group && group !== origin ? insertion(e) || undefined : undefined;
+      const ghost = actions.current.letGo(source, { clientX: e.clientX, clientY: e.clientY });
       if (group) {
+        landings.current = [{ id: source, ghost }];
         if (group !== origin) {
-          const targetID = insertion(e) || undefined;
-          landing.current = { id: source, group, y: e.clientY };
           placeInSession(group, source, targetID, origin);
+          // The thread changes list in the same render that clears the preview.
+          setPendingOrder(assign(actions.current.groups, source, group, targetID));
           mutate({ action: "assign", group_id: group, thread_id: source, target_id: targetID });
         } else if (thread && thread !== source) {
-          landing.current = { id: source, group, y: e.clientY };
           // On downward moves React keeps the preceding siblings mounted.
           // End their preview transitions before swapping transforms for layout.
           const list = (e.target as Element).closest<HTMLElement>("[data-thread-group]");
@@ -710,10 +766,12 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
           return;
         }
       } else if (thread && ready && ready === id) {
+        window.clearTimeout(timer);
+        paired.current = { id: source, target: thread, ghost };
         mutate({ action: "pair", thread_id: source, target_id: thread });
+        return;
       } else {
-        closeAnimation.current?.cancel();
-        setReturning({ id: source, card: dragCard.current, left: e.clientX - grip.current.x, top: e.clientY - grip.current.y });
+        actions.current.sendHome(source, ghost, true);
         if (origin) {
           // Remove the row in the same render that clears the drag preview.
           // Keep the cached membership intact for rollback on failure.
@@ -765,7 +823,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
   };
   const indicator = (id: string) => {
     const active = over === id;
-    const tone = groupColor("#3b82f6");
+    const tone = "var(--dory-tint-blue)";
 
     return (
       <>
@@ -777,7 +835,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
         </span>
         <span aria-hidden className="thread-group-outline pointer-events-none absolute left-5 top-9 z-10 w-3.5 text-slate-300 dark:text-border-strong">
           <svg width="14" height="24" fill="none" stroke="currentColor">
-            <path d="M.5 0 V14.5 Q.5 22.5 8.5 22.5 H14" />
+            <path d="M.5 0 V10.5 Q.5 18.5 8.5 18.5 H14" />
           </svg>
         </span>
       </>
@@ -786,5 +844,7 @@ export function useNamedGroups(onBulk: (ids: string[]) => void, onNewThread?: (g
   const unpinGroup = (id: string) => mutation.mutate({ action: "unpin", group_id: id });
   const archived = (query.data ?? []).filter(g => g.archived && g.thread_ids.length);
   const archivedIDs = new Set(archived.flatMap(g => g.thread_ids));
-  return { editor, moving, menuGroup: popup?.id, isOpen, toggleGroup, unpinGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename, sessionOrder, setDisplayedOrder };
+  // A group without id is a new one: the editor creates it on submit.
+  const newGroup = () => { mutation.reset(); setDraft({ id: "", name: "", icon: "auto", color: colors[0][1], thread_ids: [], archived: false }); };
+  return { editor, newGroup, moving, menuGroup: popup?.id, isOpen, toggleGroup, unpinGroup, groupHandle, groupList, groupStyle, drag, returning, setReturning, height, source, origin, previewGroup, over, indicator, archived, archivedIDs, groups, membership, menu, error: query.error ?? mutation.error ?? visibility.error, controls, openGroupMenu, renaming, rename, sessionOrder, setDisplayedOrder };
 }

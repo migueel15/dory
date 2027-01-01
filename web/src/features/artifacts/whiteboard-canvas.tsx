@@ -45,6 +45,7 @@ const PREVIEW_DELAY = 4000;
 // PNG for agents gets white instead. Boards saved with Excalidraw's white
 // default read as transparent.
 const DEFAULT_BG = "transparent";
+// Saved inside the board, so it is a value and not a variable of the palette.
 const EXPORT_BG = "#ffffff";
 
 // recenterBoundText aligns bound text inside its container after
@@ -79,7 +80,7 @@ const recenterBoundText = (els: readonly OrderedExcalidrawElement[]): readonly O
 const restore = (body: string) => {
   const board = parseBoard(body);
   const bg = board.appState.viewBackgroundColor;
-  if (!bg || bg.toLowerCase() === "#ffffff") board.appState.viewBackgroundColor = DEFAULT_BG;
+  if (!bg || bg.toLowerCase() === EXPORT_BG) board.appState.viewBackgroundColor = DEFAULT_BG;
   const elements = recenterBoundText(restoreElements(board.elements as never, null, { refreshDimensions: true, repairBindings: true }));
   return { ...board, elements };
 };

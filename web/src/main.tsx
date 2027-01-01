@@ -1,4 +1,4 @@
-import { ChartBar,DotsThreeCircle,Files,Gear,GitPullRequest,HardDrives,House,Kanban,Moon,Plugs,SignOut,Sun,X } from "@phosphor-icons/react";
+import { CaretRight,ChartBar,DotsThreeCircle,Files,Gear,GitPullRequest,HardDrives,House,Kanban,List,Moon,Plugs,SignOut,Sun,UserCircle,X } from "@phosphor-icons/react";
 import { Icon, IconDot } from "./components/icon";
 import { QueryClient,useQueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
@@ -11,6 +11,7 @@ import { forget,persistOptions,setCacheDefaults } from "./lib/query-cache";
 import { useLiveUpdates } from "./api/live";
 import { useLogin,useLogout,useMe,useSetupNeeded,useVersion } from "./api/queries/session";
 import { needsAttention,useThreadsAttention } from "./api/queries/threads";
+import { ContextMenu } from "./components/context-menu";
 import { CommandPalette } from "./components/commands";
 import { SettingsErrorBoundary } from "./features/settings/settings-error-boundary";
 import { MeshUpdateButton } from "./components/mesh-update";
@@ -28,9 +29,13 @@ import "@fontsource-variable/inter/wght-italic.css";
 import "./index.css";
 import { DictationHost } from "./features/composer/dictation-pill";
 import { events, useEmitter } from "./lib/store";
+import { useSlide } from "./lib/slide";
+import { useSwipeDrawer } from "./lib/swipe";
+import { useMobile } from "./lib/use-mobile";
 import { WindowClose } from "./lib/window-close";
-import { Threads,ThreadsHome } from "./pages/threads";
-import { applyUiFont } from "./lib/fonts";
+import { ThreadList,Threads,ThreadsHome,savedListFolded,savedListWidth } from "./pages/threads";
+import { storage,storageKeys } from "./lib/storage";
+import { applyFonts } from "./lib/fonts";
 import { applyScale,listenZoomKeys } from "./scale";
 import "./lib/native-keyboard";
 import { applyTheme,useTheme } from "./theme";
@@ -39,7 +44,7 @@ applyTheme();
 // Screens without a theme control follow the system too.
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme());
 applyScale();
-applyUiFont();
+applyFonts();
 listenZoomKeys();
 
 const queryClient = new QueryClient({
@@ -86,8 +91,8 @@ function Login() {
     : errMsg(login.error);
   const inputClass = "h-11 px-3";
   return (
-    <main className="grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_top,var(--color-indigo-100),transparent_60%)] px-4 py-8 dark:bg-[radial-gradient(ellipse_at_top,var(--color-accent-subtle),transparent_60%)]" data-keyboard="pad">
-      <section aria-labelledby="login-title" className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-lg shadow-slate-900/5 sm:p-8 dark:border-white/10 dark:bg-surface dark:shadow-black/25">
+    <main className="safe-area grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_top,var(--color-accent-subtle),transparent_60%)] px-4 py-8" data-keyboard="pad">
+      <section aria-labelledby="login-title" className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-lg shadow-slate-900/5 sm:p-8 dark:border-border-strong dark:bg-surface dark:shadow-black/25">
         <header className="space-y-4">
           <div className="flex items-center gap-2.5 font-semibold">
             <img src="/icon-192.png" alt="" className="size-9 rounded-lg" width="36" height="36" />
@@ -168,7 +173,7 @@ function VersionBadge() {
   const v = useVersion({ staleTime: Infinity });
   if (!v.data) return null;
   const { revision, short, time, modified } = v.data;
-  const cls = "font-mono text-xs text-slate-400 dark:text-muted hover:underline";
+  const cls = "tabular-nums text-xs text-slate-400 dark:text-muted hover:underline";
   if (revision === "dev") return <span className={cls} title="Sin datos de VCS">dev</span>;
   const title = `${time ? new Date(time).toLocaleString() : revision}${modified ? " +cambios" : ""}`;
   return <a className={cls} href={`https://github.com/migueel15/dory/commit/${revision}`} target="_blank" rel="noreferrer" title={title}>{short}{modified && "+"}</a>;
@@ -182,8 +187,8 @@ function Layout() {
   const expired = !!me.data && me.error instanceof ApiError && me.error.status === 401;
   useEffect(() => { if (expired) forget(qc); }, [expired, qc]);
   useLiveUpdates(!!me.data);
-  // The board, threads and pull requests need the full width.
-  const wide = useLocation({ select: (l) => l.pathname.startsWith("/threads") || /^\/github\/[^/]+\/[^/]+\/(pulls|issues)\//.test(l.pathname) || l.pathname === "/tasks" });
+  // The board, threads, pull requests and an open artifact need the full width.
+  const wide = useLocation({ select: (l) => l.pathname.startsWith("/threads") || /^\/artifacts\/[^/]+/.test(l.pathname) || /^\/github\/[^/]+\/[^/]+\/(pulls|issues)\//.test(l.pathname) || l.pathname === "/tasks" });
   // Threads that wait for the user show as a count on their link.
   const threads = useThreadsAttention({ enabled: !!me.data, refetchInterval: 60_000 });
   const attention = (threads.data ?? []).filter(needsAttention).length;
@@ -194,33 +199,29 @@ function Layout() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<string>();
   useEmitter(events.openSettings, (section) => { setSettingsSection(section); setSettingsOpen(true); });
-  // Notifications mount once (sidebar on desktop, top bar on phones) so toasts never repeat.
-  const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 640px)").matches);
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 640px)");
-    const on = () => setDesktop(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
+  const mobile = useMobile();
+  // The sidebar is the same everywhere. On desktop it stays beside every section
+  // and folding it is remembered in this browser; on phones it is a drawer,
+  // opened with the floating button or by swiping right and closed swiping left.
+  const [listFolded, setListFolded] = useState(savedListFolded);
+  const folded = !mobile && listFolded;
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sidebar = useRef<HTMLElement>(null);
+  const { progress, handlers: swipe } = useSwipeDrawer({ side: "left", open: sidebarOpen, setOpen: setSidebarOpen, panel: sidebar });
+  const { box: footer, capture: captureFooter } = useSlide<HTMLDivElement>(!folded);
+  const foldList = (v: boolean) => { captureFooter(); setListFolded(v); try { storage.set(storageKeys.threadsFolded, v ? "1" : "0"); } catch { /* per-browser only */ } };
+  const [moreMenu, setMoreMenu] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLDialogElement>(null);
   useSheetDrag(drawer, () => setMenu(false), menu);
 
-  const openThreads = async (search: boolean) => {
-    if (search && path.startsWith("/threads")) {
-      events.focusThreadSearch.emit();
-      return;
-    }
-    await navigate({ to: "/threads" });
-    if (search) window.setTimeout(() => events.focusThreadSearch.emit(), 0);
-  };
-  useCommand("new-thread", () => { void openThreads(false); });
-  useCommand("search-threads", () => { void openThreads(true); });
+  useCommand("new-thread", () => { void navigate({ to: "/threads" }); });
   useEffect(() => {
     if (!me.data) return;
     window.addEventListener("keydown", listenShortcuts);
     return () => window.removeEventListener("keydown", listenShortcuts);
   }, [!!me.data]);
-  useEffect(() => { setMenu(false); }, [path]);
+  useEffect(() => { setMenu(false); setSidebarOpen(false); }, [path, mobile]);
   // While the phone keyboard is up (the viewport shrinks well below its tallest
   // height) the tab bar steps aside so the composer keeps the room.
   useEffect(() => {
@@ -231,10 +232,13 @@ function Layout() {
       // Rotating changes the width: start measuring again.
       if (vv.width !== width) { width = vv.width; tallest = vv.height; }
       tallest = Math.max(tallest, vv.height);
-      document.documentElement.classList.toggle("typing", vv.height < tallest - 150);
+      const typing = vv.height < tallest - 150;
+      document.documentElement.classList.toggle("typing", typing);
+      // What the keyboard takes from the page, for the side panels that stay whole behind it.
+      document.documentElement.style.setProperty("--keyboard", typing ? `${Math.round(tallest - vv.height)}px` : "0px");
     };
     vv.addEventListener("resize", check);
-    return () => { vv.removeEventListener("resize", check); document.documentElement.classList.remove("typing"); };
+    return () => { vv.removeEventListener("resize", check); document.documentElement.classList.remove("typing"); document.documentElement.style.removeProperty("--keyboard"); };
   }, []);
   useEffect(() => {
     if (!menu || !me.data) return;
@@ -255,14 +259,9 @@ function Layout() {
   }, [menu, !!me.data]);
   if (me.isPending) {
     return (
-      <div className="min-h-dvh bg-slate-50 dark:bg-canvas text-slate-900 dark:text-text sm:flex sm:h-screen sm:bg-white sm:dark:bg-surface" aria-busy="true">
-        {desktop && <aside className="h-screen w-14 shrink-0 bg-white dark:bg-surface" />}
+      <div className="min-h-dvh bg-slate-50 dark:bg-canvas text-slate-900 dark:text-text sm:safe-area sm:flex sm:h-screen sm:bg-white sm:dark:bg-frame" aria-busy="true">
+        {!mobile && <aside className="h-full w-14 shrink-0" style={listFolded ? undefined : { width: savedListWidth() }} />}
         <div className="min-w-0 flex-1 sm:my-2 sm:mr-2 sm:rounded-lg sm:border sm:border-slate-200 sm:bg-slate-50 sm:dark:border-border sm:dark:bg-canvas">
-          {!desktop && (
-            <nav className="sticky top-0 z-30 border-b border-slate-200 dark:border-border bg-white dark:bg-surface px-2">
-              <div className="flex h-12 items-center gap-2 pl-1 font-bold"><DoryLogo className="size-8" /><DevBadge /></div>
-            </nav>
-          )}
           <div className="grid min-h-[60dvh] place-items-center">
             <p role="status" className="text-sm text-slate-500 dark:text-muted">Cargando…</p>
           </div>
@@ -271,56 +270,81 @@ function Layout() {
     );
   }
   if (!me.data) return devPhone ? <BackToNodes /> : <Login />;
-  const railIco = "size-6 shrink-0";
-  // Desktop left rail: always vertical icons, darker muted gray at rest,
-  // lighter hover background + whiter border when active.
-  const railLink = "outline-none relative grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-zinc-500 dark:hover:bg-raised dark:hover:text-text [&.active]:bg-slate-200/80 [&.active]:text-slate-900 dark:[&.active]:bg-hover dark:[&.active]:text-white";
-  const railLinks = (
-    <>
-      <Link to="/threads" className={railLink} aria-label="Inicio" title="Inicio"><span className="relative inline-flex"><Icon icon={House} className={railIco} aria-hidden="true" />{attention > 0 && <IconDot tone="warning" />}</span></Link>
-      <Link to="/tasks" className={railLink} aria-label="Tareas" title="Tareas"><Icon icon={Kanban} className={railIco} aria-hidden="true" /></Link>
-      <Link to="/github" className={railLink} aria-label="GitHub" title="GitHub"><Icon icon={GitPullRequest} className={railIco} aria-hidden="true" /></Link>
-
-      <Link to="/artifacts" className={railLink} aria-label="Artefactos" title="Artefactos"><Icon icon={Files} className={railIco} aria-hidden="true" /></Link>
-      <Link to="/connectors" className={railLink} aria-label="Conectores" title="Conectores"><Icon icon={Plugs} className={railIco} aria-hidden="true" /></Link>
-      <Link to="/usage" className={railLink} aria-label="Uso" title="Uso"><Icon icon={ChartBar} className={railIco} aria-hidden="true" /></Link>
-    </>
+  // Sections of the sidebar: the icons never move; opening it uncovers their
+  // labels. Home and tasks stay fixed; the rest scrolls away with the threads.
+  // The less used ones sit under "Más", here and in the phone tabs.
+  const moreSections = [
+    { to: "/artifacts", label: "Artefactos", icon: Files },
+    { to: "/connectors", label: "Conectores", icon: Plugs },
+    { to: "/usage", label: "Uso", icon: ChartBar },
+  ] as const;
+  const sectionRow = "flex h-10 w-full shrink-0 items-center overflow-hidden rounded-lg text-left text-sm font-medium text-slate-500 outline-none transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text [&.active]:bg-slate-200/80 [&.active]:text-slate-900 dark:[&.active]:bg-hover dark:[&.active]:text-white";
+  const sectionLink = (to: "/threads" | "/tasks" | "/github", label: string, icon: typeof House) => (
+    <Link to={to} aria-label={label} title={folded ? label : undefined} className={sectionRow}>
+      <span className="grid size-10 shrink-0 place-items-center">
+        <span className="relative inline-flex"><Icon icon={icon} className="size-6 shrink-0" aria-hidden="true" />{to === "/threads" && attention > 0 && <IconDot tone="warning" />}</span>
+      </span>
+      <span className="whitespace-nowrap pl-1" aria-hidden="true">{label}</span>
+    </Link>
   );
   // Phone tabs, icons only (styles in mobileTab): the main sections are one tap away; the rest sits under "Más".
-  const moreActive = path.startsWith("/usage") || path.startsWith("/artifacts") || path.startsWith("/connectors");
+  const moreActive = moreSections.some(({ to }) => path.startsWith(to));
   return (
-    <div className="min-h-dvh bg-slate-50 dark:bg-canvas text-slate-900 dark:text-text sm:flex sm:h-screen sm:flex-col sm:bg-white sm:dark:bg-surface">
-      <div className="min-h-0 flex-1 sm:flex">
-      {desktop && (
-      <aside className="hidden h-full w-14 shrink-0 flex-col items-center overflow-hidden bg-white dark:bg-surface sm:flex">
-        <div className="flex shrink-0 flex-col items-center pt-3 pb-1">
-          <Link to="/threads" aria-label="Dory" title={import.meta.env.DEV ? "Dory (dev)" : "Dory"}
-            className={`grid size-10 place-items-center rounded-lg transition-colors hover:bg-slate-200/70 dark:hover:bg-raised ${import.meta.env.DEV ? "text-warning-text" : "text-slate-900 dark:text-white"}`}>
-            <DoryLogo className="size-7" />
-          </Link>
-        </div>
-        <nav aria-label="Navegación principal" className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden pt-2 pb-4">{railLinks}</nav>
-        <div className="shrink-0 pb-2"><ProjectSwitcher folded /></div>
-        <SidebarFooter username={me.data.username} onLogout={me.data.id === "local-dev" ? undefined : () => logout.mutate()} update={<MeshUpdateButton />}
-          controls={[<NoticeInbox key="i" />, <SettingsLink key="settings" onOpen={() => setSettingsOpen(true)} />, <UsageQuick key="u" />]} />
-      </aside>
+    <div className="min-h-dvh bg-slate-50 dark:bg-canvas text-slate-900 dark:text-text sm:safe-area sm:flex sm:h-screen sm:flex-col sm:bg-white sm:dark:bg-frame">
+      <div {...swipe} className="group/threads min-h-0 flex-1 sm:flex">
+      {/* What scrolls never shows behind the clock and the system icons, but for a thread, which dims its own text there. */}
+      {!/^\/threads\/[^/]+$/.test(path) && <div aria-hidden="true" className="fixed inset-x-0 top-0 z-30 h-[var(--safe-top)] bg-slate-50 sm:hidden dark:bg-canvas" />}
+      {mobile && (
+        <button type="button" onClick={() => setSidebarOpen(true)} aria-label="Mostrar barra lateral" title="Mostrar barra lateral" aria-expanded={sidebarOpen}
+          className="popup fixed left-2 top-[calc(0.5rem_+_var(--safe-top))] z-30 grid size-12 place-items-center rounded-full text-slate-700 active:bg-slate-100 dark:text-text dark:active:bg-raised">
+          <Icon icon={List} className="size-5" aria-hidden="true" />
+        </button>
       )}
+      <ThreadList drawer={mobile ? { open: sidebarOpen, setOpen: setSidebarOpen, progress, panel: sidebar } : undefined} folded={folded} onFold={foldList}
+        brand={
+          <Link to="/threads" aria-label="Dory, ir a Inicio" className="flex h-10 min-w-0 items-center overflow-hidden whitespace-nowrap rounded-lg font-semibold text-slate-900 dark:text-white">
+            <span className="flex items-center gap-2 px-2">Dory<DevBadge /></span>
+          </Link>
+        }
+        top={
+          <div className="w-full shrink-0 px-2 pb-1 pt-16">
+            <ProjectSwitcher folded={folded} />
+            <nav aria-label="Navegación principal" className="mt-2 flex flex-col gap-1">
+              {sectionLink("/threads", "Inicio", House)}
+              {sectionLink("/tasks", "Tareas", Kanban)}
+            </nav>
+          </div>
+        }
+        nav={
+          <>
+            <nav aria-label="Otras secciones" className="flex flex-col gap-1 px-2 pb-3">
+              {sectionLink("/github", "GitHub", GitPullRequest)}
+              {/* While the menu is open, its button closes it instead of opening it again. */}
+              <button ref={moreButton} type="button" aria-label="Más secciones" title={folded ? "Más" : undefined} aria-haspopup="menu" aria-expanded={moreMenu}
+                onPointerDown={(e) => { if (moreMenu) e.stopPropagation(); }}
+                onClick={() => setMoreMenu(!moreMenu)}
+                className={`${sectionRow} ${moreActive || moreMenu ? "active" : ""}`}>
+                <span className="grid size-10 shrink-0 place-items-center"><Icon icon={DotsThreeCircle} className="size-6" aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1 whitespace-nowrap pl-1" aria-hidden="true">Más</span>
+                <Icon icon={CaretRight} className="mx-3 size-4 shrink-0" aria-hidden="true" />
+              </button>
+            </nav>
+            {moreMenu && <ContextMenu size="lg" anchor={{ to: moreButton, at: "right-down", gap: 12, nudge: -5 }} label="Más secciones" onClose={() => setMoreMenu(false)}
+              actions={moreSections.map(({ to, label, icon }) => ({ label, icon: <Icon icon={icon} className="size-6" />, run: () => void navigate({ to }) }))} />}
+          </>
+        }
+        bottom={
+          <SidebarFooter ref={footer} row={!folded} username={me.data.username} onLogout={me.data.id === "local-dev" ? undefined : () => logout.mutate()} update={<MeshUpdateButton />}
+            controls={[<SettingsLink key="settings" onOpen={() => { setSidebarOpen(false); setSettingsOpen(true); }} />, <NoticeInbox key="i" />, <UsageQuick key="u" />]} />
+        } />
       {/* On desktop the current view is a card framed by the sidebar background. */}
-      <div className="relative min-w-0 flex-1 sm:my-2 sm:mr-2 sm:overflow-auto sm:rounded-lg sm:border sm:border-slate-200 sm:bg-slate-50 sm:dark:border-border sm:dark:bg-canvas">
+      <div data-area="main" className="relative min-w-0 flex-1 sm:my-2 sm:mr-2 sm:overflow-auto sm:rounded-lg sm:border sm:border-slate-200 sm:bg-slate-50 sm:dark:border-border sm:dark:bg-canvas">
       <div className="absolute right-2 top-2 z-40 hidden sm:block"><WindowClose /></div>
-      <nav className="sticky top-0 z-30 border-b border-slate-200 dark:border-border bg-white dark:bg-surface px-2 sm:hidden">
-        <div className="flex h-12 items-center gap-1">
-          <Link to="/" aria-label="Dory" className="mr-1 flex min-h-11 shrink-0 items-center gap-2 pl-1 font-bold"><DoryLogo className="size-8" /><DevBadge /></Link>
-          {/* The project is one tap away on phones, without opening the menu. */}
-          <div className="min-w-0 flex-1"><ProjectSwitcher compact /></div>
-          <div className="shrink-0"><NoticeInbox /></div>
-        </div>
-      </nav>
       <dialog
         ref={drawer}
         id="mobile-navigation"
         aria-labelledby="mobile-navigation-title"
-        className="mobile-drawer fixed inset-x-0 bottom-0 top-auto m-0 max-h-[85dvh] w-full max-w-none flex-col rounded-t-2xl border-t border-slate-200 bg-white p-0 text-slate-900 shadow-2xl dark:border-border dark:bg-surface dark:text-text open:flex sm:hidden"
+        className="mobile-drawer fixed inset-x-0 bottom-0 top-auto m-0 max-h-[85dvh] w-full max-w-none flex-col rounded-t-2xl border-t border-slate-200 bg-white p-0 text-slate-900 shadow-2xl dark:border-border-strong dark:bg-surface dark:text-text open:flex sm:hidden"
         onCancel={() => setMenu(false)}
         onClose={() => setMenu(false)}
         onClick={(event) => {
@@ -336,15 +360,13 @@ function Layout() {
             <Icon icon={X} className="size-5" aria-hidden="true" />
           </button>
         </div>
-        {!desktop && menu && (
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {mobile && menu && (
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,var(--safe-bottom))]">
             <nav aria-label="Más secciones" onClick={(event) => {
               if ((event.target as HTMLElement).closest("a")) setMenu(false);
             }}>
               <MenuGroup>
-                <Link to="/artifacts" className={menuRow}><MenuRowContent icon={Files} label="Artefactos" arrow /></Link>
-                <Link to="/connectors" className={menuRow}><MenuRowContent icon={Plugs} label="Conectores" arrow /></Link>
-                <Link to="/usage" className={menuRow}><MenuRowContent icon={ChartBar} label="Uso" arrow /></Link>
+                {moreSections.map(({ to, label, icon }) => <Link key={to} to={to} className={menuRow}><MenuRowContent icon={icon} label={label} arrow /></Link>)}
               </MenuGroup>
             </nav>
             <MenuGroup>
@@ -355,15 +377,15 @@ function Layout() {
             <MenuGroup>
               {/* Inside the Android app, go back to the list of paired nodes. */}
               {typeof window.DoryAndroid?.showNodes === "function" && <MenuRow icon={HardDrives} label="Cambiar de nodo" arrow onClick={() => { setMenu(false); window.DoryAndroid?.showNodes?.(); }} />}
-              {me.data.id !== "local-dev" && <MenuRow icon={SignOut} label="Cerrar sesión" value={me.data.username} onClick={() => logout.mutate()} />}
+              <MenuRow icon={SignOut} label="Cerrar sesión" value={me.data.username} disabled={me.data.id === "local-dev"} title={me.data.id === "local-dev" ? noSession : undefined} onClick={() => logout.mutate()} />
             </MenuGroup>
             <p className="text-center"><VersionBadge /></p>
           </div>
         )}
       </dialog>
-      <main className={`mx-auto p-2 pb-[calc(0.5rem_+_var(--tabbar))] sm:p-4 ${wide ? "max-w-none" : "max-w-6xl"}`}><Outlet /></main></div>
+      <main className={`mx-auto p-2 pt-[calc(0.75rem_+_var(--safe-top))] pb-[calc(0.5rem_+_var(--tabbar))] sm:p-4 ${wide ? "max-w-none" : "max-w-6xl"}`}><Outlet /></main></div>
       </div>
-      <nav aria-label="Navegación móvil" className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 justify-items-center bg-slate-50 px-[8.333%] pb-[env(safe-area-inset-bottom)] dark:bg-canvas sm:hidden">
+      <nav aria-label="Navegación móvil" className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 justify-items-center bg-slate-50 px-[8.333%] pb-[var(--safe-bottom)] dark:bg-canvas sm:hidden">
         <Link to="/tasks" aria-label="Tareas" className={mobileTab}><Icon icon={Kanban} className="size-6" aria-hidden="true" /></Link>
         <Link to="/github" aria-label="GitHub" className={mobileTab}><Icon icon={GitPullRequest} className="size-6" aria-hidden="true" /></Link>
         <Link to="/threads" aria-label={attention > 0 ? `Inicio, ${attention} te necesitan` : "Inicio"} className={`${mobileTab} relative`}><Icon icon={House} className="size-6" aria-hidden="true" />{attention > 0 && <span className="absolute left-1/2 top-1 ml-2 min-w-4 rounded-full bg-warning px-1 text-center text-[0.625rem] font-semibold leading-4 text-white" aria-hidden="true">{attention}</span>}</Link>
@@ -418,7 +440,7 @@ if (!skipIdlePrefetch) {
 }
 
 const root = createRootRoute({ component: Layout });
-// The threads section keeps its list on the left; home and each thread fill the middle.
+// Home and each thread share the section that holds the list of threads on phones.
 const threadsRoute = createRoute({ getParentRoute: () => root, path: "/threads", component: Threads });
 const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: "/", beforeLoad: () => { throw redirect({ to: "/threads" }); } }),
@@ -470,34 +492,42 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("message", (e) => { if ((e.data as { type?: string })?.type === "shell-updated") window.location.reload(); });
 }
 
-function DoryLogo({ className = "size-7" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 2000 2000" className={className} aria-hidden="true">
-      <g transform="translate(0,2000) scale(0.1,-0.1)" fill="currentColor" stroke="none">
-        <path d="M9220 17273 c-320 -13 -1017 -104 -1400 -182 -1797 -367 -3231 -1417 -3759 -2752 -505 -1279 -162 -2710 829 -3456 259 -195 570 -351 850 -427 373 -100 1026 -107 1390 -16 1232 312 2074 1535 1738 2525 -57 170 -91 217 -154 217 -55 0 -73 -25 -111 -157 -117 -410 -412 -714 -793 -817 -112 -30 -364 -33 -478 -5 -217 52 -439 176 -595 330 -350 345 -449 898 -261 1457 327 972 1455 1774 2869 2039 900 168 1895 122 2828 -130 1341 -362 2615 -1196 3482 -2279 96 -120 104 -126 160 -120 34 3 67 44 67 82 0 80 -279 572 -506 892 -819 1153 -2006 2001 -3416 2441 -624 195 -1436 320 -2310 355 -234 9 -280 10 -430 3z M9990 15739 c-292 -20 -594 -71 -855 -145 -360 -102 -789 -268 -843 -327 -33 -36 -32 -91 2 -125 25 -26 28 -26 233 -33 1134 -40 1804 -288 2504 -926 744 -677 1199 -1586 1326 -2649 25 -214 25 -782 0 -1014 -180 -1629 -1151 -3074 -2552 -3796 -424 -218 -1163 -465 -1632 -544 -186 -32 -238 -22 -236 42 1 32 140 570 318 1233 47 176 110 410 140 520 29 110 71 265 93 345 22 80 77 278 122 440 161 583 260 972 364 1440 112 504 193 900 189 923 -8 38 -46 69 -87 69 -47 0 -42 5 -170 -155 -279 -349 -523 -577 -839 -785 -670 -441 -1495 -563 -2387 -351 -261 62 -251 71 -375 -366 -143 -504 -245 -867 -520 -1835 -46 -162 -122 -430 -169 -595 -46 -165 -132 -466 -190 -670 -538 -1895 -676 -2391 -891 -3195 -140 -522 -138 -515 -89 -561 41 -38 87 -30 334 64 1261 476 1978 522 3735 237 1193 -194 1519 -230 2072 -230 2553 -1 4881 1301 6160 3445 1095 1836 1235 4162 363 6015 -751 1594 -2202 2783 -4050 3319 -543 157 -1471 251 -2070 210z" />
-      </g>
-    </svg>
-  );
-}
-
 function DevBadge() {
   if (!import.meta.env.DEV) return null;
   return <span className="rounded bg-warning-subtle px-1.5 py-0.5 text-xs font-semibold text-warning-text">dev</span>;
 }
 
-function SidebarFooter({ username, onLogout, controls, update }: { username: string; onLogout?: () => void; controls: React.ReactElement[]; update: React.ReactElement | null }) {
+// A development node signs everyone in by itself: the account looks the same, but there is nothing to sign out of.
+const noSession = "En desarrollo no hay sesión que cerrar";
+
+// SidebarFooter is a column of icons while the sidebar is folded and a row while
+// it is open: the account on the left and the buttons on the right, close to the
+// main view, where the pointer comes from. The column keeps the order of the
+// buttons and leaves the account at the bottom. They slide from one layout to the other (useSlide).
+function SidebarFooter({ ref, row, username, onLogout, controls, update }: { ref: React.Ref<HTMLDivElement>; row: boolean; username: string; onLogout?: () => void; controls: React.ReactElement[]; update: React.ReactElement | null }) {
+  const account = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState(false);
+  const cell = `${row ? "h-10 w-10 min-w-0 shrink" : "size-10 shrink-0"} grid place-items-center empty:hidden [&>*]:!w-full`;
   return (
-    <div className="flex w-full shrink-0 flex-col items-center gap-1 border-t border-slate-200 py-3 dark:border-border [&_svg]:size-6">
+    <div ref={ref} className={`relative flex px-2 [&_svg]:size-6 ${row ? "items-center gap-0.5 py-2" : "flex-col items-start gap-1 py-3"}`}>
+      <span data-slide aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-slate-200 dark:bg-border" />
+      <div data-slide className={row ? "h-10 min-w-10 flex-1" : "order-2 size-10 shrink-0"}>
+        {/* While the menu is open, its button closes it instead of opening it again. */}
+        <button ref={account} type="button" aria-label={`Cuenta: ${username}`} title={username} aria-haspopup="menu" aria-expanded={menu}
+          onPointerDown={(e) => { if (menu) e.stopPropagation(); }} onClick={() => setMenu(!menu)}
+          className={`flex h-10 max-w-full items-center overflow-hidden rounded-lg text-left text-sm font-medium text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text ${menu ? "bg-slate-200/70 dark:bg-raised" : ""}`}>
+          <span className="grid size-10 shrink-0 place-items-center"><Icon icon={UserCircle} aria-hidden="true" /></span>
+          {row && <span className="min-w-0 truncate pr-3">{username}</span>}
+        </button>
+      </div>
+      <div data-slide className={`${cell} ${row ? "" : "order-1"}`}>{update}</div>
       {controls.map((c) => (
-        <div key={c.key} className="grid size-10 place-items-center text-slate-500 dark:text-zinc-500 [&>*]:!min-h-0 [&>*]:!min-w-0 [&>*]:!size-10 [&>*]:!p-0 [&>*]:grid [&>*]:place-items-center [&>*]:!rounded-lg [&>*]:hover:text-slate-900 dark:[&>*]:hover:text-text">
+        <div key={c.key} data-slide className={`${cell} text-slate-500 dark:text-muted [&>*]:!h-10 [&>*]:!min-h-0 [&>*]:!min-w-0 [&>*]:!p-0 [&>*]:grid [&>*]:place-items-center [&>*]:!rounded-lg [&>*]:hover:text-slate-900 dark:[&>*]:hover:text-text`}>
           {c}
         </div>
       ))}
-      {update}
-      {onLogout && <Button variant="bare" aria-label="Cerrar sesión" title={`Cerrar sesión (${username})`} onClick={onLogout} className="grid size-10 shrink-0 place-items-center !rounded-lg !p-0 text-slate-500 hover:text-slate-900 dark:text-zinc-500 dark:hover:text-text">
-        <Icon icon={SignOut} className="size-6" aria-hidden="true" />
-      </Button>}
+      {menu && <ContextMenu size="lg" anchor={{ to: account, at: row ? "top-right" : "right-up" }} label="Cuenta" onClose={() => setMenu(false)}
+        actions={[{ label: "Cerrar sesión", icon: <Icon icon={SignOut} className="size-6" />, run: onLogout, disabled: !onLogout, title: onLogout ? undefined : noSession }]} />}
     </div>
   );
 }
-

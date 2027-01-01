@@ -385,7 +385,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
       {/* Resizer */}
       <div
         onMouseDown={startResize}
-        className="hidden w-1 shrink-0 cursor-col-resize hover:bg-accent/40 sm:block"
+        className="hidden w-1 shrink-0 cursor-col-resize hover:bg-accent-mark/40 sm:block"
       />
 
       {/* Right area: Tabs + Header + Editor/Diff */}
@@ -431,7 +431,7 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                         <span className="min-w-0 flex-1 truncate font-mono text-[11px]" title={entry.path}>
                           {entry.path}
                         </span>
-                        <span className={`shrink-0 font-mono text-[10px] font-semibold ${statusColorClass(entry.code)}`}>
+                        <span className={`shrink-0 text-[10px] font-semibold ${statusColorClass(entry.code)}`}>
                           {entry.code}
                         </span>
                       </button>
@@ -641,12 +641,12 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
             <div data-quote-ui="" className="flex select-none items-center justify-between border-t border-slate-200 bg-slate-50/60 px-2.5 py-0.5 text-[11px] text-slate-500 dark:border-border dark:bg-surface/40 dark:text-muted">
               <div className="flex items-center gap-2">
                 {vimEnabled && vimMode && (
-                  <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${vimModeBadgeClass(vimMode)}`}>
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${vimModeBadgeClass(vimMode)}`}>
                     {vimMode}
                   </span>
                 )}
                 {activeFile.view === "editor" && cursorInfo && (
-                  <span className="font-mono text-[10px]">
+                  <span className="tabular-nums text-[10px]">
                     Ln {cursorInfo.line}, Col {cursorInfo.col}
                     {cursorInfo.selected > 0 ? ` (${cursorInfo.selected} sel)` : ""}
                   </span>
@@ -661,9 +661,9 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                   onClick={() => setWordWrap((w) => !w)}
                   aria-pressed={wordWrap}
                   title="Ajuste de línea"
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                  className={`rounded px-1.5 py-0.5 text-[10px] transition-colors ${
                     wordWrap
-                      ? "bg-accent/15 text-accent dark:bg-accent-subtle dark:text-accent-text"
+                      ? "bg-accent-mark/15 text-accent dark:bg-accent-subtle dark:text-accent-text"
                       : "hover:bg-slate-100 dark:hover:bg-raised"
                   }`}
                 >
@@ -673,9 +673,9 @@ export function FilesPanel({ threadId, active }: FilesPanelProps) {
                   type="button"
                   onClick={toggleVim}
                   aria-pressed={vimEnabled}
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                  className={`rounded px-1.5 py-0.5 text-[10px] transition-colors ${
                     vimEnabled
-                      ? "bg-accent/15 text-accent dark:bg-accent-subtle dark:text-accent-text"
+                      ? "bg-accent-mark/15 text-accent dark:bg-accent-subtle dark:text-accent-text"
                       : "hover:bg-slate-100 dark:hover:bg-raised"
                   }`}
                 >
@@ -697,5 +697,5 @@ function vimModeBadgeClass(mode: string): string {
   if (mode === "VISUAL" || mode === "V-LINE" || mode === "V-BLOCK") {
     return "bg-warning-subtle text-warning-text";
   }
-  return "bg-accent/15 text-accent dark:bg-accent-subtle dark:text-accent-text";
+  return "bg-accent-mark/15 text-accent dark:bg-accent-subtle dark:text-accent-text";
 }

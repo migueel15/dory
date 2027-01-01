@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { paletteColor } from "./lib/palette";
 import { events } from "./lib/store";
 import { storage, storageKeys } from "./lib/storage";
 
@@ -13,13 +14,15 @@ export const storedTheme = (): Theme => {
 
 const isDark = (t: Theme) => t === "dark" || (t === "system" && media.matches);
 
-// The browser paints its own chrome (address bar, status area) with this.
-const THEME_COLOR = { dark: "#0f0f11", light: "#ffffff" } as const;
+// The browser paints its own chrome (address bar, status area) with this: the page background.
+const themeColor = (dark: boolean) => paletteColor(dark ? "--color-canvas" : "--color-slate-50");
 
 export function applyTheme(t: Theme = storedTheme()) {
   const dark = isDark(t);
   document.documentElement.classList.toggle("dark", dark);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? THEME_COLOR.dark : THEME_COLOR.light);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", themeColor(dark));
+  // In the Android app the system icons lie over the page: they follow its theme.
+  window.DoryAndroid?.pageTheme?.(dark);
 }
 
 // setTheme saves the choice of this browser and tells every useTheme.

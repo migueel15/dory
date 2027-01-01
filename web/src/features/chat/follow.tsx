@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown } from "@phosphor-icons/react";
+import { ArrowDown,ArrowUp } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { events } from "../../lib/store";
 
@@ -175,15 +175,58 @@ export function useFollow(deps: unknown[]) {
   return { scroller, onScroll, follow, jump, away };
 }
 
-// ToEnd is the floating "Ir al final" button.
-export function ToEnd({ away, follow }: { away: boolean; follow: (smooth?: boolean) => void }) {
+// JumpChip floats over the edge it leads to: the bottom one of the scroller
+// right before it, or the top one of the scroller right after it.
+function JumpChip({ edge, shown, label, icon, onClick }: { edge: "top" | "bottom"; shown: boolean; label: string; icon: typeof ArrowDown; onClick: () => void }) {
   return (
     <div className="relative h-0">
-      <button type="button" onClick={() => follow(true)} aria-label="Ir al final" aria-hidden={!away} tabIndex={away ? 0 : -1}
-        className={`absolute bottom-3 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 transition-[translate,opacity] duration-200 ease-out ${away ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"} rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-md hover:bg-slate-50 hover:text-slate-900 dark:border-border-strong dark:bg-surface dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white`}>
-        <Icon icon={ArrowDown} className="size-3.5" />Ir al final
+      <button type="button" onClick={onClick} aria-label={label} aria-hidden={!shown} tabIndex={shown ? 0 : -1}
+        className={`absolute ${edge === "top" ? "top-2" : "bottom-3"} left-1/2 z-30 inline-flex -translate-x-1/2 items-center gap-1.5 transition-[translate,opacity] duration-200 ease-out ${shown ? "translate-y-0 opacity-100" : `pointer-events-none opacity-0 ${edge === "top" ? "-translate-y-4" : "translate-y-4"}`} rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-md hover:bg-slate-50 hover:text-slate-900 dark:border-border-strong dark:bg-surface dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white`}>
+        <Icon icon={icon} className="size-3.5" />{label}
       </button>
     </div>
   );
 }
 
+// ToEnd is the floating "Ir al final" button.
+export function ToEnd({ away, follow }: { away: boolean; follow: (smooth?: boolean) => void }) {
+  return <JumpChip edge="bottom" shown={away} label="Ir al final" icon={ArrowDown} onClick={() => follow(true)} />;
+}
+
+// ToTop is the floating "Volver arriba" button, shown past one whole screen of
+// scroll. From far away it jumps near the top first, so the glide stays short.
+export function ToTop({ scroller }: { scroller: HTMLElement | null }) {
+  const [deep, setDeep] = useState(false);
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!scroller) return;
+    const update = () => setDeep(scroller.scrollTop > scroller.clientHeight);
+    update();
+    scroller.addEventListener("scroll", update, { passive: true });
+    return () => { stop.current?.(); scroller.removeEventListener("scroll", update); };
+  }, [scroller]);
+  const top = () => {
+    if (!scroller) return;
+    stop.current?.();
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { scroller.scrollTop = 0; return; }
+    const from = Math.min(scroller.scrollTop, scroller.clientHeight);
+    scroller.scrollTop = from;
+    const begun = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const p = Math.min(1, Math.max(0, (now - begun) / 300));
+      scroller.scrollTop = from * (1 - p) ** 3;
+      if (p < 1) frame = requestAnimationFrame(step); else stop.current?.();
+    };
+    // Any gesture of the user ends the glide.
+    const gestures = ["wheel", "touchstart", "pointerdown", "keydown"];
+    stop.current = () => {
+      cancelAnimationFrame(frame);
+      for (const g of gestures) scroller.removeEventListener(g, stop.current!);
+      stop.current = null;
+    };
+    for (const g of gestures) scroller.addEventListener(g, stop.current, { passive: true });
+    frame = requestAnimationFrame(step);
+  };
+  return <JumpChip edge="top" shown={deep} label="Volver arriba" icon={ArrowUp} onClick={top} />;
+}

@@ -1,16 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect,useLayoutEffect,useRef,useState } from "react";
-import { useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { useCreateIdea } from "../../api/queries/tasks";
-import { Button,ErrorText,Modal,Select,Textarea,uuid } from "../../components/ui";
-import { ProjectIcon } from "../../components/project-icon";
+import { Button,ErrorText,Modal,Textarea,uuid } from "../../components/ui";
 import { useProject } from "../../project";
 import { useComposerFiles } from "./composer-files";
 import { autosizeTextarea } from "./composer-styles";
 import { DictationMic,DictationPreview,useEnterFinishesDictation } from "./dictation-ui";
 import { useDictationInProgress,useLocalDictation } from "./local-dictation";
+import { ProjectChip } from "./project-chip";
 
 // IdeaCapture is the quick way to drop ideas in the inbox (requirement RF-29): a large text box, the project and two save actions.
 export function IdeaCapture({ onDone, focusOnSlash = false, autoFocus = false, projectId }: { onDone?: () => void; focusOnSlash?: boolean; autoFocus?: boolean; projectId?: string }) {
@@ -30,7 +29,6 @@ export function IdeaCapture({ onDone, focusOnSlash = false, autoFocus = false, p
   const dictating = useDictationInProgress();
   const showingDictation = !!dictation.preview;
   const picker = useRef<HTMLButtonElement>(null);
-  const projects = useProjects();
   const save = useCreateIdea<{ id: string; raw: string; files: File[]; define: boolean }>(project, {
     onSuccess: (item, { define }) => {
       setText("");
@@ -77,11 +75,9 @@ export function IdeaCapture({ onDone, focusOnSlash = false, autoFocus = false, p
         className={showingDictation ? "sr-only" : "max-h-[60vh] min-h-40 resize-none rounded-sm !text-base focus-visible:!outline-2 focus-visible:!outline-offset-2 focus-visible:!outline-slate-400 dark:focus-visible:!outline-border-strong"} />
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-slate-200 pt-3 dark:border-border">
         <div className="flex min-w-0 flex-wrap items-center gap-1">
-          <div className="min-w-0" title={`Seleccionar proyecto (${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌥+P" : "Alt+P"})`}>
-            <Select plain buttonRef={picker} className="min-w-0 max-w-48 [&>button]:max-w-full" value={project} onChange={(v) => { setProject(v); box.current?.focus(); }} options={[{ value: "", label: "Sin proyecto" }, ...(projects.data ?? []).map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} /> }))]} />
-          </div>
+          <ProjectChip triggerRef={picker} hint={/Mac|iPhone|iPad/.test(navigator.platform) ? "⌥+P" : "Alt+P"} value={project} onChange={(id) => { setProject(id); box.current?.focus(); }} />
           <label className="ml-2 inline-flex min-h-11 cursor-pointer items-center gap-2 whitespace-nowrap text-sm text-slate-500 dark:text-muted sm:min-h-0">
-            <input type="checkbox" checked={keepOpen} disabled={save.isPending} onChange={(e) => setKeepOpen(e.target.checked)} className="size-4 accent-slate-900 dark:accent-accent" />
+            <input type="checkbox" checked={keepOpen} disabled={save.isPending} onChange={(e) => setKeepOpen(e.target.checked)} className="size-4 accent-slate-900 dark:accent-accent-mark" />
             Crear más
           </label>
         </div>

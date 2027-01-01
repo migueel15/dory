@@ -1,7 +1,8 @@
 import { ArrowCircleUp, ArrowSquareOut, CaretUp, Check, CircleNotch } from "@phosphor-icons/react";
+import { useAnchor } from "../lib/anchor";
 import { Icon, IconDot } from "./icon";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type NodeUpdate, type ReleaseInfo, type ReleaseNote } from "../api/client";
 import { qk } from "../api/queries/keys";
 import { useMeshUpdates as useMeshUpdatesQuery, useUpdateMesh } from "../api/queries/settings";
@@ -63,7 +64,7 @@ export function pickRelease(nodes: NodeUpdate[]): { release: ReleaseInfo; curren
 const NOTE_BADGE: Record<string, { label: string; cls: string }> = {
   feat: {
     label: "Nuevo",
-    cls: "bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/15 dark:bg-blue-500/15 dark:text-blue-300 dark:ring-blue-400/20",
+    cls: "bg-info-subtle text-info-text ring-1 ring-inset ring-info-border",
   },
   fix: {
     label: "Corrección",
@@ -147,42 +148,21 @@ export function useMeshUpdates(enabled = true) {
   });
 }
 
-// Card anchored outside the sidebar with a consistent gap so it never overlaps
-// the sidebar itself, and growing upward with a bottom margin.
+// What the update button shows: a label beside it while the pointer rests on
+// it, and the pop-up in the corner of the main view next to the sidebar.
 function UpdateCard({ anchor, variant = "popover", children }: { anchor: HTMLElement | null; variant?: "tooltip" | "popover"; children: React.ReactNode }) {
-  const [pos, setPos] = useState<{ left: number; bottom: number; maxHeight: number; maxWidth: number } | null>(null);
-
-  useLayoutEffect(() => {
-    if (!anchor) return;
-    const update = () => {
-      const a = anchor.getBoundingClientRect();
-      const sidebar = anchor.closest("aside");
-      const edge = sidebar ? sidebar.getBoundingClientRect().right : a.right;
-      const gap = variant === "tooltip" ? 10 : 12;
-      const margin = 12;
-      const left = edge + gap;
-      const bottom = Math.max(margin, window.innerHeight - a.bottom);
-      const maxHeight = Math.max(140, window.innerHeight - bottom - margin);
-      const maxWidth = Math.max(200, window.innerWidth - left - margin);
-      setPos({ left, bottom, maxHeight, maxWidth });
-    };
-    update();
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, [anchor, variant]);
-
-  if (!anchor || !pos) return null;
-  const cls =
-    variant === "tooltip"
-      ? "tip-in pointer-events-none fixed z-[100] max-w-xs rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-md dark:bg-raised dark:text-text dark:ring-1 dark:ring-border"
-      : "notif-in fixed z-[100] w-80 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white text-xs text-slate-900 shadow-md dark:border-border dark:bg-surface dark:text-text";
-
+  const card = useRef<HTMLDivElement>(null);
+  const tooltip = variant === "tooltip";
+  useAnchor({ open: !!anchor, trigger: () => anchor, panel: card, at: tooltip ? "right-up" : "main bottom-left", gap: 10 });
+  if (!anchor) return null;
   return createPortal(
     <div
-      role={variant === "tooltip" ? "tooltip" : "dialog"}
-      aria-label={variant === "popover" ? "Actualizaciones de Dory" : undefined}
-      style={{ left: pos.left, bottom: pos.bottom, maxHeight: pos.maxHeight, maxWidth: pos.maxWidth }}
-      className={cls}
+      ref={card}
+      role={tooltip ? "tooltip" : "dialog"}
+      aria-label={tooltip ? undefined : "Actualizaciones de Dory"}
+      className={tooltip
+        ? "on-dark tip-in pointer-events-none fixed z-[100] max-w-xs rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-md dark:bg-raised dark:text-text dark:ring-1 dark:ring-border"
+        : "popup notif-in fixed z-[100] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain text-xs text-slate-900 dark:text-text"}
     >
       {children}
     </div>,
@@ -225,7 +205,7 @@ function ProgressRing({ progress, done }: { progress: number; done?: boolean }) 
           strokeDasharray={c}
           strokeDashoffset={offset}
           transform={`rotate(-90 ${half} ${half})`}
-          className="stroke-blue-500 transition-[stroke-dashoffset] duration-150 ease-out"
+          className="stroke-info transition-[stroke-dashoffset] duration-150 ease-out"
         />
         <text
           x={half}
@@ -432,13 +412,13 @@ export function MeshUpdateButton() {
                               {step.status === "done" ? (
                                 <Icon icon={Check} className="size-3 text-success-text" aria-hidden="true" />
                               ) : step.status === "active" ? (
-                                <Icon icon={CircleNotch} className="size-3 animate-spin text-blue-500" aria-hidden="true" />
+                                <Icon icon={CircleNotch} className="size-3 animate-spin text-info" aria-hidden="true" />
                               ) : (
                                 <span className="size-1.5 rounded-full bg-slate-300 dark:bg-muted/40" />
                               )}
                             </span>
                             <div className="min-w-0 flex-1">
-                              <div className={step.status === "pending" ? "text-slate-400 dark:text-muted/60" : step.status === "done" ? "text-slate-500 dark:text-muted" : "font-medium"}>
+                              <div className={step.status === "pending" ? "text-slate-400 dark:text-muted" : step.status === "done" ? "text-slate-500 dark:text-muted" : "font-medium"}>
                                 {step.label}
                               </div>
                               {step.detail && step.status !== "pending" && (
@@ -475,7 +455,7 @@ export function MeshUpdateButton() {
 
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-raised">
                     <div
-                      className="h-full rounded-full bg-blue-500 transition-[width] duration-150 ease-out"
+                      className="h-full rounded-full bg-info transition-[width] duration-150 ease-out"
                       style={{ width: `${Math.round(percent)}%` }}
                     />
                   </div>
@@ -516,7 +496,7 @@ export function MeshUpdateButton() {
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium">{n.name}</span>
                         {(n.status?.available || p.core) && (
-                          <span className="font-mono text-[11px] text-slate-500 dark:text-muted">
+                          <span className="tabular-nums text-[11px] text-slate-500 dark:text-muted">
                             {n.status?.current} → {n.status?.latest}
                           </span>
                         )}
@@ -527,7 +507,7 @@ export function MeshUpdateButton() {
                           href={p.manual.detail}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-medium text-blue-600 underline underline-offset-2 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300"
+                          className="inline-flex items-center gap-1 font-medium text-accent-text underline underline-offset-2"
                         >
                           Descargar para Mac
                           <Icon icon={ArrowSquareOut} className="size-3" aria-hidden="true" />
@@ -568,7 +548,7 @@ export function MeshUpdateButton() {
                               type="button"
                               onClick={confirmAuto}
                               disabled={busy}
-                              className="flex-1 cursor-pointer rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-default disabled:opacity-50"
+                              className="flex-1 cursor-pointer rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-default disabled:opacity-50"
                             >
                               Confirmar
                             </button>
@@ -579,7 +559,7 @@ export function MeshUpdateButton() {
                           type="button"
                           onClick={() => setConfirming(true)}
                           disabled={busy}
-                          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-default disabled:opacity-50"
+                          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-default disabled:opacity-50"
                         >
                           <Icon icon={ArrowCircleUp} className="size-4" aria-hidden="true" />
                           {hasManual

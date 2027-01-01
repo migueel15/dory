@@ -61,13 +61,14 @@ func Read(html, path string) (string, error) {
 
 var palettes = map[bool]string{
 	false: "--background:#ffffff;--foreground:#0f172a;--muted:#64748b;--card:#f8fafc;--border:#e2e8f0;--accent:#5e6ad2;--accent-foreground:#ffffff;--success:#059669;--warning:#d97706;--destructive:#dc2626;--chart-1:#5e6ad2;--chart-2:#0ea5e9;--chart-3:#10b981;--chart-4:#f59e0b;--chart-5:#ef4444;--chart-6:#a855f7",
-	true:  "--background:#0f0f11;--foreground:#e6e6e8;--muted:#9898a2;--card:#17171a;--border:#2a2a30;--accent:#5e6ad2;--accent-foreground:#ffffff;--success:#34d399;--warning:#fbbf24;--destructive:#f87171;--chart-1:#7c85e0;--chart-2:#38bdf8;--chart-3:#34d399;--chart-4:#fbbf24;--chart-5:#f87171;--chart-6:#c084fc",
+	true:  "--background:#07090d;--foreground:#e9ebef;--muted:#a8adb8;--card:#0e1116;--border:#262c37;--accent:#5f7196;--accent-foreground:#ffffff;--success:#34d399;--warning:#fbbf24;--destructive:#f87171;--chart-1:#8a93d6;--chart-2:#76b3d6;--chart-3:#34d399;--chart-4:#fbbf24;--chart-5:#f87171;--chart-6:#c084fc",
 }
 
 // Document wraps a page in Dory's theme and a script that reports its
 // height to the parent frame, which fits the frame to it, and tells it when
 // the user scrolls up inside and nothing in the page can scroll up any
-// more, since the parent cannot see that gesture.
+// more, since the parent cannot see that gesture. The hash of its address may
+// carry the fonts the user chose (dory-sans and dory-mono).
 func Document(html string, dark bool) string {
 	scheme := "light"
 	if dark {
@@ -76,6 +77,6 @@ func Document(html string, dark bool) string {
 	head := `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
 		`<style>:root{` + palettes[dark] + `;--radius:8px;--font-sans:-apple-system,BlinkMacSystemFont,"Inter Variable",Inter,system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,monospace;color-scheme:` + scheme + `}` +
 		`html{padding:8px}html,body{margin:0;background:transparent;color:var(--foreground);font:14px/1.5 var(--font-sans)}</style>` +
-		`<script>(()=>{const s=()=>parent!==window&&parent.postMessage({doryHtml:Math.ceil(document.documentElement.getBoundingClientRect().height)},"*");addEventListener("load",s);new ResizeObserver(s).observe(document.documentElement);const u=()=>parent!==window&&parent.postMessage({doryUp:1},"*");const c=e=>e.composedPath().some(n=>n instanceof Element&&n.scrollTop>0&&/auto|scroll/.test(getComputedStyle(n).overflowY));addEventListener("wheel",e=>{if(e.deltaY<0&&!c(e))u()},{passive:true});addEventListener("keydown",e=>{if(["ArrowUp","PageUp","Home"].includes(e.key))u()})})()</script>`
+		`<script>(()=>{const f=()=>{const p=new URLSearchParams(location.hash.slice(1));for(const k of["sans","mono"]){const v=p.get("dory-"+k);if(v)document.documentElement.style.setProperty("--font-"+k,v)}};f();addEventListener("hashchange",f);const s=()=>parent!==window&&parent.postMessage({doryHtml:Math.ceil(document.documentElement.getBoundingClientRect().height)},"*");addEventListener("load",s);new ResizeObserver(s).observe(document.documentElement);const u=()=>parent!==window&&parent.postMessage({doryUp:1},"*");const c=e=>e.composedPath().some(n=>n instanceof Element&&n.scrollTop>0&&/auto|scroll/.test(getComputedStyle(n).overflowY));addEventListener("wheel",e=>{if(e.deltaY<0&&!c(e))u()},{passive:true});addEventListener("keydown",e=>{if(["ArrowUp","PageUp","Home"].includes(e.key))u()})})()</script>`
 	return head + html
 }

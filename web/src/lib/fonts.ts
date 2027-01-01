@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { applyScale } from "../scale";
 import { events } from "./store";
 import { storage, storageKeys } from "./storage";
 
-// Fonts of the interface and of the terminal, chosen per device among the
-// ones installed. The choice goes first in a stack that keeps the defaults
+// The only two fonts of the app, the one of the interface (--font-sans) and the
+// one of the terminal (--font-mono: terminal, code, diffs and paths), chosen per
+// device among the ones installed. The choice goes first in a stack that keeps the defaults
 // behind it: a font that is missing, or lacks a glyph, falls back to them and
 // finally to the generic family of the system. The first two
 // names only exist on Apple systems, where they are San Francisco; elsewhere the
@@ -14,13 +15,14 @@ export const BUNDLED_FONT = "Inter";
 const apple = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 // Nerd Fonts go first in the terminal so the icons of prompts and tools draw.
 const NERD = ['"CaskaydiaMono Nerd Font"', '"CaskaydiaCove Nerd Font Mono"', '"JetBrainsMono Nerd Font"', '"FiraCode Nerd Font"', '"Hack Nerd Font"', '"MesloLGS NF"', '"Iosevka Nerd Font"', '"Symbols Nerd Font Mono"', '"Symbols Nerd Font"'];
+// Keep in sync with --font-mono in index.css.
 export const DEFAULT_TERMINAL_FONT = [...NERD, 'ui-monospace', '"SF Mono"', 'Menlo', 'Consolas', '"DejaVu Sans Mono"', 'monospace'].join(", ");
 // Symbols that a plain font lacks still come from a Nerd symbols font when one is installed.
 const SYMBOLS = '"Symbols Nerd Font Mono", "Symbols Nerd Font"';
 
 type Kind = "ui" | "terminal";
 const key = (k: Kind) => (k === "ui" ? storageKeys.uiFont : storageKeys.terminalFont);
-const quote = (f: string) => `"${f.replace(/["\\]/g, "")}"`;
+const quote = (f: string) => `"${f.replace(/["\\<>]/g, "")}"`;
 
 export const chosenFont = (k: Kind) => storage.get(key(k)) ?? "";
 
@@ -29,16 +31,26 @@ export function terminalFontStack(): string {
   return f ? `${quote(f)}, ${SYMBOLS}, ${DEFAULT_TERMINAL_FONT}` : DEFAULT_TERMINAL_FONT;
 }
 
-// applyUiFont sets the font of the interface and of the answers.
-export function applyUiFont() {
+export function uiFontStack(): string {
   const f = chosenFont("ui");
   // Inter is offered on every device, also where only the bundled one exists.
   const first = f === BUNDLED_FONT ? `"Inter Variable", ${quote(f)}` : quote(f);
-  const stack = f ? `${first}, ${DEFAULT_UI_FONT}` : DEFAULT_UI_FONT;
+  return f ? `${first}, ${DEFAULT_UI_FONT}` : DEFAULT_UI_FONT;
+}
+
+// applyFonts sets both fonts for the whole document.
+export function applyFonts() {
+  const stack = uiFontStack();
   const root = document.documentElement.style;
   root.setProperty("--font-sans", stack);
   root.setProperty("--font-reading", stack);
+  root.setProperty("--font-mono", terminalFontStack());
 }
+
+// The stacks, for what cannot read the CSS variables (canvas, diagrams, frames).
+const onFonts = (cb: () => void) => events.fontsChanged.on(cb);
+export const useUiFont = () => useSyncExternalStore(onFonts, uiFontStack);
+export const useTerminalFont = () => useSyncExternalStore(onFonts, terminalFontStack);
 
 export const DEFAULT_SIZE = { ui: 16, terminal: 13 } as const;
 export const SIZE_RANGE = { ui: [12, 24], terminal: [8, 32] } as const;
@@ -61,7 +73,7 @@ export function chooseSize(k: Kind, size: number) {
 
 export function chooseFont(k: Kind, family: string) {
   if (family) storage.set(key(k), family); else storage.remove(key(k));
-  if (k === "ui") applyUiFont();
+  applyFonts();
   events.fontsChanged.emit();
 }
 

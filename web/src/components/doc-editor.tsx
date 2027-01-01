@@ -28,7 +28,7 @@ export function FollowButton({ following, onChange }: { following: boolean; onCh
   return (
     <button type="button" onClick={() => onChange(!following)} aria-pressed={following}
       title={following ? "Siguiendo al agente: la vista va a cada cambio. Pulsa para dejar de seguirlo" : "Seguir al agente: llevar la vista a cada cambio"}
-      className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 ${following ? "bg-accent/15 text-accent-text" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
+      className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 ${following ? "bg-accent-mark/15 text-accent-text" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
       <Icon icon={Crosshair} weight={following ? "bold" : "regular"} className="size-3.5" />Seguir
     </button>
   );

@@ -96,7 +96,7 @@ export function useComposerFiles(upload?: (file: File) => Promise<Attachment>, o
       {dragging && (
         <div
           aria-label="Soltar archivos para adjuntar"
-          className="pointer-events-none grid size-14 shrink-0 place-items-center rounded-xl border border-dashed border-accent bg-accent/5 text-accent dark:bg-accent/10"
+          className="pointer-events-none grid size-14 shrink-0 place-items-center rounded-xl border border-dashed border-accent-mark bg-accent-mark/5 text-accent-mark dark:bg-accent-mark/10"
         >
           <Icon icon={UploadSimple} className="size-5" />
         </div>

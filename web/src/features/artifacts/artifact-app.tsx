@@ -1,5 +1,6 @@
 import { displaySource } from "./html-source";
 import { ArrowClockwise, ChatCircle, Code, Play, WarningCircle, X } from "@phosphor-icons/react";
+import { speechCursor } from "../../lib/palette";
 import { Icon } from "../../components/icon";
 import { Compartment, EditorState } from "@codemirror/state";
 import { languages } from "@codemirror/language-data";
@@ -9,6 +10,7 @@ import { api } from "../../api/client";
 import { useArtifact } from "../../api/queries/artifacts";
 import { ErrorText, Notice, iconButton, uuid } from "../../components/ui";
 import { ZoneCommentBox } from "../../components/zone-comment";
+import { useTerminalFont, useUiFont } from "../../lib/fonts";
 import { addDraftQuote } from "../../lib/draft-quotes";
 import { hasWindowClose } from "../../lib/window-close";
 import {
@@ -53,9 +55,9 @@ function ReadOnlyCode({ code }: { code: string }) {
           EditorView.lineWrapping,
           langComp.current.of([]),
           EditorView.theme({
-            "&": { height: "100%", fontSize: "12.5px", fontFamily: "var(--font-mono, ui-monospace, monospace)" },
-            ".cm-scroller": { overflow: "auto", padding: "8px 0" },
-            ".cm-gutters": { backgroundColor: "transparent", borderRight: "1px solid var(--border, #2a2a30)", color: "var(--muted, #9898a2)" },
+            "&": { height: "100%", fontSize: "12.5px" },
+            ".cm-scroller": { fontFamily: "var(--font-mono)", overflow: "auto", padding: "8px 0" },
+            ".cm-gutters": { backgroundColor: "transparent", borderRight: "1px solid color-mix(in srgb, currentColor 15%, transparent)", color: "color-mix(in srgb, currentColor 70%, transparent)" },
           }),
         ],
       }),
@@ -88,17 +90,14 @@ function ReadOnlyCode({ code }: { code: string }) {
   return <div ref={hostRef} className="h-full w-full overflow-hidden bg-white dark:bg-canvas" />;
 }
 
-const SPEECH_CURSOR =
-  `url("data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 3C7.03 3 3 6.58 3 11c0 1.84.7 3.53 1.88 4.88L3.5 20.5l4.98-1.32A10.1 10.1 0 0 0 12 19c4.97 0 9-3.58 9-8s-4.03-8-9-8Z" fill="#7c3aed" stroke="#ffffff" stroke-width="1.75" stroke-linejoin="round"/></svg>`,
-  )}") 4 20, crosshair`;
-
 // ArtifactApp renders an `app` (React TSX) artifact inside a sandboxed
 // iframe with a read-only CodeMirror code view, runtime error banner, and the
 // window.dory.storage postMessage bridge.
 export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; threadId?: string; lead?: ReactNode; actions?: ReactNode; top?: boolean }) {
   const artifact = useArtifact(id);
   const dark = useIsDark();
+  const sans = useUiFont();
+  const mono = useTerminalFont();
   const [view, setView] = useState<"preview" | "code">("preview");
   const [reloadKey, setReloadKey] = useState(0);
   const [runtimeErr, setRuntimeErr] = useState<AppRuntimeError | null>(null);
@@ -133,14 +132,14 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
       })
       .then((html) => {
         if (cancelled) return;
-        const base = `<base href="${window.location.origin}/">`;
+        const base = `<base href="${window.location.origin}/"><style>:root:root{--font-sans:${sans};--font-mono:${mono}}</style>`;
         setRendered({ key: nextKey, html: html.replace(/^<!doctype html>/i, `<!doctype html>${base}`) });
       })
       .catch((err) => {
         if (!cancelled) setLoadErr(err instanceof Error ? err.message : String(err));
       });
     return () => { cancelled = true; };
-  }, [id, a?.revision, dark, reloadKey]);
+  }, [id, a?.revision, dark, reloadKey, sans, mono]);
 
   // Listen for runtime errors and storage RPC requests from this iframe.
   useEffect(() => {
@@ -369,7 +368,7 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
             onPointerDown={onOverlayDown}
             onPointerMove={onOverlayMove}
             onPointerUp={() => void onOverlayUp()}
-            style={{ cursor: SPEECH_CURSOR }}
+            style={{ cursor: speechCursor() }}
             className="absolute inset-0 z-20 select-none bg-slate-900/5 dark:bg-black/10"
           >
             {selBox && selBox.width > 2 && selBox.height > 2 && (
@@ -411,7 +410,7 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
                 aria-pressed={commentMode}
                 onClick={() => (commentMode ? stopComment() : setCommentMode(true))}
                 title={commentMode ? "Dejar de comentar" : "Comentar una zona de la app"}
-                className={`${artifactSidePillButton} ${commentMode ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" : artifactSidePillIdle}`}
+                className={`${artifactSidePillButton} ${commentMode ? "bg-accent-subtle text-accent-text" : artifactSidePillIdle}`}
               >
                 <Icon icon={ChatCircle} weight={commentMode ? "fill" : "regular"} className="size-4" />
                 <span>Comentar</span>

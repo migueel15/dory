@@ -17,6 +17,7 @@ import {
   TextAa,
   X,
 } from "@phosphor-icons/react";
+import { useAnchor } from "../../lib/anchor";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -25,13 +26,14 @@ import { api } from "../../api/client";
 import { useArtifact } from "../../api/queries/artifacts";
 import { useCall } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
-import { ErrorText, iconButton } from "../../components/ui";
+import { ErrorText, iconButton, popupRow } from "../../components/ui";
 import { ZoneCommentLayer, type ZoneCommentSubmission } from "../../components/zone-comment";
 import { mobileSendButton } from "../composer/mobile-composer";
 import { useMobile } from "../../lib/use-mobile";
 import { DictationMic } from "../composer/dictation-ui";
 import { useLocalDictation } from "../composer/local-dictation";
 import { events, useEmitter } from "../../lib/store";
+import { paletteColor } from "../../lib/palette";
 import { hasWindowClose } from "../../lib/window-close";
 import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
 import { submitZoneComment } from "../chat/zone-comment-submit";
@@ -105,6 +107,9 @@ export function ArtifactPdf({
   const [matchIdx, setMatchIdx] = useState(0);
   const [zoneMode, setZoneMode] = useState(false);
   const [quickMenu, setQuickMenu] = useState(false);
+  const quickButton = useRef<HTMLButtonElement>(null);
+  const quickPanel = useRef<HTMLDivElement>(null);
+  useAnchor({ open: quickMenu, trigger: quickButton, panel: quickPanel, at: "top-left", gap: 8 });
   const [msgOpen, setMsgOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -544,7 +549,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             type="button"
             className={`h-7 rounded px-1.5 text-xs tabular-nums transition ${
               zoomMode === "fit-width"
-                ? "font-medium text-blue-600 dark:text-blue-400"
+                ? "font-medium text-accent-text"
                 : "text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
             }`}
             title={zoomMode === "fit-width" ? "Ajustado al ancho (clic para 100%)" : "Ajustar al ancho del panel"}
@@ -572,7 +577,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             type="button"
             className={`grid size-7 place-items-center rounded transition ${
               zoomMode === "fit-width"
-                ? "bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400"
+                ? "bg-accent-subtle text-accent-text"
                 : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
             }`}
             title="Ajustar al ancho"
@@ -787,7 +792,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
                 aria-pressed={zoneMode}
                 className={`inline-flex size-7 items-center justify-center rounded-full transition ${
                   zoneMode
-                    ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300"
+                    ? "bg-accent-subtle text-accent-text"
                     : "text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-text"
                 }`}
               >
@@ -795,23 +800,24 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
               </button>
               <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
               <button
+                ref={quickButton}
                 type="button"
                 disabled={actionBusy !== null}
                 onClick={() => { setQuickMenu((v) => !v); setMsgOpen(false); }}
-                className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-blue-600 transition hover:bg-blue-50 disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-500/15"
+                className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-accent-text transition hover:bg-accent-subtle disabled:opacity-50"
               >
                 {actionBusy && actionBusy !== "message" ? <Icon icon={CircleNotch} className="size-3.5 animate-spin" /> : <Icon icon={Sparkle} className="size-3.5" />}
                 <span>Preguntar</span>
               </button>
               {quickMenu && (
-                <div className="absolute bottom-full right-0 z-30 mb-2 w-48 rounded-xl border border-slate-200 bg-white py-1 text-xs shadow-xl dark:border-border-strong dark:bg-surface dark:shadow-black/50">
-                  <button type="button" onClick={runExplainPage} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
+                <div ref={quickPanel} className="popup fixed z-30 w-52 p-1">
+                  <button type="button" onClick={runExplainPage} className={popupRow}>
                     Explicar página {page}
                   </button>
-                  <button type="button" onClick={runSummarizePage} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
+                  <button type="button" onClick={runSummarizePage} className={popupRow}>
                     Resumir página {page}
                   </button>
-                  <button type="button" onClick={runSummarizeDoc} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
+                  <button type="button" onClick={runSummarizeDoc} className={popupRow}>
                     Resumir documento
                   </button>
                 </div>
@@ -975,7 +981,7 @@ const PdfPageCanvas = memo(function PdfPageCanvas({
         canvas.height = Math.ceil(hiVp.height);
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
-        ctx.fillStyle = "#ffffff";
+        ctx.fillStyle = paletteColor("--color-white");
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         renderTask = page.render({ canvasContext: ctx, canvas, viewport: hiVp });
         await renderTask.promise;
@@ -1034,7 +1040,7 @@ const PdfPageCanvas = memo(function PdfPageCanvas({
                   color: "transparent",
                   width: s.width > 0 ? s.width : undefined,
                 }}
-                className={`selection:bg-blue-500/30 ${hit ? "rounded-xs bg-amber-300/60" : ""}`}
+                className={`selection:bg-accent-mark/30 ${hit ? "rounded-xs bg-mark" : ""}`}
               >
                 {s.str}
               </span>
@@ -1074,7 +1080,7 @@ function PdfThumb({
         canvas.height = Math.ceil(vp.height);
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
-        ctx.fillStyle = "#ffffff";
+        ctx.fillStyle = paletteColor("--color-white");
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         task = page.render({ canvasContext: ctx, canvas, viewport: vp });
         await task.promise;
@@ -1094,7 +1100,7 @@ function PdfThumb({
       onClick={onClick}
       className={`flex w-full flex-col items-center gap-1 rounded-md p-1 transition ${
         active
-          ? "bg-blue-50 ring-2 ring-blue-500 dark:bg-blue-950/40"
+          ? "bg-accent-subtle ring-2 ring-accent-mark"
           : matched
             ? "bg-warning-subtle ring-1 ring-warning-border"
             : "hover:bg-slate-200/70 dark:hover:bg-raised"

@@ -259,7 +259,7 @@ function NodeCard({ row: r, update }: { row: Row; update?: NodeUpdate }) {
               </button>
               <HoverCard anchor={updateAnchor}>
                 <p className="font-semibold text-white dark:text-text">Actualizaciones disponibles</p>
-                <ul className="mt-1 space-y-0.5 font-mono text-[0.6875rem] text-slate-300 dark:text-text-secondary">
+                <ul className="mt-1 space-y-0.5 tabular-nums text-[0.6875rem] text-slate-300 dark:text-text-secondary">
                   {core && <li>Dory {st?.current} → {st?.latest}</li>}
                   {provUpdates.map((p) => <li key={p.id}>{p.name} {p.current} → {p.latest}</li>)}
                 </ul>

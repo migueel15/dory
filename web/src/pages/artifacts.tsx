@@ -1,4 +1,5 @@
 import { AppWindow,ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FileText,LinkSimple,Plus,Scribble,Trash } from "@phosphor-icons/react";
+import { useAnchor } from "../lib/anchor";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
@@ -7,7 +8,7 @@ import { api,type Thread } from "../api/client";
 import { useArtifact,useArtifacts,useArtifactThreads } from "../api/queries/artifacts";
 import { useCall,useProjects } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
-import { Badge, Button, ErrorText, Modal, Notice, PageHeader, Select, iconButton, FilterBar, SearchInput, Segmented } from "../components/ui";
+import { Badge, Button, ErrorText, Modal, Notice, PageHeader, popupRow, Select, iconButton, FilterBar, SearchInput, Segmented } from "../components/ui";
 import { ArtifactApp } from "../features/artifacts/artifact-app";
 import { ArtifactDoc } from "../features/artifacts/artifact-doc";
 import { ArtifactPdf } from "../features/artifacts/artifact-pdf";
@@ -225,7 +226,7 @@ export function ArtifactView() {
     <ErrorText error={archive.error ?? threads.error} />
   </>;
   return (
-    <div className="fixed inset-0 z-[35] flex flex-col bg-slate-50 sm:left-14 dark:bg-canvas">
+    <div className="flex flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-0 max-sm:z-[35] sm:full-section">
       {a?.kind === "pdf" ? (
         <ArtifactPdf id={id} threadId={target && target !== NEW ? target : undefined} top bottom="pb-64" lead={lead} actions={actions} />
       ) : a?.kind === "whiteboard" ? (
@@ -259,6 +260,8 @@ export function ArtifactView() {
 function LinkedThreadsMenu({ threads, onSelect, onNew }: { threads: Thread[]; onSelect: (threadId: string) => void; onNew?: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useAnchor({ open, trigger: ref, panel, at: "bottom-left" });
 
   useEffect(() => {
     if (!open) return;
@@ -291,11 +294,12 @@ function LinkedThreadsMenu({ threads, onSelect, onNew }: { threads: Thread[]; on
       </button>
       {open && (
         <div
+          ref={panel}
           role="menu"
           aria-label="Hilos vinculados"
-          className="absolute right-0 top-full z-30 mt-1.5 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg dark:border-border dark:bg-surface"
+          className="popup fixed z-30 w-64 overflow-hidden p-1"
         >
-          <div className="px-3 py-1.5 text-[11px] font-medium text-slate-400 dark:text-muted">Hilos vinculados</div>
+          <div className="px-2 py-1.5 text-[11px] font-medium text-slate-400 dark:text-muted">Hilos vinculados</div>
           <div className="max-h-60 overflow-y-auto">
             {threads.map((t) => (
               <button
@@ -303,7 +307,7 @@ function LinkedThreadsMenu({ threads, onSelect, onNew }: { threads: Thread[]; on
                 type="button"
                 role="menuitem"
                 onClick={() => { setOpen(false); onSelect(t.id); }}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-hover dark:hover:text-white"
+                className={popupRow}
               >
                 <Icon icon={ChatCircle} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" />
                 <span className="min-w-0 flex-1 truncate">{t.title || "Hilo"}</span>
@@ -311,12 +315,12 @@ function LinkedThreadsMenu({ threads, onSelect, onNew }: { threads: Thread[]; on
             ))}
           </div>
           {onNew && (
-            <div className="mt-1 border-t border-slate-100 pt-1 dark:border-border/60">
+            <div className="mt-1 border-t border-slate-200 pt-1 dark:border-border">
               <button
                 type="button"
                 role="menuitem"
                 onClick={() => { setOpen(false); onNew(); }}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-slate-600 transition-colors hover:bg-slate-100 dark:text-muted dark:hover:bg-hover dark:hover:text-white"
+                className={`${popupRow} text-slate-500 dark:text-muted`}
               >
                 <Icon icon={Plus} className="size-3.5 shrink-0" />
                 <span>Nuevo hilo</span>

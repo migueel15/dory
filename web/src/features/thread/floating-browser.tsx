@@ -32,9 +32,9 @@ export function FloatingBrowser({ id, children }: { id: string; children: ReactN
   });
   const visible = fit(box, room);
 
-  // The Android keyboard shrinks the thread, while web browsers resize the visual viewport.
+  // The Android keyboard shrinks the chat beside it, while web browsers resize the visual viewport.
   useLayoutEffect(() => {
-    const frame = el.current?.closest(".keyboard-follow");
+    const frame = el.current?.parentElement?.querySelector(":scope > .keyboard-follow");
     const measure = () => {
       const next = viewport();
       if (frame) next.height = Math.max(1, Math.min(next.height, frame.getBoundingClientRect().bottom));

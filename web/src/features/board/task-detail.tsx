@@ -1,10 +1,11 @@
 import { ciStatus } from "../github/ci";
+import { useAnchor } from "../../lib/anchor";
 import { ArrowSquareOut,CaretDown,Chats,Check,ClipboardText,DotsThree,GitBranch,GitPullRequest,GithubLogo,LinkSimple,PencilSimple,Rocket,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
-import { Suspense,lazy,useEffect,useLayoutEffect,useId,useRef,useState } from "react";
+import { Suspense,lazy,useEffect,useId,useRef,useState } from "react";
 import { COLUMN_LABELS,repoName,type Column } from "../../api/client";
 import type { Card } from "../../api/types.gen";
 import { useBoard,useCard,usePlan,useProjects,useRepositories } from "../../api/queries/hooks";
@@ -15,7 +16,7 @@ import { askConfirm } from "../../components/confirm";
 import { TaskWork } from "./task-work";
 import { githubRoute } from "../../components/refs";
 import { Md } from "../../components/markdown";
-import { Button,ErrorText,Input,Label,Modal,Select,iconButton } from "../../components/ui";
+import { Button,ErrorText,Input,Label,Modal,Select,iconButton,popupRow } from "../../components/ui";
 import { DictationField } from "../composer/dictation-field";
 import { LaunchModal, TaskLaunch } from "./task-launch";
 import { useDictationInProgress } from "../composer/local-dictation";
@@ -28,11 +29,11 @@ const PlanDoc = lazy(() => import("../../components/plan-doc").then((m) => ({ de
 
 export const COLUMN_TONE: Record<Column, string> = {
   inbox: "bg-slate-100 text-slate-700 dark:bg-raised dark:text-text-secondary",
-  ready: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300",
-  working: "bg-warning-subtle text-warning-text",
+  ready: "bg-accent-subtle text-accent-text",
+  working: "bg-info-subtle text-info-text",
   needs_you: "bg-danger-subtle text-danger-text",
-  in_review: "bg-merged-subtle text-merged-text",
-  ready_to_merge: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300",
+  in_review: "bg-warning-subtle text-warning-text",
+  ready_to_merge: "bg-success-subtle text-success-text",
   done: "bg-success-subtle text-success-text",
   cancelled: "bg-slate-100 text-slate-500 dark:bg-raised dark:text-muted",
 };
@@ -59,6 +60,8 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   const menuId = useId();
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useAnchor({ open: menuOpen, trigger: menuTrigger, panel: menu, at: "bottom-left" });
   const openPlan = () => {
     setTab("Plan");
     const details = planSection.current;
@@ -125,13 +128,6 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   const pullNumber = c.pull?.number ?? c.pr_number ?? (c.pulls.length === 1 ? c.pulls[0].number : undefined);
   const pullRoute = githubRoute(c.pull?.url) ?? (c.pulls.length===1 ? githubRoute(`https://github.com/${c.pulls[0].repo}/pull/${c.pulls[0].number}`) : undefined) ?? githubRoute(githubRepo && pullNumber ? `${githubRepo}/pull/${pullNumber}` : undefined);
   const openLaunch = (next: QuickLaunch, trigger = menuTrigger.current) => { anchor.current = trigger; menu.current?.hidePopover(); setMode(next); };
-  const openMenu = () => {
-    const trigger = menuTrigger.current, popover = menu.current;
-    if (!trigger || !popover) return;
-    const { right, bottom } = trigger.getBoundingClientRect();
-    popover.style.top = `${bottom + 6}px`;
-    popover.style.left = `${Math.max(12, right - 224)}px`;
-  };
   const working = c.threads.find((t) => t.status === "working");
   const waiting = c.threads.find((t) => t.status === "waiting" || (t.pending_questions ?? 0) > 0);
   const failed = c.threads.find((t) => t.status === "error");
@@ -140,7 +136,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   // next is the single step the task needs now: what happens, why and the one action that moves it on.
   type Next = { tone: string; title: string; detail?: React.ReactNode; action?: React.ReactNode };
   const tones = {
-    info: "border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/40",
+    info: "border-info-border bg-info-subtle",
     warn: "border-warning-border bg-warning-subtle",
     ok: "border-success-border bg-success-subtle",
     bad: "border-danger-border bg-danger-subtle",
@@ -185,7 +181,7 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
   ];
   const heading = "mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-muted";
   const total = c.threads.length + (c.archived_threads?.length ?? 0);
-  const menuItem = "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-raised";
+  const menuItem = popupRow;
   return (
     frame(c.title, <>
       {/* One line: where the task belongs, its column and what is linked to it. */}
@@ -197,10 +193,10 @@ export function TaskDetail({ id, launch: initialLaunch, onClose, layout = "modal
           <span className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${COLUMN_TONE[c.column]}`}>{COLUMN_LABELS[c.column]}</span>
           <TaskPills c={c} />
           {c.repo && (githubRepo ? <a className={`${PILL} max-w-full !shrink hover:bg-slate-100 dark:hover:bg-white/5`} href={githubRepo} target="_blank" rel="noreferrer" title="Abrir en GitHub"><Icon icon={GithubLogo} className="size-3.5 shrink-0" /><span className="truncate">{c.repo}</span><Icon icon={ArrowSquareOut} className="size-3 shrink-0 opacity-60" /></a> : <span className={PILL}>{c.repo}</span>)}
-          {c.branch && <span className={`${PILL} max-w-full !shrink font-mono`} title={c.branch}><Icon icon={GitBranch} className="size-3.5 shrink-0" /><span className="truncate">{c.branch}</span></span>}
+          {c.branch && <span className={`${PILL} max-w-full !shrink`} title={c.branch}><Icon icon={GitBranch} className="size-3.5 shrink-0" /><span className="truncate">{c.branch}</span></span>}
         </div>
-        <button ref={menuTrigger} type="button" popoverTarget={menuId} onClick={openMenu} aria-label="Más acciones" className={`${iconButton} ml-auto`}><Icon icon={DotsThree} className="size-5" /></button>
-        <div ref={menu} id={menuId} popover="auto" role="menu" className="fixed m-0 w-56 rounded-xl border border-slate-200 bg-white p-1 text-slate-900 shadow-xl dark:border-border dark:bg-surface dark:text-white">
+        <button ref={menuTrigger} type="button" popoverTarget={menuId} aria-label="Más acciones" className={`${iconButton} ml-auto`}><Icon icon={DotsThree} className="size-5" /></button>
+        <div ref={menu} id={menuId} popover="auto" role="menu" onBeforeToggle={(e) => setMenuOpen(e.newState === "open")} className="popup fixed m-0 w-56 p-1 text-slate-900 dark:text-white">
           <button type="button" role="menuitem" className={menuItem} onClick={() => { setEditing(true); menu.current?.hidePopover(); }}><Icon icon={PencilSimple} className="size-4" />Editar tarea</button>
           <button type="button" role="menuitem" className={menuItem} disabled={!planDoc.data} onClick={() => openLaunch(planAccepted || !hasPlanContent ? "implement" : "define")}><Icon icon={Rocket} className="size-4" />Abrir otro hilo</button>
           {c.stage !== "ready" && c.column === "inbox" && <button type="button" role="menuitem" className={menuItem} onClick={() => stage.mutate("ready")}>Marcar como lista</button>}
@@ -339,37 +335,13 @@ function LaunchPopover({ title, trigger, onClose, children }: {
   title: string; trigger: () => HTMLElement | null; onClose: () => void; children: React.ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = panel.current;
-    const button = trigger();
-    if (!el || !button) return;
-    const place = () => {
-      const rect = button.getBoundingClientRect();
-      const { offsetWidth: width, offsetHeight: height } = el;
-      const below = rect.bottom + 8;
-      const above = rect.top - height - 8;
-      const top = below + height > window.innerHeight - 12 && above >= 12 ? above : below;
-      el.style.left = `${Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12))}px`;
-      el.style.top = `${Math.max(12, Math.min(top, window.innerHeight - height - 12))}px`;
-    };
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(el);
-    observer.observe(button);
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-    };
-  }, [trigger]);
+  useAnchor({ open: true, trigger, panel, at: "bottom-left", gap: 8 });
   return createPortal(
     <div data-task-launch className="fixed inset-0 z-[60] [@media(max-height:540px)]:overflow-auto" onClick={e => {
       e.stopPropagation();
       if (e.target === e.currentTarget) onClose();
     }} onKeyDown={e => { if (e.key === "Escape") onClose(); }}>
-      <div ref={panel} role="dialog" aria-label={title} className="absolute w-[min(32rem,calc(100vw-1.5rem))] space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xl dark:border-border dark:bg-surface">
+      <div ref={panel} role="dialog" aria-label={title} className="popup fixed w-[min(32rem,calc(100vw-1.5rem))] space-y-3 p-4">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">{title}</h3>
           <button autoFocus type="button" className={iconButton} aria-label="Cerrar configuración" onClick={onClose}><Icon icon={X} className="size-4" /></button>

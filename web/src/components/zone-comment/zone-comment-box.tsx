@@ -114,7 +114,7 @@ export function ZoneCommentBox({
           onCancel();
         }
       }}
-      className="fixed z-50 w-[min(24rem,calc(100vw-1rem))] rounded-xl border border-slate-200 bg-white p-3 shadow-lg dark:border-border-strong dark:bg-surface"
+      className="popup fixed z-50 w-[min(24rem,calc(100vw-1rem))] p-3"
     >
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <span className="min-w-0 truncate text-[11px] font-medium text-slate-500 dark:text-muted" title={contextLine}>

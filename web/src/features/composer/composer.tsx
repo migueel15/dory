@@ -524,10 +524,10 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const errors = Boolean(sideError || send.error || planning.error || settings.error || stop.error || dictation.error || unarchive.error) && <div className="px-4 pb-2"><ErrorText error={sideError ?? send.error ?? planning.error ?? settings.error ?? stop.error ?? dictation.error ?? unarchive.error} /></div>;
   const recovery = <DictationRecovery dictation={dictation} />;
   const archivedBanner = archived && (
-    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-subtle px-3.5 py-2 text-sm text-amber-950 dark:text-amber-100">
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-border bg-warning-subtle px-3.5 py-2 text-sm text-warning-text">
       <span>Este hilo está archivado. Restáuralo para volver a enviar; tu borrador se conservará.</span>
       <button type="button" onClick={() => unarchive.mutate({ action: "unarchive" })} disabled={unarchive.isPending}
-        className="inline-flex h-7 shrink-0 items-center rounded-lg bg-amber-900 px-3 text-xs font-medium text-white hover:bg-amber-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300">
+        className="inline-flex h-7 shrink-0 items-center rounded-lg bg-warning-text px-3 text-xs font-medium text-white hover:bg-warning-text/90 disabled:opacity-50 dark:text-canvas">
         {unarchive.isPending ? "Restaurando…" : "Restaurar hilo"}
       </button>
     </div>
@@ -704,7 +704,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
           <div className="flex shrink-0 items-center gap-1">
             {!!header && activePdf && <PdfComposerActions activePdf={activePdf} />}
             {!!header && activeBoard && <WhiteboardComposerActions board={activeBoard} />}
-            <ModelPicker iconOnly align="right" models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
+            <ModelPicker iconOnly at="top-left" models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
               modelId={t.reported_settings?.model ?? selectedModel} reportedEffort={t.reported_settings?.effort}
               effortsOf={modelEffortsOf}
               onSelectClose={focusArea}

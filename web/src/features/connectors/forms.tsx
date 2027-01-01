@@ -49,7 +49,7 @@ function IdentityFields({ id, taken }: { id: ReturnType<typeof useIdentity>; tak
     <div className="space-y-1">
       <div className="grid gap-3 sm:grid-cols-2">
         <Label text="Nombre"><Input value={id.name} onChange={e => id.setName(e.target.value)} placeholder="Mi conector" /></Label>
-        <Label text="Identificador"><Input value={id.slug} onChange={e => id.setSlug(e.target.value)} placeholder="mi-conector" className="font-mono" aria-invalid={taken} /></Label>
+        <Label text="Identificador"><Input value={id.slug} onChange={e => id.setSlug(e.target.value)} placeholder="mi-conector" aria-invalid={taken} /></Label>
       </div>
       {taken && <p role="alert" className="text-xs text-danger-text">Ya tienes un conector con ese identificador.</p>}
     </div>

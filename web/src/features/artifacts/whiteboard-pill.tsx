@@ -118,7 +118,7 @@ export function WhiteboardPill(props: BoardProps) {
         <button type="button" aria-pressed={comment.picking}
           onClick={() => { setMsgOpen(false); comment.toggle(); }}
           title={comment.picking ? "Dejar de comentar" : "Comentar: después arrastra o pulsa sobre lo que quieres comentar"}
-          className={`${button} ${comment.picking ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" : idle}`}>
+          className={`${button} ${comment.picking ? "bg-accent-subtle text-accent-text" : idle}`}>
           <Icon icon={ChatCircle} weight={comment.picking ? "fill" : "regular"} className="size-4" /><span>Comentar</span>
         </button>
       </div>

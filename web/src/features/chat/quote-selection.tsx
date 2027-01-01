@@ -234,7 +234,7 @@ export function QuoteSelection({ scope, embedded = false, onAskSide, onQuote }: 
   if (!selection) return null;
   return createPortal(
     <div ref={panel} data-quote-ui role={editing ? "dialog" : "group"} aria-label={editing ? "Responder a la cita" : "Acciones de la selección"}
-      className={`fixed z-50 max-w-[calc(100vw-1rem)] rounded-xl border border-slate-200/90 bg-white/95 shadow-xl backdrop-blur-md dark:border-border-strong dark:bg-surface/95 ${editing ? "w-[min(24rem,calc(100vw-1rem))] p-1.5" : "flex items-center gap-0.5 p-1"}`}>
+      className={`popup fixed z-50 max-w-[calc(100vw-1rem)] ${editing ? "w-[min(24rem,calc(100vw-1rem))] p-1.5" : "flex items-center gap-0.5 p-1"}`}>
       {editing ? (
         <QuoteReply autoDictate={editing === "dictate"} onCancel={() => setEditing(undefined)} onAdd={append} />
       ) : (

@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect, useRef, useState } from "react";
-import { Quotes, ListPlus, PencilSimple, Robot, ArrowUp, Lightning, X, CaretDown, CaretRight, ChatCircle, File as FileIcon, Folder, FolderOpen } from "@phosphor-icons/react";
+import { Quotes, ListPlus, PencilSimple, Robot, ArrowUp, Lightning, X, CaretDown, CaretRight, ChatCircle, File as FileIcon } from "@phosphor-icons/react";
+import { FolderSummary } from "../../components/folder-summary";
 import { Icon } from "../../components/icon";
 import { useLocalDictation } from "../composer/local-dictation";
 import { autosizeTextarea } from "../composer/composer-styles";
@@ -13,13 +14,8 @@ export function Tree({ dir, jump, active, review, depth = 0 }: { dir: Dir; jump:
     <ul className={depth ? "ml-2 border-l border-slate-200 pl-1.5 dark:border-border" : ""}>
       {dir.dirs.map((d) => (
         <li key={d.name}>
-          <details open className="group">
-            <summary title={d.name} className="flex cursor-pointer list-none items-center gap-1 rounded px-1 py-0.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-raised [&::-webkit-details-marker]:hidden">
-              <Icon icon={CaretRight} aria-hidden="true" className="size-3 shrink-0 text-slate-400 dark:text-muted transition-transform group-open:rotate-90" />
-              <Icon icon={Folder} aria-hidden="true" className="size-4 shrink-0 text-slate-400 dark:text-muted group-open:hidden" />
-              <Icon icon={FolderOpen} aria-hidden="true" className="hidden size-4 shrink-0 text-slate-400 dark:text-muted group-open:block" />
-              <span className="truncate">{d.name}</span>
-            </summary>
+          <details open>
+            <FolderSummary name={d.name} />
             <Tree dir={d} jump={jump} active={active} review={review} depth={depth + 1} />
           </details>
         </li>
@@ -27,11 +23,11 @@ export function Tree({ dir, jump, active, review, depth = 0 }: { dir: Dir; jump:
       {dir.files.map((f) => (
         <li key={f.path} className="flex items-center gap-1">
           {review.toggle && <input type="checkbox" aria-label={`Revisado: ${f.path}`} title="Revisado" checked={review.reviewed.has(f.path)} onChange={() => review.toggle!(f.path)} className="ml-1 shrink-0" />}
-          <button type="button" title={f.path} onClick={() => jump(f.path)} className={`flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-raised ${review.reviewed.has(f.path) ? "text-slate-400" : ""} ${active === f.path ? "bg-blue-50 font-medium text-blue-700 dark:bg-raised dark:text-accent-text" : ""}`}>
+          <button type="button" title={f.path} onClick={() => jump(f.path)} className={`flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-raised ${review.reviewed.has(f.path) ? "text-slate-400" : ""} ${active === f.path ? "bg-accent-subtle font-medium text-accent-text dark:bg-raised" : ""}`}>
             <Icon icon={FileIcon} aria-hidden="true" className="size-4 shrink-0 text-slate-400 dark:text-muted" />
             <span className="min-w-0 flex-1 truncate">{f.path.split("/").pop()}</span>
-            <span className="shrink-0 font-mono text-[0.6875rem] text-success-text">+{f.added}</span>
-            <span className="shrink-0 font-mono text-[0.6875rem] text-danger-text">−{f.removed}</span>
+            <span className="shrink-0 tabular-nums text-[0.6875rem] text-success-text">+{f.added}</span>
+            <span className="shrink-0 tabular-nums text-[0.6875rem] text-danger-text">−{f.removed}</span>
           </button>
         </li>
       ))}
@@ -44,13 +40,13 @@ export const number = (l: Line) => (l.kind === "del" ? l.old! : l.new!);
 export const color = {
   add: "bg-success-subtle",
   del: "bg-danger-subtle",
-  hunk: "border-y border-blue-100 bg-blue-50 text-blue-700 dark:border-border dark:bg-raised dark:text-muted",
+  hunk: "border-y border-accent-border bg-accent-subtle text-accent-text dark:border-border dark:bg-raised dark:text-muted",
   ctx: "",
 };
 export const gutter = { add: "bg-success-subtle", del: "bg-danger-subtle", hunk: "", ctx: "bg-slate-50 dark:bg-raised" };
 export const panel = "rounded-lg border border-slate-200 bg-white dark:border-border dark:bg-surface";
 
-export const markClass = "rounded-sm bg-amber-300 text-slate-900 dark:bg-amber-500/70 dark:text-white";
+export const markClass = "rounded-sm bg-mark text-slate-900 dark:text-white";
 export const escRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const escHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
@@ -85,7 +81,7 @@ export const UnifiedRow = memo(function UnifiedRow({ path, i, l, picked, q, hl, 
   return (
     <div data-ref={`${path}:${i}`} onMouseEnter={() => l.kind !== "hunk" && extend(path, i)} className={`flex ${picked ? pickedBg : color[l.kind]} ${hit ? ring : ""}`}>
       {l.kind === "hunk" ? null : (
-        <button type="button" title="Comentar esta línea (en móvil, toca otra para ampliar el rango)" onPointerDown={(e) => { touch.current = e.pointerType !== "mouse"; }} onMouseDown={(e) => { e.preventDefault(); choose(path, i, e.shiftKey || touch.current); }} onMouseEnter={() => extend(path, i)} className={`flex w-24 shrink-0 touch-manipulation select-none whitespace-nowrap border-r border-slate-200 pr-2 text-right tabular-nums leading-5 text-slate-400 dark:text-muted hover:text-blue-600 dark:border-border dark:hover:text-accent-text ${picked ? "" : gutter[l.kind]}`}>
+        <button type="button" title="Comentar esta línea (en móvil, toca otra para ampliar el rango)" onPointerDown={(e) => { touch.current = e.pointerType !== "mouse"; }} onMouseDown={(e) => { e.preventDefault(); choose(path, i, e.shiftKey || touch.current); }} onMouseEnter={() => extend(path, i)} className={`flex w-24 shrink-0 touch-manipulation select-none whitespace-nowrap border-r border-slate-200 pr-2 text-right tabular-nums leading-5 text-slate-400 dark:text-muted hover:text-accent-text dark:border-border ${picked ? "" : gutter[l.kind]}`}>
           <span className="w-1/2">{l.old ?? ""}</span><span className="w-1/2">{l.new ?? ""}</span>
         </button>
       )}
@@ -108,7 +104,7 @@ export const SplitRow = memo(function SplitRow({ path, lines, r, pickedL, picked
     const hit = !!q && l.text.slice(1).toLowerCase().includes(q);
     return (
       <div data-ref={`${path}:${i}`} onMouseEnter={() => extend(path, i)} className={`flex min-w-0 ${picked ? pickedBg : color[l.kind]} ${hit ? ring : ""}`}>
-        <button type="button" title="Comentar esta línea (en móvil, toca otra para ampliar el rango)" onPointerDown={(e) => { touch.current = e.pointerType !== "mouse"; }} onMouseDown={(e) => { e.preventDefault(); choose(path, i, e.shiftKey || touch.current); }} className={`w-10 shrink-0 touch-manipulation select-none border-r border-slate-200 pr-2 text-right text-slate-400 dark:text-muted hover:text-blue-600 dark:border-border dark:hover:text-accent-text ${picked ? "" : gutter[l.kind]}`}>{l[at] ?? ""}</button>
+        <button type="button" title="Comentar esta línea (en móvil, toca otra para ampliar el rango)" onPointerDown={(e) => { touch.current = e.pointerType !== "mouse"; }} onMouseDown={(e) => { e.preventDefault(); choose(path, i, e.shiftKey || touch.current); }} className={`w-10 shrink-0 touch-manipulation select-none border-r border-slate-200 pr-2 text-right text-slate-400 dark:text-muted hover:text-accent-text dark:border-border ${picked ? "" : gutter[l.kind]}`}>{l[at] ?? ""}</button>
         {h !== undefined
           ? <span className="min-w-0 flex-1 whitespace-pre-wrap break-all px-2"><span>{l.text[0]}</span><span dangerouslySetInnerHTML={{ __html: markHtml(h, q) }} /></span>
           : <span className="min-w-0 flex-1 whitespace-pre-wrap break-all px-2">{l.text ? <>{l.text[0]}{markText(l.text.slice(1), q)}</> : " "}</span>}
@@ -128,19 +124,19 @@ export const FileHead = memo(function FileHead({ f, folded, hits, gh, reviewed, 
   return (
     <div className="flex items-center justify-between gap-2 rounded-t-lg border border-slate-200 bg-slate-50 px-3 py-1.5 dark:border-border dark:bg-raised">
       <span className="flex min-w-0 items-center gap-1.5">
-        <button type="button" onClick={() => onFold(f.path)} aria-label={folded ? "Desplegar fichero" : "Plegar fichero"} aria-expanded={!folded} className="shrink-0 rounded text-slate-400 dark:text-muted hover:text-blue-600">
+        <button type="button" onClick={() => onFold(f.path)} aria-label={folded ? "Desplegar fichero" : "Plegar fichero"} aria-expanded={!folded} className="shrink-0 rounded text-slate-400 dark:text-muted hover:text-accent-text">
           {folded ? <Icon icon={CaretRight} aria-hidden="true" className="size-3.5" /> : <Icon icon={CaretDown} aria-hidden="true" className="size-3.5" />}
         </button>
         <span className="min-w-0 truncate font-mono text-xs font-semibold" title={f.path}>{f.path}</span>
       </span>
-      <span className="flex shrink-0 items-center gap-2 font-mono text-xs">
+      <span className="flex shrink-0 items-center gap-2 tabular-nums text-xs">
         {hits > 0 && <span className="rounded bg-warning-subtle px-1.5 text-warning-text">{hits} coincidencia{hits === 1 ? "" : "s"}</span>}
         <span className="text-success-text">+{f.added}</span>
         <span className="text-danger-text">−{f.removed}</span>
         {gh && <label className="flex cursor-pointer items-center gap-1.5 border-l border-slate-200 pl-3 font-sans text-slate-500 dark:border-border dark:text-muted">
           <input type="checkbox" checked={reviewed} onChange={() => onReview(f.path)} />Revisado
         </label>}
-        {gh && <button type="button" title="Comentar el fichero" aria-label="Comentar el fichero" onClick={() => onComment(f.path)} className="ml-1 rounded border border-slate-200 bg-white p-0.5 text-slate-600 hover:bg-blue-50 hover:text-blue-600 dark:border-border dark:bg-surface dark:text-text-secondary dark:hover:text-accent-text">
+        {gh && <button type="button" title="Comentar el fichero" aria-label="Comentar el fichero" onClick={() => onComment(f.path)} className="ml-1 rounded border border-slate-200 bg-white p-0.5 text-slate-600 hover:bg-accent-subtle hover:text-accent-text dark:border-border dark:bg-surface dark:text-text-secondary">
           <Icon icon={ChatCircle} aria-hidden="true" className="size-4" />
         </button>}
       </span>
@@ -199,7 +195,7 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
         {suggest && steerable && <button type="button" disabled={dictation.active || pending || empty || rangeless} onClick={() => onSuggest(body, true)} className={formAction} title="Inyecta el comentario en el turno en curso"><Icon icon={Lightning} className="size-4" />Steer</button>}
         {!suggest && <button type="button" disabled={mainDisabled} onClick={main}
           title={agentAvailable ? "Preguntar al agente en privado (Enter)" : "Crear el hilo de revisión y enviar la pregunta (Enter)"}
-          className={`${formAction} enabled:text-blue-700 dark:enabled:text-accent-text`}>
+          className={`${formAction} enabled:text-accent-text`}>
           <Icon icon={Robot} className="size-4" />Preguntar al agente
         </button>}
         {onAddToReview && <button type="button" disabled={busy || empty} onClick={() => onAddToReview(body)} className={formAction} title="Guardar como comentario pendiente de la revisión"><Icon icon={ListPlus} className="size-4" />Añadir a revisión</button>}
@@ -207,7 +203,7 @@ export function CommentForm({ draft, placeholder, suggest, steerable = true, ran
         {!suggest && <PublishButton disabled={dictation.active || pending || empty} onPublish={() => onPublish(body)} />}
         <span className="flex-1" />
         {onAttach && <button type="button" disabled={!canQuote}
-          className={`${formAction} ${empty ? "enabled:text-blue-700 dark:enabled:text-accent-text" : ""}`}
+          className={`${formAction} ${empty ? "enabled:text-accent-text" : ""}`}
           title={empty ? "Citar en el borrador del agente (Enter)" : "Citar con comentario en el borrador del agente"}
           onClick={() => onAttach(empty ? "" : body)}>
           <Icon icon={Quotes} className="size-4" />Citar

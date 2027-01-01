@@ -366,7 +366,7 @@ export function BrowserPanel({ threadId, remote, keyboard, compact = false, chil
       )}
       {error && <p className="shrink-0 bg-warning-subtle px-3 py-1 text-xs text-warning-text">{error}</p>}
       <div className={`flex min-h-0 flex-1 ${state.view_width > 0 ? "justify-center bg-slate-100 dark:bg-canvas" : ""}`}>
-        <div ref={view} className="relative min-h-0 w-full bg-white dark:bg-[#1a1a1d]"
+        <div ref={view} className="relative min-h-0 w-full bg-white dark:bg-surface"
           style={state.view_width > 0 ? { width: `min(100%, ${state.view_width}px)` } : undefined}>
           {!active ? (
             <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted">

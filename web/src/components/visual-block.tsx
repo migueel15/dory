@@ -1,36 +1,25 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowsOutSimple, Check, Copy } from "@phosphor-icons/react";
 import { Icon } from "./icon";
+import { useUiFont } from "../lib/fonts";
 import { checkVegaSpec } from "../lib/visual-blocks";
+import { paletteColor } from "../lib/palette";
 import { useTheme } from "../theme";
 import { Select, copyText } from "./ui";
 import { VisualLightbox } from "./visual-lightbox";
 
-// Keep in sync with palettes in internal/htmlrender/htmlrender.go.
-const PALETTES = {
-  light: {
-    background: "#ffffff",
-    foreground: "#0f172a",
-    muted: "#64748b",
-    card: "#f8fafc",
-    border: "#e2e8f0",
-    accent: "#5e6ad2",
-    accentForeground: "#ffffff",
-    charts: ["#5e6ad2", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#a855f7"],
-  },
-  dark: {
-    background: "#0f0f11",
-    foreground: "#e6e6e8",
-    muted: "#9898a2",
-    card: "#17171a",
-    border: "#2a2a30",
-    accent: "#5e6ad2",
-    accentForeground: "#ffffff",
-    charts: ["#7c85e0", "#38bdf8", "#34d399", "#fbbf24", "#f87171", "#c084fc"],
-  },
-} as const;
-
-const FONT_SANS = '-apple-system, BlinkMacSystemFont, "Inter Variable", Inter, system-ui, sans-serif';
+// The colors of diagrams and charts, from index.css, in the current theme.
+const visualColors = () => ({
+  surface: paletteColor("--dory-visual-surface"),
+  fill: paletteColor("--dory-visual-fill"),
+  fillAlt: paletteColor("--dory-visual-fill-alt"),
+  border: paletteColor("--dory-visual-border"),
+  grid: paletteColor("--dory-visual-grid"),
+  line: paletteColor("--dory-visual-line"),
+  foreground: paletteColor("--dory-visual-text"),
+  muted: paletteColor("--dory-visual-muted"),
+  charts: ([1, 2, 3, 4, 5, 6] as const).map((n) => paletteColor(`--dory-series-${n}`)),
+});
 
 function useDebounced(value: string, delayMs: number, immediate: boolean): string {
   const [debounced, setDebounced] = useState(value);
@@ -163,8 +152,16 @@ function prepareLightboxSvg(rawSvg: string): string {
   return container.innerHTML;
 }
 
+// Diagrams that bring their own fonts instead of taking the general one.
+const C4_TEXTS = ["person", "system", "system_db", "system_queue", "container", "container_db", "container_queue", "component", "component_db", "component_queue"];
+const mermaidFonts = (font: string) => ({
+  sequence: { actorFontFamily: font, noteFontFamily: font, messageFontFamily: font },
+  journey: { taskFontFamily: font, actorFontFamily: font, noteFontFamily: font, messageFontFamily: font, titleFontFamily: font },
+  c4: Object.fromEntries([...C4_TEXTS.flatMap((t) => [t, `external_${t}`]), "boundary", "message"].map((t) => [`${t}FontFamily`, font])),
+});
+
 let mermaidSeq = 0;
-let lastMermaidDark: boolean | undefined;
+let lastMermaidTheme: string | undefined;
 
 export function MermaidBlock({
   code,
@@ -176,6 +173,7 @@ export function MermaidBlock({
   fallback: ReactNode;
 }) {
   const [dark] = useTheme();
+  const font = useUiFont();
   const debounced = useDebounced(code, 250, !streaming);
   const [svg, setSvg] = useState<string>();
   const [error, setError] = useState<string>();
@@ -195,19 +193,17 @@ export function MermaidBlock({
         const mermaid = mod.default;
         if (cancelled) return;
 
-        if (lastMermaidDark !== dark) {
-          const p = dark ? PALETTES.dark : PALETTES.light;
-          const nodeFill = dark ? "#1f1f25" : "#ffffff";
-          const nodeFillAlt = dark ? "#1a1a20" : "#f1f5f9";
-          const nodeBorder = dark ? "#32323c" : "#cbd5e1";
-          const surface = dark ? "#17171a" : "#f8fafc";
-          const line = dark ? "#6b6b78" : "#94a3b8";
+        const theme = `${dark}|${font}`;
+        if (lastMermaidTheme !== theme) {
+          const p = visualColors();
+          const { fill: nodeFill, fillAlt: nodeFillAlt, border: nodeBorder, surface, line } = p;
           const c = p.charts;
           mermaid.initialize({
             startOnLoad: false,
             securityLevel: "strict",
             theme: "base",
-            fontFamily: FONT_SANS,
+            fontFamily: font,
+            ...mermaidFonts(font),
             themeVariables: {
               darkMode: dark,
               background: surface,
@@ -224,30 +220,30 @@ export function MermaidBlock({
               clusterBorder: nodeBorder,
               titleColor: p.foreground,
               edgeLabelBackground: surface,
-              fontFamily: FONT_SANS,
+              fontFamily: font,
               fontSize: "13px",
               // Gantt
-              gridColor: dark ? "#2a2a32" : "#e2e8f0",
+              gridColor: p.grid,
               sectionBkgColor: surface,
-              altSectionBkgColor: dark ? "#1c1c21" : "#f1f5f9",
-              sectionBkgColor2: dark ? "#1c1c21" : "#f1f5f9",
-              taskBkgColor: dark ? "#2a2e4d" : "#e0e7ff",
+              altSectionBkgColor: nodeFillAlt,
+              sectionBkgColor2: nodeFillAlt,
+              taskBkgColor: paletteColor("--color-accent-subtle"),
               taskBorderColor: c[0],
               taskTextColor: p.foreground,
               taskTextOutsideColor: p.foreground,
               taskTextDarkColor: p.foreground,
               activeTaskBkgColor: c[0],
               activeTaskBorderColor: c[0],
-              doneTaskBkgColor: dark ? "#1f2937" : "#e2e8f0",
+              doneTaskBkgColor: p.grid,
               doneTaskBorderColor: nodeBorder,
               todayLineColor: c[3],
               // Timeline & Mindmap scale colors
-              cScale0: dark ? "#252842" : "#eef2ff",
-              cScale1: dark ? "#19303d" : "#e0f2fe",
-              cScale2: dark ? "#17332b" : "#d1fae5",
-              cScale3: dark ? "#362b19" : "#fef3c7",
-              cScale4: dark ? "#381f24" : "#fee2e2",
-              cScale5: dark ? "#2e223d" : "#f3e8ff",
+              cScale0: paletteColor("--color-accent-subtle"),
+              cScale1: paletteColor("--dory-info-subtle"),
+              cScale2: paletteColor("--dory-success-subtle"),
+              cScale3: paletteColor("--dory-warning-subtle"),
+              cScale4: paletteColor("--dory-danger-subtle"),
+              cScale5: paletteColor("--dory-merged-subtle"),
               cScalePeer0: c[0],
               cScalePeer1: c[1],
               cScalePeer2: c[2],
@@ -271,7 +267,7 @@ export function MermaidBlock({
               pie5: c[4],
               pie6: c[5],
               pieTitleTextColor: p.foreground,
-              pieSectionTextColor: "#ffffff",
+              pieSectionTextColor: paletteColor("--color-white"),
               pieLegendTextColor: p.muted,
               pieStrokeColor: surface,
               pieOuterStrokeColor: nodeBorder,
@@ -324,7 +320,7 @@ export function MermaidBlock({
               }
             `,
           });
-          lastMermaidDark = dark;
+          lastMermaidTheme = theme;
         }
 
         await mermaid.parse(trimmed);
@@ -348,7 +344,7 @@ export function MermaidBlock({
     return () => {
       cancelled = true;
     };
-  }, [debounced, dark, streaming]);
+  }, [debounced, dark, font, streaming]);
 
   if (error && !streaming) return <VisualError message={error} fallback={fallback} />;
   if (!svg) return <DrawingPlaceholder label="Generando diagrama…" />;
@@ -392,20 +388,20 @@ const blockedLoader = {
   sanitize: () => Promise.reject(new Error("External URLs are blocked")),
 };
 
-function vegaConfig(dark: boolean) {
-  const p = dark ? PALETTES.dark : PALETTES.light;
+function vegaConfig(font: string) {
+  const p = visualColors();
   return {
     background: "transparent",
-    font: FONT_SANS,
+    font,
     range: {
-      category: [...p.charts],
-      ordinal: [...p.charts],
+      category: p.charts,
+      ordinal: p.charts,
     },
     mark: { color: p.charts[0] },
     title: { color: p.foreground, subtitleColor: p.muted },
     axis: {
       domainColor: p.border,
-      gridColor: p.border,
+      gridColor: p.grid,
       tickColor: p.border,
       labelColor: p.muted,
       titleColor: p.foreground,
@@ -418,7 +414,7 @@ function vegaConfig(dark: boolean) {
       labelColor: p.muted,
       titleColor: p.foreground,
     },
-    view: { stroke: p.border },
+    view: { stroke: p.grid },
   };
 }
 
@@ -505,6 +501,7 @@ export function VegaBlock({
   fallback: ReactNode;
 }) {
   const [dark] = useTheme();
+  const font = useUiFont();
   const debounced = useDebounced(code, 250, !streaming);
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<VegaView | null>(null);
@@ -553,7 +550,7 @@ export function VegaBlock({
         const result = await vegaEmbed(hostRef.current, spec as never, {
           actions: false,
           renderer: "svg",
-          config: vegaConfig(dark) as never,
+          config: vegaConfig(font) as never,
           loader: blockedLoader as never,
         });
         if (cancelled) {
@@ -582,7 +579,7 @@ export function VegaBlock({
       cancelled = true;
       finalize?.();
     };
-  }, [debounced, dark, streaming]);
+  }, [debounced, dark, font, streaming]);
 
   const updateRange = (name: string, next: number) => {
     setControls((prev) =>
@@ -639,7 +636,7 @@ export function VegaBlock({
                       className="ui-range w-32"
                       style={{ "--fill": `${c.max > c.min ? ((c.value - c.min) / (c.max - c.min)) * 100 : 0}%` } as CSSProperties}
                     />
-                    <span className="min-w-8 text-right font-mono tabular-nums text-slate-500 dark:text-muted">{c.value}</span>
+                    <span className="min-w-8 text-right tabular-nums text-slate-500 dark:text-muted">{c.value}</span>
                   </label>
                 ) : (
                   <div key={c.name} className="flex items-center gap-2">

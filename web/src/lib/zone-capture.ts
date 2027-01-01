@@ -1,6 +1,7 @@
 // Utilities for capturing a selected zone from a visual source:
 // coordinate conversion (accounting for object-contain letterboxing),
 // native-resolution cropping, and annotated context snapshots.
+import { paletteColor } from "./palette.js";
 
 export type NormalizedRect = { x: number; y: number; w: number; h: number };
 export type PixelRect = { x: number; y: number; w: number; h: number };
@@ -146,11 +147,11 @@ export async function captureImageZone(
 
   // White halo under a violet dashed border so the box stands out on any background.
   ctx.save();
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+  ctx.strokeStyle = paletteColor("--color-white");
   ctx.lineWidth = strokeW + 2;
   ctx.strokeRect(zx, zy, zw, zh);
 
-  ctx.strokeStyle = "#7c3aed";
+  ctx.strokeStyle = paletteColor("--dory-merged");
   ctx.lineWidth = strokeW;
   ctx.setLineDash([strokeW * 3, strokeW * 2]);
   ctx.strokeRect(zx, zy, zw, zh);
@@ -159,10 +160,10 @@ export async function captureImageZone(
   ctx.setLineDash([]);
   ctx.beginPath();
   ctx.arc(zx, zy, strokeW * 2.2, 0, Math.PI * 2);
-  ctx.fillStyle = "#7c3aed";
+  ctx.fillStyle = paletteColor("--dory-merged");
   ctx.fill();
   ctx.lineWidth = Math.max(1.5, strokeW * 0.75);
-  ctx.strokeStyle = "#ffffff";
+  ctx.strokeStyle = paletteColor("--color-white");
   ctx.stroke();
   ctx.restore();
 

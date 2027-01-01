@@ -4,7 +4,7 @@ import { X } from "@phosphor-icons/react";
 import { Icon } from "./icon";
 
 export function SheetHandle() {
-  return <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-slate-400 dark:bg-zinc-500" />;
+  return <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-slate-400 dark:bg-muted" />;
 }
 
 function inScrollable(target: EventTarget | null, root: HTMLElement): boolean {
@@ -122,7 +122,7 @@ export function Sheet({ title, onClose, children, spacious = false }: { title: s
     <div data-sheet data-keyboard={spacious ? "pad" : undefined} className="fixed inset-0 z-[70] flex flex-col justify-end">
       <div aria-hidden="true" onClick={onClose} className="absolute inset-0 animate-[sheet-fade_160ms_ease-out] bg-black/40" />
       <div ref={panel} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
-        className={`relative flex animate-[sheet-up_200ms_ease-out] flex-col border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl outline-none dark:border-border dark:bg-surface ${spacious ? "h-[min(80dvh,40rem)] min-h-0 rounded-t-2xl" : "max-h-[75dvh] rounded-t-3xl"}`}>
+        className={`relative flex animate-[sheet-up_200ms_ease-out] flex-col border-t border-slate-200 bg-white pb-[var(--safe-bottom)] shadow-2xl outline-none dark:border-border-strong dark:bg-surface ${spacious ? "h-[min(80dvh,40rem)] min-h-0 rounded-t-2xl" : "max-h-[75dvh] rounded-t-3xl"}`}>
         <SheetHandle />
         {spacious ? (
           <div className="flex shrink-0 items-center justify-between py-2 pl-5 pr-3">

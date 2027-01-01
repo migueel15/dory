@@ -110,7 +110,7 @@ export function ProjectsSettings({ node }: SectionProps) {
                   key={p.id}
                   to="/projects/$id"
                   params={{ id: p.id }}
-                  className="flex min-h-11 items-center gap-3 px-4 py-3 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent dark:hover:bg-raised sm:min-h-0"
+                  className="flex min-h-11 items-center gap-3 px-4 py-3 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-mark dark:hover:bg-raised sm:min-h-0"
                 >
                   <ProjectIcon project={p} />
                   <div className="min-w-0 flex-1">

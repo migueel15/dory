@@ -2,9 +2,10 @@ import {
   AppleLogo, Briefcase, Cloud, Code, Cpu, Database, Desktop, Flask, GameController, Globe, HardDrives,
   House, Laptop, Lightning, LinuxLogo, Planet, Rocket, Terminal, WindowsLogo, type Icon as PhosphorIcon,
 } from "@phosphor-icons/react";
+import { useAnchor } from "../lib/anchor";
 import { Icon } from "./icon";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, useRef } from "react";
 import { qk } from "../api/queries/keys";
 import { useSetNodeIcon } from "../api/queries/settings";
 import { useOutside } from "../features/composer/model-picker";
@@ -74,6 +75,8 @@ export function EnvIconPicker({ node, icon, os, name }: { node: string; icon?: s
     onSuccess: () => { qc.invalidateQueries({ queryKey: qk.node() }); qc.invalidateQueries({ queryKey: qk.mesh() }); },
   });
   const shown = chosen ?? icon;
+  const panel = useRef<HTMLDivElement>(null);
+  useAnchor({ open, trigger: box, panel, at: "bottom-right", gap: 4 });
   const [tab, setTab] = useState<Tab>("icons");
   const toggle = () => {
     if (!open) {
@@ -90,7 +93,7 @@ export function EnvIconPicker({ node, icon, os, name }: { node: string; icon?: s
         <EnvIcon icon={shown} os={os} name={name} className="size-5" />
       </button>
       {open && (
-        <div className="notif-in absolute left-0 top-9 z-30 w-80 max-w-[calc(100vw-3rem)] space-y-2 rounded-lg border border-slate-200 bg-white p-2.5 shadow-md dark:border-border dark:bg-surface">
+        <div ref={panel} className="popup notif-in fixed z-30 w-80 max-w-[calc(100vw-1rem)] overflow-y-auto space-y-2 p-2.5">
           <div role="tablist" className="flex gap-1">
             {(Object.keys(TABS) as Tab[]).map((id) => (
               <button key={id} type="button" role="tab" aria-selected={id === tab} onClick={() => setTab(id)}

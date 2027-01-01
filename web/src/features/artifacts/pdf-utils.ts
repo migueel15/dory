@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { api } from "../../api/client";
 import { uuid } from "../../components/ui";
+import { paletteColor } from "../../lib/palette";
 import { events, type PdfUploadStatus } from "../../lib/store";
 import { showPanelTab } from "../thread/side-panel";
 
@@ -124,7 +125,7 @@ export async function renderPdfPageToPng(doc: PDFDocumentProxy, pageNum: number,
   canvas.height = Math.ceil(viewport.height);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("No se pudo crear el contexto 2D");
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = paletteColor("--color-white");
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   await page.render({ canvasContext: ctx, canvas, viewport }).promise;
   const blob = await new Promise<Blob>((resolve, reject) => {

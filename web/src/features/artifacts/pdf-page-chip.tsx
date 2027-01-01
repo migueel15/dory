@@ -1,8 +1,9 @@
 import { ChatCircle, CircleNotch, FilePdf, Sparkle, WarningCircle, X } from "@phosphor-icons/react";
+import { useAnchor } from "../../lib/anchor";
 import { Icon } from "../../components/icon";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useArtifact } from "../../api/queries/artifacts";
-import { iconButton } from "../../components/ui";
+import { iconButton, popupRow } from "../../components/ui";
 import { events, openBoards, useEmitter, type PdfUploadStatus } from "../../lib/store";
 import { useSidePanel } from "../thread/side-panel";
 import { formatVisibleRange } from "./pdf-utils";
@@ -47,7 +48,7 @@ export function PdfPageChip({
     ? ` · visibles ${formatVisibleRange(ctx.visiblePages)}`
     : "";
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-border bg-accent-subtle px-2.5 py-0.5 text-xs font-medium text-accent-text">
       <Icon icon={FilePdf} className="size-3.5 shrink-0 text-danger-text" />
       <span>p. {ctx.page}{range}</span>
       <button
@@ -55,7 +56,7 @@ export function PdfPageChip({
         onClick={onDismiss}
         title="Quitar contexto de página"
         aria-label="Quitar contexto de página"
-        className="ml-0.5 rounded-full p-0.5 hover:bg-blue-200/60 dark:hover:bg-blue-900/60"
+        className="ml-0.5 rounded-full p-0.5 hover:bg-accent-mark/15"
       >
         <Icon icon={X} className="size-3" />
       </button>
@@ -65,19 +66,22 @@ export function PdfPageChip({
 
 export function PdfComposerActions({ activePdf }: { activePdf: ActivePdfContext }) {
   const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useAnchor({ open, trigger: box, panel, at: "top-left" });
   const fire = (action: "zone" | "explain" | "summarize-page" | "summarize-doc") => {
     setOpen(false);
     events.pdfAction.emit({ artifact: activePdf.id, action });
   };
   return (
-    <div className="relative flex items-center gap-0.5">
+    <div ref={box} className="flex items-center gap-0.5">
       <button
         type="button"
         onClick={() => fire("zone")}
         title={activePdf.zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
         aria-label={activePdf.zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
         aria-pressed={!!activePdf.zoneMode}
-        className={`${iconButton} ${activePdf.zoneMode ? "!bg-blue-100 !text-blue-700 dark:!bg-blue-950/60 dark:!text-blue-300" : ""}`}
+        className={`${iconButton} ${activePdf.zoneMode ? "!bg-accent-subtle !text-accent-text" : ""}`}
       >
         <Icon icon={ChatCircle} weight={activePdf.zoneMode ? "fill" : "regular"} className="size-4" />
       </button>
@@ -88,17 +92,17 @@ export function PdfComposerActions({ activePdf }: { activePdf: ActivePdfContext 
         aria-label="Acciones rápidas del PDF"
         className={iconButton}
       >
-        <Icon icon={Sparkle} className="size-4 text-blue-500 dark:text-blue-400" />
+        <Icon icon={Sparkle} className="size-4 text-info" />
       </button>
       {open && (
-        <div className="absolute bottom-full right-0 z-30 mb-1.5 w-48 rounded-xl border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-border dark:bg-surface">
-          <button type="button" onClick={() => fire("explain")} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
+        <div ref={panel} className="popup fixed z-30 w-52 p-1">
+          <button type="button" onClick={() => fire("explain")} className={popupRow}>
             Explicar página {activePdf.page}
           </button>
-          <button type="button" onClick={() => fire("summarize-page")} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
+          <button type="button" onClick={() => fire("summarize-page")} className={popupRow}>
             Resumir página {activePdf.page}
           </button>
-          <button type="button" onClick={() => fire("summarize-doc")} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
+          <button type="button" onClick={() => fire("summarize-doc")} className={popupRow}>
             Resumir documento
           </button>
         </div>
@@ -135,7 +139,7 @@ export function PdfUploadBanner({ threadId }: { threadId: string }) {
           className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-xs dark:border-border dark:bg-surface"
         >
           {u.phase === "uploading" || u.phase === "extracting" ? (
-            <Icon icon={CircleNotch} className="size-4 shrink-0 animate-spin text-blue-500" />
+            <Icon icon={CircleNotch} className="size-4 shrink-0 animate-spin text-info" />
           ) : (
             <Icon icon={WarningCircle} className="size-4 shrink-0 text-danger-text" />
           )}
@@ -185,7 +189,7 @@ export function WhiteboardComposerActions({ board }: { board: { artifact: string
       title={board.picking ? "Dejar de comentar" : "Comentar: después arrastra o pulsa sobre lo que quieres comentar"}
       aria-label={board.picking ? "Dejar de comentar" : "Comentar elementos de la pizarra"}
       aria-pressed={board.picking}
-      className={`${iconButton} ${board.picking ? "!bg-blue-100 !text-blue-700 dark:!bg-blue-950/60 dark:!text-blue-300" : ""}`}
+      className={`${iconButton} ${board.picking ? "!bg-accent-subtle !text-accent-text" : ""}`}
     >
       <Icon icon={ChatCircle} weight={board.picking ? "fill" : "regular"} className="size-4" />
     </button>

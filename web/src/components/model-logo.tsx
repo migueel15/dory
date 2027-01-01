@@ -31,6 +31,6 @@ const match = (s: string) => rules.find(([re]) => re.test(s.toLowerCase()))?.[1]
 export function ModelLogo({ driver, model = "", compact = false }: { driver: string; model?: string; compact?: boolean }) {
   const svg = logo(match(driver) ?? match(model) ?? "");
   const box = `grid shrink-0 place-items-center ${compact ? "size-3.5" : "size-5"}`;
-  if (!svg) return <span className={`${box} rounded bg-slate-500 text-[0.625rem] font-bold text-white ${compact ? "leading-none" : ""}`}>{driver.slice(0, 1).toUpperCase() || "?"}</span>;
+  if (!svg) return <span className={`${box} rounded bg-slate-500 dark:bg-border-strong text-[0.625rem] font-bold text-white ${compact ? "leading-none" : ""}`}>{driver.slice(0, 1).toUpperCase() || "?"}</span>;
   return <span aria-hidden="true" className={`${box} text-slate-900 dark:text-white ${compact ? "[&>svg]:size-3.5" : "[&>svg]:size-4"}`} dangerouslySetInnerHTML={{ __html: svg }} />;
 }

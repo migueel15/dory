@@ -119,7 +119,7 @@ function Row({ a, onClick, disabled }: { a: ArtifactSummary; onClick: () => void
   const pages = a.kind === "pdf" ? (a as { metadata?: { pages?: number } }).metadata?.pages : undefined;
   return (
     <button type="button" onClick={onClick} disabled={disabled} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-raised">
-      {a.kind === "pdf" ? <Icon icon={FilePdf} className="size-4 shrink-0 text-danger-text" /> : a.kind === "whiteboard" ? <Icon icon={Scribble} className="size-4 shrink-0" /> : a.kind === "app" ? <Icon icon={AppWindow} className="size-4 shrink-0 text-indigo-500" /> : <Icon icon={FileText} className="size-4 shrink-0" />}
+      {a.kind === "pdf" ? <Icon icon={FilePdf} className="size-4 shrink-0 text-danger-text" /> : a.kind === "whiteboard" ? <Icon icon={Scribble} className="size-4 shrink-0" /> : a.kind === "app" ? <Icon icon={AppWindow} className="size-4 shrink-0 text-accent-mark" /> : <Icon icon={FileText} className="size-4 shrink-0" />}
       <span className="min-w-0 flex-1 truncate">{a.title}</span>
       {pages ? <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{pages} p.</span> : null}
       <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{a.project_id ? "Proyecto" : "General"}</span>
@@ -156,8 +156,9 @@ function AddArtifact({ threadId, projectId, linked, onAdded }: { threadId: strin
   );
 }
 
-// ArtifactFullscreen takes the place of the chat and the panel; the box of the
-// thread floats over the artifact.
+// ArtifactFullscreen takes the place of the chat and the panel in the page, so it
+// follows the sidebar; the box of the thread floats over the artifact. On phones
+// it covers the screen.
 export function ArtifactFullscreen({ threadId, id, onExit }: { threadId: string; id: string; onExit: () => void }) {
   const a = useArtifact(id).data;
   const actions = <>
@@ -165,7 +166,7 @@ export function ArtifactFullscreen({ threadId, id, onExit }: { threadId: string;
     <button type="button" className={iconButton} title="Volver a la vista normal" aria-label="Volver a la vista normal" onClick={onExit}><Icon icon={ArrowsIn} className="size-4" /></button>
   </>;
   return (
-    <div className="fixed inset-0 z-[35] flex flex-col bg-slate-50 sm:left-14 dark:bg-canvas">
+    <div className="flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-0 max-sm:z-[35] sm:relative sm:flex-1">
       {a?.kind === "pdf" ? (
         <ArtifactPdf key={id} id={id} threadId={threadId} top bottom="pb-52" actions={actions} />
       ) : a?.kind === "whiteboard" ? (

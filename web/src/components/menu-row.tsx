@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Icon } from "./icon";
 
 // Rows of the phone's "Más" panel: an icon, a name and, at the end, its state.
-export const menuRow = "flex min-h-12 w-full items-center gap-3 px-4 text-left text-base text-slate-900 active:bg-slate-200 dark:text-text dark:active:bg-white/10 [&.active]:font-semibold";
+export const menuRow = "flex min-h-12 w-full items-center gap-3 px-4 text-left text-base text-slate-900 active:bg-slate-200 disabled:opacity-50 dark:text-text dark:active:bg-white/10 [&.active]:font-semibold";
 
 export function MenuRowContent({ icon, label, value, arrow }: { icon: ComponentProps<typeof Icon>["icon"]; label: string; value?: ReactNode; arrow?: boolean }) {
   return (

@@ -10,7 +10,7 @@ import { useMesh, useNode } from "../api/queries/hooks";
 import { askConfirm } from "../components/confirm";
 import { ContextMenu } from "../components/context-menu";
 import { Icon } from "../components/icon";
-import { Button, ErrorText, FilterBar, SearchInput, errMsg } from "../components/ui";
+import { Button, ErrorText, FilterBar, SearchInput, errMsg, menuInset } from "../components/ui";
 import { AddDialog, type AddRequest } from "../features/connectors/add-panel";
 import { CatalogSection, type EntryState } from "../features/connectors/catalog";
 import { BearerDialog, ByoWizard } from "../features/connectors/credentials";
@@ -200,7 +200,7 @@ export function Connectors() {
 
   return (
     <div className="space-y-6">
-      <FilterBar>
+      <FilterBar className={`max-sm:flex-nowrap ${menuInset}`}>
         <SearchInput
           ref={input}
           className="flex-1 [&_input]:sm:h-8"
@@ -216,7 +216,7 @@ export function Connectors() {
             if (e.key === "Escape" && search) { e.stopPropagation(); setSearch(""); }
           }}
         />
-        <Button type="button" className="w-full sm:h-8 sm:w-auto" onClick={() => setDialog({ kind: "add" })}>
+        <Button type="button" className="sm:h-8" onClick={() => setDialog({ kind: "add" })}>
           <Icon icon={Plus} className="size-4" aria-hidden="true" />
           Añadir
         </Button>

@@ -1,7 +1,7 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { api, usable, type UsageReport, type UsageWindow } from "../api/client";
-import { Card, ErrorText, FilterBar, Segmented, Select, iconButton } from "../components/ui";
+import { Card, ErrorText, FilterBar, Segmented, Select, iconButton, menuInset } from "../components/ui";
 import { AreaChart, StackedBar, compact, percent, providerColor, usd } from "../components/usage-charts";
 import { ProviderIcon, useNodes } from "../features/composer/launch-picker";
 import { expectedRemaining, paceTitle, windowLabel, windowMinutes, windowReset } from "../lib/usage-pace";
@@ -125,7 +125,7 @@ export function Usage() {
   const providers = Object.keys(PROVIDER_NAMES);
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <div className={`flex items-center justify-between gap-2 ${windowCloseInset}`}>
+      <div className={`flex items-center justify-between gap-2 ${menuInset} ${windowCloseInset}`}>
         <h1 className="text-xl font-bold">Uso</h1>
         <button type="button" className={iconButton} title="Recargar" aria-label="Recargar"
           disabled={tab === "limits" && refreshUsage.isPending}
@@ -148,7 +148,7 @@ export function Usage() {
           {nodes.map((n) => {
             const on = selected.some((s) => s.value === n.value);
             return <button key={n.value} type="button" aria-pressed={on} onClick={() => toggle(n.value)}
-              className={cx("min-h-11 rounded-full border px-2.5 py-1 sm:min-h-0", on ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900" : "border-slate-300 text-slate-500 dark:border-border dark:text-muted")}>{n.label}</button>;
+              className={cx("min-h-11 rounded-full border px-2.5 py-1 sm:min-h-0", on ? "border-slate-900 bg-slate-900 text-white dark:border-accent-mark dark:bg-accent" : "border-slate-300 text-slate-500 dark:border-border dark:text-muted")}>{n.label}</button>;
           })}
         </div>
       )}
@@ -267,7 +267,7 @@ function History({ report, provider, money, by, setBy }: { report: UsageReport; 
                       {g.provider && <ProviderIcon driver={g.provider} model={g.label} />}
                       <span className="truncate">{g.label}</span>
                     </div>
-                    <div className="usage-bar mt-1 h-1 rounded-full" style={{ width: `${top ? (g.value / top) * 100 : 0}%`, background: g.provider ? providerColor(g.provider) : "#94a3b8" }} />
+                    <div className="usage-bar mt-1 h-1 rounded-full" style={{ width: `${top ? (g.value / top) * 100 : 0}%`, background: g.provider ? providerColor(g.provider) : "var(--color-chart-other)" }} />
                   </td>
                   <td className="py-1.5 text-right tabular-nums">{fmt(g.value)}</td>
                   <td className="py-1.5 text-right tabular-nums text-slate-500 dark:text-muted">{total ? percent(g.value / total) : "—"}</td>

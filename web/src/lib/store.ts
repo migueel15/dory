@@ -87,7 +87,6 @@ export const events = {
   /** The turn filter of a thread changed (thread id). */
   turnFilterChanged: createEmitter<string>(),
   commandsOpen: createEmitter(),
-  focusThreadSearch: createEmitter(),
   toggleThreadList: createEmitter(),
   fontsChanged: createEmitter(),
   scaleChanged: createEmitter(),

@@ -1,10 +1,11 @@
 import { Bell,BellRinging,Check,CheckCircle,ClipboardText,GitBranch,GitMerge,Question,Ticket,Trash,WarningCircle,X } from "@phosphor-icons/react";
+import { useAnchor } from "../lib/anchor";
 import { exposed,visibleNotices } from "./notice-visibility";
 import { Icon, IconDot, type IconComponent } from "./icon";
 import { MenuRow,MenuRowContent,menuRow } from "./menu-row";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect,useLayoutEffect,useRef,useState,type CSSProperties } from "react";
+import { useEffect,useRef,useState } from "react";
 import { createPortal } from "react-dom";
 import { req } from "../api/client";
 import { qk } from "../api/queries/keys";
@@ -76,7 +77,7 @@ function NoticeContent({ notice: n, unread, toast, time, date }: { notice: Notic
       <span className="relative mt-0.5 inline-flex shrink-0">
         <Icon icon={kind.icon} className={`!size-4 ${kind.tone}`} />
         {unread && !toast && (
-          <span className="pointer-events-none absolute -right-0.5 -top-0.5 size-2 rounded-full bg-blue-500 ring-2 ring-white group-hover:ring-slate-100 dark:ring-surface dark:group-hover:ring-raised" role="img" aria-label="Sin leer" />
+          <span className="pointer-events-none absolute -right-0.5 -top-0.5 size-2 rounded-full bg-info ring-2 ring-white group-hover:ring-slate-100 dark:ring-surface dark:group-hover:ring-raised" role="img" aria-label="Sin leer" />
         )}
       </span>
       <span className="min-w-0 flex-1">
@@ -110,9 +111,8 @@ const PAGE_SIZE = 50;
 const dateFmt = new Intl.DateTimeFormat("es", { dateStyle: "short", timeStyle: "medium" });
 
 // NoticeInbox shows the inbox with its unread counter. Reading a notice marks
-// it read on every device. With row it is a line of the phone's "Más" panel,
-// and onNavigate runs when a notice opens its page.
-export function NoticeInbox({ row, onNavigate }: { row?: boolean; onNavigate?: () => void } = {}) {
+// it read on every device.
+export function NoticeInbox() {
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const notices = useNotices();
@@ -131,7 +131,6 @@ export function NoticeInbox({ row, onNavigate }: { row?: boolean; onNavigate?: (
   // also brings the relative times up to date.
   const [open, setOpen] = useState(false);
   const [visible, setVisible] = useState(PAGE_SIZE);
-  const [pos, setPos] = useState<CSSProperties>({});
   const shown = filter === "unread" ? unread : list;
   const displayed = open ? shown.slice(0, visible) : [];
   // hold keeps the panel's height while its list gets shorter, so the controls
@@ -145,73 +144,33 @@ export function NoticeInbox({ row, onNavigate }: { row?: boolean; onNavigate?: (
   const go = (n: Notice) => {
     if (!n.read_at) read.mutate([n.id]);
     close();
-    if (n.url) {
-      onNavigate?.();
-      navigate({ to: n.url as never });
-    }
+    if (n.url) navigate({ to: n.url as never });
   };
-  // place opens the panel to the right of the icon, clamped to the viewport.
-  const place = () => {
-    const t = trigger.current;
-    if (!t) return;
-    if (panel.current) panel.current.style.minHeight = "";
-    const r = t.getBoundingClientRect();
-    if (row) {
-      // The row sits low on the screen, so the panel opens above it.
-      setPos({ width: window.innerWidth - 24, left: 12, top: "auto", bottom: window.innerHeight - r.top + 8, maxHeight: Math.round(r.top - 60) });
-      return;
-    }
-    const besideLeft = r.right + 16;
-    const beside = besideLeft + Math.min(400, window.innerWidth - 24) <= window.innerWidth - 12;
-    const margin = beside ? 12 : Math.max(8, window.innerWidth - r.right);
-    const width = Math.min(400, window.innerWidth - margin * 2);
-    const left = beside ? besideLeft : Math.max(margin, r.right - width);
-    setPos({
-      width,
-      left,
-      top: beside ? "auto" : r.bottom + 8,
-      bottom: beside ? window.innerHeight - r.bottom : "auto",
-      // Under half the room it has, so it reads as a pop-up and not a full column.
-      maxHeight: Math.round(0.45 * (beside ? r.bottom - 12 : window.innerHeight - r.bottom - 20)),
-    });
-  };
-  useLayoutEffect(() => {
-    if (open) place();
-  }, [open]);
+  useAnchor({ open, trigger, panel, at: "top-right" });
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => !trigger.current?.contains(e.target as Node) && !panel.current?.contains(e.target as Node) && close();
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { close(); trigger.current?.focus(); } };
-    const onResize = () => place();
     document.addEventListener("mousedown", away);
     window.addEventListener("keydown", esc);
-    window.addEventListener("resize", onResize);
     return () => {
       document.removeEventListener("mousedown", away);
       window.removeEventListener("keydown", esc);
-      window.removeEventListener("resize", onResize);
     };
   }, [open]);
 
   return (
     <>
-      {row ? (
-        <button ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => open ? close() : setOpen(true)} className={`relative ${menuRow}`}>
-          <MenuRowContent icon={Bell} label="Avisos" value={unread.length > 0 ? `${unread.length > 99 ? "99+" : unread.length} sin leer` : undefined} arrow />
-          {unread.length > 0 && <span className="absolute left-7 top-[calc(50%-0.625rem)] size-2 rounded-full bg-blue-500 ring-2 ring-white dark:ring-surface" aria-hidden="true" />}
-        </button>
-      ) : (
-        <button ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={open} title={unread.length ? `Avisos, ${unread.length} sin leer` : "Avisos"} aria-label={unread.length ? `Avisos, ${unread.length} sin leer` : "Avisos"} onClick={() => open ? close() : setOpen(true)}
-          className={`grid min-h-11 min-w-11 place-items-center rounded-md hover:bg-slate-200 sm:min-h-0 sm:min-w-0 dark:hover:bg-raised ${open ? "bg-slate-200 text-slate-900 dark:bg-raised dark:text-text" : ""}`}>
-          <span className="relative inline-flex">
-            <Icon icon={Bell} className="size-5" />
-            {unread.length > 0 && <IconDot tone="info" />}
-          </span>
-        </button>
-      )}
+      <button ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={open} title={unread.length ? `Avisos, ${unread.length} sin leer` : "Avisos"} aria-label={unread.length ? `Avisos, ${unread.length} sin leer` : "Avisos"} onClick={() => open ? close() : setOpen(true)}
+        className={`grid min-h-11 min-w-11 place-items-center rounded-md hover:bg-slate-200 sm:min-h-0 sm:min-w-0 dark:hover:bg-raised ${open ? "bg-slate-200 text-slate-900 dark:bg-raised dark:text-text" : ""}`}>
+        <span className="relative inline-flex">
+          <Icon icon={Bell} className="size-5" />
+          {unread.length > 0 && <IconDot tone="info" />}
+        </span>
+      </button>
       {open && createPortal(
-        <div ref={panel} role="dialog" aria-label="Avisos" style={pos}
-          className="notif-in fixed z-[100] flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white text-slate-900 shadow-xl dark:border-border dark:bg-surface dark:text-text">
+        <div ref={panel} role="dialog" aria-label="Avisos"
+          className="popup notif-in fixed z-[100] flex max-h-[45dvh] w-[min(25rem,calc(100vw-1.5rem))] flex-col overflow-hidden text-slate-900 dark:text-text">
           <div className="shrink-0 space-y-2 border-b border-slate-200 px-3 py-2 dark:border-border">
             <div className="flex min-h-11 items-center gap-2 sm:min-h-8">
               <h2 className="text-base font-semibold">Avisos</h2>
@@ -255,8 +214,7 @@ export function NoticeInbox({ row, onNavigate }: { row?: boolean; onNavigate?: (
             )}
           </div>
         </div>,
-        // Inside the phone drawer (a modal dialog in the top layer) the panel must live in it to show above.
-        trigger.current?.closest("dialog") ?? document.body,
+        document.body,
       )}
     </>
   );
@@ -459,7 +417,7 @@ export function NoticeAlerts() {
   }, [notices.data]);
   if (toasts.length === 0) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+0.5rem)] z-[60] flex flex-col gap-2 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-auto sm:w-80" role="status">
+    <div className="pointer-events-none fixed inset-x-4 top-[calc(var(--safe-top)+0.5rem)] z-[60] flex flex-col gap-2 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-auto sm:w-80" role="status">
       {toasts.map((n) => (
         <Toast key={n.id} notice={n} onDismiss={() => setToasts((t) => t.filter((x) => x.id !== n.id))}
           onOpen={() => open(n)} />
@@ -495,7 +453,7 @@ function Toast({ notice: n, onOpen, onDismiss }: { notice: Notice & { automatic:
   const moved = useRef(false);
   return (
     <div ref={card} style={{ transform: `translateX(${dx}px)`, opacity: 1 - Math.min(Math.abs(dx) / 160, 0.8), transition: start.current === undefined ? "transform 150ms, opacity 150ms" : "none" }}
-      className="toast-in pointer-events-auto relative touch-pan-y rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface"
+      className="toast-in pointer-events-auto relative touch-pan-y rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border-strong dark:bg-surface"
       onPointerDown={(e) => { start.current = e.clientX; moved.current = false; }}
       onPointerMove={(e) => { if (start.current === undefined) return; const d = e.clientX - start.current; if (!moved.current && Math.abs(d) > 6) { moved.current = true; e.currentTarget.setPointerCapture(e.pointerId); } if (moved.current) setDx(d); }}
       onPointerUp={() => { start.current = undefined; if (Math.abs(dx) > 80) close(); else setDx(0); }}

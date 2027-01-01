@@ -5,7 +5,7 @@ import { composerMenu } from "./composer-menu";
 import { composerFrame } from "./composer-styles";
 import { useOutside } from "./model-picker";
 
-export const mobileSendButton = "grid size-9 max-sm:[&>svg]:size-[1.375rem] shrink-0 place-items-center rounded-full bg-slate-900 text-white transition-colors disabled:bg-slate-200 disabled:text-slate-400 dark:bg-white dark:text-slate-900 dark:disabled:bg-raised dark:disabled:text-muted";
+export const mobileSendButton = "grid size-9 max-sm:[&>svg]:size-[1.375rem] shrink-0 place-items-center rounded-full bg-slate-900 text-white transition-colors disabled:bg-slate-200 disabled:text-slate-400 dark:bg-accent dark:disabled:bg-raised dark:disabled:text-muted";
 const plusButton = "pointer-events-auto [-webkit-tap-highlight-color:transparent] grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary";
 
 // MobileComposer is the phone message box of the start screen, the threads,

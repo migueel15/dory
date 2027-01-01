@@ -65,8 +65,8 @@ body.settings {
 }
 @media (prefers-color-scheme: dark) {
   body.settings {
-    --bg: #0f0f11; --fg: #e6e6e8; --muted: #b4b4bd; --card: #17171a;
-    --line: #1d1d21; --raised: #1d1d21; --strong: #414149;
+    --bg: #07090d; --fg: #e9ebef; --muted: #a8adb8; --card: #0e1116;
+    --line: #171b23; --raised: #151920; --strong: #343b48; --accent: #5f7196;
   }
 }
 .settings .topbar { justify-content: flex-start; gap: .25rem; min-height: 3.25rem; }

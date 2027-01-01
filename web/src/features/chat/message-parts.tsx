@@ -99,7 +99,7 @@ function ZoneQuoteCard({ data, threadId, crop }: { data: ZoneQuoteData; threadId
           aria-label={data.label}
           onClose={() => setOpen(false)}
           onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
-          className="m-auto max-h-[92dvh] max-w-[94vw] overflow-hidden rounded-xl bg-white text-slate-900 backdrop:bg-black/75 dark:bg-surface dark:text-text"
+          className="m-auto max-h-[92dvh] max-w-[94vw] overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 backdrop:bg-black/75 dark:border-border-strong dark:bg-surface dark:text-text"
         >
           <div className="flex items-center justify-between gap-4 px-3 py-2">
             <span className="min-w-0 truncate text-sm">{data.label}</span>

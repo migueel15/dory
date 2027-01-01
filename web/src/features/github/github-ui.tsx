@@ -1,11 +1,12 @@
 import { LinkedCI } from "./ci";
+import { useAnchor, type Anchor } from "../../lib/anchor";
 import { Link as RouterLink } from "@tanstack/react-router";
 import { ArrowBendUpLeft, ArrowCounterClockwise, CaretDown, ChatCircle, Check, CheckCircle, Clock, Code, Eye, File, Flag, GitBranch, GitMerge, GitPullRequest, GithubLogo, PencilSimple, Plus, RadioButton, User, X, type Icon as PhosphorIcon, type IconWeight } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useLocalDictation } from "../composer/local-dictation";
 import { DictationMic, DictationPreview, useEnterFinishesDictation } from "../composer/dictation-ui";
 import { defaultUrlTransform, Md } from "../../components/markdown";
-import { ErrorText, Textarea } from "../../components/ui";
+import { ErrorText, popupOption, popupRow, Textarea } from "../../components/ui";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
 
 // Phosphor icons shared by the GitHub views.
@@ -48,7 +49,7 @@ export function Tip({ text, children }: { text: string; children: ReactNode }) {
 
 const tones = {
   plain: "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-border dark:bg-surface dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white",
-  active: "border-blue-300 bg-blue-50 text-blue-700 dark:border-accent-border dark:bg-accent-subtle dark:text-accent-text",
+  active: "border-accent-border bg-accent-subtle text-accent-text",
   green: "border-success-border bg-success-subtle text-success-text hover:opacity-90",
   red: "border-slate-200 bg-white text-slate-500 dark:text-muted hover:border-danger-border hover:bg-danger-subtle hover:text-danger-text dark:border-border dark:bg-surface",
 };
@@ -81,17 +82,11 @@ export function IconButton({ icon, label, tip, onClick, disabled, tone = "plain"
 }
 
 // Menu opens a floating panel under its trigger and closes on outside click or Escape.
-export function Menu({ trigger, children, align = "left" }: { trigger: (open: boolean, toggle: () => void) => ReactNode; children: (close: () => void) => ReactNode; align?: "left" | "right" }) {
+export function Menu({ trigger, children, at = "bottom-right" }: { trigger: (open: boolean, toggle: () => void) => ReactNode; children: (close: () => void) => ReactNode; at?: Anchor }) {
   const [open, setOpen] = useState(false);
-  const [up, setUp] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  // Open upwards when the panel would not fit below the trigger.
-  useLayoutEffect(() => {
-    if (!open || !box.current || !panel.current) return;
-    const t = box.current.getBoundingClientRect(), h = panel.current.offsetHeight + 8;
-    setUp(t.bottom + h > window.innerHeight && t.top - h > 0);
-  }, [open]);
+  useAnchor({ open, trigger: box, panel, at });
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
@@ -104,7 +99,7 @@ export function Menu({ trigger, children, align = "left" }: { trigger: (open: bo
     <div ref={box} className="relative inline-flex">
       {trigger(open, () => setOpen(!open))}
       {open && (
-        <div data-github-menu ref={panel} className={`absolute z-20 ${up ? "bottom-full mb-1.5" : "top-full mt-1.5"} min-w-56 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-border dark:bg-surface ${align === "right" ? "right-0" : "left-0"}`}>
+        <div data-github-menu ref={panel} className="popup fixed z-20 min-w-56 overflow-y-auto p-1">
           {children(() => setOpen(false))}
         </div>
       )}
@@ -114,7 +109,7 @@ export function Menu({ trigger, children, align = "left" }: { trigger: (open: bo
 
 export function MenuItem({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 dark:text-text dark:hover:bg-raised">
+    <button type="button" onClick={onClick} className={popupRow}>
       {children}
     </button>
   );
@@ -130,7 +125,7 @@ export function UserPicker({ tip, title, users, note, onPick, disabled, extra }:
     <Menu
       trigger={(open, toggle) => (
         <Tip text={tip}>
-          <button type="button" aria-label={tip} disabled={disabled} onClick={toggle} className={`grid size-6 place-items-center rounded-full border border-dashed transition-colors disabled:opacity-40 ${open ? "border-blue-500 dark:border-accent text-blue-600 dark:text-accent-text" : "border-slate-400 text-slate-500 hover:border-blue-500 dark:hover:border-accent hover:text-blue-600 dark:hover:text-accent-text"}`}>
+          <button type="button" aria-label={tip} disabled={disabled} onClick={toggle} className={`grid size-6 place-items-center rounded-full border border-dashed transition-colors disabled:opacity-40 ${open ? "border-accent-mark text-accent-text" : "border-slate-400 text-slate-500 hover:border-accent-mark hover:text-accent-text"}`}>
             <GhIcon i={icons.plus} className="size-3.5" />
           </button>
         </Tip>
@@ -210,7 +205,7 @@ function options(mark: string, query: string, people: string[], links: Link[]): 
     key: String(l.number), insert: `#${l.number}`,
     node: <>
       <span className={linkColor[l.state] ?? "text-slate-500 dark:text-muted"}><GhIcon i={l.pull ? icons.merge : icons.issue} className="size-4" /></span>
-      <span className="font-mono text-xs text-slate-400 dark:text-muted">#{l.number}</span>
+      <span className="tabular-nums text-xs text-slate-400 dark:text-muted">#{l.number}</span>
       <span className="min-w-0 flex-1 truncate">{l.title}</span>
     </>,
   }));
@@ -291,9 +286,9 @@ export function MentionArea({ value, onValue, people, links = [], boxRef, onKeyD
         <DictationMic dictation={dictation} disabled={rest.disabled || rest.readOnly} />
       </div>}
       {!dictation.active && m && found.length > 0 && (
-        <div ref={list} role="listbox" style={{ left: Math.max(0, Math.min(m.x, (own.current?.clientWidth ?? 400) - (m.mark === "#" ? 352 : 224))), ...(up ? { top: m.top - 4, transform: "translateY(-100%)" } : { top: m.y + 4 }) }} className={`absolute z-30 ${m.mark === "#" ? "w-88" : "w-56"} overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-border dark:bg-surface`}>
+        <div ref={list} role="listbox" style={{ left: Math.max(0, Math.min(m.x, (own.current?.clientWidth ?? 400) - (m.mark === "#" ? 352 : 224))), ...(up ? { top: m.top - 4, transform: "translateY(-100%)" } : { top: m.y + 4 }) }} className={`popup absolute z-30 ${m.mark === "#" ? "w-88" : "w-56"} overflow-hidden p-1`}>
           {found.map((p, i) => (
-            <button key={p.key} type="button" role="option" aria-selected={i === sel} onMouseDown={(e) => { e.preventDefault(); pick(p); }} onMouseEnter={() => setSel(i)} className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${i === sel ? "bg-blue-50 text-blue-700 dark:bg-accent-subtle dark:text-accent-text" : "text-slate-700 dark:text-text"}`}>
+            <button key={p.key} type="button" role="option" aria-selected={i === sel} onMouseDown={(e) => { e.preventDefault(); pick(p); }} onMouseEnter={() => setSel(i)} className={popupOption(false, i === sel)}>
               {p.node}
             </button>
           ))}
@@ -311,7 +306,7 @@ export const RefContext = createContext<{ owner: string; repo: string; links: Li
 const refLinks = (md: string) =>
   md.split(/(```[\s\S]*?```|`[^`\n]*`)/).map((part, i) => (i % 2 ? part : part.replace(/(^|[^\w&/#[])#(\d+)\b/g, "$1[#$2](dory-ref:$2)"))).join("");
 
-const refCls = "inline-flex items-center gap-0.5 rounded px-1 font-medium text-blue-700 no-underline hover:bg-blue-50 hover:underline dark:text-accent-text dark:hover:bg-accent-subtle";
+const refCls = "inline-flex items-center gap-0.5 rounded px-1 font-medium text-accent-text no-underline hover:bg-accent-subtle hover:underline";
 
 // PrRefChip is the "#N" chip of a pull request: a state dot and the number,
 // with a tooltip of its kind, title and state. Messages and the stack bar share it.

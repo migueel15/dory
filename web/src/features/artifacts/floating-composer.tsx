@@ -35,7 +35,7 @@ export function FloatingComposer({ threadId, onSent, above, disableQuoteSelectio
     <div className="overflow-hidden rounded-t-3xl border-b border-slate-200/70 dark:border-border/70">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-4 py-2 text-left text-xs text-slate-500 hover:bg-slate-50/70 dark:text-muted dark:hover:bg-raised/40">
         {open ? <Icon icon={CaretDown} className="size-3 shrink-0" /> : <Icon icon={CaretRight} className="size-3 shrink-0" />}
-        {t.running && <Icon icon={CircleNotch} className="size-3.5 shrink-0 animate-spin text-blue-500" />}
+        {t.running && <Icon icon={CircleNotch} className="size-3.5 shrink-0 animate-spin text-info" />}
         <span className="shrink-0 font-medium text-slate-700 dark:text-text-secondary">{(t.status === "waiting" || (t.pending_questions ?? 0) > 0) ? "Te necesita" : t.running ? "Trabajando" : t.status === "error" ? "Error" : "Inactivo"}</span>
         {!open && previewLine && <span className="min-w-0 truncate">{previewLine}</span>}
       </button>

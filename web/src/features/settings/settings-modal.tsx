@@ -259,10 +259,10 @@ export function SettingsModal({ onClose, initial }: { onClose: () => void; initi
   const Body = section.component;
   const showListOnMobile = active === null;
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-0 md:p-6" onClick={handleClose}>
+    <div className="md:safe-area fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-0 md:p-6" onClick={handleClose}>
       <div role="dialog" aria-modal="true" aria-label="Ajustes" onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full flex-col overflow-hidden bg-slate-50 dark:bg-canvas md:max-h-[56rem] md:max-w-6xl md:flex-row md:rounded-xl md:border md:border-slate-200 md:shadow-xl md:dark:border-border">
-        <div className={`${showListOnMobile ? "flex min-h-0 flex-1" : "hidden"} flex-col bg-white dark:bg-surface md:flex md:w-60 md:flex-none md:shrink-0 md:border-r md:border-slate-200 md:dark:border-border`}>
+        className="max-md:safe-area flex h-full w-full flex-col overflow-hidden bg-slate-50 dark:bg-canvas md:max-h-[56rem] md:max-w-6xl md:flex-row md:rounded-xl md:border md:border-slate-200 md:shadow-xl md:dark:border-border-strong">
+        <div className={`${showListOnMobile ? "flex min-h-0 flex-1" : "hidden"} sidebar-tones flex-col bg-white dark:bg-surface md:flex md:w-60 md:flex-none md:shrink-0 md:border-r md:border-slate-200 md:dark:border-border`}>
           <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-border md:hidden">
             <span className="text-base font-semibold">Ajustes</span>
             <button type="button" title="Cerrar" aria-label="Cerrar" onClick={handleClose} className={iconButton}>
@@ -308,7 +308,7 @@ export function SettingsModal({ onClose, initial }: { onClose: () => void; initi
                         return (
                           <div key={s.id} className="flex flex-col gap-0.5">
                             <button type="button" role="listitem" onClick={() => open({ section: s, group: g.title })}
-                              className="flex min-h-11 w-full min-w-0 shrink-0 items-center gap-2.5 rounded-md px-3 py-1.5 text-left text-sm font-medium text-slate-900 hover:bg-slate-100 focus:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent dark:text-text dark:hover:bg-raised dark:hover:text-white dark:focus:bg-raised dark:focus:text-white md:min-h-8 md:gap-2">
+                              className="flex min-h-11 w-full min-w-0 shrink-0 items-center gap-2.5 rounded-md px-3 py-1.5 text-left text-sm font-medium text-slate-900 hover:bg-slate-100 focus:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-mark dark:text-text dark:hover:bg-raised dark:hover:text-white dark:focus:bg-raised dark:focus:text-white md:min-h-8 md:gap-2">
                               <Icon icon={SectionIcon} className="size-4 shrink-0 text-slate-500 dark:text-muted" aria-hidden="true" />
                               <span className="min-w-0 flex-1 whitespace-normal break-words">{s.label}</span>
                               <Icon icon={CaretRight} className="ml-auto size-4 shrink-0 text-slate-500 dark:text-muted md:hidden" aria-hidden="true" />
@@ -317,7 +317,7 @@ export function SettingsModal({ onClose, initial }: { onClose: () => void; initi
                               <div className="ml-5 flex flex-col gap-0.5 border-l border-slate-200 pl-2 dark:border-border">
                                 {options.map((opt, i) => (
                                   <button key={`${s.id}-${opt}-${i}`} type="button" role="listitem" onClick={() => open({ section: s, group: g.title, option: opt })}
-                                    className="flex min-h-11 w-full min-w-0 shrink-0 items-center rounded-md px-2.5 py-1.5 text-left text-sm leading-snug text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus:bg-slate-100 focus:text-slate-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white dark:focus:bg-raised dark:focus:text-white md:min-h-7">
+                                    className="flex min-h-11 w-full min-w-0 shrink-0 items-center rounded-md px-2.5 py-1.5 text-left text-sm leading-snug text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus:bg-slate-100 focus:text-slate-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-mark dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white dark:focus:bg-raised dark:focus:text-white md:min-h-7">
                                     <span className="min-w-0 flex-1 whitespace-normal break-words">{opt}</span>
                                   </button>
                                 ))}
@@ -334,7 +334,7 @@ export function SettingsModal({ onClose, initial }: { onClose: () => void; initi
                 <span className={`px-3 pb-1 text-xs font-medium text-slate-500 dark:text-muted ${gi === 0 ? "pt-2" : "pt-3"}`}>{g.title}</span>
                 {g.sections.map(({ id, label, icon: SectionIcon }) => (
                   <button key={id} type="button" onClick={() => selectSection(id)} aria-current={id === section.id ? "page" : undefined}
-                    className={`flex min-h-11 items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm focus:bg-slate-100 focus:text-slate-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent dark:focus:bg-raised dark:focus:text-white md:min-h-8 md:gap-2 ${id === section.id ? "md:bg-slate-100 md:font-medium md:text-slate-900 md:dark:bg-raised md:dark:text-white" : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-text dark:hover:bg-raised dark:hover:text-white md:text-slate-600 md:dark:text-text-secondary"}`}>
+                    className={`flex min-h-11 items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm focus:bg-slate-100 focus:text-slate-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-mark dark:focus:bg-raised dark:focus:text-white md:min-h-8 md:gap-2 ${id === section.id ? "md:bg-slate-100 md:font-medium md:text-slate-900 md:dark:bg-hover md:dark:text-white" : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-text dark:hover:bg-raised dark:hover:text-white md:text-slate-600 md:dark:text-text-secondary"}`}>
                     <Icon icon={SectionIcon} className="size-4 shrink-0 text-slate-500 dark:text-muted" aria-hidden="true" />
                     <span className="truncate">{label}</span>
                     <Icon icon={CaretRight} className="ml-auto size-4 shrink-0 text-slate-500 dark:text-muted md:hidden" aria-hidden="true" />

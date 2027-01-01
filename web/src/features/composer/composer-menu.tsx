@@ -4,7 +4,7 @@ import { Icon } from "../../components/icon";
 
 // The list the + of the phone box opens, with the measures of the Claude app:
 // 220 px wide and 48 px rows, each with its icon and its name.
-export const composerMenu = "absolute bottom-full left-2.5 z-40 mb-1 max-h-[calc(100dvh-14rem)] w-[13.75rem] origin-bottom-left animate-[extras-in_160ms_ease-out] overflow-y-auto overscroll-contain rounded-[1.75rem] border border-slate-200 bg-white p-1.5 shadow-lg dark:border-border-strong dark:bg-raised";
+export const composerMenu = "popup absolute bottom-full left-2.5 z-40 mb-1 max-h-[calc(100dvh-14rem)] w-[13.75rem] origin-bottom-left animate-[extras-in_160ms_ease-out] overflow-y-auto overscroll-contain rounded-[1.75rem] p-1.5";
 export const composerMenuRow = "flex h-12 w-full shrink-0 items-center gap-2 rounded-[1.375rem] px-3 text-left text-base text-slate-900 active:bg-slate-100 disabled:opacity-40 dark:text-text dark:active:bg-white/10";
 
 export function ComposerMenuItem({ icon, label, checked, onClick, disabled }: {

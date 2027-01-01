@@ -1,4 +1,5 @@
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useAnchor, type Anchor } from "../../lib/anchor";
 import { CaretDown, Check, MagnifyingGlass, Star } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -15,7 +16,7 @@ import { formatChord } from "./dictation-shortcut";
 
 export type MenuOption = { value: string; label: string; group?: string; modelId?: string; icon?: React.ReactNode };
 
-// Chip is a compact dropdown for the composer toolbar; the menu opens upwards.
+// Chip is a compact dropdown for the composer toolbar; at says where its menu opens.
 // The trigger styles of every selector: a compact chip, a bordered pill
 // (phones) and inline text (a name inside a sentence). The menu is the same.
 const chipStyles = {
@@ -25,84 +26,57 @@ const chipStyles = {
   text: "inline-flex max-w-full items-center gap-1 font-semibold underline decoration-slate-300 decoration-2 underline-offset-4 dark:decoration-border",
 };
 
-export function Chip({ value, options, onChange, title, icon, below = false, align = "left", prefix, shortcutBranch = false, variant = "chip", placeholder }: { variant?: "chip" | "pill" | "text" | "row"; placeholder?: string; value: string; options: MenuOption[]; onChange: (v: string) => void; title: string; icon?: React.ReactNode; below?: boolean; align?: "left" | "right"; prefix?: string; shortcutBranch?: boolean }) {
+export function Chip({ value, options, onChange, title, icon, at = "top-right", prefix, shortcutBranch = false, variant = "chip", placeholder, hint, triggerRef }: { hint?: string; triggerRef?: React.RefObject<HTMLButtonElement | null>; variant?: "chip" | "pill" | "text" | "row"; placeholder?: string; value: string; options: MenuOption[]; onChange: (v: string) => void; title: string; icon?: React.ReactNode; at?: Anchor; prefix?: string; shortcutBranch?: boolean }) {
   const [open, setOpen] = useState(false);
   const getShortcut = useShortcuts();
   const box = useOutside(open, () => setOpen(false));
   const current = options.find((o) => o.value === value);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const ownTrigger = useRef<HTMLButtonElement>(null);
+  const trigger = triggerRef ?? ownTrigger;
   const menu = useRef<HTMLUListElement>(null);
-  const [place, setPlace] = useState<{ left: number; top: number; right: "auto"; bottom: "auto"; marginTop: 0; marginBottom: 0; maxHeight?: number }>();
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const filtered = options.filter((o) => o.label.toLowerCase().includes(query.toLowerCase()));
   const mobile = useMobile();
   const close = () => { setOpen(false); setQuery(""); trigger.current?.focus(); };
+  const show = () => { setHighlight(Math.max(0, options.findIndex((o) => o.value === value))); setOpen(true); };
+  // It closes first, so onChange may move the focus elsewhere.
+  const pick = (v: string) => { close(); onChange(v); };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!open) return;
+    if (e.key === "Escape") { e.stopPropagation(); close(); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((i) => Math.min(i + 1, filtered.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((i) => Math.max(i - 1, 0)); }
+    else if (e.key === "Enter" && filtered[highlight] && !(e.target as Element).closest('[role="option"]')) { e.preventDefault(); pick(filtered[highlight].value); }
+  };
+  useEffect(() => { if (open) menu.current?.querySelector("[data-highlight]")?.scrollIntoView({ block: "nearest" }); }, [open, highlight]);
   useCommand("branch", () => { if (!trigger.current?.getClientRects().length) return false; setQuery(""); setHighlight(0); setOpen(true); }, shortcutBranch);
-  // The desktop menu is clamped inside the viewport horizontally and flipped
-  // to the other side when the preferred one has no room.
-  useLayoutEffect(() => {
-    const boxEl = box.current;
-    const list = menu.current;
-    if (!open || mobile || !boxEl || !list) return;
-    const placeMenu = () => {
-      const a = trigger.current?.getBoundingClientRect();
-      const b = boxEl.getBoundingClientRect();
-      const t = list.getBoundingClientRect();
-      if (!a) return;
-      const m = 8, gap = 8;
-      const preferred = align === "right" ? a.right - t.width : a.left;
-      const left = Math.min(Math.max(m, preferred), window.innerWidth - t.width - m);
-      const fitsBelow = t.height + gap <= window.innerHeight - a.bottom - m;
-      const fitsAbove = t.height + gap <= a.top - m;
-      const belowSide = below ? fitsBelow || !fitsAbove : !fitsAbove && fitsBelow;
-      const top = belowSide ? a.bottom + gap - b.top : a.top - gap - t.height - b.top;
-      const maxHeight = Math.max(0, Math.floor(belowSide ? window.innerHeight - a.bottom - gap - m : a.top - gap - m));
-      setPlace({ left: Math.round(left - b.left), top: Math.round(top), right: "auto", bottom: "auto", marginTop: 0, marginBottom: 0, maxHeight: Math.min(288, maxHeight) });
-    };
-    placeMenu();
-    window.addEventListener("resize", placeMenu);
-    window.addEventListener("scroll", placeMenu, true);
-    return () => {
-      window.removeEventListener("resize", placeMenu);
-      window.removeEventListener("scroll", placeMenu, true);
-    };
-  }, [open, mobile, align, below]);
+  useAnchor({ open: open && !mobile, trigger, panel: menu, at, gap: 8 });
   return (
-    <div ref={box} onKeyDown={(e) => { if (open && e.key === "Escape") { e.stopPropagation(); close(); } }} className={variant === "text" ? "relative inline-block" : variant === "row" ? "relative [&>button>svg:first-child]:size-5" : "relative"}>
-      <button ref={trigger} type="button" title={shortcutBranch ? `${title} (${formatChord(getShortcut("branch"))})` : title} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}
+    <div ref={box} onKeyDown={onKeyDown} className={variant === "text" ? "relative inline-block" : variant === "row" ? "relative [&>button>svg:first-child]:size-5" : "relative"}>
+      <button ref={trigger} type="button" title={shortcutBranch || hint ? `${title} (${hint ?? formatChord(getShortcut("branch"))})` : title} aria-haspopup="listbox" aria-expanded={open} onClick={() => (open ? setOpen(false) : show())}
         className={chipStyles[variant]}>
         {variant !== "text" && (current?.icon ?? icon)}<span className={variant === "row" ? "min-w-0 flex-1 truncate" : "truncate"}>{prefix && `${prefix} `}{!value && placeholder ? placeholder : current?.label ?? value}</span><Icon icon={CaretDown} className="size-3 shrink-0 opacity-60" />
       </button>
       {open && (mobile ? <Sheet title={title} onClose={close}>
         <ul role="listbox" className="space-y-0.5">
-          {shortcutBranch && <li><input autoFocus aria-label="Buscar rama" value={query} onChange={(e) => { setQuery(e.target.value); setHighlight(0); }} onKeyDown={(e) => {
-            if (e.key === "Escape") { e.stopPropagation(); close(); }
-            else if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((i) => Math.min(i + 1, filtered.length - 1)); }
-            else if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((i) => Math.max(i - 1, 0)); }
-            else if (e.key === "Enter" && filtered[highlight]) { e.preventDefault(); onChange(filtered[highlight].value); close(); }
-          }} className="w-full rounded bg-transparent px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500" /></li>}
+          {shortcutBranch && <li><input autoFocus aria-label="Buscar rama" value={query} onChange={(e) => { setQuery(e.target.value); setHighlight(0); }} className="w-full rounded bg-transparent px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent-mark" /></li>}
           {filtered.map((o, i) => (
             <li key={o.value}>
-              <button type="button" role="option" aria-selected={o.value === value} onClick={() => { onChange(o.value); close(); }}
-                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm max-sm:min-h-11 max-sm:px-3 max-sm:text-base hover:bg-slate-100 dark:hover:bg-raised aria-selected:bg-blue-50 aria-selected:font-medium aria-selected:text-blue-900 aria-pressed:bg-blue-50 aria-pressed:font-medium aria-pressed:text-blue-900 dark:aria-selected:bg-accent-subtle dark:aria-selected:text-white dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-white ${shortcutBranch && i === highlight ? "bg-slate-100 dark:bg-raised" : ""}`}>
+              <button type="button" role="option" aria-selected={o.value === value} onClick={() => pick(o.value)}
+                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm max-sm:min-h-11 max-sm:px-3 max-sm:text-base hover:bg-slate-100 dark:hover:bg-raised aria-selected:bg-accent-subtle aria-selected:font-medium aria-selected:text-accent-text aria-pressed:bg-accent-subtle aria-pressed:font-medium aria-pressed:text-accent-text dark:aria-selected:text-white dark:aria-pressed:text-white ${shortcutBranch && i === highlight ? "bg-slate-100 dark:bg-raised" : ""}`}>
                 {o.icon}<span className="min-w-0 flex-1 truncate">{o.label}</span>{o.value === value && <Icon icon={Check} className="size-3.5" />}
               </button>
             </li>
           ))}
         </ul>
       </Sheet> : (
-        <ul ref={menu} role="listbox" style={place} className={`absolute ${align === "right" ? "right-0" : "left-0"} z-20 max-h-72 min-w-[12rem] max-w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg dark:border-border dark:bg-surface ${below ? "top-full mt-2" : "bottom-full mb-2"}`}>
-          {shortcutBranch && <li><input autoFocus aria-label="Buscar rama" value={query} onChange={(e) => { setQuery(e.target.value); setHighlight(0); }} onKeyDown={(e) => {
-            if (e.key === "Escape") { e.stopPropagation(); close(); }
-            else if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((i) => Math.min(i + 1, filtered.length - 1)); }
-            else if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((i) => Math.max(i - 1, 0)); }
-            else if (e.key === "Enter" && filtered[highlight]) { e.preventDefault(); onChange(filtered[highlight].value); close(); }
-          }} className="w-full rounded bg-transparent px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500" /></li>}
+        <ul ref={menu} role="listbox" className="popup fixed z-20 max-h-72 min-w-[12rem] max-w-[min(24rem,calc(100vw-2rem))] overflow-y-auto p-1">
+          {shortcutBranch && <li><input autoFocus aria-label="Buscar rama" value={query} onChange={(e) => { setQuery(e.target.value); setHighlight(0); }} className="w-full rounded bg-transparent px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent-mark" /></li>}
           {filtered.map((o, i) => (
             <li key={o.value}>
-              <button type="button" role="option" aria-selected={o.value === value} onClick={() => { onChange(o.value); close(); }}
-                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised aria-selected:bg-blue-50 aria-selected:font-medium aria-selected:text-blue-900 aria-pressed:bg-blue-50 aria-pressed:font-medium aria-pressed:text-blue-900 dark:aria-selected:bg-accent-subtle dark:aria-selected:text-white dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-white ${shortcutBranch && i === highlight ? "bg-slate-100 dark:bg-raised" : ""}`}>
+              <button type="button" role="option" data-highlight={i === highlight || undefined} aria-selected={o.value === value} onClick={() => pick(o.value)}
+                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised aria-selected:bg-accent-subtle aria-selected:font-medium aria-selected:text-accent-text aria-pressed:bg-accent-subtle aria-pressed:font-medium aria-pressed:text-accent-text dark:aria-selected:text-white dark:aria-pressed:text-white ${i === highlight && o.value !== value ? "bg-slate-100 dark:bg-raised" : ""}`}>
                 {o.icon}<span className="min-w-0 flex-1 truncate">{o.label}</span>{o.value === value && <Icon icon={Check} className="size-3.5" />}
               </button>
             </li>
@@ -131,7 +105,7 @@ export type ModelProvider = { id: string; name: string; disabled?: boolean };
 const FAVORITES_TAB = "__favorites__";
 
 // ModelPicker filters the active provider's catalog and shows the selected model's reasoning levels.
-export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false, onDismissMention, models: rawModels, providers, selected, effort, effortsOf, onChange, modelId = selected, reportedEffort, onSelectClose, compact = false, iconOnly = false, align = "left" }: { keepComposerFocus?: boolean; onDismissMention?: () => void; models: ModelOption[]; providers: ModelProvider[]; selected: string; effort: string; effortsOf: (value: string) => { values: string[]; initial: string } | undefined; onChange: (value: string, effort: string) => void; modelId?: string; reportedEffort?: string; onSelectClose?: () => void; compact?: boolean; iconOnly?: boolean; align?: "left" | "right" }) {
+export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false, onDismissMention, models: rawModels, providers, selected, effort, effortsOf, onChange, modelId = selected, reportedEffort, onSelectClose, compact = false, iconOnly = false, at = "top-right" }: { keepComposerFocus?: boolean; onDismissMention?: () => void; models: ModelOption[]; providers: ModelProvider[]; selected: string; effort: string; effortsOf: (value: string) => { values: string[]; initial: string } | undefined; onChange: (value: string, effort: string) => void; modelId?: string; reportedEffort?: string; onSelectClose?: () => void; compact?: boolean; iconOnly?: boolean; at?: Anchor }) {
   const mentioning = !!onDismissMention;
   const [open, setOpen] = useState(mentioning);
   const getShortcut = useShortcuts();
@@ -171,51 +145,15 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   const suppressClick = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const [placement, setPlacement] = useState<{ above: boolean; maxHeight: number }>();
-  const gap = 8;
   const modelList = useRef<HTMLUListElement>(null);
   const effortList = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const listId = useId();
   const box = useOutside(open, () => { setOpen(false); onDismissMention?.(); });
+  useAnchor({ open: open && !compact, trigger: mentioning ? box : trigger, panel, at, gap: 8 });
   useLayoutEffect(() => {
-    const button = mentioning ? box.current : trigger.current;
-    const menu = panel.current;
-    if (!open) return;
-    if (compact) {
-      modelList.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-      return;
-    }
-    if (!button || !menu) return;
-
-    const viewport = window.visualViewport;
-    const place = () => {
-      const anchor = button.getBoundingClientRect();
-      const viewportTop = viewport?.offsetTop ?? 0;
-      const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
-      const aboveSpace = anchor.top - viewportTop - 2 * gap;
-      const belowSpace = viewportBottom - anchor.bottom - 2 * gap;
-      const menuHeight = menu.scrollHeight + (menu.offsetHeight - menu.clientHeight);
-      const above = menuHeight <= aboveSpace || (menuHeight > belowSpace && aboveSpace > belowSpace);
-      const maxHeight = Math.max(0, Math.floor(above ? aboveSpace : belowSpace));
-      setPlacement((previous) => previous?.above === above && previous.maxHeight === maxHeight ? previous : { above, maxHeight });
-    };
-    place();
-    const resize = new ResizeObserver(place);
-    resize.observe(menu);
-    resize.observe(button);
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    viewport?.addEventListener("resize", place);
-    viewport?.addEventListener("scroll", place);
-    return () => {
-      resize.disconnect();
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-      viewport?.removeEventListener("resize", place);
-      viewport?.removeEventListener("scroll", place);
-    };
-  }, [open, mentioning, box, compact]);
+    if (open && compact) modelList.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [open, compact]);
   const current = models.find((m) => m.value === selected);
   const activeProvider = providers.find((item) => item.id === provider && !item.disabled) ?? providers.find((item) => !item.disabled);
   const enabledProviders = new Set(providers.filter((item) => !item.disabled).map((item) => item.id));
@@ -505,7 +443,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
       });
     }
   };
-  const row = "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised aria-selected:bg-blue-50 aria-selected:font-medium aria-selected:text-blue-900 aria-pressed:bg-blue-50 aria-pressed:font-medium aria-pressed:text-blue-900 dark:aria-selected:bg-accent-subtle dark:aria-selected:text-white dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-white";
+  const row = "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-raised aria-selected:bg-accent-subtle aria-selected:font-medium aria-selected:text-accent-text aria-pressed:bg-accent-subtle aria-pressed:font-medium aria-pressed:text-accent-text dark:aria-selected:text-white dark:aria-pressed:text-white";
   return (
     <div ref={box} className="relative flex">
       <button ref={trigger} type="button" title={`${settingsLabel}${claude ? ` (${modelId})` : ""} · ${formatChord(getShortcut("model"))}`} aria-label={`Modelo y razonamiento: ${settingsLabel}`} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}
@@ -537,7 +475,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                     selectTab(FAVORITES_TAB);
                     setActiveColumn("models");
                   }}
-                  className="grid size-12 place-items-center rounded-xl aria-pressed:bg-blue-50 aria-pressed:text-blue-900 dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-white">
+                  className="grid size-12 place-items-center rounded-xl aria-pressed:bg-accent-subtle aria-pressed:text-accent-text dark:aria-pressed:text-white">
                   <Icon icon={Star} weight={!query && showingFavorites ? "fill" : "regular"} className={`size-6 ${!query && showingFavorites ? "text-warning-text" : "text-slate-600 dark:text-text-secondary"}`} />
                 </button>
               </li>
@@ -550,7 +488,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                       selectTab(item.id);
                       setActiveColumn("models");
                     }}
-                    className="grid size-12 place-items-center rounded-xl disabled:opacity-50 aria-pressed:bg-blue-50 aria-pressed:text-blue-900 dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-white [&>span]:size-6 [&_svg]:size-6">
+                    className="grid size-12 place-items-center rounded-xl disabled:opacity-50 aria-pressed:bg-accent-subtle aria-pressed:text-accent-text dark:aria-pressed:text-white [&>span]:size-6 [&_svg]:size-6">
                     <ProviderIcon driver={item.id} />
                   </button>
                 </li>
@@ -575,7 +513,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                   <li key={model.value} role="presentation"
                     onPointerDown={(e) => startReorder(e, index)}
                     style={itemStyle}
-                    className={`relative flex items-center rounded-xl select-none ${canReorder ? "cursor-grab" : ""} ${isDragging ? "opacity-0" : ""} ${!isDragging && isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : !isDragging && !drag ? "active:bg-slate-200 dark:active:bg-white/10" : ""}`}>
+                    className={`relative flex items-center rounded-xl select-none ${canReorder ? "cursor-grab" : ""} ${isDragging ? "opacity-0" : ""} ${!isDragging && isSelected ? "bg-accent-subtle font-medium text-accent-text dark:text-white" : !isDragging && !drag ? "active:bg-slate-200 dark:active:bg-white/10" : ""}`}>
                     <button id={`${listId}-${index}`} type="button" role="option" onClick={() => { if (!suppressClick.current) pickModel(model.value); }} title={model.label}
                       aria-selected={isSelected}
                       className="flex h-14 min-w-0 flex-1 items-center gap-2 rounded-xl pl-2 text-left text-base [&>span>svg]:size-5">
@@ -602,7 +540,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                 const active = level === activeEffortValue;
                 return (
                   <button key={level} type="button" aria-pressed={active} onClick={() => { onChange(effectiveFocus, level); close(true); }}
-                    className="flex min-h-12 min-w-0 flex-auto items-center justify-center gap-2 rounded-2xl bg-slate-100 px-3 text-base aria-pressed:bg-blue-50 aria-pressed:font-medium aria-pressed:text-blue-900 dark:bg-raised dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-white">
+                    className="flex min-h-12 min-w-0 flex-auto items-center justify-center gap-2 rounded-2xl bg-slate-100 px-3 text-base aria-pressed:bg-accent-subtle aria-pressed:font-medium aria-pressed:text-accent-text dark:bg-raised dark:aria-pressed:text-white">
                     <span className="min-w-0 [overflow-wrap:anywhere]">{level}</span>{active && <Icon icon={Check} className="size-5 shrink-0" />}
                   </button>
                 );
@@ -614,11 +552,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
       ) : (
         <div ref={panel} role="dialog" aria-label="Modelo y razonamiento"
           onKeyDown={handlePanelKeyDown}
-          style={{
-            [placement?.above === false ? "top" : "bottom"]: `calc(100% + ${gap}px)`,
-            maxHeight: placement?.maxHeight,
-          }}
-          className={`absolute z-20 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface ${compact ? "right-0 w-[calc(100vw-1.5rem)]" : `${align === "right" ? "right-0" : "left-0"} w-[min(36rem,calc(100vw-4.5rem))]`}`}>
+          className="popup fixed z-20 w-[min(36rem,calc(100vw-4.5rem))] overflow-y-auto">
           <div className="flex items-center gap-2 border-b border-slate-200 px-3 dark:border-border">
             <Icon icon={MagnifyingGlass} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
             <input ref={searchInput} autoFocus={!touch && !keepComposerFocus} type="search" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
@@ -640,7 +574,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                     selectTab(FAVORITES_TAB);
                     setActiveColumn("models");
                   }}
-                  className="grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 aria-pressed:bg-blue-50 aria-pressed:text-blue-900 dark:hover:bg-raised dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-white">
+                  className="grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 aria-pressed:bg-accent-subtle aria-pressed:text-accent-text dark:hover:bg-raised dark:aria-pressed:text-white">
                   <Icon icon={Star} weight={!query && showingFavorites ? "fill" : "regular"} className={`size-5 ${!query && showingFavorites ? "text-warning-text" : "text-slate-600 dark:text-text-secondary"}`} />
                 </button>
               </li>
@@ -653,7 +587,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                       selectTab(item.id);
                       setActiveColumn("models");
                     }}
-                    className="grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 disabled:opacity-50 aria-pressed:bg-blue-50 aria-pressed:text-blue-900 dark:hover:bg-raised dark:aria-pressed:bg-accent-subtle dark:aria-pressed:text-white">
+                    className="grid size-10 place-items-center rounded-lg text-base hover:bg-slate-100 disabled:opacity-50 aria-pressed:bg-accent-subtle aria-pressed:text-accent-text dark:hover:bg-raised dark:aria-pressed:text-white">
                     <ProviderIcon driver={item.id} />
                   </button>
                 </li>
@@ -678,7 +612,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                   <li key={model.value} role="presentation"
                     onPointerDown={(e) => startReorder(e, index)}
                     style={itemStyle}
-                    className={`group relative flex items-center rounded-lg select-none ${canReorder ? "cursor-grab" : ""} ${isDragging ? "opacity-0" : ""} ${!isDragging && isSelected ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : !isDragging && !drag ? (activeColumn === "models" && model === highlightedModel ? "bg-slate-100 dark:bg-raised" : "hover:bg-slate-100 dark:hover:bg-raised") : ""}`}>
+                    className={`group relative flex items-center rounded-lg select-none ${canReorder ? "cursor-grab" : ""} ${isDragging ? "opacity-0" : ""} ${!isDragging && isSelected ? "bg-accent-subtle font-medium text-accent-text dark:text-white" : !isDragging && !drag ? (activeColumn === "models" && model === highlightedModel ? "bg-slate-100 dark:bg-raised" : "hover:bg-slate-100 dark:hover:bg-raised") : ""}`}>
                     <button id={`${listId}-${index}`} type="button" role="option" onClick={() => { if (!suppressClick.current) pickModel(model.value); }} title={model.label}
                       aria-selected={isSelected}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left text-sm">
@@ -689,7 +623,7 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
                       title={starred ? "Quitar de favoritos" : "Añadir a favoritos"}
                       aria-label={starred ? `Quitar ${model.label} de favoritos` : `Añadir ${model.label} a favoritos`}
                       aria-pressed={starred}
-                      className={`mr-1 grid size-6 shrink-0 place-items-center rounded ${starred ? "text-warning-text opacity-100 hover:text-warning-text dark:hover:text-amber-300" : "text-slate-400 opacity-0 hover:text-warning-text group-hover:opacity-100 focus-visible:opacity-100 dark:text-muted dark:hover:text-amber-400 [@media(pointer:coarse)]:opacity-60"}`}>
+                      className={`mr-1 grid size-6 shrink-0 place-items-center rounded ${starred ? "text-warning-text opacity-100 hover:text-warning-text" : "text-slate-400 opacity-0 hover:text-warning-text group-hover:opacity-100 focus-visible:opacity-100 dark:text-muted [@media(pointer:coarse)]:opacity-60"}`}>
                       <Icon icon={Star} weight={starred ? "fill" : "regular"} className="size-3.5" />
                     </button>
                   </li>

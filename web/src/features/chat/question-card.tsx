@@ -16,7 +16,7 @@ import type { QuestionStack } from "../composer/use-question-stack";
 // An asynchronous one (ask_user_async) does not, and travels on its own.
 // The chat only shows the questions read-only, with their answers.
 
-const primary = "inline-flex h-8 items-center rounded-full bg-slate-900 px-4 text-sm font-medium text-white transition hover:bg-slate-700 disabled:bg-slate-200 disabled:text-slate-400 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200 dark:disabled:bg-raised dark:disabled:text-muted";
+const primary = "inline-flex h-8 items-center rounded-full bg-slate-900 px-4 text-sm font-medium text-white transition hover:bg-slate-700 disabled:bg-slate-200 disabled:text-slate-400 dark:bg-accent dark:hover:bg-accent-hover dark:disabled:bg-raised dark:disabled:text-muted";
 const ghost = "inline-flex h-8 items-center rounded-full px-3 text-sm text-slate-600 transition hover:bg-slate-100 disabled:opacity-50 dark:text-text-secondary dark:hover:bg-raised";
 const card = "rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-border dark:bg-surface";
 
@@ -25,8 +25,8 @@ export const cleanQuestionText = (text: string) => text.replace(freeFormPrefix, 
 
 function Mark({ multi, on }: { multi: boolean; on: boolean }) {
   const b = "grid size-4 shrink-0 place-items-center border transition-colors";
-  if (multi) return <span className={`${b} rounded ${on ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900" : "border-slate-300 dark:border-border-strong"}`}>{on && <Icon icon={Check} className="size-3" />}</span>;
-  return <span className={`${b} rounded-full ${on ? "border-slate-900 dark:border-white" : "border-slate-300 dark:border-border-strong"}`}>{on && <span className="size-2 rounded-full bg-slate-900 dark:bg-white" />}</span>;
+  if (multi) return <span className={`${b} rounded ${on ? "border-slate-900 bg-slate-900 text-white dark:border-accent-mark dark:bg-accent" : "border-slate-300 dark:border-border-strong"}`}>{on && <Icon icon={Check} className="size-3" />}</span>;
+  return <span className={`${b} rounded-full ${on ? "border-slate-900 dark:border-accent-mark" : "border-slate-300 dark:border-border-strong"}`}>{on && <span className="size-2 rounded-full bg-slate-900 dark:bg-accent-mark" />}</span>;
 }
 
 function Header({ text, q, step, total }: { text: string; q?: Question; step?: number; total?: number }) {
@@ -87,7 +87,7 @@ function TargetSwitch({ stack, quoted, onWrite }: { stack: QuestionStack; quoted
   const { answering, locked } = stack;
   const kept = answering && (stack.kept || quoted);
   const option = (on: boolean) => `inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition disabled:opacity-50 ${on
-    ? "bg-white text-slate-900 shadow-sm dark:bg-white/15 dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"}`;
+    ? "bg-white text-slate-900 shadow-sm dark:bg-hover dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white"}`;
   return (
     <div role="radiogroup" aria-label="Destino de lo que escribes" className="inline-flex shrink-0 rounded-full bg-slate-100 p-0.5 dark:bg-raised">
       <button type="button" role="radio" aria-checked={answering} disabled={locked} className={option(answering)}
@@ -139,7 +139,7 @@ export function QuestionPanel({ stack, quoted, onWrite, onChoose }: {
               const on = g.id === group.id;
               return (
                 <button key={g.id} type="button" role="tab" aria-selected={on} disabled={busy} onClick={() => stack.select(g.id)}
-                  className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition disabled:opacity-50 ${on ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900" : "border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-border dark:text-text-secondary dark:hover:bg-raised"}`}>
+                  className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition disabled:opacity-50 ${on ? "border-slate-900 bg-slate-900 text-white dark:border-accent-mark dark:bg-accent" : "border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-border dark:text-text-secondary dark:hover:bg-raised"}`}>
                   <KindIcon blocking={isBlocking(g)} />
                   <span className="max-w-40 truncate">{(on && q.header) || groupLabel(g)}</span>
                 </button>
@@ -190,7 +190,7 @@ export function QuestionPanel({ stack, quoted, onWrite, onChoose }: {
                 <button key={o.label} type="button" role={multi ? "checkbox" : "radio"} aria-checked={on} disabled={busy}
                   onClick={(e) => { stack.choose(o.label); if (e.detail > 0) onChoose(); }}
                   className={`flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-slate-100 dark:hover:bg-raised ${on ? "bg-slate-100 dark:bg-raised" : ""}`}>
-                  <span className={`grid size-5 shrink-0 place-items-center rounded-md border text-[0.6875rem] tabular-nums ${on && !multi ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900" : "border-slate-300 text-slate-500 dark:border-border-strong dark:text-muted"}`}>{i + 1}</span>
+                  <span className={`grid size-5 shrink-0 place-items-center rounded-md border text-[0.6875rem] tabular-nums ${on && !multi ? "border-slate-900 bg-slate-900 text-white dark:border-accent-mark dark:bg-accent" : "border-slate-300 text-slate-500 dark:border-border-strong dark:text-muted"}`}>{i + 1}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm text-slate-900 dark:text-white">{o.label}</span>
                     {o.description && <span className="block text-xs text-slate-500 dark:text-muted">{o.description}</span>}

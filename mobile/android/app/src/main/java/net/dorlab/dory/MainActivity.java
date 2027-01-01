@@ -30,8 +30,10 @@ import com.getcapacitor.BridgeWebViewClient;
 import android.view.View;
 import android.view.WindowManager;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsAnimationCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -66,6 +68,12 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void capture() {
             runOnUiThread(() -> captureWindow());
+        }
+
+        /** The clock and the system icons lie over the page: they follow its theme. */
+        @JavascriptInterface
+        public void pageTheme(boolean dark) {
+            runOnUiThread(() -> { pageDark = dark; paintBars(); });
         }
 
         /**
@@ -427,7 +435,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         getLifecycle().addObserver(new DictationScreen(this, true));
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        bridge.getWebView().setBackgroundColor(night ? Color.parseColor("#0f0f11") : Color.parseColor("#f8fafc"));
+        bridge.getWebView().setBackgroundColor(night ? Color.parseColor("#07090d") : Color.parseColor("#f8fafc"));
         DeviceDictation.INSTANCE.setPage(dictationPage);
         bridge.getWebView().addJavascriptInterface(new PageBridge(), "DoryAndroid");
         followKeyboard();
@@ -505,13 +513,25 @@ public class MainActivity extends BridgeActivity {
         paintBars();
     }
 
+    // The theme of the page, once it says it; until then the system's applies.
+    private Boolean pageDark;
+
     /**
-     * Paints behind the system bars. Capacitor's SystemBars reads the window
-     * background as a plain colour at start and on every configuration change
-     * (split screen, rotation), which turns our drawable black.
+     * Paints behind the system bars, seen only where the WebView does not draw
+     * under them, and sets the colour of their icons. Capacitor's SystemBars
+     * takes both from the system theme at start and on every configuration
+     * change (split screen, rotation).
      */
     private void paintBars() {
-        getWindow().getDecorView().setBackground(ContextCompat.getDrawable(this, R.drawable.window_background));
+        View decor = getWindow().getDecorView();
+        if (pageDark == null) {
+            decor.setBackgroundColor(ContextCompat.getColor(this, R.color.canvas));
+            return;
+        }
+        decor.setBackgroundColor(Color.parseColor(pageDark ? "#07090d" : "#f8fafc"));
+        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), decor);
+        bars.setAppearanceLightStatusBars(!pageDark);
+        bars.setAppearanceLightNavigationBars(!pageDark);
     }
 
     private int lastIme = -1;
@@ -545,7 +565,7 @@ public class MainActivity extends BridgeActivity {
 
     // imeHeight is how much of the WebView the keyboard covers, in CSS pixels.
     private int imeHeight(View decor, WindowInsetsCompat insets) {
-        // The decor view is already padded above the navigation bar.
+        // The decor view may already be padded above the navigation bar.
         int px = Math.max(0, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom - decor.getPaddingBottom());
         return Math.round(px / getResources().getDisplayMetrics().density);
     }

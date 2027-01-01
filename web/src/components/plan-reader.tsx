@@ -417,7 +417,7 @@ export const PlanReader = memo(function PlanReader({ plan, threadId, following, 
       )}
       {selectable && boxes.map((b, i) => (
         <div key={i} data-plan-overlay aria-hidden="true" style={{ top: b.top, height: b.height }}
-          className="pointer-events-none absolute left-1 right-1 z-10 rounded-r-md border-l-2 border-accent/70 bg-accent/[0.08]" />
+          className="pointer-events-none absolute left-1 right-1 z-10 rounded-r-md border-l-2 border-accent-mark/70 bg-accent-mark/[0.08]" />
       ))}
       <ImageOrigin.Provider value={imageOrigin}>
         <ReferenceMarkdown rehypePlugins={plugins} urlTransform={planUrl} components={components}>{plan.body_md}</ReferenceMarkdown>

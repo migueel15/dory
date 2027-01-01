@@ -14,6 +14,7 @@ import { envText, tokenDetail, useTokenOpener } from "./composer-tokens";
 import { fuzzyFilter, fuzzyScore } from "../../lib/fuzzy";
 import { useEnvironments } from "./environments";
 import { EnvIcon } from "../../components/env-icon";
+import { popupOption } from "../../components/ui";
 import { tokenRanges, type Token, type Tokens } from "./token-text";
 
 export type Suggestion = { key: string; label: string; hint?: string; insert: string; icon: React.ReactNode; token: Token };
@@ -271,13 +272,13 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
         }} />
     </div>
   ) : word && !(word.sigil === "#" && !shown.length && /\s/.test(word.q)) && (
-    <div className="absolute inset-x-5 bottom-full z-30 mb-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface">
+    <div className="popup absolute inset-x-5 bottom-full z-30 mb-2 overflow-hidden">
       <p className="px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">{titles[word.sigil]}{word.sigil === "#" && refSearch.searching && shown.length > 0 && <span className="font-normal normal-case tracking-normal"> · buscando en las cerradas…</span>}</p>
       <ul role="listbox" aria-label={titles[word.sigil]} className="max-h-36 overflow-y-auto p-1 sm:max-h-64">
         {shown.map((s, i) => (
           <li key={s.key}>
             <button type="button" role="option" aria-selected={i === index} onMouseDown={(e) => { e.preventDefault(); pick(s); }} onMouseEnter={() => setIndex(i)}
-              className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[0.8125rem] leading-5 ${i === index ? "bg-slate-100 dark:bg-raised" : ""}`}>
+              className={popupOption(false, i === index)}>
               <span aria-hidden="true" className={`${REF_ICON_SIZE} ${MENU_ICON}`}>{s.icon}</span>
               <span className="shrink-0 font-medium">{s.label}</span>
               {s.hint && <span className="min-w-0 truncate text-[0.6875rem] text-slate-500 dark:text-muted">{s.hint}</span>}

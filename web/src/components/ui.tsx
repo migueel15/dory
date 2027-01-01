@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useAnchor } from "../lib/anchor";
 import { ArrowRight, CaretUpDown, Check, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { Icon } from "./icon";
 import { createPortal } from "react-dom";
-import type { ButtonHTMLAttributes, CSSProperties, InputHTMLAttributes, KeyboardEvent, ReactNode, Ref, TextareaHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, ReactNode, Ref, TextareaHTMLAttributes } from "react";
 import { errorText } from "../lib/errors";
 
 export const iconButton = "inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-md text-slate-500 enabled:hover:bg-slate-100 enabled:hover:text-slate-900 disabled:opacity-40 dark:text-text-secondary dark:enabled:hover:bg-raised dark:enabled:hover:text-white";
@@ -53,13 +54,19 @@ export const Textarea = ({ bare, className, ...p }: TextareaHTMLAttributes<HTMLT
 export type Option = { value: string; label: string; group?: string; icon?: ReactNode; disabled?: boolean };
 
 // optionSelected is the shared style for a selected option in any selector list (desktop and mobile).
-export const optionSelected = "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white";
+export const optionSelected = "bg-accent-subtle font-medium text-accent-text dark:text-white";
+
+// The rows of a pop-up (the .popup box of index.css): popupRow for an action and
+// popupOption for a choice, where "active" is the one the keyboard is on.
+const popupRowBase = "flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm disabled:opacity-50 sm:min-h-8";
+const popupRowHover = "hover:bg-slate-100 dark:hover:bg-raised";
+export const popupRow = `${popupRowBase} ${popupRowHover}`;
+export const popupOption = (selected: boolean, active = false) => cx(popupRowBase, selected ? optionSelected : active ? "bg-slate-100 dark:bg-raised" : popupRowHover);
 
 // Select replaces the native <select>: a button that opens a floating, keyboard-navigable
 // list. Long lists get a search box; groups, icons and disabled options are supported.
 export function Select({ value, onChange, options, disabled, className, placeholder = "—", plain, borderless, buttonRef, ariaLabel }: { buttonRef?: React.Ref<HTMLButtonElement>; value: string; onChange: (v: string) => void; options: Option[]; disabled?: boolean; className?: string; placeholder?: string; plain?: boolean; borderless?: boolean; ariaLabel?: string }) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<CSSProperties>({});
   const [hi, setHi] = useState(0);
   const [query, setQuery] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -69,21 +76,7 @@ export function Select({ value, onChange, options, disabled, className, placehol
   const q = query.trim().toLowerCase();
   const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q) || o.group?.toLowerCase().includes(q)) : options;
   // The list lives in a portal with fixed position, so modals and cards never clip it.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      if (!box.current || !list.current) return;
-      const t = box.current.getBoundingClientRect(), h = list.current.offsetHeight + 6;
-      const up = t.bottom + h > window.innerHeight && t.top - h > 0;
-      const width = Math.max(t.width, 208);
-      const left = Math.max(8, Math.min(t.left, window.innerWidth - width - 8));
-      setPos({ left, width, ...(up ? { bottom: window.innerHeight - t.top + 6 } : { top: t.bottom + 6 }) });
-    };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
-  }, [open]);
+  useAnchor({ open, trigger: box, panel: list, at: "bottom-right", minWidth: 208 });
   useLayoutEffect(() => {
     if (open) list.current?.querySelector<HTMLElement>("[data-hi=true]")?.scrollIntoView({ block: "nearest" });
   }, [open, hi]);
@@ -107,7 +100,7 @@ export function Select({ value, onChange, options, disabled, className, placehol
     <div ref={box} className={cx("relative", className ?? "w-full")}>
       <button ref={buttonRef} type="button" disabled={disabled} aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} onClick={() => (open ? setOpen(false) : show())} onKeyDown={key}
         className={cx(
-          borderless ? "group flex min-h-11 w-full items-center justify-between gap-2 rounded-sm bg-transparent py-1 text-left text-sm font-medium text-slate-600 transition-colors enabled:hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50 dark:text-text-secondary dark:enabled:hover:text-white sm:min-h-8"
+          borderless ? "group flex min-h-11 w-full items-center justify-between gap-2 rounded-sm bg-transparent py-1 text-left text-sm font-medium text-slate-600 transition-colors enabled:hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-mark disabled:opacity-50 dark:text-text-secondary dark:enabled:hover:text-white sm:min-h-8"
             : plain ? "flex min-h-11 items-center gap-1 rounded-md px-2 py-1 text-left text-sm hover:bg-slate-200 dark:hover:bg-raised sm:min-h-0"
             : "flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-left text-sm transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50 dark:border-border-strong dark:bg-surface dark:hover:border-muted dark:hover:bg-raised sm:min-h-0",
           !borderless && !plain && open && "border-slate-500 bg-slate-50 dark:border-muted dark:bg-raised")}>
@@ -115,22 +108,22 @@ export function Select({ value, onChange, options, disabled, className, placehol
         <Icon icon={CaretUpDown} aria-hidden="true" className={cx("size-4 shrink-0", borderless ? "opacity-70 transition-opacity group-hover:opacity-100" : "text-slate-400 dark:text-muted")} />
       </button>
       {open && createPortal(
-        <div ref={list} style={pos} className="notif-in fixed z-[100] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl dark:border-border dark:bg-surface">
+        <div ref={list} className="popup notif-in fixed z-[100] flex flex-col overflow-hidden">
           {searchable && (
-            <div className="relative border-b border-slate-200 p-1.5 dark:border-border">
+            <div className="relative shrink-0 border-b border-slate-200 p-1.5 dark:border-border">
               <Icon icon={MagnifyingGlass} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-muted" />
               <Input bare autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setHi(0); }} onKeyDown={key} placeholder="Buscar…" aria-label="Buscar opción" className="py-1.5 pl-8 pr-2" />
             </div>
           )}
-          <div role="listbox" className="max-h-72 overflow-auto p-1">
+          <div role="listbox" className="max-h-72 min-h-0 overflow-auto p-1">
             {shown.length === 0 && <p className="px-2.5 py-2 text-sm text-slate-400 dark:text-muted">{q ? "Nada coincide" : "Sin opciones"}</p>}
             {shown.map((o, i) => (
               <div key={o.value}>
                 {o.group && o.group !== shown[i - 1]?.group && <p className="px-2.5 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-400 dark:text-muted">{o.group}</p>}
                 <button type="button" role="option" data-hi={i === hi} aria-selected={o.value === value} aria-disabled={o.disabled} disabled={o.disabled} onMouseEnter={() => setHi(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(o)}
-                  className={cx("flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm sm:min-h-0", o.value === value ? optionSelected : cx("text-slate-700 dark:text-text-secondary", i === hi && "bg-slate-100 dark:bg-raised"), o.disabled && "cursor-not-allowed opacity-50")}>
-                  <span className="grid size-4 shrink-0 place-items-center">{o.value === value && <Icon icon={Check} aria-hidden="true" className="size-3.5" />}</span>
+                  className={cx(popupOption(o.value === value, i === hi), o.disabled && "cursor-not-allowed")}>
                   <span className="flex min-w-0 flex-1 items-center gap-2 truncate">{o.icon}{o.label}</span>
+                  {o.value === value && <Icon icon={Check} aria-hidden="true" className="size-4 shrink-0" />}
                 </button>
               </div>
             ))}
@@ -180,7 +173,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
       {mark && <span aria-hidden="true" style={mark} className="absolute inset-y-0.5 rounded bg-white transition-all duration-200 ease-out motion-reduce:transition-none dark:bg-canvas" />}
       {options.map(([id, text]) => (
         <button key={id} type="button" role="radio" aria-checked={value === id} disabled={disabled} onClick={() => onChange(id)}
-          className={cx("relative z-10 inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-50",
+          className={cx("relative z-10 inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-mark disabled:opacity-50",
             size === "sm" ? "px-2.5 text-xs sm:min-h-6" : "px-3 text-sm sm:min-h-7.5",
             value === id ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white")}>
           {text}
@@ -194,7 +187,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
 export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} title={label} disabled={disabled} onClick={() => onChange(!checked)}
-      className={cx("relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50", checked ? "bg-accent" : "bg-slate-300 dark:bg-border-strong")}>
+      className={cx("relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-mark disabled:opacity-50", checked ? "bg-accent-mark" : "bg-slate-300 dark:bg-border-strong")}>
       <span className={cx("inline-block size-5 rounded-full bg-white transition-transform", checked ? "translate-x-5.5" : "translate-x-0.5")} />
     </button>
   );
@@ -213,9 +206,9 @@ export function Slider({ id, value, min, max, step = 1, defaultValue, onChange, 
         {mark !== null && (
           <span aria-hidden="true" style={{ left: `${mark}%` }} className="absolute top-1/2 h-2.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-300 dark:bg-border-strong" />
         )}
-        <div style={{ width: `${pct}%` }} className="h-full rounded-full bg-accent" />
+        <div style={{ width: `${pct}%` }} className="h-full rounded-full bg-accent-mark" />
         <span aria-hidden="true" style={{ left: `${pct}%` }}
-          className="pointer-events-none absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-white shadow-sm transition-transform group-hover:scale-110 group-focus-within:ring-2 group-focus-within:ring-accent/40 dark:bg-surface" />
+          className="pointer-events-none absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent-mark bg-white shadow-sm transition-transform group-hover:scale-110 group-focus-within:ring-2 group-focus-within:ring-accent-mark/40 dark:bg-surface" />
       </div>
       <input id={id} type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label}
         onChange={(e) => onChange(Number(e.target.value))} onPointerUp={onCommit} onKeyUp={onCommit} onBlur={onCommit}
@@ -304,27 +297,37 @@ export const prose = [
   "[&_hr]:my-4 [&_hr]:border-slate-200 dark:[&_hr]:border-border [&_img]:max-w-full [&_img]:rounded-md [&_del]:text-slate-400",
 ].join(" ");
 
+const openModals: object[] = [];
 export function Modal({ title, onClose, children, wide = false, className }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; className?: string }) {
   const onCloseRef = useRef(onClose);
+  const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
   useEffect(() => {
+    const self = {};
+    openModals.push(self);
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape") return;
       // Several stacked modals register this listener: only the topmost must react.
+      if (e.key !== "Escape" || openModals.at(-1) !== self) return;
+      // With a selector open, Escape closes its list and not the modal.
+      if (dialog.current?.querySelector('[aria-haspopup="listbox"][aria-expanded="true"]')) return;
       e.stopImmediatePropagation();
       onCloseRef.current();
     };
     window.addEventListener("keydown", onKey, { capture: true });
-    return () => window.removeEventListener("keydown", onKey, { capture: true });
+    return () => {
+      openModals.splice(openModals.indexOf(self), 1);
+      window.removeEventListener("keydown", onKey, { capture: true });
+    };
   }, []);
   const startedOnBackdrop = useRef(false);
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4"
+      data-no-swipe
+      className="safe-area fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4"
       onMouseDown={(e) => { startedOnBackdrop.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (startedOnBackdrop.current && e.target === e.currentTarget) onClose(); }}
     >
-      <div role="dialog" aria-modal="true" aria-label={title} className={`max-h-full w-full max-w-lg space-y-3 overflow-auto rounded-xl bg-white dark:bg-surface p-3 sm:p-4${wide ? " lg:max-w-3xl" : ""} ${className ?? ""}`} onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} role="dialog" aria-modal="true" aria-label={title} className={`max-h-full w-full max-w-lg space-y-3 overflow-auto rounded-xl border border-slate-200 bg-white p-3 shadow-xl dark:border-border-strong dark:bg-surface sm:p-4${wide ? " lg:max-w-3xl" : ""} ${className ?? ""}`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-2">
           <h2 className="min-w-0 wrap-break-word text-lg font-semibold">{title}</h2>
           <button type="button" aria-label="Cerrar" onClick={onClose} className="-mr-1 grid size-8 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
@@ -337,14 +340,18 @@ export function Modal({ title, onClose, children, wide = false, className }: { t
   );
 }
 
+// menuInset goes on the first row of every page: on phones it leaves room for
+// the floating button of the sidebar (main.tsx) and lines up with it.
+export const menuInset = "max-sm:-mt-1 max-sm:min-h-12 max-sm:pl-14";
+
 // PageHeader gives every page the same title scale, optional subtitle and actions.
 export const PageHeader = ({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) => (
-  <div className="flex flex-wrap items-center justify-between gap-2">
+  <div className={`flex items-center justify-between gap-2 sm:flex-wrap ${menuInset}`}>
     <div className="flex min-w-0 items-baseline gap-2">
-      <h1 className="text-xl font-bold">{title}</h1>
+      <h1 className="shrink-0 text-xl font-bold">{title}</h1>
       {subtitle && <span className="truncate text-sm text-slate-500 dark:text-muted">{subtitle}</span>}
     </div>
-    {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    {children && <div className="flex shrink-0 items-center gap-2 sm:flex-wrap">{children}</div>}
   </div>
 );
 
@@ -356,13 +363,13 @@ export const Notice = ({ loading, className = "", children }: { loading?: boolea
 // Tones shared by every status pill (items, jobs, threads, project status).
 export const TONES = {
   slate: "bg-slate-100 text-slate-700 dark:bg-raised dark:text-text-secondary",
-  sky: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300",
-  indigo: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300",
+  sky: "bg-info-subtle text-info-text",
+  indigo: "bg-accent-subtle text-accent-text",
   amber: "bg-warning-subtle text-warning-text",
   violet: "bg-merged-subtle text-merged-text",
   red: "bg-danger-subtle text-danger-text",
   green: "bg-success-subtle text-success-text",
-  blue: "bg-blue-100 text-blue-800 dark:bg-accent-subtle dark:text-accent-text",
+  blue: "bg-accent-subtle text-accent-text",
 } as const;
 export type Tone = keyof typeof TONES;
 export const StatusPill = ({ tone = "slate", children }: { tone?: keyof typeof TONES; children: ReactNode }) => (

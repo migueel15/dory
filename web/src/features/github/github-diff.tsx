@@ -353,9 +353,9 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
   useEffect(() => {
     if (gh && host && !toolsHost) setFull(false);
   }, [gh, host, toolsHost]);
-  const toolbar = !full || host ? toolsHost : null;
+  const toolbar = !full || (gh && host) ? toolsHost : null;
   const toolBtn = toolbar && gh
-    ? "grid size-8 shrink-0 place-items-center rounded-md text-slate-600 hover:bg-slate-100 aria-expanded:bg-blue-50 aria-expanded:text-blue-700 dark:text-text-secondary dark:hover:bg-raised dark:aria-expanded:bg-accent-subtle dark:aria-expanded:text-accent-text"
+    ? "grid size-8 shrink-0 place-items-center rounded-md text-slate-600 hover:bg-slate-100 aria-expanded:bg-accent-subtle aria-expanded:text-accent-text dark:text-text-secondary dark:hover:bg-raised"
     : "grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-300 bg-white hover:bg-slate-100 dark:border-border dark:bg-surface dark:hover:bg-raised";
   const tools = (
     <>
@@ -372,7 +372,7 @@ export const Diff = memo(function Diff({ repo = "", pr = 0, text, onSuggest, ste
   );
 
   const view = (
-    <div className={full ? `${host ? "absolute" : "fixed h-dvh"} inset-0 z-50 overflow-hidden overscroll-none bg-slate-50 p-3 dark:bg-canvas` : fill ? "h-full min-h-0" : ""}>
+    <div className={full ? `${gh && host ? "absolute" : host ? "max-sm:safe-area max-sm:fixed max-sm:h-dvh sm:absolute" : "safe-area fixed h-dvh"} inset-0 z-50 overflow-hidden overscroll-none bg-slate-50 p-3 dark:bg-canvas` : fill ? "h-full min-h-0" : ""}>
     {toolbar && createPortal(tools, toolbar)}
     <div className={`grid gap-3 ${panelOpen ? "md:grid-cols-[16rem_1fr]" : toolbar ? "grid-cols-1" : fill && !full ? "md:grid-cols-[3rem_1fr]" : "md:grid-cols-[2.25rem_1fr]"} ${full || fill ? (toolbar && !panelOpen ? "h-full grid-rows-1" : "h-full grid-rows-[auto_minmax(0,1fr)] md:grid-rows-1") : ""}`}>
       {panelOpen ? (

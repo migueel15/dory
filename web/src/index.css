@@ -3,50 +3,152 @@
 /* Dark theme follows the `dark` class on <html>, set by src/theme.ts. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Dark-only utilities: light theme keeps the existing Tailwind palette. */
+/* Every color of the interface is defined in this file: views use these names
+   and never a hexadecimal or a Tailwind hue (blue, red, amber...).
+
+   The surfaces and the text, text-secondary and muted tones are for the dark
+   theme; the light one uses slate, whose two quiet grays are set here. */
 @theme {
-  --color-canvas: #0f0f11;
-  --color-surface: #17171a;
-  --color-raised: #1d1d21;
-  --color-hover: #26262b;
-  --color-border: #1d1d21;
-  --color-border-strong: #414149;
-  --color-text: #d8d8dc;
-  --color-text-secondary: #aeaeb8;
-  --color-muted: #8e8e98;
+  --color-slate-500: #4c596d;
+  --color-slate-600: #3b495e;
+  --color-frame: #04060b;
+  --color-canvas: #07090d;
+  --color-surface: #0e1116;
+  --color-raised: #151920;
+  --color-hover: #1d222b;
+  --color-border: #171b23;
+  --color-border-strong: #343b48;
+  --color-text: #e9ebef;
+  --color-text-secondary: #c4c8d0;
+  --color-muted: #a8adb8;
   --color-accent: #525fc4;
+  --color-accent-mark: #525fc4;
   --color-accent-hover: #4753b3;
-  --color-accent-text: #a5acf5;
-  --color-accent-subtle: #24243d;
-  --color-accent-border: #474d83;
+  --color-accent-text: #37439f;
+  --color-accent-subtle: #eceefb;
+  --color-accent-border: #c5caf2;
+
+  /* Series of the usage charts; they read on both themes. */
+  --color-chart-input: #6366f1;
+  --color-chart-cache-read: #14b8a6;
+  --color-chart-cache-write: #f59e0b;
+  --color-chart-output: #ec4899;
+  --color-chart-claude: #e07a52;
+  --color-chart-codex: #3b82f6;
+  --color-chart-antigravity: #8b5cf6;
+  --color-chart-other: #94a3b8;
+
+  /* Code boxes that stay dark on both themes. */
+  --color-code: #1e1e1e;
+  --color-code-text: #d4d4d4;
 }
 
-/* Semantic palette: automatically adapts between light and dark modes. */
+/* Semantic palette: automatically adapts between light and dark modes.
+   The text tones keep 7:1 over pages, cards and their own subtle background. */
 :root {
   --dory-success: #299764;
-  --dory-success-text: #18794e;
+  --dory-success-text: #115537;
   --dory-success-subtle: #eaf7f0;
   --dory-success-border: #b4dfc4;
 
   --dory-warning: #d9822b;
-  --dory-warning-text: #ad5700;
+  --dory-warning-text: #763b00;
   --dory-warning-subtle: #fef6e7;
   --dory-warning-border: #f3d299;
 
   --dory-danger: #dc3e42;
-  --dory-danger-text: #c62a2f;
+  --dory-danger-text: #9b0216;
   --dory-danger-subtle: #fef0f0;
   --dory-danger-border: #f5c2c4;
 
   --dory-merged: #7c5dfa;
-  --dory-merged-text: #654dc4;
+  --dory-merged-text: #5034aa;
   --dory-merged-subtle: #f3effe;
   --dory-merged-border: #d4c7fa;
+
+  /* In progress and neutral information. */
+  --dory-info: #3b82f6;
+  --dory-info-text: #0d39c3;
+  --dory-info-subtle: #eff6ff;
+  --dory-info-border: #bfdbfe;
+
+  /* Found text. */
+  --dory-mark: rgb(252 211 77 / 0.6);
+  --dory-mark-strong: rgb(245 158 11 / 0.72);
+
+  /* Colors the user picks for projects and groups, and kinds of reference.
+     Each one has to be told apart from the rest and from the gray. */
+  --dory-tint-blue: #3f4db9;
+  --dory-tint-sky: #035e87;
+  --dory-tint-teal: #07635b;
+  --dory-tint-emerald: #036549;
+  --dory-tint-lime: #43620f;
+  --dory-tint-yellow: #6d5506;
+  --dory-tint-amber: #834a07;
+  --dory-tint-orange: #9e350a;
+  --dory-tint-red: #a02f39;
+  --dory-tint-pink: #ab1654;
+  --dory-tint-fuchsia: #961aa2;
+  --dory-tint-violet: #703daf;
+  /* Links to files. */
+  --dory-ref-file: #035e87;
+
+  /* Diagrams and charts, and the HTML apps in the chat. */
+  --dory-visual-page: var(--color-white);
+  --dory-visual-surface: var(--color-slate-50);
+  --dory-visual-fill: var(--color-white);
+  --dory-visual-fill-alt: var(--color-slate-100);
+  --dory-visual-border: var(--color-slate-300);
+  --dory-visual-grid: var(--color-slate-200);
+  --dory-visual-line: var(--color-slate-400);
+  --dory-visual-text: var(--color-slate-900);
+  --dory-visual-muted: var(--color-slate-500);
+  --dory-series-1: #5e6ad2;
+  --dory-series-2: #0ea5e9;
+  --dory-series-3: #10b981;
+  --dory-series-4: #f59e0b;
+  --dory-series-5: #ef4444;
+  --dory-series-6: #a855f7;
+
+  /* Syntax of the code editor. */
+  --dory-syntax-keyword: #af00db;
+  --dory-syntax-constant: #0000ff;
+  --dory-syntax-type: #267f99;
+  --dory-syntax-function: #795e26;
+  --dory-syntax-variable: #001080;
+  --dory-syntax-string: #a31515;
+  --dory-syntax-number: #098658;
+  --dory-syntax-comment: #008000;
+  --dory-syntax-operator: var(--color-slate-600);
+  --dory-syntax-tag: #800000;
+
+  /* The 16 colors of the terminal. */
+  --dory-ansi-black: #1e293b;
+  --dory-ansi-red: #c92a3a;
+  --dory-ansi-green: #2f8f4a;
+  --dory-ansi-yellow: #9a6b00;
+  --dory-ansi-blue: #2563c9;
+  --dory-ansi-magenta: #8a3fc4;
+  --dory-ansi-cyan: #0e7f8c;
+  --dory-ansi-white: #cbd5e1;
+  --dory-ansi-bright-black: #64748b;
+  --dory-ansi-bright-red: #e5484d;
+  --dory-ansi-bright-green: #3da35a;
+  --dory-ansi-bright-yellow: #b7791f;
+  --dory-ansi-bright-blue: #3b82f6;
+  --dory-ansi-bright-magenta: #a855f7;
+  --dory-ansi-bright-cyan: #1597a6;
+  --dory-ansi-bright-white: #f1f5f9;
 }
 
-.dark {
+/* on-dark is for boxes that stay dark on the light theme, like tooltips. */
+.dark, .on-dark {
+  --color-accent-text: #bcc6da;
+  --color-accent-subtle: #1b2231;
+  --color-accent-border: #36425a;
+
   --dory-success: #30a46c;
-  --dory-success-text: #4cc38a;
+  --dory-success-text: #3ec98a;
   --dory-success-subtle: #132a20;
   --dory-success-border: #23573d;
 
@@ -56,15 +158,114 @@
   --dory-warning-border: #5c4218;
 
   --dory-danger: #e5484d;
-  --dory-danger-text: #f26b6b;
+  --dory-danger-text: #ff8380;
   --dory-danger-subtle: #2d1517;
   --dory-danger-border: #63262a;
 
   --dory-merged: #8b6cef;
-  --dory-merged-text: #b197fc;
+  --dory-merged-text: #b298ff;
   --dory-merged-subtle: #211936;
   --dory-merged-border: #49347a;
+
+  --dory-info: #7394cc;
+  --dory-info-text: #a3b8dc;
+  --dory-info-subtle: #141b29;
+  --dory-info-border: #2b3a56;
+
+  --dory-mark: rgb(217 148 38 / 0.35);
+  --dory-mark-strong: rgb(245 158 11 / 0.72);
+
+  --dory-tint-blue: #7dacf8;
+  --dory-tint-sky: #2dbde0;
+  --dory-tint-teal: #14b8a6;
+  --dory-tint-emerald: #10b981;
+  --dory-tint-lime: #84cc16;
+  --dory-tint-yellow: #eab308;
+  --dory-tint-amber: #f59e0b;
+  --dory-tint-orange: #ff7e30;
+  --dory-tint-red: #ff7a72;
+  --dory-tint-pink: #ff73b2;
+  --dory-tint-fuchsia: #ec6fff;
+  --dory-tint-violet: #ab92ff;
+  --dory-ref-file: #a9bdd6;
+
+  --dory-visual-page: var(--color-canvas);
+  --dory-visual-surface: var(--color-surface);
+  --dory-visual-fill: var(--color-raised);
+  --dory-visual-fill-alt: var(--color-surface);
+  --dory-visual-border: var(--color-border-strong);
+  --dory-visual-grid: var(--color-hover);
+  --dory-visual-line: var(--color-muted);
+  --dory-visual-text: var(--color-text);
+  --dory-visual-muted: var(--color-muted);
+  --dory-series-1: #8a93d6;
+  --dory-series-2: #76b3d6;
+  --dory-series-3: #34d399;
+  --dory-series-4: #fbbf24;
+  --dory-series-5: #f87171;
+  --dory-series-6: #c084fc;
+
+  --dory-syntax-keyword: #c586c0;
+  --dory-syntax-constant: #569cd6;
+  --dory-syntax-type: #4ec9b0;
+  --dory-syntax-function: #dcdcaa;
+  --dory-syntax-variable: #9cdcfe;
+  --dory-syntax-string: #ce9178;
+  --dory-syntax-number: #b5cea8;
+  --dory-syntax-comment: #6a9955;
+  --dory-syntax-operator: var(--color-text-secondary);
+  --dory-syntax-tag: #569cd6;
+
+  --dory-ansi-black: #2b2b31;
+  --dory-ansi-red: #f0707a;
+  --dory-ansi-green: #7bd88f;
+  --dory-ansi-yellow: #e5c07b;
+  --dory-ansi-blue: #7aa2f7;
+  --dory-ansi-magenta: #bb9af7;
+  --dory-ansi-cyan: #56d4dd;
+  --dory-ansi-white: #d4d4da;
+  --dory-ansi-bright-black: #6b6b76;
+  --dory-ansi-bright-red: #ff8a93;
+  --dory-ansi-bright-green: #98e6a8;
+  --dory-ansi-bright-yellow: #f0d397;
+  --dory-ansi-bright-blue: #9bb8ff;
+  --dory-ansi-bright-magenta: #cfb4ff;
+  --dory-ansi-bright-cyan: #7ae3ea;
+  --dory-ansi-bright-white: #f4f4f6;
 }
+
+/* The dark theme is black with a touch of midnight blue: the accent fills with a
+   quiet blue, and accent-mark is its lighter step for what is thin or has no
+   text on it (switches, dots, outlines, tinted rows), lost on black otherwise. */
+.dark {
+  --color-accent: #2b3750;
+  --color-accent-hover: #35435f;
+  --color-accent-mark: #7384a8;
+
+  /* The blues of the charts, as quiet as the rest. */
+  --color-chart-input: #8088cc;
+  --color-chart-codex: #6f95d8;
+}
+
+/* The sidebar, and the index of the settings, lie on the frame: darker than the
+   page, with bluish grays. */
+.dark .sidebar-tones {
+  --color-canvas: var(--color-frame);
+  --color-surface: var(--color-frame);
+  --color-raised: #0f1219;
+  --color-hover: #1a1f2a;
+  --color-border: #161a22;
+  --color-border-strong: #373e4b;
+  --color-text: #e7e9ed;
+  --color-text-secondary: #c0c4cc;
+  --color-muted: #a6acb7;
+}
+
+/* The thread list keeps every text at 7:1 or more (WCAG AAA): its quiet gray
+   and, on dark, the red and purple texts step up where the card has a
+   background, on hover, focus, the open thread and drafts. */
+.contrast-aaa :is([data-draft-card], [data-thread-card]:is(:hover, :focus-within, :has(> .active))) { --color-slate-500: #404c5d; }
+.dark .contrast-aaa :is([data-draft-card], [data-thread-card]:is(:hover, :focus-within, :has(> .active))) { --color-muted: #b6bbc5; --dory-danger-text: #ff9490; --dory-merged-text: #baa4ff; }
 
 @theme inline {
   --color-success: var(--dory-success);
@@ -86,6 +287,28 @@
   --color-merged-text: var(--dory-merged-text);
   --color-merged-subtle: var(--dory-merged-subtle);
   --color-merged-border: var(--dory-merged-border);
+
+  --color-info: var(--dory-info);
+  --color-info-text: var(--dory-info-text);
+  --color-info-subtle: var(--dory-info-subtle);
+  --color-info-border: var(--dory-info-border);
+
+  --color-mark: var(--dory-mark);
+  --color-mark-strong: var(--dory-mark-strong);
+
+  --color-tint-blue: var(--dory-tint-blue);
+  --color-tint-sky: var(--dory-tint-sky);
+  --color-tint-teal: var(--dory-tint-teal);
+  --color-tint-emerald: var(--dory-tint-emerald);
+  --color-tint-lime: var(--dory-tint-lime);
+  --color-tint-yellow: var(--dory-tint-yellow);
+  --color-tint-amber: var(--dory-tint-amber);
+  --color-tint-orange: var(--dory-tint-orange);
+  --color-tint-red: var(--dory-tint-red);
+  --color-tint-pink: var(--dory-tint-pink);
+  --color-tint-fuchsia: var(--dory-tint-fuchsia);
+  --color-tint-violet: var(--dory-tint-violet);
+  --color-ref-file: var(--dory-ref-file);
 }
 
 :where(button, a):focus-visible { outline: none; }
@@ -96,8 +319,8 @@
 .dark :where(input, textarea)::placeholder { color: var(--color-muted); }
 
 /* Text selection: a soft neutral grey in both themes, keeping the text colour. */
-::selection { background: rgb(100 116 139 / 0.28); color: inherit; }
-.dark ::selection { background: rgb(180 180 189 / 0.26); color: inherit; }
+::selection { background: color-mix(in srgb, var(--color-slate-500) 28%, transparent); color: inherit; }
+.dark ::selection { background: color-mix(in srgb, var(--color-text-secondary) 26%, transparent); color: inherit; }
 
 /* Tailwind v4 leaves buttons with the default cursor: show the pointer on anything clickable or draggable. */
 @layer base {
@@ -114,23 +337,50 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
    --sd, used on dark and inside boxes that are always dark (.code-dark). */
 :is(.dark, .code-dark) [style*="--sd"] { color: var(--sd) !important; }
 
+/* The page is drawn under the system bars, the notch and the rounded corners
+   of phones (viewport-fit=cover); this is what they cover at each side. What
+   fills the screen takes safe-area: its background reaches the edges and its
+   content, absolute children included, stays clear of them. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+@utility safe-area {
+  border: 0 solid transparent;
+  border-width: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+
+/* A view in full screen is part of the page: it takes the whole section beside
+   the sidebar, over the padding of <main>, and grows and shrinks with it. */
+@utility full-section {
+  position: relative;
+  overflow: clip;
+  margin: -1rem;
+  height: calc(100dvh - var(--page-chrome) + 2rem);
+}
+
 /* Phones keep a bottom tab bar; it hides while typing so the keyboard has room. */
 :root {
   --tabbar: 0px;
-  /* What a phone screen leaves above and around it: the top bar and the page padding. */
-  --page-chrome: calc(4rem + 1px);
+  /* What the window leaves around a full-height view: the card margins, its
+     border and the page padding; on phones, just the padding. */
+  --page-chrome: calc(3rem + 2px + var(--safe-top) + var(--safe-bottom));
 }
 @media (max-width: 639.98px) {
   /* 6 px above the tabs and 18 below, as the Claude app: with the 12 px under
      the message box, the tabs sit 18 px from it. */
-  :root { --tabbar-base: calc(4.25rem + env(safe-area-inset-bottom)); --tabbar: var(--tabbar-base); }
+  :root { --page-chrome: calc(1.25rem + var(--safe-top)); --tabbar-base: calc(4.25rem + var(--safe-bottom)); --tabbar: var(--tabbar-base); }
   :root.typing { --tabbar: 0px; }
   /* Phones scroll by touch: no scroll bars. */
   * { scrollbar-width: none; }
   *::-webkit-scrollbar { display: none; }
   :root.typing .mobile-tabbar { display: none; }
+  /* The side panels keep their whole height behind the keyboard, unless it writes in them. */
+  :root.typing [data-keyboard="panel"]:not([data-writing]) { margin-bottom: min(0px, calc(var(--panel-below, 0px) - var(--keyboard, 0px))); }
 }
-.mobile-drawer::backdrop { background: rgb(0 0 0 / 0.5); }
+.mobile-drawer::backdrop { background: color-mix(in srgb, var(--color-black) 50%, transparent); }
 .mobile-drawer[open] { animation: drawer-enter 200ms ease-out; }
 @keyframes drawer-enter {
   from { transform: translateY(100%); }
@@ -147,6 +397,30 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 @media (prefers-reduced-motion: reduce) { .toast-in { animation: none; } }
 
 /* The notifications panel rises slightly into place. */
+/* The look of every pop-up (menus, selectors, panels that open from a button).
+   In dark it has the surface of a card and a clear border, also when it opens
+   from the sidebar. Rows use popupRow (components/ui.tsx). */
+@layer components {
+  .popup {
+    border: 1px solid var(--color-slate-300);
+    border-radius: 0.75rem;
+    background: var(--color-white);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-slate-900) 4%, transparent), 0 6px 16px -4px color-mix(in srgb, var(--color-slate-900) 10%, transparent);
+  }
+  .dark .popup {
+    --color-surface: #0e1116;
+    --color-raised: #151920;
+    --color-hover: #1d222b;
+    --color-border: #343b48;
+    --color-border-strong: #343b48;
+    --color-text-secondary: #c4c8d0;
+    --color-muted: #a8adb8;
+    --color-accent-subtle: #222a3a;
+    border-color: var(--color-border-strong);
+    background: var(--color-surface);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-black) 20%, transparent), 0 6px 16px -4px color-mix(in srgb, var(--color-black) 35%, transparent);
+  }
+}
 @keyframes notif-in { from { opacity: 0; translate: 0 8px; } }
 .notif-in { animation: notif-in 0.18s ease-out; }
 .service-out { animation: notif-in 0.18s ease-in reverse forwards; pointer-events: none; }
@@ -165,7 +439,7 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
   25%, 65% { outline-color: var(--landed); outline-offset: 3px; }
   100% { outline-color: transparent; outline-offset: 3px; }
 }
-.index-landed { --landed: color-mix(in srgb, var(--color-accent) 75%, transparent); content-visibility: visible !important; }
+.index-landed { --landed: color-mix(in srgb, var(--color-accent-mark) 75%, transparent); content-visibility: visible !important; }
 .dark .index-landed { --landed: var(--color-accent-text); }
 .index-landed [data-bubble] { outline: 2px solid transparent; animation: index-landed 1.5s cubic-bezier(0.22, 1, 0.36, 1) 0.3s backwards; }
 @media (prefers-reduced-motion: reduce) {
@@ -187,12 +461,13 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 .clone-bar { animation: clone-slide 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .clone-bar { animation: none; width: 100%; } }
 
-/* Base scrollbar for every scrolling area: a slim rounded thumb inset from
-   the edge, no track, faint at rest and stronger on hover or drag. Chromium
-   ignores the ::-webkit rules when scrollbar-color is set, so the standard
-   properties only apply where ::-webkit-scrollbar does not exist (Firefox). */
-:root { --sb-thumb: rgb(100 116 139 / 0.28); --sb-thumb-hover: rgb(100 116 139 / 0.55); }
-.dark { --sb-thumb: rgb(255 255 255 / 0.12); --sb-thumb-hover: rgb(255 255 255 / 0.28); }
+/* Base scrollbar for every scrolling area: a 3px rounded line, no
+   track nor buttons, faint at rest and clearer under the pointer. Its box stays
+   10px wide, transparent, so it is easy to grab. Chromium ignores the ::-webkit
+   rules when scrollbar-color is set, so the standard properties only apply
+   where ::-webkit-scrollbar does not exist (Firefox). */
+:root { --sb-thumb: color-mix(in srgb, var(--color-slate-500) 30%, transparent); --sb-thumb-hover: color-mix(in srgb, var(--color-slate-500) 65%, transparent); }
+.dark { --sb-thumb: color-mix(in srgb, var(--color-muted) 24%, transparent); --sb-thumb-hover: color-mix(in srgb, var(--color-muted) 60%, transparent); }
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width: thin; scrollbar-color: var(--sb-thumb) transparent; }
 }
@@ -202,18 +477,30 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 *::-webkit-scrollbar-button { display: none; }
 *::-webkit-scrollbar-thumb {
   background: var(--sb-thumb) padding-box;
-  border: 3px solid transparent;
+  border: 0 solid transparent;
   border-radius: 9999px;
-  min-height: 32px;
 }
-*::-webkit-scrollbar-thumb:hover { background-color: var(--sb-thumb-hover); border-width: 2px; }
+*::-webkit-scrollbar-thumb:vertical { border-width: 2px 3px 2px 4px; min-height: 36px; }
+*::-webkit-scrollbar-thumb:horizontal { border-width: 4px 2px 3px; min-width: 36px; }
+*::-webkit-scrollbar-thumb:hover,
 *::-webkit-scrollbar-thumb:active { background-color: var(--sb-thumb-hover); }
+/* The terminal draws its own, 14px wide: the same line. */
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  border: 0 solid transparent;
+  border-width: 2px 5px 2px 6px;
+  border-radius: 9999px;
+  background: var(--sb-thumb) padding-box !important;
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:is(:hover, .active) { background-color: var(--sb-thumb-hover) !important; }
 
-/* One font for the whole interface, answers included: San Francisco
-   on Apple systems and, elsewhere, the Inter that ships with Dory (main.tsx). */
+/* The only two fonts, both chosen in Ajustes > Apariencia (lib/fonts.ts sets the
+   choice on <html>). The one of the interface, answers included: San Francisco
+   on Apple systems and, elsewhere, the Inter that ships with Dory (main.tsx).
+   The one of the terminal: also code, diffs and paths. */
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, "Inter Variable", Inter, system-ui, ui-sans-serif, sans-serif;
   --font-reading: var(--font-sans);
+  --font-mono: "CaskaydiaMono Nerd Font", "CaskaydiaCove Nerd Font Mono", "JetBrainsMono Nerd Font", "FiraCode Nerd Font", "Hack Nerd Font", "MesloLGS NF", "Iosevka Nerd Font", "Symbols Nerd Font Mono", "Symbols Nerd Font", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 }
 
 /* A word being written fades in (see components/stream.ts). Only opacity and
@@ -225,9 +512,19 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 /* Scrolls without showing a scrollbar or reserving its width. */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+/* A fade at the top edge of a scroller: nothing at rest, full after 40 px of scroll. */
+.scroll-fade-top { opacity: 0; }
+@supports (animation-timeline: scroll()) {
+  .scroll-fade-top {
+    animation: scroll-fade-in linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: 0 40px;
+  }
+}
+@keyframes scroll-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* A block of the plan that the agent just changed: a soft accent wash that fades out. */
-@keyframes plan-changed { from { background-color: color-mix(in srgb, var(--color-accent) 22%, transparent); } to { background-color: transparent; } }
+@keyframes plan-changed { from { background-color: color-mix(in srgb, var(--color-accent-mark) 22%, transparent); } to { background-color: transparent; } }
 .plan-changed { animation: plan-changed 2.4s ease-out; border-radius: 0.375rem; }
 @media (prefers-reduced-motion: reduce) { .plan-changed { animation: none; } }
 
@@ -245,7 +542,7 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
     90deg,
     currentColor 0%,
     currentColor 35%,
-    var(--color-accent-text, var(--color-accent)) 50%,
+    var(--color-accent-text, var(--color-accent-mark)) 50%,
     currentColor 65%,
     currentColor 100%
   );
@@ -262,8 +559,8 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
     -webkit-text-fill-color: currentColor;
   }
 }
-.doc-search-match { background-color: rgba(250, 204, 21, 0.35); border-radius: 2px; }
-.doc-search-active { background-color: rgba(245, 158, 11, 0.72); color: #0f172a; border-radius: 2px; }
+.doc-search-match { background-color: var(--dory-mark); border-radius: 2px; }
+.doc-search-active { background-color: var(--dory-mark-strong); color: var(--color-slate-900); border-radius: 2px; }
 
 /* The plan editor (TipTap) uses the same look as rendered Markdown. */
 .plan-editor .ProseMirror { outline: none; min-height: 12rem; }
@@ -277,19 +574,19 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 
 /* Range slider of the settings: a thin track filled with the accent up to the thumb. */
 .ui-range { -webkit-appearance: none; appearance: none; height: 1.25rem; background: transparent; cursor: pointer; }
-.ui-range::-webkit-slider-runnable-track { height: 4px; border-radius: 9999px; background: linear-gradient(to right, var(--color-accent) var(--fill, 0%), #e2e8f0 var(--fill, 0%)); }
-.dark .ui-range::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--color-accent) var(--fill, 0%), var(--color-border-strong) var(--fill, 0%)); }
-.ui-range::-webkit-slider-thumb { -webkit-appearance: none; margin-top: -6px; width: 16px; height: 16px; border-radius: 9999px; background: #fff; border: 2px solid var(--color-accent); box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); transition: transform 120ms; }
+.ui-range::-webkit-slider-runnable-track { height: 4px; border-radius: 9999px; background: linear-gradient(to right, var(--color-accent-mark) var(--fill, 0%), var(--color-slate-200) var(--fill, 0%)); }
+.dark .ui-range::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--color-accent-mark) var(--fill, 0%), var(--color-border-strong) var(--fill, 0%)); }
+.ui-range::-webkit-slider-thumb { -webkit-appearance: none; margin-top: -6px; width: 16px; height: 16px; border-radius: 9999px; background: var(--color-white); border: 2px solid var(--color-accent-mark); box-shadow: 0 1px 3px color-mix(in srgb, var(--color-black) 30%, transparent); transition: transform 120ms; }
 .ui-range:active::-webkit-slider-thumb, .ui-range:focus-visible::-webkit-slider-thumb { transform: scale(1.15); }
-.ui-range::-moz-range-track { height: 4px; border-radius: 9999px; background: #e2e8f0; }
+.ui-range::-moz-range-track { height: 4px; border-radius: 9999px; background: var(--color-slate-200); }
 .dark .ui-range::-moz-range-track { background: var(--color-border-strong); }
-.ui-range::-moz-range-progress { height: 4px; border-radius: 9999px; background: var(--color-accent); }
-.ui-range::-moz-range-thumb { width: 12px; height: 12px; border-radius: 9999px; background: #fff; border: 2px solid var(--color-accent); box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); }
+.ui-range::-moz-range-progress { height: 4px; border-radius: 9999px; background: var(--color-accent-mark); }
+.ui-range::-moz-range-thumb { width: 12px; height: 12px; border-radius: 9999px; background: var(--color-white); border: 2px solid var(--color-accent-mark); box-shadow: 0 1px 3px color-mix(in srgb, var(--color-black) 30%, transparent); }
 .ui-range:focus-visible { outline: none; }
 .ui-range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
 
 /* An option the settings search pointed at: a short accent wash. */
-@keyframes settings-hit { from { background-color: color-mix(in srgb, var(--color-accent) 25%, transparent); } to { background-color: transparent; } }
+@keyframes settings-hit { from { background-color: color-mix(in srgb, var(--color-accent-mark) 25%, transparent); } to { background-color: transparent; } }
 .settings-hit { animation: settings-hit 1.6s ease-out; border-radius: 0.375rem; }
 
 /* Shimmer sweep on active step/status text while the agent is working. */
@@ -300,11 +597,11 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 .shimmer-text {
   background: linear-gradient(
     90deg,
-    rgb(100 116 139 / 0.75) 0%,
-    rgb(100 116 139 / 0.75) 38%,
-    rgb(15 23 42) 50%,
-    rgb(100 116 139 / 0.75) 62%,
-    rgb(100 116 139 / 0.75) 100%
+    color-mix(in srgb, var(--color-slate-500) 75%, transparent) 0%,
+    color-mix(in srgb, var(--color-slate-500) 75%, transparent) 38%,
+    var(--color-slate-900) 50%,
+    color-mix(in srgb, var(--color-slate-500) 75%, transparent) 62%,
+    color-mix(in srgb, var(--color-slate-500) 75%, transparent) 100%
   );
   background-size: 250% 100%;
   -webkit-background-clip: text;
@@ -315,11 +612,11 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 .dark .shimmer-text {
   background: linear-gradient(
     90deg,
-    rgb(152 152 162 / 0.7) 0%,
-    rgb(152 152 162 / 0.7) 38%,
-    rgb(255 255 255) 50%,
-    rgb(152 152 162 / 0.7) 62%,
-    rgb(152 152 162 / 0.7) 100%
+    color-mix(in srgb, var(--color-muted) 70%, transparent) 0%,
+    color-mix(in srgb, var(--color-muted) 70%, transparent) 38%,
+    var(--color-white) 50%,
+    color-mix(in srgb, var(--color-muted) 70%, transparent) 62%,
+    color-mix(in srgb, var(--color-muted) 70%, transparent) 100%
   );
   background-size: 250% 100%;
   -webkit-background-clip: text;
@@ -353,7 +650,7 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
     105deg,
     transparent 0%,
     transparent 35%,
-    rgb(255 255 255 / 0.55) 50%,
+    color-mix(in srgb, var(--color-white) 55%, transparent) 50%,
     transparent 65%,
     transparent 100%
   );
@@ -365,7 +662,7 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
     105deg,
     transparent 0%,
     transparent 35%,
-    rgb(255 255 255 / 0.06) 50%,
+    color-mix(in srgb, var(--color-white) 6%, transparent) 50%,
     transparent 65%,
     transparent 100%
   );
@@ -376,33 +673,35 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @keyframes sheet-fade { from { opacity: 0; } }
 
+.excalidraw .ttd-dialog-input.ttd-dialog-input, .excalidraw .ttd-dialog-panel.ttd-dialog-panel textarea { font-family: var(--font-mono); }
+
 /* The whiteboard wears Dory's look: its surfaces, borders, accent and font;
    the canvas is transparent, so the page shows through. */
-.dory-wb { background: #f8fafc; }
+.dory-wb { background: var(--color-slate-50); }
 .dark .dory-wb { background: var(--color-canvas); }
 .dory-wb .excalidraw {
   --ui-font: var(--font-sans);
-  --island-bg-color: #ffffff;
-  --default-bg-color: #f8fafc;
-  --input-bg-color: #ffffff;
-  --input-hover-bg-color: #f1f5f9;
-  --popup-bg-color: #ffffff;
-  --button-hover-bg: #f1f5f9;
-  --button-active-bg: #e2e8f0;
-  --color-surface-low: #f1f5f9;
-  --color-surface-mid: #f8fafc;
-  --color-surface-high: #e2e8f0;
-  --color-on-surface: #1e293b;
+  --island-bg-color: var(--color-white);
+  --default-bg-color: var(--color-slate-50);
+  --input-bg-color: var(--color-white);
+  --input-hover-bg-color: var(--color-slate-100);
+  --popup-bg-color: var(--color-white);
+  --button-hover-bg: var(--color-slate-100);
+  --button-active-bg: var(--color-slate-200);
+  --color-surface-low: var(--color-slate-100);
+  --color-surface-mid: var(--color-slate-50);
+  --color-surface-high: var(--color-slate-200);
+  --color-on-surface: var(--color-slate-800);
   --color-primary: var(--color-accent);
   --color-primary-darker: var(--color-accent-hover);
   --color-primary-darkest: var(--color-accent-hover);
   --color-primary-hover: var(--color-accent-hover);
-  --color-primary-light: #e0e3fb;
-  --color-primary-light-darker: #cfd3f7;
-  --color-surface-primary-container: #e0e3fb;
+  --color-primary-light: var(--color-accent-subtle);
+  --color-primary-light-darker: var(--color-accent-border);
+  --color-surface-primary-container: var(--color-accent-subtle);
   --color-on-primary-container: var(--color-accent-hover);
-  --shadow-island: 0 1px 2px rgb(15 23 42 / 0.06), 0 0 0 1px #e2e8f0;
-  --text-primary-color: #1e293b;
+  --shadow-island: 0 1px 2px color-mix(in srgb, var(--color-slate-900) 6%, transparent), 0 0 0 1px var(--color-slate-200);
+  --text-primary-color: var(--color-slate-800);
 }
 .dory-wb .excalidraw.theme--dark {
   --island-bg-color: var(--color-surface);
@@ -525,28 +824,28 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 }
 .thread-group-rows > [data-current-row] > .group-member::before {
   z-index: -1;
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
+  background: var(--color-slate-100);
+  border: 1px solid var(--color-slate-300);
 }
 .thread-group-rows > [data-current-row] > .group-member::after {
   z-index: -2;
-  background: #e2e8f0;
-  border: 1px solid #cbd5e1;
+  background: var(--color-slate-200);
+  border: 1px solid var(--color-slate-300);
 }
 .dark .thread-group-rows > [data-current-row] > .group-member::before {
-  background: #161619;
-  border-color: #34343d;
+  background: var(--color-raised);
+  border-color: var(--color-border-strong);
 }
 .dark .thread-group-rows > [data-current-row] > .group-member::after {
-  background: #111114;
-  border-color: #27272f;
+  background: var(--color-surface);
+  border-color: var(--color-hover);
 }
 details[data-stack] > .thread-group-rows > [data-current-row] > .group-member > [data-thread-card] {
   border-radius: 0.5rem;
-  box-shadow: 0 2px 5px rgb(15 23 42 / 0.1);
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--color-slate-900) 10%, transparent);
 }
 .dark details[data-stack] > .thread-group-rows > [data-current-row] > .group-member > [data-thread-card] {
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.5);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--color-black) 50%, transparent);
 }
 details[data-stack="1"] > .thread-group-rows > [data-current-row] {
   padding-bottom: 7px;

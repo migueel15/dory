@@ -11,7 +11,7 @@ export function DictationRecovery({ dictation }: { dictation: { unsettled: Dicta
   return (
     <ul aria-label="Dictados sin terminar" className="mx-2 mb-2 space-y-1">
       {dictation.unsettled.map((record) => (
-        <li key={record.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-warning-border bg-warning-subtle px-3 py-1.5 text-sm text-amber-950 dark:text-amber-100">
+        <li key={record.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-warning-border bg-warning-subtle px-3 py-1.5 text-sm text-warning-text">
           <span className="min-w-0 flex-1 basis-48">
             Dictado de {clock(record.duration ?? 0)}: {record.error || stateLabel(record)}
           </span>

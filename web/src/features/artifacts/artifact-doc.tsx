@@ -94,7 +94,7 @@ function Loaded({ threadId, a, lead, actions, bottom = "", top }: Props & { a: A
         <span>{project?.name ?? (a.project_id ? "Proyecto" : "General")}</span>
         <span aria-live="polite">{syncLabel(doc.state)}</span>
         <button type="button" onClick={search.openSearch} title="Buscar en el documento (Ctrl+F)" aria-label="Buscar en el documento"
-          className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 ${search.open ? "bg-accent/15 text-accent-text" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
+          className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 ${search.open ? "bg-accent-mark/15 text-accent-text" : "hover:bg-slate-200/70 dark:hover:bg-raised"}`}>
           <Icon icon={MagnifyingGlass} className="size-3.5" />
         </button>
         <button type="button" onClick={() => setHistoryOpen(true)} title="Historial de versiones" aria-label="Historial de versiones"
@@ -165,10 +165,10 @@ function ArtifactHistoryModal({ id, title, onClose }: { id: string; title: strin
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]" onClick={onClose}>
+    <div className="safe-area fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label="Historial de versiones"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[min(78vh,42rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-border dark:bg-surface">
+        className="flex h-[min(78vh,42rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-border-strong dark:bg-surface">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-border">
           <div className="flex min-w-0 items-center gap-2">
             <Icon icon={ClockCounterClockwise} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
@@ -192,7 +192,7 @@ function ArtifactHistoryModal({ id, title, onClose }: { id: string; title: strin
               const isSelected = v.revision === activeRev;
               return (
                 <button key={v.revision} type="button" onClick={() => setSelected(v.revision)}
-                  className={`mb-1 flex w-full flex-col gap-1 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${isSelected ? "bg-accent/15 text-slate-900 dark:text-text" : "text-slate-600 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"}`}>
+                  className={`mb-1 flex w-full flex-col gap-1 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${isSelected ? "bg-accent-mark/15 text-slate-900 dark:text-text" : "text-slate-600 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"}`}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold tabular-nums">v{v.revision}</span>
                     <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:bg-raised dark:text-muted">
@@ -201,7 +201,7 @@ function ArtifactHistoryModal({ id, title, onClose }: { id: string; title: strin
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-muted">
                     <span>{formatVersionTime(v.created_at)}</span>
-                    <span className="flex items-center gap-1.5 font-mono tabular-nums">
+                    <span className="flex items-center gap-1.5 tabular-nums">
                       {v.added > 0 && <span className="text-success-text">+{v.added}</span>}
                       {v.removed > 0 && <span className="text-danger-text">-{v.removed}</span>}
                       {v.added === 0 && v.removed === 0 && <span>0</span>}
@@ -220,7 +220,7 @@ function ArtifactHistoryModal({ id, title, onClose }: { id: string; title: strin
                   <span className="font-medium text-slate-700 dark:text-text">
                     {diff.data.from > 0 ? `v${diff.data.from} → v${diff.data.to}` : `v${diff.data.to} (versión inicial)`}
                   </span>
-                  <span className="flex items-center gap-2 font-mono tabular-nums">
+                  <span className="flex items-center gap-2 tabular-nums">
                     <span className="text-success-text">+{diff.data.added}</span>
                     <span className="text-danger-text">-{diff.data.removed}</span>
                   </span>

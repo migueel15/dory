@@ -252,7 +252,7 @@ export function VisualLightbox({
       onClick={(e) => {
         if (e.target === e.currentTarget) e.currentTarget.close();
       }}
-      className="m-auto flex h-[90dvh] w-[92vw] max-w-[1440px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl outline-none focus:outline-none backdrop:bg-black/75 backdrop:backdrop-blur-[2px] dark:border-border dark:bg-surface dark:text-text"
+      className="m-auto flex h-[90dvh] w-[92vw] max-w-[1440px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl outline-none focus:outline-none backdrop:bg-black/75 backdrop:backdrop-blur-[2px] dark:border-border-strong dark:bg-surface dark:text-text"
     >
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-3.5 py-2 dark:border-border">
         <span className="min-w-0 truncate text-sm font-medium">{title || ""}</span>
@@ -274,7 +274,7 @@ export function VisualLightbox({
                 onClick={reset}
                 aria-label="Restablecer zoom"
                 title="Restablecer zoom (0)"
-                className="min-w-[3.25rem] rounded-md px-1.5 py-1 text-center font-mono text-xs tabular-nums text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
+                className="min-w-[3.25rem] rounded-md px-1.5 py-1 text-center text-xs tabular-nums text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"
               >
                 {Math.round(scale * 100)}%
               </button>

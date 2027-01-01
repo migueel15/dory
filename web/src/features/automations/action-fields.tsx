@@ -159,9 +159,9 @@ function ThreadPicker({ value, onChange }: { value: string; onChange: (id: strin
                   <button
                     type="button"
                     onClick={() => { onChange(o.id); setOpen(false); setQuery(""); }}
-                    className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm sm:min-h-8 ${
+                    className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm sm:min-h-8 ${
                       active
-                        ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white"
+                        ? "bg-accent-subtle font-medium text-accent-text dark:text-white"
                         : "text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
                     }`}
                   >
@@ -205,9 +205,9 @@ function ProjectPicker({ value, onChange }: { value: string; onChange: (id: stri
             <button
               type="button"
               onClick={() => { onChange(""); setOpen(false); }}
-              className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm sm:min-h-8 ${
+              className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm sm:min-h-8 ${
                 !value
-                  ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white"
+                  ? "bg-accent-subtle font-medium text-accent-text dark:text-white"
                   : "text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
               }`}
             >
@@ -222,9 +222,9 @@ function ProjectPicker({ value, onChange }: { value: string; onChange: (id: stri
                 <button
                   type="button"
                   onClick={() => { onChange(p.id); setOpen(false); }}
-                  className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm sm:min-h-8 ${
+                  className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm sm:min-h-8 ${
                     active
-                      ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white"
+                      ? "bg-accent-subtle font-medium text-accent-text dark:text-white"
                       : "text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
                   }`}
                 >
@@ -307,7 +307,7 @@ function PortalModelPicker({ providers, providerId, modelVal, effort, onChange }
                       onClick={() => { onChange(p.id, id, modelEffort(p.id, m) || undefined); if (!m.efforts?.length) setOpen(false); }}
                       className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm sm:min-h-8 ${
                         active
-                          ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white"
+                          ? "bg-accent-subtle font-medium text-accent-text dark:text-white"
                           : "text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
                       }`}
                     >
@@ -394,8 +394,8 @@ function GroupPicker({ value, onChange }: { value: string; onChange: (id: string
             <button
               type="button"
               onClick={() => { onChange(""); setOpen(false); }}
-              className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm sm:min-h-8 ${
-                !value ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
+              className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm sm:min-h-8 ${
+                !value ? "bg-accent-subtle font-medium text-accent-text dark:text-white" : "text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
               }`}
             >
               <span>Sin grupo</span>
@@ -409,8 +409,8 @@ function GroupPicker({ value, onChange }: { value: string; onChange: (id: string
                 <button
                   type="button"
                   onClick={() => { onChange(g.id); setOpen(false); }}
-                  className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm sm:min-h-8 ${
-                    active ? "bg-blue-50 font-medium text-blue-900 dark:bg-accent-subtle dark:text-white" : "text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
+                  className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm sm:min-h-8 ${
+                    active ? "bg-accent-subtle font-medium text-accent-text dark:text-white" : "text-slate-900 hover:bg-slate-100 dark:text-text dark:hover:bg-raised"
                   }`}
                 >
                   <span className="truncate">{g.name}</span>

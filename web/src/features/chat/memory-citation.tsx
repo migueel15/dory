@@ -68,7 +68,7 @@ export function MemoryCitations({ citations }: { citations: MemoryCitationEntry[
   if (!citations.length) return null;
   return (
     <aside aria-label="Citas de memoria" className="mt-3 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 dark:border-border dark:bg-surface/70 dark:text-white">
-      <div className="mb-1 text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500 dark:text-white/70">
+      <div className="mb-1 text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500 dark:text-muted">
         Memoria citada
       </div>
       <ul className="space-y-1">

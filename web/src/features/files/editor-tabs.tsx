@@ -181,7 +181,7 @@ export function EditorTabs({
                   : "cursor-pointer transition-colors"
             } ${
               isActive
-                ? "bg-white text-slate-900 before:absolute before:inset-x-0 before:top-0 before:h-[2px] before:bg-accent dark:bg-canvas dark:text-text"
+                ? "bg-white text-slate-900 before:absolute before:inset-x-0 before:top-0 before:h-[2px] before:bg-accent-mark dark:bg-canvas dark:text-text"
                 : "text-slate-500 hover:bg-slate-100/80 dark:text-muted dark:hover:bg-raised/60"
             }`}
           >

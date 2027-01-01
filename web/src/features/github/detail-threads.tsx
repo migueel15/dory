@@ -62,7 +62,7 @@ export function Message({ author, verb, at, url, body, canEdit, canDelete, editT
       </Modal>}
       {draft === undefined ? <RefMd onToggle={editable && !busy ? (line) => act({ type: editType, comment_id: id, body: toggleTask(body, line) }) : undefined}>{body}</RefMd> : (
         <div className="space-y-2">
-          <DictationField aria-label="Editar mensaje" autoFocus value={draft} onValue={setDraft} onKeyDown={(e) => e.key === "Escape" && setDraft(undefined)} rows={Math.min(14, draft.split("\n").length + 2)} className="p-2 font-mono" />
+          <DictationField aria-label="Editar mensaje" autoFocus value={draft} onValue={setDraft} onKeyDown={(e) => e.key === "Escape" && setDraft(undefined)} rows={Math.min(14, draft.split("\n").length + 2)} className="p-2" />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setDraft(undefined)}>Cancelar</Button>
             <Button disabled={dictating || busy || !draft.trim()} onClick={() => { act({ type: editType, comment_id: id, body: draft }).catch(() => {}); setDraft(undefined); }}>Guardar</Button>

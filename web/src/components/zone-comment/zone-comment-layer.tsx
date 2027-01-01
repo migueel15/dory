@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { speechCursor } from "../../lib/palette";
 import { containBox, selectionToNormalized, type NormalizedRect, type PixelRect, type Size } from "../../lib/zone-capture";
 import { ZoneCommentBox } from "./zone-comment-box";
 
@@ -34,12 +35,6 @@ export type ZoneCommentLayerProps = {
 };
 
 const MIN_SELECTION_PX = 16;
-
-// Speech-bubble cursor (ChatCircle-inspired SVG) with hotspot at the tail tip.
-const SPEECH_CURSOR =
-  `url("data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 3C7.03 3 3 6.58 3 11c0 1.84.7 3.53 1.88 4.88L3.5 20.5l4.98-1.32A10.1 10.1 0 0 0 12 19c4.97 0 9-3.58 9-8s-4.03-8-9-8Z" fill="#7c3aed" stroke="#ffffff" stroke-width="1.75" stroke-linejoin="round"/></svg>`,
-  )}") 4 20, crosshair`;
 
 export function ZoneCommentLayer({
   active,
@@ -223,7 +218,7 @@ export function ZoneCommentLayer({
     <div
       ref={layerRef}
       data-zone-comment-layer
-      style={{ cursor: SPEECH_CURSOR }}
+      style={{ cursor: speechCursor() }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={finishDrag}
@@ -242,7 +237,7 @@ export function ZoneCommentLayer({
             width: `${displayRect.w}px`,
             height: `${displayRect.h}px`,
           }}
-          className="pointer-events-none absolute rounded-sm border-2 border-dashed border-merged-border bg-merged-subtle shadow-[0_0_0_1px_rgba(255,255,255,0.85)]"
+          className="pointer-events-none absolute rounded-sm border-2 border-dashed border-merged-border bg-merged-subtle shadow-[0_0_0_1px_var(--color-white)]"
         >
           <span
             aria-hidden="true"

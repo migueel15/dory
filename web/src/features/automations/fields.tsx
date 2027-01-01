@@ -1,5 +1,6 @@
 // Small controls shared by the parts of the automation form.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useAnchor } from "../../lib/anchor";
 import { createPortal } from "react-dom";
 import { Input, Label, Select, type Option } from "../../components/ui";
 
@@ -13,25 +14,7 @@ export function FloatingMenu({ anchorRef, open, onClose, className = "", childre
   children: ReactNode;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
-
-  useLayoutEffect(() => {
-    if (!open || !anchorRef.current) return;
-    const update = () => {
-      const r = anchorRef.current?.getBoundingClientRect();
-      if (!r) return;
-      const spaceBelow = window.innerHeight - r.bottom;
-      const top = spaceBelow < 220 && r.top > spaceBelow ? Math.max(8, r.top - 220) : r.bottom + 4;
-      setPos({ top, left: r.left, width: r.width });
-    };
-    update();
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
-    return () => {
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
-    };
-  }, [open, anchorRef]);
+  useAnchor({ open, trigger: anchorRef, panel: menuRef, at: "bottom-right", gap: 4, minWidth: 0 });
 
   useEffect(() => {
     if (!open) return;
@@ -49,12 +32,11 @@ export function FloatingMenu({ anchorRef, open, onClose, className = "", childre
     };
   }, [open, anchorRef, onClose]);
 
-  if (!open || !pos) return null;
+  if (!open) return null;
   return createPortal(
     <div
       ref={menuRef}
-      style={{ position: "fixed", top: pos.top, left: pos.left, width: pos.width, zIndex: 9999 }}
-      className={`rounded-lg border border-slate-200 bg-white shadow-lg dark:border-border dark:bg-surface ${className}`}
+      className={`popup fixed z-[9999] overflow-y-auto ${className}`}
     >
       {children}
     </div>,
@@ -79,7 +61,7 @@ export const Check = ({ checked, onChange, disabled, title, children }: {
   children: ReactNode;
 }) => (
   <label title={title} className={`flex min-h-11 items-center gap-2 text-sm sm:min-h-0 ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
-    <input type="checkbox" className="size-4 shrink-0 accent-accent" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    <input type="checkbox" className="size-4 shrink-0 accent-accent-mark" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
     <span className="min-w-0">{children}</span>
   </label>
 );

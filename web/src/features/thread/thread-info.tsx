@@ -1,11 +1,12 @@
 import { CaretDown,ClockClockwise,Copy,Database,GitBranch,GitDiff,Globe,Info,X } from "@phosphor-icons/react";
+import { useAnchor } from "../../lib/anchor";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { DetailExpansion, DetailList, DetailSection } from "./detail-section";
 import { ThreadPull } from "./thread-pull";
 import { useAutomations } from "../../api/queries/automations";
 import { ThreadAutomations } from "../automations/thread-automations";
-import { useEffect,useRef,useState } from "react";
+import { useEffect,useRef,useState,type ReactNode } from "react";
 import { ApiError,type ThreadService,type ThreadView,type UsageWindow } from "../../api/client";
 import { useBoard,useCard,useMesh,useNode } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
@@ -16,6 +17,7 @@ import { HoverCard } from "../../components/tooltip";
 import { copyText } from "../../components/ui";
 import { useDiffBase } from "../../lib/diff-base";
 import { storage,storageKeys } from "../../lib/storage";
+import { useMobile } from "../../lib/use-mobile";
 import { expectedRemaining,windowLabel,windowMinutes,windowReset } from "../../lib/usage-pace";
 import { modeFeatures,threadMode } from "../../thread-mode";
 import { RelatedConversations,Subagents } from "../chat/subagents";
@@ -45,30 +47,40 @@ const actionRow = `mx-2.5 ${interactiveRow}`;
 const row = "flex items-center gap-2.5 px-4 py-2 text-sm";
 
 // headerButton is the look of the thread header buttons that open a card: details and task.
-export const headerButton = (active: boolean) => `grid size-8 place-items-center rounded-md text-slate-600 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised ${active ? "bg-slate-100 dark:bg-raised" : ""}`;
+// On phones they are as tall as the floating menu button and share one box in the header.
+export const headerButton = (active: boolean) => `relative grid size-8 place-items-center rounded-md text-slate-600 hover:bg-slate-100 max-sm:size-[2.875rem] max-sm:rounded-full dark:text-text-secondary dark:hover:bg-raised ${active ? "bg-slate-100 dark:bg-raised" : ""}`;
 
 // ThreadInfo is a button that opens a card with where the thread runs, its
 // branch, its changes and the remaining usage of its provider.
-// It stays open while the chat is used; only its button closes it. While the
-// side panel is open (popup) it hides and works as a pop-up that closes on any
-// click or key outside it, without touching the remembered state, which comes
-// back when the side panel closes.
+// It stays open while the chat is used; only its button closes it. On phones,
+// and while the side panel is open (beside), it hides and works as a pop-up that
+// closes on any click or key outside it, without touching the remembered state,
+// which comes back when the side panel closes.
 // Only one card shows at a time: hidden is true while the task card is open,
 // and onOpen tells the header that this card is opening instead.
-export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hidden = false, onOpen }: { t: ThreadView; diff: boolean; toggleDiff: () => void; popup?: boolean; hidden?: boolean; onOpen?: () => void }) {
+// heading goes first in the card: on phones, the title that the header leaves out.
+export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = false, hidden = false, onOpen, heading }: { t: ThreadView; heading?: ReactNode; diff: boolean; toggleDiff: () => void; popup?: boolean; hidden?: boolean; onOpen?: () => void }) {
   // Each thread remembers whether its panel was left open, in this browser.
   const key = storageKeys.threadInfo(t.id);
   const [open, setOpenState] = useState(() => readOpen(key));
   useEffect(() => setOpenState(readOpen(key)), [key]);
+  const mobile = useMobile();
+  const popup = beside || mobile;
   const [pop, setPop] = useState(false);
-  useEffect(() => setPop(false), [popup, key]);
+  useEffect(() => setPop(false), [beside, mobile, key]);
   const wrap = useRef<HTMLDivElement>(null);
+  // Leaving the field first saves a title being renamed in the card.
+  const closePop = () => { if (document.activeElement instanceof HTMLElement && wrap.current?.contains(document.activeElement)) document.activeElement.blur(); setPop(false); };
   useEffect(() => {
     if (!popup || !pop) return;
-    const close = (e: Event) => { if (!wrap.current?.contains(e.target as Node)) setPop(false); };
+    // The menu opened from the title is drawn outside the card but belongs to it.
+    const close = (e: Event) => { if (!wrap.current?.contains(e.target as Node) && !(e.target instanceof Element && e.target.closest("[role=menu]"))) closePop(); };
     document.addEventListener("pointerdown", close, true);
     document.addEventListener("keydown", close, true);
-    return () => { document.removeEventListener("pointerdown", close, true); document.removeEventListener("keydown", close, true); };
+    // A tap inside an embedded page only reaches this window as a loss of focus.
+    const blur = () => { if (document.activeElement instanceof HTMLIFrameElement) setPop(false); };
+    window.addEventListener("blur", blur);
+    return () => { document.removeEventListener("pointerdown", close, true); document.removeEventListener("keydown", close, true); window.removeEventListener("blur", blur); };
   }, [popup, pop]);
   // The task card replaces this one: opening it closes this card for good.
   useEffect(() => { if (hidden) { setPop(false); setOpen(false); } }, [hidden]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -93,10 +105,11 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   });
   const toggle = () => {
     if (hidden) { onOpen?.(); return popup ? setPop(true) : setOpen(true); }
-    return popup ? setPop(!pop) : setOpen(!open);
+    return popup ? (pop ? closePop() : setPop(true)) : setOpen(!open);
   };
   const setOpen = (v: boolean) => { setOpenState(v); try { storage.set(key, v ? "1" : "0"); } catch { /* per-viewer only */ } };
   const panel = useRef<HTMLDivElement>(null);
+  useAnchor({ open: shown, trigger: wrap, panel, at: "thread top-right" });
   const [hover, setHoverNow] = useState<{ el: HTMLElement; w: UsageWindow } | null>(null);
   // The card waits for the pointer to rest on a row, so passing over does not flash it.
   const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -186,17 +199,17 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
   const usage = node.data?.usage[t.provider] ?? [];
   const splitQuota = t.provider === "antigravity" && usage.length === 4 &&
     antigravityKinds.every(kind => usage.some(w => w.kind === kind));
-  // Not positioned: the panel anchors to the thread header, so it opens at its far right edge.
   return (
     <div ref={wrap} className="shrink-0">
       <button type="button" onClick={toggle} title="Información del hilo" aria-label="Información del hilo" aria-expanded={shown}
-        className={`relative ${headerButton(shown)}`}>
-        <Icon icon={Info} className="size-4" />
-        {activeSubscriptions > 0 && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-accent" />}
+        className={headerButton(shown)}>
+        <Icon icon={Info} className="size-4 max-sm:size-5" />
+        {activeSubscriptions > 0 && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-accent-mark max-sm:right-2.5 max-sm:top-2.5" />}
       </button>
       {managing === t.id && <ThreadAutomations thread={t} pulls={pulls} onClose={() => setManaging(undefined)} />}
       {shown && (
-        <div ref={panel} role="region" aria-label="Información del hilo" className="notif-in absolute right-1 top-11 z-30 max-h-[calc(100dvh-7rem)] w-80 overflow-y-auto overscroll-contain divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white py-1 shadow-md dark:divide-border dark:border-border dark:bg-surface">
+        <div ref={panel} role="region" aria-label="Información del hilo" className="popup notif-in fixed z-30 max-h-[calc(100dvh-7rem)] max-sm:max-h-[calc(100dvh_-_var(--safe-top)_-_var(--tabbar)_-_4.5rem)] w-80 overflow-y-auto overscroll-contain divide-y divide-slate-200 py-1 dark:divide-border">
+          {heading}
           <div className="pb-1">
             <div className="flex items-center">
               {canSwitchEnv ? (
@@ -239,7 +252,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                     <p><strong>{clonePrompt.nodeName}</strong> no tiene este repositorio clonado. ¿Quieres clonarlo ahora y migrar el hilo?</p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <button type="button" onClick={() => { const id = clonePrompt.nodeId; setClonePrompt(null); migrate.mutate({ target_node_id: id, clone_if_missing: true }); }}
-                        className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
+                        className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-accent dark:hover:bg-accent-hover">
                         Clonar y migrar
                       </button>
                       <button type="button" onClick={() => { setClonePrompt(null); migrate.reset(); }}
@@ -259,13 +272,13 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       {!branchPrompt.mainDirty && (
                         <button type="button" onClick={() => { const id = branchPrompt.nodeId; setBranchPrompt(null); migrate.mutate({ target_node_id: id, branch_conflict: "remove_worktree" }); }}
-                          className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
+                          className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-accent dark:hover:bg-accent-hover">
                           {branchPrompt.canRemoveWorktree ? "Eliminar worktree y migrar" : "Liberar rama y migrar"}
                         </button>
                       )}
                       <button type="button" onClick={() => { const id = branchPrompt.nodeId; setBranchPrompt(null); migrate.mutate({ target_node_id: id, branch_conflict: "new_branch" }); }}
                         className={branchPrompt.mainDirty
-                          ? "rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+                          ? "rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-accent dark:hover:bg-accent-hover"
                           : "rounded-md border border-slate-300 px-2 py-1 font-medium hover:bg-slate-200/60 dark:border-border dark:hover:bg-raised"}>
                         Crear rama derivada
                       </button>
@@ -302,7 +315,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
               className={`${actionRow} ${showingDiff ? "bg-slate-100 dark:bg-raised" : ""}`}><Icon icon={GitDiff} className="size-4 shrink-0 text-slate-500 dark:text-muted" /><span className="font-medium">Cambios</span>
               {diff.data?.base && diff.data.base !== "HEAD" && <span className="min-w-0 truncate text-xs text-slate-500 dark:text-muted">contra {diff.data.base}</span>}
               <span className="flex-1" />
-              {stat ? <span className="shrink-0 font-mono tabular-nums"><span className="text-success-text">+{stat.add.toLocaleString("es-ES")}</span> <span className="text-danger-text">-{stat.del.toLocaleString("es-ES")}</span></span> : <span className="text-xs text-slate-400">…</span>}
+              {stat ? <span className="shrink-0 tabular-nums"><span className="text-success-text">+{stat.add.toLocaleString("es-ES")}</span> <span className="text-danger-text">-{stat.del.toLocaleString("es-ES")}</span></span> : <span className="text-xs text-slate-400">…</span>}
             </button>}
           </div>}
           <div key={t.id} className="empty:hidden">
@@ -350,7 +363,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup = false, hi
                 <div key={w.kind} className="grid grid-cols-[4.125rem_minmax(0,1fr)_2.6875rem] items-center rounded-md px-1.5 py-1.5 text-xs transition-colors hover:bg-slate-100 dark:hover:bg-raised"
                   onMouseEnter={(e) => setHover({ el: e.currentTarget, w })} onMouseLeave={() => setHover(null)}>
                   <UsageLabel window={w} splitQuota={splitQuota} />
-                  <div className="relative h-1 rounded bg-slate-200 dark:bg-hover"><div className="h-full rounded bg-slate-700 dark:bg-slate-200" style={{ width: `${left}%` }} />{pace !== null && <PaceMark pace={pace} className="bg-white" />}</div>
+                  <div className="relative h-1 rounded bg-slate-200 dark:bg-hover"><div className="h-full rounded bg-slate-700 dark:bg-text" style={{ width: `${left}%` }} />{pace !== null && <PaceMark pace={pace} className="bg-white" />}</div>
                   <span className="text-right tabular-nums">{left} %</span>
                 </div>
               );
@@ -405,8 +418,8 @@ function WindowCard({ w }: { w: UsageWindow }) {
   // pace is the share that should be left if usage were spread evenly over
   // the window: the share of its time still to go. Within ±5 points is on pace.
   const status = pace === null ? null
-    : left > pace + 5 ? { text: "Buen ritmo", tone: "text-emerald-400" }
-    : left < pace - 5 ? { text: "Sobreusando el modelo", tone: "text-red-400" }
+    : left > pace + 5 ? { text: "Buen ritmo", tone: "text-success-text" }
+    : left < pace - 5 ? { text: "Sobreusando el modelo", tone: "text-danger-text" }
     : { text: "Al ritmo", tone: "" };
   return (
     <div className="max-w-[min(20rem,85vw)] space-y-0.5 text-left [overflow-wrap:anywhere]">

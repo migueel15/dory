@@ -138,7 +138,7 @@ export function AutomationForm({ automation, initial, thread, onClose }: {
                   aria-current={active ? "step" : undefined}
                   className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium ${
                     active
-                      ? "bg-blue-50 text-blue-900 dark:bg-accent-subtle dark:text-white"
+                      ? "bg-accent-subtle text-accent-text dark:text-white"
                       : done
                         ? "text-slate-700 hover:bg-slate-100 dark:text-text-secondary dark:hover:bg-raised"
                         : "text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"
@@ -148,7 +148,7 @@ export function AutomationForm({ automation, initial, thread, onClose }: {
                     active
                       ? "bg-accent text-white"
                       : done
-                        ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                        ? "bg-success-subtle text-success-text"
                         : "bg-slate-200 text-slate-600 dark:bg-raised dark:text-muted"
                   }`}>
                     {done ? "✓" : s.id + 1}
@@ -166,7 +166,7 @@ export function AutomationForm({ automation, initial, thread, onClose }: {
           <div className="space-y-4">
             <TriggerFields value={draft.trigger} onChange={(trigger) => { setProblem(""); setDraft((d) => ({ ...d, trigger })); }} />
             {relay.data && !relay.data.configured && draft.trigger.source !== "schedule" && (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+              <p className="rounded-lg bg-warning-subtle px-3 py-2 text-xs text-warning-text">
                 Sin relay, GitHub funciona por sondeo y los webhooks externos no llegan.{" "}
                 <button type="button" className="font-medium underline" onClick={() => { onClose(); events.openSettings.emit("relay"); }}>Ajustes → Relay</button>
               </p>
@@ -253,7 +253,7 @@ export function AutomationForm({ automation, initial, thread, onClose }: {
           </div>
         )}
 
-        {problem && <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">{problem}</p>}
+        {problem && <p role="alert" className="mt-3 text-sm text-danger-text">{problem}</p>}
         <ErrorText error={save.error} />
         </div>
 

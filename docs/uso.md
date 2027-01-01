@@ -116,7 +116,7 @@ Un artefacto es un documento de Dory, no un fichero del repositorio ni el plan d
 - En el panel lateral de un hilo, la pestaña **Artefactos** lista los vinculados; **Añadir** busca entre los del proyecto y los generales o crea un documento o una pizarra. La pestaña se abre sola cuando el agente crea o cambia uno.
 - El documento se guarda solo tras una pausa al escribir. Si el agente lo cambió a la vez, se fusionan las dos ediciones como en el plan.
 - La **pizarra** es un editor Excalidraw con el aspecto de Dory minimalista (sin biblioteca, ayuda, zoom ni deshacer/rehacer en pantalla; el zoom y deshacer siguen con la rueda y el teclado; el menú tiene cuadrícula, buscar, exportar imagen y limpiar), con trazo fino por defecto, dentro del panel o a pantalla completa; a pantalla completa ocupa toda la sección, con la caja del hilo flotando encima. Se guarda sola tras una pausa. Lo que dibuja el agente aparece en vivo y se fusiona elemento a elemento con lo que estás dibujando. En el panel lateral, una pastilla abajo a la derecha ofrece **Mensaje** (envía al hilo un mensaje sobre la pizarra o la selección, con su imagen) y **Comentar** (al pulsarlo, arrastra o pulsa sobre lo que quieres comentar; al soltar se abre el comentario con su recorte, para enviar o añadir al borrador; pulsar fuera lo cierra y deja seguir eligiendo). A pantalla completa, el mismo modo se activa con el botón de comentar de la caja del hilo. Mientras está abierta, el editor guarda un PNG de la pizarra para que el agente pueda verla. Los trazos a mano alzada tienen siempre grosor uniforme y fino, sin presión del lápiz ni afinado por velocidad; el grosor se elige en el panel de propiedades. Todavía no admite imágenes pegadas.
-- **Pantalla completa** ocupa el panel y el chat, con la caja del hilo flotando abajo y, encima, el estado del agente y su última respuesta.
+- **Pantalla completa** ocupa toda la sección, en el sitio del chat y del panel, y se ajusta al abrir o plegar la barra lateral (en el móvil, toda la pantalla), con la caja del hilo flotando abajo y, encima, el estado del agente y su última respuesta.
 - La sección **Artefactos** de la barra principal los lista todos, con búsqueda por título y contenido, filtros por proyecto y tipo, y la papelera para restaurar.
 - Al abrir uno desde esa sección, el mensaje va al hilo vinculado con actividad más reciente, o crea un hilo nuevo si no tiene ninguno. El selector **Enviar a** cambia el destino y **Hilos vinculados** abre uno. Desde un hilo, **Nuevo hilo con este artefacto** empieza con el contexto limpio.
 - El historial de versiones es una referencia reciente: los guardados seguidos de quien escribe se agrupan en una versión (como mucho una cada 15 minutos de edición continua) y cada nodo conserva las 50 más recientes del último mes. La versión actual nunca se borra.
@@ -230,7 +230,7 @@ En **Ajustes → Navegador** eliges, por nodo, si los agentes pueden usar el nav
 
 En **Ajustes → Apariencia**, la escala de la interfaz va del 75% al 200%. También cambia con Ctrl + y Ctrl − (Cmd en macOS) y vuelve al 100% con Ctrl 0. Se guarda en cada navegador o app de escritorio.
 
-En la misma sección eliges la **fuente de la interfaz** y la **fuente de la terminal** entre las instaladas en ese equipo (la de la terminal, solo de ancho fijo). La interfaz usa por defecto San Francisco, la del sistema, en Mac, iPhone y iPad, e Inter en el resto; Inter viene incluida en Dory, no hace falta instalarla y también se puede elegir en Mac. La elegida va la primera de una pila que conserva las predeterminadas detrás: si falta o no tiene un símbolo, se usa la siguiente (interfaz: San Francisco en Apple, Inter, la del sistema; terminal: Nerd Fonts, luego la monoespaciada del sistema) y al final la genérica. Para ver los iconos de la terminal conviene una Nerd Font. Se guarda en cada navegador o app de escritorio. A la derecha de cada selector está su tamaño en px (interfaz 16, terminal 13 por defecto), con un botón para restablecerlo; el de la interfaz se combina con la escala.
+En la misma sección eliges la **fuente de la interfaz** y la **fuente de la terminal** entre las instaladas en ese equipo (la de la terminal, solo de ancho fijo). La de la terminal se usa también en el código, los diffs, el editor y las rutas; toda la app usa solo esas dos. Los tamaños sí son independientes: el de la terminal solo cambia la terminal. La interfaz usa por defecto San Francisco, la del sistema, en Mac, iPhone y iPad, e Inter en el resto; Inter viene incluida en Dory, no hace falta instalarla y también se puede elegir en Mac. La elegida va la primera de una pila que conserva las predeterminadas detrás: si falta o no tiene un símbolo, se usa la siguiente (interfaz: San Francisco en Apple, Inter, la del sistema; terminal: Nerd Fonts, luego la monoespaciada del sistema) y al final la genérica. Para ver los iconos de la terminal conviene una Nerd Font. Se guarda en cada navegador o app de escritorio. A la derecha de cada selector está su tamaño en px (interfaz 16, terminal 13 por defecto), con un botón para restablecerlo; el de la interfaz se combina con la escala.
 
 ## Atajos
 
@@ -239,7 +239,7 @@ En **Ajustes → Atajos** puedes consultar y cambiar las combinaciones, cancelar
 | Acción | Combinación inicial |
 |---|---|
 | Nuevo hilo | Ctrl+N |
-| Buscar hilos | Ctrl+Mayús+F |
+| Buscar hilos (abre la paleta) | Ctrl+Mayús+F |
 | Paleta de comandos | Ctrl+K |
 | Modelo | Ctrl+Mayús+M |
 | Modo plan o planificar conversación | Ctrl+Mayús+P |
@@ -250,6 +250,6 @@ En **Ajustes → Atajos** puedes consultar y cambiar las combinaciones, cancelar
 | Panel lateral | Ctrl+Mayús+J |
 | Dictado | Ctrl+D |
 
-La paleta también busca tareas, proyectos, entornos y PR e issues de los repositorios seguidos. Seleccionar una tarea abre su detalle sin cambiar su estado. La búsqueda de GitHub puede indicar resultados incompletos si alguna consulta falla.
+La paleta es el único buscador de la aplicación: se abre también con el botón ⌘ de la barra lateral, que en el móvil es una lupa. Además de comandos, encuentra hilos, activos y archivados, por su título, proyecto, repositorio o rama, y busca tareas, proyectos, entornos y PR e issues de los repositorios seguidos. Seleccionar una tarea abre su detalle sin cambiar su estado. La búsqueda de GitHub puede indicar resultados incompletos si alguna consulta falla.
 
-Para evitar perder un borrador, Dory impide que los comandos de navegación abandonen su vista mientras haya texto, citas o adjuntos pendientes. La búsqueda dentro de Hilos abre la lista sin salir del hilo actual.
+Para evitar perder un borrador, Dory impide que los comandos de navegación abandonen su vista mientras haya texto, citas o adjuntos pendientes. Abrir un hilo desde la paleta sí se permite, porque cada hilo conserva su borrador.
