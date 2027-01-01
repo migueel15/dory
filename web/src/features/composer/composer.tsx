@@ -6,7 +6,7 @@ import { api,usable,type ThreadView } from "../../api/client";
 import { clientSnapshot } from "../../api/client-capture";
 import { useMobile } from "../../lib/use-mobile";
 import { ComposerMenuItem,ComposerMenuSection } from "./composer-menu";
-import { ArtifactComposer,artifactPlaceholder } from "../artifacts/artifact-composer";
+import { ArtifactComposer,artifactPlaceholder,type ArtifactControls } from "../artifacts/artifact-composer";
 import { MobileComposer,mobileSendButton } from "./mobile-composer";
 import { autosizeTextarea,composerArea,composerFrame,compactArea } from "./composer-styles";
 export { composerArea,composerFrame };
@@ -62,7 +62,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
   quotes: DraftQuote[];
   onRemoveQuotes: (ids: string[]) => void;
   // In full screen, the message can refer to the current PDF page.
-  artifact?: { pdf: ActivePdfContext | null; controls: React.ReactNode };
+  artifact?: { pdf: ActivePdfContext | null; controls: ArtifactControls };
 }) {
   const qc = useQueryClient();
   const getShortcut = useShortcuts();

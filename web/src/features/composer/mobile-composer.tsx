@@ -12,7 +12,6 @@ export type CompactComposerProps = {
   form: ComponentPropsWithRef<"form"> & Record<`data-${string}`, unknown>;
   hasBranch?: boolean;
   model: ReactNode;
-  controls?: ReactNode;
   menu: (close: () => void) => ReactNode;
   top?: ReactNode;
   field: ReactNode;

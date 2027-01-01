@@ -1,5 +1,5 @@
-import { CaretDown,CaretUp,CircleNotch } from "@phosphor-icons/react";
-import { Icon } from "../../components/icon";
+import { ArrowBendUpLeft,ChatCircle,CircleNotch } from "@phosphor-icons/react";
+import { Icon,IconDot } from "../../components/icon";
 import { useEffect,useLayoutEffect,useRef,useState,type ReactNode } from "react";
 import type { Artifact } from "../../api/client";
 import { useThreadLive } from "../../api/live";
@@ -15,7 +15,7 @@ import { useOutside } from "../composer/model-picker";
 import { RefOpeners } from "../thread/ref-openers";
 import { useActiveBoard, useActivePdfContext } from "./pdf-page-chip";
 
-const tab = "inline-flex h-11 min-w-0 items-center justify-center gap-1 rounded-full px-2 text-xs font-medium text-slate-600 @max-[24rem]:gap-0.5 @max-[24rem]:px-1 hover:bg-slate-100 sm:h-9 dark:text-text-secondary dark:hover:bg-raised";
+const control = "relative grid size-11 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-100 sm:size-9 dark:text-text-secondary dark:hover:bg-raised aria-expanded:bg-accent-subtle aria-expanded:text-accent-text aria-pressed:bg-accent-subtle aria-pressed:text-accent-text";
 
 export function FloatingComposer({ threadId, artifact, onSent }: { threadId: string; artifact: Artifact; onSent?: () => void }) {
   useThreadLive(threadId);
@@ -38,18 +38,18 @@ export function FloatingComposer({ threadId, artifact, onSent }: { threadId: str
   const last = t && [...t.messages].reverse().find((m) => m.role === "assistant" && m.text.trim());
   const answer = last?.text;
   const needsYou = t?.status === "waiting" || (t?.pending_questions ?? 0) > 0;
-  const state = needsYou ? "Te necesita" : t?.running ? "Trabajando" : t?.status === "error" ? "Error" : "Inactivo";
+  const state = needsYou ? "Te necesita" : t?.running ? "Trabajando" : t?.status === "error" ? "Error" : "";
   // The dot marks an answer finished since the box opened and not looked at yet.
   const [seen, setSeen] = useState<string>();
   const loaded = !!t;
   useEffect(() => { if (loaded && (open || seen === undefined)) setSeen(last?.id ?? ""); }, [loaded, open, seen, last?.id]);
   const unread = !open && !t?.running && !!last && seen !== undefined && last.id !== seen;
-  const dot = needsYou ? "bg-warning" : t?.status === "error" ? "bg-danger" : unread ? "bg-accent-mark" : "";
+  const dot = needsYou ? "warning" : t?.status === "error" ? "danger" : unread ? "info" : null;
   const scroll = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useAnchor({ open, trigger: statusBox, panel: scroll, at: "top", gap: 6, minWidth: 1 });
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [open, answer]);
-  const label = needsYou || t?.running || t?.status === "error" ? state : "Respuesta";
+  const responseLabel = [open ? "Ocultar última respuesta" : "Ver última respuesta", state || (unread && "Nueva respuesta")].filter(Boolean).join(" · ");
   const comment = pdf ? {
     active: pdf.zoneMode,
     toggle: () => events.pdfAction.emit({ artifact: pdf.id, action: "zone" }),
@@ -57,25 +57,25 @@ export function FloatingComposer({ threadId, artifact, onSent }: { threadId: str
     active: board.picking,
     toggle: () => events.whiteboardAction.emit({ artifact: board.artifact, action: "comment" }),
   } : null;
-  const controls = (
-    <>
+  const commentLabel = comment?.active ? "Dejar de comentar" : "Comentar una zona";
+  const controls = {
+    response: (
       <button ref={trigger} type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-        title={open ? "Ocultar última respuesta" : "Ver última respuesta"} aria-label={`${unread ? "Nueva respuesta" : state}. ${open ? "Ocultar" : "Ver"} última respuesta`}
-        className={`${tab} max-w-full ${open ? "bg-slate-100 dark:bg-raised" : ""}`}>
-        {t?.running && !needsYou && <Icon icon={CircleNotch} className="size-4 shrink-0 animate-spin text-info" />}
-        {dot && <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${dot}`} />}
-        <span className="truncate">{label}</span>
-        <Icon icon={open ? CaretDown : CaretUp} className="size-3.5 shrink-0" />
+        title={responseLabel} aria-label={responseLabel} className={control}>
+        <span className="relative">
+          <Icon icon={ArrowBendUpLeft} className="size-5" />
+          {dot && <IconDot tone={dot} />}
+          {t?.running && !needsYou && <Icon icon={CircleNotch} className="absolute -right-1 -top-1 size-3 animate-spin text-info" />}
+        </span>
       </button>
-      {comment && <>
-        <span aria-hidden="true" className="h-4 w-px shrink-0 bg-slate-200 dark:bg-border-strong" />
-        <button type="button" onClick={comment.toggle} aria-pressed={!!comment.active} title={comment.active ? "Dejar de comentar" : "Comentar una zona"}
-          className={`${tab} shrink-0 aria-pressed:bg-accent-subtle aria-pressed:text-accent-text`}>
-          {comment.active ? "Cancelar" : "Comentar"}
-        </button>
-      </>}
-    </>
-  );
+    ),
+    comment: comment && (
+      <button type="button" onClick={comment.toggle} aria-pressed={!!comment.active}
+        title={commentLabel} aria-label={commentLabel} className={control}>
+        <Icon icon={ChatCircle} weight={comment.active ? "fill" : "regular"} className="size-5" />
+      </button>
+    ),
+  };
   return (
     <>
       {t?.local && <QuoteSelection scope={threadId} onQuote={quote} />}
