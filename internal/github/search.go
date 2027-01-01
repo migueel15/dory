@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 type SearchHit struct {
@@ -82,6 +83,33 @@ func (c *Client) Ref(ctx context.Context, repo string, number int) (*SearchHit, 
 	return &hit, nil
 }
 
+// searchParallel is how many requests a search keeps open at once: enough to
+// answer in the time of the slowest one without tripping GitHub's abuse limits.
+const searchParallel = 4
+
+// searchRepos is how many repositories go in one query. GitHub allows 30
+// searches a minute, so the fewer queries each one takes, the better.
+const searchRepos = 20
+
+// inParallel runs fn for every index below n and waits for all of them.
+func inParallel(ctx context.Context, n int, fn func(i int)) {
+	slots := make(chan struct{}, searchParallel)
+	var wg sync.WaitGroup
+	for i := range n {
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			wg.Wait()
+			return
+		}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			fn(i)
+		})
+	}
+	wg.Wait()
+}
+
 // Search searches only followed repositories, keeping open and closed limits separate.
 // Individual upstream failures leave the other results usable and mark the response incomplete.
 func (c *Client) Search(ctx context.Context, query string, scope SearchScope) (SearchResult, error) {
@@ -133,31 +161,33 @@ func (c *Client) Search(ctx context.Context, query string, scope SearchScope) (S
 		groups[group] = append(groups[group], hit)
 	}
 	if number > 0 {
-		for _, repo := range names {
-			if ctx.Err() != nil {
-				out.Incomplete = true
-				break
-			}
-			raw, e := c.get(ctx, fmt.Sprintf("/repos/%s/issues/%d", repo, number), "application/vnd.github+json")
+		found := make([]*restItem, len(names))
+		failed := make([]bool, len(names))
+		inParallel(ctx, len(names), func(i int) {
+			raw, e := c.get(ctx, fmt.Sprintf("/repos/%s/issues/%d", names[i], number), "application/vnd.github+json")
 			if e != nil {
-				if !strings.Contains(e.Error(), "returned 404") {
-					out.Incomplete = true
-				}
-				continue
+				failed[i] = !strings.Contains(e.Error(), "returned 404")
+				return
 			}
 			var it restItem
 			if json.Unmarshal(raw, &it) != nil {
-				out.Incomplete = true
+				failed[i] = true
+				return
+			}
+			found[i] = &it
+		})
+		for i, it := range found {
+			out.Incomplete = out.Incomplete || failed[i]
+			if it == nil {
 				continue
 			}
 			group := 0
 			if it.State != "open" {
 				group = 1
 			}
-			add(it, repo, group)
+			add(*it, names[i], group)
 		}
 	} else if len(names) > 0 {
-
 		terms := make([]string, len(words))
 		for i, word := range words {
 			terms[i] = `"` + word + `"`
@@ -166,49 +196,55 @@ func (c *Client) Search(ctx context.Context, query string, scope SearchScope) (S
 		if scope.Closed {
 			fields = "title"
 		}
+		type page struct {
+			group int
+			query string
+			items []restItem
+			bad   bool
+		}
+		var pages []page
 		for group, state := range []string{"open", "closed"} {
 			if scope.Closed && state == "open" {
 				continue
 			}
-			for start := 0; start < len(names); start += 5 {
-				if ctx.Err() != nil {
-					out.Incomplete = true
-					break
-				}
-				end := min(start+5, len(names))
+			for start := 0; start < len(names); start += searchRepos {
+				end := min(start+searchRepos, len(names))
 				scopes := make([]string, 0, end-start)
 				for _, name := range names[start:end] {
 					scopes = append(scopes, "repo:"+name)
 				}
-				q := strings.Join(scopes, " ") + " is:" + state + " in:" + fields + " " + strings.Join(terms, " ")
-				raw, e := c.get(ctx, "/search/issues?"+url.Values{"q": {q}, "per_page": {"30"}}.Encode(), "application/vnd.github+json")
-				if e != nil {
-					out.Incomplete = true
+				pages = append(pages, page{group: group, query: strings.Join(scopes, " ") + " is:" + state + " in:" + fields + " " + strings.Join(terms, " ")})
+			}
+		}
+		inParallel(ctx, len(pages), func(i int) {
+			raw, e := c.get(ctx, "/search/issues?"+url.Values{"q": {pages[i].query}, "per_page": {"30"}}.Encode(), "application/vnd.github+json")
+			var res struct {
+				Items      []restItem `json:"items"`
+				Incomplete bool       `json:"incomplete_results"`
+			}
+			if e != nil || json.Unmarshal(raw, &res) != nil {
+				pages[i].bad = true
+				return
+			}
+			pages[i].items, pages[i].bad = res.Items, res.Incomplete
+		})
+		prefix := c.Base + "/repos/"
+		for _, p := range pages {
+			out.Incomplete = out.Incomplete || p.bad
+			for _, it := range p.items {
+				if !strings.HasPrefix(it.RepositoryURL, prefix) {
 					continue
 				}
-				var res struct {
-					Items      []restItem `json:"items"`
-					Incomplete bool       `json:"incomplete_results"`
-				}
-				if json.Unmarshal(raw, &res) != nil {
-					out.Incomplete = true
+				repo, ok := known[strings.ToLower(strings.TrimPrefix(it.RepositoryURL, prefix))]
+				if !ok {
 					continue
 				}
-				out.Incomplete = out.Incomplete || res.Incomplete
-				for _, it := range res.Items {
-					prefix := c.Base + "/repos/"
-					if !strings.HasPrefix(it.RepositoryURL, prefix) {
-						continue
-					}
-					repo, ok := known[strings.ToLower(strings.TrimPrefix(it.RepositoryURL, prefix))]
-					if !ok {
-						continue
-					}
-					add(it, repo, group)
-				}
+				add(it, repo, p.group)
 			}
 		}
 	}
+	// Whatever a cancelled search left unasked is missing.
+	out.Incomplete = out.Incomplete || ctx.Err() != nil
 
 	out.Items = append(append(out.Items, groups[0]...), groups[1]...)
 	return out, nil

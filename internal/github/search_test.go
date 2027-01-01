@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestSearchScopesStatesAndPartialErrors(t *testing.T) {
@@ -61,6 +63,53 @@ func TestSearchNumberAndFailure(t *testing.T) {
 	}
 	if len(got.Items) != 1 || got.Items[0].Kind != "issues" || !got.Incomplete {
 		t.Fatalf("unexpected result: %+v", got)
+	}
+}
+
+// Every request waits for another one: in sequence, the search would never end.
+func TestSearchAsksInParallel(t *testing.T) {
+	both := make(chan struct{}, 2)
+	var arrived atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if arrived.Add(1) == 2 {
+			both <- struct{}{}
+			both <- struct{}{}
+		}
+		select {
+		case <-both:
+		case <-time.After(5 * time.Second):
+			t.Error("the requests did not overlap")
+		}
+		fmt.Fprint(w, `{"items":[]}`)
+	}))
+	defer server.Close()
+	c := New(func(context.Context) (map[string]string, error) {
+		return map[string]string{"https://github.com/a/one": "p"}, nil
+	}, NewAuth(t.TempDir()+"/token", func(context.Context) string { return "t" }))
+	c.Base = server.URL
+	c.HTTP = server.Client()
+	if got, err := c.Search(context.Background(), "selector", SearchScope{}); err != nil || got.Incomplete {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestSearchAsksOncePerState(t *testing.T) {
+	var asked atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		fmt.Fprint(w, `{"items":[]}`)
+	}))
+	defer server.Close()
+	repos := map[string]string{}
+	for i := range 12 {
+		repos[fmt.Sprintf("https://github.com/a/r%d", i)] = "p"
+	}
+	c := New(func(context.Context) (map[string]string, error) { return repos, nil },
+		NewAuth(t.TempDir()+"/token", func(context.Context) string { return "t" }))
+	c.Base = server.URL
+	c.HTTP = server.Client()
+	if _, err := c.Search(context.Background(), "selector", SearchScope{}); err != nil || asked.Load() != 2 {
+		t.Fatalf("asked %d times, %v; want one for open and one for closed", asked.Load(), err)
 	}
 }
 
