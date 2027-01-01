@@ -68,9 +68,13 @@ En el cuadro de mensaje, `@` busca modelos, entornos, artefactos y archivos; `$`
 
 Un clic en una referencia la abre, tanto en los mensajes como en el cuadro de mensaje: los archivos y artefactos, en el panel lateral; las webs, en el navegador; las issues y pull requests, en su vista de Dory; los entornos, en **Entornos**; y las skills del catálogo de Dory, en **Skills**. Las que se pueden abrir se subrayan al pasar el ratón. En el cuadro de mensaje, un clic en un modelo abre el selector para cambiarlo. También se reconocen `propietario/repo#613` y, si el proyecto tiene un solo repositorio, `#613`. Un número de una sola cifra solo se enlaza si es una issue o pull request abierta.
 
-## Adjuntar imágenes
+## Imágenes y archivos
 
-Pega una imagen o añádela con el botón **Adjuntar**. En el móvil, el botón **+** del cuadro de mensaje abre un menú con **Cámara**, **Fotos** y **Archivos**, además de las skills, las referencias y las opciones del hilo. La miniatura queda junto a tu mensaje en el historial. Pulsa la imagen para ampliarla y pulsa Escape para cerrar la vista.
+Pega una imagen o añádela con el botón **Adjuntar**. En el móvil, el botón **+** del cuadro de mensaje abre un menú con **Cámara**, **Fotos** y **Archivos**, además de las skills, las referencias y las opciones del hilo. La miniatura queda junto a tu mensaje en el historial.
+
+Pulsa una imagen para ampliarla. Dentro, un clic, la rueda o el pellizco cambian el zoom. Se cierra con Escape, pulsando fuera de ella o, en el móvil, deslizando hacia arriba o hacia abajo.
+
+Con el clic derecho, o manteniendo el dedo en el móvil, sobre una imagen, un vídeo, un adjunto o una referencia a un archivo se abre un menú con sus acciones: copiar, descargar, compartir o ampliar, según el archivo y el dispositivo. En la app de Android, **Descargar** lo guarda en Descargas y **Compartir** abre el menú del sistema, con un máximo de 200 MB por archivo.
 
 ## Proyectos
 
