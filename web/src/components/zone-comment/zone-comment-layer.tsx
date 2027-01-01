@@ -237,7 +237,7 @@ export function ZoneCommentLayer({
             width: `${displayRect.w}px`,
             height: `${displayRect.h}px`,
           }}
-          className="pointer-events-none absolute rounded-sm border-2 border-dashed border-merged-border bg-merged-subtle shadow-[0_0_0_1px_var(--color-white)]"
+          className="pointer-events-none absolute rounded-sm border-2 border-dashed border-merged bg-merged/15 shadow-[0_0_0_1px_var(--color-white)]"
         >
           <span
             aria-hidden="true"

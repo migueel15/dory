@@ -374,7 +374,7 @@ export function ArtifactApp({ id, threadId, lead, actions, top }: { id: string; 
             {selBox && selBox.width > 2 && selBox.height > 2 && (
               <div
                 style={{ left: selBox.left, top: selBox.top, width: selBox.width, height: selBox.height }}
-                className="pointer-events-none absolute rounded border-2 border-merged-border bg-merged-subtle"
+                className="pointer-events-none absolute rounded border-2 border-merged bg-merged/15"
               />
             )}
           </div>
