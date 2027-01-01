@@ -9,9 +9,11 @@ let pdfjsPromise: Promise<typeof import("pdfjs-dist")> | null = null;
 
 export async function loadPdfJs() {
   if (!pdfjsPromise) {
+    // The WebView can lack Uint8Array.toHex even on recent Android versions.
+    // Use the matching compatibility builds in both JS contexts.
     pdfjsPromise = Promise.all([
-      import("pdfjs-dist"),
-      import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+      import("pdfjs-dist/legacy/build/pdf.mjs"),
+      import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"),
     ]).then(([pdfjs, worker]) => {
       pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
       return pdfjs;
