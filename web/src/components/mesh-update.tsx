@@ -1,4 +1,4 @@
-import { ArrowCircleUp, ArrowSquareOut, CaretUp, Check, CircleNotch } from "@phosphor-icons/react";
+import { ArrowCircleUp, ArrowsClockwise } from "@phosphor-icons/react";
 import { useAnchor } from "../lib/anchor";
 import { Icon, IconDot } from "./icon";
 import { useQueryClient } from "@tanstack/react-query";
@@ -7,6 +7,7 @@ import { type NodeUpdate, type ReleaseInfo, type ReleaseNote } from "../api/clie
 import { qk } from "../api/queries/keys";
 import { useMeshUpdates as useMeshUpdatesQuery, useUpdateMesh } from "../api/queries/settings";
 import { createPortal } from "react-dom";
+import { Button, ErrorText } from "./ui";
 
 interface DesktopUpdateEvent {
   phase: "verify" | "restart";
@@ -105,10 +106,10 @@ export function ReleaseNotesList({ notes, max, compact, lockHeightOnExpand }: { 
         {shown.map((note, idx) => {
           const badge = note.kind ? NOTE_BADGE[note.kind] : undefined;
           return (
-            <li key={`${note.kind ?? "other"}-${idx}`} className="grid grid-cols-[4.25rem_1fr] items-start gap-2.5 text-xs leading-relaxed">
+            <li key={`${note.kind ?? "other"}-${idx}`} className="grid grid-cols-[4.75rem_1fr] items-start gap-3 text-sm">
               <span className="mt-0.5 flex justify-start">
                 {badge ? (
-                  <span className={`inline-flex w-full justify-center rounded px-1.5 py-0.5 text-[10px] font-medium leading-none ${badge.cls}`}>
+                  <span className={`inline-flex w-full justify-center rounded px-1.5 py-1 text-[0.6875rem] font-medium leading-none ${badge.cls}`}>
                     {badge.label}
                   </span>
                 ) : (
@@ -128,7 +129,7 @@ export function ReleaseNotesList({ notes, max, compact, lockHeightOnExpand }: { 
           type="button"
           onClick={toggle}
           aria-expanded={expanded}
-          className="cursor-pointer text-[11px] font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-muted dark:hover:text-text"
+          className="cursor-pointer text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-text"
         >
           {expanded
             ? "Mostrar menos"
@@ -148,129 +149,48 @@ export function useMeshUpdates(enabled = true) {
   });
 }
 
-// What the update button shows: a label beside it while the pointer rests on
-// it, and the pop-up in the corner of the main view next to the sidebar.
-function UpdateCard({ anchor, variant = "popover", children }: { anchor: HTMLElement | null; variant?: "tooltip" | "popover"; children: React.ReactNode }) {
-  const card = useRef<HTMLDivElement>(null);
-  const tooltip = variant === "tooltip";
-  useAnchor({ open: !!anchor, trigger: () => anchor, panel: card, at: tooltip ? "right-up" : "main bottom-left", gap: 10 });
-  if (!anchor) return null;
-  return createPortal(
-    <div
-      ref={card}
-      role={tooltip ? "tooltip" : "dialog"}
-      aria-label={tooltip ? undefined : "Actualizaciones de Dory"}
-      className={tooltip
-        ? "on-dark tip-in pointer-events-none fixed z-[100] max-w-xs rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-md dark:bg-raised dark:text-text dark:ring-1 dark:ring-border"
-        : "popup notif-in fixed z-[100] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain text-xs text-slate-900 dark:text-text"}
-    >
-      {children}
-    </div>,
-    anchor.closest("dialog") ?? document.body,
-  );
-}
-
-// Circular progress ring shown inside the 32x32 sidebar button.
-function ProgressRing({ progress, done }: { progress: number; done?: boolean }) {
-  const size = 26;
-  const half = size / 2;
-  const stroke = 2.25;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const pct = Math.max(0, Math.min(100, progress));
-  const offset = c * (1 - pct / 100);
-
-  if (done) {
-    return (
-      <span className="relative inline-flex size-[26px] items-center justify-center">
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="block">
-          <circle cx={half} cy={half} r={r} fill="none" strokeWidth={stroke} className="stroke-success" />
-        </svg>
-        <Icon icon={Check} className="absolute size-3 text-success-text" aria-hidden="true" />
-      </span>
-    );
-  }
-
+// ArrowCircleUp drawn by hand, line for line, so that its own circle fills up
+// with the progress while the arrow stays as it is.
+function ProgressIcon({ progress }: { progress: number }) {
+  const c = 2 * Math.PI * 96;
   return (
-    <span className="relative inline-flex size-[26px] items-center justify-center">
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="block">
-        <circle cx={half} cy={half} r={r} fill="none" strokeWidth={stroke} className="stroke-current opacity-20" />
-        <circle
-          cx={half}
-          cy={half}
-          r={r}
-          fill="none"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={offset}
-          transform={`rotate(-90 ${half} ${half})`}
-          className="stroke-info transition-[stroke-dashoffset] duration-150 ease-out"
-        />
-        <text
-          x={half}
-          y={half}
-          textAnchor="middle"
-          dominantBaseline="central"
-          className="fill-current text-[8.5px] font-semibold tabular-nums"
-        >
-          {Math.round(pct)}
-        </text>
-      </svg>
-    </span>
+    <svg viewBox="0 0 256 256" className="size-6" fill="none" stroke="currentColor" strokeWidth="16" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="128" cy="128" r="96" className="opacity-25" />
+      <circle cx="128" cy="128" r="96" strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, progress) / 100)}
+        transform="rotate(-90 128 128)" className="stroke-info transition-[stroke-dashoffset] duration-500 ease-linear motion-reduce:transition-none" />
+      <path d="M96 120l32-32 32 32M128 88v80" />
+    </svg>
   );
 }
 
-function mergeDesktopProgress(steps: UpdateStep[], percent: number, desktop: DesktopUpdateEvent | null): { steps: UpdateStep[]; percent: number } {
-  if (!desktop) return { steps, percent };
-  const baseSteps: UpdateStep[] = steps.length
-    ? steps.map((s) => ({ ...s }))
-    : [
-        { id: "download", label: "Descargando actualización", status: "done" },
-        { id: "stage", label: "Preparando archivos", status: "done" },
-        { id: "verify", label: "Verificando paquete", status: "pending" },
-        { id: "restart", label: "Reiniciando Dory", status: "pending" },
-      ];
+// The steps that come after the download.
+const INSTALL_STEPS = ["stage", "verify", "restart"];
 
-  const markDone = (ids: string[]) => {
-    for (const s of baseSteps) if (ids.includes(s.id)) s.status = "done";
+// progressOf sums the steps of an update up in the two that matter to the
+// user: it downloads, and then it installs and restarts.
+function progressOf(node: NodeUpdate | undefined, desktop: DesktopUpdateEvent | null) {
+  const { steps = [], percent = 0 } = node?.status?.progress ?? {};
+  const installing = desktop !== null || steps.some((s) => INSTALL_STEPS.includes(s.id) && s.status !== "pending");
+  return {
+    installing,
+    text: installing ? "Instalando y reiniciando" : "Descargando actualización",
+    // The desktop app takes over for the last stretch, with its own events.
+    percent: desktop?.phase === "restart" ? 98 : desktop ? Math.max(percent, 82 + Math.round(Math.min(100, Math.max(0, desktop.percent)) * 0.13)) : percent,
   };
-
-  if (desktop.phase === "verify") {
-    markDone(["providers", "check", "download", "stage"]);
-    const detail = desktop.total && desktop.total > 0
-      ? `${((desktop.transferred ?? 0) / (1024 * 1024)).toFixed(1)} / ${(desktop.total / (1024 * 1024)).toFixed(1)} MB · ${desktop.percent}%`
-      : `${desktop.percent}%`;
-    const verify = baseSteps.find((s) => s.id === "verify");
-    if (verify) {
-      verify.status = "active";
-      verify.detail = detail;
-    }
-    const overall = 82 + Math.round((Math.min(100, Math.max(0, desktop.percent)) / 100) * 13);
-    return { steps: baseSteps, percent: Math.max(percent, overall) };
-  }
-
-  markDone(["providers", "check", "download", "stage", "verify"]);
-  const restart = baseSteps.find((s) => s.id === "restart");
-  if (restart) {
-    restart.status = "active";
-    restart.detail = "Aplicando cambios…";
-  }
-  return { steps: baseSteps, percent: 98 };
 }
 
-// MeshUpdateButton sits right of the commit in the sidebar. It shows only when
-// a connected node, or one of its harnesses, has a newer release (ADR-016).
-export function MeshUpdateButton() {
+// MeshUpdateButton is the last icon of the open sidebar's footer, and the first
+// of its column while it is folded (compact). It shows only when a connected
+// node, or one of its harnesses, has a newer release (ADR-016).
+export function MeshUpdateButton({ compact = false }: { compact?: boolean }) {
   const qc = useQueryClient();
   const list = useMeshUpdates();
-  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
-  const [hover, setHover] = useState(false);
-  const [pinned, setPinned] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [expanded, setExpanded] = useState(false);
   const [desktopProgress, setDesktopProgress] = useState<DesktopUpdateEvent | null>(null);
-  const cardRef = useRef<HTMLDivElement | null>(null);
+  const close = () => { setOpen(false); setConfirming(false); };
 
   useEffect(() => {
     const bridge = (window as unknown as { doryDesktop?: DesktopBridge }).doryDesktop;
@@ -279,18 +199,15 @@ export function MeshUpdateButton() {
   }, []);
 
   useEffect(() => {
-    if (!pinned) return;
+    if (!open) return;
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
-      if (anchor?.contains(target) || cardRef.current?.contains(target)) return;
-      setPinned(false);
-      setConfirming(false);
+      if (!button.current?.contains(target) && !card.current?.contains(target)) close();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
-      setPinned(false);
-      setConfirming(false);
+      close();
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey, true);
@@ -298,88 +215,59 @@ export function MeshUpdateButton() {
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey, true);
     };
-  }, [pinned, anchor]);
+  }, [open]);
 
   const nodes = list.data ?? [];
   const rows = nodes.map((n) => ({ n, p: pendingOf(n) })).filter((r) => r.p.core || r.p.providers.length || r.p.manual);
-  const manualRows = rows.filter((r) => r.p.manual);
-  const autoRows = rows.filter((r) => r.p.core || r.p.providers.length > 0);
-  const hasManual = manualRows.length > 0;
-  const autoHasCore = autoRows.some((r) => r.p.core);
-  const updatingNode = nodes.find((n) => n.status?.state === "updating");
+  // With several nodes, the slowest one tells how far it is.
+  const updatingNode = nodes.filter((n) => n.status?.state === "updating")
+    .reduce<NodeUpdate | undefined>((a, n) => (a && (a.status?.progress?.percent ?? 0) <= (n.status?.progress?.percent ?? 0) ? a : n), undefined);
   const working = Boolean(updatingNode) || desktopProgress !== null;
+  const shown = rows.length > 0 || working;
+  // Once there is nothing left to update, the next release starts closed.
+  useEffect(() => { if (!shown) close(); }, [shown]);
+  // Folding the sidebar moves the button away from its panel.
+  useEffect(close, [compact]);
+  useAnchor({ open: open && shown, trigger: button, panel: card, at: compact ? "right-up" : "top-right", gap: 8 });
+
   const providers = rows.some((r) => r.p.providers.length > 0);
   const release = pickRelease(nodes);
   const run = useUpdateMesh({ providers, force: false }, {
     onSuccess: (data) => qc.setQueryData(qk.meshUpdate(), data),
   });
-
-  if (!rows.length && !working) return null;
-
   const busy = working || run.isPending;
+  // The panel closes when the update starts, so a failure opens it again.
+  const failed = Boolean(run.error) || nodes.some((n) => n.status?.error);
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !busy && failed) setOpen(true);
+    wasBusy.current = busy;
+  }, [busy, failed]);
+  if (!shown) return null;
 
+  const manualRows = rows.filter((r) => r.p.manual);
+  const autoRows = rows.filter((r) => r.p.core || r.p.providers.length > 0);
+  const hasManual = manualRows.length > 0;
+  const autoHasCore = autoRows.some((r) => r.p.core);
   const nodeErrors = nodes.flatMap((n) => {
     const manual = manualOf(n);
     const messages = [n.error, n.status?.error].filter((m): m is string => Boolean(m));
     const filtered = messages.filter((m) => !(manual && (m === manual.label || m.startsWith(manual.label))));
     return Array.from(new Set(filtered)).map((message, i) => ({ key: `${n.node}-${i}`, name: n.name, message }));
   });
+  const { installing, text, percent } = progressOf(updatingNode, desktopProgress);
+  const activeTurns = (hasManual ? autoRows.map((r) => r.n) : nodes).reduce((a, n) => a + (n.status?.active_turns ?? 0), 0);
 
-  const rawSteps: UpdateStep[] = updatingNode?.status?.progress?.steps ?? [];
-  const rawPercent = updatingNode?.status?.progress?.percent ?? 0;
-  const { steps, percent } = mergeDesktopProgress(rawSteps, rawPercent, desktopProgress);
-  const activeStep = steps.find((s) => s.status === "active");
-
-  const targets = hasManual ? autoRows : rows;
-  const activeTurns = hasManual
-    ? targets.reduce((a, r) => a + (r.n.status?.active_turns ?? 0), 0)
-    : nodes.reduce((a, n) => a + (n.status?.active_turns ?? 0), 0);
-  const confirmMessage = hasManual
-    ? autoHasCore
-      ? "Los nodos que lo necesiten se reiniciarán al terminar."
-      : "Los cambios se aplican al terminar."
-    : "Cada nodo se reiniciará al terminar.";
-
-  const confirmAuto = () => {
-    if (busy) return;
-    setConfirming(false);
-    setExpanded(false);
-    run.mutate();
-  };
-
-  const togglePopover = () => {
-    setHover(false);
-    setPinned((p) => {
-      if (p) setConfirming(false);
-      return !p;
-    });
-  };
-
-  const tooltipText = busy
-    ? `${activeStep ? activeStep.label : "Actualizando"} · ${Math.round(percent)}%`
-    : release?.latest
-      ? `Nueva versión disponible · ${release.latest}`
-      : "Actualización disponible";
+  const label = busy
+    ? `${text} · ${Math.round(percent)} %`
+    : release ? `Nueva versión: ${release.release.title || release.latest}` : "Actualización disponible";
+  const toggle = () => { if (open) close(); else setOpen(true); };
 
   return (
     <>
-      <button
-        ref={setAnchor}
-        type="button"
-        aria-label={busy ? "Actualizando Dory" : "Ver novedades y actualizar"}
-        aria-expanded={pinned}
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-        onFocus={() => setHover(true)}
-        onBlur={() => setHover(false)}
-        onClick={togglePopover}
-        className={`relative grid size-10 shrink-0 place-items-center rounded-lg text-slate-900 transition-colors hover:bg-slate-100 dark:text-text dark:hover:bg-raised ${
-          pinned ? "bg-slate-100 dark:bg-raised" : ""
-        }`}
-      >
-        {busy ? (
-          <ProgressRing progress={percent} />
-        ) : (
+      <button ref={button} type="button" aria-label={label} title={label} aria-expanded={open} onClick={toggle}
+        className={`grid size-10 shrink-0 place-items-center rounded-lg text-slate-900 hover:bg-slate-200/70 dark:text-text dark:hover:bg-raised ${open ? "bg-slate-200/70 dark:bg-raised" : ""}`}>
+        {busy && installing ? <Icon icon={ArrowsClockwise} className="size-6 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : busy ? <ProgressIcon progress={percent} /> : (
           <span className="relative inline-flex">
             <Icon icon={ArrowCircleUp} className="size-6" aria-hidden="true" />
             <IconDot tone="info" />
@@ -387,203 +275,76 @@ export function MeshUpdateButton() {
         )}
       </button>
 
-      {!pinned && hover && (
-        <UpdateCard anchor={anchor} variant="tooltip">
-          <span>{tooltipText}</span>
-        </UpdateCard>
-      )}
-
-      {pinned && (
-        <UpdateCard anchor={anchor} variant="popover">
-          <div ref={cardRef}>
-            {busy ? (
-              <div className="overflow-hidden">
-                {steps.length > 0 && (
-                  <div
-                    className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
-                      expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-                    }`}
-                  >
-                    <div className="overflow-hidden">
-                      <ul className="space-y-2 border-b border-slate-100 px-3.5 py-3 dark:border-border">
-                        {steps.map((step) => (
-                          <li key={step.id} className="flex items-start gap-2">
-                            <span className="mt-0.5 grid size-3.5 shrink-0 place-items-center">
-                              {step.status === "done" ? (
-                                <Icon icon={Check} className="size-3 text-success-text" aria-hidden="true" />
-                              ) : step.status === "active" ? (
-                                <Icon icon={CircleNotch} className="size-3 animate-spin text-info" aria-hidden="true" />
-                              ) : (
-                                <span className="size-1.5 rounded-full bg-slate-300 dark:bg-muted/40" />
-                              )}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <div className={step.status === "pending" ? "text-slate-400 dark:text-muted" : step.status === "done" ? "text-slate-500 dark:text-muted" : "font-medium"}>
-                                {step.label}
-                              </div>
-                              {step.detail && step.status !== "pending" && (
-                                <div className="truncate text-[11px] text-slate-500 tabular-nums dark:text-muted">{step.detail}</div>
-                              )}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
+      {open && createPortal(
+        <div ref={card} role="dialog" aria-label="Actualización de Dory" className={`popup notif-in fixed z-[100] flex ${busy ? "w-72" : "w-96"} max-w-[calc(100vw-1rem)] flex-col overflow-hidden text-sm text-slate-900 dark:text-text`}>
+          {busy ? (
+            <p className="flex items-baseline justify-between gap-3 px-4 py-3">
+              <span role="status" className="min-w-0 truncate">{text}</span>
+              <span className="shrink-0 tabular-nums text-slate-500 dark:text-muted">{Math.round(percent)} %</span>
+            </p>
+          ) : (
+            <>
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-border">
+                <h2 className="min-w-0 truncate text-base font-semibold">{release?.release.title || release?.release.tag || "Nueva versión"}</h2>
+                {release?.release.url && (
+                  <a href={release.release.url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-xs font-medium text-accent-text hover:underline">Ver en GitHub</a>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => steps.length > 0 && setExpanded((e) => !e)}
-                  aria-expanded={expanded}
-                  className="flex w-full cursor-pointer flex-col gap-2 px-3.5 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-raised"
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="truncate font-medium">
-                      {activeStep ? activeStep.label : "Actualizando…"}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1 text-slate-500 tabular-nums dark:text-muted">
-                      <span>{Math.round(percent)}%</span>
-                      {steps.length > 0 && (
-                        <Icon icon={CaretUp}
-                          className={`size-3 transition-transform duration-200 ease-out ${expanded ? "rotate-180" : ""}`}
-                          aria-hidden="true"
-                        />
-                      )}
-                    </span>
-                  </div>
-
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-raised">
-                    <div
-                      className="h-full rounded-full bg-info transition-[width] duration-150 ease-out"
-                      style={{ width: `${Math.round(percent)}%` }}
-                    />
-                  </div>
-                </button>
               </div>
-            ) : (
-              <div>
-                <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-2.5 dark:border-border">
-                  <div className="min-w-0 truncate font-semibold text-slate-900 dark:text-text">
-                    {release?.release.title || release?.release.tag || "Nueva versión"}
-                  </div>
-                  {release?.release.url && (
-                    <a
-                      href={release.release.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Ver cambios en GitHub"
-                      className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-muted dark:hover:bg-raised dark:hover:text-text"
-                    >
-                      Notas
-                      <Icon icon={ArrowSquareOut} className="size-3" aria-hidden="true" />
-                    </a>
-                  )}
-                </div>
-
+              <div className="min-h-0 overflow-y-auto">
                 {!!release?.release.notes?.length && (
-                  <div className="border-b border-slate-100 px-3.5 py-3 dark:border-border">
-                    <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-slate-400 dark:text-muted">
-                      Novedades
-                    </div>
-                    <ReleaseNotesList notes={release.release.notes} max={5} compact lockHeightOnExpand />
+                  <div className="p-4">
+                    <ReleaseNotesList notes={release.release.notes} max={5} compact />
                   </div>
                 )}
-
-                <div className="space-y-2.5 px-3.5 py-3">
-                  {manualRows.map(({ n, p }) => (
-                    <div key={`manual-${n.node}`} className="space-y-1 rounded-lg bg-slate-50 p-2.5 dark:bg-raised">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium">{n.name}</span>
-                        {(n.status?.available || p.core) && (
-                          <span className="tabular-nums text-[11px] text-slate-500 dark:text-muted">
-                            {n.status?.current} → {n.status?.latest}
-                          </span>
-                        )}
-                      </div>
-                      {p.manual && <p className="text-[11px] leading-relaxed text-slate-600 dark:text-muted">{p.manual.label}</p>}
-                      {p.manual?.detail?.startsWith(MANUAL_URL_PREFIX) && (
-                        <a
-                          href={p.manual.detail}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-medium text-accent-text underline underline-offset-2"
-                        >
-                          Descargar para Mac
-                          <Icon icon={ArrowSquareOut} className="size-3" aria-hidden="true" />
-                        </a>
-                      )}
+                {manualRows.map(({ n, p }) => (
+                  <div key={`manual-${n.node}`} className="space-y-1 border-t border-slate-200 px-4 py-3 dark:border-border">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 truncate font-medium">{n.name}</span>
+                      {n.status?.available && <span className="shrink-0 text-xs tabular-nums text-slate-500 dark:text-muted">{n.status?.current} → {n.status?.latest}</span>}
                     </div>
-                  ))}
-
-                  {autoRows.length > 0 && (
-                    <div className="space-y-2">
-                      <div className="space-y-1">
-                        {autoRows.map(({ n, p }) => (
-                          <div key={`auto-${n.node}`} className="flex items-baseline justify-between gap-2 text-[11px]">
-                            <span className="truncate font-medium text-slate-700 dark:text-text">{n.name}</span>
-                            <span className="shrink-0 truncate text-slate-500 dark:text-muted">
-                              {p.core
-                                ? `Dory ${n.status?.current} → ${n.status?.latest}`
-                                : p.providers.join(", ")}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                      {confirming ? (
-                        <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-border dark:bg-raised/60">
-                          <p className="text-[11px] leading-relaxed text-slate-600 dark:text-muted">
-                            {confirmMessage}
-                            {activeTurns > 0 && ` Los nodos con turnos en marcha (${activeTurns}) se saltarán.`}
-                          </p>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setConfirming(false)}
-                              className="flex-1 cursor-pointer rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:border-border dark:bg-surface dark:text-text dark:hover:bg-raised"
-                            >
-                              Cancelar
-                            </button>
-                            <button
-                              type="button"
-                              onClick={confirmAuto}
-                              disabled={busy}
-                              className="flex-1 cursor-pointer rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-default disabled:opacity-50"
-                            >
-                              Confirmar
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirming(true)}
-                          disabled={busy}
-                          className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-default disabled:opacity-50"
-                        >
-                          <Icon icon={ArrowCircleUp} className="size-4" aria-hidden="true" />
-                          {hasManual
-                            ? autoHasCore
-                              ? "Actualizar nodos automáticos"
-                              : "Actualizar proveedores"
-                            : autoRows.length === 1
-                              ? "Actualizar ahora"
-                              : `Actualizar ${autoRows.length} nodos`}
-                        </button>
-                      )}
-                    </div>
+                    {p.manual && <p className="text-xs text-slate-600 dark:text-muted">{p.manual.label}</p>}
+                    {p.manual?.detail?.startsWith(MANUAL_URL_PREFIX) && (
+                      <a href={p.manual.detail} target="_blank" rel="noopener noreferrer" className="inline-block text-xs font-medium text-accent-text hover:underline">Descargar para Mac</a>
+                    )}
+                  </div>
+                ))}
+                {autoRows.length > 0 && (
+                  <ul className="space-y-1 border-t border-slate-200 px-4 py-3 text-xs dark:border-border">
+                    {autoRows.map(({ n, p }) => (
+                      <li key={`auto-${n.node}`} className="flex items-baseline justify-between gap-3">
+                        <span className="min-w-0 truncate font-medium">{n.name}</span>
+                        <span className="shrink-0 tabular-nums text-slate-500 dark:text-muted">{p.core ? `${n.status?.current} → ${n.status?.latest}` : p.providers.join(", ")}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              {autoRows.length > 0 && (
+                <div className="shrink-0 space-y-3 border-t border-slate-200 p-4 dark:border-border">
+                  {confirming && (
+                    <p className="text-slate-600 dark:text-text-secondary">
+                      {!hasManual ? "Cada nodo se reiniciará al terminar." : autoHasCore ? "Los nodos que lo necesiten se reiniciarán al terminar." : "Los cambios se aplican al terminar."}
+                      {activeTurns > 0 && ` Los nodos con turnos en marcha (${activeTurns}) se saltarán.`}
+                    </p>
                   )}
+                  <div className="flex justify-end gap-2">
+                    {confirming && <Button variant="bare" className="sm:h-8" onClick={() => setConfirming(false)}>Cancelar</Button>}
+                    <Button className="sm:h-8" onClick={() => { if (!confirming) { setConfirming(true); return; } close(); run.mutate(); }}>
+                      {confirming ? "Actualizar y reiniciar" : hasManual && !autoHasCore ? "Actualizar proveedores" : autoRows.length === 1 ? "Actualizar" : `Actualizar ${autoRows.length} nodos`}
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            )}
-            {run.error && <div className="px-3.5 pb-3 text-danger-text">{(run.error as Error).message}</div>}
-            {nodeErrors.map((e) => (
-              <div key={e.key} className="px-3.5 pb-3 text-danger-text">
-                <span className="font-medium">{e.name}:</span> {e.message}
-              </div>
-            ))}
-          </div>
-        </UpdateCard>
+              )}
+            </>
+          )}
+          {(run.error || nodeErrors.length > 0) && (
+            <div className="shrink-0 space-y-1 px-4 pb-4">
+              <ErrorText error={run.error} />
+              {nodeErrors.map((e) => <p key={e.key} className="text-danger-text"><span className="font-medium">{e.name}:</span> {e.message}</p>)}
+            </div>
+          )}
+        </div>,
+        button.current?.closest("dialog") ?? document.body,
       )}
     </>
   );

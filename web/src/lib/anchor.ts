@@ -43,7 +43,7 @@ export function placeByTrigger(trigger: Box, size: Size, view: Box, place: Place
     }
   }
   const vertical = side === "top" || side === "bottom";
-  const maxHeight = Math.max(0, Math.floor(vertical ? room[side] : view.bottom - view.top));
+  const maxHeight = Math.max(0, Math.floor(Math.min(vertical ? room[side] : Infinity, view.bottom - view.top)));
   const height = Math.min(size.height, maxHeight);
   const left = vertical
     ? (toward === "right" ? trigger.left : toward === "left" ? trigger.right - size.width : (trigger.left + trigger.right - size.width) / 2) + nudge

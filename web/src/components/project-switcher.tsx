@@ -42,8 +42,8 @@ function projectQuickInfo(
 }
 
 // ProjectSwitcher filters the whole interface by project with a searchable
-// menu. It is a field of the sidebar, and "folded" leaves only its icon, in
-// the same place.
+// menu. It is a field at the bottom of the sidebar, and "folded" leaves only
+// its icon.
 export function ProjectSwitcher({ folded = false }: { folded?: boolean }) {
   const navigate = useNavigate();
   const mobile = useMobile();
@@ -78,8 +78,9 @@ export function ProjectSwitcher({ folded = false }: { folded?: boolean }) {
   const [tip, setTip] = useState<CSSProperties | null>(null);
   const showTip = () => { const t = trigger.current?.getBoundingClientRect(); if (folded && t && !open) setTip({ left: t.right + 8, top: t.top + t.height / 2 }); };
 
-  // It continues the field downwards; folded there is no field, so it opens beside its icon.
-  useAnchor({ open, trigger, panel, at: folded ? "right-down" : "bottom-right", gap: folded ? 12 : 4, minWidth: 260 });
+  // It continues the field upwards, with the search next to it, so typing does
+  // not move the search. Folded there is no field: it opens beside its icon.
+  useAnchor({ open, trigger, panel, at: folded ? "right-up" : "top-right", gap: folded ? 12 : 4, minWidth: 260 });
   useEffect(() => { if (open) panel.current?.querySelector("[data-highlight]")?.scrollIntoView({ block: "nearest" }); }, [open, highlight]);
   useEffect(() => {
     if (!open) { setQuery(""); return; }
@@ -170,9 +171,11 @@ export function ProjectSwitcher({ folded = false }: { folded?: boolean }) {
         // Icons and names line up with those of the field: its border and padding
         // take 3 px, which the icon cell and the gap of each row give back.
         <div ref={panel} className="popup notif-in fixed z-[100] flex max-h-[32.5rem] flex-col overflow-hidden text-sm">
-          <div className="relative shrink-0 border-b border-slate-200 px-0.5 dark:border-border">
-            <span className="pointer-events-none absolute inset-y-0 left-0.5 grid w-[2.125rem] place-items-center text-slate-400 dark:text-muted"><Icon icon={MagnifyingGlass} aria-hidden="true" className="size-5" /></span>
-            <Input bare autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setHighlight(0); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((i) => Math.min(i + 1, options.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((i) => Math.max(i - 1, 0)); } else if (e.key === "Enter" && options[highlight]) { e.preventDefault(); pick(options[highlight].id); } }} placeholder="Buscar proyecto…" aria-label="Buscar proyecto" className="h-11 pl-[2.5625rem] pr-3 sm:h-10" />
+          <div className="shrink-0 border-b border-slate-200 p-0.5 dark:border-border">
+            <button type="button" onClick={() => { setOpen(false); setAdding(true); }} className={`${row} ${rowHover} text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-text`}>
+              <span className={rowIcon}><Icon icon={FolderSimplePlus} aria-hidden="true" className="size-6" /></span>
+              <span className="min-w-0 flex-1 truncate">Nuevo proyecto</span>
+            </button>
           </div>
           <div role="listbox" className="min-h-0 flex-1 overflow-auto p-0.5">
             {options.map((p, i) => (
@@ -186,11 +189,9 @@ export function ProjectSwitcher({ folded = false }: { folded?: boolean }) {
             ))}
             {options.length === 0 && <p className="px-3 py-2.5 text-slate-500 dark:text-muted">Ningún proyecto coincide.</p>}
           </div>
-          <div className="shrink-0 border-t border-slate-200 p-0.5 dark:border-border">
-            <button type="button" onClick={() => { setOpen(false); setAdding(true); }} className={`${row} ${rowHover} text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-text`}>
-              <span className={rowIcon}><Icon icon={FolderSimplePlus} aria-hidden="true" className="size-6" /></span>
-              <span className="min-w-0 flex-1 truncate">Nuevo proyecto</span>
-            </button>
+          <div className="relative shrink-0 border-t border-slate-200 px-0.5 dark:border-border">
+            <span className="pointer-events-none absolute inset-y-0 left-0.5 grid w-[2.125rem] place-items-center text-slate-400 dark:text-muted"><Icon icon={MagnifyingGlass} aria-hidden="true" className="size-5" /></span>
+            <Input bare autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setHighlight(0); }} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((i) => Math.min(i + 1, options.length - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((i) => Math.max(i - 1, 0)); } else if (e.key === "Enter" && options[highlight]) { e.preventDefault(); pick(options[highlight].id); } }} placeholder="Buscar proyecto…" aria-label="Buscar proyecto" className="h-11 pl-[2.5625rem] pr-3 sm:h-10" />
           </div>
         </div>,
         document.body,

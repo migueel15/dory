@@ -308,8 +308,7 @@ function Layout() {
         }
         top={
           <div className="w-full shrink-0 px-2 pb-1 pt-16">
-            <ProjectSwitcher folded={folded} />
-            <nav aria-label="Navegación principal" className="mt-2 flex flex-col gap-1">
+            <nav aria-label="Navegación principal" className="flex flex-col gap-1">
               {sectionLink("/threads", "Inicio", House)}
               {sectionLink("/tasks", "Tareas", Kanban)}
             </nav>
@@ -334,8 +333,12 @@ function Layout() {
           </>
         }
         bottom={
-          <SidebarFooter ref={footer} row={!folded} username={me.data.username} onLogout={me.data.id === "local-dev" ? undefined : () => logout.mutate()} update={<MeshUpdateButton />}
-            controls={[<SettingsLink key="settings" onOpen={() => { setSidebarOpen(false); setSettingsOpen(true); }} />, <NoticeInbox key="i" />, <UsageQuick key="u" />]} />
+          <div ref={footer}>
+            {/* The project filter, in a line of its own under the threads; folded, only its icon, above the buttons. */}
+            <div data-slide className={`border-t border-slate-200 p-2 dark:border-border ${folded ? "w-14" : ""}`}><ProjectSwitcher folded={folded} /></div>
+            <SidebarFooter row={!folded} username={me.data.username} onLogout={me.data.id === "local-dev" ? undefined : () => logout.mutate()} update={<MeshUpdateButton compact={folded} />}
+              controls={[<SettingsLink key="settings" onOpen={() => { setSidebarOpen(false); setSettingsOpen(true); }} />, <NoticeInbox key="i" />, <UsageQuick key="u" />]} />
+          </div>
         } />
       {/* On desktop the current view is a card framed by the sidebar background. */}
       <div data-area="main" className="relative min-w-0 flex-1 sm:my-2 sm:mr-2 sm:overflow-auto sm:rounded-lg sm:border sm:border-slate-200 sm:bg-slate-50 sm:dark:border-border sm:dark:bg-canvas">
@@ -503,13 +506,13 @@ const noSession = "En desarrollo no hay sesión que cerrar";
 // SidebarFooter is a column of icons while the sidebar is folded and a row while
 // it is open: the account on the left and the buttons on the right, close to the
 // main view, where the pointer comes from. The column keeps the order of the
-// buttons and leaves the account at the bottom. They slide from one layout to the other (useSlide).
-function SidebarFooter({ ref, row, username, onLogout, controls, update }: { ref: React.Ref<HTMLDivElement>; row: boolean; username: string; onLogout?: () => void; controls: React.ReactElement[]; update: React.ReactElement | null }) {
+// buttons, with the update on top, and leaves the account at the bottom. They slide from one layout to the other (useSlide).
+function SidebarFooter({ row, username, onLogout, controls, update }: { row: boolean; username: string; onLogout?: () => void; controls: React.ReactElement[]; update: React.ReactElement | null }) {
   const account = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
   const cell = `${row ? "h-10 w-10 min-w-0 shrink" : "size-10 shrink-0"} grid place-items-center empty:hidden [&>*]:!w-full`;
   return (
-    <div ref={ref} className={`relative flex px-2 [&_svg]:size-6 ${row ? "items-center gap-0.5 py-2" : "flex-col items-start gap-1 py-3"}`}>
+    <div className={`relative flex px-2 [&_svg]:size-6 ${row ? "items-center gap-0.5 py-2" : "flex-col items-start gap-1 py-3"}`}>
       <span data-slide aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-slate-200 dark:bg-border" />
       <div data-slide className={row ? "h-10 min-w-10 flex-1" : "order-2 size-10 shrink-0"}>
         {/* While the menu is open, its button closes it instead of opening it again. */}
@@ -520,12 +523,12 @@ function SidebarFooter({ ref, row, username, onLogout, controls, update }: { ref
           {row && <span className="min-w-0 truncate pr-3">{username}</span>}
         </button>
       </div>
-      <div data-slide className={`${cell} ${row ? "" : "order-1"}`}>{update}</div>
       {controls.map((c) => (
         <div key={c.key} data-slide className={`${cell} text-slate-500 dark:text-muted [&>*]:!h-10 [&>*]:!min-h-0 [&>*]:!min-w-0 [&>*]:!p-0 [&>*]:grid [&>*]:place-items-center [&>*]:!rounded-lg [&>*]:hover:text-slate-900 dark:[&>*]:hover:text-text`}>
           {c}
         </div>
       ))}
+      <div data-slide className={`${cell} ${row ? "" : "-order-1"}`}>{update}</div>
       {menu && <ContextMenu size="lg" anchor={{ to: account, at: row ? "top-right" : "right-up" }} label="Cuenta" onClose={() => setMenu(false)}
         actions={[{ label: "Cerrar sesión", icon: <Icon icon={SignOut} className="size-6" />, run: onLogout, disabled: !onLogout, title: onLogout ? undefined : noSession }]} />}
     </div>

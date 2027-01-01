@@ -1,4 +1,4 @@
-import { Archive, ArrowBendUpLeft, Brain, ChartBar, Command, Cpu, Desktop, Files, FlowArrow, FolderSimple, FolderSimplePlus, Gear, GitBranch, GitPullRequest, HardDrives, House, Kanban, Lightbulb, Lightning, ListChecks, Microphone, Moon, PencilSimpleLine, Plugs, PushPin, PushPinSlash, SidebarSimple, SquaresFour, StopCircle, Sun, TextAa, TextT, type IconProps } from "@phosphor-icons/react";
+import { Archive, ArrowBendUpLeft, ArrowCircleUp, Brain, ChartBar, Command, Cpu, Desktop, Files, FlowArrow, FolderSimple, FolderSimplePlus, Gear, GitBranch, GitPullRequest, HardDrives, House, Kanban, Lightbulb, Lightning, ListChecks, Microphone, Moon, PencilSimpleLine, Plugs, PushPin, PushPinSlash, SidebarSimple, SquaresFour, StopCircle, Sun, TextAa, TextT, type IconProps } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
@@ -6,6 +6,7 @@ import { qk } from "../../api/queries/keys";
 import { useInterrupt, useThreadAction, useThreadList } from "../../api/queries/threads";
 import { askConfirm, askPrompt } from "../../components/confirm";
 import { available, commands, runCommand, useCommand, useShortcuts, type CommandId } from "../../components/shortcuts";
+import { startFakeUpdate } from "../../lib/fake-update";
 import { events, useEmitter } from "../../lib/store";
 import { getNewThreadDraft, joinDraft, saveNewThreadDraft } from "../../lib/thread-drafts";
 import { NewProject } from "../../pages/projects";
@@ -59,6 +60,7 @@ function OpenPalette({ initial, onClose, onDialog }: { initial: Category; onClos
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const project = useProject();
+  const qc = useQueryClient();
   const get = useShortcuts();
   const focused = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null);
   useEffect(() => () => { if (!document.activeElement || document.activeElement === document.body) focused.current?.focus(); }, []);
@@ -99,6 +101,7 @@ function OpenPalette({ initial, onClose, onDialog }: { initial: Category; onClos
         act("light", "Tema claro", Sun, () => setTheme("light"), { keywords: "apariencia modo" }),
         act("dark", "Tema oscuro", Moon, () => setTheme("dark"), { keywords: "apariencia modo" }),
         act("system", "Tema del sistema", Desktop, () => setTheme("system"), { keywords: "apariencia modo" }),
+        ...(import.meta.env.DEV ? [act("fake-update", "Simular actualización", ArrowCircleUp, () => { startFakeUpdate(); void qc.invalidateQueries({ queryKey: qk.meshUpdate() }); }, { keywords: "desarrollo descarga versión" })] : []),
       ] },
       { id: "go", label: "Ir a", category: "actions", entries: [
         to("/threads", "Inicio", House), to("/tasks", "Tareas", Kanban), to("/github", "GitHub", GitPullRequest), to("/projects", "Proyectos", FolderSimple),
@@ -107,7 +110,7 @@ function OpenPalette({ initial, onClose, onDialog }: { initial: Category; onClos
         act("settings", "Ajustes", Gear, () => events.openSettings.emit({ section: "appearance" }), { keywords: "ir a configuración preferencias" }),
       ] },
     ];
-  }, [thread, go, newThread, onDialog, get, onScreen, newThreadKeys, ideaKeys, dictationKeys]);
+  }, [thread, go, newThread, onDialog, get, qc, onScreen, newThreadKeys, ideaKeys, dictationKeys]);
   return <Palette initial={initial} go={go} actions={actions} onNewThread={newThread} onClose={onClose} />;
 }
 
