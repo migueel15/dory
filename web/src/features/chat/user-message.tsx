@@ -1,12 +1,8 @@
 import { useState } from "react";
 import { ArrowsOutSimple, GitMerge, GitPullRequest, Lightning, Rocket, CaretDown, CaretRight, ClipboardText, FilePdf, FileText, ListChecks } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
-import { useQueryClient } from "@tanstack/react-query";
 import { api, type Attachment } from "../../api/client";
-import { useThreadArtifacts } from "../../api/queries/artifacts";
-import { qk } from "../../api/queries/keys";
-import { showPanelTab } from "../thread/side-panel";
-import { uploadPdfArtifact } from "../artifacts/pdf-utils";
+import { isPdf, useOpenPdfAttachment } from "../artifacts/use-open-pdf";
 import { Md } from "../../components/markdown";
 import { useFileMenu } from "../../components/file-menu";
 import { ImageLightbox } from "../../components/image-lightbox";
@@ -113,48 +109,24 @@ export function UserMessageBody({ text, threadId = "", detail }: { text: string;
 
 // SentFiles shows the files sent with a message, above its bubble.
 export function SentFiles({ threadId, detail, text }: { threadId: string; detail?: string; text?: string }) {
-  const qc = useQueryClient();
-  const threadArtifacts = useThreadArtifacts(threadId);
+  const openPdf = useOpenPdfAttachment(threadId);
   const [image, setImage] = useState<Attachment>();
   const menu = useFileMenu();
   const hasZoneQuote = text ? splitMessageQuotes(text).some((p) => p.kind === "zone") : false;
   const files = parseAttachments(detail).filter((f) => !(hasZoneQuote && isZoneAttachmentName(f.name)));
   if (!files.length) return null;
 
-  const openPdfAttachment = async (f: Attachment, url: string) => {
-    const existing = threadArtifacts.data?.find((a) => {
-      if (a.kind !== "pdf") return false;
-      const meta = a.metadata as { file_name?: string } | undefined;
-      return meta?.file_name === f.name || a.title === f.name.replace(/\.pdf$/i, "");
-    });
-    if (existing) {
-      showPanelTab(threadId, "artifacts", { artifact: existing.id, full: false, page: 1 });
-      return;
-    }
-    try {
-      const res = await fetch(url, { credentials: "include" });
-      if (!res.ok) return;
-      const blob = await res.blob();
-      const file = new File([blob], f.name, { type: "application/pdf" });
-      await uploadPdfArtifact({ file, threadId, projectId: null });
-      void qc.invalidateQueries({ queryKey: qk.artifacts() });
-    } catch {
-      // ignore
-    }
-  };
-
   return (
     <>
       <div className="mb-1 flex max-w-[85%] flex-wrap justify-end gap-2">
         {files.map((f) => {
           const url = api.attachmentUrl(threadId, f.id);
-          const isPdf = f.mime === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
           return f.mime?.startsWith("image/")
             ? <button key={f.id} type="button" onClick={() => setImage(f)} {...menu.props({ url, name: f.name, image: true }, [{ label: "Ampliar", icon: <Icon icon={ArrowsOutSimple} className="size-4" />, run: () => setImage(f) }])} title={f.name} aria-label={`Ampliar ${f.name}`} className="max-w-full cursor-zoom-in overflow-hidden rounded-xl border border-slate-200 dark:border-border">
               <img src={url} alt={f.name} className="max-h-48 w-auto max-w-full sm:max-w-64" />
             </button>
-            : isPdf
-              ? <button key={f.id} type="button" onClick={() => void openPdfAttachment(f, url)} {...menu.props({ url, name: f.name }, [{ label: "Abrir", icon: <Icon icon={FilePdf} className="size-4" />, run: () => void openPdfAttachment(f, url) }])} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FilePdf} className="size-4 text-danger-text" />{f.name}</button>
+            : isPdf(f)
+              ? <button key={f.id} type="button" onClick={() => openPdf(f)} {...menu.props({ url, name: f.name }, [{ label: "Abrir", icon: <Icon icon={FilePdf} className="size-4" />, run: () => openPdf(f) }])} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FilePdf} className="size-4 text-danger-text" />{f.name}</button>
               : <a key={f.id} href={url} target="_blank" rel="noreferrer" {...menu.props({ url, name: f.name })} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FileText} className="size-4" />{f.name}</a>;
         })}
       </div>

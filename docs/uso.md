@@ -72,6 +72,8 @@ Un clic en una referencia la abre, tanto en los mensajes como en el cuadro de me
 
 Pega una imagen o añádela con el botón **Adjuntar**. En el móvil, el botón **+** del cuadro de mensaje abre un menú con **Cámara**, **Fotos** y **Archivos**, además de las skills, las referencias y las opciones del hilo. La miniatura queda junto a tu mensaje en el historial.
 
+Un PDF se adjunta igual que cualquier archivo y el agente lo recibe con el mensaje. Al pulsarlo, antes o después de enviarlo, o al pulsar una referencia del agente a un PDF, se abre en el visor del panel derecho.
+
 Pulsa una imagen para ampliarla. Dentro, un clic, la rueda o el pellizco cambian el zoom. Se cierra con Escape, pulsando fuera de ella o, en el móvil, deslizando hacia arriba o hacia abajo.
 
 Con el clic derecho, o manteniendo el dedo en el móvil, sobre una imagen, un vídeo, un adjunto o una referencia a un archivo se abre un menú con sus acciones: copiar, descargar, compartir o ampliar, según el archivo y el dispositivo. En la app de Android, **Descargar** lo guarda en Descargas y **Compartir** abre el menú del sistema, con un máximo de 200 MB por archivo.

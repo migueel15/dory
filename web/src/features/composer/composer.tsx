@@ -32,7 +32,8 @@ import { useProjectRefs } from "../github/project-refs";
 import { revokePreview,useComposerFiles } from "./composer-files";
 import { useQuestionStack,type Box,type QuestionStack } from "./use-question-stack";
 import { PdfComposerActions, PdfUploadBanner, WhiteboardComposerActions, useActiveBoard, useActivePdfContext } from "../artifacts/pdf-page-chip";
-import { formatPdfPageContext, uploadPdfArtifact } from "../artifacts/pdf-utils";
+import { formatPdfPageContext } from "../artifacts/pdf-utils";
+import { useOpenPdfAttachment } from "../artifacts/use-open-pdf";
 import { formatDraftQuote,paintTokens,quoteLabel,threadLabel,threadText } from "./composer-tokens";
 import { caretOffsetAtPoint } from "./caret-at-point";
 import { DictationRecovery } from "./dictation-recovery";
@@ -90,7 +91,6 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
     }
     area.current?.focus();
   });
-  const askingRef = useRef(false);
   const outboundRef = useRef<DictationOptions["outbound"]>(undefined);
   const deliveredRef = useRef<DictationOptions["onSent"]>(undefined);
   const dictation = useLocalDictation(text, setText, area, {
@@ -113,18 +113,14 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   const threadArtifacts = useThreadArtifacts(t.id).data;
   const activePdf = useActivePdfContext(t.id);
   const activeBoard = useActiveBoard(t.id);
+  const openPdf = useOpenPdfAttachment(t.id);
   // Each file uploads as soon as it is added; the message carries the results.
   // While a question is on the box, its files are the answer's.
   const attach = useComposerFiles((file) => api.upload(t.id, file), {
-    keepPdf: () => askingRef.current,
     initial: getThreadDraft(t.id)?.files,
     previewUrl: (a) => api.attachmentUrl(t.id, a.id),
     round: chatMode,
-    onPdfDrop: (file) => {
-      void uploadPdfArtifact({ file, threadId: t.id, projectId: t.project_id ?? null })
-        .then(() => qc.invalidateQueries({ queryKey: qk.artifacts() }))
-        .catch(() => {});
-    },
+    openPdf,
   });
   const files = attach.files;
   const uploadedFiles = useMemo(() => files.flatMap((f) => (f.done ? [f.done] : [])), [files]);
@@ -346,7 +342,6 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, header }: {
   });
   stackRef.current = stack;
   const { answering } = stack;
-  askingRef.current = answering;
   const message = stack.message();
   draftRef.current = { text: message.text, tokens: message.tokens, files: message.files.flatMap((f) => (f.done ? [f.done] : [])) };
   const archived = Boolean(t.archived_at);
