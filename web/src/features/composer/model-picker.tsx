@@ -105,7 +105,7 @@ export type ModelProvider = { id: string; name: string; disabled?: boolean };
 const FAVORITES_TAB = "__favorites__";
 
 // ModelPicker filters the active provider's catalog and shows the selected model's reasoning levels.
-export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false, onDismissMention, models: rawModels, providers, selected, effort, effortsOf, onChange, modelId = selected, reportedEffort, onSelectClose, compact = false, iconOnly = false, menuRow = false, at = "top-right" }: { keepComposerFocus?: boolean; onDismissMention?: () => void; models: ModelOption[]; providers: ModelProvider[]; selected: string; effort: string; effortsOf: (value: string) => { values: string[]; initial: string } | undefined; onChange: (value: string, effort: string) => void; modelId?: string; reportedEffort?: string; onSelectClose?: () => void; compact?: boolean; iconOnly?: boolean; menuRow?: boolean; at?: Anchor }) {
+export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false, onDismissMention, models: rawModels, providers, selected, effort, effortsOf, onChange, modelId = selected, reportedEffort, onSelectClose, compact = false, iconOnly = false, at = "top-right" }: { keepComposerFocus?: boolean; onDismissMention?: () => void; models: ModelOption[]; providers: ModelProvider[]; selected: string; effort: string; effortsOf: (value: string) => { values: string[]; initial: string } | undefined; onChange: (value: string, effort: string) => void; modelId?: string; reportedEffort?: string; onSelectClose?: () => void; compact?: boolean; iconOnly?: boolean; at?: Anchor }) {
   const mentioning = !!onDismissMention;
   const [open, setOpen] = useState(mentioning);
   const getShortcut = useShortcuts();
@@ -447,15 +447,8 @@ export const ModelPicker = memo(function ModelPicker({ keepComposerFocus = false
   return (
     <div ref={box} className="relative flex">
       <button ref={trigger} type="button" title={`${settingsLabel}${claude ? ` (${modelId})` : ""} · ${formatChord(getShortcut("model"))}`} aria-label={`Modelo y razonamiento: ${settingsLabel}`} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}
-        className={onDismissMention ? "hidden" : menuRow ? `${composerMenuRow} !h-auto !rounded-lg py-2 [&_svg]:size-4` : compact ? "grid size-9 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary [&_svg]:size-6" : iconOnly ? "grid size-9 shrink-0 place-items-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white [&_svg]:size-5" : "inline-flex h-8 max-w-[20rem] items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"}>
-        {menuRow ? <>
-          {current?.icon}
-          <span className="min-w-0 flex-1">
-            <span className="block">Modelo y razonamiento</span>
-            <span className="block truncate text-xs text-slate-500 dark:text-muted">{settingsLabel}</span>
-          </span>
-          <Icon icon={CaretDown} className="shrink-0 text-slate-500 dark:text-muted" />
-        </> : compact || iconOnly ? current?.icon ?? <Icon icon={CaretDown} className="size-4" /> : <>{current?.icon}<span className="truncate text-slate-900 dark:text-white">{modelLabel}</span>
+        className={onDismissMention ? "hidden" : compact ? "grid size-9 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-raised dark:text-text-secondary [&_svg]:size-6" : iconOnly ? "grid size-9 shrink-0 place-items-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white [&_svg]:size-5" : "inline-flex h-8 max-w-[20rem] items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white"}>
+        {compact || iconOnly ? current?.icon ?? <Icon icon={CaretDown} className="size-4" /> : <>{current?.icon}<span className="truncate text-slate-900 dark:text-white">{modelLabel}</span>
         {effortLabel && <span className="shrink-0 text-slate-500 dark:text-muted">{effortLabel}</span>}</>}
       </button>
       {open && (compact ? (

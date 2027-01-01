@@ -62,7 +62,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
   quotes: DraftQuote[];
   onRemoveQuotes: (ids: string[]) => void;
   // In full screen, the message can refer to the current PDF page.
-  artifact?: { pdf: ActivePdfContext | null };
+  artifact?: { pdf: ActivePdfContext | null; controls: React.ReactNode };
 }) {
   const qc = useQueryClient();
   const getShortcut = useShortcuts();
@@ -577,7 +577,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
       <PdfUploadBanner threadId={t.id} />
       {archivedBanner}
       {line ? (
-        <LineComposer form={formProps} active={dictation.active || !!text} top={<>
+        <LineComposer form={formProps} controls={artifact?.controls} active={dictation.active || !!text} top={<>
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
           onSend={(values) => answerSecret.mutate({ values })} onDecline={() => answerSecret.mutate({ decline: true })} />
           : <QuestionPanel stack={stack} quoted={quotes.length > 0} onWrite={focusArea} onChoose={focusAnswer} />}
@@ -630,7 +630,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
             }}
             className={showingDictation ? "sr-only" : `${composerArea} ${compactArea} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`} />
         </>} model={
-            <ModelPicker compact={mobile} menuRow={!!artifact} at={artifact ? "right-up" : "top-left"} models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
+            <ModelPicker compact={mobile} iconOnly={!mobile} at="top-left" models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
               modelId={t.reported_settings?.model ?? selectedModel} reportedEffort={t.reported_settings?.effort}
               effortsOf={modelEffortsOf}
               onSelectClose={focusArea}

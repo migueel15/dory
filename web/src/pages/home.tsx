@@ -368,7 +368,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const projectChip = (variant?: "pill" | "text") => <ProjectChip variant={variant} value={project} initialNode={form.value.node}
     onChange={(id, node) => { if (node) form.setNode(node); setProject(id); setBase(""); }} />;
   const modelPicker = (
-    <ModelPicker compact={mobile} iconOnly={chat && !mobile} menuRow={!!artifact} at={artifact ? "right-up" : chat ? "top-left" : "top-right"} models={models} providers={form.providers} modelId={form.value.model} selected={form.value.provider ? JSON.stringify([form.value.provider, form.value.model]) : ""} effort={form.value.effort}
+    <ModelPicker compact={mobile} iconOnly={(chat || line) && !mobile} at={chat || line ? "top-left" : "top-right"} models={models} providers={form.providers} modelId={form.value.model} selected={form.value.provider ? JSON.stringify([form.value.provider, form.value.model]) : ""} effort={form.value.effort}
       effortsOf={effortsOf}
       onSelectClose={() => box.current?.focus()}
       onChange={(value, effort) => {
