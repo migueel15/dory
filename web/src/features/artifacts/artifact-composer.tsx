@@ -1,18 +1,21 @@
-import { Plus } from "@phosphor-icons/react";
+import { ChatCircle, Plus } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../../components/icon";
 import { runCommand, useCommand } from "../../components/shortcuts";
 import { useAnchor } from "../../lib/anchor";
 import { composerFrame } from "../composer/composer-styles";
 import type { CompactComposerProps } from "../composer/mobile-composer";
+import { useArtifactActions } from "./artifact-actions";
 import { useOutside } from "../composer/model-picker";
 
 export const artifactPlaceholder = "Escribe aquí…";
 
-export type ArtifactControls = { response: ReactNode; comment: ReactNode };
+export const artifactControl = "relative grid size-11 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-100 sm:size-9 dark:text-text-secondary dark:hover:bg-raised aria-expanded:bg-accent-subtle aria-expanded:text-accent-text aria-pressed:bg-accent-subtle aria-pressed:text-accent-text";
 
 // Keep the response beside the field, even when it moves above the toolbar.
-export function ArtifactComposer({ form, menu, top, field, controls, model, actions, below, hasBranch, active }: CompactComposerProps & { controls?: ArtifactControls }) {
+export function ArtifactComposer({ form, menu, top, field, response, model, actions, below, hasBranch }: CompactComposerProps & { response?: ReactNode }) {
+  const comment = useArtifactActions();
+  const label = comment.active ? "Dejar de comentar" : "Comentar una zona";
   const box = useRef<HTMLDivElement>(null);
   const plus = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -32,9 +35,6 @@ export function ArtifactComposer({ form, menu, top, field, controls, model, acti
     requested.current = false;
   }, [open]);
 
-  const fieldPosition = controls
-    ? "col-span-full @lg:col-start-2 @lg:col-end-3"
-    : active ? "max-sm:col-span-full max-sm:mx-2 sm:col-start-2" : "col-start-2";
   return (
     <div ref={box} className="@container relative flex min-h-0 flex-col" onKeyDown={(e) => {
       if (open && e.key === "Escape") {
@@ -45,7 +45,7 @@ export function ArtifactComposer({ form, menu, top, field, controls, model, acti
     }}>
       <form {...form} className={`${composerFrame} flex min-h-0 flex-col !rounded-[1.75rem] dark:!border-border-strong`}>
         {top}
-        <div className={`grid min-h-0 grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-x-1 p-1.5 sm:p-[0.4375rem] ${controls ? "@lg:grid-cols-[auto_minmax(0,1fr)_auto_auto]" : ""}`}>
+        <div className="grid min-h-0 grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-x-1 p-1.5 sm:p-[0.4375rem] @lg:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
           <div ref={options} className="col-start-1">
             <button type="button" ref={plus} title="Opciones de mensaje" aria-label="Opciones de mensaje" aria-expanded={open}
               onClick={() => { plus.current?.focus({ preventScroll: true }); setOpen(!open); }}
@@ -60,13 +60,16 @@ export function ArtifactComposer({ form, menu, top, field, controls, model, acti
               </div>
             )}
           </div>
-          <div className={`row-start-1 flex min-h-0 min-w-0 items-center self-center ${fieldPosition}`}>
-            {controls?.response}
+          <div className="col-span-full row-start-1 flex min-h-0 min-w-0 items-center self-center @lg:col-start-2 @lg:col-end-3">
+            {response}
             <div onFocus={() => setOpen(false)} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
               {field}
             </div>
           </div>
-          {controls?.comment && <div className="col-start-2 @lg:col-start-3">{controls.comment}</div>}
+          <button type="button" onClick={() => comment.setActive(!comment.active)} aria-pressed={comment.active}
+            title={label} aria-label={label} className={`${artifactControl} col-start-2 @lg:col-start-3`}>
+            <Icon icon={ChatCircle} weight={comment.active ? "fill" : "regular"} className="size-5" />
+          </button>
           <div className="col-start-[-2] flex items-center gap-1 @max-[24rem]:gap-0.5 max-sm:[&>div>button]:size-11 max-sm:[&>button]:size-11 max-sm:[&>span>button]:!h-11 max-sm:[&>span>button]:!min-w-11">
             {model}{actions}
           </div>

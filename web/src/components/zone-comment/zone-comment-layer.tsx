@@ -36,14 +36,15 @@ export type ZoneCommentLayerProps = {
 
 const MIN_SELECTION_PX = 16;
 
-export function ZoneCommentLayer({
-  active,
-  contentSize,
-  sourceLabel,
-  capture,
-  onSubmit,
-  onCancel,
-}: ZoneCommentLayerProps) {
+// A document can describe a selection with its text instead of images.
+type TextLayerProps = Omit<ZoneCommentLayerProps, "capture" | "onSubmit"> & {
+  describe: (rect: NormalizedRect, bounds: DOMRect) => string | Promise<string>;
+  onQuote: (mode: "send" | "add", text: string, reply: string) => Promise<void>;
+};
+
+export function ZoneCommentLayer(props: ZoneCommentLayerProps | TextLayerProps) {
+  const { active, contentSize, sourceLabel, onCancel } = props;
+  const [excerpt, setExcerpt] = useState<{ rect: NormalizedRect; text?: string }>();
   const layerRef = useRef<HTMLDivElement>(null);
   const [layerSize, setLayerSize] = useState<Size>({ w: 0, h: 0 });
   const [drag, setDrag] = useState<{ startX: number; startY: number; curX: number; curY: number } | null>(null);
@@ -195,6 +196,16 @@ export function ZoneCommentLayer({
     const norm = selectionToNormalized({ x: x1, y: y1, w, h }, layerSize, contentSize);
     if (!norm) return;
     setSelection(norm);
+    if ("describe" in props) {
+      // Inspect once on release. A late iframe reply must not replace the
+      // description of a newer selection.
+      const bounds = e.currentTarget.getBoundingClientRect();
+      const box = new DOMRect(bounds.left + x1, bounds.top + y1, w, h);
+      setExcerpt({ rect: norm });
+      void Promise.resolve(props.describe(norm, box)).then((text) => {
+        setExcerpt((current) => current?.rect === norm ? { rect: norm, text } : current);
+      });
+    }
   };
 
   const handleAction = async (mode: "send" | "add", comment: string) => {
@@ -202,8 +213,12 @@ export function ZoneCommentLayer({
     setBusy(true);
     setError(null);
     try {
-      const result = await capture(selection);
-      await onSubmit({ mode, comment, rect: selection, capture: result });
+      if ("capture" in props) {
+        const result = await props.capture(selection);
+        await props.onSubmit({ mode, comment, rect: selection, capture: result });
+      } else if (excerpt?.text) {
+        await props.onQuote(mode, excerpt.text, comment);
+      }
       setSelection(null);
       setAnchor(null);
       if (mode === "send") onCancel();
@@ -223,7 +238,7 @@ export function ZoneCommentLayer({
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={finishDrag}
-      onPointerCancel={finishDrag}
+      onPointerCancel={() => setDrag(null)}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
@@ -247,10 +262,10 @@ export function ZoneCommentLayer({
         </div>
       )}
 
-      {selection && anchor && (
+      {selection && anchor && ("capture" in props || excerpt?.text) && (
         <ZoneCommentBox
           anchor={anchor}
-          contextLine={sourceLabel}
+          contextLine={excerpt?.text ? `${sourceLabel} · ${excerpt.text}` : sourceLabel}
           busy={busy}
           error={error}
           onSend={(comment) => void handleAction("send", comment)}

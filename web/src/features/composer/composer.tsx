@@ -6,7 +6,7 @@ import { api,usable,type ThreadView } from "../../api/client";
 import { clientSnapshot } from "../../api/client-capture";
 import { useMobile } from "../../lib/use-mobile";
 import { ComposerMenuItem,ComposerMenuSection } from "./composer-menu";
-import { ArtifactComposer,artifactPlaceholder,type ArtifactControls } from "../artifacts/artifact-composer";
+import { ArtifactComposer,artifactPlaceholder } from "../artifacts/artifact-composer";
 import { MobileComposer,mobileSendButton } from "./mobile-composer";
 import { autosizeTextarea,composerArea,composerFrame,compactArea } from "./composer-styles";
 export { composerArea,composerFrame };
@@ -62,7 +62,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
   quotes: DraftQuote[];
   onRemoveQuotes: (ids: string[]) => void;
   // In full screen, the message can refer to the current PDF page.
-  artifact?: { pdf: ActivePdfContext | null; controls: ArtifactControls };
+  artifact?: { pdf: ActivePdfContext | null; response: React.ReactNode };
 }) {
   const qc = useQueryClient();
   const getShortcut = useShortcuts();
@@ -577,7 +577,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
       <PdfUploadBanner threadId={t.id} />
       {archivedBanner}
       {line ? (
-        <LineComposer form={formProps} controls={artifact?.controls} active={dictation.active || !!text} top={<>
+        <LineComposer form={formProps} response={artifact?.response} active={dictation.active || !!text} top={<>
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
           onSend={(values) => answerSecret.mutate({ values })} onDecline={() => answerSecret.mutate({ decline: true })} />
           : <QuestionPanel stack={stack} quoted={quotes.length > 0} onWrite={focusArea} onChoose={focusAnswer} />}

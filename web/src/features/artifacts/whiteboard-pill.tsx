@@ -4,8 +4,7 @@ import { useEffect,useState,type ReactNode } from "react";
 import { api,type Artifact } from "../../api/client";
 import { ZoneCommentBox } from "../../components/zone-comment";
 import { ErrorText } from "../../components/ui";
-import { events,openBoards,useEmitter } from "../../lib/store";
-import { submitZoneComment } from "../chat/zone-comment-submit";
+import { useArtifactActions } from "./artifact-actions";
 import { PdfQuickMessageBox } from "./artifact-pdf";
 import type { WhiteboardTools } from "./whiteboard-canvas";
 
@@ -14,7 +13,7 @@ import type { WhiteboardTools } from "./whiteboard-canvas";
 export const boardRef = (a: Artifact, ids: string[]) =>
   `Sobre el artefacto «${a.title}» (id: ${a.id}, whiteboard)${ids.length ? `: elementos ${ids.join(", ")}` : ""}`;
 
-type BoardProps = { a: Artifact; threadId: string; tools: WhiteboardTools | null; selection: string[] };
+type BoardProps = { a: Artifact; tools: WhiteboardTools | null; selection: string[] };
 
 const hintClass = "pointer-events-auto rounded-full bg-slate-900/90 px-3 py-1 text-xs text-white dark:bg-raised dark:text-text";
 
@@ -22,8 +21,8 @@ const hintClass = "pointer-events-auto rounded-full bg-slate-900/90 px-3 py-1 te
 // (a dragged box or clicked elements) opens the comment box next to it when the
 // pointer lifts; clicking away closes the box and picking goes on. The comment
 // goes to the thread as a zone (crop and context) with the elements' ids.
-function useBoardComment({ a, threadId, tools, selection }: BoardProps) {
-  const [picking, setPicking] = useState(false);
+function useBoardComment({ a, tools, selection }: BoardProps) {
+  const { active: picking, setActive: setPicking, zone: submit } = useArtifactActions();
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -32,7 +31,7 @@ function useBoardComment({ a, threadId, tools, selection }: BoardProps) {
     if (!picking || !tools) return;
     return tools.pick(setAnchor);
   }, [picking, tools]);
-  useEffect(() => { if (!hasSelection) setAnchor(null); }, [hasSelection]);
+  useEffect(() => { if (!hasSelection || !picking) setAnchor(null); }, [hasSelection, picking]);
   const stop = () => { setPicking(false); setAnchor(null); setError(null); };
   const toggle = () => (picking ? stop() : setPicking(true));
 
@@ -43,7 +42,7 @@ function useBoardComment({ a, threadId, tools, selection }: BoardProps) {
     try {
       const zone = await tools.zone();
       if (!zone) throw new Error("Selecciona algún elemento de la pizarra");
-      await submitZoneComment(threadId, {
+      await submit({
         mode,
         comment: text,
         rect: zone.rect,
@@ -71,7 +70,7 @@ function useBoardComment({ a, threadId, tools, selection }: BoardProps) {
 // WhiteboardPill floats at the bottom right of a board in the side panel: a
 // quick message about the board (or its selection), with a PNG of it attached,
 // and the comment mode.
-export function WhiteboardPill(props: BoardProps) {
+export function WhiteboardPill(props: BoardProps & { threadId: string }) {
   const { a, threadId, tools, selection } = props;
   const [msgOpen, setMsgOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -126,21 +125,8 @@ export function WhiteboardPill(props: BoardProps) {
   );
 }
 
-// WhiteboardFullComment is the comment mode of a full screen board, driven by
-// the button of the thread's floating box: the board tells which one is open
-// (openBoards, whiteboardState) and the button asks it to toggle.
 export function WhiteboardFullComment(props: BoardProps) {
-  const { a, threadId } = props;
   const comment = useBoardComment(props);
-  useEffect(() => {
-    openBoards.set(threadId, { artifact: a.id, picking: comment.picking });
-    events.whiteboardState.emit({ thread: threadId, artifact: a.id, picking: comment.picking, open: true });
-  }, [threadId, a.id, comment.picking]);
-  useEffect(() => () => {
-    openBoards.delete(threadId);
-    events.whiteboardState.emit({ thread: threadId, artifact: a.id, picking: false, open: false });
-  }, [threadId, a.id]);
-  useEmitter(events.whiteboardAction, (ev) => { if (ev.artifact === a.id) comment.toggle(); });
   // The hint sits over the board, clear of the floating box.
   return <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex flex-col items-center">{comment.ui}</div>;
 }

@@ -11,6 +11,7 @@ import { useArtifact,useArtifacts,useArtifactThreads } from "../api/queries/arti
 import { useCall,useProjects } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
 import { Badge, Button, ErrorText, Modal, Notice, PageHeader, popupRow, Select, iconButton, FilterBar, SearchInput, Segmented } from "../components/ui";
+import { ArtifactActionScope } from "../features/artifacts/artifact-actions";
 import { ArtifactBody } from "../features/artifacts/artifact-body";
 import { FloatingBox,FloatingComposer } from "../features/artifacts/floating-composer";
 import { showPanelTab } from "../features/thread/side-panel";
@@ -201,26 +202,28 @@ export function ArtifactScreen({ id, threadId, fresh }: { id: string; threadId?:
   return (
     <div className={`flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:bottom-[calc(0px_-_var(--keyboard-resize,0px))] max-sm:z-[35] ${threadId ? "sm:relative sm:flex-1" : "sm:full-section"}`}>
       <ErrorText error={archive.error ?? threads.error} />
-      <ArtifactBody id={id} threadId={linked} top lead={lead} actions={actions} more={more} />
-      {live && target && (
-        <FloatingBox>
-          {linked ? (
-            <FloatingComposer key={linked} threadId={linked} artifact={a} onSent={threadId ? undefined : () => goTo(linked)} />
-          ) : (
-            <NewThread key={a.id} artifact={{
-              project: a.project_id ?? "",
-              // The message names the artifact too: the link of a thread of
-              // another node may arrive after it.
-              message: (text) => {
-                const untitled = /^((documento|pizarra) )?sin título$/i.test(a.title.trim());
-                const titleHint = untitled ? " Como todavía tiene el título por defecto, ponle un título descriptivo acorde al contenido al empezar a redactarlo o editarlo." : "";
-                return autoMessage("artifact", { id: a.id, kind: a.kind, title: a.title }, `Este hilo tiene vinculado el artefacto de Dory ${a.id} (${a.kind}): «${a.title}». ${a.kind === "whiteboard" ? "Es una pizarra: léela con artifact_read (si tiene trazos a mano, abre la imagen que indica o usa artifact_whiteboard_image), dibuja con artifact_whiteboard_apply y señala con artifact_whiteboard_view." : "Léelo con artifact_read y cámbialo con artifact_edit cuando haga falta."}${titleHint}`, text);
-              },
-              link: (thread) => linkWhenKnown(thread, a.id),
-            }} onCreated={goTo} />
-          )}
-        </FloatingBox>
-      )}
+      <ArtifactActionScope threadId={linked}>
+        <ArtifactBody id={id} threadId={linked} top lead={lead} actions={actions} more={more} />
+        {live && target && (
+          <FloatingBox>
+            {linked ? (
+              <FloatingComposer key={linked} threadId={linked} artifact={a} onSent={threadId ? undefined : () => goTo(linked)} />
+            ) : (
+              <NewThread key={a.id} artifact={{
+                project: a.project_id ?? "",
+                // The message names the artifact too: the link of a thread of
+                // another node may arrive after it.
+                message: (text) => {
+                  const untitled = /^((documento|pizarra) )?sin título$/i.test(a.title.trim());
+                  const titleHint = untitled ? " Como todavía tiene el título por defecto, ponle un título descriptivo acorde al contenido al empezar a redactarlo o editarlo." : "";
+                  return autoMessage("artifact", { id: a.id, kind: a.kind, title: a.title }, `Este hilo tiene vinculado el artefacto de Dory ${a.id} (${a.kind}): «${a.title}». ${a.kind === "whiteboard" ? "Es una pizarra: léela con artifact_read (si tiene trazos a mano, abre la imagen que indica o usa artifact_whiteboard_image), dibuja con artifact_whiteboard_apply y señala con artifact_whiteboard_view." : "Léelo con artifact_read y cámbialo con artifact_edit cuando haga falta."}${titleHint}`, text);
+                },
+                link: (thread) => linkWhenKnown(thread, a.id),
+              }} onCreated={goTo} />
+            )}
+          </FloatingBox>
+        )}
+      </ArtifactActionScope>
     </div>
   );
 }

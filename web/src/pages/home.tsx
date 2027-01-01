@@ -13,6 +13,7 @@ import { useCommand,useShortcuts } from "../components/shortcuts";
 import { ErrorText,iconButton } from "../components/ui";
 import { autosizeTextarea,composerArea,composerFrame,compactArea } from "../features/composer/composer-styles";
 import { ComposerMenuItem,ComposerMenuSection } from "../features/composer/composer-menu";
+import { useFirstArtifactComment,type FirstComment } from "../features/artifacts/artifact-actions";
 import { ArtifactComposer,artifactPlaceholder } from "../features/artifacts/artifact-composer";
 import { MobileComposer,mobileSendButton } from "../features/composer/mobile-composer";
 import { useComposerFiles } from "../features/composer/composer-files";
@@ -89,6 +90,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   // it and go out with the first message.
   const attach = useComposerFiles(undefined, { initialFiles: initialDraft?.files, round: chat });
   const files = attach.files;
+  const [comments, setComments] = useState<FirstComment[]>([]);
   const rawFiles = useMemo(() => files.flatMap((f) => (f.file ? [f.file] : [])), [files]);
   const box = useRef<HTMLTextAreaElement>(null);
   useCommand("plan", () => { if (!box.current?.getClientRects().length) return false; setPlan((value) => !value); });
@@ -232,12 +234,13 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     if (keepsDraft) clearNewThreadDraft();
     setText("");
     attach.clear();
+    setComments([]);
     onCreated(threadId);
   };
   const start = useMutation({
-    mutationFn: async ({ draft, skipSync }: { draft: string; skipSync?: boolean }) => {
+    mutationFn: async ({ draft, skipSync, notes = comments }: { draft: string; skipSync?: boolean; notes?: FirstComment[] }) => {
       form.remember();
-      const body = draft.trim();
+      const body = [...notes.map((note) => note.message), draft.trim()].filter(Boolean).join("\n\n");
       const title = body ? undefined : files.length > 1 ? `${files.length} adjuntos` : files[0]?.name;
       let thread: Parameters<typeof api.createThread>[0] = { ...threadPlace(), title, text: body, ...(skipSync ? { skip_sync: true } : {}) };
       if (plan && !chat) {
@@ -255,14 +258,30 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       const r = await api.createThread({ ...thread, defer_start: true });
       await assignGroup(r.thread_id);
       await artifact?.link(r.thread_id);
-      const uploaded = await Promise.all(files.flatMap((f) => (f.file ? [api.upload(r.thread_id, f.file)] : [])));
+      const uploads = [...notes.flatMap((note) => note.files), ...rawFiles];
+      const uploaded = await Promise.all(uploads.map((file) => api.upload(r.thread_id, file)));
       await api.send(r.thread_id, thread.text ?? "", uploaded.map((u) => u.id));
       return r;
     },
     onSuccess: (r) => onStarted(r.thread_id),
   });
+  useFirstArtifactComment(async (mode, note) => {
+    if (start.isPending) throw new Error("Se está creando el hilo.");
+    if (mode === "send") {
+      if (!form.ready) throw new Error("Elige el entorno y el modelo para iniciar el hilo.");
+      if (text.trim() || comments.length || files.length || dictation.active) {
+        throw new Error("Ya hay un mensaje empezado. Usa «Añadir al mensaje» para conservarlo.");
+      }
+      // Keep the comment in the box for a retry if starting the thread fails.
+      setComments([note]);
+      start.mutate({ draft: "", notes: [note] });
+    } else {
+      setComments((previous) => [...previous, note]);
+      box.current?.focus({ preventScroll: true });
+    }
+  });
   const sendDraft = (draft: string, skipSync = false) => {
-    if ((draft.trim() || files.length) && form.ready && !start.isPending) start.mutate({ draft: outgoing(draft, tokens), skipSync });
+    if ((draft.trim() || files.length || comments.length) && form.ready && !start.isPending) start.mutate({ draft: outgoing(draft, tokens), skipSync });
   };
   // What starts the thread of a dictation without this page: only when it
   // takes a single request, so not with files, a plan or an artifact.
@@ -400,7 +419,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     </div>
   );
   const sendButton = (
-    <button type="submit" className={line || chat ? mobileSendButton : iconButton} title="Enviar" aria-label="Enviar" disabled={(!dictation.active && !dictation.value.trim() && !files.length) || dictation.phase === "finishing" || !form.ready || start.isPending}>
+    <button type="submit" className={line || chat ? mobileSendButton : iconButton} title="Enviar" aria-label="Enviar" disabled={(!dictation.active && !dictation.value.trim() && !files.length && !comments.length) || dictation.phase === "finishing" || !form.ready || start.isPending}>
       {start.isPending ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon icon={ArrowUp} className="size-4" weight={line || chat ? "bold" : "regular"} />}
     </button>
   );
@@ -458,7 +477,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const lineBox = line && (
       <LineComposer active={dictation.active || !!text}
         hasBranch={!!project && mode !== "existing" && !!branchList.data?.branches.length}
-        form={{ ref: formRef, "data-composer-drop": true, "data-dictation-panel": true, "data-unsaved-draft": !!artifact && (!!text.trim() || files.length > 0 || dictation.active), onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
+        form={{ ref: formRef, "data-composer-drop": true, "data-dictation-panel": true, "data-unsaved-draft": !!artifact && (!!text.trim() || files.length > 0 || comments.length > 0 || dictation.active), onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
         menu={(close) => <>
           <ComposerMenuSection>{attach.attachItems(close)}</ComposerMenuSection>
           <ComposerMenuSection>
@@ -468,7 +487,23 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
           </ComposerMenuSection>
           <ComposerMenuSection>{workspaceChips}</ComposerMenuSection>
         </>}
-        top={<>{!dictation.active && suggest.menu}{attach.tray}</>}
+        top={<>
+          {!dictation.active && suggest.menu}
+          {comments.length > 0 && (
+            <div className="flex shrink-0 gap-2 overflow-x-auto px-3 pt-2">
+              {comments.map((note, i) => (
+                <button key={i} type="button" disabled={start.isPending} title="Quitar comentario"
+                  aria-label={`Quitar comentario: ${note.label}`} onClick={() => setComments((all) => all.filter((c) => c !== note))}
+                  className="flex max-w-full shrink-0 items-center gap-1.5 rounded-full bg-accent-subtle px-3 py-1 text-xs text-accent-text max-sm:min-h-11">
+                  <Icon icon={ChatCircle} className="size-4 shrink-0" />
+                  <span className="truncate">{note.label}</span>
+                  <Icon icon={X} className="size-3.5 shrink-0" />
+                </button>
+              ))}
+            </div>
+          )}
+          {attach.tray}
+        </>}
         field={<>
           {dictation.preview && <DictationPreview value={dictation.value} range={dictation.preview} className={compactArea} />}
           {layer}

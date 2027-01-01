@@ -1,23 +1,15 @@
 import { displaySource } from "./html-source";
-import { ArrowClockwise, ChatCircle, Code, Play, WarningCircle, X } from "@phosphor-icons/react";
-import { speechCursor } from "../../lib/palette";
+import { ArrowClockwise, Code, Play, WarningCircle, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { Compartment, EditorState } from "@codemirror/state";
 import { languages } from "@codemirror/language-data";
 import { EditorView, lineNumbers } from "@codemirror/view";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Artifact } from "../../api/client";
-import { ErrorText, Notice, iconButton, uuid } from "../../components/ui";
-import { ZoneCommentBox } from "../../components/zone-comment";
+import { ErrorText, Notice, iconButton } from "../../components/ui";
+import { ArtifactTextComments } from "./artifact-text-comments";
 import { useTerminalFont, useUiFont } from "../../lib/fonts";
-import { addDraftQuote } from "../../lib/draft-quotes";
 import { ArtifactHeader, type ArtifactViewProps } from "./artifact-header";
-import {
-  ArtifactSidePill,
-  artifactRefLine,
-  artifactSidePillButton,
-  artifactSidePillIdle,
-} from "./artifact-side-pill";
 
 type AppRuntimeError = {
   message: string;
@@ -101,11 +93,6 @@ export function ArtifactApp({ a, id, threadId, lead, actions, more, top }: Artif
   const [runtimeErr, setRuntimeErr] = useState<AppRuntimeError | null>(null);
   const [rendered, setRendered] = useState<{ key: string; html: string } | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
-  const [commentMode, setCommentMode] = useState(false);
-  const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  const [selection, setSelection] = useState<{ rect: { x: number; y: number; w: number; h: number }; anchor: DOMRect; summary: string } | null>(null);
-  const [commentBusy, setCommentBusy] = useState(false);
-  const [commentErr, setCommentErr] = useState<unknown>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const inspectSeq = useRef(0);
@@ -213,90 +200,6 @@ export function ArtifactApp({ a, id, threadId, lead, actions, more, top }: Artif
     });
   };
 
-  const stopComment = () => {
-    setCommentMode(false);
-    setDrag(null);
-    setSelection(null);
-    setCommentErr(null);
-  };
-
-  const onOverlayDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || !stageRef.current) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const box = stageRef.current.getBoundingClientRect();
-    const x = Math.max(0, Math.min(box.width, e.clientX - box.left));
-    const y = Math.max(0, Math.min(box.height, e.clientY - box.top));
-    setSelection(null);
-    setCommentErr(null);
-    setDrag({ x0: x, y0: y, x1: x, y1: y });
-  };
-
-  const onOverlayMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!drag || !stageRef.current) return;
-    const box = stageRef.current.getBoundingClientRect();
-    const x = Math.max(0, Math.min(box.width, e.clientX - box.left));
-    const y = Math.max(0, Math.min(box.height, e.clientY - box.top));
-    setDrag((d) => (d ? { ...d, x1: x, y1: y } : null));
-  };
-
-  const onOverlayUp = async () => {
-    if (!drag || !stageRef.current) return;
-    const box = stageRef.current.getBoundingClientRect();
-    const left = Math.min(drag.x0, drag.x1);
-    const topPx = Math.min(drag.y0, drag.y1);
-    const width = Math.abs(drag.x1 - drag.x0);
-    const height = Math.abs(drag.y1 - drag.y0);
-    setDrag(null);
-    if (width < 16 || height < 16 || box.width <= 0 || box.height <= 0) return;
-    const norm = {
-      x: left / box.width,
-      y: topPx / box.height,
-      w: width / box.width,
-      h: height / box.height,
-    };
-    const anchor = new DOMRect(box.left + left, box.top + topPx, width, height);
-    const summary = await inspectRect(norm);
-    setSelection({ rect: norm, anchor, summary });
-  };
-
-  const submitZone = async (mode: "send" | "add", text: string) => {
-    if (!threadId || !selection) return;
-    const body = text.trim();
-    if (!body) return;
-    setCommentBusy(true);
-    setCommentErr(null);
-    try {
-      const detail = selection.summary
-        ? `zona seleccionada (${selection.summary})`
-        : `zona seleccionada (${Math.round(selection.rect.x * 100)}%, ${Math.round(selection.rect.y * 100)}%)`;
-      const ref = artifactRefLine(a, detail);
-      if (mode === "add") {
-        addDraftQuote(threadId, {
-          id: uuid(),
-          text: selection.summary || `${a.title} · zona seleccionada`,
-          reply: body,
-          artifact: { id: a.id, title: a.title },
-        });
-      } else {
-        await api.send(threadId, `${ref}\n\n${body}`);
-      }
-      stopComment();
-    } catch (err) {
-      setCommentErr(err);
-    } finally {
-      setCommentBusy(false);
-    }
-  };
-
-  const selBox = drag
-    ? {
-        left: Math.min(drag.x0, drag.x1),
-        top: Math.min(drag.y0, drag.y1),
-        width: Math.abs(drag.x1 - drag.x0),
-        height: Math.abs(drag.y1 - drag.y0),
-      }
-    : null;
-
   const reload = { label: "Recargar", icon: <Icon icon={ArrowClockwise} className="size-4" />, run: () => setReloadKey((k) => k + 1) };
   const changeView = {
     label: view === "preview" ? "Ver código" : "Ver vista previa",
@@ -342,62 +245,8 @@ export function ArtifactApp({ a, id, threadId, lead, actions, more, top }: Artif
             className="absolute inset-0 h-full w-full border-0 bg-transparent"
           />
         )}
-        {commentMode && view === "preview" && (
-          <div
-            data-no-swipe
-            onPointerDown={onOverlayDown}
-            onPointerMove={onOverlayMove}
-            onPointerUp={() => void onOverlayUp()}
-            style={{ cursor: speechCursor() }}
-            className="absolute inset-0 z-20 touch-none select-none bg-slate-900/5 dark:bg-black/10"
-          >
-            {selBox && selBox.width > 2 && selBox.height > 2 && (
-              <div
-                style={{ left: selBox.left, top: selBox.top, width: selBox.width, height: selBox.height }}
-                className="pointer-events-none absolute rounded border-2 border-merged bg-merged/15"
-              />
-            )}
-          </div>
-        )}
-        {selection && (
-          <ZoneCommentBox
-            anchor={selection.anchor}
-            busy={commentBusy}
-            error={commentErr}
-            contextLine={selection.summary ? `${a.title} · ${selection.summary}` : `${a.title} · zona seleccionada`}
-            onSend={(t) => void submitZone("send", t)}
-            onAdd={(t) => void submitZone("add", t)}
-            onCancel={() => setSelection(null)}
-          />
-        )}
-        {!top && threadId && (
-          <ArtifactSidePill
-            threadId={threadId}
-            artifact={a}
-            placeholder="Mensaje sobre esta app…"
-            messageTitle="Escribir un mensaje sobre esta app"
-            onOpenMessage={stopComment}
-            above={
-              commentMode && !selection ? (
-                <p className="pointer-events-auto rounded-full bg-slate-900/90 px-3 py-1 text-xs text-white dark:bg-raised dark:text-text">
-                  Arrastra sobre la zona que quieres comentar
-                </p>
-              ) : null
-            }
-            actions={
-              <button
-                type="button"
-                aria-pressed={commentMode}
-                onClick={() => (commentMode ? stopComment() : setCommentMode(true))}
-                title={commentMode ? "Dejar de comentar" : "Comentar una zona de la app"}
-                className={`${artifactSidePillButton} ${commentMode ? "bg-accent-subtle text-accent-text" : artifactSidePillIdle}`}
-              >
-                <Icon icon={ChatCircle} weight={commentMode ? "fill" : "regular"} className="size-4" />
-                <span>Comentar</span>
-              </button>
-            }
-          />
-        )}
+        <ArtifactTextComments key={view} artifact={a} threadId={threadId} top={top} stage={stageRef}
+          inspect={view === "preview" ? inspectRect : undefined} />
       </div>
     </div>
   );

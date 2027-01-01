@@ -1,4 +1,4 @@
-import { ArrowBendUpLeft,ChatCircle,CircleNotch } from "@phosphor-icons/react";
+import { ChatText,CircleNotch } from "@phosphor-icons/react";
 import { Icon,IconDot } from "../../components/icon";
 import { useEffect,useLayoutEffect,useRef,useState,type ReactNode } from "react";
 import type { Artifact } from "../../api/client";
@@ -10,19 +10,16 @@ import { addDraftQuote,removeDraftQuotes,useDraftQuotes } from "../../lib/draft-
 import { QuoteSelection,type ArtifactQuoteRef,type CodeRef } from "../chat/quote-selection";
 import { Composer } from "../composer/composer";
 import { useAnchor } from "../../lib/anchor";
-import { events } from "../../lib/store";
 import { useOutside } from "../composer/model-picker";
 import { RefOpeners } from "../thread/ref-openers";
-import { useActiveBoard, useActivePdfContext } from "./pdf-page-chip";
-
-const control = "relative grid size-11 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-100 sm:size-9 dark:text-text-secondary dark:hover:bg-raised aria-expanded:bg-accent-subtle aria-expanded:text-accent-text aria-pressed:bg-accent-subtle aria-pressed:text-accent-text";
+import { artifactControl } from "./artifact-composer";
+import { useActivePdfContext } from "./pdf-page-chip";
 
 export function FloatingComposer({ threadId, artifact, onSent }: { threadId: string; artifact: Artifact; onSent?: () => void }) {
   useThreadLive(threadId);
   const view = useThreadView(threadId, { staleTime: 5_000 });
   const t = view.data;
   const pdf = useActivePdfContext(artifact);
-  const board = useActiveBoard(threadId);
   const area = useRef<HTMLTextAreaElement>(null);
   const quotes = useDraftQuotes(threadId);
   const quoteCount = useRef(quotes.length);
@@ -50,32 +47,16 @@ export function FloatingComposer({ threadId, artifact, onSent }: { threadId: str
   useAnchor({ open, trigger: statusBox, panel: scroll, at: "top", gap: 6, minWidth: 1 });
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [open, answer]);
   const responseLabel = [open ? "Ocultar última respuesta" : "Ver última respuesta", state || (unread && "Nueva respuesta")].filter(Boolean).join(" · ");
-  const comment = pdf ? {
-    active: pdf.zoneMode,
-    toggle: () => events.pdfAction.emit({ artifact: pdf.id, action: "zone" }),
-  } : board?.artifact === artifact.id ? {
-    active: board.picking,
-    toggle: () => events.whiteboardAction.emit({ artifact: board.artifact, action: "comment" }),
-  } : null;
-  const commentLabel = comment?.active ? "Dejar de comentar" : "Comentar una zona";
-  const controls = {
-    response: (
-      <button ref={trigger} type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-        title={responseLabel} aria-label={responseLabel} className={control}>
-        <span className="relative">
-          <Icon icon={ArrowBendUpLeft} className="size-5" />
-          {dot && <IconDot tone={dot} />}
-          {t?.running && !needsYou && <Icon icon={CircleNotch} className="absolute -right-1 -top-1 size-3 animate-spin text-info" />}
-        </span>
-      </button>
-    ),
-    comment: comment && (
-      <button type="button" onClick={comment.toggle} aria-pressed={!!comment.active}
-        title={commentLabel} aria-label={commentLabel} className={control}>
-        <Icon icon={ChatCircle} weight={comment.active ? "fill" : "regular"} className="size-5" />
-      </button>
-    ),
-  };
+  const response = (
+    <button ref={trigger} type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+      title={responseLabel} aria-label={responseLabel} className={artifactControl}>
+      <span className="relative">
+        <Icon icon={ChatText} weight={open ? "fill" : "regular"} className="size-5" />
+        {dot && <IconDot tone={dot} />}
+        {t?.running && !needsYou && <Icon icon={CircleNotch} className="absolute -right-1 -top-1 size-3 animate-spin text-info" />}
+      </span>
+    </button>
+  );
   return (
     <>
       {t?.local && <QuoteSelection scope={threadId} onQuote={quote} />}
@@ -94,7 +75,7 @@ export function FloatingComposer({ threadId, artifact, onSent }: { threadId: str
                 {answer ? <Md>{answer}</Md> : <p className="text-slate-500 dark:text-muted">Sin respuesta todavía.</p>}
               </div>
             )}
-            <Composer t={t} artifact={{ pdf, controls }} onSent={onSent ?? (() => {})} area={area}
+            <Composer t={t} artifact={{ pdf, response }} onSent={onSent ?? (() => {})} area={area}
               quotes={quotes} onRemoveQuotes={(ids) => removeDraftQuotes(threadId, ids)} />
           </div>
         </RefOpeners>

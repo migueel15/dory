@@ -38,7 +38,7 @@ export function ArtifactWhiteboard({ a, lead, actions, more, top, threadId }: Ar
             onSaved={(next) => { setError(null); keep(next); }} onTools={setTools} onSelection={setSelection} />
         </Suspense>
         {pill && threadId && <WhiteboardPill a={a} threadId={threadId} tools={tools} selection={selection} />}
-        {top && threadId && !a.archived_at && <WhiteboardFullComment a={a} threadId={threadId} tools={tools} selection={selection} />}
+        {top && !a.archived_at && <WhiteboardFullComment a={a} tools={tools} selection={selection} />}
       </div>
     </div>
   );

@@ -10,6 +10,7 @@ import { useCall } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { Button,ErrorText,Input,iconButton } from "../../components/ui";
 import type { SidePanelState } from "../thread/side-panel";
+import { ArtifactActionScope } from "./artifact-actions";
 import { ArtifactBody } from "./artifact-body";
 import { uploadPdfArtifact } from "./pdf-utils";
 
@@ -60,8 +61,10 @@ export function ArtifactsPanel({ threadId, projectId, panel }: { threadId: strin
       {linked.data?.some((a) => a.id === selected) && <button type="button" className={iconButton} title="Desvincular del hilo" aria-label="Desvincular del hilo" onClick={() => unlink.mutate(selected)}><Icon icon={LinkBreak} className="size-4" /></button>}
       <ErrorText error={unlink.error} />
     </>;
-    return <ArtifactBody id={selected} kind={knownKind} threadId={threadId} lead={lead} actions={actions}
-      initialPage={panel.meta[TAB]?.page ?? 1} onPageChange={(page, visiblePages) => panel.setMeta(TAB, { page, visiblePages })} />;
+    return <ArtifactActionScope key={selected} threadId={threadId}>
+      <ArtifactBody id={selected} kind={knownKind} threadId={threadId} lead={lead} actions={actions}
+        initialPage={panel.meta[TAB]?.page ?? 1} onPageChange={(page, visiblePages) => panel.setMeta(TAB, { page, visiblePages })} />
+    </ArtifactActionScope>;
   }
   return (
     <div className="space-y-3 p-3">

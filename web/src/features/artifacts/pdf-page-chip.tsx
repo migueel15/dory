@@ -3,7 +3,7 @@ import { Icon } from "../../components/icon";
 import { useEffect, useState } from "react";
 import type { Artifact } from "../../api/client";
 import { ComposerMenuItem, ComposerMenuSection } from "../composer/composer-menu";
-import { events, openBoards, useEmitter, type PdfUploadStatus } from "../../lib/store";
+import { events, useEmitter, type PdfUploadStatus } from "../../lib/store";
 import { formatVisibleRange } from "./pdf-utils";
 
 export type ActivePdfContext = {
@@ -11,12 +11,11 @@ export type ActivePdfContext = {
   title: string;
   page: number;
   visiblePages?: number[];
-  zoneMode?: boolean;
 };
 
 // The screen may show a different artifact from the one left in the thread panel.
 export function useActivePdfContext(artifact: Artifact): ActivePdfContext | null {
-  const [live, setLive] = useState<{ artifact: string; page: number; visiblePages: number[]; zoneMode: boolean } | null>(null);
+  const [live, setLive] = useState<{ artifact: string; page: number; visiblePages: number[] } | null>(null);
   useEmitter(events.pdfState, (st) => {
     if (st.artifact === artifact.id) setLive(st);
   });
@@ -27,7 +26,6 @@ export function useActivePdfContext(artifact: Artifact): ActivePdfContext | null
     title: artifact.title,
     page: matching?.page ?? 1,
     visiblePages: matching?.visiblePages,
-    zoneMode: matching?.zoneMode ?? false,
   };
 }
 
@@ -125,17 +123,4 @@ export function PdfUploadBanner({ threadId }: { threadId: string }) {
       ))}
     </div>
   );
-}
-
-// useActiveBoard is the full screen board of a thread, if one is open, and
-// whether it is in comment mode.
-export function useActiveBoard(threadId: string): { artifact: string; picking: boolean } | null {
-  const [board, setBoard] = useState(() => openBoards.get(threadId) ?? null);
-  useEmitter(events.whiteboardState, (st) => {
-    if (st.thread === threadId) setBoard(st.open ? { artifact: st.artifact, picking: st.picking } : null);
-  });
-  // A board that mounts with the box (going full screen from the panel) says
-  // so before the box listens: read it again once listening.
-  useEffect(() => setBoard(openBoards.get(threadId) ?? null), [threadId]);
-  return board;
 }

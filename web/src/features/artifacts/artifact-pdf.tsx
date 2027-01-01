@@ -22,7 +22,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Artifact } from "../../api/client";
 import { ErrorText, iconButton, popupRow } from "../../components/ui";
-import { ZoneCommentLayer, type ZoneCommentSubmission } from "../../components/zone-comment";
+import { ZoneCommentLayer } from "../../components/zone-comment";
 import { mobileSendButton } from "../composer/mobile-composer";
 import { useMobile } from "../../lib/use-mobile";
 import { DictationMic } from "../composer/dictation-ui";
@@ -31,7 +31,7 @@ import { events, useEmitter } from "../../lib/store";
 import { paletteColor } from "../../lib/palette";
 import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
 import { ArtifactHeader, floatingRoom, type ArtifactViewProps } from "./artifact-header";
-import { submitZoneComment } from "../chat/zone-comment-submit";
+import { useArtifactActions } from "./artifact-actions";
 import { formatPdfPageContext, loadPdfJs, openPdfDocument, parsePdfPageBody, renderPdfPageToPng } from "./pdf-utils";
 
 export type ArtifactPdfProps = ArtifactViewProps & {
@@ -92,7 +92,7 @@ export function ArtifactPdf({
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [matchIdx, setMatchIdx] = useState(0);
-  const [zoneMode, setZoneMode] = useState(false);
+  const { active: zoneMode, setActive: setZoneMode, zone: handleZoneSubmit } = useArtifactActions();
   const [quickMenu, setQuickMenu] = useState(false);
   const quickButton = useRef<HTMLButtonElement>(null);
   const quickPanel = useRef<HTMLDivElement>(null);
@@ -370,10 +370,10 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
     }
   };
 
-  // Broadcast live page and zoneMode so the composer stays in sync (including fullscreen)
+  // Keep the composer in sync with the visible pages.
   useEffect(() => {
-    events.pdfState.emit({ artifact: id, page, visiblePages, zoneMode });
-  }, [id, page, visiblePages, zoneMode]);
+    events.pdfState.emit({ artifact: id, page, visiblePages });
+  }, [id, page, visiblePages]);
 
   const sendPdfMessage = async (rawBody: string) => {
     const body = rawBody.trim();
@@ -394,8 +394,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
   // Listen for actions triggered from the composer toolbar
   useEmitter(events.pdfAction, (ev) => {
     if (ev.artifact !== id) return;
-    if (ev.action === "zone") setZoneMode((v) => !v);
-    else if (ev.action === "explain") void runExplainPage();
+    if (ev.action === "explain") void runExplainPage();
     else if (ev.action === "summarize-page") void runSummarizePage();
     else if (ev.action === "summarize-doc") void runSummarizeDoc();
   });
@@ -420,12 +419,6 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
       URL.revokeObjectURL(url);
     }
   }, [doc, a, page]);
-
-  const handleZoneSubmit = useCallback(async (submission: ZoneCommentSubmission) => {
-    if (!threadId) return;
-    await submitZoneComment(threadId, submission);
-    setZoneMode(false);
-  }, [threadId]);
 
   const currentPageText = pageTexts.get(page) ?? "";
   const pageNumbers = useMemo(() => Array.from({ length: totalPages }, (_, i) => i + 1), [totalPages]);
@@ -737,7 +730,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
               <div className="h-4 w-px bg-slate-200 dark:bg-border-strong" />
               <button
                 type="button"
-                onClick={() => setZoneMode((v) => !v)}
+                onClick={() => setZoneMode(!zoneMode)}
                 title={zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
                 aria-label={zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
                 aria-pressed={zoneMode}
