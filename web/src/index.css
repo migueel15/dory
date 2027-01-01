@@ -90,6 +90,12 @@
   --dory-tint-pink: #ab1654;
   --dory-tint-fuchsia: #961aa2;
   --dory-tint-violet: #703daf;
+
+  /* The icon of each kind of artifact. */
+  --dory-artifact-document: #2563eb;
+  --dory-artifact-pdf: #dc2626;
+  --dory-artifact-whiteboard: #b7800a;
+  --dory-artifact-app: #7c3aed;
   /* Links to files. */
   --dory-ref-file: #035e87;
 
@@ -187,6 +193,11 @@
   --dory-tint-pink: #ff73b2;
   --dory-tint-fuchsia: #ec6fff;
   --dory-tint-violet: #ab92ff;
+
+  --dory-artifact-document: var(--dory-tint-blue);
+  --dory-artifact-pdf: var(--dory-tint-red);
+  --dory-artifact-whiteboard: var(--dory-tint-yellow);
+  --dory-artifact-app: var(--dory-tint-violet);
   --dory-ref-file: #a9bdd6;
 
   --dory-visual-page: var(--color-canvas);
@@ -308,6 +319,10 @@
   --color-tint-pink: var(--dory-tint-pink);
   --color-tint-fuchsia: var(--dory-tint-fuchsia);
   --color-tint-violet: var(--dory-tint-violet);
+  --color-artifact-document: var(--dory-artifact-document);
+  --color-artifact-pdf: var(--dory-artifact-pdf);
+  --color-artifact-whiteboard: var(--dory-artifact-whiteboard);
+  --color-artifact-app: var(--dory-artifact-app);
   --color-ref-file: var(--dory-ref-file);
 }
 

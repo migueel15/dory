@@ -84,7 +84,7 @@ export function useComposerFiles(upload?: (file: File) => Promise<Attachment>, o
         <div key={f.key} title={f.error ?? f.name} className={`group relative size-14 shrink-0 overflow-hidden rounded-xl border bg-slate-50 dark:bg-raised ${f.error ? "border-danger-border" : "border-slate-200 dark:border-border"}`}>
           <a href={f.preview} target="_blank" rel="noreferrer" aria-label={`Ver ${f.name}`} className={`block size-14 ${isPdf(f) && openPdf ? "cursor-pointer" : "cursor-zoom-in"}`}
             onClick={isPdf(f) && openPdf ? (e) => { e.preventDefault(); openPdf({ id: f.done?.id ?? f.key, name: f.name }, f.file); } : undefined}>
-            {f.mime.startsWith("image/") ? <img src={f.preview} alt="" className="size-14 shrink-0 object-cover" /> : <span className="grid size-14 shrink-0 place-items-center text-slate-400 dark:text-muted"><Icon icon={isPdf(f) ? FilePdf : FileText} className={`size-6 ${isPdf(f) ? "text-danger-text" : ""}`} /></span>}
+            {f.mime.startsWith("image/") ? <img src={f.preview} alt="" className="size-14 shrink-0 object-cover" /> : <span className="grid size-14 shrink-0 place-items-center text-slate-400 dark:text-muted"><Icon icon={isPdf(f) ? FilePdf : FileText} className={`size-6 ${isPdf(f) ? "text-artifact-pdf" : ""}`} /></span>}
           </a>
           {f.error && <span className="absolute inset-x-0 bottom-0 bg-danger text-center text-[0.5625rem] font-medium text-white">Error</span>}
           {upload && !f.done && !f.error && <span className="absolute inset-0 grid place-items-center bg-white/60 dark:bg-black/40"><span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /></span>}

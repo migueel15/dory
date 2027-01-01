@@ -459,7 +459,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
       {/* Row 1: Title & panel actions */}
       <div className={`flex items-center gap-1.5 border-b border-slate-200/70 bg-white px-2 py-1.5 dark:border-border/70 dark:bg-surface ${top && hasWindowClose ? "pr-12" : ""}`}>
         {lead}
-        <Icon icon={FilePdf} className="size-4 shrink-0 text-danger-text" />
+        <Icon icon={FilePdf} className="size-4 shrink-0 text-artifact-pdf" />
         {renaming ? (
           <form
             className="min-w-0 flex-1"

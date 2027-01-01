@@ -1,9 +1,10 @@
-import { AppWindow,ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,FilePdf,FileText,LinkSimple,Plus,Scribble,Trash } from "@phosphor-icons/react";
+import { ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,LinkSimple,Plus,Trash } from "@phosphor-icons/react";
 import { useAnchor } from "../lib/anchor";
+import { ARTIFACT_KINDS, ArtifactIcon, artifactKind, ArtifactTile } from "../components/artifact-kind";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
-import { useEffect,useRef,useState,type ComponentType } from "react";
+import { useEffect,useRef,useState } from "react";
 import { api,type Thread } from "../api/client";
 import { useArtifact,useArtifacts,useArtifactThreads } from "../api/queries/artifacts";
 import { useCall,useProjects } from "../api/queries/hooks";
@@ -18,38 +19,12 @@ import { showPanelTab } from "../features/thread/side-panel";
 import { autoMessage } from "../lib/auto-message";
 import { NewThread } from "./home";
 
-type ArtifactKind = {
-  value: string;
-  label: string;
-  description: string;
-  icon: ComponentType<{ className?: string }>;
-};
-
-const KINDS: ArtifactKind[] = [
-  {
-    value: "document",
-    label: "Documento",
-    description: "Notas, especificaciones o borradores en Markdown editables con tus agentes.",
-    icon: FileText,
-  },
-  {
-    value: "whiteboard",
-    label: "Pizarra",
-    description: "Diagramas y bocetos con Excalidraw que tus agentes pueden leer y dibujar.",
-    icon: Scribble,
-  },
-  {
-    value: "app",
-    label: "App (React)",
-    description: "Aplicación interactiva en React TSX renderizada en el panel lateral con estado persistente.",
-    icon: AppWindow,
-  },
+// What can be created here; a PDF is uploaded instead.
+const CREATABLE = [
+  { kind: "document", description: "Notas, especificaciones o borradores en Markdown editables con tus agentes." },
+  { kind: "whiteboard", description: "Diagramas y bocetos con Excalidraw que tus agentes pueden leer y dibujar." },
+  { kind: "app", description: "Aplicación interactiva en React TSX renderizada en el panel lateral con estado persistente." },
 ];
-
-// A PDF is uploaded, not created, so it is listed but not offered as new.
-const LISTED: Pick<ArtifactKind, "value" | "label" | "icon">[] = [...KINDS, { value: "pdf", label: "PDF", icon: FilePdf }];
-
-const kindMeta = (kind: string) => LISTED.find((k) => k.value === kind) ?? LISTED[0];
 
 const formatDate = (iso: string) => {
   const d = new Date(iso);
@@ -82,24 +57,20 @@ export function Artifacts() {
         <Segmented label="Estado" value={trash ? "trash" : "active"} onChange={(v) => setTrash(v === "trash")} options={[["active", "Activos"], ["trash", "Papelera"]]} />
         <SearchInput className="min-w-48 flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar artefactos…" aria-label="Buscar artefactos" />
         <Select ariaLabel="Proyecto" className="w-48" value={where} onChange={setWhere} options={[{ value: "", label: "Todos los proyectos" }, { value: "general", label: "Generales" }, ...projectOptions]} />
-        <Select ariaLabel="Tipo" className="w-44" value={kind} onChange={setKind} options={[{ value: "", label: "Todos los tipos" }, ...LISTED.map((k) => ({ value: k.value, label: k.label }))]} />
+        <Select ariaLabel="Tipo" className="w-44" value={kind} onChange={setKind} options={[{ value: "", label: "Todos los tipos" }, ...Object.entries(ARTIFACT_KINDS).map(([value, k]) => ({ value, label: k.label, icon: <ArtifactIcon kind={value} /> }))]} />
       </FilterBar>
       <ErrorText error={list.error ?? restore.error} />
       {!list.data ? <Notice loading={list.isPending} /> : list.data.length === 0 ? <Notice>{trash ? "La papelera está vacía." : "No hay artefactos."}</Notice> : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {list.data.map((a) => {
-            const meta = kindMeta(a.kind);
-            const KindIcon = meta.icon;
             return (
               <div key={a.id} className="group relative flex flex-col rounded-xl border border-slate-200 bg-white transition-all hover:border-slate-300 hover:shadow-sm dark:border-border dark:bg-surface dark:hover:border-border-strong dark:hover:bg-raised/60">
                 <Link to="/artifacts/$id" params={{ id: a.id }} className="flex flex-1 flex-col gap-3 p-4">
                   <div className="flex items-start gap-3">
-                    <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-slate-200/80 dark:bg-raised dark:text-text-secondary dark:group-hover:bg-hover dark:group-hover:text-white">
-                      <Icon icon={KindIcon} className="size-4.5" />
-                    </div>
+                    <ArtifactTile kind={a.kind} />
                     <div className="min-w-0 flex-1">
                       <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 dark:text-white">{a.title}</h3>
-                      <p className="mt-0.5 text-xs text-slate-500 dark:text-muted">{meta.label}</p>
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-muted">{artifactKind(a.kind).label}</p>
                     </div>
                   </div>
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-border/60 dark:text-muted">
@@ -154,21 +125,18 @@ export function NewArtifactModal({ projectId, projectName, onClose, onCreated }:
         Elige el tipo de artefacto que quieres crear{projectName ? ` en ${projectName}` : ""}.
       </p>
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-        {KINDS.map((k) => {
-          const KindIcon = k.icon;
+        {CREATABLE.map((k) => {
           return (
             <button
-              key={k.value}
+              key={k.kind}
               type="button"
               disabled={create.isPending}
-              onClick={() => create.mutate(k.value)}
+              onClick={() => create.mutate(k.kind)}
               className="group flex flex-col items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50 dark:border-border dark:bg-canvas/50 dark:hover:border-border-strong dark:hover:bg-raised"
             >
-              <div className="grid size-9 place-items-center rounded-lg bg-slate-100 text-slate-700 transition-colors group-hover:bg-slate-200 dark:bg-raised dark:text-text-secondary dark:group-hover:bg-hover dark:group-hover:text-white">
-                <Icon icon={KindIcon} className="size-5" />
-              </div>
+              <ArtifactTile kind={k.kind} />
               <div className="space-y-1">
-                <div className="text-sm font-semibold text-slate-900 dark:text-white">{k.label}</div>
+                <div className="text-sm font-semibold text-slate-900 dark:text-white">{artifactKind(k.kind).label}</div>
                 <p className="text-xs leading-relaxed text-slate-500 dark:text-muted">{k.description}</p>
               </div>
             </button>

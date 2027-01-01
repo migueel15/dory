@@ -167,7 +167,7 @@ export function QueuedRow({ threadId, text, files, canSteer, paused, held, onSte
                     <img src={url} alt={f.name} className="size-10 shrink-0 object-cover" />
                   ) : (
                     <span className="inline-flex items-center gap-1 px-2 py-1.5">
-                      <Icon icon={isPdf(f) ? FilePdf : FileText} className={`size-3.5 shrink-0 ${isPdf(f) ? "text-danger-text" : "text-slate-400 dark:text-muted"}`} />
+                      <Icon icon={isPdf(f) ? FilePdf : FileText} className={`size-3.5 shrink-0 ${isPdf(f) ? "text-artifact-pdf" : "text-slate-400 dark:text-muted"}`} />
                       <span className="max-w-36 truncate">{f.name}</span>
                     </span>
                   )}

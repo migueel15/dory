@@ -2,6 +2,7 @@ import { ChatsCircle, Cpu, Lightning,TerminalWindow } from "@phosphor-icons/reac
 import { Icon } from "../../components/icon";
 import { useEffect,useLayoutEffect,useRef,useState } from "react";
 import { api,type ArtifactSummary } from "../../api/client";
+import { ArtifactIcon, artifactKind } from "../../components/artifact-kind";
 import { useCommandCatalog,useFileSuggestions,type SuggestSource } from "../../api/queries/suggest";
 import { FileIcon } from "../../components/file-icon";
 import { ModelPicker, type ModelOption, type ModelProvider } from "./model-picker";
@@ -78,9 +79,9 @@ export function useSuggest(catalogue: MentionCatalog, source: SuggestSource, tex
     .map((a) => ({
       key: `artifact:${a.id}`,
       label: a.title,
-      hint: a.kind === "pdf" ? "Artefacto PDF" : "Artefacto",
+      hint: `Artefacto · ${artifactKind(a.kind).label}`,
       insert: `@${a.title.replace(/\s+/g, "_")}`,
-      icon: <FileIcon path={a.kind === "pdf" ? "a.pdf" : "a.txt"} />,
+      icon: <ArtifactIcon kind={a.kind} />,
       token: { kind: "path", label: a.title, value: `artefacto «${a.title}» (id: ${a.id}${a.kind === "pdf" ? ", pdf" : ""})` },
     }));
   const sideItems: Suggestion[] = fuzzyFilter(catalogue.sides ?? [], q, (s) => [s.title])

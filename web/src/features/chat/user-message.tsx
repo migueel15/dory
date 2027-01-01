@@ -126,7 +126,7 @@ export function SentFiles({ threadId, detail, text }: { threadId: string; detail
               <img src={url} alt={f.name} className="max-h-48 w-auto max-w-full sm:max-w-64" />
             </button>
             : isPdf(f)
-              ? <button key={f.id} type="button" onClick={() => openPdf(f)} {...menu.props({ url, name: f.name }, [{ label: "Abrir", icon: <Icon icon={FilePdf} className="size-4" />, run: () => openPdf(f) }])} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FilePdf} className="size-4 text-danger-text" />{f.name}</button>
+              ? <button key={f.id} type="button" onClick={() => openPdf(f)} {...menu.props({ url, name: f.name }, [{ label: "Abrir", icon: <Icon icon={FilePdf} className="size-4" />, run: () => openPdf(f) }])} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FilePdf} className="size-4 text-artifact-pdf" />{f.name}</button>
               : <a key={f.id} href={url} target="_blank" rel="noreferrer" {...menu.props({ url, name: f.name })} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FileText} className="size-4" />{f.name}</a>;
         })}
       </div>

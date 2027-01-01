@@ -1,4 +1,5 @@
-import { AppWindow,ArrowLeft,ArrowsIn,ChatCircleDots,FilePdf,FileText,LinkBreak,Plus,Scribble,UploadSimple } from "@phosphor-icons/react";
+import { ArrowLeft,ArrowsIn,ChatCircleDots,LinkBreak,Plus,UploadSimple } from "@phosphor-icons/react";
+import { ArtifactIcon } from "../../components/artifact-kind";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -118,7 +119,7 @@ function Row({ a, onClick, disabled }: { a: ArtifactSummary; onClick: () => void
   const pages = a.kind === "pdf" ? (a as { metadata?: { pages?: number } }).metadata?.pages : undefined;
   return (
     <button type="button" onClick={onClick} disabled={disabled} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-raised">
-      {a.kind === "pdf" ? <Icon icon={FilePdf} className="size-4 shrink-0 text-danger-text" /> : a.kind === "whiteboard" ? <Icon icon={Scribble} className="size-4 shrink-0" /> : a.kind === "app" ? <Icon icon={AppWindow} className="size-4 shrink-0 text-accent-mark" /> : <Icon icon={FileText} className="size-4 shrink-0" />}
+      <ArtifactIcon kind={a.kind} />
       <span className="min-w-0 flex-1 truncate">{a.title}</span>
       {pages ? <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{pages} p.</span> : null}
       <span className="shrink-0 text-xs text-slate-500 dark:text-muted">{a.project_id ? "Proyecto" : "General"}</span>
@@ -146,8 +147,8 @@ function AddArtifact({ threadId, projectId, linked, onAdded }: { threadId: strin
       <Input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Buscar o titular uno nuevo…" aria-label="Buscar artefactos" />
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => create.mutate("document")} disabled={busy}><Icon icon={Plus} className="size-4" />Crear documento{text.trim() && ` «${text.trim()}»`}</Button>
-        <Button variant="ghost" onClick={() => create.mutate("whiteboard")} disabled={busy}><Icon icon={Scribble} className="size-4" />Crear pizarra</Button>
-        <Button variant="ghost" onClick={() => create.mutate("app")} disabled={busy}><Icon icon={AppWindow} className="size-4" />Crear app</Button>
+        <Button variant="ghost" onClick={() => create.mutate("whiteboard")} disabled={busy}><ArtifactIcon kind="whiteboard" />Crear pizarra</Button>
+        <Button variant="ghost" onClick={() => create.mutate("app")} disabled={busy}><ArtifactIcon kind="app" />Crear app</Button>
       </div>
       <ErrorText error={found.error ?? link.error ?? create.error} />
       <ul className="space-y-1">{options.map((a) => <li key={a.id}><Row a={a} onClick={() => link.mutate(a.id)} disabled={busy} /></li>)}</ul>

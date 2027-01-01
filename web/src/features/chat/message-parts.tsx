@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AppWindow, Browser, ChatCircle, FilePdf, FileText, PencilSimple, X } from "@phosphor-icons/react";
+import { Browser, ChatCircle, FileText, X } from "@phosphor-icons/react";
+import { ArtifactIcon } from "../../components/artifact-kind";
 import { Icon } from "../../components/icon";
 import { api, type Attachment } from "../../api/client";
 import { defaultUrlTransform, Md } from "../../components/markdown";
@@ -126,7 +127,7 @@ function PdfRefCard({ data, threadId }: { data: PdfRefData; threadId?: string })
       title={data.visible ? `${data.title} · visibles ${data.visible}` : `${data.title} · página ${data.page}`}
       className="inline-flex max-w-full items-center gap-1.5 self-start rounded-lg border border-slate-200/80 bg-white/80 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-white dark:border-border dark:bg-surface/80 dark:text-text-secondary dark:hover:bg-surface"
     >
-      <Icon icon={FilePdf} className="size-3.5 shrink-0 text-danger-text" aria-hidden="true" />
+      <ArtifactIcon kind="pdf" className="size-3.5" />
       <span className="min-w-0 truncate">{data.title}</span>
       <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600 dark:bg-raised dark:text-muted">
         p. {data.page}
@@ -139,11 +140,6 @@ function ArtifactRefCard({ data, threadId }: { data: ArtifactRefData; threadId?:
   const open = () => {
     if (threadId) showPanelTab(threadId, "artifacts", { artifact: data.id, full: false });
   };
-  const icon =
-    data.kind === "pdf" ? <Icon icon={FilePdf} className="size-3.5 shrink-0 text-danger-text" aria-hidden="true" />
-      : data.kind === "app" ? <Icon icon={AppWindow} className="size-3.5 shrink-0 text-merged-text" aria-hidden="true" />
-      : data.kind === "whiteboard" ? <Icon icon={PencilSimple} className="size-3.5 shrink-0 text-warning-text" aria-hidden="true" />
-      : <Icon icon={FileText} className="size-3.5 shrink-0 text-slate-400 dark:text-muted" aria-hidden="true" />;
   return (
     <button
       type="button"
@@ -151,7 +147,7 @@ function ArtifactRefCard({ data, threadId }: { data: ArtifactRefData; threadId?:
       title={data.detail ? `${data.title} · ${data.detail}` : data.title}
       className="inline-flex max-w-full items-center gap-1.5 self-start rounded-lg border border-slate-200/80 bg-white/80 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-white dark:border-border dark:bg-surface/80 dark:text-text-secondary dark:hover:bg-surface"
     >
-      {icon}
+      <ArtifactIcon kind={data.kind} className="size-3.5" />
       <span className="min-w-0 truncate">{data.title}</span>
       {data.detail && (
         <span className="max-w-[16rem] shrink-0 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-raised dark:text-muted">

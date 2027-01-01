@@ -49,7 +49,7 @@ export function PdfPageChip({
     : "";
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-border bg-accent-subtle px-2.5 py-0.5 text-xs font-medium text-accent-text">
-      <Icon icon={FilePdf} className="size-3.5 shrink-0 text-danger-text" />
+      <Icon icon={FilePdf} className="size-3.5 shrink-0 text-artifact-pdf" />
       <span>p. {ctx.page}{range}</span>
       <button
         type="button"
@@ -143,7 +143,7 @@ export function PdfUploadBanner({ threadId }: { threadId: string }) {
           ) : (
             <Icon icon={WarningCircle} className="size-4 shrink-0 text-danger-text" />
           )}
-          <Icon icon={FilePdf} className="size-4 shrink-0 text-danger-text" />
+          <Icon icon={FilePdf} className="size-4 shrink-0 text-artifact-pdf" />
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium text-slate-900 dark:text-text">{u.fileName}</div>
             <div className="text-[11px] text-slate-500 dark:text-muted">

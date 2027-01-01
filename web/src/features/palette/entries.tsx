@@ -1,9 +1,10 @@
 // What the command palette finds: one group per kind of thing, built from the
 // lists Dory already keeps, so typing never waits for the server.
-import { AppWindow, Brain, ChatCircle, CheckCircle, FileText, FlowArrow, GitMerge, GitPullRequest, HardDrives, Kanban, Lightning, Plugs, RadioButton, Scribble, XCircle, type IconProps } from "@phosphor-icons/react";
+import { Brain, ChatCircle, CheckCircle, FlowArrow, GitMerge, GitPullRequest, HardDrives, Kanban, Lightning, Plugs, RadioButton, XCircle, type IconProps } from "@phosphor-icons/react";
 import type { NavigateOptions } from "@tanstack/react-router";
 import { useMemo, type ComponentType, type ReactNode } from "react";
 import { COLUMN_LABELS, repoName, type BoardCard, type Thread } from "../../api/client";
+import { artifactKind } from "../../components/artifact-kind";
 import { useArtifacts } from "../../api/queries/artifacts";
 import { useAutomations } from "../../api/queries/automations";
 import { useConnectors } from "../../api/queries/connectors";
@@ -87,9 +88,6 @@ function threadMeta(t: Thread): Pick<Entry, "meta" | "metaTone"> {
   return { meta: ago(active(t)) };
 }
 
-const ARTIFACT_KINDS: Record<string, { label: string; icon: ComponentType<IconProps> }> = {
-  document: { label: "Documento", icon: FileText }, whiteboard: { label: "Pizarra", icon: Scribble }, app: { label: "App", icon: AppWindow }, pdf: { label: "PDF", icon: FileText },
-};
 const AUTOMATION_STATUS: Record<string, string> = { active: "Activa", paused: "En pausa" };
 
 const settingsEntries: Entry[] = SETTINGS.flatMap((g) => g.sections.flatMap((s) => [
@@ -172,9 +170,9 @@ export function useEntries(go: Go, actions: Group[]) {
       run: () => events.openSettings.emit({ section: "automations", option: a.name }),
     })) },
     { id: "artifacts", label: "Artefactos", category: "artifacts", entries: [...(artifacts.data ?? none)].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map((a) => {
-      const kind = ARTIFACT_KINDS[a.kind] ?? ARTIFACT_KINDS.document;
+      const kind = artifactKind(a.kind);
       const project = projectOf.get(a.project_id ?? "")?.name;
-      return { id: `artifact:${a.id}`, title: a.title, keywords: `${kind.label} ${project ?? ""}`, icon: glyph(kind.icon), hint: project ?? "General", meta: ago(a.updated_at), run: () => go({ to: "/artifacts/$id", params: { id: a.id } }) };
+      return { id: `artifact:${a.id}`, title: a.title, keywords: `${kind.label} ${project ?? ""}`, icon: glyph(kind.icon, kind.tone), hint: project ?? "General", meta: ago(a.updated_at), run: () => go({ to: "/artifacts/$id", params: { id: a.id } }) };
     }) },
     { id: "settings", label: "Ajustes", category: "settings", entries: settingsEntries },
     { id: "nodes", label: "Entornos", category: "settings", entries: [
