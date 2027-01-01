@@ -35,8 +35,9 @@ function inSafeZone(p: { x: number; y: number }, anchor: DOMRect, sub: DOMRect) 
 }
 
 // It opens where the pointer is (x, y) or, with anchor, from a control.
+// within is the open modal window it belongs to, if any.
 // size "lg" gives the rows the measures of the sidebar sections (40 px, 24 px icons).
-export function ContextMenu({ x = 0, y = 0, actions, onClose, label = "Acciones del item", submenuLabel, size = "sm", anchor }: { x?: number; y?: number; actions: ContextAction[]; onClose: () => void; label?: string; submenuLabel?: string; size?: "sm" | "lg"; anchor?: { to: RefObject<HTMLElement | null>; at: Anchor; gap?: number; nudge?: number } }) {
+export function ContextMenu({ x = 0, y = 0, actions, onClose, label = "Acciones del item", submenuLabel, size = "sm", anchor, within }: { x?: number; y?: number; actions: ContextAction[]; onClose: () => void; label?: string; submenuLabel?: string; size?: "sm" | "lg"; anchor?: { to: RefObject<HTMLElement | null>; at: Anchor; gap?: number; nudge?: number }; within?: Element }) {
   const ref = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   const [sub, setSub] = useState<SubState | null>(null);
@@ -157,5 +158,5 @@ export function ContextMenu({ x = 0, y = 0, actions, onClose, label = "Acciones 
         </button>}
       </div>)}
     </div>}
-  </>, document.body);
+  </>, within ?? document.body);
 }

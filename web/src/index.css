@@ -421,6 +421,9 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
     box-shadow: 0 1px 2px color-mix(in srgb, var(--color-black) 20%, transparent), 0 6px 16px -4px color-mix(in srgb, var(--color-black) 35%, transparent);
   }
 }
+/* A file with its own menu: holding the finger on it opens that one, not the phone's. */
+[data-file-menu] { -webkit-touch-callout: none; }
+@media (hover: none) { [data-file-menu] { -webkit-user-select: none; user-select: none; } }
 @keyframes notif-in { from { opacity: 0; translate: 0 8px; } }
 .notif-in { animation: notif-in 0.18s ease-out; }
 .service-out { animation: notif-in 0.18s ease-in reverse forwards; pointer-events: none; }

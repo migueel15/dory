@@ -55,7 +55,7 @@ export function VisualLightbox({
     const vp = viewportRef.current;
     const content = contentRef.current;
     if (!vp || !content) return { x: 0, y: 0 };
-    const target = content.querySelector("svg, img") ?? content;
+    const target = content.querySelector("svg") ?? content;
     const vpRect = vp.getBoundingClientRect();
     const targetRect = target.getBoundingClientRect();
     const curScale = scaleRef.current || 1;
@@ -331,7 +331,7 @@ export function VisualLightbox({
               transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
               transformOrigin: "center center",
             }}
-            className={`flex h-full w-full items-center justify-center will-change-transform [&>img]:h-full [&>img]:w-full [&>img]:object-contain ${
+            className={`flex h-full w-full items-center justify-center will-change-transform ${
               dragging ? "" : "transition-transform duration-75 ease-out"
             }`}
           >

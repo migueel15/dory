@@ -1,7 +1,7 @@
 import { CIIndicator, GitPullRequestClosed, GitPullRequestDraft } from "../features/github/ci";
 import { consent, importImage, readImage, remoteImage } from "../lib/image-source";
 import { Children, createContext, useContext, useEffect, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes, type ReactNode } from "react";
-import { CheckCircle, GitMerge, GitPullRequest, Globe, RadioButton, XCircle } from "@phosphor-icons/react";
+import { ArrowsOutSimple, CheckCircle, Copy, FileText, GitMerge, GitPullRequest, Globe, RadioButton, XCircle } from "@phosphor-icons/react";
 import { Icon } from "./icon";
 import { Link } from "@tanstack/react-router";
 import { useGithubRef } from "../features/github/ref-state";
@@ -12,7 +12,9 @@ import { fileLabel, looksLikeFile } from "../lib/file-icons";
 import { FileIcon } from "./file-icon";
 import { parseModelId } from "./model-label";
 import { ModelLogo } from "./model-logo";
-import { VisualLightbox } from "./visual-lightbox";
+import { useFileMenu } from "./file-menu";
+import { copyText } from "./ui";
+import { ImageLightbox } from "./image-lightbox";
 
 // GitHub pull requests and issues open inside Dory, which shows them.
 const GH = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(pull|issues)\/(\d+)(?:[/?#].*)?$/;
@@ -180,13 +182,19 @@ const shortUrl = (href: string) => {
 // The full path is in the tooltip.
 export function FileRefButton({ file, children, onOpen }: { file: FileRef; children?: ReactNode; onOpen: (ref: FileRef) => void }) {
   const asChip = useContext(RefChipContext);
+  const menu = useFileMenu();
   const lines = file.line ? `:${file.line}${file.end && file.end !== file.line ? `-${file.end}` : ""}` : "";
-  return (
+  return <>
     <button type="button" data-ref="" onClick={() => onOpen(file)} title={`Abrir ${file.path}${lines}`}
+      {...menu.props(null, [
+        { label: "Abrir", icon: <Icon icon={FileText} className="size-4" />, run: () => onOpen(file) },
+        { label: "Copiar ruta", icon: <Icon icon={Copy} className="size-4" />, run: () => void copyText(file.path) },
+      ])}
       className={refCls("file", true, "inline max-w-full overflow-x-clip text-ellipsis whitespace-nowrap text-left", asChip)}>
       <RefIcon><FileIcon path={file.path} /></RefIcon>{children ?? <>{fileLabel(file.path)}<span className="opacity-65">{lines}</span></>}
     </button>
-  );
+    {menu.node}
+  </>;
 }
 
 // RefLink renders Markdown links as references: GitHub PRs and issues go to
@@ -275,6 +283,7 @@ function ImageView({ src, alt, thread, document, onImport }: {
   src: string; alt: string; thread?: string; document?: string; onImport?: (src: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const menu = useFileMenu();
   const [url, setUrl] = useState("");
   const [failed, setFailed] = useState(false);
   const [download, setDownload] = useState(false);
@@ -308,11 +317,11 @@ function ImageView({ src, alt, thread, document, onImport }: {
       void readImage(src).then(importImage).then(onImport).catch(() => { setUrl(""); setFailed(true); });
     }}>Guardar imagen de {remote.host} en el artefacto</button>}
     <button type="button" onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}
+      {...menu.props({ url, name: alt, image: true }, [{ label: "Ampliar", icon: <Icon icon={ArrowsOutSimple} className="size-4" />, run: () => setOpen(true) }])}
       aria-label={`Ampliar ${alt}`} className="inline-block max-w-full cursor-zoom-in bg-transparent p-0">
       <img src={url} alt={alt} className="max-h-[32rem] max-w-full rounded-lg border border-slate-200 dark:border-border" />
     </button>
-    <VisualLightbox open={open} onClose={() => setOpen(false)} title={alt}>
-      <img src={url} alt={alt} draggable={false} className="h-full w-full object-contain" />
-    </VisualLightbox>
+    <ImageLightbox open={open} onClose={() => setOpen(false)} src={url} title={alt} name={alt} />
+    {menu.node}
   </>;
 }

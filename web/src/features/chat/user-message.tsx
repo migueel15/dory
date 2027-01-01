@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { GitMerge, GitPullRequest, Lightning, Rocket, CaretDown, CaretRight, ClipboardText, FilePdf, FileText, ListChecks } from "@phosphor-icons/react";
+import { ArrowsOutSimple, GitMerge, GitPullRequest, Lightning, Rocket, CaretDown, CaretRight, ClipboardText, FilePdf, FileText, ListChecks } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, type Attachment } from "../../api/client";
@@ -8,7 +8,8 @@ import { qk } from "../../api/queries/keys";
 import { showPanelTab } from "../thread/side-panel";
 import { uploadPdfArtifact } from "../artifacts/pdf-utils";
 import { Md } from "../../components/markdown";
-import { VisualLightbox } from "../../components/visual-lightbox";
+import { useFileMenu } from "../../components/file-menu";
+import { ImageLightbox } from "../../components/image-lightbox";
 import { splitMessageQuotes } from "./message-quotes";
 import { Link } from "@tanstack/react-router";
 import { parseAutoMessage, stripThreadState, type AutoMessage } from "../../lib/auto-message";
@@ -115,6 +116,7 @@ export function SentFiles({ threadId, detail, text }: { threadId: string; detail
   const qc = useQueryClient();
   const threadArtifacts = useThreadArtifacts(threadId);
   const [image, setImage] = useState<Attachment>();
+  const menu = useFileMenu();
   const hasZoneQuote = text ? splitMessageQuotes(text).some((p) => p.kind === "zone") : false;
   const files = parseAttachments(detail).filter((f) => !(hasZoneQuote && isZoneAttachmentName(f.name)));
   if (!files.length) return null;
@@ -148,28 +150,16 @@ export function SentFiles({ threadId, detail, text }: { threadId: string; detail
           const url = api.attachmentUrl(threadId, f.id);
           const isPdf = f.mime === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
           return f.mime?.startsWith("image/")
-            ? <button key={f.id} type="button" onClick={() => setImage(f)} title={f.name} aria-label={`Ampliar ${f.name}`} className="max-w-full cursor-zoom-in overflow-hidden rounded-xl border border-slate-200 dark:border-border">
+            ? <button key={f.id} type="button" onClick={() => setImage(f)} {...menu.props({ url, name: f.name, image: true }, [{ label: "Ampliar", icon: <Icon icon={ArrowsOutSimple} className="size-4" />, run: () => setImage(f) }])} title={f.name} aria-label={`Ampliar ${f.name}`} className="max-w-full cursor-zoom-in overflow-hidden rounded-xl border border-slate-200 dark:border-border">
               <img src={url} alt={f.name} className="max-h-48 w-auto max-w-full sm:max-w-64" />
             </button>
             : isPdf
-              ? <button key={f.id} type="button" onClick={() => void openPdfAttachment(f, url)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FilePdf} className="size-4 text-danger-text" />{f.name}</button>
-              : <a key={f.id} href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FileText} className="size-4" />{f.name}</a>;
+              ? <button key={f.id} type="button" onClick={() => void openPdfAttachment(f, url)} {...menu.props({ url, name: f.name }, [{ label: "Abrir", icon: <Icon icon={FilePdf} className="size-4" />, run: () => void openPdfAttachment(f, url) }])} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FilePdf} className="size-4 text-danger-text" />{f.name}</button>
+              : <a key={f.id} href={url} target="_blank" rel="noreferrer" {...menu.props({ url, name: f.name })} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-border dark:text-text-secondary dark:hover:bg-raised"><Icon icon={FileText} className="size-4" />{f.name}</a>;
         })}
       </div>
-      <VisualLightbox
-        open={Boolean(image)}
-        onClose={() => setImage(undefined)}
-        title={image?.name}
-      >
-        {image && (
-          <img
-            src={api.attachmentUrl(threadId, image.id)}
-            alt={image.name}
-            draggable={false}
-            className="h-full w-full object-contain"
-          />
-        )}
-      </VisualLightbox>
+      <ImageLightbox open={Boolean(image)} onClose={() => setImage(undefined)} src={image ? api.attachmentUrl(threadId, image.id) : ""} title={image?.name ?? ""} name={image?.name ?? ""} />
+      {menu.node}
     </>
   );
 }
