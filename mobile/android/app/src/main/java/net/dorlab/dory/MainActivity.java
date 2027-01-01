@@ -58,6 +58,7 @@ public class MainActivity extends BridgeActivity {
     private final ActivityResultLauncher<String> notificationPermission = registerForActivityResult(
         new ActivityResultContracts.RequestPermission(), granted -> { });
 
+    private PageFiles pageFiles;
     private String pendingDictation, pendingDetails;
     private final DeviceDictation.Page dictationPage = this::sendDictation;
     private final ActivityResultLauncher<String> dictationPermission = registerForActivityResult(
@@ -83,6 +84,12 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void notify(String title, String body, String tag) {
             runOnUiThread(() -> showNotice(title, body, tag));
+        }
+
+        /** Saves in Downloads, or shares, the file the page offers (PageFiles). */
+        @JavascriptInterface
+        public void takeFile(boolean share) {
+            runOnUiThread(() -> pageFiles.take(share));
         }
 
         // Android recording (ADR-063, ADR-072): events come back through
@@ -437,6 +444,7 @@ public class MainActivity extends BridgeActivity {
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         bridge.getWebView().setBackgroundColor(night ? Color.parseColor("#07090d") : Color.parseColor("#f8fafc"));
         DeviceDictation.INSTANCE.setPage(dictationPage);
+        pageFiles = new PageFiles(this, bridge.getWebView(), this::pairedPage);
         bridge.getWebView().addJavascriptInterface(new PageBridge(), "DoryAndroid");
         followKeyboard();
         // Posted: Capacitor paints its own background from a posted task too.
