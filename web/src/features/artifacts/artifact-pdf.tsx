@@ -46,6 +46,7 @@ export function ArtifactPdf({
   threadId,
   lead,
   actions,
+  more,
   top,
   initialPage = 1,
   onPageChange,
@@ -433,13 +434,20 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-slate-50 dark:bg-canvas">
-      <ArtifactHeader a={a} lead={lead} actions={actions} top={top} />
+      <ArtifactHeader a={a} lead={lead} actions={actions} top={top}
+        more={top ? [
+          { label: showSearch ? "Cerrar búsqueda" : "Buscar en el PDF", icon: <Icon icon={MagnifyingGlass} className="size-4" />, run: () => setShowSearch(!showSearch) },
+          { label: showThumbs ? "Ocultar miniaturas" : "Ver miniaturas", icon: <Icon icon={SidebarSimple} className="size-4" />, run: () => setShowThumbs(!showThumbs) },
+          { label: showText ? "Ocultar texto extraído" : "Ver texto extraído", icon: <Icon icon={TextAa} className="size-4" />, run: () => setShowText(!showText) },
+          { label: "Ajustar al ancho", icon: <Icon icon={ArrowsHorizontal} className="size-4" />, run: () => setZoomMode("fit-width") },
+          ...(more ?? []),
+        ] : undefined} />
 
-      {/* Chrome/Firefox-style PDF controls */}
-      <div className="flex flex-wrap items-center justify-between gap-1 border-b border-slate-200 bg-slate-50/90 px-2 py-1 dark:border-border dark:bg-surface/80">
+      {/* In full screen only page navigation and zoom stay in the toolbar. */}
+      <div className={`flex flex-wrap items-center gap-1 border-b border-slate-200 bg-slate-50/90 px-2 py-1 dark:border-border dark:bg-surface/80 ${top ? "justify-center sm:gap-3 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-10" : "justify-between"}`}>
         {/* Left: Thumbnails + Page nav */}
         <div className="flex items-center gap-0.5">
-          <button
+          {!top && <button
             type="button"
             className={`${iconButton} ${showThumbs ? "bg-slate-200/80 dark:bg-raised" : ""}`}
             title="Miniaturas"
@@ -448,7 +456,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             onClick={() => setShowThumbs((v) => !v)}
           >
             <Icon icon={SidebarSimple} className="size-4" />
-          </button>
+          </button>}
           <div className="flex items-center rounded-md bg-white/80 px-0.5 ring-1 ring-slate-200/80 dark:bg-canvas/60 dark:ring-border">
             <button
               type="button"
@@ -515,7 +523,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           >
             <Icon icon={MagnifyingGlassPlus} className="size-3.5" />
           </button>
-          <button
+          {!top && <button
             type="button"
             className={`grid size-7 place-items-center rounded transition ${
               zoomMode === "fit-width"
@@ -528,11 +536,11 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             onClick={() => setZoomMode("fit-width")}
           >
             <Icon icon={ArrowsHorizontal} className="size-3.5" />
-          </button>
+          </button>}
         </div>
 
         {/* Right: Search & Text */}
-        <div className="flex items-center gap-0.5">
+        {!top && <div className="flex items-center gap-0.5">
           <button
             type="button"
             className={`${iconButton} ${showSearch ? "bg-slate-200/80 dark:bg-raised" : ""}`}
@@ -554,7 +562,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           >
             <Icon icon={TextAa} className="size-4" />
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Search bar */}

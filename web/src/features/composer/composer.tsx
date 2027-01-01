@@ -6,7 +6,8 @@ import { api,usable,type ThreadView } from "../../api/client";
 import { clientSnapshot } from "../../api/client-capture";
 import { useMobile } from "../../lib/use-mobile";
 import { ComposerMenuItem,ComposerMenuSection } from "./composer-menu";
-import { artifactPlaceholder,CompactComposer,mobileSendButton } from "./mobile-composer";
+import { ArtifactComposer,artifactPlaceholder } from "../artifacts/artifact-composer";
+import { MobileComposer,mobileSendButton } from "./mobile-composer";
 import { autosizeTextarea,composerArea,composerFrame,compactArea } from "./composer-styles";
 export { composerArea,composerFrame };
 import { useNodeProviders } from "../../api/queries/hooks";
@@ -31,7 +32,7 @@ import { SecretPanel } from "../chat/secret-card";
 import { useProjectRefs } from "../github/project-refs";
 import { revokePreview,useComposerFiles } from "./composer-files";
 import { useQuestionStack,type Box,type QuestionStack } from "./use-question-stack";
-import { PdfUploadBanner, type ActivePdfContext } from "../artifacts/pdf-page-chip";
+import { PdfComposerActions, PdfUploadBanner, type ActivePdfContext } from "../artifacts/pdf-page-chip";
 import { formatPdfPageContext } from "../artifacts/pdf-utils";
 import { useOpenPdfAttachment } from "../artifacts/use-open-pdf";
 import { formatDraftQuote,paintTokens,quoteLabel,threadLabel,threadText } from "./composer-tokens";
@@ -60,8 +61,8 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
   area: React.RefObject<HTMLTextAreaElement | null>;
   quotes: DraftQuote[];
   onRemoveQuotes: (ids: string[]) => void;
-  // Only a full-screen artifact adds its controls to the one-line box.
-  artifact?: { status: React.ReactNode; actions: React.ReactNode; pdf: ActivePdfContext | null };
+  // In full screen, the message can refer to the current PDF page.
+  artifact?: { pdf: ActivePdfContext | null };
 }) {
   const qc = useQueryClient();
   const getShortcut = useShortcuts();
@@ -70,6 +71,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
   const [text, setText] = useState(() => getThreadDraft(t.id)?.text ?? "");
   const mobile = useMobile();
   const line = mobile || !!artifact;
+  const LineComposer = artifact ? ArtifactComposer : MobileComposer;
   const stackRef = useRef<QuestionStack | null>(null);
   useEmitter(events.fillComposer, (d) => {
     if (d.threadId !== t.id) return;
@@ -575,7 +577,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
       <PdfUploadBanner threadId={t.id} />
       {archivedBanner}
       {line ? (
-        <CompactComposer inline={!mobile} status={artifact?.status} form={formProps} active={dictation.active || !!text} top={<>
+        <LineComposer form={formProps} active={dictation.active || !!text} top={<>
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
           onSend={(values) => answerSecret.mutate({ values })} onDecline={() => answerSecret.mutate({ decline: true })} />
           : <QuestionPanel stack={stack} quoted={quotes.length > 0} onWrite={focusArea} onChoose={focusAnswer} />}
@@ -627,13 +629,13 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
               }
             }}
             className={showingDictation ? "sr-only" : `${composerArea} ${compactArea} ${ranges.length ? "text-transparent caret-slate-900 dark:caret-white" : ""}`} />
-                </>} actions={<>
-            <ModelPicker compact={mobile} iconOnly={!mobile} at="top-left" models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
+        </>} model={
+            <ModelPicker compact={mobile} menuRow={!!artifact} at={artifact ? "right-up" : "top-left"} models={modelOptions} providers={pickerProviders} selected={selectedModelValue} effort={t.effort}
               modelId={t.reported_settings?.model ?? selectedModel} reportedEffort={t.reported_settings?.effort}
               effortsOf={modelEffortsOf}
               onSelectClose={focusArea}
               onChange={handleModelChange} />
-          {artifact?.actions}
+        } actions={<>
           <DictationMic round="phone" dictation={dictation} disabled={send.isPending} />
           {busy && boxEmpty ? (
             <button type="button" onClick={() => stop.mutate()} disabled={stop.isPending} title="Parar el turno en curso" aria-label="Parar"
@@ -649,6 +651,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
         </>} below={<>{recovery}{errors}</>}
           menu={(close) => <>
             <ComposerMenuSection>{attach.attachItems(close)}</ComposerMenuSection>
+            {activePdf && <PdfComposerActions pdf={activePdf} close={close} />}
             <ComposerMenuSection>
               <ComposerMenuItem icon={Lightning} label="Skills" disabled={dictation.active || answering} onClick={() => { close(); suggest.start("$"); }} />
               <ComposerMenuItem icon={At} label="Referencias" disabled={dictation.active || answering} onClick={() => { close(); suggest.start("@"); }} />

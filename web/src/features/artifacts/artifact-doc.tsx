@@ -1,7 +1,7 @@
 import { askPrompt } from "../../components/confirm";
 import { consent, importImage, localImage, readImage, remoteImage } from "../../lib/image-source";
 import { DocumentImage } from "./document-image";
-import { ClockCounterClockwise,Image,MagnifyingGlass,X } from "@phosphor-icons/react";
+import { ClockCounterClockwise,Crosshair,Image,MagnifyingGlass,X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { EditorContent } from "@tiptap/react";
@@ -15,7 +15,7 @@ import { ErrorText,iconButton,prose } from "../../components/ui";
 import { ArtifactHeader,floatingRoom,type ArtifactViewProps } from "./artifact-header";
 
 // ArtifactDoc shows a Markdown document: its header and the editor.
-export function ArtifactDoc({ threadId, a, lead, actions, top }: ArtifactViewProps & { a: Artifact }) {
+export function ArtifactDoc({ threadId, a, lead, actions, more, top }: ArtifactViewProps & { a: Artifact }) {
   const qc = useQueryClient();
   const [following, setFollow] = useFollowing();
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -66,23 +66,34 @@ export function ArtifactDoc({ threadId, a, lead, actions, top }: ArtifactViewPro
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [search]);
+  const insertImage = async () => {
+    const src = await askPrompt(threadId ? "Ruta de imagen del proyecto o URL HTTPS" : "URL HTTPS de la imagen", "", "Importar");
+    if (src) void insertImages([src]);
+  };
+  const history = () => setHistoryOpen(true);
+  const follow = () => setFollow(!following);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ArtifactHeader a={a} lead={lead} actions={actions} top={top} state={syncLabel(doc.state)} tools={<>
-        <button type="button" onClick={search.openSearch} title="Buscar en el documento (Ctrl+F)" aria-label="Buscar en el documento" aria-pressed={search.open}
-          className={`${iconButton} ${search.open ? "!bg-accent-subtle !text-accent-text" : ""}`}>
-          <Icon icon={MagnifyingGlass} className="size-4" />
-        </button>
-        {!archived && <button type="button" title="Insertar imagen" aria-label="Insertar imagen" className={iconButton} onClick={async () => {
-          const src = await askPrompt(threadId ? "Ruta de imagen del proyecto o URL HTTPS" : "URL HTTPS de la imagen", "", "Importar");
-          if (src) void insertImages([src]);
-        }}><Icon icon={Image} className="size-4" /></button>}
-        <FollowButton following={following} onChange={setFollow} icon />
-        <button type="button" onClick={() => setHistoryOpen(true)} title="Historial de versiones" aria-label={`Historial de versiones, v${a.revision}`}
-          className={`${iconButton} gap-1 px-1.5 text-xs tabular-nums`}>
-          <Icon icon={ClockCounterClockwise} className="size-4" />v{a.revision}
-        </button>
-      </>} />
+      <ArtifactHeader a={a} lead={lead} actions={actions} top={top} state={syncLabel(doc.state)}
+        more={top ? [
+          { label: "Buscar en el documento", icon: <Icon icon={MagnifyingGlass} className="size-4" />, run: search.openSearch },
+          ...(!archived ? [{ label: "Insertar imagen", icon: <Icon icon={Image} className="size-4" />, run: insertImage }] : []),
+          { label: following ? "Dejar de seguir al agente" : "Seguir al agente", icon: <Icon icon={Crosshair} className="size-4" />, run: follow },
+          { label: `Historial de versiones · v${a.revision}`, icon: <Icon icon={ClockCounterClockwise} className="size-4" />, run: history },
+          ...(more ?? []),
+        ] : undefined}
+        tools={!top && <>
+          <button type="button" onClick={search.openSearch} title="Buscar en el documento (Ctrl+F)" aria-label="Buscar en el documento" aria-pressed={search.open}
+            className={`${iconButton} ${search.open ? "!bg-accent-subtle !text-accent-text" : ""}`}>
+            <Icon icon={MagnifyingGlass} className="size-4" />
+          </button>
+          {!archived && <button type="button" title="Insertar imagen" aria-label="Insertar imagen" className={iconButton} onClick={insertImage}><Icon icon={Image} className="size-4" /></button>}
+          <FollowButton following={following} onChange={setFollow} icon />
+          <button type="button" onClick={history} title="Historial de versiones" aria-label={`Historial de versiones, v${a.revision}`}
+            className={`${iconButton} gap-1 px-1.5 text-xs tabular-nums`}>
+            <Icon icon={ClockCounterClockwise} className="size-4" />v{a.revision}
+          </button>
+        </>} />
       {doc.notice && (
         <p className="m-3 mb-0 flex flex-wrap items-center gap-2 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-text">
           {doc.notice}<button type="button" className="underline" onClick={doc.dismiss}>Entendido</button>

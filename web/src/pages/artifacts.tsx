@@ -1,6 +1,7 @@
-import { ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,LinkSimple,Plus,Trash } from "@phosphor-icons/react";
+import { ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,CaretDown,Plus,Trash } from "@phosphor-icons/react";
 import { useAnchor } from "../lib/anchor";
 import { ARTIFACT_KINDS, ArtifactIcon, artifactKind, ArtifactTile } from "../components/artifact-kind";
+import type { ContextAction } from "../components/context-menu";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
@@ -183,24 +184,24 @@ export function ArtifactScreen({ id, threadId, fresh }: { id: string; threadId?:
     showPanelTab(threadId, "artifacts", { artifact: id, full: true });
     void navigate({ to: "/threads/$threadId", params: { threadId } });
   };
-  const lead = <Link to="/artifacts" className={iconButton} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>;
-  const actions = <>
-    {!!threads.data?.length && <LinkedThreadsMenu threads={threads.data} onSelect={goTo} onNew={live ? onNew : undefined} />}
-    {linked && (
-      <button type="button" className={iconButton} title="Abrir en el panel lateral del hilo" aria-label="Abrir en el panel lateral del hilo"
-        onClick={() => {
-          toPanel(linked);
-          if (!threadId) void navigate({ to: "/threads/$threadId", params: { threadId: linked } });
-        }}>
-        <Icon icon={ArrowsIn} className="size-4" />
-      </button>
-    )}
-    {live && <button type="button" className={iconButton} title="Enviar a la papelera" aria-label="Enviar a la papelera" onClick={() => archive.mutate()} disabled={archive.isPending}><Icon icon={Trash} className="size-4" /></button>}
-    <ErrorText error={archive.error ?? threads.error} />
-  </>;
+  const lead = <Link to="/artifacts" className={`${iconButton} max-sm:size-11`} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>;
+  const actions = !!threads.data?.length && <LinkedThreadsMenu threads={threads.data} onSelect={goTo} onNew={live ? onNew : undefined} />;
+  const more: ContextAction[] = [];
+  if (linked) more.push({
+    label: "Abrir en el panel del hilo", icon: <Icon icon={ArrowsIn} className="size-4" />,
+    run: () => {
+      toPanel(linked);
+      if (!threadId) void navigate({ to: "/threads/$threadId", params: { threadId: linked } });
+    },
+  });
+  if (live) more.push({
+    label: "Enviar a la papelera", icon: <Icon icon={Trash} className="size-4" />, danger: true, separated: !!linked,
+    disabled: archive.isPending, run: () => archive.mutate(),
+  });
   return (
     <div className={`keyboard-follow flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-0 max-sm:z-[35] ${threadId ? "sm:relative sm:flex-1" : "sm:full-section"}`}>
-      <ArtifactBody id={id} threadId={linked} top lead={lead} actions={actions} />
+      <ErrorText error={archive.error ?? threads.error} />
+      <ArtifactBody id={id} threadId={linked} top lead={lead} actions={actions} more={more} />
       {live && target && (
         <FloatingBox>
           {linked ? (
@@ -250,14 +251,14 @@ function LinkedThreadsMenu({ threads, onSelect, onNew }: { threads: Thread[]; on
     <div ref={ref} className="relative">
       <button
         type="button"
-        className={iconButton}
+        className={`${iconButton} gap-1 px-2 text-sm font-medium max-sm:h-11`}
         title="Hilos vinculados"
         aria-label="Hilos vinculados"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        <Icon icon={LinkSimple} className="size-4" />
+        Hilos<Icon icon={CaretDown} className="size-3.5" />
       </button>
       {open && (
         <div

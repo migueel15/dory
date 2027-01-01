@@ -92,7 +92,7 @@ function ReadOnlyCode({ code }: { code: string }) {
 // ArtifactApp renders an `app` (React TSX) artifact inside a sandboxed
 // iframe with a read-only CodeMirror code view, runtime error banner, and the
 // window.dory.storage postMessage bridge.
-export function ArtifactApp({ a, id, threadId, lead, actions, top }: ArtifactViewProps & { a: Artifact }) {
+export function ArtifactApp({ a, id, threadId, lead, actions, more, top }: ArtifactViewProps & { a: Artifact }) {
   const dark = useIsDark();
   const sans = useUiFont();
   const mono = useTerminalFont();
@@ -297,19 +297,20 @@ export function ArtifactApp({ a, id, threadId, lead, actions, top }: ArtifactVie
       }
     : null;
 
+  const reload = { label: "Recargar", icon: <Icon icon={ArrowClockwise} className="size-4" />, run: () => setReloadKey((k) => k + 1) };
+  const changeView = {
+    label: view === "preview" ? "Ver código" : "Ver vista previa",
+    icon: <Icon icon={view === "preview" ? Code : Play} className="size-4" />,
+    run: () => setView(view === "preview" ? "code" : "preview"),
+  };
+  const tools = view === "preview" ? [reload, changeView] : [changeView];
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <ArtifactHeader a={a} lead={lead} actions={actions} top={top} tools={<>
-        {view === "preview" && (
-          <button type="button" className={iconButton} title="Recargar" aria-label="Recargar" onClick={() => setReloadKey((k) => k + 1)}>
-            <Icon icon={ArrowClockwise} className="size-4" />
-          </button>
-        )}
-        <button type="button" className={iconButton} title={view === "preview" ? "Ver código" : "Ver vista previa"} aria-label={view === "preview" ? "Ver código" : "Ver vista previa"}
-          onClick={() => setView(view === "preview" ? "code" : "preview")}>
-          <Icon icon={view === "preview" ? Code : Play} className="size-4" />
-        </button>
-      </>} />
+      <ArtifactHeader a={a} lead={lead} actions={actions} top={top}
+        more={top ? [...tools, ...(more ?? [])] : undefined}
+        tools={!top && tools.map(({ label, icon, run }) => (
+          <button key={label} type="button" className={iconButton} title={label} aria-label={label} onClick={run}>{icon}</button>
+        ))} />
       {runtimeErr && view === "preview" && (
         <div className="flex shrink-0 items-start gap-2 border-b border-danger-border bg-danger-subtle px-3 py-2 text-xs text-danger-text">
           <Icon icon={WarningCircle} className="mt-0.5 size-4 shrink-0 text-danger-text" />

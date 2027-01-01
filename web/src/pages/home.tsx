@@ -13,7 +13,8 @@ import { useCommand,useShortcuts } from "../components/shortcuts";
 import { ErrorText,iconButton } from "../components/ui";
 import { autosizeTextarea,composerArea,composerFrame,compactArea } from "../features/composer/composer-styles";
 import { ComposerMenuItem,ComposerMenuSection } from "../features/composer/composer-menu";
-import { artifactPlaceholder,CompactComposer,mobileSendButton } from "../features/composer/mobile-composer";
+import { ArtifactComposer,artifactPlaceholder } from "../features/artifacts/artifact-composer";
+import { MobileComposer,mobileSendButton } from "../features/composer/mobile-composer";
 import { useComposerFiles } from "../features/composer/composer-files";
 import { DictationRecovery } from "../features/composer/dictation-recovery";
 import { splitMessage } from "../features/composer/dictation-records";
@@ -83,6 +84,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const mobile = useMobile();
   // Phones and full screen artifacts have the one-line box.
   const line = mobile || !!artifact;
+  const LineComposer = artifact ? ArtifactComposer : MobileComposer;
   // Files wait in the box until the thread exists: then they are uploaded to
   // it and go out with the first message.
   const attach = useComposerFiles(undefined, { initialFiles: initialDraft?.files, round: chat });
@@ -366,7 +368,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const projectChip = (variant?: "pill" | "text") => <ProjectChip variant={variant} value={project} initialNode={form.value.node}
     onChange={(id, node) => { if (node) form.setNode(node); setProject(id); setBase(""); }} />;
   const modelPicker = (
-    <ModelPicker compact={mobile} iconOnly={(chat || line) && !mobile} at={chat || line ? "top-left" : "top-right"} models={models} providers={form.providers} modelId={form.value.model} selected={form.value.provider ? JSON.stringify([form.value.provider, form.value.model]) : ""} effort={form.value.effort}
+    <ModelPicker compact={mobile} iconOnly={chat && !mobile} menuRow={!!artifact} at={artifact ? "right-up" : chat ? "top-left" : "top-right"} models={models} providers={form.providers} modelId={form.value.model} selected={form.value.provider ? JSON.stringify([form.value.provider, form.value.model]) : ""} effort={form.value.effort}
       effortsOf={effortsOf}
       onSelectClose={() => box.current?.focus()}
       onChange={(value, effort) => {
@@ -411,12 +413,11 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       submit();
     }
   };
-  const branchTrigger = useRef<HTMLButtonElement>(null);
   const chipVariant = line ? "row" : "chip";
   const chipAt = line ? "right-up" : "bottom-right";
   const workspaceChips = (
     <>
-      {(!mobile || artifact) && <Chip variant={chipVariant} at={chipAt} title="Entorno" icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
+      {(!mobile || artifact) && <Chip variant={chipVariant} at={chipAt} title="Entorno" prefix={artifact ? "Entorno" : undefined} icon={<Icon icon={Desktop} className="size-4 shrink-0" />} value={form.value.node} onChange={form.setNode} options={form.nodes} />}
       {!line && !chat && <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-border" />}
       {!line && !chat && projectChip()}
       {!chat && project && !!branchList.data?.branches.length && (
@@ -430,7 +431,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
               options={worktreeList.data.map((w) => ({ value: w.path, label: `${w.branch || "(sin rama)"} · ${w.path.split(/[/\\]/).pop()}${w.working ? " · en marcha" : w.threads ? ` · ${w.threads} hilo${w.threads > 1 ? "s" : ""}` : ""}` }))} />
           ) : worktreeList.isSuccess && <span className={line ? "block px-3 py-2 text-sm text-slate-500 sm:px-2 sm:py-1.5 dark:text-muted" : undefined}>No hay worktrees</span>)}
           {mode !== "existing" && !!branchList.data?.branches.length && (
-            <Chip variant={chipVariant} at={line ? chipAt : "bottom-left"} shortcutBranch triggerRef={branchTrigger} prefix={worktree ? "Desde" : undefined} title={worktree ? "Rama de la que sale el worktree" : "Rama del checkout"} icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={branch} onChange={setBase}
+            <Chip variant={chipVariant} at={line ? chipAt : "bottom-left"} shortcutBranch prefix={worktree ? "Desde" : undefined} title={worktree ? "Rama de la que sale el worktree" : "Rama del checkout"} icon={<Icon icon={GitBranch} className="size-4 shrink-0" />} value={branch} onChange={setBase}
               options={branchList.data.branches.map((b) => ({ value: b, label: b }))} />
           )}
         </>
@@ -455,8 +456,8 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
     </div>
   ) : <ErrorText error={start.error ?? dictation.error ?? form.error ?? projects.error ?? branchList.error} />;
   const lineBox = line && (
-      <CompactComposer inline={!mobile} active={dictation.active || !!text}
-        branchTrigger={artifact && project && mode !== "existing" && branchList.data?.branches.length ? branchTrigger : undefined}
+      <LineComposer active={dictation.active || !!text}
+        hasBranch={!!project && mode !== "existing" && !!branchList.data?.branches.length}
         form={{ ref: formRef, "data-composer-drop": true, "data-dictation-panel": true, "data-unsaved-draft": !!artifact && (!!text.trim() || files.length > 0 || dictation.active), onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
         menu={(close) => <>
           <ComposerMenuSection>{attach.attachItems(close)}</ComposerMenuSection>
@@ -476,7 +477,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
             placeholder={dictation.active ? "" : artifact ? artifactPlaceholder : plan ? "Describe la tarea…" : "Escribe aquí…"} onKeyDown={onKeyDown}
             className={areaClass} />
         </>}
-        actions={<>{modelPicker}<DictationMic round="phone" dictation={dictation} disabled={start.isPending} />{sendButton}</>}
+        model={modelPicker} actions={<><DictationMic round="phone" dictation={dictation} disabled={start.isPending} />{sendButton}</>}
         below={artifact && <div className="space-y-2 px-4 pb-2 empty:hidden">{recovery}{error}</div>} />
   );
   const headingRef = useRef<HTMLHeadingElement>(null);

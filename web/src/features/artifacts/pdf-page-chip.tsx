@@ -1,11 +1,8 @@
-import { ChatCircle, CircleNotch, FilePdf, Sparkle, WarningCircle, X } from "@phosphor-icons/react";
-import { useAnchor } from "../../lib/anchor";
+import { Article, CircleNotch, FilePdf, Sparkle, WarningCircle, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import type { Artifact } from "../../api/client";
-import { popupRow } from "../../components/ui";
-import { useOutside } from "../composer/model-picker";
-import { lineButton } from "../composer/composer-styles";
+import { ComposerMenuItem, ComposerMenuSection } from "../composer/composer-menu";
 import { events, openBoards, useEmitter, type PdfUploadStatus } from "../../lib/store";
 import { formatVisibleRange } from "./pdf-utils";
 
@@ -61,50 +58,17 @@ export function PdfPageChip({
   );
 }
 
-export function PdfComposerActions({ activePdf }: { activePdf: ActivePdfContext }) {
-  const [open, setOpen] = useState(false);
-  const box = useOutside(open, () => setOpen(false));
-  const panel = useRef<HTMLDivElement>(null);
-  useAnchor({ open, trigger: box, panel, at: "top-left" });
-  const fire = (action: "zone" | "explain" | "summarize-page" | "summarize-doc") => {
-    setOpen(false);
-    events.pdfAction.emit({ artifact: activePdf.id, action });
+export function PdfComposerActions({ pdf, close }: { pdf: ActivePdfContext; close: () => void }) {
+  const fire = (action: "explain" | "summarize-page" | "summarize-doc") => {
+    close();
+    events.pdfAction.emit({ artifact: pdf.id, action });
   };
   return (
-    <div ref={box} className="hidden items-center gap-0.5 sm:flex" onKeyDown={(e) => { if (open && e.key === "Escape") { e.stopPropagation(); setOpen(false); } }}>
-      <button
-        type="button"
-        onClick={() => fire("zone")}
-        title={activePdf.zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
-        aria-label={activePdf.zoneMode ? "Salir de comentar zona" : "Comentar una zona del PDF"}
-        aria-pressed={!!activePdf.zoneMode}
-        className={`${lineButton} ${activePdf.zoneMode ? "!bg-accent-subtle !text-accent-text" : ""}`}
-      >
-        <Icon icon={ChatCircle} weight={activePdf.zoneMode ? "fill" : "regular"} className="size-4" />
-      </button>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        title={`Acciones rápidas del PDF (p. ${activePdf.page})`}
-        aria-label="Acciones rápidas del PDF" aria-expanded={open}
-        className={lineButton}
-      >
-        <Icon icon={Sparkle} className="size-4 text-info" />
-      </button>
-      {open && (
-        <div ref={panel} className="popup fixed z-30 w-52 p-1">
-          <button type="button" onClick={() => fire("explain")} className={popupRow}>
-            Explicar página {activePdf.page}
-          </button>
-          <button type="button" onClick={() => fire("summarize-page")} className={popupRow}>
-            Resumir página {activePdf.page}
-          </button>
-          <button type="button" onClick={() => fire("summarize-doc")} className={popupRow}>
-            Resumir documento
-          </button>
-        </div>
-      )}
-    </div>
+    <ComposerMenuSection>
+      <ComposerMenuItem icon={Sparkle} label={`Explicar página ${pdf.page}`} onClick={() => fire("explain")} />
+      <ComposerMenuItem icon={Article} label={`Resumir página ${pdf.page}`} onClick={() => fire("summarize-page")} />
+      <ComposerMenuItem icon={FilePdf} label="Resumir documento" onClick={() => fire("summarize-doc")} />
+    </ComposerMenuSection>
   );
 }
 
@@ -174,21 +138,4 @@ export function useActiveBoard(threadId: string): { artifact: string; picking: b
   // so before the box listens: read it again once listening.
   useEffect(() => setBoard(openBoards.get(threadId) ?? null), [threadId]);
   return board;
-}
-
-// WhiteboardComposerActions is the comment button of the thread's box over a
-// full screen board: it turns the board's comment mode on and off.
-export function WhiteboardComposerActions({ board }: { board: { artifact: string; picking: boolean } }) {
-  return (
-    <button
-      type="button"
-      onClick={() => events.whiteboardAction.emit({ artifact: board.artifact, action: "comment" })}
-      title={board.picking ? "Dejar de comentar" : "Comentar: después arrastra o pulsa sobre lo que quieres comentar"}
-      aria-label={board.picking ? "Dejar de comentar" : "Comentar elementos de la pizarra"}
-      aria-pressed={board.picking}
-      className={`${lineButton} ${board.picking ? "!bg-accent-subtle !text-accent-text" : ""}`}
-    >
-      <Icon icon={ChatCircle} weight={board.picking ? "fill" : "regular"} className="size-4" />
-    </button>
-  );
 }

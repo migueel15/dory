@@ -1,29 +1,35 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { DotsThree } from "@phosphor-icons/react";
+import { useCallback,useRef,useState,type ReactNode } from "react";
 import { api,type Artifact } from "../../api/client";
 import { useCall,useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { ArtifactIcon } from "../../components/artifact-kind";
-import { Button,ErrorText } from "../../components/ui";
+import { ContextMenu,type ContextAction } from "../../components/context-menu";
+import { Icon } from "../../components/icon";
+import { Button,ErrorText,iconButton } from "../../components/ui";
 import { windowCloseInset } from "../../lib/window-close";
 
 // What the surrounding view gives to any kind of artifact. lead and actions go
 // at both ends of its header; top says it fills the screen, with the header at
 // the top of the window and the box of the thread floating over the bottom.
-export type ArtifactViewProps = { id: string; threadId?: string; lead?: ReactNode; actions?: ReactNode; top?: boolean };
+export type ArtifactViewProps = { id: string; threadId?: string; lead?: ReactNode; actions?: ReactNode; more?: ContextAction[]; top?: boolean };
 
 // floatingRoom is the space under the content for the box that floats over it.
-export const floatingRoom = "pb-28";
+export const floatingRoom = "pb-36 sm:pb-32";
 
 // ArtifactHeader is the first row of every artifact, whatever its kind: icon,
 // title to rename, project, state and version, then the tools of the kind and
 // the actions of the view.
-export function ArtifactHeader({ a, lead, state, tools, actions, top }: Omit<ArtifactViewProps, "id" | "threadId"> & {
+export function ArtifactHeader({ a, lead, state, tools, actions, more, top }: Omit<ArtifactViewProps, "id" | "threadId"> & {
   // Missing while it loads.
   a?: Artifact;
   state?: string;
   tools?: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
   const qc = useQueryClient();
   const projects = useProjects();
   const archived = !!a?.archived_at;
@@ -34,19 +40,33 @@ export function ArtifactHeader({ a, lead, state, tools, actions, top }: Omit<Art
   const rename = useCall(async (title: string) => { if (a) keep(await api.artifacts.rename(a.id, title)); });
   const restore = useCall(async () => { if (a) keep(await api.artifacts.restore(a.id)); });
   const project = projects.data?.find((p) => p.id === a?.project_id);
+  const projectName = project?.name ?? (a?.project_id ? "Proyecto" : "General");
   return (
     <>
-      <div className={`flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border dark:text-muted ${top ? `bg-white dark:bg-surface ${windowCloseInset}` : ""}`}>
+      <div className={`flex min-h-12 shrink-0 items-center gap-x-2 gap-y-1 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border dark:text-muted ${top ? `bg-white dark:bg-surface max-sm:gap-x-1 max-sm:px-1.5 max-sm:py-1 ${windowCloseInset}` : "flex-wrap"}`}>
         {lead}
         <ArtifactIcon kind={a?.kind} />
-        <input key={a?.title} defaultValue={a?.title} disabled={!a || archived} aria-label="Título del artefacto" placeholder={a ? "Sin título" : "Cargando…"}
-          onFocus={(e) => { if (e.currentTarget.value === "Sin título") e.currentTarget.select(); }}
-          onBlur={(e) => { const title = e.target.value.trim(); if (title && title !== a?.title) rename.mutate(title); else e.target.value = a?.title ?? ""; }}
-          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-          className="-ml-1 min-w-32 flex-1 truncate rounded bg-transparent px-1.5 py-0.5 text-sm font-semibold text-slate-900 outline-none transition-colors enabled:hover:bg-slate-100 focus:bg-slate-100 focus:ring-1 focus:ring-slate-300 dark:text-text dark:enabled:hover:bg-raised dark:focus:bg-raised dark:focus:ring-border-strong" />
-        {state && <span aria-live="polite">{state}</span>}
-        {a && <span className="max-w-40 truncate">{project?.name ?? (a.project_id ? "Proyecto" : "General")}</span>}
-        <div className="flex shrink-0 items-center gap-0.5">{tools}{actions}</div>
+        <div className={top ? "min-w-0 flex-1" : "contents"}>
+          <input key={a?.title} title={a?.title} defaultValue={a?.title} disabled={!a || archived} aria-label="Título del artefacto" placeholder={a ? "Sin título" : "Cargando…"}
+            onFocus={(e) => { if (e.currentTarget.value === "Sin título") e.currentTarget.select(); }}
+            onBlur={(e) => { const title = e.target.value.trim(); if (title && title !== a?.title) rename.mutate(title); else e.target.value = a?.title ?? ""; }}
+            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+            className={`${top ? "block w-full min-w-0" : "min-w-32 flex-1"} -ml-1 truncate rounded bg-transparent px-1.5 py-0.5 text-sm font-semibold text-slate-900 outline-none enabled:hover:bg-slate-100 focus:bg-slate-100 focus:ring-1 focus:ring-slate-300 dark:text-text dark:enabled:hover:bg-raised dark:focus:bg-raised dark:focus:ring-border-strong`} />
+          {top && a && <span className="block truncate pl-0.5 sm:hidden" aria-live="polite">{state || projectName}</span>}
+        </div>
+        {state && <span aria-live="polite" className={top ? "max-sm:hidden" : undefined}>{state}</span>}
+        {a && <span className={`max-w-40 truncate ${top ? "max-sm:hidden" : ""}`}>{projectName}</span>}
+        <div className="flex shrink-0 items-center gap-0.5">
+          {tools}{actions}
+          {!!more?.length && <>
+            <button type="button" ref={trigger} title="Opciones del artefacto" aria-label="Opciones del artefacto"
+              aria-haspopup="menu" aria-expanded={open} className={`${iconButton} max-sm:size-11`}
+              onPointerDown={(e) => { if (open) e.stopPropagation(); }} onClick={() => setOpen(!open)}>
+              <Icon icon={DotsThree} className="size-5" />
+            </button>
+            {open && <ContextMenu anchor={{ to: trigger, at: "bottom-left" }} actions={more} onClose={close} label="Opciones del artefacto" />}
+          </>}
+        </div>
       </div>
       {archived && (
         <p className="m-3 flex shrink-0 items-center gap-3 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-text">
