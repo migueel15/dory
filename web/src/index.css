@@ -936,7 +936,7 @@ details[data-stack="2"] > .thread-group-rows > [data-current-row] > .group-membe
 }
 @media (prefers-reduced-motion: no-preference) {
   @supports (interpolate-size: allow-keywords) {
-    [data-thread-group]:not([data-sorting]) .thread-group-rows:has(> [data-current-row]) > li:not([data-current-row]) {
+    :is([data-thread-group], [data-captain-section]):not([data-sorting]) .thread-group-rows:has(> [data-current-row]) > li:not([data-current-row]) {
       overflow-y: clip;
       interpolate-size: allow-keywords;
       transition: height 200ms ease-in-out, padding-bottom 200ms ease-in-out, visibility 200ms;

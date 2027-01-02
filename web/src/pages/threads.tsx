@@ -1,6 +1,6 @@
 import { currentDrop, fly } from "../features/thread/drag-flight";
 import { groupColor, GroupIcon, GroupMenu, useNamedGroups } from "../features/thread/named-groups";
-import { compareThreadRollups,isActiveState,orderGroupRollups,rollupPriority,rollupThreads,type RollupState,type ThreadRollup } from "../features/thread/thread-groups";
+import { compareThreadRollups,foldedCaptain,isActiveState,orderGroupRollups,rollupPriority,rollupThreads,splitCaptains,type RollupState,type ThreadRollup } from "../features/thread/thread-groups";
 import { AnimatedTitle } from "../components/animated-title";
 import { ContextMenu, type ContextAction } from "../components/context-menu";
 import { askConfirm, askConfirmWithOption } from "../components/confirm";
@@ -252,13 +252,17 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
       void navigate({ to: "/threads", search: { group: groupId, project: projectId } });
     },
   );
+  const threadCard = (item: ThreadRollup) => {
+    const t = item.thread;
+    return <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} crewCounts={item.crewCounts} project={projectOf(t.project_id)}
+      refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
+      hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
+  };
   const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, row?: ReturnType<typeof named.previewGroup>["rows"][number], foldedRow?: string) => {
     const t = item.thread;
     // Keep the native drag source mounted as its measured height closes.
     const collapseSource = index !== undefined && named.source === t.id;
-    const body = <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} crewCounts={item.crewCounts} project={projectOf(t.project_id)}
-          refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
-          hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
+    const body = threadCard(item);
     return (
       <li key={t.id} inert={foldedRow && t.id !== foldedRow ? true : undefined} data-current-row={row && t.id === (foldedRow ?? selectedRoot) ? true : undefined} ref={measure} data-index={index} data-loose-thread={index !== undefined || undefined}
         style={collapseSource ? { height: 0, paddingBottom: 0, opacity: 0, overflow: "hidden", pointerEvents: "none" }
@@ -295,8 +299,9 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
       setFoldedRows(next);
     }
   }, [named.groups, named.isOpen, named.membership, selectedRoot, foldedRows]);
-  const activeByID = new Map(sections.active.map(item => [item.thread.id, item]));
-  const ungrouped = sections.active.filter(item => !named.membership.has(item.thread.id));
+  const { captains, rest } = splitCaptains(sections.active);
+  const activeByID = new Map(rest.map(item => [item.thread.id, item]));
+  const ungrouped = rest.filter(item => !named.membership.has(item.thread.id));
   const groupIds = useMemo(() => named.groups.map(g => g.id), [named.groups]);
   useListReorderAnimation(named.groupList, listScroller, groupIds, project ?? "", Boolean(named.moving || named.source), "threadGroup");
   const hasAnyActive = showNewThreadDraft || sections.active.length > 0;
@@ -342,6 +347,7 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
           className={`contrast-aaa border-t border-slate-200 dark:border-border ${width} ${folded ? "invisible h-0 overflow-hidden opacity-0" : "transition-opacity duration-200 motion-reduce:transition-none"}`}>
         {/* One box for all that goes before the threads, so the virtual list notices when its height changes. */}
         <div>
+        {captains.length > 0 && <CaptainSection members={captains} selectedID={selectedRoot} refsOf={refsOf} card={threadCard} />}
         <div className="flex items-center gap-0.5 py-1.5 pl-4 pr-2">
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">Hilos</h2>
           <button type="button" onClick={named.newGroup} title="Nuevo grupo" aria-label="Nuevo grupo" className={iconButton}><Icon icon={ListPlus} className="size-4" /></button>
@@ -461,6 +467,45 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
       {named.editor}
       {sectionMenu && <ContextMenu x={sectionMenu.x} y={sectionMenu.y} label={sectionMenu.label} actions={sectionMenu.actions} onClose={() => setSectionMenu(null)} />}
     </>
+  );
+}
+
+// CaptainSection heads the list with every captain, pinned or not. Folded, the
+// cards stack like those of a folded group. It takes no part in dragging: its
+// rows and heading carry none of the attributes a drag looks for.
+function CaptainSection({ members, selectedID, refsOf, card }: {
+  members: ThreadRollup[]; selectedID?: string; refsOf: ReturnType<typeof useThreadRefs>; card: (item: ThreadRollup) => ReactNode;
+}) {
+  const [open, setOpen] = useState(() => { try { return storage.get(storageKeys.captainsFolded) !== "1"; } catch { return true; } });
+  const toggle = (e: MouseEvent) => {
+    e.preventDefault();
+    setOpen(!open);
+    try { storage.set(storageKeys.captainsFolded, open ? "1" : "0"); } catch { /* per-browser only */ }
+  };
+  const shownID = foldedCaptain(members, selectedID);
+  const depth = open || members.length < 2 ? undefined : Math.min(members.length - 1, 2);
+  return (
+    <div data-captain-section className="border-b border-slate-200 px-1 pb-1 dark:border-border">
+      {/* Always open for the browser: folding leaves one card in view. */}
+      <details open data-stack={depth}>
+        <summary aria-expanded={open} onClick={toggle} className="flex h-9 cursor-pointer list-none items-center gap-2 rounded-lg py-2 pl-3 pr-2 text-sm font-semibold">
+          <Icon icon={Compass} className="size-4 shrink-0 text-accent-mark" />
+          <span className="min-w-0 truncate">Capitanes</span>
+          <Icon icon={CaretRight} className={`size-3 shrink-0 text-slate-500 transition-transform duration-150 dark:text-muted ${open ? "rotate-90" : ""}`} />
+          <span className="flex-1" />
+          <GroupSummary members={members} collapsed={!open} count={members.length} refsOf={refsOf} />
+        </summary>
+        <ul className="thread-group-rows [&>li]:pb-0.5">
+          {members.map(item => {
+            const shown = item.thread.id === shownID;
+            return <li key={item.thread.id} inert={!open && !shown ? true : undefined} data-current-row={shown || undefined}
+              data-thread-title={item.thread.title || "Sin título"} className="relative">
+              <div className="group-member">{card(item)}</div>
+            </li>;
+          })}
+        </ul>
+      </details>
+    </div>
   );
 }
 

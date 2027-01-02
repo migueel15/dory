@@ -9,6 +9,7 @@ export const storageKeys = {
   project: "project",
   threadsFolded: "dory.threads-folded",
   threadsWidth: "dory.threads-width",
+  captainsFolded: "dory.captains-folded",
   diffView: "dory.diff-view",
   githubTab: "github-tab",
   reviewDraft: (viewer: string, repo: string, pr: number) => `dory.review:${viewer}:${repo}:${pr}`,
