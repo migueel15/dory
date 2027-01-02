@@ -1,6 +1,6 @@
 import { CheckCircle, WarningCircle } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Thread } from "../../api/client";
 import { qk } from "../../api/queries/keys";
 import { needsAttention, useThreadCaptain } from "../../api/queries/threads";
@@ -35,13 +35,14 @@ export function CaptainInfo({ t, shown, onOpenThread }: { t: Thread; shown: bool
   const qc = useQueryClient();
   const overview = useThreadCaptain(t.id, { enabled: shown, refetchInterval: shown ? 5000 : false });
   const data = overview.data;
-  const pullList = useRef<HTMLDivElement>(null);
+  // The rows keep their place while the keyboard is on them.
+  const [holdingPulls, setHoldingPulls] = useState(false);
   const pullOrder = useRef<string[]>([]);
   if (!data) return <div className="px-4 py-2">{overview.error ? <ErrorText error={overview.error} /> : <Notice>Cargando la tripulación…</Notice>}</div>;
 
   const groups = groupCaptainCrew(data.crew, needsAttention);
   const sorted = sortCaptainPulls(data.pulls);
-  const pulls = pullList.current?.contains(document.activeElement) ? keepPullOrder(pullOrder.current, sorted) : sorted;
+  const pulls = holdingPulls ? keepPullOrder(pullOrder.current, sorted) : sorted;
   pullOrder.current = pulls.map(pullKey);
   const refresh = () => void qc.invalidateQueries({ queryKey: qk.threadCaptain(t.id) });
 
@@ -70,7 +71,8 @@ export function CaptainInfo({ t, shown, onOpenThread }: { t: Thread; shown: bool
       {groups.idle.length > 0 && <DetailSection touch title="En espera" count={groups.idle.length}>
         <DetailList touch items={groups.idle} limit={5} renderRow={plain} />
       </DetailSection>}
-      {pulls.length > 0 && <div ref={pullList}><DetailSection touch title="Pull requests" count={pulls.length} defaultOpen>
+      {pulls.length > 0 && <div onFocusCapture={() => setHoldingPulls(true)}
+        onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHoldingPulls(false); }}><DetailSection touch title="Pull requests" count={pulls.length} defaultOpen>
         <DetailList touch items={pulls} limit={3} renderRow={(pr, visible) => (
           <ThreadPull key={pullKey(pr)} pr={pr} history={false} visible={visible} onActed={refresh}
             caption={captainPullSource(pr, data.crew, t.id)} />
