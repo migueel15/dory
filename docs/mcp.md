@@ -276,5 +276,7 @@ Los hilos promovidos a capitán usan el perfil `captain`: los arneses se ejecuta
 |---|---|
 | `captain_message_user` | Publica un mensaje visible en el canal limpio del capitán (con preguntas asíncronas opcionales); falla si llegó un mensaje humano más reciente sin leer |
 | `captain_status_update` | Actualiza la línea breve de estado del capitán (visible en la barra lateral y en la cabecera del hilo) |
-| `captain_thread` | Gestiona la tripulación: `list` (listar hilos), `take_over` (asignar un hilo existente) o `give_back` (devolver un hilo a la barra lateral) |
+| `captain_thread` | Gestiona la tripulación: `list` (listar hilos, incluyendo `pending_requests`), `take_over` (asignar un hilo existente) o `give_back` (devolver un hilo a la barra lateral) |
 | `captain_answer_request` | Responde una petición pendiente de un hilo de su tripulación cuando el capitán ya conoce la respuesta |
+| `captain_instructions_read` | Lee las instrucciones del capitán (`captain_instructions`) y del equipo (`captain_crew_instructions`) |
+| `captain_instructions_update` | Actualiza las instrucciones del capitán y/o del equipo (heredadas por toda la tripulación y sus subagentes) |

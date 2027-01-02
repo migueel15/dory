@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { CaretRight, DotsThree, SidebarSimple, Stop, UserMinus, Archive, ArrowSquareOut } from "@phosphor-icons/react";
@@ -11,7 +11,7 @@ import { ContextMenu, type ContextAction } from "../../components/context-menu";
 import { Icon } from "../../components/icon";
 import { showToast } from "../../components/notices";
 import { Sheet } from "../../components/sheet";
-import { Button, ErrorText, Notice, SearchInput, iconButton, popupRow } from "../../components/ui";
+import { Button, ErrorText, Notice, SearchInput, Segmented, Textarea, iconButton, popupRow } from "../../components/ui";
 import { useAnchor } from "../../lib/anchor";
 import { useMobile } from "../../lib/use-mobile";
 import { canAssignToCaptain, captainCrewSummary, groupCaptainCrew } from "./captain";
@@ -31,11 +31,62 @@ export function CaptainCrewPanel({ captainId, active }: { captainId: string; act
   const summary = useMemo(() => captainCrewSummary(crew, needsAttention), [crew]);
   const groups = useMemo(() => groupCaptainCrew(crew, needsAttention), [crew]);
 
+  const [view, setView] = useState<"crew" | "instructions">("crew");
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [assignError, setAssignError] = useState<unknown>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; member: Thread } | null>(null);
+
+  const serverCaptainInst = overview.data?.captain_instructions ?? "";
+  const serverCrewInst = overview.data?.captain_crew_instructions ?? "";
+  const [captainInst, setCaptainInst] = useState(serverCaptainInst);
+  const [crewInst, setCrewInst] = useState(serverCrewInst);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<unknown>(null);
+  const prevCaptainId = useRef(captainId);
+
+  const dirty = captainInst !== serverCaptainInst || crewInst !== serverCrewInst;
+
+  useEffect(() => {
+    if (prevCaptainId.current !== captainId) {
+      prevCaptainId.current = captainId;
+      setCaptainInst(serverCaptainInst);
+      setCrewInst(serverCrewInst);
+      setSaveError(null);
+      return;
+    }
+    if (!dirty) {
+      setCaptainInst(serverCaptainInst);
+      setCrewInst(serverCrewInst);
+    }
+  }, [captainId, serverCaptainInst, serverCrewInst, dirty]);
+
+  const saveInstructions = async () => {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await api.threadAction(captainId, {
+        action: "set_captain_instructions",
+        captain_instructions: captainInst,
+        captain_crew_instructions: crewInst,
+      });
+      qc.invalidateQueries({ queryKey: qk.threadCaptain(captainId) });
+      qc.invalidateQueries({ queryKey: qk.thread(captainId) });
+      qc.invalidateQueries({ queryKey: qk.threads() });
+      showToast({ title: "Instrucciones guardadas" });
+    } catch (err) {
+      setSaveError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const discardInstructions = () => {
+    setCaptainInst(serverCaptainInst);
+    setCrewInst(serverCrewInst);
+    setSaveError(null);
+  };
 
   const assignWrap = useRef<HTMLDivElement>(null);
   const assignPanel = useRef<HTMLDivElement>(null);
@@ -183,69 +234,133 @@ export function CaptainCrewPanel({ captainId, active }: { captainId: string; act
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 dark:border-border">
-        <span className="min-w-0 truncate text-xs font-medium tabular-nums text-slate-500 dark:text-muted">
-          {summary.line}
-        </span>
-        <div ref={assignWrap} className="relative shrink-0">
-          <Button
-            variant="ghost"
-            onClick={() => setPickerOpen((v) => !v)}
-            className="h-8 px-2.5 text-xs max-sm:min-h-11"
-          >
-            Asignar hilo
-          </Button>
-          {!mobile && pickerOpen && (
-            <div ref={assignPanel} className="popup fixed z-40 w-80 p-2">
-              {pickerBody}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 dark:border-border">
+        <Segmented
+          value={view}
+          onChange={setView}
+          label="Vista de tripulación"
+          size="sm"
+          options={[
+            ["crew", "Hilos"],
+            ["instructions", "Instrucciones"],
+          ]}
+        />
+        {view === "crew" && (
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate text-xs font-medium tabular-nums text-slate-500 dark:text-muted">
+              {summary.line}
+            </span>
+            <div ref={assignWrap} className="relative shrink-0">
+              <Button
+                variant="ghost"
+                onClick={() => setPickerOpen((v) => !v)}
+                className="h-8 px-2.5 text-xs max-sm:min-h-11"
+              >
+                Asignar hilo
+              </Button>
+              {!mobile && pickerOpen && (
+                <div ref={assignPanel} className="popup fixed z-40 w-80 p-2">
+                  {pickerBody}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2 space-y-4">
-        <ErrorText error={overview.error} />
-        {!overview.isLoading && crew.length === 0 ? (
-          <div className="px-1 py-2">
-            <Notice>Este capitán todavía no tiene hilos en su tripulación. Pídele trabajo o asigna un hilo existente.</Notice>
           </div>
-        ) : (
-          <>
-            {groups.needsYou.length > 0 && (
-              <section className="space-y-0.5">
-                <h3 className="px-2 pb-1 text-xs font-medium text-warning-text">Te necesita</h3>
-                {groups.needsYou.map(renderRow)}
-              </section>
-            )}
-            {groups.working.length > 0 && (
-              <section className="space-y-0.5">
-                <h3 className="px-2 pb-1 text-xs font-medium text-info-text">En curso</h3>
-                {groups.working.map(renderRow)}
-              </section>
-            )}
-            {groups.idle.length > 0 && (
-              <section className="space-y-0.5">
-                <h3 className="px-2 pb-1 text-xs font-medium text-slate-500 dark:text-muted">En espera</h3>
-                {groups.idle.map(renderRow)}
-              </section>
-            )}
-            {groups.archived.length > 0 && (
-              <section className="space-y-0.5">
-                <button
-                  type="button"
-                  onClick={() => setArchivedOpen((v) => !v)}
-                  aria-expanded={archivedOpen}
-                  className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs font-medium text-slate-500 hover:bg-slate-100 max-sm:min-h-11 dark:text-muted dark:hover:bg-raised"
-                >
-                  <Icon icon={CaretRight} className={`size-3.5 shrink-0 transition-transform ${archivedOpen ? "rotate-90" : ""}`} />
-                  <span>Archivados ({groups.archived.length})</span>
-                </button>
-                {archivedOpen && groups.archived.map(renderRow)}
-              </section>
-            )}
-          </>
         )}
       </div>
+
+      {view === "instructions" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="captain-instructions" className="block text-sm font-medium text-slate-900 dark:text-text">
+              Instrucciones del capitán
+            </label>
+            <p className="text-xs text-slate-500 dark:text-muted">
+              Reglas exclusivas para este capitán (modelos preferidos, criterios de delegación y cómo reportar). Se inyectan en cada sesión y sobreviven a compactaciones.
+            </p>
+            <Textarea
+              id="captain-instructions"
+              rows={6}
+              value={captainInst}
+              onChange={(e) => setCaptainInst(e.target.value)}
+              placeholder="Ej. Implementa siempre con Helium en razonamiento bajo y revisa arquitectura con Astra alto."
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="captain-crew-instructions" className="block text-sm font-medium text-slate-900 dark:text-text">
+              Instrucciones del equipo (tripulación)
+            </label>
+            <p className="text-xs text-slate-500 dark:text-muted">
+              Se inyectan automáticamente en todos los hilos de este capitán y en sus subagentes.
+            </p>
+            <Textarea
+              id="captain-crew-instructions"
+              rows={6}
+              value={crewInst}
+              onChange={(e) => setCrewInst(e.target.value)}
+              placeholder="Ej. Prohibido modificar internal/auth/legacy.go. Ejecuta las pruebas antes de reportar."
+            />
+          </div>
+
+          <div className="flex flex-col gap-2 pt-1">
+            <ErrorText error={saveError} />
+            <div className="flex items-center gap-2">
+              <Button onClick={() => void saveInstructions()} disabled={!dirty || saving}>
+                Guardar
+              </Button>
+              {dirty && (
+                <Button variant="bare" onClick={discardInstructions} disabled={saving}>
+                  Descartar
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2 space-y-4">
+          <ErrorText error={overview.error} />
+          {!overview.isLoading && crew.length === 0 ? (
+            <div className="px-1 py-2">
+              <Notice>Este capitán todavía no tiene hilos en su tripulación. Pídele trabajo o asigna un hilo existente.</Notice>
+            </div>
+          ) : (
+            <>
+              {groups.needsYou.length > 0 && (
+                <section className="space-y-0.5">
+                  <h3 className="px-2 pb-1 text-xs font-medium text-warning-text">Te necesita</h3>
+                  {groups.needsYou.map(renderRow)}
+                </section>
+              )}
+              {groups.working.length > 0 && (
+                <section className="space-y-0.5">
+                  <h3 className="px-2 pb-1 text-xs font-medium text-info-text">En curso</h3>
+                  {groups.working.map(renderRow)}
+                </section>
+              )}
+              {groups.idle.length > 0 && (
+                <section className="space-y-0.5">
+                  <h3 className="px-2 pb-1 text-xs font-medium text-slate-500 dark:text-muted">En espera</h3>
+                  {groups.idle.map(renderRow)}
+                </section>
+              )}
+              {groups.archived.length > 0 && (
+                <section className="space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setArchivedOpen((v) => !v)}
+                    aria-expanded={archivedOpen}
+                    className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs font-medium text-slate-500 hover:bg-slate-100 max-sm:min-h-11 dark:text-muted dark:hover:bg-raised"
+                  >
+                    <Icon icon={CaretRight} className={`size-3.5 shrink-0 transition-transform ${archivedOpen ? "rotate-90" : ""}`} />
+                    <span>Archivados ({groups.archived.length})</span>
+                  </button>
+                  {archivedOpen && groups.archived.map(renderRow)}
+                </section>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {mobile && pickerOpen && (
         <Sheet onClose={() => setPickerOpen(false)} title="Asignar hilo">
