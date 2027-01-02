@@ -6,4 +6,4 @@ export {
   type ZoneCommentLayerProps,
   type ZoneCommentSubmission,
 } from "./zone-comment-layer";
-export { ZoneCommentBox, type ZoneCommentBoxProps } from "./zone-comment-box";
+export { ZoneCommentBox, startOf, type ZoneCommentBoxProps } from "./zone-comment-box";

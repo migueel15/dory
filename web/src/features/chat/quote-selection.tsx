@@ -8,6 +8,8 @@ import { autosizeTextarea } from "../composer/composer-styles";
 import { DictationMic, DictationPreview } from "../composer/dictation-ui";
 import { hasDictationPopupOutside, isTextInput, useDictationShortcut } from "../composer/dictation-shortcut";
 import { ErrorText } from "../../components/ui";
+import type { BlockMark } from "../../lib/block-mark";
+import type { NormalizedRect } from "../../lib/zone-capture";
 
 // A quote is a piece of the chat, lines of a file in the diff/files panel, text from an artifact, or a visual zone.
 export type CodeRef = { path: string; start: number; end: number };
@@ -19,7 +21,17 @@ export type ZoneQuoteRef = {
   rect: { x: number; y: number; w: number; h: number };
   files: string[];
 };
-export type DraftQuote = { id: string; text: string; reply: string; code?: CodeRef; artifact?: ArtifactQuoteRef; zone?: ZoneQuoteRef;
+// Where a quote sits on its artifact, to keep its frame drawn while the message
+// waits. Each kind uses what follows its content: the page of a PDF, the
+// elements of a board, an element of the app or the text of the blocks.
+export type QuoteMark = { artifact: string } & (
+  | { kind: "page"; page: number; rect: NormalizedRect }
+  | { kind: "board"; ids: string[] }
+  | { kind: "app"; path: number[]; rect: NormalizedRect }
+  | { kind: "doc"; blocks: BlockMark[] }
+  | { kind: "code"; blocks: BlockMark[] }
+);
+export type DraftQuote = { id: string; text: string; reply: string; code?: CodeRef; artifact?: ArtifactQuoteRef; zone?: ZoneQuoteRef; mark?: QuoteMark;
   // origin identifies the source plan or conversation; side refers
   // to a whole side chat the agent can read by id.
   origin?: string; side?: { id: string; title: string } };

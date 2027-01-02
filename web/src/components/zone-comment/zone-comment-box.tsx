@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUp, Plus, X } from "@phosphor-icons/react";
+import { ArrowUp, Plus, Trash, X } from "@phosphor-icons/react";
 import { viewBox, watchViewport } from "../../lib/anchor";
 import { Icon } from "../icon";
 import { autosizeTextarea } from "../../features/composer/composer-styles";
@@ -15,9 +15,17 @@ export type ZoneCommentBoxProps = {
   contextLine: string;
   busy?: boolean;
   error?: unknown;
-  onSend: (comment: string) => void;
-  onAdd: (comment: string) => void;
+  onSend?: (comment: string) => void;
+  onAdd?: (comment: string) => void;
   onCancel: () => void;
+  // A comment that already waits in the message: it is saved or removed.
+  edit?: { comment: string; onSave: (comment: string) => void; onRemove: () => void };
+};
+
+// startOf anchors the box to the start of a wide row, and not beyond its end.
+export const startOf = (row: Element) => {
+  const { left, top, height } = row.getBoundingClientRect();
+  return new DOMRect(left - 8, top, 0, height);
 };
 
 const actionBtn =
@@ -31,8 +39,9 @@ export function ZoneCommentBox({
   onSend,
   onAdd,
   onCancel,
+  edit,
 }: ZoneCommentBoxProps) {
-  const [comment, setComment] = useState("");
+  const [comment, setComment] = useState(edit?.comment ?? "");
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const dictation = useLocalDictation(comment, setComment, inputRef, { panelShortcut: true });
@@ -78,19 +87,21 @@ export function ZoneCommentBox({
   }, [anchor]);
 
   useEffect(() => {
-    inputRef.current?.focus({ preventScroll: true });
+    const area = inputRef.current;
+    area?.focus({ preventScroll: true });
+    area?.setSelectionRange(area.value.length, area.value.length);
   }, []);
 
   const canSubmit = !busy && dictation.phase !== "finishing";
-  const runAction = (fn: (text: string) => void) => {
-    if (!canSubmit) return;
+  const runAction = (fn?: (text: string) => void) => {
+    if (!canSubmit || !fn) return;
     if (dictation.active) {
       dictation.finishAndSubmit((draft) => fn(draft.trim()));
     } else {
       fn(comment.trim());
     }
   };
-  const submitSend = () => runAction(onSend);
+  const submitSend = () => runAction(edit ? edit.onSave : onSend);
   const submitAdd = () => runAction(onAdd);
 
   return createPortal(
@@ -99,7 +110,7 @@ export function ZoneCommentBox({
       data-zone-comment-ui
       data-dictation-panel
       role="dialog"
-      aria-label="Comentar zona seleccionada"
+      aria-label={edit ? "Editar comentario" : "Comentar zona seleccionada"}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.nativeEvent.isComposing && !dictation.active) {
@@ -119,7 +130,7 @@ export function ZoneCommentBox({
           onClick={onCancel}
           disabled={busy}
           title="Cancelar (Esc)"
-          aria-label="Cancelar comentario de zona"
+          aria-label={edit ? "Cerrar sin guardar" : "Cancelar comentario de zona"}
           className="grid size-6 max-sm:size-11 shrink-0 place-items-center rounded-md text-slate-500 hover:text-slate-900 disabled:opacity-40 dark:text-muted dark:hover:text-white"
         >
           <Icon icon={X} className="size-3.5" />
@@ -159,6 +170,16 @@ export function ZoneCommentBox({
       </div>
 
       <div className="mt-2 flex items-center justify-end gap-1 border-t border-slate-100 pt-2 max-sm:mt-1 max-sm:pt-1 dark:border-border/70">
+        {edit ? <>
+          <button type="button" disabled={busy} onClick={edit.onRemove} className={`${actionBtn} mr-auto`} title="Quitar este comentario del mensaje">
+            <Icon icon={Trash} className="size-3.5" />
+            Quitar
+          </button>
+          <button type="button" disabled={!canSubmit} onClick={submitSend} title="Guardar (⌘/Ctrl+↵)"
+            className={`${actionBtn} px-3 !bg-slate-900 !text-white hover:!bg-slate-700 dark:!bg-accent dark:hover:!bg-accent-hover`}>
+            Guardar
+          </button>
+        </> : <>
         <button
           type="button"
           disabled={!canSubmit}
@@ -183,6 +204,7 @@ export function ZoneCommentBox({
             <Icon icon={ArrowUp} className="size-4" />
           )}
         </button>
+        </>}
       </div>
 
       <ErrorText error={error ?? dictation.error} />

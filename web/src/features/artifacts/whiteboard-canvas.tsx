@@ -7,6 +7,7 @@ import { useEffect,useMemo,useRef,useState } from "react";
 import { api,type Artifact } from "../../api/client";
 import { ApiError } from "../../api/http";
 import { events,pendingWhiteboardView,useEmitter } from "../../lib/store";
+import type { PixelRect } from "../../lib/zone-capture";
 import type { SyncState } from "../../components/doc-editor";
 import { parseBoard,serializeBoard } from "./whiteboard-board";
 
@@ -34,6 +35,10 @@ export type WhiteboardTools = {
   // them) and gives where the selection is on screen when the pointer lifts.
   // It returns the way to stop waiting.
   pick: (onPicked: (anchor: DOMRect) => void) => () => void;
+  // place gives where some elements are over the canvas, or null when they are
+  // gone; watch tells when that may have changed, and returns how to stop.
+  place: (ids: string[]) => PixelRect | null;
+  watch: (onMove: () => void) => () => void;
 };
 
 // A save waits for a pause: each one travels whole to every node.
@@ -326,6 +331,16 @@ export default function WhiteboardCanvas({ a, dark, readOnly, onState, onSaved, 
       });
       return () => { window.clearTimeout(timer); off(); };
     },
+    place: (ids) => {
+      const e = ex.current;
+      const els = e?.getSceneElements().filter((el) => ids.includes(el.id)) ?? [];
+      if (!e || !els.length) return null;
+      const { scrollX, scrollY, zoom } = e.getAppState();
+      const [x1, y1, x2, y2] = getCommonBounds(els);
+      const gap = 6;
+      return { x: (x1 + scrollX) * zoom.value - gap, y: (y1 + scrollY) * zoom.value - gap, w: (x2 - x1) * zoom.value + gap * 2, h: (y2 - y1) * zoom.value + gap * 2 };
+    },
+    watch: (onMove) => ex.current?.onChange(onMove) ?? (() => {}),
   };
 
   // ui mirrors the view toggles the menu shows; Excalidraw keeps the state.

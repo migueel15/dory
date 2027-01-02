@@ -7,6 +7,7 @@ import { ErrorText } from "../../components/ui";
 import { useTheme } from "../../theme";
 import { ArtifactHeader,type ArtifactViewProps } from "./artifact-header";
 import type { WhiteboardTools } from "./whiteboard-canvas";
+import { BoardMarks } from "./artifact-marks";
 import { WhiteboardFullComment,WhiteboardPill } from "./whiteboard-pill";
 
 // Excalidraw is heavy: it loads only when a board opens.
@@ -37,6 +38,7 @@ export function ArtifactWhiteboard({ a, lead, actions, titled, more, top, boxed,
           <WhiteboardCanvas a={a} dark={dark} readOnly={archived} onState={setState} onError={setError}
             onSaved={(next) => { setError(null); keep(next); }} onTools={setTools} onSelection={setSelection} />
         </Suspense>
+        {!archived && <BoardMarks artifact={a.id} tools={tools} />}
         {pill && <WhiteboardPill a={a} tools={tools} selection={selection} />}
         {boxed && !a.archived_at && <WhiteboardFullComment a={a} tools={tools} selection={selection} />}
       </div>

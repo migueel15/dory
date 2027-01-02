@@ -19,6 +19,12 @@ export function removeDraftQuotes(threadId: string, ids: string[]) {
   if (next.length !== current.length) saveThreadDraft(threadId, { quotes: next });
 }
 
+// editDraftQuote changes what the user says about a quote.
+export function editDraftQuote(threadId: string, id: string, reply: string) {
+  const current = getThreadDraft(threadId)?.quotes ?? empty;
+  saveThreadDraft(threadId, { quotes: current.map((q) => (q.id === id ? { ...q, reply } : q)) });
+}
+
 export function useDraftQuotes(threadId: string): DraftQuote[] {
   return useSyncExternalStore(subscribeThreadDrafts, () => getThreadDraft(threadId)?.quotes ?? empty);
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import { speechCursor } from "../../lib/palette";
 import { containBox, selectionToNormalized, type NormalizedRect, type PixelRect, type Size } from "../../lib/zone-capture";
 import { ZoneCommentBox } from "./zone-comment-box";
@@ -40,6 +40,8 @@ const MIN_SELECTION_PX = 16;
 type TextLayerProps = Omit<ZoneCommentLayerProps, "capture" | "onSubmit"> & {
   describe: (rect: NormalizedRect, bounds: DOMRect) => string | Promise<string>;
   onQuote: (mode: "send" | "add", text: string, reply: string, rect: NormalizedRect) => Promise<void>;
+  // The layer covers an app that scrolls by itself, so it hands over the wheel.
+  onWheel?: (e: ReactWheelEvent) => void;
 };
 
 export function ZoneCommentLayer(props: ZoneCommentLayerProps | TextLayerProps) {
@@ -85,6 +87,8 @@ export function ZoneCommentLayer(props: ZoneCommentLayerProps | TextLayerProps) 
     if (!active) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.isComposing || e.defaultPrevented) return;
+      // The box of a comment already added closes itself.
+      if (!selection && e.target instanceof Element && e.target.closest("[data-zone-comment-ui]")) return;
       e.preventDefault();
       e.stopPropagation();
       if (selection) {
@@ -241,7 +245,10 @@ export function ZoneCommentLayer(props: ZoneCommentLayerProps | TextLayerProps) 
       onPointerCancel={() => setDrag(null)}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      onWheel={(e) => e.stopPropagation()}
+      onWheel={(e) => {
+        e.stopPropagation();
+        if ("onWheel" in props && !selection && !drag) props.onWheel?.(e);
+      }}
       onContextMenu={(e) => e.preventDefault()}
       className="absolute inset-0 z-30 select-none touch-none"
     >

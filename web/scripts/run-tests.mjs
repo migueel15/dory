@@ -17,6 +17,8 @@ const sourceFiles = [
   "src/stack.test.ts",
   "src/lib/anchor.ts",
   "src/lib/anchor.test.ts",
+  "src/lib/block-mark.ts",
+  "src/lib/block-mark.test.ts",
   "src/lib/merge3.ts",
   "src/lib/merge3.test.ts",
   "src/lib/turn-changes.ts",

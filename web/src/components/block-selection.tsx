@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent, type Pointer
 
 export type BlockRange = { start: number; end: number };
 export type Block = BlockRange & { el: HTMLElement };
-type OverlayBox = { top: number; height: number };
+export type OverlayBox = { top: number; height: number };
 
 const INTERACTIVE_SELECTOR = 'input, button, a, summary, [role="button"]';
 const interactive = (target: EventTarget) => target instanceof Element && !!target.closest(INTERACTIVE_SELECTOR);
@@ -37,7 +37,7 @@ function isCovered(ranges: BlockRange[], target: BlockRange): boolean {
   return ranges.some(r => r.start <= target.start && r.end >= target.end);
 }
 
-function rangeBox(root: HTMLElement, blocks: Block[], range: BlockRange): OverlayBox | null {
+export function rangeBox(root: HTMLElement, blocks: Block[], range: BlockRange): OverlayBox | null {
   let minTop = Infinity, maxBottom = -Infinity;
   for (const { el, start, end } of blocks) {
     if (end < range.start || start > range.end) continue;

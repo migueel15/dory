@@ -2,6 +2,7 @@ import { api } from "../../api/client";
 import { uuid } from "../../components/ui";
 import type { ZoneCommentSubmission } from "../../components/zone-comment";
 import { addDraftQuote } from "../../lib/draft-quotes";
+import type { QuoteMark } from "./quote-selection";
 import { formatZoneQuote, ZONE_CONTEXT_FILENAME, ZONE_CROP_FILENAME } from "./zone-quote";
 
 export function zoneFiles(capture: ZoneCommentSubmission["capture"]): [File, File] {
@@ -15,6 +16,7 @@ export function zoneFiles(capture: ZoneCommentSubmission["capture"]): [File, Fil
 export async function submitZoneComment(
   threadId: string,
   submission: ZoneCommentSubmission,
+  mark?: QuoteMark,
 ): Promise<void> {
   const { mode, comment, rect, capture } = submission;
   const [cropFile, contextFile] = zoneFiles(capture);
@@ -36,6 +38,7 @@ export async function submitZoneComment(
     id: uuid(),
     text: label,
     reply: comment,
+    mark,
     zone: {
       source,
       label,

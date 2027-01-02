@@ -19,17 +19,18 @@ const hintClass = "pointer-events-auto rounded-full bg-slate-900/90 px-3 py-1 te
 // pointer lifts; clicking away closes the box and picking goes on. The comment
 // goes to the thread as a zone (crop and context) with the elements' ids.
 function useBoardComment({ a, tools, selection }: BoardProps): ReactNode {
-  const { active: picking, setActive: setPicking, zone: submit } = useArtifactActions();
+  const { active: picking, zone: submit } = useArtifactActions();
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // Each comment added starts a new pick, with nothing selected.
+  const [round, setRound] = useState(0);
   const hasSelection = selection.length > 0;
   useEffect(() => {
     if (!picking || !tools) return;
     return tools.pick(setAnchor);
-  }, [picking, tools]);
+  }, [picking, tools, round]);
   useEffect(() => { if (!hasSelection || !picking) setAnchor(null); }, [hasSelection, picking]);
-  const stop = () => { setPicking(false); setAnchor(null); setError(null); };
 
   const comment = async (mode: "send" | "add", text: string) => {
     if (!tools) return;
@@ -43,8 +44,9 @@ function useBoardComment({ a, tools, selection }: BoardProps): ReactNode {
         comment: text,
         rect: zone.rect,
         capture: { crop: zone.crop, context: zone.context, meta: { source: "pizarra", label: a.title, detail: boardRef(a, zone.ids) } },
-      });
-      stop();
+      }, { kind: "board", artifact: a.id, ids: zone.ids });
+      setAnchor(null);
+      setRound((n) => n + 1);
     } catch (err) {
       setError(err);
     } finally {

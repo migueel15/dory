@@ -5,24 +5,9 @@ import { useBlockSelection, type Block, type BlockRange } from "../../components
 import { ZoneCommentBox } from "../../components/zone-comment";
 import { speechCursor } from "../../lib/palette";
 import { useMobile } from "../../lib/use-mobile";
+import { markBlocks, type BlockMark } from "../../lib/block-mark";
 import { useArtifactActions } from "./artifact-actions";
-
-type DocBlock = Block & { from: number; to: number; level: number };
-
-// The paragraphs, headings, list items and code of the document, in order.
-function docBlocks(editor: Editor): DocBlock[] {
-  const out: DocBlock[] = [];
-  editor.state.doc.descendants((node, pos) => {
-    if (!node.isTextblock && !(node.isBlock && node.isLeaf)) return true;
-    const el = editor.view.nodeDOM(pos);
-    const at = out.length;
-    if (el instanceof HTMLElement) {
-      out.push({ el, start: at, end: at, from: pos, to: pos + node.nodeSize, level: node.type.name === "heading" ? node.attrs.level : 0 });
-    }
-    return false;
-  });
-  return out;
-}
+import { docBlocks, docTexts } from "./doc-blocks";
 
 // The Markdown of some blocks, with the list or quote that holds them, so the
 // agent finds the same text in the document.
@@ -44,6 +29,7 @@ export function ArtifactDocComments({ artifact, editor }: { artifact: Artifact; 
   const mobile = useMobile();
   const root = useRef<HTMLDivElement>(null);
   const [text, setText] = useState("");
+  const [marks, setMarks] = useState<BlockMark[]>([]);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -59,7 +45,9 @@ export function ArtifactDocComments({ artifact, editor }: { artifact: Artifact; 
     root, enabled: true, touchAdds: true, blocks: () => docBlocks(editor), section,
     onSelect: (next) => {
       const all = docBlocks(editor);
+      const texts = docTexts(all);
       setError(null);
+      setMarks(next.map((range) => markBlocks(texts, range)));
       setText(next.map(({ start, end }) => blocksMarkdown(editor, all[start].from, all[end].to)).filter(Boolean).join("\n\n…\n\n"));
     },
   });
@@ -89,6 +77,7 @@ export function ArtifactDocComments({ artifact, editor }: { artifact: Artifact; 
     const onKeyDown = (e: KeyboardEvent) => {
       // The comment box closes itself.
       if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || text) return;
+      if (e.target instanceof Element && e.target.closest("[data-zone-comment-ui]")) return;
       e.preventDefault();
       e.stopPropagation();
       setActive(false);
@@ -102,7 +91,7 @@ export function ArtifactDocComments({ artifact, editor }: { artifact: Artifact; 
     setBusy(true);
     setError(null);
     try {
-      await quote(mode, artifact, text, reply);
+      await quote(mode, artifact, text, reply, { kind: "doc", artifact: artifact.id, blocks: marks });
       cancel();
     } catch (err) {
       setError(err);

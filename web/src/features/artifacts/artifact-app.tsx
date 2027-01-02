@@ -4,12 +4,15 @@ import { Icon } from "../../components/icon";
 import { Compartment, EditorState } from "@codemirror/state";
 import { languages } from "@codemirror/language-data";
 import { EditorView, lineNumbers } from "@codemirror/view";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type WheelEvent as ReactWheelEvent } from "react";
 import { api, type Artifact } from "../../api/client";
 import { ErrorText, Notice, iconButton } from "../../components/ui";
-import { ArtifactAppComments } from "./artifact-comments";
+import type { NormalizedRect } from "../../lib/zone-capture";
+import { ArtifactAppComments, type AppPlace } from "./artifact-comments";
+import { AppMarks, CodeMarks } from "./artifact-app-marks";
 import { ArtifactSidePill } from "./artifact-side-pill";
 import captureScript from "./app-capture.js?raw";
+import marksScript from "./app-marks.js?raw";
 import { useTerminalFont, useUiFont } from "../../lib/fonts";
 import { useFoldedTools } from "../thread/panel-bar";
 import { ArtifactHeader, type ArtifactViewProps } from "./artifact-header";
@@ -120,7 +123,7 @@ export function ArtifactApp({ a, id, threadId, lead, actions, titled, more, top,
         if (cancelled) return;
         const base = `<base href="${window.location.origin}/"><style>:root:root{--font-sans:${sans};--font-mono:${mono}}</style>`;
         // A function: the script may hold "$&", special in a replacement text.
-        setRendered({ key: nextKey, html: html.replace(/^<!doctype html>/i, () => `<!doctype html>${base}<script>${captureScript}</script>`) });
+        setRendered({ key: nextKey, html: html.replace(/^<!doctype html>/i, () => `<!doctype html>${base}<script>${captureScript}</script><script>${marksScript}</script>`) });
       })
       .catch((err) => {
         if (!cancelled) setLoadErr(err instanceof Error ? err.message : String(err));
@@ -205,24 +208,41 @@ export function ArtifactApp({ a, id, threadId, lead, actions, titled, more, top,
     });
   };
 
-  // The picture of the preview as it is now, or null when it cannot be drawn.
-  const capture = (): Promise<Blob | null> => {
+  // ask sends a request to the scripts Dory adds to the preview, and gives their
+  // answer, or null when it does not come.
+  const ask = (name: "Capture" | "Mark", ms: number, data?: object) => {
     const win = iframeRef.current?.contentWindow;
     if (!win) return Promise.resolve(null);
-    return new Promise((resolve) => {
+    return new Promise<MessageEvent["data"] | null>((resolve) => {
       const reqId = ++inspectSeq.current;
-      const done = (image: Blob | null) => {
+      const done = (answer: MessageEvent["data"] | null) => {
         window.clearTimeout(timer);
         window.removeEventListener("message", onMessage);
-        resolve(image);
+        resolve(answer);
       };
-      const onMessage = ({ source, data }: MessageEvent) => {
-        if (source === win && data?.doryCaptureRes === reqId) done(data.image instanceof Blob ? data.image : null);
+      const onMessage = ({ source, data: answer }: MessageEvent) => {
+        if (source === win && answer?.[`dory${name}Res`] === reqId) done(answer);
       };
-      const timer = window.setTimeout(() => done(null), 8000);
+      const timer = window.setTimeout(() => done(null), ms);
       window.addEventListener("message", onMessage);
-      win.postMessage({ doryCaptureReq: reqId }, "*");
+      win.postMessage({ ...data, [`dory${name}Req`]: reqId }, "*");
     });
+  };
+  // The picture of the preview as it is now, or null when it cannot be drawn.
+  const capture = async (): Promise<Blob | null> => {
+    const answer = await ask("Capture", 8000);
+    return answer?.image instanceof Blob ? answer.image : null;
+  };
+  const markAt = async (rect: NormalizedRect): Promise<AppPlace | null> => {
+    const mark = (await ask("Mark", 400, { rect }))?.mark;
+    return Array.isArray(mark?.path) && mark.rect ? mark : null;
+  };
+  const scroll = (e: ReactWheelEvent) => {
+    const step = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
+    const by = { left: e.deltaX * step, top: e.deltaY * step };
+    if (view === "code") return stageRef.current?.querySelector(".cm-scroller")?.scrollBy(by);
+    const box = iframeRef.current?.getBoundingClientRect();
+    if (box) iframeRef.current?.contentWindow?.postMessage({ doryScroll: { x: e.clientX - box.left, y: e.clientY - box.top, ...by } }, "*");
   };
 
   const reload = { label: "Recargar", icon: <Icon icon={ArrowClockwise} className="size-4" />, run: () => setReloadKey((k) => k + 1) };
@@ -271,7 +291,10 @@ export function ArtifactApp({ a, id, threadId, lead, actions, titled, more, top,
           />
         )}
         <ArtifactAppComments key={view} artifact={a} stage={stageRef}
-          preview={view === "preview" ? { inspect: inspectRect, capture } : undefined} />
+          preview={view === "preview" ? { inspect: inspectRect, capture, mark: markAt } : undefined} onScroll={scroll} />
+        {!a.archived_at && (view === "preview"
+          ? <AppMarks artifact={a.id} frame={iframeRef} />
+          : <CodeMarks artifact={a.id} code={a.body} stage={stageRef} />)}
         {!boxed && threadId && !a.archived_at && <ArtifactSidePill />}
       </div>
     </div>

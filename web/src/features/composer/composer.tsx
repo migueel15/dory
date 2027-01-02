@@ -24,7 +24,8 @@ import { FileIcon } from "../../components/file-icon";
 import { ErrorText,iconButton,uuid } from "../../components/ui";
 import { modelId as concreteModelId,explicitModels,findModel,modelEffort,rememberModel } from "../../effort";
 import { autoMessage } from "../../lib/auto-message";
-import { addDraftQuote } from "../../lib/draft-quotes";
+import { ZoneCommentBox, startOf } from "../../components/zone-comment";
+import { addDraftQuote, editDraftQuote } from "../../lib/draft-quotes";
 import { events,useEmitter } from "../../lib/store";
 import { clearSentMessage,getThreadDraft,onThreadDraftCleared,saveThreadDraft } from "../../lib/thread-drafts";
 import { modeFeatures,threadMode } from "../../thread-mode";
@@ -75,6 +76,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
   const mobile = useMobile();
   const line = mobile || !!artifact;
   const LineComposer = artifact ? ArtifactComposer : MobileComposer;
+  const [editingQuote, setEditingQuote] = useState<{ id: string; anchor: DOMRect } | null>(null);
   const stackRef = useRef<QuestionStack | null>(null);
   useEmitter(events.fillComposer, (d) => {
     if (d.threadId !== t.id) return;
@@ -551,15 +553,19 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
       </button>
     </div>
   );
+  const editedQuote = quotes.find((q) => q.id === editingQuote?.id);
   const quoteTray = quotes.length > 0 && (
-    <ul ref={quoteList} aria-label="Citas del mensaje" className="mx-2 mt-2 max-h-44 space-y-1.5 overflow-y-auto overscroll-contain px-1 py-1">
+    <ul ref={quoteList} aria-label="Citas del mensaje"
+      // Over an artifact the phone keeps the page in view: the comments are marked on it.
+      className={`mx-2 mt-2 max-h-44 space-y-1.5 overflow-y-auto overscroll-contain px-1 py-1 ${artifact ? "max-sm:max-h-30" : ""}`}>
       {quotes.map((quote) => (
         <li key={quote.id} title={quote.code ? undefined : quote.reply ? `${quote.text}\n\n${quote.reply}` : quote.text}
           className="flex min-w-0 items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5 text-sm dark:bg-raised">
-          <div
+          <button type="button" disabled={!!quote.side} aria-label={quote.side ? undefined : `Editar comentario: ${quote.reply || quoteLabel(quote.text)}`}
+            onClick={(e) => { codeTip.close(); setEditingQuote({ id: quote.id, anchor: startOf(e.currentTarget) }); }}
             onPointerEnter={quote.code ? (e) => codeTip.show(e.currentTarget, quote) : undefined}
             onPointerLeave={quote.code ? codeTip.hide : undefined}
-            className="flex min-w-0 flex-1 items-center gap-2">
+            className="flex min-w-0 flex-1 items-center gap-2 text-left enabled:cursor-pointer max-sm:min-h-8">
             {quote.code ? <>
               <FileIcon path={quote.code.path} />
               <span className="min-w-0 flex-1 truncate font-mono text-xs">{quote.code.path.split("/").pop()}<span className="text-slate-500 dark:text-muted">:{quote.code.start === quote.code.end ? quote.code.start : `${quote.code.start}-${quote.code.end}`}</span>{quote.reply && <span className="ml-2 font-sans text-sm">{quote.reply}</span>}</span>
@@ -578,14 +584,13 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
             </> : quote.artifact ? <>
               <Icon icon={FileText} aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-muted" />
               <span className="max-w-[40%] shrink-0 truncate text-xs font-medium text-slate-600 dark:text-text-secondary" title={quote.artifact.title}>{quote.artifact.title}</span>
-              <span className="min-w-0 flex-1 truncate text-slate-500 dark:text-muted">{quote.text}</span>
-              {quote.reply && <span className="shrink-0 text-xs text-slate-500 dark:text-muted">Con respuesta</span>}
+              <span className="min-w-0 flex-1 truncate text-slate-500 dark:text-muted">{quote.reply || quote.text}</span>
             </> : <>
               <Icon icon={Quotes} aria-hidden="true" className="size-4 shrink-0 text-accent-text" />
               {quote.origin && <span className="max-w-[45%] shrink-0 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-raised dark:text-text-secondary" title={quote.origin}>{quote.origin}</span>}
               <span className="min-w-0 flex-1 truncate text-slate-600 dark:text-text-secondary">{quote.reply || cleanQuotePreview(quote.text) || quote.text}</span>
             </>}
-          </div>
+          </button>
           <button type="button" onPointerEnter={quote.code ? codeTip.close : undefined} onClick={() => { codeTip.close(); onRemoveQuotes([quote.id]); }} aria-label={quote.code ? `Quitar referencia ${quote.code.path}` : quote.zone ? `Quitar zona de ${quote.zone.label}` : quote.artifact ? `Quitar cita de ${quote.artifact.title}` : `Quitar cita ${quoteLabel(quote.text)}`}
             className="grid size-6 shrink-0 place-items-center text-slate-500 hover:text-slate-900 dark:text-muted dark:hover:text-white">
             <Icon icon={X} className="size-4" />
@@ -598,6 +603,10 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
     <div className={`relative mx-auto w-full max-sm:flex max-sm:min-h-0 max-sm:flex-col ${artifact ? "" : "max-w-[55.2rem] px-2 pb-1 pt-2 sm:px-6 sm:pb-4"}`}>
       <PdfUploadBanner threadId={t.id} />
       {archivedBanner}
+      {editedQuote && editingQuote && (
+        <ZoneCommentBox key={editedQuote.id} anchor={editingQuote.anchor} contextLine={editedQuote.zone?.label ?? quoteLabel(editedQuote.text, 80)} onCancel={() => setEditingQuote(null)}
+          edit={{ comment: editedQuote.reply, onSave: (reply) => { editDraftQuote(t.id, editedQuote.id, reply); setEditingQuote(null); }, onRemove: () => onRemoveQuotes([editedQuote.id]) }} />
+      )}
       {line ? (
         <LineComposer form={formProps} response={artifact?.response} answer={artifact?.answer} target={artifact?.target(targetBox)} active={dictation.active || !!text} top={<>
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}

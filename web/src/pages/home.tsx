@@ -15,7 +15,8 @@ import { useCommand,useShortcuts } from "../components/shortcuts";
 import { ErrorText,iconButton } from "../components/ui";
 import { autosizeTextarea,composerArea,composerFrame,compactArea } from "../features/composer/composer-styles";
 import { ComposerMenuItem,ComposerMenuSection } from "../features/composer/composer-menu";
-import { useFirstArtifactComment,type FirstComment } from "../features/artifacts/artifact-actions";
+import { ZoneCommentBox, startOf } from "../components/zone-comment";
+import { useFirstArtifactComment,useFirstComments,type FirstComment } from "../features/artifacts/artifact-actions";
 import { ArtifactComposer,artifactPlaceholder } from "../features/artifacts/artifact-composer";
 import { MobileComposer,mobileSendButton } from "../features/composer/mobile-composer";
 import { useComposerFiles } from "../features/composer/composer-files";
@@ -92,7 +93,8 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   // it and go out with the first message.
   const attach = useComposerFiles(undefined, { initialFiles: initialDraft?.files, round: chat });
   const files = attach.files;
-  const [comments, setComments] = useState<FirstComment[]>([]);
+  const [comments, setComments] = useFirstComments();
+  const [editing, setEditing] = useState<{ comment: FirstComment; anchor: DOMRect } | null>(null);
   const rawFiles = useMemo(() => files.flatMap((f) => (f.file ? [f.file] : [])), [files]);
   const box = useRef<HTMLTextAreaElement>(null);
   useCommand("plan", () => { if (!box.current?.getClientRects().length) return false; setPlan((value) => !value); });
@@ -245,7 +247,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   const start = useMutation({
     mutationFn: async ({ draft, skipSync, notes = comments }: { draft: string; skipSync?: boolean; notes?: FirstComment[]; mentions?: string[] }) => {
       form.remember();
-      const body = [...notes.map((note) => note.message), draft.trim()].filter(Boolean).join("\n\n");
+      const body = [...notes.map((note) => note.message(note.reply)), draft.trim()].filter(Boolean).join("\n\n");
       const title = body ? undefined : files.length > 1 ? `${files.length} adjuntos` : files[0]?.name;
       let thread: Parameters<typeof api.createThread>[0] = { ...threadPlace(), title, text: body, ...(skipSync ? { skip_sync: true } : {}) };
       if (plan && !chat) {
@@ -480,6 +482,14 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       </div>
     </div>
   ) : <ErrorText error={start.error ?? dictation.error ?? form.error ?? projects.error ?? branchList.error} />;
+  const editBox = editing && (
+    <ZoneCommentBox key={editing.comment.id} anchor={editing.anchor} contextLine={editing.comment.label} onCancel={() => setEditing(null)}
+      edit={{
+        comment: editing.comment.reply,
+        onSave: (reply) => { setComments((all) => all.map((c) => (c.id === editing.comment.id ? { ...c, reply } : c))); setEditing(null); },
+        onRemove: () => { setComments((all) => all.filter((c) => c.id !== editing.comment.id)); setEditing(null); },
+      }} />
+  );
   const lineBox = line && (
       <LineComposer active={dictation.active || !!text}
         target={artifact?.target({ locked: dictation.active || start.isPending || files.length > 0 || comments.length > 0, take: () => ({ text, tokens }) })}
@@ -498,14 +508,20 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
           {!dictation.active && suggest.menu}
           {comments.length > 0 && (
             <div className="flex shrink-0 gap-2 overflow-x-auto px-3 pt-2">
-              {comments.map((note, i) => (
-                <button key={i} type="button" disabled={start.isPending} title="Quitar comentario"
-                  aria-label={`Quitar comentario: ${note.label}`} onClick={() => setComments((all) => all.filter((c) => c !== note))}
-                  className="flex max-w-full shrink-0 items-center gap-1.5 rounded-full bg-accent-subtle px-3 py-1 text-xs text-accent-text max-sm:min-h-11">
-                  <Icon icon={ChatCircle} className="size-4 shrink-0" />
-                  <span className="truncate">{note.label}</span>
-                  <Icon icon={X} className="size-3.5 shrink-0" />
-                </button>
+              {comments.map((note) => (
+                <div key={note.id} className="flex max-w-full shrink-0 items-center rounded-full bg-accent-subtle text-xs text-accent-text">
+                  <button type="button" disabled={start.isPending} title="Editar comentario"
+                    aria-label={`Editar comentario: ${note.reply || note.label}`} onClick={(e) => setEditing({ comment: note, anchor: startOf(e.currentTarget) })}
+                    className="flex min-w-0 items-center gap-1.5 py-1 pl-3 max-sm:min-h-11">
+                    <Icon icon={ChatCircle} className="size-4 shrink-0" />
+                    <span className="truncate">{note.reply || note.label}</span>
+                  </button>
+                  <button type="button" disabled={start.isPending} title="Quitar comentario"
+                    aria-label={`Quitar comentario: ${note.reply || note.label}`} onClick={() => setComments((all) => all.filter((c) => c.id !== note.id))}
+                    className="grid shrink-0 place-items-center self-stretch pl-1.5 pr-3 max-sm:min-w-11 max-sm:pl-0 max-sm:pr-0">
+                    <Icon icon={X} className="size-3.5" />
+                  </button>
+                </div>
               ))}
             </div>
           )}
@@ -563,7 +579,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
       )}
     </div>
   );
-  if (artifact) return lineBox;
+  if (artifact) return <>{lineBox}{editBox}</>;
   if (lineBox) {
     // On phones the box is one line pinned to the bottom; the project is
     // picked from the title and the rest hides behind the + button.

@@ -35,6 +35,7 @@ import { PANEL_MOVE_MS } from "../thread/panel-state";
 import { ArtifactSidePill } from "./artifact-side-pill";
 import { ArtifactHeader, floatingRoom, type ArtifactViewProps } from "./artifact-header";
 import { useArtifactActions } from "./artifact-actions";
+import { PageMarks } from "./artifact-marks";
 import { formatPdfPageContext, loadPdfJs, openPdfDocument, parsePdfPageBody, renderPdfPageToPng } from "./pdf-utils";
 
 export type ArtifactPdfProps = ArtifactViewProps & {
@@ -660,28 +661,32 @@ export function ArtifactPdf({
                   }}
                   className="relative"
                 >
-                  <PdfPageCanvas
-                    doc={doc}
-                    pageNum={p}
-                    scale={zoom}
-                    easing={easing}
-                    render={isNearVisible(p)}
-                    artifactId={a?.id}
-                    artifactTitle={a?.title}
-                    searchQuery={searchQuery}
-                    disableTextSelect={zoneMode}
-                    onCanvas={handleCanvas}
-                  />
-                  {/* Interactive zone selection layer on the active page */}
-                  {zoneMode && p === page && (
-                    <ZoneCommentLayer
-                      active={zoneMode}
-                      sourceLabel={`PDF · p. ${page}`}
-                      onCancel={() => setZoneMode(false)}
-                      capture={captureZone}
-                      onSubmit={handleZoneSubmit}
+                  {/* The zones are fractions of the page, without its number. */}
+                  <div className="relative">
+                    <PdfPageCanvas
+                      doc={doc}
+                      pageNum={p}
+                      scale={zoom}
+                      easing={easing}
+                      render={isNearVisible(p)}
+                      artifactId={a?.id}
+                      artifactTitle={a?.title}
+                      searchQuery={searchQuery}
+                      disableTextSelect={zoneMode}
+                      onCanvas={handleCanvas}
                     />
-                  )}
+                    {/* Interactive zone selection layer on the active page */}
+                    {zoneMode && p === page && (
+                      <ZoneCommentLayer
+                        active={zoneMode}
+                        sourceLabel={`PDF · p. ${page}`}
+                        onCancel={() => setZoneMode(false)}
+                        capture={captureZone}
+                        onSubmit={(submission) => handleZoneSubmit(submission, { kind: "page", artifact: id, page, rect: submission.rect })}
+                      />
+                    )}
+                    <PageMarks artifact={a?.id} page={p} />
+                  </div>
                   <div className="mt-1 text-center text-[11px] text-slate-400 dark:text-muted">
                     Página {p}
                   </div>

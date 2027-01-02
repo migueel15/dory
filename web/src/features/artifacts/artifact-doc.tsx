@@ -15,6 +15,7 @@ import { ErrorText,iconButton,prose } from "../../components/ui";
 import { useArtifactActions } from "./artifact-actions";
 import { ArtifactSidePill } from "./artifact-side-pill";
 import { ArtifactDocComments } from "./artifact-doc-comments";
+import { DocMarks } from "./artifact-marks";
 import { useFoldedTools } from "../thread/panel-bar";
 import { ArtifactHeader,floatingRoom,type ArtifactViewProps } from "./artifact-header";
 
@@ -126,6 +127,7 @@ export function ArtifactDoc({ threadId, a, lead, actions, titled, more, top, box
               void insertImages(files);
             }} editor={doc.editor} data-doc-editor data-artifact-id={a.id} data-artifact-title={a.title} data-panel-focus className={`${prose} plan-editor px-5 py-4`} />
             {commenting && !archived && doc.editor && <ArtifactDocComments artifact={a} editor={doc.editor} />}
+            {!archived && doc.editor && <DocMarks artifact={a.id} editor={doc.editor} />}
           </div>
           <div className="px-5 pb-3"><ErrorText error={doc.error} /></div>
         </div>
