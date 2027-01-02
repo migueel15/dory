@@ -15,11 +15,13 @@ import { ErrorText,iconButton,prose } from "../../components/ui";
 import { useArtifactActions } from "./artifact-actions";
 import { ArtifactCommentPill } from "./artifact-comments";
 import { ArtifactDocComments } from "./artifact-doc-comments";
+import { useFoldedTools } from "../thread/panel-bar";
 import { ArtifactHeader,floatingRoom,type ArtifactViewProps } from "./artifact-header";
 
 // ArtifactDoc shows a Markdown document: its header and the editor.
 export function ArtifactDoc({ threadId, a, lead, actions, end, titled, more, top }: ArtifactViewProps & { a: Artifact }) {
   const qc = useQueryClient();
+  const folded = useFoldedTools(top);
   const { active: commenting } = useArtifactActions();
   const [following, setFollow] = useFollowing();
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -79,14 +81,14 @@ export function ArtifactDoc({ threadId, a, lead, actions, end, titled, more, top
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ArtifactHeader a={a} lead={lead} actions={actions} end={end} titled={titled} top={top} state={syncLabel(doc.state)}
-        more={top ? [
+        more={folded ? [
           { label: "Buscar en el documento", icon: <Icon icon={MagnifyingGlass} className="size-4" />, run: search.openSearch },
           ...(!archived ? [{ label: "Insertar imagen", icon: <Icon icon={Image} className="size-4" />, run: insertImage }] : []),
           { label: following ? "Dejar de seguir al agente" : "Seguir al agente", icon: <Icon icon={Crosshair} className="size-4" />, run: follow },
           { label: `Historial de versiones · v${a.revision}`, icon: <Icon icon={ClockCounterClockwise} className="size-4" />, run: history },
           ...(more ?? []),
         ] : undefined}
-        tools={!top && <>
+        tools={!folded && <>
           <button type="button" onClick={search.openSearch} title="Buscar en el documento (Ctrl+F)" aria-label="Buscar en el documento" aria-pressed={search.open}
             className={`${iconButton} ${search.open ? "!bg-accent-subtle !text-accent-text" : ""}`}>
             <Icon icon={MagnifyingGlass} className="size-4" />

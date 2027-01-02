@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { DotsThree,PencilSimple } from "@phosphor-icons/react";
-import { useCallback,useRef,useState,type ReactNode } from "react";
+import { useCallback,useContext,useRef,useState,type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { api,type Artifact } from "../../api/client";
 import { useCall,useProjects } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
@@ -9,6 +10,7 @@ import { ContextMenu,type ContextAction } from "../../components/context-menu";
 import { Icon } from "../../components/icon";
 import { Button,ErrorText,iconButton } from "../../components/ui";
 import { windowCloseInset } from "../../lib/window-close";
+import { PanelBar } from "../thread/panel-bar";
 
 // What the surrounding view gives to any kind of artifact. lead and actions go
 // at both ends of its header, with end after everything else; top says it fills
@@ -48,9 +50,21 @@ export function ArtifactHeader({ a, lead, state, tools, actions, end, more, top,
     ...(titled && a && !archived ? [{ label: "Cambiar nombre", icon: <Icon icon={PencilSimple} className="size-4" />, run: () => setRenaming(true) }] : []),
     ...(more ?? []),
   ];
+  const options = !!menu.length && <>
+    <button type="button" ref={trigger} title="Opciones del artefacto" aria-label="Opciones del artefacto"
+      aria-haspopup="menu" aria-expanded={open} className={`${iconButton} max-sm:size-11`}
+      onPointerDown={(e) => { if (open) e.stopPropagation(); }} onClick={() => setOpen(!open)}>
+      <Icon icon={DotsThree} className="size-5" />
+    </button>
+    {open && <ContextMenu anchor={{ to: trigger, at: "bottom-left" }} actions={menu} onClose={close} label="Opciones del artefacto" />}
+  </>;
+  const bar = useContext(PanelBar);
   return (
     <>
-      <div className={`flex min-h-12 shrink-0 items-center gap-x-2 gap-y-1 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border dark:text-muted ${top ? `bg-white dark:bg-surface max-sm:gap-x-1 max-sm:px-1.5 max-sm:py-1 ${windowCloseInset}` : "flex-wrap"}`}>
+      {bar?.start && createPortal(lead, bar.start)}
+      {bar?.end && createPortal(<>{state && <span aria-live="polite" className="max-w-20 truncate text-xs text-slate-500 dark:text-muted">{state}</span>}{options}</>, bar.end)}
+      {/* On phones the row of the panel has it all, but for the field to rename it. */}
+      {(!bar || renaming) && <div className={`flex min-h-12 shrink-0 items-center gap-x-2 gap-y-1 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border dark:text-muted ${top ? `bg-white dark:bg-surface max-sm:gap-x-1 max-sm:px-1.5 max-sm:py-1 ${windowCloseInset}` : "flex-wrap"}`}>
         {titled && !renaming ? <>{lead}<div className="flex-1" /></> : <>
         {!titled && lead}
         <ArtifactIcon kind={a?.kind} />
@@ -63,21 +77,14 @@ export function ArtifactHeader({ a, lead, state, tools, actions, end, more, top,
           {top && a && <span className="block truncate pl-0.5 sm:hidden" aria-live="polite">{state || projectName}</span>}
         </div>
         </>}
-        {state && <span aria-live="polite" className={top && !titled ? "max-sm:hidden" : undefined}>{state}</span>}
-        {a && <span className={`max-w-40 truncate ${top ? "max-sm:hidden" : ""}`}>{projectName}</span>}
-        <div className="flex shrink-0 items-center gap-0.5">
+        {!bar && state && <span aria-live="polite" className={top && !titled ? "max-sm:hidden" : undefined}>{state}</span>}
+        {!bar && a && <span className={`max-w-40 truncate ${top ? "max-sm:hidden" : ""}`}>{projectName}</span>}
+        {!bar && <div className="flex shrink-0 items-center gap-0.5">
           {tools}{actions}
-          {!!menu.length && <>
-            <button type="button" ref={trigger} title="Opciones del artefacto" aria-label="Opciones del artefacto"
-              aria-haspopup="menu" aria-expanded={open} className={`${iconButton} max-sm:size-11`}
-              onPointerDown={(e) => { if (open) e.stopPropagation(); }} onClick={() => setOpen(!open)}>
-              <Icon icon={DotsThree} className="size-5" />
-            </button>
-            {open && <ContextMenu anchor={{ to: trigger, at: "bottom-left" }} actions={menu} onClose={close} label="Opciones del artefacto" />}
-          </>}
+          {options}
           {end}
-        </div>
-      </div>
+        </div>}
+      </div>}
       {archived && (
         <p className="m-3 flex shrink-0 items-center gap-3 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-text">
           En la papelera.<Button className="text-xs" onClick={() => restore.mutate()} disabled={restore.isPending}>Restaurar</Button>

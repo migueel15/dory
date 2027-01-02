@@ -203,7 +203,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
   const deviceView = (k: string, floating = false) => <DevicePanel key={k} node={thread?.node_id ?? "local"} serial={panel.meta[k]?.serial ?? null} floating={floating} onFloat={(v) => panel.setMeta(k, { floating: v })}
     onSerial={(serial, name) => panel.setMeta(k, serial ? { serial, ...(panel.meta[k]?.name ? {} : { name }) } : { serial: undefined })} />;
   const tabs: PanelTabs = {
-    onPick: pickTab, hints: { side: sideHint },
+    onPick: pickTab, onCloseTab: closeTab, hints: { side: sideHint },
     tabLabel: (k) => kindOf(k) === "side" ? <SideTabLabel id={k.slice("side:".length)} /> : artifactFace(k)?.label,
     tabIcon: (k) => artifactFace(k)?.icon,
     available: [...(canSide ? ["side" as const] : []), ...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), "browser" as const],
@@ -221,7 +221,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
       </div>
       {fullArtifact && <Suspense fallback={null}><ArtifactScreen key={fullArtifact} threadId={threadId} id={fullArtifact} panel={panel} switcher={<PanelSwitcher panel={panel} threadId={threadId} {...tabs} />} /></Suspense>}
       {/* A full screen artifact takes the room of the panel, which folds away but keeps its tabs running. */}
-      <SidePanel panel={fullArtifact ? { ...panel, open: false, expanded: false } : panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} onCloseTab={closeTab} {...tabs}
+      <SidePanel panel={fullArtifact ? { ...panel, open: false, expanded: false } : panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} {...tabs}
         render={(k) => (kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} /> : kindOf(k) === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel key={k} tab={k} threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.active === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
           : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc key={taskId} taskId={taskId} thread={thread} /></Suspense>)} />

@@ -10,6 +10,7 @@ import { ErrorText, Notice, iconButton } from "../../components/ui";
 import { ArtifactAppComments, ArtifactCommentPill } from "./artifact-comments";
 import captureScript from "./app-capture.js?raw";
 import { useTerminalFont, useUiFont } from "../../lib/fonts";
+import { useFoldedTools } from "../thread/panel-bar";
 import { ArtifactHeader, type ArtifactViewProps } from "./artifact-header";
 
 type AppRuntimeError = {
@@ -86,6 +87,7 @@ function ReadOnlyCode({ code }: { code: string }) {
 // iframe with a read-only CodeMirror code view, runtime error banner, and the
 // window.dory.storage postMessage bridge.
 export function ArtifactApp({ a, id, threadId, lead, actions, end, titled, more, top }: ArtifactViewProps & { a: Artifact }) {
+  const folded = useFoldedTools(top);
   const dark = useIsDark();
   const sans = useUiFont();
   const mono = useTerminalFont();
@@ -232,8 +234,8 @@ export function ArtifactApp({ a, id, threadId, lead, actions, end, titled, more,
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <ArtifactHeader a={a} lead={lead} actions={actions} end={end} titled={titled} top={top}
-        more={top ? [...tools, ...(more ?? [])] : undefined}
-        tools={!top && tools.map(({ label, icon, run }) => (
+        more={folded ? [...tools, ...(more ?? [])] : undefined}
+        tools={!folded && tools.map(({ label, icon, run }) => (
           <button key={label} type="button" className={iconButton} title={label} aria-label={label} onClick={run}>{icon}</button>
         ))} />
       {runtimeErr && view === "preview" && (

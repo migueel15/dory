@@ -1,5 +1,6 @@
 import { ArrowLeft,ChatCircleDots,LinkBreak,Plus,UploadSimple } from "@phosphor-icons/react";
 import { ArtifactIcon } from "../../components/artifact-kind";
+import type { ContextAction } from "../../components/context-menu";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -10,24 +11,18 @@ import { useCall } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
 import { Button,ErrorText,Input,iconButton } from "../../components/ui";
 import { artifactOf,artifactTab } from "../thread/panel-state";
+import { useFoldedTools } from "../thread/panel-bar";
 import type { SidePanelState } from "../thread/side-panel";
 import { ArtifactActionScope } from "./artifact-actions";
 import { ArtifactBody } from "./artifact-body";
 import { uploadPdfArtifact } from "./pdf-utils";
 
-// NewThreadWithArtifact starts over with a clean context on the same artifact.
-function NewThreadWithArtifact({ id }: { id: string }) {
-  const navigate = useNavigate();
-  return (
-    <button type="button" className={iconButton} title="Nuevo hilo con este artefacto" aria-label="Nuevo hilo con este artefacto"
-      onClick={() => navigate({ to: "/artifacts/$id", params: { id }, search: { new: true } })}><Icon icon={ChatCircleDots} className="size-4" /></button>
-  );
-}
-
 // ArtifactsPanel is a tab with an artifact or, without one, the list of those
 // linked to the thread, which turns into the one chosen.
 export function ArtifactsPanel({ tab, threadId, projectId, panel }: { tab: string; threadId: string; projectId: string | null; panel: SidePanelState }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const folded = useFoldedTools();
   const linked = useThreadArtifacts(threadId);
   const [adding, setAdding] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -55,14 +50,15 @@ export function ArtifactsPanel({ tab, threadId, projectId, panel }: { tab: strin
 
   if (selected) {
     const knownKind = linked.data?.find((a) => a.id === selected)?.kind;
-    const lead = <button type="button" className={iconButton} title="Artefactos del hilo" aria-label="Artefactos del hilo" onClick={() => open()}><Icon icon={ArrowLeft} className="size-4" /></button>;
-    const actions = <>
-      <NewThreadWithArtifact id={selected} />
-      {linked.data?.some((a) => a.id === selected) && <button type="button" className={iconButton} title="Desvincular del hilo" aria-label="Desvincular del hilo" onClick={() => unlink.mutate(selected)}><Icon icon={LinkBreak} className="size-4" /></button>}
-      <ErrorText error={unlink.error} />
-    </>;
+    const lead = <button type="button" className={`${iconButton} max-sm:size-11`} title="Artefactos del hilo" aria-label="Artefactos del hilo" onClick={() => open()}><Icon icon={ArrowLeft} className="size-4" /></button>;
+    const act: ContextAction[] = [
+      { label: "Nuevo hilo con este artefacto", icon: <Icon icon={ChatCircleDots} className="size-4" />, run: () => void navigate({ to: "/artifacts/$id", params: { id: selected }, search: { new: true } }) },
+      ...(linked.data?.some((a) => a.id === selected) ? [{ label: "Desvincular del hilo", icon: <Icon icon={LinkBreak} className="size-4" />, run: () => unlink.mutate(selected) }] : []),
+    ];
+    const actions = act.map(({ label, icon, run }) => <button key={label} type="button" className={iconButton} title={label} aria-label={label} onClick={run}>{icon}</button>);
     return <ArtifactActionScope key={selected} threadId={threadId}>
-      <ArtifactBody id={selected} kind={knownKind} threadId={threadId} titled lead={lead} actions={actions}
+      <ErrorText error={unlink.error} />
+      <ArtifactBody id={selected} kind={knownKind} threadId={threadId} titled lead={lead} actions={actions} more={folded ? act : undefined}
         initialPage={panel.meta[tab]?.page ?? 1} onPageChange={(page, visiblePages) => panel.setMeta(tab, { page, visiblePages })} />
     </ArtifactActionScope>;
   }

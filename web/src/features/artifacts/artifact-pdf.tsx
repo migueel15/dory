@@ -30,6 +30,7 @@ import { useLocalDictation } from "../composer/local-dictation";
 import { events, useEmitter } from "../../lib/store";
 import { paletteColor } from "../../lib/palette";
 import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
+import { useFoldedTools } from "../thread/panel-bar";
 import { ArtifactHeader, floatingRoom, type ArtifactViewProps } from "./artifact-header";
 import { useArtifactActions } from "./artifact-actions";
 import { formatPdfPageContext, loadPdfJs, openPdfDocument, parsePdfPageBody, renderPdfPageToPng } from "./pdf-utils";
@@ -53,6 +54,7 @@ export function ArtifactPdf({
   initialPage = 1,
   onPageChange,
 }: ArtifactPdfProps) {
+  const folded = useFoldedTools(top);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [loadingPdf, setLoadingPdf] = useState(true);
   const [offline, setOffline] = useState(false);
@@ -430,7 +432,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-slate-50 dark:bg-canvas">
       <ArtifactHeader a={a} lead={lead} actions={actions} end={end} titled={titled} top={top}
-        more={top ? [
+        more={folded ? [
           { label: showSearch ? "Cerrar búsqueda" : "Buscar en el PDF", icon: <Icon icon={MagnifyingGlass} className="size-4" />, run: () => setShowSearch(!showSearch) },
           { label: showThumbs ? "Ocultar miniaturas" : "Ver miniaturas", icon: <Icon icon={SidebarSimple} className="size-4" />, run: () => setShowThumbs(!showThumbs) },
           { label: showText ? "Ocultar texto extraído" : "Ver texto extraído", icon: <Icon icon={TextAa} className="size-4" />, run: () => setShowText(!showText) },
@@ -438,11 +440,11 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           ...(more ?? []),
         ] : undefined} />
 
-      {/* In full screen only page navigation and zoom stay in the toolbar. */}
-      <div className={`flex flex-wrap items-center gap-1 border-b border-slate-200 bg-slate-50/90 px-2 py-1 dark:border-border dark:bg-surface/80 ${top ? "justify-center sm:gap-3 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-10" : "justify-between"}`}>
+      {/* In full screen and on phones only page navigation and zoom stay in the toolbar. */}
+      <div className={`flex flex-wrap items-center gap-1 border-b border-slate-200 bg-slate-50/90 px-2 py-1 dark:border-border dark:bg-surface/80 ${folded ? "justify-center sm:gap-3 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-10" : "justify-between"}`}>
         {/* Left: Thumbnails + Page nav */}
         <div className="flex items-center gap-0.5">
-          {!top && <button
+          {!folded && <button
             type="button"
             className={`${iconButton} ${showThumbs ? "bg-slate-200/80 dark:bg-raised" : ""}`}
             title="Miniaturas"
@@ -518,7 +520,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
           >
             <Icon icon={MagnifyingGlassPlus} className="size-3.5" />
           </button>
-          {!top && <button
+          {!folded && <button
             type="button"
             className={`grid size-7 place-items-center rounded transition ${
               zoomMode === "fit-width"
@@ -535,7 +537,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
         </div>
 
         {/* Right: Search & Text */}
-        {!top && <div className="flex items-center gap-0.5">
+        {!folded && <div className="flex items-center gap-0.5">
           <button
             type="button"
             className={`${iconButton} ${showSearch ? "bg-slate-200/80 dark:bg-raised" : ""}`}
