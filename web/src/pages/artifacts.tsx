@@ -1,6 +1,5 @@
-import { ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,Plus,Trash } from "@phosphor-icons/react";
+import { ArrowsIn,ArrowCounterClockwise,ChatCircle,Plus } from "@phosphor-icons/react";
 import { ARTIFACT_KINDS, ArtifactIcon, artifactKind, ArtifactTile } from "../components/artifact-kind";
-import type { ContextAction } from "../components/context-menu";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
@@ -9,11 +8,8 @@ import { api } from "../api/client";
 import { useArtifact,useArtifacts,useArtifactThreads } from "../api/queries/artifacts";
 import { useCall,useProjects } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
-import { Badge, Button, ErrorText, Modal, Notice, PageHeader, Select, iconButton, FilterBar, SearchInput, Segmented } from "../components/ui";
-import { ArtifactActionScope } from "../features/artifacts/artifact-actions";
-import { ArtifactBody } from "../features/artifacts/artifact-body";
-import { FloatingBox,FloatingComposer } from "../features/artifacts/floating-composer";
-import { LinkedThreadsMenu } from "../features/artifacts/linked-threads-menu";
+import { Badge, Button, ErrorText, Modal, Notice, PageHeader, Select, FilterBar, SearchInput, Segmented } from "../components/ui";
+import { ArtifactScreen,useGoToThread } from "../features/artifacts/artifact-screen";
 import { showArtifactTab } from "../features/thread/side-panel";
 import { autoMessage } from "../lib/auto-message";
 import { NewThread } from "./home";
@@ -155,69 +151,40 @@ const NEW = "new";
 export function ArtifactView() {
   const { id } = useParams({ strict: false }) as { id: string };
   const fresh = (useSearch({ strict: false }) as { new?: boolean }).new;
-  return <ArtifactScreen key={id} id={id} fresh={fresh} />;
+  return <ArtifactPage key={id} id={id} fresh={fresh} />;
 }
 
-// ArtifactScreen looks the same as the full screen of the side panel of a thread
-// (ArtifactsPanel), where it goes on after sending a message.
-function ArtifactScreen({ id, fresh }: { id: string; fresh?: boolean }) {
-  const qc = useQueryClient();
+function ArtifactPage({ id, fresh }: { id: string; fresh?: boolean }) {
   const navigate = useNavigate();
+  const goTo = useGoToThread(id);
   const a = useArtifact(id).data;
   const threads = useArtifactThreads(id);
   const [newThread, setNewThread] = useState(false);
   const target = fresh || newThread ? NEW : threads.data ? threads.data[0]?.id ?? NEW : undefined;
   const linked = target === NEW ? undefined : target;
-  const live = !!a && !a.archived_at;
-  const archive = useCall(() => api.artifacts.archive(id), {
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: qk.artifacts() });
-      await navigate({ to: "/artifacts" });
-    },
-  });
-  const goTo = (threadId: string) => {
-    showArtifactTab(threadId, id, { back: true }, true);
-    void navigate({ to: "/threads/$threadId", params: { threadId } });
-  };
-  const lead = <Link to="/artifacts" className={`${iconButton} max-sm:size-11`} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>;
-  const actions = !!threads.data?.length && <LinkedThreadsMenu threads={threads.data} onSelect={goTo} onNew={live ? () => setNewThread(true) : undefined} />;
-  const more: ContextAction[] = [];
-  if (linked) more.push({
-    label: "Abrir en el panel del hilo", icon: <Icon icon={ArrowsIn} className="size-4" />,
-    run: () => {
-      showArtifactTab(linked, id, undefined, false);
-      void navigate({ to: "/threads/$threadId", params: { threadId: linked } });
-    },
-  });
-  if (live) more.push({
-    label: "Enviar a la papelera", icon: <Icon icon={Trash} className="size-4" />, danger: true, separated: more.length > 0,
-    disabled: archive.isPending, run: () => archive.mutate(),
-  });
   return (
     <div className="flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:bottom-[calc(0px_-_var(--keyboard-resize,0px))] max-sm:z-[35] sm:full-section">
-      <ErrorText error={archive.error ?? threads.error} />
-      <ArtifactActionScope threadId={linked}>
-        <ArtifactBody id={id} threadId={linked} top lead={lead} actions={actions} more={more} />
-        {live && target && (
-          <FloatingBox>
-            {linked ? (
-              <FloatingComposer key={linked} threadId={linked} artifact={a} onSent={() => goTo(linked)} />
-            ) : (
-              <NewThread key={a.id} artifact={{
-                project: a.project_id ?? "",
-                // The message names the artifact too: the link of a thread of
-                // another node may arrive after it.
-                message: (text) => {
-                  const untitled = /^((documento|pizarra) )?sin título$/i.test(a.title.trim());
-                  const titleHint = untitled ? " Como todavía tiene el título por defecto, ponle un título descriptivo acorde al contenido al empezar a redactarlo o editarlo." : "";
-                  return autoMessage("artifact", { id: a.id, kind: a.kind, title: a.title }, `Este hilo tiene vinculado el artefacto de Dory ${a.id} (${a.kind}): «${a.title}». ${a.kind === "whiteboard" ? "Es una pizarra: léela con artifact_read (si tiene trazos a mano, abre la imagen que indica o usa artifact_whiteboard_image), dibuja con artifact_whiteboard_apply y señala con artifact_whiteboard_view." : "Léelo con artifact_read y cámbialo con artifact_edit cuando haga falta."}${titleHint}`, text);
-                },
-                link: (thread) => linkWhenKnown(thread, a.id),
-              }} onCreated={goTo} />
-            )}
-          </FloatingBox>
-        )}
-      </ArtifactActionScope>
+      <ArtifactScreen id={id} threadId={linked} full error={threads.error} onNew={() => setNewThread(true)} onSent={linked ? () => goTo(linked) : undefined}
+        more={linked ? [{
+          label: "Abrir en el panel del hilo", icon: <Icon icon={ArrowsIn} className="size-4" />,
+          run: () => {
+            showArtifactTab(linked, id, undefined, false);
+            void navigate({ to: "/threads/$threadId", params: { threadId: linked } });
+          },
+        }] : undefined}
+        starter={a && target === NEW && (
+          <NewThread key={a.id} artifact={{
+            project: a.project_id ?? "",
+            // The message names the artifact too: the link of a thread of
+            // another node may arrive after it.
+            message: (text) => {
+              const untitled = /^((documento|pizarra) )?sin título$/i.test(a.title.trim());
+              const titleHint = untitled ? " Como todavía tiene el título por defecto, ponle un título descriptivo acorde al contenido al empezar a redactarlo o editarlo." : "";
+              return autoMessage("artifact", { id: a.id, kind: a.kind, title: a.title }, `Este hilo tiene vinculado el artefacto de Dory ${a.id} (${a.kind}): «${a.title}». ${a.kind === "whiteboard" ? "Es una pizarra: léela con artifact_read (si tiene trazos a mano, abre la imagen que indica o usa artifact_whiteboard_image), dibuja con artifact_whiteboard_apply y señala con artifact_whiteboard_view." : "Léelo con artifact_read y cámbialo con artifact_edit cuando haga falta."}${titleHint}`, text);
+            },
+            link: (thread) => linkWhenKnown(thread, a.id),
+          }} onCreated={goTo} />
+        )} />
     </div>
   );
 }

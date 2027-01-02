@@ -1,23 +1,17 @@
-import { ArrowLeft,ChatCircle,ChatCircleDots,LinkBreak,Plus,Trash,UploadSimple } from "@phosphor-icons/react";
+import { ChatCircleDots,LinkBreak,Plus,UploadSimple } from "@phosphor-icons/react";
 import { ArtifactIcon } from "../../components/artifact-kind";
-import type { ContextAction } from "../../components/context-menu";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect,useRef,useState } from "react";
+import { useRef,useState } from "react";
 import { api,type ArtifactSummary } from "../../api/client";
-import { useArtifact,useArtifacts,useArtifactThreads,useThreadArtifacts } from "../../api/queries/artifacts";
+import { useArtifacts,useThreadArtifacts } from "../../api/queries/artifacts";
 import { useCall } from "../../api/queries/hooks";
 import { qk } from "../../api/queries/keys";
-import { Button,ErrorText,Input,iconButton } from "../../components/ui";
+import { Button,ErrorText,Input } from "../../components/ui";
 import { artifactOf,artifactTab } from "../thread/panel-state";
-import { useFoldedTools } from "../thread/panel-bar";
 import { showArtifactTab,type SidePanelState } from "../thread/side-panel";
-import { useMobile } from "../../lib/use-mobile";
-import { ArtifactActionScope,useArtifactActions } from "./artifact-actions";
-import { ArtifactBody } from "./artifact-body";
-import { FloatingBox,FloatingComposer } from "./floating-composer";
-import { LinkedThreadsMenu } from "./linked-threads-menu";
+import { ArtifactScreen } from "./artifact-screen";
 import { uploadPdfArtifact } from "./pdf-utils";
 
 // ArtifactsPanel is a tab with an artifact or, without one, the list of those
@@ -83,92 +77,25 @@ export function ArtifactsPanel({ tab, threadId, projectId, panel }: { tab: strin
 }
 
 // OpenArtifact is an artifact in its tab, in the panel or in full screen. It is
-// the same view in both, so what it has loaded, its page and its changes stay:
-// in full screen the pill turns into the box of the thread.
+// the same view in both, so what it has loaded, its page and its changes stay.
 function OpenArtifact({ id, tab, threadId, panel, onList }: { id: string; tab: string; threadId: string; panel: SidePanelState; onList: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const mobile = useMobile();
   const full = panel.full === tab;
-  const folded = useFoldedTools(full);
-  const a = useArtifact(id).data;
   const known = useThreadArtifacts(threadId).data?.find((l) => l.id === id);
-  const threads = useArtifactThreads(id).data;
-  const [startedFull] = useState(full);
-  const [moved, setMoved] = useState(false);
-  if (!moved && full !== startedFull) setMoved(true);
-  const refresh = () => qc.invalidateQueries({ queryKey: qk.artifacts() });
-  const unlink = useCall(() => api.artifacts.unlink(threadId, id), { onSuccess: () => { onList(); return refresh(); } });
-  const archive = useCall(() => api.artifacts.archive(id), {
-    onSuccess: async () => {
-      showArtifactTab(threadId, id, undefined, false);
-      await refresh();
-      await navigate({ to: "/artifacts" });
-    },
-  });
-  const live = !!a && !a.archived_at;
+  const unlink = useCall(() => api.artifacts.unlink(threadId, id), { onSuccess: () => { onList(); return qc.invalidateQueries({ queryKey: qk.artifacts() }); } });
   const place = panel.meta[tab];
   const toNew = () => void navigate({ to: "/artifacts/$id", params: { id }, search: { new: true } });
-  const goTo = (thread: string) => {
-    showArtifactTab(thread, id, { back: true }, true);
-    void navigate({ to: "/threads/$threadId", params: { threadId: thread } });
-  };
-  const fromArtifacts = full && !!place?.back;
-  const leadName = fromArtifacts ? "Artefactos" : "Artefactos del hilo";
-  const lead = <button type="button" className={`${iconButton} max-sm:size-11`} title={leadName} aria-label={leadName}
-    onClick={() => (fromArtifacts ? void navigate({ to: "/artifacts" }) : onList())}><Icon icon={ArrowLeft} className="size-4" /></button>;
-  const inPanel: ContextAction[] = [
-    { label: "Nuevo hilo con este artefacto", icon: <Icon icon={ChatCircleDots} className="size-4" />, run: toNew },
-    ...(known ? [{ label: "Desvincular del hilo", icon: <Icon icon={LinkBreak} className="size-4" />, run: () => unlink.mutate(undefined) }] : []),
-  ];
-  const inFull: ContextAction[] = [
-    ...(mobile && threads?.length ? [{
-      label: "Hilos vinculados", icon: <Icon icon={ChatCircle} className="size-4" />,
-      children: [
-        ...threads.map((t) => ({ label: t.title || "Hilo", icon: <Icon icon={ChatCircle} className="size-4" />, run: () => goTo(t.id) })),
-        ...(live ? [{ label: "Nuevo hilo", icon: <Icon icon={Plus} className="size-4" />, separated: true, run: toNew }] : []),
-      ],
-    }] : []),
-    ...(live ? [{ label: "Enviar a la papelera", icon: <Icon icon={Trash} className="size-4" />, danger: true, separated: true, disabled: archive.isPending, run: () => archive.mutate(undefined) }] : []),
-  ];
-  const actions = full
-    ? !mobile && !!threads?.length && <LinkedThreadsMenu threads={threads} onSelect={goTo} onNew={live ? toNew : undefined} />
-    : !folded && inPanel.map(({ label, icon, run }) => <button key={label} type="button" className={iconButton} title={label} aria-label={label} onClick={run}>{icon}</button>);
   return (
-    <ArtifactActionScope threadId={threadId}>
-      <div data-artifact-screen={full || undefined} className="relative flex h-full min-h-0 flex-col">
-        {full && <LeaveOnEscape onLeave={panel.toggleExpanded} />}
-        <ErrorText error={unlink.error ?? archive.error} />
-        <div className="min-h-0 flex-1">
-          <ArtifactBody id={id} kind={known?.kind} threadId={threadId} top={full} titled lead={lead} actions={actions} more={full ? inFull : folded ? inPanel : undefined}
-            initialPage={place?.page ?? 1} onPageChange={(page, visiblePages) => panel.setMeta(tab, { page, visiblePages })} />
-        </div>
-        {full && live && <FloatingBox grow={moved}><FloatingComposer threadId={threadId} artifact={a} /></FloatingBox>}
-      </div>
-    </ArtifactActionScope>
+    <ArtifactScreen id={id} kind={known?.kind} threadId={threadId} full={full} titled error={unlink.error}
+      onList={full && place?.back ? undefined : onList} onLeave={panel.toggleExpanded} onNew={toNew}
+      onArchived={() => showArtifactTab(threadId, id, undefined, false)}
+      panelActions={[
+        { label: "Nuevo hilo con este artefacto", icon: <Icon icon={ChatCircleDots} className="size-4" />, run: toNew },
+        ...(known ? [{ label: "Desvincular del hilo", icon: <Icon icon={LinkBreak} className="size-4" />, run: () => unlink.mutate(undefined) }] : []),
+      ]}
+      initialPage={place?.page ?? 1} onPageChange={(page, visiblePages) => panel.setMeta(tab, { page, visiblePages })} />
   );
-}
-
-// LeaveOnEscape goes back to the panel with Esc, unless the key is for something
-// open over the artifact, a comment under way or a field being written in.
-function LeaveOnEscape({ onLeave }: { onLeave: () => void }) {
-  const { active } = useArtifactActions();
-  const leave = useRef(onLeave);
-  useEffect(() => { leave.current = onLeave; });
-  useEffect(() => {
-    if (active) return;
-    // It looks before anything else handles the key, while what it closes is still there.
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || !(e.target instanceof Element)) return;
-      if (e.target !== document.body && !e.target.closest("[data-artifact-screen]")) return;
-      if (e.target.closest('input, textarea, select, [contenteditable="true"], .excalidraw')) return;
-      const over = document.querySelectorAll('.popup, dialog[open], [aria-modal="true"]');
-      if (![...over].some((el) => el.getClientRects().length)) leave.current();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [active]);
-  return null;
 }
 
 function Row({ a, onClick, disabled }: { a: ArtifactSummary; onClick: () => void; disabled?: boolean }) {
