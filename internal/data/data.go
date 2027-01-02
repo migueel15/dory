@@ -90,9 +90,12 @@ func (s *Store) AgentInstructions() Resource[AgentInstruction] {
 	return Resource[AgentInstruction]{s, "agent_instruction"}
 }
 
-// Filter matches columns exactly. Limit defaults to 100 (maximum 1000).
+// Filter matches columns exactly. IDs, when set, matches the single-column id
+// of the entity (for entities with a simple id key). Limit defaults to 100
+// (maximum 1000).
 type Filter struct {
 	Fields          map[string]any
+	IDs             []string
 	Limit, Offset   int
 	IncludeArchived bool
 }
@@ -255,6 +258,17 @@ func queryRowsLimit(ctx context.Context, q querier, entity string, f Filter, loo
 	if !f.IncludeArchived {
 		where = append(where, "row.archived_at IS NULL")
 	}
+	if len(f.IDs) > 0 {
+		if len(f.IDs) > 1000 {
+			return nil, ErrInvalid.Msgf("too many ids")
+		}
+		marks := make([]string, len(f.IDs))
+		for i, id := range f.IDs {
+			marks[i] = "?"
+			args = append(args, id)
+		}
+		where = append(where, "row.id IN ("+strings.Join(marks, ", ")+")")
+	}
 	for col, v := range f.Fields {
 		if columns[col] == "" || col == "state_stale" {
 			return nil, ErrInvalid.Msgf("unknown field %q", col)
@@ -332,6 +346,18 @@ func (s *Store) LocalDB() *sql.DB { return s.db }
 
 // listAllPage is the page size of ListAll; tests shrink it.
 var listAllPage = 1000
+
+// ListByIDs reads the rows whose simple id is in ids, archived included when
+// includeArchived is set.
+func (r Resource[T]) ListByIDs(ctx context.Context, ids []string, includeArchived bool) ([]T, error) {
+	if len(ids) == 0 {
+		return []T{}, nil
+	}
+	if len(ids) > 1000 {
+		return nil, ErrInvalid.Msgf("too many ids")
+	}
+	return r.list(ctx, r.s.readDB(), Filter{IDs: ids, Limit: len(ids), IncludeArchived: includeArchived}, false)
+}
 
 // ListAll reads every matching row from the requested offset in bounded pages.
 // The read transaction keeps the ordering stable across pages.

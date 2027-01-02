@@ -107,4 +107,5 @@ export const qk = {
   paletteTasks: key<[text: string]>("palette-tasks"),
   githubClosedSearch: key<[project: string, text: string]>("github-closed-search"),
   paletteGithub: key<[text: string]>("palette-github"),
+  refs: key<[threads: string[], artifacts: string[], tasks: string[]]>("refs"),
 };

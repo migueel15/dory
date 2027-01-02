@@ -39,7 +39,7 @@ const output = "web/src/api/types.gen.ts"
 var roots = []any{
 	data.Project{}, data.Repository{}, data.RepositoryLocation{}, data.ProjectLocation{}, data.Task{}, data.Dependency{},
 	data.Plan{}, data.Memory{}, data.Skill{}, data.SkillState{}, data.Notice{}, data.Setting{},
-	data.Thread{}, data.Hit{}, data.Artifact{}, data.ArtifactLink{}, app.ArtifactSummary{},
+	data.Thread{}, data.Hit{}, data.Artifact{}, data.ArtifactLink{}, app.ArtifactSummary{}, api.RefsResponse{},
 	app.ArtifactVersionSummary{}, app.ArtifactDiff{},
 	runtime.Message{}, runtime.ToolCall{}, runtime.FileEdit{}, runtime.Todo{}, runtime.Question{},
 	runtime.Option{}, runtime.Request{}, runtime.SecretPrompt{}, runtime.Queued{}, runtime.Attachment{},
@@ -154,6 +154,8 @@ var overrides = map[string]string{
 	"Card.column":                      "Column",
 	"BoardCard.column":                 "Column",
 	"BoardCard.stage":                  "Stage",
+	"RefsThread.status":                "ThreadStatus",
+	"RefsTask.stage":                   "Stage",
 	"Card.pr_state":                    `"open" | "draft" | "merged" | "closed"`,
 	"Job.kind":                         `"login" | "update" | "install"`,
 	"UpdateStatus.state":               `"idle" | "updating" | "failed"`,

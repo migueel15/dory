@@ -2,7 +2,8 @@ import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
 import { openReference } from "./open-reference";
 import { readReference } from "./read-reference";
 import type { ThreadView } from "../../api/client";
-import { ArtifactRefContext, FileRefContext, GithubRefsContext, ThreadBrowserContext, type FileRef, type GithubRefs } from "../../components/refs";
+import { useDoryRefs } from "../../api/queries/refs";
+import { ArtifactRefContext, DoryRefsContext, FileRefContext, GithubRefsContext, ThreadBrowserContext, type FileRef, type GithubRefs } from "../../components/refs";
 import { fileBuffers } from "../../lib/files/buffers";
 import { useProjectRefs } from "../github/project-refs";
 import { openInThreadBrowser } from "./browser-panel";
@@ -16,8 +17,9 @@ const noRefs: GithubRefs = { open: new Map() };
 // another thread's panel). onOpen runs after, for a view that does not show
 // that panel. The openers are stable: the composer does not rerender with each
 // token of the answer.
-export function RefOpeners({ thread: t, panelThreadId, onOpen, children }: { thread: ThreadView; panelThreadId?: string; onOpen?: () => void; children: ReactNode }) {
+export function RefOpeners({ thread: t, panelThreadId, onOpen, texts = [], children }: { thread: ThreadView; panelThreadId?: string; onOpen?: () => void; texts?: readonly string[]; children: ReactNode }) {
   const refs = useProjectRefs(t.project_id);
+  const doryRefs = useDoryRefs(t.id, texts);
   const latest = useRef(onOpen);
   useLayoutEffect(() => { latest.current = onOpen; });
   const panelId = panelThreadId ?? t.id;
@@ -45,12 +47,14 @@ export function RefOpeners({ thread: t, panelThreadId, onOpen, children }: { thr
     latest.current?.();
   }, [panelId]);
   return (
-    <FileRefContext.Provider value={openFile}>
-      <ArtifactRefContext.Provider value={openArtifact}>
-        <GithubRefsContext.Provider value={refs ?? noRefs}>
-          <ThreadBrowserContext.Provider value={openPage}>{children}</ThreadBrowserContext.Provider>
-        </GithubRefsContext.Provider>
-      </ArtifactRefContext.Provider>
-    </FileRefContext.Provider>
+    <DoryRefsContext.Provider value={doryRefs}>
+      <FileRefContext.Provider value={openFile}>
+        <ArtifactRefContext.Provider value={openArtifact}>
+          <GithubRefsContext.Provider value={refs ?? noRefs}>
+            <ThreadBrowserContext.Provider value={openPage}>{children}</ThreadBrowserContext.Provider>
+          </GithubRefsContext.Provider>
+        </ArtifactRefContext.Provider>
+      </FileRefContext.Provider>
+    </DoryRefsContext.Provider>
   );
 }

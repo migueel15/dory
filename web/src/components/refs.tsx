@@ -1,11 +1,13 @@
 import { CIIndicator, GitPullRequestClosed, GitPullRequestDraft } from "../features/github/ci";
 import { consent, importImage, readImage, remoteImage } from "../lib/image-source";
 import { Children, createContext, useContext, useEffect, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ImgHTMLAttributes, type ReactNode } from "react";
-import { ArrowsOutSimple, CheckCircle, Copy, FileText, GitMerge, GitPullRequest, Globe, RadioButton, XCircle } from "@phosphor-icons/react";
+import { Archive, ArrowsOutSimple, ChatCircleText, CheckCircle, Circle, CircleNotch, Copy, FileText, GitMerge, GitPullRequest, Globe, Kanban, RadioButton, WarningCircle, XCircle } from "@phosphor-icons/react";
 import { Icon } from "./icon";
 import { Link } from "@tanstack/react-router";
 import { useGithubRef } from "../features/github/ref-state";
 import { parseGithubRef, refStateLabel, refTone, type GithubRefItem, type GithubRefState, type RefTone } from "../lib/github-refs";
+import { doryRefKindLabel, doryRefStatus, doryRefTitle, EMPTY_DORY_REFS, parseDoryRef, resolveDoryUuid, type DoryEntityRef, type DoryRefsIndex, type DoryRefTone } from "../lib/dory-refs";
+import { useOpenConversation } from "../lib/side-chats";
 import { events } from "../lib/store";
 import { storage, storageKeys } from "../lib/storage";
 import { fileLabel, looksLikeFile } from "../lib/file-icons";
@@ -15,6 +17,7 @@ import { ModelLogo } from "./model-logo";
 import { useFileMenu } from "./file-menu";
 import { copyText } from "./ui";
 import { ImageLightbox } from "./image-lightbox";
+import { artifactKind, ArtifactIcon } from "./artifact-kind";
 
 // GitHub pull requests and issues open inside Dory, which shows them.
 const GH = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(pull|issues)\/(\d+)(?:[/?#].*)?$/;
@@ -46,7 +49,10 @@ export const GithubRefsContext = createContext<GithubRefs | undefined>(undefined
 // messages so they match the composer, while assistant replies stay inline text).
 export const RefChipContext = createContext(false);
 
-export type RefKind = RefTone | "file" | "web" | "pdf" | "model" | "command" | "skill" | "env" | "thread" | "quote";
+// DoryRefsContext carries the resolved metadata of dory:// references in chat.
+export const DoryRefsContext = createContext<DoryRefsIndex | undefined>(undefined);
+
+export type RefKind = RefTone | "file" | "web" | "pdf" | "model" | "command" | "skill" | "env" | "thread" | "task" | "artifact" | "quote";
 
 // References read as text with the real icon of what they name (file type,
 // model logo, GitHub, web, thread) and a soft tint, without a box. In the
@@ -68,6 +74,8 @@ const REF_INK: Record<RefKind, string> = {
   skill: "!text-tint-fuchsia",
   env: "!text-tint-teal",
   thread: "!text-accent-text",
+  task: "!text-accent-text",
+  artifact: "!text-slate-900 dark:!text-text",
   quote: "!text-slate-600 dark:!text-text-secondary",
 };
 const REF_COMPOSER_CHIP: Record<RefKind, string> = {
@@ -85,14 +93,17 @@ const REF_COMPOSER_CHIP: Record<RefKind, string> = {
   skill: "bg-tint-fuchsia/10 ring-tint-fuchsia/25",
   env: "bg-tint-teal/10 ring-tint-teal/25",
   thread: "bg-accent-subtle ring-accent-border",
+  task: "bg-accent-subtle ring-accent-border",
+  artifact: "bg-slate-900/[0.06] ring-slate-900/15 dark:bg-white/10 dark:ring-white/15",
   quote: "bg-slate-500/10 ring-slate-400/25 dark:bg-muted/10 dark:ring-muted/25",
 };
 const REF_HOVER = "cursor-pointer decoration-1 underline-offset-[0.2em] hover:!underline";
+export const REF_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-mark";
 const REF_COMPOSER_BASE = "rounded-full py-[0.06em] ring-1 [box-decoration-break:clone]";
 const REF_SENT_CHIP_BASE = "rounded-full pl-[0.42em] pr-[0.28em] py-[0.08em] leading-[1.2] font-normal ring-1 [box-decoration-break:clone]";
 
 export const refCls = (kind: RefKind, clickable = true, extra = "", chip: boolean | "composer" = false) =>
-  `${chip === "composer" ? `${REF_COMPOSER_BASE} ${REF_COMPOSER_CHIP[kind]}` : chip ? `${REF_SENT_CHIP_BASE} ${REF_COMPOSER_CHIP[kind]}` : "ml-[0.15em] font-medium"} !no-underline ${REF_INK[kind]} ${clickable ? REF_HOVER : ""} ${extra}`;
+  `${chip === "composer" ? `${REF_COMPOSER_BASE} ${REF_COMPOSER_CHIP[kind]}` : chip ? `${REF_SENT_CHIP_BASE} ${REF_COMPOSER_CHIP[kind]}` : "ml-[0.15em] font-medium"} !no-underline ${REF_INK[kind]} ${clickable ? `${REF_HOVER} ${REF_FOCUS}` : ""} ${extra}`;
 
 // REF_ICON_SIZE is the one size of these icons: messages, composer and menus.
 export const REF_ICON_SIZE = "size-[0.77rem]";
@@ -171,6 +182,64 @@ function GithubTextRef({ children, ...to }: GithubTarget & { children?: ReactNod
   );
 }
 
+const REF_TONE_CLASS: Record<DoryRefTone, string> = {
+  muted: "text-slate-500 dark:text-muted",
+  success: "text-success-text",
+  warning: "text-warning-text",
+  danger: "text-danger-text",
+  info: "text-info-text",
+  accent: "text-accent-text",
+};
+
+// DoryRefChip renders a dory://thread|artifact|task link inline in prose.
+// It keeps the text color and icon shape of references, adds an optional
+// status glyph, and opens the entity in the side panel or its own view.
+function DoryRefChip({ ref: target, label, className = "" }: { ref: DoryEntityRef; label?: ReactNode; className?: string }) {
+  const refs = useContext(DoryRefsContext) ?? EMPTY_DORY_REFS;
+  const asChip = useContext(RefChipContext);
+  const openArtifact = useContext(ArtifactRefContext);
+  const openConversation = useOpenConversation();
+  const thread = target.kind === "thread" ? refs.threads.get(target.id) : undefined;
+  const artifact = target.kind === "artifact" ? refs.artifacts.get(target.id) : undefined;
+  const status = doryRefStatus(target, refs);
+  const title = doryRefTitle(target, refs, typeof label === "string" ? label : undefined);
+  const kindLabel = doryRefKindLabel(target.kind);
+  const artifactDetail = target.kind === "artifact" ? ` · ${artifactKind(artifact?.kind).label}` : "";
+  const detail = `${kindLabel}${artifactDetail}${status ? ` · ${status.label}` : ""}`;
+
+  let icon: ReactNode;
+  if (target.kind === "thread") icon = <Icon icon={ChatCircleText} />;
+  else if (target.kind === "artifact") icon = <ArtifactIcon kind={artifact?.kind} className="size-full" />;
+  else icon = <Icon icon={Kanban} />;
+
+  let mark: ReactNode;
+  if (status?.mark) {
+    const tone = REF_TONE_CLASS[status.tone];
+    if (status.label === "Archivado" || status.label === "Archivada") mark = <Icon icon={Archive} className={tone} />;
+    else if (target.kind === "thread" && thread?.status === "working") mark = <Icon icon={CircleNotch} className={`animate-spin ${tone}`} />;
+    else if (target.kind === "thread" && thread?.status === "waiting") mark = <Icon icon={WarningCircle} weight="fill" className={tone} />;
+    else if (target.kind === "thread" && thread?.status === "error") mark = <Icon icon={XCircle} weight="fill" className={tone} />;
+    else mark = <Icon icon={Circle} weight="fill" className={tone} />;
+  }
+
+  const titleAttr = `${detail}\n${title}`;
+  const cls = refCls(target.kind, true, className, asChip);
+  const body = <RefBody icon={icon} mark={mark}>{title}</RefBody>;
+
+  if (target.kind === "thread") {
+    if (thread?.side_of || thread?.parent_id) {
+      const open = openConversation({ id: target.id, side_of: thread.side_of, parent_id: thread.parent_id });
+      return <button type="button" data-ref="" title={titleAttr} className={`${cls} inline text-left`} {...open}>{body}</button>;
+    }
+    return <Link to="/threads/$threadId" params={{ threadId: target.id }} data-ref="" title={titleAttr} className={cls}>{body}</Link>;
+  }
+  if (target.kind === "artifact") {
+    if (openArtifact) return <button type="button" data-ref="" title={titleAttr} className={`${cls} inline text-left`} onClick={() => openArtifact(target.id)}>{body}</button>;
+    return <Link to="/artifacts/$id" params={{ id: target.id }} data-ref="" title={titleAttr} className={cls}>{body}</Link>;
+  }
+  return <Link to="/tasks" search={{ task: target.id } as never} data-ref="" title={titleAttr} className={cls}>{body}</Link>;
+}
+
 // A bare URL shows what it points to; a label written by the author stays.
 const isBare = (children: ReactNode, href: string) => typeof children === "string" && (children === href || `http://${children}` === href || `https://${children}` === href);
 const shortUrl = (href: string) => {
@@ -205,6 +274,16 @@ export function RefLink({ href, children, node: _n, onClick, className = "", ...
   const openRef = useContext(FileRefContext);
   const openInBrowser = useContext(ThreadBrowserContext);
   const asChip = useContext(RefChipContext);
+  const dory = parseDoryRef(href);
+  if (dory) {
+    if (dory.kind === "pull" || dory.kind === "issue") {
+      return <GithubRefLink owner={dory.owner} repo={dory.repo} number={String(dory.number)} kind={dory.kind === "pull" ? "pulls" : "issues"} className={className}>
+        {isBare(children, href ?? "") ? undefined : children}
+      </GithubRefLink>;
+    }
+    return <DoryRefChip ref={dory} label={children} className={className} />;
+  }
+  if (href?.startsWith("dory://")) return <span className={className}>{children}</span>;
   const gh = githubRoute(href);
   if (gh && href) {
     const { kind, ...to } = gh;
@@ -256,10 +335,12 @@ export function RefLink({ href, children, node: _n, onClick, className = "", ...
   return <a href={normalizedHref} target={rest.target} rel={rest.rel} onClick={handleClick} className={className} {...rest}>{children}</a>;
 }
 
-// RefCode turns inline code that names a model (`claude-opus-5-5`) or, when the
-// view handles them, a file (`a/b.go:12`) into a reference.
+// RefCode turns inline code that names a model (`claude-opus-5-5`), a file
+// (`a/b.go:12`) or a known Dory UUID into a reference. An unknown UUID stays
+// code and never triggers a request.
 export function RefCode({ children, className, node: _n, ...rest }: HTMLAttributes<HTMLElement> & { node?: unknown }) {
   const openRef = useContext(FileRefContext);
+  const refs = useContext(DoryRefsContext);
   const asChip = useContext(RefChipContext);
   const text = !className && typeof children === "string" && !children.includes("\n") ? children : "";
   const model = text ? parseModelId(text) : undefined;
@@ -268,6 +349,8 @@ export function RefCode({ children, className, node: _n, ...rest }: HTMLAttribut
   }
   const file = openRef && text ? parseFileRef(text) : undefined;
   if (file && openRef && looksLikeFile(file.path)) return <FileRefButton file={file} onOpen={openRef} />;
+  const known = text ? resolveDoryUuid(refs, text) : undefined;
+  if (known) return <DoryRefChip ref={known} />;
   return <code className={className} {...rest}>{children}</code>;
 }
 

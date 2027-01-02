@@ -25,7 +25,7 @@ export const MdStreaming = createContext(false);
 // Normalize Windows paths (\ -> / and file://C:/... -> file:///C:/...).
 const normalizeFileUrl = (url: string) =>
   url.replace(/\\/g, "/").replace(/^file:\/\/([A-Za-z]:\/)/, "file:///$1");
-const keepLocal = (url: string) => (url.startsWith("file://") ? normalizeFileUrl(url) : defaultUrlTransform(url));
+const keepLocal = (url: string) => (url.startsWith("dory://") ? url : url.startsWith("file://") ? normalizeFileUrl(url) : defaultUrlTransform(url));
 
 // CodeBlock renders fenced code with syntax colors and a copy button, or
 // delegates mermaid and vega-lite blocks to their inline visual renderers.
