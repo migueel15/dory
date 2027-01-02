@@ -41,6 +41,9 @@ export function SideChat({ hostId, id, onGone }: { hostId: string; id: string; o
   const t = summary.data;
   if (t === null) return <p className="p-4 text-sm text-slate-500 dark:text-muted">Esta conversación ya no está disponible.</p>;
   const side = !!t?.side_of;
+  const label = side
+    ? t?.mode === "chat" ? "Chat lateral" : "Chat lateral · comparte carpeta y cambios en disco"
+    : t?.parent_id ? "Subagente" : t?.archived_at ? "Hilo archivado" : "Hilo";
   const empty = !view.data?.messages.length;
   const addToHost = () => {
     if (!t) return;
@@ -66,7 +69,7 @@ export function SideChat({ hostId, id, onGone }: { hostId: string; id: string; o
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 px-3 py-1 text-xs text-slate-500 dark:border-border dark:text-muted">
         <Icon icon={ChatsCircle} className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">{!side ? "Subagente" : t?.mode === "chat" ? "Chat lateral" : "Chat lateral · comparte carpeta y cambios en disco"}</span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
         {!side && t?.branch && (
           <span className="inline-flex min-w-0 max-w-[40%] shrink items-center gap-1 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[0.6875rem] font-medium text-slate-600 dark:bg-raised dark:text-text-secondary" title={`Rama ${t.branch}`}>
             <Icon icon={GitBranch} className="size-3 shrink-0" />

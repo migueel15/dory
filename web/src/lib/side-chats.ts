@@ -71,6 +71,38 @@ export function useSideOpenTarget() {
 
 type Conversation = { id: string; side_of?: string | null; parent_id?: string | null };
 
+// useOpenThreadRef opens a Dory thread reference in the panel of the current
+// thread by default. Ctrl/Cmd+click, the middle button or being outside a
+// thread open it in the main view instead.
+export function useOpenThreadRef() {
+  const navigate = useNavigate();
+  const { threadId } = useParams({ strict: false }) as { threadId?: string };
+  return (id: string) => {
+    const openMain = () => void navigate({ to: "/threads/$threadId", params: { threadId: id } });
+    const open = (main: boolean) => {
+      if (main || !threadId) return openMain();
+      if (id === threadId) return;
+      showSideTab(threadId, id);
+    };
+    return {
+      onClick: (e: MouseEvent) => {
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          open(true);
+          return;
+        }
+        open(false);
+      },
+      onAuxClick: (e: MouseEvent) => {
+        if (e.button === 1) {
+          e.preventDefault();
+          open(true);
+        }
+      },
+    };
+  };
+}
+
 // useOpenConversation gives the click handlers that open a side chat or a
 // subagent in the panel of its host or in the main view. Ctrl/Cmd+click and
 // the middle button pick the other one.

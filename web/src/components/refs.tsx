@@ -7,7 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { useGithubRef } from "../features/github/ref-state";
 import { parseGithubRef, refStateLabel, refTone, type GithubRefItem, type GithubRefState, type RefTone } from "../lib/github-refs";
 import { doryRefKindLabel, doryRefStatus, doryRefTitle, EMPTY_DORY_REFS, parseDoryRef, resolveDoryUuid, type DoryEntityRef, type DoryRefsIndex, type DoryRefTone } from "../lib/dory-refs";
-import { useOpenConversation } from "../lib/side-chats";
+import { useOpenThreadRef } from "../lib/side-chats";
 import { events } from "../lib/store";
 import { storage, storageKeys } from "../lib/storage";
 import { fileLabel, looksLikeFile } from "../lib/file-icons";
@@ -198,7 +198,7 @@ function DoryRefChip({ ref: target, label, className = "" }: { ref: DoryEntityRe
   const refs = useContext(DoryRefsContext) ?? EMPTY_DORY_REFS;
   const asChip = useContext(RefChipContext);
   const openArtifact = useContext(ArtifactRefContext);
-  const openConversation = useOpenConversation();
+  const openThreadRef = useOpenThreadRef();
   const thread = target.kind === "thread" ? refs.threads.get(target.id) : undefined;
   const artifact = target.kind === "artifact" ? refs.artifacts.get(target.id) : undefined;
   const status = doryRefStatus(target, refs);
@@ -227,11 +227,7 @@ function DoryRefChip({ ref: target, label, className = "" }: { ref: DoryEntityRe
   const body = <RefBody icon={icon} mark={mark}>{title}</RefBody>;
 
   if (target.kind === "thread") {
-    if (thread?.side_of || thread?.parent_id) {
-      const open = openConversation({ id: target.id, side_of: thread.side_of, parent_id: thread.parent_id });
-      return <button type="button" data-ref="" title={titleAttr} className={`${cls} inline text-left`} {...open}>{body}</button>;
-    }
-    return <Link to="/threads/$threadId" params={{ threadId: target.id }} data-ref="" title={titleAttr} className={cls}>{body}</Link>;
+    return <button type="button" data-ref="" title={titleAttr} className={`${cls} inline text-left`} {...openThreadRef(target.id)}>{body}</button>;
   }
   if (target.kind === "artifact") {
     if (openArtifact) return <button type="button" data-ref="" title={titleAttr} className={`${cls} inline text-left`} onClick={() => openArtifact(target.id)}>{body}</button>;
