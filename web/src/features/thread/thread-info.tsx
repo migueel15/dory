@@ -46,6 +46,9 @@ const interactiveRow = "flex min-h-9 items-center gap-2.5 rounded-lg px-1.5 py-1
 const actionRow = `mx-2.5 ${interactiveRow}`;
 const row = "flex items-center gap-2.5 px-4 py-2 text-sm";
 
+// headerCardHeight keeps a header card above the phone tab bar and the system areas.
+export const headerCardHeight = "max-h-[calc(100dvh-7rem)] max-sm:max-h-[calc(100dvh_-_var(--safe-top)_-_var(--tabbar)_-_4.5rem)]";
+
 // headerButton is the look of the thread header buttons that open a card: details and task.
 // On phones they are as tall as the floating menu button and share one box in the header.
 export const headerButton = (active: boolean) => `relative grid size-8 place-items-center rounded-md text-slate-600 hover:bg-slate-100 max-sm:size-[2.875rem] max-sm:rounded-full dark:text-text-secondary dark:hover:bg-raised ${active ? "bg-slate-100 dark:bg-raised" : ""}`;
@@ -208,7 +211,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = f
       </button>
       {managing === t.id && <ThreadAutomations thread={t} pulls={pulls} onClose={() => setManaging(undefined)} />}
       {shown && (
-        <div ref={panel} role="region" aria-label="Información del hilo" className="popup notif-in fixed z-30 max-h-[calc(100dvh-7rem)] max-sm:max-h-[calc(100dvh_-_var(--safe-top)_-_var(--tabbar)_-_4.5rem)] w-80 overflow-y-auto overscroll-contain divide-y divide-slate-200 py-1 dark:divide-border">
+        <div ref={panel} role="region" aria-label="Información del hilo" className={`popup notif-in fixed z-30 ${headerCardHeight} w-80 overflow-y-auto overscroll-contain divide-y divide-slate-200 py-1 dark:divide-border`}>
           {heading}
           <div className="pb-1">
             <div className="flex items-center">

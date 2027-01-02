@@ -326,7 +326,10 @@
   --color-ref-file: var(--dory-ref-file);
 }
 
-:where(button, a):focus-visible { outline: none; }
+/* In base, so a control that draws its own focus outline keeps it. */
+@layer base {
+  :where(button, a):focus-visible { outline: none; }
+}
 .dark :where(input, textarea, select):not(.outline-none):focus-visible {
   outline: 2px solid var(--color-accent-text);
   outline-offset: 2px;

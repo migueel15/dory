@@ -22,6 +22,13 @@ export function Button({ variant = "default", className, ...p }: ButtonHTMLAttri
 }
 
 // pill styles links that act as secondary buttons (navigation, external links).
+export const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-mark";
+// headerPill is a trigger with text in a thread header: a floating piece on phones.
+export const headerPill = (mobile: boolean, active: boolean, compact = false) => cx(
+  "flex min-w-0 items-center gap-1.5 text-xs font-medium tabular-nums", focusRing,
+  mobile ? "popup pointer-events-auto h-12 rounded-full px-3 active:bg-slate-100 dark:active:bg-raised"
+    : cx("h-8 rounded-md hover:bg-slate-100 dark:hover:bg-raised", compact ? "gap-1 px-1" : "px-2", active && "bg-slate-100 dark:bg-raised"),
+);
 export const pill = "inline-flex min-h-11 sm:min-h-0 shrink-0 items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-border-strong dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white";
 export const Arrow = ({ back }: { back?: boolean }) => (
   <Icon icon={ArrowRight} aria-hidden="true" className={cx("size-3.5", back && "rotate-180")} />

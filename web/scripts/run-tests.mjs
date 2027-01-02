@@ -11,6 +11,8 @@ const sourceFiles = [
   "src/features/thread/thread-groups.test.ts",
   "src/features/thread/captain.ts",
   "src/features/thread/captain.test.ts",
+  "src/features/thread/header-cards.ts",
+  "src/features/thread/header-cards.test.ts",
   "src/features/thread/panel-state.ts",
   "src/features/thread/panel-state.test.ts",
   "src/features/palette/palette-search.ts",

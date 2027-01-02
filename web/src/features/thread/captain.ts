@@ -89,6 +89,17 @@ export function captainCrewSummary(
   };
 }
 
+// captainPillLabel is the most urgent part of the summary, what fits in the header.
+export function captainPillLabel(summary: CaptainCrewSummary): string {
+  return summary.line.split(" · ")[0];
+}
+
+// captainPillCount is what stays of the pill when the header has no room for words.
+export function captainPillCount(summary: CaptainCrewSummary): string {
+  const count = summary.needsYou || summary.working || summary.total;
+  return count ? String(count) : "";
+}
+
 export function groupCaptainCrew(
   crew: Thread[],
   needsAttentionFn: (t: Thread) => boolean = defaultNeedsAttention,
