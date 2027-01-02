@@ -89,6 +89,11 @@ export function captainCrewSummary(
   };
 }
 
+// captainPillLabel is the most urgent part of the summary, what fits in the header.
+export function captainPillLabel(summary: CaptainCrewSummary): string {
+  return summary.line.split(" · ")[0];
+}
+
 export function groupCaptainCrew(
   crew: Thread[],
   needsAttentionFn: (t: Thread) => boolean = defaultNeedsAttention,

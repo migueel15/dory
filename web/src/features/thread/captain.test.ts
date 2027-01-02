@@ -5,6 +5,7 @@ import {
   canAssignToCaptain,
   canBeCaptain,
   captainCrewSummary,
+  captainPillLabel,
   filterCaptainMessages,
   groupCaptainCrew,
   isCaptain,
@@ -105,4 +106,10 @@ test("filterCaptainMessages filters internal noise and keeps fallback assistant 
     clean.map((m) => m.id),
     ["u1", "a-cap", "q1", "sys-ok", "sys-fail", "a-fallback"],
   );
+});
+
+test("captainPillLabel keeps the most urgent part of the summary", () => {
+  assert.equal(captainPillLabel({ line: "1 te necesita · 2 en curso" }), "1 te necesita");
+  assert.equal(captainPillLabel({ line: "2 en curso" }), "2 en curso");
+  assert.equal(captainPillLabel({ line: "Sin tripulación" }), "Sin tripulación");
 });

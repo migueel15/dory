@@ -2,7 +2,7 @@ import { AnimatedTitle } from "../../components/animated-title";
 import { useAnchor } from "../../lib/anchor";
 import { showToast } from "../../components/notices";
 import { ProjectIcon } from "../../components/project-icon";
-import { ArrowBendLeftUp,CaretDown,ChatCircle,Circle,CircleNotch,ClockCounterClockwise,Compass,GitDiff,Info,Kanban,SidebarSimple,WarningCircle,XCircle } from "@phosphor-icons/react";
+import { ArrowBendLeftUp,CaretDown,ChatCircle,Circle,CircleNotch,ClockCounterClockwise,GitDiff,Info,Kanban,SidebarSimple,WarningCircle,XCircle } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate,useParams } from "@tanstack/react-router";
@@ -12,7 +12,7 @@ import { useThreadLive } from "../../api/live";
 import { useNodeProviders,useProjects,useThreadView } from "../../api/queries/hooks";
 import { api } from "../../api/client";
 import { qk } from "../../api/queries/keys";
-import { needsAttention,useAdoptSession,useExternalSession,useThreadAction,useThreadCaptain,useThreadDiff,useThreadSummary } from "../../api/queries/threads";
+import { useAdoptSession,useExternalSession,useThreadAction,useThreadCaptain,useThreadDiff,useThreadSummary } from "../../api/queries/threads";
 import { ContextMenu,type ContextAction } from "../../components/context-menu";
 import { useCommand } from "../../components/shortcuts";
 import { Badge,Button,ErrorText,menuInset,uuid } from "../../components/ui";
@@ -58,10 +58,11 @@ import { useArtifactTabs } from "../artifacts/use-artifact-tabs";
 import { PANEL_MOVE_MS,artifactOf } from "./panel-state";
 import type { PanelTabs } from "./panel-switcher";
 import { SidePanel,SidePanelToggle,kindOf,showPanelTab,showSideTab,useSidePanel,type SidePanelState } from "./side-panel";
-import { captainCrewSummary,filterCaptainMessages,isCaptain } from "./captain";
+import { filterCaptainMessages,isCaptain } from "./captain";
+import { CaptainPill } from "./captain-pill";
 import { CaptainCrewPanel } from "./captain-crew-panel";
 import { CaptainRequests } from "./captain-requests";
-import { CaptainStatusBar,CaptainWorkerBar } from "./captain-bars";
+import { CaptainWorkerBar } from "./captain-bars";
 import { ThreadInfo,headerButton } from "./thread-info";
 import { useThreadMenu } from "./thread-menu";
 
@@ -88,6 +89,8 @@ function ThreadContent({ threadId }: { threadId: string }) {
   const taskId = thread?.task_id ?? null;
   const features = modeFeatures(threadMode(thread));
   const captain = isCaptain(thread);
+  // The header switches it and the chat below filters by it.
+  const [showInternal, setShowInternal] = useState(false);
   // A chat never keeps code tabs, even when it was opened from a remembered state.
   // A non-captain thread never keeps the crew tab.
   useEffect(() => {
@@ -232,8 +235,8 @@ function ThreadContent({ threadId }: { threadId: string }) {
       <div className={`absolute right-2 -top-1 z-30 sm:-top-2 ${panel.open || swipeProgress !== null ? "max-lg:z-[45]" : ""} ${hasWindowClose ? "sm:right-[4.4375rem]" : "sm:right-[0.6875rem]"}`}><SidePanelToggle panel={panel} /></div>
       {/* Only the chat rises with the phone keyboard; the side panel next to it stays whole (native-keyboard.ts). */}
       <div onPointerEnter={toComposer} inert={panel.expanded} className="keyboard-follow flex min-h-0 min-w-0 flex-1 flex-col overflow-x-clip max-sm:px-2">
-        <Header threadId={threadId} panel={panel} />
-        {!chatCovered && <ThreadChat threadId={threadId} underHeader boxAway={boxAway} />}
+        <Header threadId={threadId} panel={panel} showInternal={showInternal} setShowInternal={setShowInternal} />
+        {!chatCovered && <ThreadChat threadId={threadId} underHeader boxAway={boxAway} showInternal={showInternal} />}
       </div>
       <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} {...tabs}
         render={(k) => (k === "crew" ? <CaptainCrewPanel captainId={threadId} active={panel.open && panel.shown === "crew"} /> : kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} onSaved={() => panel.close(k)} /> : kindOf(k) === "artifacts" ? <Suspense fallback={null}><ArtifactsPanel key={k} tab={k} threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense> : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.shown === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.shown === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.shown === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
@@ -281,7 +284,7 @@ function TaskCard({ threadId, taskId, open, setOpen, popup }: { threadId: string
   );
 }
 
-function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }) {
+function Header({ threadId, panel, showInternal, setShowInternal }: { threadId: string; panel: SidePanelState; showInternal: boolean; setShowInternal: (v: boolean) => void }) {
   const qc = useQueryClient();
   const t = useThread(threadId).data;
   const [editing, setEditing] = useState(false);
@@ -337,6 +340,10 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
   const [taskOpen, setTaskOpenState] = useState(readTask);
   useEffect(() => setTaskOpenState(readTask()), [taskKey, mobile]); // eslint-disable-line react-hooks/exhaustive-deps
   const setTaskOpen = useCallback((v: boolean) => { setTaskOpenState(v); if (mobile) return; try { if (v) storage.set(taskKey, "1"); else storage.remove(taskKey); } catch { /* per-viewer only */ } }, [taskKey, mobile]);
+  // The captain pop-up, the task card and the details card show one at a time.
+  const [captainOpen, setCaptainOpenState] = useState(false);
+  const setCaptainOpen = useCallback((v: boolean) => { setCaptainOpenState(v); if (v) setTaskOpen(false); }, [setTaskOpen]);
+  const captain = isCaptain(t);
   const saveTitle = () => { setEditing(false); menu.renameTo(title); };
   const renameForm = (
     <form className="min-w-0 flex-1" onSubmit={(e) => { e.preventDefault(); saveTitle(); }}>
@@ -394,17 +401,20 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
       {!t ? (
         <span className="min-w-0 flex-1" />
       ) : mobile ? (
-        <><h1 className="sr-only">{t.title || "Hilo"}</h1><span className="min-w-0 flex-1" /></>
+        <><h1 className="sr-only">{t.title || "Hilo"}</h1><div className="flex min-w-0 flex-1 justify-center">{captain && <CaptainPill threadId={threadId} status={t.captain_status} open={captainOpen} setOpen={setCaptainOpen} showInternal={showInternal} setShowInternal={setShowInternal} onOpenCrew={() => showPanelTab(threadId, "crew")} />}</div></>
       ) : editing ? renameForm : (
-        <h1 className="min-w-0 flex-1 cursor-text truncate font-semibold" title={`${t.title} · doble clic para renombrar`} onDoubleClick={() => { setTitle(t.title); setEditing(true); }} onContextMenu={menu.open}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></h1>
+        <h1 className={`min-w-0 cursor-text truncate font-semibold ${captain ? "" : "flex-1"}`} title={`${t.title} · doble clic para renombrar`} onDoubleClick={() => { setTitle(t.title); setEditing(true); }} onContextMenu={menu.open}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></h1>
       )}
-      {isCaptain(t) && !mobile && <Badge><span className="inline-flex items-center gap-1"><Icon icon={Compass} className="size-3 text-accent-mark" />Capitán</span></Badge>}
+      {t && captain && !mobile && <>
+        <CaptainPill threadId={threadId} status={t.captain_status} open={captainOpen} setOpen={setCaptainOpen} showInternal={showInternal} setShowInternal={setShowInternal} onOpenCrew={() => showPanelTab(threadId, "crew")} />
+        {!editing && <span className="min-w-0 flex-1" />}
+      </>}
       {chat && !mobile && <Badge><span className="inline-flex items-center gap-1"><Icon icon={ChatCircle} className="size-3" />Chat</span></Badge>}
       {mobile ? null : t?.side_of ? <SideOrigin id={t.id} hostId={t.side_of} /> : t?.origin_id && !t?.parent_id && <ParentLink parentId={t.origin_id} origin />}
       <div className={mobile ? "popup pointer-events-auto flex h-12 shrink-0 items-center rounded-full" : "contents"}>
-      {features.tasks && t?.task_id && <TaskCard threadId={threadId} taskId={t.task_id} open={taskOpen} setOpen={setTaskOpen} popup={panel.open || mobile} />}
+      {features.tasks && t?.task_id && <TaskCard threadId={threadId} taskId={t.task_id} open={taskOpen} setOpen={(v) => { setTaskOpen(v); if (v) setCaptainOpenState(false); }} popup={panel.open || mobile} />}
       {t ? (
-        <ThreadInfo t={t} heading={heading} popup={panel.open} hidden={!!t.task_id && taskOpen} onOpen={() => setTaskOpen(false)} diff={panel.open && panel.active === "diff"} toggleDiff={() => { if (panel.open && panel.active === "diff") panel.toggle(); else { setTurnFilter(threadId, null); panel.show("diff"); } }} />
+        <ThreadInfo t={t} heading={heading} popup={panel.open} hidden={(!!t.task_id && taskOpen) || captainOpen} onOpen={() => { setTaskOpen(false); setCaptainOpenState(false); }} diff={panel.open && panel.active === "diff"} toggleDiff={() => { if (panel.open && panel.active === "diff") panel.toggle(); else { setTurnFilter(threadId, null); panel.show("diff"); } }} />
       ) : (
         <button type="button" disabled aria-label="Detalles del hilo" className={`${headerButton(false)} shrink-0`}><Icon icon={Info} className="size-4 max-sm:size-5" /></button>
       )}
@@ -448,20 +458,18 @@ export function StatusDot({ status }: { status: string }) {
 }
 
 // ThreadChat is the conversation and its composer; the PR page embeds it too.
-export function ThreadChat({ threadId, embedded, underHeader, boxAway, panelThreadId }: { threadId?: string; embedded?: boolean; underHeader?: boolean; boxAway?: boolean; panelThreadId?: string }) {
-  return threadId ? <ThreadConversation key={threadId} threadId={threadId} embedded={embedded} underHeader={underHeader} boxAway={boxAway} panelThreadId={panelThreadId} /> : null;
+export function ThreadChat({ threadId, embedded, underHeader, boxAway, panelThreadId, showInternal }: { threadId?: string; embedded?: boolean; underHeader?: boolean; boxAway?: boolean; panelThreadId?: string; showInternal?: boolean }) {
+  return threadId ? <ThreadConversation key={threadId} threadId={threadId} embedded={embedded} underHeader={underHeader} boxAway={boxAway} panelThreadId={panelThreadId} showInternal={showInternal} /> : null;
 }
 
 // embedded is a chat shown in the side panel, next to another one.
 // boxAway leaves it without its box while another one writes to the same thread.
 // underHeader makes the chat reach the top of the screen on phones, behind the floating buttons of the header and the clock.
-function ThreadConversation({ threadId, embedded = false, underHeader = false, boxAway = false, panelThreadId }: { threadId: string; embedded?: boolean; underHeader?: boolean; boxAway?: boolean; panelThreadId?: string }) {
+function ThreadConversation({ threadId, embedded = false, underHeader = false, boxAway = false, panelThreadId, showInternal = false }: { threadId: string; embedded?: boolean; underHeader?: boolean; boxAway?: boolean; panelThreadId?: string; showInternal?: boolean }) {
   const view = useThread(threadId);
   const t = view.data;
   const captain = isCaptain(t);
-  const [showInternal, setShowInternal] = useState(false);
   const captainOverview = useThreadCaptain(t?.id ?? "", { enabled: captain && !!t?.id, refetchInterval: 5000 });
-  const crewSummary = useMemo(() => captainCrewSummary(captainOverview.data?.crew ?? [], needsAttention), [captainOverview.data?.crew]);
   // Preparation saves the user message before fetching. On sync failure
   // the same turn returns to the queue, where it remains actionable.
   const rawMessages = useMemo(() => {
@@ -529,20 +537,10 @@ function ThreadConversation({ threadId, embedded = false, underHeader = false, b
       {/* Where the cards of the header open (anchor.ts): always below its buttons. */}
       {!embedded && <div data-area="thread" aria-hidden="true" className={`pointer-events-none absolute inset-0 ${underHeader ? "max-sm:top-[calc(3.75rem_+_var(--safe-top))]" : ""}`} />}
       {!embedded && t?.captain_id && <CaptainWorkerBar thread={t} underHeader={underHeader} />}
-      {captain && t && (
-        <CaptainStatusBar
-          status={t.captain_status}
-          crewSummary={crewSummary}
-          showInternal={showInternal}
-          onToggleInternal={() => setShowInternal((v) => !v)}
-          onOpenCrew={() => showPanelTab(t.id, "crew")}
-          underHeader={underHeader}
-        />
-      )}
       {t?.local && !boxAway && <QuoteSelection scope={threadId} embedded={embedded} onAskSide={canAskSide ? askSide : undefined} onQuote={quote} />}
       {/* No divider under the header: the conversation fades out as it scrolls under it; on phones it dims from the buttons up, without hiding it. */}
       <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-10 bg-gradient-to-b from-slate-50 to-transparent dark:from-canvas sm:right-3 ${underHeader ? "max-sm:h-[calc(4.5rem_+_var(--safe-top))] max-sm:from-slate-50/85 max-sm:via-slate-50/65 max-sm:dark:from-canvas/85 max-sm:dark:via-canvas/65" : ""}`} />
-      <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 pb-10 [overflow-anchor:none] sm:[scrollbar-gutter:stable] ${underHeader && !captain && !t?.captain_id ? "max-sm:pt-[calc(4.5rem_+_var(--safe-top))]" : ""} ${railRoom}`}>
+      <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 pb-10 [overflow-anchor:none] sm:[scrollbar-gutter:stable] ${underHeader && !t?.captain_id ? "max-sm:pt-[calc(4.5rem_+_var(--safe-top))]" : ""} ${railRoom}`}>
         <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-2 sm:px-6">
           {t && messages.length === 0 && !t.queue.length && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
