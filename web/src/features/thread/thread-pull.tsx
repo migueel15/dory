@@ -1,6 +1,6 @@
 import { ArrowCounterClockwise, CheckCircle, GitMerge, GitPullRequest, Warning } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
-import { Button, focusRing, focusRingInset, iconButton } from "../../components/ui";
+import { Button, focusRing, focusRingInset } from "../../components/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -18,8 +18,9 @@ const actions = {
 };
 type Action = keyof typeof actions;
 // On phones the actions are as tall as a finger needs; with a mouse they fit the row.
-const actionButton = `sm:h-6 sm:px-2 sm:py-0 sm:text-xs ${focusRing}`;
-const actionIcon = `${iconButton} max-sm:size-11 sm:h-6 sm:min-w-6 ${focusRing}`;
+// They stay focusable while sending, so the keyboard does not lose its place.
+const actionButton = `aria-disabled:opacity-50 sm:h-6 sm:px-2 sm:py-0 sm:text-xs ${focusRing}`;
+const actionIcon = `aria-disabled:opacity-50 min-w-11 !px-0 text-slate-500 sm:h-6 sm:min-w-6 sm:py-0 dark:text-text-secondary ${focusRing}`;
 
 // caption says which thread a pull request comes from, in a list of several.
 export function ThreadPull({ pr, history, visible = true, caption, onActed }: { pr: CardPull; history: boolean; visible?: boolean; caption?: string; onActed?: () => void }) {
@@ -79,6 +80,7 @@ export function ThreadPull({ pr, history, visible = true, caption, onActed }: { 
     },
   });
   const trigger = (type: Action) => {
+    if (act.isPending) return;
     if (armed === type) {
       setArmed(undefined);
       act.mutate(type);
@@ -104,13 +106,16 @@ export function ThreadPull({ pr, history, visible = true, caption, onActed }: { 
       <div className="ml-auto flex items-center gap-1">
         {secondary.map(type => {
           const { Icon: ActionIcon, label } = actions[type];
-          const name = armed === type ? `Confirmar ${label.toLowerCase()} #${pr.number}` : `${label} #${pr.number}`;
-          const title = armed === type ? `Pulsa otra vez para ${label.toLowerCase()}` : label;
-          return armed === type
-            ? <Button key={type} variant="ghost" title={title} aria-label={name} disabled={act.isPending} className={actionButton} onClick={() => trigger(type)}>Confirmar</Button>
-            : <button key={type} type="button" title={title} aria-label={name} disabled={act.isPending} className={actionIcon} onClick={() => trigger(type)}><Icon icon={ActionIcon} className="size-3.5" /></button>;
+          const isArmed = armed === type;
+          // One element in both states: replacing it would drop the keyboard focus.
+          return <Button key={type} variant={isArmed ? "ghost" : "bare"} aria-disabled={act.isPending || undefined}
+            className={isArmed ? actionButton : actionIcon} onClick={() => trigger(type)}
+            title={isArmed ? `Pulsa otra vez para ${label.toLowerCase()}` : label}
+            aria-label={isArmed ? `Confirmar ${label.toLowerCase()} #${pr.number}` : `${label} #${pr.number}`}>
+            {isArmed ? "Confirmar" : <Icon icon={ActionIcon} className="size-3.5" />}
+          </Button>;
         })}
-        {primary && <Button variant={primary === "merge" ? "merge" : "ghost"} disabled={act.isPending} className={actionButton} onClick={() => trigger(primary)}
+        {primary && <Button variant={primary === "merge" ? "merge" : "ghost"} aria-disabled={act.isPending || undefined} className={actionButton} onClick={() => trigger(primary)}
           title={armed === primary ? `Pulsa otra vez para ${actions[primary].label.toLowerCase()}` : actions[primary].label}
           aria-label={armed === primary ? `Confirmar ${actions[primary].label.toLowerCase()} #${pr.number}` : `${actions[primary].label} #${pr.number}`}>
           {armed === primary ? "Confirmar" : actions[primary].short}
