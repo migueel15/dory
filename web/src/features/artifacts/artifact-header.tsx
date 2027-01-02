@@ -13,7 +13,8 @@ import { windowCloseInset } from "../../lib/window-close";
 // What the surrounding view gives to any kind of artifact. lead and actions go
 // at both ends of its header, with end after everything else; top says it fills
 // the screen, with the header at the top of the window and the box of the thread
-// floating over the bottom. titled says that lead already has its icon and title.
+// floating over the bottom. titled says that its tab or lead already has
+// its icon and title, so here they only show to rename it.
 export type ArtifactViewProps = { id: string; threadId?: string; lead?: ReactNode; actions?: ReactNode; end?: ReactNode; more?: ContextAction[]; top?: boolean; titled?: boolean };
 
 // floatingRoom is the space under the content for the box that floats over it.

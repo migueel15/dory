@@ -11,7 +11,7 @@ import { events } from "../../lib/store";
 import { storage, storageKeys } from "../../lib/storage";
 import { useMobile } from "../../lib/use-mobile";
 import { hasWindowClose } from "../../lib/window-close";
-import { artifactTab, front, settle, swap, toggleExpanded, toggleOpen, upgrade, type PanelState, type TabKind, type TabMeta } from "./panel-state";
+import { artifactOf, artifactTab, front, settle, swap, toggleExpanded, toggleOpen, upgrade, type PanelState, type TabKind, type TabMeta } from "./panel-state";
 import { PanelSwitcher, type PanelTabs } from "./panel-switcher";
 
 export type { TabKind } from "./panel-state";
@@ -355,11 +355,11 @@ export function SidePanel({ panel, threadId, render, available, onRename, onClos
             style={drag ? { transform: `translateX(${tx}px)` } : undefined}
             className={`group flex shrink-0 select-none items-center rounded-md text-sm max-sm:h-10 max-sm:rounded-full ${isDragged ? "relative z-10 cursor-grabbing" : drag ? "transition-transform duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)]" : ""} ${panel.active === k ? "bg-slate-100 font-medium dark:bg-raised" : "text-slate-500 hover:bg-slate-50 dark:text-muted dark:hover:bg-raised/60"}`}>
             {renaming === k ? (
-              <input autoFocus defaultValue={panel.label(k)} aria-label="Nombre de la pestaña" className="mx-1 w-28 rounded bg-white px-1.5 py-0.5 text-sm outline-none ring-1 ring-slate-300 dark:bg-surface dark:ring-border-strong"
+              <input autoFocus defaultValue={typeof label === "string" ? label : panel.label(k)} aria-label="Nombre de la pestaña" className="mx-1 w-28 rounded bg-white px-1.5 py-0.5 text-sm outline-none ring-1 ring-slate-300 dark:bg-surface dark:ring-border-strong"
                 onBlur={(e) => { const name = e.target.value.trim(); if (name && !onRename?.(k, name)) panel.setMeta(k, { name }); setRenaming(null); }}
                 onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setRenaming(null); }} />
             ) : (
-              <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => MULTIPLE.includes(kindOf(k)) && setRenaming(k)} className="flex min-w-0 items-center gap-1.5 py-1 pl-2.5 pr-1 max-sm:h-full max-sm:pl-3.5">{tabIcon?.(k) ?? TAB_KINDS[kindOf(k)].icon}<span className="max-w-[12rem] truncate">{label}</span>{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
+              <button type="button" role="tab" aria-selected={panel.active === k} onClick={() => panel.focus(k)} onDoubleClick={() => (MULTIPLE.includes(kindOf(k)) || artifactOf(k)) && setRenaming(k)} className="flex min-w-0 items-center gap-1.5 py-1 pl-2.5 pr-1 max-sm:h-full max-sm:pl-3.5">{tabIcon?.(k) ?? TAB_KINDS[kindOf(k)].icon}<span className="max-w-[12rem] truncate">{label}</span>{kindOf(k) === "terminal" && <Unseen threadId={threadId} tab={k} />}{kindOf(k) === "files" && <DirtyFilesDot threadId={threadId} />}</button>
             )}
             <button type="button" data-close-tab onClick={() => { onCloseTab?.(k); panel.close(k); }} aria-label={`Cerrar ${typeof label === "string" ? label : panel.label(k)}`} className="mr-1 grid size-5 max-sm:size-8 place-items-center opacity-60 hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-60 [@media(hover:hover)]:group-focus-within:opacity-60 [@media(hover:hover)]:hover:opacity-100"><Icon icon={X} className="size-3 max-sm:size-3.5" /></button>
           </div>

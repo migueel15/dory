@@ -10,6 +10,7 @@ import { Suspense,lazy,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useS
 import { ApiError, type Message } from "../../api/client";
 import { useThreadLive } from "../../api/live";
 import { useNodeProviders,useProjects,useThreadView } from "../../api/queries/hooks";
+import { api } from "../../api/client";
 import { qk } from "../../api/queries/keys";
 import { useAdoptSession,useExternalSession,useThreadAction,useThreadDiff,useThreadSummary } from "../../api/queries/threads";
 import { ContextMenu,type ContextAction } from "../../components/context-menu";
@@ -145,6 +146,14 @@ function ThreadContent({ threadId }: { threadId: string }) {
     }
   }, [terminals.data, panel.tabs]); // eslint-disable-line react-hooks/exhaustive-deps
   const renameTab = (tab: string, name: string) => {
+    const artifact = artifactOf(tab);
+    if (artifact) {
+      if (name !== artifactFace(tab)?.label) api.artifacts.rename(artifact, name).then((a) => {
+        qc.setQueryData(qk.artifact(a.id), a);
+        return qc.invalidateQueries({ queryKey: qk.artifacts() });
+      }, (error: Error) => window.alert(error.message));
+      return true;
+    }
     const id = panel.meta[tab]?.terminal;
     if (kindOf(tab) !== "terminal" || !id) return false;
     terminalApi.rename(threadId, id, name).then(() => qc.invalidateQueries({ queryKey: qk.threadTerminals(threadId) }), () => window.alert("Ya hay una terminal con ese nombre."));

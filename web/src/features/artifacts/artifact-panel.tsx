@@ -62,7 +62,7 @@ export function ArtifactsPanel({ tab, threadId, projectId, panel }: { tab: strin
       <ErrorText error={unlink.error} />
     </>;
     return <ArtifactActionScope key={selected} threadId={threadId}>
-      <ArtifactBody id={selected} kind={knownKind} threadId={threadId} lead={lead} actions={actions}
+      <ArtifactBody id={selected} kind={knownKind} threadId={threadId} titled lead={lead} actions={actions}
         initialPage={panel.meta[tab]?.page ?? 1} onPageChange={(page, visiblePages) => panel.setMeta(tab, { page, visiblePages })} />
     </ArtifactActionScope>;
   }
