@@ -12,6 +12,7 @@ import { askConfirm } from "../components/confirm";
 import { EnvIconPicker } from "../components/env-icon";
 import { useMeshUpdates } from "../components/mesh-update";
 import { Md } from "../components/markdown";
+import { PairCodeInput } from "../components/pair-code-input";
 import { ProjectIcon } from "../components/project-icon";
 import { Badge,Button,Card,ErrorText,FilterBar,Input,Label,Modal,Notice,PageHeader,SearchInput,Segmented,Select,SettingGroup,StatusPill,csv } from "../components/ui";
 import { DictationField } from "../features/composer/dictation-field";
@@ -245,7 +246,7 @@ export function Environments() {
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (address.trim() && typed.trim()) pair.mutate(); }}>
             <p className="text-sm text-slate-600 dark:text-muted">O en el otro sentido: la dirección del nodo y su código.</p>
             <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="100.64.0.2 o servidor:7710" />
-            <Input ref={codeInput} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Código, p. ej. 1234-5678" className="font-mono" />
+            <PairCodeInput inputRef={codeInput} value={typed} onValueChange={setTyped} placeholder="Código, p. ej. 1234-5678" className="font-mono" />
             <Button disabled={!address.trim() || !typed.trim() || pair.isPending}>{pair.isPending ? "Emparejando…" : "Emparejar"}</Button>
             <ErrorText error={pair.error} />
           </form>

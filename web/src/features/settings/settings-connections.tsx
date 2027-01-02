@@ -9,6 +9,7 @@ import { askConfirm } from "../../components/confirm";
 import { ContextMenu, type ContextAction } from "../../components/context-menu";
 import { EnvIconPicker } from "../../components/env-icon";
 import { Icon } from "../../components/icon";
+import { PairCodeInput } from "../../components/pair-code-input";
 import { pickRelease, ReleaseNotesList, useMeshUpdates } from "../../components/mesh-update";
 import { HoverCard } from "../../components/tooltip";
 import { Badge, Button, copyText, ErrorText, iconButton, Input, Notice, pill, SettingGroup, StatusPill } from "../../components/ui";
@@ -385,10 +386,10 @@ function AddConnectionPanel({ onClose }: { onClose: () => void }) {
           aria-label="Dirección del equipo"
         />
         <div className="flex items-center gap-2 sm:shrink-0">
-          <Input
+          <PairCodeInput
             className="min-w-0 flex-1 font-mono sm:h-8 sm:w-36 sm:flex-none"
             value={typed}
-            onChange={(e) => setTyped(e.target.value)}
+            onValueChange={setTyped}
             placeholder="1234-5678"
             aria-label="Código de emparejamiento"
           />
@@ -507,11 +508,11 @@ function DiscoveredSection({ discovered }: { discovered: { id: string; name: str
               className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-border"
               onSubmit={(e) => { e.preventDefault(); if (typed.trim()) pair.mutate(); }}
             >
-              <Input
-                ref={codeInput}
+              <PairCodeInput
+                inputRef={codeInput}
                 className="min-w-0 flex-1 font-mono sm:h-8 sm:w-40 sm:flex-none"
                 value={typed}
-                onChange={(e) => setTyped(e.target.value)}
+                onValueChange={setTyped}
                 placeholder="1234-5678"
                 aria-label={`Código de ${d.name}`}
               />

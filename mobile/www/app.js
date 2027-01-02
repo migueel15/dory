@@ -29,6 +29,24 @@ const MESH_TTL = 60_000;
 const DISCOVERED_TTL = 75_000;
 
 const $ = (id) => document.getElementById(id);
+
+const { formatPairCode, applyPairCodeEdit } = window.DoryPairCode;
+
+function bindPairCodeInput(input) {
+  if (!input) return;
+  input.dataset.prevPairCode = input.value;
+  input.addEventListener("beforeinput", () => {
+    input.dataset.prevPairCode = input.value;
+  });
+  input.addEventListener("input", () => {
+    const prev = input.dataset.prevPairCode ?? "";
+    const next = applyPairCodeEdit(prev, input.value, input.selectionStart ?? input.value.length);
+    input.value = next.value;
+    input.dataset.prevPairCode = next.value;
+    if (document.activeElement === input) input.setSelectionRange(next.caret, next.caret);
+  });
+}
+
 let settingsPushed = false;
 function showPage() {
   const settings = location.hash === "#settings";
@@ -52,6 +70,7 @@ window.addEventListener("hashchange", showPage);
 function openPair(environment) {
   cancelAutoOpen();
   $("pair").reset();
+  $("code").dataset.prevPairCode = "";
   $("error").textContent = "";
   $("address-field").hidden = Boolean(environment);
   $("address").value = environment ? environment.address : "";
@@ -67,6 +86,7 @@ function closePair() {
 $("pair-manual").onclick = () => openPair(null);
 $("pair-close").onclick = closePair;
 $("pair-dialog").addEventListener("cancel", event => { event.preventDefault(); closePair(); });
+bindPairCodeInput($("code"));
 
 
 let captureNode = localStorage.getItem(CAPTURE_NODE) || "";
@@ -655,8 +675,9 @@ $("pair").onsubmit = async (e) => {
   button.disabled = true;
   $("error").textContent = "";
   try {
-    const env = await pairWith(withPort($("address").value.trim()), $("code").value.trim());
+    const env = await pairWith(withPort($("address").value.trim()), formatPairCode($("code").value));
     $("address").value = $("code").value = "";
+    $("code").dataset.prevPairCode = "";
     closePair();
     check(env);
   } catch (err) {

@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/migueel15/dory/internal/apperr"
 	"github.com/migueel15/dory/internal/auth"
@@ -362,6 +363,27 @@ type pairResponse struct {
 	Proof  string `json:"proof"`
 }
 
+// normalizePairCode accepts the pairing code with or without the hyphen and
+// ignores spaces, returning the canonical XXXX-XXXX form for eight digits.
+func normalizePairCode(code string) string {
+	raw := strings.TrimSpace(code)
+	var digits strings.Builder
+	for _, r := range raw {
+		switch {
+		case r >= '0' && r <= '9':
+			digits.WriteRune(r)
+		case r == '-' || unicode.IsSpace(r):
+		default:
+			return raw
+		}
+	}
+	d := digits.String()
+	if len(d) != 8 {
+		return raw
+	}
+	return d[:4] + "-" + d[4:]
+}
+
 // proof binds the code to both keys, so a node in the middle that does not
 // know the code cannot pose as either side.
 func proof(code, from, to string) string {
@@ -388,7 +410,16 @@ func (m *Mesh) acceptPair(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	code, valid := m.pairCode, time.Now().Before(m.pairExp)
 	m.mu.Unlock()
-	if !valid || !hmac.Equal([]byte(req.Proof), []byte(proof(code, key, m.id.PublicKey()))) {
+	if valid && !hmac.Equal([]byte(req.Proof), []byte(proof(code, key, m.id.PublicKey()))) {
+		// Clients before the automatic hyphen proved the code without it.
+		raw := strings.ReplaceAll(code, "-", "")
+		if hmac.Equal([]byte(req.Proof), []byte(proof(raw, key, m.id.PublicKey()))) {
+			code = raw
+		} else {
+			valid = false
+		}
+	}
+	if !valid {
 		apperr.WriteHTTP(w, r, apperr.New(apperr.ForStatus(403), "wrong or expired code"))
 		return
 	}
@@ -426,6 +457,7 @@ func (m *Mesh) Pair(ctx context.Context, address, code string) (Peer, error) {
 	if m.DevicesOnly {
 		return Peer{}, errDevicesOnly
 	}
+	code = normalizePairCode(code)
 	if _, _, err := net.SplitHostPort(address); err != nil {
 		address = net.JoinHostPort(address, fmt.Sprint(DefaultPort))
 	}
@@ -528,14 +560,14 @@ func (m *Mesh) pairDevice(w http.ResponseWriter, r *http.Request) {
 		apperr.WriteHTTP(w, r, apperr.New(apperr.ForStatus(400), "bad request"))
 		return
 	}
+	normalized := normalizePairCode(req.Code)
 	m.mu.Lock()
-	valid := m.pairCode != "" && time.Now().Before(m.pairExp) && hmac.Equal([]byte(req.Code), []byte(m.pairCode))
+	valid := m.pairCode != "" && time.Now().Before(m.pairExp) && hmac.Equal([]byte(normalized), []byte(m.pairCode))
 	if valid {
 		m.pairCode = ""
 	} else if m.pairFails++; m.pairFails >= devicePairMaxFails {
 		m.pairCode = ""
 	}
-	code := req.Code
 	m.mu.Unlock()
 	if !valid {
 		apperr.WriteHTTP(w, r, apperr.New(apperr.ForStatus(403), "wrong or expired code"))
@@ -546,7 +578,9 @@ func (m *Mesh) pairDevice(w http.ResponseWriter, r *http.Request) {
 		apperr.WriteHTTP(w, r, err)
 		return
 	}
-	reply(w, map[string]string{"node_id": m.log.Node(), "name": m.name, "pin": m.id.DevicePin, "token": token, "proof": proof(code, m.id.DevicePin, "device")})
+	// The proof uses the code exactly as the client sent it, so old clients
+	// that proved the code without a hyphen still verify the answer.
+	reply(w, map[string]string{"node_id": m.log.Node(), "name": m.name, "pin": m.id.DevicePin, "token": token, "proof": proof(req.Code, m.id.DevicePin, "device")})
 }
 
 // --- client side ------------------------------------------------------------

@@ -1,4 +1,6 @@
 import {
+  applyPairCodeEdit,
+  formatPairCode,
   groupThreadsByNode,
   buildWorktreeQuery,
   buildListItems,
@@ -604,15 +606,31 @@ function openLogsDialog(item) {
   loadLogs(item, "core");
 }
 
+function bindPairCodeInput(input) {
+  if (!input) return;
+  input.dataset.prevPairCode = input.value;
+  input.addEventListener("beforeinput", () => {
+    input.dataset.prevPairCode = input.value;
+  });
+  input.addEventListener("input", () => {
+    const prev = input.dataset.prevPairCode ?? "";
+    const next = applyPairCodeEdit(prev, input.value, input.selectionStart ?? input.value.length);
+    input.value = next.value;
+    input.dataset.prevPairCode = next.value;
+    if (document.activeElement === input) input.setSelectionRange(next.caret, next.caret);
+  });
+}
+
 async function handlePairSubmit(addressInput, codeInput, errorEl, onDone) {
   errorEl.hidden = true;
   try {
     await dev.pair({
       address: addressInput.value.trim(),
-      code: codeInput.value.trim(),
+      code: formatPairCode(codeInput.value),
     });
     addressInput.value = "";
     codeInput.value = "";
+    codeInput.dataset.prevPairCode = "";
     if (onDone) onDone();
     await refresh();
   } catch (err) {
@@ -646,6 +664,9 @@ function setupEvents() {
       els.updateBtn.disabled = false;
     }
   });
+
+  bindPairCodeInput(els.pairCode);
+  bindPairCodeInput(els.settingsCode);
 
   els.pairForm.addEventListener("submit", (ev) => {
     ev.preventDefault();
