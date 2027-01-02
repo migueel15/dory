@@ -14,6 +14,7 @@ import { plansApi } from "./plans";
 import { projectsApi } from "./projects";
 import { providersApi } from "./providers";
 export type { FavoriteModel } from "./providers";
+import { refsApi } from "./refs";
 import { skillsApi } from "./skills";
 import { tasksApi } from "./tasks";
 import { threadsApi } from "./threads";
@@ -26,7 +27,7 @@ export type {
   GithubThreadComment, GithubUser, Hit, InputChord, InputSettings, Job, KeptWorktree, Memory,
   Message, Model, ModelChoice, NodeDefaults, NodeSettings, NodeUpdate, PendingRequest, Plan,
   Project, Provider, ProviderVersion, Pull, Question, Queued, ReleaseInfo, ReleaseNote, Repository, RepositoryLocation,
-  Role, SecretField, SecretPrompt, Skill, SkillConflict, SkillState, Stage, Task, Thread,
+  RefsArtifact, RefsResponse, RefsTask, RefsThread, Role, SecretField, SecretPrompt, Skill, SkillConflict, SkillState, Stage, Task, Thread,
   ThreadDefaults, ThreadKind, ThreadService, ThreadStatus, ThreadView, TitleModel, Todo, ToolCall, ToolKind, ToolStats,
   TurnModel, UpdateStatus, UsageBreakdownRow, UsageCost, UsageReport, UsageRow, UsageTokens,
   UsageTurn, UsageTurnCall, UsageWindow, Version,
@@ -39,6 +40,7 @@ export type { User } from "./auth";
 export type { UsageRange } from "./usage";
 export type { MemoryInput } from "./memories";
 export type { TaskInput } from "./tasks";
+export type { RefsQuery } from "./refs";
 export type { ArchiveFailure, ArchiveGroupResult, Launch, NewThread, ThreadActionBody, ThreadActionName, ThreadActionResponse } from "./threads";
 export type { GithubAction, GithubAuth, LaunchChoice, PullAgent, PullReview } from "./github";
 export { devicesApi } from "./devices";
@@ -50,7 +52,7 @@ export const usable = (p: Provider) => p.installed && p.enabled !== false;
 export const api = {
   ...meshApi, ...authApi, ...nodeApi, ...providersApi, ...skillsApi, ...usageApi, ...projectsApi,
   ...tasksApi, ...plansApi, ...artifactsApi, ...memoriesApi, ...threadsApi, ...githubApi,
-  ...connectorsApi, ...instructionsApi,
+  ...refsApi, ...connectorsApi, ...instructionsApi,
 };
 
 export const COLUMN_LABELS: Record<Column, string> = {

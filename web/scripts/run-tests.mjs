@@ -72,6 +72,8 @@ const sourceFiles = [
   "src/lib/file-icons.test.ts",
   "src/lib/file-refs.ts",
   "src/lib/file-refs.test.ts",
+  "src/lib/dory-refs.ts",
+  "src/lib/dory-refs.test.ts",
   "src/lib/folder-path.ts",
   "src/lib/folder-path.test.ts",
 ];

@@ -995,6 +995,35 @@ export type Queued = {
   "paused"?: boolean;
 };
 
+export type RefsArtifact = {
+  "id": string;
+  "title": string;
+  "kind": string;
+  "archived"?: boolean;
+};
+
+export type RefsResponse = {
+  "threads": RefsThread[];
+  "artifacts": RefsArtifact[];
+  "tasks": RefsTask[];
+};
+
+export type RefsTask = {
+  "id": string;
+  "title": string;
+  "stage": Stage;
+  "archived"?: boolean;
+};
+
+export type RefsThread = {
+  "id": string;
+  "title": string;
+  "status": ThreadStatus;
+  "archived"?: boolean;
+  "side_of"?: string | null;
+  "parent_id"?: string | null;
+};
+
 export type RelayAccount = {
   "id": string;
   "name": string;

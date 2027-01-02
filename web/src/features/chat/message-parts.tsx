@@ -15,7 +15,7 @@ import { CodeRefChip } from "./code-ref";
 import { ZONE_CROP_FILENAME, type ZoneQuoteData } from "./zone-quote";
 
 // Objects of a sent message (quotes, files, skills, commands) show as chips.
-export const keepToken = (url: string) => (url.startsWith("tok:") || url.startsWith("file://") ? url : defaultUrlTransform(url));
+export const keepToken = (url: string) => (url.startsWith("tok:") || url.startsWith("dory://") || url.startsWith("file://") ? url : defaultUrlTransform(url));
 export const tokenLinks = {
   a: ({ href, children, node: _n, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) => {
     if (!href?.startsWith("tok:")) return <RefLink href={href} {...rest}>{children}</RefLink>;

@@ -43,6 +43,10 @@ var instructionSections = []instructionSection{
 	{needs: []string{"request_secret"}, text: `## Secrets
 - Ask for passwords, sudo passwords, tokens, API keys, PINs and 2FA codes with request_secret, never in the chat. Several values go in one call as fields.
 - You get file paths, not values. Read a file only inside the command that uses it (sudo -S -p '' cmd < "$file", tool --token "$(cat "$file")") and never print it.`},
+	{nil, `## References in replies
+- Link Dory entities by their human title instead of pasting their UUID: ` + "`[Título](dory://thread/<id>)`" + `, ` + "`[Título](dory://artifact/<id>)`" + ` or ` + "`[Título](dory://task/<id>)`" + `. For GitHub pull requests and issues use ` + "`[Título](dory://pull/<owner>/<repo>/<number>)`" + ` or ` + "`[Título](dory://issue/<owner>/<repo>/<number>)`" + `; ` + "`#N`" + `, ` + "`owner/repo#N`" + ` and GitHub URLs also work.
+- Never write raw UUIDs in replies or inline code, including ids copied from the thread card or tool results: those ids are for tool calls, not for the user.
+- Use the exact title when known; if it is missing or "Sin título", link a short label like "hilo", "artefacto" or "tarea". Keep "p. N" for PDF pages.`, ""},
 	{nil, `## Visuals in replies
 - When a diagram or chart explains something better than prose, put it in your reply where it belongs, as a fenced block; Dory draws it while you write. Keep text before and after it, and skip visuals in short or trivial answers. Never draw ASCII art or box-drawing diagrams; use mermaid, vega-lite, or render_html instead.
 - ` + "```mermaid" + ` for diagrams: flowchart, sequence, state, ER, gantt, timeline, mindmap.

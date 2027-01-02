@@ -175,7 +175,8 @@ var groupGuidance = map[string]string{
 	"artifacts": `## Artifacts
 - Artifacts are documents of Dory's own, not repository files; the thread card lists the linked ones. Read them with artifact_read, change them with artifact_edit (send multiple {old, new} replacements in one call to apply them atomically) or artifact_write, rename them with artifact_rename, inspect their history or latest changes with artifact_history and artifact_diff, and create one with artifact_create when the user asks for a document in Dory.
 - If an artifact has a default title ("Sin título" or "Documento sin título"), give it a descriptive title matching its content or context when you start writing or editing it (using artifact_rename or the optional title parameter of artifact_write/artifact_edit). If it already has its own title, do not change it unless the user explicitly asks.
-- For PDF artifacts, use artifact_read with pages (e.g. "12" or "12-14") to read specific pages, artifact_pdf_goto(id, page) to move the user's viewer, and artifact_pdf_path(id) if you need the local file path. When referencing pages of a PDF in your reply, write "p. N" (e.g. "p. 12") so the user can click it to jump the viewer to that page.`,
+- For PDF artifacts, use artifact_read with pages (e.g. "12" or "12-14") to read specific pages, artifact_pdf_goto(id, page) to move the user's viewer, and artifact_pdf_path(id) if you need the local file path. When referencing pages of a PDF in your reply, write "p. N" (e.g. "p. 12") so the user can click it to jump the viewer to that page.
+- When you mention an artifact in a reply or inline code, link its title as [Título](dory://artifact/<id>) instead of pasting the raw id.`,
 	"ui": `## HTML in the chat
 - For mockups or interactive pages that mermaid or vega-lite blocks cannot express, write a self-contained page, check it with html_preview (PNG, content_height, console) and show it with render_html, passing that height. It appears in the thread above your reply; do not restate it.
 - Use the theme variables (--foreground, --muted, --border, --accent, --card, --chart-1..6), no page background, and let the content set the height.
@@ -190,9 +191,12 @@ var groupGuidance = map[string]string{
 - Create a thread with thread_create only when the user asks for a new thread, a new chat or to continue in another project. To switch projects, pass the target project, mode "code" and a brief handoff in prompt. Leave the original thread, task and working tree intact.
 - To move an existing thread to another node without creating a new one, use thread_migrate.
 - When the user names another thread, find it with list_threads. Write to it with thread_send.
+- When you mention a thread or subagent in a reply or inline code, link its title as [Título](dory://thread/<id>) instead of pasting the raw id.
 ## Subagents
 - Delegate only when the user allows it, using exclusively subagent_spawn from the dory MCP server. If it does not appear directly, search for it with the session's tool discovery mechanism; if it is unavailable, inform the user without falling back to any internal delegation tool.
 - The child's result arrives automatically; do not poll. A child thread never delegates. Use thread_create for an independent chat.`,
+	"pulls": `## GitHub references
+- When you mention a pull request or issue in a reply or inline code, link its title as [Título](dory://pull/<owner>/<repo>/<number>) or [Título](dory://issue/<owner>/<repo>/<number>) instead of pasting raw ids; #N, owner/repo#N and GitHub URLs also work.`,
 	"diagnostics": `## Dory diagnostics
 - Use dory_diagnostics to investigate Dory itself. Only use dory_screenshot when the user explicitly asks to capture their real Dory window. It can include private material. Never capture other windows or substitute a browser tab for a missing client.`,
 }

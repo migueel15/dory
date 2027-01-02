@@ -31,6 +31,28 @@ func TestBuildInstructionsDorySearch(t *testing.T) {
 	}
 }
 
+func TestBuildInstructionsReferences(t *testing.T) {
+	for _, got := range []string{
+		buildInstructions("codex", "gpt-5", nil, false, false, false, ""),
+		buildInstructions("claude", "opus", []string{"artifact_read", "thread_create", "subagent_spawn"}, true, false, false, ""),
+	} {
+		for _, want := range []string{
+			"## References in replies",
+			"[Título](dory://thread/<id>)",
+			"[Título](dory://artifact/<id>)",
+			"[Título](dory://task/<id>)",
+			"[Título](dory://pull/<owner>/<repo>/<number>)",
+			"[Título](dory://issue/<owner>/<repo>/<number>)",
+			"Never write raw UUIDs",
+			`Keep "p. N"`,
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("references instructions missing %q:\n%s", want, got)
+			}
+		}
+	}
+}
+
 func TestBuildInstructionsVisualsAndHTML(t *testing.T) {
 	t.Run("includes visuals section even without tools", func(t *testing.T) {
 		got := buildInstructions("codex", "gpt-5", nil, false, false, false, "")

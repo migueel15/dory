@@ -474,6 +474,7 @@ function ThreadConversation({ threadId, embedded = false, underHeader = false, b
     () => (captain ? filterCaptainMessages(rawMessages, showInternal) : rawMessages),
     [captain, rawMessages, showInternal],
   );
+  const refTexts = useMemo(() => messages.map((m) => m.text ?? ""), [messages]);
   const features = modeFeatures(threadMode(t));
   const last = t?.last_turn_model;
   const pending = t?.local && last && (
@@ -546,7 +547,7 @@ function ThreadConversation({ threadId, embedded = false, underHeader = false, b
         <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-2 sm:px-6">
           {t && messages.length === 0 && !t.queue.length && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
-            <RefOpeners thread={t} panelThreadId={panelThreadId}>
+            <RefOpeners thread={t} panelThreadId={panelThreadId} texts={refTexts}>
               <Messages key={t.id} threadId={t.id} messages={messages} running={t.running} preparing={!t.last_turn_model} prepPhase={t.prep_phase} prepBranch={t.prep_branch} hideChanges={!features.git} />
               <UsageLimitRecovery t={t} />
               <SyncFailedRecovery t={t} />
