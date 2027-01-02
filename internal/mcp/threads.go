@@ -17,9 +17,6 @@ import (
 	"github.com/migueel15/dory/internal/runtime"
 )
 
-// resultChars caps each message an agent reads from another thread.
-const resultChars = 4000
-
 // caller is the thread whose agent makes the call, or "" outside a thread.
 func caller(ctx context.Context) string {
 	if id := auth.AgentThread(ctx); id != "" {
@@ -192,50 +189,8 @@ func addThreadTools(ts *toolset, s *Deps) {
 		}
 		return res, nil
 	})
-	add(ts, "get_thread", "Read a thread (this one by default): model, status, queue, children and last messages.", func(ctx context.Context, in struct {
-		ThreadID string `json:"thread_id,omitempty"`
-		Messages int    `json:"messages,omitempty" jsonschema:"Last visible messages to return; default 5"`
-	}) (any, error) {
-		id, err := target(ctx, in.ThreadID)
-		if err != nil {
-			return nil, err
-		}
-		t, err := s.Store.Threads().Get(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		out := threadSummary(ctx, m, t)
-		children, _ := s.Store.Threads().List(ctx, data.Filter{Fields: map[string]any{"parent_id": id}, Limit: 100})
-		kids := make([]map[string]any, len(children))
-		for i, c := range children {
-			kids[i] = threadSummary(ctx, m, c)
-		}
-		out["children"] = kids
-		if t.NodeID != s.Node.ID {
-			out["messages"] = []any{}
-			return out, nil
-		}
-		out["running"], out["queue_length"], out["pending_settings"] = m.Running(id), len(m.Queue(id)), m.Pending(id)
-		msgs, err := m.Messages(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		n := in.Messages
-		if n <= 0 {
-			n = 5
-		}
-		visible := []map[string]any{}
-		for _, msg := range msgs {
-			if msg.Role != "user" && msg.Role != "assistant" {
-				continue
-			}
-			visible = append(visible, map[string]any{"role": msg.Role, "text": clip(msg.Text), "created_at": msg.CreatedAt})
-			if msg.Role == "assistant" {
-				out["last_result"] = clip(msg.Text)
-			}
-		}
-		out["messages"] = visible[max(0, len(visible)-n):]
-		return out, nil
+	add(ts, "get_thread", getThreadHelp, func(ctx context.Context, in getThreadInput) (any, error) {
+		return getThread(ctx, s, in)
 	})
 	add(ts, "thread_configure", "Read or change a thread's provider, model or effort (this one by default), e.g. \"cámbiate a haiku\". Your own change applies after this turn; continue_with starts the next one.", func(ctx context.Context, in threadConfigureInput) (any, error) {
 		id, err := target(ctx, in.ThreadID)
@@ -1070,11 +1025,4 @@ func threadInput(ctx context.Context, s *Deps, in newThreadInput, node string, p
 		req.TaskID = &in.TaskID
 	}
 	return req, nil
-}
-
-func clip(text string) string {
-	if r := []rune(text); len(r) > resultChars {
-		return string(r[:resultChars]) + "…"
-	}
-	return text
 }
