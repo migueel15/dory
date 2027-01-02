@@ -482,6 +482,7 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
   ) : <ErrorText error={start.error ?? dictation.error ?? form.error ?? projects.error ?? branchList.error} />;
   const lineBox = line && (
       <LineComposer active={dictation.active || !!text}
+        target={artifact?.target({ locked: dictation.active || start.isPending || files.length > 0 || comments.length > 0, take: () => ({ text, tokens }) })}
         hasBranch={!!project && mode !== "existing" && !!branchList.data?.branches.length}
         form={{ ref: formRef, "data-composer-drop": true, "data-dictation-panel": true, "data-unsaved-draft": !!artifact && (!!text.trim() || files.length > 0 || comments.length > 0 || dictation.active), onSubmit: (e) => { e.preventDefault(); submit(); }, ...attach.formProps }}
         menu={(close) => <>
@@ -495,7 +496,6 @@ export function NewThread({ onCreated, centered = false, artifact, initialGroup,
         </>}
         top={<>
           {!dictation.active && suggest.menu}
-          {artifact?.target({ locked: dictation.active || start.isPending || files.length > 0 || comments.length > 0, take: () => ({ text, tokens }) })}
           {comments.length > 0 && (
             <div className="flex shrink-0 gap-2 overflow-x-auto px-3 pt-2">
               {comments.map((note, i) => (

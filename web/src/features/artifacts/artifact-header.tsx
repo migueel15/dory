@@ -20,7 +20,7 @@ import { PanelBar } from "../thread/panel-bar";
 export type ArtifactViewProps = { id: string; threadId?: string; lead?: ReactNode; actions?: ReactNode; more?: ContextAction[]; top?: boolean; titled?: boolean };
 
 // floatingRoom is the space under the content for the box that floats over it.
-export const floatingRoom = "pb-36 sm:pb-32";
+export const floatingRoom = "pb-32";
 
 // ArtifactHeader is the first row of every artifact, whatever its kind: icon,
 // title to rename, project, state and version, then the tools of the kind and

@@ -1,10 +1,11 @@
-import { ArrowRight,CaretDown,ChatCircle,Check,Plus } from "@phosphor-icons/react";
+import { ArrowRight,CaretDown,CaretUp,ChatCircle,Check,Plus } from "@phosphor-icons/react";
 import { useRef,useState,type ReactNode } from "react";
 import type { Artifact,Thread } from "../../api/client";
 import { ArtifactIcon } from "../../components/artifact-kind";
 import { Icon } from "../../components/icon";
 import { popupRow } from "../../components/ui";
 import { useAnchor } from "../../lib/anchor";
+import { useMobile } from "../../lib/use-mobile";
 import type { Tokens } from "../composer/token-text";
 import { useOutside } from "../composer/model-picker";
 import type { ActivePdfContext } from "./pdf-page-chip";
@@ -16,15 +17,25 @@ export type BoxDraft = { text: string; tokens: Tokens };
 export type TargetBox = { locked: boolean; take: () => BoxDraft };
 
 // ArtifactTarget heads the box of an artifact: what the message is about and,
-// outside a thread, where it goes.
-export function ArtifactTarget({ artifact, pdf, children }: { artifact: Artifact; pdf: ActivePdfContext | null; children?: ReactNode }) {
+// outside a thread, where it goes. On phones there is room for one thing: what
+// the agent does, if it has news, or else the thread or the artifact.
+export function ArtifactTarget({ artifact, pdf, status, children }: { artifact: Artifact; pdf: ActivePdfContext | null; status?: { text: string; quiet: boolean; open: () => void }; children?: ReactNode }) {
+  const mobile = useMobile();
+  const about = <>
+    <ArtifactIcon kind={artifact.kind} className="size-3.5" />
+    <span className="truncate">{artifact.title}</span>
+    {pdf && <span className="shrink-0 tabular-nums">· p. {pdf.page}</span>}
+  </>;
+  const title = `El mensaje se refiere a «${artifact.title}»`;
+  if (mobile) return status ? (
+    <button type="button" onClick={status.open} className={`flex h-10 w-full min-w-0 items-center gap-1.5 text-left text-[0.8125rem] ${status.quiet ? "text-slate-600 dark:text-text-secondary" : "font-medium"}`}>
+      <span role="status" className="truncate">{status.text}</span>
+      {!status.quiet && <Icon icon={CaretUp} className="size-3 shrink-0" />}
+    </button>
+  ) : children || <span className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] text-slate-600 dark:text-text-secondary" title={title}>{about}</span>;
   return (
-    <div className="flex min-w-0 shrink-0 items-center gap-2 px-4 pt-2 text-xs text-slate-500 max-sm:pt-1 dark:text-muted">
-      <span className="flex min-h-7 min-w-0 flex-1 items-center gap-1.5" title={`El mensaje se refiere a «${artifact.title}»`}>
-        <ArtifactIcon kind={artifact.kind} className="size-3.5" />
-        <span className="truncate">{artifact.title}</span>
-        {pdf && <span className="shrink-0 tabular-nums">· p. {pdf.page}</span>}
-      </span>
+    <div className="flex min-w-0 shrink-0 items-center gap-2 px-4 pt-2 text-xs text-slate-500 dark:text-muted">
+      <span className="flex min-h-7 min-w-0 flex-1 items-center gap-1.5" title={title}>{about}</span>
       {children}
     </div>
   );
@@ -50,14 +61,14 @@ export function ThreadTarget({ threads, value, locked, onChange, onOpen }: { thr
     </button>
   );
   return (
-    <div ref={root} className="-mr-2 min-w-0 max-w-[60%] shrink-0" onKeyDown={(e) => {
+    <div ref={root} className="min-w-0 max-sm:-ml-1 sm:-mr-2 sm:max-w-[60%] sm:shrink-0" onKeyDown={(e) => {
       if (!open || e.key !== "Escape") return;
       e.stopPropagation();
       setOpen(false);
       button.current?.focus();
     }}>
       <button ref={button} type="button" title={`Se envía a: ${label}`} aria-label={`Hilo de destino: ${label}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex h-7 max-w-full items-center gap-1.5 rounded-full px-2 font-medium text-slate-700 hover:bg-slate-100 aria-expanded:bg-slate-100 max-sm:h-11 dark:text-text-secondary dark:hover:bg-raised dark:aria-expanded:bg-raised">
+        className="flex h-7 max-w-full items-center gap-1.5 rounded-full px-2 font-medium text-slate-700 hover:bg-slate-100 aria-expanded:bg-slate-100 max-sm:h-10 max-sm:px-1 max-sm:text-[0.8125rem] dark:text-text-secondary dark:hover:bg-raised dark:aria-expanded:bg-raised">
         <Icon icon={current ? ChatCircle : Plus} className="size-3.5 shrink-0" />
         <span className="truncate">{label}</span>
         <Icon icon={CaretDown} className="size-3 shrink-0" />

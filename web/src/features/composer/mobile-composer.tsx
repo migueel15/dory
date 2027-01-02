@@ -13,6 +13,8 @@ export type CompactComposerProps = {
   hasBranch?: boolean;
   model: ReactNode;
   menu: (close: () => void) => ReactNode;
+  // What the message is about and where it goes, in the box of an artifact.
+  target?: ReactNode;
   top?: ReactNode;
   field: ReactNode;
   actions: ReactNode;

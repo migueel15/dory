@@ -9,7 +9,7 @@ import { api,usable,type Artifact,type ThreadView } from "../../api/client";
 import { clientSnapshot } from "../../api/client-capture";
 import { useMobile } from "../../lib/use-mobile";
 import { ComposerMenuItem,ComposerMenuSection } from "./composer-menu";
-import { ArtifactComposer,artifactPlaceholder } from "../artifacts/artifact-composer";
+import { ArtifactComposer,artifactPlaceholder,type ArtifactAnswer } from "../artifacts/artifact-composer";
 import { MobileComposer,mobileSendButton } from "./mobile-composer";
 import { autosizeTextarea,composerArea,composerFrame,compactArea } from "./composer-styles";
 export { composerArea,composerFrame };
@@ -65,7 +65,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
   quotes: DraftQuote[];
   onRemoveQuotes: (ids: string[]) => void;
   // In full screen, the message is always about the artifact, with the page of a PDF.
-  artifact?: { ref: Artifact; pdf: ActivePdfContext | null; response: React.ReactNode; target: (box: TargetBox) => React.ReactNode };
+  artifact?: { ref: Artifact; pdf: ActivePdfContext | null; response: React.ReactNode; answer?: ArtifactAnswer; target: (box: TargetBox) => React.ReactNode };
 }) {
   const qc = useQueryClient();
   const getShortcut = useShortcuts();
@@ -522,7 +522,7 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
     return asked ? (busy ? "Mensaje al chat, irá a la cola…" : "Mensaje al chat…") : fallback;
   };
   const targetBox: TargetBox = {
-    locked: dictation.active || send.isPending || files.length > 0 || quotes.length > 0,
+    locked: answering || dictation.active || send.isPending || files.length > 0 || quotes.length > 0,
     take: () => {
       if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -599,13 +599,12 @@ function ComposerBase({ t, onSent, area, quotes, onRemoveQuotes, artifact }: {
       <PdfUploadBanner threadId={t.id} />
       {archivedBanner}
       {line ? (
-        <LineComposer form={formProps} response={artifact?.response} active={dictation.active || !!text} top={<>
+        <LineComposer form={formProps} response={artifact?.response} answer={artifact?.answer} target={(mobile || !answering) && artifact?.target(targetBox)} active={dictation.active || !!text} top={<>
         {secret ? <SecretPanel key={secret.id} request={secret} busy={answerSecret.isPending} error={answerSecret.error}
           onSend={(values) => answerSecret.mutate({ values })} onDecline={() => answerSecret.mutate({ decline: true })} />
           : <QuestionPanel stack={stack} quoted={quotes.length > 0} onWrite={focusArea} onChoose={focusAnswer} />}
         {!dictation.active && suggest.menu}
         {codeTip.card}
-        {!answering && artifact?.target(targetBox)}
         {!answering && quoteTray}
         {attach.tray}
         {pendingModelLabel && (
