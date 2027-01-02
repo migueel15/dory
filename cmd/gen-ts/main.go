@@ -47,7 +47,7 @@ var roots = []any{
 	runtime.Job{}, runtime.Delegation{}, api.NodeDefaults{}, runtime.KeptWorktree{}, runtime.TitleModel{},
 	runtime.Entry{}, runtime.Service{}, runtime.UsageReport{}, runtime.UsageBreakdownRow{}, runtime.UsageTurn{},
 	skills.Conflict{}, agentinstructions.Doc{}, agentinstructions.Docs{}, agentinstructions.State{}, version.Info{},
-	api.ThreadView{}, api.CaptainOverview{}, api.CaptainCrewRequest{}, api.Card{}, api.BoardCard{}, api.Settings{}, api.NodeUpdate{}, api.ExternalView{}, mcp.ToolStats{}, peerapi.CreateThreadResponse{},
+	api.ThreadView{}, api.CaptainOverview{}, api.CaptainCrewRequest{}, api.CaptainCrewError{}, api.Card{}, api.BoardCard{}, api.Settings{}, api.NodeUpdate{}, api.ExternalView{}, mcp.ToolStats{}, peerapi.CreateThreadResponse{},
 	connectors.Connector{}, connectors.Preset{}, connectors.OAuthConfig{}, connectors.Tool{},
 	api.ConnectorView{}, api.ConnectorPresets{},
 	github.Pull{}, github.Overview{}, github.Detail{}, github.Closed{}, github.Action{},

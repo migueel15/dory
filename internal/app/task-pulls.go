@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -67,6 +68,88 @@ func (a *Tasks) cachedPulls(ctx context.Context) (map[pullKey]cachedPull, error)
 		out[k] = p
 	}
 	return out, rows.Err()
+}
+
+func (a *Tasks) ThreadPulls(ctx context.Context, threadIDs []string) ([]CardPull, error) {
+	out := []CardPull{}
+	if len(threadIDs) == 0 {
+		return out, nil
+	}
+	links, err := a.Store.ThreadPulls().ListForThreads(ctx, threadIDs)
+	if err != nil {
+		return nil, err
+	}
+	if len(links) == 0 {
+		return out, nil
+	}
+	names, err := a.repositoryNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pulls, err := a.cachedPulls(ctx)
+	if err != nil {
+		return nil, err
+	}
+	type prKey struct {
+		repo   string
+		number int
+	}
+	index := map[prKey]int{}
+	for _, tp := range links {
+		rName := names[tp.RepositoryID]
+		if rName == "" {
+			rName = tp.RepositoryID
+		}
+		k := prKey{repo: pullNumberKey(rName, tp.Number).repo, number: int(tp.Number)}
+		if idx, ok := index[k]; ok {
+			if !slices.Contains(out[idx].ThreadIDs, tp.ThreadID) {
+				out[idx].ThreadIDs = append(out[idx].ThreadIDs, tp.ThreadID)
+			}
+			continue
+		}
+		cp := CardPull{
+			Repo:         rName,
+			RepositoryID: tp.RepositoryID,
+			Number:       int(tp.Number),
+			State:        "unknown",
+			ThreadIDs:    []string{tp.ThreadID},
+		}
+		if p, ok := pulls[pullNumberKey(rName, tp.Number)]; ok {
+			applyCachedPull(&cp, p)
+		}
+		index[k] = len(out)
+		out = append(out, cp)
+	}
+	return out, nil
+}
+
+// applyCachedPull fills a card pull from the local PR cache and returns the
+// cached full details when they are present.
+func applyCachedPull(cp *CardPull, p cachedPull) *github.Pull {
+	if p.state != "" {
+		cp.State = p.state
+	}
+	if p.raw == "" || p.raw == "{}" {
+		return nil
+	}
+	var full github.Pull
+	if err := json.Unmarshal([]byte(p.raw), &full); err != nil {
+		return nil
+	}
+	cp.Title = full.Title
+	cp.URL = full.URL
+	cp.CI = full.CI
+	cp.CIPassed = full.CIPassed
+	cp.CIPending = full.CIPending
+	cp.CIFailed = full.CIFailed
+	cp.Mergeable = full.Mergeable
+	cp.ReviewDecision = full.ReviewDecision
+	cp.ReviewRequests = full.ReviewRequests
+	cp.UpdatedAt = full.UpdatedAt
+	if full.Draft && cp.State == "open" {
+		cp.State = "draft"
+	}
+	return &full
 }
 
 type TaskPullSource interface {

@@ -78,6 +78,34 @@ func (m *Manager) questionsWhere(ctx context.Context, where string, args ...any)
 	return out, rows.Err()
 }
 
+// PendingQuestions returns the open or failed asynchronous questions of a
+// thread as requests answerable by their id, oldest first.
+func (m *Manager) PendingQuestions(ctx context.Context, thread string) ([]Request, error) {
+	qs, err := m.questionsWhere(ctx, `thread_id = ? AND state IN (?, ?) ORDER BY created_at, id`, thread, questionOpen, questionFailed)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Request, 0, len(qs))
+	for _, q := range qs {
+		questions := slices.Clone(q.Questions)
+		for i := range questions {
+			questions[i].Answer = nil
+		}
+		if questions == nil {
+			questions = []Question{}
+		}
+		out = append(out, Request{
+			ID:        q.ID,
+			ThreadID:  thread,
+			Kind:      "question",
+			MessageID: q.MessageID,
+			Questions: questions,
+			CreatedAt: q.Created,
+		})
+	}
+	return out, nil
+}
+
 func (m *Manager) question(ctx context.Context, thread, id string) (asyncQuestion, error) {
 	qs, err := m.questionsWhere(ctx, `id = ? AND thread_id = ?`, id, thread)
 	if err == nil && len(qs) == 0 {

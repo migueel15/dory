@@ -223,6 +223,36 @@ func (r ThreadPullStore) ListByThread(ctx context.Context, threadID string) ([]T
 	return r.ListAll(ctx, Filter{Fields: map[string]any{"thread_id": threadID}})
 }
 
+// ListForThreads returns all active thread_pull rows linked to any of the
+// given threads, including links of archived threads. It reads only those
+// links so polling endpoints do not scan the whole board.
+func (r ThreadPullStore) ListForThreads(ctx context.Context, threadIDs []string) ([]ThreadPull, error) {
+	out := []ThreadPull{}
+	if len(threadIDs) == 0 {
+		return out, nil
+	}
+	arg, err := json.Marshal(threadIDs)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.s.readDB().QueryContext(ctx, `SELECT thread_id, repository_id, number, branch, linked_by, created_at, updated_at, archived_at
+		FROM thread_pulls WHERE archived_at IS NULL
+		AND thread_id IN (SELECT value FROM json_each(?))
+		ORDER BY created_at, thread_id, repository_id, number`, string(arg))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tp ThreadPull
+		if err := rows.Scan(&tp.ThreadID, &tp.RepositoryID, &tp.Number, &tp.Branch, &tp.LinkedBy, &tp.CreatedAt, &tp.UpdatedAt, &tp.ArchivedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, tp)
+	}
+	return out, rows.Err()
+}
+
 // ForTask returns cycle start, link time, repository ID and number for active
 // links, including archived threads. Preserve both list orders so the first
 // blocking pull request stays the same. The caller must close the rows.

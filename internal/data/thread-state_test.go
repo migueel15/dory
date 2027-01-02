@@ -43,3 +43,27 @@ func TestThreadUnread(t *testing.T) {
 		t.Fatalf("thread with new activity = %+v: %v", fresh, err)
 	}
 }
+
+func TestThreadErrors(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	failed := createFixture(t, s.Threads(), Thread{NodeID: s.log.Node(), Provider: "codex", Title: "Failed"})
+	working := createFixture(t, s.Threads(), Thread{NodeID: s.log.Node(), Provider: "codex", Title: "Working"})
+	if err := s.SetThreadState(ctx, failed.ID, "error", "el agente se detuvo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetThreadState(ctx, working.ID, "working", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.ThreadErrors(ctx, []string{failed.ID, working.ID, "missing"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[failed.ID] != "el agente se detuvo" {
+		t.Fatalf("unexpected errors: %+v", got)
+	}
+	if empty, err := s.ThreadErrors(ctx, nil); err != nil || len(empty) != 0 {
+		t.Fatalf("empty lookup: %+v %v", empty, err)
+	}
+}

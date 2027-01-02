@@ -357,12 +357,29 @@ func TestCancelAsyncQuestionAndPendingCount(t *testing.T) {
 	m.OnQuestionAsked = func(tid, qid string) {
 		notifiedThread, notifiedQuestion = tid, qid
 	}
-	q2, err := m.AskAsync(ctx, thread, []Question{{Question: "¿Color?"}})
+	q2, err := m.AskAsync(ctx, thread, []Question{{Question: "¿Color?", Header: "Tema"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if notifiedThread != thread || notifiedQuestion != q2 {
 		t.Fatalf("expected OnQuestionAsked(%s, %s), got (%s, %s)", thread, q2, notifiedThread, notifiedQuestion)
+	}
+	pending, err := m.PendingQuestions(ctx, thread)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pending) != 2 || pending[0].ID != q1 || pending[1].ID != q2 {
+		t.Fatalf("expected both open questions, got %+v", pending)
+	}
+	if pending[1].Kind != "question" || pending[1].ThreadID != thread || len(pending[1].Questions) != 1 || pending[1].Questions[0].Question != "¿Color?" || pending[1].Questions[0].Header != "Tema" {
+		t.Fatalf("unexpected question text: %+v", pending[1])
+	}
+	if _, err := m.db.ExecContext(ctx, `UPDATE thread_questions SET state = ? WHERE id = ?`, questionFailed, q2); err != nil {
+		t.Fatal(err)
+	}
+	pending, err = m.PendingQuestions(ctx, thread)
+	if err != nil || len(pending) != 2 {
+		t.Fatalf("failed question should stay pending: %+v %v", pending, err)
 	}
 	th, err := store.Threads().Get(ctx, thread)
 	if err != nil {

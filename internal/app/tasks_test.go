@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/migueel15/dory/internal/data"
@@ -324,6 +325,83 @@ func TestRefreshPullsSeedsMergedThreadPullsFromCache(t *testing.T) {
 	cards, err := a.BoardMulti(ctx, TaskFilter{})
 	if err != nil || len(cards) != 1 || cards[0].Column != "done" || cards[0].PRState != "merged" {
 		t.Fatalf("after cached merge board: cards=%+v err=%v", cards, err)
+	}
+}
+
+func TestThreadPullsIncludesArchivedThreadsAndDeduplicates(t *testing.T) {
+	ctx := context.Background()
+	a, repo := newTasks(t)
+	captain, err := a.Store.Threads().Create(ctx, data.Thread{Title: "cap", Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := a.Store.Threads().Create(ctx, data.Thread{Title: "active", Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archived, err := a.Store.Threads().Create(ctx, data.Thread{Title: "archived", Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Store.ArchiveThread(ctx, archived.ID); err != nil {
+		t.Fatal(err)
+	}
+	other, err := a.Store.Threads().Create(ctx, data.Thread{Title: "other", Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []struct {
+		threadID string
+		number   int64
+	}{
+		{captain.ID, 20},
+		{active.ID, 21},
+		{archived.ID, 21},
+		{other.ID, 23},
+	} {
+		if _, err := a.Store.ThreadPulls().Link(ctx, link.threadID, repo.ID, link.number, "feat/pr", "manual"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src := &fakePulls{open: []github.Pull{
+		{Repo: "o/r", Number: 20, HeadRef: "feat/pr", Title: "Cap PR", CI: "SUCCESS", CIPassed: 2},
+		{Repo: "o/r", Number: 21, HeadRef: "feat/pr", Title: "Shared PR", Draft: true},
+	}}
+	if _, _, err := a.RefreshPulls(ctx, src); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.ThreadPulls().Link(ctx, archived.ID, repo.ID, 22, "feat/merged", "manual"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 22, "merged"); err != nil {
+		t.Fatal(err)
+	}
+
+	pulls, err := a.ThreadPulls(ctx, []string{captain.ID, active.ID, archived.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byNumber := map[int]CardPull{}
+	for _, pull := range pulls {
+		byNumber[pull.Number] = pull
+	}
+	if len(byNumber) != 3 {
+		t.Fatalf("expected 3 pulls, got %+v", pulls)
+	}
+	if _, ok := byNumber[23]; ok {
+		t.Fatal("pull of an unselected thread was included")
+	}
+	if p := byNumber[20]; p.Repo != "o/r" || p.Title != "Cap PR" || p.State != "open" || p.CI != "SUCCESS" || p.CIPassed != 2 || len(p.ThreadIDs) != 1 || p.ThreadIDs[0] != captain.ID {
+		t.Fatalf("unexpected pull 20: %+v", p)
+	}
+	if p := byNumber[21]; p.State != "draft" || p.Title != "Shared PR" || len(p.ThreadIDs) != 2 || !slices.Contains(p.ThreadIDs, active.ID) || !slices.Contains(p.ThreadIDs, archived.ID) {
+		t.Fatalf("unexpected pull 21: %+v", p)
+	}
+	if p := byNumber[22]; p.State != "merged" || len(p.ThreadIDs) != 1 || p.ThreadIDs[0] != archived.ID {
+		t.Fatalf("unexpected pull 22: %+v", p)
+	}
+	if empty, err := a.ThreadPulls(ctx, nil); err != nil || len(empty) != 0 {
+		t.Fatalf("empty lookup: %+v %v", empty, err)
 	}
 }
 

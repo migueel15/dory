@@ -128,3 +128,48 @@ func TestThreadPullsLinkUnlink(t *testing.T) {
 		t.Fatalf("expected 0 active thread pulls after unlink, got %d", len(list))
 	}
 }
+
+func TestThreadPullsListForThreadsIncludesArchivedThreads(t *testing.T) {
+	store := open(t)
+	ctx := t.Context()
+
+	proj := createFixture(t, store.Projects(), Project{Slug: "demo", Name: "Demo"})
+	repo := createFixture(t, store.Repositories(), Repository{ProjectID: proj.ID, RemoteURL: "https://github.com/org/demo.git"})
+	active := createFixture(t, store.Threads(), Thread{NodeID: "n1", ProjectID: &proj.ID, Provider: "claude", Title: "Active"})
+	archived := createFixture(t, store.Threads(), Thread{NodeID: "n1", ProjectID: &proj.ID, Provider: "claude", Title: "Archived"})
+	if err := store.ArchiveThread(ctx, archived.ID); err != nil {
+		t.Fatal(err)
+	}
+	other := createFixture(t, store.Threads(), Thread{NodeID: "n1", ProjectID: &proj.ID, Provider: "claude", Title: "Other"})
+
+	if _, err := store.ThreadPulls().Link(ctx, active.ID, repo.ID, 10, "feat/a", "manual"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ThreadPulls().Link(ctx, archived.ID, repo.ID, 11, "feat/b", "manual"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ThreadPulls().Link(ctx, archived.ID, repo.ID, 12, "feat/c", "manual"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ThreadPulls().Unlink(ctx, archived.ID, repo.ID, 12); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ThreadPulls().Link(ctx, other.ID, repo.ID, 13, "feat/d", "manual"); err != nil {
+		t.Fatal(err)
+	}
+
+	links, err := store.ThreadPulls().ListForThreads(ctx, []string{active.ID, archived.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(links) != 2 {
+		t.Fatalf("expected 2 links for active and archived threads, got %+v", links)
+	}
+	seen := map[string]int64{}
+	for _, link := range links {
+		seen[link.ThreadID] = link.Number
+	}
+	if seen[active.ID] != 10 || seen[archived.ID] != 11 {
+		t.Fatalf("unexpected links: %+v", links)
+	}
+}

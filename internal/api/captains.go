@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 
+	"github.com/migueel15/dory/internal/app"
 	"github.com/migueel15/dory/internal/data"
 	"github.com/migueel15/dory/internal/runtime"
 )
@@ -14,7 +15,14 @@ type CaptainCrewRequest struct {
 	Request     runtime.Request `json:"request"`
 }
 
-// CaptainOverview summarizes a captain thread's status, crew and pending crew requests.
+// CaptainCrewError is the failure advertised by a crew member.
+type CaptainCrewError struct {
+	ThreadID string `json:"thread_id"`
+	Text     string `json:"text"`
+}
+
+// CaptainOverview summarizes a captain thread's status, crew, pending crew
+// requests, pulls and crew errors.
 type CaptainOverview struct {
 	CaptainID               string               `json:"captain_id"`
 	Status                  string               `json:"status"`
@@ -22,6 +30,8 @@ type CaptainOverview struct {
 	CaptainCrewInstructions string               `json:"captain_crew_instructions"`
 	Crew                    []data.Thread        `json:"crew"`
 	Requests                []CaptainCrewRequest `json:"requests"`
+	Pulls                   []app.CardPull       `json:"pulls"`
+	Errors                  []CaptainCrewError   `json:"errors"`
 }
 
 func (s *Server) getCaptainOverview(w http.ResponseWriter, r *http.Request) {
@@ -55,6 +65,45 @@ func (s *Server) getCaptainOverview(w http.ResponseWriter, r *http.Request) {
 				Request:     req,
 			})
 		}
+		questions, err := s.Runtime.PendingQuestions(r.Context(), member.ID)
+		if err != nil {
+			continue
+		}
+		for _, question := range questions {
+			requests = append(requests, CaptainCrewRequest{
+				ThreadID:    member.ID,
+				ThreadTitle: member.Title,
+				Request:     question,
+			})
+		}
+	}
+	crewErrors := []CaptainCrewError{}
+	crewIDs := make([]string, 0, len(crew))
+	for _, member := range crew {
+		crewIDs = append(crewIDs, member.ID)
+	}
+	errorsByThread, err := s.Store.ThreadErrors(r.Context(), crewIDs)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	for _, member := range crew {
+		if text := errorsByThread[member.ID]; text != "" {
+			crewErrors = append(crewErrors, CaptainCrewError{ThreadID: member.ID, Text: text})
+		}
+	}
+	pulls := []app.CardPull{}
+	if s.Tasks != nil {
+		threadIDs := make([]string, 0, len(crew)+1)
+		threadIDs = append(threadIDs, t.ID)
+		for _, member := range crew {
+			threadIDs = append(threadIDs, member.ID)
+		}
+		pulls, err = s.Tasks.ThreadPulls(r.Context(), threadIDs)
+		if err != nil {
+			writeErr(w, r, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, CaptainOverview{
 		CaptainID:               t.ID,
@@ -63,5 +112,7 @@ func (s *Server) getCaptainOverview(w http.ResponseWriter, r *http.Request) {
 		CaptainCrewInstructions: t.CaptainCrewInstructions,
 		Crew:                    crew,
 		Requests:                requests,
+		Pulls:                   pulls,
+		Errors:                  crewErrors,
 	})
 }

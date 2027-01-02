@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/migueel15/dory/internal/oplog"
@@ -60,6 +61,35 @@ func (s *Store) SetThreadPendingQuestions(ctx context.Context, id string, count 
 		return ErrNotFound
 	}
 	return nil
+}
+
+// ThreadErrors returns the error text advertised for each of the given
+// threads that is in error, keyed by thread id. It reads replicated state, so
+// it also covers threads owned by other nodes.
+func (s *Store) ThreadErrors(ctx context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	arg, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.readDB().QueryContext(ctx, `SELECT thread_id, error FROM thread_state
+		WHERE status = 'error' AND error <> ''
+		AND thread_id IN (SELECT value FROM json_each(?))`, string(arg))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, text string
+		if err := rows.Scan(&id, &text); err != nil {
+			return nil, err
+		}
+		out[id] = text
+	}
+	return out, rows.Err()
 }
 
 func threadUnread(activity, read *string) bool {
