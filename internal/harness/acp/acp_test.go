@@ -249,6 +249,9 @@ func TestPermissionHonorsToolPolicy(t *testing.T) {
 		{"other tool allowed", harness.ToolPolicy{NoEdit: true}, "execute", true, true},
 		{"chat web search allowed without full access", harness.ToolPolicy{NoShell: true, NoEdit: true}, "fetch", false, true},
 		{"chat file edit still denied", harness.ToolPolicy{NoShell: true, NoEdit: true}, "edit", false, false},
+		{"captain web fetch denied even with full access", harness.ToolPolicy{NoShell: true, NoEdit: true, NoWeb: true, MCPOnly: true}, "fetch", true, false},
+		{"captain web search denied even with full access", harness.ToolPolicy{NoShell: true, NoEdit: true, NoWeb: true, MCPOnly: true}, "search", true, false},
+		{"captain read denied even with full access", harness.ToolPolicy{NoShell: true, NoEdit: true, NoWeb: true, MCPOnly: true}, "read", true, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			in := &fixtureInput{}

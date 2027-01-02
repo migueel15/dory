@@ -91,7 +91,15 @@ func openCodeConfig(p harness.ToolPolicy, lightweight bool) string {
 		if p.NoShell {
 			permission["bash"] = "deny"
 		}
-		if p.NoShell && p.NoEdit {
+		if p.MCPOnly {
+			for _, name := range []string{"read", "glob", "grep", "list", "task"} {
+				permission[name] = "deny"
+			}
+		}
+		if p.NoWeb || p.MCPOnly {
+			permission["webfetch"] = "deny"
+			permission["websearch"] = "deny"
+		} else if p.NoShell && p.NoEdit {
 			permission["webfetch"] = "allow"
 			permission["websearch"] = "allow"
 		}

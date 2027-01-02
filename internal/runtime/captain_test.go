@@ -38,8 +38,8 @@ func TestIsCaptainCanBeCaptainAndTurnToolsFor(t *testing.T) {
 	if !IsCaptain(captain) {
 		t.Fatal("promoted thread should be captain")
 	}
-	if got := turnToolsFor(captain); !got.NoShell || !got.NoEdit {
-		t.Fatalf("captain must have NoShell and NoEdit even in code mode: %+v", got)
+	if got := turnToolsFor(captain); !got.NoShell || !got.NoEdit || !got.NoWeb || !got.MCPOnly {
+		t.Fatalf("captain must have NoShell, NoEdit, NoWeb and MCPOnly even in code mode: %+v", got)
 	}
 
 	if err := CanBeCaptain(data.Thread{ArchivedAt: strPtr(nowStr)}); err == nil {

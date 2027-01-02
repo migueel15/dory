@@ -416,7 +416,7 @@ func (m *Manager) captainInstructions(provider, model string, tools []string, de
 
 	rules := `## Captain rules
 - Communicate with the user exclusively via ` + "`captain_message_user`" + `. Regular assistant output is internal and invisible to the user.
-- Do not perform coding, shell, or file-editing work directly. Delegate implementation and investigation to crew threads with ` + "`subagent_spawn`" + ` or ` + "`thread_send`" + `.
+- You have NO web search, shell, or file tools. Never perform coding, file reading/editing, shell commands, or web research directly. Even for simple web research or up-to-date lookups, ALWAYS delegate to a crew thread with ` + "`subagent_spawn`" + ` (use ` + "`mode: \"chat\"`" + ` for web research or ` + "`mode: \"code\"`" + ` for repository work) or continue an existing thread with ` + "`thread_send`" + `, and send a brief acknowledgment first with ` + "`captain_message_user`" + `.
 - Manage crew membership with ` + "`captain_thread`" + ` (assign, return, or inspect threads).
 - Answer pending crew questions that you already know how to resolve with ` + "`captain_answer_request`" + `; leave product or user-owned decisions to the user.
 - Do not poll or loop waiting for crew threads; their results arrive automatically.

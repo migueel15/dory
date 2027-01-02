@@ -77,6 +77,9 @@ func disallowedTools(p harness.ToolPolicy) string {
 	if p.NoEdit {
 		names = append(names, "Edit", "Write", "MultiEdit", "NotebookEdit")
 	}
+	if p.NoWeb || p.MCPOnly {
+		names = append(names, "WebSearch", "WebFetch")
+	}
 	return strings.Join(names, ",")
 }
 
@@ -122,6 +125,15 @@ func turnArgs(t harness.Turn) []string {
 		// and Claude Code's full system prompt, and are not saved.
 		args = append(args, "--no-session-persistence", "--setting-sources", "", "--tools", "",
 			"--system-prompt", "Responde solo con el resultado solicitado, sin explicaciones.")
+	} else if t.Tools.MCPOnly {
+		// Captain: disable built-in tools (including web search, file reads,
+		// shell and native subagents) and user settings; keep only Dory MCP
+		// tools (plus ToolSearch when deferred discovery is enabled).
+		if t.MCPDeferred {
+			args = append(args, "--setting-sources", "", "--tools", "ToolSearch", "--allowedTools", "ToolSearch")
+		} else {
+			args = append(args, "--setting-sources", "", "--tools", "")
+		}
 	} else if t.Tools.NoShell && t.Tools.NoEdit {
 		// Chat: leave out the user's ~/.claude/CLAUDE.md and user settings,
 		// keep MCP, and offer only the built-in web tools plus ToolSearch so

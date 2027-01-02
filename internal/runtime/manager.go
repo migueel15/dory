@@ -646,7 +646,7 @@ func turnTools(mode string) harness.ToolPolicy {
 // shell commands and file edits disabled regardless of thread mode.
 func turnToolsFor(t data.Thread) harness.ToolPolicy {
 	if IsCaptain(t) {
-		return harness.ToolPolicy{NoShell: true, NoEdit: true}
+		return harness.ToolPolicy{NoShell: true, NoEdit: true, NoWeb: true, MCPOnly: true}
 	}
 	return turnTools(t.Mode)
 }
