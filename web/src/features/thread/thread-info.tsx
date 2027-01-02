@@ -92,13 +92,14 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = f
   useEffect(() => { if (hidden) { setPop(false); setOpen(false); } }, [hidden]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = !hidden && (popup ? pop : open);
   const features = modeFeatures(threadMode(t));
-  // A captain has no files of its own: its card is about its crew.
+  // A captain has no files of its own: its card is about its crew and their
+  // pull requests, with only the node under them.
   const captain = isCaptain(t);
   const subscriptions = useAutomations(t.id).data ?? [];
   const activeSubscriptions = subscriptions.filter((a) => a.status === "active").length;
   const [managing, setManaging] = useState<string>();
   const qc = useQueryClient();
-  const services = useThreadServices(t.id, { enabled: shown, refetchInterval: 3000 });
+  const services = useThreadServices(t.id, { enabled: shown && !captain, refetchInterval: 3000 });
   const [serviceRows, setServiceRows] = useState<{ service: ThreadService; leaving: boolean }[]>([]);
   useEffect(() => {
     const next = services.data ?? [];
@@ -126,7 +127,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = f
   const node = useNode({ staleTime: 60_000 });
   const card = useCard(t.task_id, { enabled: shown && !!t.task_id, staleTime: 30_000 });
   // The thread projection keeps link order even for PRs shared with other threads.
-  const board = useBoard("", { enabled: shown && features.git, staleTime: 30_000, refetchInterval: 30_000 }, true);
+  const board = useBoard("", { enabled: shown && features.git && !captain, staleTime: 30_000, refetchInterval: 30_000 }, true);
   const own = board.data?.cards.find(c => c.id === t.id);
   const current = card.data;
   const linked = own?.pulls ?? current?.pulls.filter(p => p.thread_ids?.includes(t.id)) ?? [];
@@ -224,7 +225,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = f
             <span className="min-w-0 flex-1 truncate">{where}</span>
           </div>
         )}
-        {features.workspace && t.worktree && <button type="button" onClick={() => copyText(t.worktree)} title={`Copiar la carpeta: ${t.worktree}`} aria-label="Copiar la carpeta"
+        {features.workspace && !captain && t.worktree && <button type="button" onClick={() => copyText(t.worktree)} title={`Copiar la carpeta: ${t.worktree}`} aria-label="Copiar la carpeta"
           className="mr-2.5 grid size-6 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"><Icon icon={Copy} className="size-3.5" /></button>}
       </div>
       <DetailExpansion expanded={envMenuOpen}>
@@ -308,7 +309,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = f
       <button type="button" onClick={toggle} title="Información del hilo" aria-label="Información del hilo" aria-expanded={shown}
         className={headerButton(shown)}>
         <Icon icon={Info} className="size-4 max-sm:size-5" />
-        {activeSubscriptions > 0 && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-accent-mark max-sm:right-2.5 max-sm:top-2.5" />}
+        {activeSubscriptions > 0 && !captain && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-accent-mark max-sm:right-2.5 max-sm:top-2.5" />}
       </button>
       {managing === t.id && <ThreadAutomations thread={t} pulls={pulls} onClose={() => setManaging(undefined)} />}
       {shown && (
@@ -330,7 +331,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = f
               {stat ? <span className="shrink-0 tabular-nums"><span className="text-success-text">+{stat.add.toLocaleString("es-ES")}</span> <span className="text-danger-text">-{stat.del.toLocaleString("es-ES")}</span></span> : <span className="text-xs text-slate-400">…</span>}
             </button>}
           </div>}
-          <div key={t.id} className="empty:hidden">
+          {!captain && <div key={t.id} className="empty:hidden">
             {features.terminal && !!serviceRows.length && <DetailSection title="Servidores" count={serviceRows.length} defaultOpen>
               {serviceRows.map(({ service: s, leaving }) => {
                 const names: Record<string, string> = { postgresql: "postgres", redis: "redis", mysql: "mysql", mongodb: "mongodb", vite: "vite", next: "next", docker: "docker" };
@@ -365,9 +366,9 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = f
               ))}
             </DetailSection>}
             <RelatedConversations threadId={t.id} shown={shown} includeSides={!t.side_of && !t.parent_id} />
-            {!captain && <Subagents threadId={t.id} shown={shown} />}
-          </div>
-          {usage.length > 0 && <div className="grid gap-y-1 px-2.5 py-1">
+            <Subagents threadId={t.id} shown={shown} />
+          </div>}
+          {!captain && usage.length > 0 && <div className="grid gap-y-1 px-2.5 py-1">
             {usage.map((w) => {
               const left = Math.max(0, 100 - Math.round(w.utilization * 100));
               const pace = expectedRemaining({ resets_at: windowReset(w), window_minutes: windowMinutes(w) || null });
