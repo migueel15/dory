@@ -82,7 +82,7 @@ export function FloatingComposer({ threadId, artifact, pdf, target, onSent }: { 
                   {content}
                 </div>
               ) },
-              target: (box) => <ArtifactTarget artifact={artifact} pdf={pdf} status={status}>{target?.(box)}</ArtifactTarget> }} onSent={() => { setOpen(false); onSent?.(); }} area={area}
+              target: (box) => <ArtifactTarget thread={t.title ?? ""} status={status}>{target?.(box)}</ArtifactTarget> }} onSent={() => { setOpen(false); onSent?.(); }} area={area}
               quotes={quotes} onRemoveQuotes={(ids) => removeDraftQuotes(threadId, ids)} />
           </div>
         </RefOpeners>

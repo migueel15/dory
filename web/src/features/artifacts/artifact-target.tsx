@@ -1,14 +1,12 @@
 import { ArrowRight,CaretDown,CaretUp,ChatCircle,Check,Plus } from "@phosphor-icons/react";
 import { useRef,useState,type ReactNode } from "react";
-import type { Artifact,Thread } from "../../api/client";
-import { ArtifactIcon } from "../../components/artifact-kind";
+import type { Thread } from "../../api/client";
 import { Icon } from "../../components/icon";
 import { popupRow } from "../../components/ui";
 import { useAnchor } from "../../lib/anchor";
 import { useMobile } from "../../lib/use-mobile";
 import type { Tokens } from "../composer/token-text";
 import { useOutside } from "../composer/model-picker";
-import type { ActivePdfContext } from "./pdf-page-chip";
 
 export const NEW_THREAD = "new";
 export type BoxDraft = { text: string; tokens: Tokens };
@@ -16,11 +14,14 @@ export type BoxDraft = { text: string; tokens: Tokens };
 // unless it holds something that only works in its thread.
 export type TargetBox = { locked: boolean; take: () => BoxDraft };
 
-// ArtifactTarget is what the tab of the box says: where the message goes or,
-// inside a thread, what it is about. What the agent does goes beside it, or
-// takes its place on phones, where there is room for one thing.
-export function ArtifactTarget({ artifact, pdf, status, children }: { artifact: Artifact; pdf: ActivePdfContext | null; status?: { text: string; quiet: boolean; open: () => void }; children?: ReactNode }) {
+// ArtifactTarget is what the tab of the box says: the thread that gets the
+// message, as the artifact already has its title at the top. thread is its
+// title, missing for a new one, and children the way to choose another. What the
+// agent does goes beside it, or takes its place on phones, where there is room
+// for one thing.
+export function ArtifactTarget({ thread, status, children }: { thread?: string; status?: { text: string; quiet: boolean; open: () => void }; children?: ReactNode }) {
   const mobile = useMobile();
+  const label = thread === undefined ? "Nuevo hilo" : thread || "Hilo";
   const news = status && (
     <button type="button" onClick={status.open} className={`flex h-10 min-w-0 items-center gap-1.5 text-left text-[0.8125rem] max-sm:w-full sm:max-w-[50%] sm:shrink-0 sm:px-2 ${status.quiet ? "text-slate-600 dark:text-text-secondary" : "font-medium"}`}>
       <span role="status" className="truncate">{status.text}</span>
@@ -31,10 +32,9 @@ export function ArtifactTarget({ artifact, pdf, status, children }: { artifact: 
   return <>
     <div className="flex min-w-0 flex-1 items-center">
       {children || (
-        <span className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] text-slate-600 dark:text-text-secondary" title={`El mensaje se refiere a «${artifact.title}»`}>
-          <ArtifactIcon kind={artifact.kind} className="size-3.5" />
-          <span className="truncate">{artifact.title}</span>
-          {pdf && <span className="shrink-0 tabular-nums">· p. {pdf.page}</span>}
+        <span className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] font-medium text-slate-700 dark:text-text-secondary" title={`Se envía a: ${label}`}>
+          <Icon icon={thread === undefined ? Plus : ChatCircle} className="size-3.5 shrink-0" />
+          <span className="truncate">{label}</span>
         </span>
       )}
     </div>

@@ -181,7 +181,7 @@ function ArtifactPage({ id, fresh }: { id: string; fresh?: boolean }) {
         starter={a && value === NEW_THREAD ? (pdf) => (
           <NewThread key={a.id} artifact={{
             project: a.project_id ?? "", draft,
-            target: (box) => <ArtifactTarget artifact={a} pdf={pdf}>{target(box)}</ArtifactTarget>,
+            target: (box) => <ArtifactTarget>{target(box)}</ArtifactTarget>,
             // The message names the artifact too: the link of a thread of
             // another node may arrive after it.
             message: (text) => {
