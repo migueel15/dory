@@ -403,6 +403,10 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
   .panel-uncovering { --panel-bottom: calc(0.5rem + var(--tabbar)); animation: panel-uncover 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
   .panel-covering { animation: panel-cover 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
 }
+/* The menu of a board sits at the bottom on phones, clear of the floating box. */
+@media (max-width: 639.98px) {
+  .board-under-box .excalidraw .App-bottom-bar { bottom: 7rem; }
+}
 @keyframes panel-cover { from { bottom: calc(0.5rem + var(--tabbar)); } }
 @keyframes panel-uncover { from { bottom: 0; } }
 @media (prefers-reduced-motion: reduce) { .panel-covering, .panel-uncovering { animation: none; } }

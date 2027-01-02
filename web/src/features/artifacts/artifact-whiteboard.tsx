@@ -32,7 +32,7 @@ export function ArtifactWhiteboard({ a, lead, actions, titled, more, top, thread
       <ArtifactHeader a={a} lead={lead} actions={actions} titled={titled} more={more} top={top} state={syncLabel(state)}
         tools={<span className="px-1.5 text-xs tabular-nums">v{a.revision}</span>} />
       <ErrorText error={error} />
-      <div className="relative min-h-0 flex-1" data-artifact-id={a.id} data-artifact-title={a.title}>
+      <div className={`relative min-h-0 flex-1 ${top && !archived ? "board-under-box" : ""}`} data-artifact-id={a.id} data-artifact-title={a.title}>
         <Suspense fallback={<p className="p-4 text-sm text-slate-500 dark:text-muted">Cargando pizarra…</p>}>
           <WhiteboardCanvas a={a} dark={dark} readOnly={archived} onState={setState} onError={setError}
             onSaved={(next) => { setError(null); keep(next); }} onTools={setTools} onSelection={setSelection} />

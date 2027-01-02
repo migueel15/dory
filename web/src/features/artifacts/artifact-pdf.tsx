@@ -46,8 +46,10 @@ export type ArtifactPdfProps = ArtifactViewProps & {
 const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
 
 type ZoomPref = { mode: "fit-width" | "custom"; zoom: number };
-const zoomKey = (mode: "full" | "panel") => `dory:pdf-zoom:${mode}`;
-function readZoom(mode: "full" | "panel"): ZoomPref {
+// On phones the panel is as wide as the full screen, so both share a zoom.
+type ZoomMode = "full" | "panel" | "phone";
+const zoomKey = (mode: ZoomMode) => `dory:pdf-zoom:${mode}`;
+function readZoom(mode: ZoomMode): ZoomPref {
   try {
     const saved = JSON.parse(localStorage.getItem(zoomKey(mode)) ?? "null") as Partial<ZoomPref> | null;
     if (saved?.mode === "fit-width") return { mode: "fit-width", zoom: 1 };
@@ -79,8 +81,8 @@ export function ArtifactPdf({
   const [page, setPage] = useState(initialPage);
   const [visiblePages, setVisiblePages] = useState<number[]>([initialPage]);
   // The panel and the full screen remember a zoom each.
-  const mode = top ? "full" : "panel";
-  const [zooms, setZooms] = useState(() => ({ full: readZoom("full"), panel: readZoom("panel") }));
+  const mode: ZoomMode = useMobile() ? "phone" : top ? "full" : "panel";
+  const [zooms, setZooms] = useState(() => ({ full: readZoom("full"), panel: readZoom("panel"), phone: readZoom("phone") }));
   const { mode: zoomMode, zoom: customZoom } = zooms[mode];
   const setZoom = (next: ZoomPref) => {
     setZooms((all) => ({ ...all, [mode]: next }));
@@ -181,7 +183,7 @@ export function ArtifactPdf({
   // While the panel grows or shrinks the pages go straight to the size they will
   // have, at the same pace; without a width known from before they follow it.
   const resizing = useSettled(mode, PANEL_MOVE_MS) !== mode;
-  const widths = useRef<{ full?: number; panel?: number }>({});
+  const widths = useRef<Partial<Record<ZoomMode, number>>>({});
   useEffect(() => { if (!resizing && containerWidth > 4) widths.current[mode] = containerWidth; }, [resizing, mode, containerWidth]);
   const fitWidth = (resizing && widths.current[mode]) || containerWidth;
   const easing = resizing && (zoomMode === "custom" || !!widths.current[mode]);
@@ -658,7 +660,7 @@ export function ArtifactPdf({
           )}
 
           {doc && (
-            <div className="mx-auto flex flex-col items-center gap-4">
+            <div className="flex w-max min-w-full flex-col items-center gap-4">
               {pageNumbers.map((p) => (
                 <div
                   key={p}
