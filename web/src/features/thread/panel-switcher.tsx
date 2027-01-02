@@ -18,7 +18,7 @@ export function PanelSwitcher({ panel, threadId, available, onPick, onCloseTab, 
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
-  const current = panel.full ?? panel.active;
+  const current = panel.shown;
   const name = (k: string) => tabLabel?.(k) ?? panel.label(k);
   const icon = (k: string) => tabIcon?.(k) ?? TAB_KINDS[kindOf(k)].icon;
   const pick = (kind: TabKind) => { close(); if (!onPick?.(kind)) panel.show(kind, undefined, true); };

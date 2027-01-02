@@ -100,7 +100,7 @@ export function WhiteboardPill(props: BoardProps & { threadId: string }) {
   const on = "bg-slate-200/90 text-slate-900 dark:bg-raised dark:text-text";
   return (
     // Bottom right, level with Excalidraw's bottom buttons (packed to the left).
-    <div className="pointer-events-none absolute bottom-2.5 right-3 z-30 flex flex-col items-end gap-2 pl-3">
+    <div className="pill-in pointer-events-none absolute bottom-2.5 right-3 z-30 flex flex-col items-end gap-2 pl-3">
       {msgOpen && (
         <PdfQuickMessageBox busy={busy} onSend={sendMessage} onClose={() => setMsgOpen(false)}
           placeholder={hasSelection ? `Mensaje sobre ${selection.length === 1 ? "el elemento" : `${selection.length} elementos`}…` : "Mensaje sobre la pizarra…"} />

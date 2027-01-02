@@ -395,6 +395,17 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
   /* The side panels keep their whole height behind the keyboard, unless it writes in them. */
   :root.typing [data-keyboard="panel"]:not([data-writing]) { margin-bottom: min(0px, calc(var(--panel-below, 0px) - var(--keyboard, 0px))); }
 }
+/* On phones an artifact in full screen covers the tab bar too: the side panel
+   stretches down to the edge, and back up when it leaves. */
+@media (max-width: 639.98px) {
+  .panel-cover, .panel-uncovering { position: fixed; inset: 0 0 var(--panel-bottom); }
+  .panel-cover { --panel-bottom: calc(0px - var(--keyboard-resize, 0px)); padding-bottom: var(--safe-bottom); }
+  .panel-uncovering { --panel-bottom: calc(0.5rem + var(--tabbar)); animation: panel-uncover 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+  .panel-covering { animation: panel-cover 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+}
+@keyframes panel-cover { from { bottom: calc(0.5rem + var(--tabbar)); } }
+@keyframes panel-uncover { from { bottom: 0; } }
+@media (prefers-reduced-motion: reduce) { .panel-covering, .panel-uncovering { animation: none; } }
 /* The artifact keeps its height. Only its active writing surface clears the keyboard. */
 [data-keyboard="dock"][data-writing] {
   --lift: max(0px, calc(var(--keyboard, 0px) - var(--safe-bottom)));
@@ -453,6 +464,13 @@ body { @apply bg-slate-50 text-slate-900 dark:bg-canvas dark:text-text; }
 @keyframes tip-in { from { opacity: 0; translate: 0 6px; scale: 0.96; } }
 .tip-in { animation: tip-in 0.16s ease-out; }
 @media (prefers-reduced-motion: reduce) { .tip-in { animation: none; } }
+/* Going to full screen, the pill of an artifact opens into the box of the
+   thread, and back in the panel it shows again. The room around is for shadows. */
+@keyframes box-grow { from { opacity: 0; clip-path: inset(0.25rem calc(50% - 6.5rem) round 1.5rem); } to { clip-path: inset(-3rem -3rem round 1.5rem); } }
+.box-grow { animation: box-grow 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes pill-in { from { opacity: 0; } }
+.pill-in { animation: pill-in 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .box-grow, .pill-in { animation: none; } }
 /* The index of a thread opens out of its rail. */
 @keyframes index-in { from { opacity: 0; translate: -6px 0; } }
 .index-in { animation: index-in 0.16s ease-out; }

@@ -1,20 +1,20 @@
-import { ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,CaretDown,Plus,Trash } from "@phosphor-icons/react";
-import { useAnchor } from "../lib/anchor";
+import { ArrowLeft,ArrowsIn,ArrowCounterClockwise,ChatCircle,Plus,Trash } from "@phosphor-icons/react";
 import { ARTIFACT_KINDS, ArtifactIcon, artifactKind, ArtifactTile } from "../components/artifact-kind";
 import type { ContextAction } from "../components/context-menu";
 import { Icon } from "../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link,useNavigate,useParams,useSearch } from "@tanstack/react-router";
-import { useEffect,useRef,useState,type ReactNode } from "react";
-import { api,type Thread } from "../api/client";
+import { useState } from "react";
+import { api } from "../api/client";
 import { useArtifact,useArtifacts,useArtifactThreads } from "../api/queries/artifacts";
 import { useCall,useProjects } from "../api/queries/hooks";
 import { qk } from "../api/queries/keys";
-import { Badge, Button, ErrorText, Modal, Notice, PageHeader, popupRow, Select, iconButton, FilterBar, SearchInput, Segmented } from "../components/ui";
-import { ArtifactActionScope,useArtifactActions } from "../features/artifacts/artifact-actions";
+import { Badge, Button, ErrorText, Modal, Notice, PageHeader, Select, iconButton, FilterBar, SearchInput, Segmented } from "../components/ui";
+import { ArtifactActionScope } from "../features/artifacts/artifact-actions";
 import { ArtifactBody } from "../features/artifacts/artifact-body";
 import { FloatingBox,FloatingComposer } from "../features/artifacts/floating-composer";
-import { showArtifactTab,SidePanelToggle,type SidePanelState } from "../features/thread/side-panel";
+import { LinkedThreadsMenu } from "../features/artifacts/linked-threads-menu";
+import { showArtifactTab } from "../features/thread/side-panel";
 import { autoMessage } from "../lib/auto-message";
 import { NewThread } from "./home";
 
@@ -158,66 +158,34 @@ export function ArtifactView() {
   return <ArtifactScreen key={id} id={id} fresh={fresh} />;
 }
 
-// LeaveOnEscape goes back to the panel with Esc, unless the key is for something
-// open over the artifact, a comment under way or a field being written in.
-function LeaveOnEscape({ onLeave }: { onLeave: () => void }) {
-  const { active } = useArtifactActions();
-  const leave = useRef(onLeave);
-  useEffect(() => { leave.current = onLeave; });
-  useEffect(() => {
-    if (active) return;
-    // It looks before anything else handles the key, while what it closes is still there.
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || !(e.target instanceof Element)) return;
-      if (e.target !== document.body && !e.target.closest("[data-artifact-screen]")) return;
-      if (e.target.closest('input, textarea, select, [contenteditable="true"], .excalidraw')) return;
-      const over = document.querySelectorAll('.popup, dialog[open], [aria-modal="true"]');
-      if (![...over].some((el) => el.getClientRects().length)) leave.current();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [active]);
-  return null;
-}
-
-// The same screen before and after sending a message. Inside a thread the
-// destination is fixed, and the full screen of its panel (panel, with switcher to
-// change tab). In Artefactos it defaults to the last linked thread.
-export function ArtifactScreen({ id, threadId, fresh, panel, switcher }: { id: string; threadId?: string; fresh?: boolean; panel?: SidePanelState; switcher?: ReactNode }) {
+// ArtifactScreen looks the same as the full screen of the side panel of a thread
+// (ArtifactsPanel), where it goes on after sending a message.
+function ArtifactScreen({ id, fresh }: { id: string; fresh?: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const a = useArtifact(id).data;
   const threads = useArtifactThreads(id);
   const [newThread, setNewThread] = useState(false);
-  const target = threadId ?? (fresh || newThread ? NEW : threads.data ? threads.data[0]?.id ?? NEW : undefined);
+  const target = fresh || newThread ? NEW : threads.data ? threads.data[0]?.id ?? NEW : undefined;
   const linked = target === NEW ? undefined : target;
   const live = !!a && !a.archived_at;
-  const toPanel = (thread: string) => showArtifactTab(thread, id, undefined, false);
   const archive = useCall(() => api.artifacts.archive(id), {
     onSuccess: async () => {
-      if (threadId) toPanel(threadId);
       await qc.invalidateQueries({ queryKey: qk.artifacts() });
       await navigate({ to: "/artifacts" });
     },
   });
-  const onNew = () => {
-    if (threadId) void navigate({ to: "/artifacts/$id", params: { id }, search: { new: true } });
-    else setNewThread(true);
-  };
   const goTo = (threadId: string) => {
     showArtifactTab(threadId, id, { back: true }, true);
     void navigate({ to: "/threads/$threadId", params: { threadId } });
   };
-  const tab = panel?.full;
-  const place = tab ? panel.meta[tab] : undefined;
-  // From the panel the way back is the button that expanded it.
-  const lead = <>{(!panel || place?.back) && <Link to="/artifacts" className={`${iconButton} max-sm:size-11`} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>}{switcher}</>;
-  const actions = !!threads.data?.length && <LinkedThreadsMenu threads={threads.data} onSelect={goTo} onNew={live ? onNew : undefined} />;
+  const lead = <Link to="/artifacts" className={`${iconButton} max-sm:size-11`} aria-label="Artefactos" title="Artefactos"><Icon icon={ArrowLeft} className="size-4" /></Link>;
+  const actions = !!threads.data?.length && <LinkedThreadsMenu threads={threads.data} onSelect={goTo} onNew={live ? () => setNewThread(true) : undefined} />;
   const more: ContextAction[] = [];
-  if (linked && !threadId) more.push({
+  if (linked) more.push({
     label: "Abrir en el panel del hilo", icon: <Icon icon={ArrowsIn} className="size-4" />,
     run: () => {
-      toPanel(linked);
+      showArtifactTab(linked, id, undefined, false);
       void navigate({ to: "/threads/$threadId", params: { threadId: linked } });
     },
   });
@@ -226,16 +194,14 @@ export function ArtifactScreen({ id, threadId, fresh, panel, switcher }: { id: s
     disabled: archive.isPending, run: () => archive.mutate(),
   });
   return (
-    <div data-artifact-screen className={`flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:bottom-[calc(0px_-_var(--keyboard-resize,0px))] max-sm:z-[35] ${threadId ? "sm:relative sm:flex-1" : "sm:full-section"}`}>
+    <div className="flex min-w-0 flex-col bg-slate-50 dark:bg-canvas max-sm:safe-area max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:bottom-[calc(0px_-_var(--keyboard-resize,0px))] max-sm:z-[35] sm:full-section">
       <ErrorText error={archive.error ?? threads.error} />
       <ArtifactActionScope threadId={linked}>
-        {panel && <LeaveOnEscape onLeave={panel.toggleExpanded} />}
-        <ArtifactBody id={id} threadId={linked} top titled={!!switcher} lead={lead} actions={actions} more={more} end={panel && <SidePanelToggle panel={panel} inline />}
-          initialPage={place?.page} onPageChange={tab ? (page, visiblePages) => panel.setMeta(tab, { page, visiblePages }) : undefined} />
+        <ArtifactBody id={id} threadId={linked} top lead={lead} actions={actions} more={more} />
         {live && target && (
           <FloatingBox>
             {linked ? (
-              <FloatingComposer key={linked} threadId={linked} artifact={a} onSent={threadId ? undefined : () => goTo(linked)} />
+              <FloatingComposer key={linked} threadId={linked} artifact={a} onSent={() => goTo(linked)} />
             ) : (
               <NewThread key={a.id} artifact={{
                 project: a.project_id ?? "",
@@ -252,82 +218,6 @@ export function ArtifactScreen({ id, threadId, fresh, panel, switcher }: { id: s
           </FloatingBox>
         )}
       </ArtifactActionScope>
-    </div>
-  );
-}
-
-function LinkedThreadsMenu({ threads, onSelect, onNew }: { threads: Thread[]; onSelect: (threadId: string) => void; onNew?: () => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  useAnchor({ open, trigger: ref, panel, at: "bottom-left" });
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        className={`${iconButton} gap-1 px-2 text-sm font-medium max-sm:h-11`}
-        title="Hilos vinculados"
-        aria-label="Hilos vinculados"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        Hilos<Icon icon={CaretDown} className="size-3.5" />
-      </button>
-      {open && (
-        <div
-          ref={panel}
-          role="menu"
-          aria-label="Hilos vinculados"
-          className="popup fixed z-30 w-64 overflow-hidden p-1"
-        >
-          <div className="px-2 py-1.5 text-[0.6875rem] font-medium text-slate-500 dark:text-muted">Hilos vinculados</div>
-          <div className="max-h-60 overflow-y-auto">
-            {threads.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="menuitem"
-                onClick={() => { setOpen(false); onSelect(t.id); }}
-                className={popupRow}
-              >
-                <Icon icon={ChatCircle} className="size-3.5 shrink-0 text-slate-500 dark:text-muted" />
-                <span className="min-w-0 flex-1 truncate">{t.title || "Hilo"}</span>
-              </button>
-            ))}
-          </div>
-          {onNew && (
-            <div className="mt-1 border-t border-slate-200 pt-1 dark:border-border">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => { setOpen(false); onNew(); }}
-                className={`${popupRow} text-slate-500 dark:text-muted`}
-              >
-                <Icon icon={Plus} className="size-3.5 shrink-0" />
-                <span>Nuevo hilo</span>
-              </button>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }

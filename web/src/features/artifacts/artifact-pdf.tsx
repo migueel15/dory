@@ -19,18 +19,20 @@ import {
 import { useAnchor } from "../../lib/anchor";
 import { Icon } from "../../components/icon";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, type Artifact } from "../../api/client";
 import { ErrorText, iconButton, popupRow } from "../../components/ui";
 import { ZoneCommentLayer } from "../../components/zone-comment";
 import { mobileSendButton } from "../composer/mobile-composer";
 import { useMobile } from "../../lib/use-mobile";
+import { useSettled } from "../../lib/use-settled";
 import { DictationMic } from "../composer/dictation-ui";
 import { useLocalDictation } from "../composer/local-dictation";
 import { events, useEmitter } from "../../lib/store";
 import { paletteColor } from "../../lib/palette";
 import { captureImageZone, type NormalizedRect } from "../../lib/zone-capture";
 import { useFoldedTools } from "../thread/panel-bar";
+import { PANEL_MOVE_MS } from "../thread/panel-state";
 import { ArtifactHeader, floatingRoom, type ArtifactViewProps } from "./artifact-header";
 import { useArtifactActions } from "./artifact-actions";
 import { formatPdfPageContext, loadPdfJs, openPdfDocument, parsePdfPageBody, renderPdfPageToPng } from "./pdf-utils";
@@ -41,13 +43,27 @@ export type ArtifactPdfProps = ArtifactViewProps & {
   onPageChange?: (page: number, visiblePages: number[]) => void;
 };
 
+const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
+
+type ZoomPref = { mode: "fit-width" | "custom"; zoom: number };
+const zoomKey = (mode: "full" | "panel") => `dory:pdf-zoom:${mode}`;
+function readZoom(mode: "full" | "panel"): ZoomPref {
+  try {
+    const saved = JSON.parse(localStorage.getItem(zoomKey(mode)) ?? "null") as Partial<ZoomPref> | null;
+    if (saved?.mode === "fit-width") return { mode: "fit-width", zoom: 1 };
+    if (saved?.mode === "custom" && typeof saved.zoom === "number" && saved.zoom >= 0.4 && saved.zoom <= 2.5) return { mode: "custom", zoom: saved.zoom };
+  } catch {
+    // ignore storage errors
+  }
+  return mode === "full" ? { mode: "custom", zoom: 1.75 } : { mode: "fit-width", zoom: 1 };
+}
+
 export function ArtifactPdf({
   a,
   id,
   threadId,
   lead,
   actions,
-  end,
   titled,
   more,
   top,
@@ -60,35 +76,16 @@ export function ArtifactPdf({
   const [offline, setOffline] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
-  const zoomPrefKey = top ? "dory:pdf-zoom:full" : "dory:pdf-zoom:panel";
-  const initialZoomPref = useMemo(() => {
-    try {
-      const raw = localStorage.getItem(zoomPrefKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { mode?: "fit-width" | "custom"; zoom?: number };
-        if (parsed.mode === "fit-width") return { mode: "fit-width" as const, zoom: 1 };
-        if (parsed.mode === "custom" && typeof parsed.zoom === "number" && parsed.zoom >= 0.4 && parsed.zoom <= 2.5) {
-          return { mode: "custom" as const, zoom: parsed.zoom };
-        }
-      }
-    } catch {
-      // ignore storage errors
-    }
-    return top ? { mode: "custom" as const, zoom: 1.75 } : { mode: "fit-width" as const, zoom: 1 };
-  }, [zoomPrefKey, top]);
-
   const [page, setPage] = useState(initialPage);
   const [visiblePages, setVisiblePages] = useState<number[]>([initialPage]);
-  const [zoomMode, setZoomMode] = useState<"fit-width" | "custom">(initialZoomPref.mode);
-  const [customZoom, setCustomZoom] = useState(initialZoomPref.zoom);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(zoomPrefKey, JSON.stringify({ mode: zoomMode, zoom: customZoom }));
-    } catch {
-      // ignore
-    }
-  }, [zoomPrefKey, zoomMode, customZoom]);
+  // The panel and the full screen remember a zoom each.
+  const mode = top ? "full" : "panel";
+  const [zooms, setZooms] = useState(() => ({ full: readZoom("full"), panel: readZoom("panel") }));
+  const { mode: zoomMode, zoom: customZoom } = zooms[mode];
+  const setZoom = (next: ZoomPref) => {
+    setZooms((all) => ({ ...all, [mode]: next }));
+    try { localStorage.setItem(zoomKey(mode), JSON.stringify(next)); } catch { /* per-viewer only */ }
+  };
   const [containerWidth, setContainerWidth] = useState(0);
   const [basePageWidth, setBasePageWidth] = useState(595);
   const [showThumbs, setShowThumbs] = useState(false);
@@ -181,15 +178,42 @@ export function ArtifactPdf({
     return () => ro.disconnect();
   }, []);
 
+  // While the panel grows or shrinks the pages go straight to the size they will
+  // have, at the same pace; without a width known from before they follow it.
+  const resizing = useSettled(mode, PANEL_MOVE_MS) !== mode;
+  const widths = useRef<{ full?: number; panel?: number }>({});
+  useEffect(() => { if (!resizing && containerWidth > 4) widths.current[mode] = containerWidth; }, [resizing, mode, containerWidth]);
+  const fitWidth = (resizing && widths.current[mode]) || containerWidth;
+  const easing = resizing && (zoomMode === "custom" || !!widths.current[mode]);
   const zoom = useMemo(() => {
-    if (zoomMode === "fit-width" && containerWidth > 4 && basePageWidth > 0) {
-      const fitted = (containerWidth - 2) / basePageWidth;
+    if (zoomMode === "fit-width" && fitWidth > 4 && basePageWidth > 0) {
+      const fitted = (fitWidth - 2) / basePageWidth;
       return Math.max(0.4, Math.min(2.5, Math.floor(fitted * 1000) / 1000));
     }
     return customZoom;
-  }, [zoomMode, containerWidth, basePageWidth, customZoom]);
+  }, [zoomMode, fitWidth, basePageWidth, customZoom]);
 
-const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
+  // The line at the top of the view stays there while the pages change size.
+  const shownMode = useRef(mode);
+  useLayoutEffect(() => {
+    const view = scrollRef.current;
+    if (!view || shownMode.current === mode) return;
+    shownMode.current = mode;
+    const top = view.getBoundingClientRect().top;
+    const el = [...pageRefs.current.entries()].sort(([a], [b]) => a - b).map(([, el]) => el).find((el) => el.getBoundingClientRect().bottom > top);
+    if (!el) return;
+    const box = el.getBoundingClientRect();
+    const part = (top - box.top) / box.height;
+    const until = performance.now() + PANEL_MOVE_MS;
+    let frame = 0;
+    const keep = () => {
+      const now = el.getBoundingClientRect();
+      view.scrollTop += now.top + part * now.height - view.getBoundingClientRect().top;
+      if (performance.now() < until) frame = requestAnimationFrame(keep);
+    };
+    keep();
+    return () => cancelAnimationFrame(frame);
+  }, [mode]);
 
   const stepZoom = (dir: 1 | -1) => {
     const eps = 0.005;
@@ -199,8 +223,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
     } else {
       next = [...ZOOM_STEPS].reverse().find((s) => s < zoom - eps) ?? ZOOM_STEPS[0]!;
     }
-    setCustomZoom(next);
-    setZoomMode("custom");
+    setZoom({ mode: "custom", zoom: next });
   };
 
   const pageTexts = useMemo(() => parsePdfPageBody(a?.body ?? ""), [a?.body]);
@@ -431,12 +454,12 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-slate-50 dark:bg-canvas">
-      <ArtifactHeader a={a} lead={lead} actions={actions} end={end} titled={titled} top={top}
+      <ArtifactHeader a={a} lead={lead} actions={actions} titled={titled} top={top}
         more={folded ? [
           { label: showSearch ? "Cerrar búsqueda" : "Buscar en el PDF", icon: <Icon icon={MagnifyingGlass} className="size-4" />, run: () => setShowSearch(!showSearch) },
           { label: showThumbs ? "Ocultar miniaturas" : "Ver miniaturas", icon: <Icon icon={SidebarSimple} className="size-4" />, run: () => setShowThumbs(!showThumbs) },
           { label: showText ? "Ocultar texto extraído" : "Ver texto extraído", icon: <Icon icon={TextAa} className="size-4" />, run: () => setShowText(!showText) },
-          { label: "Ajustar al ancho", icon: <Icon icon={ArrowsHorizontal} className="size-4" />, run: () => setZoomMode("fit-width") },
+          { label: "Ajustar al ancho", icon: <Icon icon={ArrowsHorizontal} className="size-4" />, run: () => setZoom({ mode: "fit-width", zoom: customZoom }) },
           ...(more ?? []),
         ] : undefined} />
 
@@ -502,10 +525,9 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             title={zoomMode === "fit-width" ? "Ajustado al ancho (clic para 100%)" : "Ajustar al ancho del panel"}
             onClick={() => {
               if (zoomMode === "fit-width") {
-                setCustomZoom(1);
-                setZoomMode("custom");
+                setZoom({ mode: "custom", zoom: 1 });
               } else {
-                setZoomMode("fit-width");
+                setZoom({ mode: "fit-width", zoom: customZoom });
               }
             }}
           >
@@ -530,7 +552,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
             title="Ajustar al ancho"
             aria-label="Ajustar al ancho"
             aria-pressed={zoomMode === "fit-width"}
-            onClick={() => setZoomMode("fit-width")}
+            onClick={() => setZoom({ mode: "fit-width", zoom: customZoom })}
           >
             <Icon icon={ArrowsHorizontal} className="size-3.5" />
           </button>}
@@ -651,6 +673,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
                     doc={doc}
                     pageNum={p}
                     scale={zoom}
+                    easing={easing}
                     render={isNearVisible(p)}
                     artifactId={a?.id}
                     artifactTitle={a?.title}
@@ -706,7 +729,7 @@ const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5];
         )}
         {/* Floating bottom pill in side-panel mode for Message + Zone Comment + Quick Ask */}
         {!top && threadId && doc && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2 px-3">
+          <div className="pill-in pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2 px-3">
             {msgOpen && (
               <PdfQuickMessageBox
                 page={page}
@@ -884,6 +907,7 @@ const PdfPageCanvas = memo(function PdfPageCanvas({
   doc,
   pageNum,
   scale,
+  easing,
   render,
   artifactId,
   artifactTitle,
@@ -894,6 +918,8 @@ const PdfPageCanvas = memo(function PdfPageCanvas({
   doc: PDFDocumentProxy;
   pageNum: number;
   scale: number;
+  // The size changes at the pace of the panel.
+  easing: boolean;
   render: boolean;
   artifactId?: string;
   artifactTitle?: string;
@@ -902,8 +928,11 @@ const PdfPageCanvas = memo(function PdfPageCanvas({
   onCanvas: (pageNum: number, c: HTMLCanvasElement | null) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [size, setSize] = useState<{ w: number; h: number }>({ w: 595 * scale, h: 842 * scale });
-  const [spans, setSpans] = useState<TextSpan[]>([]);
+  // At scale 1. The page takes a new scale at once by stretching what it has
+  // drawn, and draws it again once the scale stops changing.
+  const [size, setSize] = useState({ w: 595, h: 842 });
+  const drawScale = useSettled(scale, easing ? PANEL_MOVE_MS : 80);
+  const [text, setText] = useState<{ scale: number; spans: TextSpan[] }>({ scale, spans: [] });
 
   useEffect(() => {
     onCanvas(pageNum, canvasRef.current);
@@ -920,33 +949,38 @@ const PdfPageCanvas = memo(function PdfPageCanvas({
         const [pdfjs, page] = await Promise.all([loadPdfJs(), doc.getPage(pageNum)]);
         if (cancelled) return;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const vp = page.getViewport({ scale });
-        setSize({ w: vp.width, h: vp.height });
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const hiVp = page.getViewport({ scale: scale * dpr });
-        canvas.width = Math.ceil(hiVp.width);
-        canvas.height = Math.ceil(hiVp.height);
-        const ctx = canvas.getContext("2d");
+        const vp = page.getViewport({ scale: drawScale });
+        setSize({ w: vp.width / drawScale, h: vp.height / drawScale });
+        const hiVp = page.getViewport({ scale: drawScale * dpr });
+        // It is drawn apart, so the page never goes blank in between.
+        const next = document.createElement("canvas");
+        next.width = Math.ceil(hiVp.width);
+        next.height = Math.ceil(hiVp.height);
+        const ctx = next.getContext("2d");
         if (!ctx) return;
         ctx.fillStyle = paletteColor("--color-white");
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        renderTask = page.render({ canvasContext: ctx, canvas, viewport: hiVp });
+        ctx.fillRect(0, 0, next.width, next.height);
+        renderTask = page.render({ canvasContext: ctx, canvas: next, viewport: hiVp });
         await renderTask.promise;
-        if (cancelled) return;
+        const canvas = canvasRef.current;
+        if (cancelled || !canvas) return;
+        canvas.width = next.width;
+        canvas.height = next.height;
+        canvas.getContext("2d")?.drawImage(next, 0, 0);
+        next.width = next.height = 0;
         const tc = await page.getTextContent();
         if (cancelled) return;
-        const next: TextSpan[] = [];
+        const spans: TextSpan[] = [];
         for (const item of tc.items) {
           if (!("str" in item) || !item.str) continue;
           const tx = pdfjs.Util.transform(vp.transform, item.transform);
           const fontSize = Math.hypot(tx[0]!, tx[1]!) || Math.hypot(tx[2]!, tx[3]!) || 12;
           const left = tx[4]!;
           const top = tx[5]! - fontSize;
-          const width = item.width ? item.width * scale : 0;
-          next.push({ str: item.str, left, top, fontSize, width });
+          const width = item.width ? item.width * drawScale : 0;
+          spans.push({ str: item.str, left, top, fontSize, width });
         }
-        setSpans(next);
+        setText({ scale: drawScale, spans });
       } catch {
         // Cancelled or destroyed
       }
@@ -956,23 +990,23 @@ const PdfPageCanvas = memo(function PdfPageCanvas({
       cancelled = true;
       renderTask?.cancel();
     };
-  }, [doc, pageNum, scale, render]);
+  }, [doc, pageNum, drawScale, render]);
 
   return (
-    <div className="relative" style={{ width: size.w, height: size.h }}>
+    <div className={`relative ${easing ? "transition-[width,height] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none" : ""}`} style={{ width: size.w * scale, height: size.h * scale }}>
       <canvas
         ref={canvasRef}
-        style={{ width: size.w, height: size.h }}
-        className="block rounded bg-white shadow-sm ring-1 ring-slate-200 dark:ring-border"
+        className="block size-full rounded bg-white shadow-sm ring-1 ring-slate-200 dark:ring-border"
       />
-      {!disableTextSelect && spans.length > 0 && (
+      {!disableTextSelect && !easing && text.spans.length > 0 && (
         <div
-          className="absolute inset-0 overflow-hidden select-text"
+          className="absolute left-0 top-0 origin-top-left overflow-hidden select-text"
+          style={{ width: size.w * text.scale, height: size.h * text.scale, transform: text.scale === scale ? undefined : `scale(${scale / text.scale})` }}
           data-artifact-id={artifactId}
           data-artifact-title={artifactTitle}
           data-artifact-page={pageNum}
         >
-          {spans.map((s, i) => {
+          {text.spans.map((s, i) => {
             const q = searchQuery?.trim();
             const hit = !!q && s.str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes(q.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase());
             return (

@@ -22,6 +22,7 @@ import { addDraftQuote,removeDraftQuotes,useDraftQuotes } from "../../lib/draft-
 import { storage,storageKeys } from "../../lib/storage";
 import { useSwipeDrawer } from "../../lib/swipe";
 import { useMobile } from "../../lib/use-mobile";
+import { useSettled } from "../../lib/use-settled";
 import { events } from "../../lib/store";
 import { hasWindowClose } from "../../lib/window-close";
 import { modeFeatures,threadMode } from "../../thread-mode";
@@ -53,8 +54,8 @@ import { FloatingBrowser } from "./floating-browser";
 import { DevicePanel,FloatingWindow } from "./device-panel";
 import { SideChat,SideTabLabel } from "./side-chat";
 import { useArtifactTabs } from "../artifacts/use-artifact-tabs";
-import { artifactOf } from "./panel-state";
-import { PanelSwitcher,type PanelTabs } from "./panel-switcher";
+import { PANEL_MOVE_MS,artifactOf } from "./panel-state";
+import type { PanelTabs } from "./panel-switcher";
 import { SidePanel,SidePanelToggle,kindOf,showSideTab,useSidePanel,type SidePanelState } from "./side-panel";
 import { ThreadInfo,headerButton } from "./thread-info";
 import { useThreadMenu } from "./thread-menu";
@@ -62,7 +63,6 @@ import { useThreadMenu } from "./thread-menu";
 // tiptap and xterm load only when a plan or a terminal tab is shown.
 const PlanDoc = lazy(() => import("../../components/plan-doc").then((m) => ({ default: m.PlanDoc })));
 const ArtifactsPanel = lazy(() => import("../artifacts/artifact-panel").then((m) => ({ default: m.ArtifactsPanel })));
-const ArtifactScreen = lazy(() => import("../../pages/artifacts").then((m) => ({ default: m.ArtifactScreen })));
 const TerminalPanel = lazy(() => import("./terminal-panel").then((m) => ({ default: m.TerminalPanel })));
 
 // ThreadView is a whole thread page: header, chat and, on demand, its changes
@@ -91,7 +91,9 @@ function ThreadContent({ threadId }: { threadId: string }) {
       if ((kind === "diff" && !f.git) || (kind === "files" && !f.files) || (kind === "terminal" && !f.terminal) || (kind === "plan" && !f.tasks)) panel.close(tab);
     }
   }, [thread?.mode, threadId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const fullArtifact = artifactOf(panel.full);
+  const fullArtifact = !!panel.full;
+  // The box over the artifact writes to this same thread, so the chat leaves once it is covered.
+  const chatCovered = useSettled(fullArtifact, PANEL_MOVE_MS) && fullArtifact;
   const artifactFace = useArtifactTabs(threadId, panel.tabs);
   // The agent opens or closes a device tab; the user watches what it does.
   const [reference, setReference] = useState<{ path: string; thread: string; sourceThread?: string; key: string }>();
@@ -210,19 +212,16 @@ function ThreadContent({ threadId }: { threadId: string }) {
   };
   return (
     // The view takes the page's right padding but for one pixel, so the scroll bar runs along the edge.
-    // Its column already reaches the left edge, so the full screen takes nothing more there.
-    <div {...(fullArtifact ? {} : swipe)} className={`relative flex max-sm:-mx-2 max-lg:overflow-x-clip h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0 ${fullArtifact ? "sm:full-section sm:!ml-0" : "sm:-mr-[15px]"}`}>
-      {/* The panel toggle is pinned to the page corner, so opening the panel never moves it. */}
-      {!fullArtifact && <div className={`absolute right-2 -top-1 z-30 sm:-top-2 ${panel.open || swipeProgress !== null ? "max-sm:z-[45]" : ""} ${hasWindowClose ? "sm:right-[4.4375rem]" : "sm:right-[0.6875rem]"}`}><SidePanelToggle panel={panel} /></div>}
+    <div {...(fullArtifact ? {} : swipe)} className="relative flex max-sm:-mx-2 max-lg:overflow-x-clip h-[calc(100dvh_-_var(--page-chrome)_-_var(--tabbar))] min-h-0 sm:-mr-[15px]">
+      {/* The panel toggle is pinned to the page corner, so opening or expanding the panel never moves it. */}
+      <div className={`absolute right-2 -top-1 z-30 sm:-top-2 ${panel.open || swipeProgress !== null ? "max-lg:z-[45]" : ""} ${hasWindowClose ? "sm:right-[4.4375rem]" : "sm:right-[0.6875rem]"}`}><SidePanelToggle panel={panel} /></div>
       {/* Only the chat rises with the phone keyboard; the side panel next to it stays whole (native-keyboard.ts). */}
-      <div onPointerEnter={toComposer} className={`keyboard-follow min-h-0 min-w-0 flex-1 flex-col overflow-x-clip max-sm:px-2 ${fullArtifact ? "hidden" : "flex"}`}>
+      <div onPointerEnter={toComposer} inert={panel.expanded} className="keyboard-follow flex min-h-0 min-w-0 flex-1 flex-col overflow-x-clip max-sm:px-2">
         <Header threadId={threadId} panel={panel} />
-        {!fullArtifact && <ThreadChat threadId={threadId} underHeader />}
+        {!chatCovered && <ThreadChat threadId={threadId} underHeader />}
       </div>
-      {fullArtifact && <Suspense fallback={null}><ArtifactScreen key={fullArtifact} threadId={threadId} id={fullArtifact} panel={panel} switcher={<PanelSwitcher panel={panel} threadId={threadId} {...tabs} />} /></Suspense>}
-      {/* A full screen artifact takes the room of the panel, which folds away but keeps its tabs running. */}
-      <SidePanel panel={fullArtifact ? { ...panel, open: false, expanded: false } : panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} {...tabs}
-        render={(k) => (kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} /> : kindOf(k) === "artifacts" ? (fullArtifact ? null : <Suspense fallback={null}><ArtifactsPanel key={k} tab={k} threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense>) : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.active === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.active === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.active === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
+      <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} {...tabs}
+        render={(k) => (kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} /> : kindOf(k) === "artifacts" ? <Suspense fallback={null}><ArtifactsPanel key={k} tab={k} threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense> : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.shown === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.shown === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.shown === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
           : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc key={taskId} taskId={taskId} thread={thread} /></Suspense>)} />
       {floatingBrowser && <FloatingBrowser key={threadId} id={`${threadId}:browser`}>{browserView}</FloatingBrowser>}

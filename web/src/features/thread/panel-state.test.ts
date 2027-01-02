@@ -53,6 +53,11 @@ test("a tab the agent opens waits behind the artifact", () => {
   assert.equal(toggleExpanded(behind).active, doc);
 });
 
+test("only its own buttons take an artifact out of full screen", () => {
+  const hidden = settle({ ...toggleExpanded(panel()), open: false, expanded: false });
+  assert.equal(hidden.open && hidden.expanded && hidden.full === doc, true);
+});
+
 test("closing the panel or the tab leaves full screen", () => {
   const closed = toggleOpen(toggleExpanded(panel()));
   assert.equal(closed.open, false);

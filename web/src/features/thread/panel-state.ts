@@ -9,6 +9,9 @@ export type TabMeta = { name?: string; serial?: string; floating?: boolean; term
 // opens another tab, which waits behind it.
 export type PanelState = { open: boolean; expanded?: boolean; full?: string; tabs: string[]; active: string | null; meta: Record<string, TabMeta> };
 
+// What the panel takes to change its width, and a little more.
+export const PANEL_MOVE_MS = 300;
+
 export const artifactTab = (id: string) => `artifacts:${id}`;
 export const artifactOf = (tab?: string | null) => (tab?.startsWith("artifacts:") ? tab.slice("artifacts:".length) : undefined);
 
@@ -16,9 +19,8 @@ export const artifactOf = (tab?: string | null) => (tab?.startsWith("artifacts:"
 // front is that artifact in full screen, never a wider panel.
 export function settle(s: PanelState): PanelState {
   if (s.full && !s.tabs.includes(s.full)) return settle({ ...s, full: undefined });
-  if (!s.open) return s;
-  if (s.full) return s.expanded ? s : { ...s, expanded: true };
-  return s.expanded && artifactOf(s.active) ? { ...s, full: s.active! } : s;
+  if (s.full) return s.open && s.expanded ? s : { ...s, open: true, expanded: true };
+  return s.open && s.expanded && artifactOf(s.active) ? { ...s, full: s.active! } : s;
 }
 
 // front brings a tab the user asked for, adding it if needed. In full screen it

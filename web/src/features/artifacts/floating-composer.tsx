@@ -84,11 +84,12 @@ export function FloatingComposer({ threadId, artifact, onSent }: { threadId: str
   );
 }
 
-// FloatingBox centres the one-line box at the bottom, over the artifact.
-export function FloatingBox({ children }: { children: ReactNode }) {
+// FloatingBox centres the one-line box at the bottom, over the artifact. grow
+// opens it out of the pill the artifact had there in the panel.
+export function FloatingBox({ children, grow }: { children: ReactNode; grow?: boolean }) {
   return (
     <div data-keyboard="dock" className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex max-h-full flex-col items-center px-2 pb-2 sm:px-4 sm:pb-4">
-      <div className="flex min-h-0 w-full max-w-[46rem] cursor-auto flex-col [&>*]:pointer-events-auto">{children}</div>
+      <div className={`${grow ? "box-grow" : ""} flex min-h-0 w-full max-w-[46rem] cursor-auto flex-col [&>*]:pointer-events-auto`}>{children}</div>
     </div>
   );
 }

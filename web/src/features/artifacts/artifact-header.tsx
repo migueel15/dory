@@ -13,11 +13,11 @@ import { windowCloseInset } from "../../lib/window-close";
 import { PanelBar } from "../thread/panel-bar";
 
 // What the surrounding view gives to any kind of artifact. lead and actions go
-// at both ends of its header, with end after everything else; top says it fills
+// at both ends of its header; top says it fills
 // the screen, with the header at the top of the window and the box of the thread
 // floating over the bottom. titled says that its tab or lead already has
 // its icon and title, so here they only show to rename it.
-export type ArtifactViewProps = { id: string; threadId?: string; lead?: ReactNode; actions?: ReactNode; end?: ReactNode; more?: ContextAction[]; top?: boolean; titled?: boolean };
+export type ArtifactViewProps = { id: string; threadId?: string; lead?: ReactNode; actions?: ReactNode; more?: ContextAction[]; top?: boolean; titled?: boolean };
 
 // floatingRoom is the space under the content for the box that floats over it.
 export const floatingRoom = "pb-36 sm:pb-32";
@@ -25,7 +25,7 @@ export const floatingRoom = "pb-36 sm:pb-32";
 // ArtifactHeader is the first row of every artifact, whatever its kind: icon,
 // title to rename, project, state and version, then the tools of the kind and
 // the actions of the view.
-export function ArtifactHeader({ a, lead, state, tools, actions, end, more, top, titled }: Omit<ArtifactViewProps, "id" | "threadId"> & {
+export function ArtifactHeader({ a, lead, state, tools, actions, more, top, titled }: Omit<ArtifactViewProps, "id" | "threadId"> & {
   // Missing while it loads.
   a?: Artifact;
   state?: string;
@@ -62,10 +62,16 @@ export function ArtifactHeader({ a, lead, state, tools, actions, end, more, top,
   return (
     <>
       {bar?.start && createPortal(lead, bar.start)}
-      {bar?.end && createPortal(<>{state && <span aria-live="polite" className="max-w-20 truncate text-xs text-slate-500 dark:text-muted">{state}</span>}{options}</>, bar.end)}
-      {/* On phones the row of the panel has it all, but for the field to rename it. */}
-      {(!bar || renaming) && <div className={`flex min-h-12 shrink-0 items-center gap-x-2 gap-y-1 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border dark:text-muted ${top ? `bg-white dark:bg-surface max-sm:gap-x-1 max-sm:px-1.5 max-sm:py-1 ${windowCloseInset}` : "flex-wrap"}`}>
-        {titled && !renaming ? <>{lead}<div className="flex-1" /></> : <>
+      {bar?.end && createPortal(<>
+        {state && <span aria-live="polite" className="max-w-20 truncate text-xs text-slate-500 dark:text-muted">{state}</span>}
+        {a && <span className="max-w-40 truncate px-1 text-xs text-slate-500 max-sm:hidden dark:text-muted">{projectName}</span>}
+        {actions}{options}
+      </>, bar.end)}
+      {/* With a bar in the row of the panel this one folds away, but for the field to rename it. */}
+      <div inert={!!bar && !renaming} className={`grid shrink-0 transition-[grid-template-rows] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${!bar || renaming ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+      <div className="min-h-0 overflow-hidden">
+      <div className={`flex min-h-12 shrink-0 items-center gap-x-2 gap-y-1 border-b border-slate-200 px-3 py-1.5 text-xs text-slate-500 dark:border-border dark:text-muted ${top && !bar ? `bg-white dark:bg-surface max-sm:gap-x-1 max-sm:px-1.5 max-sm:py-1 ${windowCloseInset}` : "flex-wrap"}`}>
+        {titled && !renaming ? <>{!bar && lead}<div className="flex-1" /></> : <>
         {!titled && lead}
         <ArtifactIcon kind={a?.kind} />
         <div className={top ? "min-w-0 flex-1" : "contents"}>
@@ -82,9 +88,10 @@ export function ArtifactHeader({ a, lead, state, tools, actions, end, more, top,
         {!bar && <div className="flex shrink-0 items-center gap-0.5">
           {tools}{actions}
           {options}
-          {end}
         </div>}
-      </div>}
+      </div>
+      </div>
+      </div>
       {archived && (
         <p className="m-3 flex shrink-0 items-center gap-3 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-text">
           En la papelera.<Button className="text-xs" onClick={() => restore.mutate()} disabled={restore.isPending}>Restaurar</Button>

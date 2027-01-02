@@ -156,8 +156,8 @@ export function ArtifactSidePill({
 
   const posClass =
     align === "right"
-      ? "pointer-events-none absolute bottom-2.5 right-3 z-30 flex flex-col items-end gap-2 pl-3"
-      : "pointer-events-none absolute inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2 px-3";
+      ? "pill-in pointer-events-none absolute bottom-2.5 right-3 z-30 flex flex-col items-end gap-2 pl-3"
+      : "pill-in pointer-events-none absolute inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2 px-3";
 
   return (
     <div className={posClass}>

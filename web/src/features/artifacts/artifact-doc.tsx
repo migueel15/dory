@@ -19,7 +19,7 @@ import { useFoldedTools } from "../thread/panel-bar";
 import { ArtifactHeader,floatingRoom,type ArtifactViewProps } from "./artifact-header";
 
 // ArtifactDoc shows a Markdown document: its header and the editor.
-export function ArtifactDoc({ threadId, a, lead, actions, end, titled, more, top }: ArtifactViewProps & { a: Artifact }) {
+export function ArtifactDoc({ threadId, a, lead, actions, titled, more, top }: ArtifactViewProps & { a: Artifact }) {
   const qc = useQueryClient();
   const folded = useFoldedTools(top);
   const { active: commenting } = useArtifactActions();
@@ -80,7 +80,7 @@ export function ArtifactDoc({ threadId, a, lead, actions, end, titled, more, top
   const follow = () => setFollow(!following);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ArtifactHeader a={a} lead={lead} actions={actions} end={end} titled={titled} top={top} state={syncLabel(doc.state)}
+      <ArtifactHeader a={a} lead={lead} actions={actions} titled={titled} top={top} state={syncLabel(doc.state)}
         more={folded ? [
           { label: "Buscar en el documento", icon: <Icon icon={MagnifyingGlass} className="size-4" />, run: search.openSearch },
           ...(!archived ? [{ label: "Insertar imagen", icon: <Icon icon={Image} className="size-4" />, run: insertImage }] : []),
