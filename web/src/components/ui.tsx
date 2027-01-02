@@ -10,18 +10,28 @@ export const iconButton = "inline-flex h-8 min-w-8 shrink-0 items-center justify
 
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
 
-export function Button({ variant = "default", className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement>; variant?: "default" | "ghost" | "bare" | "danger" | "destructive" }) {
+export function Button({ variant = "default", className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement>; variant?: "default" | "ghost" | "bare" | "danger" | "destructive" | "merge" }) {
   const v = {
     default: "bg-accent text-white hover:bg-accent-hover",
     ghost: "border border-slate-300 dark:border-border-strong hover:bg-slate-100 dark:hover:bg-raised",
     bare: "hover:bg-slate-200 dark:hover:bg-raised",
     danger: "border border-danger-border text-danger-text hover:bg-danger-subtle",
     destructive: "bg-danger text-white hover:bg-danger",
+    merge: "bg-success text-white hover:bg-success",
   }[variant];
   return <button {...p} className={cx("inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap sm:min-h-0 rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50", v, className)} />;
 }
 
 // pill styles links that act as secondary buttons (navigation, external links).
+export const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-mark";
+// focusRingInset draws it inside, for rows that a scroll or a fold would clip.
+export const focusRingInset = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-mark";
+// headerPill is a trigger with text in a thread header: a floating piece on phones.
+export const headerPill = (mobile: boolean, active: boolean, compact = false) => cx(
+  "flex min-w-0 items-center gap-1.5 text-xs font-medium tabular-nums", focusRing,
+  mobile ? "popup pointer-events-auto h-12 rounded-full px-3 active:bg-slate-100 dark:active:bg-raised"
+    : cx("h-8 rounded-md hover:bg-slate-100 dark:hover:bg-raised", compact ? "gap-1 px-1" : "px-2", active && "bg-slate-100 dark:bg-raised"),
+);
 export const pill = "inline-flex min-h-11 sm:min-h-0 shrink-0 items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-border-strong dark:text-text-secondary dark:hover:bg-raised dark:hover:text-white";
 export const Arrow = ({ back }: { back?: boolean }) => (
   <Icon icon={ArrowRight} aria-hidden="true" className={cx("size-3.5", back && "rotate-180")} />

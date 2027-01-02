@@ -1,7 +1,7 @@
 // @ts-nocheck -- runs with node:test; the project has no @types/node
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compareThreadRollups, orderGroupRollups, rollupPriority, rollupThreads } from "./thread-groups.js";
+import { compareThreadRollups, orderGroupRollups, rollupPriority, rollupThreads, splitCaptains } from "./thread-groups.js";
 
 const needsAttention = (t) => !t.archived_at && !t.settled_at && (t.status === "waiting" || t.status === "error" || (t.pending_questions ?? 0) > 0);
 
@@ -144,4 +144,29 @@ test("crew threads with captain_id are hidden from root and roll up into captain
     working: 1,
     needsYou: 1,
   });
+});
+
+const rollup = (id, extra = {}) => ({ thread: { id, status: "idle", created_at: "2026-01-01T00:00:00Z", ...extra }, state: "idle", hasActiveChildren: false });
+const promoted = { captain_promoted_at: "2026-01-02T00:00:00Z" };
+
+test("captains leave the list, pinned or not, keeping their order", () => {
+  const items = [rollup("pinned", { pinned_at: "2026-01-03T00:00:00Z" }), rollup("c1", promoted), rollup("loose"), rollup("c2", { ...promoted, pinned_at: "2026-01-03T00:00:00Z" })];
+  const { captains, rest } = splitCaptains(items);
+
+  assert.deepEqual(captains.map((i) => i.thread.id), ["c1", "c2"]);
+  assert.deepEqual(rest.map((i) => i.thread.id), ["pinned", "loose"]);
+});
+
+test("pinned captains go first once the list is sorted", () => {
+  const items = [rollup("recent", { ...promoted, last_activity_at: "2026-02-01T00:00:00Z" }), rollup("pinned", { ...promoted, pinned_at: "2026-01-03T00:00:00Z" })];
+  items.sort((a, b) => compareThreadRollups(a, b));
+
+  assert.deepEqual(splitCaptains(items).captains.map((i) => i.thread.id), ["pinned", "recent"]);
+});
+
+test("a pinned captain goes before an unpinned one that needs attention", () => {
+  const items = [{ ...rollup("urgent", promoted), state: "attention-waiting" }, rollup("pinned", { ...promoted, pinned_at: "2026-01-03T00:00:00Z" })];
+  items.sort((a, b) => compareThreadRollups(a, b));
+
+  assert.deepEqual(splitCaptains(items).captains.map((i) => i.thread.id), ["pinned", "urgent"]);
 });

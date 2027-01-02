@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"sync"
@@ -132,6 +131,18 @@ func (a *Tasks) repositoryNames(ctx context.Context) (map[string]string, error) 
 	names := make(map[string]string, len(repos))
 	for _, r := range repos {
 		names[r.ID], _ = github.ParseRemote(r.RemoteURL)
+	}
+	return names, nil
+}
+
+func (a *Tasks) repositoryNamesFor(ctx context.Context, ids []string) (map[string]string, error) {
+	repos, err := a.Store.RepositoriesByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]string, len(repos))
+	for id, r := range repos {
+		names[id], _ = github.ParseRemote(r.RemoteURL)
 	}
 	return names, nil
 }
@@ -346,29 +357,8 @@ func (a *Tasks) projectCards(ctx context.Context, unified []UnifiedTask, filter 
 				cp.ThreadIDs = []string{threadID}
 			}
 			if p, ok := pulls[pullNumberKey(rName, int64(num))]; ok {
-				if p.state != "" {
-					cp.State = p.state
-				}
-				if p.raw != "" && p.raw != "{}" {
-					var full github.Pull
-					if err := json.Unmarshal([]byte(p.raw), &full); err == nil {
-						cp.Title = full.Title
-						cp.URL = full.URL
-						cp.CI = full.CI
-						cp.CIPassed = full.CIPassed
-						cp.CIPending = full.CIPending
-						cp.CIFailed = full.CIFailed
-						cp.Mergeable = full.Mergeable
-						cp.ReviewDecision = full.ReviewDecision
-						cp.ReviewRequests = full.ReviewRequests
-						cp.UpdatedAt = full.UpdatedAt
-						if full.Draft && cp.State == "open" {
-							cp.State = "draft"
-						}
-						if c.Pull == nil {
-							c.Pull = &full
-						}
-					}
+				if full := applyCachedPull(&cp, p); full != nil && c.Pull == nil {
+					c.Pull = full
 				}
 			}
 			prIndex[k] = len(c.Pulls)

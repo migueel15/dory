@@ -52,6 +52,49 @@ func (m *Manager) Requests(ctx context.Context, thread string) ([]Request, error
 	return out, rows.Err()
 }
 
+// PendingRequests returns what a thread is waiting for, combining blocking
+// requests and open or failed asynchronous questions in one read snapshot so a
+// question moving between both tables is never returned twice, oldest first.
+func (m *Manager) PendingRequests(ctx context.Context, thread string) ([]Request, error) {
+	rows, err := m.db.QueryContext(ctx, `
+		SELECT id, kind, message_id, questions, created_at FROM thread_requests WHERE thread_id = ?
+		UNION ALL
+		SELECT id, 'question', message_id, questions, created_at FROM thread_questions
+		WHERE thread_id = ? AND state IN (?, ?)
+		ORDER BY created_at, id`, thread, thread, questionOpen, questionFailed)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Request{}
+	seen := map[string]bool{}
+	for rows.Next() {
+		r := Request{ThreadID: thread}
+		var qs string
+		if err := rows.Scan(&r.ID, &r.Kind, &r.MessageID, &qs, &r.CreatedAt); err != nil {
+			return nil, err
+		}
+		if seen[r.ID] {
+			continue
+		}
+		seen[r.ID] = true
+		if r.Kind == "secret" {
+			r.Secret = &SecretPrompt{}
+			_ = json.Unmarshal([]byte(qs), r.Secret)
+		} else {
+			_ = json.Unmarshal([]byte(qs), &r.Questions)
+			for i := range r.Questions {
+				r.Questions[i].Answer = nil
+			}
+		}
+		if r.Questions == nil {
+			r.Questions = []Question{}
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // Answer resolves a pending request, or answers an asynchronous question.
 func (m *Manager) Answer(ctx context.Context, thread, id string, answers [][]string) error {
 	if _, err := m.local(ctx, thread); err != nil {

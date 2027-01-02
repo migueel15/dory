@@ -1,4 +1,5 @@
 import type { Thread } from "../../api/types.gen.js";
+import { isCaptain } from "./captain.js";
 
 export type RollupState =
   | "attention-waiting"
@@ -170,4 +171,13 @@ export function rollupThreads(
   }
 
   return result;
+}
+
+// Captains head the list: they are taken out of the groups and of the loose
+// threads, keeping the order they come in.
+export function splitCaptains(items: readonly ThreadRollup[]): { captains: ThreadRollup[]; rest: ThreadRollup[] } {
+  const captains: ThreadRollup[] = [];
+  const rest: ThreadRollup[] = [];
+  for (const item of items) (isCaptain(item.thread) ? captains : rest).push(item);
+  return { captains, rest };
 }

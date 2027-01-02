@@ -326,7 +326,10 @@
   --color-ref-file: var(--dory-ref-file);
 }
 
-:where(button, a):focus-visible { outline: none; }
+/* In base, so a control that draws its own focus outline keeps it. */
+@layer base {
+  :where(button, a):focus-visible { outline: none; }
+}
 .dark :where(input, textarea, select):not(.outline-none):focus-visible {
   outline: 2px solid var(--color-accent-text);
   outline-offset: 2px;
@@ -918,6 +921,56 @@ details[data-stack="2"] > .thread-group-rows > [data-current-row] > .group-membe
   .thread-group-rows > [data-current-row] > .group-member::after {
     transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out;
   }
+}
+/* A captain's card and the two sheets under it, standing for its crew: the
+   sidebar's own surface with a hairline, and a soft gray when it is open. */
+.captain-stack {
+  --stack-bg: var(--color-white);
+  --stack-border: var(--color-slate-200);
+  position: relative;
+  isolation: isolate;
+}
+.captain-stack:has([data-thread-card] :is(a:hover, a:focus-visible)) {
+  --stack-bg: var(--color-slate-50);
+}
+.captain-stack:has([data-thread-card] > .active) {
+  --stack-bg: var(--color-slate-100);
+  --stack-border: var(--color-slate-300);
+}
+.dark .captain-stack {
+  --stack-bg: var(--color-surface);
+  --stack-border: var(--color-hover);
+}
+.dark .captain-stack:has([data-thread-card] :is(a:hover, a:focus-visible)) {
+  --stack-bg: var(--color-raised);
+}
+.dark .captain-stack:has([data-thread-card] > .active) {
+  --stack-bg: var(--color-raised);
+  --stack-border: var(--color-border-strong);
+}
+.captain-stack > [data-thread-card] {
+  border-radius: 0.5rem;
+  background: var(--stack-bg);
+  box-shadow: 0 0 0 1px var(--stack-border);
+}
+.captain-stack::before,
+.captain-stack::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--stack-border);
+  border-radius: 0.5rem;
+  background: var(--stack-bg);
+  pointer-events: none;
+  transform-origin: bottom center;
+}
+.captain-stack::before {
+  z-index: -1;
+  transform: translateY(4px) scaleX(0.96);
+}
+.captain-stack::after {
+  z-index: -2;
+  transform: translateY(8px) scaleX(0.92);
 }
 .thread-group-rows > li[inert] {
   height: 0;

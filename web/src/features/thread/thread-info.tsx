@@ -3,6 +3,9 @@ import { useAnchor } from "../../lib/anchor";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { DetailExpansion, DetailList, DetailSection } from "./detail-section";
+import { CaptainInfo } from "./captain-info";
+import { isCaptain } from "./captain";
+import { showSideTab } from "./side-panel";
 import { ThreadPull } from "./thread-pull";
 import { useAutomations } from "../../api/queries/automations";
 import { ThreadAutomations } from "../automations/thread-automations";
@@ -46,6 +49,9 @@ const interactiveRow = "flex min-h-9 items-center gap-2.5 rounded-lg px-1.5 py-1
 const actionRow = `mx-2.5 ${interactiveRow}`;
 const row = "flex items-center gap-2.5 px-4 py-2 text-sm";
 
+// headerCardHeight keeps a header card above the phone tab bar and the system areas.
+export const headerCardHeight = "max-h-[calc(100dvh-7rem)] max-sm:max-h-[calc(100dvh_-_var(--safe-top)_-_var(--tabbar)_-_4.5rem)]";
+
 // headerButton is the look of the thread header buttons that open a card: details and task.
 // On phones they are as tall as the floating menu button and share one box in the header.
 export const headerButton = (active: boolean) => `relative grid size-8 place-items-center rounded-md text-slate-600 hover:bg-slate-100 max-sm:size-[2.875rem] max-sm:rounded-full dark:text-text-secondary dark:hover:bg-raised ${active ? "bg-slate-100 dark:bg-raised" : ""}`;
@@ -86,11 +92,14 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = f
   useEffect(() => { if (hidden) { setPop(false); setOpen(false); } }, [hidden]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = !hidden && (popup ? pop : open);
   const features = modeFeatures(threadMode(t));
+  // A captain has no files of its own: its card is about its crew and their
+  // pull requests, with only the node under them.
+  const captain = isCaptain(t);
   const subscriptions = useAutomations(t.id).data ?? [];
   const activeSubscriptions = subscriptions.filter((a) => a.status === "active").length;
   const [managing, setManaging] = useState<string>();
   const qc = useQueryClient();
-  const services = useThreadServices(t.id, { enabled: shown, refetchInterval: 3000 });
+  const services = useThreadServices(t.id, { enabled: shown && !captain, refetchInterval: 3000 });
   const [serviceRows, setServiceRows] = useState<{ service: ThreadService; leaving: boolean }[]>([]);
   useEffect(() => {
     const next = services.data ?? [];
@@ -118,14 +127,14 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = f
   const node = useNode({ staleTime: 60_000 });
   const card = useCard(t.task_id, { enabled: shown && !!t.task_id, staleTime: 30_000 });
   // The thread projection keeps link order even for PRs shared with other threads.
-  const board = useBoard("", { enabled: shown && features.git, staleTime: 30_000, refetchInterval: 30_000 }, true);
+  const board = useBoard("", { enabled: shown && features.git && !captain, staleTime: 30_000, refetchInterval: 30_000 }, true);
   const own = board.data?.cards.find(c => c.id === t.id);
   const current = card.data;
   const linked = own?.pulls ?? current?.pulls.filter(p => p.thread_ids?.includes(t.id)) ?? [];
   const history = current?.history?.filter(p => p.thread_ids?.includes(t.id)) ?? [];
   const pulls = [...history, ...linked].filter(p => p.repo.includes("/")).reverse();
   const base = useDiffBase(t.id);
-  const diff = useThreadDiff(t.id, base, { enabled: shown && t.local && features.git, refetchInterval: shown ? 5000 : false });
+  const diff = useThreadDiff(t.id, base, { enabled: shown && t.local && features.git && !captain, refetchInterval: shown ? 5000 : false });
   // The environment the thread runs in, which may be a peer of this node.
   const mesh = useMesh({ staleTime: 60_000, enabled: shown });
   const self = node.data?.node;
@@ -199,116 +208,120 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = f
   const usage = node.data?.usage[t.provider] ?? [];
   const splitQuota = t.provider === "antigravity" && usage.length === 4 &&
     antigravityKinds.every(kind => usage.some(w => w.kind === kind));
+  const environment = (
+    <div className="pb-1">
+      <div className="flex items-center">
+        {canSwitchEnv ? (
+          <button type="button" onClick={() => { setEnvMenuOpen((v) => !v); setClonePrompt(null); setBranchPrompt(null); setMigrateNotice(null); migrate.reset(); }}
+            aria-expanded={envMenuOpen} title="Cambiar entorno del hilo"
+            className={`${actionRow} min-w-0 flex-1`}>
+            <span className="flex shrink-0 items-center text-slate-500 dark:text-muted"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
+            <span className="min-w-0 flex-1 truncate">{where}</span>
+            <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-500 dark:text-muted transition-transform duration-200 ${envMenuOpen ? "" : "-rotate-90"}`} />
+          </button>
+        ) : (
+          <div className={`${row} min-w-0 flex-1`}>
+            <span className="flex shrink-0 items-center text-slate-500 dark:text-muted"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
+            <span className="min-w-0 flex-1 truncate">{where}</span>
+          </div>
+        )}
+        {features.workspace && !captain && t.worktree && <button type="button" onClick={() => copyText(t.worktree)} title={`Copiar la carpeta: ${t.worktree}`} aria-label="Copiar la carpeta"
+          className="mr-2.5 grid size-6 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"><Icon icon={Copy} className="size-3.5" /></button>}
+      </div>
+      <DetailExpansion expanded={envMenuOpen}>
+        <div className="mx-2.5 py-1 [overflow-wrap:anywhere]">
+          <div className="px-1.5 py-1.5 text-xs font-medium text-slate-600 dark:text-text-secondary">Migrar hilo a otro entorno</div>
+          {t.running && <p className="px-1.5 pb-1 text-xs text-warning-text">Espera a que termine el turno actual para migrar.</p>}
+          {destinations.map(n => (
+            <button key={n.id} type="button" disabled={t.running || migrate.isPending}
+              title={t.running || migrate.isPending ? n.name : `Migrar hilo a ${n.name}`}
+              onClick={() => { setClonePrompt(null); setBranchPrompt(null); migrate.mutate({ target_node_id: n.id }); }}
+              className={`${interactiveRow} w-full disabled:opacity-60`}>
+              <EnvIcon icon={n.icon} os={n.os} name={n.name} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
+              <span className="min-w-0 flex-1 truncate">{n.name}</span>
+            </button>
+          ))}
+          {migrate.isPending && (
+            <p className="px-1.5 pt-1.5 text-xs text-slate-500 dark:text-muted">
+              {migrate.variables?.clone_if_missing ? "Clonando repositorio y migrando hilo…" : "Migrando hilo…"}
+            </p>
+          )}
+          {clonePrompt && !migrate.isPending && (
+            <div className="mt-1.5 rounded-lg border border-warning-border bg-warning-subtle p-2 text-xs text-warning-text">
+              <p><strong>{clonePrompt.nodeName}</strong> no tiene este repositorio clonado. ¿Quieres clonarlo ahora y migrar el hilo?</p>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <button type="button" onClick={() => { const id = clonePrompt.nodeId; setClonePrompt(null); migrate.mutate({ target_node_id: id, clone_if_missing: true }); }}
+                  className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-accent dark:hover:bg-accent-hover">
+                  Clonar y migrar
+                </button>
+                <button type="button" onClick={() => { setClonePrompt(null); migrate.reset(); }}
+                  className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-text-secondary dark:hover:bg-raised">
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+          {branchPrompt && !migrate.isPending && (
+            <div className="mt-1.5 rounded-lg border border-warning-border bg-warning-subtle p-2 text-xs text-warning-text">
+              <p>
+                La rama <strong>{branchPrompt.branch}</strong> ya está abierta en <strong>{branchPrompt.nodeName}</strong>
+                {branchPrompt.existingPath ? ` (${branchPrompt.existingPath})` : ""}
+                {branchPrompt.mainDirty ? " con cambios sin commitear" : ""}.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {!branchPrompt.mainDirty && (
+                  <button type="button" onClick={() => { const id = branchPrompt.nodeId; setBranchPrompt(null); migrate.mutate({ target_node_id: id, branch_conflict: "remove_worktree" }); }}
+                    className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-accent dark:hover:bg-accent-hover">
+                    {branchPrompt.canRemoveWorktree ? "Eliminar worktree y migrar" : "Liberar rama y migrar"}
+                  </button>
+                )}
+                <button type="button" onClick={() => { const id = branchPrompt.nodeId; setBranchPrompt(null); migrate.mutate({ target_node_id: id, branch_conflict: "new_branch" }); }}
+                  className={branchPrompt.mainDirty
+                    ? "rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-accent dark:hover:bg-accent-hover"
+                    : "rounded-md border border-slate-300 px-2 py-1 font-medium hover:bg-slate-200/60 dark:border-border dark:hover:bg-raised"}>
+                  Crear rama derivada
+                </button>
+                <button type="button" onClick={() => { setBranchPrompt(null); migrate.reset(); }}
+                  className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-text-secondary dark:hover:bg-raised">
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+          {migrate.error && !clonePrompt && !branchPrompt && (
+            <p className="px-1.5 pt-1.5 text-xs text-danger-text">{migrate.error.message}</p>
+          )}
+        </div>
+      </DetailExpansion>
+      {migrateNotice && (
+        <div className={`relative mx-2.5 mb-1 rounded-lg py-1.5 pl-2.5 pr-7 text-xs ${migrateNotice.tone === "warn" ? "bg-warning-subtle text-warning-text" : "bg-success-subtle text-success-text"}`}>
+          {migrateNotice.text}
+          <button type="button" onClick={() => setMigrateNotice(null)} aria-label="Cerrar aviso" title="Cerrar"
+            className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10">
+            <Icon icon={X} className="size-3" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
   return (
     <div ref={wrap} className="shrink-0">
       <button type="button" onClick={toggle} title="Información del hilo" aria-label="Información del hilo" aria-expanded={shown}
         className={headerButton(shown)}>
         <Icon icon={Info} className="size-4 max-sm:size-5" />
-        {activeSubscriptions > 0 && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-accent-mark max-sm:right-2.5 max-sm:top-2.5" />}
+        {activeSubscriptions > 0 && !captain && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-accent-mark max-sm:right-2.5 max-sm:top-2.5" />}
       </button>
       {managing === t.id && <ThreadAutomations thread={t} pulls={pulls} onClose={() => setManaging(undefined)} />}
       {shown && (
-        <div ref={panel} role="region" aria-label="Información del hilo" className="popup notif-in fixed z-30 max-h-[calc(100dvh-7rem)] max-sm:max-h-[calc(100dvh_-_var(--safe-top)_-_var(--tabbar)_-_4.5rem)] w-80 overflow-y-auto overscroll-contain divide-y divide-slate-200 py-1 dark:divide-border">
+        <div ref={panel} role="region" aria-label="Información del hilo" className={`popup notif-in fixed z-30 ${headerCardHeight} w-80 overflow-y-auto overscroll-contain divide-y divide-slate-200 py-1 dark:divide-border`}>
           {heading}
-          <div className="pb-1">
-            <div className="flex items-center">
-              {canSwitchEnv ? (
-                <button type="button" onClick={() => { setEnvMenuOpen((v) => !v); setClonePrompt(null); setBranchPrompt(null); setMigrateNotice(null); migrate.reset(); }}
-                  aria-expanded={envMenuOpen} title="Cambiar entorno del hilo"
-                  className={`${actionRow} min-w-0 flex-1`}>
-                  <span className="flex shrink-0 items-center text-slate-500 dark:text-muted"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
-                  <span className="min-w-0 flex-1 truncate">{where}</span>
-                  <Icon icon={CaretDown} className={`size-3.5 shrink-0 text-slate-500 dark:text-muted transition-transform duration-200 ${envMenuOpen ? "" : "-rotate-90"}`} />
-                </button>
-              ) : (
-                <div className={`${row} min-w-0 flex-1`}>
-                  <span className="flex shrink-0 items-center text-slate-500 dark:text-muted"><EnvIcon icon={env?.icon} os={env?.os} name={where} className="size-4" /></span>
-                  <span className="min-w-0 flex-1 truncate">{where}</span>
-                </div>
-              )}
-              {features.workspace && t.worktree && <button type="button" onClick={() => copyText(t.worktree)} title={`Copiar la carpeta: ${t.worktree}`} aria-label="Copiar la carpeta"
-                className="mr-2.5 grid size-6 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-muted dark:hover:bg-raised"><Icon icon={Copy} className="size-3.5" /></button>}
-            </div>
-            <DetailExpansion expanded={envMenuOpen}>
-              <div className="mx-2.5 py-1 [overflow-wrap:anywhere]">
-                <div className="px-1.5 py-1.5 text-xs font-medium text-slate-600 dark:text-text-secondary">Migrar hilo a otro entorno</div>
-                {t.running && <p className="px-1.5 pb-1 text-xs text-warning-text">Espera a que termine el turno actual para migrar.</p>}
-                {destinations.map(n => (
-                  <button key={n.id} type="button" disabled={t.running || migrate.isPending}
-                    title={t.running || migrate.isPending ? n.name : `Migrar hilo a ${n.name}`}
-                    onClick={() => { setClonePrompt(null); setBranchPrompt(null); migrate.mutate({ target_node_id: n.id }); }}
-                    className={`${interactiveRow} w-full disabled:opacity-60`}>
-                    <EnvIcon icon={n.icon} os={n.os} name={n.name} className="size-4 shrink-0 text-slate-500 dark:text-muted" />
-                    <span className="min-w-0 flex-1 truncate">{n.name}</span>
-                  </button>
-                ))}
-                {migrate.isPending && (
-                  <p className="px-1.5 pt-1.5 text-xs text-slate-500 dark:text-muted">
-                    {migrate.variables?.clone_if_missing ? "Clonando repositorio y migrando hilo…" : "Migrando hilo…"}
-                  </p>
-                )}
-                {clonePrompt && !migrate.isPending && (
-                  <div className="mt-1.5 rounded-lg border border-warning-border bg-warning-subtle p-2 text-xs text-warning-text">
-                    <p><strong>{clonePrompt.nodeName}</strong> no tiene este repositorio clonado. ¿Quieres clonarlo ahora y migrar el hilo?</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <button type="button" onClick={() => { const id = clonePrompt.nodeId; setClonePrompt(null); migrate.mutate({ target_node_id: id, clone_if_missing: true }); }}
-                        className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-accent dark:hover:bg-accent-hover">
-                        Clonar y migrar
-                      </button>
-                      <button type="button" onClick={() => { setClonePrompt(null); migrate.reset(); }}
-                        className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-text-secondary dark:hover:bg-raised">
-                        Cancelar
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {branchPrompt && !migrate.isPending && (
-                  <div className="mt-1.5 rounded-lg border border-warning-border bg-warning-subtle p-2 text-xs text-warning-text">
-                    <p>
-                      La rama <strong>{branchPrompt.branch}</strong> ya está abierta en <strong>{branchPrompt.nodeName}</strong>
-                      {branchPrompt.existingPath ? ` (${branchPrompt.existingPath})` : ""}
-                      {branchPrompt.mainDirty ? " con cambios sin commitear" : ""}.
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      {!branchPrompt.mainDirty && (
-                        <button type="button" onClick={() => { const id = branchPrompt.nodeId; setBranchPrompt(null); migrate.mutate({ target_node_id: id, branch_conflict: "remove_worktree" }); }}
-                          className="rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-accent dark:hover:bg-accent-hover">
-                          {branchPrompt.canRemoveWorktree ? "Eliminar worktree y migrar" : "Liberar rama y migrar"}
-                        </button>
-                      )}
-                      <button type="button" onClick={() => { const id = branchPrompt.nodeId; setBranchPrompt(null); migrate.mutate({ target_node_id: id, branch_conflict: "new_branch" }); }}
-                        className={branchPrompt.mainDirty
-                          ? "rounded-md bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 dark:bg-accent dark:hover:bg-accent-hover"
-                          : "rounded-md border border-slate-300 px-2 py-1 font-medium hover:bg-slate-200/60 dark:border-border dark:hover:bg-raised"}>
-                        Crear rama derivada
-                      </button>
-                      <button type="button" onClick={() => { setBranchPrompt(null); migrate.reset(); }}
-                        className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-200/60 dark:text-text-secondary dark:hover:bg-raised">
-                        Cancelar
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {migrate.error && !clonePrompt && !branchPrompt && (
-                  <p className="px-1.5 pt-1.5 text-xs text-danger-text">{migrate.error.message}</p>
-                )}
-              </div>
-            </DetailExpansion>
-            {migrateNotice && (
-              <div className={`relative mx-2.5 mb-1 rounded-lg py-1.5 pl-2.5 pr-7 text-xs ${migrateNotice.tone === "warn" ? "bg-warning-subtle text-warning-text" : "bg-success-subtle text-success-text"}`}>
-                {migrateNotice.text}
-                <button type="button" onClick={() => setMigrateNotice(null)} aria-label="Cerrar aviso" title="Cerrar"
-                  className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10">
-                  <Icon icon={X} className="size-3" />
-                </button>
-              </div>
-            )}
-          </div>
-          {features.git && <div className="flex flex-col pb-1">
+          {captain && <CaptainInfo t={t} shown={shown} onOpenThread={(id) => { if (popup) closePop(); showSideTab(t.id, id); }} />}
+          {environment}
+          {features.git && !captain && <div className="flex flex-col pb-1">
             <div className={row}><Icon icon={GitBranch} className="size-4 shrink-0 text-slate-500 dark:text-muted" /><span className="min-w-0 flex-1 truncate font-medium">{t.branch || "Sin rama"}</span></div>
             {pulls.length > 0 && <div className="px-2.5">
               <DetailList key={t.id} items={pulls} limit={1} renderRow={(pr, visible) => (
-                <ThreadPull key={`${t.id}/${pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={history.includes(pr)} visible={visible} />
+                <ThreadPull key={`${t.id}/${pr.repo}#${pr.number}`} pr={pr} history={history.includes(pr)} visible={visible} />
               )} />
             </div>}
             {t.local && <button type="button" onClick={toggleDiff} aria-pressed={showingDiff} title={showingDiff ? "Cerrar los cambios" : "Ver los cambios al lado"}
@@ -318,7 +331,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = f
               {stat ? <span className="shrink-0 tabular-nums"><span className="text-success-text">+{stat.add.toLocaleString("es-ES")}</span> <span className="text-danger-text">-{stat.del.toLocaleString("es-ES")}</span></span> : <span className="text-xs text-slate-400">…</span>}
             </button>}
           </div>}
-          <div key={t.id} className="empty:hidden">
+          {!captain && <div key={t.id} className="empty:hidden">
             {features.terminal && !!serviceRows.length && <DetailSection title="Servidores" count={serviceRows.length} defaultOpen>
               {serviceRows.map(({ service: s, leaving }) => {
                 const names: Record<string, string> = { postgresql: "postgres", redis: "redis", mysql: "mysql", mongodb: "mongodb", vite: "vite", next: "next", docker: "docker" };
@@ -354,8 +367,8 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = f
             </DetailSection>}
             <RelatedConversations threadId={t.id} shown={shown} includeSides={!t.side_of && !t.parent_id} />
             <Subagents threadId={t.id} shown={shown} />
-          </div>
-          {usage.length > 0 && <div className="grid gap-y-1 px-2.5 py-1">
+          </div>}
+          {!captain && usage.length > 0 && <div className="grid gap-y-1 px-2.5 py-1">
             {usage.map((w) => {
               const left = Math.max(0, 100 - Math.round(w.utilization * 100));
               const pace = expectedRemaining({ resets_at: windowReset(w), window_minutes: windowMinutes(w) || null });

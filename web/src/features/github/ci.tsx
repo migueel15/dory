@@ -1,9 +1,10 @@
 import { CheckCircle, MinusCircle, Prohibit, Spinner, XCircle, type IconProps } from "@phosphor-icons/react";
-import type { CardPull } from "../../api/client";
 import { useGithubOverview } from "../../api/queries/github";
 import { Icon } from "../../components/icon";
 
-export type Checks = Pick<CardPull, "ci" | "ci_passed" | "ci_failed" | "ci_pending">;
+import { ciFlags, type Checks } from "./ci-state";
+
+export type { Checks };
 
 // Phosphor-compatible custom glyphs for draft and closed pull requests.
 export function GitPullRequestDraft({ size = "1em", color = "currentColor", ...rest }: IconProps) {
@@ -42,9 +43,7 @@ export function ciStatus(p?: Checks | null) {
   const pending = p?.ci_pending ?? 0;
   const done = (p?.ci_passed ?? 0) + (p?.ci_failed ?? 0);
   const total = done + pending;
-  const running = pending > 0 || p?.ci === "PENDING" || p?.ci === "EXPECTED";
-  const cancelled = p?.ci === "CANCELLED";
-  const failed = cancelled || !!p?.ci_failed || p?.ci === "FAILURE" || p?.ci === "ERROR";
+  const { running, cancelled, failed } = ciFlags(p);
   // A workflow can still be active between jobs. Never show a finished
   // fraction while GitHub is preparing the next phase.
   const progress = pending > 0 ? `${done}/${total}` : "";

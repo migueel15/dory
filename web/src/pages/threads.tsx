@@ -1,14 +1,14 @@
 import { currentDrop, fly } from "../features/thread/drag-flight";
 import { groupColor, GroupIcon, GroupMenu, useNamedGroups } from "../features/thread/named-groups";
-import { compareThreadRollups,isActiveState,orderGroupRollups,rollupPriority,rollupThreads,type RollupState,type ThreadRollup } from "../features/thread/thread-groups";
+import { compareThreadRollups,isActiveState,orderGroupRollups,rollupPriority,rollupThreads,splitCaptains,type RollupState,type ThreadRollup } from "../features/thread/thread-groups";
 import { AnimatedTitle } from "../components/animated-title";
 import { ContextMenu, type ContextAction } from "../components/context-menu";
 import { askConfirm, askConfirmWithOption } from "../components/confirm";
 import { ProjectIcon } from "../components/project-icon";
-import { Archive,Trash,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,Command,Compass,FolderSimplePlus,GitBranch,ListPlus,List,MagnifyingGlass,Plus,PushPin,PushPinSlash,SidebarSimple,X } from "@phosphor-icons/react";
+import { Archive,Trash,GitPullRequest,ArrowBendUpLeft,CaretRight,ChatCircle,Command,FolderSimplePlus,GitBranch,ListPlus,List,MagnifyingGlass,Plus,PushPin,PushPinSlash,SidebarSimple,X } from "@phosphor-icons/react";
 import { Icon } from "../components/icon";
 import { showToast } from "../components/notices";
-import { canAssignToCaptain, formatCrewCounts, isCaptain, type CrewCounts } from "../features/thread/captain";
+import { canAssignToCaptain, captainCardLine, isCaptain, type CrewCounts } from "../features/thread/captain";
 import { Link,Outlet,useLocation,useNavigate,useParams,useSearch } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -252,13 +252,17 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
       void navigate({ to: "/threads", search: { group: groupId, project: projectId } });
     },
   );
+  const threadCard = (item: ThreadRollup) => {
+    const t = item.thread;
+    return <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} crewCounts={item.crewCounts} project={projectOf(t.project_id)}
+      refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
+      hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
+  };
   const renderItem = (item: ThreadRollup, measure?: (el: HTMLElement | null) => void, index?: number, row?: ReturnType<typeof named.previewGroup>["rows"][number], foldedRow?: string) => {
     const t = item.thread;
     // Keep the native drag source mounted as its measured height closes.
     const collapseSource = index !== undefined && named.source === t.id;
-    const body = <ThreadRow t={t} state={item.state} hasChildren={item.hasActiveChildren} crewCounts={item.crewCounts} project={projectOf(t.project_id)}
-          refs={refsOf(t.id, t.task_id)} env={envOf(t.node_id)} listVisible={listShown}
-          hasDraft={t.id !== threadId && drafts.has(t.id) && !t.archived_at} prefetcher={prefetcher} />;
+    const body = threadCard(item);
     return (
       <li key={t.id} inert={foldedRow && t.id !== foldedRow ? true : undefined} data-current-row={row && t.id === (foldedRow ?? selectedRoot) ? true : undefined} ref={measure} data-index={index} data-loose-thread={index !== undefined || undefined}
         style={collapseSource ? { height: 0, paddingBottom: 0, opacity: 0, overflow: "hidden", pointerEvents: "none" }
@@ -295,8 +299,9 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
       setFoldedRows(next);
     }
   }, [named.groups, named.isOpen, named.membership, selectedRoot, foldedRows]);
-  const activeByID = new Map(sections.active.map(item => [item.thread.id, item]));
-  const ungrouped = sections.active.filter(item => !named.membership.has(item.thread.id));
+  const { captains, rest } = splitCaptains(sections.active);
+  const activeByID = new Map(rest.map(item => [item.thread.id, item]));
+  const ungrouped = rest.filter(item => !named.membership.has(item.thread.id));
   const groupIds = useMemo(() => named.groups.map(g => g.id), [named.groups]);
   useListReorderAnimation(named.groupList, listScroller, groupIds, project ?? "", Boolean(named.moving || named.source), "threadGroup");
   const hasAnyActive = showNewThreadDraft || sections.active.length > 0;
@@ -342,7 +347,7 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
           className={`contrast-aaa border-t border-slate-200 dark:border-border ${width} ${folded ? "invisible h-0 overflow-hidden opacity-0" : "transition-opacity duration-200 motion-reduce:transition-none"}`}>
         {/* One box for all that goes before the threads, so the virtual list notices when its height changes. */}
         <div>
-        <div className="flex items-center gap-0.5 py-1.5 pl-4 pr-2">
+        <div className="flex items-center gap-0.5 py-1.5 pl-5.5 pr-3.5">
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">Hilos</h2>
           <button type="button" onClick={named.newGroup} title="Nuevo grupo" aria-label="Nuevo grupo" className={iconButton}><Icon icon={ListPlus} className="size-4" /></button>
           <button type="button" onClick={() => setAddingProject(true)} title="Nuevo proyecto" aria-label="Nuevo proyecto" className={iconButton}><Icon icon={FolderSimplePlus} className="size-4" /></button>
@@ -351,10 +356,17 @@ export function ThreadList({ drawer, folded = false, onFold, brand, top, nav, bo
         <ErrorText error={named.error} />
         <KeptWorktrees />
         </div>
-        <div className="p-1">
+        <div className="px-2.5 py-1">
           <ErrorText error={threads.error} />
           {threads.isPending && !threads.data && <p role="status" className="p-3 text-sm text-slate-500 dark:text-muted">Cargando hilos…</p>}
           <GroupMenu.Provider value={named.menu}>
+          {/* Captains head the list, pinned first, each over a stack that stands for its crew. They take no
+              part in dragging, and the list stays even empty, so the virtual one below notices its height. */}
+          <ul>
+            {captains.map(item => <li key={item.thread.id} className="relative pb-5">
+              <div className="captain-stack">{threadCard(item)}</div>
+            </li>)}
+          </ul>
           <div className="relative" ref={named.groupList}>
             {named.groups.map((g, index) => {
               const members = orderGroupRollups(
@@ -902,6 +914,31 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
   // thread. Every text keeps 7:1 over its card: see contrast-aaa in index.css.
   const metaTone = "text-slate-500 dark:text-muted";
   const titleTone = offline ? metaTone : "text-slate-700 group-hover/row:text-slate-900 group-focus-visible:text-slate-900 group-[.active]:text-slate-900 dark:text-text/90 dark:group-hover/row:text-text dark:group-focus-visible:text-text dark:group-[.active]:text-white";
+  const time = ago(t.last_activity_at ?? t.created_at);
+  const hoverFade = "transition-opacity duration-100 group-hover/row:opacity-0 group-has-[[data-row-action]:focus-visible]/row:opacity-0";
+  const titleField = editing ? (
+    <input
+      autoFocus
+      value={title}
+      onChange={(e) => setTitle(e.target.value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+      onBlur={commitRename}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); commitRename(); }
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTitle(t.title); setEditing(false); }
+      }}
+      className={`-mx-1.5 min-w-0 flex-1 rounded border-0 bg-black/5 px-1.5 py-0.5 text-sm outline-none ring-0 focus:outline-none focus:ring-0 dark:bg-white/10 ${unread ? "font-semibold" : "font-medium"}`}
+    />
+  ) : (
+    <span className={`flex min-w-0 flex-1 items-center gap-1.5 text-sm ${titleTone} ${unread ? "font-semibold" : "font-medium"}`}>
+      <span className="min-w-0 truncate"><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
+    </span>
+  );
+  // A captain's card says less than the others: title and time, status and project.
+  const line = captain ? captainCardLine(t, state, crewCounts, offline) : undefined;
+  const lineTone = { warning: "text-warning-text", danger: "text-danger-text", muted: metaTone };
+  const shape = captain ? "gap-1 py-2.5" : "gap-0.5 py-1.5";
   const body = archived ? (
     <span className="flex h-6 min-w-0 items-center gap-2">
       {chat ? <Icon icon={ChatCircle} className="size-4 shrink-0 text-slate-500 dark:text-muted" /> : <ProjectIcon project={project} className="size-4 shrink-0" />}
@@ -910,7 +947,19 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
         {ago(t.last_activity_at ?? t.created_at)}
       </span>
     </span>
-  ) : <>
+  ) : line ? <>
+    <span className={`flex min-w-0 items-center ${hasDraft ? "pr-6" : ""}`}>{titleField}</span>
+    <span className={`truncate text-xs leading-4 tabular-nums ${lineTone[line.tone]}`}>{line.text}</span>
+    <span className={`flex h-4 min-w-0 items-center gap-2 text-xs ${metaTone}`}>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        {project && <>
+          <ProjectIcon project={project} className="size-4 shrink-0" />
+          <span className="min-w-0 truncate">{project.name}</span>
+        </>}
+      </span>
+      <span className={`shrink-0 tabular-nums ${hasDraft ? "" : hoverFade}`}>{time}</span>
+    </span>
+  </> : <>
     {/* Project, then the state: a pending action replaces the time. */}
     <span className={`flex h-5 min-w-0 items-center gap-2 text-xs ${hasDraft ? "pr-6 text-warning-text" : metaTone}`}>
       {chat ? <Icon icon={ChatCircle} className="-mr-1 size-4 shrink-0" /> : <ProjectIcon project={project} className="-mr-1 size-4" />}
@@ -936,33 +985,9 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
     </span>
     {/* Without a branch the last line goes away and its icons join the title. */}
     <span className="flex min-w-0 items-center gap-2">
-      {editing ? (
-        <input
-          autoFocus
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onFocus={(e) => e.currentTarget.select()}
-          onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
-          onBlur={commitRename}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); commitRename(); }
-            if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTitle(t.title); setEditing(false); }
-          }}
-          className={`-mx-1.5 min-w-0 flex-1 rounded border-0 bg-black/5 px-1.5 py-0.5 text-sm outline-none ring-0 focus:outline-none focus:ring-0 dark:bg-white/10 ${unread ? "font-semibold" : "font-medium"}`}
-        />
-      ) : (
-        <span className={`flex min-w-0 flex-1 items-center gap-1.5 text-sm ${titleTone} ${unread ? "font-semibold" : "font-medium"}`}>
-          {captain && <Icon icon={Compass} className="size-3.5 shrink-0 text-accent-mark" />}
-          <span className="min-w-0 truncate"><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></span>
-        </span>
-      )}
+      {titleField}
       {!t.branch && icons}
     </span>
-    {captain && (
-      <span className="truncate text-xs leading-tight text-slate-500 tabular-nums dark:text-muted">
-        {t.captain_status || (crewCounts ? formatCrewCounts(crewCounts) : "Capitán")}
-      </span>
-    )}
     {t.branch && <span className="flex h-4 min-w-0 items-center gap-2">
       <BranchName name={t.branch} className={hasDraft ? "text-warning-text" : metaTone} />
       {icons}
@@ -972,6 +997,8 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
     ? "ring-1 ring-accent-mark bg-accent-subtle/40"
     : hasDraft
     ? "bg-warning-subtle group-hover/row:bg-warning-subtle [&.active]:bg-warning-subtle dark:group-hover/row:bg-warning/15 dark:[&.active]:bg-warning/15"
+    : captain
+    ? ""
     : "group-hover/row:bg-slate-100 dark:group-hover/row:bg-raised [&.active]:bg-slate-200 dark:[&.active]:bg-hover";
   return (
     <div data-thread-card data-draft-card={hasDraft || undefined}
@@ -981,12 +1008,12 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
       className="group/row relative">
       {/* A thread whose node is offline stays listed but cannot be opened. */}
       {offline ? <div aria-disabled title={`${env.name} no está conectado: este hilo no se puede abrir ahora`} onContextMenu={menu.open}
-        className={`flex min-w-0 cursor-not-allowed flex-col gap-0.5 rounded-lg px-3 py-1.5 opacity-50 ${hasDraft ? "bg-warning-subtle" : ""}`}>{body}</div>
+        className={`flex min-w-0 cursor-not-allowed flex-col rounded-lg px-3 opacity-50 ${shape} ${hasDraft ? "bg-warning-subtle" : ""}`}>{body}</div>
       : <Link draggable={false} to="/threads/$threadId" params={{ threadId: t.id }} onContextMenu={menu.open}
         onPointerEnter={(e) => prefetcher.enter(t.id, e.pointerType)}
         onPointerLeave={() => prefetcher.leave(t.id)}
         onFocus={() => prefetcher.focus(t.id)}
-        className={`group flex min-w-0 flex-col gap-0.5 rounded-lg px-3 py-1.5 ${cardTone}`}>{body}</Link>}
+        className={`group flex min-w-0 flex-col rounded-lg px-3 ${shape} ${cardTone}`}>{body}</Link>}
       {hasDraft && (
         <button type="button" onClick={() => clearThreadDraft(t.id)} title="Descartar borrador" aria-label="Descartar borrador"
           className="absolute right-1.5 top-1 z-10 grid size-6 place-items-center rounded-md text-warning-text transition-colors hover:bg-warning/25 hover:text-warning-text dark:hover:bg-warning-subtle">
@@ -1000,8 +1027,8 @@ function ThreadRow({ t, state, project, refs, env, listVisible, hasDraft, hasChi
             <Icon icon={ArrowBendUpLeft} className="size-3.5" />
           </button>
         ) : (
-          <div className="pointer-events-none absolute right-2 top-1 z-10 flex items-center gap-1.5 opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 group-has-[[data-row-action]:focus-visible]/row:opacity-100">
-            {(offline || state !== "idle" || unread) && (
+          <div className={`${captain ? "bottom-1.5" : "top-1"} pointer-events-none absolute right-2 z-10 flex items-center gap-1.5 opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 group-has-[[data-row-action]:focus-visible]/row:opacity-100`}>
+            {!captain && (offline || state !== "idle" || unread) && (
               <RowState t={t} state={state} unread={unread} offline={offline} compact />
             )}
             <button type="button" data-row-action onClick={menu.archive} title={menu.deletesWorktree ? "Archivar (borra su worktree)" : "Archivar"} aria-label="Archivar"

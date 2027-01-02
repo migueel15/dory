@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { CaretRight, DotsThree, SidebarSimple, Stop, UserMinus, Archive, ArrowSquareOut } from "@phosphor-icons/react";
+import { CaretRight, CheckCircle, DotsThree, SidebarSimple, Stop, UserMinus, Archive, ArrowSquareOut } from "@phosphor-icons/react";
 import { api, type Thread } from "../../api/client";
 import { qk } from "../../api/queries/keys";
 import { useProjects } from "../../api/queries/hooks";
@@ -11,10 +11,10 @@ import { ContextMenu, type ContextAction } from "../../components/context-menu";
 import { Icon } from "../../components/icon";
 import { showToast } from "../../components/notices";
 import { Sheet } from "../../components/sheet";
-import { Button, ErrorText, Notice, SearchInput, Segmented, Textarea, iconButton, popupRow } from "../../components/ui";
+import { Button, ErrorText, Notice, SearchInput, Segmented, Textarea, focusRingInset, iconButton, popupRow } from "../../components/ui";
 import { useAnchor } from "../../lib/anchor";
 import { useMobile } from "../../lib/use-mobile";
-import { canAssignToCaptain, captainCrewSummary, groupCaptainCrew } from "./captain";
+import { canAssignToCaptain, captainCrewSummary, groupCaptainCrew, isFinished } from "./captain";
 import { showSideTab } from "./side-panel";
 import { StatusDot } from "./thread";
 
@@ -32,7 +32,7 @@ export function CaptainCrewPanel({ captainId, active }: { captainId: string; act
   const groups = useMemo(() => groupCaptainCrew(crew, needsAttention), [crew]);
 
   const [view, setView] = useState<"crew" | "instructions">("crew");
-  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [finishedOpen, setFinishedOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [assignError, setAssignError] = useState<unknown>(null);
@@ -165,15 +165,16 @@ export function CaptainCrewPanel({ captainId, active }: { captainId: string; act
   const renderRow = (member: Thread) => {
     const proj = member.project_id ? projectMap.get(member.project_id) : undefined;
     const pending = member.pending_questions ?? 0;
-    const metaParts = [proj, member.model || member.provider, pending > 0 ? (pending === 1 ? "1 pregunta" : `${pending} preguntas`) : ""].filter(Boolean);
+    const done = isFinished(member) ? (member.archived_at ? "Archivado" : "Terminado") : "";
+    const metaParts = [done, proj, member.model || member.provider, !done && pending > 0 ? (pending === 1 ? "1 pregunta" : `${pending} preguntas`) : ""].filter(Boolean);
     return (
       <div key={member.id} className="group flex min-h-[2.75rem] items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-100 max-sm:min-h-11 dark:hover:bg-raised">
         <button
           type="button"
           onClick={() => showSideTab(captainId, member.id)}
-          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+          className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left ${focusRingInset}`}
         >
-          <StatusDot status={member.status} />
+          {done ? <Icon icon={CheckCircle} className="size-4 shrink-0 text-slate-500 dark:text-muted" aria-label={done} /> : <StatusDot status={member.status} />}
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium text-slate-900 dark:text-text">{member.title || "Hilo sin título"}</span>
             {metaParts.length > 0 && (
@@ -189,7 +190,7 @@ export function CaptainCrewPanel({ captainId, active }: { captainId: string; act
             const r = e.currentTarget.getBoundingClientRect();
             setMenu({ x: r.right, y: r.bottom + 4, member });
           }}
-          className={`${iconButton} shrink-0 max-sm:size-11`}
+          className={`${iconButton} shrink-0 max-sm:size-11 ${focusRingInset}`}
         >
           <Icon icon={DotsThree} className="size-4" weight="bold" />
         </button>
@@ -343,18 +344,18 @@ export function CaptainCrewPanel({ captainId, active }: { captainId: string; act
                   {groups.idle.map(renderRow)}
                 </section>
               )}
-              {groups.archived.length > 0 && (
+              {groups.finished.length > 0 && (
                 <section className="space-y-0.5">
                   <button
                     type="button"
-                    onClick={() => setArchivedOpen((v) => !v)}
-                    aria-expanded={archivedOpen}
-                    className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs font-medium text-slate-500 hover:bg-slate-100 max-sm:min-h-11 dark:text-muted dark:hover:bg-raised"
+                    onClick={() => setFinishedOpen((v) => !v)}
+                    aria-expanded={finishedOpen}
+                    className={`flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs font-medium text-slate-500 hover:bg-slate-100 max-sm:min-h-11 dark:text-muted dark:hover:bg-raised ${focusRingInset}`}
                   >
-                    <Icon icon={CaretRight} className={`size-3.5 shrink-0 transition-transform ${archivedOpen ? "rotate-90" : ""}`} />
-                    <span>Archivados ({groups.archived.length})</span>
+                    <Icon icon={CaretRight} className={`size-3.5 shrink-0 transition-transform motion-reduce:transition-none ${finishedOpen ? "rotate-90" : ""}`} />
+                    <span>Terminados ({groups.finished.length})</span>
                   </button>
-                  {archivedOpen && groups.archived.map(renderRow)}
+                  {finishedOpen && groups.finished.map(renderRow)}
                 </section>
               )}
             </>

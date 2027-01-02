@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/migueel15/dory/internal/data"
@@ -327,6 +328,108 @@ func TestRefreshPullsSeedsMergedThreadPullsFromCache(t *testing.T) {
 	}
 }
 
+func TestThreadPullsIncludesArchivedThreadsAndDeduplicates(t *testing.T) {
+	ctx := context.Background()
+	a, repo := newTasks(t)
+	repo2, err := a.Store.Repositories().Create(ctx, data.Repository{ProjectID: repo.ProjectID, RemoteURL: "https://github.com/other/r2.git"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	captain, err := a.Store.Threads().Create(ctx, data.Thread{Title: "cap", Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := a.Store.Threads().Create(ctx, data.Thread{Title: "active", Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archived, err := a.Store.Threads().Create(ctx, data.Thread{Title: "archived", Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Store.ArchiveThread(ctx, archived.ID); err != nil {
+		t.Fatal(err)
+	}
+	other, err := a.Store.Threads().Create(ctx, data.Thread{Title: "other", Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []struct {
+		threadID string
+		repoID   string
+		number   int64
+	}{
+		{captain.ID, repo.ID, 20},
+		{active.ID, repo.ID, 21},
+		{archived.ID, repo.ID, 21},
+		{active.ID, repo2.ID, 21},
+	} {
+		if _, err := a.Store.ThreadPulls().Link(ctx, link.threadID, link.repoID, link.number, "feat/pr", "manual"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src := &fakePulls{open: []github.Pull{
+		{Repo: "o/r", Number: 20, HeadRef: "feat/pr", Title: "Cap PR", CI: "SUCCESS", CIPassed: 2},
+		{Repo: "o/r", Number: 21, HeadRef: "feat/pr", Title: "Shared PR", Draft: true},
+		{Repo: "other/r2", Number: 21, HeadRef: "feat/r2", Title: "Other Repo PR"},
+	}}
+	if _, _, err := a.RefreshPulls(ctx, src); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.ThreadPulls().Link(ctx, archived.ID, repo.ID, 22, "feat/merged", "manual"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 22, "merged"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.ThreadPulls().Link(ctx, other.ID, repo.ID, 23, "feat/out", "manual"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RecordPullState(ctx, "o/r", 23, "closed"); err != nil {
+		t.Fatal(err)
+	}
+
+	pulls, err := a.ThreadPulls(ctx, []string{captain.ID, active.ID, archived.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pulls) != 4 {
+		t.Fatalf("expected 4 pulls, got %+v", pulls)
+	}
+	type prKey struct {
+		repo   string
+		number int
+	}
+	byKey := map[prKey]CardPull{}
+	for _, pull := range pulls {
+		byKey[prKey{pull.Repo, pull.Number}] = pull
+	}
+	if len(byKey) != 4 {
+		t.Fatalf("expected keys for both repositories, got %+v", pulls)
+	}
+	if pulls[0].Repo != "o/r" || pulls[0].Number != 20 || pulls[1].Repo != "o/r" || pulls[1].Number != 21 ||
+		pulls[2].Repo != "o/r" || pulls[2].Number != 22 || pulls[3].Repo != "other/r2" || pulls[3].Number != 21 {
+		t.Fatalf("unexpected deterministic order: %+v", pulls)
+	}
+	if _, ok := byKey[prKey{"o/r", 23}]; ok {
+		t.Fatal("pull of an unselected thread was included")
+	}
+	if p := byKey[prKey{"o/r", 20}]; p.Title != "Cap PR" || p.State != "open" || p.CI != "SUCCESS" || p.CIPassed != 2 || len(p.ThreadIDs) != 1 || p.ThreadIDs[0] != captain.ID {
+		t.Fatalf("unexpected pull o/r#20: %+v", p)
+	}
+	if p := byKey[prKey{"o/r", 21}]; p.State != "draft" || p.Title != "Shared PR" || len(p.ThreadIDs) != 2 || !slices.Contains(p.ThreadIDs, active.ID) || !slices.Contains(p.ThreadIDs, archived.ID) {
+		t.Fatalf("unexpected pull o/r#21: %+v", p)
+	}
+	if p := byKey[prKey{"o/r", 22}]; p.State != "merged" || len(p.ThreadIDs) != 1 || p.ThreadIDs[0] != archived.ID {
+		t.Fatalf("unexpected pull o/r#22: %+v", p)
+	}
+	if p := byKey[prKey{"other/r2", 21}]; p.State != "open" || p.Title != "Other Repo PR" || len(p.ThreadIDs) != 1 || p.ThreadIDs[0] != active.ID {
+		t.Fatalf("unexpected pull other/r2#21: %+v", p)
+	}
+	if empty, err := a.ThreadPulls(ctx, nil); err != nil || len(empty) != 0 {
+		t.Fatalf("empty lookup: %+v %v", empty, err)
+	}
+}
 func TestCheckDoneRefusesThreadPullsAndValidatingDraftFlow(t *testing.T) {
 	ctx := context.Background()
 	a, repo := newTasks(t)
