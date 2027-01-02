@@ -72,10 +72,10 @@
           Dirección
           <input id="pair-address" name="address" type="text" placeholder="100.64.0.10:7720" required />
         </label>
-        <label>
-          Código
-          <input id="pair-code" name="code" type="text" placeholder="1234-5678" autocomplete="off" required />
-        </label>
+        <div class="pair-code-field">
+          <span>Código</span>
+          <div id="pair-code" class="pair-code" role="group" aria-label="Código de emparejamiento"></div>
+        </div>
         <p id="pair-error" class="error" hidden></p>
         <button type="submit">Emparejar</button>
       </form>
@@ -99,10 +99,10 @@
           Dirección
           <input id="settings-address" type="text" placeholder="100.64.0.10:7720" required />
         </label>
-        <label>
-          Código
-          <input id="settings-code" type="text" placeholder="1234-5678" autocomplete="off" required />
-        </label>
+        <div class="pair-code-field">
+          <span>Código</span>
+          <div id="settings-code" class="pair-code" role="group" aria-label="Código de emparejamiento"></div>
+        </div>
         <p id="settings-pair-error" class="error" hidden></p>
         <button type="submit">Emparejar otro nodo</button>
       </form>

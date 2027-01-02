@@ -27,6 +27,8 @@ const sourceFiles = [
   "src/lib/turn-changes.test.ts",
   "src/lib/errors.ts",
   "src/lib/errors.test.ts",
+  "src/lib/pair-code.ts",
+  "src/lib/pair-code.test.ts",
   "src/lib/error-codes.test.ts",
   "src/i18n/es.ts",
   "src/i18n/es.test.ts",

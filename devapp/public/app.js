@@ -1,5 +1,8 @@
 import {
+  backspacePairCode,
+  enterPairCodeDigit,
   groupThreadsByNode,
+  pairCodeValue,
   buildWorktreeQuery,
   buildListItems,
   filterItems,
@@ -604,15 +607,112 @@ function openLogsDialog(item) {
   loadLogs(item, "core");
 }
 
+function createPairCodeInput(container, label) {
+  container.replaceChildren();
+  const boxes = [];
+  let slots = ["", "", "", "", "", "", "", ""];
+  let composing = -1;
+
+  const focusBox = (index) => {
+    const box = boxes[index];
+    if (!box) return;
+    box.focus({ preventScroll: true });
+    box.select();
+  };
+
+  const paint = (next, focus) => {
+    slots = next;
+    boxes.forEach((box, index) => {
+      if (box.value !== slots[index]) box.value = slots[index];
+    });
+    if (focus !== undefined) focusBox(focus);
+  };
+
+  for (let index = 0; index < 8; index++) {
+    if (index === 4) {
+      const sep = document.createElement("span");
+      sep.className = "pair-code-sep";
+      sep.setAttribute("aria-hidden", "true");
+      sep.textContent = "-";
+      container.append(sep);
+    }
+    const box = document.createElement("input");
+    box.type = "text";
+    box.setAttribute("size", "1");
+    box.inputMode = "numeric";
+    box.setAttribute("inputmode", "numeric");
+    box.autocomplete = "off";
+    box.setAttribute("autocomplete", "off");
+    box.spellcheck = false;
+    box.setAttribute("aria-label", `${label} ${index + 1} de 8`);
+    box.addEventListener("focus", () => box.select());
+    box.addEventListener("click", () => box.select());
+    box.addEventListener("keydown", (event) => {
+      if (event.key === "Backspace") {
+        event.preventDefault();
+        const next = backspacePairCode(slots, index);
+        paint(next.slots, next.focus);
+      } else if (event.key === "Delete") {
+        event.preventDefault();
+        const next = slots.slice();
+        next[index] = "";
+        paint(next, index);
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        focusBox(Math.max(0, index - 1));
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        focusBox(Math.min(7, index + 1));
+      } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !/^\d$/.test(event.key)) {
+        event.preventDefault();
+      }
+    });
+    box.addEventListener("paste", (event) => {
+      event.preventDefault();
+      const text = (event.clipboardData || window.clipboardData)?.getData("text") || "";
+      const next = enterPairCodeDigit(slots, index, text);
+      paint(next.slots, next.focus);
+    });
+    box.addEventListener("compositionstart", () => {
+      composing = index;
+    });
+    box.addEventListener("compositionend", (event) => {
+      if (composing !== index) return;
+      composing = -1;
+      const next = enterPairCodeDigit(slots, index, event.target.value);
+      paint(next.slots, next.focus);
+    });
+    box.addEventListener("input", (event) => {
+      if (composing === index || event.isComposing) return;
+      const next = enterPairCodeDigit(slots, index, event.target.value);
+      paint(next.slots, next.focus);
+    });
+    boxes.push(box);
+    container.append(box);
+  }
+
+  return {
+    value: () => pairCodeValue(slots),
+    clear() {
+      composing = -1;
+      paint(["", "", "", "", "", "", "", ""]);
+    },
+    focus() {
+      const firstEmpty = slots.findIndex((digit) => !digit);
+      focusBox(firstEmpty === -1 ? 0 : firstEmpty);
+    },
+  };
+}
+
 async function handlePairSubmit(addressInput, codeInput, errorEl, onDone) {
   errorEl.hidden = true;
   try {
     await dev.pair({
       address: addressInput.value.trim(),
-      code: codeInput.value.trim(),
+      code: codeInput.value(),
     });
     addressInput.value = "";
-    codeInput.value = "";
+    codeInput.clear();
     if (onDone) onDone();
     await refresh();
   } catch (err) {
@@ -647,14 +747,17 @@ function setupEvents() {
     }
   });
 
+  const pairCode = createPairCodeInput(els.pairCode, "Código de emparejamiento");
+  const settingsCode = createPairCodeInput(els.settingsCode, "Código de emparejamiento");
+
   els.pairForm.addEventListener("submit", (ev) => {
     ev.preventDefault();
-    handlePairSubmit(els.pairAddress, els.pairCode, els.pairError);
+    handlePairSubmit(els.pairAddress, pairCode, els.pairError);
   });
 
   els.settingsPairForm.addEventListener("submit", (ev) => {
     ev.preventDefault();
-    handlePairSubmit(els.settingsAddress, els.settingsCode, els.settingsPairError, renderNodesList);
+    handlePairSubmit(els.settingsAddress, settingsCode, els.settingsPairError, renderNodesList);
   });
 
   els.resetTrialBtn.addEventListener("click", async () => {
