@@ -33,10 +33,10 @@ export function enterPairCodeDigit(slots: string[], index: number, raw: string):
     next[index] = digits;
     return { slots: next, focus: index < 7 ? index + 1 : index };
   }
-  const start = digits.length >= 8 ? 0 : Math.max(0, Math.min(index, 8 - digits.length));
-  for (let i = 0; i < digits.length && start + i < 8; i++) next[start + i] = digits[i];
-  const end = start + digits.length;
-  return { slots: next, focus: Math.min(end, 7) };
+  const start = digits.length >= 8 ? 0 : index;
+  const filled = Math.min(digits.length, 8 - start);
+  for (let i = 0; i < filled; i++) next[start + i] = digits[i];
+  return { slots: next, focus: start + filled < 8 ? start + filled : 7 };
 }
 
 // backspacePairCode clears the current box, or moves back and clears the

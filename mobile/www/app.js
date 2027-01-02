@@ -63,6 +63,7 @@ function createPairCodeInput(container, label) {
     }
     const box = document.createElement("input");
     box.type = "text";
+    box.setAttribute("size", "1");
     box.inputMode = "numeric";
     box.setAttribute("inputmode", "numeric");
     box.autocomplete = "off";

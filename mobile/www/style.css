@@ -18,11 +18,11 @@ li.opening { border-color: var(--accent); opacity: .85; }
 .forget { background: none; border: 0; color: var(--muted); font-size: 13px; padding: 6px; }
 form { display: grid; gap: 8px; }
 input { padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font-size: 16px; }
-.pair-code-field { display: grid; gap: 6px; font-size: 14px; }
-.pair-code { display: flex; align-items: center; gap: 4px; }
-.pair-code input { flex: 1 1 0; min-width: 0; width: auto; height: 44px; padding: 0; border-radius: 8px; text-align: center; font-family: ui-monospace, monospace; font-size: 18px; font-variant-numeric: tabular-nums; }
+.pair-code-field { display: grid; gap: 6px; font-size: 14px; width: 100%; min-width: 0; box-sizing: border-box; }
+.pair-code { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto repeat(4, minmax(0, 1fr)); align-items: center; gap: 4px; width: 100%; min-width: 0; box-sizing: border-box; }
+.pair-code input { width: 100%; min-width: 0; box-sizing: border-box; height: 44px; padding: 0; border-radius: 8px; text-align: center; font-family: ui-monospace, monospace; font-size: 18px; font-variant-numeric: tabular-nums; }
 .pair-code input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.pair-code-sep { flex: none; color: var(--muted); font-family: ui-monospace, monospace; font-size: 18px; }
+.pair-code-sep { color: var(--muted); font-family: ui-monospace, monospace; font-size: 18px; }
 form button { padding: 12px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-size: 16px; font-weight: 600; }
 form button:disabled { opacity: .6; }
 .error { color: #dc2626; font-size: 14px; min-height: 1em; }

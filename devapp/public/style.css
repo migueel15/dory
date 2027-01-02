@@ -448,17 +448,27 @@ form label,
   font-size: 0.8125rem;
 }
 
+.pair-code-field {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
 .pair-code {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto repeat(4, minmax(0, 1fr));
   align-items: center;
   gap: 0.25rem;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .pair-code input {
-  flex: 1 1 0;
+  width: 100%;
   min-width: 0;
-  width: auto;
   min-height: 0;
+  box-sizing: border-box;
   height: 2.75rem;
   padding: 0;
   text-align: center;
@@ -468,7 +478,6 @@ form label,
 }
 
 .pair-code-sep {
-  flex: none;
   color: var(--muted);
   font-family: ui-monospace, SFMono-Regular, monospace;
   font-size: 1.125rem;

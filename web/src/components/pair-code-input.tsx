@@ -16,6 +16,7 @@ type Props = {
 // the middle, advancing on typing, going back on backspace and pasting runs.
 export function PairCodeInput({ value, onValueChange, inputRef, className, "aria-label": ariaLabel = "Código de emparejamiento", disabled }: Props) {
   const [slots, setSlotsState] = useState<string[]>(() => pairCodeSlots(value));
+  const [draft, setDraft] = useState<{ index: number; value: string } | null>(null);
   const slotsRef = useRef(slots);
   const lastEmitted = useRef(value);
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
@@ -27,6 +28,7 @@ export function PairCodeInput({ value, onValueChange, inputRef, className, "aria
     const next = pairCodeSlots(value);
     slotsRef.current = next;
     setSlotsState(next);
+    setDraft(null);
     lastEmitted.current = value;
   }, [value]);
 
@@ -56,7 +58,12 @@ export function PairCodeInput({ value, onValueChange, inputRef, className, "aria
 
   const handleChange = (index: number, e: ChangeEvent<HTMLInputElement>) => {
     const native = e.nativeEvent as InputEvent;
-    if (composing.current === index || native.isComposing) return;
+    if (composing.current === index || native.isComposing) {
+      composing.current = index;
+      setDraft({ index, value: e.currentTarget.value });
+      return;
+    }
+    setDraft(null);
     const next = enterPairCodeDigit(slotsRef.current, index, e.currentTarget.value);
     update(next.slots, next.focus);
   };
@@ -89,8 +96,9 @@ export function PairCodeInput({ value, onValueChange, inputRef, className, "aria
   };
 
   const handleCompositionEnd = (index: number, e: CompositionEvent<HTMLInputElement>) => {
-    if (composing.current !== index) return;
+    if (composing.current !== null && composing.current !== index) return;
     composing.current = null;
+    setDraft(null);
     const next = enterPairCodeDigit(slotsRef.current, index, e.currentTarget.value);
     update(next.slots, next.focus);
   };
@@ -109,7 +117,7 @@ export function PairCodeInput({ value, onValueChange, inputRef, className, "aria
           {index === 4 && <span aria-hidden="true" className="font-mono text-sm text-slate-500 dark:text-muted">-</span>}
           <Input
             ref={setBoxRef(index)}
-            value={digit}
+            value={draft?.index === index ? draft.value : digit}
             disabled={disabled}
             inputMode="numeric"
             autoComplete="off"
@@ -120,7 +128,10 @@ export function PairCodeInput({ value, onValueChange, inputRef, className, "aria
             onPaste={(e) => handlePaste(index, e)}
             onFocus={(e) => e.currentTarget.select()}
             onClick={(e) => e.currentTarget.select()}
-            onCompositionStart={() => { composing.current = index; }}
+            onCompositionStart={() => {
+              composing.current = index;
+              setDraft({ index, value: slotsRef.current[index] });
+            }}
             onCompositionEnd={(e) => handleCompositionEnd(index, e)}
           />
         </Fragment>

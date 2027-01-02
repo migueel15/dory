@@ -51,6 +51,11 @@ test("enterPairCodeDigit spreads pasted digits consecutively from any box", () =
   assert.deepEqual(enterPairCodeDigit(empty, 4, "5678").slots, ["", "", "", "", "5", "6", "7", "8"]);
   assert.equal(enterPairCodeDigit(empty, 4, "5678").focus, 7);
   assert.deepEqual(enterPairCodeDigit(["1", "2", "3", "4", "", "", "", ""], 5, "56").slots, ["1", "2", "3", "4", "", "5", "6", ""]);
+  // A partial paste at the last box never overwrites earlier boxes.
+  assert.deepEqual(enterPairCodeDigit(["1", "2", "3", "4", "5", "6", "7", ""], 7, "90"), {
+    slots: ["1", "2", "3", "4", "5", "6", "7", "9"],
+    focus: 7,
+  });
 });
 
 test("backspacePairCode clears the current digit or moves back when it is empty", () => {
