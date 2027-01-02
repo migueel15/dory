@@ -30,7 +30,7 @@ func TestAddReportsDomainErrorsAsToolResults(t *testing.T) {
 		return nil, apperr.New(apperr.NotFound, "no such thing")
 	})
 	server := sdk.NewServer(&sdk.Implementation{Name: "test"}, nil)
-	ts.defs[0].register(server)
+	ts.defs[0].register(server, false)
 	serverT, clientT := sdk.NewInMemoryTransports()
 	if _, err := server.Connect(ctx, serverT, nil); err != nil {
 		t.Fatal(err)

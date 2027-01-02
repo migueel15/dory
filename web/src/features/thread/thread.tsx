@@ -2,7 +2,7 @@ import { AnimatedTitle } from "../../components/animated-title";
 import { useAnchor } from "../../lib/anchor";
 import { showToast } from "../../components/notices";
 import { ProjectIcon } from "../../components/project-icon";
-import { ArrowBendLeftUp,CaretDown,ChatCircle,Circle,CircleNotch,ClockCounterClockwise,GitDiff,Info,Kanban,SidebarSimple,WarningCircle,XCircle } from "@phosphor-icons/react";
+import { ArrowBendLeftUp,CaretDown,ChatCircle,Circle,CircleNotch,ClockCounterClockwise,Compass,GitDiff,Info,Kanban,SidebarSimple,WarningCircle,XCircle } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate,useParams } from "@tanstack/react-router";
@@ -12,7 +12,7 @@ import { useThreadLive } from "../../api/live";
 import { useNodeProviders,useProjects,useThreadView } from "../../api/queries/hooks";
 import { api } from "../../api/client";
 import { qk } from "../../api/queries/keys";
-import { useAdoptSession,useExternalSession,useThreadAction,useThreadDiff,useThreadSummary } from "../../api/queries/threads";
+import { needsAttention,useAdoptSession,useExternalSession,useThreadAction,useThreadCaptain,useThreadDiff,useThreadSummary } from "../../api/queries/threads";
 import { ContextMenu,type ContextAction } from "../../components/context-menu";
 import { useCommand } from "../../components/shortcuts";
 import { Badge,Button,ErrorText,menuInset,uuid } from "../../components/ui";
@@ -57,7 +57,11 @@ import { SideChat,SideTabLabel } from "./side-chat";
 import { useArtifactTabs } from "../artifacts/use-artifact-tabs";
 import { PANEL_MOVE_MS,artifactOf } from "./panel-state";
 import type { PanelTabs } from "./panel-switcher";
-import { SidePanel,SidePanelToggle,kindOf,showSideTab,useSidePanel,type SidePanelState } from "./side-panel";
+import { SidePanel,SidePanelToggle,kindOf,showPanelTab,showSideTab,useSidePanel,type SidePanelState } from "./side-panel";
+import { captainCrewSummary,filterCaptainMessages,isCaptain } from "./captain";
+import { CaptainCrewPanel } from "./captain-crew-panel";
+import { CaptainRequests } from "./captain-requests";
+import { CaptainStatusBar,CaptainWorkerBar } from "./captain-bars";
 import { ThreadInfo,headerButton } from "./thread-info";
 import { useThreadMenu } from "./thread-menu";
 
@@ -83,15 +87,17 @@ function ThreadContent({ threadId }: { threadId: string }) {
   const local = thread?.local;
   const taskId = thread?.task_id ?? null;
   const features = modeFeatures(threadMode(thread));
+  const captain = isCaptain(thread);
   // A chat never keeps code tabs, even when it was opened from a remembered state.
+  // A non-captain thread never keeps the crew tab.
   useEffect(() => {
     if (!thread) return;
     const f = modeFeatures(threadMode(thread));
     for (const tab of panel.tabs) {
       const kind = kindOf(tab);
-      if ((kind === "diff" && !f.git) || (kind === "files" && !f.files) || (kind === "terminal" && !f.terminal) || (kind === "plan" && !f.tasks)) panel.close(tab);
+      if ((kind === "diff" && !f.git) || (kind === "files" && !f.files) || (kind === "terminal" && !f.terminal) || (kind === "plan" && !f.tasks) || (kind === "crew" && !isCaptain(thread))) panel.close(tab);
     }
-  }, [thread?.mode, threadId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [thread?.mode, thread?.captain_promoted_at, threadId]); // eslint-disable-line react-hooks/exhaustive-deps
   const fullArtifact = !!panel.full;
   // The box over the artifact writes to this same thread, so the chat leaves once it is covered.
   const chatCovered = useSettled(fullArtifact, PANEL_MOVE_MS) && fullArtifact;
@@ -217,7 +223,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
     onPick: pickTab, onCloseTab: closeTab, hints: { side: sideHint },
     tabLabel: (k) => kindOf(k) === "side" ? <SideTabLabel id={k.slice("side:".length)} /> : artifactFace(k)?.label,
     tabIcon: (k) => artifactFace(k)?.icon,
-    available: [...(canSide ? ["side" as const] : []), ...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), "browser" as const],
+    available: [...(captain ? ["crew" as const] : []), ...(canSide ? ["side" as const] : []), ...(local && features.git ? ["diff" as const] : []), ...(taskId && features.tasks ? ["plan" as const] : []), "artifacts" as const, ...(features.files ? ["files" as const] : []), "device" as const, ...(features.terminal ? ["terminal" as const] : []), "browser" as const],
   };
   return (
     // The view takes the page's right padding but for one pixel, so the scroll bar runs along the edge.
@@ -230,7 +236,7 @@ function ThreadContent({ threadId }: { threadId: string }) {
         {!chatCovered && <ThreadChat threadId={threadId} underHeader boxAway={boxAway} />}
       </div>
       <SidePanel panel={panel} threadId={threadId} progress={swipeProgress} onRename={renameTab} {...tabs}
-        render={(k) => (kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} onSaved={() => panel.close(k)} /> : kindOf(k) === "artifacts" ? <Suspense fallback={null}><ArtifactsPanel key={k} tab={k} threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense> : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.shown === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.shown === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.shown === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
+        render={(k) => (k === "crew" ? <CaptainCrewPanel captainId={threadId} active={panel.open && panel.shown === "crew"} /> : kindOf(k) === "side" ? (panel.open ? <SideChat key={k} hostId={threadId} id={k.slice("side:".length)} onGone={() => panel.close(k)} /> : null) : k === "reference" ? <ReferencePreview project={thread?.project_id ?? null} key={reference?.key} file={reference} onSaved={() => panel.close(k)} /> : kindOf(k) === "artifacts" ? <Suspense fallback={null}><ArtifactsPanel key={k} tab={k} threadId={threadId} projectId={thread?.project_id ?? null} panel={panel} /></Suspense> : k === "diff" ? <Changes threadId={threadId} messages={thread?.messages} active={panel.open && panel.shown === "diff"} /> : k === "files" ? <FilesPanel threadId={threadId} active={panel.open && panel.shown === "files"} /> : k === "browser" ? (floatingBrowser ? <Button variant="ghost" onClick={dockBrowser}>Volver al panel</Button> : panel.open || window.doryDesktop?.browser ? browserView : null) : kindOf(k) === "terminal" ? <Suspense fallback={null}><TerminalPanel threadId={threadId} tab={k} id={panel.meta[k]?.terminal} active={panel.open && panel.shown === k} onId={(id) => panel.setMeta(k, { terminal: id })} /></Suspense> : kindOf(k) === "device" ? (panel.open ? (panel.meta[k]?.floating
           ? <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500 dark:text-muted"><div className="space-y-2"><p>El dispositivo flota sobre el chat.</p><Button variant="ghost" onClick={() => panel.setMeta(k, { floating: false })}>Abrir en el panel lateral</Button></div></div>
           : deviceView(k)) : null) : taskId && <Suspense fallback={null}><PlanDoc key={taskId} taskId={taskId} thread={thread} /></Suspense>)} />
       {floatingBrowser && <FloatingBrowser key={threadId} id={`${threadId}:browser`}>{browserView}</FloatingBrowser>}
@@ -392,6 +398,7 @@ function Header({ threadId, panel }: { threadId: string; panel: SidePanelState }
       ) : editing ? renameForm : (
         <h1 className="min-w-0 flex-1 cursor-text truncate font-semibold" title={`${t.title} · doble clic para renombrar`} onDoubleClick={() => { setTitle(t.title); setEditing(true); }} onContextMenu={menu.open}><AnimatedTitle id={t.id} text={t.title || "Hilo"} /></h1>
       )}
+      {isCaptain(t) && !mobile && <Badge><span className="inline-flex items-center gap-1"><Icon icon={Compass} className="size-3 text-accent-mark" />Capitán</span></Badge>}
       {chat && !mobile && <Badge><span className="inline-flex items-center gap-1"><Icon icon={ChatCircle} className="size-3" />Chat</span></Badge>}
       {mobile ? null : t?.side_of ? <SideOrigin id={t.id} hostId={t.side_of} /> : t?.origin_id && !t?.parent_id && <ParentLink parentId={t.origin_id} origin />}
       <div className={mobile ? "popup pointer-events-auto flex h-12 shrink-0 items-center rounded-full" : "contents"}>
@@ -451,14 +458,22 @@ export function ThreadChat({ threadId, embedded, underHeader, boxAway, panelThre
 function ThreadConversation({ threadId, embedded = false, underHeader = false, boxAway = false, panelThreadId }: { threadId: string; embedded?: boolean; underHeader?: boolean; boxAway?: boolean; panelThreadId?: string }) {
   const view = useThread(threadId);
   const t = view.data;
+  const captain = isCaptain(t);
+  const [showInternal, setShowInternal] = useState(false);
+  const captainOverview = useThreadCaptain(t?.id ?? "", { enabled: captain && !!t?.id, refetchInterval: 5000 });
+  const crewSummary = useMemo(() => captainCrewSummary(captainOverview.data?.crew ?? [], needsAttention), [captainOverview.data?.crew]);
   // Preparation saves the user message before fetching. On sync failure
   // the same turn returns to the queue, where it remains actionable.
-  const messages = useMemo(() => {
+  const rawMessages = useMemo(() => {
     if (!t) return [];
     if (t.blocked_reason !== "sync_failed" || !t.queue.length) return t.messages;
     const queued = new Set(t.queue.map((q) => q.run_id));
     return t.messages.filter((m) => m.role !== "user" || !m.run_id || !queued.has(m.run_id));
   }, [t]);
+  const messages = useMemo(
+    () => (captain ? filterCaptainMessages(rawMessages, showInternal) : rawMessages),
+    [captain, rawMessages, showInternal],
+  );
   const features = modeFeatures(threadMode(t));
   const last = t?.last_turn_model;
   const pending = t?.local && last && (
@@ -513,10 +528,21 @@ function ThreadConversation({ threadId, embedded = false, underHeader = false, b
     <section data-chat-scope={threadId} data-notice-status={t?.state_stale ? undefined : t?.status} data-notice-activity={t?.last_activity_at} className={`relative flex min-h-0 flex-1 flex-col ${underHeader ? "max-sm:-mt-[calc(3.75rem_+_var(--safe-top))]" : ""}`} onPointerEnter={takeFocus}>
       {/* Where the cards of the header open (anchor.ts): always below its buttons. */}
       {!embedded && <div data-area="thread" aria-hidden="true" className={`pointer-events-none absolute inset-0 ${underHeader ? "max-sm:top-[calc(3.75rem_+_var(--safe-top))]" : ""}`} />}
+      {!embedded && t?.captain_id && <CaptainWorkerBar thread={t} underHeader={underHeader} />}
+      {captain && t && (
+        <CaptainStatusBar
+          status={t.captain_status}
+          crewSummary={crewSummary}
+          showInternal={showInternal}
+          onToggleInternal={() => setShowInternal((v) => !v)}
+          onOpenCrew={() => showPanelTab(t.id, "crew")}
+          underHeader={underHeader}
+        />
+      )}
       {t?.local && !boxAway && <QuoteSelection scope={threadId} embedded={embedded} onAskSide={canAskSide ? askSide : undefined} onQuote={quote} />}
       {/* No divider under the header: the conversation fades out as it scrolls under it; on phones it dims from the buttons up, without hiding it. */}
       <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-10 bg-gradient-to-b from-slate-50 to-transparent dark:from-canvas sm:right-3 ${underHeader ? "max-sm:h-[calc(4.5rem_+_var(--safe-top))] max-sm:from-slate-50/85 max-sm:via-slate-50/65 max-sm:dark:from-canvas/85 max-sm:dark:via-canvas/65" : ""}`} />
-      <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 pb-10 [overflow-anchor:none] sm:[scrollbar-gutter:stable] ${underHeader ? "max-sm:pt-[calc(4.5rem_+_var(--safe-top))]" : ""} ${railRoom}`}>
+      <div ref={scroller} data-scroller onScroll={onScroll} className={`min-h-0 flex-1 overflow-y-auto pt-10 pb-10 [overflow-anchor:none] sm:[scrollbar-gutter:stable] ${underHeader && !captain && !t?.captain_id ? "max-sm:pt-[calc(4.5rem_+_var(--safe-top))]" : ""} ${railRoom}`}>
         <div className="mx-auto w-full max-w-[55.2rem] space-y-4 px-2 sm:px-6">
           {t && messages.length === 0 && !t.queue.length && <p className="py-10 text-center text-sm text-slate-500 dark:text-muted">Sin mensajes todavía. Escribe abajo para empezar.</p>}
           {t && (
@@ -539,6 +565,7 @@ function ThreadConversation({ threadId, embedded = false, underHeader = false, b
       {/* The scroller always reserves its 10px scrollbar, so the box leaves the same 10px to line up with the messages. */}
       <div className={`pr-2.5 max-sm:flex max-sm:min-h-0 max-sm:flex-col max-sm:pr-0 ${railRoom}`}>
         {pending && <div className="mx-auto w-full max-w-[55.2rem] px-2 sm:px-6"><ModelChangeDivider change={pending} pending /></div>}
+        {captain && t && <CaptainRequests captainId={t.id} requests={captainOverview.data?.requests ?? []} />}
         {t && !boxAway && <RefOpeners thread={t} panelThreadId={panelThreadId}><Composer key={t.id} t={t} onSent={follow} area={composerInput} quotes={quotes} onRemoveQuotes={removeQuotes} /></RefOpeners>}
       </div>
     </section>

@@ -216,6 +216,21 @@ export type BoardCard = {
   "plan_accepted": boolean;
 };
 
+export type CaptainCrewRequest = {
+  "thread_id": string;
+  "thread_title": string;
+  "request": PendingRequest;
+};
+
+export type CaptainOverview = {
+  "captain_id": string;
+  "status": string;
+  "captain_instructions": string;
+  "captain_crew_instructions": string;
+  "crew": Thread[];
+  "requests": CaptainCrewRequest[];
+};
+
 export type Card = {
   "archived_threads"?: Thread[];
   "history"?: CardPull[];
@@ -1296,6 +1311,11 @@ export type Thread = {
   "parent_id": string | null;
   "origin_id": string | null;
   "side_of": string | null;
+  "captain_promoted_at": string | null;
+  "captain_status": string;
+  "captain_id": string | null;
+  "captain_instructions": string;
+  "captain_crew_instructions": string;
   "provider": string;
   "model": string;
   "effort": string;
@@ -1355,6 +1375,11 @@ export type ThreadView = {
   "parent_id": string | null;
   "origin_id": string | null;
   "side_of": string | null;
+  "captain_promoted_at": string | null;
+  "captain_status": string;
+  "captain_id": string | null;
+  "captain_instructions": string;
+  "captain_crew_instructions": string;
   "provider": string;
   "model": string;
   "effort": string;

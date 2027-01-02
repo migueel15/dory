@@ -87,7 +87,7 @@ func (s *Threads) ArchiveGroup(ctx context.Context, req ArchiveGroupRequest) (Ar
 	if err != nil {
 		return res, err
 	}
-	children, err := s.Store.ChildThreads(ctx, req.ThreadID, true)
+	children, err := s.Store.CrewThreads(ctx, req.ThreadID, true)
 	if err != nil {
 		return res, err
 	}

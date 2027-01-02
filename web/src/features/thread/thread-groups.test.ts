@@ -122,3 +122,26 @@ test("orderGroupRollups uses priority and recency by default and respects tempor
     ["read", "pinned", "unread", "working"],
   );
 });
+
+test("crew threads with captain_id are hidden from root and roll up into captain with crewCounts", () => {
+  const captain = { id: "cap", status: "idle", captain_promoted_at: "2026-01-01T00:00:00Z" };
+  const c1 = { id: "c1", captain_id: "cap", status: "working" };
+  const c2 = { id: "c2", captain_id: "cap", status: "waiting" };
+  const c3 = { id: "c3", captain_id: "cap", status: "idle" };
+  const lookup = new Map([
+    [captain.id, captain],
+    [c1.id, c1],
+    [c2.id, c2],
+    [c3.id, c3],
+  ]);
+  const rollups = rollupThreads([captain, c1, c2, c3], lookup, needsAttention);
+
+  assert.equal(rollups.size, 1);
+  assert.equal(rollups.get("cap")?.state, "attention-waiting");
+  assert.equal(rollups.get("cap")?.hasActiveChildren, true);
+  assert.deepEqual(rollups.get("cap")?.crewCounts, {
+    total: 3,
+    working: 1,
+    needsYou: 1,
+  });
+});

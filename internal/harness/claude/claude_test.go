@@ -6,6 +6,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/migueel15/dory/internal/harness"
@@ -82,6 +83,41 @@ func TestChatArgs(t *testing.T) {
 		if arg == "--setting-sources" || arg == "--tools" {
 			t.Fatalf("only a chat turn narrows the built-in tools: %v", noEditArgs)
 		}
+	}
+}
+
+func TestCaptainArgsDisableBuiltInsAndWeb(t *testing.T) {
+	args := turnArgs(harness.Turn{
+		Tools: harness.ToolPolicy{NoShell: true, NoEdit: true, NoWeb: true, MCPOnly: true},
+	})
+	want := map[string]string{
+		"--setting-sources": "",
+		"--tools":           "",
+	}
+	for flag, value := range want {
+		found := false
+		for i, arg := range args {
+			if arg == flag && i+1 < len(args) && args[i+1] == value {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("missing %s %q in %v", flag, value, args)
+		}
+	}
+	joined := strings.Join(args, " ")
+	if strings.Contains(joined, "--allowedTools WebSearch") {
+		t.Fatalf("captain must not allow web tools: %v", args)
+	}
+	if !strings.Contains(joined, "WebSearch,WebFetch") {
+		t.Fatalf("captain must disallow WebSearch and WebFetch: %v", args)
+	}
+	deferredArgs := turnArgs(harness.Turn{
+		MCPDeferred: true,
+		Tools:       harness.ToolPolicy{NoShell: true, NoEdit: true, NoWeb: true, MCPOnly: true},
+	})
+	if !strings.Contains(strings.Join(deferredArgs, " "), "--tools ToolSearch") {
+		t.Fatalf("deferred captain should keep ToolSearch only: %v", deferredArgs)
 	}
 }
 

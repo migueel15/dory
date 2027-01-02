@@ -77,6 +77,21 @@ func TestConfigDeniesTools(t *testing.T) {
 	}
 }
 
+func TestConfigCaptainDeniesWebAndBuiltins(t *testing.T) {
+	raw := openCodeConfig(harness.ToolPolicy{NoShell: true, NoEdit: true, NoWeb: true, MCPOnly: true}, false)
+	var cfg struct {
+		Permission map[string]string `json:"permission"`
+	}
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"edit", "bash", "webfetch", "websearch", "read", "glob", "grep", "list", "task"} {
+		if cfg.Permission[name] != "deny" {
+			t.Fatalf("captain tool %q not denied in %s", name, raw)
+		}
+	}
+}
+
 func TestConfigLightweightDeniesEveryTool(t *testing.T) {
 	raw := openCodeConfig(harness.ToolPolicy{}, true)
 	var cfg struct {

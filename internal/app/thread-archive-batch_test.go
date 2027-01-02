@@ -36,6 +36,28 @@ func (s *batchStore) ChildThreads(_ context.Context, parent string, _ bool) ([]d
 	return out, nil
 }
 
+func (s *batchStore) AssignedCrewThreads(_ context.Context, captain string, _ bool) ([]data.Thread, error) {
+	var out []data.Thread
+	for _, t := range s.threads {
+		if t.CaptainID != nil && *t.CaptainID == captain {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+func (s *batchStore) CrewThreads(ctx context.Context, captain string, includeArchived bool) ([]data.Thread, error) {
+	children, err := s.ChildThreads(ctx, captain, includeArchived)
+	if err != nil {
+		return nil, err
+	}
+	assigned, err := s.AssignedCrewThreads(ctx, captain, includeArchived)
+	if err != nil {
+		return nil, err
+	}
+	return append(children, assigned...), nil
+}
+
 type batchRuntime struct{ ThreadRuntime }
 
 func (batchRuntime) Running(string) bool                                         { return false }

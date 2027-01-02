@@ -1,13 +1,13 @@
 import { clientSnapshot } from "./client-capture";
 import { get, post, del, listQuery, upload } from "./http";
-import type { Attachment, CreateThreadResponse, Entry, External, ExternalView, Message, Thread, ThreadService, ThreadView } from "./types.gen";
+import type { Attachment, CaptainOverview, CreateThreadResponse, Entry, External, ExternalView, Message, Thread, ThreadService, ThreadView } from "./types.gen";
 
 export type NewThread = {
   node?: string; project_id?: string | null; task_id?: string | null; repository_id?: string; provider: string; model?: string; effort?: string;
-  runtime_mode?: Thread["runtime_mode"]; mode?: "code" | "chat"; title?: string; kind?: Thread["kind"]; text?: string; defer_start?: boolean; worktree?: boolean; branch?: string; base_branch?: string; worktree_path?: string;
+  runtime_mode?: Thread["runtime_mode"]; mode?: "code" | "chat"; title?: string; kind?: Thread["kind"]; text?: string; defer_start?: boolean; worktree?: boolean; branch?: string; base_branch?: string; worktree_path?: string; captain?: boolean; captain_id?: string | null;
 };
 export type Launch = { worktree?: boolean; node?: string; provider: string; model?: string; effort?: string; runtime_mode?: Thread["runtime_mode"]; base_branch?: string; text?: string };
-export type ThreadActionName = "rename" | "pin" | "unpin" | "read" | "unread" | "settle" | "unsettle" | "snooze" | "unsnooze" | "link" | "move_project" | "continue_project" | "archive" | "archive_subagents" | "unarchive" | "delete";
+export type ThreadActionName = "rename" | "pin" | "unpin" | "read" | "unread" | "settle" | "unsettle" | "snooze" | "unsnooze" | "link" | "move_project" | "continue_project" | "archive" | "archive_subagents" | "unarchive" | "delete" | "set_captain" | "assign_captain" | "set_captain_instructions";
 
 // ArchiveFailure is a thread of the group that could not be archived.
 export type ArchiveFailure = { thread_id: string; title: string; error: string };
@@ -36,6 +36,10 @@ export type ThreadActionBody = {
   keep_worktree?: boolean;
   allow_interrupt?: boolean;
   expected_active_ids?: string[];
+  captain?: boolean;
+  captain_id?: string;
+  captain_instructions?: string;
+  captain_crew_instructions?: string;
 };
 
 // ThreadActionResponse keeps the thread at the top level, plus what the group
@@ -96,4 +100,5 @@ export const threadsApi = {
   threadServices: (id: string) => get<ThreadService[]>(`/threads/${id}/services`),
   stopThreadService: (id: string, pid: number) => post<void>(`/threads/${id}/processes/${pid}/stop`),
   threadAction: (id: string, body: ThreadActionBody) => post<ThreadActionResponse>(`/threads/${id}/actions`, body),
+  captainOverview: (id: string) => get<CaptainOverview>(`/threads/${id}/captain`),
 };

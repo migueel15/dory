@@ -11,6 +11,7 @@ export type ThreadRollup = {
   thread: Thread;
   state: RollupState;
   hasActiveChildren: boolean;
+  crewCounts?: { total: number; working: number; needsYou: number };
 };
 
 type ChildFlags = {
@@ -18,13 +19,17 @@ type ChildFlags = {
   error: boolean;
   working: boolean;
   count: number;
+  crewTotal: number;
+  crewWorking: number;
+  crewNeedsYou: number;
 };
 
 function rootOf(t: Thread, lookup: ReadonlyMap<string, Thread>): Thread {
   let cur = t;
   const seen = new Set<string>([cur.id]);
-  while (cur.parent_id) {
-    const parent = lookup.get(cur.parent_id);
+  while (cur.parent_id || cur.captain_id) {
+    const parentId = cur.parent_id ?? cur.captain_id;
+    const parent = parentId ? lookup.get(parentId) : undefined;
     if (!parent || seen.has(parent.id)) break;
     seen.add(parent.id);
     cur = parent;
@@ -113,16 +118,22 @@ export function rollupThreads(
   const childrenByRoot = new Map<string, ChildFlags>();
 
   for (const t of activeThreads) {
-    if (!t.parent_id) continue;
+    if (!t.parent_id && !t.captain_id) continue;
     const root = rootOf(t, lookup);
     if (root.id === t.id) continue;
     let flags = childrenByRoot.get(root.id);
     if (!flags) {
-      flags = { waiting: false, error: false, working: false, count: 0 };
+      flags = { waiting: false, error: false, working: false, count: 0, crewTotal: 0, crewWorking: 0, crewNeedsYou: 0 };
       childrenByRoot.set(root.id, flags);
     }
     flags.count += 1;
-    if (needsAttention(t)) {
+    const att = needsAttention(t);
+    if (t.captain_id) {
+      flags.crewTotal += 1;
+      if (att) flags.crewNeedsYou += 1;
+      else if (t.status === "working") flags.crewWorking += 1;
+    }
+    if (att) {
       if (t.status === "waiting" || (t.pending_questions ?? 0) > 0) flags.waiting = true;
       else if (t.status === "error") flags.error = true;
     }
@@ -131,7 +142,7 @@ export function rollupThreads(
 
   const result = new Map<string, ThreadRollup>();
   for (const t of activeThreads) {
-    if (t.parent_id) continue;
+    if (t.parent_id || t.captain_id) continue;
     const flags = childrenByRoot.get(t.id);
     let state: RollupState = "idle";
     if ((needsAttention(t) && (t.status === "waiting" || (t.pending_questions ?? 0) > 0)) || flags?.waiting) {
@@ -143,11 +154,19 @@ export function rollupThreads(
     } else if (flags?.working) {
       state = "waiting-subagents";
     }
-    result.set(t.id, {
+    const rollup: ThreadRollup = {
       thread: t,
       state,
       hasActiveChildren: (flags?.count ?? 0) > 0,
-    });
+    };
+    if (flags && flags.crewTotal > 0) {
+      rollup.crewCounts = {
+        total: flags.crewTotal,
+        working: flags.crewWorking,
+        needsYou: flags.crewNeedsYou,
+      };
+    }
+    result.set(t.id, rollup);
   }
 
   return result;

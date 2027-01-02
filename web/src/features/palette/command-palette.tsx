@@ -1,4 +1,6 @@
-import { Archive, ArrowBendUpLeft, ArrowCircleUp, Brain, ChartBar, Command, Cpu, Desktop, Files, FlowArrow, FolderSimple, FolderSimplePlus, Gear, GitBranch, GitPullRequest, HardDrives, House, Kanban, Lightbulb, Lightning, ListChecks, Microphone, Moon, PencilSimpleLine, Plugs, PushPin, PushPinSlash, SidebarSimple, SquaresFour, StopCircle, Sun, TextAa, TextT, type IconProps } from "@phosphor-icons/react";
+import { Archive, ArrowBendUpLeft, ArrowCircleUp, Brain, ChartBar, Command, Compass, Cpu, Desktop, Files, FlowArrow, FolderSimple, FolderSimplePlus, Gear, GitBranch, GitPullRequest, HardDrives, House, Kanban, Lightbulb, Lightning, ListChecks, Microphone, Moon, PencilSimpleLine, Plugs, PushPin, PushPinSlash, SidebarSimple, SquaresFour, StopCircle, Sun, TextAa, TextT, type IconProps } from "@phosphor-icons/react";
+import { canBeCaptain, isCaptain } from "../thread/captain";
+import { showPanelTab } from "../thread/side-panel";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
@@ -89,6 +91,7 @@ function OpenPalette({ initial, onClose, onDialog }: { initial: Category; onClos
       { id: "thread-actions", label: "Este hilo", category: "actions", entries: thread },
       { id: "actions", label: "Acciones", category: "actions", entries: [
         act("new-thread", "Nuevo hilo", PencilSimpleLine, () => newThread(""), { keys: newThreadKeys, keywords: "crear chat" }),
+        act("new-captain", "Nuevo capitán", Compass, () => newThread("/captain "), { keywords: "crear capitan orquestador tripulacion" }),
         act("new-idea", "Nueva idea", Lightbulb, () => onDialog("idea"), { keys: ideaKeys, keywords: "crear tarea" }),
         act("new-artifact", "Nuevo artefacto", Files, () => onDialog("artifact"), { keywords: "crear documento pizarra app" }),
         act("new-automation", "Nueva automatización", FlowArrow, () => onDialog("automation"), { keywords: "crear regla" }),
@@ -152,6 +155,15 @@ function useThreadEntries(): Entry[] {
       entry("rename", "Renombrar hilo", TextT, () => void rename()),
       t.pinned_at ? entry("unpin", "Desfijar hilo", PushPinSlash, send("unpin")) : entry("pin", "Fijar hilo", PushPin, send("pin")),
       ...(t.parent_id ? [] : [entry("archive", "Archivar hilo", Archive, () => latest.current.flow.archive())]),
+      ...(isCaptain(t) ? [
+        entry("open-crew", "Abrir tripulación", Compass, () => showPanelTab(t.id, "crew")),
+        entry("demote-captain", "Quitar rol de capitán", Compass, () => {
+          void askConfirm("¿Quitar el rol de capitán? Sus hilos volverán a la barra lateral.", "Quitar rol", false)
+            .then((ok) => { if (ok) latest.current.act.mutate({ action: "set_captain", captain: false }); });
+        }),
+      ] : []),
+      ...(canBeCaptain(t) ? [entry("promote-captain", "Convertir en capitán", Compass, () => latest.current.act.mutate({ action: "set_captain", captain: true }))] : []),
+      ...(t.captain_id ? [entry("leave-captain", "Sacar del capitán", Compass, () => latest.current.act.mutate({ action: "assign_captain", captain_id: "" }))] : []),
     ];
   }, [t]);
 }

@@ -9,6 +9,8 @@ import (
 	"log"
 	"strings"
 	"time"
+
+	"github.com/migueel15/dory/internal/data"
 )
 
 // Delegation is one piece of work a thread handed to a subagent, kept on the
@@ -206,6 +208,9 @@ func (m *Manager) Complete(ctx context.Context, o Outcome) (err error) {
 	if _, err = m.db.ExecContext(ctx, `UPDATE thread_delegations SET status = ?, result = ?, title = ?, delivered = 0, updated_at = ? WHERE id = ?`,
 		o.Status, o.Result, o.Title, now(), d.ID); err != nil {
 		return err
+	}
+	if IsCaptain(parent) && parent.SettledAt != nil {
+		_, _ = m.store.Threads().Patch(ctx, parent.ID, data.Fields{"settled_at": nil})
 	}
 	return m.SendFrom(ctx, o.ParentThreadID, o.ChildThreadID, wakeText(d.ID, o))
 }

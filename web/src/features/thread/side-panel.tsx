@@ -3,7 +3,7 @@ import { useShortcuts } from "../../components/shortcuts";
 import { formatChord } from "../composer/dictation-shortcut";
 import { ContextMenu } from "../../components/context-menu";
 import { ResizeHandle } from "../../components/resize-handle";
-import { ArrowsInSimple, ArrowsOutSimple, Browser, CaretLeft, CaretRight, ChatsCircle, ClipboardText, DeviceMobile, FileText, FolderOpen, GitDiff, Plus, SidebarSimple, SquaresFour, TerminalWindow, X } from "@phosphor-icons/react";
+import { ArrowsInSimple, ArrowsOutSimple, Browser, CaretLeft, CaretRight, ChatsCircle, ClipboardText, DeviceMobile, FileText, FolderOpen, GitDiff, Plus, SidebarSimple, SquaresFour, TerminalWindow, UsersThree, X } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useHasUnseen } from "../../lib/terminal/activity";
 import { useHasDirtyFiles } from "../../lib/files/buffers";
@@ -30,6 +30,7 @@ export const TAB_KINDS: Record<TabKind, { label: string; icon: ReactNode }> = {
   browser: { label: "Navegador", icon: <Icon icon={Browser} className="size-4" /> },
   terminal: { label: "Terminal", icon: <Icon icon={TerminalWindow} className="size-4" /> },
   side: { label: "Chat lateral", icon: <Icon icon={ChatsCircle} className="size-4" /> },
+  crew: { label: "Tripulación", icon: <Icon icon={UsersThree} className="size-4" /> },
 };
 
 const empty: PanelState = { open: false, expanded: false, tabs: [], active: null, meta: {} };

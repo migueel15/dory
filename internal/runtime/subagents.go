@@ -24,10 +24,19 @@ func (m *Manager) CanSpawn(_ context.Context, parent data.Thread) error {
 	return nil
 }
 
-// notifyParent hands the outcome of a finished subagent turn to the node of
-// its parent, which records it and wakes the parent.
+// notifyParent hands the outcome of a finished subagent or crew turn to the
+// node of its parent (or captain), which records it and wakes it.
 func (m *Manager) notifyParent(ctx context.Context, child data.Thread, status string, stopped bool) {
-	parent, err := m.store.Threads().Get(ctx, *child.ParentID)
+	parentID := ""
+	if child.ParentID != nil && *child.ParentID != "" {
+		parentID = *child.ParentID
+	} else if child.CaptainID != nil && *child.CaptainID != "" {
+		parentID = *child.CaptainID
+	}
+	if parentID == "" {
+		return
+	}
+	parent, err := m.store.Threads().Get(ctx, parentID)
 	if err != nil || parent.ArchivedAt != nil {
 		return
 	}
@@ -60,10 +69,16 @@ func (m *Manager) notifyParent(ctx context.Context, child data.Thread, status st
 // creation or provider startup failure) to the parent node even when no
 // assistant message exists, so the delegation never stays stuck in "running".
 func (m *Manager) notifyParentFailure(ctx context.Context, child data.Thread, detail string) {
-	if child.ParentID == nil {
+	parentID := ""
+	if child.ParentID != nil && *child.ParentID != "" {
+		parentID = *child.ParentID
+	} else if child.CaptainID != nil && *child.CaptainID != "" {
+		parentID = *child.CaptainID
+	}
+	if parentID == "" {
 		return
 	}
-	parent, err := m.store.Threads().Get(ctx, *child.ParentID)
+	parent, err := m.store.Threads().Get(ctx, parentID)
 	if err != nil || parent.ArchivedAt != nil {
 		return
 	}

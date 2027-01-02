@@ -15,9 +15,11 @@ import (
 // the first turn and never changes, so the system prompt cache stays warm;
 // dynamic is the last snapshot injected into the user message.
 type threadSessionState struct {
-	session string
-	static  string
-	dynamic string
+	session             string
+	static              string
+	dynamic             string
+	captainInstructions string
+	crewInstructions    string
 }
 
 func (m *Manager) resetThreadState(id string) {
@@ -63,21 +65,63 @@ func (m *Manager) applyThreadState(ctx context.Context, t data.Thread, turn *Tur
 	if strings.HasPrefix(strings.TrimSpace(turn.Text), "/") {
 		return func() {}
 	}
-	dynamic := m.dynamicThreadContextForStatic(ctx, t, turn.Dir, next.static)
+	capInst := ""
+	crewInst := ""
+	if IsCaptain(t) {
+		capInst = strings.TrimSpace(t.CaptainInstructions)
+		crewInst = strings.TrimSpace(t.CaptainCrewInstructions)
+	} else if cap, ok := m.owningCaptain(ctx, t); ok {
+		crewInst = strings.TrimSpace(cap.CaptainCrewInstructions)
+	}
+	dynamic, noticeCount := m.dynamicThreadContextWithNotices(ctx, t, turn.Dir, next.static)
 	if newSession {
 		if dynamic != "" {
 			turn.Text = threadStateBlock("thread_state", dynamic) + turn.Text
 		}
 		next.dynamic = dynamic
-	} else if dynamic != current.dynamic {
-		body := dynamic
-		if body == "" {
-			body = "- No active artifacts or linked task."
+		next.captainInstructions = capInst
+		next.crewInstructions = crewInst
+	} else {
+		if dynamic != current.dynamic {
+			body := dynamic
+			if body == "" {
+				body = "- No active artifacts or linked task."
+			}
+			turn.Text = threadStateBlock("thread_state_update", body) + turn.Text
+			next.dynamic = dynamic
 		}
-		turn.Text = threadStateBlock("thread_state_update", body) + turn.Text
-		next.dynamic = dynamic
+		if IsCaptain(t) && (capInst != current.captainInstructions || crewInst != current.crewInstructions) {
+			var parts []string
+			if capInst != current.captainInstructions {
+				if capInst == "" {
+					parts = append(parts, "Captain instructions cleared.")
+				} else {
+					parts = append(parts, "## Captain instructions (this captain)\n"+capInst)
+				}
+			}
+			if crewInst != current.crewInstructions {
+				if crewInst == "" {
+					parts = append(parts, "Crew instructions cleared.")
+				} else {
+					parts = append(parts, "## Crew instructions (inherited by your team)\n"+crewInst)
+				}
+			}
+			turn.Text = threadStateBlock("captain_instructions_update", strings.Join(parts, "\n\n")) + turn.Text
+			next.captainInstructions = capInst
+			next.crewInstructions = crewInst
+		} else if !IsCaptain(t) && crewInst != current.crewInstructions {
+			body := crewInst
+			if body == "" {
+				body = "Team instructions cleared."
+			}
+			turn.Text = threadStateBlock("team_instructions_update", body) + turn.Text
+			next.crewInstructions = crewInst
+		}
 	}
 	return func() {
+		if noticeCount > 0 {
+			m.clearCaptainNotices(ctx, t.ID, noticeCount)
+		}
 		m.threadStateMu.Lock()
 		defer m.threadStateMu.Unlock()
 		if existed {
@@ -110,6 +154,12 @@ func (m *Manager) staticThreadContext(ctx context.Context, t data.Thread, dir st
 		return ""
 	}
 	lines := []string{"## This thread", fmt.Sprintf("- Thread %s, node %s.", t.ID, m.node)}
+	if IsCaptain(t) {
+		lines = append(lines, "- Role: Captain (orchestrator of crew threads; communicate with the user via captain_message_user).")
+	}
+	if t.CaptainID != nil && *t.CaptainID != "" {
+		lines = append(lines, fmt.Sprintf("- Managed by captain %s.", *t.CaptainID))
+	}
 	if t.SideOf != nil {
 		lines = append(lines, m.sideCard(ctx, t)...)
 	}
@@ -159,13 +209,41 @@ func (m *Manager) dynamicThreadContext(ctx context.Context, t data.Thread, dir s
 // session began without one (its static card says "No project") and the
 // thread has gained a project since, so the cached static card stays intact.
 func (m *Manager) dynamicThreadContextForStatic(ctx context.Context, t data.Thread, dir, static string) string {
+	dynamic, _ := m.dynamicThreadContextWithNotices(ctx, t, dir, static)
+	return dynamic
+}
+
+func (m *Manager) dynamicThreadContextWithNotices(ctx context.Context, t data.Thread, dir, static string) (string, int) {
 	if m.store == nil {
-		return ""
+		return "", 0
+	}
+	var lines []string
+	var noticeCount int
+	if IsCaptain(t) {
+		if crew, err := m.store.CrewThreads(ctx, t.ID, false); err == nil && len(crew) > 0 {
+			lines = append(lines, fmt.Sprintf("- Active crew (%d):", len(crew)))
+			for _, member := range crew {
+				lines = append(lines, fmt.Sprintf("  - %s: %s", member.ID, member.Title))
+			}
+		}
+		notices := m.peekCaptainNotices(ctx, t.ID)
+		noticeCount = len(notices)
+		if noticeCount > 0 {
+			lines = append(lines, fmt.Sprintf("- Pending captain notices (%d):", noticeCount))
+			for _, n := range notices {
+				entry := fmt.Sprintf("  - [%s] %s (%s)", n.Kind, n.Title, n.ThreadID)
+				if n.Text != "" {
+					entry += ": " + n.Text
+				}
+				lines = append(lines, entry)
+			}
+		}
 	}
 	if !threadmode.ProfileFor(threadmode.Of(t.Mode)).Workspace {
 		// A chat thread has no folder, branch, project or task: only its
 		// artifacts are part of its mutable context.
-		return strings.Join(m.threadArtifacts(ctx, t.ID), "\n")
+		lines = append(lines, m.threadArtifacts(ctx, t.ID)...)
+		return strings.Join(lines, "\n"), noticeCount
 	}
 	var task *data.Task
 	if t.TaskID != nil {
@@ -179,7 +257,6 @@ func (m *Manager) dynamicThreadContextForStatic(ctx context.Context, t data.Thre
 	} else if task != nil && task.ProjectID != nil {
 		projectID = *task.ProjectID
 	}
-	var lines []string
 	if t.Branch != "" {
 		if m.BranchRenamePending != nil && m.BranchRenamePending(t.ID) {
 			lines = append(lines, "- Branch "+t.Branch+" (provisional: automatic rename in progress; check current git branch before pushing or opening a PR).")
@@ -221,7 +298,7 @@ func (m *Manager) dynamicThreadContextForStatic(ctx context.Context, t data.Thre
 	}
 	if task == nil {
 		lines = append(lines, "- No task linked. When the work needs one, search for it, then ensure_thread_task.")
-		return strings.Join(lines, "\n")
+		return strings.Join(lines, "\n"), noticeCount
 	}
 	line := fmt.Sprintf("- Task %s: %s. Stage %s", task.ID, task.Title, task.Stage)
 	if task.Number != nil {
@@ -230,7 +307,7 @@ func (m *Manager) dynamicThreadContextForStatic(ctx context.Context, t data.Thre
 		line += fmt.Sprintf(", issue #%d", *task.IssueNumber)
 	}
 	lines = append(lines, line+". Read its description and plan with get_task when you need them.")
-	return strings.Join(lines, "\n")
+	return strings.Join(lines, "\n"), noticeCount
 }
 
 // threadArtifacts names the artifacts linked to a thread, so the agent knows

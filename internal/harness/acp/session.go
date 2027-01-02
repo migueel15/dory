@@ -329,7 +329,7 @@ func (s *session) permission(frame rpcFrame) error {
 	if s.live && s.id == p.SessionID && strings.HasPrefix(p.ToolCall.ToolCallID, "interaction_") {
 		return s.permissionQuestion(frame, p.ToolCall, p.Options)
 	}
-	chat := s.turn.Tools.NoShell && s.turn.Tools.NoEdit
+	chat := s.turn.Tools.NoShell && s.turn.Tools.NoEdit && !s.turn.Tools.NoWeb && !s.turn.Tools.MCPOnly
 	allowed := s.live && s.id == p.SessionID && !toolDenied(s.turn.Tools, p.ToolCall.Kind) &&
 		(s.turn.FullAccess || worktreeEdit(s.turn.Dir, p.ToolCall) || (chat && chatWeb(p.ToolCall.Kind)))
 	kinds := []string{"reject_once", "reject_always"}
@@ -351,6 +351,15 @@ func (s *session) permission(frame rpcFrame) error {
 
 // toolDenied says whether the turn's tool policy refuses a tool kind.
 func toolDenied(p harness.ToolPolicy, kind string) bool {
+	if p.MCPOnly {
+		switch kind {
+		case "read", "search", "fetch", "edit", "delete", "move", "execute":
+			return true
+		}
+	}
+	if p.NoWeb && chatWeb(kind) {
+		return true
+	}
 	switch kind {
 	case "edit", "delete", "move":
 		return p.NoEdit

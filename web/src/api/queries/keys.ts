@@ -58,6 +58,7 @@ export const qk = {
   threads: key<[filter: unknown]>("threads"),
   threadsAttention: () => ["threads", "attention"],
   threadChildren: (id: string) => ["threads", "children", id],
+  threadCaptain: (id: string) => ["threads", "captain", id],
   threadRelated: (id: string) => ["threads", "related", id],
   threadSides: (id: string) => ["threads", "sides", id],
   thread: key<[id: string]>("thread"),

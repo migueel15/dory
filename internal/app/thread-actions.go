@@ -55,6 +55,9 @@ func (s *Threads) Spawn(ctx context.Context, parentID string, in CreateThread) (
 	}
 	in.ThreadID = childID
 	in.ParentID, in.Inherit, in.Text = &parent.ID, &parent, prompt
+	if runtime.IsCaptain(parent) {
+		in.CaptainID = &parent.ID
+	}
 	child, err := s.Create(ctx, in)
 	if err != nil {
 		_ = s.Runtime.CancelOpenDelegations(context.WithoutCancel(ctx), parent.ID, childID)
@@ -366,11 +369,16 @@ func (s *Threads) collectThreadTree(ctx context.Context, rootID string) ([]data.
 		if err != nil {
 			return err
 		}
+		assigned, err := s.Store.AssignedCrewThreads(ctx, id, true)
+		if err != nil {
+			return err
+		}
 		sides, err := s.Store.SideThreads(ctx, id, true)
 		if err != nil {
 			return err
 		}
-		for _, dep := range append(children, sides...) {
+		deps := append(append(children, assigned...), sides...)
+		for _, dep := range deps {
 			if seen[dep.ID] {
 				continue
 			}

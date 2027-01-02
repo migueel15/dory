@@ -80,6 +80,41 @@ func (s *Store) SideThreads(ctx context.Context, host string, includeArchived bo
 	return s.Threads().ListAll(ctx, Filter{Fields: map[string]any{"side_of": host}, IncludeArchived: includeArchived})
 }
 
+// AssignedCrewThreads lists the threads assigned to a captain via captain_id.
+func (s *Store) AssignedCrewThreads(ctx context.Context, captain string, includeArchived bool) ([]Thread, error) {
+	return s.Threads().ListAll(ctx, Filter{Fields: map[string]any{"captain_id": captain}, IncludeArchived: includeArchived})
+}
+
+// CrewThreads returns the deduplicated union of AssignedCrewThreads and
+// ChildThreads, preserving order.
+func (s *Store) CrewThreads(ctx context.Context, captain string, includeArchived bool) ([]Thread, error) {
+	assigned, err := s.AssignedCrewThreads(ctx, captain, includeArchived)
+	if err != nil {
+		return nil, err
+	}
+	children, err := s.ChildThreads(ctx, captain, includeArchived)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]struct{}, len(assigned)+len(children))
+	crew := make([]Thread, 0, len(assigned)+len(children))
+	for _, t := range assigned {
+		if _, ok := seen[t.ID]; ok {
+			continue
+		}
+		seen[t.ID] = struct{}{}
+		crew = append(crew, t)
+	}
+	for _, t := range children {
+		if _, ok := seen[t.ID]; ok {
+			continue
+		}
+		seen[t.ID] = struct{}{}
+		crew = append(crew, t)
+	}
+	return crew, nil
+}
+
 // ArchiveThread hides a thread once. Archiving it again keeps the date of the
 // archival already done, so a retry changes nothing and no replica is told
 // about a second archival.

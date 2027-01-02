@@ -46,9 +46,97 @@ var coreTools = map[string]bool{
 	"stop_service":       true,
 }
 
+var captainOnlyTools = map[string]bool{
+	"captain_message_user":        true,
+	"captain_status_update":       true,
+	"captain_thread":              true,
+	"captain_answer_request":      true,
+	"captain_instructions_read":   true,
+	"captain_instructions_update": true,
+}
+
+var captainCoreTools = map[string]bool{
+	"captain_message_user":        true,
+	"captain_status_update":       true,
+	"captain_thread":              true,
+	"captain_answer_request":      true,
+	"captain_instructions_read":   true,
+	"captain_instructions_update": true,
+	"subagent_spawn":           true,
+	"subagent_status":          true,
+	"subagent_cancel":          true,
+	"list_threads":             true,
+	"get_thread":               true,
+	"thread_send":              true,
+	"thread_stop":              true,
+	"thread_create":            true,
+	"thread_archive":           true,
+	"thread_configure":         true,
+	"thread_migrate":           true,
+	"list_models":              true,
+	"list_environments":        true,
+	"list_projects":            true,
+	"get_project":              true,
+	"list_github_repositories": true,
+}
+
+var captainAllowedTools = map[string]bool{
+	"captain_message_user":        true,
+	"captain_status_update":       true,
+	"captain_thread":              true,
+	"captain_answer_request":      true,
+	"captain_instructions_read":   true,
+	"captain_instructions_update": true,
+	"subagent_spawn":           true,
+	"subagent_status":          true,
+	"subagent_cancel":          true,
+	"list_threads":             true,
+	"get_thread":               true,
+	"thread_send":              true,
+	"thread_stop":              true,
+	"thread_create":            true,
+	"thread_archive":           true,
+	"thread_configure":         true,
+	"thread_migrate":           true,
+	"list_models":              true,
+	"list_environments":        true,
+	"list_projects":            true,
+	"get_project":              true,
+	"list_github_repositories": true,
+	"ask_user":                 true,
+	"ask_user_async":           true,
+	"request_secret":           true,
+	"search":                   true,
+	"recall":                   true,
+	"remember":                 true,
+	"get_task":                 true,
+	"list_tasks":               true,
+	"save_task":                true,
+	"ensure_thread_task":       true,
+	"create_issue":             true,
+	"plan_read":                true,
+	"plan_write":               true,
+	"plan_edit":                true,
+	"list_pulls":               true,
+	"get_pull":                 true,
+	"link_pull":                true,
+	"artifact_list":            true,
+	"artifact_read":            true,
+	"artifact_create":          true,
+	"artifact_write":           true,
+	"artifact_edit":            true,
+	"automation_create":        true,
+	"automation_list":          true,
+	"automation_delete":        true,
+	"automation_pause":         true,
+	"automation_resume":        true,
+	"automation_runs":          true,
+}
+
 // groupPurpose is the short description of each tool group in the light index
 // tool_search shows to the model.
 var groupPurpose = map[string]string{
+	"captain":     "captain messaging, status, crew management and answering crew requests",
 	"tasks":       "tasks, projects and thread links",
 	"pulls":       "GitHub issues and pull requests",
 	"plans":       "task plans",
@@ -117,7 +205,7 @@ type toolDef struct {
 	scopes      toolindex.Scope
 	core        bool
 	description string
-	register    func(*sdk.Server)
+	register    func(*sdk.Server, bool)
 	call        func(context.Context, json.RawMessage) (*sdk.CallToolResult, error)
 }
 
@@ -134,19 +222,30 @@ func (ts *toolset) group(name string, scopes toolindex.Scope) {
 	ts.scope = scopes
 }
 
+func (d *toolDef) isCore(mode toolindex.Mode) bool {
+	if mode == toolindex.ModeCaptain {
+		return captainCoreTools[d.name]
+	}
+	return d.core
+}
+
 // add registers a tool in the toolset. Tools whose name starts with a read
 // verb need the read scope; the rest need write. Results are JSON text.
 func add[I any](ts *toolset, name, description string, fn func(context.Context, I) (any, error)) {
+	scopes := ts.scope
+	if captainAllowedTools[name] {
+		scopes |= toolindex.ScopeCaptain
+	}
 	def := &toolDef{
 		name:        name,
 		group:       ts.groupName,
-		scopes:      ts.scope,
+		scopes:      scopes,
 		core:        coreTools[name],
 		description: description,
 	}
-	def.register = func(server *sdk.Server) {
+	def.register = func(server *sdk.Server, alwaysLoad bool) {
 		tool := &sdk.Tool{Name: name, Description: description}
-		if def.core {
+		if alwaysLoad {
 			tool.Meta = sdk.Meta{
 				"anthropic/alwaysLoad":   true,
 				"antigravity/alwaysLoad": true,
@@ -203,7 +302,7 @@ func runTool[I any](ctx context.Context, name string, in I, fn func(context.Cont
 
 // toolScope returns the scope a tool needs from its name.
 func toolScope(name string) string {
-	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "artifact_list", "artifact_read", "automation_list", "automation_options", "automation_runs", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "browser_wait", "dory_diagnostics", "terminal_list", "terminal_read", "html_preview", "render_html", "show_image", "show_video", "generate_image"} {
+	for _, prefix := range []string{"list_", "get_", "search", "recall", "session_start", "plan_read", "captain_instructions_read", "artifact_list", "artifact_read", "automation_list", "automation_options", "automation_runs", "browser_tabs", "browser_read", "browser_screenshot", "browser_console", "browser_wait", "dory_diagnostics", "terminal_list", "terminal_read", "html_preview", "render_html", "show_image", "show_video", "generate_image"} {
 		if strings.HasPrefix(name, prefix) {
 			return "read"
 		}
@@ -236,6 +335,7 @@ func buildCatalog(s *Deps, devices, browser bool) *catalog {
 	addDiagnostics(ts, s)
 	addServiceTools(ts, s)
 	addThreadTools(ts, s)
+	addCaptainTools(ts, s)
 	addAutomationTools(ts, s)
 	addTerminalTools(ts, s)
 	if browser {
@@ -270,7 +370,7 @@ func (c *catalog) fullServer(mode toolindex.Mode) *sdk.Server {
 	srv := newServer()
 	for _, def := range c.ts.defs {
 		if def.scopes.Allows(mode) {
-			def.register(srv)
+			def.register(srv, def.isCore(mode))
 		}
 	}
 	return srv
@@ -281,8 +381,8 @@ func (c *catalog) fullServer(mode toolindex.Mode) *sdk.Server {
 func (c *catalog) coreServer(mode toolindex.Mode) *sdk.Server {
 	srv := newServer()
 	for _, def := range c.ts.defs {
-		if def.core && def.scopes.Allows(mode) {
-			def.register(srv)
+		if def.isCore(mode) && def.scopes.Allows(mode) {
+			def.register(srv, true)
 		}
 	}
 	return srv
@@ -294,8 +394,8 @@ func (c *catalog) coreServer(mode toolindex.Mode) *sdk.Server {
 func (c *catalog) extraServer(mode toolindex.Mode) *sdk.Server {
 	srv := newServer()
 	for _, def := range c.ts.defs {
-		if !def.core && def.scopes.Allows(mode) {
-			def.register(srv)
+		if !def.isCore(mode) && def.scopes.Allows(mode) {
+			def.register(srv, false)
 		}
 	}
 	return srv
@@ -304,8 +404,8 @@ func (c *catalog) extraServer(mode toolindex.Mode) *sdk.Server {
 func (c *catalog) deferredServer(mode toolindex.Mode) *sdk.Server {
 	srv := newServer()
 	for _, def := range c.ts.defs {
-		if def.core && def.scopes.Allows(mode) {
-			def.register(srv)
+		if def.isCore(mode) && def.scopes.Allows(mode) {
+			def.register(srv, true)
 		}
 	}
 	c.addMeta(srv, mode)
@@ -317,7 +417,7 @@ func (c *catalog) deferredServer(mode toolindex.Mode) *sdk.Server {
 func (ts *toolset) entries() []toolindex.Entry {
 	srv := newServer()
 	for _, def := range ts.defs {
-		def.register(srv)
+		def.register(srv, def.core)
 	}
 	schemas := make(map[string]*sdk.Tool, len(ts.defs))
 	for _, tool := range listTools(srv) {
@@ -581,7 +681,7 @@ func (c *catalog) stats(s *Deps, mode toolindex.Mode) ToolStats {
 	native := toolSourceStats(nativeFull, nativeDeferred)
 	conn := toolSourceStats(connectors, nil)
 	return ToolStats{
-		Total:          len(c.ts.defs) + len(connectors),
+		Total:          len(nativeFull) + len(connectors),
 		Core:           core,
 		FullTokens:     toolindex.EstimateTokens(full),
 		DeferredTokens: toolindex.EstimateTokens(deferred),

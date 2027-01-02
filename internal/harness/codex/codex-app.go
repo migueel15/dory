@@ -268,6 +268,12 @@ func (s *codexSession) response(r codexRPC, emit func(harness.Event)) {
 				"web_search": "disabled",
 				"features":   map[string]any{"shell_tool": false},
 			}
+		case t.Tools.MCPOnly || t.Tools.NoWeb:
+			// Captain or web-disabled turn: no shell tool and no web search.
+			params["config"] = map[string]any{
+				"web_search": "disabled",
+				"features":   map[string]any{"shell_tool": false},
+			}
 		case t.Tools.NoShell && t.Tools.NoEdit:
 			// Chat: live web search and no shell tool. Codex has no config key
 			// to skip the global $CODEX_HOME/AGENTS.md, so it still arrives.

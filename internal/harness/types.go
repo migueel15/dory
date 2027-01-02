@@ -92,6 +92,11 @@ type Turn struct {
 type ToolPolicy struct {
 	NoShell bool
 	NoEdit  bool
+	// NoWeb forbids native web search and fetch tools.
+	NoWeb bool
+	// MCPOnly disables the harness's built-in execution/file/web tools so the
+	// agent can only coordinate through Dory's MCP server (used by captains).
+	MCPOnly bool
 }
 
 // Model is one model a provider offers, with its reasoning effort levels.

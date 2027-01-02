@@ -48,7 +48,7 @@ func TestDeferredExposureListsCoreAndMeta(t *testing.T) {
 
 func TestGetThreadPagingSchema(t *testing.T) {
 	cat := buildCatalog(&Deps{}, false, true)
-	for _, mode := range []toolindex.Mode{toolindex.ModeChat, toolindex.ModeCode} {
+	for _, mode := range []toolindex.Mode{toolindex.ModeChat, toolindex.ModeCode, toolindex.ModeCaptain} {
 		for _, server := range []*sdk.Server{cat.fullServer(mode), cat.deferredServer(mode)} {
 			tool := toolsOf(t, server)["get_thread"]
 			if tool == nil || !strings.Contains(tool.Description, "next_offset") {
@@ -215,8 +215,9 @@ func TestDeferredTokenReduction(t *testing.T) {
 	}
 
 	stats := Stats(&Deps{}, toolindex.ModeCode)
-	if stats.Total != len(cat.ts.defs) || stats.Core != len(deferredCore) {
-		t.Fatalf("stats = %+v, want total %d and core %d", stats, len(cat.ts.defs), len(deferredCore))
+	wantTotal := len(entriesOf(cat.fullServer(toolindex.ModeCode)))
+	if stats.Total != wantTotal || stats.Core != len(deferredCore) {
+		t.Fatalf("stats = %+v, want total %d and core %d", stats, wantTotal, len(deferredCore))
 	}
 	if stats.FullTokens == 0 || stats.DeferredTokens == 0 || stats.DeferredTokens >= stats.FullTokens {
 		t.Fatalf("stats tokens = %+v", stats)
