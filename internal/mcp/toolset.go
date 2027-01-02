@@ -120,6 +120,8 @@ var captainAllowedTools = map[string]bool{
 	"list_pulls":               true,
 	"get_pull":                 true,
 	"link_pull":                true,
+	"watch_pull":               true,
+	"unwatch_pull":             true,
 	"artifact_list":            true,
 	"artifact_read":            true,
 	"artifact_create":          true,

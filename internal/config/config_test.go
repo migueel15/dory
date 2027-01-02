@@ -80,3 +80,30 @@ func TestValidateACP(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadWatchPullsOnLink(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	t.Setenv("DORY_CONFIG", path)
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.GitHub.WatchPullsOnLink {
+		t.Fatal("watch_pulls_on_link must default to false")
+	}
+
+	if err := os.WriteFile(path, []byte("[github]\nwatch_pulls_on_link = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.GitHub.WatchPullsOnLink {
+		t.Fatal("watch_pulls_on_link from the file was ignored")
+	}
+}

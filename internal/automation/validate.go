@@ -269,6 +269,12 @@ func (s *Service) checkTrigger(ctx context.Context, t *Trigger, fresh bool) erro
 	if t.Number < 0 {
 		return invalid("El número de PR no es válido")
 	}
+	if t.Watch && t.Source != signals.SourceGitHub {
+		return invalid("Solo se pueden vigilar PRs de GitHub")
+	}
+	if t.Watch && t.Number <= 0 {
+		return invalid("Para vigilar una PR indica su número")
+	}
 	if len(t.Filters) > maxList {
 		return invalid("Demasiados filtros")
 	}

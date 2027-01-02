@@ -26,6 +26,7 @@ Ajustes de limpieza del nodo, en las tablas `[tasks]` y `[threads]`. También se
 |---|---|---|
 | `tasks.archive_threads_on_finish` | `false` | Archiva un hilo local inactivo cuando todas las PRs de su ciclo han terminado y al menos una se ha fusionado. Espera si hay estados desconocidos, un agente o servicios activos. Un mensaje posterior a la última finalización conserva el hilo |
 | `threads.remove_worktree_on_archive` | `true` | Al archivar un hilo se borra su worktree si está limpio y ningún otro hilo lo usa. Con cambios sin commitear se conserva: la lista de hilos avisa y ofrece **Eliminar worktree**, que lo borra a la fuerza |
+| `github.watch_pulls_on_link` | `false` | Activa la vigilancia de la PR (CI, revisiones, comentarios, cambios, merge y cierre) al vincularla con `link_pull`. También se cambia en **Ajustes → GitHub** |
 
 En **Ajustes → Tareas e hilos**, «Cerrar los servicios de los hilos al reiniciar Dory» está desactivado por defecto. Si se activa, el nodo termina los procesos marcados de sus hilos al recibir la señal de parada. Al archivar un hilo también se detienen sus procesos marcados. El seguimiento de servicios usa `/proc` en Linux; en los demás sistemas no se muestran servicios. En systemd se necesita un gestor de usuario disponible para iniciar el proveedor en un scope separado.
 

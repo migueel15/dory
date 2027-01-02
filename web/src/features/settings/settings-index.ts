@@ -65,7 +65,7 @@ export const SETTINGS_OPTIONS: Record<string, string[]> = {
   projects: ["Proyectos", "Repositorios", "Carpeta de proyectos", "Issues en el Kanban"],
   "source-control": ["Actualizar la rama del hilo automáticamente", "Auto-pull", "Sincronizar rama"],
   worktrees: ["Ubicación por defecto", "Convención de nombres de rama", "Eliminar el worktree al borrar o archivar el hilo", "Eliminar el worktree al mergear su rama"],
-  github: ["Conectar GitHub", "Cerrar sesión"],
+  github: ["Conectar GitHub", "Cerrar sesión", "Vigilancia de pull requests", "Vigilar las PR al vincularlas", "watch_pulls_on_link"],
   tasks: ["Cerrar los servicios de los hilos al reiniciar Dory", "Dispositivos", "Los agentes pueden usar dispositivos"],
   ideas: ["Títulos de las ideas", "Sin títulos automáticos"],
 };

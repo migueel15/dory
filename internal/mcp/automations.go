@@ -47,13 +47,43 @@ type automationCancelInput struct {
 	RunID string `json:"run_id" jsonschema:"Pending run ID from automation_runs"`
 }
 
+func automationAgent(ctx context.Context, s *Deps) (automation.Actor, error) {
+	if s.Automations == nil {
+		return automation.Actor{}, apperr.New(apperr.Unavailable, "automations are not available on this node")
+	}
+	return s.Automations.Agent(ctx, auth.AgentThread(ctx))
+}
+
+// connectGitHubWebhook asks the user to connect a repo webhook when needed.
+func connectGitHubWebhook(ctx context.Context, s *Deps, actor automation.Actor, repo string) (automation.Actor, error) {
+	if repo == "" || s.Signals == nil || s.Runtime == nil || actor.Thread == "" || !s.Signals.NeedsWebhook(ctx, repo) {
+		return actor, nil
+	}
+	answers, askErr := s.Runtime.Ask(ctx, actor.Thread, []runtime.Question{{
+		Header:   "Webhook de GitHub",
+		Question: fmt.Sprintf("Activar webhook de GitHub para %s", repo),
+		Options: []harness.Option{
+			{Label: "Permitir"},
+			{Label: "No"},
+		},
+	}})
+	if askErr == nil && len(answers) > 0 && len(answers[0]) > 0 {
+		ans := strings.ToLower(strings.TrimSpace(answers[0][0]))
+		if ans == "a" || strings.HasPrefix(ans, "permitir") || strings.HasPrefix(ans, "aceptar") {
+			_, _ = s.Signals.ConnectRepo(ctx, repo)
+		}
+	}
+	// The user may have changed permissions while the question was open.
+	if auth.AgentThread(ctx) != "" {
+		return automationAgent(ctx, s)
+	}
+	return actor, nil
+}
+
 func addAutomationTools(ts *toolset, s *Deps) {
 	ts.group("automations", toolindex.ScopeAll)
 	agent := func(ctx context.Context) (automation.Actor, error) {
-		if s.Automations == nil {
-			return automation.Actor{}, apperr.New(apperr.Unavailable, "automations are not available on this node")
-		}
-		return s.Automations.Agent(ctx, auth.AgentThread(ctx))
+		return automationAgent(ctx, s)
 	}
 	add(ts, "automation_create", "Subscribe this thread to an event (CI, pull request, webhook, schedule), or create a rule that notifies or starts threads. Use proactively for temporary CI/PR waits needed to complete the user's request (and end your turn instead of leaving gh watch, polling loops or sleeps waiting); create permanent rules only when the user asks.", func(ctx context.Context, in automationCreateInput) (any, error) {
 		actor, err := agent(ctx)
@@ -66,23 +96,8 @@ func addAutomationTools(ts *toolset, s *Deps) {
 		} else if slices.ContainsFunc(in.Actions, func(a automation.Action) bool { return a.Kind == automation.ActionNewThread }) {
 			thread = ""
 		}
-		if in.Trigger.Source == "github" && in.Trigger.Repo != "" && s.Signals != nil && s.Runtime != nil && actor.Thread != "" && s.Signals.NeedsWebhook(ctx, in.Trigger.Repo) {
-			answers, askErr := s.Runtime.Ask(ctx, actor.Thread, []runtime.Question{{
-				Header:   "Webhook de GitHub",
-				Question: fmt.Sprintf("Activar webhook de GitHub para %s", in.Trigger.Repo),
-				Options: []harness.Option{
-					{Label: "Permitir"},
-					{Label: "No"},
-				},
-			}})
-			if askErr == nil && len(answers) > 0 && len(answers[0]) > 0 {
-				ans := strings.ToLower(strings.TrimSpace(answers[0][0]))
-				if ans == "a" || strings.HasPrefix(ans, "permitir") || strings.HasPrefix(ans, "aceptar") {
-					_, _ = s.Signals.ConnectRepo(ctx, in.Trigger.Repo)
-				}
-			}
-			// The user may have changed permissions while the question was open.
-			actor, err = agent(ctx)
+		if in.Trigger.Source == "github" && in.Trigger.Repo != "" {
+			actor, err = connectGitHubWebhook(ctx, s, actor, in.Trigger.Repo)
 			if err != nil {
 				return nil, err
 			}

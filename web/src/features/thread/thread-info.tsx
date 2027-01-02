@@ -308,7 +308,7 @@ export function ThreadInfo({ t, diff: showingDiff, toggleDiff, popup: beside = f
             <div className={row}><Icon icon={GitBranch} className="size-4 shrink-0 text-slate-500 dark:text-muted" /><span className="min-w-0 flex-1 truncate font-medium">{t.branch || "Sin rama"}</span></div>
             {pulls.length > 0 && <div className="px-2.5">
               <DetailList key={t.id} items={pulls} limit={1} renderRow={(pr, visible) => (
-                <ThreadPull key={`${t.id}/${pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={history.includes(pr)} visible={visible} />
+                <ThreadPull key={`${t.id}/${pr.repo}#${pr.number}/${pr.state}`} pr={pr} history={history.includes(pr)} visible={visible} thread={t} />
               )} />
             </div>}
             {t.local && <button type="button" onClick={toggleDiff} aria-pressed={showingDiff} title={showingDiff ? "Cerrar los cambios" : "Ver los cambios al lado"}
