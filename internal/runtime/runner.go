@@ -1006,8 +1006,11 @@ func (r *threadRunner) turnEnded(c *command) result {
 	if configured != nil {
 		m.save(bg, Message{ID: newRunID(), ThreadID: r.id, Role: "system", Code: "model.change_failed", Params: map[string]any{"error": configured.Error()}, Status: "failed", CreatedAt: now()})
 	}
-	if next == nil && t.ParentID != nil {
+	if next == nil && (t.ParentID != nil || t.CaptainID != nil) {
 		m.notifyParent(bg, t, out.status, out.interrupted)
+	}
+	if next == nil && IsCaptain(t) {
+		m.maybeNudgeUnansweredCaptain(bg, t, current, out)
 	}
 	if next == nil {
 		// The reply is stored and the turn is over: a tool that deferred its

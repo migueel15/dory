@@ -69,7 +69,11 @@ func (m *Manager) prepareMCP(ctx context.Context, thread data.Thread, turn *Turn
 	} else {
 		repoWorkflow = readRepoWorkflow(ctx, turn.Dir)
 	}
-	turn.Instructions = buildInstructions(provider, turn.Model, tools, nativeDeferred, deferred, chat, general, repoWorkflow)
+	if IsCaptain(thread) {
+		turn.Instructions = m.captainInstructions(provider, turn.Model, tools, nativeDeferred, deferred)
+	} else {
+		turn.Instructions = buildInstructions(provider, turn.Model, tools, nativeDeferred, deferred, chat, general, repoWorkflow)
+	}
 	return m.applyThreadState(ctx, thread, turn), nil
 }
 

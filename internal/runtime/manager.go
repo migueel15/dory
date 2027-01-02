@@ -118,6 +118,11 @@ type Manager struct {
 	// last dynamic snapshot sent in each thread's current session.
 	threadStateMu sync.Mutex
 	threadStates  map[string]*threadSessionState
+	// captainMu guards captain race checks and debounced wake timers.
+	captainMu         sync.Mutex
+	captainSeenUnread map[string]string
+	captainWakeTimers map[string]*time.Timer
+	captainWakeDelay  time.Duration
 	// runnerIdle is how long an actor with nothing to do stays alive.
 	runnerIdle time.Duration
 	// deferredMu guards deferred, the callbacks a thread keeps for the end of
@@ -569,6 +574,15 @@ func (m *Manager) view(id string) runnerView {
 // Running reports whether a turn of the thread is in progress here.
 func (m *Manager) Running(id string) bool { return m.view(id).State.busy() }
 
+// CurrentRunID returns the active run ID of a thread, or "" when idle.
+func (m *Manager) CurrentRunID(threadID string) string {
+	r := m.lookup(threadID)
+	if r == nil || r.current == nil {
+		return ""
+	}
+	return r.current.RunID
+}
+
 // Active counts the turns in progress on this node.
 func (m *Manager) Active() int {
 	m.runnersMu.Lock()
@@ -626,6 +640,15 @@ type startedTurn struct {
 func turnTools(mode string) harness.ToolPolicy {
 	profile := threadmode.ProfileFor(threadmode.Of(mode))
 	return harness.ToolPolicy{NoShell: !profile.Harness.Shell, NoEdit: !profile.Harness.Edit}
+}
+
+// turnToolsFor returns the harness tool policy for t: captains always have
+// shell commands and file edits disabled regardless of thread mode.
+func turnToolsFor(t data.Thread) harness.ToolPolicy {
+	if IsCaptain(t) {
+		return harness.ToolPolicy{NoShell: true, NoEdit: true}
+	}
+	return turnTools(t.Mode)
 }
 
 // chatDir returns the private folder a chat thread works in, creating it on
@@ -717,6 +740,17 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 			return startedTurn{}, err
 		}
 	}
+	if IsCaptain(t) && q.Sender == "" && !strings.HasPrefix(strings.TrimSpace(q.Text), "/") {
+		prompt = captainPromptNote + "\n\n" + prompt
+	}
+	if t.CaptainID != nil && *t.CaptainID != "" && q.Sender == "" {
+		_ = m.QueueCaptainNotice(ctx, *t.CaptainID, CaptainNotice{
+			Kind:     "direct_message",
+			ThreadID: t.ID,
+			Title:    t.Title,
+			Text:     truncateRunes(strings.TrimSpace(q.Text), 500),
+		})
+	}
 	startedAt := q.startedAt
 	if startedAt == "" {
 		startedAt = now()
@@ -724,7 +758,7 @@ func (m *Manager) start(ctx context.Context, t data.Thread, q Queued) (startedTu
 	m.clearPromptSuggestion(t.ID)
 	suggest := m.PromptSuggestionsEnabled != nil && m.PromptSuggestionsEnabled() && t.ParentID == nil && q.Sender == ""
 	turn := Turn{ReportAdmission: q.Question != "", ThreadID: t.ID, RunID: run, Dir: dir, Text: prompt, Model: t.Model, Effort: t.Effort, Session: session, Attachments: files,
-		FullAccess: m.fullAccess(ctx, t), Tools: turnTools(t.Mode), PromptSuggestions: suggest}
+		FullAccess: m.fullAccess(ctx, t), Tools: turnToolsFor(t), PromptSuggestions: suggest}
 	historyChars := len(turn.Text) - len(userPrompt)
 	if sessionProvider != t.Provider {
 		m.resetThreadState(t.ID)
@@ -824,14 +858,18 @@ func (m *Manager) setStatus(ctx context.Context, id, status, failure string) {
 }
 
 func (m *Manager) saveUserMessage(ctx context.Context, threadID string, q Queued, createdAt string) {
+	role := "user"
 	code := ""
-	if q.Question != "" {
+	if q.Sender == CaptainReactorSender {
+		role = "system"
+		code = CaptainNudgeCode
+	} else if q.Question != "" {
 		// The card already shows the answer; the chat draws this one briefly.
 		code = "question.answer"
 	}
 	m.save(ctx, Message{
 		ID: q.RunID + ":user", ThreadID: threadID, RunID: q.RunID,
-		Role: "user", Code: code, Text: q.Text, Detail: attachmentsDetail(q.Files),
+		Role: role, Code: code, Text: q.Text, Detail: attachmentsDetail(q.Files),
 		CreatedAt: createdAt, SenderThreadID: q.Sender,
 	})
 }
