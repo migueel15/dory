@@ -148,6 +148,7 @@ export type AutomationTrigger = {
   "webhook_id"?: string;
   "filters"?: AutomationFilter[];
   "schedule"?: AutomationSchedule | null;
+  "watch"?: boolean;
 };
 
 export type AutomationView = {
@@ -477,6 +478,10 @@ export type FsStatusResult = {
 export type GeminiConfig = {
   "api_key": string;
   "model": string;
+};
+
+export type GitHubSettings = {
+  "watch_pulls_on_link": boolean;
 };
 
 export type GithubAction = {
@@ -815,6 +820,7 @@ export type NodeSettings = {
   "source_control": SourceControlSettings;
   "worktrees": WorktreeSettings;
   "threads": ThreadDefaults;
+  "github": GitHubSettings;
   "image_generation": Config;
 };
 

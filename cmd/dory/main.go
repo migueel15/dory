@@ -352,6 +352,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		PromptSuggestions:      false,
 		Projects:               api.ProjectSettings{Root: app.DefaultProjectsRoot},
 		SourceControl:          api.SourceControlSettings{AutoPull: true},
+		GitHub:                 api.GitHubSettings{WatchPullsOnLink: cfg.GitHub.WatchPullsOnLink},
 		Worktrees: api.WorktreeSettings{
 			SyncBase:        true,
 			BranchMode:      app.BranchModeConventional,
@@ -574,6 +575,7 @@ func serve(ctx context.Context, cfg config.Config, store *data.Store, log_ *oplo
 		Runtime: rt, GitHub: gh, Peers: net, PeerClient: srv.PeerClient, Devices: srv.Devices, Browser: srv.Browser, Terminals: srv.Terminals,
 		AgentsUseDevices: func() bool { return srv.Settings.Get().AgentsUseDevices },
 		AgentsUseBrowser: func() bool { return srv.Settings.Get().AgentsUseBrowser },
+		WatchPullsOnLink: func() bool { return srv.Settings.Get().GitHub.WatchPullsOnLink },
 		Notify:           func(entity, id string, data any) { events.Notify(api.Change{Entity: entity, ID: id, Data: data}) },
 		Connectors:       connectorGateway,
 		Instructions:     instructions,

@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -150,5 +152,43 @@ func TestWorktreeSettingsMigration(t *testing.T) {
 	}).Get()
 	if got.Worktrees.BranchMode != "conventional" {
 		t.Fatalf("migrated empty branch_naming mode = %q, want conventional", got.Worktrees.BranchMode)
+	}
+}
+
+func TestWatchPullsOnLinkSetting(t *testing.T) {
+	var builtin *SettingsStore
+	if builtin.Get().GitHub.WatchPullsOnLink {
+		t.Fatal("watch_pulls_on_link must default to false")
+	}
+	var nilStore *SettingsStore
+	if nilStore.Get().GitHub.WatchPullsOnLink {
+		t.Fatal("watch_pulls_on_link must default to false without a store")
+	}
+	store := settingsState(t)
+	st := NewSettingsStore(store, Settings{})
+	if err := st.Set(Settings{GitHub: GitHubSettings{WatchPullsOnLink: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := NewSettingsStore(store, Settings{}).Get().GitHub.WatchPullsOnLink; !got {
+		t.Fatal("watch_pulls_on_link was not persisted")
+	}
+	raw, err := json.Marshal(st.Get())
+	if err != nil || !strings.Contains(string(raw), `"github":{"watch_pulls_on_link":true}`) {
+		t.Fatalf("settings json = %s, %v", raw, err)
+	}
+	s, _ := newFinishServer(t, Settings{GitHub: GitHubSettings{WatchPullsOnLink: true}})
+	mux := http.NewServeMux()
+	s.mountSettings(mux)
+	req := httptest.NewRequest(http.MethodGet, "/api/nodes/"+s.Node.ID+"/settings", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"watch_pulls_on_link":true`) {
+		t.Fatalf("GET settings: %d %s", rec.Code, rec.Body)
+	}
+	req = httptest.NewRequest(http.MethodPut, "/api/nodes/"+s.Node.ID+"/settings", strings.NewReader(`{"github":{"watch_pulls_on_link":false}}`))
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"watch_pulls_on_link":false`) {
+		t.Fatalf("PUT settings: %d %s", rec.Code, rec.Body)
 	}
 }

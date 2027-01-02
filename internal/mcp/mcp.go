@@ -160,6 +160,8 @@ type Deps struct {
 	AgentsUseDevices func() bool
 	// AgentsUseBrowser says whether the node setting lets agents use the browser.
 	AgentsUseBrowser func() bool
+	// WatchPullsOnLink says whether link_pull should start watching the PR.
+	WatchPullsOnLink func() bool
 	// ThreadMode resolves the mode of a thread. nil until #438; the query
 	// parameter mode is used only when it is nil.
 	ThreadMode func(ctx context.Context, threadID string) toolindex.Mode

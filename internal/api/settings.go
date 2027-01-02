@@ -55,6 +55,8 @@ type Settings struct {
 	Worktrees     WorktreeSettings      `json:"worktrees"`
 	// Threads holds the defaults for new threads of this node.
 	Threads ThreadDefaults `json:"threads"`
+	// GitHub holds the GitHub integration choices of this node.
+	GitHub GitHubSettings `json:"github"`
 	// ImageGeneration holds the default provider and per-provider settings for
 	// the generate_image MCP tool.
 	ImageGeneration imagegen.Config `json:"image_generation"`
@@ -138,6 +140,12 @@ type ModelChoice struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
 	Effort   string `json:"effort"`
+}
+
+// GitHubSettings are the GitHub integration choices of a node.
+type GitHubSettings struct {
+	// WatchPullsOnLink starts watching a pull request when link_pull links it.
+	WatchPullsOnLink bool `json:"watch_pulls_on_link"`
 }
 
 // ThreadDefaults are what a new thread gets when the request does not say.

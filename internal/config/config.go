@@ -29,6 +29,7 @@ type Config struct {
 	// change on a node.
 	Tasks   TasksConfig   `toml:"tasks"`
 	Threads ThreadsConfig `toml:"threads"`
+	GitHub  GitHubConfig  `toml:"github"`
 	// ACP declares extra harnesses that speak the Agent Client Protocol.
 	ACP []ACPConfig `toml:"acp"`
 	// Isolated keeps the core inside its data folder in development nodes.
@@ -84,6 +85,11 @@ type ThreadsConfig struct {
 	// MCPDeferredTools exposes only the core MCP tools to harnesses without
 	// native tool search, which find the rest with tool_search on demand.
 	MCPDeferredTools bool `toml:"mcp_deferred_tools"`
+}
+
+type GitHubConfig struct {
+	// WatchPullsOnLink starts watching a pull request when link_pull links it.
+	WatchPullsOnLink bool `toml:"watch_pulls_on_link"`
 }
 
 // Load uses DORY_CONFIG, or ~/.config/dory/config.toml. An explicitly selected

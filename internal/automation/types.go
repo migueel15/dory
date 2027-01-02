@@ -62,6 +62,8 @@ type Trigger struct {
 	WebhookID string    `json:"webhook_id,omitempty"`
 	Filters   []Filter  `json:"filters,omitempty"`
 	Schedule  *Schedule `json:"schedule,omitempty"`
+	// Watch marks a PR watch subscription managed by watch_pull/unwatch_pull.
+	Watch bool `json:"watch,omitempty"`
 }
 
 type NewThread struct {

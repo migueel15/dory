@@ -1,11 +1,14 @@
-import { ArrowCounterClockwise, Check, CheckCircle, GitMerge, GitPullRequest, Warning } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, Check, CheckCircle, Eye, GitMerge, GitPullRequest, Warning } from "@phosphor-icons/react";
 import { Icon } from "../../components/icon";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { automationsApi } from "../../api/automations";
+import { useAutomationAction, useAutomations } from "../../api/queries/automations";
 import { useGithubAct, useGithubDetail } from "../../api/queries/github";
 import { qk } from "../../api/queries/keys";
 import type { CardPull } from "../../api/types.gen";
+import { ErrorText, iconButton } from "../../components/ui";
 import { CIIndicator, ciStatus, GitPullRequestClosed, GitPullRequestDraft } from "../github/ci";
 import { githubRoute } from "../../components/refs";
 
@@ -24,7 +27,9 @@ const primaryStyles: Record<"ready" | "merge", string> = {
   merge: `${primaryBase} bg-success text-white shadow-xs hover:bg-success dark:text-white dark:hover:bg-success`,
 };
 
-export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; history: boolean; visible?: boolean }) {
+const WATCH_TYPES = ["ci.finished", "review.submitted", "comment.created", "pull.updated", "pull.ready", "pull.merged", "pull.closed"];
+
+export function ThreadPull({ pr, history, visible = true, thread }: { pr: CardPull; history: boolean; visible?: boolean; thread: { id: string; node_id: string } }) {
   const qc = useQueryClient();
   const [armed, setArmed] = useState<Action>();
   useEffect(() => {
@@ -78,6 +83,25 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
         .map(queryKey => qc.invalidateQueries({ queryKey })));
     },
   });
+  const automations = useAutomations(thread.id).data ?? [];
+  const repo = pr.repo.toLowerCase();
+  const watchesForPull = automations.filter(a => a.trigger.watch === true && a.trigger.source === "github" && (a.trigger.repo ?? "").toLowerCase() === repo && a.trigger.number === pr.number);
+  const watched = watchesForPull.some(a => a.status === "active");
+  const watch = useAutomationAction<undefined, unknown>(() => {
+    if (watched) return Promise.all(watchesForPull.map(a => automationsApi.remove(a.id)));
+    return automationsApi.create({
+      name: `Vigilar PR #${pr.number} en ${repo}`,
+      thread_id: thread.id,
+      node_id: thread.node_id,
+      trigger: { source: "github", types: WATCH_TYPES, repo, number: pr.number, watch: true },
+      actions: [{
+        kind: "thread",
+        thread_id: thread.id,
+        instructions: `Han llegado novedades de la PR #${pr.number} (${repo}). Revisa el evento (CI, revisión, comentario o cierre/merge): si la CI falla, corrige el problema; si hay una revisión o comentario, atiéndelo; si la PR se ha fusionado o cerrado, informa del resultado sin hacer más cambios.`,
+      }],
+      limits: {},
+    });
+  });
   const trigger = (type: Action) => {
     if (armed === type) {
       setArmed(undefined);
@@ -99,6 +123,14 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
       <CIIndicator pull={snapshot} showCount />
       {history && <span>Historial</span>}
       <div className="ml-auto flex items-center gap-1">
+        {!history && (state === "open" || state === "draft") && (
+          <button type="button" aria-pressed={watched} aria-label={watched ? `Dejar de vigilar #${pr.number}` : `Vigilar #${pr.number}`}
+            title={watched ? `Dejar de vigilar #${pr.number}` : `Vigilar #${pr.number}`} disabled={watch.isPending}
+            onClick={() => watch.mutate()}
+            className={`${iconButton} max-sm:h-11 max-sm:w-11 max-sm:min-w-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-mark ${watched ? "bg-accent-subtle !text-accent-text enabled:hover:!text-accent-text enabled:hover:bg-accent-subtle dark:bg-accent-subtle dark:!text-white dark:enabled:hover:!text-white dark:enabled:hover:bg-accent-subtle" : ""}`}>
+            <Icon icon={Eye} className="size-4" />
+          </button>
+        )}
         {secondary.map(type => {
           const { Icon: ActionIcon, label } = actions[type];
           const isArmed = armed === type;
@@ -119,6 +151,6 @@ export function ThreadPull({ pr, history, visible = true }: { pr: CardPull; hist
         })()}
       </div>
     </div>
-    {act.error && <p role="alert" className="ml-[1.625rem] break-words text-xs text-danger-text">{act.error.message}</p>}
+    {(act.error || watch.error) && <div className="ml-[1.625rem]"><ErrorText error={act.error ?? watch.error} /></div>}
   </div>;
 }

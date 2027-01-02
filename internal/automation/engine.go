@@ -458,6 +458,16 @@ func (s *Service) complete(ctx context.Context, a Automation, r run) {
 	if err != nil || a.Status != StatusActive {
 		return
 	}
+	if a.Trigger.Watch && slices.ContainsFunc(r.Events, func(e signals.Event) bool {
+		return e.Type == signals.PullMerged || e.Type == signals.PullClosed
+	}) {
+		reason := "La PR se cerró"
+		if slices.ContainsFunc(r.Events, func(e signals.Event) bool { return e.Type == signals.PullMerged }) {
+			reason = "La PR se fusionó"
+		}
+		s.finish(ctx, a, reason)
+		return
+	}
 	switch {
 	case r.Counted && (r.Finish || (a.Trigger.Schedule != nil && a.Trigger.Schedule.At != nil)):
 		s.finish(ctx, a, "Completada")
