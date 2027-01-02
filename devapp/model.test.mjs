@@ -18,6 +18,25 @@ test("isDevThread excludes archived, chat, and child threads", () => {
   assert.equal(isDevThread({ id: "5", parent_id: "parent-1" }), false);
 });
 
+test("buildListItems shows the worktrees of a captain's crew and its subagents", () => {
+  const node_id = "node-pc";
+  const threads = [
+    { id: "captain", node_id, captain_promoted_at: "2027-01-02T00:00:00Z", branch: "dory/captain" },
+    { id: "crew", node_id, parent_id: "captain", captain_id: "captain", branch: "feat/crew" },
+    { id: "nested", node_id, parent_id: "crew", branch: "feat/nested" },
+    { id: "crew-chat", node_id, parent_id: "captain", captain_id: "captain", mode: "chat" },
+    { id: "plain", node_id, branch: "feat/plain" },
+    { id: "subagent", node_id, parent_id: "plain", branch: "feat/subagent" },
+  ];
+  const worktrees = threads.map((t) => ({ id: `wt-${t.id}`, name: t.id, branch: t.branch, status: "stopped" }));
+  const items = buildListItems({
+    threads,
+    mesh: { node_id, peers: [] },
+    worktreesByNode: { [node_id]: worktrees },
+  });
+  assert.deepEqual(items.map((i) => i.worktree.name).sort(), ["captain", "crew", "nested", "plain"]);
+});
+
 test("findWorktreeForThread prefers thread.id === worktree.name then branch", () => {
   const worktrees = [
     { id: "wt-1", name: "thr-a", branch: "feat/shared" },

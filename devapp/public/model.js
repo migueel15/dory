@@ -21,13 +21,27 @@ const STATE_RANK = {
 };
 
 /**
- * Returns true if a thread should be shown in Dory Dev.
- * Excludes archived threads, chat threads, and child threads (parent_id set).
+ * Returns true if a thread belongs to a captain's crew, directly or through the
+ * threads that launched it. threadsById resolves those ancestors.
  */
-export function isDevThread(thread) {
+function isCrewThread(thread, threadsById) {
+  const seen = new Set();
+  for (let cur = thread; cur && !seen.has(cur.id); cur = threadsById.get(cur.parent_id)) {
+    if (cur.captain_id) return true;
+    seen.add(cur.id);
+  }
+  return false;
+}
+
+/**
+ * Returns true if a thread should be shown in Dory Dev.
+ * Excludes archived threads, chat threads, and child threads (parent_id set)
+ * unless they are part of a captain's crew, which works in its own worktrees.
+ */
+export function isDevThread(thread, threadsById = new Map()) {
   if (!thread || typeof thread !== "object") return false;
   if (thread.archived_at) return false;
-  if (thread.parent_id) return false;
+  if (thread.parent_id && !isCrewThread(thread, threadsById)) return false;
   if (thread.mode === "chat" || thread.kind === "chat") return false;
   return true;
 }
@@ -76,9 +90,11 @@ export function buildNodeMap(mesh, fallbackNodes = []) {
 export function groupThreadsByNode(threads, mesh, fallbackNodes = []) {
   const nodeMap = buildNodeMap(mesh, fallbackNodes);
   const groups = new Map();
+  const list = Array.isArray(threads) ? threads : [];
+  const threadsById = new Map(list.filter(Boolean).map((thread) => [thread.id, thread]));
 
-  for (const thread of Array.isArray(threads) ? threads : []) {
-    if (!isDevThread(thread)) continue;
+  for (const thread of list) {
+    if (!isDevThread(thread, threadsById)) continue;
     const nodeId = thread.node_id || (mesh && mesh.node_id) || "";
     if (!nodeId) continue;
 
